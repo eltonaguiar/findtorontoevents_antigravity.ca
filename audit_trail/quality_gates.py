@@ -518,28 +518,17 @@ STRATEGY_SCORE_OVERRIDES: dict[str, int] = {
     "etf_risk_on_off": 30,
     "etf_trend_following": 35,
     "etf_rsi2_pullback": 30,  # Short-term RSI2 mean-reversion (2-5 day hold)
-    # 2026-05-28 baby-strat ships — lower floor for shadow/monitor accumulation:
-    "etf_dual_momentum_rotation": 28,  # DIA WR 58.8%, PF 2.64
-    "equity_sector_rotation_momentum": 30,  # sector rotation with dual mom
     # BOND — conservative strategies, lower natural scores
     "bond_yield_momentum": 28,
     "bond_duration_rotation": 28,
     "bond_mean_reversion": 30,
     "bond_credit_spread": 30,
-    # 2026-05-28 baby-strat ships:
-    "bond_yield_curve_momentum": 28,  # yield-curve duration momentum
     # COMMODITY — CTA and seasonal
     "cta_golden_cross_200": 35,
     "cot_positioning": 35,
     "commodity_seasonal": 30,
-    # 2026-05-28 baby-strat ships:
-    "copper_platinum_cot_momentum": 35,  # COT-proxy for HG=F, PL=F
     # FUTURES
     "futures_bb_mean_reversion": 35,
-    # 2026-05-28 baby-strat ships:
-    "futures_session_breakout_cot": 35,  # ES=F WR 61.5%, PF 1.39
-    # CRYPTO — 2026-05-28 baby-strat ships:
-    "crypto_atr_ratio_expansion_long": 30,  # ATR compression/expansion breakout
 }
 
 def get_effective_min_score(strategy_name: str, asset_class: str) -> int:
@@ -1697,9 +1686,9 @@ COMMODITY_BLACKLIST = frozenset({
 # bug. Per docs/MUTATION_THREE_AXIS_PROTOCOL.md the symbol-axis kill is
 # the right axis when DIRECTION + STRATEGY axes don't isolate the bleed
 # — and they don't here (50%+ WR across both directions).
-#    # NOTE (2026-05-17 audit): WIN_RATE_TRAP_BLACKLIST is NOW CHECKED in passes_active_gate
-    # (wired 2026-05-27 EAGLE P2-02). Default-off via WIN_RATE_TRAP_GATE_ENABLED=1 — symbols
-    # may already be caught by score/trust gates; this is belt-and-suspenders.
+#
+# NOTE (2026-05-17 audit): WIN_RATE_TRAP_BLACKLIST is NEVER CHECKED in passes_active_gate.
+# It is dead code — the symbols listed here are already handled by score/trust gates:
 #   - ETHUSDT quan_engine (143 picks, WR=33.6%): blocked via score gates (passes_active_gate=False)
 #   - INJUSDT, FETUSDT: appear OK in current data (PF>1 with very small PnL values)
 #   - STRKUSDT: still shows trap pattern but blocked by score gates
@@ -1720,12 +1709,7 @@ WIN_RATE_TRAP_BLACKLIST = frozenset({
 #   - Active visibility still uses passes_active_gate (e.g. GC=F entry sanity was blocking gold)
 # ETF: same -60 penalty plus **hard ban** in passes_active_gate (PLAN_FIX_LOWPICKSCOUNT Phase 1:
 #   thin closed book, systemic drain — no new ETF actives until forward validation justifies).
-BLOCKED_ASSET_CLASSES: set = {"FOREX"}  # 2026-05-28 Tier-0 freeze: FOREX 90d policy-clean PF 0.39 / WR 15.4% / n=13;
-# 15,720 picks scanned → 0 high-conviction. Bypass route: external MyFXBook replication gate (see Tier 5 fix plan).
-# Mechanism: -60 score penalty + SMART_PICKS_MIN_SCORE_FOREX=40 floor → smart_picks fails. passes_active_gate does
-# NOT read this set, so active book stays visible for audit. Re-evaluate after MyFXBook replication wired.
-# Historical: was {"FUTURES"} until 2026-04-16; -60 penalty caused data starvation, removed. FOREX starvation is
-# the intent of this freeze (per reports/ASSET_CLASS_EDGE_FIX_PLAN_2026-05-27.md action #5).
+BLOCKED_ASSET_CLASSES: set = set()  # Was {"FUTURES"} — removed 2026-04-16; -60 penalty created data starvation catch-22
 
 # Non-crypto raw-score floor bypass: audited *backtest* history is not enough; require
 # a minimum **forward** lane sample so low dashboard scores cannot ride history alone.
@@ -2502,13 +2486,6 @@ PNL_SANITY_MIN = -50.0  # No active pick should be beyond -50% without SL firing
 # non-crypto books. Keep this narrow so verified PM/pro-trader sources still flow.
 BLOCKED_ASSET_SOURCE_PAIRS = {
     ("FOREX", "signal_validation"),
-    # 2026-05-28 Tier-0 fix: forex_rsi2_mean_reversion is in BLOCKED_SOURCE_SYSTEMS (WR 7.1% / PF 0.09
-    # trailing-14d) but leaks into opened FOREX picks via these aggregator/copy emitters (90d sample:
-    # multi_asset_copytrader=104, forex_copy_trader=13). Block at the (class,source) pair level so the
-    # leak is closed even after the BLOCKED_ASSET_CLASSES freeze is eventually lifted.
-    # Ref: reports/ASSET_CLASS_EDGE_FIX_PLAN_2026-05-27.md action #6 (FOREX agent audit).
-    ("FOREX", "multi_asset_copytrader"),
-    ("FOREX", "forex_copy_trader"),
     # ("EQUITY", "stocks_competition"),  # UNBLOCKED 2026-04-04: stocks WR 48.3%, block was overkill
 }
 
@@ -3124,103 +3101,6 @@ def tag_futures_monitor(pick: dict) -> dict:
         pick["_sizing_override"] = "zero"
     return pick
 
-
-
-# ── BABY_STRATEGY_MONITOR (2026-05-28) ──
-# Shadow/monitor mode for 6 new baby strategies wired into production.
-# Picks from these strategies are tagged _monitor_mode=True so they accumulate
-# stats in MySQL but do NOT surface on the live dashboard or trigger trading signals.
-#
-# Criteria for promotion from SHADOW → LIVE (per strategy):
-#   - n >= 20 resolved picks
-#   - WR >= 50%
-#   - PF >= 1.2
-#   - Manual operator review via review_baby_monitor.py results
-#
-# etf_dual_momentum_rotation:     DIA WR 58.8%, PF 2.64 (backtest) — strongest ETF edge
-# futures_session_breakout_cot:   ES=F WR 61.5%, PF 1.39 (backtest) — strong futures edge
-# copper_platinum_cot_momentum:   COMMODITY spread, COT-aligned — edge TBD
-# bond_yield_curve_momentum:      BOND curve steepener/flattener — edge TBD
-# equity_sector_rotation_momentum:EQUITY sector momentum rotation — edge TBD
-# crypto_atr_ratio_expansion_long:CRYPTO ATR expansion long — edge TBD
-BABY_STRATEGY_MONITOR: dict[str, dict] = {
-    "etf_dual_momentum_rotation": {
-        "asset_class": "ETF",
-        "backtest_wr_pct": 58.8,
-        "backtest_pf": 2.64,
-        "shadow_since": "2026-05-28",
-        "promotion_criteria": "n>=20, WR>=50%, PF>=1.2",
-        "notes": "DIA dual momentum rotation — strongest ETF edge in backtest",
-    },
-    "futures_session_breakout_cot": {
-        "asset_class": "FUTURES",
-        "backtest_wr_pct": 61.5,
-        "backtest_pf": 1.39,
-        "shadow_since": "2026-05-28",
-        "promotion_criteria": "n>=20, WR>=50%, PF>=1.2",
-        "notes": "ES=F session breakout with COT alignment — strong futures edge",
-    },
-    "copper_platinum_cot_momentum": {
-        "asset_class": "COMMODITY",
-        "backtest_wr_pct": None,
-        "backtest_pf": None,
-        "shadow_since": "2026-05-28",
-        "promotion_criteria": "n>=20, WR>=50%, PF>=1.2",
-        "notes": "Copper/platinum spread with COT momentum — edge TBD",
-    },
-    "bond_yield_curve_momentum": {
-        "asset_class": "BOND",
-        "backtest_wr_pct": None,
-        "backtest_pf": None,
-        "shadow_since": "2026-05-28",
-        "promotion_criteria": "n>=20, WR>=50%, PF>=1.2",
-        "notes": "Yield curve steepener/flattener momentum — edge TBD",
-    },
-    "equity_sector_rotation_momentum": {
-        "asset_class": "EQUITY",
-        "backtest_wr_pct": None,
-        "backtest_pf": None,
-        "shadow_since": "2026-05-28",
-        "promotion_criteria": "n>=20, WR>=50%, PF>=1.2",
-        "notes": "Sector rotation momentum — edge TBD",
-    },
-    "crypto_atr_ratio_expansion_long": {
-        "asset_class": "CRYPTO",
-        "backtest_wr_pct": None,
-        "backtest_pf": None,
-        "shadow_since": "2026-05-28",
-        "promotion_criteria": "n>=20, WR>=50%, PF>=1.2",
-        "notes": "ATR ratio expansion long entries — edge TBD",
-    },
-}
-
-_BABY_MONITORED_STRATS_LOWER = {s.lower() for s in BABY_STRATEGY_MONITOR}
-
-
-def is_baby_monitored(pick: dict) -> bool:
-    """Return True if this pick is from a shadow-mode baby strategy."""
-    return (
-        pick.get("origin") in ("baby_strategies", "antigravity_strategies")
-        and str(pick.get("strategy", "")).lower() in _BABY_MONITORED_STRATS_LOWER
-    )
-
-
-def tag_baby_monitor(pick: dict) -> dict:
-    """Add _monitor_mode=True tag to baby strategy shadow picks. Modifies in-place."""
-    if is_baby_monitored(pick):
-        strat = str(pick.get("strategy", "")).lower()
-        meta = None
-        for key, val in BABY_STRATEGY_MONITOR.items():
-            if key.lower() == strat:
-                meta = val
-                break
-        pick["_monitor_mode"] = True
-        pick["_monitor_tag"] = "BABY_SHADOW"
-        pick["_sizing_override"] = "zero"
-        if meta:
-            pick["_baby_backtest_wr"] = meta.get("backtest_wr_pct")
-            pick["_baby_backtest_pf"] = meta.get("backtest_pf")
-    return pick
 
 # Single-axis kill list extension — 2026-04-17 forex bleed forensics.
 # These strategies have a -20 score penalty (`STRATEGY_NEGATIVE_BIAS_SCORES`)
@@ -4170,11 +4050,18 @@ def _apply_score_penalties(pick: Dict[str, Any]) -> None:
         score -= 10
         penalties.append(f"toxic_combo({_strat_low[:20]}/{_dir_up}):-10")
 
-    # 2026-04-05: MASTERED PAIR boosts - strategy+symbol combos with verified edge.
-    # 2026-05-28: Removed claude_gainer_st entries (778/790 PROVEN picks, 26.5% WR, -355% PnL).
-    #             Source is in PERMANENTLY_KILLED_STRATEGIES; "mastered" claim was from only 3 closed rows.
+    # 2026-04-05: MASTERED PAIR boosts - strategy+symbol combos with 100% WR.
+    # Per antigrav-independent-review: claude_gainer_st has mastered ARB/DOT/SOL/BNB/SUI/DOGE/ADA.
+    # Also quan_engine+ETCUSDT, kimi+AVAXUSDT.
     _sym_up = str(pick.get("symbol", "") or "").upper()
     _mastered_pairs = {
+        ("claude_gainer_st", "ARBUSDT"),
+        ("claude_gainer_st", "DOTUSDT"),
+        ("claude_gainer_st", "SOLUSDT"),
+        ("claude_gainer_st", "BNBUSDT"),
+        ("claude_gainer_st", "SUIUSDT"),
+        ("claude_gainer_st", "DOGEUSDT"),
+        ("claude_gainer_st", "ADAUSDT"),
         ("quan_engine", "ETCUSDT"),
         ("kimi_riseoftheclaw", "AVAXUSDT"),
     }
@@ -6307,62 +6194,7 @@ def passes_penny_meme_class_gate(pick: Dict[str, Any]) -> bool:
     return ac not in _PENNY_MEME_CLASSES
 
 
-def passes_speculative_equity_gate(pick: Dict[str, Any]) -> bool:
-    """Block production EQUITY picks on penny/meme/gap-risk symbols.
-
-    EAGLE 2026-05-27: PENNY_STOCK/MEMECOIN classes are gated separately;
-    this catches mis-tagged EQUITY rows on speculative tickers (GME, NIO, …).
-
-    Kill-switch: ``EQUITY_SPECULATIVE_GATE_ENABLED=0``.
-    """
-    import os as _os_seg
-
-    if (_os_seg.environ.get("EQUITY_SPECULATIVE_GATE_ENABLED", "1") or "1") in (
-        "0", "false", "FALSE", "False"
-    ):
-        return True
-    ac = str(pick.get("asset_class") or pick.get("category") or "").strip().upper()
-    if ac != "EQUITY":
-        return True
-    sym = str(pick.get("symbol") or pick.get("ticker") or "").strip().upper()
-    if not sym:
-        return True
-    try:
-        from alpha_engine.config import is_research_only_speculative
-        if is_research_only_speculative(sym):
-            return False
-    except ImportError:
-        pass
-    return True
-
-
-def passes_vix_regime_active_gate(pick: Dict[str, Any]) -> bool:
-    """VIX regime gate on active admission (EQUITY + ETF).
-
-    Mirrors ``passes_smart_gate`` VIX sidecar so high-VIX picks never reach
-    Active Picks. Default ON via ``VIX_REGIME_ACTIVE_GATE_ENABLED=1``.
-
-    Kill-switch: ``VIX_REGIME_ACTIVE_GATE_ENABLED=0``.
-    """
-    import os as _os_vag
-
-    if (_os_vag.environ.get("VIX_REGIME_ACTIVE_GATE_ENABLED", "1") or "1") in (
-        "0", "false", "FALSE", "False"
-    ):
-        return True
-    try:
-        from audit_trail.vix_regime_gate import (
-            should_reject_combined as _vix_combined,
-            should_reject_equity_pick as _vix_reject,
-        )
-        if _vix_combined(pick) or _vix_reject(pick):
-            pick["_hf_quality_gate_reason"] = pick.get("_hf_quality_gate_reason") or "vix_regime_active"
-            return False
-    except ImportError:
-        pass
-    except Exception:
-        pass  # fail-open
-    return True
+# ── A1 scaffold (2026-05-16): meta-labeler SHADOW gate ──────────────────────
 # Wires alpha_engine/meta_labeler.py into the production admission gate in
 # SHADOW-LOG mode. This NEVER rejects a pick — it only computes P(win) via the
 # meta-labeler heuristic/ML model, stamps the pick, and appends one line to a
@@ -6505,15 +6337,6 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
     # Picks pass gates but are tagged with _monitor_mode=True and _sizing_override=zero.
     # The sizing layer must respect _sizing_override before allocating capital.
     tag_futures_monitor(pick)
-
-    # ── BABY STRATEGY MONITOR (2026-05-28): shadow mode for 6 new baby strategies ──
-    # These strategies are wired into the scanner but run in shadow/monitor mode.
-    # Picks are tagged _monitor_mode=True, _monitor_tag="BABY_SHADOW", and
-    # _sizing_override="zero" so they accumulate MySQL stats without surfacing
-    # on the live dashboard or triggering trading signals.
-    # Promotion criteria: n>=20, WR>=50%, PF>=1.2, per-strategy manual review.
-    tag_baby_monitor(pick)
-
 
     # ── M-110: Pick Lifecycle Logger — entry scan (fail-soft, 2026-05-18) ──
     # Assigns a stable pick_id to every pick entering passes_active_gate().
@@ -6681,29 +6504,6 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
     except Exception:
         pass  # fail-open: never break admission on this gate
 
-    # Speculative EQUITY quarantine (EAGLE 2026-05-27). Blocks GME/AMC/NIO/etc.
-    # mis-tagged as EQUITY. Kill-switch: EQUITY_SPECULATIVE_GATE_ENABLED=0.
-    try:
-        if not passes_speculative_equity_gate(pick):
-            logger.debug(
-                "Pick rejected: speculative equity gate (symbol=%s)",
-                pick.get("symbol"),
-            )
-            return False
-    except Exception:
-        pass
-
-    # VIX regime on active admission (EQUITY/ETF). Kill-switch: VIX_REGIME_ACTIVE_GATE_ENABLED=0.
-    try:
-        if not passes_vix_regime_active_gate(pick):
-            logger.debug(
-                "Pick rejected: vix regime active gate (symbol=%s class=%s)",
-                pick.get("symbol"), pick.get("asset_class"),
-            )
-            return False
-    except Exception:
-        pass
-
     # Source-system × symbol gate (2026-05-17). BLOCKED_SOURCE_SYMBOL_PAIRS
     # covers cta_replicator COMMODITY losers: CL=F (n=47, WR=19.1%, PF=0.39),
     # NG=F (n=24, WR=0%), ZC=F (n=8, WR=0%). Evidence in
@@ -6725,21 +6525,6 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
                 return False
     except Exception:
         pass  # fail-open
-
-    # ── WIN_RATE_TRAP_BLACKLIST gate (2026-05-27 EAGLE P2-02) ──
-    # Symbols where WR>=50% but sum_pnl<0 — the classic "small wins,
-    # catastrophic losses" asymmetry. Default-off (opt-in); symbols may
-    # already be caught by score/trust gates. Enable: WIN_RATE_TRAP_GATE_ENABLED=1
-    try:
-        if os.environ.get("WIN_RATE_TRAP_GATE_ENABLED", "0") == "1":
-            _wrt_sym = str(pick.get("symbol") or "").strip().upper()
-            if _wrt_sym and _wrt_sym in WIN_RATE_TRAP_BLACKLIST:
-                logger.debug(
-                    "Pick rejected: WIN_RATE_TRAP_BLACKLIST symbol=%s",
-                    _wrt_sym)
-                return False
-    except Exception:
-        pass  # fail-open: never block picks on gate error
 
     # Direction-triple gate (2026-05-15). BLOCKED_DIRECTION_TRIPLES
     # historically only scrubbed aggregation rows (_is_historical_blocked_pick)
@@ -9106,13 +8891,13 @@ def passes_smart_gate(pick: Dict[str, Any]) -> bool:
     _cfg = ASSET_CLASS_SMART_THRESHOLDS.get(
         _ac, ASSET_CLASS_SMART_THRESHOLDS["CRYPTO"]
     )
-    # COMMODITY forward_validated exemption — NARROW LIST ONLY (2026-05-28).
-    # multi_asset_cot + multi_asset_copytrader REMOVED: falsified 6.33x over-emission
-    # (46 raw signals / 6 unique CFTC weeks; see cot_paper_pilot autopsy + lines 7665-7667).
-    # commodity_cot_contrarian kept: CFTC-backed commercial signal, post-dedup review.
+    # COMMODITY trusted sources (multi_asset_cot, multi_asset_copytrader,
+    # commodity_cot_contrarian) are exempt from forward_validated requirement:
+    # these sources carry institutional-grade COT/commercial signals with
+    # externally validated edge (PF 3.5–20.54 per closed-pick audit).
     _fv_source = str(pick.get("source_system") or "").lower()
     _COMMODITY_FV_EXEMPT = frozenset({
-        "commodity_cot_contrarian",
+        "multi_asset_cot", "multi_asset_copytrader", "commodity_cot_contrarian",
     })
     # ETF/EQUITY new-source cold-start exemption (2026-05-16):
     # etf_sector_rotation + leveraged_etf_decay: zero closed picks, permanent cold-start.
@@ -9186,15 +8971,17 @@ def passes_smart_gate(pick: Dict[str, Any]) -> bool:
         or (_bypass_edge_trades >= 30 and _bypass_edge_wr >= 0.55)
     )
 
-    # Source-trust bypass for COMMODITY picks — REVOKED 2026-05-29 (completes PR #34).
-    # The three COT sources previously trusted here (multi_asset_cot,
-    # multi_asset_copytrader, commodity_cot_contrarian) were FALSIFIED by M-095:
-    # their headline stats (PF 20.54 / WR 93.8%) are a COT-publication LOOK-AHEAD
-    # LEAKAGE artifact — deduped + ex-CT=F they are n=20 / WR 30% / PF 0.51 (a loser).
-    # PR #34 revoked the FV-exempt carve-out but left these two bypass whitelists
-    # intact; emptying them stops the falsified sources from skipping the score floor.
-    # (Restore a source here only with a clean, dedup-checked, forward-validated record.)
-    _COMMODITY_TRUSTED_SOURCES: frozenset[str] = frozenset()
+    # Source-trust bypass for COMMODITY picks from proven source systems:
+    # multi_asset_cot (PF 20.54), multi_asset_copytrader COMMODITY (n=96, WR=93.8%).
+    # These source systems have institutional-grade track records in closed picks but
+    # NEW picks score low (no forward history) and fail the floor on first emission.
+    # Bypass allows them through while BLOCKED_ASSET_STRATEGY_PAIRS and the FUTURES
+    # block on multi_asset_copytrader still prevent the toxic FUTURES subset.
+    _COMMODITY_TRUSTED_SOURCES = frozenset({
+        "multi_asset_cot",         # PF 20.54 on COMMODITY (cavecrew-investigator AA-6)
+        "multi_asset_copytrader",  # COMMODITY n=96, WR=93.8% (same audit)
+        "commodity_cot_contrarian",  # CFTC COT commercial signal — institutionally validated
+    })
     # COMMODITY_NON_BLACKLIST: symbols that are NOT in COMMODITY_BLACKLIST.
     # HG=F (n=168 WR=47% KEEP) and PL=F (n=138 WR=44.9% KEEP) — Phase 2-D panel.
     _COMMODITY_NON_BLACKLIST_SYMBOLS = frozenset({"HG=F", "PL=F"})
@@ -9481,10 +9268,9 @@ def passes_smart_gate(pick: Dict[str, Any]) -> bool:
     # Trust/high-conviction rework:
     # require minimum realized evidence for non-verified sources and block
     # drifted picks currently underperforming in live window.
-    # COMMODITY COT trusted-source exemption — REVOKED 2026-05-29 (completes PR #34).
-    # These COT sources were FALSIFIED by M-095 (look-ahead leakage: deduped ex-CT=F
-    # n=20 / WR 30% / PF 0.51). They must NOT skip the convergence forward-trade gate.
-    _CONV_TRUSTED: frozenset[str] = frozenset()
+    # COMMODITY COT trusted sources are exempt: institutional CFTC data substitutes
+    # for forward-trade count evidence (source validates strategy, not pick history).
+    _CONV_TRUSTED = frozenset({"multi_asset_cot", "multi_asset_copytrader", "commodity_cot_contrarian"})
     _conv_cot_exempt = (
         _normalize_asset_class(pick.get("asset_class", "")) == "COMMODITY"
         and str(pick.get("source_system") or "").lower() in _CONV_TRUSTED

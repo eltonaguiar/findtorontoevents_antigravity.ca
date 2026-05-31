@@ -11,14 +11,12 @@
 #   ollama_cloud    — value is ssh-ed25519 public key, needs SSH JWT signing (not bearer)
 #   chutes          — account balance $0, quota exceeded
 #   qwen            — key invalid ("Incorrect API key provided")
-#   inception       — legacy `mercury` is cutoff-gated; `mercury-2` works
+#   inception       — model only for accounts created before a cutoff date
 #   deepinfra (1°)  — primary key dead, use DEEPINFRA_API_KEY_ALT
-#   cohere          — trial key works (command-r7b-12-2024)
 #   aimlapi (free)  — ALL_TIME_LIMIT exhausted (paid key works)
 #   hf (any)        — monthly account-pool credits depleted (smart_cooldown parks)
 #   cloudflare      — daily 10k-neuron quota (smart_cooldown parks until UTC midnight)
 #   openai          — out of quota; left as paid-mode entry so it surfaces if topped up
-#   novita          — key valid but current account has NOT_ENOUGH_BALANCE; supported as direct alias only
 
 litellm_settings:
   drop_params: true
@@ -28,10 +26,9 @@ litellm_settings:
 
 router_settings:
   routing_strategy: simple-shuffle
-  enable_pre_call_checks: true
   num_retries: 2
   allowed_fails: 1
-  cooldown_time: 65
+  cooldown_time: 300
   retry_after: 1
   context_window_fallbacks:
     - free-mode: ["free-mode-large"]
@@ -62,10 +59,6 @@ router_settings:
 
 model_list:
   # ====================================================================
-  # Xiaomi Mimo — paid token plan (token-plan-sgp). Uses current live model IDs
-  # (mimo-v2.5-pro etc). The old "xiaomi-mimo-v1" alias was removed by provider.
-  # Added 2026-05-28, refreshed 2026-05-28.
-  - {model_name: paid-mode, litellm_params: {model: openai/mimo-v2.5-pro, api_key: os.environ/XIAOMI_MIMO_TOKEN_PLAN, api_base: https://token-plan-sgp.xiaomimimo.com/v1}}
   # FREE MODE — verified $0 / free-tier upstreams (18 entries)
   # ====================================================================
   - {model_name: free-mode, litellm_params: {model: groq/llama-3.1-8b-instant, api_key: os.environ/GROQ_API_KEY}}
@@ -74,23 +67,8 @@ model_list:
   - {model_name: free-mode, litellm_params: {model: nvidia_nim/meta/llama-3.1-8b-instruct, api_key: os.environ/NVIDIA_API_KEY,     api_base: https://integrate.api.nvidia.com/v1}}
   - {model_name: free-mode, litellm_params: {model: nvidia_nim/meta/llama-3.1-8b-instruct, api_key: os.environ/NVIDIA_API_KEY_ALT, api_base: https://integrate.api.nvidia.com/v1}}
 
-  # Google model limits (from dashboard) are enforced per deployment via rpm.
-  # Router pre-call checks + cooldown rotate first, then wait for next window.
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY, rpm: 5}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY_ALT, rpm: 5}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 5}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.5-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 10}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-3-flash-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 5}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemma-4-26b-a4b-it, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemma-4-31b-it, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
-  # Requested additions: currently quota-gated in direct checks; keep low rpm
-  # so router can try them opportunistically without causing noisy churn.
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-3.1-pro-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.5-pro, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.0-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.0-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode, litellm_params: {model: cohere/command-r7b-12-2024, api_key: os.environ/COHERE_API_KEY}}
+  - {model_name: free-mode, litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY}}
+  - {model_name: free-mode, litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY_ALT}}
 
   - {model_name: free-mode, litellm_params: {model: openai/gpt-4o-mini, api_key: os.environ/GITHUB_MODELS_KEY,  api_base: https://models.inference.ai.azure.com}}
   - {model_name: free-mode, litellm_params: {model: openai/gpt-4o-mini, api_key: os.environ/GITHUB_MODELS_KEY2, api_base: https://models.inference.ai.azure.com}}
@@ -184,8 +162,7 @@ model_list:
   - {model_name: free-mode-tools, litellm_params: {model: mistral/mistral-small-latest,                api_key: os.environ/MISTRAL_API_KEY}}
   - {model_name: free-mode-tools, litellm_params: {model: mistral/mistral-small-latest,                api_key: os.environ/MISTRAL_API_KEY_ALT}}
   - {model_name: free-mode-tools, litellm_params: {model: openai/meta-llama/Meta-Llama-3.1-8B-Instruct,api_key: os.environ/DEEPINFRA_API_KEY_ALT, api_base: https://api.deepinfra.com/v1/openai}}
-  # AIMLAPI free key is intentionally disabled here because the cb876... key
-  # currently returns ALL_TIME_LIMIT_EXCEEDED on chat calls.
+  - {model_name: free-mode-tools, litellm_params: {model: openai/gpt-4o-mini,                          api_key: os.environ/AIMLAPI_FREE_KEY,   api_base: https://api.aimlapi.com/v1}}
   - {model_name: free-mode-tools, litellm_params: {model: openai/gpt-5.5-instant,                      api_key: os.environ/HYPEREAL_API_KEY,   api_base: https://api.hypereal.cloud/v1}}
   - {model_name: free-mode-tools, litellm_params: {model: openai/meta/llama-3.1-8b-instruct,           api_key: os.environ/BLUESMIND_API_KEY,  api_base: https://api.bluesminds.com/v1}}
   - {model_name: free-mode-tools, litellm_params: {model: openrouter/inclusionai/ring-2.6-1t,          api_key: os.environ/OPENROUTER_API_KEY}}
@@ -193,18 +170,8 @@ model_list:
   # ====================================================================
   # FREE MODE LARGE — long-context fallback (>=128k input)
   # ====================================================================
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY, rpm: 5}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY_ALT, rpm: 5}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 5}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.5-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 10}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-3-flash-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 5}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemma-4-26b-a4b-it, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemma-4-31b-it, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-3.1-pro-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.5-pro, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.0-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.0-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY}}
+  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY_ALT}}
   - {model_name: free-mode-large, litellm_params: {model: openrouter/inclusionai/ring-2.6-1t, api_key: os.environ/OPENROUTER_API_KEY}}
   - {model_name: free-mode-large, litellm_params: {model: nvidia_nim/meta/llama-3.1-8b-instruct, api_key: os.environ/NVIDIA_API_KEY, api_base: https://integrate.api.nvidia.com/v1}}
   - {model_name: free-mode-large, litellm_params: {model: fireworks_ai/accounts/fireworks/models/kimi-k2p5, api_key: os.environ/FIREWORKS_API_KEY}}
@@ -215,16 +182,12 @@ model_list:
   - {model_name: paid-mode, litellm_params: {model: anthropic/claude-haiku-4-5-20251001, api_key: os.environ/ANTHROPIC_API_KEY_ALT}}
   - {model_name: paid-mode, litellm_params: {model: anthropic/claude-haiku-4-5-20251001, api_key: os.environ/ANTHROPIC_API_KEY}}
   - {model_name: paid-mode, litellm_params: {model: deepseek/deepseek-chat, api_key: os.environ/DEEPSEEK_API_KEY}}
-  - {model_name: paid-mode, litellm_params: {model: openai/moonshot-v1-8k, api_key: os.environ/MOONSHOT_API_KEY, api_base: https://api.moonshot.ai/v1, rpm: 5000, tpm: 3000000}}
-  - {model_name: paid-mode, litellm_params: {model: openai/moonshot-v1-8k, api_key: os.environ/MOONSHOT_API_KEY_ALT, api_base: https://api.moonshot.ai/v1, rpm: 5000, tpm: 3000000}}
+  - {model_name: paid-mode, litellm_params: {model: openai/moonshot-v1-8k, api_key: os.environ/MOONSHOT_API_KEY, api_base: https://api.moonshot.ai/v1}}
   - {model_name: paid-mode, litellm_params: {model: openai/gpt-4o-mini, api_key: os.environ/AIMLAPI_PAID_KEY, api_base: https://api.aimlapi.com/v1}}
   - {model_name: paid-mode, litellm_params: {model: openai/gpt-5.5-instant, api_key: os.environ/HYPEREAL_API_KEY, api_base: https://api.hypereal.cloud/v1}}
   - {model_name: paid-mode, litellm_params: {model: openai/gpt-5.5-instant, api_key: os.environ/HYPEREAL_API_KEY_ALT, api_base: https://api.hypereal.cloud/v1}}
   # OpenAI direct (currently quota-exhausted — left so it auto-uses if you top up)
   - {model_name: paid-mode, litellm_params: {model: openai/gpt-4o-mini, api_key: os.environ/OPENAI_API_KEY}}
-
-  # Xiaomi MIMO token plan (added 2026-05-28)
-  - {model_name: paid-mode, litellm_params: {model: openai/xiaomi-mimo, api_key: os.environ/XIAOMI_MIMO_TOKEN_PLAN, api_base: https://token-plan-sgp.xiaomimimo.com/v1}}
 
   # xAI Grok direct (2 valid keys verified 2026-05-25 — both work on
   # grok-code-fast-1, grok-4-fast-non-reasoning, grok-3-mini).
@@ -266,18 +229,11 @@ model_list:
   # ====================================================================
   - {model_name: hybrid-model, litellm_params: {model: groq/llama-3.1-8b-instant, api_key: os.environ/GROQ_API_KEY}}
   - {model_name: hybrid-model, litellm_params: {model: nvidia_nim/meta/llama-3.1-8b-instruct, api_key: os.environ/NVIDIA_API_KEY, api_base: https://integrate.api.nvidia.com/v1}}
-  - {model_name: hybrid-model, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY, rpm: 5}}
+  - {model_name: hybrid-model, litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY}}
   - {model_name: hybrid-model, litellm_params: {model: openai/gpt-4o-mini, api_key: os.environ/GITHUB_MODELS_KEY, api_base: https://models.inference.ai.azure.com}}
   - {model_name: hybrid-model, litellm_params: {model: openai/gpt-5.5-instant, api_key: os.environ/HYPEREAL_API_KEY, api_base: https://api.hypereal.cloud/v1}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY, rpm: 5}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY_ALT, rpm: 5}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 5}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.5-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 10}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-3.1-pro-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.5-pro, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.0-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.0-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY}}
+  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY_ALT}}
   - {model_name: hybrid-model-large, litellm_params: {model: openrouter/inclusionai/ring-2.6-1t, api_key: os.environ/OPENROUTER_API_KEY}}
   - {model_name: hybrid-model-large, litellm_params: {model: nvidia_nim/meta/llama-3.1-8b-instruct, api_key: os.environ/NVIDIA_API_KEY, api_base: https://integrate.api.nvidia.com/v1}}
   - {model_name: hybrid-model-large, litellm_params: {model: fireworks_ai/accounts/fireworks/models/kimi-k2p5, api_key: os.environ/FIREWORKS_API_KEY}}
@@ -291,4 +247,3 @@ model_list:
   - {model_name: openrouter-ring-1t, litellm_params: {model: openrouter/inclusionai/ring-2.6-1t, api_key: os.environ/OPENROUTER_API_KEY}}
   - {model_name: claude-haiku-direct, litellm_params: {model: anthropic/claude-haiku-4-5-20251001, api_key: os.environ/ANTHROPIC_API_KEY_ALT}}
   - {model_name: deepseek-chat-direct, litellm_params: {model: deepseek/deepseek-chat, api_key: os.environ/DEEPSEEK_API_KEY}}
-  - {model_name: novita-deepseek-v4-pro-direct, litellm_params: {model: openai/deepseek/deepseek-v4-pro, api_key: os.environ/NOVITA_API_KEY, api_base: https://api.novita.ai/openai/v1}}

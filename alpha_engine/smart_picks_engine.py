@@ -19,23 +19,6 @@ from collections import Counter
 # default-off pending follow-up PR).
 from alpha_engine.risk.vol_target import apply_to_pick as _vol_target_apply
 
-
-def _effective_confidence_for_ranking(pick: dict, conf: float) -> float:
-    """Map raw confidence to ranking input; optionally invert per asset class.
-
-    CRYPTO high-confidence picks historically underperform low-confidence
-    (incident #17, confidence_calibrator.py). Default-off via env flag so
-    production behavior is unchanged until operator enables after A/B check.
-    Kill-switch: CONFIDENCE_INVERT_CRYPTO=0 (default).
-    """
-    conf = max(0.0, min(1.0, float(conf or 0.0)))
-    if os.environ.get("CONFIDENCE_INVERT_CRYPTO", "0") == "1":
-        ac = str(pick.get("asset_class") or pick.get("category") or "").upper()
-        if ac == "CRYPTO":
-            return 1.0 - conf
-    return conf
-
-
 # Per-class confidence calibration. Default-off via
 # CONFIDENCE_CALIBRATION_ENABLED env flag. CRYPTO/ETF confidence is
 # miscalibrated (high-conf WR < low-conf WR for CRYPTO on n=1514, see
@@ -100,9 +83,7 @@ def _compute_ml_composite(pick: dict) -> tuple[float, str]:
     # No-op otherwise — preserves current production behavior.
     _calibrate_confidence(pick)
     ml = pick.get("ml_score")
-    conf = _effective_confidence_for_ranking(
-        pick, float(pick.get("confidence", 0) or 0)
-    )
+    conf = float(pick.get("confidence", 0) or 0)
     fwd_wr = float(_trusted_forward_wr(pick) or 0)
     # Normalise forward_wr from percentage (0-100) to 0-1 if needed
     if fwd_wr > 1.0:
@@ -117,22 +98,13 @@ def _compute_ml_composite(pick: dict) -> tuple[float, str]:
     # (n=3500); Z-AI independent grounded analysis 2026-05-25 confirmed ~0.07.
     # Weighting a 0.07-IC signal at 30% was top-of-funnel poison (Gemini
     # consult: 'active poison'). Freed 20% -> ml_composite (positive signal)
-    # + small bump to forward_wr.
-    #
-    # 2026-05-27 PR1 FIX: Asset-class-aware defaults (no flag required).
-    # CRYPTO confidence is SYSTEM-WIDE INVERTED (conf>=0.9 => 14.4% WR,
-    # conf 0.5-0.6 => 60.3% WR per INC P0 calibration). Zero out confidence
-    # for CRYPTO by default; redistribute to ml_score + forward_wr.
-    # Non-crypto classes retain 0.10 confidence weight (IC ~0.20 for EQUITY).
-    _raw_ac = str(pick.get("asset_class") or pick.get("category") or "").strip().upper()
-    if _raw_ac == "CRYPTO":
-        # CRYPTO: confidence anti-predictive -> zero it, boost ml_score + fwd_wr
-        _w_ml, _w_conf, _w_fwd = 0.80, 0.00, 0.20
-    else:
-        # Non-crypto: confidence IC ~0.20 (EQUITY) — keep small weight
-        _w_ml, _w_conf, _w_fwd = 0.75, 0.10, 0.15
-    # Override from risk policy if explicit per-class weights are configured
+    # + small bump to forward_wr. NOT promoting elite_score yet — this file's
+    # docstring at line 70 says r=-0.001 while SCORE_PNL_EDGE_REVIEW reports
+    # 0.20 pool / 0.39 non-crypto; resolve the contradiction in a follow-up.
+    # Optional: asset-class-aware weights (disabled by default for safe rollout).
+    _w_ml, _w_conf, _w_fwd = 0.75, 0.10, 0.15
     if bool(_POLICY_FLAGS.get("enable_asset_class_ml_composite_v2")):
+        _raw_ac = str(pick.get("asset_class") or pick.get("category") or "").strip().upper()
         _weights_by_ac = (_RISK_POLICY.get("ml_composite_weights_by_asset") or {})
         _w = _weights_by_ac.get(_raw_ac) or _weights_by_ac.get("DEFAULT")
         if isinstance(_w, dict):
@@ -156,12 +128,8 @@ def _compute_ml_composite(pick: dict) -> tuple[float, str]:
         # Fallback path — apply penalty so it doesn't beat real composite picks.
         # Base: conf * 0.8 * 0.5 = conf * 0.4 (halved from old).
         ml_null_penalty = 0.5
-        # PR1 FIX (2026-05-27): CRYPTO confidence is anti-predictive.
-        # Zero out the fallback score for CRYPTO when ml_score is missing,
-        # rather than ranking on the inverted confidence signal.
-        if _raw_ac == "CRYPTO":
-            ml_null_penalty = 0.15  # Drastically reduce confidence fallback for crypto
-        elif bool(_POLICY_FLAGS.get("disable_non_crypto_ml_null_penalty_v2")):
+        if bool(_POLICY_FLAGS.get("disable_non_crypto_ml_null_penalty_v2")):
+            _raw_ac = str(pick.get("asset_class") or pick.get("category") or "").strip().upper()
             if _raw_ac and _raw_ac != "CRYPTO":
                 ml_null_penalty = 1.0
         score = conf * 0.8 * ml_null_penalty
@@ -357,7 +325,7 @@ PROVEN_WINNERS = {
     "drawdown_recovery_rsi_sol":               {"boost": 8,  "wr": 55.6},   # 27 trades, PF 3.99, +27% PnL
     "crypto_keltner_compression_expansion_v1": {"boost": 8,  "wr": 57.9},   # 95 trades, PF 2.77, +25% PnL
     "crypto_rsi_whaleconfirmed_v1":            {"boost": 5,  "wr": 57.6},   # 144 trades, PF 1.91, +28% PnL
-    # 2026-05-28: stocks_rsi2_pullback REMOVED — regressed to 30% WR / PF 0.032 on canonical pf_registry
+    "stocks_rsi2_pullback":                    {"boost": 10, "wr": 88.9},   # 9 trades, +13% PnL — small but 88.9% WR
     "rs-breakout-scout":                       {"boost": 8,  "wr": 69.2},   # 13 trades, PF 4.90, +26% PnL
     "Breakout Momentum":                       {"boost": 5,  "wr": 54.5},   # 33 trades, +32% PnL
     "quality-minus-junk":                      {"boost": 8,  "wr": 63.6},   # 22 trades, PF 1.64, +15% PnL
@@ -532,8 +500,8 @@ NON_CRYPTO_POLICY = {
         "allowed_trust": {"PROVEN", "RELIABLE", "DEVELOPING"},
     },
     "etf": {
-        "allowlist": {"cta_tsmom_blend", "cot_positioning",
-                      "proven_vwap_mean_reversion", "sector_rotation"},  # stocks_rsi2_pullback KILLED 2026-05-28 (30% WR / PF 0.032)
+        "allowlist": {"stocks_rsi2_pullback", "cta_tsmom_blend", "cot_positioning",
+                      "proven_vwap_mean_reversion", "sector_rotation"},
         "min_trades": 5,
         "min_wr": 40.0,
         "min_pf": 1.05,
@@ -1050,18 +1018,6 @@ def score_pick(pick, live_price, regime_data, now, fear_greed=0):
     score += direction_score
     # 2. Elite/quality score (35 pts max, was 20)
     quality_score = round(min(elite, 100) / 100 * quality_max)
-    # PR1 FIX (2026-05-27): CRYPTO elite_score is partially confidence-derived.
-    # Since confidence is anti-predictive for CRYPTO (conf>=0.9 => 14.4% WR),
-    # cap quality contribution when confidence is in the inversion zone.
-    # Non-crypto classes: elite_score IC ~0.20-0.39, no adjustment needed.
-    if asset_class == "crypto" and not non_crypto:
-        _c = float(pick.get("confidence", 0) or 0)
-        if _c > 0.90:
-            quality_score = max(0, quality_score - 10)  # Overconfidence penalty
-        elif _c > 0.85:
-            quality_score = max(0, quality_score - 5)   # Mild penalty
-        elif 0.50 <= _c <= 0.65:
-            quality_score = min(quality_max, quality_score + 5)  # Sweet spot bonus
     score += quality_score
     # 3. Freshness (15 pts — unchanged)
     freshness_score = 15 if age_h < 1 else 12 if age_h < 4 else 8 if age_h < 12 else 4 if age_h < 24 else 0
@@ -1500,9 +1456,6 @@ def score_pick(pick, live_price, regime_data, now, fear_greed=0):
         "elite_score": elite, "entry": entry, "live": live_price,
         "tp": tp, "sl": sl, "pnl_pct": round(pnl_pct, 2),
         "tp_remaining_pct": round(tp_rem, 1), "age_hours": round(age_h, 1),
-        # P1 FIX (2026-05-27): Populate signal_time from pick's actual timestamp
-        # so the dashboard shows per-pick age instead of "1.4h ago" for all rows.
-        "signal_time": str(pick.get("open_time") or pick.get("timestamp") or pick.get("entry_date") or ""),
         "strategy": str(pick.get("strategy") or pick.get("source_system") or "unknown"),
         "source": str(pick.get("source") or pick.get("source_system") or "unknown"),
         "source_system": str(pick.get("source_system") or "unknown"),

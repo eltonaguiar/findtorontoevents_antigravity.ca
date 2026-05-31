@@ -17,10 +17,7 @@ new picks without waiting for the next price-tracker pass.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
 from pathlib import Path
-
-from normalize import normalize_pick
 
 REPO = Path(__file__).resolve().parents[2]
 SUBMISSIONS = REPO / "data" / "ai_tournament" / "submissions"
@@ -48,11 +45,7 @@ def main() -> None:
     index = {_key(p): i for i, p in enumerate(latest)}
     added = updated = scanned = 0
 
-    # Include today's picks file in the merge process
-    today_picks_path = REPO / "data" / "ai_tournament" / f"picks_{datetime.now(timezone.utc).strftime("%Y%m%d")}.json"
-    all_submission_paths = sorted(list(SUBMISSIONS.glob("*.json")) + ([today_picks_path] if today_picks_path.exists() else []))
-
-    for path in all_submission_paths:
+    for path in sorted(SUBMISSIONS.glob("*.json")):
         try:
             data = json.loads(path.read_text())
         except json.JSONDecodeError as e:
@@ -67,7 +60,6 @@ def main() -> None:
             if isinstance(data, dict):
                 raw_pick.setdefault("model_id", data.get("model_id", ""))
                 raw_pick.setdefault("provider", data.get("provider", ""))
-            normalize_pick(raw_pick)
             k = _key(raw_pick)
             if k in index:
                 latest[index[k]] = raw_pick

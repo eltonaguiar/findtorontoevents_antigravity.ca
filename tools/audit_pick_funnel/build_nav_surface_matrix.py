@@ -170,18 +170,7 @@ def _chrono_split_pf(picks):
     return _pf(train), _pf(hold)
 
 
-def _top_source_concentration(picks):
-    """Return (top_source_share, top_source_name) for concentration check.
-    top_source_share = fraction of picks from the single most-common source_system."""
-    src_counts = Counter(p.get("source_system") or "unknown" for p in picks)
-    if not src_counts:
-        return 0, ""
-    top_src, top_n = src_counts.most_common(1)[0]
-    return top_n / len(picks), top_src
-
-
-def _why_no_edge(picks, surface_id, ac, wr_pct, pf, train_pf, holdout_pf, pass_bonferroni,
-                 top_src_share=0, top_src_name=""):
+def _why_no_edge(picks, surface_id, ac, wr_pct, pf, train_pf, holdout_pf, pass_bonferroni):
     reasons = []
     n = len(picks)
     if n < 30:
@@ -191,13 +180,7 @@ def _why_no_edge(picks, surface_id, ac, wr_pct, pf, train_pf, holdout_pf, pass_b
         gap = (train_pf if train_pf != float("inf") else 0) - (holdout_pf if holdout_pf != float("inf") else 0)
         if gap > 1.5:
             reasons.append(f"overfit=train_pf-holdout_pf={round(gap,2)}")
-    # Single-source concentration (P0: >60% → automatic is_edge=false)
-    if top_src_share > 0.60:
-        reasons.append(
-            f"concentration=single_source_share={int(top_src_share*100)}% ({top_src_name}) — "
-            f"cohort dominated by one source, not generalizable"
-        )
-    # Symbol concentration
+    # Concentration
     syms = Counter(p.get("symbol") for p in picks)
     if syms:
         top, top_n = syms.most_common(1)[0]
@@ -243,55 +226,15 @@ def _why_no_edge(picks, surface_id, ac, wr_pct, pf, train_pf, holdout_pf, pass_b
 # ---------- main ----------
 
 def _find_dashboard_data() -> Path:
-    """Find the best dashboard_data.json source.
-
-    Priority order (by trustworthiness, NOT file size):
-      1. audit_dashboard/data/dashboard_data.json  (canonical CI output)
-      2. audit/data/dashboard_data.json             (legacy path)
-      3. tmp/dashboard_data.json                    (last resort — local temp)
-
-    Previously this picked the LARGEST file, which caused silent fallback to
-    stale tmp/dashboard_data.json when the canonical path was missing (local
-    dev after CI fetch step didn't persist). Now it follows a strict priority
-    order and logs a WARNING when falling back to tmp/.
-    """
-    primary = REPO / "audit_dashboard" / "data" / "dashboard_data.json"
-    legacy = REPO / "audit" / "data" / "dashboard_data.json"
-    fallback = REPO / "tmp" / "dashboard_data.json"
-
-    for candidate in (primary, legacy):
-        if candidate.exists():
-            return candidate
-
-    if fallback.exists():
-        print("[build_nav_surface_matrix] WARNING: canonical dashboard_data.json missing "
-              f"(checked {primary}, {legacy}) — falling back to {fallback}. "
-              "This file may be stale or contain a subset of asset classes. "
-              "Run 'curl -o audit_dashboard/data/dashboard_data.json "
-              "https://findtorontoevents.ca/audit/data/dashboard_data.json' "
-              "to fetch the production version.")
-        return fallback
-
-    raise SystemExit(
-        f"No dashboard_data.json found — checked {primary}, {legacy}, {fallback}. "
-        "Run: curl -o audit_dashboard/data/dashboard_data.json "
-        "https://findtorontoevents.ca/audit/data/dashboard_data.json"
-    )
-
-
-def _load_blocked_source_systems() -> set:
-    """Import BLOCKED_SOURCE_SYSTEMS from audit_trail.quality_gates so historical
-    picks whose source is now banned in production don't inflate Smart/VA/HC/ELITE
-    cohorts on /audit. Fall back to an empty set if import fails (degrades to
-    pre-2026-05-28 behaviour rather than crashing the build)."""
-    try:
-        import sys
-        sys.path.insert(0, str(REPO))
-        from audit_trail.quality_gates import BLOCKED_SOURCE_SYSTEMS  # noqa: E402
-        return {s.lower() for s in BLOCKED_SOURCE_SYSTEMS}
-    except Exception as e:
-        print(f"[build_nav_surface_matrix] WARN: BLOCKED_SOURCE_SYSTEMS import failed ({e!r}); no source filter applied")
-        return set()
+    candidates = [
+        REPO / "audit_dashboard" / "data" / "dashboard_data.json",
+        REPO / "audit" / "data" / "dashboard_data.json",
+        REPO / "tmp" / "dashboard_data.json",
+    ]
+    cands = [c for c in candidates if c.exists()]
+    if not cands:
+        raise SystemExit("No dashboard_data.json found — checked audit_dashboard/, audit/, tmp/")
+    return max(cands, key=lambda p: p.stat().st_size)
 
 
 def build():
@@ -302,24 +245,7 @@ def build():
     rc = data.get("picks", {}).get("recent_closed", [])
     print(f"[build_nav_surface_matrix] recent_closed n={len(rc)}")
 
-    # 2026-05-28 Tier-0 fix: filter out picks whose source_system is now in
-    # BLOCKED_SOURCE_SYSTEMS. These are historical entries that production no
-    # longer emits; counting them inflates Smart/VA/HC/ELITE cohorts (e.g. the
-    # disputed CRYPTO Smart Picks WR 78.9% with 91.7% claude_gainer_st share).
-    # Ref: reports/ASSET_CLASS_EDGE_FIX_PLAN_2026-05-27.md action #2.
-    _blocked = _load_blocked_source_systems()
-    if _blocked:
-        n_before = len(rc)
-        rc = [p for p in rc if str(p.get("source_system") or "").lower() not in _blocked]
-        n_dropped = n_before - len(rc)
-        print(f"[build_nav_surface_matrix] BLOCKED_SOURCE_SYSTEMS filter: dropped {n_dropped} of {n_before} picks "
-              f"({len(_blocked)} banned sources)")
-
     classes = sorted({p.get("asset_class") for p in rc if p.get("asset_class")})
-    if len(classes) < 5:
-        print(f"[build_nav_surface_matrix] WARNING: only {len(classes)} asset classes found "
-              f"({classes}) — expected >=7 (BOND, COMMODITY, CRYPTO, EQUITY, ETF, FOREX, FUTURES). "
-              f"The source data is severely degraded. Consider re-fetching from production.")
     n_surfaces = len(SURFACES)
 
     out = {
@@ -339,26 +265,16 @@ def build():
         edge_classes = []
         for ac in classes + ["_overall"]:
             if ac == "_overall":
-                matched_ac = matched_all
+                bucket = _decisive(matched_all)
             else:
-                matched_ac = [p for p in matched_all if p.get("asset_class") == ac]
-            bucket = _decisive(matched_ac)
+                bucket = _decisive([p for p in matched_all if p.get("asset_class") == ac])
             n = len(bucket)
             if n == 0:
-                # 2026-05-28 Tier-1 fix: distinguish "the surface gate never
-                # admitted any pick for this class" (no_closed_picks) from
-                # "picks passed the gate but none have closed yet"
-                # (awaiting_closure). Counting matched-but-open picks prevents
-                # the misleading no_closed_picks label on in-flight cohorts
-                # (e.g. EQUITY verified_alpha had 2 picks pass the gate that
-                # had not yet resolved). Ref: ASSET_CLASS_EDGE_FIX_PLAN action #8.
-                n_matched_open = len(matched_ac)
                 per_class_rows.append({
-                    "asset_class": ac, "n": 0, "n_matched_open": n_matched_open,
-                    "wr_pct": None, "wr_shrunk_pct": None,
+                    "asset_class": ac, "n": 0, "wr_pct": None, "wr_shrunk_pct": None,
                     "pf": None, "train_pf": None, "holdout_pf": None,
                     "pass_holdout": False, "pass_bonferroni": False,
-                    "why_no_edge": "awaiting_closure" if n_matched_open > 0 else "no_closed_picks",
+                    "why_no_edge": "no_closed_picks",
                 })
                 continue
             wins = _wins(bucket)
@@ -368,17 +284,8 @@ def build():
             tr_pf, ho_pf = _chrono_split_pf(bucket)
             pass_ho = ho_pf is not None and ho_pf != float("inf") and ho_pf >= 1.2
             pass_bf = _bonferroni_test(wins, n, n_surfaces=n_surfaces)
-            # Concentration check (P0: >60% single-source → override is_edge)
-            top_src_share, top_src_name = _top_source_concentration(bucket)
+            why = _why_no_edge(bucket, sid, ac, wr, pf, tr_pf, ho_pf, pass_bf)
             is_edge = pass_ho and pass_bf and (pf is not None and (pf == float("inf") or pf >= 1.5))
-            # Override: single-source concentration > 60% → NOT an edge
-            # (e.g. CRYPTO Smart Picks: 91.7% claude_gainer_ml — see
-            #  reports/2026-05-25_crypto_78pct_wr_verification.md)
-            concentrated = top_src_share > 0.60
-            if is_edge and concentrated:
-                is_edge = False
-            why = _why_no_edge(bucket, sid, ac, wr, pf, tr_pf, ho_pf, pass_bf,
-                              top_src_share=top_src_share, top_src_name=top_src_name)
             if is_edge and ac != "_overall":
                 edge_classes.append(ac)
             per_class_rows.append({

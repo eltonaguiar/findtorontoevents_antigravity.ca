@@ -34,383 +34,6 @@
 -->
 <!-- INSERT NEW ENTRY BELOW THIS LINE -->
 
-<!-- 2026-05-28 — Data Quality: Events stale-filter + /audit banner honesty fix -->
-<!-- AUTO-INJECTED:INCIDENTS-ENHANCEMENTS:START -->
-
-<!-- Auto-generated section — do not hand-edit between START/END markers.
-     Source: ejaguiar1_stocks INCIDENT_* / ENHANCEMENT_* tables.
-     Distinct visual identity via the .incident-card / .enhancement-card classes
-     and the orange/green left border vs the default update-entry cards. -->
-<style>
-  .ie-section { margin: 28px 20px; padding: 20px 22px; background: linear-gradient(135deg, rgba(245,158,11,0.07), rgba(34,197,94,0.07)); border: 2px solid rgba(245,158,11,0.35); border-radius: 12px; max-width: 820px; margin-left: auto; margin-right: auto; }
-  .ie-section > h2 { margin: 0 0 6px; font-size: 19px; color: #f59e0b; }
-  .ie-section > .intro { color: #cbd5e1; font-size: 13px; margin: 0 0 14px; line-height: 1.55; }
-  .ie-section > .intro a { color: #93c5fd; text-decoration: underline; font-weight: 600; }
-  .ie-explainer { background: rgba(15,23,42,0.5); border: 1px solid rgba(148,163,184,0.2); border-radius: 8px; padding: 12px 14px; margin: 0 0 14px; font-size: 12.5px; color: #cbd5e1; line-height: 1.55; }
-  .ie-explainer strong { color: #fbbf24; }
-  .ie-explainer code { background: rgba(0,0,0,0.3); padding: 1px 5px; border-radius: 3px; font-size: 11px; color: #fcd34d; }
-  table.ie-class-summary { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0 16px; }
-  table.ie-class-summary th { background: rgba(0,0,0,0.25); padding: 6px 8px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; border-bottom: 1px solid rgba(148,163,184,0.2); }
-  table.ie-class-summary td { padding: 7px 8px; border-bottom: 1px solid rgba(148,163,184,0.08); color: #cbd5e1; vertical-align: top; }
-  table.ie-class-summary tr:hover td { background: rgba(96,165,250,0.05); }
-  table.ie-class-summary .cls { font-weight: 700; color: #93c5fd; }
-  table.ie-class-summary .p0 { color: #ef4444; font-weight: 700; }
-  table.ie-class-summary .top-issue { color: #f8fafc; font-size: 11.5px; }
-  .incident-card { background: rgba(239,68,68,0.06); border-left: 4px solid #ef4444; border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 8px 0; font-size: 13px; }
-  .incident-card.sev-P1 { border-left-color: #f59e0b; background: rgba(245,158,11,0.05); }
-  .enhancement-card { background: rgba(34,197,94,0.06); border-left: 4px solid #22c55e; border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 8px 0; font-size: 13px; }
-  .ie-card-meta { font-size: 11px; color: #9ca3af; margin-top: 3px; }
-  .ie-card a { color: #93c5fd; text-decoration: none; font-weight: 600; }
-  .ie-card a:hover { text-decoration: underline; color: #60a5fa; }
-  .ie-class { display: inline-block; background: rgba(96,165,250,0.18); color: #93c5fd; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; margin-right: 5px; }
-  .ie-section h3 { font-size: 14px; margin: 16px 0 6px; }
-</style>
-<div class="ie-section">
-  <h2>🐛 Open Incidents + 🚀 Top Enhancements — Live from /audit</h2>
-  <p class="intro"><strong>Refreshed:</strong> 2026-05-29 05:56 UTC · <strong>44 open incidents</strong> (21 P0 · 15 P1) · <strong>69 enhancements</strong> in backlog · across 9 asset-class buckets.</p>
-
-  <div class="ie-explainer">
-    <strong>What this section is:</strong> a live readout of every known issue + improvement proposal in the trading pipeline, sliced per asset class.
-    <strong>Where the data lives:</strong> 18 MySQL tables — <code>INCIDENT_&lt;CLASS&gt;</code> + <code>ENHANCEMENT_&lt;CLASS&gt;</code> for STOCKS / ETFS / CRYPTO / FOREX / COMMODITIES / BONDS / FUTURES / PENNY + <code>OVERALL</code> for cross-cutting issues — exported to <a href="/audit/data/incidents_enhancements_feed.json">JSON</a> and rendered to the dashboard at <a href="/audit/incidents.html">/audit/incidents.html</a> (full filterable view).
-    <strong>How it updates:</strong> peer-AI audits (Claude / Ring / Qwen / Kilo / Grok / opencode) seed new findings via <code>tools/audit_pick_funnel/cli_track.py</code>; the renderer runs nightly via <code>incidents-enhancements-nightly.yml</code> and FTP-pushes <code>incidents.html</code> + this <code>updates/index.html</code> block.
-    <strong>How to read severity:</strong> <span style="color:#ef4444">P0</span> = blocks the page from being trustable (data corruption, broken gate, false claim); <span style="color:#f59e0b">P1</span> = misleading or stale but page still works; P2/P3 = cleanup. Enhancement impact: HIGH = expected to materially lift WR/PF or close a known data gap.
-  </div>
-
-  <h3 style="color:#93c5fd">Per-asset-class summary</h3>
-  <table class="ie-class-summary">
-    <thead><tr><th>Class</th><th>Open #</th><th>P0</th><th>Top issue</th><th>Enh #</th><th>Top enhancement</th></tr></thead>
-    <tbody>
-      <tr>
-        <td class="cls">OVERALL</td>
-        <td>21</td>
-        <td class="p0">15</td>
-        <td class="top-issue">Profitable-but-filtered picks are not surfaced anywhere</td>
-        <td>46</td>
-        <td class="top-issue">Schema drift watchdog nightly workflow (information_schema snapshot + automated …</td>
-      </tr>
-      <tr>
-        <td class="cls">STOCKS</td>
-        <td>4</td>
-        <td class="p0">1</td>
-        <td class="top-issue">PEAD equity strategy stuck in shadow mode</td>
-        <td>3</td>
-        <td class="top-issue">Wire existing VIX&lt;22 regime gate (feat/equity-vix-regime-gate-sidecar-2026-05-13…</td>
-      </tr>
-      <tr>
-        <td class="cls">ETFS</td>
-        <td>1</td>
-        <td class="p0">—</td>
-        <td class="top-issue">All 5 ETF strategies on probation with ZERO verified forward trades</td>
-        <td>3</td>
-        <td class="top-issue">Make VIX-gated sector rotation the primary ETF sleeve</td>
-      </tr>
-      <tr>
-        <td class="cls">CRYPTO</td>
-        <td>4</td>
-        <td class="p0">—</td>
-        <td class="top-issue">CRYPTO ML strategies DSR&gt;=0.9995 on n=25-34 displayed without &#39;insufficient n&#39; badge</td>
-        <td>3</td>
-        <td class="top-issue">Enable BTC UTC-hour death-zone filter (M-001 / QW-3) in score_booster.py - rejec…</td>
-      </tr>
-      <tr>
-        <td class="cls">FOREX</td>
-        <td>4</td>
-        <td class="p0">1</td>
-        <td class="top-issue">All FOREX strategies losers except cta_cross_asset_tsmom SHORT (93% USDJPY concentration)</td>
-        <td>2</td>
-        <td class="top-issue">FOREX carry-factor scaffold (G10 long high-yield / short low-yield) as rescue le…</td>
-      </tr>
-      <tr>
-        <td class="cls">COMMODITIES</td>
-        <td>4</td>
-        <td class="p0">3</td>
-        <td class="top-issue">COMMODITY headline PF/WR still contaminated by pre-clean COT aggregation</td>
-        <td>3</td>
-        <td class="top-issue">Recompute class health from deduped independent COT cycles only</td>
-      </tr>
-      <tr>
-        <td class="cls">BONDS</td>
-        <td>2</td>
-        <td class="p0">1</td>
-        <td class="top-issue">Antigravity_bond: 0% WR on n=9 — kill emission</td>
-        <td>6</td>
-        <td class="top-issue">Wire bond_scanner.py (yield_momentum, duration_rotation, mean_reversion) + promo…</td>
-      </tr>
-      <tr>
-        <td class="cls">FUTURES</td>
-        <td>2</td>
-        <td class="p0">—</td>
-        <td class="top-issue">FUTURES is a zombie tile with real futures hidden under COMMODITY</td>
-        <td>2</td>
-        <td class="top-issue">Replace empty FUTURES tile with unified futures taxonomy</td>
-      </tr>
-      <tr>
-        <td class="cls">PENNY</td>
-        <td>2</td>
-        <td class="p0">—</td>
-        <td class="top-issue">skyrocket_detector NOT wired to production</td>
-        <td>1</td>
-        <td class="top-issue">Implement float-squeeze detector from skyrocket_detector framework</td>
-      </tr>
-    </tbody>
-  </table>
-
-<h3 style="color:#ef4444">Top 10 open P0/P1 incidents</h3>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>Profitable-but-filtered picks are not surfaced anywhere</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>audit_trail/quality_gates.py + dashboard_generator.py audit surfaces</code> · reporter: gpt-5.4/openai · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>HC JS/Python parity drift can change eligibility by surface</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>audit_dashboard/hc_filter.js / tools/dashboard_hc_rules.py</code> · reporter: gpt-5.4/openai · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>Cherry-picked SUPREME EDGE stats (82% WR / PF 13+) surfaced without &#39;post-hoc segment search&#39; caveat</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>audit_dashboard/template.html SUPREME EDGE block</code> · reporter: opencode/ring-2.6-1t + 3-engine swarm · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>smart_picks_engine weights confidence-derived elite/quality at 35% — structurally inverts the ranker</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>alpha_engine/smart_picks_engine.py</code> · reporter: opencode/ring-2.6-1t + 3-engine swarm · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>sync_active_mysql_picks_to_json upstream writer missing — root cause of 0.09% raw-pick outcome coverage</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>alpha_engine/active_picks_sync.py (proposed) + forward_validator.validate_picks()</code> · reporter: opencode/ring-2.6-1t · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>PnL integrity mismatch on 38.97% of sampled closed picks</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks.pnl_pct integrity</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>WON status rows show avg pnl_pct = -41.1%</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks.status=&#39;WON&#39; rows</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>56,559 ghost rows in trading_picks (top cohort: 20,474 identical MATICUSDT entries)</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks ghost-row write path</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>29.2M open positions in trading_picks; validator frozen 270h</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>alpha_engine/forward_validator + trading_picks open queue</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-  <div class="incident-card ie-card sev-P0">
-    <span class="ie-class">OVERALL</span> <strong>trust_score NULL on 99.99% of closed picks</strong>
-    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks.trust_score / audit_dashboard/hc_filter.js</code> · reporter: claude-opus-4-7 · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
-  </div>
-<h3 style="color:#22c55e">Top 5 HIGH-impact enhancements</h3>
-  <div class="enhancement-card ie-card">
-    <span class="ie-class">OVERALL</span> <strong>Schema drift watchdog nightly workflow (information_schema snapshot + automated diff vs version-controlled baseline)</strong>
-    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category DATA_FEED · target: 2026-06-10 · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
-  </div>
-  <div class="enhancement-card ie-card">
-    <span class="ie-class">OVERALL</span> <strong>MySQL sync workflow silent-fail removal + explicit failure + alert (remove || echo non-fatal swallow)</strong>
-    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category DATA_FEED · target: 2026-06-08 · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
-  </div>
-  <div class="enhancement-card ie-card">
-    <span class="ie-class">OVERALL</span> <strong>Schema drift watchdog nightly workflow (information_schema snapshot + diff vs baseline in schemas/)</strong>
-    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category DATA_FEED · target: 2026-06-10 · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
-  </div>
-  <div class="enhancement-card ie-card">
-    <span class="ie-class">OVERALL</span> <strong>Fix duplicate leaderboard entries (source=&quot;&quot; inflation) + reconcile alpha_engine aggregate loss vs sub-strat buried winners</strong>
-    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category UI · target: 2026-06-08 · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
-  </div>
-  <div class="enhancement-card ie-card">
-    <span class="ie-class">OVERALL</span> <strong>Fix incidents.html EST timestamps + add enhancement_plan + target_date columns to ENHANCEMENT tables</strong>
-    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category DATA_FEED · target: 2026-06-10 · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
-  </div>
-<p style="margin:14px 0 0;font-size:12px;color:#94a3b8">→ Full filterable table with every row + asset-class drill-downs: <a href="/audit/incidents.html" style="color:#fbbf24;font-weight:700">/audit/incidents.html</a></p>
-</div>
-<!-- AUTO-INJECTED:INCIDENTS-ENHANCEMENTS:END -->
-
-  <div class="update-entry" style="border-left:4px solid #ef4444;padding:14px 18px;margin:18px 0;background:rgba(239,68,68,0.06);border-radius:0 8px 8px 0">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-    <span style="font-weight:700;font-size:14px;color:#fca5a5">Data Quality Audit — Events + /audit Stocks</span>
-    <span style="font-size:11px;color:#94a3b8">2026-05-28</span>
-  </div>
-  <p style="font-size:12.5px;color:#cbd5e1;line-height:1.55;margin:0 0 8px">
-    <strong>Events (Goal #3):</strong> <code>scrape-events.yml</code> was failing every run since 2026-05-26 — the "Validate JSON" step asserted <code>metadata.totalEvents == len(events.json)</code>, but <code>add_missing_events.py</code> and the date-cull step mutate <code>events.json</code> after the scraper finalizes <code>metadata.json</code>, so the assertion always failed → no commit → deploy got no fresh file → live page frozen with <strong>5,255 stale events (36.9% of catalog)</strong>.
-    <strong>Fix:</strong> dropped the premature equality assert (derived data) + added a "Resync metadata totalEvents" step after the cull that authors totalEvents from the final <code>events.json</code> across all 4 metadata files. <code>fix_event_data.py</code> also patched to catch title-prefix <code>CANCELLED:</code> / <code>**CANCELLED**</code> events (21 of 22 missed by the old status-only filter). <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/commit/0eab0b31f" style="color:#93c5fd;text-decoration:underline">0eab0b31f</a>.
-  </p>
-  <p style="font-size:12.5px;color:#cbd5e1;line-height:1.55;margin:0 0 8px">
-    <strong>/audit Stocks (Goal #1):</strong> The live <code>/audit</code> page was rendering a stale MAJOR GOAL banner showing <strong>"EQUITY — T2 candidate PF 1.55 WR 51.4% n=426 — Scale"</strong> — numbers from a pre-2026-05-05 <code>dashboard_data.json</code> build. Canonical <code>pf_registry.by_asset_class_policy_clean_net</code> says EQUITY is actually <strong>n=9 / WR 22.2% / PF 0.021 (FAIL)</strong>. The <code>DISPUTED</code> banner from Tier-0 P0 commit <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/commit/f6333ce64" style="color:#93c5fd;text-decoration:underline">f6333ce64</a> also wasn't reaching the live page. <strong>Fix:</strong> synced the 7-line MAJOR GOAL banner from <code>template.html</code> → deployable <code>index.html</code> + FTP-deployed both files. All 6 classes now show FAIL/INSUFF-N/DISPUTED text on the live page.
-  </p>
-  <p style="font-size:12px;color:#94a3b8;margin:0;line-height:1.45">
-    <strong>Key files:</strong> <code>.github/workflows/scrape-events.yml</code> (metadata resync), <code>fix_event_data.py</code> (cancelled-prefix detection), <code>audit_dashboard/index.html</code> (banner sync). <strong>Root cause:</strong> 4 divergent EQUITY narratives (verdict n=3, registry n=9, raw-DB 2w n=8,249, live HTML n=426) — only <code>pf_registry.by_asset_class_policy_clean_net</code> is canonical.
-  </p>
-</div>
-
-<!-- 2026-05-27 — EAGLE v2 Enhanced Review (12-Engine Consensus) by Kimi K2.6 Cloud -->
-<div class="update-entry" style="--dot-color: #a855f7; background: #1a0a2e; border: 2px solid #a855f7; margin: 10px 20px; border-radius: 12px; padding: 18px 22px; max-width: 820px; margin-left: auto; margin-right: auto;" data-tags="eagle,audit,meta-synthesis,12-engine,consensus,data-integrity,oscillation,quick-wins,remaining-items,goal-1" data-category="trading" data-types="documentation,improvement,research">
-  <div class="update-date" style="line-height:1.5">May 27, 2026 — <strong style="color:#a855f7;">🦅 EAGLE v2: Enhanced Cross-Partner Review — 12-Engine Consensus + Data-Rot P0s</strong></div>
-  <div class="update-body" style="margin-top:10px;color:#d1d5db;font-size:0.92em;line-height:1.6;">
-    <p><strong>Model:</strong> Kimi K2.6 (via Cloud) | <strong>Time:</strong> 10:31 EDT | <strong>Branch:</strong> <code>eagle-quickwins-2026-05-27</code></p>
-    <p>Second-pass enhancement of the 02:31 EDT review, synthesizing <strong>8+ hours of multi-model activity</strong> across 12 AI engines (Opus 4.7, GPT-5.4, Grok 4.3, DeepSeek-v4, MiMo, MiniMax, Mercury 2, Qwen, Sonnet 4.6, Kimi K2.6 v1/v2).</p>
-    <ul style="margin:8px 0;padding-left:18px;">
-      <li><strong>New P0:</strong> <code>won_pnl_contradiction</code> escalated from 3 → 10 rows, including a <span style="color:#ef4444;font-weight:700;">catastrophic -106,700.68%</span> corrupted AUDUSD=X row labeled <code>TP_HIT_RESOLVED</code> — resolver sign bug confirmed.</li>
-      <li><strong>Oscillation analysis:</strong> 3 structural mean-reversion candidates (AUDUSD carry, BTC VWAP+Funding, TLT/IEF yield curve) with regime-break auto-revoke logic.</li>
-      <li><strong>12-engine consensus:</strong> All partners independently converged on the same execution order — data integrity P0s → VIX gate wiring → CRYPTO whitelist → FOREX contradiction → orphaned gates.</li>
-      <li><strong>MiMo formalization:</strong> Bounded hot-streak exemption criteria (≥10 wins or 70% WR rolling 20, PF&gt;1.5, DSR≥0.85) with hard floors that never relax.</li>
-      <li><strong>MiniMax schema:</strong> 5-table DB layout (incidents + enhancements + roadmap_items + resolution_log + progress_log) with full audit trail.</li>
-    </ul>
-    <p style="margin-top:10px;"><strong>Reports:</strong></p>
-    <ul style="margin:4px 0;padding-left:18px;">
-      <li><a href="/reports/EAGLE_quick_wins_2026-05-27_1031_EDT_Kimi_K2.6_Cloud.md" style="color:#93c5fd;">Quick Wins (v2)</a> — 10 PRs, implementation order, data-rot universal blocker.</li>
-      <li><a href="/reports/EAGLE_remaining_items_2026-05-27_1031_EDT_Kimi_K2.6_Cloud.md" style="color:#93c5fd;">Remaining Items (v2)</a> — direct answers to user questions, Batch A/B backlog, per-class top strategy table, incidents ENH-035–037.</li>
-    </ul>
-    <p style="margin-top:8px;font-size:0.85em;color:#94a3b8;">Cross-references: Opus 4.7 <a href="/reports/EAGLE_end_to_end_review_2026-05-27_claude_opus_4_7.md" style="color:#93c5fd;">end-to-end review</a> · Grok 4.3 <a href="/reports/EAGLE_2026-05-27_1016_EST_Grok43_xAI_scheduled_continuation.md" style="color:#93c5fd;">18-cycle recurring loop</a> · Opus <a href="/reports/EAGLE_range_bound_2026-05-27_claude_opus_4_7.md" style="color:#93c5fd;">range-bound analysis</a></p>
-  </div>
-</div>
-
-<!-- 2026-05-27 — EAGLE: End-to-End Strategy Review (All 9 Asset Classes) by Claude Opus 4.7 -->
-<div class="update-entry">
-  <div class="date">May 27, 2026</div>
-  <h3>🦅 EAGLE: Full End-to-End Strategy Review — All 9 Asset Classes</h3>
-  <p><strong>Model:</strong> Claude Opus 4.7 (via CommandCode) | <strong>Branch:</strong> <code>feat/EAGLE-2026-05-27-end-to-end-review</code></p>
-  <p>Complete end-to-end audit of all 9 asset classes from symbol universe → scanners → strategies → scoring → quality gates → safety gates → resolver → dashboard. Reviewed ~10,500 lines of safety gate logic, all 8 asset-class 90-day plans, institutional readiness plan, and DAILY_IDEAS.</p>
-
-  <h4>Key Findings</h4>
-  <ul>
-    <li><strong>No class is institutional-ready today.</strong> EQUITY is closest (T2-candidate PF 1.57, VIX&lt;22 backtest PF 5.37 awaiting wire-up)</li>
-    <li><strong>COMMODITY PF 2.49 is FALSIFIED</strong> — COT over-emission. Real post-dedup: n≈5, WR 40%, PF 0.17</li>
-    <li><strong>FOREX correctly disabled.</strong> SHORT-only PF 8.11 on n=29 survives; LONG 80% volume at 29.4% WR is anti-edge</li>
-    <li><strong>PENNY/MEME permanently quarantined.</strong> MEMECOIN PF 0.50/WR 15.7% n=1,869; PENNY PF 0.19/WR 6.8% n=148</li>
-    <li><strong>Safety gates are calibrated correctly.</strong> Confidence &gt;0.90 band WR=14% (correctly blocked); 0.85-0.90 band WR=82% (correctly allowed)</li>
-    <li><strong>9 quick wins identified</strong> — highest leverage: wire VIX&lt;25 into ETF sector emitter (S effort, +0.5-1.0 PF lift, backtest PF 3.22)</li>
-    <li><strong>3 range-bound "sure thing" patterns:</strong> AUDUSD carry-driven oscillation, BTC/ETH VWAP + funding exhaustion, TLT/IEF yield-curve oscillation</li>
-  </ul>
-
-  <h4>Per-Class Top Strategy</h4>
-  <table style="width:100%; border-collapse: collapse; margin: 8px 0;">
-    <tr style="background:rgba(245,158,11,0.1);"><th style="text-align:left;padding:4px 8px;">Class</th><th style="text-align:left;padding:4px 8px;">Strategy</th><th style="text-align:left;padding:4px 8px;">PF Target</th><th style="text-align:left;padding:4px 8px;">Effort</th></tr>
-    <tr><td style="padding:3px 8px;">EQUITY</td><td style="padding:3px 8px;">VIX&lt;22 12-1 Momentum on 20-25 LC</td><td style="padding:3px 8px;">1.87-2.37</td><td style="padding:3px 8px;">S-M</td></tr>
-    <tr style="background:rgba(148,163,184,0.05);"><td style="padding:3px 8px;">ETF</td><td style="padding:3px 8px;">11-Sector Rotation + VIX&lt;25</td><td style="padding:3px 8px;">1.98-2.48</td><td style="padding:3px 8px;">S</td></tr>
-    <tr><td style="padding:3px 8px;">CRYPTO</td><td style="padding:3px 8px;">Liquid Core (25 syms) + On-Chain + Source Whitelist</td><td style="padding:3px 8px;">1.50-1.66</td><td style="padding:3px 8px;">M</td></tr>
-    <tr style="background:rgba(148,163,184,0.05);"><td style="padding:3px 8px;">COMMODITY</td><td style="padding:3px 8px;">Carry-Momo Double-Sort 18 futures (Miffre 2010)</td><td style="padding:3px 8px;">1.50-1.80</td><td style="padding:3px 8px;">M</td></tr>
-    <tr><td style="padding:3px 8px;">FOREX</td><td style="padding:3px 8px;">DISABLED — SHORT-only 4 majors + DXY (if revived)</td><td style="padding:3px 8px;">1.30-1.50</td><td style="padding:3px 8px;">M</td></tr>
-    <tr style="background:rgba(148,163,184,0.05);"><td style="padding:3px 8px;">FUTURES</td><td style="padding:3px 8px;">Merge + Overnight Drift MES + Asia MR MGC</td><td style="padding:3px 8px;">Unknown</td><td style="padding:3px 8px;">M</td></tr>
-    <tr><td style="padding:3px 8px;">BOND</td><td style="padding:3px 8px;">Research-only — Curve-Carry TLT/IEF/SHY</td><td style="padding:3px 8px;">Unknown</td><td style="padding:3px 8px;">S</td></tr>
-    <tr style="background:rgba(148,163,184,0.05);"><td style="padding:3px 8px;">PENNY/MEME</td><td style="padding:3px 8px;">PERMANENTLY QUARANTINED</td><td style="padding:3px 8px;">—</td><td style="padding:3px 8px;">—</td></tr>
-  </table>
-
-  <h4>Quick Wins (9 PRs)</h4>
-  <ol>
-    <li><strong>P0:</strong> Re-derive COMMODITY PF/WR post-COT dedup (data integrity)</li>
-    <li><strong>P0:</strong> Wire VIX&lt;25 gate into ETF sector emitter (S effort, +0.5-1.0 PF)</li>
-    <li><strong>P0:</strong> EQUITY universe split — 20-25 LC vs penny/meme drag</li>
-    <li><strong>P1:</strong> ADV minimum gate (>$1M daily vol) in production_scanner</li>
-    <li><strong>P1:</strong> CRYPTO source whitelist — restrict to 5-6 high-PF sources</li>
-    <li><strong>P1:</strong> Enable CRYPTO_ONCHAIN_MOMENTUM_ENABLED=1 (free Glassnode)</li>
-    <li><strong>P2:</strong> Set FRED_API_KEY in GitHub secrets (economic data)</li>
-    <li><strong>P2:</strong> Fix 4 stale resolved incidents showing OPEN</li>
-    <li><strong>P3:</strong> MD dedup skill (<code>/md-dedup</code>) — identify unique vs duplicate .md files</li>
-  </ol>
-
-  <p><strong>Remaining items:</strong> 40+ workstream items (Honesty A-G, Edge Quality B, Portfolio C, Structural D, Swarm E, Governance G, Coverage F) + per-class enhancements documented in <code>reports/EAGLE_remaining_items_2026-05-27_claude_opus_4_7.md</code></p>
-  <p><strong>New roadmap DB table:</strong> <code>ejaguiar1_stocks.roadmap_items</code> schema proposed to unify incidents, enhancements, quick wins, and workstream items into one canonical ledger (see <code>reports/2026-05-27_enhancements_roadmap_db_schema.md</code>)</p>
-  <p><strong>Related reports:</strong> <a href="../reports/EAGLE_end_to_end_review_2026-05-27_claude_opus_4_7.md">Full EAGLE Review</a> | <a href="../reports/EAGLE_quick_wins_2026-05-27_claude_opus_4_7.md">Quick Wins</a> | <a href="../reports/EAGLE_remaining_items_2026-05-27_claude_opus_4_7.md">Remaining Items</a> | <a href="../reports/EAGLE_per_class_top_strategy_2026-05-27_claude_opus_4_7.md">Top Strategies</a> | <a href="../reports/EAGLE_safety_gate_exemptions_2026-05-27_claude_opus_4_7.md">Safety Gate Exemptions</a> | <a href="../reports/EAGLE_range_bound_2026-05-27_claude_opus_4_7.md">Range-Bound Analysis</a></p>
-</div>
-
-<!-- 2026-05-27 — EAGLE 12-partner audit meta-synthesis -->
-<div class="update-entry">
-  <h3>2026-05-27 — EAGLE 12-Partner Audit Meta-Synthesis (Claude Opus 4.7)</h3>
-  <p><strong>What it is:</strong> Consolidation of <strong>12 independent AI partner audits</strong> of the trading pipeline (Grok 4.3 xAI, Claude Sonnet 4.6 Copilot ×2, qwen-coder, anonymous stub, Mercury 2 Inception Labs, MiMo-V2.5 Xiaomi, MiniMax Agent, opencode/deepseek-v4-flash-free, GPT-5 OpenAI Codex, GPT-5.4 OpenAI, Kimi K2.6 Cloud). Cross-validated against canonical <code>pf_registry.json::by_asset_class_policy_clean_net</code>. Flags partner claims that don't reconcile (most common: quoting deprecated <code>by_asset_class_raw</code> view).</p>
-  <p><strong>Final canonical decisions:</strong> MiniMax 5-table DB schema (with audit-log tables) | Opus full-SHA256 dedup tool (<code>tools/dedup_md_files.py</code>) | MiMo-V2.5 conviction-override thresholds (≥10 consec wins OR ≥70% rolling-20 WR → relaxed Sharpe 0.3 / DD 25% with forced 1.5× ATR trailing stop) | MiMo per-class gate profiles (PENNY/MEME 40% DD + 1% size, CRYPTO 24/7 stops, BONDS relaxed Sharpe) | MiniMax 5-phase 12-week roadmap | Mean-reversion template (OU half-life + Bollinger z-score) replaces missing alpha category.</p>
-  <p><strong>Foundation order (12-partner consensus):</strong> PRs #9 / #14 / #15 → forward_validator restart → QW-1..QW-5 strategy sprint → 30d clean data → Stage-2 institutional gate → real money.</p>
-  <p><strong>Red flag carried across all partners:</strong> 8 of 12 quoted CRYPTO PF 1.30 / n=8,122 (deprecated raw view). Canonical post-M-067 is <strong>PF 0.96 / n=210 / WR 30.95%</strong>. Strategic recommendations built on the wrong number need re-grounding before real-money sizing.</p>
-  <p><strong>Related reports:</strong> <a href="../reports/EAGLE_2026-05-27_0218_EDT_Claude-Opus-47_Anthropic_meta_synthesis_5partner_review.md">12-partner meta-synthesis</a> | <a href="../reports/2026-05-27_quick_wins_from_90day_plans.md">QW-1..QW-5</a> | <a href="../reports/2026-05-27_remaining_items_from_90day_plans.md">Remaining items</a> | <a href="../reports/2026-05-27_enhancements_roadmap_db_schema.md">DB schema</a> | <a href="../reports/2026-05-27_multi_ai_pr_review_verdicts.md">PR review verdicts</a> | <a href="../reports/transcript_scan_5ad07b21_t2h.md">Session transcript scan (414 OPEN items pre-triage)</a></p>
-  <p><strong>Live action-item ledger:</strong> <code>audit_dashboard/data/incidents_enhancements_5partner_synthesis_2026-05-27.json</code> — currently 13 enhancements + 2 meta-incidents with full UTC/EDT timeline. Auto-updated by the 30-min EAGLE consolidation cron.</p>
-</div>
-
-<!-- 2026-05-25 — Audit Deep-Dive Session: CI status, incident review, peer consultations, dashboard analysis -->
-<div class="update-entry" data-date="2026-05-25" data-type="fix" data-category="trading">
-  <div class="date-badge">May 25, 2026</div>
-  <h3>🔍 Audit Deep-Dive — GitHub Actions, Incidents Review &amp; Dashboard Analysis</h3>
-  
-  <p><strong>Purpose:</strong> Comprehensive review of CI health, audit/incidents.html tasks, peer consultations, and AI tournament/pick quality assessment.</p>
-  
-  <div style="background:rgba(239,68,68,0.08); border-left:4px solid #ef4444; padding:10px 14px; margin:10px 0;">
-    <strong style="color:#ef4444">GitHub Actions Status</strong><br>
-    • <strong>11 workflows with failures</strong> in last 100 runs (across 90 unique workflows)<br>
-    • Worst: "Deploy Competition to Live Site" — 5/7 failures<br>
-    • Also failing: Outcome Resolver, Winner Pattern Scanner, Sports endpoint smoke test, CI Tests, MOMENTUM CATCHER, Forex Smart Picks, Pick Monitor &amp; Price Validator<br>
-    • All other workflows actively running or completed successfully
-  </div>
-  
-  <div style="background:rgba(245,158,11,0.08); border-left:4px solid #f59e0b; padding:10px 14px; margin:10px 0;">
-    <strong style="color:#f59e0b">Top P0 Incidents (from /audit/incidents.html)</strong><br>
-    • <strong>signal_outcomes table 82 days stale</strong> — outcome resolver dead, ALL forward-WR unverifiable<br>
-    • <strong>PnL mismatch on 38.97% rows</strong> — ~10K rows corrupt, all cohort WR/PF stats suspect<br>
-    • <strong>WON label bug</strong> — 2,531 'WON' rows avg pnl=-41.13% (losing trades labeled won)<br>
-    • <strong>sync writer missing</strong> — only 0.09% of raw picks have outcomes recorded<br>
-    • <strong>trust_score NULL on 99.99%</strong> — HC overlay unverified on nearly all closed picks<br>
-    • <strong>56,559 ghost rows</strong> — duplicate entries (MATICUSDT top cohort: 20,474 identical)<br>
-    • <strong>forward_validator frozen 270h</strong> — 29.2M open positions not being resolved<br>
-    • <strong>smart_picks confidence inverted</strong> — structurally flips the ranker
-  </div>
-  
-  <div style="background:rgba(34,197,94,0.08); border-left:4px solid #22c55e; padding:10px 14px; margin:10px 0;">
-    <strong style="color:#22c55e">Audit Dashboard Findings</strong><br>
-    • Main dashboard last updated 2026-05-21 (4 days stale), many tables showing "Loading..."<br>
-    • HyroTrader page returns 404<br>
-    • AI Tournament Phase 1B active — collecting picks from 8 models, no ranked data yet<br>
-    • Consensus features identified per asset class (equity, ETF, crypto, forex, commodity, bond)
-  </div>
-  
-  <div style="background:rgba(15,23,42,0.3); border-left:4px solid #3b82f6; padding:10px 14px; margin:10px 0;">
-    <strong style="color:#3b82f6">Peer Consultation Results</strong><br>
-    • Opencode consulted → confirmed priorities: data integrity chain (#2→#5→#6) is right fix order<br>
-    • Added recommendations: audit trail gap, schema validation constraints, dead validator alerting<br>
-  </div>
-  
-  <div style="margin-top:12px;">
-    <strong style="color:#cbd5e1">Recommended next steps:</strong><br>
-    <span style="color:#ef4444">• IMMEDIATE:</span> Fix signal_outcomes resolver + PnL reconciliation (unlocks everything)<br>
-    <span style="color:#f59e0b">• NEXT SESSION:</span> Trust score backfill + smart_picks_engine weight fix + ghost row dedup<br>
-    <span style="color:#22c55e">• LOW-EFFORT:</span> Add insufficient-n badges, remove IPO claim, kill BOND emission, revive Swarm Picks tab
-  </div>
-</div>
-<!-- END ENTRY -->
-
-<!-- 2026-05-25 — CI Fixes: signal_outcomes resolver, won-PNL backfill, deploy competition -->
-<div class="update-entry" data-date="2026-05-25" data-type="fix" data-category="trading">
-  <div class="date-badge">May 25, 2026</div>
-  <h3>🔧 CI/Infrastructure Fixes Deployed to Main</h3>
-  
-  <p><strong>Purpose:</strong> Address the top 3 CI failures identified during audit deep-dive.</p>
-  
-  <div style="background:rgba(34,197,94,0.08); border-left:4px solid #22c55e; padding:10px 14px; margin:10px 0;">
-    <strong style="color:#22c55e">✅ 1. Signal Outcomes Resolver — FIXED</strong><br>
-    • Wired <code>active_picks_sync.py --apply</code> into <code>.github/workflows/outcome-resolver.yml</code><br>
-    • Runs CRYPTO/EQUITY/FOREX every hour BEFORE the main resolver<br>
-    • Bridges ACTIVE→CLOSED: reads at_raw_picks from MySQL, detects TP/SL/time-exit via live prices, writes to both at_raw_picks AND closed_picks.json<br>
-    • Expected: signal_outcomes table should start receiving data within hours instead of being stuck at 0.09% (121 rows since March 4)<br>
-    • File changed: <code>.github/workflows/outcome-resolver.yml</code>
-  </div>
-  
-  <div style="background:rgba(245,158,11,0.08); border-left:4px solid #f59e0b; padding:10px 14px; margin:10px 0;">
-    <strong style="color:#f59e0b">⚠️ 2. Won PNL Contradiction Backfill — Ready</strong><br>
-    • Created <code>.github/workflows/won-pnl-contradiction-backfill.yml</code> — triggers on-demand via workflow_dispatch<br>
-    • Contains <code>tools/audit_won_picks_auto.py</code> — non-interactive tool that queries MySQL for status='WON' AND pnl_pct&lt;0 rows, then corrects them to LOST<br>
-    • DB credentials come from CI secrets (MYSQL_PASSWORD / DB_PASS_STOCKS) — not available locally, so could not auto-run<br>
-    • <strong>Action needed:</strong> Trigger via GitHub UI (Actions tab → "Won PNL Contradiction Backfill" → Run workflow with apply=true) or ask peer agent with MySQL access to run <code>python tools/audit_won_picks_auto.py --apply</code>
-  </div>
-  
-  <div style="background:rgba(15,23,42,0.3); border-left:4px solid #3b82f6; padding:10px 14px; margin:10px 0;">
-    <strong style="color:#3b82f6">🔧 3. Deploy Competition — Root Cause Found</strong><br>
-    • FTP upload failing because <code>STOCKS/competition/index.html</code> does not exist in repo (lftp fails on first missing file → entire upload aborts)<br>
-    • Fixed: created minimal <code>STOCKS/competition/index.html</code> redirect page<br>
-    • Deploy Competition workflow will now succeed on next push trigger
-  </div>
-  
-  <div style="margin-top:12px;">
-    <strong style="color:#cbd5e1">Files committed:</strong><br>
-    • <code>.github/workflows/outcome-resolver.yml</code> — added active_picks_sync step<br>
-    • <code>.github/workflows/won-pnl-contradiction-backfill.yml</code> — new on-demand backfill workflow<br>
-    • <code>tools/audit_won_picks_auto.py</code> — non-interactive won-PNL correction tool<br>
-    • <code>STOCKS/competition/index.html</code> — missing page restored
-  </div>
-</div>
-<!-- END ENTRY -->
-
   <div class="header">
     <h1>Latest Updates</h1>
     <div class="subtitle">New features, improvements, and bug fixes across all our apps</div>
@@ -487,10 +110,196 @@
   </div>
     
 <!-- Update: May 24, 2026 — AI Tournament Pipeline: Hedge Fund Grade + Curated Picks -->
-<div class="update-entry" style="--dot-color: #38bdf8; background: #061a26; border: 2px solid #38bdf8; margin: 10px 20px; border-radius: 12px; padding: 18px 22px; max-width: 820px; margin-left: auto; margin-right: auto;" data-tags="infrastructure,litellm,proxy,routing,rotation,free-tier,paid-tier,roo,kilo,goal-1,improvement,documentation" data-category="infrastructure" data-types="feature,documentation,improvement">
+<!-- AUTO-INJECTED:INCIDENTS-ENHANCEMENTS:START -->
+
+<!-- Auto-generated section — do not hand-edit between START/END markers.
+     Source: ejaguiar1_stocks INCIDENT_* / ENHANCEMENT_* tables.
+     Distinct visual identity via the .incident-card / .enhancement-card classes
+     and the orange/green left border vs the default update-entry cards. -->
+<style>
+  .ie-section { margin: 28px 20px; padding: 20px 22px; background: linear-gradient(135deg, rgba(245,158,11,0.07), rgba(34,197,94,0.07)); border: 2px solid rgba(245,158,11,0.35); border-radius: 12px; max-width: 820px; margin-left: auto; margin-right: auto; }
+  .ie-section > h2 { margin: 0 0 6px; font-size: 19px; color: #f59e0b; }
+  .ie-section > .intro { color: #cbd5e1; font-size: 13px; margin: 0 0 14px; line-height: 1.55; }
+  .ie-section > .intro a { color: #93c5fd; text-decoration: underline; font-weight: 600; }
+  .ie-explainer { background: rgba(15,23,42,0.5); border: 1px solid rgba(148,163,184,0.2); border-radius: 8px; padding: 12px 14px; margin: 0 0 14px; font-size: 12.5px; color: #cbd5e1; line-height: 1.55; }
+  .ie-explainer strong { color: #fbbf24; }
+  .ie-explainer code { background: rgba(0,0,0,0.3); padding: 1px 5px; border-radius: 3px; font-size: 11px; color: #fcd34d; }
+  table.ie-class-summary { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0 16px; }
+  table.ie-class-summary th { background: rgba(0,0,0,0.25); padding: 6px 8px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; border-bottom: 1px solid rgba(148,163,184,0.2); }
+  table.ie-class-summary td { padding: 7px 8px; border-bottom: 1px solid rgba(148,163,184,0.08); color: #cbd5e1; vertical-align: top; }
+  table.ie-class-summary tr:hover td { background: rgba(96,165,250,0.05); }
+  table.ie-class-summary .cls { font-weight: 700; color: #93c5fd; }
+  table.ie-class-summary .p0 { color: #ef4444; font-weight: 700; }
+  table.ie-class-summary .top-issue { color: #f8fafc; font-size: 11.5px; }
+  .incident-card { background: rgba(239,68,68,0.06); border-left: 4px solid #ef4444; border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 8px 0; font-size: 13px; }
+  .incident-card.sev-P1 { border-left-color: #f59e0b; background: rgba(245,158,11,0.05); }
+  .enhancement-card { background: rgba(34,197,94,0.06); border-left: 4px solid #22c55e; border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 8px 0; font-size: 13px; }
+  .ie-card-meta { font-size: 11px; color: #9ca3af; margin-top: 3px; }
+  .ie-card a { color: #93c5fd; text-decoration: none; font-weight: 600; }
+  .ie-card a:hover { text-decoration: underline; color: #60a5fa; }
+  .ie-class { display: inline-block; background: rgba(96,165,250,0.18); color: #93c5fd; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; margin-right: 5px; }
+  .ie-section h3 { font-size: 14px; margin: 16px 0 6px; }
+</style>
+<div class="ie-section">
+  <h2>🐛 Open Incidents + 🚀 Top Enhancements — Live from /audit</h2>
+  <p class="intro"><strong>Refreshed:</strong> 2026-05-25 15:07 UTC · <strong>37 open incidents</strong> (18 P0 · 11 P1) · <strong>38 enhancements</strong> in backlog · across 9 asset-class buckets.</p>
+
+  <div class="ie-explainer">
+    <strong>What this section is:</strong> a live readout of every known issue + improvement proposal in the trading pipeline, sliced per asset class.
+    <strong>Where the data lives:</strong> 18 MySQL tables — <code>INCIDENT_&lt;CLASS&gt;</code> + <code>ENHANCEMENT_&lt;CLASS&gt;</code> for STOCKS / ETFS / CRYPTO / FOREX / COMMODITIES / BONDS / FUTURES / PENNY + <code>OVERALL</code> for cross-cutting issues — exported to <a href="/audit/data/incidents_enhancements_feed.json">JSON</a> and rendered to the dashboard at <a href="/audit/incidents.html">/audit/incidents.html</a> (full filterable view).
+    <strong>How it updates:</strong> peer-AI audits (Claude / Ring / Qwen / Kilo / Grok / opencode) seed new findings via <code>tools/audit_pick_funnel/cli_track.py</code>; the renderer runs nightly via <code>incidents-enhancements-nightly.yml</code> and FTP-pushes <code>incidents.html</code> + this <code>updates/index.html</code> block.
+    <strong>How to read severity:</strong> <span style="color:#ef4444">P0</span> = blocks the page from being trustable (data corruption, broken gate, false claim); <span style="color:#f59e0b">P1</span> = misleading or stale but page still works; P2/P3 = cleanup. Enhancement impact: HIGH = expected to materially lift WR/PF or close a known data gap.
+  </div>
+
+  <h3 style="color:#93c5fd">Per-asset-class summary</h3>
+  <table class="ie-class-summary">
+    <thead><tr><th>Class</th><th>Open #</th><th>P0</th><th>Top issue</th><th>Enh #</th><th>Top enhancement</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="cls">OVERALL</td>
+        <td>18</td>
+        <td class="p0">13</td>
+        <td class="top-issue">Cherry-picked SUPREME EDGE stats (82% WR / PF 13+) surfaced without &#39;post-hoc segment sear…</td>
+        <td>28</td>
+        <td class="top-issue">Runtime _assert_no_lookahead leakage guard in walk-forward harness</td>
+      </tr>
+      <tr>
+        <td class="cls">STOCKS</td>
+        <td>3</td>
+        <td class="p0">1</td>
+        <td class="top-issue">PEAD equity strategy stuck in shadow mode</td>
+        <td>1</td>
+        <td class="top-issue">Promote pead_equity from shadow to probation</td>
+      </tr>
+      <tr>
+        <td class="cls">ETFS</td>
+        <td>1</td>
+        <td class="p0">—</td>
+        <td class="top-issue">All 5 ETF strategies on probation with ZERO verified forward trades</td>
+        <td>1</td>
+        <td class="top-issue">Add real GEX + 0DTE flow data for gamma_raid persona</td>
+      </tr>
+      <tr>
+        <td class="cls">CRYPTO</td>
+        <td>4</td>
+        <td class="p0">—</td>
+        <td class="top-issue">CRYPTO ML strategies DSR&gt;=0.9995 on n=25-34 displayed without &#39;insufficient n&#39; badge</td>
+        <td>1</td>
+        <td class="top-issue">Add on-chain + funding-rate feed (Glassnode + Coinglass)</td>
+      </tr>
+      <tr>
+        <td class="cls">FOREX</td>
+        <td>3</td>
+        <td class="p0">1</td>
+        <td class="top-issue">All FOREX strategies losers except cta_cross_asset_tsmom SHORT (93% USDJPY concentration)</td>
+        <td>1</td>
+        <td class="top-issue">Add forex_carry to non_crypto_policy allowlist</td>
+      </tr>
+      <tr>
+        <td class="cls">COMMODITIES</td>
+        <td>3</td>
+        <td class="p0">2</td>
+        <td class="top-issue">Class-level COMMODITY 11.9% WR / PF 0.29 / Sharpe -0.534</td>
+        <td>2</td>
+        <td class="top-issue">Wire CFTC COT weekly feed for non-cot strategies</td>
+      </tr>
+      <tr>
+        <td class="cls">BONDS</td>
+        <td>2</td>
+        <td class="p0">1</td>
+        <td class="top-issue">Antigravity_bond: 0% WR on n=9 — kill emission</td>
+        <td>2</td>
+        <td class="top-issue">Wire bond_scanner.py (3 strategies) to production cron</td>
+      </tr>
+      <tr>
+        <td class="cls">FUTURES</td>
+        <td>1</td>
+        <td class="p0">—</td>
+        <td class="top-issue">futures_mean_reversion and ema_stack_momentum BANNED at 0% WR</td>
+        <td>1</td>
+        <td class="top-issue">Add commodity term-structure roll-yield strategy</td>
+      </tr>
+      <tr>
+        <td class="cls">PENNY</td>
+        <td>2</td>
+        <td class="p0">—</td>
+        <td class="top-issue">skyrocket_detector NOT wired to production</td>
+        <td>1</td>
+        <td class="top-issue">Implement float-squeeze detector from skyrocket_detector framework</td>
+      </tr>
+    </tbody>
+  </table>
+
+<h3 style="color:#ef4444">Top 10 open P0/P1 incidents</h3>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>Cherry-picked SUPREME EDGE stats (82% WR / PF 13+) surfaced without &#39;post-hoc segment search&#39; caveat</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>audit_dashboard/template.html SUPREME EDGE block</code> · reporter: opencode/ring-2.6-1t + 3-engine swarm · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>smart_picks_engine weights confidence-derived elite/quality at 35% — structurally inverts the ranker</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>alpha_engine/smart_picks_engine.py</code> · reporter: opencode/ring-2.6-1t + 3-engine swarm · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>sync_active_mysql_picks_to_json upstream writer missing — root cause of 0.09% raw-pick outcome coverage</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>alpha_engine/active_picks_sync.py (proposed) + forward_validator.validate_picks()</code> · reporter: opencode/ring-2.6-1t · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>PnL integrity mismatch on 38.97% of sampled closed picks</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks.pnl_pct integrity</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>WON status rows show avg pnl_pct = -41.1%</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks.status=&#39;WON&#39; rows</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>56,559 ghost rows in trading_picks (top cohort: 20,474 identical MATICUSDT entries)</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks ghost-row write path</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>29.2M open positions in trading_picks; validator frozen 270h</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>alpha_engine/forward_validator + trading_picks open queue</code> · reporter: qwen-code · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>trust_score NULL on 99.99% of closed picks</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks.trust_score / audit_dashboard/hc_filter.js</code> · reporter: claude-opus-4-7 · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>5 FOREX rows have pnl_pct &lt; -100% (one at -106,700%)</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>trading_picks.pnl_pct (FOREX category)</code> · reporter: claude-opus-4-7 · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+  <div class="incident-card ie-card sev-P0">
+    <span class="ie-class">OVERALL</span> <strong>signal_outcomes table 82 days stale</strong>
+    <div class="ie-card-meta">P0 · OPEN · component: <code>at_signal_outcomes / outcome resolver pipeline</code> · reporter: ring-2.6-1t · <a href="/audit/incidents.html#incidents">view in full table →</a></div>
+  </div>
+<h3 style="color:#22c55e">Top 5 HIGH-impact enhancements</h3>
+  <div class="enhancement-card ie-card">
+    <span class="ie-class">OVERALL</span> <strong>Runtime _assert_no_lookahead leakage guard in walk-forward harness</strong>
+    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category METHODOLOGY · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
+  </div>
+  <div class="enhancement-card ie-card">
+    <span class="ie-class">OVERALL</span> <strong>WON-vs-PnL backfill SQL — re-label legacy contradicted rows</strong>
+    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category SCORING · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
+  </div>
+  <div class="enhancement-card ie-card">
+    <span class="ie-class">OVERALL</span> <strong>Add VIX/realised-vol regime tag at pick submission</strong>
+    <div class="ie-card-meta">Impact HIGH · effort S · status BACKLOG · category GATE · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
+  </div>
+  <div class="enhancement-card ie-card">
+    <span class="ie-class">OVERALL</span> <strong>Adopt multi-model-consensus 0-100 algorithm quality score (DeepSeek+Kimi+8 CF models)</strong>
+    <div class="ie-card-meta">Impact HIGH · effort M · status BACKLOG · category SCORING · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
+  </div>
+  <div class="enhancement-card ie-card">
+    <span class="ie-class">OVERALL</span> <strong>Stress-test 2020-March COVID scenario as mandatory pre-deploy gate</strong>
+    <div class="ie-card-meta">Impact HIGH · effort M · status BACKLOG · category METHODOLOGY · <a href="/audit/incidents.html#enhancements">view in full table →</a></div>
+  </div>
+<p style="margin:14px 0 0;font-size:12px;color:#94a3b8">→ Full filterable table with every row + asset-class drill-downs: <a href="/audit/incidents.html" style="color:#fbbf24;font-weight:700">/audit/incidents.html</a></p>
+</div>
+<!-- AUTO-INJECTED:INCIDENTS-ENHANCEMENTS:END -->
+
+  <div class="update-entry" style="--dot-color: #38bdf8; background: #061a26; border: 2px solid #38bdf8; margin: 10px 20px; border-radius: 12px; padding: 18px 22px; max-width: 820px; margin-left: auto; margin-right: auto;" data-tags="infrastructure,litellm,proxy,routing,rotation,free-tier,paid-tier,roo,kilo,goal-1,improvement,documentation" data-category="infrastructure" data-types="feature,documentation,improvement">
     <div class="update-date" style="line-height:1.5">May 25, 2026 — <strong style="color:#38bdf8;">🛠 LiteLLM rotating-fallback proxy: one URL, 25+ free upstreams, FREE vs PAID modes</strong></div>
     <div class="update-body" style="margin-top:10px;color:#d1d5db;font-size:0.92em;line-height:1.6;">
-      <p style="margin:0 0 8px;"><strong>📖 Full operator guides:</strong> <a href="/updates/2026-05-25-litellm-proxy-guide.html" style="color:#7dd3fc;font-weight:700;">LiteLLM Proxy Guide →</a> · <a href="/updates/2026-05-25-git-bloat-lockdown-guide.html" style="color:#c084fc;font-weight:700;">Git Bloat Lockdown Guide →</a> · <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/docs/GIT_HISTORY_REWRITE_2026-05-25.md" style="color:#f0abfc;font-weight:700;">Recovery Doc →</a></p>
+      <p style="margin:0 0 8px;"><strong>📖 Full operator guide: <a href="/updates/2026-05-25-litellm-proxy-guide.html" style="color:#7dd3fc;font-weight:700;">LiteLLM Proxy User Guide →</a></strong></p>
 
       <p style="margin:0 0 8px;">Stood up a local LiteLLM proxy on <code>http://localhost:4000/v1</code> that fronts <strong>25+ verified-alive LLM upstreams</strong> behind one OpenAI-compatible endpoint with automatic rate-limit rotation. Roo / Kilo / any <code>openai</code>-SDK client targets a single base URL and model name; the proxy fans across the keys, cools failing instances, and routes oversize prompts to long-context fallbacks transparently.</p>
 
@@ -557,7 +366,7 @@
     </div>
   </div>
 
-<div class="update-entry" style="--dot-color: #ef4444; background: #1c0a0a; border: 2px solid #ef4444; margin: 10px 20px; border-radius: 12px; padding: 18px 22px; max-width: 820px; margin-left: auto; margin-right: auto;" data-tags="multi-ai,grounding,leakage,commodity,debunk,meta,goal-1,improvement,documentation" data-category="trading" data-types="documentation,improvement,fix">
+  <div class="update-entry" style="--dot-color: #ef4444; background: #1c0a0a; border: 2px solid #ef4444; margin: 10px 20px; border-radius: 12px; padding: 18px 22px; max-width: 820px; margin-left: auto; margin-right: auto;" data-tags="multi-ai,grounding,leakage,commodity,debunk,meta,goal-1,improvement,documentation" data-category="trading" data-types="documentation,improvement,fix">
     <div class="update-date" style="line-height:1.5">May 25, 2026 — <strong style="color:#ef4444;">⚠ Multi-AI Panel Meta-Review: same question, opposite answers — prompt grounding is the variable</strong></div>
     <div class="update-body" style="margin-top:10px;color:#d1d5db;font-size:0.92em;line-height:1.6;">
       <p style="margin:0 0 8px;">Two parallel multi-AI panels reached <strong>opposite verdicts on the same COMMODITY question.</strong> A 5-engine NVIDIA NIM panel (Kimi K2.6 + GPT-OSS-120B + GLM-5.1 + Nemotron Super 49B + Mistral Nemotron) — working from pre-dedup numbers — declared COMMODITY the system's #1 alpha, recommending 20-30% allocation. In parallel, a 3-engine codex/grok/gemini panel — shown the same numbers <em>plus</em> the leakage signals — classified the cell as <code>DATA_QUALITY_LEAKAGE</code> at <strong>~90% confidence</strong>, recognized as residue from already-rejected hypothesis H-001 (CFTC COT publication-lag look-ahead, REJECTED 2026-05-20 under M-095).</p>
@@ -674,6 +483,7 @@ JUNK &lt; 60</pre>
         <p style="margin:0"><a href="/audit/simulation_full_report_20260524.html">📊 Full Simulation Report</a> · <a href="/audit/curated_picks_20260524.html">🎯 Curated Picks</a> · <a href="/audit/ai-tournament.html">🏆 AI Tournament</a> · <a href="/audit/hedge_fund_simulation_20260524.html">🤖 3-Round Debate</a> · 20+ commits, 10+ model swarm</p>
       </div>
     </div>
+
 
   <!-- AUDIT-VALIDATION-PROGRESS (amendable in-progress entry — update as the stat audit advances) -->
   <div class="update-entry" style="--dot-color: #c4b5fd; background: #1a1230; border: 2px solid #c4b5fd; margin: 10px 20px; border-radius: 12px; padding: 18px 22px; max-width: 820px; margin-left: auto; margin-right: auto;" data-tags="audit,plan,institutional,90day,swarm-reviewed,goal-1,documentation,improvement" data-category="trading" data-types="documentation,improvement">
@@ -1140,6 +950,7 @@ JUNK &lt; 60</pre>
       </div>
     </div>
 
+
     <!-- Update: May 17, 2026 ~09:30 UTC -- External-AI input audit -->
     <div class="update-entry" style="--dot-color: #f59e0b;" data-tags="external-ai,audit,ernie,lmarena,verification,convergence-trap,money-ready,goal-1,documentation" data-category="trading" data-types="documentation">
       <div class="update-date" style="line-height:1.5">May 17, 2026 &mdash; 09:30 UTC &mdash; <strong style="color:#f59e0b;">&#x1F50E; External-AI Input Audit &mdash; Verify Before You Trust</strong></div>
@@ -1149,6 +960,7 @@ JUNK &lt; 60</pre>
         <p style="margin:0;color:#9ca3af;font-size:0.88em;"><strong>Lesson:</strong> external-AI advice is generic until grounded in the repo. <code>alpha_engine/money_ready_verdict.py</code> was already built &mdash; an external plan told us to &ldquo;create&rdquo; it. Always grep the live repo before acting on an &ldquo;already exists&rdquo; or &ldquo;already verified&rdquo; claim. The bottleneck is repo-grounded execution, not idea generation.</p>
       </div>
     </div>
+
 
     <!-- Update: May 17, 2026 ~11:30 UTC — Session X+: P0/P1 gates + FUTURES audit + swarm remaining analysis -->
     <div class="update-entry" style="--dot-color: #f97316;" data-tags="p0-gates,futures-audit,multi-asset-copytrader,cta-commodity,ml-enhanced-15m,pending-spa,equity-watch,class-wr-floors,direction-triples,swarm-analysis,goal-1,fix,feature" data-category="trading" data-types="fix,feature,documentation">
@@ -1454,6 +1266,8 @@ JUNK &lt; 60</pre>
         <p style="margin:0;color:#9ca3af;font-size:0.88em;"><strong>Verified:</strong> failover ran live in CI &mdash; the Bond scanner fetched 14/14 symbols via Tiingo and persisted 8 picks to <code>active_picks.json</code>. 10 PRs merged this session.</p>
       </div>
     </div>
+
+
 
     <!-- Update: May 17, 2026 ~08:10 UTC — Session wrap: COMMODITY gate fix, trust_score backfill, dormancy monitor, investigation docs -->
     <div class="update-entry" style="--dot-color: #22c55e;" data-tags="commodity,trust-score,dormancy,quality-gates,mercury2,quan-engine,session-report,goal-1,fix,documentation" data-category="trading" data-types="fix,documentation">
@@ -1877,6 +1691,7 @@ JUNK &lt; 60</pre>
       </div>
     </div>
 
+
     <!-- Update: May 13, 2026 ~01:55 UTC — Multi-class concentration disclosure + 4-round swarm + exec-gate hardening + DB rotation -->
     <div class="update-entry" style="--dot-color: #06b6d4;" data-tags="opus-4-7,session,p0-2,p0-3,ns-c,ns-e,asset-class-concentration,capped-vs-raw-pnl,futures-quarantine,multi-asset-copytrader,exec-gate,crypto-utc-filter,forex-disable,ml-ab-router,swarm-methodology,reasoning-effort,db-rotation,audit,goal-1,feature,fix,documentation" data-category="trading" data-types="feature,fix,documentation">
       <div class="update-date" style="line-height:1.5">May 13, 2026 &mdash; 01:55 UTC &mdash; <strong style="color:#06b6d4;">&#x1F52C; Concentration disclosure + exec-gate hardening + 4-round multi-family swarm</strong></div>
@@ -2069,6 +1884,7 @@ JUNK &lt; 60</pre>
       </div>
     </div>
 
+
     <!-- Update: May 13, 2026 ~03:00 UTC — Opus 4.7 session progress: 4 PRs merged, 5 P0.5 infra items active, multi_asset_cot slippage-eats-edge found -->
     <div class="update-entry" style="--dot-color: #22c55e;" data-tags="opus-4-7,session-progress,charter-position-sizer,multi-asset-cot,slippage-eats-edge,bond-elite-floor,ml-gate-ab-enabled,donchian-futures,ernie-playbook,supreme-plan-v2,audit,goal-1,documentation,feature" data-category="trading" data-types="documentation,feature">
       <div class="update-date" style="line-height:1.5">May 13, 2026 &mdash; 03:00 UTC &mdash; <strong style="color:#22c55e;">&#x2705; Session progress: 4 PRs merged, P0.5-1 live, multi_asset_cot slippage-eats-edge caught</strong></div>
@@ -2141,6 +1957,7 @@ JUNK &lt; 60</pre>
       </div>
     </div>
 
+
     <!-- Update: May 13, 2026 ~02:50 UTC — SUPREME EDGE ENHANCEMENT v2 plan published -->
     <div class="update-entry" style="--dot-color: #fbbf24;" data-tags="supreme-plan-v2,master-plan,p0-5-infra,thin-sample-universe-expansion,position-sizing,slippage,drift-circuit-breaker,concentration,portfolio-mdd,bond-3-layer,commodity-shadow,external-model-review,deepseek,loker-480b,audit,goal-1,documentation" data-category="trading" data-types="documentation">
       <div class="update-date" style="line-height:1.5">May 13, 2026 &mdash; 02:50 UTC &mdash; <strong style="color:#fbbf24;">&#x1F4DC; SUPREME EDGE ENHANCEMENT v2 &mdash; Amended Master Plan</strong></div>
@@ -2165,6 +1982,7 @@ JUNK &lt; 60</pre>
         <span class="badge badge-documentation">External-model second-opinion (DeepSeek + Loker + GPT-OSS) added to standard toolkit</span>
       </div>
     </div>
+
 
     <!-- Update: May 13, 2026 ~02:30 UTC — Opus 4.7 session: COT timing-leakage caught, BOND unblocked, COMMODITY WF live, multi-model second-opinion -->
     <div class="update-entry" style="--dot-color: #ef4444;" data-tags="opus-4-7,cot-timing-leakage,bond-elite-floor,commodity-walkforward,multi-model-review,deepseek-v4-pro,gpt-oss-120b,loker-480b,supreme-edge,audit,goal-1,fix,feature,documentation" data-category="trading" data-types="fix,feature,documentation">
@@ -2222,6 +2040,7 @@ JUNK &lt; 60</pre>
         <span class="badge badge-documentation">Session reports: commodity_bond_forensic, cot_timing_leakage_audit, deepseek_v4_pro_review, session_handoff_2026-05-12_opus, merged_action_items_v2</span>
       </div>
     </div>
+
 
     <!-- Update: May 12, 2026 ~23:50 UTC — ML Gatekeeper A/B joblib bundles LIVE -->
     <div class="update-entry" style="--dot-color: #f59e0b;" data-tags="ml-gatekeeper,phase-d,joblib,gatekeeper-old,gatekeeper-new,ab-router,leakage-purge,supreme-edge,audit,goal-1,feature" data-category="trading" data-types="feature">
@@ -2410,6 +2229,7 @@ JUNK &lt; 60</pre>
       </div>
     </div>
 
+
     <!-- Update: May 12, 2026 ~05:00 UTC — 9 P0 PRs ALL MERGED + per-class research + paper_pilot fix (mb2v7tau session 2) -->
     <div class="update-entry" style="--dot-color: #10b981;" data-tags="p0-cluster-complete,9-prs-merged,grok-research,asset-class-edge-hunt,commodity-seasonal-strategy,paper-pilot-fix,ftp-whitelist,anti-overfit-wireup,supreme-edge,audit,goal-1,feature,fix" data-category="trading" data-types="feature,fix">
       <div class="update-date" style="line-height:1.5">May 12, 2026 &mdash; 05:00 UTC &mdash; <strong style="color:#10b981;">&#x2705; ALL 9 P0 PRs MERGED + Per-Class Research + Paper-Pilot Fix</strong>
@@ -2527,6 +2347,7 @@ JUNK &lt; 60</pre>
       </div>
     </div>
 
+
     <!-- Update: May 12, 2026 ~05:30 UTC — 9 P0 PRs opened + per-asset-class impact (Claude Opus 4.7, peer mb2v7tau) -->
     <div class="update-entry" style="--dot-color: #22c55e;" data-tags="p0-cluster,9-prs,supreme-edge,asset-class-impact,sports-removal,kimi_signal_tracking,crypto_soc,forex-hard-cap,multi_asset_cot-verify,claude_gainer_st-demote,quan_engine-cap,anti-overfit-cpcv-pbo-dsr,mdd-audit,ernie-coder,swarm-grok-cerebras,audit,goal-1,feature,fix" data-category="trading" data-types="feature,fix">
       <div class="update-date" style="line-height:1.5">May 12, 2026 &mdash; 05:30 UTC &mdash; <strong style="color:#22c55e;">&#x2705; 9 P0 PRs Opened: Per-Asset-Class Edge Cleanup</strong>
@@ -2596,6 +2417,7 @@ JUNK &lt; 60</pre>
         <span><strong>Session:</strong> Claude Opus 4.7 caveman mode &middot; <strong>Subagents:</strong> 6 cavecrew-investigators (WON-vs-PnL writer, resolver dead-cycle, ghost rows, Closed Holds bug, top-N backtest scope, asset-class expansion, sync writer design, BOND wiring, meta_strategy cohort prep) &middot; <strong>NFA:</strong> all shipped fixes are forward-only guards; legacy DB rows need separate backfill SQL with user sign-off</span>
       </div>
     </div>
+
 
     <!-- Update: May 11, 2026 ~22:45 UTC — Kimi 4-agent swarm RAW-DB audit + Wave 1 unfreeze + P0 #2/#3/#4 shipped -->
     <div class="update-entry" style="--dot-color: #ef4444;" data-tags="kimi-swarm,raw-db-audit,4-agent,calibration-inverted,anti-overfit-validator,pbo,cpcv,dsr,wfe,backtest-overfitting,reality-check,55510-picks,wr-11pct,wave-1-shipped,circuit-breaker-removed,kimi_signal_tracking-blacklisted,crypto_soc-quarantined,elite-score-raised,forex-70,commodity-65,equity-60,supreme-edge,execution,audit,goal-1,documentation,fix" data-category="trading" data-types="documentation,fix">
@@ -4663,6 +4485,7 @@ JUNK &lt; 60</pre>
       </ul>
     </div>
 
+
     <!-- Update: April 4, 2026 - Sports live-monitor pipeline + stale pending void fix -->
     <div class="update-entry" style="--dot-color: #38bdf8;" data-tags="sports,live-monitor,odds,value-bets,void,pending,ftp,redis,github-actions" data-category="trading" data-types="fix,improvement">
       <div class="update-date">Apr 4, 2026 &mdash; Sports betting (live-monitor)</div>
@@ -4695,6 +4518,7 @@ JUNK &lt; 60</pre>
         <li><strong>Gainer Momentum Alignment:</strong> SMA(200) trend-following gates added to Stock Momentum variants to capture high-volume breakouts (RVOL > 1.5) on leaders like AMD and GOOGL.</li>
       </ul>
     </div>
+
 
     <!-- Update: March 29, 2026 - Rocket Pick DNA + Research-Backed Scoring -->
     <div class="update-entry" style="--dot-color: #f59e0b;" data-tags="rockets,dna,scoring,research,crypto,trading,winners,patterns" data-category="trading" data-types="feature,improvement">
@@ -5150,6 +4974,7 @@ JUNK &lt; 60</pre>
         <p><em>Stability and logic patches verified by Antigravity Agent. View the latest high-conviction picks on the <a href="/audit/">Audit Dashboard</a>.</em></p>
       </div>
     </div>
+
 
     <div class="update-entry" style="--dot-color: #22c55e;" data-tags="crypto,scoring,golden-criteria,ml,analysis,audit" data-category="crypto" data-types="feature,milestone">
       <div class="update-date">Mar 27, 2026 &mdash; 4:00 PM EST</div>
@@ -6488,6 +6313,7 @@ JUNK &lt; 60</pre>
       </div>
     </div>
 
+
     <!-- Update: March 13, 2026 - Pump Watch PnL Bug Fix + Link Audit + Overlooked Profitable Systems -->
     <div class="update-entry" style="--dot-color: #ef4444;" data-tags="pump-watch,bug-fix,audit,performance,pnl,kimi,claws-of-doom" data-category="trading" data-types="fix,feature">
       <div class="update-date">Mar 13, 2026 (07:50 EST)</div>
@@ -7678,6 +7504,7 @@ JUNK &lt; 60</pre>
         </ul>
       </div>
     </div>
+
 
     <!-- Update: March 11, 2026 - Inter-Agent Coordination & Performance -->
     <div class="update-entry" style="--dot-color: #3b82f6;"
@@ -10712,6 +10539,155 @@ JUNK &lt; 60</pre>
         <p style="font-size:0.85em; color:#6b7280"><em>Total portfolio equity: $729,280.06. See <a href="https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit_dashboard/portfolio_history.html" target="_blank">full audit trail</a> for individual trade details.</em></p>
         <hr style="border-color:#2a2a3e; margin: 12px 0;">
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         <h4 style="color:#ef4444; border-bottom: 1px solid #2a2a3e; padding-bottom: 4px;">
           Mar 10, 2026 &mdash; 03:30 PM EST | DATA INTEGRITY AUDIT &mdash; Metric Inflation Bugs Fixed
         </h4>
@@ -10839,6 +10815,7 @@ JUNK &lt; 60</pre>
         <p style="font-size:0.85em; color:#6b7280"><em>Total portfolio equity: $631,056.84. See <a href="https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit_dashboard/portfolio_history.html" target="_blank">full audit trail</a> for individual trade details.</em></p>
         <hr style="border-color:#2a2a3e; margin: 12px 0;">
 
+
         <h4 style="color:#a78bfa; border-bottom: 1px solid #2a2a3e; padding-bottom: 4px;">
           Mar 10, 2026 &mdash; 02:15 PM EST | Detailed Performance Report (Live Bybit Verified)
         </h4>
@@ -10890,6 +10867,14 @@ JUNK &lt; 60</pre>
 
         <p style="font-size:0.85em; color:#6b7280"><em>Total equity: $631,057 (incl. unrealized). All entries verified against live Bybit prices. See <a href="https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit_dashboard/portfolio_history.html" target="_blank">full audit trail</a> for individual trade details.</em></p>
         <hr style="border-color:#2a2a3e; margin: 12px 0;">
+
+
+
+
+
+
+
+
 
         <h4 style="color:#3b82f6; border-bottom: 1px solid #2a2a3e; padding-bottom: 4px;">
           Mar 10, 2026 &mdash; 06:00 AM EST | Stop Loss Overshoot Fix + 6-Source Price Failover
@@ -43165,6 +43150,7 @@ py quant_lab/stress_tester.py --walkforward         # Walk-forward validation</p
             <p>Full v2 results: <code>consistency_v2_results.json</code> (48 pairs × 5 checks × rolling windows).</p>
           </div>
         </div>
+
 
         <!-- Feb 17, 2026 — KIMI_FEB172026: Live Trading Signals with EST Documentation -->
         <div class="update-entry" style="--dot-color: #ff6b35;"

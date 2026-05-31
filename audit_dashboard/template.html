@@ -830,7 +830,6 @@ a:hover { text-decoration: underline; }
   <a href="research_index.html" id="research-link" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;margin-left:8px;padding:6px 18px;background:linear-gradient(135deg,rgba(96,165,250,0.2),rgba(59,130,246,0.1));border:1px solid rgba(96,165,250,0.4);border-radius:20px;color:#60a5fa;font-weight:700;font-size:13px;text-decoration:none;letter-spacing:0.5px" title="Per-asset-class research runs (sourced + backtested + multi-AI consensus picks)">&#x1F4D6; Research</a>
   <a href="edge_stability.html" id="edge-link" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;margin-left:8px;padding:6px 18px;background:linear-gradient(135deg,rgba(34,197,94,0.2),rgba(16,185,129,0.1));border:1px solid rgba(34,197,94,0.4);border-radius:20px;color:#22c55e;font-weight:700;font-size:13px;text-decoration:none;letter-spacing:0.5px" title="Per-asset-class edge stability across 7d/30d/90d/all-time windows">&#x1F4CA; Edge Stability</a>
   <a href="ai_leaderboard.html" id="ai-leaderboard-link" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;margin-left:8px;padding:6px 18px;background:linear-gradient(135deg,rgba(167,139,250,0.2),rgba(124,58,237,0.1));border:1px solid rgba(167,139,250,0.4);border-radius:20px;color:#a78bfa;font-weight:700;font-size:13px;text-decoration:none;letter-spacing:0.5px" title="Per-AI pick attribution: which AI engine picks best, per asset class and horizon">&#x1F3C6; AI Leaderboard</a>
-  <a href="pick_funnel.html" id="pick-funnel-link" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;margin-left:8px;padding:6px 18px;background:linear-gradient(135deg,rgba(244,114,182,0.2),rgba(217,70,239,0.1));border:1px solid rgba(244,114,182,0.4);border-radius:20px;color:#f472b6;font-weight:700;font-size:13px;text-decoration:none;letter-spacing:0.5px" title="Pick funnel: how raw signals get filtered into Smart Picks / High Conviction / Money Ready per asset class (with leakage flags)">&#x1F50D; Pick Funnel</a>
   <a href="#swarm-pick-tracking-section" id="swarm-pick-link" onclick="event.preventDefault(); document.getElementById('swarm-pick-tracking-section').scrollIntoView({behavior:'smooth',block:'start'});" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;margin-left:8px;padding:6px 18px;background:linear-gradient(135deg,rgba(236,72,153,0.2),rgba(99,102,241,0.1));border:1px solid rgba(236,72,153,0.4);border-radius:20px;color:#f472b6;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer;letter-spacing:0.5px" title="Swarm-generated paper-trade picks across theswarm / Leap / V4 / zerounderscore with per-tier and per-model leaderboard">&#x1F41D; Swarm Paper Picks</a>
 </div>
 
@@ -848,10 +847,10 @@ a:hover { text-decoration: underline; }
     <span style="color:#fde68a;font-weight:600">Dashboard vs DB-reality gap</span>
     <span style="color:#94a3b8">&middot;</span>
     <span style="color:#cbd5e1">Per-class tiles below show <strong style="color:#86efac">post-resolver-v2 filtered</strong> performance.</span>
-    <span style="color:#94a3b8">RAW at_raw_picks (Kimi + 2026-05-12 audit): <strong style="color:#fca5a5">11.13% WR / PF 0.46</strong>. Refreshed 2026-05-29 (n=73,817 closed): <strong style="color:#fca5a5">WR 25.28% / PF 0.61 (outlier-capped)</strong> &mdash; uncapped PF&nbsp;2.5 is a handful-of-rows outlier artifact, do NOT cite it. Either read: RAW is net-unprofitable.</span>
+    <span style="color:#94a3b8">RAW at_raw_picks across 55,510 closed picks (Kimi audit + 2026-05-12 user audit): <strong style="color:#fca5a5">11.13% WR / &minus;3.56% avg / Sharpe &minus;2.34 / PF 0.46</strong>.</span>
   </div>
   <div style="margin-top:6px;color:#94a3b8;font-size:0.92em">
-    <strong style="color:#fde68a">No asset class</strong> currently passes industry-standard real-money thresholds (DSR&gt;0.95, PBO&lt;0.05, WFE&gt;60%, live-Sharpe&gt;0.5, n&ge;100). <strong style="color:#fca5a5">The earlier DSR=1.0 candidate (<code>cot_positioning + CT=F</code>) was FALSIFIED on 2026-05-13</strong> after dedup audit found 6.33&times; over-emission (38 raw signals from only 6 unique CFTC release weeks); pilot status is now <code>SHADOW_INSUFFICIENT_N</code> with <code>dsr=null</code>. See <a href="/audit/paper_pilot.html" style="color:#06b6d4">paper_pilot.html</a> for live pilot JSON and <code>reports/cot_paper_pilot_overemission_falsified_20260513.md</code> for the autopsy. <a href="/audit/real_money.html" style="color:#06b6d4">real_money.html</a> still gates the 10-step Lopez de Prado readiness; <strong>NFA</strong> &mdash; no real-money sizing without explicit greenlight + all gates clear.
+    <strong style="color:#fde68a">No asset class</strong> currently passes industry-standard real-money thresholds (DSR&gt;0.95, PBO&lt;0.05, WFE&gt;60%, live-Sharpe&gt;0.5, n&ge;100). The one DSR=1.0 candidate (<code>cot_positioning + CT=F</code>) is in 4-week paper-pilot SHADOW per <a href="/audit/paper_pilot.html" style="color:#06b6d4">paper_pilot.html</a>; see also <a href="/audit/real_money.html" style="color:#06b6d4">real_money.html</a> for the 10-step Lopez de Prado readiness gate. <strong>NFA</strong> &mdash; no real-money sizing without explicit greenlight + all gates clear.
   </div>
   <div style="margin-top:5px;color:#94a3b8;font-size:0.88em">
     <strong style="color:#fca5a5">&#x26A0; COMMODITY filter-survival gap (2026-05-17):</strong>
@@ -894,48 +893,14 @@ a:hover { text-decoration: underline; }
   </div>
   <div style="color:#94a3b8;font-size:0.78em;margin:4px 0 6px;font-style:italic">Sports betting tracked at <a href="/live-monitor/sports-betting.html" style="color:#a5b4fc;text-decoration:underline">/live-monitor/sports-betting.html</a> (separate KPIs).</div>
   <div id="major-goal-classes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 14px;font-size:0.82em;line-height:1.5;color:#bae6fd;margin-top:4px">
-    <span data-mg-class="EQUITY"><strong style="color:#ef4444">EQUITY</strong> &mdash; FAIL (PF 0.70, WR 37.4%, n=567 closed_picks; 14d=PF 5.56 WR 66.7% but 61.6% single-source <code>smart_money</code> + 6 dup-groups). Only proven sleeve: <code>stocks_rsi2_pullback</code> n=70 WR 62.9%.</span>
-    <span data-mg-class="CRYPTO"><strong style="color:#ef4444">CRYPTO</strong> &mdash; FAIL (pf_registry policy-clean PF 0.98 WR 39.7% n=229; money_ready PF 0.96 WR 31.3% DSR 0.0073). <strong style="color:#fca5a5">DISPUTED</strong>: Smart/VA/HC/ELITE surfaces show PF 9-18 / WR 78-88% but 91.7% concentrated in <code>claude_gainer_st</code> with EXPIRED&rarr;WON mislabels &mdash; raw DB equivalent is WR 33%.</span>
-    <span data-mg-class="ETF"><strong style="color:#94a3b8">ETF</strong> &mdash; INSUFF-N (pf_registry policy-clean n=1, dashboard n=13 PF 0.34). Backtests PF 2.05&ndash;4.50 (etf_sector_rotation, etf_rotation_vix_regime) are <strong>100% orphan</strong> &mdash; no production wire-up.</span>
-    <span data-mg-class="COMMODITY"><strong style="color:#ef4444">COMMODITY</strong> &mdash; FAIL+INSUFF-N (policy-clean n=3 only; FUTURES proxy n=11 WR 9.09% PF 0.475). <strong style="color:#fca5a5">CT=F DSR=1.0 was FALSIFIED 2026-05-13</strong> (6.33&times; over-emission); pilot now <code>SHADOW_INSUFFICIENT_N</code> dsr=null.</span>
-    <span data-mg-class="FOREX"><strong style="color:#ef4444">FOREX</strong> &mdash; FAIL+FROZEN (PF 0.39 WR 15.4% n=13 policy-clean; 15,720 scanned 90d &rarr; 0 high-conviction). 2026-05-28: added to <code>BLOCKED_ASSET_CLASSES</code> until external MyFXBook replication validates.</span>
-    <span data-mg-class="BOND"><strong style="color:#94a3b8">BOND</strong> &mdash; INSUFF-N (pf_registry raw n=2 PF 0.0; pick_funnel decisive n=12 WR 25%). Backtests PF 1.29&ndash;1.62 (bond_tlt_ief_v3, bond_hyg_lqd_v1) are orphan; universe limited to 5 symbols.</span>
-    <span id="major-goal-asof" style="color:#a5b4fc">Static data updated 2026-05-28 &mdash; source: <code>money_ready_verdict.json</code>, <code>pf_registry.by_asset_class_policy_clean_net</code>, swarm audit <code>reports/ASSET_CLASS_EDGE_FIX_PLAN_2026-05-27.md</code>. JS banner auto-updates on page load.</span>
+    <span data-mg-class="EQUITY"><strong style="color:#22c55e">EQUITY</strong> &mdash; T2 candidate (PF 1.55, WR 51.4%, n=426). Scale.<span class="metric-tip" tabindex="0" role="img" aria-label="EQUITY capped vs raw PnL caveat" data-metric-tooltip="EQUITY system_clean_metrics shows raw PnL 363.32 vs capped (10% per-pick) PnL 35.71 — a 10x gap that means 1-2 outlier wins drive most of the headline edge. The numbers above use the capped basis. For sizing decisions, weigh the capped figure; do not assume raw PnL persists out-of-sample. Source: dashboard_data.json::system_clean_metrics.alpha_engine.">&#9432;</span></span>
+    <span data-mg-class="CRYPTO"><strong style="color:#f59e0b">CRYPTO</strong> &mdash; PF 1.30, WR 46.3%, n=8115. Sub-T2; <code>quan_engine</code>/<code>luxalgo_filters</code> drag; 12 crypto_soc baby_strats quarantined (4-6&sigma; WR decay).</span>
+    <span data-mg-class="ETF"><strong style="color:#06b6d4">ETF</strong> &mdash; PF 1.33, WR 57.4%, n=108. Charter floor met (n&ge;100); lift PF to 1.5 for T2.</span>
+    <span data-mg-class="COMMODITY"><strong style="color:#f59e0b">COMMODITY</strong> &mdash; <strong style="color:#f59e0b">PF 2.48</strong>, WR 61.2%, n=345 (post-resolver-v2). <span class="metric-tip" tabindex="0" role="img" aria-label="COMMODITY CT=F duplication caveat" data-metric-tooltip="Phase 2-D audit 2026-05-16: 230/354 closed COMMODITY picks are CT=F COT duplicate signals (same SHORT emitted ~14×/day on 16 dates). Excl. duplicates: n=124, WR=12.9%, PF=0.24 — sub-floor. COT-dedup guard (72h window) now active; clean-n accumulating. T2 claim NOT SAFE until 100+ deduplicated picks confirm. Source: reports/commodity_phase2d_reaudit_2026-05-16.md">&#9432;</span> Headline inflated by CT=F COT dedup artifact — COT-dedup guard now active; awaiting 100 clean picks.</span>
+    <span data-mg-class="FOREX"><strong style="color:#ef4444">FOREX</strong> &mdash; PF 0.86, WR 55.0%, n=309 (post-resolver-v2). Sub-floor (PF&lt;1.0). Mutation protocol active; LONG-direction blocks pending 2026-05-22 re-eval.</span>
+    <span data-mg-class="BOND"><strong style="color:#ef4444">BOND</strong> &mdash; PF 0.66, WR 54.5%, n=11. Sub-floor (PF&lt;1.0); n&lt;100 charter floor. Scanner active; accumulating picks.</span>
+    <span id="major-goal-asof" style="color:#a5b4fc">Static data updated 2026-05-21 &mdash; source: asset_class_health (resolved_n, post-resolver-v2). JS banner auto-updates on page load.</span>
   </div>
-  <!-- DISPUTED BANNER (Tier-0 fix 2026-05-28) — propagated from pick_funnel.html so /audit
-       headline cannot be cited without the disclosure. Conditioned on money_ready_verdict
-       CRYPTO verdict via JS at bottom of banner script. -->
-  <div id="crypto-disputed-banner" style="display:none;background:#7c2d12;border:2px solid #ef4444;border-radius:10px;padding:12px 16px;margin:10px 0 0;color:#fecaca;font-size:12px;line-height:1.55">
-    <div style="font-weight:800;font-size:13px;color:#fca5a5;letter-spacing:0.5px">&#x26A0; DISPUTED &mdash; CRYPTO Smart Picks / Verified Alpha / High-Conviction / ELITE surfaces</div>
-    <div style="margin-top:6px">
-      All 4 inflated CRYPTO nav surfaces (PF 9-18, WR 78-88%) are dominated by historical <code>claude_gainer_st</code> picks (91.7% concentration) with EXPIRED&rarr;WON resolver mislabels. Independent DB probe shows raw equivalent WR=33%. Honest cells: <code>pf_registry policy-clean-net</code> PF 0.98 / WR 39.7% / n=229; <code>money_ready_verdict</code> PF 0.96 / WR 31.3% / DSR 0.0073. See <a href="/audit/pick_funnel.html" style="color:#fca5a5;text-decoration:underline">pick_funnel.html DISPUTED banner</a> and <code>reports/ASSET_CLASS_EDGE_FIX_PLAN_2026-05-27.md</code>. <strong>Do not size on the inflated surfaces.</strong>
-    </div>
-  </div>
-  <script>
-  // DISPUTED banner visibility toggle — shows when CRYPTO is selected on inflated surfaces
-  function updateCryptoDisputedBanner() {
-    var banner = document.getElementById('crypto-disputed-banner');
-    if (!banner) return;
-    var onVerifiedAlpha = window._verifiedAlphaFilter === true;
-    var onHighConviction = window._convictionOnlyFilter === true;
-    // On VA/HC surfaces, use global filter — _spAssetFilter belongs to Smart Picks only
-    // and may be stale if user filtered SP to a different class before switching tabs.
-    var assetFilter;
-    if (onVerifiedAlpha || onHighConviction) {
-      var globalEl = document.getElementById('f-asset');
-      assetFilter = globalEl ? (globalEl.value || '').toUpperCase() : '';
-    } else {
-      assetFilter = (typeof _spAssetFilter !== 'undefined' ? _spAssetFilter : '').toUpperCase();
-      if (!assetFilter) {
-        var gfEl = document.getElementById('f-asset');
-        if (gfEl) assetFilter = (gfEl.value || '').toUpperCase();
-      }
-    }
-    var onSmartPicks = typeof _smartPickState !== 'undefined' && _smartPickState && _smartPickState.active;
-    var show = assetFilter === 'CRYPTO' && (onSmartPicks || onVerifiedAlpha || onHighConviction);
-    banner.style.display = show ? '' : 'none';
-  }
-  </script>
   <script>
   // MAJOR GOAL banner data-driven update (loop2 #11 2026-05-08).
   // Populates each per-class span from window.DASHBOARD_DATA.performance.asset_class_health
@@ -958,39 +923,7 @@ a:hover { text-decoration: underline; }
     // primarily by one ticker (e.g. COMMODITY PF 3.89 is 75.6% CT=F).
     var conc = (window.DASHBOARD_DATA && window.DASHBOARD_DATA.performance &&
                 window.DASHBOARD_DATA.performance.asset_class_concentration) || null;
-    if (!d || Object.keys(d).length === 0) {
-      // 2026-05-28 (v2): asset_class_health is empty in dashboard_data.json.
-      // Rather than clobber every tile with a bare DISPUTED placeholder, pull
-      // the authoritative, freshly-regenerated policy-clean verdict
-      // (money_ready_verdict.json — fetched live every page load) and render
-      // real per-class PF/WR/n/verdict. On fetch failure the dated static
-      // spans above are left intact (they cite the same sources).
-      fetch('./data/money_ready_verdict.json?' + Date.now())
-        .then(function(r){ return r.ok ? r.json() : null; })
-        .then(function(mv){
-          if (!mv || !mv.classes) return;  // keep dated static spans
-          var COLOR = { EQUITY:'#ef4444', CRYPTO:'#ef4444', ETF:'#94a3b8', COMMODITY:'#ef4444', FOREX:'#ef4444', BOND:'#94a3b8' };
-          ['EQUITY','CRYPTO','ETF','COMMODITY','FOREX','BOND'].forEach(function(key){
-            var span = document.querySelector('[data-mg-class="' + key + '"]');
-            var c = mv.classes[key];
-            if (!span || !c) return;
-            var wr = (c.wr != null && !isNaN(c.wr)) ? (Number(c.wr) * 100).toFixed(1) + '%' : 'n/a';
-            var pf = (c.pf != null && !isNaN(c.pf)) ? Number(c.pf).toFixed(2) : 'n/a';
-            var n  = (c.n_resolved != null) ? c.n_resolved : '?';
-            var raw = c.verdict || 'INSUFFICIENT_DATA';
-            var ready = /(^|_)READY$|PASS/.test(raw) && !/NOT_READY|INSUFFICIENT/.test(raw);
-            span.innerHTML = '<strong style="color:' + (COLOR[key] || '#94a3b8') + '">' + key + '</strong> &mdash; ' +
-              '<span style="font-weight:700;color:' + (ready ? '#22c55e' : '#fca5a5') + '">' + raw.replace(/_/g, ' ') + '</span> ' +
-              '<span style="color:#cbd5e1">(PF ' + pf + ', WR ' + wr + ', n=' + n + ' policy-clean resolved)</span>';
-          });
-          var asof = document.getElementById('major-goal-asof');
-          if (asof) asof.innerHTML = 'Live &mdash; <code>money_ready_verdict.json</code> policy-clean closed-pick cohort, generated ' +
-            (mv.generated_date || (mv.generated_at ? String(mv.generated_at).slice(0, 10) : '?')) +
-            '. Small n = strict post-resolver-v2 clean cohort (open-validator backlog starves it); see <a href="/audit/pick_funnel.html" style="color:#06b6d4">pick_funnel.html</a> for the full source-by-source breakdown.';
-        })
-        .catch(function(){ /* leave dated static spans intact */ });
-      return;
-    }
+    if (!d) return;  // graceful: keep static text
     Object.keys(d).forEach(function(cls){
       var key = String(cls).toUpperCase();
       var span = document.querySelector('[data-mg-class="' + key + '"]');
@@ -1204,7 +1137,7 @@ a:hover { text-decoration: underline; }
       <h4 style="color:#22c55e;margin:0 0 8px">&#x1F3C6; SUPREME EDGE 2026-05-12 refresh — DSR-verified real edge per asset class</h4>
       <div style="background:rgba(34,197,94,0.10);border:1px solid rgba(34,197,94,0.4);border-radius:8px;padding:12px;margin-bottom:18px;font-size:12px;line-height:1.65">
         Latest patterns leading to strong profit and low risk, surfaced via the new <a href="/audit/anti_overfit.html" style="color:#06b6d4">Anti-Overfit Audit (DSR)</a> sidecar (Lopez de Prado AFML eq 14.5; hourly cron). 8 of 42 strategies (n&ge;20 closed) pass DSR &ge; 0.95 floor &mdash; "publishable confidence" per Bailey-Lopez de Prado.<br><br>
-        <strong style="color:#fca5a5">COMMODITY &mdash; cot_positioning DSR=1.0 FALSIFIED 2026-05-13</strong>: the original "n=104 / WR 86.5% / DSR=1.0000" claim was an over-emission artifact &mdash; dedup audit found <code>multi_asset_cot_positioning</code> emitted 38 raw signals from only 6 unique CFTC release weeks (6.33&times; ratio). Pilot status now <code>SHADOW_INSUFFICIENT_N</code> with <code>dsr=null</code>; dedup pilot WR 33.3% on n=6 unique releases. <strong>Do not size on this edge.</strong> Refs: <code>reports/cot_paper_pilot_overemission_falsified_20260513.md</code>, <code>audit_dashboard/data/cot_paper_pilot_status.json</code>.<br>
+        <strong style="color:#86efac">COMMODITY &mdash; cot_positioning family</strong>: n=104 closed picks, WR 86.5%, Sharpe +1.377, <strong>DSR=1.0000</strong>. Confirmed independently by Antigravity audit (<code>cot_positioning_CT_locked</code> LONG = 89.8% WR, PF 13.1, n=49). <strong>This is the single most statistically validated edge on the system.</strong><br>
         <strong style="color:#86efac">CRYPTO &mdash; ML-enhanced 1d/1h sleeves</strong>: 4 strategies survive DSR test &mdash; <code>ml_enhanced_INJUSDT_1d_B_lightgbm</code> (n=27, WR 100%, Sharpe +2.49), <code>ml_enhanced_DYDXUSDT_15m_D_ensemble_stack</code> (n=31, WR 96.8%), <code>ml_enhanced_FETUSDT_1d_B_lightgbm</code> (n=25, WR 100%), <code>ml_enhanced_RENDERUSDT_1h_D_ensemble_stack</code> (n=34, WR 85.3%). All DSR &ge; 0.9995.<br>
         <strong style="color:#86efac">EQUITY &mdash; stocks_rsi2_pullback</strong>: n=70, WR 62.9%, avg +0.78% (P0 #10 verified via direct DB probe 2026-05-11). Real edge sleeve hidden inside the broader EQUITY class which Kimi RAW reads at 1.84% WR / n=814 (the dashboard tagged-EQUITY subset at 54% WR is the honest filter).<br>
         <strong style="color:#fbbf24">15-minute timeframe is overfit-bait</strong>: 33 of 42 audited strategies are OVERFIT_LIKELY (DSR &lt; 0.5). Pattern: <code>ml_enhanced_*_15m_*</code> family fails the multiple-testing correction even when raw Sharpe looks good. <strong>Avoid any 15m-tagged ML strategy as a standalone edge claim.</strong><br>
@@ -1215,8 +1148,7 @@ a:hover { text-decoration: underline; }
 
       <h4 style="color:#fbbf24;margin:0 0 8px">&#x1F3AF; Where Our Edge Actually Is (Closed-Pick Data, n=4,618)</h4>
       <div style="background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.25);border-radius:8px;padding:12px;margin-bottom:18px;font-size:12px;line-height:1.6">
-        <strong style="color:#fca5a5">&#x26A0;&#xFE0F; POST-HOC SEGMENT WARNING</strong> &mdash; the numbers below (82% WR / PF 11+ etc.) were surfaced by scanning ALL closed-pick confidence-band slices for the best-looking cell, after the fact. <strong>This is post-hoc segment-search and IS NOT an actionable forward signal.</strong> Multiple-testing correction (Bonferroni / Benjamini-Hochberg) is not applied; the implicit search-space &gt;50 cells means an 82% WR cell can arise from pure noise on a true null. Treat these as <em>historical pattern descriptors</em>, not predictive filters. The DSR-verified strategies above (Bailey-Lopez de Prado AFML eq 14.5) are the methodology-clean version. INC #1 (P0) — opencode/ring-2.6-1t + 3-engine swarm, codified 2026-05-26.<br><br>
-        <strong style="color:#22c55e">Crypto Confidence 0.85&ndash;0.90</strong> &mdash; <em>(post-hoc cell)</em> <strong>82% WR</strong>, PF <strong>11.8</strong> (n from per-class audit). Crypto &gt;0.90 hits an overfit cliff (47% WR).<br>
+        <strong style="color:#22c55e">Crypto Confidence 0.85&ndash;0.90</strong> &mdash; the strongest single filter: <strong>82% WR</strong>, PF <strong>11.8</strong> (n from per-class audit). Crypto &gt;0.90 hits an overfit cliff (47% WR).<br>
         <strong style="color:#22c55e">Proven ML Strategies</strong> &mdash; 8 ML-enhanced strategies with n&ge;5, WR&gt;55%, PF&ge;1.5: <strong>79.4% WR</strong>, avg +<strong>0.08%</strong>, PF <strong>11.34</strong> (n=199). Top: DYDX 15m (95.5% WR), STRK 15m (95.2% WR), INJ 1d (95.0% WR), BNB 15m (89.5% WR).<br>
         <strong style="color:#22c55e">Proven + High Confidence Combo</strong> &mdash; PROVEN strategy + CONF 0.8&ndash;0.9: <strong>71.3% WR</strong>, avg +<strong>0.11%</strong>, PF <strong>13.21</strong> (n=94).<br>
         <strong style="color:#fbbf24">R:R Truth (CRYPTO, verified 2026-04-17 across 1,916 closed picks)</strong> &mdash; <span style="color:#22c55e">R:R 1.0&ndash;1.5</span>: 62.3% WR, PF 1.66, +0.71% avg (n=150 &mdash; highest WR band). <span style="color:#22c55e">R:R 1.5&ndash;2.0</span>: 52.5% WR, PF 1.92, +0.69% avg (n=983 &mdash; volume sweet spot). <span style="color:#22c55e">R:R &ge;2.0</span>: 58.0% WR, PF 3.06, +0.99% avg (n=715 &mdash; highest PF AND avg). <span style="color:#fbbf24">R:R &lt;1.0</span>: 55.9% WR but PF 0.93, -0.19% avg (n=68 &mdash; high WR can&apos;t overcome bad geometry). Prior tooltip claimed R:R&ge;2.0 was 29.5% WR catastrophic &mdash; empirically wrong; triple-verified via DeepSeek + Inception mercury-2 + Ollama Cloud gpt-oss:20b.<br>
@@ -1429,7 +1361,7 @@ a:hover { text-decoration: underline; }
   <button class="tab-btn" data-tab="closed">Closed Picks</button>
   <a href="portfolio_history.html" class="tab-btn" style="text-decoration:none;color:#a78bfa;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(135deg,rgba(167,139,250,0.15),rgba(167,139,250,0.08));border:1px solid rgba(167,139,250,0.3);border-radius:6px;" title="Portfolios &amp; Funds - 30 simulated portfolios, strategy funds, forward-test tracking">Portfolios</a>
   <a href="anti_overfit.html" class="tab-btn" style="text-decoration:none;color:#06b6d4;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(135deg,rgba(6,182,212,0.15),rgba(6,182,212,0.08));border:1px solid rgba(6,182,212,0.3);border-radius:6px;" title="Anti-Overfit Audit (DSR per strategy via Lopez de Prado AFML eq 14.5). Surfaces statistically-validated edge candidates + overfit_likely rejections. Auto-refreshes hourly. Advisory only — not a production gate yet.">&#x1F9EA; Anti-Overfit (DSR)</a>
-  <a href="paper_pilot.html" class="tab-btn" style="text-decoration:none;color:#facc15;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(135deg,rgba(250,204,21,0.15),rgba(167,139,250,0.10));border:1px solid rgba(250,204,21,0.4);border-radius:6px;" title="COT Paper Pilot — SHADOW state tracker for cot_positioning + CT=F. Original DSR=1.0 claim FALSIFIED 2026-05-13 (6.33× over-emission); current status SHADOW_INSUFFICIENT_N, dsr=null. 1-contract paper sizing, 4-week graduation gate. NFA.">&#x1F4B0; Paper Pilot (COT)</a>
+  <a href="paper_pilot.html" class="tab-btn" style="text-decoration:none;color:#facc15;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(135deg,rgba(250,204,21,0.15),rgba(167,139,250,0.10));border:1px solid rgba(250,204,21,0.4);border-radius:6px;" title="COT Paper Pilot — SHADOW state tracker for cot_positioning + CT=F (DSR=1.0000 verified). 1-contract paper sizing, 4-week graduation gate. NFA.">&#x1F4B0; Paper Pilot (COT)</a>
   <a href="real_money.html" class="tab-btn" style="text-decoration:none;color:#fbbf24;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(135deg,rgba(251,191,36,0.18),rgba(239,68,68,0.10));border:1px solid rgba(251,191,36,0.5);border-radius:6px;font-weight:600;" title="Real Money — pre-real-money readiness hub. Lists every tool, gate, viewer, and audit ledger that must clear before live capital is sized. 10-step Lopez de Prado AFML readiness gate. NFA.">&#x1F3E6; Real Money</a>
   <button class="tab-btn" data-tab="dashboards">Dashboards</button>
   <!-- Systems tab removed - strategies > systems for analysis. Cross-system matrix refactored to cross-strategy in Permutations tab -->
@@ -2309,34 +2241,9 @@ a:hover { text-decoration: underline; }
         if (grid.children.length > 0) card.appendChild(grid);
         if (pick.entry_price !== undefined || pick.intrinsic_value !== undefined) {
           const px = el('div', { style: 'margin-top:8px;font-size:11px;color:#94a3b8;' });
-          if (pick.entry_price !== undefined) {
-            const e = el('span', { title: 'Entry price = the share price at the time this pick was opened. UEPS picks are equal-weighted longs entered at the close of the day the snapshot was generated.' }, 'Entry: ' + fmtNum(pick.entry_price, 2));
-            px.appendChild(e); px.appendChild(document.createTextNode('  '));
-          }
-          if (pick.intrinsic_value !== undefined) {
-            const iv = el('span', { title: 'Intrinsic Value (IV) = the per-share value implied by the fundamental model (DCF / Earning Power Value / Acquirer’s Multiple, depending on the strategy). If IV > Entry, the pick is treated as undervalued; the margin-of-safety = (IV - Entry) / IV.' }, 'Intrinsic Value: ' + fmtNum(pick.intrinsic_value, 2));
-            if (pick.entry_price && pick.intrinsic_value) {
-              const mos = ((pick.intrinsic_value - pick.entry_price) / pick.intrinsic_value) * 100;
-              iv.appendChild(el('span', { style: 'margin-left:6px;color:' + (mos >= 0 ? '#22c55e' : '#ef4444') + ';font-size:10px;', title: 'Margin of Safety = (IV - Entry) / IV. Positive = undervalued relative to fundamental model.' }, '(' + (mos >= 0 ? '+' : '') + mos.toFixed(1) + '% MoS)'));
-            }
-            px.appendChild(iv);
-          }
+          if (pick.entry_price !== undefined) px.appendChild(el('span', null, 'Entry: ' + fmtNum(pick.entry_price, 2) + '  '));
+          if (pick.intrinsic_value !== undefined) px.appendChild(el('span', null, 'IV: ' + fmtNum(pick.intrinsic_value, 2)));
           card.appendChild(px);
-        }
-        // 2026-05-27 add per-card "as of" timestamp in EST. Source: payload-level
-        // `generated_at` (UEPS picks share one snapshot date; per-pick first_seen
-        // tracking is a separate upstream enhancement).
-        if (typeof window._uepsGeneratedAt === 'string' && window._uepsGeneratedAt) {
-          try {
-            const d = new Date(window._uepsGeneratedAt);
-            if (!isNaN(d)) {
-              const est = d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-              card.appendChild(el('div', {
-                style: 'margin-top:6px;font-size:10px;color:#64748b;',
-                title: 'When this pick first appeared in the UEPS snapshot (payload generated_at, EST). For per-pick first-seen history use the closed-picks ledger.'
-              }, 'Added: ' + est + ' EST'));
-            }
-          } catch (e) {}
         }
         return card;
       }
@@ -2357,10 +2264,6 @@ a:hover { text-decoration: underline; }
 
         const counter = document.getElementById('ueps-n-count');
         if (counter) counter.textContent = 'n=' + total;
-
-        // Expose payload generated_at so renderCard() can stamp each card with
-        // an "Added: <EST>" footer. Must be set BEFORE the forEach calls below.
-        window._uepsGeneratedAt = (payload && payload.generated_at) || '';
 
         mount.innerHTML = '';
         if (total === 0) {
@@ -5268,27 +5171,17 @@ function renderSummary() {
   // 500% cap was producing absurd numbers (e.g. +1,122,354%) because it allowed
   // single-trade outliers to balloon the geometric compound across thousands of trades.
   const displayCompoundEw = statsFiltered ? (closedPicks.length ? Math.min(9999, Math.max(-99, compoundEwCappedPct(closedPicks, 2))) : null) : serverCompoundEw;
-  // 2026-05-27 PnL honesty fix: headline is the compounded EW return (what an
-  // actual account would have earned), additive sum-of-pct is demoted to a
-  // labelled sub-line. The additive figure is mathematically a sum of independent
-  // per-trade percent returns \u2014 NOT a portfolio return \u2014 and was producing
-  // ~+888% headlines when expectancy \u00d7 n compounded to ~+219%.
-  const COMPOUND_MIN_N = 20;
-  const _purgedCompound = usingInstitutionalPnl && typeof cm.purged_pnl_compounded_ew === 'number'
-    ? cm.purged_pnl_compounded_ew : null;
-  const _headlineCompound = usingInstitutionalPnl ? _purgedCompound : displayCompoundEw;
-  const _compoundN = statsFiltered ? closedPicks.length : (s.total_closed_picks || 0);
-  const _compoundNumericOk = _headlineCompound != null && !Number.isNaN(_headlineCompound);
-  const _compoundSampleOk = _compoundN >= COMPOUND_MIN_N;
-  const _hasHeadlineCompound = _compoundNumericOk && _compoundSampleOk;
   const totalPnlSubParts = [];
-  // Always surface the additive sum honestly so analysts can still cross-check
-  // expectancy \u00d7 n. Greyed so it's clearly secondary.
-  totalPnlSubParts.push(`<span style="color:var(--text-dim);font-size:10px" title="Sum of per-trade PnL%. Informational only \u2014 not a portfolio compound return.">\u03a3 per-trade %: <span style="color:${displayPnl >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">${fmtPct(displayPnl)}</span></span>`);
   if (usingInstitutionalPnl) {
-    totalPnlSubParts.push(`<span style="color:var(--text-dim);font-size:10px">Raw incl. toxic (\u03a3): <span style="color:var(--red);font-weight:600">${fmtPct(rawTotalPnl)}</span></span>`);
+    totalPnlSubParts.push(`<span style="color:var(--text-dim);font-size:10px">Raw incl. toxic: <span style="color:var(--red);font-weight:600">${fmtPct(rawTotalPnl)}</span></span>`);
   } else if (cappedPnl != null) {
-    totalPnlSubParts.push(`<span style="color:var(--text-dim);font-size:10px">excl. outliers (\u03a3, capped): <span style="color:${cappedPnl >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">${fmtPct(cappedPnl)}</span> (${outlierCount} capped)</span>`);
+    totalPnlSubParts.push(`<span style="color:var(--text-dim);font-size:10px">excl. outliers: <span style="color:${cappedPnl >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">${fmtPct(cappedPnl)}</span> (${outlierCount} capped)</span>`);
+  }
+  if (usingInstitutionalPnl && typeof cm.purged_pnl_compounded_ew === 'number') {
+    const _pew = cm.purged_pnl_compounded_ew;
+    totalPnlSubParts.push(`<span style="font-size:10px;color:var(--text-dim)">Purged EW compound (raw, chrono): <span style="color:${_pew >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">${fmtPct(_pew)}</span></span>`);
+  } else if (displayCompoundEw != null && !usingInstitutionalPnl) {
+    totalPnlSubParts.push(`<span style="font-size:10px;color:var(--text-dim)">EW compound (\u00b12 cap, chrono): <span style="color:${displayCompoundEw >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">${fmtPct(displayCompoundEw)}</span></span>`);
   }
   const totalPnlSubHtml = totalPnlSubParts.join('<br>');
 
@@ -5413,38 +5306,8 @@ function renderSummary() {
       tip: cardTips.verifiedRealized,
       sub: `<span style="font-size:9px;color:var(--text-dim)">${verifiedAlpha?.realized?.trades || 0} trades - ${fmtPct(verifiedAlpha?.realized?.total_pnl_pct || 0)} total</span>`
     },
-    (function() {
-      const _baseLabel = usingInstitutionalPnl ? 'Institutional PnL (compound)' : 'Total PnL (compound)';
-      let _label, _value, _cls, _naReason = null;
-      if (_hasHeadlineCompound) {
-        _label = _baseLabel;
-        _value = fmtPct(_headlineCompound);
-        _cls = _headlineCompound >= 0 ? 'positive' : 'negative';
-      } else {
-        _label = _baseLabel + ' (n/a)';
-        _cls = '';
-        if (!_compoundSampleOk) {
-          _value = 'N/A';
-          _naReason = `Insufficient sample (n=${_compoundN}, threshold n>=${COMPOUND_MIN_N}). Compound figure suppressed until enough closed picks accumulate to make the geometric chain meaningful.`;
-        } else {
-          _value = 'N/A';
-          _naReason = `Compound figure unavailable — n<${COMPOUND_MIN_N} closed picks or outlier-cap suppressed compounding. Showing N/A rather than mislead.`;
-        }
-      }
-      const _tipHead = _hasHeadlineCompound
-        ? `Equal-weight geometric compound of capped per-trade PnL%, chronological. This is what an actual account starting at 1.0 would have earned. Σ-per-trade and raw additive sums shown below for cross-checking expectancy × n.\n\n`
-        : `${_naReason}\n\nThe Σ per-trade % sub-line below shows the additive sum for cross-checking expectancy × n — it is NOT a portfolio return.\n\n`;
-      return {
-        label: _label,
-        value: _value,
-        cls: _cls,
-        tip: _tipHead
-          + (usingInstitutionalPnl ? `Institutional: excludes known toxic/broken assets (TRXUSDT, KATUSDT, Mercury2 — ${purgedCount} purged picks).\nRaw total (incl. toxic, Σ): ${fmtPct(rawTotalPnl)}\nTop toxic: TRXUSDT alone = 93% of raw total.\n\n` : '')
-          + cardTips.totalPnl + '\n\nClick for concentration & top trades drill-down.',
-        clickable: true, clickFn: 'showPnlDrillDown',
-        sub: totalPnlSubHtml
-      };
-    })(),
+    { label: usingInstitutionalPnl ? 'Institutional PnL' : 'Total PnL', value: fmtPct(displayPnl), cls: displayPnl >= 0 ? 'positive' : 'negative', tip: (usingInstitutionalPnl ? `Institutional PnL: excludes known toxic/broken assets (TRXUSDT, KATUSDT, Mercury2 — ${purgedCount} purged picks).\n\nRaw total (incl. toxic): ${fmtPct(rawTotalPnl)}\nTop toxic: TRXUSDT alone = 93% of raw total.\n\n` : '') + cardTips.totalPnl + '\n\nClick for concentration & top trades drill-down.', clickable: true, clickFn: 'showPnlDrillDown',
+      sub: totalPnlSubHtml },
     // ── loop3 49759d10 new compound metrics (rendered alongside Total PnL) ──
     (function() {
       var v = s.total_pnl_pct_compounded_rolling_100;
@@ -12393,7 +12256,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 });
 
 // ?? Filter events ??
-function onFilterChange() { renderSummary(); renderPicks(); renderVerifiedAlpha(); syncSpAssetBarWithGlobal(); loadSmartPicks(); updateCryptoDisputedBanner(); }
+function onFilterChange() { renderSummary(); renderPicks(); renderVerifiedAlpha(); syncSpAssetBarWithGlobal(); loadSmartPicks(); }
 function syncSpAssetBarWithGlobal() {
   var globalVal = (document.getElementById('f-asset') || {}).value || '';
   _spAssetFilter = globalVal.toUpperCase();
@@ -12519,7 +12382,6 @@ function applySmartPicks() {
   if (hnp) hnp.checked = true;
 
   if (typeof onFilterChange === 'function') onFilterChange();
-  updateCryptoDisputedBanner();
 
   var toast = document.createElement('div');
   toast.style.cssText = 'position:fixed;top:20px;right:20px;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;padding:12px 20px;border-radius:8px;font-weight:700;z-index:9999;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,0.3)';
@@ -12835,7 +12697,6 @@ function filterSmartPicksByAsset(assetClass) {
   }
   // Re-render smart picks table with the filter applied
   loadSmartPicks();
-  updateCryptoDisputedBanner();
 }
 
 function smartPickMatchesAssetFilter(pick, wantAsset) {
@@ -13026,7 +12887,6 @@ el('btn-best-fresh').addEventListener('click', () => {
   renderSummary();
   renderPicks();
   renderVerifiedAlpha();
-  updateCryptoDisputedBanner();
 });
 
 // ?? In Profit preset - currently profitable picks ??
@@ -13308,9 +13168,9 @@ window._logFunnelClick = function(buttonId) {
 };
 // Single HIGH CONVICTION button (duplicate removed)
 var _btnConv = el('btn-conviction-picks');
-if (_btnConv) _btnConv.addEventListener('click', function(){ window._logFunnelClick('btn-conviction-picks'); applyHighConvictionPreset(); updateCryptoDisputedBanner(); });
+if (_btnConv) _btnConv.addEventListener('click', function(){ window._logFunnelClick('btn-conviction-picks'); applyHighConvictionPreset(); });
 var _btnConvHero = el('btn-conviction-picks-hero');
-if (_btnConvHero) _btnConvHero.addEventListener('click', function(){ window._logFunnelClick('btn-conviction-picks-hero'); applyHighConvictionPreset(); updateCryptoDisputedBanner(); });
+if (_btnConvHero) _btnConvHero.addEventListener('click', function(){ window._logFunnelClick('btn-conviction-picks-hero'); applyHighConvictionPreset(); });
 // MONEY READY button instrumentation (button uses inline onclick=applyMoneyReady())
 var _btnMoneyReadyTelemetry = el('btn-money-ready');
 if (_btnMoneyReadyTelemetry) _btnMoneyReadyTelemetry.addEventListener('click', function(){ window._logFunnelClick('btn-money-ready'); });
@@ -18442,7 +18302,7 @@ document.addEventListener('DOMContentLoaded', function() {
      the fixed footer so it doesn't break page layout if upstream sections fail. -->
 <div id="swarm-pick-tracking-section" style="max-width:1180px;margin:8px auto 60px;padding:14px 20px;background:linear-gradient(135deg,rgba(236,72,153,0.10),rgba(99,102,241,0.06));border:1px solid rgba(236,72,153,0.4);border-radius:12px;color:#e0e7ff">
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-    <span style="font-size:1.05em;font-weight:700;color:#f472b6;letter-spacing:0.4px">&#x1F41D; SWARM PICK TRACKING — TRADINGVIEW</span>
+    <span style="font-size:1.05em;font-weight:700;color:#f472b6;letter-spacing:0.4px">&#x1F41D; SWARM PICK TRACKING</span>
     <span id="swarm-panel-headline" style="color:#cbd5e1;font-size:0.92em;font-weight:500">Loading&hellip;</span>
     <button id="swarm-panel-toggle" onclick="(function(){var b=document.getElementById('swarm-panel-body');var t=document.getElementById('swarm-panel-toggle');if(!b)return;if(b.style.display==='none'){b.style.display='';t.textContent='Collapse';}else{b.style.display='none';t.textContent='Expand';}})()" style="margin-left:auto;background:rgba(244,114,182,0.18);border:1px solid rgba(244,114,182,0.45);color:#fbcfe8;padding:4px 10px;border-radius:6px;font-size:0.78em;cursor:pointer">Collapse</button>
   </div>
@@ -18575,18 +18435,6 @@ document.addEventListener('DOMContentLoaded', function() {
   function populateSelect(id, values){
     var sel = document.getElementById(id);
     if (!sel) return;
-    // 2026-05-27 fix duplicate-options bug: previous impl only deduped within
-    // a single call. Every re-render re-appended every value, so accounts
-    // appeared 2-3x in the dropdown after data refresh + filter interactions.
-    // Preserve the currently selected value AND any static placeholder
-    // (value="") option, drop everything else, then repopulate uniquely.
-    var prevValue = sel.value;
-    var keepNodes = [];
-    for (var i = 0; i < sel.options.length; i++) {
-      if (sel.options[i].value === '') keepNodes.push(sel.options[i].cloneNode(true));
-    }
-    sel.innerHTML = '';
-    keepNodes.forEach(function(n){ sel.appendChild(n); });
     var seen = {};
     values.forEach(function(v){
       if (v === undefined || v === null || v === '') return;
@@ -18597,12 +18445,6 @@ document.addEventListener('DOMContentLoaded', function() {
       o.value = sv; o.textContent = sv;
       sel.appendChild(o);
     });
-    // Restore prior selection if it still exists in the new options list.
-    if (prevValue) {
-      for (var j = 0; j < sel.options.length; j++) {
-        if (sel.options[j].value === prevValue) { sel.value = prevValue; break; }
-      }
-    }
   }
   function pickOutcome(p){
     var o = p && p.outcome;

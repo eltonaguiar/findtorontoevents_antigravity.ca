@@ -29,12 +29,7 @@ concurrency:
 jobs:
   pipeline:
     runs-on: ubuntu-latest
-    # 2026-05-28: bumped 15→45. With 16 provider secrets now set, the expanded
-    # model fleet's serial "Generate picks fleet" step exceeded the 15-min ceiling
-    # and GitHub auto-cancelled every run (26513551034, 26555312404 both died at
-    # ~15m on that step → 0 fresh picks). 45m gives the full fleet room; pairs with
-    # AI_TOURNAMENT_MAX_WORKERS parallelism (PR #24) to stay well under in practice.
-    timeout-minutes: 45
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -80,33 +75,15 @@ jobs:
       - name: Generate picks fleet
         env:
           FORCE_REGENERATE: ${{ github.event.inputs.force_regenerate || 'false' }}
-          # API keys — only set ones where you have a secret configured.
-          # Fallbacks let the workflow use alternate secret names already in the
-          # repo (e.g. GEMINI_FREE_KEY for GOOGLE_AI_API_KEY) so models don't
-          # silently skip when the primary name is unset.
-          # See reports/2026-05-27_ai_tournament_model_gap_diagnosis.md.
+          # API keys — only set ones where you have a secret configured
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY || '' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || '' }}
-          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY || secrets.CEREBRAS_API_KEY_FREE || '' }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY || '' }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY || '' }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY || '' }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY || '' }}
-          GOOGLE_AI_API_KEY: ${{ secrets.GOOGLE_AI_API_KEY || secrets.GEMINI_FREE_KEY || '' }}
-          GEMINI_FREE_KEY: ${{ secrets.GEMINI_FREE_KEY || secrets.GOOGLE_AI_API_KEY || '' }}
+          GOOGLE_AI_API_KEY: ${{ secrets.GOOGLE_AI_API_KEY || '' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || '' }}
-          # Additional providers — wired 2026-05-27 from local key vault.
-          # Each one unlocks one or more model_id slots in config/model_persona_mapping.json.
-          INCEPTION_API_KEY: ${{ secrets.INCEPTION_API_KEY || '' }}
-          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY || '' }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || '' }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || '' }}
-          FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY || '' }}
-          GH_MODELS_API_KEY: ${{ secrets.GH_MODELS_API_KEY || '' }}
-          NOVITA_API_KEY: ${{ secrets.NOVITA_API_KEY || '' }}
-          NOUS_API_KEY: ${{ secrets.NOUS_API_KEY || '' }}
-          AIMLAPI_API_KEY: ${{ secrets.AIMLAPI_API_KEY || '' }}
-          HYPERBOLIC_API_KEY: ${{ secrets.HYPERBOLIC_API_KEY || '' }}
-          FEATHER_API_KEY: ${{ secrets.FEATHER_API_KEY || '' }}
         run: |
           echo "=== Generating tournament picks ==="
           python tools/populate_picks.py || echo "::warning title=populate_picks::picks generation failed (see above)"
@@ -144,22 +121,9 @@ jobs:
         continue-on-error: true
 
       - name: Update leaderboard
-        env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS || 'mysql.50webs.com' }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
-          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS || 'ejaguiar1_stocks' }}
         run: |
-          echo "=== Rebuilding ai_tournament_picks_latest.json from the DB (authoritative source) ==="
-          # The DB (populated by ingest_to_db.py above) holds every model's picks.
-          # Rebuilding from it avoids the submissions/*.json glob going stale and
-          # stranding the page on a partial model set (see rebuild_latest_from_db.py).
-          if python tools/ai_tournament/rebuild_latest_from_db.py; then
-            echo "rebuilt latest.json from DB"
-          else
-            echo "::warning title=rebuild::DB rebuild failed — falling back to submissions merge"
-            python tools/ai_tournament/merge_submissions_to_latest.py || echo "::warning title=merge::Submission merge failed"
-          fi
+          echo "=== Merging submissions/*.json into ai_tournament_picks_latest.json ==="
+          python tools/ai_tournament/merge_submissions_to_latest.py || echo "::warning title=merge::Submission merge failed"
           echo "=== Updating leaderboard ==="
           python tools/ai_tournament/update_leaderboard.py || echo "::warning title=leaderboard::Leaderboard update failed"
           echo "=== Rebuilding model summary (drives the table on /audit/ai-tournament.html) ==="
@@ -178,11 +142,13 @@ jobs:
         # Soft-fail: leaderboard may not exist on first run
         continue-on-error: true
 
-      # NOTE: the former "Copy latest picks to audit_dashboard/data" step was
-      # removed 2026-05-28. It (a) had a broken shell `if` with no `fi`, and
-      # (b) would have clobbered the DB-sourced ai_tournament_picks_latest.json
-      # (full history, all models) with a single day's aggregate. The
-      # "Update leaderboard" step above now rebuilds latest.json from the DB.
+      - name: Copy latest picks to audit_dashboard/data
+        run: |
+          LATEST=$(ls -t data/ai_tournament/picks_*.json 2>/dev/null | head -1)
+          if [ -n "$LATEST" ]; then
+            cp "$LATEST" audit_dashboard/data/ai_tournament_picks_latest.json
+            echo "Copied $(basename $LATEST) → audit_dashboard/data/ai_tournament_picks_latest.json"
+          fi
 
       - name: Sync persona registry to database
         env:
