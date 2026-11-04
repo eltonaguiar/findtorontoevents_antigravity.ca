@@ -88,8 +88,8 @@ model_list:
   # so router can try them opportunistically without causing noisy churn.
   - {model_name: free-mode, litellm_params: {model: gemini/gemini-3.1-pro-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
   - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.5-pro, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.0-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode, litellm_params: {model: gemini/gemini-2.0-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: free-mode, litellm_params: {model: gemini/gemini-3.8-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: free-mode, litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
   - {model_name: free-mode, litellm_params: {model: cohere/command-r7b-12-2024, api_key: os.environ/COHERE_API_KEY}}
 
   - {model_name: free-mode, litellm_params: {model: openai/gpt-4o-mini, api_key: os.environ/GITHUB_MODELS_KEY,  api_base: https://models.inference.ai.azure.com}}
@@ -191,6 +191,34 @@ model_list:
   - {model_name: free-mode-tools, litellm_params: {model: openrouter/inclusionai/ring-2.6-1t,          api_key: os.environ/OPENROUTER_API_KEY}}
 
   # ====================================================================
+  # TRUE FREE TOOLS — genuinely $0 AND tool-calling verified by test.
+  # Added 2026-11-04. Every entry is LOCAL: no API key, no quota, no bill.
+  #
+  # Why separate from free-mode-tools: that group has no local entries and
+  # escalates to paid-mode-fast on failure, so it can silently bill. This
+  # group has NO fallback entry ON PURPOSE — if all three locals are down the
+  # request fails loudly instead of quietly running on a paid cloud model.
+  #
+  # Tool-calling verified 2026-11-04 with a tools= payload (response carried
+  # finish_reason: tool_calls and a populated tool_calls array):
+  #   hosted_vllm Qwen2.5-14B-Instruct   PASS
+  #   ollama_chat/qwen2.5:14b            PASS
+  #   ollama_chat/qwen3:30b-a3b          PASS
+  # Do NOT add cloud entries here on the strength of a "free" alias: a
+  # gemini-3.1-flash-lite deployment inside free-mode billed $3.5e-06 per
+  # call, so alias naming is not evidence of zero cost. Verify with the
+  # x-litellm-response-cost header instead.
+  #
+  # Note: qwen3 is a thinking model — its reasoning trace shares the token
+  # budget. Measured 2026-11-04: max_tokens=300 returned empty content with
+  # finish_reason=length; max_tokens=1024 and 2048 both returned proper
+  # tool_calls (4/4). Give any qwen3 deployment >=1024 tokens.
+  # ====================================================================
+  - {model_name: true-free-tools, litellm_params: {model: hosted_vllm/Qwen/Qwen2.5-14B-Instruct, api_key: local, api_base: http://localhost:8000/v1}}
+  - {model_name: true-free-tools, litellm_params: {model: ollama_chat/qwen2.5:14b,             api_key: local, api_base: http://localhost:11434}}
+  - {model_name: true-free-tools, litellm_params: {model: ollama_chat/qwen3:30b-a3b,            api_key: local, api_base: http://localhost:11434}}
+
+  # ====================================================================
   # FREE MODE LARGE — long-context fallback (>=128k input)
   # ====================================================================
   - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.5-flash, api_key: os.environ/GEMINI_API_KEY, rpm: 5}}
@@ -203,8 +231,8 @@ model_list:
   - {model_name: free-mode-large, litellm_params: {model: gemini/gemma-4-31b-it, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
   - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-3.1-pro-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
   - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.5-pro, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.0-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-2.0-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-3.8-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: free-mode-large, litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
   - {model_name: free-mode-large, litellm_params: {model: openrouter/inclusionai/ring-2.6-1t, api_key: os.environ/OPENROUTER_API_KEY}}
   - {model_name: free-mode-large, litellm_params: {model: nvidia_nim/meta/llama-3.1-8b-instruct, api_key: os.environ/NVIDIA_API_KEY, api_base: https://integrate.api.nvidia.com/v1}}
   - {model_name: free-mode-large, litellm_params: {model: fireworks_ai/accounts/fireworks/models/kimi-k2p5, api_key: os.environ/FIREWORKS_API_KEY}}
@@ -276,8 +304,8 @@ model_list:
   - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 15}}
   - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-3.1-pro-preview, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
   - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.5-pro, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.0-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
-  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-2.0-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-3.8-flash, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
+  - {model_name: hybrid-model-large, litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GEMINI_API_KEY_ALT2, rpm: 1}}
   - {model_name: hybrid-model-large, litellm_params: {model: openrouter/inclusionai/ring-2.6-1t, api_key: os.environ/OPENROUTER_API_KEY}}
   - {model_name: hybrid-model-large, litellm_params: {model: nvidia_nim/meta/llama-3.1-8b-instruct, api_key: os.environ/NVIDIA_API_KEY, api_base: https://integrate.api.nvidia.com/v1}}
   - {model_name: hybrid-model-large, litellm_params: {model: fireworks_ai/accounts/fireworks/models/kimi-k2p5, api_key: os.environ/FIREWORKS_API_KEY}}

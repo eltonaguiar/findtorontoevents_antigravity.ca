@@ -270,7 +270,10 @@ for v in NVIDIA_API_KEY NVIDIA_API_KEY_ALT GROQ_API_KEY GEMINI_API_KEY GEMINI_AP
          INCEPTION_API_KEY NOVITA_API_KEY CURSOR_API_KEY KILOCODE_API_KEY OPENCODE_API_KEY \
          BLUESMIND_API_KEY XAI_API_KEY_ALT GROQ_API_KEY_ALT; do
   total=$((total+1))
-  if [[ -n "${!v:-}" ]]; then loaded=$((loaded+1)); fi
+  # `-v` tests whether the variable named by $v is set. The old `${!v:-}` form is
+  # rejected by bash ("invalid variable name") because indirect expansion cannot
+  # be combined with a default value — and under `set -e` it aborted the launch.
+  if [[ -v $v ]]; then loaded=$((loaded+1)); fi
 done
 echo "[litellm-proxy] keys loaded: $loaded / $total"
 echo "[litellm-proxy] config: $ACTIVE_CONFIG"
