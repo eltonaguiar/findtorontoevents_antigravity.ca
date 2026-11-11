@@ -55,17 +55,14 @@ provably touches nothing else, then verified:
 * `node scripts/check_readme_sort.mjs` OK,
 * `readme_job_row_guard.py` PASS (removed 0, added 1 in its table scope).
 
-## Still broken, deliberately not touched here
+## Repaired afterwards
 
-The `### Salesforce jobs` and `### Other jobs` sections are still one-line-glued. Repairing
-them means re-parsing ~5,400 rows from malformed text — a rewrite, not a fix, and the sort
-check passes today. It should be done as its own change with a full before/after row-set
-comparison, not folded into a harvest.
+The two one-line-glued sections were fixed in `70231aa`, as its own change with a cell-exact
+before/after comparison — see `updates/2026-11-11-bestiejob-section-repair.md`.
 
 ## Next
 
-1. Repair the two malformed section headers, comparing the full row set before and after.
-2. Make the merger refuse to write when its parsed row count differs from the raw `| 20..`
+1. Make the merger refuse to write when its parsed row count differs from the raw `| 20..`
    line count — that would have caught this instead of needing a manual diff.
 3. Workday tenants: keep rediscovering (scotiabank, telus, rbc all reject the guessed
    tenant/site pair), and extend the Phenom parameter search beyond the three shapes tried.
