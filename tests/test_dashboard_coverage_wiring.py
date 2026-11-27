@@ -23,12 +23,19 @@ def test_payload_carries_a_coverage_key():
 
 def test_coverage_block_is_fed_the_auto_expired_list():
     src = _src()
-    assert "coverage_excluded_summary(auto_expired)" in src, \
-        "coverage block is not wired to the auto_expired cohort"
+    # 2026-11-27: the block used to pass `auto_expired`, a local of
+    # collect_all_picks() that is not in scope at payload assembly, so every
+    # build died with NameError. It now passes a cohort derived in generate().
+    assert "coverage_excluded_summary(_auto_expired_cohort)" in src, \
+        "coverage block is not wired to an in-scope auto_expired cohort"
+    assert "coverage_excluded_summary(auto_expired)" not in src, \
+        "out-of-scope `auto_expired` reference is back"
 
 
-def test_auto_expired_is_built_before_the_payload():
+def test_auto_expired_cohort_is_built_before_the_payload():
     src = _src()
-    build_at = src.index("auto_expired.append(p)")
+    build_at = src.index("_auto_expired_cohort = [")
     payload_at = src.index('"coverage": {')
-    assert build_at < payload_at, "auto_expired built after payload; out of scope"
+    assert build_at < payload_at, "cohort built after payload; out of scope"
+    assert "_flat_expired_rows" in src[build_at - 1200:build_at], \
+        "cohort should sit next to the FLAT display cohort it is derived from"

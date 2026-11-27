@@ -16057,6 +16057,14 @@ def generate():
         )
         if _is_auto_expired_pick(p)
     ][:_flat_slots]
+    # Coverage honesty (2026-11-24): the auto-expired cohort is dropped before
+    # every metric, so its size and realised PnL were unmeasurable from the
+    # payload. The original wiring passed `auto_expired`, a local of
+    # collect_all_picks() that is NOT in scope here, so every build raised
+    # NameError at payload assembly (found 2026-11-27 by running the generator
+    # end-to-end). Derive the uncapped cohort from the list we do have; the
+    # capped `_flat_expired_rows` above is a display budget, not the cohort.
+    _auto_expired_cohort = [p for p in all_closed_including_expired if _is_auto_expired_pick(p)]
     recent_closed = _build_recent_closed_picks(
         resolved_closed + _flat_expired_rows,
         max_picks=MAX_CLOSED_PICKS,
@@ -17269,7 +17277,7 @@ def generate():
         # generator; tools/excluded_cohorts_report.py flagged the gap.
         # Additive only - no existing key or count changes.
         "coverage": {
-            "excluded_summary": coverage_excluded_summary(auto_expired),
+            "excluded_summary": coverage_excluded_summary(_auto_expired_cohort),
         },
         "systems": systems,
         "system_clean_metrics": system_clean_metrics if system_clean_metrics else {},
