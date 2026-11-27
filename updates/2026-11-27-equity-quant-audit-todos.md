@@ -25,6 +25,8 @@ Legend: `[x]` passing · `[!]` **failing** · `[ ]` not yet checked.
       data wearing a number.
 - [!] **DB: 6,248 null PnL of 14,474 (43.2%) and 10,716 null `closed_at` (74%).** Only ~26% of the equity table is closed.
 - [!] `status = OPEN` 10,653 of 14,474 (73.6%) — the ghost-row mass again.
+- [!] **440 rows table-wide have a stop on the wrong side of entry** (0 in the payload slice) — a further sign the DB
+      resolver and the payload resolver are computing different books.
 - [!] **Stops almost never fire: SL_HIT 99 vs TP_HIT 458 (a 4.6:1 win-to-stop ratio).** In the payload the split is
       SL_HIT 338 / TP_HIT 213. Two different books: the DB resolver barely registers stops, the payload slice is stop-heavy.
       Reconcile before any WR is quoted.
@@ -34,7 +36,9 @@ Legend: `[x]` passing · `[!]` **failing** · `[ ]` not yet checked.
       strategies are named `-scout`, `vol-contraction-scout`, `adx-trend-scout`. Daily-bar swing is fine; calling it a scout is not.
 - [!] **Direction skew 776 LONG / 9 SHORT (1.1%)** — in a book with `regime_*_bear` strategies. Either shorts are blocked or
       they never fire; either way the long side is unhedged and the WR is a beta artifact in disguise.
-- [!] 3 duplicate `(symbol, direction, entry)` rows in the slice; 275 DB rows missing a TP or SL leg.
+- [!] **Duplicate inflation is far worse than the slice shows: 10,281 extra rows in 977
+      `(symbol, direction, entry)` groups — 71.0 % of the whole equity table.** The payload slice reports 3 because the cap
+      keeps one copy per pick. 275 DB rows are also missing a TP or SL leg.
 - [ ] **Corporate actions**: run every entry/exit against split- and dividend-adjusted bars. An unadjusted 4:1 split reads as
       −75 %. None of the fields (`sector`, `volatility_atr`) proves the prices are adjusted.
 - [ ] **Look-ahead on earnings**: `earnings drift` / `consecutive beats` strategies must enter at the *next session open* after

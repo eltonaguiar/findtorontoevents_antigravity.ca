@@ -53,12 +53,16 @@ Legend: `[x]` checked and passing · `[!]` checked and **failing** · `[ ]` not 
 - [x] Missing `entry_price` / `take_profit` / `stop_loss` / `exit_price` / `closed_at` / `entry_time` in the slice: 0 each.
 - [!] Ledger-wide that is not true: the review site records **39,508 resolved rows with no entry/TP/SL**. Those rows cannot be
       re-derived and must be quarantined, not counted.
-- [!] **Stops on the wrong side: 18 LONG with stop ≥ entry, 13 SHORT with stop ≤ entry** (31 rows, 1.7% of crypto). These are
-      guaranteed-loss or guaranteed-win rows; quarantine and re-derive from bars.
+- [!] **Stops on the wrong side: 18 LONG with stop ≥ entry, 13 SHORT with stop ≤ entry** in the slice (31 rows, 1.7 %),
+      and **792 rows table-wide** (1.8 %). These are guaranteed-loss or guaranteed-win rows; quarantine and re-derive from bars.
+- [!] **2,768 DB closes land on a Saturday or Sunday** (crypto trades 24/7, so a weekend close is legitimate only if the
+      timestamp is UTC-consistent — verify it is, or this is a timezone bug affecting every hourly statistic).
 - [!] **`closed_rows_missing_closed_at`: 1,342** (live). A row with no close time cannot enter any time-based statistic.
 - [!] **`stale_exit_beyond_planned_stop`: 46** and **`clamped_loss_rows`: 23** — exits printed after the stop should have filled.
       Re-resolve intrabar with SL-wins-ties, then compare.
-- [x] Duplicate rows on `(symbol, direction, entry_price)`: **55 extra rows / 52 groups (3.0%)**; duplicate `id`s: 0.
+- [!] Duplicate rows on `(symbol, direction, entry_price)`: payload slice **55 extra / 52 groups (3.0 %)**, but the
+      **table-wide count is 6,398 extra rows in 3,637 groups (14.6 %)** (`tools/asset_class_audit_checks.py`).
+      Duplicate `id`s: 0. The slice understates this by ~5× because it keeps one copy per pick.
 - [!] **Duplicate inflation is the headline defect**: the review site measured 67,022 resolved rows collapsing to 2,864 unique
       picks (95.7% duplicates). In this slice it is only 3.0%, so the dedupe key used here is *weaker* than the one used there.
       Adopt the strict key (symbol + direction + entry + opened bar) and publish the dedupe rate per strategy.

@@ -21,7 +21,10 @@ Legend: `[x]` passing · `[!]` **failing** · `[ ]` not yet checked.
 - [x] Payload slice: null PnL 0, `|pnl| > 50` 0, range −2.3 % … +3.8 % (plausible for unlevered FX).
 - [!] **39 of 236 payload rows (16.5 %) and 2,993 DB rows have `pnl_pct = 0`.** In FX a zero is almost always an unresolved
       row, not a flat trade; publish them as FLAT/EXPIRED, not as closed.
-- [!] **8 rows in the slice have the stop on the wrong side** (LONG stop ≥ entry or SHORT stop ≤ entry).
+- [!] **8 rows in the slice and 122 rows table-wide have the stop on the wrong side** (LONG stop ≥ entry or SHORT
+      stop ≤ entry).
+- [!] **Duplicate inflation: 40,872 extra rows in 12,960 `(symbol, direction, entry_price)` groups — 63.2 % of the
+      table** (`tools/asset_class_audit_checks.py`). Two of every three FOREX rows is a repeat.
 - [!] **Inverted brackets exist: 29 rows carry TP −3.0 % / SL −2.0 %** (both negative) and 114 carry +1.5 % / −1.0 %. A
       negative take-profit on a LONG is a guaranteed-loss bracket; there is no validation anywhere that rejects it.
 - [!] **Stops essentially never resolve in the DB: SL_HIT 33 vs TP_HIT 1,342 (a 0.8 % stop-out rate)**, while the payload
@@ -48,8 +51,10 @@ Legend: `[x]` passing · `[!]` **failing** · `[ ]` not yet checked.
 
 - [!] Killed cells (audit3): **Breakout Momentum** LONG (n=37, WR 40.5 %, PF 0.40), **forex_zscore_200d_fade** LONG
       (n=36, WR 5.6 %), **MeanReversionBB SHORT** (n=29, WR 0 %), **AUDUSD** LONG (n=22, WR 22.7 %).
-- [!] `forex_zscore_200d_fade` is still the 3rd-largest emitter in the DB (12,171 rows) **after** being killed in the tribunal.
-      A kill must stop the emitter, not just grey the card.
+- [x] **FIXED 2026-11-27** (`updates/2026-11-27-forex-fade-kill-enforced.md`): `forex_zscore_200d_fade` was on three kill
+      lists but in neither enforcement set, so it kept writing rows (12,171). It is now in
+      `strategy_blocklist._RETIRED_STRATEGIES` (what the scraper's `is_blocked_pick()` reads) and in
+      `emitter_discipline.HARD_KILL_STRATEGIES`; verified blocked, 24 tests pass. Existing rows in MySQL are untouched.
 - [ ] Reproduce the polyglot claim that FOREX WR 57.8 % coexists with PF 0.85 (tight-TP / wide-SL asymmetry) on the current
       payload; if it holds, stop quoting WR for FX entirely and quote PF.
 - [!] Power: `required_n` = **227** at the observed effect; n=295 exists, yet the CI is entirely below zero — so this class is
