@@ -55,8 +55,32 @@ FREELLM venv instead: `~/freellm/.venv/bin/python -m pytest tests/test_audit_pro
 → **14 passed**. The first end-to-end exercise is the next `audit-dashboard` cron run; check
 `summary.flat_published_rows` and that `picks.recent_closed` now contains `status=FLAT` rows.
 
+## End-to-end proof (2026-11-27T19:06Z)
+
+A real `generate()` run (resolver refresh included) completed and wrote
+`audit_trail/data/dashboard_payload.json`. Read back from that file:
+
+| field | value |
+|---|---|
+| `summary.flat_published_rows` | **525** (= the 15 % display cap) |
+| `picks.recent_closed` rows with `status=FLAT` | **473** |
+| rows with `exit_reason=EXPIRED` | 475 |
+| `summary.auto_expired_excluded` | 17,815 |
+| `coverage.excluded_summary.total` | **4,320** (long 3,216 / short 1,104) |
+
+Sample published row: `{symbol: BTCUSDT, asset_class: CRYPTO, status: FLAT, pnl_pct: 0.0, exit_reason: EXPIRED}`.
+Before the fix the same payload carried **6** incidental FLAT rows and no `flat_published_rows` key at all.
+
+**New discrepancy found by the same run:** `summary.auto_expired_excluded` (17,815) and
+`coverage.excluded_summary.total` (4,320) claim to describe the same cohort and differ by 4×. The summary field is
+computed as `len(all_closed_including_expired) - total_closed`, so it silently bundles **every** exclusion reason
+(dedupe, invalid rows, mirror duplicates), not just auto-expired rows. The 4,320 figure is the honest auto-expired
+count. Relabel or recompute the summary field — do not quote 17,815 as "expired rows".
+
 ## Follow-ups
 
 - Once the cohort is visible, decide whether FLAT belongs in the WR denominator (it currently does not) —
   that is a policy decision for the audit, not a bug fix.
-- The 9,420 → 525 cap is a display budget, not a data limit; raise it if class-level FLAT counts are needed.
+- The 525 cap is reached on the first real run, so ~52 of the produced FLAT rows are dropped by the cap/dedupe
+  (525 produced → 473 published). Raise the slot budget if class-level FLAT counts are needed.
+- Fix `summary.auto_expired_excluded` (see above) — it is not measuring what its name says.
