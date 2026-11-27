@@ -65,12 +65,22 @@ def connect():
     )
 
 
+_BT_CONNECT_ERROR = None
+
+
 def backtests_connect():
     """Return a connection to ejaguiar1_backtests, or None when unavailable.
 
-    The stocks user cannot see that schema (it has its own user), so this is
-    best-effort and reported as SKIP rather than FAIL when missing.
+    Credentials are NOT the usual failure mode: DB_PASS_BACKTESTS is set in the
+    production env and the schema is readable. A 2026-11-27 run reported this
+    DB as "unavailable" purely because a 34.6M-row count() timed out, which then
+    read as "missing password" in the audit notes. The real reason is recorded
+    in _BT_CONNECT_ERROR so a SKIP is never misreported as bad credentials.
+
+    Note the schema has its own MySQL user (ejaguiar1_backtests); the stocks
+    user cannot see it, so never reuse the stocks credentials here.
     """
+    global _BT_CONNECT_ERROR
     pw = (
         os.environ.get("DB_PASS_BACKTESTS")
         or os.environ.get("BACKTESTS_DB_PASS")
@@ -101,9 +111,10 @@ def backtests_connect():
         return pymysql.connect(
             host=os.environ.get("DB_HOST_BACKTESTS", HOST),
             user=user, password=pw, database=db,
-            connect_timeout=25, read_timeout=300,
+            connect_timeout=25, read_timeout=900, write_timeout=900,
         )
-    except Exception:
+    except Exception as exc:
+        _BT_CONNECT_ERROR = f"{type(exc).__name__}: {exc}"
         return None
 
 
@@ -201,13 +212,7 @@ def check_class(cur, cls: str, bt_cur) -> list[dict]:
 
     if bt_cur is not None:
         try:
-            bn, bnull, bwin, bloss = _fetch(
-                bt_cur,
-                """select count(*), sum(pnl_pct is null), sum(pnl_pct>0), sum(pnl_pct<0)
-                   from bt_backtest_trades where asset_class=%s""",
-                (cls,),
-            )[0]
-            bn = int(bn or 0)
+            bn, bnull, bwin, bloss, basis = _bt_class_stats(bt_cur, cls)
             if bn == 0:
                 out.append(gate("backtest_coverage", False,
                                 "0 rows in ejaguiar1_backtests.bt_backtest_trades"))
@@ -215,11 +220,42 @@ def check_class(cur, cls: str, bt_cur) -> list[dict]:
                 out.append(gate(
                     "backtest_outcomes",
                     pct(bnull, bn) <= MAX_NULL_BACKTEST_SHARE * 100,
-                    f"{pct(bnull, bn):.2f}% null PnL over {bn:,} rows, wins={int(bwin or 0)} losses={int(bloss or 0)}",
+                    f"{pct(bnull, bn):.2f}% null PnL over {bn:,} rows ({basis}), "
+                    f"wins={int(bwin or 0)} losses={int(bloss or 0)}",
                 ))
         except Exception as exc:  # pragma: no cover - network/db variance
-            out.append({"gate": "backtest_outcomes", "status": "SKIP", "detail": f"query failed: {exc}"})
+            out.append({"gate": "backtest_outcomes", "status": "SKIP",
+                        "detail": f"query failed (connection, not credentials): {exc}"})
     return out
+
+
+def _bt_class_stats(bt_cur, cls: str):
+    """Per-class backtest outcome counts, with a bounded fallback.
+
+    A full count() over bt_backtest_trades (34.6M rows) intermittently exceeds
+    the server's I/O budget and drops the connection. When that happens, fall
+    back to the most recent 200k ids for the class and label the basis so the
+    number is never silently presented as a whole-table figure.
+    """
+    try:
+        bn, bnull, bwin, bloss = _fetch(
+            bt_cur,
+            """select count(*), sum(pnl_pct is null), sum(pnl_pct>0), sum(pnl_pct<0)
+               from bt_backtest_trades where asset_class=%s""",
+            (cls,),
+        )[0]
+        return int(bn or 0), bnull, bwin, bloss, "full table"
+    except pymysql.err.OperationalError as exc:
+        if "Lost connection" not in str(exc) and "timed out" not in str(exc):
+            raise
+        bn, bnull, bwin, bloss = _fetch(
+            bt_cur,
+            """select count(*), sum(pnl_pct is null), sum(pnl_pct>0), sum(pnl_pct<0)
+               from (select pnl_pct from bt_backtest_trades
+                     where asset_class=%s order by id desc limit 200000) t""",
+            (cls,),
+        )[0]
+        return int(bn or 0), bnull, bwin, bloss, "most-recent 200k ids, not whole table"
 
 
 def check_labels(cur) -> list[dict]:
@@ -236,18 +272,24 @@ def check_labels(cur) -> list[dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--class", dest="classes", nargs="+", default=DEFAULT_CLASSES)
+    # action="extend" so `--class CRYPTO --class FUTURES` accumulates instead of
+    # silently keeping only the last flag (nargs="+" overwrites; found 2026-11-27
+    # when a two-class run printed only one class).
+    ap.add_argument("--class", dest="classes", nargs="+", action="extend",
+                    default=None, help="asset class(es); repeatable")
     ap.add_argument("--json", dest="json_out")
     ap.add_argument("--skip-backtests", action="store_true")
     args = ap.parse_args()
 
+    args.classes = args.classes or DEFAULT_CLASSES
     con = connect()
     cur = con.cursor()
     bt = None if args.skip_backtests else backtests_connect()
     bt_cur = bt.cursor() if bt else None
     if not args.skip_backtests and bt is None:
-        print("NOTE: ejaguiar1_backtests unavailable (set DB_USER_BACKTESTS/DB_PASS_BACKTESTS) — "
-              "backtest gates will be SKIP.", file=sys.stderr)
+        print(f"NOTE: ejaguiar1_backtests unreachable ({_BT_CONNECT_ERROR or 'not attempted'}) "
+              "— backtest gates will be SKIP. Credentials are normally fine; "
+              "this is usually a dropped connection.", file=sys.stderr)
 
     report: dict[str, list[dict]] = {}
     try:

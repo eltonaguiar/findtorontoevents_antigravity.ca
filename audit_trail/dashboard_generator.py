@@ -17196,7 +17196,16 @@ def generate():
                 "demoted_from_proven_this_run": len(_PROVEN_DEMOTIONS),
                 "examples": _PROVEN_DEMOTIONS[:10],
             },
-            "auto_expired_excluded": len(all_closed_including_expired) - total_closed,
+            # 2026-11-27: this key used to report *everything* dropped between
+            # all_closed_including_expired and total_closed (17,815 on the
+            # 2026-11-27 build) under a name that claims auto-expiry. That made
+            # alpha_engine/audit3_tribunal.payload_coverage read integrity
+            # failures + dedupe mirrors as "timeouts" and flag a false overlap
+            # (integrity 5,994 + expired 17,815 > total_closed 14,914). It now
+            # reports the measured auto-expired cohort; the old value is kept
+            # verbatim as excluded_from_closed_total so nothing loses a number.
+            "auto_expired_excluded": len(_auto_expired_cohort),
+            "excluded_from_closed_total": len(all_closed_including_expired) - total_closed,
             # 2026-11-27: auto-expired zero-PnL rows are published in recent_closed as
             # status=FLAT / exit_reason=EXPIRED (capped) instead of being dropped. This
             # counts how many reached the payload; they remain out of WR/PF.
