@@ -52,6 +52,7 @@ HARD_KILL_STRATEGIES: Set[str] = {
     "rsi_bounce",                 # WR 20%, -49%
     "bollinger_squeeze",          # WR 4.3%, dead
     "fx_smart_carry_trade_momentum",# FOREX WR 16.7%, -6.6%
+    "forex_zscore_200d_fade",     # 2026-11-27: kill-list member still emitting; 1W/40L in at_signal_outcomes
 }
 
 MONITOR_ONLY_STRATEGIES: Set[str] = {

@@ -102,6 +102,14 @@ def is_commodity_inverse_killed_strategy(name: str, asset_class: str = "") -> bo
 # 2026-04-18: retired after V3 playbook review (peer-review external AIs).
 # All three have n >= 1500 closed trades with sub-30% WR and cumulative losses.
 _RETIRED_STRATEGIES = frozenset({
+    # 2026-11-27 (Buffy, per-asset-class audit): forex_zscore_200d_fade was on
+    # strategy_kill_list.json::auto_kill_strategies and strategy_health's
+    # banned_strategies.json, but was NOT in this set — so
+    # multi_asset_copytrader_scraper.save_results() (which gates on
+    # is_blocked_pick) kept writing it. Measured: 12,171 rows emitted on
+    # 2026-11-20 after the kill, and the honest ledger shows 1 win / 40 losses
+    # (n=41, avg -0.032%) for cta_cross_asset_tsmom-style mean reversion.
+    "forex_zscore_200d_fade",
     # fear_greed_contrarian: n=3525, WR 28.3%, -456% cumulative PnL
     "fear_greed_contrarian",
     # proven_propfirm_cons_prop: n=1832, WR 19.5%
