@@ -65,10 +65,12 @@ run_cmd() {
       ;;
     
     # --- Project commands ---
+    # litellm / litellm4000 -> port 4000 (repo LiteLLM proxy, tools/start_litellm_proxy.sh)
     litellm|litellm4000)
       cd "$REPO_ROOT"
       exec bash tools/start_litellm_proxy.sh --background "$@"
       ;;
+    # litellm4001 / freellmproxy -> port 4001 (FreeLLM gateway, tools/start_freellm_proxy.sh)
     litellm4001|freellmproxy)
       cd "$REPO_ROOT"
       exec bash tools/start_freellm_proxy.sh --background "$@"

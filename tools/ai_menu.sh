@@ -44,6 +44,10 @@ TOOLS=(
 
 # Repo-local commands (resolved relative to the git root, not PATH).
 # key | relative-path | interpreter | description
+# NOTE: two LiteLLM proxies exist on this box:
+#   :4000 = repo proxy (tools/start_litellm_proxy.sh)        -- 20 models, rotating keys
+#   :4001 = FreeLLM gateway (tools/start_freellm_proxy.sh)    -- 38 models, freellm project
+# Keep their target ports straight when adding/editing entries below.
 REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null)"
 PROJECT_CMDS=(
   "litellm|tools/start_litellm_proxy.sh|bash|Start LiteLLM rotating proxy (:4000, repo, 20 models)"

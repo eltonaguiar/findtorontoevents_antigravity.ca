@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 #
+# TARGET PORT: 4000  (repo LiteLLM rotating proxy — fronts all providers, 20 models)
+#   Config: litellm_config.yaml (-> litellm_config.nospillover.generated.yaml)
+#   Venv:   ./.venv   Keys: ~/dbpasses.txt   Log: /tmp/litellm_proxy.log
+#   Service: litellm-4000.service (systemd user unit, enabled)
+# Do NOT confuse with tools/start_freellm_proxy.sh (port 4001, FreeLLM gateway).
+#
 # start_litellm_proxy.sh — boot the rotating-fallback LiteLLM proxy on :4000.
 #
 # Reads API keys from ~/dbpasses.txt (gitignored, outside repo), exports
@@ -80,7 +86,7 @@ if proxy_healthy; then
   exit 0
 fi
 
-if pgrep -f "litellm --config" >/dev/null 2>&1; then
+if pgrep -f "litellm.*--port $PORT\b" >/dev/null 2>&1; then
   echo "[litellm-proxy] litellm process already running; skipping restart."
   exit 0
 fi

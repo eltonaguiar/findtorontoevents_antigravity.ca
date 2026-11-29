@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# TARGET PORT: 4001  (FreeLLM gateway — 38 models, providers kilo/opencode/gemini/pins/openrouter)
+#   Config: ~/freellm/litellm_config.runtime.yaml   Venv: ~/freellm/.venv
+#   Service: freellm-proxy.service (systemd user unit, enabled)   Log: journald
+# Do NOT confuse with tools/start_litellm_proxy.sh (port 4000, repo proxy).
+#
 # start_freellm_proxy.sh — start the FreeLLM proxy on :4001.
 # Delegates to ~/freellm/tools/start_litellm_proxy.sh.
 # Keeps ALLOW_PAID_SPILLOVER=0 to match freellm-proxy.service.
