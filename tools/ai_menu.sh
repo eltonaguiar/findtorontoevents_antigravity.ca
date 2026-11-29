@@ -95,6 +95,7 @@ print_list() {
     ((i++))
   done
   echo "${C_DIM}([auto] = launches in full-autonomy mode; --yolo-info for flags, --safe to disable)${C_RESET}"
+  echo "${C_DIM}  Type 'h' / 'help' / 'info' for :4000 vs :4001 proxy details.${C_RESET}"
 }
 
 print_yolo_info() {
@@ -105,6 +106,28 @@ print_yolo_info() {
     printf '  %-12s %s%s%s\n' "$k" "$C_GREEN" "${AI_MENU_YOLO_FLAGS[$k]}" "$C_RESET"
   done
   echo "${C_DIM}  opencode/kilo  (config-based: ~/.config/{opencode,kilo}/*.jsonc, set to allow)${C_RESET}"
+}
+
+print_proxy_info() {
+  echo "${C_BOLD}${C_CYAN}=== LiteLLM proxies: :4000 vs :4001 ===${C_RESET}"
+  echo
+  echo "${C_BOLD}:4000 — repo proxy (litellm-4000.service)${C_RESET}"
+  echo "  Config:  tools/litellm_config.yaml -> litellm_config.nospillover.generated.yaml"
+  echo "  Venv:    ./.venv     Keys: ~/dbpasses.txt     Log: /tmp/litellm_proxy.log"
+  echo "  Models:  ~20 (free-mode, paid-mode, hybrid-model, *-large variants)"
+  echo "  Script:  tools/start_litellm_proxy.sh     Health: /health/liveliness"
+  echo "  Systemd: litellm-4000.service (enabled)  Timer: litellm-ollama-sync.timer"
+  echo
+  echo "${C_BOLD}:4001 — FreeLLM gateway (freellm-proxy.service)${C_RESET}"
+  echo "  Config:  ~/freellm/litellm_config.runtime.yaml"
+  echo "  Venv:    ~/freellm/.venv     Keys: ~/freellm keys     Log: journald"
+  echo "  Models:  ~38 (providers: kilo, opencode, gemini, pins, openrouter)"
+  echo "  Script:  tools/start_freellm_proxy.sh     Health: /health/liveliness"
+  echo "  Systemd: freellm-proxy.service (enabled)"
+  echo
+  echo "${C_DIM}Both auto-start on login (systemd user units). Never use broad 'pkill -f litellm' — it can kill the other proxy. Use the port-specific commands (/stopvllmp, /stopfreellm) or systemctl --user stop <unit>.${C_RESET}"
+  echo
+  echo "${C_DIM}Type 'h' again for this help, or a number to launch.${C_RESET}"
 }
 
 run_project_cmd() {
@@ -135,6 +158,9 @@ launch_by_index() {
 
 launch_by_key() {
   local want="$1"; shift
+  case "$want" in
+    help|info|proxies|h|?) print_proxy_info; return 0 ;;
+  esac
   for entry in "${TOOLS[@]}"; do
     IFS='|' read -r key cmd desc <<< "$entry"
     if [[ "$key" == "$want" ]]; then
@@ -179,7 +205,8 @@ done
 case "${1:-}" in
   --list|-l) print_list; exit 0 ;;
   --yolo-info|--yolo) print_yolo_info; exit 0 ;;
-  --help|-h) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --proxy-info|--proxies|--info) print_proxy_info; exit 0 ;;
+  --help|-h) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; echo; print_proxy_info; exit 0 ;;
   "" ) : ;;  # fall through to interactive menu
   * )
     # direct launch by key: ai_menu.sh claude --resume
@@ -196,6 +223,7 @@ while true; do
   read -r -p "${C_YELLOW}Select # to launch (extra args allowed), or q to quit: ${C_RESET}" choice rest || { echo; exit 0; }
   case "$choice" in
     q|Q|quit|exit|"") echo "Bye."; exit 0 ;;
+    h|H|help|info|proxies|?) print_proxy_info ;;
     *) launch_by_index "$choice" $rest ;;  # exec replaces process on success
   esac
 done
