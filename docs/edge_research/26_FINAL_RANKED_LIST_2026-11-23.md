@@ -139,7 +139,7 @@ Mutual fund vs index fund vs ETF vs direct holding. All figures are round-trip (
 
 ## 5. The two open discrepancies
 
-### 5(i) Doc 23's tally: 11/3 is correct, 10/4 is stale
+### 5(i) Doc 23's tally: 11/3 is correct, 10/4 was stale (note corrected 2026-11-29)
 
 I counted the rows of doc 23's final-accounting table (`^| N | ...` rows, N = 1..14, no gaps, no repeats) and classified each by its verdict column:
 
@@ -160,11 +160,11 @@ I counted the rows of doc 23's final-accounting table (`^| N | ...` rows, N = 1.
 | 13 | N1 R2 sector momentum | NOT_INVESTABLE |
 | 14 | N1 R3 SPY 200-day trend | NOT_INVESTABLE |
 
-**Count: 14 rows, 0 INVESTABLE, 11 NOT_INVESTABLE, 3 UNKNOWN.** The 11/3 figure on line 195 of doc 23 and line 196 of doc 15 is correct, and the correction note at doc 23 lines 9–10 is stale. So is the prose line further down doc 23 that says "the UNKNOWN count is unchanged at 4".
+**Count: 14 rows, 0 INVESTABLE, 11 NOT_INVESTABLE, 3 UNKNOWN.** The 11/3 figure on line 195 of doc 23 and line 196 of doc 15 is correct, and the correction note at doc 23 lines 9–10 was stale — it was corrected to 11/3 on 2026-11-29 without touching the TALLY line or the table this document audits. Still stale is the prose line further down doc 23 that says "the UNKNOWN count is unchanged at 4".
 
 **Why the note is stale rather than wrong when written:** the row that moved was funding carry, `UNKNOWN → NOT_INVESTABLE` on a new measurement (2.89% episode frequency), per the measurement note under the table. The note's 10/4 was a count of an earlier table; the current table is 11/3. The enforced test's own comment records the same move (`10/4 -> 11/3`).
 
-I did **not** edit doc 23: it is not my file, and editing a document that the tally test parses risks the tally test. The finding is recorded here instead.
+I did **not** edit doc 23 when writing this: it was not my file, and editing a document that the tally test parses risks the tally test. The finding was recorded here instead; the note was corrected separately on 2026-11-29.
 
 ### 5(ii) The H-119 pod: (a) different computations of the same thing
 

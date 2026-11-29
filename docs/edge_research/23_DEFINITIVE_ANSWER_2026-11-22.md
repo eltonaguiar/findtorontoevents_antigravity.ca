@@ -7,7 +7,7 @@
 > identify the third UNKNOWN ("the third is… (recomputed: 14 − 9 − 2 = 3)"). That was a computed total
 > standing in for a counted list — the same defect class as a cost figure quoted without its artifact.
 > **The settled tally, counted one row per line in the table below, is
-> `0 INVESTABLE / 10 NOT_INVESTABLE / 4 UNKNOWN = 14 rows`.** The row count did not change (14 before, 14
+> `0 INVESTABLE / 11 NOT_INVESTABLE / 3 UNKNOWN (14 rows)`.** *(Corrected 2026-11-29: this note first carried `10 NOT_INVESTABLE / 4 UNKNOWN`, a count of an earlier table. Funding carry then moved UNKNOWN → NOT_INVESTABLE on a new measurement — 2.89% of episodes lasting ≥16.398 d — so the settled split is 11/3. The table above and the TALLY line at the foot of this document both count 11/3; [doc 26](docs/edge_research/26_FINAL_RANKED_LIST_2026-11-23.md:142) records the audit.)* The row count did not change (14 before, 14
 > after); two verdicts changed, and they changed *toward* KNOWN uncertainty, not away from it: commodity
 > momentum and commodity term-structure carry moved from UNKNOWN to a named, permanently-blocked UNKNOWN
 > (`BLOCKED_MISSING_DATA`). They are **relabels of rows that were already UNKNOWN, not removals** — the
