@@ -65,9 +65,13 @@ run_cmd() {
       ;;
     
     # --- Project commands ---
-    litellm)
+    litellm|litellm4000)
       cd "$REPO_ROOT"
       exec bash tools/start_litellm_proxy.sh --background "$@"
+      ;;
+    litellm4001|freellmproxy)
+      cd "$REPO_ROOT"
+      exec bash tools/start_freellm_proxy.sh --background "$@"
       ;;
     
     gateway)
@@ -186,7 +190,7 @@ for r in results[:10]:
     *)
       echo "Unknown command: $cmd"
       echo "Available keys: claude, cursor, opencode, kilo, codex, grok, gemini, qwen, copilot, hermes, blackbox, freebuff, kimi"
-      echo "Available cmds: litellm, gateway, swarm, consult, deploy, deploy-sports, verify, backtest, monitor, mutation, eagle, freshness, resolver, money-ready"
+      echo "Available cmds: litellm, litellm4000, litellm4001, gateway, swarm, consult, deploy, deploy-sports, verify, backtest, monitor, mutation, eagle, freshness, resolver, money-ready"
       echo "Or run directly: agent_run.sh python3 tools/script.py"
       exit 1
       ;;
@@ -203,7 +207,9 @@ if [[ $# -eq 0 ]]; then
   echo "  mutation        Run mutation scan on failing strategies"
   echo "  deploy          Deploy audit files to production"
   echo "  eagle           Run EAGLE daily suite"
-  echo "  litellm         Start LiteLLM proxy"
+  echo "  litellm         Start LiteLLM proxy (:4000, repo)"
+  echo "  litellm4000     Start LiteLLM proxy (:4000, repo) [alias of litellm]"
+  echo "  litellm4001     Start FreeLLM proxy (:4001, freellm)"
   echo "  swarm <prompt>  Run multi-engine swarm"
   echo "  consult <prompt> Single API consult"
   echo ""

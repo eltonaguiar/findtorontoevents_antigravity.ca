@@ -46,7 +46,9 @@ TOOLS=(
 # key | relative-path | interpreter | description
 REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null)"
 PROJECT_CMDS=(
-  "litellm|tools/start_litellm_proxy.sh|bash|Start LiteLLM rotating proxy (:4000)"
+  "litellm|tools/start_litellm_proxy.sh|bash|Start LiteLLM rotating proxy (:4000, repo, 20 models)"
+  "litellm4000|tools/start_litellm_proxy.sh|bash|Start LiteLLM rotating proxy (:4000, repo, 20 models) [alias of litellm]"
+  "litellm4001|tools/start_freellm_proxy.sh|bash|Start FreeLLM proxy (:4001, freellm, 38 models)"
   "swarm|tools/swarm/swarm_run.py|python3|Multi-engine swarm fan-out"
   "consult|tools/swarm/api_consult.py|python3|Single-provider API consult"
 )

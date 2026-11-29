@@ -464,28 +464,41 @@ def cmd_stop(args: argparse.Namespace) -> int:
     if sys.platform == "win32":
         os.system("taskkill /F /IM litellm.exe 2>nul & taskkill /F /IM python.exe /FI \"WINDOWTITLE eq litellm*\" 2>nul")
     else:
-        os.system("pkill -f 'litellm' 2>/dev/null || true")
-        os.system("pkill -f 'start_litellm_proxy' 2>/dev/null || true")
+        # Port-specific stop: only kill the proxy on args.base_url's port.
+        # Avoids killing the other LiteLLM proxy (e.g. :4000 vs :4001).
+        parsed = urlparse(args.base_url)
+        port = parsed.port or 4000
+        try:
+            out = subprocess.check_output(["pgrep", "-f", f"litellm.*--port {port}"], text=True).strip()
+            for pid in out.split():
+                os.kill(int(pid), 15)
+        except Exception:
+            pass
+        # Also stop the matching systemd unit if present (best-effort).
+        unit = "litellm-4000.service" if port == 4000 else ("freellm-proxy.service" if port == 4001 else None)
+        if unit:
+            subprocess.run(["systemctl", "--user", "stop", unit], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     cprint("[green]✓ Stop signal sent.[/green]")
     return 0
 
 
 def _proxy_alive(base_url: str) -> bool:
-    if _proxy_port_open(base_url):
-        return True
-
+    # Probe liveliness/readiness instead of bare /health (which times out on
+    # both proxies) and instead of a bare TCP open (which can be a hung socket).
     health_urls = [
-        base_url.replace("/v1", "/health"),
-        base_url.replace("localhost", "127.0.0.1").replace("/v1", "/health"),
+        base_url.replace("/v1", "/health/liveliness"),
+        base_url.replace("localhost", "127.0.0.1").replace("/v1", "/health/liveliness"),
+        base_url.replace("/v1", "/health/readiness"),
     ]
     for url in health_urls:
         try:
-            with urllib.request.urlopen(url, timeout=8) as resp:
+            with urllib.request.urlopen(url, timeout=3) as resp:
                 if resp.getcode() == 200:
                     return True
         except Exception:
             continue
-    return False
+    # Fall back to port-open only if health endpoints are unreachable.
+    return _proxy_port_open(base_url)
 
 
 def _proxy_port_open(base_url: str) -> bool:
