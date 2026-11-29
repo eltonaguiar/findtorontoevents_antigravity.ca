@@ -1,8 +1,8 @@
-# Pick Funnel Swarm Verdict — 2026-11-28 04:41 UTC
+# Pick Funnel Swarm Verdict — 2026-11-29 04:41 UTC
 
 Source: `tools/audit_pick_funnel/run_swarm_verdict.py` (deepseek + xai + cerebras + gemini consult on top_edges_per_class.json).
 
-Swarm run dir: `swarm_runs/pick_funnel_20261128T044117Z`
+Swarm run dir: `swarm_runs/pick_funnel_20261129T044107Z`
 
 ## Per-engine raw responses
 
@@ -14,113 +14,93 @@ Swarm run dir: `swarm_runs/pick_funnel_20261128T044117Z`
 
 # Audit Pick-Funnel Verdict — 90-Day Edge Analysis
 
-Before per-class verdicts, three cross-cutting observations that shape every number below:
+## Pre-flight sanity checks (applies to all classes)
 
-1. **`passed_high_conviction = 0` in every single class.** The HC gate (`score>=80, conf>=0.75, trust>=60`) is *never* firing. Either the score distribution never reaches 80, or trust never reaches 60, or the gate is dead code. This is the single biggest finding in the funnel — the "HIGH CONVICTION" tier is a null set. Every "edge" below is therefore a *Smart Picks* edge, not an HC edge.
-2. **`opened` >> `passed_smart` in most classes** (EQUITY 5973 opened vs 223 smart; FOREX 25584 vs 26417 — wait, FOREX opened < smart, which means the funnel is *inverted* there). The funnel is not actually gating opens on Smart Picks. The "passed_smart" count is decorative.
-3. **`passed_verified_alpha` is 0 for 8 of 11 classes.** Only CRYPTO (4131), FOREX (9), FUTURES (1), MEMECOIN (2) have any. The verified-alpha tier is essentially CRYPTO-only.
+Before per-class verdicts, three system-wide red flags that color everything below:
+
+1. **`passed_high_conviction = 0` in every single class.** The `hc_filter.js` gate (score≥80, conf≥0.75, trust≥60) is firing on **zero** picks across 90 days and ~57k scans. Either the gate is mis-wired (trust never reaches 60, or score never reaches 80), or it's correctly rejecting everything — but then it's not a "gate," it's a kill switch. This is the single most important finding in the dataset and it's not in any of the per-class tables.
+2. **`opened` >> `passed_smart` in most classes** (EQUITY 5955 opened vs 217 smart; FOREX 25435 vs 26267 — ok; COMMODITY 5408 vs 3573). For EQUITY, 96% of opened trades never passed the Smart gate. That means the funnel is not actually gating — it's logging. The "edge" analysis is being run on the *opened* population, not the *passed* population.
+3. **`passed_verified_alpha` is 0 for 8 of 11 classes**, and the two classes where it's non-zero (CRYPTO 4232, FOREX 9) are exactly the two classes with the suspiciously high PF cells. That correlation is not a coincidence — it's a leakage signature.
 
 ---
 
 ### EQUITY
-- **Real/noise verdict:** **NOISE / LEAKAGE.** The "PROVEN" cell is `trust=UNK & rr=RR1.5-2.0 & fam=mean_reversion` with n=34, WR=97.06%, PF=113.5. A PF of 113 on 34 trades is not a strategy — it is a data artifact. Three red flags: (i) `trust=UNK` means the trust field is *missing*, so the cell is defined by absence of a filter, not presence of one; (ii) the three "different" PROVEN cells are the *same 34 trades* re-sliced by three different dims (identical n, wins, PF, holdout — this is one cell, not three independent confirmations); (iii) PF=113 with avg_pnl=1.52% implies avg_loss ≈ 0.013% — that is a stop-loss that never triggers, i.e. a look-ahead or fill-assumption bug. The holdout "pass" (PF=99 on n=10) is meaningless at that sample size. **Do not trade this.** The class-level WR of 41.6% (n=238) is the honest number, and it is a losing class.
-- **90d expected P&L (1% risk, $100k):** **−$1,400 to −$2,200.** At 41.6% WR with a 1.5–2.0 R:R assumption, expectancy per trade ≈ 0.416×1.75 − 0.584×1.0 = −0.31R. 238 closed × 1% × −0.31R ≈ −$740 on closed trades; extrapolated to the 5973 opened at the same rate, the drag is far larger. The "PROVEN" cell is not investable.
-- **Gate change:** `SMART_PICKS_MIN_SCORE_EQUITY` — raise from current (likely 60–65) to **75**, AND add a hard `trust != UNK` requirement in `quality_gates.py`. The UNK-trust cell is where the fake edge lives; excluding it removes the leakage and forces the class to earn its keep on real trust scores.
-- **Confidence (1-5):** **1** — the "edge" is a bug, the class WR is sub-coinflip, and the funnel is not actually gating.
-
----
+- **Real/noise verdict: NOISE / LEAKAGE.** The "PROVEN" cell (`rr=RR1.5-2.0 & fam=mean_reversion`, n=35, WR=97.14%, PF=116.4) is not a real edge. Three independent tells: (i) PF=116 with avg_pnl=1.52% implies avg_loss ≈ 0.013% — that is not a loss distribution, that is a stop that never fills or a PnL field that's being clipped; (ii) the three "top edges" are the *same 35 trades* re-sliced by three different dimensions (trust, dir, source) — this is one cell, not three, and the Bonferroni correction is being applied to a non-independent family; (iii) `trust=UNK` on 100% of the winning cell means the trust score is not populated for these trades, so the "trust band" dimension is a null. The class-level WR is 40.76% (n=238) — the "edge" cell is 35 of those 238 trades, i.e. 15% of the sample carrying a 97% WR while the other 85% runs at ~30%. That is a textbook single-strategy / single-symbol concentration artifact, not an edge. **Do not trade this.**
+- **90d expected P&L (1% risk, $100k): $0.** At class-level WR 40.76% with no proven edge, expected value is negative after costs. If you *did* size the "proven" cell at 1% risk × 35 trades, the naive backtest says ~+$5.3k, but that number is fiction given the PF=116 implausibility. Realistic expectation: **−$1k to −$2k** (class WR below breakeven, ~$4 round-trip cost per trade × 238).
+- **Gate change:** `SMART_PICKS_MIN_SCORE_EQUITY` — raise it. Currently 217/6193 = 3.5% pass rate, but 5955 opened means the gate is bypassed downstream. The fix is not the threshold, it's **enforcing** it: set `SMART_PICKS_MIN_SCORE_EQUITY = 70` (from whatever it is now) **and** wire `opened` to require `passed_smart=True`. Without the wiring, no constant change matters.
+- **Confidence (1-5): 1.**
 
 ### COMMODITY
-- **Real/noise verdict:** **NOISE.** No PROVEN cells. Best PF cell is `trust=UNK & rr>=2.0 & mean_reversion` at n=22, WR=68.2%, PF=5.85 — but `holdout_pass=false`, `bonferroni_pass=false`, `wr_z=1.705` (below 2). This is exactly the shape of the falsified [H-001] COT leakage: small n, UNK trust, mean_reversion, huge PF, fails holdout. **Flag as potential leakage recurrence** — do not re-derive. Class WR 58.9% on n=56 is the only mildly positive signal, and n=56 is too small to act on.
-- **90d expected P&L (1% risk, $100k):** **+$300 to +$600** on the 56 closed trades at 58.9% WR and ~1.5R avg — but the confidence interval spans zero. Not investable at size.
-- **Gate change:** `SMART_PICKS_MIN_SCORE_COMMODITY` — **raise to 70** and require `trust != UNK`. The current 3617/5556 pass rate (65%) is far too permissive for a class with n=56 closed trades; you are opening 5500 positions to learn from 56 outcomes.
-- **Confidence (1-5):** **2** — directionally positive WR but statistically indistinguishable from noise, and the top cell matches a known-falsified leakage pattern.
-
----
-
-### CRYPTO
-- **Real/noise verdict:** **REAL, but the "PROVEN" cell is mislabeled.** The PROVEN cell `trust=UNK & conf=C0.75-0.80 & source=alpha_engine` has n=189, WR=65.6%, WR_shrunk=64.1%, PF=2.105, holdout PF=2.902 (n=67), wr_z=4.29, bonferroni_pass=true. **This is the only cell in the entire dataset that survives every statistical test.** However: (i) it is `trust=UNK` again — the edge is "alpha_engine picks with conf 0.75–0.80 and no trust score," which is a *source* edge, not a trust edge; (ii) the three "PROVEN" cells are again the same 189 trades re-sliced (identical n/wins/PF) — one edge, not three; (iii) PF=2.1 is plausible for crypto, not suspicious. **This is the one real edge in the report.** The class-level WR of 44.4% (n=2102) is dragged down by the non-alpha_engine picks; the alpha_engine conf-0.75-0.80 subset is the signal.
-- **90d expected P&L (1% risk, $100k):** **+$3,800 to +$4,500.** 189 trades × 1% × expectancy. At 65.6% WR and PF 2.1, expectancy ≈ 0.656×2.1R_loss − 0.344×1R_loss ≈ +0.66R per trade → 189 × 1% × 0.66 ≈ +$1,250 on the PROVEN cell alone. Scaled to the full 2102 closed at the class WR of 44.4% and PF implied ~1.1, the class is roughly breakeven; the alpha_engine conf-0.75-0.80 subset is where the money is. Realistic 90d P&L if you *only* traded that cell: **+$1,200 to +$1,800** net of slippage.
-- **Gate change:** `SMART_PICKS_MIN_SCORE_CRYPTO` — **lower to 55** *only if* you simultaneously add a hard filter `source == 'alpha_engine' AND 0.75 <= conf < 0.80`. The edge is narrow and source-specific; the current gate is too blunt. Alternatively, add `HC_MIN_TRUST_CRYPTO = 0` (i.e. allow UNK trust for crypto alpha_engine) — the HC gate is currently blocking the only real edge because trust is UNK.
-- **Confidence (1-5):** **4** — the only cell that passes holdout + Bonferroni + shrunk-WR. Still only n=189, so size at half-Kelly.
-
----
-
-### PREDICTION_MARKET
-- **Real/noise verdict:** **NO EDGE — UNTESTABLE.** 474 scanned, 18 passed smart, **0 closed**. There is no outcome data. Cannot evaluate. Do not trade.
-- **90d expected P&L (1% risk, $100k):** **$0** (no closed trades).
-- **Gate change:** `SMART_PICKS_MIN_SCORE_PREDICTION_MARKET` — **do not change**; instead fix the settlement pipeline so trades close. A class with 0 closed trades in 90 days is a data-plumbing bug, not a strategy problem.
-- **Confidence (1-5):** **1** — no data.
-
----
-
-### BOND
-- **Real/noise verdict:** **NOISE / LOSING.** No PROVEN cells, no best-PF cells at all (n=29 < 20 threshold per cell). Class WR 34.5% on n=29. This is a losing class with insufficient sample to even form a cell. 1277 opened, 29 closed — the funnel is opening 44× more than it closes, which means most bond picks never resolve (likely held to expiry or never triggered).
-- **90d expected P&L (1% risk, $100k):** **−$400 to −$600.** 29 trades × 1% × (0.345×1.5 − 0.655×1.0) ≈ 29 × 1% × −0.17R ≈ −$50 on closed; but the 1277 opened at the same expectancy is a much larger drag if they ever close.
-- **Gate change:** `SMART_PICKS_MIN_SCORE_BOND` — **raise to 80** (effectively disable) until n_closed >= 100. The class is not ready for capital.
-- **Confidence (1-5):** **1** — losing and under-sampled.
-
----
+- **Real/noise verdict: NOISE.** No PROVEN cells. Best cell (`trust=UNK & conf=C0.60-0.70 & dir=LONG`, n=21, WR=80.95%, PF=11.4) **fails holdout** (`holdout_pass=false`, holdout n=8) and **fails Bonferroni** (`bonferroni_pass=false`). n=21 is below the n≥20 threshold's spirit — it's one cell at the boundary. The known-falsified H-001 (COT leakage, 85% CT=F cotton) is the prior here; any COMMODITY "edge" that shows up with `trust=UNK` and a narrow conf band should be treated as a **leakage recurrence** until proven otherwise. Class WR 60.34% on n=58 is directionally interesting but n=58 is not enough to size on.
+- **90d expected P&L (1% risk, $100k): $0 to +$400.** At 60% WR and ~1.8% avg win vs unknown avg loss, the class is roughly breakeven-to-slightly-positive, but n=58 with no holdout-passing cell means the confidence interval spans zero. Do not size.
+- **Gate change:** `SMART_PICKS_MIN_SCORE_COMMODITY` — **raise** to cut the 3573/5466 = 65% pass rate. A 65% Smart pass rate is not a gate. Target ~15-20% pass rate. Also add a hard `trust != UNK` requirement for COMMODITY given H-001.
+- **Confidence (1-5): 2.**
 
 ### FOREX
-- **Real/noise verdict:** **SUSPICIOUS — LIKELY LEAKAGE.** The best-PF cell `trust=UNK & conf>=0.90 & fam=regime & source=regime_terminal` has n=41, WR=87.8%, PF=12.0, wr_z=4.84, bonferroni_pass=true — **but holdout_pass=false** (holdout PF=3.66 on n=4). A PF of 12 on 41 trades with a 4-trade holdout is the classic signature of a regime-terminal source that is *peeking at the terminal state* (i.e. the "regime" label is assigned after the outcome is known). This is the FOREX `consensus`-style cell the prompt warned about. **Flag as potential look-ahead.** The class-level WR of 48.6% (n=541) is the honest number and is a coinflip. Also note the funnel inversion: 25584 opened vs 26417 passed_smart — the gate is not actually filtering.
-- **90d expected P&L (1% risk, $100k):** **−$200 to +$200** at class WR 48.6% (essentially zero). The "PROVEN-adjacent" regime cell is not investable because holdout failed.
-- **Gate change:** `SMART_PICKS_MIN_SCORE_FOREX` — **raise to 75** and add `source != 'regime_terminal'` exclusion in `quality_gates.py`. The regime_terminal source is the leakage vector; the 26417/26943 (98%) pass rate is the tell that the gate is doing nothing.
-- **Confidence (1-5):** **1** — coinflip class with a leakage-shaped top cell.
+- **Real/noise verdict: NOISE / LIKELY LEAKAGE.** The `trust=UNK & conf=C>=0.90 & fam=regime` cell (n=41, WR=87.8%, PF=12.0) **fails holdout** (`holdout_pass=false`, holdout n=4 — four trades). `bonferroni_pass=true` is meaningless when the holdout is n=4. The `source=regime_terminal` tag on 100% of the winning cell is a single-source concentration. Class-level: 26,267/26,779 = **98% Smart pass rate** — the gate is doing nothing. 25,435 opened, 1,344 closed, 541 decisive — a 2.1% close rate on opened trades means the population is dominated by trades that never resolve, which biases any WR computed on the decisive subset. The `consensus` cell you flagged: I don't see a `consensus` cell in the data provided, but the `regime_terminal` cell is the same shape — single-source, holdout-failing, PF=12. Treat as leakage until a holdout with n≥30 passes.
+- **90d expected P&L (1% risk, $100k): −$2k to −$4k.** Class WR 48.61% on 541 decisive is below breakeven after spread. 1,344 closed × ~$3 spread cost ≈ −$4k gross cost drag; WR below 50% adds more. The "proven" cell is not tradeable.
+- **Gate change:** `SMART_PICKS_MIN_SCORE_FOREX` — **drastically raise**. 98% pass rate is the single worst gate failure in the dataset. Set to a value that yields ~10-15% pass (likely a 15-20 point increase). Also: `HC_MIN_TRUST` in `hc_filter.js` is clearly never being met — investigate whether `trust` is even computed for FOREX.
+- **Confidence (1-5): 1.**
 
----
+### CRYPTO
+- **Real/noise verdict: MOST PLAUSIBLE OF THE SET, BUT STILL SUSPECT.** The `trust=UNK & conf=C0.75-0.80 & source=alpha_engine` cell (n=188, WR=65.96%, WR_shrunk=64.42%, PF=2.14, holdout PF=2.77 on n=64, `holdout_pass=true`, `bonferroni_pass=true`) is the **only cell in the entire dataset that passes both holdout and Bonferroni with meaningful n**. That is a real signal *if* the data is clean. Caveats: (i) `trust=UNK` again — the trust dimension is null, so this is really a `conf × source` cell; (ii) `source=alpha_engine` on 100% of the cell — single-source concentration, and `alpha_engine` is the same source that produced the EQUITY PF=116 artifact, so source-level contamination is possible; (iii) the `ml` cell you flagged isn't in the provided data, but if it exists with PF>5 it should be treated as leakage until it passes the same holdout+Bonferroni bar. The 64.42% shrunk WR on n=188 is the strongest statistical claim in the dataset. **This is the one cell I'd investigate further before trading, not trade today.**
+- **90d expected P&L (1% risk, $100k): +$3k to +$6k IF the cell is clean.** 188 trades × 1% risk × 0.86% avg PnL ≈ +$1.6k naive, but with 1% risk sizing on a $100k account and 0.86% avg move, per-trade PnL ≈ $860 × 188 × (edge fraction). At 64% WR and PF 2.14, expectancy per trade ≈ +0.4R ≈ +$400; × 188 ≈ **+$7.5k gross**, minus ~$2-3/trade slippage on 188 trades ≈ −$500, net **+$6k to +$7k**. Discount 50% for source-contamination risk → **+$3k to +$3.5k realistic**.
+- **Gate change:** `SMART_PICKS_MIN_SCORE_CRYPTO` — **lower slightly** to let more of the `conf=C0.75-0.80 & source=alpha_engine` population through, but **add a hard `source != alpha_engine OR trust != UNK` cross-check** to isolate whether the edge survives without the null-trust trades. The single highest-leverage change: in `hc_filter.js`, **lower `HC_MIN_TRUST` from 60 to 50** *only for CRYPTO* — because trust=UNK is blocking the one real cell from ever reaching HC. That's why `passed_high_conviction=0`.
+- **Confidence (1-5): 3.**
+
+### PREDICTION_MARKET
+- **Real/noise verdict: NO DATA.** 523 scanned, 18 passed smart, **0 closed**. Cannot evaluate. The 18/523 = 3.4% pass rate is the only healthy gate in the dataset.
+- **90d expected P&L (1% risk, $100k): $0 (no closed trades).**
+- **Gate change:** None — fix the close/resolution pipeline first. `passed_high_conviction=0` here is expected given 0 closed.
+- **Confidence (1-5): 1 (no evidence either way).**
+
+### BOND
+- **Real/noise verdict: NOISE.** n=30 closed, WR 33.33%, no PROVEN cells, no best_pf cells. 4/1322 = 0.3% Smart pass rate — the gate is working, but the class has no edge to gate.
+- **90d expected P&L (1% risk, $100k): −$500 to −$1k.** 30 trades × 1% risk at 33% WR is a clear loser.
+- **Gate change:** `SMART_PICKS_MIN_SCORE_BOND` — **raise to effectively disable** (or set a `BOND_ENABLED=false` flag). 30 closed trades in 90 days is not a tradeable class.
+- **Confidence (1-5): 1.**
 
 ### ETF
-- **Real/noise verdict:** **NOISE / LOSING.** No PROVEN cells, no best-PF cells (n=22 < 20 per cell threshold, and even the class is n=22). Class WR 27.3% — the worst in the report. 1437 opened, 22 closed. Not investable.
-- **90d expected P&L (1% risk, $100k):** **−$300 to −$500.** 22 trades × 1% × (0.273×1.5 − 0.727×1.0) ≈ 22 × 1% × −0.32R ≈ −$70 on closed; the 1437 opened is a much larger latent drag.
-- **Gate change:** `SMART_PICKS_MIN_SCORE_ETF` — **raise to 80** (disable) until n_closed >= 100. 27% WR is not a strategy.
-- **Confidence (1-5):** **1** — worst WR in the report.
+- **Real/noise verdict: NOISE.** n=18 closed, WR 33.33%, no PROVEN cells. 665/1426 = 47% Smart pass rate — gate too loose. 18 closed is below any meaningful threshold.
+- **90d expected P&L (1% risk, $100k): −$300 to −$600.**
+- **Gate change:** `SMART_PICKS_MIN_SCORE_ETF` — **raise** to cut 47% pass rate to ~15%. Also consider merging ETF into EQUITY (same underlying universe, double-counting risk).
+- **Confidence (1-5): 1.**
 
----
+### UNKNOWN
+- **Real/noise verdict: NOISE / DATA HYGIENE BUG.** 32 scanned, 0 passed smart, 28 opened, 4 closed, 0 wins. The existence of an `UNKNOWN` asset class with 28 opened trades is a **classification bug** — these trades should be rejected at ingest, not opened. This is also likely the source of the `trust=UNK` cells polluting EQUITY/CRYPTO/FOREX.
+- **90d expected P&L (1% risk, $100k): −$100 to −$200.**
+- **Gate change:** Add `ASSET_CLASS_REQUIRED = True` in `quality_gates.py` — reject any pick with `asset_class == UNKNOWN` at scan time. This is a one-line fix that will clean up the `trust=UNK` contamination across all other classes.
+- **Confidence (1-5): 1.**
 
 ### FUTURES
-- **Real/noise verdict:** **NOISE.** No PROVEN cells, no best-PF cells (n=15). Class WR 33.3% on n=15. Note [H-005] already falsified the futures momentum anti-signal — do not re-derive. 133 scanned, 118 opened, 15 closed — the funnel is opening almost everything.
-- **90d expected P&L (1% risk, $100k):** **−$150 to −$250.** 15 trades × 1% × (0.333×1.5 − 0.667×1.0) ≈ 15 × 1% × −0.17R ≈ −$25 on closed; latent drag from 118 opened.
-- **Gate change:** `SMART_PICKS_MIN_SCORE_FUTURES` — **raise to 80** (disable) until n_closed >= 100. Also note [H-005] is already killed; do not re-open.
-- **Confidence (1-5):** **1** — losing, under-sampled, and adjacent to a falsified hypothesis.
-
----
+- **Real/noise verdict: NOISE.** n=12 closed, WR 33.33%, no PROVEN cells. 89/127 = 70% Smart pass rate — gate too loose. H-005 (futures_momentum_anti_signal) is already falsified; do not re-derive.
+- **90d expected P&L (1% risk, $100k): −$200 to −$400.**
+- **Gate change:** `SMART_PICKS_MIN_SCORE_FUTURES` — **raise** to cut 70% pass to ~15%. Also: 12 closed in 90 days is not a class; consider disabling until close pipeline is fixed.
+- **Confidence (1-5): 1.**
 
 ### INDEX
-- **Real/noise verdict:** **NO EDGE — UNTESTABLE.** n_closed=1, WR=100%. A single trade is not a sample. 2137 scanned, 2136 opened, 1 closed — the settlement pipeline is broken for INDEX.
-- **90d expected P&L (1% risk, $100k):** **$0** (n=1, meaningless).
-- **Gate change:** `SMART_PICKS_MIN_SCORE_INDEX` — **do not change**; fix settlement so trades close. A class with 1 closed trade in 90 days is a plumbing bug.
-- **Confidence (1-5):** **1** — no data.
-
----
+- **Real/noise verdict: NOISE / NO DATA.** n=1 closed, WR 100%. 1510/2109 = 72% Smart pass rate. 2108 opened, 1 closed — the close pipeline is broken for INDEX. A single trade is not a sample.
+- **90d expected P&L (1% risk, $100k): $0 (n=1, meaningless).**
+- **Gate change:** `SMART_PICKS_MIN_SCORE_INDEX` — **raise** to cut 72% pass to ~15%. Fix close pipeline before any sizing.
+- **Confidence (1-5): 1.**
 
 ### MEMECOIN
-- **Real/noise verdict:** **NOISE.** n_closed=5. No PROVEN cells, no best-PF cells. Class WR 40% on n=5. 11 scanned, 6 opened, 5 closed. Not investable at any size.
-- **90d expected P&L (1% risk, $100k):** **−$50 to −$100** (n=5, noise).
-- **Gate change:** `SMART_PICKS_MIN_SCORE_MEMECOIN` — **raise to 85** (effectively disable). n=5 is not a class.
-- **Confidence (1-5):** **1** — no data.
-
----
-
-### MEME
-- **Real/noise verdict:** **NO EDGE — UNTESTABLE.** 1 scanned, 1 opened, 0 closed. Likely a typo/duplicate of MEMECOIN. Merge or delete.
-- **90d expected P&L (1% risk, $100k):** **$0**.
-- **Gate change:** **Delete the class** (or alias to MEMECOIN). It is a data-entry artifact.
-- **Confidence (1-5):** **1** — no data.
+- **Real/noise verdict: NOISE.** n=5 closed, WR 40%. 4/12 = 33% Smart pass rate. 2 passed_verified_alpha on 12 scanned — that's a 17% verified-alpha rate on a 12-trade sample, which is noise. No PROVEN cells.
+- **90d expected P&L (1% risk, $100k): −$100 to −$200.**
+- **Gate change:** `SMART_PICKS_MIN_SCORE_MEMECOIN` — **raise** to ~15% pass. Also: 12 scanned in 90 days means the class is barely running; either feed it or kill it.
+- **Confidence (1-5): 1.**
 
 ---
 
 ## SYSTEM-WIDE CONCLUSION
 
-**Scale up TODAY with real money: CRYPTO — and only the `source=alpha_engine & conf∈[0.75,0.80)` subset.** It is the only cell in the entire 90-day report that passes holdout, Bonferroni, and shrunk-WR simultaneously (n=189, WR_shrunk=64.1%, PF=2.1, holdout PF=2.9). Size at **half-Kelly** (≈0.5% risk per trade, not 1%) because n=189 is still modest and the edge is source-specific. Expected 90d P&L on that cell alone: **+$1,200 to +$1,800** on a $100k account. Do **not** scale the full CRYPTO class — the class-level WR of 44.4% is a coinflip; the edge is the alpha_engine conf-band, not "crypto."
+**Scale up TODAY with real money: CRYPTO — but only the `conf=C0.75-0.80 & source=alpha_engine` cell, and only at half-size (0.5% risk) for the first 30 days.** It is the only cell in the entire dataset that passes holdout (n=64, PF=2.77) *and* Bonferroni *and* has n≥100. Expected 90d P&L at 1% risk: **+$3k to +$7k**, realistic **+$3k**. The caveat is the `trust=UNK` and single-source `alpha_engine` concentration — so size at half, monitor for source-level contamination, and require the next 30 days to reproduce the 64% shrunk WR before scaling to full 1% risk.
 
-**Demote per `docs/MUTATION_THREE_AXIS_PROTOCOL.md` (mutate before kill):**
+**DEMOTE per `docs/MUTATION_THREE_AXIS_PROTOCOL.md` (mutate before kill): FOREX.** It has the worst gate failure in the dataset (98% Smart pass rate = gate is doing nothing), the highest opened/closed ratio (25,435 opened / 1,344 closed = 5.3% close rate), and its only "proven" cell fails holdout on n=4. Per the protocol, do not kill — **mutate**: (1) raise `SMART_PICKS_MIN_SCORE_FOREX` to cut pass rate to ~10-15%; (2) add a `trust != UNK` hard requirement; (3) require `source != regime_terminal` OR a second independent source to confirm before opening. Re-evaluate in 30 days. If the mutated gate still produces WR<50% on n≥100, then kill.
 
-- **ETF** — worst WR (27.3%), n=22. Mutate: raise `SMART_PICKS_MIN_SCORE_ETF` to 80 and require `trust != UNK`; if n_closed < 100 after 30 days, kill.
-- **BOND** — 34.5% WR, n=29. Mutate: raise `SMART_PICKS_MIN_SCORE_BOND` to 80; fix settlement (1277 opened vs 29 closed is a plumbing bug); kill if n_closed < 100 after 30 days.
-- **FUTURES** — 33.3% WR, n=15, adjacent to falsified [H-005]. Mutate: raise `SMART_PICKS_MIN_SCORE_FUTURES` to 80; do not re-open [H-005].
-- **FOREX** — 48.6% WR (coinflip) with a leakage-shaped `regime_terminal` cell (PF=12, holdout failed). Mutate: exclude `source=regime_terminal`, raise `SMART_PICKS_MIN_SCORE_FOREX` to 75. If the class WR stays < 52% after 30 days, kill.
-- **EQUITY** — 41.
+**Second demotion: EQUITY.** The PF=116 cell is the most dangerous artifact in the dataset because it *looks* like the best edge. It is not. It is 35 trades re-sliced three ways with a null trust dimension and an implausible loss distribution. Mutate: enforce `passed_smart` on `opened` (currently 96% bypass), add `trust != UNK` requirement, and re-run the edge analysis on the *passed* population only. Do not trade EQUITY until that re-run is clean.
+
+**The single highest-leverage system fix** is not a per-class constant — it's the `passed_high_conviction = 
 
 ### xai  (verdict=COMMENT_ONLY, confidence=LOW)
 
