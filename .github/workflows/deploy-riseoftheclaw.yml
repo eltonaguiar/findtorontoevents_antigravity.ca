@@ -621,8 +621,36 @@ jobs:
         with:
           path: '_site'
 
+      # deploy-pages lists this run's artifacts via the Actions API the moment it
+      # starts. The artifact index is eventually consistent: on a large (~47 MB)
+      # site the upload step reports success, then deploy-pages runs one second
+      # later and sees "Found 0 artifact(s)", dying with 'No artifacts named
+      # "github-pages" were found'. This is a visibility race, not a missing
+      # upload. Poll the artifact list (up to ~75s) until the github-pages
+      # artifact is addressable before allowing the single deploy-pages call.
+      # Deliberately no retry step: a second deploy-pages either sees the same
+      # stale index or re-deploys an artifact the first call already consumed.
+      - name: Wait for the pages artifact to be addressable
+        id: artifact
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+        run: |
+          for i in $(seq 1 15); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+                  --jq '[.artifacts[] | select(.name=="github-pages")] | length' 2>/dev/null || echo 0)
+            echo "attempt $i/15: $n 'github-pages' artifact(s) visible"
+            if [ "${n:-0}" -ge 1 ]; then
+              echo "artifact is addressable; deploying"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::no 'github-pages' artifact visible after 75s; not calling deploy-pages"
+          exit 1
+
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.artifact.outcome == 'success'
         uses: actions/deploy-pages@v4
 
       - name: Verify deployment
