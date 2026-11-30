@@ -5,6 +5,26 @@ Rule M-107 still applies: the prereg file is written and committed before the fi
 
 Status legend: `TODO` / `RUNNING` / `REFUTED` / `CANDIDATE`.
 
+## Status update — 2026-11-30 14:15Z (all sealed items below were run)
+
+| Item | Verdict | Deciding number |
+|---|---|---|
+| IT-23 funding × OI carry | **REFUTED** | OOS +59.9 bp/trade but NW t **+0.99**; IS −36.2 bp (t −1.70) → sign flip |
+| IT-24 vol-conditioned cascade | **REFUTED** | 0/6 symbols with day-level OOS t ≥ 2; sell-cascade high-vol pooled IS −39.1 bp, OOS +18.4 bp |
+| IT-25 OBI ±1…±5 % (correct sign) | **NOT_TRADEABLE** | IC positive everywhere (+0.037…+0.064, p<0.001) but decays with distance; best net +2.6 bp |
+| IT-26 low-vol/low-beta premium | **REFUTED** as return premium | Stocks OOS −2.51 bp/d (t −1.55), ETFs −2.50 (t **−2.43**); but low-beta *Sharpe 1.17 vs 1.01*, *MDD −13.0 % vs −22.3 %* |
+| IT-28 taker flow × book thickness | **REFUTED / INCONCLUSIVE** | thin-book arm ≈ unconditional; thick-book arm empty (depth level fell ~25 % OOS) |
+| IT-29 live forecast ledger | **PENDING 11/11** | caches stale: daily ends 2026-11-27, hourly ends 2026-11-29 ~22:00Z |
+| IT-30 day-level replay | **REFUTED (all)** | sell-cascade 1 h IS −7.0 / OOS +11.2 bp → REFUTED_SIGN_FLIP_IS_OOS; sign-consistency now enforced in `daylevel.py` |
+| Vol-target overlay (new) | **improves risk metrics on equities** | SPY Sharpe +0.49→+0.60, MDD −59.6→−50.8 %; QQQ +0.74→+0.88, −57.4→−41.8 %; crypto MDD only |
+
+Write-up: `updates/2026-11-30-ml-it23-30-risk-adjusted.md`. OBI sign bug and the
+bookDepth band-freeze audit are documented there too.
+
+**New standing negative results:** IT-23, IT-24, IT-26 (as a return premium), IT-28, IT-30.
+**New standing positive (risk-only):** causal vol target improves Sharpe+MDD on equity/ETF and
+cuts MDD on crypto; low-beta tercile cuts equity MDD by ~9 pp at a return cost.
+
 ## IT-23 — Funding × open-interest carry (cross-sectional, crypto)
 **Idea.** Funding alone was refuted. Crowding should be funding *interacted with* OI change: extreme
 positive funding while OI is rising = crowded longs (short them); extreme positive funding while OI
@@ -65,4 +85,12 @@ that passes at trade level and fails at day level is marked REFUTED automaticall
 
 ## Standing negative results (do not retry without new data)
 T250, T251, T251b, funding extremes, crypto 4h cross-section, daily crypto L21/H5, equity 1d
-reversal, LLM funding-extreme reversion, forced-flow cascades, order-book imbalance ±1 %.
+reversal, LLM funding-extreme reversion, forced-flow cascades, order-book imbalance ±1 %,
+IT-23 funding × OI carry, IT-24 vol-conditioned cascade, IT-26 low-vol/low-beta as return premium,
+IT-28 thick-book flow conditioning (not identifiable on this sample), IT-30 day-level replay.
+
+## Next (registered as TODO, not yet sealed)
+- IT-31: refresh the hourly/daily caches daily so IT-29 resolves; publish Brier vs base rate.
+- IT-32: fetch bookDepth for SOL/BNB/XRP/DOGE so the thick-book arm of IT-28 is identifiable.
+- IT-33: apply the vol-target overlay to the paper book's sizing (not its picks) and compare
+  paper Sharpe/MDD against the current flat-size book, forward only.
