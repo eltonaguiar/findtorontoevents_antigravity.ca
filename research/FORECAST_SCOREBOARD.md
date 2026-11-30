@@ -1,6 +1,6 @@
 # Live forecast scoreboard
 
-_Generated 2026-11-30T18:33:31Z by `tools/research/score_forecasts.py --publish`._
+_Generated 2026-11-30T18:35:36Z by `tools/research/score_forecasts.py --publish`._
 
 Ledger `research/live_forecasts_2026-11-30.jsonl`: 11 rows, **4 resolved**, 7 pending.
 
