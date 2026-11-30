@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,75 @@ import predictability_matrix as pm  # noqa: E402
 
 LEDGER = REPO / "research/live_forecasts_2026-11-30.jsonl"
 OUT = REPO / "research/LIVE_FORECAST_SCORES_2026-11-30.json"
+
+
+def _binance_1h(symbol: str) -> pd.DataFrame | None:
+    """Yahoo has no BTCUSDT; crypto hourly comes from Binance, forming bar dropped."""
+    url = f"https://data-api.binance.vision/api/v3/klines?symbol={symbol}&interval=1h&limit=1000"
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            rows = json.loads(r.read().decode())
+        return pd.DataFrame({
+            "Date": pd.to_datetime([k[0] for k in rows], unit="ms", utc=True),
+            "Open": [k[1] for k in rows], "High": [k[2] for k in rows],
+            "Low": [k[3] for k in rows], "Close": [k[4] for k in rows],
+            "Volume": [k[5] for k in rows]}).astype({"Close": float})
+    except Exception as exc:
+        print(f"  refresh {symbol}/1h failed: {exc}")
+        return None
+
+
+def _yahoo(symbol: str, interval: str) -> pd.DataFrame | None:
+    rng = "1y" if interval == "1d" else "730d"
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
+           f"?interval={interval}&range={rng}")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        d = json.loads(urllib.request.urlopen(req, timeout=30).read())
+        r = d["chart"]["result"][0]
+        q = r["indicators"]["quote"][0]
+        return pd.DataFrame({"Date": pd.to_datetime(r["timestamp"], unit="s", utc=True),
+                             "Open": q["open"], "High": q["high"], "Low": q["low"],
+                             "Close": q["close"], "Volume": q["volume"]}).dropna(subset=["Close"])
+    except Exception as exc:  # network/format problems must not block scoring
+        print(f"  refresh {symbol}/{interval} failed: {exc}")
+        return None
+
+
+def refresh(symbol: str, bar: str) -> str:
+    """Pull fresh bars for one ledger symbol into the cache the scorer reads."""
+    interval = "1d" if bar == "1d" else "1h"
+    crypto = str(symbol).upper().endswith("USDT")
+    new = _binance_1h(symbol) if (bar != "1d" and crypto) else _yahoo(symbol, interval)
+    if new is None or new.empty:
+        return "unchanged (fetch failed)"
+    if bar == "1d":
+        # Yahoo stamps daily bars at the session open (14:30 UTC). The cache labels a
+        # trading day at midnight, so an un-normalised append duplicates every day and
+        # lets the scorer resolve a forecast on the very bar it was made on.
+        new["Date"] = new["Date"].dt.normalize()
+    # A forecast is resolved on a CLOSED bar only. Yahoo serves the forming bar, so drop
+    # it: today's daily row is final only after the session close, the current hour only
+    # at the next hour boundary.
+    now = pd.Timestamp.now(tz="UTC")
+    cutoff = now.normalize() if bar == "1d" else now.floor("h")
+    new = new[new["Date"] < cutoff]
+    if new.empty:
+        return "unchanged (no closed bar newer than the cache)"
+    if bar == "1d":
+        folder = pm.ETF if symbol in pm.ETF_NAMES else pm.STOCK
+        path = Path(folder) / f"{symbol}_1d.csv"
+    else:
+        path = pm.INTRA / f"{symbol}_1h.csv"
+    if not path.exists():
+        return f"unchanged (no cache at {path})"
+    old = pd.read_csv(path)
+    old["Date"] = pd.to_datetime(old["Date"], utc=True)
+    merged = (pd.concat([old, new]).drop_duplicates("Date", keep="last")
+              .sort_values("Date"))
+    before = len(old)
+    merged.to_csv(path, index=False)
+    return f"{before} -> {len(merged)} bars, last {merged['Date'].iloc[-1]}"
 
 
 def series(symbol: str, bar: str) -> pd.Series | None:
@@ -43,7 +113,18 @@ def series(symbol: str, bar: str) -> pd.Series | None:
 
 
 def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--refresh", action="store_true",
+                    help="pull fresh Yahoo bars for every ledger symbol before scoring")
+    args = ap.parse_args()
+
     rows = [json.loads(l) for l in LEDGER.read_text().splitlines() if l.strip()]
+    if args.refresh:
+        seen = {(r["symbol"], r["bar"]) for r in rows}
+        for sym, bar in sorted(seen):
+            print(f"  refresh {sym}/{bar}: {refresh(sym, bar)}")
     scored, pending = [], []
     for r in rows:
         s = series(r["symbol"], r["bar"])

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-SYMS = ["BTCUSDT", "ETHUSDT"]
+SYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]
 BANDS = [-5.0, -4.0, -3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 4.0, 5.0]
 MIN_DISTINCT = 500
 

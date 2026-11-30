@@ -41,13 +41,19 @@ the multipliers across trades.
 ## The comparison
 
 **Paper book itself** — 34 closed trades, 2026-03-05 → 2026-03-06, peak concurrent notional
-$27,000, coverage 21/34 trades (61.8 %), multipliers 0.84–1.21 (mean 0.983):
+$27,000, coverage 29/34 trades (85.3 %) after the `binance_1d` backfill, multipliers
+0.50–1.16 (mean 1.007):
 
 | book | P&L |
 |---|---|
 | flat | −$1,244.45 |
-| vol-target | −$1,243.35 |
-| vol-target, exposure-matched | −$1,265.32 |
+| vol-target | −$1,300.23 |
+| vol-target, exposure-matched | −$1,291.56 |
+
+Sizing made that one bad day $56 worse (0.2 pp of capital) — noise on a two-day sample, and
+the opposite sign to the forward ledger. Coverage rose 61.8 % → 85.3 % (21 → 29 trades); the
+remaining 5 are MANTRAUSDT and ROBOUSDT, which only listed on 2026-03-04 and so have no
+priors on the trade date.
 
 **No Sharpe or MDD exists for the paper book.** Its entire closed-trade log spans 33 hours, so
 the daily return series has two observations and `perf()` correctly refuses to annualise them.
@@ -56,32 +62,38 @@ time or symbol — it was 34 correlated crypto trades on one bad day.
 
 **Forward ledger** — the statistically usable proxy for the same book:
 `reports/forward_observations.jsonl`, 430 resolved trades, 164 calendar days,
-2026-06-08 → 2026-11-18, peak concurrent notional $106,000, coverage 242/430 (56.3 %),
-multipliers 0.60–1.50 (mean 1.068), 71 shrunk / 169 grown:
+2026-06-08 → 2026-11-18, peak concurrent notional $106,000, coverage **394/430 (91.6 %)** after
+the `binance_1d` backfill, multipliers 0.60–1.50 (mean 1.098), 104 shrunk / 287 grown:
 
 | book | ann. ret | vol | Sharpe | Sortino | MDD | Calmar |
 |---|---|---|---|---|---|---|
 | flat | +2.69 % | 1.21 % | **+2.20** | +4.34 | **−0.47 %** | +5.68 |
-| vol-target | +3.22 % | 1.32 % | **+2.41** | +5.23 | **−0.44 %** | +7.34 |
-| vol-target, exposure-matched | +3.01 % | 1.23 % | +2.41 | +5.23 | −0.41 % | +7.34 |
+| vol-target | +3.59 % | 1.37 % | **+2.58** | +5.54 | **−0.45 %** | +8.04 |
+| vol-target, exposure-matched | +3.26 % | 1.25 % | +2.58 | +5.54 | −0.41 % | +8.02 |
 
-- **ΔSharpe +0.213** (exposure-matched identical — Sharpe is scale-free, so this is a
-  weighting effect, not leverage). Bootstrap 95 % CI **[−0.012, +0.580]**, P(improves) = 0.97.
+- **ΔSharpe +0.379** (exposure-matched identical — Sharpe is scale-free, so this is a
+  weighting effect, not leverage). Bootstrap 95 % CI **[+0.060, +0.938]**, P(improves) = 0.99.
 - **Placebo:** shuffling the multipliers across the same trades 500 times gives mean ΔSharpe
-  −0.021 with p95 +0.190. The observed +0.213 beats 96 % of those draws (**p = 0.038**).
-- **ΔMDD +0.04 pp**, bootstrap CI [−0.05, +0.09], P(shallower) = 0.52 — and chance alone moves
-  this book's MDD by up to 0.19 pp under the placebo. **The MDD claim does not survive.**
-- Where the money moved: calm tercile +$77, mid +$164, volatile **+$2**. The rule earns its
-  keep by over-weighting quiet names, not by cutting exposure to loud ones.
+  −0.014 with p95 +0.222. The observed +0.379 beats 99.8 % of those draws (**p = 0.002**).
+- **ΔMDD +0.03 pp**, bootstrap CI [−0.07, +0.14], P(shallower) = 0.52 — and chance alone moves
+  this book's MDD by up to 0.24 pp under the placebo. **The MDD claim does not survive.**
+- Where the money moved: calm tercile +$110, mid +$235, volatile +$72. The rule earns its keep
+  by over-weighting quiet names, not by cutting exposure to loud ones.
+
+At 56.3 % coverage (before the backfill) the same test gave ΔSharpe +0.213 with a CI that
+touched zero (p = 0.038). Covering the missing 56 symbols raised coverage to 91.6 % and moved
+the estimate to +0.379 with the CI clear of zero — so the earlier "fragile" caveat was mostly a
+coverage artefact, while the MDD non-result was not.
 
 ## Verdict
 
-**Sharpe: marginal improvement, fragile. MDD: no measurable improvement.**
+**Sharpe: small but now significant improvement. MDD: no improvement, and structurally so.**
 
-The point estimate is positive and beats a shuffle placebo at p = 0.038, but the bootstrap CI
-touches zero and the whole result rests on 242 covered trades in a ledger whose drawdown is
-too shallow (−0.47 %) to test a drawdown claim. Sizing is therefore *plausibly* worth a few
-hundredths of Sharpe in a diversified book; it is not proven.
+ΔSharpe +0.379 with a bootstrap CI of [+0.060, +0.938] and a shuffle placebo at p = 0.002, on
+394 covered trades over 164 days. That is a real but modest gain — about 0.4 Sharpe on a book
+already at 2.2, i.e. a better risk/reward shape rather than a new edge. The drawdown claim
+fails in every version of the test (Δ+0.03 pp, CI straddling zero, placebo just as effective),
+and the section below explains why that is structural rather than disappointing.
 
 **Why MDD does not improve here, when it did for SPY/QQQ.** Single-asset overlays hold
 continuous exposure, so scaling it changes the drawdown path (SPY −59.6 → −50.8 %). Every
@@ -104,6 +116,7 @@ per-trade vol multiplier cannot influence.
 
 - The paper book cannot answer the question asked of it: 33 hours of closed trades is not a
   sample. All inferential weight sits on the forward ledger, which is a different (audit) book.
-- 43.7 % of forward-ledger trades have no cached daily history and size at 1.0x.
+- 8.4 % of forward-ledger trades still have no cached daily history and size at 1.0x
+  (was 43.7 % before the `data/cache/binance_1d` backfill of 90 symbols).
 - One day of overlap in a 164-day window is 0.6 % of the sample; a single regime cannot be
   excluded as the driver of the Sharpe gain.

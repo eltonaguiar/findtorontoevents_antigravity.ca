@@ -17,7 +17,9 @@ Status legend: `TODO` / `RUNNING` / `REFUTED` / `CANDIDATE`.
 | IT-29 live forecast ledger | **PENDING 11/11** | caches stale: daily ends 2026-11-27, hourly ends 2026-11-29 ~22:00Z |
 | IT-30 day-level replay | **REFUTED (all)** | sell-cascade 1 h IS −7.0 / OOS +11.2 bp → REFUTED_SIGN_FLIP_IS_OOS; sign-consistency now enforced in `daylevel.py` |
 | Vol-target overlay (new) | **improves risk metrics on equities** | SPY Sharpe +0.49→+0.60, MDD −59.6→−50.8 %; QQQ +0.74→+0.88, −57.4→−41.8 %; crypto MDD only |
-| IT-33 vol-target in paper book | **Sharpe +0.21 (fragile), MDD flat** | forward ledger 430 trades: Sharpe +2.20→+2.41, placebo p=0.038, but bootstrap CI [−0.012,+0.58]; MDD −0.47→−0.44 % = noise |
+| IT-33 vol-target in paper book | **Sharpe +0.38 (sig.), MDD flat** | forward ledger 430 trades at 91.6 % coverage: Sharpe +2.20→+2.58, CI [+0.060,+0.938], placebo p=0.002; MDD −0.47→−0.45 % = noise |
+| IT-28 (6 symbols, depth backfilled) | **REFUTED 6/6** | thick arm still empty for BTC/ETH/SOL; SOL thin OOS +26.9 bp t=1.56, DOGE thick +35.5 bp t=1.41 — neither clears t≥2; loose rule falsely passed XRP at t=0.15 |
+| IT-29 (4/11 resolved) | **PENDING / Brier worse** | Brier 0.242 vs base-rate 0.188; 5 daily rows need the 2026-11-30 close |
 
 Write-up: `updates/2026-11-30-ml-it23-30-risk-adjusted.md`. OBI sign bug and the
 bookDepth band-freeze audit are documented there too.
@@ -90,9 +92,39 @@ reversal, LLM funding-extreme reversion, forced-flow cascades, order-book imbala
 IT-23 funding × OI carry, IT-24 vol-conditioned cascade, IT-26 low-vol/low-beta as return premium,
 IT-28 thick-book flow conditioning (not identifiable on this sample), IT-30 day-level replay.
 
+## IT-31 / IT-32 / coverage — DONE 2026-11-30, and they changed two conclusions
+
+**IT-31 caches refreshed.** `score_forecasts.py --refresh` (new; Binance 1h for `*USDT`, Yahoo
+otherwise, refuses unclosed bars). **4/11 forecasts resolved**: hit 0.750, base rate 0.250,
+**Brier 0.242 vs base-rate Brier 0.188 — the model is worse than the base rate.** n=4, so this is
+recorded, not concluded. Seven remain pending: five daily rows need 2026-11-30's close (the run
+preceded it), AVGO·h5 and PYPL·h3 need 2026-12-04 / 2026-12-02.
+A latent cache bug was found and repaired: Yahoo stamps daily bars at 14:30 UTC, so a naive
+append duplicated every day and let five daily forecasts resolve on their own entry bar.
+
+**IT-32 depth extended.** bookDepth backfilled for SOL/BNB/XRP/DOGE (89 days each, 356/360
+files, 28 s). QC across 6 symbols: 82–85 clean days of 89; only ask bands freeze (issue #496),
+bid ±1 % freezes on 1 day per symbol. **The thick-book arm is still empty for BTC/ETH/SOL.**
+
+**IT-28 verdict unchanged: 6/6 REFUTED — and the registered rule was unsound.** On the loose
+rule ("best arm beats the unconditional by ≥ 4 bp") four symbols "passed" — including XRPUSDT
+with an OOS t of **+0.15**, passing only because the unconditional was −11 bp. The rule now also
+requires OOS t ≥ 2 and IS sign consistency at ≥ 50 %. Under that gate nothing passes. Hints
+worth watching: SOL thin +26.9 bp (t=1.56) and DOGE thick +35.5 bp (t=1.41), both long-side,
+neither IS-confirmed. Effective sample is ~24 OOS days (2026-10-01 → 11-29), not the 89 the
+file count suggests.
+
+**Coverage fix changed the IT-33 conclusion.** `tools/research/fetch_binance_daily.py` (new)
+cached 1 000 daily bars for 20 paper symbols and 90 forward symbols. Overlay coverage went
+61.8 % → 85.3 % (paper book) and 56.3 % → **91.6 %** (forward ledger). The Sharpe gain moved
+from Δ+0.213 (CI [−0.012,+0.580], placebo p=0.038) to **Δ+0.379 (CI [+0.060,+0.938], p=0.002)**;
+MDD stayed flat (Δ+0.03 pp). Details: `updates/2026-11-30-coverage-forecast-resolution-and-depth-extension.md`.
+
 ## Next (registered as TODO, not yet sealed)
-- IT-31: refresh the hourly/daily caches daily so IT-29 resolves; publish Brier vs base rate.
-- IT-32: fetch bookDepth for SOL/BNB/XRP/DOGE so the thick-book arm of IT-28 is identifiable.
+- IT-34: log fresh forecasts for a *new* set of bars so IT-29 has more than 4 resolved rows;
+the current ledger can never exceed 11 observations.
+- IT-35: re-run IT-28 once depth history spans ≥ 6 months, so the thick arm is populated and the
+IS/OOS split is not ~35/~24 days.
 
 ## IT-33 — vol-target sizing in the paper book (DONE 2026-11-30)
 **Verdict:** wired in (`paper_trading/vol_sizing.py` → `portfolio_manager._try_open_position`);

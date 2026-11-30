@@ -80,6 +80,7 @@ def _candidate_paths(symbol: str) -> list[Path]:
     sym = str(symbol).strip()
     base = sym[:-4] if sym.upper().endswith("USDT") else sym
     paths = [
+        CACHE_DIR / "binance_1d" / f"{sym}_1d.csv",
         CACHE_DIR / "asset_class_review" / f"{base}-USD_5y.csv",
         CACHE_DIR / "longpanel" / f"{base}-USD_1d.csv",
         CACHE_DIR / "binance_4h" / f"{sym}_4h.csv",

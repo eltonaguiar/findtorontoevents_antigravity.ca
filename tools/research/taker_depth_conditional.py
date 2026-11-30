@@ -21,7 +21,9 @@ import json
 import numpy as np
 import pandas as pd
 
-SYMS = ["BTCUSDT", "ETHUSDT"]
+# 2026-11-30: bookDepth backfilled for the other four majors, so the thick-book arm
+# is no longer empty on a BTC/ETH-only sample.
+SYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]
 COST_BP = 4.0
 MIN_DISTINCT = 500
 
@@ -109,17 +111,48 @@ def main() -> int:
             if "ls_bp_gross" in v:
                 print(f"  {k:12s} n={v['n']:5d} LS={v['ls_bp_gross']:+7.1f} "
                       f"net={v['ls_bp_net']:+7.1f} t={v['t']:+5.2f}")
-    # registered falsifier: thin/thick must beat the unconditional by >= 4 bp
+    # Registered rule (gain >= 4 bp over the unconditional) is NOT sufficient on its own:
+    # a noisy negative baseline flips it to PASS on a t=0.15 "gain" (XRPUSDT, 2026-11-30).
+    # The programme's inference gate also applies — OOS t >= 2 and IS sign consistency
+    # at >= 50 % of the OOS magnitude — so a cell must clear BOTH to count.
     verdicts = {}
     for sym, r in out["symbols"].items():
-        base = r["cells"].get("all|OOS", {}).get("ls_bp_gross", np.nan)
-        thin = r["cells"].get("thin|OOS", {}).get("ls_bp_gross", np.nan)
-        thick = r["cells"].get("thick|OOS", {}).get("ls_bp_gross", np.nan)
-        best = np.nanmax([thin, thick])
-        verdicts[sym] = {"unconditional_ls_bp": base, "thin_ls_bp": thin, "thick_ls_bp": thick,
-                         "gain_bp": float(best - base) if base == base and best == best else None,
-                         "verdict": "PASS" if base == base and best == best and best - base >= 4
-                         else "REFUTED"}
+        base_c = r["cells"].get("all|OOS", {})
+        base = base_c.get("ls_bp_gross", np.nan)
+        arms = {}
+        for arm in ("thin", "thick"):
+            oos = r["cells"].get(f"{arm}|OOS", {})
+            is_ = r["cells"].get(f"{arm}|IS", {})
+            if "ls_bp_gross" not in oos:
+                arms[arm] = {"oos": None, "note": oos.get("note", "empty")}
+                continue
+            same_sign = ("ls_bp_gross" in is_
+                         and np.sign(is_["ls_bp_gross"]) == np.sign(oos["ls_bp_gross"])
+                         and abs(is_["ls_bp_gross"]) >= 0.5 * abs(oos["ls_bp_gross"]))
+            arms[arm] = {
+                "oos_ls_bp": oos["ls_bp_gross"], "oos_t": oos["t"], "oos_n": oos["n"],
+                "is_ls_bp": is_.get("ls_bp_gross") if "ls_bp_gross" in is_ else None,
+                "is_t": is_.get("t") if "ls_bp_gross" in is_ else None,
+                "gain_bp": (float(oos["ls_bp_gross"] - base)
+                            if base == base else None),
+                "registered_gain_ok": bool(base == base
+                                           and oos["ls_bp_gross"] - base >= 4),
+                "passes_t_gate": bool(oos["t"] >= 2.0),
+                "is_sign_consistent": bool(same_sign),
+            }
+            arms[arm]["verdict"] = ("PASS" if (arms[arm]["registered_gain_ok"]
+                                               and arms[arm]["passes_t_gate"]
+                                               and arms[arm]["is_sign_consistent"])
+                                    else "REFUTED")
+        best = max((a.get("gain_bp", -np.inf) for a in arms.values()
+                    if a.get("gain_bp") is not None), default=None)
+        verdicts[sym] = {
+            "unconditional_ls_bp": base if base == base else None,
+            "best_gain_bp": best,
+            "thin": arms.get("thin"), "thick": arms.get("thick"),
+            "verdict": "PASS" if any(a.get("verdict") == "PASS" for a in arms.values())
+            else "REFUTED",
+        }
     out["verdicts"] = verdicts
     with open("research/TAKER_DEPTH_CONDITIONAL_2026-11-30.json", "w") as fh:
         json.dump(out, fh, indent=1)
