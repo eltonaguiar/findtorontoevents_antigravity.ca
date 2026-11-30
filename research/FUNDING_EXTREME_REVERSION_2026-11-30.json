@@ -1,0 +1,168 @@
+{
+  "task": "FUNDING_EXTREME_REVERSION",
+  "hypothesis": "LLM-proposed (openrouter/free): funding extreme + top-decile vol -> liquidation-cascade reversion by next settlement",
+  "generated_utc": "2026-11-30T12:18:37.819248+00:00",
+  "design": {
+    "lookback_settlements": 500,
+    "extreme_q": [
+      0.005,
+      0.995
+    ],
+    "vol_filter_q": 0.9,
+    "hold_bars": 8,
+    "cost_bps": 10.0,
+    "symbols_with_funding": 20
+  },
+  "gross_all": {
+    "n": 1952,
+    "mean_bp": 11.2,
+    "t": 1.501,
+    "hit": 0.518
+  },
+  "net_all": {
+    "n": 1952,
+    "mean_bp": 1.2,
+    "t": 0.161,
+    "hit": 0.501
+  },
+  "gross_is": {
+    "n": 1170,
+    "mean_bp": 35.37,
+    "t": 3.608,
+    "hit": 0.526
+  },
+  "gross_oos": {
+    "n": 781,
+    "mean_bp": -25.38,
+    "t": -2.233,
+    "hit": 0.507
+  },
+  "net_oos": {
+    "n": 781,
+    "mean_bp": -35.38,
+    "t": -3.112,
+    "hit": 0.489
+  },
+  "per_symbol": {
+    "ADAUSDT": {
+      "n": 140,
+      "mean_bp": 22.24,
+      "t": 0.856,
+      "hit": 0.536
+    },
+    "APTUSDT": {
+      "n": 71,
+      "mean_bp": 10.12,
+      "t": 0.24,
+      "hit": 0.549
+    },
+    "ARBUSDT": {
+      "n": 114,
+      "mean_bp": 31.82,
+      "t": 0.852,
+      "hit": 0.544
+    },
+    "AVAXUSDT": {
+      "n": 98,
+      "mean_bp": -24.49,
+      "t": -0.774,
+      "hit": 0.541
+    },
+    "BCHUSDT": {
+      "n": 57,
+      "mean_bp": 25.26,
+      "t": 0.78,
+      "hit": 0.579
+    },
+    "BNBUSDT": {
+      "n": 9,
+      "mean_bp": null,
+      "t": null
+    },
+    "BTCUSDT": {
+      "n": 71,
+      "mean_bp": 24.66,
+      "t": 1.295,
+      "hit": 0.479
+    },
+    "DOGEUSDT": {
+      "n": 88,
+      "mean_bp": 2.46,
+      "t": 0.094,
+      "hit": 0.5
+    },
+    "DOTUSDT": {
+      "n": 126,
+      "mean_bp": -5.02,
+      "t": -0.181,
+      "hit": 0.484
+    },
+    "ETHUSDT": {
+      "n": 62,
+      "mean_bp": 11.35,
+      "t": 0.457,
+      "hit": 0.5
+    },
+    "LINKUSDT": {
+      "n": 134,
+      "mean_bp": 39.31,
+      "t": 1.58,
+      "hit": 0.53
+    },
+    "LTCUSDT": {
+      "n": 102,
+      "mean_bp": 1.79,
+      "t": 0.054,
+      "hit": 0.529
+    },
+    "NEARUSDT": {
+      "n": 181,
+      "mean_bp": 15.62,
+      "t": 0.507,
+      "hit": 0.575
+    },
+    "OPUSDT": {
+      "n": 127,
+      "mean_bp": 43.52,
+      "t": 1.205,
+      "hit": 0.535
+    },
+    "SHIBUSDT": {
+      "n": 99,
+      "mean_bp": 41.98,
+      "t": 1.609,
+      "hit": 0.556
+    },
+    "SOLUSDT": {
+      "n": 71,
+      "mean_bp": -11.78,
+      "t": -0.344,
+      "hit": 0.394
+    },
+    "TONUSDT": {
+      "n": 104,
+      "mean_bp": 36.06,
+      "t": 1.122,
+      "hit": 0.538
+    },
+    "TRXUSDT": {
+      "n": 84,
+      "mean_bp": -8.55,
+      "t": -0.596,
+      "hit": 0.44
+    },
+    "UNIUSDT": {
+      "n": 137,
+      "mean_bp": -8.09,
+      "t": -0.211,
+      "hit": 0.482
+    },
+    "XRPUSDT": {
+      "n": 77,
+      "mean_bp": -69.63,
+      "t": -1.703,
+      "hit": 0.481
+    }
+  },
+  "falsified_if": "pooled gross <= 0 or |t| < 2 in both halves"
+}

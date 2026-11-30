@@ -53,3 +53,22 @@ shuffled-label null, and (b) scoring overlapping forward labels as if they were 
 No edge is claimed. The only forward-testable candidate is ETH 4h/16h, and it needs a resolved
 forward ledger (≈300 non-overlapping trades) before any corrected claim is possible. Nothing was
 promoted, wired into `production_scanner`, or written to a picks table.
+
+## Addendum — iteration 2 (cross-sectional + LLM hypothesis)
+
+Added `tools/research/crypto_cross_sectional.py`, `cross_sectional_daily.py` and
+`funding_extreme_reversion.py`, each reporting gross next to net.
+
+- Crypto 4h cross-section: gross long/short ≈ 0 at every lookback; the −14 to −17 bp net with
+  t ≈ −4 to −5 is entirely the 20 bp cost. Pooled cross-symbol model OOS AUC 0.534, book −18.8 bp.
+- Daily cross-section: crypto's only positive cell (21d/5d, +63 bp net, t 2.52) has an OOS half at
+  a third of the IS half (t 1.18); equities' 1-day cells are a real reversal (gross −9.3 bp, t −9.3)
+  smaller than cost.
+- The long-only reversal book is positive on net (+111 bp, t 4.20) and **negative vs the equal-weight
+  universe** (−6.6 bp, t −1.66) — beta, caught by the excess column before it could be believed.
+- LLM-sourced funding-extreme reversion: gross +35.4 bp IS (t 3.61) → **−25.4 bp OOS (t −2.23)**,
+  net −35.4 bp. Refuted on a sign flip.
+
+Verification: all three scripts `py_compile` clean and exit 0; every result JSON validated by the
+same load-and-print path used to produce the tables above; no result promoted, wired, or written to
+any picks table.
