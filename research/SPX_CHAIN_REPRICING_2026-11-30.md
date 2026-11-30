@@ -19,6 +19,7 @@ on 100 % of days, by 43 % on average — and the wing was not the main culprit.*
 | Single-day chain, credit × 0.740 | 2007-2026 | C5 Sharpe 0.56 | REFUTED |
 | **168-day measured skew surface** | **2007-2026** | **C5 Sharpe 0.65** | **REFUTED** |
 | Real quotes, direct (no extrapolation) | 10 months | credit −43.0 % | n/a — no Sharpe |
+| Real quotes, **2 other vendors** (§1b) | 2 days | credit −42.7 % | n/a — no Sharpe |
 
 Two independent real-data calibrations land at **0.56** and **0.65**. The 1.31 does not survive either.
 
@@ -32,20 +33,49 @@ I tried every free route to a 2007-2026 SPX/SPY chain before falling back:
 |---|---|
 | **gar-c/OptionData** (CBOE scrape, Hive parquet) | ✅ **used** — 168 snapshot days 2024-06-03 → 2025-03-13, per-strike `bid`/`ask`/`iv`/`bsdelta`, chains down to 0.50 × forward |
 | CBOE `^SKEW` (1990→2026), `^VIX` (1990→2026) | ✅ **used** — free via yfinance, for carrying the measured skew back |
+| **ORATS public sample** | ✅ **used** — 2024-01-03 SPX, bid/ask/mid IV per strike (out-of-sample vendor check, §1b) |
+| **CBOE DataShop public sample** | ✅ **used** — 2023-08-25 `^SPX`, 15:45 quotes + IV + greeks (out-of-sample vendor check, §1b) |
 | Alpha Vantage `HISTORICAL_OPTIONS` (2008+) | ❌ "This is a premium endpoint" — the configured key is free-tier |
 | DoltHub `post-no-preference/options` | ❌ equities only (no SPX), starts 2019-02-09, range scans 504 |
+| HuggingFace `gauss314/options-IV-SP500` | ❌ **evaluated and rejected** — SPY bucketed IV 2019-10-14 → 2023-07-28, but it reports `DOTM_IV` *below* `ATM_IV` during March 2020 (−10.5 vol pts on 2020-03-13). Deep-OTM puts cannot be cheaper than ATM in a crash, so the buckets break under stress — in the direction that flatters a seller. Unusable exactly where it is needed. |
 | OptionsDX | ❌ paid WooCommerce shop, no open download path |
-| CBOE DataShop | ❌ paid; downloads behind login |
-| ORATS | ❌ no open sample endpoint |
 
-**Free real SPX chains for 2007-2019 do not exist.** Getting them needs OptionMetrics IvyDB, ORATS,
-or CBOE DataShop — all paid. So the work splits honestly into two parts:
+**Free real SPX chains for 2007-2019 do not exist.** What exists is purchasable and cheap enough to
+name (prices read 2026-11-30):
+
+| Route | Coverage | Price |
+|---|---|---|
+| **ORATS full archive** | 2007 → today, every strike, greeks, ~500 GB S3 | **$599 one-time** (14-day download window) |
+| **CBOE DataShop "Optsum"** | 2005 → 2019-09-30, `^SPX`/`^OEX`/`^VIX` EOD — *exactly* the missing span | per-order; Option EOD Summary is $240 (one symbol, one year, with greeks) |
+| Databento `OPRA.PILLAR` | 2013 → today, pay-as-you-go | from **$0.04/GB**, no subscription |
+
+So the work splits honestly into two parts:
 
 - **Part A** — real chains, real quotes, 168 days. This is ground truth and involves no extrapolation.
 - **Part C** — 2007-2026, with the skew surface *measured on those 168 days* and carried back by
   `^SKEW`/`^VIX`. This is a calibrated backtest, **not** real-chain data, and §5 bounds its error.
 
 Data cached at `data/cache/spx_chain/` (15 MB, gitignored).
+
+## 1b. Independent vendor check — out of sample in both vendor AND date
+
+Both chains below come from **different vendors** and fall **outside** the 2024-06 → 2025-03 fit
+window, so neither the level nor the shape of the smile was seen by the calibration.
+`tools/research/vendor_chain_check.py` → `research/VENDOR_CHAIN_CHECK_2026-11-30.json`.
+
+| Vendor | Day | VIX | Real credit | Prereg | vs prereg | Fitted surface | vs real |
+|---|---|---|---|---|---|---|---|
+| ORATS | 2024-01-03 | 14.04 | 11.40 | 23.66 | **−51.8 %** | 18.09 | **+58.7 %** |
+| CBOE DataShop | 2023-08-25 | 15.68 | 17.00 | 25.59 | **−33.6 %** | 19.62 | **+15.4 %** |
+| **mean** | — | — | — | — | **−42.7 %** | — | **+37.1 %** |
+
+Two things follow, and the second one is uncomfortable for my own result:
+
+1. **The prereg model overstates by −42.7 %** on vendors and dates it never touched — matching the
+   168-day gar-c figure of −43.0 % almost exactly. Three independent sources, one answer.
+2. **The fitted skew surface is itself still +37.1 % too optimistic.** So C5r's 0.65 Sharpe is an
+   *upper bound*, not a point estimate. The REFUTED verdict is safe, and if anything the true number
+   is lower than 0.65 — the direction that strengthens the conclusion rather than weakening it.
 
 ## 2. Part A — what 168 real chains say
 

@@ -18,11 +18,19 @@ quotes.
 |---|---|
 | `github.com/gar-c/OptionData` | **used** — CBOE scrape, 168 days 2024-06-03 → 2025-03-13, per-strike bid/ask/iv/delta |
 | `^SKEW`, `^VIX` via yfinance | **used** — 1990→2026, to carry the measured skew back |
+| ORATS public sample | **used** — 2024-01-03 SPX, per-strike bid/ask/mid IV (out-of-sample vendor check) |
+| CBOE DataShop public sample | **used** — 2023-08-25 `^SPX`, 15:45 quotes + IV + greeks (out-of-sample vendor check) |
 | Alpha Vantage `HISTORICAL_OPTIONS` | rejected — premium endpoint, configured key is free-tier |
 | DoltHub `post-no-preference/options` | rejected — equities only, no SPX, 2019-02-09 onward, range scans 504 |
+| HuggingFace `gauss314/options-IV-SP500` | rejected — SPY bucketed IV 2019-10→2023-07, but `DOTM_IV` < `ATM_IV` in Mar 2020 (−10.5 vol pts), impossible for puts; buckets break under stress |
 | OptionsDX | rejected — paid WooCommerce |
-| CBOE DataShop | rejected — paid, downloads behind login |
-| ORATS | rejected — no open sample endpoint |
+
+Two earlier notes in this file were wrong and are corrected here: CBOE DataShop and ORATS both
+publish free sample files, and both were downloaded and used.
+
+**Purchase routes for the missing 2007-2019 span** (prices read 2026-11-30, none purchased):
+ORATS full archive 2007→today $599 one-time; CBOE DataShop "Optsum" 2005→2019-09-30 for
+`^SPX`/`^OEX`/`^VIX` per order; Databento `OPRA.PILLAR` 2013+ from $0.04/GB pay-as-you-go.
 
 Free real SPX chains for 2007-2019 do not exist; the report says so and bounds the extrapolation
 instead of implying full coverage.
@@ -56,6 +64,20 @@ The 168 parquet files are fetched once into `data/cache/spx_chain/` (15 MB, giti
   VIX +2.0, because VIX already embeds the skew at that strike.
 - Re-priced 2007-2026: **C5r Sharpe 0.65, C6r 0.41** (SPY 0.76) — both REFUTED.
 - The previous single-day factor (×0.740) was **too generous**; the 168-day factor is ×0.570.
+
+## Independent vendor check (`tools/research/vendor_chain_check.py`)
+
+Two chains from **different vendors** on dates **outside** the fit window:
+
+| Vendor | Day | Real | Prereg | vs prereg | Fitted | vs real |
+|---|---|---|---|---|---|---|
+| ORATS | 2024-01-03 | 11.40 | 23.66 | **−51.8 %** | 18.09 | +58.7 % |
+| CBOE DataShop | 2023-08-25 | 17.00 | 25.59 | **−33.6 %** | 19.62 | +15.4 % |
+| mean | | | | **−42.7 %** | | **+37.1 %** |
+
+The prereg model's −42.7 % on unseen vendors/dates matches the 168-day figure (−43.0 %) almost
+exactly. The fitted surface is itself still +37.1 % optimistic, so the re-priced 0.65 is an upper
+bound — which only strengthens the REFUTED verdict.
 
 ## Verification
 
