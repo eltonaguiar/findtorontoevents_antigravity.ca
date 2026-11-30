@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "created_utc": "2026-11-30T00:00:00Z",
+  "description": "Pre-registered success criteria and baselines for the honest direction+magnitude ML run. Defined BEFORE any test metric is observed. Failing any of C1-C8 yields verdict HONEST_NULL (acceptable, expected).",
+  "universe": ["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","DOGEUSDT","DOTUSDT","AVAXUSDT","LINKUSDT"],
+  "timeframe": "4h",
+  "horizons_bars": [6, 20],
+  "cost_bps": 20,
+  "n_trials_declared": 10,
+  "folds": 6,
+  "learner": "XGBoost (depth 3, early stopping, inverse-freq class weights)",
+  "baselines": [
+    "naive_persistence: yhat_dir = sign(close[T]-close[T-1])",
+    "always_up: predict +1 always (accuracy = base rate of UP)",
+    "random_walk_skill: skill = 1 - MSE_model/MSE_persistence on magnitude",
+    "buy_hold: long the asset throughout test fold (net return & Sharpe)",
+    "logit_momentum: LogisticRegression on {ret_1b, ret_6b, ret_42b} only",
+    "majority_flat: always predict majority class (FLAT) for 3-class"
+  ],
+  "success_criteria": {
+    "C1_direction_acc_ci_lb": "block-bootstrap CI lower bound > max(baseline_acc) + 0.02",
+    "C2_pr_auc_lift": "PR_AUC - base_rate > 0.03",
+    "C3_magnitude_mae_vs_persistence": "MAE_model < MAE_persistence by >=2% relative",
+    "C4_magnitude_r2": "R2 > 0.01 (OOS)",
+    "C5_net_expectancy": "positive in >= 4 of 6 folds incl. bear fold",
+    "C6_dsr": "DSR > 0.95",
+    "C7_bh": "BH pass >= 1 family at q=0.05",
+    "C8_leakage": "L1-L9 all green"
+  },
+  "stopping_criteria": {
+    "max_model_variants": 10,
+    "no_re_runs_after_test_metrics": true,
+    "max_pipeline_iterations": 2,
+    "stop_if_bh_pass_zero": true
+  },
+  "expected_outcome": "HONEST_NULL — prior evidence (0/40 cells pass, AUDIT.md no OOS edge) says naive predictors fail at this horizon."
+}
