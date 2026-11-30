@@ -18,7 +18,7 @@ Status legend: `TODO` / `RUNNING` / `REFUTED` / `CANDIDATE`.
 | IT-30 day-level replay | **REFUTED (all)** | sell-cascade 1 h IS −7.0 / OOS +11.2 bp → REFUTED_SIGN_FLIP_IS_OOS; sign-consistency now enforced in `daylevel.py` |
 | Vol-target overlay (new) | **improves risk metrics on equities** | SPY Sharpe +0.49→+0.60, MDD −59.6→−50.8 %; QQQ +0.74→+0.88, −57.4→−41.8 %; crypto MDD only |
 | IT-33 vol-target in paper book | **Sharpe +0.38 (sig.), MDD flat** | forward ledger 430 trades at 91.6 % coverage: Sharpe +2.20→+2.58, CI [+0.060,+0.938], placebo p=0.002; MDD −0.47→−0.45 % = noise |
-| IT-28 (6 symbols, depth backfilled) | **REFUTED 6/6** | thick arm still empty for BTC/ETH/SOL; SOL thin OOS +26.9 bp t=1.56, DOGE thick +35.5 bp t=1.41 — neither clears t≥2; loose rule falsely passed XRP at t=0.15 |
+| IT-28 (6 symbols, depth backfilled) | **REFUTED 6/6 — arm now identifiable** | thick arm populated via 5-day local rank (n=171–246, 21–31 % of OOS rows); best |t| = 1.72, no cell passes; SOL thin +26.9 → −4.0 bp and DOGE thick +35.5 → −13.5 bp hints withdrawn |
 | IT-29 (4/11 resolved) | **PENDING / Brier worse** | Brier 0.242 vs base-rate 0.188; 5 daily rows need the 2026-11-30 close |
 
 Write-up: `updates/2026-11-30-ml-it23-30-risk-adjusted.md`. OBI sign bug and the
@@ -104,9 +104,17 @@ preceded it), AVGO·h5 and PYPL·h3 need 2026-12-04 / 2026-12-02.
 A latent cache bug was found and repaired: Yahoo stamps daily bars at 14:30 UTC, so a naive
 append duplicated every day and let five daily forecasts resolve on their own entry bar.
 
-**IT-32 depth extended.** bookDepth backfilled for SOL/BNB/XRP/DOGE (89 days each, 356/360
-files, 28 s). QC across 6 symbols: 82–85 clean days of 89; only ask bands freeze (issue #496),
-bid ±1 % freezes on 1 day per symbol. **The thick-book arm is still empty for BTC/ETH/SOL.**
+**IT-32 depth extended, and IT-28 made identifiable.** bookDepth backfilled for SOL/BNB/XRP/DOGE
+(89 days each, 356/360 files, 28 s). QC across 6 symbols: 82–85 clean days of 89; only ask bands
+freeze (issue #496), bid ±1 % freezes on 1 day per symbol.
+Fetching more symbols did **not** fix the empty thick arm — the definition did. BTC depth fell from
+432.7M (IS) to 324.8M (OOS) against an expanding q67 of ~436M, so only 7.3 % of OOS rows were
+"thick" and the cell had 41 rows. A **5-day past-only local rank** (`rolling5d`, a declared
+deviation) puts thick at 21–31 % of OOS with **n=171–246 in all six symbols**. On that populated
+sample **no cell reaches |t| ≥ 1.8** and all three specifications return 0/6 PASS.
+**Both earlier hints are withdrawn:** SOL thin +26.9 bp → **−4.0 bp**, DOGE thick +35.5 bp →
+**−13.5 bp**. They were artifacts of a tail selected by a stale threshold.
+Details: `updates/2026-11-30-it28-thick-arm-identifiable.md`.
 
 **IT-28 verdict unchanged: 6/6 REFUTED — and the registered rule was unsound.** On the loose
 rule ("best arm beats the unconditional by ≥ 4 bp") four symbols "passed" — including XRPUSDT

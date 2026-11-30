@@ -43,7 +43,18 @@ def depth_total(sym: str) -> pd.Series:
     return pd.concat(frames).sort_index().resample("5min").mean()
 
 
-def panel(sym: str) -> pd.DataFrame:
+def panel(sym: str, thickness: str = "expanding", window_days: int = 30) -> pd.DataFrame:
+    """Build the 5-min panel with thin/thick thresholds.
+
+    `thickness="expanding"` is the registered definition (past-only expanding 33rd/67th
+    percentile, 30-day minimum). It breaks when the depth *level* shifts: from 2026-11
+    BTC's depth fell ~25 % against a percentile anchored on earlier, deeper days, so only
+    7 % of OOS rows qualify as thick and the arm cannot be estimated at all.
+
+    `thickness="rolling"` uses a past-only rolling window of the same length instead, so
+    the split tracks the level and each arm stays populated. It is a declared deviation
+    from the sealed prereg, reported separately and labelled exploratory.
+    """
     frames = []
     for f in sorted(glob.glob(f"data/cache/binance_flow/metrics/{sym}/*.csv")):
         frames.append(pd.read_csv(f))
@@ -71,9 +82,17 @@ def panel(sym: str) -> pd.DataFrame:
     d = pd.DataFrame({"as_1h": as_1h, "close": close, "depth": depth_total(sym)})
     d = d.dropna(subset=["as_1h", "close", "depth"])
     d["fwd_1h"] = np.log(d["close"].shift(-12) / d["close"])
-    minp = 12 * 24 * 30
-    d["q33"] = d["depth"].expanding(min_periods=minp).quantile(0.33).shift(1)
-    d["q67"] = d["depth"].expanding(min_periods=minp).quantile(0.67).shift(1)
+    if thickness == "rolling":
+        win = 12 * 24 * window_days
+        minp = min(win, 12 * 24 * 30)
+        q33 = d["depth"].rolling(win, min_periods=minp).quantile(0.33)
+        q67 = d["depth"].rolling(win, min_periods=minp).quantile(0.67)
+    else:
+        minp = 12 * 24 * 30
+        q33 = d["depth"].expanding(min_periods=minp).quantile(0.33)
+        q67 = d["depth"].expanding(min_periods=minp).quantile(0.67)
+    d["q33"] = q33.shift(1)
+    d["q67"] = q67.shift(1)
     return d.dropna(subset=["q33", "q67"])
 
 
@@ -93,24 +112,39 @@ def cell(s: pd.DataFrame) -> dict:
             "t": float(ls / (se * 1e4)) if se > 0 else float("nan")}
 
 
-def main() -> int:
-    out = {"prereg": "research/prereg_it23_30_2026-11-30.md", "cost_bp": COST_BP, "symbols": {}}
+def run_variant(thickness: str, window_days: int = 30) -> dict:
+    label = thickness if thickness == "expanding" else f"rolling{window_days}d"
+    out = {"thickness": label, "window_days": window_days,
+           "prereg": "research/prereg_it23_30_2026-11-30.md",
+           "cost_bp": COST_BP, "symbols": {}, "verdicts": {}}
     for sym in SYMS:
-        d = panel(sym)
+        d = panel(sym, thickness=thickness, window_days=window_days)
         split = int(len(d) * 0.60)
         d = d.assign(period=np.where(np.arange(len(d)) < split, "IS", "OOS"))
-        res = {"rows": int(len(d)), "window": [str(d.index.min()), str(d.index.max())], "cells": {}}
+        res = {"rows": int(len(d)), "window": [str(d.index.min()), str(d.index.max())],
+               "cells": {}}
         for period in ("IS", "OOS"):
             s = d[d["period"] == period]
             res["cells"][f"all|{period}"] = cell(s)
             res["cells"][f"thin|{period}"] = cell(s[s["depth"] <= s["q33"]])
             res["cells"][f"thick|{period}"] = cell(s[s["depth"] >= s["q67"]])
+            res[f"depth_median_{period}"] = float(s["depth"].median())
+            res[f"q67_median_{period}"] = float(s["q67"].median())
+            res[f"frac_thick_{period}"] = float((s["depth"] >= s["q67"]).mean())
         out["symbols"][sym] = res
-        print(f"\n{sym} rows={len(d)} {res['window'][0][:10]}..{res['window'][1][:10]}")
+        print(f"\n[{label}] {sym} rows={len(d)} {res['window'][0][:10]}.."
+              f"{res['window'][1][:10]}  thick share IS/OOS "
+              f"{res['frac_thick_IS']:.0%}/{res['frac_thick_OOS']:.0%}")
         for k, v in res["cells"].items():
             if "ls_bp_gross" in v:
                 print(f"  {k:12s} n={v['n']:5d} LS={v['ls_bp_gross']:+7.1f} "
                       f"net={v['ls_bp_net']:+7.1f} t={v['t']:+5.2f}")
+            else:
+                print(f"  {k:12s} {v.get('note')}")
+    return add_verdicts(out)
+
+
+def add_verdicts(out: dict) -> dict:
     # Registered rule (gain >= 4 bp over the unconditional) is NOT sufficient on its own:
     # a noisy negative baseline flips it to PASS on a t=0.15 "gain" (XRPUSDT, 2026-11-30).
     # The programme's inference gate also applies — OOS t >= 2 and IS sign consistency
@@ -154,9 +188,44 @@ def main() -> int:
             else "REFUTED",
         }
     out["verdicts"] = verdicts
+    return out
+
+
+def _clean(o):
+    if isinstance(o, dict):
+        return {k: _clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_clean(v) for v in o]
+    if isinstance(o, (float, np.floating)):
+        return None if not np.isfinite(o) else float(o)
+    if isinstance(o, np.integer):
+        return int(o)
+    return o
+
+
+def main() -> int:
+    variants = {
+        "expanding": run_variant("expanding"),          # sealed prereg definition
+        "rolling30d": run_variant("rolling", 30),        # adapts to a level shift
+        "rolling5d": run_variant("rolling", 5),          # local rank: the right measure when
+                                                         # depth trends inside every window
+    }
+    payload = {
+        "prereg": "research/prereg_it23_30_2026-11-30.md",
+        "registered_variant": "expanding",
+        "exploratory_variant": (
+            "rolling: 30-day past-only window quantiles. Declared deviation 2026-11-30 - the "
+            "registered expanding percentile is anchored on deeper days, so after the ~25% "
+            "depth drop only 7% of OOS rows qualify as thick and that arm cannot be "
+            "estimated. Reported separately; the sealed verdict stays the expanding one."),
+        "cost_bp": COST_BP,
+        "variants": variants,
+    }
     with open("research/TAKER_DEPTH_CONDITIONAL_2026-11-30.json", "w") as fh:
-        json.dump(out, fh, indent=1)
-    print("\n", json.dumps(verdicts, indent=1))
+        json.dump(_clean(payload), fh, indent=1)
+    for name, v in variants.items():
+        passed = [s for s, d in v["verdicts"].items() if d["verdict"] == "PASS"]
+        print(f"\n{name}: {len(passed)}/{len(v['verdicts'])} PASS {passed}")
     print("wrote research/TAKER_DEPTH_CONDITIONAL_2026-11-30.json")
     return 0
 
