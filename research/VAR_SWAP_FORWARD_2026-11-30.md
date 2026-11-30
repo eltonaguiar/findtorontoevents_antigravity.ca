@@ -21,6 +21,7 @@ records two deviations taken after the first run)
 | Same window, put spread priced at real quotes (C5c) | Sharpe **0.56** | REFUTED |
 | Long variance swap (V4, control) | Sharpe **−0.35** | premium confirmed |
 | Survives a dealer spread up to | **3.50 vol pts** on V2 | robust to cost |
+| Measured strip replication cost (168 chains) | **0.228 vol pts** half-spread = 30 % of the assumed 0.75 | assumption was conservative |
 | Survives a realised-variance mark-up up to | **×1.073** on V2 | **fragile** |
 
 Changing the structure from a put spread to the variance swap lifts OOS Sharpe from **0.56 → 0.99**
@@ -114,6 +115,36 @@ A 1-month index var swap is a much more robust vehicle than a 2σ-wing put sprea
 profitable at a **3.5 vol point** dealer spread, roughly 4.7× the base assumption. The put spread,
 by contrast, broke even at about 1× its cost schedule once the credit was chain-calibrated. This is
 the structural win, and it is the part of the result that is genuinely new.
+
+### 4b. Measured on 168 real chains, not assumed
+
+The 0.75 vol-point dealer spread above was an assumption resting on a single chain. Using the real
+SPX chains sourced in `research/SPX_CHAIN_REPRICING_2026-11-30.md`, a static 1/K² strip can be
+priced on **every** day and the replica compared to quoted VIX
+(`tools/research/varswap_strip_audit.py` → `research/VAR_SWAP_STRIP_AUDIT_2026-11-30.json`):
+
+| Measurement | n | median | mean | sd |
+|---|---|---|---|---|
+| Strip mid-implied vol − VIX | 168 | **−0.23** | −0.29 | 0.61 (abs mean 0.36) |
+| Executable half-spread (ask-replica − bid-replica)/2 | 168 | **0.228** | 0.257 | p10 0.172 / p90 0.360 |
+
+Two conclusions, and they cut in opposite directions from what I previously wrote:
+
+1. **`K = VIX²` is confirmed at scale.** The model-free strip reproduces quoted VIX to a median
+   −0.23 vol pts across 168 independent days (abs mean 0.36). The one-day check in §1 said −0.90;
+   over 168 days the true bias is a third of that. The variance-swap strike assumption is sound.
+2. **The 0.75 vol-point dealer spread is 3.3× the actual replication cost.** A round trip of the
+   static strip costs **0.228 vol pts** median — **30.4 %** of the assumption. Annualised, rolling
+   the strip every month costs **2.74 vol pts/yr** against a gross premium of roughly 15.
+
+So the var-swap result is **conservative on cost**: at the measured 0.23, V2's OOS Sharpe is ~1.16
+rather than 0.99 (from the sensitivity grid). It does not change the verdict, because cost was never
+the binding constraint — the drawdown clause (−65.4 % vs −50.6 %) and the 7.3 % realised-variance
+fragility are. It does mean the *stated* price of the strategy was too high.
+
+Caveat: the replica is truncated at 0.40·forward and priced off liquid quoted strikes. A real
+monthly roll across ~150 strikes carries operational cost and the deepest tail is not tradeable, so
+0.228 is a lower bound on the true cost of running this yourself.
 
 ## 5. What actually kills it — two things
 

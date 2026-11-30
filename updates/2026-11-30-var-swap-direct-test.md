@@ -71,6 +71,21 @@ Fix: `additive_mdd()` accumulates P&L additively and takes the peak-to-trough, a
 helper reports additive annual return for any series that can breach −100 % (spread sensitivity, RV
 stress). Compounding is retained only where it is safe (`π` never reaches −1; worst is −0.91).
 
+## Addendum (same day): the dealer-spread assumption, audited on 168 real chains
+
+The 0.75 vol-point dealer spread was one of only two unpriced-by-data inputs. The real SPX chains
+recovered later the same day allow it to be measured (`tools/research/varswap_strip_audit.py`):
+
+| Measurement | n | median | sd |
+|---|---|---|---|
+| Strip mid-implied vol − VIX | 168 | **−0.23** vol pts | 0.61 (abs mean 0.36) |
+| Executable half-spread on the replica | 168 | **0.228** vol pts | p10 0.172 / p90 0.360 |
+
+- `K = VIX²` holds at scale: the static 1/K² strip reproduces quoted VIX to a median −0.23 vol pts.
+- The assumed 0.75 dealer spread is **3.3× the measured replication cost** (30.4 %). At the measured
+  cost V2's Sharpe rises to ~1.16 from 0.99, without changing the verdict — drawdown and the 7.3 %
+  realised-variance fragility bind, not cost.
+
 ## Verification
 
 ```
