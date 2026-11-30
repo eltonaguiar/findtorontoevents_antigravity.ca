@@ -62,3 +62,28 @@ four legs once.
   forecast artifact. Wiring it into the scan is a separate, reviewable change.
 - Forecasts are as of the last cached 4h bar (2026-11-22 in this clone), not live.
 - Nothing written to MySQL; no picks emitted. Research + sizing only.
+
+## Addendum — T251b, the overlap-corrected re-test (2026-11-30)
+
+**What was broken:** T251's out-of-sample half (+187.5 bp vs the universe, t +3.05) was computed on
+44 monthly cohorts whose 60-trading-day holds overlap, i.e. ~15 independent observations counted as
+44. The T251 report itself named this as the reason not to promote it.
+
+**What changed:** `tools/research/equity_persistence_accel.py` gained `--t251b`. T251's event and
+book construction were factored into `_t251_events()` / `_t251_book()` (no numerical change — see
+verification below) and `_select_nonoverlapping()` keeps a cohort only when all of its entry dates
+are after the previous kept cohort's latest exit. New prereg:
+`research/prereg_T251B_nonoverlap_2026-11-30.md` (sealed before running). Registry: H-264.
+
+**Result:** 109 eligible cohorts → 39 kept (22 IS / 16 OOS), 0 overlapping pairs, median spacing 150
+days. Long/short −32.4 bp IS (t −0.22), +251.1 bp OOS (t +1.15) → **REFUTED**. Long-minus-universe
+falls from t 3.05 to t 1.82. The OOS sample (16) is below the preregistered floor of 20, so the run
+could only fail or be declared underpowered; it fails on the in-sample half independently.
+
+**Verification:**
+- `py_compile` clean; `--t251b` and the default path both exit 0.
+- Refactor regression: the default run reproduces T250 and T251 **exactly** — every `mean`/`t`/`n`
+  for `ls`, `long_excess` and `universe` in both halves compares `SAME` against the pre-refactor
+  JSON (`/tmp/*_prev.json`), verdicts unchanged.
+- Non-overlap is verified in-code (`overlapping_pairs`), not just claimed: 0.
+- Trial count 571 → 572; nothing promoted, wired, or written to any picks table.

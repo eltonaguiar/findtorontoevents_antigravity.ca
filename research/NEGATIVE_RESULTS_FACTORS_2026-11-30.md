@@ -92,3 +92,4 @@ for long/short pairs; 12 bp single-leg). Source JSONs are cited per row.
 - Reproduction: T147, ORB and vol-target reproduce exactly; T141's n/mean/t reproduce but its randomization p is
   sidedness-sensitive (reported one-sided 0.50 vs reproduced one-sided 0.286 / two-sided 0.44). RSI-divergence
   magnitudes do not reproduce, and **T216 low-vol magnitude is also definition-sensitive (−69.9 vs −151.3 bp/mo)**.
+| Earnings acceleration, non-overlapping | same signal; cohorts kept only when holding windows are disjoint | 22 / 16 cohorts | −32.4 bp IS, +251.1 bp OOS | −0.22 / +1.15 | REFUTED (overlap-corrected: OOS excess +205.3 bp, t 1.82; OOS n=16 < prereg floor 20) | `T251B_NONOVERLAP` |

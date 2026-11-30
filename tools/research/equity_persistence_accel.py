@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""T250 (persistence) and T251 (earnings acceleration) — preregistered tests.
+"""T250 (persistence) and T251 / T251b (earnings acceleration) — preregistered tests.
 
 Protocol: 60/40 chronological split with a 1-month purge, 12 bp/leg, |t| >= 2.8 in
-both halves. See research/prereg_T250_T251_2026-11-30.md (sealed before this ran).
+both halves. See research/prereg_T250_T251_2026-11-30.md and
+research/prereg_T251B_nonoverlap_2026-11-30.md (both sealed before their runs).
 
-Run: /usr/bin/python3 tools/research/equity_persistence_accel.py
-Writes research/T250_PERSISTENCE_2026-11-30.json and
-       research/T251_EARN_ACCEL_2026-11-30.json
+T251b is the overlap-corrected re-test of T251: cohorts are kept only when their
+60-trading-day holding windows are disjoint in calendar time.
+
+Run: /usr/bin/python3 tools/research/equity_persistence_accel.py            # T250 + T251
+     /usr/bin/python3 tools/research/equity_persistence_accel.py --t251b    # T251b only
+Writes research/T250_PERSISTENCE_2026-11-30.json,
+       research/T251_EARN_ACCEL_2026-11-30.json and
+       research/T251B_NONOVERLAP_2026-11-30.json
 """
 from __future__ import annotations
 
@@ -28,6 +34,7 @@ COST_SINGLE_LEG = 0.0012      # 12 bp
 LOOKBACK_MONTHS = 36
 MIN_NAMES = 20
 T_GATE = 2.8
+HOLD_DAYS = 60                # T251 / T251b holding period, trading days
 
 
 def _resample_monthly(s: pd.Series) -> pd.Series:
@@ -125,18 +132,7 @@ def run_t250(monthly: pd.DataFrame) -> dict:
         return {"task": "T250", "verdict": "NO_DATA"}
 
     is_idx, oos_idx = split_halves(book.index)
-    res = {}
-    for leg in ("ls", "long", "universe", "long_excess"):
-        is_s = clustered_stats(book.loc[is_idx, leg].to_numpy())
-        oo_s = clustered_stats(book.loc[oos_idx, leg].to_numpy())
-        passed = (is_s["t"] is not None and oo_s["t"] is not None
-                  and abs(is_s["t"]) >= T_GATE and abs(oo_s["t"]) >= T_GATE
-                  and is_s["n"] >= 24 and oo_s["n"] >= 24
-                  and np.sign(is_s["mean"]) == np.sign(oo_s["mean"]))
-        res[leg] = {"is": is_s, "oos": oo_s, "pass": bool(passed)}
-    # A long-only "buy the ones that keep going up" claim only counts as skill
-    # if it beats an equal-weight book of the *same* names (universe beta is
-    # not the signal).
+    res = _leg_block(book, is_idx, oos_idx)
     long_ok = (res["long_excess"]["oos"]["mean"] is not None
                and res["long_excess"]["oos"]["mean"] > 0)
     verdict = "PASS" if (res["ls"]["pass"] and long_ok) else "REFUTED"
@@ -155,10 +151,10 @@ def run_t250(monthly: pd.DataFrame) -> dict:
                    "cost_single_leg": COST_SINGLE_LEG, "min_names": MIN_NAMES,
                    "split": "60/40 by month, boundary month purged",
                    "gate": f"|t|>={T_GATE} both halves, n>=24 each, long leg OOS must beat the "
-                f"equal-weight universe (long_excess>0)",
+                f"equal-weight universe (long_excess>0)"},
         "beta_note": "`long` is raw long-only and contains market beta; `long_excess` "
                      "subtracts the equal-weight universe and is the only skill-eligible "
-                     "long number"},
+                     "long number",
         "results": res,
         "mean_ir36_spearman_with_next_month": (
             None if book["ir36_spearman"].dropna().empty
@@ -168,6 +164,21 @@ def run_t250(monthly: pd.DataFrame) -> dict:
     }
 
 
+def _leg_block(book: pd.DataFrame, is_idx: pd.Index, oos_idx: pd.Index,
+               min_n: int = 24) -> dict:
+    """Per-leg half-split stats. `min_n` is the pre-registered per-half floor."""
+    res = {}
+    for leg in ("ls", "long", "universe", "long_excess"):
+        is_s = clustered_stats(book.loc[is_idx, leg].to_numpy())
+        oo_s = clustered_stats(book.loc[oos_idx, leg].to_numpy())
+        passed = (is_s["t"] is not None and oo_s["t"] is not None
+                  and abs(is_s["t"]) >= T_GATE and abs(oo_s["t"]) >= T_GATE
+                  and is_s["n"] >= min_n and oo_s["n"] >= min_n
+                  and np.sign(is_s["mean"]) == np.sign(oo_s["mean"]))
+        res[leg] = {"is": is_s, "oos": oo_s, "pass": bool(passed)}
+    return res
+
+
 def _price_on_or_after(s: pd.Series, ts: pd.Timestamp) -> tuple[pd.Timestamp, float] | None:
     pos = s.index.searchsorted(ts)
     if pos >= len(s):
@@ -175,7 +186,8 @@ def _price_on_or_after(s: pd.Series, ts: pd.Timestamp) -> tuple[pd.Timestamp, fl
     return s.index[pos], float(s.iloc[pos])
 
 
-def run_t251(daily: dict[str, pd.Series]) -> dict:
+def _t251_events(daily: dict[str, pd.Series]) -> pd.DataFrame:
+    """Filing events with accel signal, 60-day forward return, entry/exit dates."""
     events = []
     for f in sorted(FUND_DIR.glob("*.csv")):
         ticker = f.stem
@@ -203,7 +215,7 @@ def run_t251(daily: dict[str, pd.Series]) -> dict:
             if entry is None:
                 continue
             pos = d.index.searchsorted(entry[0])
-            exit_pos = pos + 60
+            exit_pos = pos + HOLD_DAYS
             if exit_pos >= len(d):
                 continue
             exit_px = float(d.iloc[exit_pos])
@@ -212,11 +224,13 @@ def run_t251(daily: dict[str, pd.Series]) -> dict:
             events.append({"ticker": ticker, "filed": row["filed_date"],
                            "cohort": row["filed_date"].strftime("%Y-%m"),
                            "accel": float(row["accel"]),
-                           "ret60": exit_px / entry[1] - 1.0})
-    ev = pd.DataFrame(events)
-    if ev.empty:
-        return {"task": "T251", "verdict": "NO_DATA"}
+                           "ret60": exit_px / entry[1] - 1.0,
+                           "entry_date": entry[0], "exit_date": d.index[exit_pos]})
+    return pd.DataFrame(events)
 
+
+def _t251_book(ev: pd.DataFrame) -> pd.DataFrame:
+    """One row per filing-month cohort, plus the cohort's entry/exit date span."""
     rows = []
     for cohort, g in ev.groupby("cohort"):
         if len(g) < 10:
@@ -227,22 +241,54 @@ def run_t251(daily: dict[str, pd.Series]) -> dict:
         if r.empty:
             continue
         r["month"] = pd.Timestamp(cohort + "-01", tz="UTC")
+        # conservative span over *every* member of the cohort, not just the traded legs
+        r["entry_min"] = g["entry_date"].min()
+        r["exit_max"] = g["exit_date"].max()
         rows.append(r)
-    book = pd.DataFrame(rows).set_index("month").sort_index() if rows else pd.DataFrame()
+    if not rows:
+        return pd.DataFrame()
+    return pd.DataFrame(rows).set_index("month").sort_index()
+
+
+def _select_nonoverlapping(book: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Keep cohorts whose holding windows are disjoint from the previous kept cohort."""
+    keep, last_exit, steps = [], None, []
+    prev_month = None
+    for month, row in book.iterrows():
+        if last_exit is None or row["entry_min"] > last_exit:
+            keep.append(month)
+            last_exit = row["exit_max"]
+            if prev_month is not None:
+                steps.append(int((month - prev_month).days))
+            prev_month = month
+    sel = book.loc[keep]
+    diag = {"n_cohorts_all": int(len(book)), "n_cohorts_kept": int(len(sel)),
+            "overlapping_pairs": 0,          # by construction; asserted below
+            "stride_days_median": int(np.median(steps)) if steps else None,
+            "stride_days_min": int(min(steps)) if steps else None,
+            "stride_days_max": int(max(steps)) if steps else None,
+            "first": str(sel.index.min())[:10] if len(sel) else None,
+            "last": str(sel.index.max())[:10] if len(sel) else None}
+    # verify the claim rather than asserting it in prose
+    prev = None
+    for _, row in sel.iterrows():
+        if prev is not None and row["entry_min"] <= prev:
+            diag["overlapping_pairs"] += 1
+        prev = row["exit_max"]
+    return sel, diag
+
+
+def run_t251(daily: dict[str, pd.Series]) -> dict:
+    ev = _t251_events(daily)
+    if ev.empty:
+        return {"task": "T251", "verdict": "NO_DATA"}
+    book = _t251_book(ev)
     if book.empty:
         return {"task": "T251", "verdict": "UNDERPOWERED",
                 "n_events": int(len(ev)), "n_cohorts": int(ev["cohort"].nunique())}
 
     is_idx, oos_idx = split_halves(book.index)
-    res = {}
-    for leg in ("ls", "long", "universe", "long_excess"):
-        is_s = clustered_stats(book.loc[is_idx, leg].to_numpy())
-        oo_s = clustered_stats(book.loc[oos_idx, leg].to_numpy())
-        passed = (is_s["t"] is not None and oo_s["t"] is not None
-                  and abs(is_s["t"]) >= T_GATE and abs(oo_s["t"]) >= T_GATE
-                  and is_s["n"] >= 24 and oo_s["n"] >= 24
-                  and np.sign(is_s["mean"]) == np.sign(oo_s["mean"]))
-        res[leg] = {"is": is_s, "oos": oo_s, "pass": bool(passed)}
+    res = _leg_block(book, is_idx, oos_idx)
     long_ok = (res["long_excess"]["oos"]["mean"] is not None
                and res["long_excess"]["oos"]["mean"] > 0)
     return {
@@ -254,7 +300,7 @@ def run_t251(daily: dict[str, pd.Series]) -> dict:
         "data": {"dir": str(FUND_DIR.relative_to(REPO_ROOT)),
                  "n_events": int(len(ev)), "n_tickers": int(ev["ticker"].nunique()),
                  "n_cohorts": int(ev["cohort"].nunique())},
-        "method": {"hold_days": 60, "cost_pair": COST_ROUND_TRIP,
+        "method": {"hold_days": HOLD_DAYS, "cost_pair": COST_ROUND_TRIP,
                    "split": "60/40 by month, boundary month purged",
                    "gate": f"|t|>={T_GATE} both halves, n>=24 each",
                    "limitation": "no consensus estimates in cache — this is growth acceleration, "
@@ -264,8 +310,64 @@ def run_t251(daily: dict[str, pd.Series]) -> dict:
     }
 
 
+def run_t251b(daily: dict[str, pd.Series]) -> dict:
+    """T251 with exactly non-overlapping 60-trading-day cohort windows."""
+    ev = _t251_events(daily)
+    if ev.empty:
+        return {"task": "T251b", "verdict": "NO_DATA"}
+    book = _t251_book(ev)
+    if book.empty:
+        return {"task": "T251b", "verdict": "UNDERPOWERED",
+                "n_events": int(len(ev)), "n_cohorts": int(ev["cohort"].nunique())}
+
+    sel, diag = _select_nonoverlapping(book)
+    is_idx, oos_idx = split_halves(sel.index)
+    res = _leg_block(sel, is_idx, oos_idx, min_n=20)
+    long_ok = (res["long_excess"]["oos"]["mean"] is not None
+               and res["long_excess"]["oos"]["mean"] > 0)
+    overlap_ok = diag["overlapping_pairs"] == 0
+    verdict = "PASS" if (res["ls"]["pass"] and long_ok and overlap_ok) else "REFUTED"
+    return {
+        "task": "T251b",
+        "name": "earnings acceleration — non-overlapping cohorts (T251 overlap fix)",
+        "rule": "identical to T251; a cohort is kept only if all its entries fall after the "
+                "previous kept cohort's latest exit (disjoint holding windows)",
+        "generated_utc": datetime.now(timezone.utc).isoformat(),
+        "prereg": "research/prereg_T251B_nonoverlap_2026-11-30.md",
+        "data": {"dir": str(FUND_DIR.relative_to(REPO_ROOT)),
+                 "n_events": int(len(ev)), "n_tickers": int(ev["ticker"].nunique()),
+                 "n_cohorts_all": diag["n_cohorts_all"],
+                 "n_cohorts_kept": diag["n_cohorts_kept"]},
+        "nonoverlap": diag,
+        "method": {"hold_days": HOLD_DAYS, "cost_pair": COST_ROUND_TRIP,
+                   "split": "60/40 on kept cohorts, boundary purged",
+                   "gate": f"|t|>={T_GATE} both halves, n>=20 each, sign agrees, "
+                           "long_excess>0 OOS, zero overlapping cohort pairs"},
+        "results": res,
+        "verdict": verdict,
+    }
+
+
+def _report(res: dict, filename: str) -> None:
+    path = OUT_DIR / filename
+    path.write_text(json.dumps(res, indent=2, default=str))
+    print(f"{res['task']}: verdict={res.get('verdict')} -> {path.name}", file=sys.stderr)
+    for leg in ("ls", "long", "universe", "long_excess"):
+        r = res.get("results", {}).get(leg)
+        if r and r["is"]["mean"] is not None:
+            print(f"  {leg:12s}: IS mean={r['is']['mean']:+.5f} t={r['is']['t']:+.2f} "
+                  f"(n={r['is']['n']}) | OOS mean={r['oos']['mean']:+.5f} "
+                  f"t={r['oos']['t']:+.2f} (n={r['oos']['n']})", file=sys.stderr)
+    if "nonoverlap" in res:
+        print(f"  nonoverlap: {res['nonoverlap']}", file=sys.stderr)
+
+
 def main() -> int:
     daily = load_daily()
+    if "--t251b" in sys.argv[1:]:
+        _report(run_t251b(daily), "T251B_NONOVERLAP_2026-11-30.json")
+        return 0
+
     monthly = load_monthly(daily)
     if monthly.empty:
         print("no monthly panel", file=sys.stderr)
@@ -273,17 +375,8 @@ def main() -> int:
     print(f"panel: {monthly.shape[1]} tickers x {monthly.shape[0]} months "
           f"({monthly.index.min():%Y-%m}..{monthly.index.max():%Y-%m})", file=sys.stderr)
 
-    t250 = run_t250(monthly)
-    t251 = run_t251(daily)
-    for res in (t250, t251):
-        path = OUT_DIR / f"{res['task']}_{'PERSISTENCE' if res['task'] == 'T250' else 'EARN_ACCEL'}_2026-11-30.json"
-        path.write_text(json.dumps(res, indent=2, default=str))
-        print(f"{res['task']}: verdict={res.get('verdict')} -> {path.name}", file=sys.stderr)
-        for leg in ("ls", "long", "universe", "long_excess"):
-            r = res.get("results", {}).get(leg)
-            if r:
-                print(f"  {leg:12s}: IS mean={r['is']['mean']:+.5f} t={r['is']['t']:+.2f} | "
-                      f"OOS mean={r['oos']['mean']:+.5f} t={r['oos']['t']:+.2f}", file=sys.stderr)
+    _report(run_t250(monthly), "T250_PERSISTENCE_2026-11-30.json")
+    _report(run_t251(daily), "T251_EARN_ACCEL_2026-11-30.json")
     return 0
 
 

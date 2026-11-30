@@ -3274,6 +3274,1226 @@
    "symbol_normalization": "upper-case; strip trailing quote asset (USDT/USDC/BUSD/USD) and suffixes -PERP/PERP/=X/=F; keep leading alphabetic base. Applied identically to both arms. Fixed pre-run."
   },
   {
+   "id": "H-201",
+   "asset_class": "EQUITY",
+   "family": "cross_sectional_momentum",
+   "description": "xsmom_top3_6m: 126-day cross-sectional momentum, top 3 equal-weighted from a 10-name liquid equity list (AAPL MSFT NVDA AMZN GOOGL META JPM XOM UNH JNJ), 21-day rebalance, 10 bp per unit turnover, SPY benchmark leg. The one cell of 29 declared that clears every gate.",
+   "test_statistic": "mean net daily return in bp, block bootstrap (block 5, 2000 resamples) 95% CI-LB; excess vs SPY",
+   "acceptance_criteria": {
+    "ci_lb_gt_0": true,
+    "excess_vs_spy_gt_0": true,
+    "survives_deflation": true,
+    "forward_days_required": 77
+   },
+   "economic_prior": "Cross-sectional momentum is the best-documented equity anomaly; the live question is whether a 10-name mega-cap sample mismeasures it (H-236 refuted the 44-name PIT version), not whether it exists.",
+   "status": "FORWARD_ACCRUING",
+   "registered_at": "2026-11-23",
+   "data_sample_lock": "tools/per_class_edge_harness.py xsmom(lookback=126, top_k=3, cost_bps=10, rebal_days=21), START=2012-01-01; no parameter retuned",
+   "result": "CI-LB +7.246 bp/day over 3,744 days; DSR holds to N=28 of 29 (C-019) and needs 76.7 more trading days; H-234 two-window ROBUST on the 10-name list; H-236 REFUTED on the 44-name PIT universe. NOT_PROVEN.",
+   "kill_reason": null,
+   "provenance": "Row added 2026-11-23 so the forward ledger's dangling-FK validator (alpha_engine/forward_observations.py) can accept H-201 rows at all; before this, every H-201 forward row was rejected as unregistered. Definition copied verbatim from plans/2026-11-23-prereg-H-234-h201-two-window.md."
+  },
+  {
+   "id": "R4b",
+   "asset_class": "ETF",
+   "family": "timeseries_momentum_12m",
+   "description": "ETF 12-month absolute momentum on a frozen 20-ETF universe: hold the top 5 names whose 252-day return is positive, equal weight, monthly rebalance on the last trading day, no shorts, no leverage, unallocated cash earns the T-bill hurdle. Forward-only; never backtested.",
+   "test_statistic": "net annualised return on committed capital vs the 4.32% T-bill hurdle (HURDLE_TBILL_APR), one-sided 95% bound",
+   "acceptance_criteria": {
+    "kill": "net annualised <= 4.32% AND one-sided 95% upper bound <= 4.32%",
+    "confirm": "one-sided 95% lower bound > 4.32%",
+    "confirm_earliest_months": 60
+   },
+   "economic_prior": "ETF has the best measured risk-adjusted profile of any measurable class in our own data (16.2% median vol, -25.9% max DD, Sharpe 0.44) and the lowest measured cost (~1-2 bp), so a small gross edge is not immediately eaten.",
+   "status": "PRE_REGISTERED",
+   "registered_at": "2026-11-23",
+   "data_sample_lock": "frozen 20 ETFs: SPY QQQ IWM DIA EFA EEM TLT IEF SHY TIP TLH LQD HYG JNK GLD SLV XLE XLF XLK XLV; first record the first month-end after 2026-11-23 (2026-11-30)",
+   "result": null,
+   "kill_reason": null,
+   "provenance": "docs/preregistration/ETF_TREND_FORWARD_2026-11-23.md (row R4b of notes/per-asset-class-plan-copilot-2026-11-23). Registered here for the same FK reason. NOTE: the filed pre-registration freezes 20 tickers while the operator directive and several bus notes say '24 liquid ETFs' - the filed 20 governs, because changing the universe post-registration would be a new trial."
+  },
+  {
+   "id": "H-249",
+   "asset_class": "EQUITY",
+   "family": "volatility_contraction_breakout_forward",
+   "strategy_name": "vol-contraction-scout",
+   "description": "Forward arm, not a new signal. Long liquid US equities when realised volatility compresses to a multi-day low (range contraction / low ATR percentile) and price breaks the compression range; ATR-based TP/SL plus a time stop. Admits only picks that CLOSE on/after 2026-11-23 and scores net excess vs SPY per closed pick at 6 bp/side on both legs.",
+   "test_statistic": "forward mean excess_pp vs SPY per closed pick; O'Brien-Fleming looks at 20/40/60 windows, one-sided alpha 0.05",
+   "acceptance_criteria": {
+    "eff_floor": null,
+    "min_windows_admissible": 3,
+    "same_sign": true,
+    "cost_survival_min": 0.6,
+    "slippage_bps": 6,
+    "validation": "forward mean excess_pp vs SPY per closed pick; O'Brien-Fleming interim looks; a parameter change while open restarts the clock at n=0 and requires a new ID",
+    "endpoint": "excess_pp",
+    "fixed_sample_windows": 60,
+    "interim_looks": [
+     20,
+     40,
+     60
+    ],
+    "promote_requires": "60 windows, mean excess > 0, z beyond the OF boundary, committee sign-off"
+   },
+   "economic_prior": "Volatility compression precedes expansion: after a low-range regime, resting liquidity is thin on both sides and a break of the compression range triggers stop/continuation flow. Order-flow mechanism, not a direction forecast. A sound prior is not an edge and this filing claims none.",
+   "status": "PRE_REGISTERED",
+   "registered_at": "2026-11-23",
+   "pre_registered_utc": "2026-11-23T12:15:16+00:00",
+   "data_sample_lock": "state/forward_test/ledger.jsonl rows closing on/after 2026-11-23 only. The ledger did not exist at filing (state/forward_test held plan.json alone), so no forward row existed when this was filed.",
+   "prior_evidence": {
+    "ledger_copy_on_disk": {
+     "file": "audit_dashboard/data/audit3_ledger.json",
+     "provenance_id": "b5363b282409b564",
+     "generated_at": "2026-11-23T06:48Z",
+     "n": 62,
+     "wr": 0.4516,
+     "gross_expectancy_pct": 0.6909,
+     "net_expectancy_pct": 0.6409,
+     "net_ci_pct": [
+      -0.839,
+      2.0577
+     ],
+     "alpha_ci_lo": -0.3729,
+     "alpha_gate_passed": false,
+     "required_n": 669,
+     "dsr": 0.0162,
+     "split_half": {
+      "first_half_mean": 1.7616,
+      "second_half_mean": -0.4798,
+      "stable": false
+     },
+     "recent_ok": false,
+     "single_source": true,
+     "top_source_share": 1.0,
+     "verdict": "WEAK"
+    },
+    "ledger_copy_2026_11_22T06_35Z": {
+     "provenance_id": "45fe8f10b750e6f3",
+     "n": 63,
+     "alpha_n": 61,
+     "alpha_ci_lo": 0.1745,
+     "alpha_gate_passed": true,
+     "required_n": 922,
+     "picks_return_pct": 0.7,
+     "matched_benchmark_return_pct": -0.69,
+     "status": "CANNOT BE REPRODUCED from the file on disk today; these cells are absent from the 362-cell set"
+    },
+    "dispute": "Two copies of one ledger disagree on the alpha gate (-0.3729 vs +0.1745) and on required_n (669 vs 922). Both cells report the identical alpha_ci_lo of -0.3729, consistent with the gate being computed per namespace rather than per cell.",
+    "independent_failures": [
+     "ITERATION-003 (2026-11-14): in-sample PF 1.43 -> out-of-sample PF 0.49, mean -1.06%, recorded as textbook overfit",
+     "docs/edge_research/21_VERIFICATION_AND_CI_GUARD_2026-11-22.md: take_profit None on 44/44 rows, so the cell cannot resolve until fixed"
+    ]
+   },
+   "forward_arm": {
+    "plan": "state/forward_test/plan.json",
+    "runner": "python3 tools/forward_tracker.py sync|status",
+    "kill_rule": "KILL at any look with n>=20 if mean excess < 0 and boot5(PF) < 1.00; KILL at n>=40 if mean excess < +0.25pp. PROMOTE requires 60 windows, mean excess > 0, z beyond the OF boundary, plus committee sign-off.",
+    "integrity_precondition": "rows with take_profit null make the arm BROKEN; fix the resolver before any verdict, never waive it",
+    "regime_split": "mean excess on windows where SPY fell is reported separately; a positive overall mean driven entirely by down-windows is a DEFENSIVE result, not selection alpha"
+   },
+   "result": {
+    "verdict": "UNTESTED",
+    "reason": "Pre-registered per M-107 during a provenance conflict between two ledger copies; zero forward rows at filing"
+   },
+   "banned_check": "NOT H-019 (CRYPTO volatility_cluster_mean_reversion, REJECTED) which fades extreme high-volume bars for mean reversion; this trades a low-range compression for continuation on EQUITY. NOT E-ANON-001 (short-term price momentum). NOT a re-test of any killed COT, funding or on-chain family.",
+   "wiring": "OPT-IN RESEARCH ARM ONLY - no production caller, no scoring path."
+  },
+  {
+   "id": "H-250",
+   "asset_class": "EQUITY",
+   "family": "vwap_cost_basis_reversion_forward",
+   "strategy_name": "vwap-reversion-scout",
+   "description": "Forward arm for an already-registered strategy (first filed 2026-11-15). Price >2% below its 20-day VWAP with RSI<40 and the close in the upper half of the day's range; exit on TP/SL or a 168h time stop. Only picks CLOSING on/after 2026-11-23 are admitted. Adds the measurement design and registered endpoint; changes no strategy parameter.",
+   "test_statistic": "forward mean excess_pp vs SPY per closed pick; O'Brien-Fleming looks at 25/50/100/152 windows, one-sided alpha 0.05",
+   "acceptance_criteria": {
+    "eff_floor": null,
+    "min_windows_admissible": 3,
+    "same_sign": true,
+    "cost_survival_min": 0.6,
+    "slippage_bps": 6,
+    "validation": "forward mean excess_pp vs SPY per closed pick; O'Brien-Fleming interim looks; a parameter change while open restarts the clock at n=0 and requires a new ID",
+    "endpoint": "excess_pp",
+    "fixed_sample_windows": 152,
+    "interim_looks": [
+     25,
+     50,
+     100,
+     152
+    ],
+    "promote_requires": "152 windows, mean excess > 0, |t| >= 1.96, committee sign-off"
+   },
+   "economic_prior": "Institutional cost-basis reversion: after a sharp intraday drawdown that closes near the top of its range the marginal seller is exhausted and price reverts toward the volume-weighted cost basis. Microstructure mechanism, cost-sensitive by construction.",
+   "status": "PRE_REGISTERED",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-15",
+   "pre_registered_utc": "2026-11-23T12:15:16+00:00",
+   "data_sample_lock": "state/forward_test/ledger.jsonl rows closing on/after 2026-11-15 with this filing's endpoint; ledger empty at filing",
+   "prior_evidence": {
+    "ledger_copy_on_disk": {
+     "file": "audit_dashboard/data/audit3_ledger.json",
+     "provenance_id": "b5363b282409b564",
+     "n": 26,
+     "wr": 0.5385,
+     "gross_expectancy_pct": 1.8539,
+     "net_expectancy_pct": 1.8038,
+     "net_ci_pct": [
+      -2.2752,
+      6.094
+     ],
+     "alpha_ci_lo": -0.3729,
+     "alpha_gate_passed": false,
+     "required_n": 168,
+     "dsr": 0.0332,
+     "split_half": {
+      "first_half_mean": 2.113,
+      "second_half_mean": 1.4947,
+      "stable": true
+     },
+     "recent_ok": true,
+     "single_source": true,
+     "verdict": "WEAK"
+    },
+    "ledger_copy_2026_11_22T06_35Z": {
+     "provenance_id": "45fe8f10b750e6f3",
+     "n": 27,
+     "alpha_n": 22,
+     "alpha_ci_lo": 0.176,
+     "alpha_gate_passed": true,
+     "required_n": 295,
+     "status": "CANNOT BE REPRODUCED from the file on disk today"
+    },
+    "pick_excess_2026_11_15": {
+     "source": "reports/pick_excess_returns.json",
+     "n_picks": 28,
+     "n_windows": 25,
+     "mean_excess_pp": 1.96,
+     "t_cluster": 1.99,
+     "excess_win_rate_pct": 60.7,
+     "status": "PRIOR ONLY - in-sample selection from 127 screened pairs against a Bonferroni bar of 3.54"
+    },
+    "dispute": "Same provenance conflict as H-249 (-0.3729 vs +0.176; required_n 168 vs 295). Both cells share one source and one provenance and are not independent."
+   },
+   "forward_arm": {
+    "plan": "state/forward_test/plan.json",
+    "runner": "python3 tools/forward_tracker.py sync|status",
+    "kill_rule": "KILL at any look with n>=20 if mean excess < 0 and boot5(PF) < 1.00; KILL at n>=50 if mean excess < +0.25pp. PROMOTE requires 152 windows, mean excess > 0, |t| >= 1.96, plus committee sign-off.",
+    "strict_class": false,
+    "why_not_strict": "the prior spans EQUITY+ETF; restricting to EQUITY would test a different statistic than the one registered"
+   },
+   "result": {
+    "verdict": "UNTESTED",
+    "reason": "Measurement design added per M-107 during a provenance conflict; zero rows at filing"
+   },
+   "banned_check": "NOT H-249 (opposite mechanism: this buys mean reversion inside a down move, H-249 buys continuation out of a quiet range). NOT H-009 / H-011 (killed options signals, killed for broken computation). NOT a re-test of any killed COT, funding or on-chain family.",
+   "wiring": "Already emitted by the equity breakout POD path; this filing adds measurement only and changes no production caller."
+  },
+  {
+   "id": "H-257",
+   "asset_class": "EQUITY",
+   "family": "relative_strength_breakout_forward",
+   "strategy_name": "rs-breakout-scout",
+   "description": "Forward arm id for an arm already pre-registered on 2026-11-15 in state/forward_test/plan.json (git history is the filing). Relative-strength breakout on liquid US names. The id was attached 2026-11-23 so the arm can be cited in the registry; the design, windows, look schedule and kill rules are unchanged from the 2026-11-15 filing.",
+   "test_statistic": "One-sided test that the forward mean excess_pp per (entry_day, exit_day) window is > 0, clustered so batch closes count once; O'Brien-Fleming looks at 25/50/100/152 windows; alpha 0.05.",
+   "acceptance_criteria": {
+    "eff_floor": null,
+    "min_windows_admissible": 3,
+    "same_sign": true,
+    "cost_survival_min": 0.6,
+    "slippage_bps": 6,
+    "endpoint": "excess_pp",
+    "fixed_sample_windows": 152,
+    "interim_looks": [
+     25,
+     50,
+     100,
+     152
+    ],
+    "interim_boundaries_z": [
+     4.211,
+     2.978,
+     2.105,
+     1.708
+    ],
+    "achieved_alpha": 0.05,
+    "power_target": 0.8,
+    "promote_requires": "Crossing the pre-computed O'Brien-Fleming boundary at a scheduled look with the endpoint mean > 0; 152 windows at the final look; capital-committee sign-off.",
+    "kill_rules": [
+     {
+      "at_n_windows": 20,
+      "if_mean_lt_pp": 0.0,
+      "and_pf5_lt": 1.0
+     },
+     {
+      "at_n_windows": 50,
+      "if_mean_lt_pp": 0.25
+     }
+    ],
+    "validation": "A parameter change while open restarts the clock at n=0 and requires a new ID."
+   },
+   "economic_prior": "Relative strength that makes a new high against the market reflects information diffusion still in progress, not absolute momentum. Cost-sensitive at 74 windows/yr.",
+   "status": "PRE_REGISTERED",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-15",
+   "id_assigned_utc": "2026-11-23",
+   "pre_registered_utc": null,
+   "pre_registration_provenance": "Design filed 2026-11-15 in state/forward_test/plan.json. No UTC timestamp was captured at that filing, so none is asserted here; the registry entry is dated by id-assignment instead.",
+   "data_sample_lock": "state/forward_test/ledger.jsonl rows closing on/after 2026-11-15 with this endpoint. The ledger did not exist at the 2026-11-15 filing (state/forward_test held plan.json alone).",
+   "prior_evidence": {
+    "pick_excess_2026_11_15": {
+     "n_picks": 45,
+     "n_windows": 44,
+     "mean_excess_pp": 1.084,
+     "sd_window_pp": 4.122,
+     "t_cluster": 1.74,
+     "excess_win_rate_pct": 53.3,
+     "median_hold_hours": 119.12,
+     "status": "IN-SAMPLE SELECTION ONLY - best clustered t of 127 strategy/class pairs screened; fails the Bonferroni bar |t|>=3.54 at k=127."
+    },
+    "horizon_validation_n30": {
+     "source": "2026-11-14/finpredict-v3/2026-11-14T174500Z/ML_VALIDATION/results/horizon_validation_n30.txt",
+     "ETF": {
+      "n": 78,
+      "wr": 0.577,
+      "ci_lo": 0.466,
+      "pf": 1.75,
+      "windows": "3/5",
+      "verdict": "fails CI (ci_lo < 0.50)"
+     },
+     "EQUITY": {
+      "n": 51,
+      "wr": 0.49,
+      "ci_lo": 0.359,
+      "pf": 1.59,
+      "windows": "1/4",
+      "verdict": "fails CI"
+     }
+    },
+    "oos_split_2026_11_14": {
+     "source": "2026-11-14/finpredict/2026-11-14T160004Z/research/ITERATION-003.md",
+     "in_sample_t": 2.07,
+     "oos_t": 1.16,
+     "oos_p": 0.124,
+     "oos_n": 40,
+     "status": "NOT a clean OOS - the 70/30 split reused seen selection data; cite descriptively only."
+    },
+    "banned_check": "Must not be described as a validated edge: it fails Bonferroni over 127 pairs, fails the CI gate at n=78, and its apparent OOS t decays to 1.16. The forward clock is the only admissible evidence."
+   },
+   "forward_arm": {
+    "plan": "state/forward_test/plan.json",
+    "name": "rs-breakout-scout",
+    "auto_sync": true,
+    "start": "2026-11-15",
+    "trades_per_year": 74,
+    "fee_bps_per_side": 6.0
+   },
+   "result": {
+    "forward_windows": 0,
+    "forward_trades": 0,
+    "as_of": "2026-11-23",
+    "verdict": "CONTINUE - 0/25 windows to the first scheduled look"
+   },
+   "wiring": {
+    "plan_entry": true,
+    "auto_sync": true,
+    "interim_looks_implemented": "tools/forward_tracker.py of_boundaries/interim_verdict",
+    "dashboard": "audit_dashboard/data/forward_clock.json via tools/build_forward_clock.py"
+   }
+  },
+  {
+   "id": "H-251",
+   "asset_class": "ETF",
+   "family": "drawdown_overlay_vs_matched_exposure",
+   "strategy_name": "drawdown overlay: 10% vol target / 200d SMA / 10% DD brake (SPY/TLT 60/40)",
+   "description": "Does a risk overlay remove drawdown BEYOND what holding the same average exposure already does? Three overlays on a 60/40 SPY/TLT book, 2005-01..2026-11, monthly rebalanced, 5bp/unit turnover, signals lagged one day, each scored against the same book at its own mean exposure.",
+   "test_statistic": "DRAWDOWN_EDGE iff all three: MDD >=2.0pp better than the matched-exposure control; CE of the overlay >= CE of control; block-bootstrap (20-day blocks, 5000 reps, seed 249) 95% CI on dCE excludes zero.",
+   "acceptance_criteria": {
+    "mdd_improvement_pp_min": 2.0,
+    "ce_not_worse": true,
+    "dce_ci_excludes_zero": true,
+    "alpha_level": 0.05,
+    "bootstrap": {
+     "reps": 5000,
+     "block_days": 20,
+     "seed": 249
+    },
+    "labels": [
+     "DRAWDOWN_EDGE",
+     "NO_EDGE_OVER_MATCHED_CASH"
+    ],
+    "outcome_note": "A pass would be a RISK product, never selection alpha."
+   },
+   "economic_prior": "Risk overlays are sold as crash protection, but any overlay that holds less exposure has a smaller drawdown mechanically. The only defensible test is drawdown beyond the exposure effect.",
+   "status": "REFUTED",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-23",
+   "pre_registered_utc": null,
+   "pre_registration_provenance": {
+    "prereg_file": "plans/2026-11-23-prereg-H-251-drawdown-overlay.md",
+    "prereg_sha256_16": "18d54d7eb9619e3f",
+    "pre_registered_utc": null,
+    "note": "Filed 2026-11-23; no UTC clock time was captured at filing, so none is asserted. The file hash is recorded instead so the pre-registration cannot be quietly rewritten. EXPLORATORY, not confirmatory: the first execution had a sign error in dd_removed, the output was seen, the sign was corrected and the run repeated - so the corrected result was produced after seeing the data.",
+    "hash_captured_at": "2026-11-23",
+    "hash_scope": "Captured 2026-11-23 during the registry backfill, AFTER each pre-registration's RESULT section had been appended. It therefore pins the document as backfilled and detects later silent edits; it does NOT prove what the file contained before the run."
+   },
+   "result": {
+    "verdict": "NO_EDGE_OVER_MATCHED_CASH",
+    "tests": 3,
+    "vol_target": {
+     "mdd_removed_pp": 14.5,
+     "cagr_given_pp": 0.07,
+     "dce_pp": -0.07,
+     "ci95": [
+      -2.51,
+      2.31
+     ],
+     "mean_exposure": 1.203
+    },
+    "sma200": {
+     "mdd_removed_pp": 1.73,
+     "cagr_given_pp": 0.67,
+     "dce_pp": -0.63,
+     "ci95": [
+      -3.24,
+      1.98
+     ]
+    },
+    "dd_brake": {
+     "mdd_removed_pp": 6.6,
+     "cagr_given_pp": 0.29,
+     "dce_pp": -0.27,
+     "ci95": [
+      -1.57,
+      1.0
+     ]
+    },
+    "caveat": "Mean exposure 1.203 on the vol target means the rule was LEVERING in calm periods, so its 14.50pp was largely an artifact of the book running below the 10% target, not of risk detection. Confirmed by H-255."
+   },
+   "banned_check": "May NOT be quoted without the sign-bug disclosure and the EXPLORATORY label. May NOT be described as a confirmed edge. Its conclusion was lifted by H-255 on an independent book+window, but vol targeting never becomes a confirmed edge - it failed all three windows.",
+   "multiplicity": {
+    "tests": 3,
+    "family": "drawdown_overlay",
+    "note": "3 overlays on 1 pair."
+   },
+   "wiring": {
+    "tool": "tools/drawdown_overlay_study.py",
+    "output": "reports/drawdown_overlay_three_runs_2026-11-23.md"
+   },
+   "claims_edge": false,
+   "status_normalised_from": "TESTED_NO_EDGE_EXPLORATORY"
+  },
+  {
+   "id": "H-252",
+   "asset_class": "CROSS_ASSET",
+   "family": "selection_alpha_gate_scope_disclosure",
+   "strategy_name": "apply_selection_alpha_gate (audit3)",
+   "description": "Gate CONTRACT change: publish per-cell alpha scope (strategy | class_direction_proxy | class_proxy | class | unmeasured), the exact sidecar key read (alpha_key) and how many cells share it (alpha_shared_n); pass by_strategy through to the published ledger. Not a threshold change and not a loosening: ALPHA_MIN_N=20, ALPHA_MIN_COVERAGE=0.50 and 'only strategy|class scopes may prove' are unchanged, and proxies only demote.",
+   "test_statistic": "Counted, not inferred: verdict changes on the on-disk ledger; scope distribution; alpha_shared_n histogram; and the counterfactual 'apply the gate as if every cell were PROVEN_T2' demotion count.",
+   "acceptance_criteria": {
+    "1_provenance_visible": "every cell has non-null alpha_gate.scope",
+    "2_sharing_visible": "every cell has alpha_key and alpha_shared_n",
+    "3_same_scope_reproducible": "ledger selection_alpha.by_strategy present when the sidecar had it",
+    "4_no_silent_proof": "passed:true implies scope in (strategy,class) AND alpha_shared_n==1 AND alpha_coverage_ok",
+    "5_no_verdict_movement": "0 verdict changes on the on-disk ledger",
+    "6_existing_contract_intact": "tests/test_audit3_g8_defaults.py + tests/test_audit3_falsifiers.py pass unchanged"
+   },
+   "economic_prior": "A cell must never be proven by a number another cell also used. The published ledger held 362 cells and 11 distinct alpha_ci_lo values, so every per-cell alpha claim in it was a class or classx-dir bucket claim.",
+   "status": "TESTED_PASS",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-23",
+   "pre_registered_utc": null,
+   "pre_registration_provenance": {
+    "prereg_file": "plans/2026-11-23-prereg-H-252-alpha-gate-per-cell-scope.md",
+    "prereg_sha256_16": "2783183b134c6a53",
+    "pre_registered_utc": null,
+    "note": "Filed 2026-11-23; no UTC clock time was captured at filing, so none is asserted. The file hash is recorded instead so the pre-registration cannot be quietly rewritten. Filed before any change to apply_selection_alpha_gate().",
+    "hash_captured_at": "2026-11-23",
+    "hash_scope": "Captured 2026-11-23 during the registry backfill, AFTER each pre-registration's RESULT section had been appended. It therefore pins the document as backfilled and detects later silent edits; it does NOT prove what the file contained before the run."
+   },
+   "result": {
+    "criteria_1_to_6": "pass",
+    "run_a_on_disk_sidecar": {
+     "applied": false,
+     "scopes": {
+      "None": 362
+     },
+     "verdict_changes": 0,
+     "note": "Prediction 2 held exactly: with no per-cell data all 362 cells become null/unmeasured rather than 11 shared numbers."
+    },
+    "run_b_local_sidecar": {
+     "cells_covered_picks": "962/3500",
+     "scope_counts": {
+      "strategy": 12,
+      "class_direction_proxy": 267,
+      "class_proxy": 3,
+      "unmeasured": 80
+     },
+     "alpha_shared_n_histogram": {
+      "1": 12,
+      "45": 45,
+      "60": 60,
+      "162": 162,
+      "3": 3,
+      "0": 80
+     },
+     "aggregate": {
+      "alpha_pct": -0.344,
+      "ci": [
+       -0.66,
+       -0.062
+      ],
+      "n": 962
+     },
+     "sharpest_measured_negative": {
+      "cell": "CRYPTO/atr_percentile_gate/LONG",
+      "alpha_pct": -0.463,
+      "ci": [
+       -0.749,
+       -0.196
+      ],
+      "n": 29
+     }
+    },
+    "as_if_proven_today_probe": {
+     "demoted": 362,
+     "kept": 0
+    },
+    "residual": {
+     "collision": "162 CRYPTO/LONG cells share one number",
+     "cause": "price-cache coverage (CRYPTO 10/70 symbols, EQUITY 6/38, ETF 0/18, FOREX 0/17)",
+     "not_a_routing_bug": true
+    }
+   },
+   "banned_check": "Creates no edge and measures none. Do NOT cite the scope fix as evidence of alpha. The gate still keeps 0 of 362 cells even when every cell is assumed proven.",
+   "multiplicity": {
+    "tests": 1,
+    "family": "audit_measurement",
+    "note": "1 gate contract change, no new signal."
+   },
+   "wiring": {
+    "tool": "tools/alpha_gate_scope_audit.py",
+    "sidecar_tool": "tools/local_selection_alpha.py",
+    "report": "reports/alpha_gate_scope_audit_2026-11-23.md"
+   },
+   "claims_edge": false,
+   "status_normalised_from": "MET_ALL_ACCEPTANCE_CRITERIA"
+  },
+  {
+   "id": "H-253",
+   "asset_class": "ETF",
+   "family": "drawdown_overlay_vs_matched_exposure",
+   "strategy_name": "drawdown overlay confirmatory run (QQQ/IEF 60/40)",
+   "description": "Confirmatory sibling of H-251 on instruments the rule was not shaped on: QQQ/IEF, 2005-01-01..2026-11-22. Window overlaps H-251 100% and that is disclosed as the design's main weakness. No parameter changes.",
+   "test_statistic": "Same three-condition DRAWDOWN_EDGE test as H-251, with the bar raised to 98.33% (Bonferroni 0.05/3 within the run): CI lower bound > 0 at that level. A 95%-only pass records SUGGESTIVE_NOT_CONFIRMED.",
+   "acceptance_criteria": {
+    "mdd_improvement_pp_min": 2.0,
+    "ce_not_worse": true,
+    "dce_ci_excludes_zero": true,
+    "alpha_level": 0.0167,
+    "alpha_note": "98.33% two-sided / Bonferroni 0.05/3",
+    "bootstrap": {
+     "reps": 5000,
+     "block_days": 20,
+     "seed": 249
+    },
+    "labels": [
+     "CONFIRMED",
+     "SUGGESTIVE_NOT_CONFIRMED",
+     "NO_EDGE_OVER_MATCHED_CASH"
+    ]
+   },
+   "economic_prior": "Same mechanism as H-251; the new dimension is the instrument set, not the hypothesis.",
+   "status": "REFUTED",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-23",
+   "pre_registered_utc": null,
+   "pre_registration_provenance": {
+    "prereg_file": "plans/2026-11-23-prereg-H-253-overlay-confirmatory-qqq-ief.md",
+    "prereg_sha256_16": "53c79bfa07f249bf",
+    "pre_registered_utc": null,
+    "note": "Filed 2026-11-23; no UTC clock time was captured at filing, so none is asserted. The file hash is recorded instead so the pre-registration cannot be quietly rewritten. Parent H-251 kept its EXPLORATORY label; this run does not retroactively promote it.",
+    "hash_captured_at": "2026-11-23",
+    "hash_scope": "Captured 2026-11-23 during the registry backfill, AFTER each pre-registration's RESULT section had been appended. It therefore pins the document as backfilled and detects later silent edits; it does NOT prove what the file contained before the run."
+   },
+   "result": {
+    "verdict": "NO_EDGE_OVER_MATCHED_CASH",
+    "books": {
+     "100_QQQ": {
+      "cagr": 14.18,
+      "vol": 21.7,
+      "mdd": -53.4,
+      "ce": 13.26
+     },
+     "60_40_QQQ_IEF": {
+      "cagr": 10.13,
+      "vol": 12.47,
+      "mdd": -31.04,
+      "ce": 9.65
+     },
+     "vol_target": {
+      "cagr": 9.75,
+      "vol": 10.6,
+      "mdd": -20.4,
+      "ce": 9.31,
+      "mean_exposure": 1.004
+     },
+     "sma200": {
+      "cagr": 8.04,
+      "vol": 9.18,
+      "mdd": -18.65,
+      "ce": 7.73,
+      "mean_exposure": 0.867
+     },
+     "dd_brake": {
+      "cagr": 9.01,
+      "vol": 10.74,
+      "mdd": -24.37,
+      "ce": 8.63,
+      "mean_exposure": 0.94
+     }
+    },
+    "overlays": {
+     "vol_target": {
+      "mdd_removed_pp": 10.75,
+      "cagr_given_pp": 0.42,
+      "dce_pp": -0.38,
+      "ci95": [
+       -2.4,
+       1.61
+      ]
+     },
+     "sma200": {
+      "mdd_removed_pp": 8.73,
+      "cagr_given_pp": 0.79,
+      "dce_pp": -0.73,
+      "ci95": [
+       -3.47,
+       2.23
+      ]
+     },
+     "dd_brake": {
+      "mdd_removed_pp": 5.04,
+      "cagr_given_pp": 0.53,
+      "dce_pp": -0.49,
+      "ci95": [
+       -1.78,
+       0.85
+      ]
+     }
+    },
+    "predictions": "3 of 3 held",
+    "finding": "Vol target mean exposure 1.004 with 53.3% of days at >=1.0: on a 12.47%-vol book the rule is a LEVERAGE-TIMING overlay, not a de-risking one, and its matched control is the book at 100%. Financing is unmodelled.",
+    "regression": "Refactored tool reproduces the SPY/TLT run exactly (CAGR/MDD/CE within 0.01pp, same verdict)."
+   },
+   "banned_check": "Do not quote the 10.75pp of drawdown removal without the 1.004 mean exposure and unmodelled financing.",
+   "multiplicity": {
+    "tests": 3,
+    "family": "drawdown_overlay",
+    "family_total_after_this": "6"
+   },
+   "wiring": {
+    "tool": "tools/drawdown_overlay_study.py",
+    "cli": "--equity/--bond/--eq-weight/--prereg/--start/--end"
+   },
+   "claims_edge": false,
+   "status_normalised_from": "TESTED_NO_EDGE"
+  },
+  {
+   "id": "H-254",
+   "asset_class": "CRYPTO",
+   "family": "funding_crowding_fade_forward",
+   "strategy_name": "funding_rate_arb",
+   "description": "Forward clock for an already-wired axis with 366 LOC, 2 runtime importers and 0 of 432 forward rows. Fade the crowded side of an extreme perpetual funding rate on Binance USDM perps (positive funding -> SHORT), 3.0x leverage, fixed TP/SL. Structural start 2026-11-23: only picks CLOSING on/after that date may enter.",
+   "test_statistic": "Forward mean excess_pp vs the class benchmark (BTC) per closed window; O'Brien-Fleming looks 50/100/200; one-sided alpha 0.05.",
+   "acceptance_criteria": {
+    "eff_floor": null,
+    "min_windows_admissible": 3,
+    "same_sign": true,
+    "cost_survival_min": 0.6,
+    "slippage_bps": 6,
+    "endpoint": "excess_pp",
+    "endpoint_benchmark": "CRYPTO -> BTC",
+    "fixed_sample_windows": 200,
+    "interim_looks": [
+     50,
+     100,
+     200
+    ],
+    "alpha": 0.05,
+    "kill_rules": [
+     {
+      "at_n_windows": 50,
+      "if_mean_lt_pp": 0.0,
+      "and_pf5_lt": 1.0
+     },
+     {
+      "at_n_windows": 100,
+      "if_mean_lt_pp": 0.1
+     }
+    ],
+    "promote_requires": "200 windows, mean excess > 0 beyond the OF boundary, and a committee note recording the integrity precondition."
+   },
+   "economic_prior": "Perpetual funding is a real cost paid by the crowded side, so fading an extreme is a real trade. That is a prior about the mechanism, not an edge.",
+   "status": "PRE_REGISTERED",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-23",
+   "pre_registered_utc": null,
+   "pre_registration_provenance": {
+    "prereg_file": "plans/2026-11-23-prereg-H-254-funding-carry-forward.md",
+    "prereg_sha256_16": "b16ad2bd1ad2871c",
+    "pre_registered_utc": null,
+    "note": "Filed 2026-11-23; no UTC clock time was captured at filing, so none is asserted. The file hash is recorded instead so the pre-registration cannot be quietly rewritten.",
+    "hash_captured_at": "2026-11-23",
+    "hash_scope": "Captured 2026-11-23 during the registry backfill, AFTER each pre-registration's RESULT section had been appended. It therefore pins the document as backfilled and detects later silent edits; it does NOT prove what the file contained before the run."
+   },
+   "prior_evidence": {
+    "forward_rows": 0,
+    "forward_rows_in_estate": 432,
+    "no_admissible_retrospective": "The live cells carry the shared CRYPTO/LONG slice proxy (-0.9446 across 167 cells), which is a class measurement, not a measurement of this strategy. Quoting it would repeat the H-252 error.",
+    "status": "NO PRIOR NUMBER - the prior is the mechanism."
+   },
+   "integrity_precondition": "The emitter books PRICE ONLY and never accrues the funding payment it cites. A PROMOTE means the DIRECTIONAL FADE works; it does NOT mean funding carry works. No verdict may be reported as evidence for carry.",
+   "forward_arm": {
+    "plan": "state/forward_test/plan.json",
+    "name": "funding_rate_arb",
+    "auto_sync": true,
+    "start": "2026-11-23",
+    "hold_type": "short",
+    "trades_per_year": 400,
+    "fee_bps_per_side": 6.0
+   },
+   "result": {
+    "forward_windows": 0,
+    "forward_trades": 0,
+    "as_of": "2026-11-23",
+    "verdict": "CONTINUE - 0/50 windows to the first look"
+   },
+   "wiring": {
+    "fixed_same_day": true,
+    "defects_fixed": [
+     "removed from dashboard_generator._GHOST_SYSTEMS (false premise: alpha_engine/data/funding_rate_picks.json existed, 35895 bytes, 25 picks)",
+     "added to _FRESHNESS_REQUIRED_HOURS at 36h (venue-down is not the same as stale)",
+     "added to universal_pick_resolver.SYSTEM_SOURCES so picks can TP/SL/time-exit and a closed row can exist",
+     "added to dashboard_payload_health._OPTIONAL_SYSTEMS so an absent row does not fail Feed Health hourly"
+    ]
+   },
+   "multiplicity": {
+    "tests": 1,
+    "family": "forward_arms",
+    "note": "Registered forward arms after this filing: 6."
+   },
+   "claims_edge": false,
+   "status_normalised_from": null
+  },
+  {
+   "id": "H-255",
+   "asset_class": "ETF",
+   "family": "drawdown_overlay_vs_matched_exposure",
+   "strategy_name": "drawdown overlay confirmatory run, untouched book AND window (VFINX/VUSTX 60/40)",
+   "description": "Third overlay run, moving the WINDOW as well as the instruments: VFINX/VUSTX, 1988-01-04..2004-12-31, 0% overlap with H-251/H-253. Instrument choice was made from joint data coverage (4,289 rows) before any return statistic was inspected; DIA/IEF was rejected at 612 joint rows (2.4 years).",
+   "test_statistic": "Same three-condition DRAWDOWN_EDGE test, bar 98.33% (Bonferroni 0.05/3 within the run) with 9 tests in the family. Labels: CONFIRMED / SUGGESTIVE_NOT_CONFIRMED / NO_EDGE_OVER_MATCHED_CASH, fixed before the run.",
+   "acceptance_criteria": {
+    "mdd_improvement_pp_min": 2.0,
+    "ce_not_worse": true,
+    "dce_ci_excludes_zero": true,
+    "alpha_level": 0.0167,
+    "bootstrap": {
+     "reps": 5000,
+     "block_days": 20,
+     "seed": 249
+    },
+    "labels": [
+     "CONFIRMED",
+     "SUGGESTIVE_NOT_CONFIRMED",
+     "NO_EDGE_OVER_MATCHED_CASH"
+    ]
+   },
+   "economic_prior": "The 1988-2004 window contains the 2000-2002 bear, the most favourable environment a trend or vol overlay will ever get. A rule that cannot earn its keep there cannot be sold as crash protection.",
+   "status": "REFUTED",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-23",
+   "pre_registered_utc": null,
+   "pre_registration_provenance": {
+    "prereg_file": "plans/2026-11-23-prereg-H-255-overlay-confirm-untouched-book-and-window.md",
+    "prereg_sha256_16": "92ea2104454b1565",
+    "pre_registered_utc": null,
+    "note": "Filed 2026-11-23; no UTC clock time was captured at filing, so none is asserted. The file hash is recorded instead so the pre-registration cannot be quietly rewritten. Filed with an explicit no-shopping clause: if this run failed, that is the answer and no further pair/window would be tried.",
+    "hash_captured_at": "2026-11-23",
+    "hash_scope": "Captured 2026-11-23 during the registry backfill, AFTER each pre-registration's RESULT section had been appended. It therefore pins the document as backfilled and detects later silent edits; it does NOT prove what the file contained before the run."
+   },
+   "result": {
+    "verdict": "NO_EDGE_OVER_MATCHED_CASH",
+    "books": {
+     "100_VFINX": {
+      "cagr": 12.01,
+      "vol": 16.24,
+      "mdd": -47.52,
+      "ce": 11.35
+     },
+     "60_40_VFINX_VUSTX": {
+      "cagr": 11.23,
+      "vol": 10.61,
+      "mdd": -24.81,
+      "ce": 10.64
+     },
+     "vol_target": {
+      "cagr": 11.13,
+      "vol": 10.28,
+      "mdd": -25.56,
+      "ce": 10.56,
+      "mean_exposure": 1.04
+     },
+     "sma200": {
+      "cagr": 10.19,
+      "vol": 8.4,
+      "mdd": -9.73,
+      "ce": 9.71,
+      "mean_exposure": 0.84
+     },
+     "dd_brake": {
+      "cagr": 10.46,
+      "vol": 9.81,
+      "mdd": -23.49,
+      "ce": 9.95,
+      "mean_exposure": 0.94
+     }
+    },
+    "overlays": {
+     "vol_target": {
+      "mdd_removed_pp": 0.1,
+      "cagr_given_pp": 0.52,
+      "dce_pp": -0.46,
+      "ci95": [
+       -1.98,
+       1.03
+      ]
+     },
+     "sma200": {
+      "mdd_removed_pp": 11.4,
+      "cagr_given_pp": -0.77,
+      "dce_pp": 0.7,
+      "ci95": [
+       -1.8,
+       3.23
+      ],
+      "note": "Passed criterion 2 (CE better, CAGR ADDED 0.77pp) and failed criterion 3."
+     },
+     "dd_brake": {
+      "mdd_removed_pp": 0.01,
+      "cagr_given_pp": 0.12,
+      "dce_pp": -0.1,
+      "ci95": [
+       -1.04,
+       0.88
+      ]
+     }
+    },
+    "predictions_wrong": 2,
+    "prediction_table": [
+     {
+      "prediction": "SMA removes >=2pp and still fails criterion 2",
+      "outcome": "removed 11.40pp, PASSED criterion 2, failed criterion 3",
+      "verdict": "half wrong"
+     },
+     {
+      "prediction": "vol target removes drawdown here and may add return",
+      "outcome": "removed 0.10pp - essentially nothing",
+      "verdict": "wrong"
+     },
+     {
+      "prediction": "the brake fails",
+      "outcome": "failed",
+      "verdict": "right"
+     }
+    ],
+    "key_finding": "The book already ran at 10.61% vol against a 10% target, so the rule sat near 0.94x and barely traded, with drawdown 0.75pp WORSE than unlevered. Vol targeting is a CONSTANT-VOLATILITY RESCALER, not a crash protector; H-251's 14.50pp was an artifact of that book running below target (mean exposure 1.203).",
+    "effect_on_H_251": "H-251's EXPLORATORY label is lifted FOR ITS CONCLUSION only (three independent samples). Vol targeting does NOT become a confirmed edge - it failed all three windows."
+   },
+   "banned_check": "Do not report the SMA +11.40pp as an overlay edge: it is a single-path, regime-dependent result whose CI straddles zero, and the pre-registration committed to treating a pass as conditional, not investable.",
+   "multiplicity": {
+    "tests": 3,
+    "family": "drawdown_overlay",
+    "family_total_after_this": 9
+   },
+   "wiring": {
+    "tool": "tools/drawdown_overlay_study.py",
+    "output": "reports/drawdown_overlay_confirm_untouched_1988_2004_2026-11-23.json"
+   },
+   "claims_edge": false,
+   "status_normalised_from": "TESTED_NO_EDGE"
+  },
+  {
+   "id": "H-256",
+   "asset_class": "CRYPTO",
+   "family": "btc_range_compression_breakout_forward",
+   "strategy_name": "btc_breakout",
+   "description": "Forward clock for a ghost-excluded axis with 552 LOC and 0 of 432 forward rows. 1h BTCUSDT range compression then expansion: 20-bar lookback, range 0.5%-5%, 2 consecutive confirming candles, volume >=1.5x average, RR 1.5, breakeven at +1%. Structural start 2026-11-23.",
+   "test_statistic": "Forward mean excess_pp vs the class benchmark (BTC) per closed window; O'Brien-Fleming looks 20/40; one-sided alpha 0.05.",
+   "acceptance_criteria": {
+    "endpoint": "excess_pp",
+    "endpoint_benchmark": "CRYPTO -> BTC",
+    "benchmark_caveat": "The benchmark IS the same asset, so this measures TIMING SKILL on BTC, never a return claim.",
+    "fixed_sample_windows": 40,
+    "interim_looks": [
+     20,
+     40
+    ],
+    "alpha": 0.05,
+    "kill_rules": [
+     {
+      "at_n_windows": 20,
+      "if_mean_lt_pp": 0.0,
+      "and_pf5_lt": 1.0
+     },
+     {
+      "at_n_windows": 40,
+      "if_mean_lt_pp": 0.1
+     }
+    ],
+    "promote_requires": "40 windows, mean excess > 0 beyond the OF boundary, committee sign-off.",
+    "firing_rate_precondition": "0 picks on 30 consecutive scheduled runs => arm BROKEN and the rule RETIRED, not extended. A breakout rule that never fires has no measurable edge and must not sit in the queue pretending to accrue evidence."
+   },
+   "economic_prior": "Range compression precedes expansion, and a volume-confirmed break of a compression range is a real information event. But a 1h filter on one asset mostly RE-TIMES the same beta.",
+   "status": "PRE_REGISTERED",
+   "registered_at": "2026-11-23",
+   "first_registered_at": "2026-11-23",
+   "pre_registered_utc": null,
+   "pre_registration_provenance": {
+    "prereg_file": "plans/2026-11-23-prereg-H-256-btc-breakout-forward.md",
+    "prereg_sha256_16": "5d40ce3c86a31d9c",
+    "pre_registered_utc": null,
+    "note": "Filed 2026-11-23; no UTC clock time was captured at filing, so none is asserted. The file hash is recorded instead so the pre-registration cannot be quietly rewritten. Chosen by MEASURABILITY after disqualifying kalshi/polymarket, whose outputs match .gitignore:328 and are generated in-job only.",
+    "hash_captured_at": "2026-11-23",
+    "hash_scope": "Captured 2026-11-23 during the registry backfill, AFTER each pre-registration's RESULT section had been appended. It therefore pins the document as backfilled and detects later silent edits; it does NOT prove what the file contained before the run."
+   },
+   "prior_evidence": {
+    "forward_rows": 0,
+    "forward_rows_in_estate": 432,
+    "latest_artifact": "2026-11-20T01:00:42Z, signals_found=0, picks=[]",
+    "no_admissible_retrospective": "No cells in the audit3 ledger; the shared CRYPTO/LONG slice proxy (-0.9446) is a class measurement.",
+    "status": "NO PRIOR NUMBER - the rule was ghost-excluded on a false premise ('never produced data files') although the file existed (377 bytes)."
+   },
+   "predictions_before_run": [
+    "BROKEN is more likely than KILL: 0 signals in the latest run implies well under 24 fires/yr.",
+    "If it fires, mean excess vs BTC sits near zero.",
+    "Any loss shows up AFTER costs: 6bp/side on a 1.5 RR 1h rule is a large fraction of the average move."
+   ],
+   "forward_arm": {
+    "plan": "state/forward_test/plan.json",
+    "name": "btc_breakout",
+    "auto_sync": true,
+    "start": "2026-11-23",
+    "hold_type": "short",
+    "trades_per_year": 24,
+    "fee_bps_per_side": 6.0
+   },
+   "result": {
+    "forward_windows": 0,
+    "forward_trades": 0,
+    "as_of": "2026-11-23",
+    "verdict": "CONTINUE - 0/20 windows to the first look"
+   },
+   "wiring": {
+    "fixed_same_day": true,
+    "defects_fixed": [
+     "removed from dashboard_generator._GHOST_SYSTEMS (false premise)",
+     "added to _FRESHNESS_REQUIRED_HOURS at 24h",
+     "added to universal_pick_resolver.SYSTEM_SOURCES so picks can TP/SL/time-exit",
+     "added to dashboard_payload_health._OPTIONAL_SYSTEMS so a legitimate zero-signal run cannot fail Feed Health hourly"
+    ]
+   },
+   "multiplicity": {
+    "tests": 1,
+    "family": "forward_arms",
+    "note": "Registered forward arms after this filing: 7."
+   },
+   "claims_edge": false,
+   "status_normalised_from": null
+  },
+  {
+   "id": "H-258",
+   "asset_class": "CRYPTO",
+   "family": "hl_trader_skill_persistence_oos",
+   "strategy_name": "hyperliquid_copy_skill",
+   "description": "Does verifiable trader skill PERSIST out-of-sample on Hyperliquid perps? One snapshot of the public leaderboard (stats-data.hyperliquid.xyz/Mainnet/leaderboard, 46,603 wallets) gives windowPerformances day/week/month/allTime. Prior window = month.pnl - week.pnl (days 8-30, disjoint). Future window = week.pnl (days 1-7). PnL is additive over disjoint intervals, so the subtraction yields the disjoint sub-window PnL. ONE rank-IC over the WHOLE cross-section - deliberately NOT 'pick the best 50 traders and follow them', which would be selection on noise and unmeasurable at n=46,603.",
+   "test_statistic": "Spearman rank correlation between prior-window ROI rank and future-window ROI rank across all eligible wallets. ROI = window_pnl / accountValue; raw-PnL rank-IC reported as secondary. Null via 10,000 permutations of future ranks. CI via 10,000-resample bootstrap over wallet pairs.",
+   "acceptance_criteria": {
+    "primary_endpoint": "spearman_rank_ic_roi",
+    "windows": {
+     "prior": "month_pnl - week_pnl (days 8-30)",
+     "future": "week_pnl (days 1-7)"
+    },
+    "universe": {
+     "min_account_value_usd": 10000,
+     "require_vlm_gt_0_in_both_windows": true,
+     "exclude_known_fabricated_seeds": true
+    },
+    "one_test_only": "Single cross-sectional rank-IC. No pre-selection, no per-wallet tests, no best-of scan. This is the only structure under which 46,603 correlated candidates are tested once.",
+    "supported_if": {
+     "rho_min": 0.05,
+     "bootstrap_ci_lower_gt": 0.0,
+     "permutation_p_lt": 0.01
+    },
+    "refuted_if": {
+     "rho_max": 0.0,
+     "bootstrap_ci_upper_lt": 0.0
+    },
+    "null_if": "CI spans 0, or 0 < rho < 0.05",
+    "positive_control_mandatory": "Inject 200 synthetic wallets into the SAME computation with a known persistent future advantage (+3%/week on 10% weekly vol). Detector MUST return rho>0 with CI excluding 0 and rank the injected cohort in the top decile; else harness is BROKEN and NO verdict may be issued.",
+    "negative_control": "Shuffled future ranks must return rho ~ 0, else there is leakage.",
+    "economic_gate": "Top-decile future mean ROI minus median future ROI must exceed the round-trip cost hurdle (2 x 4.5bp taker = 9bp) before any deployment claim. Statistically persistent but sub-cost = NULL.",
+    "kill_rules": [
+     {
+      "if": "positive control fails",
+      "then": "HARNESS_BROKEN - no verdict"
+     },
+     {
+      "if": "eligible n < 2000",
+      "then": "universe too thin - BROKEN"
+     },
+     {
+      "if": "rho<=0 with CI upper < 0",
+      "then": "REFUTED"
+     }
+    ],
+    "promote_requires": "SUPPORTED + economic gate + a SECOND independent snapshot >=7 days later reproducing rho>0. One snapshot cannot promote anything."
+   },
+   "economic_prior": "Skill persistence is the one edge this estate can plausibly own: you need not predict the market, only identify who can. Priors are mixed - hedge-fund persistence is weak, HFT/market-maker persistence is strong and largely STRUCTURAL (fee rebates, latency, order flow). On-chain perp PnL is auditable, removing the self-report bias that poisons CEX leaderboards. Counter-prior: leaderboards select on 30-day PnL, which is variance-dominated, so short-horizon persistence should be near zero and any top-decile edge should decay fast.",
+   "status": "DATA_INVALID",
+   "registered_at": "2026-11-24T22:00:37Z",
+   "data_sample_lock": "Single snapshot at registration; row count + sha256 recorded with the result. No re-fetch between registration and result.",
+   "result": {
+    "run_utc": "2026-11-24T22:05Z",
+    "snapshot_file": "reports/hl_leaderboard_snapshot_20261124T220111Z.json",
+    "snapshot_sha256": "5b0ace6599cf1a69(untruncated in file)",
+    "n_wallets_total": 46603,
+    "n_eligible": 8820,
+    "positive_control": {
+     "rho": 0.2743,
+     "ci": [
+      0.262,
+      0.2875
+     ],
+     "top_decile_skilled_share": 0.152,
+     "verdict": "PASS \u2014 detector can return yes"
+    },
+    "primary": {
+     "rho": 0.42897,
+     "boot_ci": [
+      0.40751,
+      0.4503
+     ],
+     "perm_p": 0.0001,
+     "secondary_pnl_rho": 0.44928
+    },
+    "economics_top_decile": {
+     "median_future_roi": 0.081135,
+     "mean_future_roi": -0.037422,
+     "trimmed5_mean_future_roi": 0.063405,
+     "blowups_lt_-50pct": 63,
+     "blowup_rate": 0.0714,
+     "hit_rate_top_decile": 0.69,
+     "hit_rate_cross_section": 0.426,
+     "spread_vs_9bp_hurdle": "MEAN does not clear (-3.74%); trimmed mean +6.34% does"
+    },
+    "caveats": [
+     "CONFOUND: a rank-IC of 0.43 is equally consistent with persistent DIRECTIONAL EXPOSURE (long-biased wallets in a trending asset) as with skill. The leaderboard carries no position data, so beta cannot be separated here.",
+     "NON-REPLICABLE MAGNITUDE: ROI is PnL/accountValue. Copying a $10k leveraged account's +8%/week is not achievable \u2014 you cannot reproduce its leverage or timing, and account-ROI on small leveraged accounts overstates portfolio return.",
+     "SINGLE SNAPSHOT: one observation of a persistence claim. Cannot promote anything per the registered rule."
+    ],
+    "next_probe": "Use POST /info {type:'portfolio'} which returns accountValueHistory + pnlHistory per window. That yields a MEASURED equity denominator and lets PnL be differenced over disjoint windows without assuming the leaderboard fields are additive or current.",
+    "status_after_review": "RETRACTED \u2014 see kill_reason"
+   },
+   "kill_reason": "The ROI denominator is not account equity. Measured on a random sample of the eligible universe: median(live perp equity / leaderboard accountValue) = 0.098 (~10x overstated); 52% of wallets carry zero perp equity while the leaderboard reports >=$10k; only 10% reconcile within +-15%; and the largest accounts are SPOT/VAULT accounts whose perp equity is legitimately 0 (so 'dead' and 'not a perp trader' are conflated). Separately, leaderboard week PnL reconciles to fills(closedPnl) on ~3 of 6 checked wallets, one is SIGN-FLIPPED (-1,556 vs +2,788) and one reports -61,361 with zero closed PnL (unrealized mark-to-market). Therefore the v1 ROI figures (top-decile median +8.11%, trimmed mean +6.34%) are measurements of a wrong field. RETRACTED BEFORE USE - they were never published outside this registry.",
+   "registered_by": "GitHub Copilot (autonomous; user unavailable)"
+  },
+  {
+   "id": "H-259",
+   "asset_class": "CRYPTO",
+   "family": "hl_skill_persistence_exposure_conditioned",
+   "strategy_name": "hyperliquid_copy_skill_leverage_filter",
+   "description": "H-258 found strong rank persistence (rho=0.43) but a negative MEAN because 7.1% of the top decile blew up beyond -50%. Two rival explanations: (a) skill among low-exposure wallets, masked by a high-leverage blowup tail; (b) pure market beta, where 'persistent' wallets are simply long-biased in a trending asset. Both are decided by the SAME variable: net directional exposure. Bucket wallets by netExposure/accountValue via per-wallet clearinghouseState and compute the H-258 rank-IC separately in each bucket.",
+   "test_statistic": "Spearman rank-IC of prior-ROI vs future-ROI WITHIN each net-exposure tercile, plus top-decile trimmed mean and blowup rate per tercile.",
+   "acceptance_criteria": {
+    "prediction": "LOW-exposure tercile retains rho>0 with blowup rate <2% (skill, beta-free); HIGH-exposure tercile carries the blowup tail. If instead rho is flat across terciles, the effect is beta and H-258 is REFUTED as skill.",
+    "supported_if": {
+     "low_exposure_rho_min": 0.03,
+     "low_exposure_blowup_rate_max": 0.02,
+     "low_exposure_ci_lower_gt": 0.0
+    },
+    "refuted_if": "rho statistically indistinguishable across exposure terciles",
+    "positive_control_mandatory": "Same synthetic injection as H-258, re-run inside the bucketing code path.",
+    "promote_requires": "SUPPORTED + cost hurdle + a second snapshot >=7d later."
+   },
+   "economic_prior": "Leverage is the obvious killer: a wallet at 20x cannot survive a 5% adverse move regardless of skill. If the edge is real, it should live in accounts whose exposure allows them to be right slowly. This is also the cheapest available test of the beta confound, because net exposure IS the beta.",
+   "status": "REGISTERED_BLOCKED_ON_DATA",
+   "registered_at": "2026-11-24T22:02:09Z",
+   "data_sample_lock": "Same snapshot as H-258; exposure measured at the same instant.",
+   "result": null,
+   "kill_reason": "Blocked before running: the exposure ratio gross/accountValue uses the same invalid field as H-258, so exposure tertiles would be built on a denominator ~10x wrong. Superseded by the portfolio-history approach (see H-260).",
+   "registered_by": "GitHub Copilot (autonomous)"
+  },
+  {
+   "id": "H-260",
+   "asset_class": "CRYPTO",
+   "family": "hl_persistence_measured_equity",
+   "strategy_name": "hyperliquid_copy_skill_v2",
+   "description": "H-258 re-run with a VALID denominator. prior = pnl(t-7d)-pnl(t-30d); future = pnl(t)-pnl(t-7d); denominator = accountValue at the prior boundary, all from POST /info {type:'portfolio'} time series. Windows disjoint, equity measured not inferred.",
+   "test_statistic": "Spearman rank-IC of prior-ROI vs future-ROI across the sampled cross-section; permutation null; bootstrap CI.",
+   "acceptance_criteria": {
+    "supported_if": {
+     "rho_min": 0.05,
+     "ci_lower_gt": 0.0,
+     "perm_p_lt": 0.01
+    },
+    "positive_control_mandatory": "Synthetic injected persistence must be recovered before a verdict (PASSED, rho=0.2743).",
+    "beta_confound": "UNRESOLVED - persistent directional exposure remains a rival explanation; low-turnover long-biased wallets in a trending asset produce the same signature.",
+    "promote_requires": "A CONFIRMATORY run on a pre-registered sample size, plus a second snapshot >=7d later."
+   },
+   "economic_prior": "Same as H-258 but on a denominator that is actually equity.",
+   "status": "EXPLORATORY_RUN_BEFORE_PREREG",
+   "registered_at": "2026-11-24T22:05:26Z",
+   "data_sample_lock": "DISCIPLINE NOTE: this was executed as an unregistered fix-and-retest AFTER H-258 was invalidated. It is therefore EXPLORATORY BY LABEL and cannot confirm anything. It may only generate the confirmatory hypothesis, which must be registered before that run.",
+   "result": {
+    "run_utc": "2026-11-24T22:12Z",
+    "sample": 300,
+    "usable_n": 293,
+    "failed": 7,
+    "rho": 0.37589,
+    "boot_ci": [
+     0.24848,
+     0.49336
+    ],
+    "perm_p": 0.0002,
+    "raw_pnl_rho": 0.55233,
+    "top_decile": {
+     "median_future_roi": 0.052866,
+     "hit_rate": 0.586,
+     "blowup_rate": 0.138,
+     "mean_future_roi": "DISCARDED - -12148% is division by near-zero equity, not an economic quantity"
+    },
+    "reading": "Persistence survives the denominator fix (rho 0.376, CI excludes 0, p=0.0002). The median top-decile wallet made +5.29%/week and 58.6% were profitable. BUT: (a) beta confound open, (b) +5%/week is not a replicable portfolio return, (c) ROI is unbounded when equity approaches zero so means are meaningless - only medians and hit rates are interpretable.",
+    "replication_n1953": {
+     "run_utc": "2026-11-24T22:56:03Z",
+     "file": "reports/hl_persistence_v2_20261124T225603Z.json",
+     "n": 1953,
+     "failed": 47,
+     "rho": 0.37363,
+     "boot_ci": [
+      0.32517,
+      0.42264
+     ],
+     "perm_p": 0.0002,
+     "raw_pnl_rho": 0.55747,
+     "top_decile": {
+      "median_future_roi": 0.089443,
+      "hit_rate": 0.615,
+      "blowup_rate": 0.215,
+      "mean_future_roi": "DISCARDED again - division by near-zero equity"
+     },
+     "reading": "Point estimate reproduced: rho 0.37589 (n=293) -> 0.37363 (n=1953), a shift of 0.0023, while the CI width halved 0.2449 -> 0.0975. The two samples draw from the same 8,820-wallet universe, so this is a LARGER SAMPLE, not an independent replication. Blowup rate rose from 13.8% to 21.5%, i.e. the fat left tail is larger than the pilot implied - which strengthens the case for per-wallet sizing over selection."
+    }
+   },
+   "kill_reason": null,
+   "registered_by": "GitHub Copilot (autonomous)"
+  },
+  {
+   "id": "H-261",
+   "asset_class": "CRYPTO",
+   "family": "hl_skill_vs_beta_exposure_conditioned",
+   "strategy_name": "hyperliquid_copy_skill_beta_split",
+   "description": "DECISIVE test separating SKILL from MARKET BETA in the H-260 persistence result (rho=+0.376 on a measured-equity denominator). A rank-IC of that size is equally produced by persistent DIRECTIONAL EXPOSURE in a trending asset. Split wallets into net-exposure tertiles and compute the rank-IC WITHIN each. If persistence survives only in high-exposure wallets, it was beta.",
+   "test_statistic": "Spearman rank-IC of prior-ROI vs future-ROI computed separately within each net-exposure tercile, where exposure = |sum(signed positionValue)| / equity MEASURED AT THE PRIOR BOUNDARY (not at snapshot time). Tertiles by signed exposure magnitude, so the long-only and short-only extreme buckets are both 'high exposure'.",
+   "acceptance_criteria": {
+    "skill_if": "low-exposure tercile retains rho > 0 with bootstrap CI excluding zero, AND the high-exposure tercile's rho is not materially larger.",
+    "beta_if": "rho rises monotonically with exposure tercile, or low-exposure rho is indistinguishable from zero while high-exposure is clearly positive.",
+    "quantitative_gate": {
+     "low_exposure_rho_min": 0.03,
+     "low_exposure_ci_lower_gt": 0.0,
+     "monotonicity_tolerance": "|rho_low - rho_high| < 0.10 counts as 'flat across terciles'"
+    },
+    "positive_control_mandatory": "Inject synthetic wallets carrying a known exposure-INDEPENDENT skill edge; the bucket code must recover rho>0 in EVERY tercile, otherwise the harness is BROKEN and no verdict may be issued.",
+    "known_blocker": "MEASURED 2026-11-24: the largest leaderboard accounts are FLAT or are SPOT/VAULT accounts at any given instant, so a single point-in-time exposure snapshot is a weak proxy. Exposure must be reconstructed at the prior-window boundary from position history, or this hypothesis cannot be run honestly. Do not substitute snapshot-now exposure.",
+    "kill_rules": [
+     {
+      "if": "positive control fails",
+      "then": "HARNESS_BROKEN - no verdict"
+     },
+     {
+      "if": "exposure cannot be reconstructed at the prior boundary",
+      "then": "BLOCKED - do not substitute a snapshot-now proxy"
+     },
+     {
+      "if": "low-exposure rho <= 0 with CI excluding zero",
+      "then": "REFUTED as skill; the H-260 persistence is exposure/beta"
+     }
+    ]
+   },
+   "economic_prior": "Leverage is the obvious killer AND the obvious confound: a 20x wallet cannot survive a 5% adverse move regardless of skill, and a long-biased wallet in a trending asset shows persistence with no skill at all. Net exposure is the single variable that separates the two explanations, which is why this is the cheap decisive test.",
+   "status": "DATA_INVALID",
+   "registered_at": "2026-11-24T22:44:09Z",
+   "data_sample_lock": "To be taken at run time from the forward clock (reports/hl_clock/); sha256 recorded with the result.",
+   "result": {
+    "run_utc": "2026-11-24T23:40:37Z",
+    "file": "reports/hl_beta_test_20261124T234037Z.json",
+    "n": 488,
+    "failed_per_wallet": 212,
+    "positive_control": "PASS (tercile rhos 0.2803 / 0.2673 / 0.3063)",
+    "tercile_rhos": {
+     "LOW": 0.34246,
+     "MID": 0.496,
+     "HIGH": 0.37492
+    },
+    "whole_rho": 0.40151,
+    "script_printed": "SKILL-consistent: persistence survives in the LOW-exposure tercile",
+    "WHY THAT VERDICT IS WITHDRAWN": [
+     "24% of wallets (115 of 488) have ZERO measureable exposure. ZERO means 'no fill at or before the prior boundary', i.e. UNMEASURED (position opened before the 30-day window), NOT low exposure. Those 115 must land in the LOW tercile, which has n=163 - so LOW is 71% unmeasured. The 'skill' read therefore rests on a bucket that is mostly unknown, not mostly flat.",
+     "HIGH tercile mean net exposure = 1,133.6x equity. Hyperliquid maximum leverage is ~50x, so a perp position at 1,133x equity is physically impossible: this is a near-zero-equity denominator artefact, the same defect that made the ROI mean -12,148% in H-260.",
+     "No monotonic increase with exposure (LOW .342 / MID .496 / HIGH .375) is *consistent* with skill, but it cannot be read as skill while the LOW bucket is mostly unmeasured and the HIGH bucket's exposure measure is impossible. A non-result, not a positive one."
+    ],
+    "what_would_make_it_valid": [
+     "floor equity at the prior boundary (drop eq7 < $1,000) so the ratio is bounded",
+     "cap/report the exposure ratio distribution and refuse to bucket when >50x equity appears",
+     "add an explicit UNMEASURED bucket instead of pooling zero-exposure wallets into LOW",
+     "fail the run if the unmeasured share exceeds 10%"
+    ]
+   },
+   "kill_reason": "Ran, but the exposure measure is invalid: 71% of the LOW tercile is UNMEASURED rather than low-exposure, and the HIGH tercile reports 1,133x equity which is physically impossible. The script's printed 'SKILL-consistent' verdict is WITHDRAWN. This is a non-result; it neither supports nor refutes skill. Re-run only after the four fixes above.",
+   "registered_by": "GitHub Copilot (autonomous)"
+  },
+  {
+   "id": "H-050",
+   "asset_class": "EQUITY",
+   "family": "contrarian",
+   "description": "Market-neutral fade of bearish candles: after bearish engulfing or shooting star, LONG the stock / SHORT SPY for 10 trading days (dollar-neutral). Evening star excluded (no edge).",
+   "test_statistic": "H=10 net24 +54.3bp/trade t=3.35 n=800; train +54.2bp t=2.49 / test +54.6bp t=2.28; 2x cost +30.3bp t=1.87",
+   "acceptance_criteria": "OOS net CI excludes 0 at 24bp; forward ledger >=100 rows; cost<=24bp",
+   "economic_prior": "Bearish candlestick overreaction; relative mean-reversion vs market",
+   "status": "NOT_CONFIRMED - corrected gates (clustered t2.74, test2.14<2.8; all-non-crypto -4.49bp; equity-only +34.2 t1.98)",
+   "registered_at": "2026-11-29",
+   "wiring": "tools/emit_fade_bear_pair.py",
+   "sweep_evidence": {
+    "all63_mean_bp_24": 3.8,
+    "all63_t24": 0.31,
+    "equity31_mean_bp_24": 42.0,
+    "equity31_t24": 2.7,
+    "equity31_mean_bp_48": 18.0,
+    "base9_engulf_h10_bp_24": 67.1,
+    "base9_union_h10_bp_48": 56.9,
+    "base9_t48": 2.84,
+    "note": "basket effect; do not size"
+   },
+   "corrected_rerun": {
+    "all_non_crypto_bp": -4.49,
+    "all_non_crypto_t": -0.1,
+    "equity_only_bp": 34.2,
+    "equity_only_t": 1.98,
+    "orig9_bp": 54.34,
+    "orig9_t_clu": 2.74,
+    "orig9_test_t": 2.14,
+    "pass": false
+   }
+  },
+  {
    "id": "H-262",
    "asset_class": "EQUITY",
    "family": "quality-persistence",
@@ -3300,7 +4520,21 @@
    "prereg": "research/prereg_T250_T251_2026-11-30.md",
    "limitation": "cache has actual EPS/NI only, no consensus estimates \u2014 a literal earnings 'beat' is not measurable here"
   }
- ],
+,
+  {
+   "id": "H-264",
+   "asset_class": "EQUITY",
+   "family": "fundamental-acceleration",
+   "description": "T251 overlap fix: identical earnings-acceleration signal, but a filing-month cohort is kept only when all of its entry dates fall after the previous kept cohort's latest exit, so the 60-trading-day holding windows are disjoint in calendar time.",
+   "test_statistic": "T251b: long/short -32.4 bp IS (t -0.22), +251.1 bp OOS (t +1.15); long-minus-universe +28.4 bp IS (t 0.40), +205.3 bp OOS (t 1.82); 22 IS / 16 OOS non-overlapping cohorts, 0 overlapping pairs, median spacing 150 days",
+   "acceptance_criteria": "|t|>=2.8 both halves, n>=20 cohorts each, sign agrees, long_excess>0 OOS, zero overlapping cohort pairs, 24bp pair cost",
+   "economic_prior": "If T251's OOS result was real, correcting the cohort overlap should leave the estimate and its significance roughly intact",
+   "status": "REFUTED - overlap correction drops OOS t from 3.05 to 1.82 and the IS half stays flat; OOS n=16 is also below the prereg floor of 20",
+   "registered_at": "2026-11-30",
+   "wiring": "tools/research/equity_persistence_accel.py --t251b",
+   "prereg": "research/prereg_T251B_nonoverlap_2026-11-30.md",
+   "limitation": "disjoint-window selection leaves 16 OOS cohorts, below the 20 floor, so this sample could only fail or be underpowered"
+  } ],
  "fork2_new_signals": [
   {
    "id": "H-006",

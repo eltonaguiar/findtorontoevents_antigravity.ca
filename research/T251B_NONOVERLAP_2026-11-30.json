@@ -1,0 +1,93 @@
+{
+  "task": "T251b",
+  "name": "earnings acceleration \u2014 non-overlapping cohorts (T251 overlap fix)",
+  "rule": "identical to T251; a cohort is kept only if all its entries fall after the previous kept cohort's latest exit (disjoint holding windows)",
+  "generated_utc": "2026-11-30T11:38:35.485879+00:00",
+  "prereg": "research/prereg_T251B_nonoverlap_2026-11-30.md",
+  "data": {
+    "dir": "data/cache/fundamentals_q",
+    "n_events": 2709,
+    "n_tickers": 48,
+    "n_cohorts_all": 109,
+    "n_cohorts_kept": 39
+  },
+  "nonoverlap": {
+    "n_cohorts_all": 109,
+    "n_cohorts_kept": 39,
+    "overlapping_pairs": 0,
+    "stride_days_median": 150,
+    "stride_days_min": 120,
+    "stride_days_max": 184,
+    "first": "2010-11-01",
+    "last": "2025-11-01"
+  },
+  "method": {
+    "hold_days": 60,
+    "cost_pair": 0.0024,
+    "split": "60/40 on kept cohorts, boundary purged",
+    "gate": "|t|>=2.8 both halves, n>=20 each, sign agrees, long_excess>0 OOS, zero overlapping cohort pairs"
+  },
+  "results": {
+    "ls": {
+      "is": {
+        "n": 22,
+        "mean": -0.003244120197722121,
+        "std": 0.06951099507516971,
+        "t": -0.219
+      },
+      "oos": {
+        "n": 16,
+        "mean": 0.02510633866373545,
+        "std": 0.08722198206529454,
+        "t": 1.151
+      },
+      "pass": false
+    },
+    "long": {
+      "is": {
+        "n": 22,
+        "mean": 0.05202520064267191,
+        "std": 0.08187318908236466,
+        "t": 2.98
+      },
+      "oos": {
+        "n": 16,
+        "mean": 0.06264764014702108,
+        "std": 0.08660811455454885,
+        "t": 2.893
+      },
+      "pass": false
+    },
+    "universe": {
+      "is": {
+        "n": 22,
+        "mean": 0.049184021410435104,
+        "std": 0.06976002721810388,
+        "t": 3.307
+      },
+      "oos": {
+        "n": 16,
+        "mean": 0.04211283487605312,
+        "std": 0.0952036519103589,
+        "t": 1.769
+      },
+      "pass": false
+    },
+    "long_excess": {
+      "is": {
+        "n": 22,
+        "mean": 0.0028411792322368176,
+        "std": 0.033774410085151245,
+        "t": 0.395
+      },
+      "oos": {
+        "n": 16,
+        "mean": 0.020534805270967956,
+        "std": 0.04516927118546428,
+        "t": 1.818
+      },
+      "pass": false
+    }
+  },
+  "verdict": "REFUTED"
+}
