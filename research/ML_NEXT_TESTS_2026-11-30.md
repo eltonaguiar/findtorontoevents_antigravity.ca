@@ -94,8 +94,10 @@ IT-28 thick-book flow conditioning (not identifiable on this sample), IT-30 day-
 
 ## IT-31 / IT-32 / coverage — DONE 2026-11-30, and they changed two conclusions
 
-**IT-31 caches refreshed.** `score_forecasts.py --refresh` (new; Binance 1h for `*USDT`, Yahoo
-otherwise, refuses unclosed bars). **4/11 forecasts resolved**: hit 0.750, base rate 0.250,
+**IT-31 caches refreshed — now on a schedule.** `score_forecasts.py --refresh --publish` (Binance
+1h for `*USDT`, Yahoo otherwise, refuses unclosed bars) runs daily at 22:10 and 08:35 UTC via
+`tools/research/refresh_forecast_ledger.sh` + `install_forecast_cron.sh`, and republishes
+`research/FORECAST_SCOREBOARD.md` each run. **4/11 forecasts resolved**: hit 0.750, base rate 0.250,
 **Brier 0.242 vs base-rate Brier 0.188 — the model is worse than the base rate.** n=4, so this is
 recorded, not concluded. Seven remain pending: five daily rows need 2026-11-30's close (the run
 preceded it), AVGO·h5 and PYPL·h3 need 2026-12-04 / 2026-12-02.

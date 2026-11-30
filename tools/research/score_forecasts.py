@@ -112,12 +112,83 @@ def series(symbol: str, bar: str) -> pd.Series | None:
     return None if df is None else df["close"]
 
 
+SCOREBOARD = REPO / "research" / "FORECAST_SCOREBOARD.md"
+HISTORY = REPO / "research" / "forecast_scoreboard_history.jsonl"
+
+# A Brier comparison on a handful of rows is arithmetic, not evidence. The claim gate
+# matches the rest of the programme: no verdict until 30 resolved rows.
+MIN_FOR_VERDICT = 30
+
+
+def _verdict(summary: dict) -> str:
+    n = summary.get("n", 0)
+    if not n:
+        return "NO_DATA — nothing resolved yet"
+    better = summary["brier"] < summary["brier_base_rate"]
+    if n < MIN_FOR_VERDICT:
+        return (f"INSUFFICIENT (n={n} < {MIN_FOR_VERDICT}) — "
+                f"point estimate says the model is {'better' if better else 'WORSE'} "
+                "than the base rate, which is not yet a result")
+    return ("MODEL_BEATS_BASE_RATE" if better else "MODEL_WORSE_THAN_BASE_RATE") + f" (n={n})"
+
+
+def publish(out: dict) -> None:
+    """Write the human-readable scoreboard and append one history line."""
+    s = out.get("summary", {})
+    lines = ["# Live forecast scoreboard", "",
+             f"_Generated {out['as_of_utc'][:19]}Z by `tools/research/score_forecasts.py --publish`._",
+             "",
+             f"Ledger `research/live_forecasts_2026-11-30.jsonl`: {out['n_rows']} rows, "
+             f"**{out['n_resolved']} resolved**, {out['n_pending']} pending.", ""]
+    if s.get("n"):
+        lines += ["## Brier vs base rate", "",
+                  "| metric | value |", "|---|---|",
+                  f"| resolved rows | {s['n']} |",
+                  f"| hit rate | {s['hit_rate']:.3f} |",
+                  f"| base rate (share of up-bars) | {s['base_rate_up']:.3f} |",
+                  f"| **Brier (model)** | **{s['brier']:.4f}** |",
+                  f"| **Brier (base rate)** | **{s['brier_base_rate']:.4f}** |",
+                  f"| Δ Brier (model − base) | {s['brier'] - s['brier_base_rate']:+.4f} |",
+                  f"| mean abs. confidence error | {s['mean_abs_confidence_error']:.3f} |",
+                  "", f"**Verdict:** {_verdict(s)}", ""]
+        lines += ["## Resolved rows", "",
+                  "| symbol | bar | h | logged | dir | p_up | realised | hit | brier |",
+                  "|---|---|---|---|---|---|---|---|---|"]
+        for r in out["scored"]:
+            lines.append(f"| {r['symbol']} | {r['bar']} | {r['horizon_bars']} | "
+                         f"{str(r['last_bar_utc'])[:16]} | {r['direction']} | "
+                         f"{float(r['p_up_calibrated']):.3f} | "
+                         f"{r['realised_logret'] * 1e4:+.1f} bp | {r['hit']} | "
+                         f"{r['brier']:.3f} |")
+        lines.append("")
+    else:
+        lines += ["**Verdict:** NO_DATA — nothing resolved yet.", ""]
+    if out["pending"]:
+        lines += ["## Pending", "", "| symbol | bar | h | entry bar | reason |", "|---|---|---|---|---|"]
+        for p in out["pending"]:
+            lines.append(f"| {p['symbol']} | {p['bar']} | {p['horizon_bars']} | "
+                         f"{str(p.get('last_bar_utc'))[:16]} | {p.get('reason')} |")
+        lines.append("")
+    lines += ["---",
+              "Scored only on closed bars; the forming daily/hourly bar is never used.",
+              f"A verdict needs {MIN_FOR_VERDICT}+ resolved rows. The ledger itself is fixed, "
+              "so this page cannot grow past 11 observations — new forecasts need a new ledger."]
+    SCOREBOARD.write_text("\n".join(lines) + "\n")
+
+    with HISTORY.open("a") as fh:
+        fh.write(json.dumps({"as_of_utc": out["as_of_utc"], "n_rows": out["n_rows"],
+                             "n_resolved": out["n_resolved"], "n_pending": out["n_pending"],
+                             "summary": s, "verdict": _verdict(s)}) + "\n")
+
+
 def main() -> int:
     import argparse
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--refresh", action="store_true",
                     help="pull fresh Yahoo bars for every ledger symbol before scoring")
+    ap.add_argument("--publish", action="store_true",
+                    help="also write research/FORECAST_SCOREBOARD.md and the history log")
     args = ap.parse_args()
 
     rows = [json.loads(l) for l in LEDGER.read_text().splitlines() if l.strip()]
@@ -178,6 +249,9 @@ def main() -> int:
         f"{p['symbol']}/{p['bar']}h{p['horizon_bars']} ({p['reason']})" for p in pending))
     OUT.write_text(json.dumps(out, indent=1))
     print("wrote", OUT)
+    if args.publish:
+        publish(out)
+        print(f"published {SCOREBOARD.relative_to(REPO)} | verdict: {_verdict(out['summary'])}")
     return 0
 
 
