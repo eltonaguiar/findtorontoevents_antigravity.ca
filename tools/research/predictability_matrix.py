@@ -63,9 +63,10 @@ def classify(name: str, kind: str) -> str:
         base = name[:-len("_1d.csv")]
         if base.endswith("-USD"):
             return "CRYPTO"
-        if "_X_" in base:
+        # longpanel names are AUDUSD_X / CL_F (no trailing underscore), so match the suffix
+        if base.endswith("_X"):
             return "FOREX"
-        if "_F_" in base:
+        if base.endswith("_F"):
             return "FUTURES"
         return "OTHER"
     return "OTHER"
@@ -113,6 +114,12 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     v = df["volume"].astype(float)
     f["vol_z"] = (v - v.rolling(20).mean()) / v.rolling(20).std()
     f["log_dollar_vol"] = np.log1p((v * c).clip(lower=0))
+    # FX series in longpanel carry volume == 0 for every bar, which made vol_z all-NaN and
+    # silently dropped every FOREX cell from the 512-cell run (found 2026-11-30). Neutralise
+    # the volume features instead of losing the series.
+    if not v.fillna(0).abs().any():
+        f["vol_z"] = 0.0
+        f["log_dollar_vol"] = 0.0
     f["zscore20"] = (c - c.rolling(20).mean()) / c.rolling(20).std()
     f["dist_ma20"] = c / c.rolling(20).mean() - 1.0
     f["dist_ma50"] = c / c.rolling(50).mean() - 1.0

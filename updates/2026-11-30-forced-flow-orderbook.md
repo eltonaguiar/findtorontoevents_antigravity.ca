@@ -120,3 +120,27 @@ or a cross-sectional carry construction remains untested and is listed in
 `research/ML_NEXT_TESTS_2026-11-30.md`.
 
 Nothing in this work was pushed; the branch is local.
+
+## Addendum — the matrix never covered FX or commodities (found and fixed)
+
+The 512-cell run reported STOCKS 263, ETF 124, CRYPTO 90, OTHER 35 cells and **zero FOREX, zero
+FUTURES**. Two defects in `tools/research/predictability_matrix.py` caused it:
+
+1. `classify(..., kind="panel")` matched `"_X_"` / `"_F_"`, but longpanel names are `AUDUSD_X`,
+   `CL_F` — no trailing underscore — so all FX/FUTURES series were labelled `OTHER`;
+2. FX files carry `volume == 0` on every bar, so `vol_z` was all-NaN, `dropna()` emptied the frame
+   and `run_cell` returned `None` for the entire class, silently.
+
+Both fixed (suffix match; volume features neutralised when volume is identically zero) and the
+missing classes re-registered in `research/prereg_matrix_fx_futures_2026-11-30.md` before the run.
+
+Result — `research/PREDICTABILITY_MATRIX_FX_FUTURES_2026-11-30.json`, 85 cells, identical protocol:
+
+| class | cells | mean AUC | max AUC | mean AUC−null | gate passes |
+|---|---|---|---|---|---|
+| FOREX (1d..7d) | 50 | 0.497–0.509 | 0.539 | +0.002…+0.009 | **0** |
+| FUTURES (1d..7d) | 35 | 0.498–0.504 | 0.532 | −0.003…+0.010 | **0** |
+
+**Verdict: REFUTED for both classes** — not one of the 85 cells reaches the gate, and the mean AUC
+sits on 0.50 for every horizon. This is the first time "we tested every asset class" is literally
+true for the daily matrix.
