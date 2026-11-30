@@ -36,7 +36,10 @@ when it was −6.6 bp vs universe).
 **Falsifier.** Bottom-tercile minus universe < 2 bp/day average, or t < 2 over non-overlapping
 rebalance cohorts.
 
-## IT-27 — FX and commodity predictability matrix (the missing asset classes)
+## IT-27 — FX and commodity predictability matrix — **REFUTED 2026-11-30**
+**Verdict:** 85 cells (50 FOREX, 35 FUTURES), **0 gate passes**, mean AUC 0.50 at every horizon (`research/PREDICTABILITY_MATRIX_FX_FUTURES_2026-11-30.json`). The original 512-cell run was silently dropping both classes; the classifier-suffix and zero-volume bugs are fixed and documented in `updates/2026-11-30-forced-flow-orderbook.md`.
+
+## (as registered) IT-27 — FX and commodity predictability matrix (the missing asset classes)
 **Idea.** 17 FX pairs and 7 commodity futures (CL, GC, HG, NG, SI, ZC, ZS) are on disk as daily bars
 and have never been through the 512-cell harness. Run the *same* pipeline (expanding walk-forward,
 3 folds, purge, base-rate and shuffled-label nulls) on them.
