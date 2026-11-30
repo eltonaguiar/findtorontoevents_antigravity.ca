@@ -1,0 +1,82 @@
+{
+  "task": "T251",
+  "name": "earnings acceleration \u2014 change in YoY net-income growth",
+  "rule": "accel = (NI/NI(t-4)-1) - (NI/NI(t-8)-1), point-in-time by filed_date; long top / short bottom third within filing-month cohort; 60 trading-day hold; 24 bp pair",
+  "generated_utc": "2026-11-30T11:08:41.298045+00:00",
+  "data": {
+    "dir": "data/cache/fundamentals_q",
+    "n_events": 2709,
+    "n_tickers": 48,
+    "n_cohorts": 192
+  },
+  "method": {
+    "hold_days": 60,
+    "cost_pair": 0.0024,
+    "split": "60/40 by month, boundary month purged",
+    "gate": "|t|>=2.8 both halves, n>=24 each",
+    "limitation": "no consensus estimates in cache \u2014 this is growth acceleration, not an earnings surprise"
+  },
+  "results": {
+    "ls": {
+      "is": {
+        "n": 64,
+        "mean": -0.007142715727220835,
+        "std": 0.0752642509492381,
+        "t": -0.759
+      },
+      "oos": {
+        "n": 44,
+        "mean": 0.027226315766600274,
+        "std": 0.07606182684202571,
+        "t": 2.374
+      },
+      "pass": false
+    },
+    "long": {
+      "is": {
+        "n": 64,
+        "mean": 0.04420015042215196,
+        "std": 0.0744823956016051,
+        "t": 4.747
+      },
+      "oos": {
+        "n": 44,
+        "mean": 0.07283505978732506,
+        "std": 0.08813862802160118,
+        "t": 5.482
+      },
+      "pass": true
+    },
+    "universe": {
+      "is": {
+        "n": 64,
+        "mean": 0.045984252206929574,
+        "std": 0.06835855026329482,
+        "t": 5.382
+      },
+      "oos": {
+        "n": 44,
+        "mean": 0.05408960176477596,
+        "std": 0.08035650888935011,
+        "t": 4.465
+      },
+      "pass": true
+    },
+    "long_excess": {
+      "is": {
+        "n": 64,
+        "mean": -0.001784101784777616,
+        "std": 0.036176651064297724,
+        "t": -0.395
+      },
+      "oos": {
+        "n": 44,
+        "mean": 0.018745458022549122,
+        "std": 0.04078313431553772,
+        "t": 3.049
+      },
+      "pass": false
+    }
+  },
+  "verdict": "REFUTED"
+}

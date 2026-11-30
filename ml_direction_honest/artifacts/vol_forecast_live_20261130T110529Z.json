@@ -1,0 +1,162 @@
+{
+  "generated_utc": "2026-11-30T11:05:29.631014+00:00",
+  "schema_version": "1.0",
+  "purpose": "vol-target sizing overlay \u2014 risk control only, no directional claim",
+  "config": {
+    "data_dir": "data/cache/binance_4h_ext",
+    "horizon_bars": 6,
+    "min_train": 1500,
+    "weight_bounds": [
+      0.25,
+      2.0
+    ],
+    "target_vol_bps": 365.755,
+    "target_source": "median_forecast",
+    "portfolio_value": 10000.0,
+    "picks_path": "audit_dashboard/data/dashboard_data.json"
+  },
+  "forecasts": {
+    "BTCUSDT": {
+      "symbol": "BTCUSDT",
+      "ok": true,
+      "forecast_bps": 322.368,
+      "trailing_bps": 404.644,
+      "train_bars": 14796,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 59359.98
+    },
+    "ETHUSDT": {
+      "symbol": "ETHUSDT",
+      "ok": true,
+      "forecast_bps": 353.722,
+      "trailing_bps": 487.693,
+      "train_bars": 14796,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 1661.48
+    },
+    "BNBUSDT": {
+      "symbol": "BNBUSDT",
+      "ok": true,
+      "forecast_bps": 359.053,
+      "trailing_bps": 424.604,
+      "train_bars": 14796,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 541.55
+    },
+    "SOLUSDT": {
+      "symbol": "SOLUSDT",
+      "ok": true,
+      "forecast_bps": 367.69,
+      "trailing_bps": 434.333,
+      "train_bars": 13458,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 69.48
+    },
+    "XRPUSDT": {
+      "symbol": "XRPUSDT",
+      "ok": true,
+      "forecast_bps": 363.819,
+      "trailing_bps": 425.043,
+      "train_bars": 14796,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 0.9191
+    },
+    "ADAUSDT": {
+      "symbol": "ADAUSDT",
+      "ok": true,
+      "forecast_bps": 345.218,
+      "trailing_bps": 489.591,
+      "train_bars": 14796,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 0.1421
+    },
+    "DOGEUSDT": {
+      "symbol": "DOGEUSDT",
+      "ok": true,
+      "forecast_bps": 398.778,
+      "trailing_bps": 487.13,
+      "train_bars": 14796,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 0.05439
+    },
+    "DOTUSDT": {
+      "symbol": "DOTUSDT",
+      "ok": true,
+      "forecast_bps": 423.538,
+      "trailing_bps": 452.048,
+      "train_bars": 13412,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 0.644
+    },
+    "AVAXUSDT": {
+      "symbol": "AVAXUSDT",
+      "ok": true,
+      "forecast_bps": 441.334,
+      "trailing_bps": 510.27,
+      "train_bars": 13206,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 6.514
+    },
+    "LINKUSDT": {
+      "symbol": "LINKUSDT",
+      "ok": true,
+      "forecast_bps": 389.937,
+      "trailing_bps": 454.195,
+      "train_bars": 14796,
+      "as_of": "2026-11-22 00:00:00+00:00",
+      "last_close": 8.544
+    }
+  },
+  "overlay_summary": {
+    "n_picks": 2,
+    "n_with_forecast": 2,
+    "coverage_pct": 100.0,
+    "n_shrunk": 0,
+    "n_grown": 2,
+    "n_unchanged": 0,
+    "multiplier_min": 1.034,
+    "multiplier_max": 1.1346,
+    "multiplier_mean": 1.0843,
+    "notional_pre_sum": 400.0,
+    "notional_post_sum": 433.72
+  },
+  "picks_bucket": "active",
+  "overlaid_picks": [
+    {
+      "symbol": "ETHUSDT",
+      "direction": "SHORT",
+      "strategy": "copy_pm_sharky6999",
+      "vol_overlay": {
+        "symbol": "ETHUSDT",
+        "forecast_bps": 353.722,
+        "target_bps": 365.755,
+        "multiplier": 1.034,
+        "applied": true,
+        "pre": {
+          "position_size_usd": 200.0
+        },
+        "post": {
+          "position_size_usd": 206.803365
+        }
+      }
+    },
+    {
+      "symbol": "BTCUSDT",
+      "direction": "SHORT",
+      "strategy": "kalshi_mtf_consensus",
+      "vol_overlay": {
+        "symbol": "BTCUSDT",
+        "forecast_bps": 322.368,
+        "target_bps": 365.755,
+        "multiplier": 1.1346,
+        "applied": true,
+        "pre": {
+          "position_size_usd": 200.0
+        },
+        "post": {
+          "position_size_usd": 226.917374
+        }
+      }
+    }
+  ]
+}

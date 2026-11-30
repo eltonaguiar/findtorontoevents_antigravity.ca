@@ -3272,6 +3272,33 @@
    },
    "provenance": "Derived from reports/PUMPWATCH_CROSS_SYSTEM_SPEC_2026-11-23.md (todo 10), whose step 2 requires pre-registration under M-107 before measurement. Frozen before the first run.",
    "symbol_normalization": "upper-case; strip trailing quote asset (USDT/USDC/BUSD/USD) and suffixes -PERP/PERP/=X/=F; keep leading alphabetic base. Applied identically to both arms. Fixed pre-run."
+  },
+  {
+   "id": "H-262",
+   "asset_class": "EQUITY",
+   "family": "quality-persistence",
+   "description": "Long stocks with the highest share of positive months over the trailing 36 months, short the lowest; monthly rebalance. Tests the 'stocks that continually go up' claim independently of 12-1 momentum (T203) and low-vol (T204).",
+   "test_statistic": "T250: long/short -90.0 bp/mo IS (t -3.46), -48.2 OOS (t -2.08); long-only excess vs universe -37.2 bp/mo IS (t -2.77), -18.2 OOS; raw long-only is beta (universe +1.56%/mo OOS)",
+   "acceptance_criteria": "|t|>=2.8 both halves (60/40 + 1-month purge), n>=24 months each, long leg OOS mean positive, 24bp pair cost",
+   "economic_prior": "Under-reaction to a track record of consistent compounding; reliability premium distinct from momentum level",
+   "status": "REFUTED - persistence/long-only is low-vol beta, ranking wrong-signed",
+   "registered_at": "2026-11-30",
+   "wiring": "tools/research/equity_persistence_accel.py",
+   "prereg": "research/prereg_T250_T251_2026-11-30.md"
+  },
+  {
+   "id": "H-263",
+   "asset_class": "EQUITY",
+   "family": "fundamental-acceleration",
+   "description": "Change in YoY net-income growth (acceleration) ranked within filing-month cohorts, long top / short bottom third, 60 trading-day hold, point-in-time by filed_date.",
+   "test_statistic": "T251: IS -71.4 bp (t -0.76), OOS +272.3 bp (t +2.37); excess vs universe +187.5 bp OOS (t 3.05) on 44 overlapping cohorts",
+   "acceptance_criteria": "|t|>=2.8 both halves, n>=24 cohorts each, 24bp pair cost",
+   "economic_prior": "Accelerating fundamentals precede continued drift; distinct from the SUE proxies refuted in T208/T210/T215",
+   "status": "REFUTED - fails IS half; OOS-only candidate for non-overlapping re-test",
+   "registered_at": "2026-11-30",
+   "wiring": "tools/research/equity_persistence_accel.py",
+   "prereg": "research/prereg_T250_T251_2026-11-30.md",
+   "limitation": "cache has actual EPS/NI only, no consensus estimates \u2014 a literal earnings 'beat' is not measurable here"
   }
  ],
  "fork2_new_signals": [

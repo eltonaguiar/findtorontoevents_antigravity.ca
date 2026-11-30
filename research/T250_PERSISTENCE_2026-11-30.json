@@ -1,0 +1,87 @@
+{
+  "task": "T250",
+  "name": "persistence \u2014 36-month hit-rate cross-section",
+  "rule": "signal = share of last 36 monthly returns > 0; long top third / short bottom third, equal weight, hold 1 month; 24 bp pair (12 bp long-only leg)",
+  "generated_utc": "2026-11-30T11:08:41.078224+00:00",
+  "data": {
+    "dir": "data/cache/stock_long",
+    "tickers": 49,
+    "months": 779,
+    "first": "1962-01-31",
+    "last": "2026-11-30"
+  },
+  "method": {
+    "lookback_months": 36,
+    "cost_pair": 0.0024,
+    "cost_single_leg": 0.0012,
+    "min_names": 20,
+    "split": "60/40 by month, boundary month purged",
+    "gate": "|t|>=2.8 both halves, n>=24 each, long leg OOS must beat the equal-weight universe (long_excess>0)",
+    "beta_note": "`long` is raw long-only and contains market beta; `long_excess` subtracts the equal-weight universe and is the only skill-eligible long number"
+  },
+  "results": {
+    "ls": {
+      "is": {
+        "n": 335,
+        "mean": -0.009004159726496362,
+        "std": 0.047567927539904326,
+        "t": -3.465
+      },
+      "oos": {
+        "n": 224,
+        "mean": -0.004815057381743303,
+        "std": 0.03472686110560589,
+        "t": -2.075
+      },
+      "pass": false
+    },
+    "long": {
+      "is": {
+        "n": 335,
+        "mean": 0.01654445383974296,
+        "std": 0.054503733333346585,
+        "t": 5.556
+      },
+      "oos": {
+        "n": 224,
+        "mean": 0.01379564541165727,
+        "std": 0.048387704973374884,
+        "t": 4.267
+      },
+      "pass": true
+    },
+    "universe": {
+      "is": {
+        "n": 335,
+        "mean": 0.020267252146178076,
+        "std": 0.05526119804404316,
+        "t": 6.713
+      },
+      "oos": {
+        "n": 224,
+        "mean": 0.015618463012227015,
+        "std": 0.05061909291354663,
+        "t": 4.618
+      },
+      "pass": true
+    },
+    "long_excess": {
+      "is": {
+        "n": 335,
+        "mean": -0.0037227983064351145,
+        "std": 0.02463255521764256,
+        "t": -2.766
+      },
+      "oos": {
+        "n": 224,
+        "mean": -0.0018228176005697446,
+        "std": 0.016714092358367343,
+        "t": -1.632
+      },
+      "pass": false
+    }
+  },
+  "mean_ir36_spearman_with_next_month": -0.002,
+  "n_months_used": 560,
+  "verdict": "REFUTED"
+}

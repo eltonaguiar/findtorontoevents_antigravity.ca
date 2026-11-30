@@ -140,3 +140,20 @@ predictable; direction is not. Caveats are in the artifact: 1-bar returns, no re
 3. `train.py` keeps the binary classifier and reads UP probabilities from `clf_bin`, not from the
    3-class model's P(FLAT) column.
 4. `stats.deflated_sharpe_proxy` returns 0.0 below 2 observations; report writer coerces numpy scalars.
+
+## Production hook — sizing overlay (2026-11-30)
+
+`alpha_engine/vol_target_overlay.py` turns a forecast into a size multiplier,
+`w = clip(target_bps / forecast_bps, 0.25, 2.0)`; a missing forecast returns 1.0 rather than
+silently shrinking a position. `ml_direction_honest/vol_forecast_live.py` fits the model on all
+labelled bars, forecasts the next 6-bar realized vol, and applies the overlay to live picks.
+First live run: 10/10 symbols, 2/2 picks covered, multipliers 1.03–1.13, notional
+400.00 → 433.72 at a $10,000 book. This scales **risk only** — it does not resurrect a
+directional edge.
+
+## Funding carry is not free (2026-11-30)
+
+`ml_direction_honest/funding_carry_net.py` charges four taker legs, two slippage crossings per
+round turn and a wallet transfer (53 bp) against the funding received. Over the last year:
+12/21 symbols had positive mean funding, **0/21 are net-positive at a 30-day hold**, and the best
+(LINK) needs 41.6 days just to break even.
