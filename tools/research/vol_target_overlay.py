@@ -65,7 +65,16 @@ def px_daily(sym: str) -> pd.Series | None:
     return None
 
 
-def overlay(px: pd.Series) -> dict:
+def causal_har(px: pd.Series, cost_bp: float = COST_BP,
+               floor: float = 0.0, cap: float = 1.0) -> pd.DataFrame:
+    """Causal HAR vol forecast and the resulting exposure path.
+
+    Returns a frame indexed by decision date with columns `r` (the return that
+    follows the decision), `pred`, `target`, `w`, `turn`, `net`. Row t's weight
+    uses information through the close of t-1 only, so it is safe to consume at
+    any time on day t. This is the single implementation behind both the research
+    overlay and `paper_trading.vol_sizing`.
+    """
     r = np.log(px).diff().dropna()
     rv = {k: r.rolling(k).std() for k in (5, 20, 60)}
     y = r.abs().shift(-1)                      # next-day |return| is the target at time t
@@ -84,12 +93,19 @@ def overlay(px: pd.Series) -> dict:
         i += REFIT
     pred = pd.Series(pred, index=r.index)
     target = pred.expanding(min_periods=max(10, len(r) // 10)).median().shift(1)
-    w = (target / pred).clip(upper=1.0).shift(1).fillna(0.0)      # decided before the return
+    w = (target / pred).clip(lower=floor, upper=cap).shift(1).fillna(0.0)  # decided before the return
     valid = pred.notna() & target.notna()
     r = r[valid]
     w = w[valid]
     turn = w.diff().abs().fillna(w.abs())
-    net = w * r - turn * COST_BP / 1e4
+    net = w * r - turn * cost_bp / 1e4
+    return pd.DataFrame({"r": r, "pred": pred[valid], "target": target[valid],
+                         "w": w, "turn": turn, "net": net})
+
+
+def overlay(px: pd.Series) -> dict:
+    d = causal_har(px)
+    r, w, turn, net = d["r"], d["w"], d["turn"], d["net"]
     out = {"n_days": int(len(r)), "window": [str(r.index.min().date()), str(r.index.max().date())],
            "avg_weight": float(w.mean()), "avg_turnover": float(turn.mean()),
            "exposure_pct_of_days": float((w > 0.05).mean()),

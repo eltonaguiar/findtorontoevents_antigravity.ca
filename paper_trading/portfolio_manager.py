@@ -22,6 +22,7 @@ from paper_trading.helpers import fetch_json, rate_limited
 from paper_trading.multi_source import fetch_price as multi_fetch_price
 from paper_trading.db import get_conn, init_portfolios
 from paper_trading.strategies import STRATEGY_PORTFOLIO_MAP
+from paper_trading.vol_sizing import size_multiplier_detail as vol_size_detail
 from paper_trading.strategy_promotion_pipeline import (
     generate_tier_map, get_tier_multiplier, TIER_KILLED,
 )
@@ -301,6 +302,23 @@ class PortfolioManager:
             position_usd = max_pos
             shares = position_usd / pick.entry_price
 
+        # Vol-target sizing: risk control only, never pick selection. The multiplier
+        # is 1.0 whenever no causal vol history exists, so a missing forecast cannot
+        # masquerade as a risk signal. See paper_trading/vol_sizing.py.
+        # Decide on the signal timestamp, never on the entry bar's close.
+        vol = vol_size_detail(pick.symbol, pick.picked_at or datetime.now(timezone.utc).isoformat())
+        vol_mult = vol["multiplier"]
+        if vol_mult != 1.0:
+            position_usd *= vol_mult
+            shares = position_usd / pick.entry_price
+            logger.info(
+                "vol-target: %s %s notional x%.2f (pred %.1fbp vs target %.1fbp, as of %s)",
+                pick.symbol, pick.direction, vol_mult,
+                vol.get("predicted_abs_ret_bps") or float("nan"),
+                vol.get("target_abs_ret_bps") or float("nan"),
+                vol.get("decision_date", "n/a"),
+            )
+
         # Check cash
         if position_usd > cash:
             return None
@@ -358,6 +376,7 @@ class PortfolioManager:
             "tp": pick.tp,
             "sl": pick.sl,
             "position_usd": round(position_usd, 2),
+            "vol_mult": vol_mult,
             "portfolio": portfolio_type,
             "tier": tier,
             "strategy": pick.strategy_name,

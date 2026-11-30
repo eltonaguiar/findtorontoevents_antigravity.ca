@@ -1,0 +1,231 @@
+{
+ "protocol": "same trades, same costs; only notional changes. multiplier = clip(expanding_median_HAR_forecast / forecast, 0.5, 1.5) decided from daily data through the prior close via paper_trading.vol_sizing",
+ "config": {
+  "notional_usd": 1000.0,
+  "ppy": 365,
+  "capital_base": "peak concurrent flat notional",
+  "bootstrap_block_days": 5,
+  "bootstrap_draws": 2000
+ },
+ "books": {
+  "paper_book": {
+   "book": "paper_book",
+   "n_trades": 34,
+   "n_symbols": 20,
+   "n_with_forecast": 21,
+   "coverage_pct_of_trades": 61.8,
+   "window": [
+    "2026-03-05",
+    "2026-03-06"
+   ],
+   "n_active_days": 2,
+   "n_days_with_close": 2,
+   "capital_base_usd": 27000.0,
+   "inferential": false,
+   "multipliers": {
+    "min": 0.84,
+    "mean": 0.983,
+    "max": 1.211,
+    "n_shrunk": 11,
+    "n_grown": 10
+   },
+   "mean_trade_ret_pct": {
+    "flat": -3.6601,
+    "vol_target": -3.7215
+   },
+   "flat": {
+    "n": 2,
+    "total_pnl_usd": -1244.45
+   },
+   "vol_target": {
+    "n": 2,
+    "total_pnl_usd": -1243.35
+   },
+   "vol_target_exposure_matched": {
+    "n": 2,
+    "total_pnl_usd": -1265.32
+   },
+   "delta_raw": {
+    "sharpe": null,
+    "max_drawdown_pct": null,
+    "calmar": null,
+    "ann_return_pct": null
+   },
+   "delta_exposure_matched": {
+    "sharpe": null,
+    "max_drawdown_pct": null,
+    "calmar": null,
+    "ann_return_pct": null
+   },
+   "bootstrap": null,
+   "attribution": {
+    "n_covered": 21,
+    "tercile_cuts_bps": [
+     298.9,
+     323.8
+    ],
+    "calm": {
+     "n": 8,
+     "mean_mult": 0.954,
+     "mean_ret_pct": -1.6204,
+     "flat_pnl_usd": -129.63,
+     "vt_pnl_usd": -123.43,
+     "delta_usd": 6.2,
+     "hit_rate": 0.25
+    },
+    "mid": {
+     "n": 7,
+     "mean_mult": 1.032,
+     "mean_ret_pct": -0.7039,
+     "flat_pnl_usd": -49.27,
+     "vt_pnl_usd": -73.71,
+     "delta_usd": -24.44,
+     "hit_rate": 0.571
+    },
+    "volatile": {
+     "n": 6,
+     "mean_mult": 0.925,
+     "mean_ret_pct": -2.0025,
+     "flat_pnl_usd": -120.15,
+     "vt_pnl_usd": -100.82,
+     "delta_usd": 19.33,
+     "hit_rate": 0.333
+    }
+   },
+   "placebo": null
+  },
+  "forward_ledger": {
+   "book": "forward_ledger",
+   "n_trades": 430,
+   "n_symbols": 109,
+   "n_with_forecast": 242,
+   "coverage_pct_of_trades": 56.3,
+   "window": [
+    "2026-06-08",
+    "2026-11-18"
+   ],
+   "n_active_days": 164,
+   "n_days_with_close": 100,
+   "capital_base_usd": 106000.0,
+   "inferential": true,
+   "multipliers": {
+    "min": 0.601,
+    "mean": 1.068,
+    "max": 1.5,
+    "n_shrunk": 71,
+    "n_grown": 169
+   },
+   "mean_trade_ret_pct": {
+    "flat": 0.2948,
+    "vol_target": 0.329
+   },
+   "flat": {
+    "n": 164,
+    "ann_return_pct": 2.689787654474185,
+    "ann_vol_pct": 1.211799348081672,
+    "sharpe": 2.196427822379043,
+    "sortino": 4.340845032269094,
+    "max_drawdown_pct": -0.4735072011879282,
+    "calmar": 5.680563353051618,
+    "hit_rate": 0.2865853658536585,
+    "total_pnl_usd": 1267.66
+   },
+   "vol_target": {
+    "n": 164,
+    "ann_return_pct": 3.21555454675142,
+    "ann_vol_pct": 1.3174231265187033,
+    "sharpe": 2.4090074468007967,
+    "sortino": 5.231454651522944,
+    "max_drawdown_pct": -0.4378072266628785,
+    "calmar": 7.3446812910365,
+    "hit_rate": 0.2926829268292683,
+    "total_pnl_usd": 1511.54
+   },
+   "vol_target_exposure_matched": {
+    "n": 164,
+    "ann_return_pct": 3.0070650930715814,
+    "ann_vol_pct": 1.2330390925814232,
+    "sharpe": 2.4090074468007976,
+    "sortino": 5.231454651522946,
+    "max_drawdown_pct": -0.40979135534996436,
+    "calmar": 7.338039355426444,
+    "hit_rate": 0.2926829268292683,
+    "total_pnl_usd": 1414.72
+   },
+   "delta_raw": {
+    "sharpe": 0.2125796244217537,
+    "max_drawdown_pct": 0.035699974525049694,
+    "calmar": 1.6641179379848818,
+    "ann_return_pct": 0.5257668922772352
+   },
+   "delta_exposure_matched": {
+    "sharpe": 0.2125796244217546,
+    "max_drawdown_pct": 0.06371584583796386,
+    "calmar": 1.6574760023748256,
+    "ann_return_pct": 0.31727743859739643
+   },
+   "bootstrap": {
+    "sharpe_delta_ci95": [
+     -0.011977331194538173,
+     0.5796411962448976
+    ],
+    "sharpe_delta_mean": 0.2413369683686056,
+    "p_sharpe_improves": 0.9675,
+    "mdd_delta_pp_ci95": [
+     -0.05204833615122445,
+     0.08630244135669779
+    ],
+    "p_mdd_shallower": 0.519,
+    "n_days": 164,
+    "block": 5,
+    "draws": 2000
+   },
+   "attribution": {
+    "n_covered": 242,
+    "tercile_cuts_bps": [
+     259.3,
+     350.9
+    ],
+    "calm": {
+     "n": 81,
+     "mean_mult": 1.241,
+     "mean_ret_pct": 0.2908,
+     "flat_pnl_usd": 235.58,
+     "vt_pnl_usd": 312.66,
+     "delta_usd": 77.09,
+     "hit_rate": 0.457
+    },
+    "mid": {
+     "n": 80,
+     "mean_mult": 1.125,
+     "mean_ret_pct": 0.4468,
+     "flat_pnl_usd": 357.48,
+     "vt_pnl_usd": 521.81,
+     "delta_usd": 164.33,
+     "hit_rate": 0.45
+    },
+    "volatile": {
+     "n": 81,
+     "mean_mult": 0.998,
+     "mean_ret_pct": 0.5973,
+     "flat_pnl_usd": 483.78,
+     "vt_pnl_usd": 486.24,
+     "delta_usd": 2.46,
+     "hit_rate": 0.481
+    }
+   },
+   "placebo": {
+    "draws": 500,
+    "mean": -0.0213,
+    "sd": 0.1393,
+    "p50": -0.0195,
+    "p95": 0.1904,
+    "p_value": 0.038,
+    "observed_delta": 0.2126,
+    "mdd_p95_pp": 0.0435,
+    "mdd_p50_pp": -0.0379,
+    "mdd_p95_abs_pp": 0.1922
+   }
+  }
+ }
+}

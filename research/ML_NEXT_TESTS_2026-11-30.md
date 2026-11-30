@@ -17,6 +17,7 @@ Status legend: `TODO` / `RUNNING` / `REFUTED` / `CANDIDATE`.
 | IT-29 live forecast ledger | **PENDING 11/11** | caches stale: daily ends 2026-11-27, hourly ends 2026-11-29 ~22:00Z |
 | IT-30 day-level replay | **REFUTED (all)** | sell-cascade 1 h IS −7.0 / OOS +11.2 bp → REFUTED_SIGN_FLIP_IS_OOS; sign-consistency now enforced in `daylevel.py` |
 | Vol-target overlay (new) | **improves risk metrics on equities** | SPY Sharpe +0.49→+0.60, MDD −59.6→−50.8 %; QQQ +0.74→+0.88, −57.4→−41.8 %; crypto MDD only |
+| IT-33 vol-target in paper book | **Sharpe +0.21 (fragile), MDD flat** | forward ledger 430 trades: Sharpe +2.20→+2.41, placebo p=0.038, but bootstrap CI [−0.012,+0.58]; MDD −0.47→−0.44 % = noise |
 
 Write-up: `updates/2026-11-30-ml-it23-30-risk-adjusted.md`. OBI sign bug and the
 bookDepth band-freeze audit are documented there too.
@@ -92,5 +93,13 @@ IT-28 thick-book flow conditioning (not identifiable on this sample), IT-30 day-
 ## Next (registered as TODO, not yet sealed)
 - IT-31: refresh the hourly/daily caches daily so IT-29 resolves; publish Brier vs base rate.
 - IT-32: fetch bookDepth for SOL/BNB/XRP/DOGE so the thick-book arm of IT-28 is identifiable.
-- IT-33: apply the vol-target overlay to the paper book's sizing (not its picks) and compare
-  paper Sharpe/MDD against the current flat-size book, forward only.
+
+## IT-33 — vol-target sizing in the paper book (DONE 2026-11-30)
+**Verdict:** wired in (`paper_trading/vol_sizing.py` → `portfolio_manager._try_open_position`);
+**Sharpe marginally better, MDD unchanged.** The paper book's own log is 33 hours / 34 trades,
+so it yields no Sharpe at all (flat −$1,244 vs vt −$1,243). On the forward ledger (430 trades,
+164 days, 56 % coverage): Sharpe +2.20 → +2.41 (**Δ+0.213**, bootstrap 95 % CI [−0.012, +0.58],
+shuffle placebo p = 0.038), MDD −0.47 → −0.44 % (**Δ+0.04 pp**, indistinguishable from chance,
+placebo moves MDD by up to 0.19 pp). Sizing cannot fix drawdown in a book where every bet is
+bounded by its own stop; it only helps where exposure is continuous (see the SPY/QQQ overlay).
+Details: `updates/2026-11-30-paper-book-vol-target-sizing.md
