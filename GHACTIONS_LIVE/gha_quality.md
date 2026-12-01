@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 400 (parse errors: 0)
-- aggregate score: 94.8/100
+- workflows scanned: 401 (parse errors: 0)
+- aggregate score: 95.0/100
 - blocking violations: 101
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 40 |
 | Q8 | missing-timeout | P1 | 4 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 28 |
+| Q10 | dead-schedule | P2 | 27 |
 
 ## Blocking findings
 
@@ -121,9 +121,9 @@
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 57 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
 | DB Freshness Guardian | 65 |
-| DB Sync: findtorontoevents.ca  torontoevent.net | 65 |
 | Verified pilot daily | 70 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
+| [torontoevent.net] Deploy Rise of the Claw | 72 |
 
 ## Advisory findings (P2)
 
@@ -150,7 +150,7 @@
 - Q1 (repo): 4 workflows share cron minute :27
 - Q1 (repo): 3 workflows share cron minute :28
 - Q1 (repo): 7 workflows share cron minute :29
-- Q1 (repo): 4 workflows share cron minute :3
+- Q1 (repo): 5 workflows share cron minute :3
 - Q1 (repo): 4 workflows share cron minute :30
 - Q1 (repo): 4 workflows share cron minute :31
 - Q1 (repo): 7 workflows share cron minute :32
@@ -165,5 +165,5 @@
 - Q1 (repo): 2 workflows share cron minute :4
 - Q1 (repo): 8 workflows share cron minute :40
 - Q1 (repo): 3 workflows share cron minute :40,10
-- Q1 (repo): 16 workflows share cron minute :41
+- Q1 (repo): 17 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42

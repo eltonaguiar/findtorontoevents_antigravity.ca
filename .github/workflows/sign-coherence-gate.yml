@@ -21,9 +21,15 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: "Override baseline (max flips allowed)"
+        # EMPTY by default, deliberately. A non-empty default here would win the
+        # `inputs.baseline || vars.SIGN_FLIP_BASELINE` chain on EVERY dispatch and the
+        # repo variable would be dead code — measured 2026-12-01: the 04:46 cron failed
+        # on 1 flip (baseline 0 from vars), then a manual dispatch of the same commit
+        # reported success because this default was "367". 1 > 0 is a real regression;
+        # 1 > 367 is a green light. Leave empty so the variable decides.
+        description: "Override baseline (max flips allowed). Empty = use vars.SIGN_FLIP_BASELINE."
         required: false
-        default: "367"
+        default: ""
 
 concurrency:
   group: sign-coherence-gate
