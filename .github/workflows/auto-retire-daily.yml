@@ -3,6 +3,26 @@ name: Auto-Retire — Daily Bleeder Check
 # Runs alpha_engine/auto_retire.py daily at 05:30 ET (09:30 UTC).
 # DRY-RUN by default — flips to apply only when AUTO_RETIRE_APPLY repo
 # variable is "1" (set via repo settings or workflow_dispatch input).
+#
+# 2026-12-01 — READ THIS BEFORE DEBUGGING "the repo variable does nothing".
+# `apply` below is a `type: choice` input, so a manual dispatch ALWAYS supplies
+# "0" or "1" and `github.event.inputs.apply` is never empty. On a dispatch the
+# input therefore wins the `||` chain and vars.AUTO_RETIRE_APPLY is NOT read.
+# Measured: the variable does not currently exist, and runs 46615648245 /
+# 46389521048 / 46246338510 / 46129457811 / 45972080899 / 45790170660 all
+# succeeded as dry-runs through the scheduled path, which is the path that
+# reads the variable.
+#
+# Consequences, stated plainly:
+#   - To enable the behaviour for the automation, set the repo variable. Do not
+#     "test" it with a dispatch that leaves `apply` at its default — that runs a
+#     dry-run no matter what the variable says, and will look like a broken var.
+#   - `default: "0"` is deliberate and is the fail-safe direction: a dispatch
+#     someone forgets to configure must not start quarantining picks. This is
+#     why Q11 (`dispatch-default-shadows-var` in tools/gha_quality_framework.py)
+#     reports this file as P2-advisory and the finding is knowingly accepted,
+#     unlike sign-coherence-gate.yml where the shadowed variable was the whole
+#     gate threshold.
 
 on:
   schedule:
