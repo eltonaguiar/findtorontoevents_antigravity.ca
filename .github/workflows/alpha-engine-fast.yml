@@ -2,7 +2,17 @@ name: ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds
 
 on:
   schedule:
-    - cron: '3,33 * * * *' # Every 30 min catch entries before gap widens
+    # 2026-12-01: the 30-min cron could not be honoured. Measured over the
+    # previous 12 runs: durations 37.7, 40.6, 42.8, 44.7, 46.7, 46.9, 48.9,
+    # 50.4, 53.0, 56.5 min against a 30-min interval, with cancel-in-progress
+    # false. GitHub keeps only ONE pending run per workflow, so every second
+    # :33/:03 fire was replaced before it started, and the group was permanently
+    # one run behind. The cadence was therefore already ~45-50 min in practice --
+    # the 30-min cron only added dropped dispatches, not freshness.
+    # Hourly at :03 now matches the measured runtime, so each fire completes and
+    # the next starts cleanly. Revert to '3,33 * * * *' only after the scan step
+    # is measured under 25 min.
+    - cron: '3 * * * *'
   workflow_dispatch:
 
 permissions:
