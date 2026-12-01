@@ -170,3 +170,92 @@ def test_only_one_daily_movie_database_schedule_remains():
         assert "tools/run_movies_refresh.py" in text
         assert "deploy_movieshows" not in text
     assert scheduled == ["fetch-movies-v3.yml"]
+
+
+# ---------------------------------------------------------------------------
+# 5xx diagnosis (2026-12-01): six consecutive daily failures logged only
+# "HTTP 500" because the response body was discarded, while the body itself
+# named the cause: SQLSTATE[28000] [1045] Access denied for the movies DB user.
+# ---------------------------------------------------------------------------
+
+import io
+import json
+import urllib.error
+
+
+def http_error(code, body):
+    return urllib.error.HTTPError(
+        "https://example.test/endpoint?key=super-secret-key",
+        code, "Server Error", {},
+        io.BytesIO(body.encode("utf-8")),
+    )
+
+
+def stub_urlopen(monkeypatch, *errors):
+    """Raise the supplied errors in order, repeating the last one forever.
+
+    A callable entry is invoked per call so each retry gets a fresh response body,
+    which is what the real server does.
+    """
+    calls = []
+
+    def urlopen(request, timeout=None):
+        calls.append(request.full_url)
+        index = min(len(calls), len(errors)) - 1
+        error = errors[index]
+        raise error() if callable(error) else error
+
+    monkeypatch.setattr(refresh.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(refresh.time, "sleep", lambda seconds: None)
+    return calls
+
+
+def test_http_500_body_reaches_the_error_message(monkeypatch):
+    body = json.dumps({
+        "success": False,
+        "error": "SQLSTATE[28000] [1045] Access denied for user 'ejaguiar1_tvmoviestrailers'@'localhost' (using password: YES)",
+    })
+    stub_urlopen(monkeypatch, http_error(500, body))
+    with pytest.raises(refresh.RefreshError) as caught:
+        refresh.request_json("https://example.test/log/api_status.php?key=k", 5)
+    message = str(caught.value)
+    assert "HTTP 500" in message
+    assert "[1045]" in message
+    assert "Access denied" in message
+
+
+def test_credential_failure_is_not_retried(monkeypatch):
+    body = json.dumps({"success": False,
+                       "error": "SQLSTATE[28000] [1045] Access denied for user 'x'@'localhost'"})
+    calls = stub_urlopen(monkeypatch, http_error(500, body))
+    with pytest.raises(refresh.RefreshError):
+        refresh.request_json("https://example.test/a.php", 5)
+    assert len(calls) == 1, "a credential failure cannot be fixed by retrying"
+
+
+def test_generic_500_is_still_retried(monkeypatch):
+    calls = stub_urlopen(monkeypatch, http_error(502, "<html>bad gateway</html>"))
+    with pytest.raises(refresh.RefreshError):
+        refresh.request_json("https://example.test/a.php", 5)
+    assert len(calls) == refresh.SERVER_ERROR_ATTEMPTS
+
+
+def test_error_body_never_leaks_the_sync_key(monkeypatch):
+    body = json.dumps({"success": False, "error": "fatal in key=super-secret-key handler"})
+    stub_urlopen(monkeypatch, lambda: http_error(500, body))
+    with pytest.raises(refresh.RefreshError) as caught:
+        refresh.request_json("https://example.test/a.php?key=super-secret-key", 5)
+    message = str(caught.value)
+    assert "super-secret-key" not in message
+    assert "key=[REDACTED]" in message
+
+
+def test_unreadable_error_body_degrades_to_the_plain_code(monkeypatch):
+    def urlopen(request, timeout=None):
+        raise urllib.error.HTTPError("https://example.test/a.php", 503, "Unavailable", {}, None)
+
+    monkeypatch.setattr(refresh.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(refresh.time, "sleep", lambda seconds: None)
+    with pytest.raises(refresh.RefreshError) as caught:
+        refresh.request_json("https://example.test/a.php", 5)
+    assert str(caught.value).startswith("HTTP 503")
