@@ -1,0 +1,280 @@
+{
+ "data": {
+  "n_picks": 3500,
+  "n_features": 32,
+  "leakage_features": [
+   "forward_wr",
+   "strat_fwd_wr",
+   "strat_fwd_pf",
+   "eb_forward_wr",
+   "age_hours"
+  ],
+  "leakage_indices": [
+   5,
+   6,
+   7,
+   19,
+   30
+  ],
+  "leakage_populated_when_unmasked": {
+   "forward_wr": 3367,
+   "strat_fwd_wr": 3374,
+   "strat_fwd_pf": 3341,
+   "eb_forward_wr": 3450,
+   "age_hours": 3500
+  },
+  "constant_columns": [
+   "strong_strategy",
+   "weak_strategy",
+   "eb_copy_trader_edge",
+   "eb_concentration_penalty",
+   "timeframe_minutes"
+  ],
+  "single_feature_auc_top10": [
+   {
+    "feature": "strat_fwd_wr",
+    "auc": 0.6528,
+    "in_leakage_list": true
+   },
+   {
+    "feature": "forward_wr",
+    "auc": 0.6357,
+    "in_leakage_list": true
+   },
+   {
+    "feature": "trust_score",
+    "auc": 0.6252,
+    "in_leakage_list": false
+   },
+   {
+    "feature": "eb_forward_wr",
+    "auc": 0.6198,
+    "in_leakage_list": true
+   },
+   {
+    "feature": "strat_fwd_pf",
+    "auc": 0.6169,
+    "in_leakage_list": true
+   },
+   {
+    "feature": "eb_regime_bonus",
+    "auc": 0.5923,
+    "in_leakage_list": false
+   },
+   {
+    "feature": "method_a_score",
+    "auc": 0.5894,
+    "in_leakage_list": false
+   },
+   {
+    "feature": "elite_score",
+    "auc": 0.5853,
+    "in_leakage_list": false
+   },
+   {
+    "feature": "ml_composite_score",
+    "auc": 0.5759,
+    "in_leakage_list": false
+   },
+   {
+    "feature": "age_hours",
+    "auc": 0.5562,
+    "in_leakage_list": true
+   }
+  ],
+  "suspected_unmasked_leaks": [
+   {
+    "feature": "trust_score",
+    "auc": 0.6252,
+    "in_leakage_list": false
+   }
+  ]
+ },
+ "config": {
+  "n_folds": 3,
+  "max_iter": 60,
+  "max_depth": 3,
+  "min_rows": 50,
+  "seed": 7
+ },
+ "pooled": {
+  "n": 3500,
+  "auc_unmasked": 0.7057,
+  "auc_masked": 0.6842,
+  "delta": 0.0215
+ },
+ "per_class": [
+  {
+   "asset_class": "BOND",
+   "n": 37,
+   "positive_rate": 0.4324,
+   "status": "insufficient",
+   "auc_unmasked": null,
+   "auc_masked": null
+  },
+  {
+   "asset_class": "COMMODITY",
+   "n": 50,
+   "positive_rate": 0.2,
+   "status": "scored",
+   "auc_unmasked": 0.4587,
+   "auc_masked": 0.4587,
+   "delta": 0.0,
+   "top_features": [
+    {
+     "feature": "forward_wr",
+     "auc": 0.9413
+    },
+    {
+     "feature": "ml_composite_score",
+     "auc": 0.9325
+    },
+    {
+     "feature": "strat_fwd_wr",
+     "auc": 0.925
+    },
+    {
+     "feature": "eb_forward_wr",
+     "auc": 0.8625
+    },
+    {
+     "feature": "strat_fwd_pf",
+     "auc": 0.8475
+    }
+   ]
+  },
+  {
+   "asset_class": "CRYPTO",
+   "n": 1835,
+   "positive_rate": 0.3668,
+   "status": "scored",
+   "auc_unmasked": 0.758,
+   "auc_masked": 0.7083,
+   "delta": 0.0497,
+   "top_features": [
+    {
+     "feature": "strat_fwd_wr",
+     "auc": 0.6466
+    },
+    {
+     "feature": "forward_wr",
+     "auc": 0.6398
+    },
+    {
+     "feature": "trust_score",
+     "auc": 0.638
+    },
+    {
+     "feature": "direction",
+     "auc": 0.6355
+    },
+    {
+     "feature": "eb_regime_bonus",
+     "auc": 0.6355
+    }
+   ]
+  },
+  {
+   "asset_class": "EQUITY",
+   "n": 782,
+   "positive_rate": 0.4565,
+   "status": "scored",
+   "auc_unmasked": 0.5729,
+   "auc_masked": 0.5587,
+   "delta": 0.0142,
+   "top_features": [
+    {
+     "feature": "strat_fwd_wr",
+     "auc": 0.5949
+    },
+    {
+     "feature": "forward_wr",
+     "auc": 0.5796
+    },
+    {
+     "feature": "strat_fwd_pf",
+     "auc": 0.5762
+    },
+    {
+     "feature": "elite_score",
+     "auc": 0.5759
+    },
+    {
+     "feature": "eb_forward_wr",
+     "auc": 0.5709
+    }
+   ]
+  },
+  {
+   "asset_class": "ETF",
+   "n": 588,
+   "positive_rate": 0.4354,
+   "status": "scored",
+   "auc_unmasked": 0.5816,
+   "auc_masked": 0.5642,
+   "delta": 0.0174,
+   "top_features": [
+    {
+     "feature": "strat_fwd_wr",
+     "auc": 0.6384
+    },
+    {
+     "feature": "forward_wr",
+     "auc": 0.635
+    },
+    {
+     "feature": "eb_forward_wr",
+     "auc": 0.6271
+    },
+    {
+     "feature": "elite_score",
+     "auc": 0.6198
+    },
+    {
+     "feature": "method_a_score",
+     "auc": 0.6191
+    }
+   ]
+  },
+  {
+   "asset_class": "FOREX",
+   "n": 204,
+   "positive_rate": 0.348,
+   "status": "scored",
+   "auc_unmasked": 0.7573,
+   "auc_masked": 0.7584,
+   "delta": -0.0011,
+   "top_features": [
+    {
+     "feature": "strat_fwd_pf",
+     "auc": 0.7869
+    },
+    {
+     "feature": "strat_fwd_wr",
+     "auc": 0.769
+    },
+    {
+     "feature": "ml_composite_score",
+     "auc": 0.7348
+    },
+    {
+     "feature": "tp_dist_pct",
+     "auc": 0.7071
+    },
+    {
+     "feature": "forward_wr",
+     "auc": 0.704
+    }
+   ]
+  },
+  {
+   "asset_class": "FUTURES",
+   "n": 4,
+   "positive_rate": 0.5,
+   "status": "insufficient",
+   "auc_unmasked": null,
+   "auc_masked": null
+  }
+ ],
+ "note": "read-only: production models and per_class_gates.json are untouched"
+}

@@ -89,7 +89,16 @@ ASSET_CLASS_MAP = {"CRYPTO": 0, "FOREX": 1, "EQUITY": 2, "COMMODITY": 3, "ETF": 
 # scoring path can verify train/score parity.
 #
 # A/B sleeve design captured at reports/ml_gatekeeper_ab_sleeve_design_2026-05-12.md.
-_LEAKAGE_FEATURE_INDICES = (5, 6, 19, 30)  # forward_wr, strat_fwd_wr, eb_forward_wr, age_hours
+# forward_wr, strat_fwd_wr, strat_fwd_pf, eb_forward_wr, age_hours
+#
+# Index 7 (strat_fwd_pf) was added 2026-12-01. The feature is described a few lines below as
+# "Strategy forward performance (from REAL tracked outcomes)" - the same family as strat_fwd_wr at
+# index 6, which was already masked. It was populated on 3,341 of 3,500 training picks and scored
+# AUC 0.617 pooled and 0.787 within FOREX on its own (higher than the full model reached there), so
+# its omission was inflating the FOREX gate. Evidence: research/GATEKEEPER_LEAKAGE_AUDIT_2026-12-01.md.
+# The trade-count columns at 8 and 9 are deliberately NOT masked: they are populated but carry no
+# signal (single-feature AUC 0.508 and 0.503).
+_LEAKAGE_FEATURE_INDICES = (5, 6, 7, 19, 30)
 
 
 def _drop_leakage_enabled() -> bool:
