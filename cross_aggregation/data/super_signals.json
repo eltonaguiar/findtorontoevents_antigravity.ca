@@ -1,14 +1,55 @@
 {
-  "generated_at": "2026-12-01T13:32:44Z",
+  "generated_at": "2026-12-01T13:58:54Z",
   "market_direction": "LONG",
-  "cross_pair_ratio": 0.638,
-  "active_symbols": 47,
+  "cross_pair_ratio": 0.688,
+  "active_symbols": 77,
   "systems_reporting": 6,
   "super_signals": [
     {
+      "symbol": "NEARUSDT",
+      "direction": "LONG",
+      "confidence": 0.99,
+      "raw_confidence": 35.0,
+      "entry_price": 2.9324,
+      "take_profit": 3.32666429,
+      "stop_loss": 2.66955714,
+      "agreeing_systems": [
+        "alpha_engine",
+        "kimi"
+      ],
+      "agreement_count": 2,
+      "cross_pair_ratio": 0.688,
+      "signal_tier": "STRONG",
+      "source_system": "kimi",
+      "generated_at": "2026-12-01T13:58:54Z",
+      "strategy": "super signal (strong) via kimi",
+      "conflict_resolution": {
+        "recommended_direction": "LONG",
+        "conflict_confidence": 0.5238,
+        "rules_applied": [],
+        "overrides": [],
+        "warnings": [
+          "kimi (kimi_standalone) is BANNED \u2014 signal suppressed (20% WR solo, only useful as confirmer)"
+        ],
+        "suppressed_systems": [
+          "kimi"
+        ]
+      },
+      "_conflict_lessons": {
+        "system_canonical": "kimi_standalone",
+        "trust_weight": 0.0,
+        "is_suppressed": true,
+        "suppression_reason": "20% WR solo, only useful as confirmer",
+        "historical_wr": 0.2,
+        "historical_pnl": -125.38,
+        "age_hours": 0.0,
+        "applicable_rules": []
+      }
+    },
+    {
       "symbol": "XOM",
       "direction": "LONG",
-      "confidence": 0.723,
+      "confidence": 0.728,
       "raw_confidence": 0.659,
       "entry_price": 161.5,
       "take_profit": 172.000673,
@@ -18,10 +59,10 @@
         "smart_money"
       ],
       "agreement_count": 2,
-      "cross_pair_ratio": 0.638,
+      "cross_pair_ratio": 0.688,
       "signal_tier": "STRONG",
       "source_system": "alpha_engine",
-      "generated_at": "2026-12-01T13:32:44Z",
+      "generated_at": "2026-12-01T13:58:54Z",
       "strategy": "super signal (strong) via alpha_engine",
       "conflict_resolution": {
         "recommended_direction": "LONG",
@@ -83,29 +124,139 @@
         }
       ]
     },
-    "XOM": {
+    "NEARUSDT": {
       "dominant_direction": "LONG",
-      "system_agreement": 2,
+      "system_agreement": 3,
       "long": 2,
-      "short": 0,
+      "short": 1,
       "systems": [
         "alpha_engine",
-        "smart_money"
+        "kimi",
+        "luxalgo_filters"
       ],
       "system_details": [
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "smart_money_accumulation",
+          "strategy": "st_fear_greed_contrarian_winner",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         },
         {
-          "system": "smart_money",
+          "system": "kimi",
           "direction": "LONG",
-          "strategy": "smart_money_consensus",
+          "strategy": "",
           "trust_tier": "WATCH",
           "vote_weight": 1.0
+        },
+        {
+          "system": "luxalgo_filters",
+          "direction": "SHORT",
+          "strategy": "luxalgo_confluence",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "ETHUSDT": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 3,
+      "long": 1,
+      "short": 2,
+      "systems": [
+        "alpha_engine",
+        "kimi",
+        "luxalgo_filters"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "tsmom_volscaled",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        },
+        {
+          "system": "kimi",
+          "direction": "LONG",
+          "strategy": "",
+          "trust_tier": "WATCH",
+          "vote_weight": 1.0
+        },
+        {
+          "system": "luxalgo_filters",
+          "direction": "SHORT",
+          "strategy": "luxalgo_confluence",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "SOLUSDT": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 3,
+      "long": 1,
+      "short": 2,
+      "systems": [
+        "alpha_engine",
+        "kimi",
+        "luxalgo_filters"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "luxalgo_confluence_v2_short",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        },
+        {
+          "system": "kimi",
+          "direction": "LONG",
+          "strategy": "",
+          "trust_tier": "WATCH",
+          "vote_weight": 1.0
+        },
+        {
+          "system": "luxalgo_filters",
+          "direction": "SHORT",
+          "strategy": "luxalgo_confluence",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "AVAXUSDT": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 3,
+      "long": 1,
+      "short": 2,
+      "systems": [
+        "alpha_engine",
+        "kimi",
+        "luxalgo_filters"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "luxalgo_confluence_v2_short",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        },
+        {
+          "system": "kimi",
+          "direction": "LONG",
+          "strategy": "",
+          "trust_tier": "WATCH",
+          "vote_weight": 1.0
+        },
+        {
+          "system": "luxalgo_filters",
+          "direction": "SHORT",
+          "strategy": "luxalgo_confluence",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
         }
       ]
     },
@@ -135,22 +286,48 @@
         }
       ]
     },
-    "ETHUSDT": {
+    "XOM": {
+      "dominant_direction": "LONG",
+      "system_agreement": 2,
+      "long": 2,
+      "short": 0,
+      "systems": [
+        "alpha_engine",
+        "smart_money"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "smart_money_accumulation",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        },
+        {
+          "system": "smart_money",
+          "direction": "LONG",
+          "strategy": "smart_money_consensus",
+          "trust_tier": "WATCH",
+          "vote_weight": 1.0
+        }
+      ]
+    },
+    "ENAUSDT": {
       "dominant_direction": "SHORT",
       "system_agreement": 2,
-      "long": 1,
-      "short": 1,
+      "long": 0,
+      "short": 2,
       "systems": [
-        "kimi",
+        "alpha_engine",
         "luxalgo_filters"
       ],
       "system_details": [
         {
-          "system": "kimi",
-          "direction": "LONG",
-          "strategy": "",
-          "trust_tier": "WATCH",
-          "vote_weight": 1.0
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "tsmom_volscaled",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
         },
         {
           "system": "luxalgo_filters",
@@ -239,58 +416,6 @@
         }
       ]
     },
-    "SOLUSDT": {
-      "dominant_direction": "SHORT",
-      "system_agreement": 2,
-      "long": 1,
-      "short": 1,
-      "systems": [
-        "kimi",
-        "luxalgo_filters"
-      ],
-      "system_details": [
-        {
-          "system": "kimi",
-          "direction": "LONG",
-          "strategy": "",
-          "trust_tier": "WATCH",
-          "vote_weight": 1.0
-        },
-        {
-          "system": "luxalgo_filters",
-          "direction": "SHORT",
-          "strategy": "luxalgo_confluence",
-          "trust_tier": "RELIABLE",
-          "vote_weight": 1.5
-        }
-      ]
-    },
-    "AVAXUSDT": {
-      "dominant_direction": "SHORT",
-      "system_agreement": 2,
-      "long": 1,
-      "short": 1,
-      "systems": [
-        "kimi",
-        "luxalgo_filters"
-      ],
-      "system_details": [
-        {
-          "system": "kimi",
-          "direction": "LONG",
-          "strategy": "",
-          "trust_tier": "WATCH",
-          "vote_weight": 1.0
-        },
-        {
-          "system": "luxalgo_filters",
-          "direction": "SHORT",
-          "strategy": "luxalgo_confluence",
-          "trust_tier": "RELIABLE",
-          "vote_weight": 1.5
-        }
-      ]
-    },
     "ADAUSDT": {
       "dominant_direction": "SHORT",
       "system_agreement": 2,
@@ -317,33 +442,7 @@
         }
       ]
     },
-    "NEARUSDT": {
-      "dominant_direction": "SHORT",
-      "system_agreement": 2,
-      "long": 1,
-      "short": 1,
-      "systems": [
-        "kimi",
-        "luxalgo_filters"
-      ],
-      "system_details": [
-        {
-          "system": "kimi",
-          "direction": "LONG",
-          "strategy": "",
-          "trust_tier": "WATCH",
-          "vote_weight": 1.0
-        },
-        {
-          "system": "luxalgo_filters",
-          "direction": "SHORT",
-          "strategy": "luxalgo_confluence",
-          "trust_tier": "RELIABLE",
-          "vote_weight": 1.5
-        }
-      ]
-    },
-    "ZW=F": {
+    "MA": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -355,7 +454,43 @@
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "agricultural_spread",
+          "strategy": "smart_money_accumulation",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "PLTR": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "regime_mild_bull",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "SPY": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "regime_strong_bull",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         }
@@ -373,13 +508,13 @@
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "turn_of_month_scanner",
+          "strategy": "futures_tsmom_winner",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         }
       ]
     },
-    "PA=F": {
+    "ABBV": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -391,7 +526,7 @@
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "commodity_rsi_divergence",
+          "strategy": "smart_money_accumulation",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         }
@@ -415,25 +550,7 @@
         }
       ]
     },
-    "MA": {
-      "dominant_direction": "LONG",
-      "system_agreement": 1,
-      "long": 1,
-      "short": 0,
-      "systems": [
-        "alpha_engine"
-      ],
-      "system_details": [
-        {
-          "system": "alpha_engine",
-          "direction": "LONG",
-          "strategy": "smart_money_accumulation",
-          "trust_tier": "RELIABLE",
-          "vote_weight": 1.5
-        }
-      ]
-    },
-    "V": {
+    "LLY": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -469,7 +586,7 @@
         }
       ]
     },
-    "LLY": {
+    "V": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -487,7 +604,7 @@
         }
       ]
     },
-    "SI=F": {
+    "CL=F": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -499,7 +616,133 @@
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "cot_positioning",
+          "strategy": "cta_commodity_momentum_term",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "NG=F": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "commodity_basis_carry",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "ZW=F": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "cta_commodity_momentum_term",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "GBPUSD=X": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "forex_zscore_200d_fade",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "AUDUSD=X": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "forex_zscore_200d_fade",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "NZDUSD=X": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "fx_cot_extremes",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "AUDJPY=X": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "forex_zscore_200d_fade",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "SI=F": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "commodity_basis_carry",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         }
@@ -541,6 +784,42 @@
         }
       ]
     },
+    "TLT": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "etf_risk_parity",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "IEF": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "cta_cross_asset_tsmom",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
     "USDJPY=X": {
       "dominant_direction": "SHORT",
       "system_agreement": 1,
@@ -571,13 +850,31 @@
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "cot_positioning",
+          "strategy": "futures_tsmom_winner",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         }
       ]
     },
-    "PLTR": {
+    "CT=F": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "futures_bb_mean_reversion",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "INJUSDT": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -589,13 +886,13 @@
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "regime_mild_bull",
+          "strategy": "st_fear_greed_contrarian_winner",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         }
       ]
     },
-    "SPY": {
+    "XLP": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -607,7 +904,349 @@
         {
           "system": "alpha_engine",
           "direction": "LONG",
-          "strategy": "regime_strong_bull",
+          "strategy": "equity_sector_rotation_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "XLV": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "equity_sector_rotation_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "XLU": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "equity_sector_rotation_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "USDCHF=X": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "fx_carry_vix_regime",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "ZC=F": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "commodity_cross_momentum_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "ES=F": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "futures_tsmom_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "GC=F": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "commodity_basis_carry",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "ZN=F": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "futures_tsmom_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "6E=F": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "futures_tsmom_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "CHPT": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "cheap_stock_cross_momentum_winner",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "UNIUSDT": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "tsmom_volscaled",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "ZECUSDT": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "tsmom_volscaled",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "SOXLBUSDT": {
+      "dominant_direction": "SHORT",
+      "system_agreement": 1,
+      "long": 0,
+      "short": 1,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "SHORT",
+          "strategy": "tsmom_volscaled",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "EURGBP=X": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "fx_overnight_reversal",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "EURUSD=X": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "fx_cot_extremes",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "DBMF": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "etf_managed_futures_proxy",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "GLD": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "etf_risk_parity",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "EEM": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "etf_risk_parity",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "SHY": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "bond_tlt_ief_v3",
+          "trust_tier": "RELIABLE",
+          "vote_weight": 1.5
+        }
+      ]
+    },
+    "TTOO": {
+      "dominant_direction": "LONG",
+      "system_agreement": 1,
+      "long": 1,
+      "short": 0,
+      "systems": [
+        "alpha_engine"
+      ],
+      "system_details": [
+        {
+          "system": "alpha_engine",
+          "direction": "LONG",
+          "strategy": "meme_momentum_squeeze",
           "trust_tier": "RELIABLE",
           "vote_weight": 1.5
         }
@@ -901,24 +1540,6 @@
         }
       ]
     },
-    "ENAUSDT": {
-      "dominant_direction": "SHORT",
-      "system_agreement": 1,
-      "long": 0,
-      "short": 1,
-      "systems": [
-        "luxalgo_filters"
-      ],
-      "system_details": [
-        {
-          "system": "luxalgo_filters",
-          "direction": "SHORT",
-          "strategy": "luxalgo_confluence",
-          "trust_tier": "RELIABLE",
-          "vote_weight": 1.5
-        }
-      ]
-    },
     "NFLX": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
@@ -999,9 +1620,16 @@
   },
   "conflict_lessons": {
     "engine_available": true,
-    "symbols_analyzed": 1,
+    "symbols_analyzed": 2,
     "all_aligned": true,
     "summary": {
+      "NEARUSDT": {
+        "consensus_dir": "LONG",
+        "lessons_dir": "LONG",
+        "aligned": true,
+        "rules_count": 0,
+        "warnings_count": 1
+      },
       "XOM": {
         "consensus_dir": "LONG",
         "lessons_dir": "LONG",
