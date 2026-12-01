@@ -152,3 +152,19 @@ reporting, but the capital drawdown is computed **additively** (`cumsum`, peak-t
 by compounding, so that a month which breaches capital is recorded as the ruin it is instead of
 producing a negative equity curve. Neither change loosens the gate: the stress grid can only reject
 more, and additive drawdown can only read worse than a floored compounded one.
+
+### §10 addendum, recorded 2026-11-30 after the RV-convention test
+
+The withdrawal above stands for `^GSPC`, but it was a statement about the *data*, not about the
+estimator. Garman–Klass has now been run on **SPY**, whose OHLC is coherent (open equals prior close
+on 0.8 % of rows, high/low bracket the close on 100 %), in
+`tools/research/varswap_rv_convention.py`.
+
+The result reverses what §5 expected. Session-only variance is **0.747** of close-to-close (median
+0.684, p10 0.463, p90 1.083 over 238 months), so the overnight gap carries ~25 % of total variance
+and close-to-close already contains both components. GK therefore does **not** govern on
+disagreement — it is a lower bound that omits the overnight gap that VIX² prices, and using it
+against a 365-day VIX strike reports a Sharpe of 2.37 instead of 0.99 by convention mismatch alone.
+
+Close-to-close remains the governing estimator, as sealed. The verdict's fragility (RV × 1.073 →
+Sharpe 0.76) is unchanged and remains the binding clause.

@@ -86,6 +86,39 @@ recovered later the same day allow it to be measured (`tools/research/varswap_st
   cost V2's Sharpe rises to ~1.16 from 0.99, without changing the verdict — drawdown and the 7.3 %
   realised-variance fragility bind, not cost.
 
+## Addendum 2: the 7.3 % fragility, decomposed (`tools/research/varswap_rv_convention.py`)
+
+The prereg's binding weakness was a 7.3 % realised-variance margin. Whether that is a buffer or a
+tripwire depends on which variance VIX² prices, so the daily/overnight split was measured on 5,009
+SPY bars (2007-01-03 → 2026-11-30):
+
+| Estimator | Span | Ann vol | vs CC |
+|---|---|---|---|
+| Close-to-close | 24 h incl. overnight | 19.64 % | 1.000 |
+| Garman–Klass | session only | 15.88 % | 0.747 |
+| Parkinson | session only | 15.66 % | 0.636 |
+
+Over 238 months the session share averages 0.747 (median 0.684, p10 0.463, p90 1.083): the overnight
+gap is ~25 % of total variance.
+
+| Convention | V1 Sharpe | V2 Sharpe | V2 ann % | V2 HAC t |
+|---|---|---|---|---|
+| Close-to-close — matched to VIX² | +0.35 | **+0.99** | +12.43 | 2.58 |
+| Garman–Klass — session only | +3.16 | +2.37 | +28.60 | 6.11 |
+| Parkinson — session only | +3.10 | +2.33 | +28.30 | 6.08 |
+| Close-to-close +7.3 % | +0.17 | +0.76 | +9.59 | 2.00 |
+| Close-to-close +25 % | −0.20 | +0.27 | +2.91 | 0.73 |
+
+**Two corrections to what this file previously said.** (1) The guess that a 7.3 % gap sat "inside the
+plausible daily-vs-intraday disagreement" was wrong in direction — close-to-close already contains
+both the session and the overnight gap, so it does not understate what VIX² prices. (2) The GK
+numbers (2.37) are a **convention-mismatch artefact**, not evidence of a better trade: VIX² is a
+365-day total-variance measure, so pairing it with a session-only realised variance manufactures
+edge. This is the most common way published short-vol backtests overstate themselves.
+
+The honest number stays **0.99**, and the margin remains thin for the reason that survives — one
+estimator over 238 months cannot rule out a genuine +7 % regime shift, and at +25 % the trade is gone.
+
 ## Verification
 
 ```

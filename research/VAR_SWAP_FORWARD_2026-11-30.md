@@ -178,18 +178,55 @@ Stressing it directly:
 | **V2 Sharpe** | **+0.99** | **+0.68** | +0.27 | −0.25 |
 
 **V2's Sharpe falls to SPY's 0.76 at RV × 1.073.** A **7.3 %** understatement of realised variance
-in variance terms — under 4 % in vol terms — is enough to erase the edge. That is inside the range
-of plausible disagreement between daily and intraday realised variance.
+in variance terms — under 4 % in vol terms — is enough to erase the edge. §4c measures whether such
+an understatement is plausible. It is not, but the margin stays thin for a different reason.
+
+### 4c. Which variance does VIX² actually price? (measured, 238 months)
+
+Rather than assume the direction of the daily-vs-intraday disagreement, measure the split on 5,009
+SPY daily bars (2007-01-03 → 2026-11-30). SPY, not `^GSPC`: the index "open" equals the prior close
+on 13.8 % of rows, SPY's on 0.8 %, and SPY's high/low bracket its close on 100 % of rows.
+
+| Estimator | Span covered | Ann vol | vs close-to-close |
+|---|---|---|---|
+| Close-to-close | 24 h — session **and** overnight gap | 19.64 % | 1.000 |
+| Garman–Klass | session only | 15.88 % | 0.747 |
+| Parkinson | session only | 15.66 % | 0.636 |
+
+Across the 238 months of the test the session share of variance averages **0.747** (median 0.684,
+p10 0.463, p90 1.083) — the overnight gap carries about **25 %** of total variance.
+
+| Realised-variance convention | V1 Sharpe | V2 Sharpe | V2 ann % | V2 HAC t |
+|---|---|---|---|---|
+| Close-to-close — **matched to VIX²** | +0.35 | **+0.99** | +12.43 | 2.58 |
+| Garman–Klass — session only | +3.16 | +2.37 | +28.60 | 6.11 |
+| Parkinson — session only | +3.10 | +2.33 | +28.30 | 6.08 |
+| Close-to-close, +7.3 % | +0.17 | +0.76 | +9.59 | 2.00 |
+| Close-to-close, +25 % | −0.20 | +0.27 | +2.91 | 0.73 |
+
+**The close-to-close row is the one to believe.** VIX² uses a 365-day annualisation to measure total
+calendar-time variance; a session-only estimator omits the overnight gap that VIX prices. Running
+the same trade on GK or Parkinson triples the Sharpe to 2.37 — purely by mismatching the strike's
+convention against the payoff's. That is the easiest way to manufacture a fake short-vol edge, and
+it is worth naming because published "sell vol" backtests that look this good are usually built
+exactly that way.
+
+So the honest number stays **0.99**, and the earlier guess that 7.3 % sat "inside the plausible
+disagreement" was **wrong in direction**: close-to-close already contains both components, so it
+does not understate the quantity VIX² prices. The thin margin is real for a different reason — 238
+months from a single estimator cannot rule out a genuine +7 % regime shift, and at +25 % the trade
+is gone. The verdict rests on that, not on the 2.58 t-stat.
 
 So V2's headline Sharpe is not trustworthy in the way a 2.58 t-stat suggests. It is a real signal
 sitting uncomfortably close to its own measurement error.
 
-> The Garman–Klass check that was supposed to settle this was **withdrawn** — Yahoo's `^GSPC` open
-> equals the prior close on 13.8 % of rows, so `ln(C/O)` spans the overnight gap while `ln(H/L)`
-> does not, and GK returns a median **0.575×** the true variance. It would have handed the seller a
-> fictitious 42 % discount. Recorded in prereg §10 with the evidence; the RV stress above replaced
-> it. This is a data-quality finding worth keeping: **do not use Yahoo index OHLC for range-based
-> variance estimators.**
+> The Garman–Klass check was originally **withdrawn** — Yahoo's `^GSPC` open equals the prior close
+> on 13.8 % of rows, so `ln(C/O)` spans the overnight gap while `ln(H/L)` does not, and GK returned a
+> median **0.575×** the true variance. It would have handed the seller a fictitious 42 % discount.
+> **It is now done properly on SPY (§4c)**, whose OHLC is coherent, and the answer is the opposite of
+> what the check was originally meant to prove: GK is a *session-only lower bound* that must never be
+> compared against a 365-day VIX strike. Keep the data rule regardless — **do not use Yahoo index
+> OHLC for range-based variance estimators.**
 
 ## 6. Head-to-head with the put spread, same window
 
