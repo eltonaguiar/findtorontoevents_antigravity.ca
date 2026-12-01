@@ -1,6 +1,25 @@
 {
  "protocol": "research/VAR_SWAP_PREREG_2026-11-30.md (V2 gate, applied per market)",
- "benchmark_fix": "buy-and-hold now measured over the identical OOS window; previously 2007-2026 vs a strategy over 2020-2026 because stats() has no 'first' key",
+ "primary_mode": "measured replica cost where a free chain exists",
+ "spreads_used": {
+  "SPX": {
+   "spread_vol_pts": 0.23,
+   "source": "measured snapshot 2026-12-01"
+  },
+  "NDX": {
+   "spread_vol_pts": 1.35,
+   "source": "measured snapshot 2026-12-01"
+  },
+  "RUT": {
+   "spread_vol_pts": 0.699,
+   "source": "measured snapshot 2026-12-01"
+  },
+  "SX5E": {
+   "spread_vol_pts": 0.75,
+   "source": "sealed assumption (no free chain for this market)"
+  }
+ },
+ "benchmark_fix": "buy-and-hold measured over the identical OOS window; previously 2007-2026 vs a strategy over 2020-2026 because stats() has no 'first' key",
  "convention_note": "primary = monthly additive on both sides (like-for-like); the sealed engine compared monthly additive strategy vs daily sqrt(252) benchmark and additive strategy MDD vs compounded benchmark MDD",
  "multiple_testing": {
   "n_markets": 4,
@@ -12,6 +31,297 @@
    "name": "SPX",
    "index": "^GSPC",
    "vol_index": "VIX",
+   "spread_vol_pts": 0.23,
+   "n_months": 238,
+   "traded": 116,
+   "oos": {
+    "n": 82,
+    "sharpe": 1.175639083099443,
+    "ann_pct": 50.39423182384287,
+    "mdd_additive_pct": -60.107203831403446,
+    "mdd_compounded_pct": -60.107203831403446,
+    "nw_t": 2.976512648223749,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "is": {
+    "n": 156,
+    "sharpe": 0.8487158786634057,
+    "ann_pct": 54.471550576019276,
+    "mdd_additive_pct": -111.02731732077898,
+    "mdd_compounded_pct": -125.94602774594135,
+    "nw_t": 2.8822613428793544,
+    "years_positive_share": 0.7692307692307693,
+    "first": "2007-01-31",
+    "last": "2019-12-31"
+   },
+   "is_sign_consistent": true,
+   "dsr_4trials": 0.9890693281080628,
+   "benchmark_like_for_like": {
+    "n": 81,
+    "sharpe": 0.8453451461479744,
+    "ann_pct": 14.245972453372383,
+    "mdd_additive_pct": -26.471531119134383,
+    "mdd_compounded_pct": -24.769522239058837,
+    "nw_t": 2.6532644852927114,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-09-30"
+   },
+   "benchmark_sealed_convention": {
+    "n": 1697,
+    "sharpe": 0.7161725846328112,
+    "ann_pct": 14.474150528095281,
+    "mdd_additive_pct": -38.24946791030563,
+    "mdd_compounded_pct": -33.924960002653215,
+    "nw_t": 2.0265310221029273,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "clauses": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": true,
+    "mdd_within_1p5x_own_bh": false,
+    "years_positive_ge_70pct": true,
+    "nw_t_ge_2": 1.0
+   },
+   "n_passed": 4,
+   "clauses_sealed_conv": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": true,
+    "mdd_within_1p5x_own_bh": false,
+    "years_positive_ge_70pct": true,
+    "nw_t_ge_2": 1.0
+   },
+   "n_passed_sealed_conv": 4,
+   "p_two_sided": 0.002915470559194619,
+   "p_bonferroni_4": 0.011661882236778475
+  },
+  "NDX": {
+   "name": "NDX",
+   "index": "^NDX",
+   "vol_index": "VXN",
+   "spread_vol_pts": 1.35,
+   "n_months": 206,
+   "traded": 98,
+   "oos": {
+    "n": 82,
+    "sharpe": 0.3556358763698117,
+    "ann_pct": 16.507197196762043,
+    "mdd_additive_pct": -73.44215040517224,
+    "mdd_compounded_pct": -69.21100095899911,
+    "nw_t": 0.8005378962009437,
+    "years_positive_share": 0.5714285714285714,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "is": {
+    "n": 124,
+    "sharpe": 0.2431923038923883,
+    "ann_pct": 16.71331696536897,
+    "mdd_additive_pct": -140.4749348249486,
+    "mdd_compounded_pct": -115.16427636384152,
+    "nw_t": 0.7760397483380883,
+    "years_positive_share": 0.5454545454545454,
+    "first": "2009-09-30",
+    "last": "2019-12-31"
+   },
+   "is_sign_consistent": true,
+   "dsr_4trials": 0.791589795135611,
+   "benchmark_like_for_like": {
+    "n": 81,
+    "sharpe": 0.9933093212476652,
+    "ann_pct": 20.7639632512233,
+    "mdd_additive_pct": -36.22839449130443,
+    "mdd_compounded_pct": -32.9674872105048,
+    "nw_t": 2.8982283378606697,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-09-30"
+   },
+   "benchmark_sealed_convention": {
+    "n": 1697,
+    "sharpe": 0.7940201828290572,
+    "ann_pct": 20.02212272340606,
+    "mdd_additive_pct": -39.549822206912054,
+    "mdd_compounded_pct": -35.56313969041479,
+    "nw_t": 2.269421656158832,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "clauses": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": false,
+    "mdd_within_1p5x_own_bh": false,
+    "years_positive_ge_70pct": false,
+    "nw_t_ge_2": 0.0
+   },
+   "n_passed": 1,
+   "clauses_sealed_conv": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": false,
+    "mdd_within_1p5x_own_bh": false,
+    "years_positive_ge_70pct": false,
+    "nw_t_ge_2": 0.0
+   },
+   "n_passed_sealed_conv": 1,
+   "p_two_sided": 0.4233992162545519,
+   "p_bonferroni_4": 1.0
+  },
+  "RUT": {
+   "name": "RUT",
+   "index": "^RUT",
+   "vol_index": "RVX",
+   "spread_vol_pts": 0.699,
+   "n_months": 206,
+   "traded": 88,
+   "oos": {
+    "n": 82,
+    "sharpe": 0.435712427823427,
+    "ann_pct": 12.500655451587434,
+    "mdd_additive_pct": -34.9086860846867,
+    "mdd_compounded_pct": -35.34742291667534,
+    "nw_t": 1.2549737511542924,
+    "years_positive_share": 0.5714285714285714,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "is": {
+    "n": 124,
+    "sharpe": 0.5746093610801244,
+    "ann_pct": 35.16324484121778,
+    "mdd_additive_pct": -129.3725478574506,
+    "mdd_compounded_pct": -1940.170813823555,
+    "nw_t": 1.7504946763394689,
+    "years_positive_share": 0.7272727272727273,
+    "first": "2009-09-30",
+    "last": "2019-12-31"
+   },
+   "is_sign_consistent": true,
+   "dsr_4trials": 0.8497605269082105,
+   "benchmark_like_for_like": {
+    "n": 81,
+    "sharpe": 0.45054720736451637,
+    "ann_pct": 10.256118343958068,
+    "mdd_additive_pct": -30.426395601369872,
+    "mdd_compounded_pct": -28.559041564377974,
+    "nw_t": 1.24697835233322,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-09-30"
+   },
+   "benchmark_sealed_convention": {
+    "n": 1697,
+    "sharpe": 0.4333609774711529,
+    "ann_pct": 11.437551370846206,
+    "mdd_additive_pct": -49.727055891165215,
+    "mdd_compounded_pct": -41.561373968499794,
+    "nw_t": 1.178912382351534,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "clauses": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": false,
+    "mdd_within_1p5x_own_bh": true,
+    "years_positive_ge_70pct": false,
+    "nw_t_ge_2": 0.0
+   },
+   "n_passed": 2,
+   "clauses_sealed_conv": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": true,
+    "mdd_within_1p5x_own_bh": true,
+    "years_positive_ge_70pct": false,
+    "nw_t_ge_2": 0.0
+   },
+   "n_passed_sealed_conv": 3,
+   "p_two_sided": 0.2094882889167999,
+   "p_bonferroni_4": 0.8379531556671996
+  },
+  "SX5E": {
+   "name": "SX5E",
+   "index": "^STOXX50E",
+   "vol_index": "V2TX",
+   "spread_vol_pts": 0.75,
+   "n_months": 233,
+   "traded": 111,
+   "oos": {
+    "n": 82,
+    "sharpe": 0.8124445847381594,
+    "ann_pct": 40.000523567702785,
+    "mdd_additive_pct": -76.25264173915002,
+    "mdd_compounded_pct": -72.91067973734975,
+    "nw_t": 1.8631920048283015,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "is": {
+    "n": 151,
+    "sharpe": 0.5753752268798769,
+    "ann_pct": 32.098678829089906,
+    "mdd_additive_pct": -109.36015298817439,
+    "mdd_compounded_pct": -94.79149764042029,
+    "nw_t": 1.9739895743219888,
+    "years_positive_share": 0.8461538461538461,
+    "first": "2007-03-30",
+    "last": "2019-12-30"
+   },
+   "is_sign_consistent": true,
+   "dsr_4trials": 0.9429077065430433,
+   "benchmark_like_for_like": {
+    "n": 81,
+    "sharpe": 0.52295139593726,
+    "ann_pct": 9.155824765720475,
+    "mdd_additive_pct": -24.8498467675353,
+    "mdd_compounded_pct": -23.455950033953222,
+    "nw_t": 1.5134273947778945,
+    "years_positive_share": 0.7142857142857143,
+    "first": "2020-01-31",
+    "last": "2026-09-30"
+   },
+   "benchmark_sealed_convention": {
+    "n": 1700,
+    "sharpe": 0.4769966165757072,
+    "ann_pct": 9.53256243503446,
+    "mdd_additive_pct": -46.28952181984132,
+    "mdd_compounded_pct": -38.27402318766876,
+    "nw_t": 1.2476309615643857,
+    "years_positive_share": 0.8571428571428571,
+    "first": "2020-01-31",
+    "last": "2026-10-30"
+   },
+   "clauses": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": true,
+    "mdd_within_1p5x_own_bh": false,
+    "years_positive_ge_70pct": true,
+    "nw_t_ge_2": 0.0
+   },
+   "n_passed": 3,
+   "clauses_sealed_conv": {
+    "net_return_positive": true,
+    "sharpe_beats_own_bh": true,
+    "mdd_within_1p5x_own_bh": false,
+    "years_positive_ge_70pct": true,
+    "nw_t_ge_2": 0.0
+   },
+   "n_passed_sealed_conv": 3,
+   "p_two_sided": 0.06243525734638805,
+   "p_bonferroni_4": 0.2497410293855522
+  }
+ },
+ "markets_at_sealed_0p75": {
+  "SPX": {
+   "name": "SPX",
+   "index": "^GSPC",
+   "vol_index": "VIX",
+   "spread_vol_pts": 0.75,
    "n_months": 238,
    "traded": 116,
    "oos": {
@@ -83,6 +393,7 @@
    "name": "NDX",
    "index": "^NDX",
    "vol_index": "VXN",
+   "spread_vol_pts": 0.75,
    "n_months": 206,
    "traded": 98,
    "oos": {
@@ -154,6 +465,7 @@
    "name": "RUT",
    "index": "^RUT",
    "vol_index": "RVX",
+   "spread_vol_pts": 0.75,
    "n_months": 206,
    "traded": 88,
    "oos": {
@@ -225,6 +537,7 @@
    "name": "SX5E",
    "index": "^STOXX50E",
    "vol_index": "V2TX",
+   "spread_vol_pts": 0.75,
    "n_months": 233,
    "traded": 111,
    "oos": {
@@ -296,6 +609,41 @@
  "equal_weight_sleeve": {
   "oos": {
    "n": 77,
+   "sharpe": 0.8213743463222584,
+   "ann_pct": 27.25612281960556,
+   "mdd_additive_pct": -41.52107191656802,
+   "mdd_compounded_pct": -41.52107191656802,
+   "nw_t": 1.9163408363014884,
+   "years_positive_share": 0.7142857142857143,
+   "first": "2020-01-31",
+   "last": "2026-10-30"
+  },
+  "benchmark": {
+   "n": 81,
+   "sharpe": 0.7638679603255535,
+   "ann_pct": 13.605469703568554,
+   "mdd_additive_pct": -28.74734305605108,
+   "mdd_compounded_pct": -26.51410209237054,
+   "nw_t": 2.295607445625133,
+   "years_positive_share": 0.8571428571428571,
+   "first": "2020-01-31",
+   "last": "2026-09-30"
+  },
+  "clauses": {
+   "net_return_positive": true,
+   "sharpe_beats_own_bh": true,
+   "mdd_within_1p5x_own_bh": true,
+   "years_positive_ge_70pct": true,
+   "nw_t_ge_2": 0.0
+  },
+  "n_passed": 4,
+  "construction": "strict intersection, all constituents each month",
+  "months_dropped_for_missing_constituent": 10,
+  "n_constituents": 4
+ },
+ "equal_weight_sleeve_at_sealed_0p75": {
+  "oos": {
+   "n": 77,
    "sharpe": 0.8306889928230793,
    "ann_pct": 27.5845612377202,
    "mdd_additive_pct": -41.84435984807162,
@@ -324,15 +672,32 @@
    "nw_t_ge_2": 0.0
   },
   "n_passed": 4,
-  "construction": "strict intersection, all four markets each month",
+  "construction": "strict intersection, all constituents each month",
   "months_dropped_for_missing_constituent": 10,
   "n_constituents": 4
  },
- "skipped": {},
  "counts": {
   "markets_passing_all_5": 0,
   "markets_beating_own_bh": 2,
+  "markets_t_clause": 1,
+  "markets_mdd_clause": 1,
+  "markets_surviving_bonferroni": [
+   "SPX"
+  ],
+  "sleeve_clauses": 4,
   "markets_tested": 4
  },
- "reading": "0 of 4 markets pass all five sealed clauses and 2 beat their own buy-and-hold. The inference is taken from those counts and from the equal-weight sleeve, not from the single best market: a premium that is real but thin would show a majority passing and a sleeve that clears its benchmark; a best-of-four artefact would not."
+ "counts_at_sealed_0p75": {
+  "markets_passing_all_5": 0,
+  "markets_beating_own_bh": 2,
+  "markets_t_clause": 1,
+  "markets_mdd_clause": 1,
+  "markets_surviving_bonferroni": [
+   "SPX"
+  ],
+  "sleeve_clauses": 4,
+  "markets_tested": 4
+ },
+ "skipped": {},
+ "reading": "With measured costs and a like-for-like benchmark, 0 of 4 markets pass all five sealed clauses, 2 beat their own buy-and-hold, 1 clear the drawdown clause and 1 survives Bonferroni. The equal-weight sleeve scores 4/5. The inference is taken from those counts, not from the best market."
 }
