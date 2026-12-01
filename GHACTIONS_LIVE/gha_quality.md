@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 400 (parse errors: 0)
-- aggregate score: 94.9/100
+- aggregate score: 94.8/100
 - blocking violations: 101
 - runtime signals merged: True
 
@@ -14,7 +14,7 @@
 | Q3 | write-all-default | P1 | 27 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 21 |
-| Q6 | orphan-artifact | P2 | 173 |
+| Q6 | orphan-artifact | P2 | 172 |
 | Q7 | silent-failure | P0 | 40 |
 | Q8 | missing-timeout | P1 | 4 |
 | Q9 | secret-sprawl | P2 | 16 |
@@ -120,8 +120,8 @@
 | Daily Stock Data Refresh | 50 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 57 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
-| CI | 65 |
 | DB Freshness Guardian | 65 |
+| DB Sync: findtorontoevents.ca  torontoevent.net | 65 |
 | Verified pilot daily | 70 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
 
