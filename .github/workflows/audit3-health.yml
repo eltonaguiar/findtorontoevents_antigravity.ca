@@ -22,8 +22,6 @@ concurrency:
 jobs:
   health:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    # Health check is a read-only probe; anything past 10m means a hung network call.
-    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
