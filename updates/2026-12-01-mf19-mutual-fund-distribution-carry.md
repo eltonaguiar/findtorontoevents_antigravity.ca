@@ -106,7 +106,7 @@ tilt did what it claimed; it just did not pay.
 | CI-LB@2x > 0 | FAIL −5.869 | FAIL −3.080 |
 | both halves > 0 | PASS 1.309 / 2.331 | PASS 2.799 / 4.776 |
 | DSR ≥ 0.95 | FAIL 0.0128 | FAIL 0.1603 |
-| PBO < 0.05 | FAIL 0.3125 | FAIL 0.3125 |
+| PBO < 0.05 | FAIL 0.2875 | FAIL 0.2875 |
 | excess vs bench > 0 | FAIL −3.429 | FAIL −2.044 |
 | **status** | **KILL (2/7)** | **KILL (2/7)** |
 
@@ -114,10 +114,29 @@ DSR at the estate's real trial count of 24,935: **0.0002** price-only, 0.0110
 total-return.
 
 **Note on PBO, which differs from STK-19:** the corrected CSCV estimator here
-gives **0.078**, above the 0.05 threshold. So unlike STK-19 (corrected 0.0035 —
+gives **0.085**, above the 0.05 threshold. So unlike STK-19 (corrected 0.0035 —
 the screen's 0.1875 was pure estimator bias) MF-19 fails the PBO gate on *both*
 the screen's biased `1 − mean(ranks)` and the correct `frac(rank < 0.5)`. The
 KILL does not depend on the known PBO defect.
+
+**Self-found defect in this harness's PBO, corrected before the numbers were
+trusted.** The first run built the 19 sibling columns from the same panel used
+for the strategy, and that panel carries the benchmark (SPY) as a column because
+the excess gate needs it. So every "sibling" cell was silently allowed to hold
+SPY as an investable name — a different strategy from the 19 the screen scored,
+and a different PBO matrix. Measured both ways on the registered window:
+
+| sibling panel | columns | screen `1−mean` | corrected CSCV |
+|---|---|---|---|
+| as-shipped, funds + SPY | 8 | 0.3125 | 0.0780 |
+| **corrected, funds only** | **7** | **0.2875** | **0.0850** |
+
+The verdict is unchanged — 0.085 is still above 0.05, so MF-19 fails PBO on both
+estimators either way — but the published numbers were wrong and are now the
+fund-only ones. The lesson generalises: **a class-level PBO matrix must be built
+on exactly the universe the screen scored.** A benchmark column that is harmless
+inside a single strategy is contamination inside a sibling set. STK-19 uses the
+same construction and should be checked against this.
 
 Book hygiene: 3.00 names held, invested 93.27% of bars, 0 clipped bars. The
 near-empty-book defect from the first ETF-19 attempt (3.84% invested) did not

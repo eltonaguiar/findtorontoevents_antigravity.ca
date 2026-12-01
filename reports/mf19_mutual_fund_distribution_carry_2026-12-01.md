@@ -1,6 +1,6 @@
 # MF-19 — Mutual-fund distribution-yield carry (point-in-time)
 
-Generated 2026-12-01T12:14:20.454432+00:00Z · window **registered window 2012-01-03..2026-11-20** · 3744 bars · bench `SPY` · cost 20 bps
+Generated 2026-12-01T12:20:05.709893+00:00Z · window **registered window 2012-01-03..2026-11-20** · 3744 bars · bench `SPY` · cost 20 bps
 
 ## Verdict
 
@@ -13,7 +13,7 @@ Generated 2026-12-01T12:14:20.454432+00:00Z · window **registered window 2012-0
 | CI-LB@2x > 0 | — | -5.869 | FAIL |
 | both halves > 0 | — | 1.309 / 2.331 | PASS |
 | DSR >= 0.95 | — | 0.0128 | FAIL |
-| PBO < 0.05 | — | 0.3125 | FAIL |
+| PBO < 0.05 | — | 0.2875 | FAIL |
 | excess vs bench > 0 | — | -3.429 | FAIL |
 
 ## What was NOT_RUN, and why that was incomplete
@@ -55,7 +55,7 @@ The prediction was made before the data was read: VBMFX distributes monthly inco
 
 - Book collected **2.20 bps/day** of distribution vs benchmark **0.68 bps/day** on the same window.
 - DSR 0.0128 at the screen's 160 trials; **0.0002** at the estate's real 24935 trials.
-- PBO: screen scheme `1 − mean(ranks)` = 0.3125; corrected CSCV `frac(rank < 0.5)` = 0.078. The gate needs < 0.05 and the screen's estimator is biased upward — see `reports/REVIEW_ROUND_20261201_COPILOT.md`.
+- PBO: screen scheme `1 − mean(ranks)` = 0.2875; corrected CSCV `frac(rank < 0.5)` = 0.085. The gate needs < 0.05 and the screen's estimator is biased upward — see `reports/REVIEW_ROUND_20261201_COPILOT.md`.
 - Book hygiene: 3.0 names held, invested 93.27% of bars — a near-empty book (the ETF-19 first-attempt defect) did not recur.
 - 0 daily distribution returns ≥ 25% clipped by the guard (same guard as STK-19, count reported rather than silent).
 
