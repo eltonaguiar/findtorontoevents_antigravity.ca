@@ -27,6 +27,11 @@ import urllib.request
 # Columns the downstream code treats as numbers. Everything else stays a string
 # (timestamps are parsed by the ingest's own _ms/_iso helpers).
 _INT_COLS = ("id",)
+#: modsecurity on the 50webs host 412s Python client user agents; a browser UA
+#: passes. Keep this on every request that leaves this module.
+_WAF_SAFE_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+
 _FLOAT_COLS = ("entry_price", "exit_price", "intrabar_pnl_pct")
 
 
@@ -54,6 +59,16 @@ class HttpReader:
         body = json.dumps({**payload, "token": self.token}).encode()
         req = urllib.request.Request(self.url, data=body, method="POST")
         req.add_header("Content-Type", "application/json")
+        # 2026-12-01 ROOT CAUSE of the "HTTP 412: denied by modsecurity" that kept
+        # forward-observations-ingest red for days: the 50webs WAF rejects requests
+        # whose User-Agent is a Python client. Verified directly against the live
+        # endpoint -- Python-urllib/3.11 and python-requests/2.31.0 both return 412
+        # before PHP ever runs, while curl and browser UAs reach the script and get
+        # a normal 403 (bad token) or 200. The ingest was firing curl for its deploy
+        # ping and urllib for every read, so the ping passed and every real call was
+        # blocked. The earlier "it is the response size" diagnosis was wrong, which
+        # is why dropping --limit from 4000 to 50 never changed anything.
+        req.add_header("User-Agent", _WAF_SAFE_UA)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 raw = resp.read().decode(errors="ignore")
