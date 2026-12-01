@@ -68,21 +68,39 @@ header('Content-Type: application/json');
 // Credentials injected at deploy time by the workflow.
 $db_host = 'localhost';
 $db_name = 'ejaguiar1_stocks';
-$db_user = 'ejaguiar1';
+// 2026-12-01: this script connected as 'ejaguiar1' while injecting the
+// ejaguiar1_stocks password (DB_PASS_STOCKS), and every other client in this repo
+// authenticates as 'ejaguiar1_stocks'. MySQL answered "Access denied for user
+// ... (using password: YES)" -- a user/password mismatch, not a bad secret.
+// Both candidate users are tried in order so the endpoint is right whichever
+// grant this shared host actually has, and the ping reports which one worked.
+$db_users = array('ejaguiar1_stocks', 'ejaguiar1');
 $db_pass = ''; // FORWARD_DB_PASS
 
 $op = isset($payload['op']) ? (string)$payload['op'] : '';
 
-if ($op === 'ping') {
-    echo json_encode(array('status' => 'ok', 'ping' => true,
-                           'db' => $db_name, 'timestamp' => date('c')));
-    exit;
-}
 
-$link = @mysql_connect($db_host, $db_user, $db_pass);
+$link = false;
+$db_user = '';
+$db_auth_errors = array();
+foreach ($db_users as $candidate) {
+    $try = @mysql_connect($db_host, $candidate, $db_pass);
+    if ($try) { $link = $try; $db_user = $candidate; break; }
+    $db_auth_errors[] = $candidate . ': ' . mysql_error();
+}
 if (!$link) {
     header('HTTP/1.1 500 Internal Server Error');
     echo json_encode(array('error' => 'connect failed: ' . mysql_error()));
+    exit;
+}
+
+// 2026-12-01: ping moved BELOW the connect. It used to answer before the DB was
+// touched, so the deploy step's "ping: HTTP 200" was green for days while every
+// real call failed on credentials. A ping that cannot see the database is not a
+// health check.
+if ($op === 'ping') {
+    echo json_encode(array('status' => 'ok', 'ping' => true, 'db' => $db_name,
+                           'connected_as' => $db_user, 'timestamp' => date('c')));
     exit;
 }
 if (!@mysql_select_db($db_name, $link)) {
