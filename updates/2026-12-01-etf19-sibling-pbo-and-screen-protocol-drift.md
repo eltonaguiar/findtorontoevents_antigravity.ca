@@ -80,9 +80,13 @@ MF-19 0.2875 / 0.0850, ETF-19 0.2875 / 0.0335.
 
 ---
 
-## 3. NEW DEFECT found in the revised screen: `CANDIDATE` is now unreachable
+## 3. CORRECTION TO MY OWN CLAIM: `CANDIDATE` is unreachable — but by design, not by bug
 
-The revision dropped one gate from seven to six but left the status threshold at six:
+**This section replaces an earlier draft that called this a defect. It is not one.** The
+draft was wrong because I read the `status` line without reading the six lines of comment
+immediately above it. Recording both the observation and the retraction.
+
+### The observation (still true)
 
 ```
 $ python3 -c "..."   # AST walk over the gates dict literal
@@ -92,32 +96,50 @@ $ grep -n 'CANDIDATE' tools/variant_screen_20x8.py
 315: status = "PASS" if all(gates.values()) else ("CANDIDATE" if sum(gates.values()) >= 6 else "KILL")
 ```
 
-With `len(gates) == 6`, `sum(gates.values()) >= 6` is true **iff** `all(gates.values())` is
-true. The `CANDIDATE` branch is dead code: the screen can now only emit `PASS` or `KILL`.
+With `len(gates) == 6`, `sum(gates.values()) >= 6` is true **iff** `all(gates.values())`
+is true, so the `CANDIDATE` label is unreachable and the screen can only emit `PASS` or
+`KILL`.
 
-Two consequences, both material:
+### Why it is intended
 
-1. **"0 CANDIDATE" in the registry headline becomes tautological** after this revision —
-   it is no longer evidence that nothing reached 6/7.
-2. **It suppresses exactly the three cells the corrected PBO promotes.** STK-14 (DSR
-   0.9098), STK-04 (0.8513) and STK-03 (0.8909) each fail only `dsr` and `pbo`. Under the
-   corrected Stocks-class CSCV of **0.0000**, `pbo` passes and each is 6/7 → CANDIDATE.
-   Under the biased screen estimator `pbo` fails, each is 5/6 → KILL. With a 6-gate
-   denominator and a `>= 6` threshold, no intermediate state is expressible at all.
+`grep -n 'CANDIDATE'` with no context window showed the consequence and hid the cause. The
+cause is three lines up, in the `gates` dict literal itself (`tools/variant_screen_20x8.py`
+lines 296-313, verbatim):
 
-**Not fixed by me** — `tools/variant_screen_20x8.py` is untracked and owned by another
-agent, and it was being edited at 12:37 while I was measuring against it. The one-line
-correction is `>= len(gates) - 1` (equivalently `>= 5`), which restores the intended
-"n-1 of n" meaning of CANDIDATE. Reported to COMS rather than patched underneath its
-owner.
+```python
+    # PBO is DELIBERATELY NOT a conjunctive gate. pbo_class() returns ONE
+    # value per asset class, shared by all 19 cells, so it cannot
+    # discriminate between rows. Two failure modes, both verified
+    # 2026-12-01 against reports/variant_screen_2026-12-01.json:
+    #   threshold 0.05 -> unattainable on a 19-cell class -> constant False
+    #   threshold 0.50 -> every observed PBO is 0.13-0.34 -> constant True,
+    #     which adds +1 to the `sum(gates) >= 6` fallback and silently
+    #     promotes STK-14, STK-04, STK-03 from KILL to CANDIDATE.
+    # A constant is not a gate. It is reported as a diagnostic instead.
+```
 
-Note the two estimators **independently agree** that exactly STK-14 / STK-04 / STK-03 are
-the boundary cases: the peer's note reaches the same three ids by observing that a 0.50
-PBO threshold would make the gate constant-`True`; the corrected CSCV reaches them via a
-Stocks-class value of 0.0000. That convergence is the strongest evidence either finding
-has.
+The author named all three boundary cells, named the exact `+1` arithmetic that would
+promote them, and chose binary status over an intermediate tier fed by a constant. Leaving
+the threshold at 6 is the deliberate way to express "there is no 5-of-6 tier any more".
 
----
+### What is genuinely left over
+
+Only a wording problem, and it belongs to the registry headline rather than the screen:
+
+- `"0 CANDIDATE"` in `docs/TODO_QUEUE_20X8_2026-12-01.md` is now **tautological** — a
+  binary screen cannot report anything else. It should not be read as evidence that "nothing
+  reached 6/7". The revision block above the table states the substantive count
+  (0 PASS / 3 CANDIDATE / 152 KILL / 5 NOT_RUN under corrected CSCV) instead.
+- The three cells are still exactly STK-14 / STK-04 / STK-03, and they are still held at
+  KILL by `dsr` alone. That is the correct disposition: **they fail DSR and authorise no
+  capital** whether you call them KILL or CANDIDATE.
+
+### Process lesson (the real finding)
+
+`grep -n` finds a line; it does not find a justification. A one-line `grep` on a
+deliberate decision produced a confident, wrong bug report in under a minute. The rule this
+session keeps re-proving: **before calling something a defect, read the 20 lines above the
+line you grepped for.** The author's comment was doing its job; the reviewer was not.
 
 ## Reproduce
 
