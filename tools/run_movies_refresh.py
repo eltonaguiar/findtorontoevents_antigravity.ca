@@ -48,6 +48,52 @@ def endpoint_label(url):
     return urllib.parse.urlsplit(url).path or "/"
 
 
+# A 5xx body is withheld from the log by default because PHP error pages can echo the
+# request URL (which carries MS2_SYNC_KEY). Redaction already exists for the non-JSON
+# path, so the same treatment can be applied here - and it must be, because the body is
+# the only place the cause appears. On 2026-12-01 both hosts returned 500 for six days
+# and the log only ever said "HTTP 500"; the body said
+# "SQLSTATE[28000] [1045] Access denied for user 'ejaguiar1_tvmoviestrailers'@'localhost'".
+ERROR_BODY_LIMIT = 400
+
+# Failures that retrying cannot fix: they are configuration/authorisation state, so a
+# retry only burns 30s and three attempts per run. Match on the text the server sends.
+CREDENTIAL_ERROR_MARKERS = (
+    "access denied",
+    "sqlstate[28000]",
+    "[1045]",
+    "[1044]",
+    "[1049]",
+    "unknown database",
+    "permission denied",
+    "credentials are not configured",
+)
+
+
+def is_credential_failure(text):
+    lowered = text.lower()
+    return any(marker in lowered for marker in CREDENTIAL_ERROR_MARKERS)
+
+
+def http_error_detail(error):
+    """Read a bounded, secret-redacted snippet of an HTTPError's body.
+
+    Returns "" when the body cannot be read. Never raises: the caller is already
+    handling a failure and must not be replaced by a different one.
+    """
+    try:
+        payload = error.read(ERROR_BODY_LIMIT)
+    except Exception:
+        return ""
+    if not payload:
+        return ""
+    if isinstance(payload, bytes):
+        text = payload.decode("utf-8", "replace")
+    else:
+        text = str(payload)
+    return redact_secrets(text)[:ERROR_BODY_LIMIT]
+
+
 def request_json(url, timeout):
     label = endpoint_label(url)
     last_error = None
@@ -78,16 +124,24 @@ def request_json(url, timeout):
                 # check; its text is the only thing that identifies the cause. Redacted for the key.
                 raise RefreshError(f"{label} returned 200 but not JSON: {snippet}") from None
         except urllib.error.HTTPError as error:
-            # The response body is deliberately not reported: a PHP error page can
-            # echo the request URL, and that URL contains the sync key.
+            # The body is reported only after redact_secrets() strips the sync key: it is
+            # the sole place a 5xx names its cause, and hiding it entirely cost six days
+            # of "HTTP 500" logs with no diagnosis.
+            detail = http_error_detail(error)
+            reason = f"HTTP {error.code} from {label}"
+            if detail:
+                reason = f"{reason}: {detail}"
+            if detail and is_credential_failure(detail):
+                # Authorisation/config state, not a transient hiccup: retrying cannot help.
+                raise RefreshError(reason) from None
             if error.code >= 500 and attempt < SERVER_ERROR_ATTEMPTS:
-                last_error = f"HTTP {error.code} from {label}"
+                last_error = reason
                 wait = 10 * attempt
                 print(f"WARN: {last_error} (attempt {attempt}/{SERVER_ERROR_ATTEMPTS}), retrying in {wait}s",
                       file=sys.stderr, flush=True)
                 time.sleep(wait)
                 continue
-            raise RefreshError(f"HTTP {error.code} from {label}") from None
+            raise RefreshError(reason) from None
         except urllib.error.URLError:
             raise RefreshError(f"transport failure contacting {label}") from None
         except (TimeoutError, OSError):
