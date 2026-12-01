@@ -73,3 +73,26 @@ The sealed results doc reports "ann %" **per unit vega**, which is why it shows 
 shows +43.52 %. Sharpe, MDD and t are invariant to that choice, so no verdict changes — but the two
 columns should not be compared directly. Additive metrics are used throughout because a single month
 can lose more than 100 % of capital, which makes a compounded curve go negative.
+
+## Correction 2026-12-01 (same day) — the S1 drawdown figure was normalisation-dependent
+
+Found while extending this test to the other three index vol markets
+(`research/VAR_SWAP_V5_MULTI_2026-12-01.md`).
+
+`w = w / w.mean()` above normalises to mean 1.0 over the **full** sample, but the statistics are then
+reported over the **OOS window only**. S1's average weight inside that window is ~0.845, so part of
+its drawdown reduction was under-deployment during the period being judged, not sizing skill.
+Normalising within the evaluated window instead — the only defensible reading of "matched average
+exposure" — gives:
+
+| SPX, S1 | MDD % | Calmar | Sharpe | t |
+|---|---|---|---|---|
+| as reported above | −48.06 | 0.75 | 0.92 | 2.36 |
+| matched within the OOS window | **−56.85** | 0.75 | 0.92 | 2.36 |
+
+Sharpe, Calmar and t are scale-invariant, exactly as the prereg predicted, so those are unchanged.
+The drawdown is not scale-invariant. **At matched exposure S1 does not clear the −50.6 % clause even
+in SPX**, so the sentence above — "the drawdown clause *is* reachable at matched exposure" — is
+**withdrawn**. The Calmar improvement (0.67 → 0.75) stands as a genuine return-per-drawdown gain; the
+absolute clause stays unmet, and the S-PARTIAL label stands on the narrower ground that S1 improves
+Calmar without clearing the drawdown limit.
