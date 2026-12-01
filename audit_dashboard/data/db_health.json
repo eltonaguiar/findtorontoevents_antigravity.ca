@@ -1,13 +1,26 @@
 {
-  "generated_at": "2026-12-01T01:15:10.867061+00:00",
+  "generated_at": "2026-12-01T03:49:17.553007+00:00",
   "host": "mysql.50webs.com",
   "database": "ejaguiar1_stocks",
   "engine": "MySQL 8.4.7",
   "checks": {
+    "status_standardization": {
+      "name": "status_standardization",
+      "ok": true,
+      "elapsed_s": 0.62,
+      "attempts": 1,
+      "data": {
+        "non_canonical": {},
+        "n_non_canonical": 0,
+        "tier": "green",
+        "threshold_pass": true
+      },
+      "tier_label": "Tier 1"
+    },
     "ghost_rows": {
       "name": "ghost_rows",
       "ok": true,
-      "elapsed_s": 473.97,
+      "elapsed_s": 482.22,
       "attempts": 1,
       "data": {
         "total_ghost_rows": 22947,
@@ -131,32 +144,10 @@
       },
       "tier_label": "Tier 1"
     },
-    "pnl_integrity": {
-      "name": "pnl_integrity",
-      "ok": true,
-      "elapsed_s": 0.52,
-      "attempts": 1,
-      "data": {
-        "sampled": 24158,
-        "id_range": [
-          16262086,
-          16462086
-        ],
-        "metric": "sign_consistency (direction-aware, leverage-agnostic)",
-        "gt1pct_mismatch": 130,
-        "sign_mismatch": 130,
-        "mismatch_pct": 0.54,
-        "naive_magnitude_mismatch": 6535,
-        "naive_magnitude_mismatch_pct": 27.05,
-        "tier": "green",
-        "threshold_pass": true
-      },
-      "tier_label": "Tier 1"
-    },
     "won_pnl_contradiction": {
       "name": "won_pnl_contradiction",
       "ok": true,
-      "elapsed_s": 0.23,
+      "elapsed_s": 0.69,
       "attempts": 1,
       "data": {
         "by_status": [
@@ -168,9 +159,9 @@
           },
           {
             "status": "SL_HIT",
-            "n": 4039,
-            "avg_pnl": -3.1610562,
-            "negative_pnl_count": 4039
+            "n": 4050,
+            "avg_pnl": -3.15930519,
+            "negative_pnl_count": 4050
           },
           {
             "status": "LOST",
@@ -188,11 +179,11 @@
     "open_bloat": {
       "name": "open_bloat",
       "ok": true,
-      "elapsed_s": 29.53,
+      "elapsed_s": 27.72,
       "attempts": 1,
       "data": {
-        "open_count": 102201,
-        "info_schema_estimate": 172045,
+        "open_count": 102261,
+        "info_schema_estimate": 172015,
         "bt_backtest_trades": {
           "open_count": 29247197,
           "total_count": 32441049,
@@ -200,17 +191,17 @@
           "count_suspect": false
         },
         "trading_picks": {
-          "open_count": 102201,
+          "open_count": 102261,
           "active_count": 53,
-          "total_count": 155998,
-          "info_schema_estimate": 172045,
+          "total_count": 156069,
+          "info_schema_estimate": 172015,
           "count_suspect": false
         },
-        "last_terminal_write": "2026-11-30 23:43:22",
+        "last_terminal_write": "2026-12-01 02:51:58",
         "hours_since_last_close": 1,
         "validator_frozen": false,
         "open_bloat": {
-          "open": 102201,
+          "open": 102261,
           "active": 53,
           "fail": true
         },
@@ -219,14 +210,23 @@
       },
       "tier_label": "Tier 1"
     },
-    "status_standardization": {
-      "name": "status_standardization",
+    "pnl_integrity": {
+      "name": "pnl_integrity",
       "ok": true,
-      "elapsed_s": 0.2,
+      "elapsed_s": 1.42,
       "attempts": 1,
       "data": {
-        "non_canonical": {},
-        "n_non_canonical": 0,
+        "sampled": 24158,
+        "id_range": [
+          16262086,
+          16462086
+        ],
+        "metric": "sign_consistency (direction-aware, leverage-agnostic)",
+        "gt1pct_mismatch": 130,
+        "sign_mismatch": 130,
+        "mismatch_pct": 0.54,
+        "naive_magnitude_mismatch": 6535,
+        "naive_magnitude_mismatch_pct": 27.05,
         "tier": "green",
         "threshold_pass": true
       },
@@ -234,7 +234,7 @@
     }
   },
   "overall": {
-    "elapsed_s": 504.45,
+    "elapsed_s": 512.68,
     "checks_run": 5,
     "checks_passed": 3,
     "checks_failed": 2,
