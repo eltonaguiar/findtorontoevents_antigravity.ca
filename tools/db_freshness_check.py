@@ -211,8 +211,21 @@ def check_live_picks(conn: Any) -> Dict[str, Any]:
     return result
 
 
+# 2026-12-01: the resolver_outputs query filtered on
+#   status IN ('closed','CLOSED','resolved','RESOLVED','expired','EXPIRED')
+# but trading_picks does not use those words. Its real vocabulary is
+# OPEN / ACTIVE / TP_HIT / SL_HIT / LOST / TIME_EXIT / EXPIRED, so the filter
+# matched only the discard bucket: on 2026-12-01T11:54Z it reported 4789 minutes
+# stale (newest EXPIRED = 2026-11-28 04:04:26) while TP_HIT, SL_HIT and LOST rows
+# were being written hourly into the same table. A monitor that reads 3 days stale
+# over a live feed teaches everyone to ignore red, so measure the statuses that
+# actually mean "the resolver closed something".
+CLOSED_STATUSES = ("TP_HIT", "SL_HIT", "LOST", "TIME_EXIT", "EXPIRED",
+                   "CLOSED", "closed")
+
+
 def check_resolver_outputs(conn: Any) -> Dict[str, Any]:
-    """Check freshness of most recently resolved (closed) pick."""
+    """Check freshness of the newest pick the resolver actually closed."""
     result: Dict[str, Any] = {
         "check": "resolver_outputs",
         "table": "trading_picks",
@@ -223,11 +236,13 @@ def check_resolver_outputs(conn: Any) -> Dict[str, Any]:
     }
     try:
         with conn.cursor() as cur:
+            _ph = ", ".join(["%s"] * len(CLOSED_STATUSES))
             cur.execute(
                 "SELECT MAX(updated_at), "
                 "  SUM(CASE WHEN DATE(updated_at) = CURDATE() THEN 1 ELSE 0 END) "
                 "FROM trading_picks "
-                "WHERE status IN ('closed', 'CLOSED', 'resolved', 'RESOLVED', 'expired', 'EXPIRED')"
+                f"WHERE status IN ({_ph})",
+                CLOSED_STATUSES,
             )
             row = cur.fetchone()
             if row:

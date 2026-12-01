@@ -583,9 +583,21 @@ def main():
                 print(f"  [{system}] {'closed' if is_closed else 'active'}: {p_cnt} picks, {o_cnt} outcomes")
 
         # ── Summary ── (best-effort after commit; InnoDB COUNT(*) on 125k+ rows can hit read timeout)
+        # 2026-12-01: this block ran on a connection that had just spent ~100 s
+        # inserting 139k rows. MySQL had dropped it, so the first COUNT(*) raised
+        # (2013, 'Lost connection to MySQL server during query (timed out)') and the
+        # whole report was downgraded to a ::warning. Ping first (reconnect), and if
+        # COUNT(*) still fails fall back to the information_schema estimate and SAY
+        # that the number is approximate rather than reporting nothing.
         lp_total = so_total = None
         by_system = []
         by_status = []
+        lp_total_is_estimate = False
+        so_total_is_estimate = False
+        try:
+            conn.ping(reconnect=True)
+        except Exception as _ping_exc:
+            print(f"::warning::summary reconnect failed ({_ping_exc}); continuing")
         try:
             cur.execute("SELECT COUNT(*) FROM at_local_picks")
             lp_total = cur.fetchone()[0]
@@ -598,15 +610,32 @@ def main():
             cur.execute("SELECT status, COUNT(*) FROM at_local_picks GROUP BY status ORDER BY 2 DESC")
             by_status = cur.fetchall()
         except Exception as exc:
-            print(f"::warning::Post-commit backfill summary query skipped ({exc})")
+            print(f"::warning::Post-commit backfill summary query unavailable ({exc}); "
+                  "falling back to the information_schema estimate")
+            try:
+                conn.ping(reconnect=True)
+                cur.execute(
+                    "SELECT TABLE_NAME, TABLE_ROWS FROM information_schema.TABLES "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME IN ('at_local_picks', 'at_signal_outcomes')"
+                )
+                for name, rows in cur.fetchall() or []:
+                    if name == "at_local_picks" and lp_total is None:
+                        lp_total, lp_total_is_estimate = int(rows or 0), True
+                    elif name == "at_signal_outcomes" and so_total is None:
+                        so_total, so_total_is_estimate = int(rows or 0), True
+            except Exception as exc2:
+                print(f"::warning::summary estimate also unavailable ({exc2})")
 
         print(f"\n=== BACKFILL COMPLETE ===")
         print(f"New picks inserted: {total_picks}")
         print(f"New outcomes inserted: {total_outcomes}")
         if lp_total is not None:
-            print(f"Total at_local_picks: {lp_total}")
+            print(f"Total at_local_picks: {'~' if lp_total_is_estimate else ''}{lp_total}"
+                  + (" (information_schema estimate)" if lp_total_is_estimate else ""))
         if so_total is not None:
-            print(f"Total at_signal_outcomes: {so_total}")
+            print(f"Total at_signal_outcomes: {'~' if so_total_is_estimate else ''}{so_total}"
+                  + (" (information_schema estimate)" if so_total_is_estimate else ""))
         if by_system:
             print(f"\nBy source system:")
             for sys_name, cnt in by_system:
