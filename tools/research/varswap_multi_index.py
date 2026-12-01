@@ -30,7 +30,7 @@ CACHE = REPO / "data" / "cache" / "vol"
 OUT = REPO / "research" / "VAR_SWAP_MULTI_INDEX_2026-12-01.json"
 sys.path.insert(0, str(REPO / "tools" / "research"))
 from var_swap_forward import var_swap_trades  # noqa: E402
-from vrp_forward import fetch, nw_t, window  # noqa: E402
+from vrp_forward import MAX_STALE_BDAYS, _check_freshness, fetch, nw_t, window  # noqa: E402
 
 MARKETS = [
     ("SPX", "^GSPC", "VIX", "S&P 500"),
@@ -41,20 +41,32 @@ MARKETS = [
 
 
 def load_vol(code: str) -> pd.Series | None:
-    """CBOE CSV (DATE,OPEN,HIGH,LOW,CLOSE) or STOXX txt (Date;Symbol;Indexvalue)."""
+    """CBOE CSV (DATE,OPEN,HIGH,LOW,CLOSE) or STOXX txt (Date;Symbol;Indexvalue).
+
+    These history files are downloaded by hand, not refreshed by `fetch`, so they get the same
+    freshness contract: a file that lags the as-of date by more than MAX_STALE_BDAYS warns (it does not
+    raise - a closed market or a stale static download must not abort a historical backtest, but it
+    must not pass silently either).
+    """
     f = CACHE / f"{code}_History.csv"
     if f.exists():
         d = pd.read_csv(f)
         d["DATE"] = pd.to_datetime(d["DATE"], format="%m/%d/%Y", errors="coerce")
         s = d.dropna(subset=["DATE"]).set_index("DATE")["CLOSE"].astype(float).sort_index()
-        return s[s > 0]
+        s = s[s > 0]
+        if len(s):
+            _check_freshness(s, code, False, MAX_STALE_BDAYS, None)
+        return s
     f = CACHE / f"{code}_History.txt"
     if f.exists():
         d = pd.read_csv(f, sep=";", encoding="utf-8-sig")
         d.columns = [c.strip().lstrip("\ufeff") for c in d.columns]
         d["Date"] = pd.to_datetime(d["Date"], format="%d.%m.%Y", errors="coerce")
         s = d.dropna(subset=["Date"]).set_index("Date")["Indexvalue"].astype(float).sort_index()
-        return s[s > 0]
+        s = s[s > 0]
+        if len(s):
+            _check_freshness(s, code, False, MAX_STALE_BDAYS, None)
+        return s
     return None
 
 
