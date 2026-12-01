@@ -1,0 +1,63 @@
+name: varswap ledger settle
+
+# Settles the two pending VRP/variance-swap ledger rows, which expire 2026-12-31.
+#
+# Why a workflow and not a reminder: the rows are the only forward evidence in the VRP work, and they
+# must be settled against the real 2026-12-31 closes, not against whatever CSV happens to be on disk.
+# `varswap_ledger_resolve.py` refuses to mark a row before expiry and `--refresh` re-fetches prices
+# through the freshness guard, so this job either produces an honest settlement or fails loudly.
+#
+# Window: 2027-01-01..2027-01-08 daily. The 1st is a market holiday, and a settlement needs the
+# December close, so the early runs are expected to be no-ops ("0 rows resolvable") until the data
+# exists. The job exits 0 in that case; it does not fabricate a mark.
+#
+# Nothing here sizes real money and nothing here is a signal.
+
+on:
+  schedule:
+    - cron: '20 3 1-8 1 *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: varswap-ledger-settle
+  cancel-in-progress: false
+
+jobs:
+  settle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        run: pip install --quiet pandas numpy yfinance pyarrow
+
+      - name: Settle pending rows
+        run: |
+          set -o pipefail
+          python tools/research/varswap_ledger_resolve.py --refresh --asof 2026-12-31 | tee /tmp/settle.log
+
+      - name: Commit settlement
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- research/var_swap_ledger.jsonl research/vrp_forward_ledger.jsonl research/VAR_SWAP_LEDGER_STATUS.json; then
+            echo "no ledger change to commit (rows not resolvable yet)"
+            exit 0
+          fi
+          git config user.name "varswap-ledger-bot"
+          git config user.email "actions@github.com"
+          git add research/var_swap_ledger.jsonl research/vrp_forward_ledger.jsonl research/VAR_SWAP_LEDGER_STATUS.json
+          git commit -m "Settle the 2026-12-31 variance rows against real closes [skip ci]"
+          git push origin HEAD:main
