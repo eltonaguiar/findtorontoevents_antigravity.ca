@@ -120,10 +120,10 @@
 | Daily Stock Data Refresh | 50 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 57 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
-| CI | 65 |
 | DB Freshness Guardian | 65 |
 | Verified pilot daily | 70 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
+| [torontoevent.net] Deploy Rise of the Claw | 72 |
 
 ## Advisory findings (P2)
 

@@ -34,10 +34,6 @@ jobs:
     env:
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
       DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
-      # ejaguiar1_stocks refuses connections from anywhere but the 50webs host, so
-      # a runner holds a valid password and still cannot connect. The reads happen
-      # on that host instead, through scripts/db_read_runner.php.
-      FORWARD_READ_URL: "https://findtorontoevents.ca/_fwd_read_tmp.php"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -53,52 +49,6 @@ jobs:
       - name: Install DB driver
         run: python3 -m pip install --quiet 'pymysql>=1.1'
 
-      - name: Deploy the 50webs read endpoint
-        if: env.DB_PASS_STOCKS != ''
-        env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
-          FTP_PASS: ${{ secrets.FTP_PASS }}
-          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "$FTP_HOST" ] || [ -z "$DB_SCRIPT_TOKEN" ]; then
-            echo "::warning title=forward-observations::FTP or token secret missing — cannot deploy read endpoint"
-            exit 0
-          fi
-          sudo apt-get install -y lftp >/dev/null 2>&1 || true
-
-          # Inject the token and the password at deploy time. The committed file
-          # holds placeholders only; if injection fails the script refuses to run
-          # (it checks for the placeholder prefix), so a bad deploy fails closed.
-          python3 - <<'PY'
-          import os, pathlib
-          src = pathlib.Path('scripts/db_read_runner.php').read_text()
-          out = (src.replace('FORWARD_READ_TOKEN_PLACEHOLDER', os.environ['DB_SCRIPT_TOKEN'])
-                    .replace("$db_pass = ''; // FORWARD_DB_PASS",
-                             "$db_pass = '" + os.environ['DB_PASS_STOCKS'].replace("'", "\\'") + "';"))
-          assert 'FORWARD_READ_TOKEN_PLACEHOLDER' not in out, 'token injection failed'
-          pathlib.Path('/tmp/fwd_read_injected.php').write_text(out)
-          print('injected endpoint script')
-          PY
-
-          cat > /tmp/lftp_fwd.script << LFTPEOF
-          set ftp:ssl-force true
-          set ssl:verify-certificate no
-          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
-          put /tmp/fwd_read_injected.php -o _fwd_read_tmp.php
-          LFTPEOF
-          lftp -f /tmp/lftp_fwd.script
-
-          # No ?token= in the URL: the token travels in the POST body, so it stays
-          # out of FTP-side and proxy access logs.
-          code=$(curl -s -o /tmp/fwd_ping.json -w '%{http_code}' \
-            -H 'Content-Type: application/json' \
-            --max-time 30 -X POST "$FORWARD_READ_URL" \
-            -d "{\"op\":\"ping\",\"token\":\"$DB_SCRIPT_TOKEN\"}")
-          echo "read endpoint ping: HTTP $code"; cat /tmp/fwd_ping.json || true
-          [ "$code" = "200" ] || { echo "::error::read endpoint unreachable (HTTP $code)"; exit 1; }
-
       - name: Ingest honest cohort into the forward ledger
         run: |
           if [ -z "$DB_PASS_STOCKS" ] && [ -z "$DB_PASSWORDS_JSON" ]; then
@@ -107,8 +57,6 @@ jobs:
           fi
           python3 -m alpha_engine.forward_observations_ingest \
             --apply --json --ledger reports/forward_observations.jsonl \
-            --source-url "$FORWARD_READ_URL" \
-            --source-token "${{ secrets.DB_SCRIPT_TOKEN }}" \
             | tee /tmp/forward_ingest.json
 
       - name: Forward-growth watchdog (B3)
