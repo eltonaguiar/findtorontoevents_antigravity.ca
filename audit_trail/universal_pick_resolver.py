@@ -115,12 +115,75 @@ def _max_hold_hours_for(pick: dict) -> int:
 
 RESOLVED_FILE = ROOT / "audit_trail" / "data" / "universal_resolved_picks.json"
 
+
+def _resolve_log_level() -> int:
+    """Read the log level from ``ALPHA_LOG_LEVEL`` (default ``INFO``).
+
+    This module used to hardcode ``level=logging.INFO`` while emitting every
+    per-symbol diagnostic at DEBUG, so in CI it could report
+    "Intrabar OHLC cached for 12/57 symbols" and never name the 45 that failed
+    or say why. Honour the environment so a debugging run can raise verbosity
+    without a code change.
+    """
+    raw = (os.getenv("ALPHA_LOG_LEVEL") or "INFO").strip().upper()
+    resolved = logging.getLevelName(raw)
+    return resolved if isinstance(resolved, int) else logging.INFO
+
+
 logging.basicConfig(
-    level=logging.INFO,
+    level=_resolve_log_level(),
     format="%(asctime)s [%(levelname)s] %(message)s",
     datefmt="%Y-%m-%dT%H:%M:%S",
 )
 log = logging.getLogger("universal_resolver")
+
+# --- per-symbol failure observability -------------------------------------
+# Answers "is a crypto being looked up against a stock database, or is the
+# symbol name slightly wrong?". Each record carries symbol, provider, asset
+# class and reason so the answer is in the log instead of in an investigation.
+_SYMBOL_FAILURES: list = []
+
+
+def _log_symbol_failure(symbol, provider, reason, asset_class=None):
+    """Record and emit a per-symbol resolution failure at WARNING."""
+    record = {
+        "symbol": str(symbol),
+        "provider": str(provider),
+        "asset_class": str(asset_class or "unknown"),
+        "reason": str(reason)[:200],
+    }
+    _SYMBOL_FAILURES.append(record)
+    log.warning(
+        "symbol resolution failed | symbol=%s provider=%s asset_class=%s reason=%s",
+        record["symbol"], record["provider"], record["asset_class"], record["reason"],
+    )
+    return record
+
+
+def _symbol_failure_summary():
+    """Emit a NAMED summary of recorded failures, deduplicated by symbol."""
+    if not _SYMBOL_FAILURES:
+        log.info("symbol resolution: no per-symbol failures recorded")
+        return
+    by_symbol = {}
+    for failure in _SYMBOL_FAILURES:
+        prev = by_symbol.get(failure["symbol"])
+        if prev is None:
+            by_symbol[failure["symbol"]] = dict(failure, attempts=1)
+        else:
+            prev["attempts"] += 1
+    providers = defaultdict(int)
+    for failure in _SYMBOL_FAILURES:
+        providers[failure["provider"]] += 1
+    log.warning(
+        "symbol resolution: %d failure(s) across %d distinct symbol(s); by provider=%s",
+        len(_SYMBOL_FAILURES), len(by_symbol), dict(providers),
+    )
+    for sym, rec in list(by_symbol.items())[:50]:
+        log.warning(
+            "  failed symbol=%s provider=%s asset_class=%s attempts=%d reason=%s",
+            sym, rec["provider"], rec["asset_class"], rec["attempts"], rec["reason"],
+        )
 
 # Systems that have their own tracker and should skip universal resolution
 # (unless their picks are stale > 48h)
@@ -529,7 +592,7 @@ def _fetch_yfinance_prices(symbols: list[str]) -> dict[str, float]:
     try:
         import yfinance as yf
     except ImportError:
-        log.debug("yfinance not available for non-crypto price resolution")
+        log.error("yfinance not installed — every non-crypto symbol will fail to resolve")
         return {}
 
     prices = {}
@@ -610,7 +673,7 @@ def _fetch_yfinance_ohlcv(symbol: str, period: str = "5d", interval: str = "1h")
             log.debug("  yfinance intrabar: %s -> %d bars (%s)", symbol, len(bars), interval)
         return bars
     except Exception as e:
-        log.debug("  yfinance intrabar failed for %s: %s", symbol, e)
+        _log_symbol_failure(symbol, "yfinance", e, asset_class="non-crypto")
         return []
 
 
@@ -649,7 +712,7 @@ def _fetch_binance_klines_ohlcv(symbol: str, interval: str = "1h", limit: int = 
                 log.debug("  binance intrabar: %s -> %d bars (%s)", symbol, len(bars), interval)
                 return bars
         except Exception as e:
-            log.debug("  binance intrabar failed for %s on %s: %s", symbol, host, e)
+            _log_symbol_failure(symbol, f"binance:{host}", e, asset_class="crypto")
             continue
     return []
 
@@ -1418,10 +1481,16 @@ def main():
                 if bars:
                     ohlc_bars_cache[norm_sym] = bars
             except Exception as e:
-                log.debug("OHLC pre-fetch failed for %s: %s", norm_sym, e)
+                _log_symbol_failure(
+                    norm_sym,
+                    "yfinance" if is_nc else "binance",
+                    e,
+                    asset_class="non-crypto" if is_nc else "crypto",
+                )
             time.sleep(0.1)
         n_cached = sum(1 for v in ohlc_bars_cache.values() if v)
         log.info("Intrabar OHLC cached for %d/%d symbols", n_cached, len(all_syms_ohlc))
+        _symbol_failure_summary()
 
     if not prices:
         log.error("No prices available from any API — aborting")
@@ -1471,7 +1540,10 @@ def main():
                 from audit_trail.feature_enricher import enrich_pick_with_features
                 pick = enrich_pick_with_features(pick)
             except Exception as e:
-                log.debug("Feature enrichment failed for %s: %s", pick.get("symbol", "?"), e)
+                log.warning(
+                    "feature enrichment failed | symbol=%s reason=%s",
+                    pick.get("symbol", "?"), e,
+                )
             
             pick_id = make_pick_id(pick)
 

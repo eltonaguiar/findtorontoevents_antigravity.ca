@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from audit_trail import universal_pick_resolver
 
 
@@ -105,3 +107,48 @@ def test_max_hold_hours_normalizes_aliases() -> None:
     assert universal_pick_resolver._max_hold_hours_for({"symbol": "EURUSD"}) == 72  # EAGLE2 unified
     # Stablecoin → crypto (48h).
     assert universal_pick_resolver._max_hold_hours_for({"symbol": "BTCUSDT"}) == 48
+
+
+def test_failed_symbol_is_named_in_log_at_warning(caplog) -> None:
+    """A symbol that fails price lookup must be NAMED in the log at WARNING.
+
+    Regression guard for the observability defect measured 2026-12-01: the
+    resolver emitted "Intrabar OHLC cached for 12/57 symbols" at INFO while
+    every per-symbol failure diagnostic sat at DEBUG, so CI could report that
+    45 symbols failed and never say which ones or why. The question the log has
+    to answer is "is a crypto being looked up against a stock database, or is
+    the symbol name slightly wrong?" — which needs symbol, provider, asset
+    class and reason, not a count.
+    """
+    universal_pick_resolver._SYMBOL_FAILURES.clear()
+    try:
+        with caplog.at_level(logging.WARNING, logger="universal_resolver"):
+            record = universal_pick_resolver._log_symbol_failure(
+                "EURUSDT",
+                "binance:api.binance.com",
+                "HTTP 400 Bad Request: invalid symbol",
+                asset_class="crypto",
+            )
+            universal_pick_resolver._symbol_failure_summary()
+
+        # The returned record carries the four fields a human needs.
+        assert record["symbol"] == "EURUSDT"
+        assert record["provider"] == "binance:api.binance.com"
+        assert record["asset_class"] == "crypto"
+        assert "invalid symbol" in record["reason"]
+
+        # Both the per-symbol line and the summary line must be WARNING, so
+        # they survive the default INFO configuration used in CI.
+        warning_records = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert warning_records, "expected at least one WARNING record"
+        text = "\n".join(r.getMessage() for r in caplog.records)
+        assert "symbol=EURUSDT" in text
+        assert "provider=binance:api.binance.com" in text
+        assert "asset_class=crypto" in text
+        assert "invalid symbol" in text
+        # The summary must name the symbol too, not just count it.
+        assert any(
+            "failed symbol=EURUSDT" in r.getMessage() for r in warning_records
+        ), "summary emitted a count without naming the failed symbol"
+    finally:
+        universal_pick_resolver._SYMBOL_FAILURES.clear()
