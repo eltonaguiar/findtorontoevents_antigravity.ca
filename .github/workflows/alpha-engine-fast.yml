@@ -69,7 +69,22 @@ jobs:
           # 140 unrelated data refreshes. safe_push.sh's guard counts only
           # DELETIONS (--diff-filter=D), so a content revert passes it. A commit
           # pathspec makes this step structurally unable to touch anything else.
-          PATHSPECS="alpha_engine/data/active_picks_fast.json alpha_engine/data/closed_picks_fast.json"
+          # 2026-12-01: `git commit -- <pathspec>` exits 1 with
+          #   error: pathspec 'alpha_engine/data/closed_picks_fast.json' did not
+          #   match any file(s) known to git
+          # whenever the variant produced only one of the two files, which failed
+          # the hourly job four runs in a row. Build the pathspec from files that
+          # actually exist, and do nothing when there are none.
+          PATHSPECS=""
+          for _f in alpha_engine/data/active_picks_fast.json alpha_engine/data/closed_picks_fast.json; do
+            if [ -f "$_f" ]; then PATHSPECS="$PATHSPECS $_f"; fi
+          done
+          PATHSPECS="${PATHSPECS# }"
+          if [ -z "$PATHSPECS" ]; then
+            echo "no fast-variant files on disk; nothing to commit"
+            exit 0
+          fi
+          echo "committing: $PATHSPECS"
           git add $PATHSPECS 2>/dev/null || true
           if git diff --cached --quiet -- $PATHSPECS; then
             echo "no change to the fast-variant data; nothing to commit"
