@@ -38,6 +38,7 @@ jobs:
       # a runner holds a valid password and still cannot connect. The reads happen
       # on that host instead, through scripts/db_read_runner.php.
       FORWARD_READ_URL: "https://findtorontoevents.ca/_fwd_read_tmp.php"
+      FORWARD_READ_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -99,7 +100,38 @@ jobs:
           echo "read endpoint ping: HTTP $code"; cat /tmp/fwd_ping.json || true
           [ "$code" = "200" ] || { echo "::error::read endpoint unreachable (HTTP $code)"; exit 1; }
 
+      # The cohort query is a full scan + GROUP BY on a table with no index for it,
+      # and the shared host's WAF kills the request in flight (HTTP 412 modsecurity)
+      # before it can return. So the slow part is run here, once, in its own request
+      # whose response is metadata only; the ingest below then reads a paged slice
+      # of the written cache and never touches MySQL. See scripts/db_read_runner.php.
+      #
+      # Best-effort by design: a stale cache is still usable (readers accept 24h), so
+      # a transient refresh failure must not discard an otherwise good run. The
+      # status line below is what makes the cache's age visible either way.
+      - name: Warm the server-side cohort cache
+        if: env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != ''
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from tools.db_http_reader import HttpReader
+
+          r = HttpReader(os.environ["FORWARD_READ_URL"], os.environ.get("FORWARD_READ_TOKEN", ""))
+          print("before:", json.dumps(r.cohort_status()))
+          try:
+              print("refresh:", json.dumps(r.refresh_cohort()))
+          except Exception as e:
+              print(f"::warning title=forward-observations::cohort cache refresh failed: {e}")
+          st = r.cohort_status()
+          print("after:", json.dumps(st))
+          if not st.get("ok"):
+              print("::warning title=forward-observations::cohort cache is COLD - the "
+                    "ingest will fall back to the live query, which is the call the WAF kills")
+          PY
+
       - name: Ingest honest cohort into the forward ledger
+        id: ingest
         run: |
           if [ -z "$DB_PASS_STOCKS" ] && [ -z "$DB_PASSWORDS_JSON" ]; then
             echo "::warning title=forward-observations::no DB secret — ledger not accruing"
@@ -110,6 +142,31 @@ jobs:
             --source-url "$FORWARD_READ_URL" \
             --source-token "${{ secrets.DB_SCRIPT_TOKEN }}" \
             | tee /tmp/forward_ingest.json
+
+      # 2026-12-01: moved ABOVE the watchdog. It used to sit after the watchdog
+      # with no `always()`-style guard, so a watchdog failure skipped the commit
+      # and the rows this run had already ingested died with the runner -- every
+      # 6 hours, from 2026-11-28 onward (run 46118047444 onward: ingest SUCCESS,
+      # watchdog FAILURE, commit SKIPPED). Committing the successfully-ingested
+      # rows must not depend on a *diagnostic* step's verdict.
+      - name: Commit ledger (data only, [skip ci])
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.ingest.outcome == 'success' && (env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != '') }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add reports/forward_observations.jsonl
+          if git diff --cached --quiet; then
+            echo "forward ledger unchanged"
+            exit 0
+          fi
+          git commit -m "chore(forward): accrue forward observations from honest cohort [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase --no-recurse-submodules origin main || true
+            if git push origin HEAD:main; then echo "pushed on attempt $i"; exit 0; fi
+            sleep $((i*5))
+          done
+          echo "::error title=forward-observations::ledger commit could not be pushed"
+          exit 1
 
       - name: Forward-growth watchdog (B3)
         if: env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != ''
@@ -160,21 +217,3 @@ jobs:
               print("::warning title=forward-observations::no hypothesis has forward rows")
           PY
 
-      - name: Commit ledger (data only, [skip ci])
-        if: github.ref == 'refs/heads/main' && (env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != '')
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add reports/forward_observations.jsonl
-          if git diff --cached --quiet; then
-            echo "forward ledger unchanged"
-            exit 0
-          fi
-          git commit -m "chore(forward): accrue forward observations from honest cohort [skip ci]"
-          for i in 1 2 3; do
-            git pull --rebase --no-recurse-submodules origin main || true
-            if git push origin HEAD:main; then echo "pushed on attempt $i"; exit 0; fi
-            sleep $((i*5))
-          done
-          echo "::error title=forward-observations::ledger commit could not be pushed"
-          exit 1
