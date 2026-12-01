@@ -32,6 +32,18 @@ def test_forward_outcome_features_are_masked(name: str) -> None:
     )
 
 
+def test_composite_score_is_masked() -> None:
+    """ml_composite_score is Method C, which is 40% weighted on the strategy's forward win rate.
+
+    alpha_engine/elite_scorer.py builds it as "Forward WR (40% weight, 0-40 points) - DOMINANT
+    FACTOR" over _get_strategy_forward_wr(), so the column is a forward outcome by construction.
+    """
+    idx = FEATURE_NAMES.index("ml_composite_score")
+    assert idx in _LEAKAGE_FEATURE_INDICES, (
+        "ml_composite_score embeds a forward win rate and must be masked"
+    )
+
+
 def test_leakage_indices_are_in_range() -> None:
     assert all(0 <= i < len(FEATURE_NAMES) for i in _LEAKAGE_FEATURE_INDICES)
 

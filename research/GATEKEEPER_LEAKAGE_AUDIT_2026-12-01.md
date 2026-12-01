@@ -12,8 +12,8 @@ is `ML_GATE_DROP_LEAKAGE=0` (unmasked) versus `=1` (masked, production).
 | | AUC |
 |---|---|
 | unmasked | 0.7057 |
-| masked (production path) | **0.6842** |
-| delta | **0.0215** |
+| masked (production path) | **0.6755** |
+| delta | **0.0302** |
 
 ## The columns the mask names, and whether they are populated
 
@@ -22,6 +22,7 @@ is how an earlier version of this audit fooled itself):
 
 | feature | picks with a non-zero value |
 |---|---|
+| ml_composite_score | 3500 |
 | forward_wr | 3367 |
 | strat_fwd_wr | 3374 |
 | strat_fwd_pf | 3341 |
@@ -42,7 +43,7 @@ Constant columns overall: **5 of 32**.
 | eb_regime_bonus | 0.5923 | no |
 | method_a_score | 0.5894 | no |
 | elite_score | 0.5853 | no |
-| ml_composite_score | 0.5759 | no |
+| ml_composite_score | 0.5759 | yes |
 | age_hours | 0.5562 | yes |
 
 **Suspected leaks the mask did not name:** `trust_score` (AUC 0.6252).
@@ -53,10 +54,10 @@ Constant columns overall: **5 of 32**.
 |---|---|---|---|---|
 | BOND | 37 | None | None | None |
 | COMMODITY | 50 | 0.4587 | 0.4587 | 0.0 |
-| CRYPTO | 1835 | 0.758 | 0.7083 | 0.0497 |
-| EQUITY | 782 | 0.5729 | 0.5587 | 0.0142 |
-| ETF | 588 | 0.5816 | 0.5642 | 0.0174 |
-| FOREX | 204 | 0.7573 | 0.7584 | -0.0011 |
+| CRYPTO | 1835 | 0.758 | 0.7089 | 0.0491 |
+| EQUITY | 782 | 0.5729 | 0.5619 | 0.011 |
+| ETF | 588 | 0.5816 | 0.5665 | 0.0151 |
+| FOREX | 204 | 0.7573 | 0.7403 | 0.017 |
 | FUTURES | 4 | None | None | None |
 
 Classes under 50 rows are reported `insufficient` rather than scored.
@@ -76,7 +77,7 @@ unmasked. The two trade-count columns (8, 9) are deliberately left alone - popul
 
 ## What is still unexplained
 
-**FOREX scores 0.7584 with the entire forward-performance family masked.** The mask
+**FOREX scores 0.7403 with the entire forward-performance family masked.** The mask
 is not the explanation. Its top unmasked features are `strat_fwd_pf` 0.7869, `strat_fwd_wr` 0.769, `ml_composite_score` 0.7348 - none of which look forward-looking by
 name. Either one of them is computed with hindsight, or 204 picks is simply too few for a 3-fold AUC to
 mean anything. I am not going to resolve that by guessing: it is flagged, and the honest statement is

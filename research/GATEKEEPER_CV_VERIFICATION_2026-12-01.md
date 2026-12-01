@@ -16,11 +16,11 @@ positive rate 0.3957.
 
 | model | pooled OOF AUC | per-fold |
 |---|---|---|
-| gradient-boosted (HistGB, depth 4, 200 iters) | **0.678** | 0.6799, 0.7167, 0.6576, 0.6744, 0.6671 |
-| logistic regression (scaled, C=0.5) | 0.679 | 0.68, 0.7184, 0.6405, 0.7031, 0.6637 |
+| gradient-boosted (HistGB, depth 4, 200 iters) | **0.671** | 0.6615, 0.7141, 0.6547, 0.6677, 0.6607 |
+| logistic regression (scaled, C=0.5) | 0.6612 | 0.6826, 0.6913, 0.6251, 0.6825, 0.6385 |
 
-Bootstrap 95% CI on the boosted pooled AUC: **0.6602 to 0.6954**.
-Claimed: 0.672. Delta: **+0.006**.
+Bootstrap 95% CI on the boosted pooled AUC: **0.6536 to 0.6882**.
+Claimed: 0.672. Delta: **-0.001**.
 
 ## Time-ordered split (the one that matters)
 
@@ -31,7 +31,7 @@ picks and scoring the last 30%:
 |---|---|
 | train rows / test rows | 2450 / 1050 |
 | train / test positive rate | 0.3637 / 0.4705 |
-| AUC | **0.62** |
+| AUC | **0.5938** |
 
 If this is materially below the shuffled number, the pooled figure is optimistic rather than wrong.
 
@@ -64,7 +64,7 @@ reasons: the per-class gates sit at 0.5619-0.6299, the gates were trained with l
 still in, and the artifact cannot be reloaded to confirm what is actually serving.
 
 What survives is the direction: a pick-quality classifier on this feature set beats a logistic
-baseline (0.678 vs 0.679), which is a real
+baseline (0.671 vs 0.6612), which is a real
 signal about pick quality. It is a filter, not an alpha model, and it should be described that way.
 
 ## Provenance

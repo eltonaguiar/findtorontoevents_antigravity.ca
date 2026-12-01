@@ -89,7 +89,13 @@ ASSET_CLASS_MAP = {"CRYPTO": 0, "FOREX": 1, "EQUITY": 2, "COMMODITY": 3, "ETF": 
 # scoring path can verify train/score parity.
 #
 # A/B sleeve design captured at reports/ml_gatekeeper_ab_sleeve_design_2026-05-12.md.
-# forward_wr, strat_fwd_wr, strat_fwd_pf, eb_forward_wr, age_hours
+# ml_composite_score, forward_wr, strat_fwd_wr, strat_fwd_pf, eb_forward_wr, age_hours
+#
+# Index 2 (ml_composite_score) was added 2026-12-01 after tracing where it comes from:
+# `alpha_engine/elite_scorer.py` Method C builds it with "Forward WR (40% weight, 0-40 points) -
+# DOMINANT FACTOR" on top of `_get_strategy_forward_wr(pick, strategy_perf)`. Forty percent of the
+# column is the strategy's forward win rate, so the column is a forward outcome by construction.
+# It scored single-feature AUC 0.735 within FOREX and 0.933 within COMMODITY.
 #
 # Index 7 (strat_fwd_pf) was added 2026-12-01. The feature is described a few lines below as
 # "Strategy forward performance (from REAL tracked outcomes)" - the same family as strat_fwd_wr at
@@ -98,7 +104,7 @@ ASSET_CLASS_MAP = {"CRYPTO": 0, "FOREX": 1, "EQUITY": 2, "COMMODITY": 3, "ETF": 
 # its omission was inflating the FOREX gate. Evidence: research/GATEKEEPER_LEAKAGE_AUDIT_2026-12-01.md.
 # The trade-count columns at 8 and 9 are deliberately NOT masked: they are populated but carry no
 # signal (single-feature AUC 0.508 and 0.503).
-_LEAKAGE_FEATURE_INDICES = (5, 6, 7, 19, 30)
+_LEAKAGE_FEATURE_INDICES = (2, 5, 6, 7, 19, 30)
 
 
 def _drop_leakage_enabled() -> bool:
@@ -895,6 +901,19 @@ def score_active_picks_ab(strategy_router):
     if not bundle_new.get("leakage_dropped", False):
         print("[gatekeeper-ab] WARNING: NEW bundle reports leakage_dropped=False; "
               "rerun train with ML_GATE_DROP_LEAKAGE=1")
+
+    # A bundle records the mask it was TRAINED under. Scoring always extracts features with the
+    # current global mask, so a bundle trained under a different one is being fed zeros where it
+    # learned real values - a silent accuracy loss, not a crash. This went unnoticed until
+    # 2026-12-01, when indices 2 and 7 were added to the mask and the on-disk bundles (trained with
+    # the old five) became stale. Warn loudly; the fix is a retrain, not a scoring-time workaround.
+    _current_mask = tuple(_LEAKAGE_FEATURE_INDICES)
+    for _label, _bundle in (("OLD", bundle_old), ("NEW", bundle_new)):
+        _trained = tuple(_bundle.get("dropped_feature_indices", []))
+        if _trained != _current_mask:
+            print(f"[gatekeeper-ab] WARNING: {_label} bundle was trained with leakage mask "
+                  f"{_trained or 'none'} but scoring applies {_current_mask}; "
+                  f"scores from this bundle are degraded - retrain before trusting them")
 
     if not DASHBOARD_DATA.exists():
         print("[gatekeeper-ab] No dashboard_data.json; skipping")
