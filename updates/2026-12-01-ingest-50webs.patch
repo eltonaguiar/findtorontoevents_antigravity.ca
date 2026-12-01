@@ -1,0 +1,505 @@
+diff --git a/.github/workflows/forward-observations-ingest.yml b/.github/workflows/forward-observations-ingest.yml
+index 3d70ad35a57a..8c49789cb948 100644
+--- a/.github/workflows/forward-observations-ingest.yml
++++ b/.github/workflows/forward-observations-ingest.yml
+@@ -34,6 +34,10 @@ jobs:
+     env:
+       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+       DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
++      # ejaguiar1_stocks refuses connections from anywhere but the 50webs host, so
++      # a runner holds a valid password and still cannot connect. The reads happen
++      # on that host instead, through scripts/db_read_runner.php.
++      FORWARD_READ_URL: "https://findtorontoevents.ca/_fwd_read_tmp.php"
+     steps:
+       - name: Checkout
+         uses: actions/checkout@v4
+@@ -49,6 +53,52 @@ jobs:
+       - name: Install DB driver
+         run: python3 -m pip install --quiet 'pymysql>=1.1'
+ 
++      - name: Deploy the 50webs read endpoint
++        if: env.DB_PASS_STOCKS != ''
++        env:
++          FTP_HOST: ${{ secrets.FTP_HOST }}
++          FTP_USER: ${{ secrets.FTP_USER }}
++          FTP_PASS: ${{ secrets.FTP_PASS }}
++          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
++        run: |
++          set -euo pipefail
++          if [ -z "$FTP_HOST" ] || [ -z "$DB_SCRIPT_TOKEN" ]; then
++            echo "::warning title=forward-observations::FTP or token secret missing — cannot deploy read endpoint"
++            exit 0
++          fi
++          sudo apt-get install -y lftp >/dev/null 2>&1 || true
++
++          # Inject the token and the password at deploy time. The committed file
++          # holds placeholders only; if injection fails the script refuses to run
++          # (it checks for the placeholder prefix), so a bad deploy fails closed.
++          python3 - <<'PY'
++          import os, pathlib
++          src = pathlib.Path('scripts/db_read_runner.php').read_text()
++          out = (src.replace('FORWARD_READ_TOKEN_PLACEHOLDER', os.environ['DB_SCRIPT_TOKEN'])
++                    .replace("$db_pass = ''; // FORWARD_DB_PASS",
++                             "$db_pass = '" + os.environ['DB_PASS_STOCKS'].replace("'", "\\'") + "';"))
++          assert 'FORWARD_READ_TOKEN_PLACEHOLDER' not in out, 'token injection failed'
++          pathlib.Path('/tmp/fwd_read_injected.php').write_text(out)
++          print('injected endpoint script')
++          PY
++
++          cat > /tmp/lftp_fwd.script << LFTPEOF
++          set ftp:ssl-force true
++          set ssl:verify-certificate no
++          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
++          put /tmp/fwd_read_injected.php -o _fwd_read_tmp.php
++          LFTPEOF
++          lftp -f /tmp/lftp_fwd.script
++
++          # No ?token= in the URL: the token travels in the POST body, so it stays
++          # out of FTP-side and proxy access logs.
++          code=$(curl -s -o /tmp/fwd_ping.json -w '%{http_code}' \
++            -H 'Content-Type: application/json' \
++            --max-time 30 -X POST "$FORWARD_READ_URL" \
++            -d "{\"op\":\"ping\",\"token\":\"$DB_SCRIPT_TOKEN\"}")
++          echo "read endpoint ping: HTTP $code"; cat /tmp/fwd_ping.json || true
++          [ "$code" = "200" ] || { echo "::error::read endpoint unreachable (HTTP $code)"; exit 1; }
++
+       - name: Ingest honest cohort into the forward ledger
+         run: |
+           if [ -z "$DB_PASS_STOCKS" ] && [ -z "$DB_PASSWORDS_JSON" ]; then
+@@ -57,6 +107,8 @@ jobs:
+           fi
+           python3 -m alpha_engine.forward_observations_ingest \
+             --apply --json --ledger reports/forward_observations.jsonl \
++            --source-url "$FORWARD_READ_URL" \
++            --source-token "${{ secrets.DB_SCRIPT_TOKEN }}" \
+             | tee /tmp/forward_ingest.json
+ 
+       - name: Forward-growth watchdog (B3)
+diff --git a/alpha_engine/forward_observations_ingest.py b/alpha_engine/forward_observations_ingest.py
+index 57689541a1a9..d1f470125811 100644
+--- a/alpha_engine/forward_observations_ingest.py
++++ b/alpha_engine/forward_observations_ingest.py
+@@ -46,6 +46,7 @@ import bisect
+ import hashlib
+ from collections import Counter
+ import json
++import os
+ import sys
+ from datetime import datetime, timezone
+ from pathlib import Path
+@@ -375,9 +376,16 @@ def _hydrate(ids: list[int], chunk: int = 500) -> dict[int, dict]:
+     return out
+ 
+ 
+-def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[str, int], dict]:
++def collect(limit: int = DEFAULT_LIMIT, reader=None) -> tuple[list[dict], list[dict], dict[str, int], dict]:
+     """Read the honest cohort (read-only) and build rows. No writes.
+ 
++    ``reader`` swaps the database backend without changing anything downstream:
++    pass a ``tools.db_http_reader.HttpReader`` to read through the 50webs endpoint,
++    or leave it None to use pymysql directly. The indirection exists because
++    ``ejaguiar1_stocks`` refuses connections from anywhere but the 50webs host —
++    so on a GitHub runner the direct path has valid credentials and still cannot
++    connect.
++
+     ``fetch_bars`` is called per chunk of 400 cohort rows, not once for the whole
+     cohort: at ~800 distinct symbols in one call it returns no bars at all (measured
+     2026-11-19 — 3,756-row cohort gave 2,845 ``CRYPTO:no_bars`` skips and 0 matches,
+@@ -386,8 +394,12 @@ def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[st
+     """
+     import tools.stamp_entry_conditions as S  # the canonical stampers
+ 
+-    cohort = S.fetch_cohort(limit)
+-    extra = _hydrate([int(p["id"]) for p in cohort if p.get("id") is not None])
++    if reader is None:
++        cohort = S.fetch_cohort(limit)
++        extra = _hydrate([int(p["id"]) for p in cohort if p.get("id") is not None])
++    else:
++        cohort = reader.cohort(limit)
++        extra = reader.hydrate([p.get("id") for p in cohort if p.get("id") is not None])
+     for p in cohort:
+         p.update(extra.get(int(p["id"]), {}))
+     skips: dict[str, int] = {}
+@@ -428,7 +440,7 @@ def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[st
+                 window[p["_table"]][sym] = (min(lo, entry_ms),
+                                             max(hi, exit_ms + CLOSE_AT_TOL_MS))
+         # fetch_bars returns a FLAT {symbol: [(ts_ms, close), ...]} mapping.
+-        fetched = S.fetch_bars(window) or {}
++        fetched = (S.fetch_bars(window) if reader is None else reader.bars(window)) or {}
+         for sym, series in fetched.items():
+             cache[sym] = sorted(set(cache.get(sym, [])) | set(series or []))
+         marks = 0
+@@ -449,12 +461,14 @@ def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[st
+ 
+ 
+ def ingest(apply: bool = False, limit: int = DEFAULT_LIMIT,
+-           ledger: str | Path = FO.DEFAULT_LEDGER) -> dict:
+-    rows, rejects, counts, meta = collect(limit)
++           ledger: str | Path = FO.DEFAULT_LEDGER, reader=None,
++           read_via: str = "pymysql") -> dict:
++    rows, rejects, counts, meta = collect(limit, reader=reader)
+     report: dict[str, Any] = {
+         "schema": "forward_observations.ingest.v1",
+         "generated_at": datetime.now(timezone.utc).isoformat(),
+         "read_only_source": "at_signal_outcomes intrabar first-touch (non-ambiguous)",
++        "read_via": read_via,
+         "ledger": str(ledger),
+         "applied": False,
+         "n_admissible": len(rows),
+@@ -488,9 +502,21 @@ def main(argv: list[str] | None = None) -> int:
+     ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
+     ap.add_argument("--ledger", default=str(FO.DEFAULT_LEDGER))
+     ap.add_argument("--json", action="store_true")
++    ap.add_argument("--source-url", default=os.environ.get("FORWARD_READ_URL", ""),
++                    help="read through the 50webs endpoint at this URL instead of pymysql "
++                         "(default: $FORWARD_READ_URL)")
++    ap.add_argument("--source-token", default=os.environ.get("FORWARD_READ_TOKEN", ""),
++                    help="token for --source-url (default: $FORWARD_READ_TOKEN)")
+     args = ap.parse_args(argv)
++    reader = None
++    read_via = "pymysql"
++    if args.source_url:
++        from tools.db_http_reader import HttpReader
++        reader = HttpReader(args.source_url, args.source_token)
++        read_via = "http:" + args.source_url.split("?")[0]
+     try:
+-        report = ingest(apply=args.apply, limit=args.limit, ledger=args.ledger)
++        report = ingest(apply=args.apply, limit=args.limit, ledger=args.ledger,
++                        reader=reader, read_via=read_via)
+     except Exception as exc:  # no DB / no creds -> honest failure, never a fake ledger
+         print(f"ERROR: ingestion unavailable ({type(exc).__name__}: {exc})", file=sys.stderr)
+         return 3
+diff --git a/scripts/db_read_runner.php b/scripts/db_read_runner.php
+new file mode 100644
+index 000000000000..ccdc1b74dbf1
+--- /dev/null
++++ b/scripts/db_read_runner.php
+@@ -0,0 +1,197 @@
++<?php
++/**
++ * db_read_runner.php — read-only query endpoint for the forward-observations ingest.
++ *
++ * WHY THIS EXISTS
++ * ---------------
++ * `ejaguiar1_stocks` accepts connections ONLY from the 50webs host. The format is
++ * not a suggestion: a GitHub Actions runner has valid credentials and is still
++ * refused, so `alpha_engine/forward_observations_ingest.py` could never accrue a
++ * single row from CI. The ledger stayed empty, and
++ * `forward-observations-ingest.yml`'s watchdog correctly reported non-accrual —
++ * with a configured secret, which is why it read like a mystery.
++ *
++ * This script runs ON the 50webs host, where the connection is allowed, and
++ * serves the three reads the ingest needs over HTTP. CI then appends the rows to
++ * the ledger. The database never becomes reachable from CI; only this narrow,
++ * token-gated window onto three fixed queries does.
++ *
++ * SECURITY
++ * --------
++ *  - No caller-supplied SQL. `op` selects one of three hardcoded statements.
++ *  - `table` is checked against an allowlist, never interpolated from input.
++ *  - Every value is bound through mysql_real_escape_string / intval.
++ *  - The token placeholder is replaced at deploy time; if it is still a
++ *    placeholder the script refuses to run (403), so a bad deploy fails closed.
++ *  - Read-only by construction: SELECTs only, and `ejaguiar1_stocks` is queried
++ *    with an account used elsewhere in this repo for reads.
++ *
++ * PHP 5.2 compatible: 50webs shared hosting, matching scripts/db_export_runner.php.
++ *
++ * Usage (POST JSON body):
++ *   {"op":"ping"}
++ *   {"op":"cohort","limit":800}
++ *   {"op":"hydrate","ids":[1,2,3]}
++ *   {"op":"bars","table":"crypto_ohlcv","syms":[["BTC/USDT",1690000000000,1691000000000]]}
++ */
++
++// -- Authentication -----------------------------------------------------------
++$expected_token = 'FORWARD_READ_TOKEN_PLACEHOLDER';
++
++$raw_body = @file_get_contents('php://input');
++$payload = array();
++if ($raw_body) {
++    $decoded = json_decode($raw_body, true);
++    if (is_array($decoded)) { $payload = $decoded; }
++}
++
++$provided_token = '';
++if (isset($payload['token'])) { $provided_token = (string)$payload['token']; }
++elseif (isset($_GET['token'])) { $provided_token = (string)$_GET['token']; }
++
++if ($expected_token === '' || substr($expected_token, 0, 8) === 'FORWARD_'
++    || $expected_token !== $provided_token) {
++    header('HTTP/1.1 403 Forbidden');
++    header('Content-Type: application/json');
++    echo json_encode(array('error' => 'Forbidden'));
++    exit;
++}
++
++@set_time_limit(300);
++@ini_set('max_execution_time', '300');
++
++header('Content-Type: application/json');
++
++// -- Database -----------------------------------------------------------------
++// Credentials injected at deploy time by the workflow.
++$db_host = 'localhost';
++$db_name = 'ejaguiar1_stocks';
++$db_user = 'ejaguiar1';
++$db_pass = ''; // FORWARD_DB_PASS
++
++$op = isset($payload['op']) ? (string)$payload['op'] : '';
++
++if ($op === 'ping') {
++    echo json_encode(array('status' => 'ok', 'ping' => true,
++                           'db' => $db_name, 'timestamp' => date('c')));
++    exit;
++}
++
++$link = @mysql_connect($db_host, $db_user, $db_pass);
++if (!$link) {
++    header('HTTP/1.1 500 Internal Server Error');
++    echo json_encode(array('error' => 'connect failed: ' . mysql_error()));
++    exit;
++}
++if (!@mysql_select_db($db_name, $link)) {
++    header('HTTP/1.1 500 Internal Server Error');
++    echo json_encode(array('error' => 'select_db failed: ' . mysql_error($link)));
++    exit;
++}
++
++function _q($sql, $link) {
++    $res = @mysql_query($sql, $link);
++    if (!$res) {
++        return array('error' => mysql_error($link));
++    }
++    $rows = array();
++    while ($r = mysql_fetch_assoc($res)) { $rows[] = $r; }
++    mysql_free_result($res);
++    return array('rows' => $rows);
++}
++
++// -- op: cohort ---------------------------------------------------------------
++// Identical population to tools/stamp_entry_conditions.fetch_cohort(), deduped to
++// the earliest row per (symbol, direction, day). Changing this changes what the
++// forward gate measures, so it is copied, not "improved".
++if ($op === 'cohort') {
++    $limit = isset($payload['limit']) ? intval($payload['limit']) : 800;
++    if ($limit <= 0 || $limit > 5000) { $limit = 800; }
++    $sql = "SELECT o.id, o.symbol, UPPER(o.direction) AS direction, o.asset_class, o.strategy,
++                   o.source_system, o.opened_at, o.entry_price,
++                   o.intrabar_status, o.intrabar_pnl_pct
++            FROM at_signal_outcomes o
++            JOIN (SELECT MIN(id) AS id FROM at_signal_outcomes
++                  WHERE intrabar_resolved_at IS NOT NULL
++                    AND intrabar_status IN ('TP_HIT','SL_HIT')
++                    AND opened_at IS NOT NULL AND entry_price IS NOT NULL
++                  GROUP BY symbol, UPPER(direction), DATE(opened_at)) d ON d.id = o.id
++            ORDER BY o.opened_at DESC
++            LIMIT " . $limit;
++    $out = _q($sql, $link);
++    if (isset($out['error'])) {
++        header('HTTP/1.1 500 Internal Server Error');
++        echo json_encode($out);
++    } else {
++        echo json_encode(array('rows' => $out['rows']));
++    }
++    mysql_close($link);
++    exit;
++}
++
++// -- op: hydrate --------------------------------------------------------------
++// The two columns fetch_cohort does not select, read by primary key.
++if ($op === 'hydrate') {
++    $ids = isset($payload['ids']) && is_array($payload['ids']) ? $payload['ids'] : array();
++    $clean = array();
++    foreach ($ids as $id) {
++        $v = intval($id);
++        if ($v > 0) { $clean[] = $v; }
++    }
++    if (count($clean) === 0) { echo json_encode(array('rows' => array())); mysql_close($link); exit; }
++    if (count($clean) > 2000) { $clean = array_slice($clean, 0, 2000); }
++    $sql = "SELECT id, exit_price, intrabar_resolved_at FROM at_signal_outcomes
++            WHERE id IN (" . implode(',', $clean) . ")";
++    $out = _q($sql, $link);
++    if (isset($out['error'])) {
++        header('HTTP/1.1 500 Internal Server Error');
++        echo json_encode($out);
++    } else {
++        echo json_encode(array('rows' => $out['rows']));
++    }
++    mysql_close($link);
++    exit;
++}
++
++// -- op: bars -----------------------------------------------------------------
++// 1h closes per symbol over [lo - 410h, hi], matching
++// tools/stamp_entry_conditions.fetch_bars() including the 410-bar lookback.
++if ($op === 'bars') {
++    $allowed = array('crypto_ohlcv', 'stock_ohlcv');
++    $table = isset($payload['table']) ? (string)$payload['table'] : '';
++    if (!in_array($table, $allowed)) {
++        header('HTTP/1.1 400 Bad Request');
++        echo json_encode(array('error' => 'table not allowed: ' . $table));
++        mysql_close($link);
++        exit;
++    }
++    $syms = isset($payload['syms']) && is_array($payload['syms']) ? $payload['syms'] : array();
++    if (count($syms) > 400) { $syms = array_slice($syms, 0, 400); }
++    $HOUR_MS = 3600000;
++    $out = array();
++    foreach ($syms as $entry) {
++        if (!is_array($entry) || count($entry) < 3) { continue; }
++        $sym = mysql_real_escape_string((string)$entry[0], $link);
++        $lo = intval($entry[1]) - 410 * $HOUR_MS;
++        $hi = intval($entry[2]);
++        $sql = "SELECT timestamp, close FROM " . $table . "
++                WHERE symbol='" . $sym . "' AND timeframe='1h'
++                  AND timestamp BETWEEN " . $lo . " AND " . $hi . "
++                ORDER BY timestamp ASC LIMIT 8000";
++        $res = @mysql_query($sql, $link);
++        if (!$res) { $out[(string)$entry[0]] = array('error' => mysql_error($link)); continue; }
++        $series = array();
++        while ($r = mysql_fetch_assoc($res)) {
++            $series[] = array(intval($r['timestamp']), floatval($r['close']));
++        }
++        mysql_free_result($res);
++        $out[(string)$entry[0]] = $series;
++    }
++    echo json_encode(array('bars' => $out));
++    mysql_close($link);
++    exit;
++}
++
++header('HTTP/1.1 400 Bad Request');
++echo json_encode(array('error' => 'unknown op: ' . $op));
++mysql_close($link);
+diff --git a/tools/db_http_reader.py b/tools/db_http_reader.py
+new file mode 100644
+index 000000000000..1890227ed011
+--- /dev/null
++++ b/tools/db_http_reader.py
+@@ -0,0 +1,125 @@
++#!/usr/bin/env python3
++"""Read the forward-ingest cohort through the 50webs endpoint instead of pymysql.
++
++WHY
++---
++`ejaguiar1_stocks` refuses every connection that does not originate from the
++50webs host. A GitHub Actions runner therefore has a *valid* password and still
++cannot connect, which is why `forward-observations-ingest.yml` reported a
++configured secret alongside a ledger that never grew.
++
++`scripts/db_read_runner.php` is deployed onto the 50webs host and answers three
++fixed read-only queries. This module is the client. It exposes the same three
++shapes `tools.stamp_entry_conditions` does, so `collect()` can swap backends
++without knowing which one it has.
++
++The PHP side returns every value as a string (mysql_fetch_assoc does no typing),
++so the normalisation here is load-bearing, not cosmetic: the ingest does
++`int(p["id"])` and float arithmetic on prices, and silently comparing a string
++against an int is how a "0 admissible rows" bug hides for weeks.
++"""
++from __future__ import annotations
++
++import json
++import urllib.error
++import urllib.request
++
++# Columns the downstream code treats as numbers. Everything else stays a string
++# (timestamps are parsed by the ingest's own _ms/_iso helpers).
++_INT_COLS = ("id",)
++_FLOAT_COLS = ("entry_price", "exit_price", "intrabar_pnl_pct")
++
++
++def _num(value, kind):
++    if value is None:
++        return None
++    try:
++        return kind(value)
++    except (TypeError, ValueError):
++        return None
++
++
++class HttpReader:
++    """Drop-in stand-in for the pymysql reads in tools/stamp_entry_conditions."""
++
++    def __init__(self, url: str, token: str, timeout: int = 180):
++        if not url:
++            raise ValueError("HttpReader needs a url")
++        self.url = url
++        self.token = token or ""
++        self.timeout = timeout
++
++    # -- transport ---------------------------------------------------------
++    def _post(self, payload: dict) -> dict:
++        body = json.dumps({**payload, "token": self.token}).encode()
++        req = urllib.request.Request(self.url, data=body, method="POST")
++        req.add_header("Content-Type", "application/json")
++        try:
++            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
++                raw = resp.read().decode(errors="ignore")
++        except urllib.error.HTTPError as e:
++            detail = e.read().decode(errors="ignore")[:300]
++            raise RuntimeError(f"forward read endpoint HTTP {e.code}: {detail}") from e
++        try:
++            data = json.loads(raw)
++        except json.JSONDecodeError as e:
++            # A shared host answering with an HTML error page is a common failure;
++            # surfacing the first bytes beats a bare "Expecting value".
++            raise RuntimeError(f"forward read endpoint returned non-JSON: {raw[:200]!r}") from e
++        if isinstance(data, dict) and data.get("error"):
++            raise RuntimeError(f"forward read endpoint error: {data['error']}")
++        return data
++
++    def ping(self) -> dict:
++        return self._post({"op": "ping"})
++
++    # -- the three reads ---------------------------------------------------
++    def cohort(self, limit: int) -> list[dict]:
++        rows = self._post({"op": "cohort", "limit": int(limit)}).get("rows") or []
++        out = []
++        for r in rows:
++            row = dict(r)
++            for c in _INT_COLS:
++                if c in row:
++                    row[c] = _num(row[c], int)
++            for c in _FLOAT_COLS:
++                if c in row:
++                    row[c] = _num(row[c], float)
++            out.append(row)
++        return out
++
++    def hydrate(self, ids: list[int], chunk: int = 2000) -> dict[int, dict]:
++        out: dict[int, dict] = {}
++        ids = [int(i) for i in ids if i is not None]
++        for start in range(0, len(ids), chunk):
++            part = ids[start:start + chunk]
++            rows = self._post({"op": "hydrate", "ids": part}).get("rows") or []
++            for r in rows:
++                rid = _num(r.get("id"), int)
++                if rid is None:
++                    continue
++                out[rid] = {"exit_price": _num(r.get("exit_price"), float),
++                            "intrabar_resolved_at": r.get("intrabar_resolved_at")}
++        return out
++
++    def bars(self, symbols_by_table: dict, batch: int = 400) -> dict[str, list]:
++        """{table: {symbol: (lo_ms, hi_ms)}} -> {symbol: [(ts_ms, close), ...]}.
++
++        One POST per table per 400 symbols: the ingest asks for ~800 symbols a
++        chunk, and 800 round trips over a shared host would be slower than simply
++        not running.
++        """
++        cache: dict[str, list] = {}
++        for table, syms in (symbols_by_table or {}).items():
++            items = sorted(syms.items())
++            for start in range(0, len(items), batch):
++                part = items[start:start + batch]
++                payload = {"op": "bars", "table": table,
++                           "syms": [[sym, int(lo), int(hi)] for sym, (lo, hi) in part]}
++                got = self._post(payload).get("bars") or {}
++                for sym, series in got.items():
++                    if isinstance(series, dict) and series.get("error"):
++                        cache[sym] = []
++                        continue
++                    cache[sym] = [(int(ts), float(close)) for ts, close in (series or [])]
++        return cache

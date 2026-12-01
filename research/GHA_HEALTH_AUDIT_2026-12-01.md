@@ -214,6 +214,36 @@ and it is worth checking before anything reads them.
 
 ## 9. CORRECTION: the Pages deploy is not transient, it is structurally wrong
 
+> **RETRACTED 2026-12-01 ~06:20Z. This section's conclusion is wrong.**
+>
+> The structural argument was that `build_type: legacy` + `source: gh-pages` makes
+> `actions/deploy-pages` unable to deploy, so the workflow had to be rewritten to push `_site`
+> into `gh-pages`. The empirical record contradicts it: on `origin/main` the workflow now
+> **succeeds**, and the success is not cosmetic — run `46586407639` (2026-12-01T05:54Z) has
+> *Upload artifact* → *Wait for the pages artifact to be addressable* → **Deploy to GitHub Pages
+> = success** → *Verify deployment = success*, with the site serving HTTP 200. 7 of the last 8
+> runs are green.
+>
+> What actually fixed it was not a change of deployment mode. Main added a wait step that polls
+> until the `github-pages` artifact is addressable before calling `deploy-pages` — the same race
+> §1b originally (and correctly) suspected, before §9 talked itself out of it. `deploy-pages`
+> works in this repository; the artifact simply was not visible yet when it was called.
+>
+> **Consequence: do not land the `gh-pages` rewrite.** Replacing a green deploy path with an
+> untested one is a regression risk with no upside. My commit `5ff5b82652c0` contains that
+> rewrite and it is withdrawn.
+>
+> The process lesson below is still worth keeping, but it now cuts both ways: I was wrong first
+> by calling the failure flaky, then wrong again by promoting a plausible configuration story
+> into a structural certainty without checking whether the thing currently worked. The check that
+> settles it is `gh run view <id> --json jobs` — the per-step conclusions, not the job verdict.
+
+---
+
+*(original section 9 follows, preserved for the record)*
+
+## 9 (as originally written). CORRECTION: the Pages deploy is not transient, it is structurally wrong
+
 In section 1b I called the Rise of the Claw deploy failure "most likely a transient deploy-pages race" and
 said to rerun it. **I reran it and it failed again**, which makes my classification wrong. The rerun's error
 is different from the original and more informative:
