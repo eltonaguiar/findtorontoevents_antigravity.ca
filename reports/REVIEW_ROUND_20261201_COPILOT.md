@@ -69,6 +69,15 @@ Best cell is `STK-14` (Stocks, `ma(50,200)/21` long-only) at **5/7**, failing ex
 `dsr` (0.9098) and `pbo` (0.1316); oos 5.331 bps, ci_lb 0.962, excess 1.154.
 Because `pbo` fails all 152 rows, no cell can exceed 6/7 and none does.
 
+The answer is the same under either reading of "6/6":
+- all **6 non-PBO** gates (`oos_mean`, `ci_lb`, `ci_lb_2x`, `both_halves`, `dsr`, `excess`): **0 cells**
+- **any 6 of the 7**: **0 cells**
+- all **7 of 7**: **0 cells**
+
+`dsr` fails 151/152, so the ceiling is not set by PBO alone — the screen is 0 cells wide
+on every definition of the bar.
+
+
 ---
 
 ## 2. H-201 — not promoted, and correctly so. Its DSR is trial-count dependent.
