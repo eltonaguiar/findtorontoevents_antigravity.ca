@@ -1,6 +1,6 @@
 # STK-19 — dividend-yield carry (point-in-time)
 
-Generated 2026-12-01T12:21:04.887192+00:00 by `tools/stk19_dividend_carry_point_in_time.py`. Read-only; no pick promotion.
+Generated 2026-12-01T12:41:15.261036+00:00 by `tools/stk19_dividend_carry_point_in_time.py`. Read-only; no pick promotion.
 
 ## Measurement window
 
@@ -24,7 +24,7 @@ The vendor fetch returned 16337 bars; the registered measurement is restricted t
 ## Reproducibility pin
 
 - Gate module: `tools/variant_screen_20x8.py`
-- sha256: `48ff770778972feb4227b6422f586eaf5925a110af96f23cb4fc01420809f325`
+- sha256: `2ea66dd1672e7f395ffe8df90b9d82ccc5266eb0aa714a471d04e98cd0560903`
 - `tracked_in_git`: **False** — the canonical gate is untracked and absent from `origin/main`, so this verdict is only meaningful against this exact revision. The tool exits 5 rather than run against a different one.
 
 ## Pre-registered definition
@@ -64,7 +64,7 @@ Mean trailing-yield spread across names: **3.88 pp**. A cross-sectional carry si
 
 ## Total-return measurement (same positions, income included)
 
-**KILL** — 5/7 gates on total return. OOS mean 7.339 bps/day, CI-LB 1.351, 2x CI-LB 1.351, halves 5.623/5.368, DSR 0.5561, excess 0.35 bps/day.
+**KILL** — 5/6 gates on total return. OOS mean 7.339 bps/day, CI-LB 1.351, 2x CI-LB 1.351, halves 5.623/5.368, DSR 0.5561, excess 0.35 bps/day.
 
 | gate | requirement | total-return value | pass |
 |---|---|---|---|
