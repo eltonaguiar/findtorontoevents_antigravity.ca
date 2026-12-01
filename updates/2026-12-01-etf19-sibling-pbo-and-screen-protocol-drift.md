@@ -141,6 +141,53 @@ deliberate decision produced a confident, wrong bug report in under a minute. Th
 session keeps re-proving: **before calling something a defect, read the 20 lines above the
 line you grepped for.** The author's comment was doing its job; the reviewer was not.
 
+## 4. ETF-19's row was the last table cell disagreeing with its own artifact
+
+Bullet (d) above states that the three carry cells carry their **own** measured PBO
+in their reports: ETF-19 0.2875 / 0.0335, STK-19 0.1813 / 0.0050, MF-19
+0.2875 / 0.0850. Two of the three rows agreed with that sentence. ETF-19's did not.
+
+**Defect (e-1) - wrong PBO cell.** The row read `0.1776`, which is the ETFs *class*
+constant, not the cell's own measurement. `reports/etf19_carry_2026-12-01.json` says
+`pbo_screen_scheme 0.2875` and `row_price_only.pbo 0.2875`; the matching `.md` says
+`0.2875` on both gate tables (lines 16 and 61). The annotation also described `0.00`
+as the corrected CSCV, while the artifact's `pbo_corrected_cscv` is `0.0335`.
+
+**Defect (e-2) - the three carry rows were not column-comparable.** STK-19 and MF-19
+put the **price-only** leg in the main metric columns (the screen's definition, chosen
+for comparability with the class's other 19 variants). ETF-19 put the **total-return**
+leg there instead, so its `OOS bps` of `3.82` was silently a different quantity from
+STK-19's `6.21`. ETF-19 now carries price-only - `2.532 / -1.858 / -1.921 / -2.603 /
+0.0305` - with the total-return leg (`3.82 / -0.463 / 0.698+2.62 / -2.396 / 0.1559`)
+moved into the annotation where STK-19 and MF-19 keep theirs.
+
+**Verification (command and number, not prose):**
+
+```bash
+python3 -c "import json;d=json.load(open('reports/etf19_carry_2026-12-01.json'));r=d['row_price_only'];print(r['pbo'],r['oos_mean_bps'],r['ci_lb_bps'],r['excess_bps'],r['dsr'],d['pbo_corrected_cscv'])"
+# -> 0.2875 2.532 -1.858 -2.603 0.0305 0.0335
+```
+
+Post-edit integrity: `CRLF 219, bare LF 0`; `data rows 160`;
+`Counter({'KILL': 155, 'NOT_RUN': 5})` - i.e. **0 PASS, 0 CANDIDATE, 155 KILL, 5
+NOT_RUN in the cells**, unchanged by this edit (the `3 CANDIDATE` of bullet (c) is the
+7-gate counterfactual, not a cell value). Diff is `3 insertions(+), 1 deletion(-)`:
+the bullet (e) block plus the ETF-19 row.
+
+Status is **KILL** under either leg - 2 of 6 gates, failing `ci_lb`, `ci_lb_2x`, `dsr`
+and `excess` on both the price-only and the total-return measurement. The correction
+makes the row honest, not the variant better.
+
+### Process lesson (second-order, and it caught me twice)
+
+My first pass "found" that STK-19's cells were also wrong - `0.1875` vs the artifact's
+`0.1813`, and CSCV `0.0035` vs `0.005`. They were not: I was diffing against the
+**stale main-checkout copy** of the queue, which predates the whole revision block. On
+the branch the cells already read `0.1813` and `0.0050` and match the artifact. The
+rule: **before reporting a cell as wrong, read it from the branch that will be merged,
+not from a second working copy.** Comparing two copies of a file finds every difference
+between the copies, most of which are one copy being old.
+
 ## Reproduce
 
 ```bash
