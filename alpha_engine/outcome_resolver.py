@@ -33,8 +33,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+import pandas as pd
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -56,6 +58,7 @@ if sys.platform == "win32":
 # Paths
 # ---------------------------------------------------------------------------
 ENGINE_DIR = Path(__file__).resolve().parent
+REPO_ROOT = ENGINE_DIR.parent
 DATA_DIR = ENGINE_DIR / "data"
 CLOSED_PICKS_FILE = DATA_DIR / "closed_picks.json"
 DASHBOARD_PAYLOAD_FILE = ENGINE_DIR.parent / "audit_trail" / "data" / "dashboard_payload.json"
@@ -448,6 +451,56 @@ def _fetch_crypto_price_yahoo(symbol: str) -> Optional[float]:
     return None
 
 
+def _cache_paths(symbol: str) -> list[Path]:
+    """Committed bar caches for a symbol (``HG=F`` -> ``HG_F_1d.csv``)."""
+    base = (str(symbol).replace("=F", "_F").replace("=X", "_X").strip())
+    return [REPO_ROOT / "data/cache/longpanel" / f"{base}_1d.csv",
+            REPO_ROOT / "data/cache/intraday" / f"{base}_1h.csv"]
+
+
+def _cache_bars(symbol: str, lookback_days: int) -> list[dict]:
+    """Bar-replay fallback that needs no network.
+
+    2026-12-01: on a GitHub runner the resolver logged 30 unresolved picks and
+    ``No price available: 30`` while the same command resolved 73/73 locally. The
+    cost of that difference is that everything downstream of a price fetch is
+    hostage to outbound access to Yahoo. The repo already carries daily and hourly
+    bars for the futures the unresolved picks are in, so replay from disk when the
+    network path yields nothing.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days + 365 * 3)
+    for path in _cache_paths(symbol):
+        if not path.exists():
+            continue
+        try:
+            df = pd.read_csv(path)
+        except Exception:
+            continue
+        cols = {c.lower(): c for c in df.columns}
+        if not {"date", "close"} <= set(cols):
+            continue
+        df = df.rename(columns={cols[k]: k for k in cols})
+        df["date"] = pd.to_datetime(df["date"], utc=True, errors="coerce")
+        for c in ("open", "high", "low", "close"):
+            if c in df.columns:
+                df[c] = pd.to_numeric(df[c], errors="coerce")
+            else:
+                df[c] = df["close"]
+        df = df.dropna(subset=["date", "close"]).sort_values("date")
+        df = df[df["date"] >= cutoff]
+        if df.empty:
+            continue
+        return [{"date": str(r["date"])[:10], "open": float(r["open"]),
+                 "high": float(r["high"]), "low": float(r["low"]),
+                 "close": float(r["close"])} for _, r in df.iterrows()]
+    return []
+
+
+def _cache_last_close(symbol: str) -> Optional[float]:
+    bars = _cache_bars(symbol, lookback_days=30)
+    return float(bars[-1]["close"]) if bars else None
+
+
 def _fetch_yfinance_price(symbol: str) -> Optional[float]:
     """Fetch forex/equity/commodity price via yfinance (if available)."""
     try:
@@ -472,6 +525,10 @@ def _fetch_yfinance_price(symbol: str) -> Optional[float]:
                     return float(prices[key])
     except Exception:
         pass
+    cached = _cache_last_close(symbol)
+    if cached:
+        log.info("price from committed bar cache: %s = %.6f", symbol, cached)
+        return cached
     return None
 
 
@@ -727,6 +784,17 @@ def is_unresolved(pick: dict) -> bool:
     if pick.get("_resolve_max_retries_hit"):
         return False
 
+    # 2026-12-01: a BLACKLISTED strategy is deliberately not resolved (its PnL
+    # would contaminate per-strategy aggregates), but resolve_single_pick leaves
+    # exit_price == entry and pnl_pct == 0.0, which is exactly the shape
+    # is_unresolved treats as "needs resolution". The result: those picks re-queue
+    # on every hourly run, are never appended to `resolved`, and the report counts
+    # them as "No price available" -- which is why the resolver showed
+    # `Unresolved found: 30 / No price available: 30` forever while the same code
+    # resolved 73/73 locally. They are closed, not missing a price.
+    if str(pick.get("exit_reason") or "").upper() == "BLACKLISTED":
+        return False
+
     # FIX: Closed picks with NO exit_price are ALWAYS unresolved, regardless of pnl_pct.
     # Previously missed: 393 forex/commodity copy-trader picks with
     # status=CLOSED, exit_price=None, pnl_pct=0.0 went undetected.
@@ -863,12 +931,18 @@ def resolve_single_pick(pick: dict, live_price: Optional[float] = None,
         _BLACKLIST = []
     _strat = (pick.get("strategy") or "").strip().lower()
     if _strat and _strat in {s.lower() for s in _BLACKLIST}:
-        out = dict(pick)
-        out["status"] = "CLOSED"
-        out["exit_reason"] = "BLACKLISTED"
-        out["pnl_pct"] = 0.0
-        out["_blacklist_reason"] = f"strategy={_strat} in BLACKLISTED_STRATEGIES"
-        return out
+        # 2026-12-01: mutate the caller's dict. This branch used to return a copy
+        # (`out = dict(pick)`), so the BLACKLISTED tag was thrown away by the
+        # caller, the stored pick kept exit_price == entry and pnl_pct == 0.0,
+        # and is_unresolved re-flagged it on every hourly run -- forever. That is
+        # the real reason the resolver logged `Unresolved found: 30` with
+        # `Successfully resolved: 0` on every pass.
+        pick["status"] = "CLOSED"
+        pick["exit_reason"] = "BLACKLISTED"
+        pick["pnl_pct"] = 0.0
+        pick["_blacklist_reason"] = f"strategy={_strat} in BLACKLISTED_STRATEGIES"
+        pick["_resolve_terminal"] = True
+        return pick
 
     # 2026-05-05: (class, system) blocklist gate. Twin to the BLACKLIST gate above.
     _src = pick.get("source_system") or ""
@@ -1273,6 +1347,13 @@ def resolve_outcomes(closed_picks: list[dict], fetch_prices: bool = True,
                     if parsed and (earliest_entry is None or parsed < earliest_entry):
                         earliest_entry = parsed
                 ohlc_cache[sym] = _fetch_yfinance_ohlc_window(sym, earliest_entry)
+                if not ohlc_cache[sym]:
+                    # Network path returned nothing (blocked or rate-limited on the
+                    # runner). Fall back to the committed bars before giving up.
+                    ohlc_cache[sym] = _cache_bars(sym, lookback_days=120)
+                    if ohlc_cache[sym]:
+                        log.info("OHLC from committed cache: %s = %d bars",
+                                 sym, len(ohlc_cache[sym]))
                 if ohlc_cache[sym]:
                     log.debug("  %s OHLC bars=%d", sym, len(ohlc_cache[sym]))
                 else:
@@ -1283,6 +1364,7 @@ def resolve_outcomes(closed_picks: list[dict], fetch_prices: bool = True,
 
     # Resolve each pick
     resolved = []
+    blacklisted_skipped = 0
     for pick in unresolved:
         sym = pick.get("symbol", "UNKNOWN")
         live_price = price_cache.get(sym)
@@ -1326,6 +1408,12 @@ def resolve_outcomes(closed_picks: list[dict], fetch_prices: bool = True,
 
         # Check if pick was actually resolved
         new_pnl = _safe_float(updated.get("pnl_pct"))
+        if str(updated.get("exit_reason") or "").upper() == "BLACKLISTED":
+            # Deliberately closed without a PnL (blacklisted strategy). Count it
+            # as skipped, not as a price failure, and keep the tag so the next
+            # pass sees it as terminal instead of re-queueing it forever.
+            blacklisted_skipped += 1
+            continue
         if new_pnl != 0.0 or updated.get("resolved_by") == "outcome_resolver":
             resolved.append(updated)
 
@@ -2383,7 +2471,9 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
         report["lost"] = lost
         report["flat"] = flat
         report["win_rate"] = round(won / max(won + lost, 1) * 100, 1)
-        report["no_price_available"] = unresolved_before - len(resolved)
+        report["blacklisted_skipped"] = blacklisted_skipped
+        report["no_price_available"] = (unresolved_before - len(resolved)
+                                        - blacklisted_skipped)
 
         # Per-system breakdown with WR
         for sys_name, counts in per_system.items():
