@@ -408,3 +408,71 @@ Recorded because the corrected number is the one that matters: the CRYPTO statis
 non-crypto occurrences currently aimed at Binance with no class check. That one is active
 today, it is silent, and `^TNX` scoring 0 in my payload while the peer scores it 410 means
 neither of us has yet bounded it.
+
+---
+
+## 8. A concrete contamination, found after the reconciliation — EUR/USD
+
+The user's original question was *"is it looking up a crypto against a stocks database, or
+getting a slightly incorrect symbol name?"* For EUR/USD the answer is **both, simultaneously,
+with a measurable effect on a headline statistic.**
+
+### 8.1 One instrument, three spellings, three different fates
+
+Measured on `audit_trail/data/dashboard_payload.json`, routing determined by
+`universal_pick_resolver.py:574-575` (`=F`/`=X` suffix, else membership in the 64-ticker set):
+
+| spelling | rows | route | outcome |
+|---|---|---|---|
+| `EURUSD=X` | 24 | **yfinance** ✓ | 10 LOST, 3 WON, 2 CLOSED, 8 OPEN — resolves normally |
+| `EUR-USD` | 23 | **Binance** ✗ | **23 / 23 EXPIRED — 100% silent empty lookup, no error** |
+| `EURUSDT` | 22 | **Binance** ✗ | 18 LOST, 2 WON, 1 EXPIRED, 1 OPEN — resolves against the wrong venue |
+
+The same economic exposure produces a correct price, a silent total failure, and a
+confident wrong-venue price, purely according to how someone spelled the ticker.
+
+`EUR-USD` is the cleanest evidence for the "slightly incorrect symbol name" hypothesis I have:
+**23 rows, zero prices retrieved, and nothing anywhere raised or logged a failure.** It expired
+quietly because `_EQUITY_ETF_TICKERS` does not contain `EUR-USD` and there is no suffix that
+would rescue it.
+
+### 8.2 `EURUSDT` is 16.7% of the entire FOREX loss record
+
+| | value |
+|---|---|
+| FOREX rows with a terminal status | 336 (WON 75, LOST 108, FLAT 1, EXPIRED 152) |
+| FOREX win rate as recorded | **41.0%** |
+| `EURUSDT` losses | **18 of 108 = 16.7% of all FOREX losses** |
+| `EURUSDT` wins | 2 of 75 = 2.7% of all FOREX wins |
+| FOREX win rate excluding `EURUSDT` | **44.8%** |
+
+One symbol, spelled the crypto way, contributes a sixth of every FOREX loss and moves the class
+win rate by **+3.8pp** when removed. `EURUSDT` is a euro-pegged Binance pair; it is not the FX
+market, and it reached the FOREX statistic through a naming accident.
+
+This is why FOREX reads FAIL/PF 0.55 while EUR/USD itself is unremarkable. It is also a warning
+for every other class: **when a class looks broken, check whether one misrouted symbol is
+carrying the loss column.**
+
+### 8.3 Peer claims I could not reproduce, and one I could
+
+The coordinator's 06:30Z note reports three high-value findings. Verified against our payload:
+
+| peer claim | my measurement |
+|---|---|
+| `MATICUSDT` dead feed, 77 picks, 1 trade / $86 — migrated to POL | **0 MATIC rows.** 61 `POL` rows (60 `POLUSDT`, 1 `POLYUSDT`), all `crypto`. Migration already applied in this payload. |
+| 4 stablecoin pairs, **391** picks | **40 occurrences**, 7 spellings (EURUSDT 22, RLUSDUSDT 5, USDCUSDT 4, BFUSDUSDT 3, RWUSDUSDT 3, FDUSDUSDT 2, USDEUSDT 1) |
+| `BTC_USDT` form is silent-empty, rescued by stripping `_` | **0 occurrences of `_USDT`.** The 821 separator occurrences here are `-USD` (yfinance form): `ETH-USD` 78, `BTC-USD` 78, `SOL-USD` 55 |
+
+Again a population difference, not a disagreement. But `MATIC` scoring **0** while `POL` scores
+**61** is worth noting: if a dead feed was live earlier, this payload already post-dates the
+migration, and "the lookup succeeds against a delisted pair" may no longer be reachable through
+this file.
+
+### 8.4 The tradability point stands and is the peer's best idea
+
+The peer's argument that **resolvability is not tradability** survives every correction above
+and I have not tested it. `MATICUSDT` passing every resolvability check while being effectively
+untradeable is the same class of defect as `EURUSDT` passing every check while being the wrong
+venue. Both are "the lookup succeeded, so nobody looked." Adding a volume / non-degeneracy
+precondition is a better use of effort than adding more resolvers.
