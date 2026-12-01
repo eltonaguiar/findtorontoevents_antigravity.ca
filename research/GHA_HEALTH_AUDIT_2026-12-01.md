@@ -84,8 +84,8 @@ A 202-day-old backtests table means every backtest-derived number in the dashboa
 half a year. The guardian is the only thing surfacing it, and it has now failed seven times in a row —
 which means it is at risk of being tuned out as "the noisy one".
 
-**Action:** this is a data-pipeline fix, not a workflow fix. Either the backtest writer is dead or nothing
-is scheduled to write it.
+**Action:** this is a data-pipeline fix, not a workflow fix. Root cause confirmed the same day — see
+section 8 below. **The sync is healthy; there is no scheduled producer.**
 
 ### 1d. forward observations ingest — ledger not accruing
 
@@ -166,3 +166,46 @@ disabled credential scanner is a different kind of risk from a disabled backtest
 5. **DB Secret Scan** — decide whether the disable is still intended.
 
 Nothing here was changed. This is a read-only audit; no workflows were rerun and no code was modified.
+
+---
+
+## 8. Root cause of the 202-day staleness (verified against the live DBs, 2026-12-01)
+
+I initially suspected the sync workflow. **That was wrong**, and the live data says so:
+
+| | max_id | newest row |
+|---|---|---|
+| `ejaguiar1_stocks.bt_backtest_trades` (source) | **32,724,171** | id=32724171, entry_time 2026-03-28 04:32:16 |
+| `ejaguiar1_backtests.bt_backtest_trades` (target) | **32,724,171** | id=32724171, entry_time 2026-03-28 04:32:16 |
+
+**Identical.** The sync is fully caught up and has nothing to copy. Its `MAX(id)` pre-flight correctly
+prints "No-op — backtests-side already current" and exits 0. The green job is not the bug.
+
+The bug is that **no scheduled job produces backtest trades at all**:
+
+- `bt-backtest-trades-sync.yml` is the **only** workflow in `.github/workflows/` that references
+  `bt_backtest_trades`, and it is a *copier*.
+- The producers — `audit_trail/import_backtest_trades.py`, `sync_all_picks_to_mysql.py`,
+  `alpha_engine/backtest_justin_bravo.py` — exist in the main tree but are **manual scripts with no
+  schedule**.
+- The workflow's own header already said this: *"Root cause: tools/migrate_backtests_to_backtests_db.py is
+  a manual one-shot and has never been scheduled."* The comment was right and nobody acted on it.
+
+So the DB Freshness Guardian is **correct and will stay RED** until a producer is scheduled. It is not a
+noisy alarm; it is the only thing reporting that the backtest pipeline has no heartbeat.
+
+**The fix is a schedule, not a code change:** add a cron that runs the importer against the stocks DB. Note
+the constraint from the `db-schema` skill — `ejaguiar1_stocks` refuses external connections, so the
+producer has to run on the 50webs side, not on a GitHub runner. That is very likely *why* it was never
+scheduled.
+
+### Also corrected: the schema doc is stale
+
+`ejaguiar1_backtests` now has **16 tables**, not the 6 recorded in the `db-schema` skill and
+`docs/DB_SCHEMA_stocks_backtests_2026-05-15.md`. New since then: `bt_ml_metrics`, `bt_ml_runs`,
+`bt_ml_trades`, `bt_ml_trials`, `eagle2_consensus_picks`, `eagle2_methodology`, `pattern_candidates`,
+`pattern_trials`, `stocks_backup_runs`, `stocks_backup_table_log`. The skill needs regenerating.
+
+One anomaly: `COUNT(*)` on those ten newer tables returns `(0, '')` — a MySQL error with no message —
+while `SHOW TABLES` lists them. That is consistent with them being **views** whose base tables are missing,
+and it is worth checking before anything reads them.
