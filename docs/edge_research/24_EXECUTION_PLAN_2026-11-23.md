@@ -554,11 +554,11 @@ No cross-class portfolio is formed. The classes share neither instruments nor po
 ## Caveats that apply to every line above
 
 - **The tally split is disputed; the row count is not.** This plan asserts **`0 INVESTABLE / 11
-  NOT_INVESTABLE / 3 UNKNOWN (14 rows)`**, matching the enforced test. Doc 23 lines 9–10 carry an older
-  correction note saying 10/4:
-  > The note says `0 INVESTABLE / 10 NOT_INVESTABLE / 4 UNKNOWN` TALLY-HISTORICAL-OK: it is a correction note,
-  > and the table and doc 15 say 11/3. The 14-row total is stable; the split is not. This plan flags the
-  > discrepancy rather than hiding it.
+  NOT_INVESTABLE / 3 UNKNOWN (14 rows)`**, matching the enforced test. Doc 23's note originally said 10/4
+  and was corrected to 11/3 on 2026-11-29, so doc 23's note, its table, doc 15 and this plan now agree:
+  > History only: doc 23's note once said `0 INVESTABLE / 10 NOT_INVESTABLE / 4 UNKNOWN` TALLY-HISTORICAL-OK.
+  > That split counted an earlier table; funding carry later moved UNKNOWN → NOT_INVESTABLE. The 14-row
+  > total never moved.
 - **`COMMISSION_UNKNOWN` for every class.** No commission is included in any cost figure above.
 - **Point-in-time integrity is not established for ANY class.** Every list is a today's-constituents list, so
   every backtest number carries that caveat. The **0.0 pp/yr survivorship gap is zero by construction** (both
