@@ -63,7 +63,10 @@ OUT_JSON = REPO / "research" / "VAR_SWAP_CREDIT_REBUILD_2026-12-01.json"
 OUT_MD = REPO / "research" / "VAR_SWAP_CREDIT_REBUILD_2026-12-01.md"
 CHAIN_JSON = REPO / "research" / "SPX_CHAIN_REPRICING_2026-11-30.json"
 VEGA = 100_000.0
-SINGLE_DAY_SCALE = 1.0 / 1.422                  # the live ledger snapshot, for continuity
+# The live ledger snapshot said the model was 42.2% too generous: modelled 5.86 $/share against an
+# executable 4.12. `OVERSTATEMENT` is modelled/executable; `SCALE` is the credit multiplier.
+SINGLE_DAY_OVERSTATEMENT = 1.422
+SINGLE_DAY_SCALE = 1.0 / SINGLE_DAY_OVERSTATEMENT
 IS_END = pd.Timestamp("2019-12-31")
 OOS_START = pd.Timestamp("2020-01-01")
 
@@ -118,9 +121,11 @@ def main() -> int:
         "scale_min": round(float(s.min()), 4),
         "scale_max": round(float(s.max()), 4),
         "single_day_scale": round(SINGLE_DAY_SCALE, 4),
-        "single_day_scale_percentile": round(float((s < SINGLE_DAY_SCALE).mean()) * 100, 1),
+        "single_day_overstatement": SINGLE_DAY_OVERSTATEMENT,
+        "share_of_days_milder_pct": round(float((s < SINGLE_DAY_OVERSTATEMENT).mean()) * 100, 1),
+        "days_milder": int((s < SINGLE_DAY_OVERSTATEMENT).sum()),
         "model_overstatement_median_pct": round((1.0 / float(np.median(r)) - 1) * 100, 1),
-        "model_overstatement_single_day_pct": round((1.0 / SINGLE_DAY_SCALE - 1) * 100, 1),
+        "model_overstatement_single_day_pct": round((SINGLE_DAY_OVERSTATEMENT - 1) * 100, 1),
         "vix_range": [round(float(day.vix.min()), 1), round(float(day.vix.max()), 1)],
         "skew_range": [round(float(day.skew_index.min()), 1), round(float(day.skew_index.max()), 1)],
     }
@@ -245,16 +250,14 @@ def main() -> int:
 def write_md(res: dict) -> None:
     d = res["credit_scale_distribution"]
     f = res["fit"]
-    pct = d["single_day_scale_percentile"]
-    if pct <= 0:
-        snapshot_note = (f"The snapshot's {d['model_overstatement_single_day_pct']}% overstatement is "
-                         f"milder than every one of the {d['n_days']} measured days - the observed "
-                         f"range starts at {d['scale_min']} (i.e. at least "
-                         f"{round((d['scale_min'] - 1) * 100, 1)}% too generous). It was the most "
-                         f"favourable chain in the sample, not a typical one.")
-    else:
-        snapshot_note = (f"The snapshot was milder than {pct}% of measured days "
-                         f"(observed range {d['scale_min']} to {d['scale_max']}).")
+    snapshot_note = (
+        f"Only {d['days_milder']} of the {d['n_days']} measured days "
+        f"({d['share_of_days_milder_pct']}%) had a milder overstatement than the snapshot's "
+        f"{d['model_overstatement_single_day_pct']}%. The observed range runs from "
+        f"{d['scale_min']} ({round((d['scale_min'] - 1) * 100, 1)}% too generous, the mildest chain in "
+        f"the sample) to {d['scale_max']} ({round((d['scale_max'] - 1) * 100, 1)}% too generous, the "
+        f"worst), so the snapshot sat "
+        f"in the favourable tail of a distribution whose centre is {d['scale_median']}.")
     cols = [("variance_swap", "var swap"), ("put_spread_modelled", "spread modelled"),
             ("put_spread_single_day", "spread 1-day 0.703"),
             ("put_spread_median_168d", "spread 168d median 0.565"),
@@ -278,7 +281,8 @@ All {d['n_days']} measured chains ({d['window'][0]} -> {d['window'][1]}) give:
 | p10 / p90 of that ratio | {d['ratio_p10']} / {d['ratio_p90']} |
 | median model overstatement | **{d['model_overstatement_median_pct']}%** |
 | overstatement on the single day used before | {d['model_overstatement_single_day_pct']}% |
-| percentile of that single day (0 = mildest) | **{d['single_day_scale_percentile']}%** |
+| measured days with a milder overstatement than that | **{d['days_milder']} of {d['n_days']}** ({d['share_of_days_milder_pct']}%) |
+| mildest / worst measured day | {d['scale_min']} / {d['scale_max']} |
 
 {snapshot_note}
 

@@ -15,9 +15,10 @@ All 168 measured chains (2024-06-03 -> 2025-03-13) give:
 | p10 / p90 of that ratio | 0.4844 / 0.6576 |
 | median model overstatement | **76.9%** |
 | overstatement on the single day used before | 42.2% |
-| percentile of that single day (0 = mildest) | **0.0%** |
+| measured days with a milder overstatement than that | **8 of 168** (4.8%) |
+| mildest / worst measured day | 1.2656 / 3.1466 |
 
-The snapshot's 42.2% overstatement is milder than every one of the 168 measured days - the observed range starts at 1.2656 (i.e. at least 26.6% too generous). It was the most favourable chain in the sample, not a typical one.
+Only 8 of the 168 measured days (4.8%) had a milder overstatement than the snapshot's 42.2%. The observed range runs from 1.2656 (26.6% too generous, the mildest chain in the sample) to 3.1466 (214.7% too generous, the worst), so the snapshot sat in the favourable tail of a distribution whose centre is 1.7691.
 
 Every "measured" number in the previous report therefore still overstates the spread's credit, and
 this report replaces the constant with the distribution.

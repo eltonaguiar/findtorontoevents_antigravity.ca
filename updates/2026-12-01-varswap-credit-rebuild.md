@@ -19,11 +19,12 @@ work. Their per-day ratio of executable credit (short leg at bid, wing at ask) t
 | p10 / p90 | 0.4844 / 0.6576 |
 | median model overstatement | **76.9%** |
 | overstatement on the single day used | 42.2% |
-| percentile of that day | **0.0%** (below every measured day) |
+| measured days with a *milder* overstatement than that | **8 of 168 (4.8%)** |
+| mildest / worst measured day | 1.2656 / 3.1466 |
 
-So the single snapshot was the *most favourable* chain in the sample. The "measured" column in the
-previous report still overstated the put spread's credit, i.e. the error ran in the direction that
-flattered the structure the report was defending.
+So the snapshot sat in the favourable tail of the distribution: only 8 of 168 days were milder. The
+"measured" column in the previous report still overstated the put spread's credit, i.e. the error ran in
+the direction that flattered the structure the report was defending.
 
 ## What changed
 
@@ -60,6 +61,13 @@ loss), and it costs roughly the entire premium to own. Neither structure is mone
 ## Verification
 
 - `py_compile` clean on both scripts; both run to exit 0.
+- Two bugs were caught in my own first pass and fixed. (a) The median column was passed the
+  model-overstatement scale (1.769) instead of the credit multiplier (0.565), which inverted the result
+  (the spread appeared to beat the swap by 8.2%/month). (b) The "how extreme was the snapshot" figure
+  compared the snapshot's multiplier (0.703) against modelled/executable scales (~1.77) and reported
+  0.0%, i.e. "the mildest ever"; the correct comparison is 1.422 against those scales and gives 8 of
+  168 days (4.8%). Both were caught by checking the claim against a direct recomputation, not by the
+  script agreeing with itself.
 - Monotonicity check: mean month must fall as the credit multiplier falls. It does -
   5.539 / 2.411 / 0.958 / 0.105 at multipliers 1.000 / 0.703 / 0.565 / 0.484. The first run **failed** this: the median column was passed the
   model-overstatement scale (1.769) instead of the credit multiplier (0.565) and inverted the result
