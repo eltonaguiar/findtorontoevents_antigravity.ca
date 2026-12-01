@@ -21,11 +21,33 @@ against an int is how a "0 admissible rows" bug hides for weeks.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import urllib.error
 import urllib.request
 
 # Columns the downstream code treats as numbers. Everything else stays a string
 # (timestamps are parsed by the ingest's own _ms/_iso helpers).
+#: Columns pymysql used to return as naive UTC datetimes. The HTTP path hands back
+#: JSON strings, and downstream code calls `.replace(tzinfo=utc)` on `opened_at`
+#: directly (tools/stamp_entry_conditions.features), which on a str raises
+#: "str.replace() takes no keyword arguments" -- the error that killed the ingest
+#: once the endpoint was reachable. Convert at the seam, as pymysql did.
+_DATETIME_COLS = ("opened_at",)
+
+
+def _dt(value):
+    """Parse an ISO timestamp into an aware UTC datetime, or return None."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    try:
+        parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
 _INT_COLS = ("id",)
 #: modsecurity on the 50webs host 412s Python client user agents; a browser UA
 #: passes. Keep this on every request that leaves this module.
@@ -128,6 +150,10 @@ class HttpReader:
                 for c in _FLOAT_COLS:
                     if c in row:
                         row[c] = _num(row[c], float)
+                for c in _DATETIME_COLS:
+                    parsed_dt = _dt(row.get(c))
+                    if parsed_dt is not None:
+                        row[c] = parsed_dt
                 out.append(row)
             if len(rows) < want:
                 break
