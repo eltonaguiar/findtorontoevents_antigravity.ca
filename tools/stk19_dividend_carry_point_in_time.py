@@ -311,17 +311,27 @@ def main() -> int:
     net = (gross - cost).dropna()
 
     # class-level PBO across the Stocks cells (this one + the 19 registered siblings)
+    #
+    # The screen scores its siblings on the *stock* panel only.  `px` here also
+    # carries the benchmark column, because the excess gate needs it -- but
+    # building the siblings from `px` silently lets SPY compete as an investable
+    # name inside every one of them, which is a different strategy and a
+    # different PBO matrix.  Measured: 8->11 column panel gives corrected CSCV
+    # 0.0035, stock-only panel 0.0050.  Same verdict, wrong number, so the
+    # siblings are built on the stock-only panel.
+    px_sib = px.drop(columns=[BENCH])
+    ret_sib = px_sib.pct_change(fill_method=None)
     class_mats = {"STK-19": net}
     for i, (fam, look, hold, side) in enumerate(SCREEN.VARIANTS, 1):
         if i == 19:
             continue
-        ww = SCREEN.positions(px, fam, look, hold, side)
+        ww = SCREEN.positions(px_sib, fam, look, hold, side)
         if ww is None:
             continue
-        ww = ww.reindex(px.index).fillna(0.0)
+        ww = ww.reindex(px_sib.index).fillna(0.0)
         if float(ww.abs().sum().sum()) == 0:
             continue
-        g = (ww.shift(1) * ret).sum(axis=1)
+        g = (ww.shift(1) * ret_sib).sum(axis=1)
         t = ww.diff().abs().sum(axis=1)
         class_mats[f"STK-{i:02d}"] = (g - t * COST_BPS / 1e4).dropna()
     pbo_screen = SCREEN.pbo_class(pd.concat(class_mats.values(), axis=1))

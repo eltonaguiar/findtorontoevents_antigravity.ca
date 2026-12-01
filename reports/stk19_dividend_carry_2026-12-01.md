@@ -1,6 +1,6 @@
 # STK-19 — dividend-yield carry (point-in-time)
 
-Generated 2026-12-01T12:08:43.233995+00:00 by `tools/stk19_dividend_carry_point_in_time.py`. Read-only; no pick promotion.
+Generated 2026-12-01T12:21:04.887192+00:00 by `tools/stk19_dividend_carry_point_in_time.py`. Read-only; no pick promotion.
 
 ## Measurement window
 
@@ -18,7 +18,7 @@ The vendor fetch returned 16337 bars; the registered measurement is restricted t
 | ci_lb_2x | CI-LB@2x > 0 | 0.278 | yes |
 | both_halves | both halves > 0 | 4.748 / 3.936 | yes |
 | dsr | DSR >= 0.95 | 0.3137 | NO |
-| pbo | PBO < 0.05 | 0.1875 | NO |
+| pbo | PBO < 0.05 | 0.1813 | NO |
 | excess | excess vs bench > 0 | -0.118 | NO |
 
 ## Reproducibility pin
@@ -60,7 +60,7 @@ Mean trailing-yield spread across names: **3.88 pp**. A cross-sectional carry si
 
 - Screen-calibrated hurdle: DSR 0.3137 at N=160 (sr0=0.052068).
 - Honest hurdle: DSR **0.0366** at N=24935 (sr0=0.07354).
-- PBO (screen scheme): 0.1875; corrected CSCV: 0.0035. PBO is a class constant here and cannot discriminate a single cell.
+- PBO (screen scheme): 0.1813; corrected CSCV: 0.005. PBO is a class constant here and cannot discriminate a single cell.
 
 ## Total-return measurement (same positions, income included)
 
@@ -73,7 +73,7 @@ Mean trailing-yield spread across names: **3.88 pp**. A cross-sectional carry si
 | ci_lb_2x | CI-LB@2x > 0 | 1.351 | yes |
 | both_halves | both halves > 0 | 5.623 / 5.368 | yes |
 | dsr | DSR >= 0.95 | 0.5561 | NO |
-| pbo | PBO < 0.05 | 0.1875 | NO |
+| pbo | PBO < 0.05 | 0.1813 | NO |
 | excess | excess vs bench > 0 | 0.35 | yes |
 
 DSR at the honest trial count (N=24935): **0.1225**.
