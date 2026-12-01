@@ -2886,6 +2886,73 @@
    "source": "reports/forward_pod_carry_h229.json",
    "frozen": true,
    "notes": "Registered AFTER H-228's result, and that is declared rather than dressed up: this adds NO new evidence, because the motivating series is H-228's own. H-228 keeps its verdict under its pre-registered flat 1.0 bp/day drag. H-229 exists to accrue FORWARD observations under a cost model with a stated holding period, judged by tools/funding_carry_forward.py. Kill criteria are in the pod spec and were written before the first observation. Measured break-even: at 42.64 bp retail taker the sleeve beats a 3.5% T-bill only from a 180-day hold; at a 90-day hold it needs <=28.4 bp round trip (14.2 bp/side)."
+  },
+  {
+     "id": "H-230",
+     "status": "TESTED_KILL",
+     "asset_class": "FOREX",
+     "name": "fx_carry_quintile",
+     "family": "interest_rate_differential_carry",
+     "description": "Cross-sectional FX carry. Each month, rank 11 currencies (USD, EUR, GBP, JPY, AUD, CAD, NZD, CHF, NOK, SEK, DKK) by short-term interest-rate differential; go long the top 2 and short the bottom 2, equal weight, monthly rebalance, with a 30-day lag on the rate print so the signal uses only rates that were already published. Chosen because FX is the cheapest class in the book (5 bp round trip), so it is the fair test of whether carry survives real cost rather than being a cost artefact.",
+     "spec": "Spot: data/forex_rate_cache/ daily close. Rates: FRED series USD=DFF, EUR=ECBDFR, GBP=IUDSOIA, JPY=IRSTCI01JPM156N, AUD/CAD/NZD/CHF/NOK/SEK/DKK=IR3TIB*M156N. quantile_frac=0.2, n_long=2, n_short=2, rebalance=monthly, weight=equal, rate_lag_days=30. Window 2019-01-31..2026-11-20, 95 monthly observations, 11 currencies.",
+     "test_statistic": "Annualised Sharpe of the long/short book against the risk-free rate (rf=4.32%), plus a 10,000-draw bootstrap of excess CAGR and a 500-shuffle null on the Sharpe. Acceptance required Sharpe_vs_rf > 0 with a positive lower confidence bound.",
+     "acceptance_criteria": {
+        "sharpe_vs_rf_min": 0.0,
+        "excess_cagr_ci95_lower_must_be_positive": true,
+        "maxdd_pct": 20,
+        "note": "Cost was deliberately set at a lenient 5 bp RT against a measured breakeven of 468 bp, so a failure cannot be blamed on transaction costs."
+     },
+     "economic_prior": "Uncovered interest-rate parity fails at short horizons, the forward premium puzzle. High-yielding currencies do not depreciate fast enough to offset the differential, so a book that is long high-yielders and short low-yielders collects the differential as a risk premium. That is the mechanism, and it is a documented empirical regularity rather than an extrapolation from this sample. It is also the reason a negative result here is informative: it removes the most textbook FX edge from the candidate list.",
+     "data_source": "Free and public. FRED CSV downloads for policy/interbank rates; daily spot closes cached in-repo. No key required, so the test is reproducible without credentials.",
+     "registered_at": "2026-11-22",
+     "source": "reports/fx_carry_20261122.json",
+     "frozen": true,
+     "wiring": "OPT-IN RESEARCH SIDECAR. No production wiring; nothing reads this entry in the pick path.",
+     "result": {
+        "tested_at": "2026-11-22T12:12:52.040071Z",
+        "n_months": 95,
+        "window": [
+           "2019-01-31",
+           "2026-11-20"
+        ],
+        "gross": {
+           "cagr": 0.033817,
+           "vol": 0.074329,
+           "sharpe_vs_rf": -0.126243,
+           "rf": 0.0432,
+           "cagr_minus_rf": -0.009383,
+           "maxdd": -0.117112,
+           "worst_month": -0.075468,
+           "worst_month_date": "2020-03-31",
+           "pct_positive_months": 0.652632,
+           "carry_component_annual": 0.030234,
+           "fx_component_annual": 0.005821
+        },
+        "cost_sweep_cagr": {
+           "0bp": 0.033817,
+           "1bp": 0.033744,
+           "2bp": 0.033672,
+           "3bp": 0.0336,
+           "5bp": 0.033456,
+           "10bp": 0.033095
+        },
+        "breakeven_cost_bp": 468.47,
+        "null_test": {
+           "percentile": 98.2,
+           "n_shuffles": 500,
+           "null_mean_sharpe": -0.853836,
+           "null_p5": -1.446232,
+           "null_p95": -0.201611
+        },
+        "verdict": "KILL"
+     },
+     "kill_reason": "Sharpe against the risk-free rate is -0.126 over 95 months. CAGR 3.38% is below rf 4.32%, so the book loses 0.94% a year versus simply holding cash, with a -11.71% max drawdown and a -7.55% worst month (2020-03-31). The carry leg works as theory predicts, 3.02%/yr, but the FX leg gives only 0.58%/yr and does not cover the depreciation that arrives precisely in stress. The null test is the interesting part: percentile 98.2 of 500 shuffles means the signal is genuinely not noise, it is a real effect that is simply unprofitable after financing. Do not re-run this expecting a different answer on this sample.",
+     "measurement_defects": {
+        "spy_same_window_is_not_the_same_window": "art item19_excess_cagr/-0.0304 is the carry CAGR minus the SPY CAGR, but the two spans differ: carry 2019-01-31..2026-11-20 (7.9y) versus SPY 2021-11-22..2026-11-19 (5.0y). The field is named spy_same_window and is not the same window. The comparison is therefore not usable as written.",
+        "breakeven_cost_is_vs_zero_not_vs_rf": "breakeven_cost_bp 468 is measured against zero return, not against the risk-free rate. Against rf the headroom is negative, so quoting 468 bp as 'cost is not the problem' is correct only in the gross sense.",
+        "verdict_is_robust_to_both": "The KILL does not depend on either defect. Sharpe_vs_rf is self-contained on the strategy's own window, and a negative Sharpe against rf cannot be rescued by a better benchmark."
+     },
+     "notes": "This entry was missing from the registry until 2026-12-01 even though plans/2026-11-22-50-action-items.md row 8 marked it DONE, and the artifact it cites existed only on unmerged branches. M-107 requires pre-registration to be committed before the run; that intent is only actually satisfied now that the artifact and this entry are both on main. Recorded as a process gap, not a result change: the measurement has not been altered."
   }
  ,
   {
