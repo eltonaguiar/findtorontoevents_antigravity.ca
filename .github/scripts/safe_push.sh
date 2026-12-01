@@ -275,7 +275,8 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # workflow). These MUST be retried with a fresh pull+rebase — they are
     # NOT auth failures. Previously these caused false-positive exits via the
     # auth check below on the "rejected" substring.
-    if echo "$push_output" | grep -qiE "cannot lock ref|remote rejected.*(is at|non-fast-forward|fetch first)"; then
+    if echo "$push_output" | grep -qiE "cannot lock ref|remote rejected.*(is at|non-fast-forward|fetch first)|cannot force-push|force-push|repository rule violations|push declined due to repository rule"; then
+        echo "Push rejected as non-fast-forward/force-push; refetch + rebase before retry"
         # Longer jitter to reduce thundering herd on concurrent retries
         jitter=$((RANDOM % 8 + 5))
         wait_time=$((backoff + jitter))
