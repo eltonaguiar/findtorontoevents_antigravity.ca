@@ -6,10 +6,20 @@ WHY THIS EXISTS
 A gate pass in `predictability_matrix.py` says a cell's pooled AUC beat its own
 shuffled-label null. That is a *statistical* result. It is not a tradable one, and
 on 2026-12-01 the gap between the two turned out to be the whole story: the best
-cell in the 578-cell matrix (USDCHF 1h/1h, AUC 0.5542, Bonferroni p ~ 5e-17) is
-driven almost entirely by one feature — the bar's high-low range scores 0.5566 on
-its own — and the reversal trade that feature implies grosses +0.256 bps per bar
-against a 2.3 bps spread. Statistically real, economically dead.
+cell in the 578-cell matrix (USDCHF 1h/1h, AUC 0.5542, Bonferroni p ~ 5e-17) has
+no tradable content at any holding period. The implied reversal grosses +0.256 bps
+per bar against a 2.3 bps spread. Statistically real, economically dead.
+
+CORRECTION (2026-12-01, later the same day). An earlier revision of this docstring
+claimed the cell was "driven almost entirely by one feature -- the bar's high-low
+range scores 0.5566 on its own". That was wrong, and `tools/research/fx_ablation.py`
+retracted it. Measured properly the range is not the driver: range alone scores
+0.5122 as a walk-forward model and 0.5229 as a univariate score, and removing
+range from the full model costs 0.0020 AUC (0.5542 -> 0.5522). The leave-one-out
+table instead names `hour` of day (session effect), worth 0.0284 AUC. A bare
+session rule is statistically strong (t = 4.32 at 1h, t = 4.91 at 2h) but peaks
+at ~1.01 bps gross per trade at a 4-hour hold -- still under the 2.3 bps round
+trip. So the conclusion survives the correction: real signal, no retail edge.
 
 So every cell that survives the statistics now has to survive this:
 
