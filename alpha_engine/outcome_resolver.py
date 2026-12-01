@@ -2471,9 +2471,12 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
         report["lost"] = lost
         report["flat"] = flat
         report["win_rate"] = round(won / max(won + lost, 1) * 100, 1)
-        report["blacklisted_skipped"] = blacklisted_skipped
-        report["no_price_available"] = (unresolved_before - len(resolved)
-                                        - blacklisted_skipped)
+        # Count the blacklist skips this run. `resolve_single_pick` marks them
+        # `_resolve_terminal`, and is_unresolved no longer re-flags them, so this
+        # is the number of picks that left the queue for that reason.
+        _bl = sum(1 for p in closed_picks if p.get("_resolve_terminal"))
+        report["blacklisted_skipped"] = _bl
+        report["no_price_available"] = max(0, unresolved_before - len(resolved) - _bl)
 
         # Per-system breakdown with WR
         for sys_name, counts in per_system.items():
