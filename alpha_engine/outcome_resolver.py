@@ -784,6 +784,14 @@ def is_unresolved(pick: dict) -> bool:
     if pick.get("_resolve_max_retries_hit"):
         return False
 
+    # 2026-12-01: TERMINAL picks are closed on purpose and must never re-queue.
+    # resolve_single_pick stamps this for (a) blacklisted strategies and (b)
+    # picks whose stored price is corrupt enough that the PnL is implausible.
+    # Both leave exit_price == entry and pnl_pct == 0.0, which is exactly the
+    # shape the checks below classify as "still unresolved".
+    if pick.get("_resolve_terminal"):
+        return False
+
     # 2026-12-01: a BLACKLISTED strategy is deliberately not resolved (its PnL
     # would contaminate per-strategy aggregates), but resolve_single_pick leaves
     # exit_price == entry and pnl_pct == 0.0, which is exactly the shape
@@ -1193,6 +1201,15 @@ def resolve_single_pick(pick: dict, live_price: Optional[float] = None,
         pick["_pnl_implausible"] = True
         pick["_pnl_implausible_raw"] = round(pnl_pct, 6)
         pick["_pnl_implausible_cap"] = _pnl_cap
+        # 2026-12-01: quarantine, do not re-queue. The stored entry/exit pair is
+        # corrupt by more than the sanity cap, so no later price fetch can repair
+        # it; leaving the pick "unresolved" made it retry hourly forever. It keeps
+        # pnl_pct == 0.0 and stays out of WR aggregates, and carries the raw
+        # implausible value for review.
+        pick["_resolve_terminal"] = True
+        pick["_resolve_terminal_reason"] = "PNL_IMPLAUSIBLE"
+        if not str(pick.get("exit_reason") or "").strip():
+            pick["exit_reason"] = "QUARANTINED_IMPLAUSIBLE_PNL"
         return pick  # do not write corrupt PnL to analytics
 
     # v2: asset-class-gated thresholds. Picks below the per-class noise floor
@@ -1287,6 +1304,18 @@ def resolve_single_pick(pick: dict, live_price: Optional[float] = None,
         pick["pnl_dollar"] = round(pnl_pct * allocation, 2)
 
     return pick
+
+
+def _should_persist(resolved: list, terminal_skipped: int, dry_run: bool) -> bool:
+    """Whether closed_picks.json should be rewritten at the end of a run.
+
+    Any change to the queue needs persisting: a resolved pick becomes an outcome,
+    and a terminal pick (blacklist / quarantined price) becomes non-queueable.
+    Gating only on ``resolved`` silently discarded the second case.
+    """
+    if dry_run:
+        return False
+    return bool(resolved) or terminal_skipped > 0
 
 
 def resolve_outcomes(closed_picks: list[dict], fetch_prices: bool = True,
@@ -2434,8 +2463,11 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
     report["rapid_fire_merged"] = rapid_fire_resolved
     report["quan_engine_merged"] = quan_resolved
 
-    # Count unresolved before resolving
-    unresolved_before = sum(1 for p in closed_picks if is_unresolved(p))
+    # Count unresolved before resolving. Keep the identities too: a pick stamped
+    # terminal during this run leaves the queue without being "resolved", and the
+    # report must say so instead of calling it "no price available".
+    unresolved_ids_before = {id(p) for p in closed_picks if is_unresolved(p)}
+    unresolved_before = len(unresolved_ids_before)
     report["unresolved_found"] = unresolved_before
 
     resolved = []
@@ -2474,7 +2506,10 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
         # Count the blacklist skips this run. `resolve_single_pick` marks them
         # `_resolve_terminal`, and is_unresolved no longer re-flags them, so this
         # is the number of picks that left the queue for that reason.
-        _bl = sum(1 for p in closed_picks if p.get("_resolve_terminal"))
+        # Only THIS run's departures count -- picks stamped in an earlier run are
+        # not skipped today and must not inflate the number.
+        _bl = sum(1 for p in closed_picks
+                  if p.get("_resolve_terminal") and id(p) in unresolved_ids_before)
         report["blacklisted_skipped"] = _bl
         report["no_price_available"] = max(0, unresolved_before - len(resolved) - _bl)
 
@@ -2486,7 +2521,11 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
         report["per_system"] = dict(per_system)
 
         # 5. Save back to closed_picks.json (unless dry run)
-        if not dry_run and resolved:
+        # 2026-12-01: also save when picks left the queue as terminal. The old
+        # `and resolved:` gate threw those stamps away whenever every unresolved
+        # pick was a blacklist skip -- so each hourly run re-found the same 30,
+        # re-stamped them, saved nothing, and reported the same 30 forever.
+        if _should_persist(resolved, _bl, dry_run):
             try:
                 # Sanitize NaN/Inf
                 def _sanitize(obj):
