@@ -61,8 +61,21 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add alpha_engine/data/active_picks_fast.json alpha_engine/data/closed_picks_fast.json 2>/dev/null || true
-          git diff --cached --quiet || git commit -m "Alpha Engine FAST: $(date -u '+%Y-%m-%d %H:%M') [AUTO] [skip ci]"
+          # 2026-12-01: commit ONLY the two files this job authors. A bare
+          # `git commit` commits the WHOLE index, so a stale index (60-minute job,
+          # fetch-depth 1) can revert files the job never touched. Commit
+          # 9fa211e91e1b did exactly that: it stripped all 52 lines of the
+          # 50webs read-endpoint step and deleted its two new files, bundled with
+          # 140 unrelated data refreshes. safe_push.sh's guard counts only
+          # DELETIONS (--diff-filter=D), so a content revert passes it. A commit
+          # pathspec makes this step structurally unable to touch anything else.
+          PATHSPECS="alpha_engine/data/active_picks_fast.json alpha_engine/data/closed_picks_fast.json"
+          git add $PATHSPECS 2>/dev/null || true
+          if git diff --cached --quiet -- $PATHSPECS; then
+            echo "no change to the fast-variant data; nothing to commit"
+          else
+            git commit -m "Alpha Engine FAST: $(date -u '+%Y-%m-%d %H:%M') [AUTO] [skip ci]" -- $PATHSPECS
+          fi
 
       - name: Push with retry
         run: |
