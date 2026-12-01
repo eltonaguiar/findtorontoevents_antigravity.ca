@@ -427,6 +427,15 @@ def q11_dispatch_default_shadows_var(wfs: List[Workflow]) -> List[Dict[str, Any]
 
     Advisory (P2): a fail-safe default such as `apply: "0"` (dry-run) is a legitimate use, so
     the report names the pair and a reviewer decides rather than the rule failing the build.
+
+    Known accepted instance (reviewed 2026-12-01, do not "fix" it blindly):
+    auto-retire-daily.yml `apply: "0"` is a `type: choice` input over ["0","1"], so the input
+    always wins on a dispatch and vars.AUTO_RETIRE_APPLY is only read by the scheduled path --
+    which is the path that drives the automation. The default is the fail-safe direction (a
+    dispatch cannot start quarantining picks), the variable does not currently exist, and all
+    six scheduled runs to that date were clean dry-runs. Leaving it flagged is the correct
+    outcome: the finding is a reminder that the variable is unreachable *on dispatch*, not a
+    defect to suppress.
     """
     out = []
     for wf in wfs:
