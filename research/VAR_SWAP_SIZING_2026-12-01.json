@@ -1,0 +1,92 @@
+{
+ "n_months": 238,
+ "mdd_limit_pct": -50.6,
+ "sharpe_bar": 0.99,
+ "note_S4": "S4 is algebraically identical to S2 (K_pts = K_eff * 100); kept, not double-counted.",
+ "rules": {
+  "S0_sealed_baseline": {
+   "eligible_as_fix": false,
+   "mean_weight": 1.0,
+   "sharpe": 0.9864037383779114,
+   "ann_capital_pct": 43.5183651866439,
+   "mdd_pct": -65.38473221112983,
+   "calmar": 0.6655738077525716,
+   "nw_t": 2.5296721062312497,
+   "is_sharpe": 0.6379259263443048,
+   "is_oos_sign_consistent": true,
+   "dsr": 0.9736015682273849,
+   "meets_mdd_clause": false
+  },
+  "S1_const_variance_notional": {
+   "eligible_as_fix": true,
+   "mean_weight": 1.0,
+   "sharpe": 0.9174846113416664,
+   "ann_capital_pct": 36.07238659131943,
+   "mdd_pct": -48.05945111638987,
+   "calmar": 0.7505784138890746,
+   "nw_t": 2.362020870079303,
+   "is_sharpe": 0.42823767144011693,
+   "is_oos_sign_consistent": true,
+   "dsr": 0.9794895382809983,
+   "meets_mdd_clause": true
+  },
+  "S2_const_vega_notional": {
+   "eligible_as_fix": true,
+   "mean_weight": 1.0,
+   "sharpe": 0.9649742442658635,
+   "ann_capital_pct": 40.403963027870645,
+   "mdd_pct": -58.854219236638095,
+   "calmar": 0.6865092010721681,
+   "nw_t": 2.452748519959637,
+   "is_sharpe": 0.5305070818778912,
+   "is_oos_sign_consistent": true,
+   "dsr": 0.9753634043294842,
+   "meets_mdd_clause": false
+  },
+  "S3_voltarget_trailing252": {
+   "eligible_as_fix": true,
+   "mean_weight": 1.0,
+   "sharpe": 0.6372941768846365,
+   "ann_capital_pct": 29.785506140400926,
+   "mdd_pct": -77.43149362557347,
+   "calmar": 0.3846691410142656,
+   "nw_t": 1.7217814953476664,
+   "is_sharpe": 0.3108338847464372,
+   "is_oos_sign_consistent": true,
+   "dsr": 0.9011299084787321,
+   "meets_mdd_clause": false
+  },
+  "S4_voltarget_on_strike": {
+   "eligible_as_fix": true,
+   "mean_weight": 1.0,
+   "sharpe": 0.9649742442658635,
+   "ann_capital_pct": 40.403963027870645,
+   "mdd_pct": -58.854219236638095,
+   "calmar": 0.6865092010721681,
+   "nw_t": 2.452748519959637,
+   "is_sharpe": 0.5305070818778912,
+   "is_oos_sign_consistent": true,
+   "dsr": 0.9753634043294842,
+   "meets_mdd_clause": false
+  },
+  "S5_relever_2x_capital": {
+   "eligible_as_fix": false,
+   "mean_weight": 0.5,
+   "sharpe": 0.9864037383779114,
+   "ann_capital_pct": 21.75918259332195,
+   "mdd_pct": -32.692366105564915,
+   "calmar": 0.6655738077525716,
+   "nw_t": 2.5296721062312497,
+   "is_sharpe": 0.6379259263443048,
+   "is_oos_sign_consistent": true,
+   "dsr": 0.9736015682273849,
+   "meets_mdd_clause": true
+  }
+ },
+ "verdict": "S-PARTIAL",
+ "passing_prereg_bar": [],
+ "partial_only": [
+  "S1_const_variance_notional"
+ ],
+ "reading": "S5 posts twice the capital and halves both return and drawdown with Sharpe unchanged (0.99): that is the re-lever the prereg pre-committed to reject. S1 keeps average exposure at 1.00 and still cuts MDD from -65.4 to -48.1, which is a genuine risk improvement, but it gives up Sharpe (0.99 -> 0.92) and so misses the sealed S-FIXED bar."
+}
