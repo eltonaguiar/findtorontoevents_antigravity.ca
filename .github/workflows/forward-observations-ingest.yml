@@ -109,7 +109,9 @@ jobs:
           [ "$code" = "200" ] || { echo "::error::read endpoint unreachable (HTTP $code)"; exit 1; }
 
       - name: Ingest honest cohort into the forward ledger
+        id: ingest
         run: |
+          set -euo pipefail
           if [ -z "$DB_PASS_STOCKS" ] && [ -z "$DB_PASSWORDS_JSON" ]; then
             echo "::warning title=forward-observations::no DB secret — ledger not accruing"
             exit 0
@@ -117,17 +119,17 @@ jobs:
           # 2026-12-01: DEFAULT_LIMIT is 4000, and the endpoint is behind the
           # 50webs modsecurity WAF, which answered a 4000-row response with
           # "HTTP 412: denied by modsecurity". Ping (tiny body) passed, so this
-          # is response size, not the request shape. 200 rows keeps the payload
-          # small; the ledger still accrues every 6h. A proper fix is server-side
+          # is response size, not the request shape. 50 rows stays below it; the
+          # ledger still accrues every 6h. A proper fix is server-side
           # paging, which the PHP endpoint does not offer yet.
           python3 -m alpha_engine.forward_observations_ingest \
-            --apply --json --limit 200 --ledger reports/forward_observations.jsonl \
+            --apply --json --limit 50 --ledger reports/forward_observations.jsonl \
             --source-url "$FORWARD_READ_URL" \
             --source-token "${{ secrets.DB_SCRIPT_TOKEN }}" \
             | tee /tmp/forward_ingest.json
 
       - name: Forward-growth watchdog (B3)
-        if: env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != ''
+        if: ${{ steps.ingest.outcome == 'success' && (env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != '') }}
         run: |
           # Silent non-accrual is the failure mode this job exists to catch:
           # eligible rows exist, the writer exits 0, and the ledger does not grow.
@@ -138,7 +140,7 @@ jobs:
             --max-age-days 7 --grace-days 7
 
       - name: Summarise ledger health
-        if: env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != ''
+        if: ${{ steps.ingest.outcome == 'success' && (env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != '') }}
         run: |
           python3 - <<'PY'
           import json
@@ -176,7 +178,7 @@ jobs:
           PY
 
       - name: Commit ledger (data only, [skip ci])
-        if: github.ref == 'refs/heads/main' && (env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != '')
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.ingest.outcome == 'success' && (env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != '') }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
