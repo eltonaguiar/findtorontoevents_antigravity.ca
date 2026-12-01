@@ -91,6 +91,10 @@ jobs:
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
+          # 2026-12-01: the FTP login directory is NOT the web root. Uploading
+          # there returned HTTP 404 from the site. audit-dashboard.yml uses
+          # SITE_ROOT = "findtorontoevents.ca", so cd into it first.
+          cd findtorontoevents.ca
           put /tmp/fwd_read_injected.php -o _fwd_read_tmp.php
           LFTPEOF
           lftp -f /tmp/lftp_fwd.script
