@@ -4469,5 +4469,49 @@
    "banned_check": "Related-family replication of non-killed H-103 allocation research; not H-109 VIX gate, H-141 annual survivor selection or killed equity price-factor tests. One variant counted with its parent, not independent corroboration.",
    "protocol_path": "2026-11-15_AM_profitability-plan/copilot-financial-review/08_SIMULATION_PLAN.md"
   }
+ ],
+ "sp500_reconstitution_2026_12_01": [
+ {
+  "id": "H-230",
+  "asset_class": "EQUITY",
+  "family": "sp500_effective_date_pressure_reversal",
+  "description": "Calendar-event price-pressure reversal around S&P 500 membership changes, POST-effective leg only. Universe: every single-name membership change reconstructed by diffing consecutive dated membership snapshots in the free fja05680/sp500 'S&P 500 Historical Components & Changes' CSV (2,595 snapshots, 1996-01-02..2019-01-11, sha256 locked below). 570 change events resolved into 606 adds and 589 removals = 1,195 single-name events, span 1996-01-22..2019-01-02, median 24 events/yr. ENTRY: at the close of the snapshot date on which the ticker first appears (add) or disappears (removal) — that snapshot date is the effective date, NOT the announcement date; no announcement date is used anywhere in this hypothesis. EXIT: close of the 20th trading day after entry. SIGN: SHORT adds, LONG removals (event study, one unit per event, dollar-neutral by construction because each event carries one long and one short exposure of equal size paired against SPY). BENCHMARK: SPY total return over the identical calendar window, so the measured statistic is excess-of-market, not the market drift. MISSING DATA RULE: an event is dropped, never imputed, if either the entry or the exit close is unavailable (delisted/renamed removals are the expected loss mode); the retained-event coverage rate is reported as a first-class number. BOOK CONSTRUCTION for harness density: the 1,195 events are emitted as a chronological resolved-event series (one record per event with its 20-day excess return), giving ~239 events per quintile window over the 23-year span — a multi-asset event book, not a sparse self-selected subset.",
+  "test_statistic": "walk_forward eff via edge_stability_harness.is_admissible()",
+  "acceptance_criteria": {
+   "eff_floor": 0.3,
+   "min_windows_admissible": 3,
+   "same_sign": true,
+   "cost_survival_min": 0.6
+  },
+  "economic_prior": "Index-tracker demand is PRICE-INSENSITIVE and dated. A fund replicating the S&P 500 must hold a new member at the effective close, so the marginal buyer on that date cannot negotiate on price; the seller of a deletion faces the mirror image. This produces a temporary premium in adds and a temporary discount in removals that is not information — it is flow. When the mechanical flow completes, the premium/discount decays, which predicts a NEGATIVE post-effective return for adds and a POSITIVE one for removals. The mechanism is a downward-sloping demand curve for shares (Shleifer 1986), measured for index changes by Harris & Gurel (1986) and decomposed by Petajisto (2011, 'The index premium and its hidden cost for index funds'). This is a cause, not a curve fit: the buyer is contractually obliged to transact on a known date regardless of price. HONEST COUNTER-PRIOR, stated before measuring: Petajisto finds most of the premium is earned between announcement and effective, and that the post-effective reversal is the smaller, noisier leg. With no announcement date in hand this hypothesis tests only the weak leg, and single-name post-effective drift of a few tens of bps is below a 30 bps round-trip cost. My prior probability of ADMISSIBLE is low; the expected value is a clean REJECTED with a measured decay curve, not a tradable edge.",
+  "pre_registered_predictions": [
+   "P1: mean 20-trading-day excess-of-SPY return of ADDS is negative (short leg positive).",
+   "P2: mean 20-trading-day excess-of-SPY return of REMOVALS is positive (long leg positive).",
+   "P3: combined gross edge is positive but the 30 bps round-trip cost survival is <60% in the 2010-2019 sub-period (index-effect decay), even if it survives in 1996-2009.",
+   "P4: |excess return| is larger for events where >=2 tickers changed on the same snapshot date than for single-ticker events (bigger flow, bigger pressure).",
+   "P5: retained-event coverage after the drop-don't-impute rule is >=80% of the 1,195 events.",
+   "Falsification: if P1 and P2 have the SAME sign as the flow direction (adds positive, removals negative), the price-pressure story is wrong and the result must be reported as a refutation of the mechanism, not as a weak edge."
+  ],
+  "status": "PRE_REGISTERED",
+  "registered_at": "2026-12-01",
+  "data_sample_lock": {
+   "membership_source": "https://raw.githubusercontent.com/fja05680/sp500/master/S%26P%20500%20Historical%20Components%20%26%20Changes.csv",
+   "membership_sha256": "bd2745939a709f316a74a550253d21f3fd5b72aa223e3a0137c790d2e54b7d5e",
+   "membership_bytes": 7791584,
+   "membership_snapshots": 2595,
+   "membership_span": "1996-01-02..2019-01-11",
+   "event_span": "1996-01-22..2019-01-02",
+   "price_source": "yfinance 1.8.0 daily closes (SPY for the benchmark), fetched after this registration commit lands",
+   "lock_note": "The CSV stops at 2019-01-11, so the study sample ends there. This hypothesis makes NO claim about 2019-2026 and must not be extrapolated to the present without a second, separately pre-registered fetch whose announcement dates are verified."
+  },
+  "result": {
+   "verdict": "UNTESTED",
+   "reason": "Pre-registered per M-107 before any backtest touches data. No price series fetched, no edge computed, no capital, no signal."
+  },
+  "banned_check": [
+   "NOT a re-test of any killed or shadow family in this registry. Distinguished explicitly from: H-126 cross_sectional_reversal and H-133 cross_sectional_momentum (unconditional universe-wide rank signals; this is conditional on a dated membership-change event), H-010/H-016/H-034 PEAD (earnings date event, different information channel), H-020/H-028/H-028v2/H-028v3/H-138 insider cluster buys (insider filings, no index flow), H-140 low-vol/BAB (factor exposure, no event), H-030 smallcap_liquidity_shock_reversion (liquidity shock, not index demand), H-033 residualized overnight reversal (overnight decomposition, no event), H-023/H-040/H-102/H-103/H-109 sector and dual momentum (trend, no event), H-037/H-043 volatility carry and VRP (variance risk, no event), and NOT the carry family killed in the 20x8 screen on 2026-12-01 (STK-19 stock dividend carry, ETF-19 ETF distribution carry, MF-19 mutual-fund distribution carry — all three were INCOME-leg hypotheses with zero index-flow content). The nearest prior art in this repo is a proposal, not a test: reports/peer_claude-EDGE_DEEPDIVE_EQUITY_2026-05-31.md section C recommends index reconstitution arbitrage and records that the registry holds zero calendar-event strategies. This turns that proposal into a registered, bounded test — and deliberately takes only the post-effective leg it can date, not the announcement-to-effective leg it cannot."
+  ],
+  "protocol_path": "docs/TODO_QUEUE_20X8_2026-12-01.md (24th queue item for the Stocks/ETFs seat; paired with the STK-19/ETF-19 carry kills of 2026-12-01, which retired the income-leg direction for this seat)"
+ }
  ]
 }
