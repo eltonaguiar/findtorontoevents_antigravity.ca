@@ -19,6 +19,8 @@ from __future__ import annotations
 import json
 import math
 import sys
+import warnings
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -52,7 +54,44 @@ SKEW = {"base": (0.020, 0.050), "flat": (0.0, 0.0), "wide": (0.030, 0.070),
 
 
 # ---- data ---------------------------------------------------------------------------------
-def fetch(ticker: str, field: str = "close") -> pd.Series | None:
+class StaleCacheError(RuntimeError):
+    """Cached prices end too far before the as-of date to be used without the caller knowing."""
+
+
+class StaleCacheWarning(UserWarning):
+    """A cached price file is older than the freshness contract."""
+
+
+# How many business days a cache may lag before it is called stale. Three covers a weekend plus one
+# holiday; beyond that the file was simply never refreshed. Before this guard existed, `fetch`
+# returned whatever CSV was on disk with no date check at all, so a settlement run on 2026-12-31 could
+# have priced a December payoff off data ending in November and reported a plausible wrong number.
+MAX_STALE_BDAYS = 3
+
+
+def business_days_stale(last: date, asof: date | None = None) -> int:
+    """Whole business days between the last cached close and `asof` (0 if not in the past)."""
+    ref = asof or date.today()
+    if last >= ref:
+        return 0
+    return max(0, len(pd.bdate_range(last, ref)) - 1)
+
+
+def _check_freshness(s: pd.Series, ticker: str, strict: bool, max_stale: int,
+                     asof: date | None) -> None:
+    last = s.index.max().date()
+    bd = business_days_stale(last, asof)
+    if bd <= max_stale:
+        return
+    msg = (f"stale price cache for {ticker}: last close {last}, {bd} business days before "
+           f"{asof or date.today()} (limit {max_stale})")
+    if strict:
+        raise StaleCacheError(msg)
+    warnings.warn(msg, StaleCacheWarning, stacklevel=3)
+
+
+def fetch(ticker: str, field: str = "close", *, strict: bool = False,
+          max_stale_bdays: int = MAX_STALE_BDAYS, asof: date | None = None) -> pd.Series | None:
     CACHE.mkdir(parents=True, exist_ok=True)
     base = "SPY" if ticker == "SPY_TR" else ticker
     tag = ticker.replace("^", "").replace("=", "").replace("-", "").replace("_", "")
@@ -64,6 +103,7 @@ def fetch(ticker: str, field: str = "close") -> pd.Series | None:
         s = s[~s.index.isna()].dropna().sort_index()
         s.index = s.index.tz_convert(None).normalize()
         if len(s):
+            _check_freshness(s, ticker, strict, max_stale_bdays, asof)
             return s
     import yfinance as yf
     try:
@@ -84,6 +124,7 @@ def fetch(ticker: str, field: str = "close") -> pd.Series | None:
     s.index = s.index.tz_convert(None).normalize() if s.index.tz is not None else s.index.normalize()
     s = s[~s.index.duplicated(keep="last")]
     pd.DataFrame({"date": s.index.strftime("%Y-%m-%d"), "close": s.to_numpy()}).to_csv(f, index=False)
+    _check_freshness(s, ticker, strict, max_stale_bdays, asof)
     return s
 
 

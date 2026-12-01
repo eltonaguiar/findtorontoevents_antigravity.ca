@@ -215,10 +215,10 @@ def main() -> int:
         if not rows:
             continue
         px = None
+        settled = 0
         for row in rows:
             if row.get("status") != "pending":
-                status["rows"].append({"ledger": path.name, "as_of": row.get("as_of"),
-                                       "status": row.get("status"), "note": "already settled"})
+                settled += 1          # summarised below; the backfilled history is long
                 continue
             exp = pd.Timestamp(row["expiry"]).date()
             if exp > today:
@@ -253,6 +253,9 @@ def main() -> int:
             row.update(res)
             changed_any = True
             status["rows"].append({"ledger": path.name, **res})
+        if settled:
+            status["rows"].append({"ledger": path.name, "status": "resolved_backlog",
+                                   "n": settled, "note": "already settled; never re-marked"})
         if changed_any and not a.dry_run:
             write_rows(path, rows)
 
