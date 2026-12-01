@@ -56,9 +56,14 @@ jobs:
       - name: Deploy the 50webs read endpoint
         if: env.DB_PASS_STOCKS != ''
         env:
+          # 2026-12-01: FTP_USER/FTP_PASS gave "530 Login authentication
+          # failed" on this host. `audit-dashboard.yml` uploads to the same
+          # 50webs host with the provider-named secrets, so pair FTP_HOST with
+          # those. The env var NAMES stay the same so the lftp script below is
+          # untouched.
           FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
-          FTP_PASS: ${{ secrets.FTP_PASS }}
+          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           set -euo pipefail
