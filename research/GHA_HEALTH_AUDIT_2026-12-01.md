@@ -209,3 +209,65 @@ scheduled.
 One anomaly: `COUNT(*)` on those ten newer tables returns `(0, '')` — a MySQL error with no message —
 while `SHOW TABLES` lists them. That is consistent with them being **views** whose base tables are missing,
 and it is worth checking before anything reads them.
+
+---
+
+## 9. CORRECTION: the Pages deploy is not transient, it is structurally wrong
+
+In section 1b I called the Rise of the Claw deploy failure "most likely a transient deploy-pages race" and
+said to rerun it. **I reran it and it failed again**, which makes my classification wrong. The rerun's error
+is different from the original and more informative:
+
+| attempt | error |
+|---|---|
+| original | `Found 0 artifact(s)` — no artifacts named `github-pages` |
+| after `--failed` rerun | `Found 2 artifact(s)` — **Multiple artifacts named "github-pages" were unexpectedly found** |
+
+The second error is self-inflicted: rerunning a deploy-pages job **re-uploads** the artifact, so the run now
+holds two. A rerun can never fix this class of failure; it makes the artifact count worse.
+
+But the real cause was sitting in the repo settings the whole time:
+
+```json
+"build_type": "legacy",
+"source": {"branch": "gh-pages", "path": "/"}
+```
+
+**Pages is configured for branch deployment from `gh-pages`, not for GitHub Actions deployment.**
+`actions/deploy-pages@v4` is the *Actions* deployment API; it cannot deploy a repository whose Pages source
+is a branch. That is not a race and will not clear on retry.
+
+The evidence lines up: four workflows reference `gh-pages`
+(`deploy-bestiejob-page.yml`, `fix-battleground.yml`, `live_tracker.yml`, `stale-branch-cleanup.yml`),
+the `gh-pages` branch exists (`ab862fc`), and **`deploy-riseoftheclaw.yml` is the only workflow in the repo
+that uses `deploy-pages`**. It is a lone straggler on a deployment mode this repository does not use.
+
+**Two ways to fix it, and they are not equivalent:**
+
+1. **Switch the workflow to push `_site` to `gh-pages`** — consistent with how the other four already
+deploy. Minimal blast radius.
+2. **Switch Pages to `build_type: workflow` (source: GitHub Actions)** — would make `deploy-pages` work, but
+   would likely **break the four `gh-pages`-based deploys**. Not recommended without auditing them first.
+
+Option 1 is the right one. Not applied here: rewriting a production deploy path is a change the operator
+should approve, not a drive-by.
+
+### Process lesson
+
+I classified a failure as flaky on the strength of a plausible-sounding platform explanation and an
+operational-status page showing green. The status page reports *platform* health; it says nothing about
+whether **this repository** is configured to use the API being called. A retry is a diagnostic, and it gave
+a better error — but "retry it" was a guess dressed as a fix, and the configuration that answered the
+question was one `gh api` call away the entire time.
+
+---
+
+## 10. Follow-up #4 answered: the ingest secret IS present
+
+`forward-observations-ingest.yml` gates its watchdog step on
+`if: env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != ''`. In the failing run the step conclusion is
+**`failure`, not `skipped`** — which means the guard evaluated true, which means **the database secret is
+configured**. The `::warning::no DB secret` path is not what fired.
+
+So the ingest failure is a genuine non-accrual: the ledger is not growing even though credentials exist.
+That is exactly the condition the watchdog exists to catch, and it is doing its job.
