@@ -56,29 +56,103 @@ def fetch_prices(symbols):
     return prices
 
 
-def main():
+# `picks` in dashboard_payload.json is a DICT, not a list. These are the
+# sections that actually carry pick rows. The legacy top-level
+# `active_picks` / `closed_picks` keys do NOT exist in the current payload.
+PICKS_SECTIONS = ('active', 'active_raw', 'recent_closed')
+
+
+def _warn(msg):
+    """Loud, greppable warning. This script's output is the only signal CI has."""
+    print(f"WARN: {msg}", file=sys.stderr)
+
+
+def _is_stock_symbol(sym, ac):
+    """Membership rule for the stock-price fetcher.
+
+    Deliberately unchanged by the picks-dict fix — this PR corrects how picks
+    are READ, not which symbols are routed to the stock fetcher.
+    """
+    return ac in ('equity', 'stock', 'etf', 'futures') or bool(
+        sym and not sym.endswith('USDT') and '-USD' not in sym
+        and len(sym) <= 5 and sym.isalpha()
+    )
+
+
+def collect_pick_symbols(payload, warn=_warn):
+    """Collect stock symbols from the pick sections of a dashboard payload.
+
+    Returns (symbols, report), where `report` maps a section name to
+    {'rows': rows seen, 'added': new symbols contributed by that section}.
+
+    Before this fix the reader walked `active_picks` / `closed_picks` / `picks`
+    as if each were a list of picks. `picks` is a dict, so every section
+    contributed 0 symbols and only the hardcoded ticker list was ever priced.
+    """
+    symbols = set()
+    report = {}
+
+    if not isinstance(payload, dict):
+        warn(f"dashboard payload is {type(payload).__name__}, expected dict — "
+             "no pick symbols collected")
+        return symbols, report
+
+    picks = payload.get('picks')
+    if picks is None:
+        warn("dashboard payload has no 'picks' key — no pick symbols collected")
+        return symbols, report
+    if not isinstance(picks, dict):
+        warn(f"payload['picks'] is {type(picks).__name__}, expected dict — "
+             "no pick symbols collected (payload schema changed?)")
+        return symbols, report
+
+    for section in PICKS_SECTIONS:
+        rows = picks.get(section)
+        if not isinstance(rows, list):
+            warn(f"picks.{section} is {type(rows).__name__}, expected list — "
+                 "section contributes 0 symbols")
+            report[section] = {'rows': 0, 'added': 0}
+            continue
+        before = len(symbols)
+        for pick in rows:
+            if not isinstance(pick, dict):
+                continue
+            sym = pick.get('symbol') or ''
+            ac = (pick.get('asset_class') or '').lower()
+            if _is_stock_symbol(sym, ac):
+                symbols.add(sym)
+        report[section] = {'rows': len(rows), 'added': len(symbols) - before}
+
+    return symbols, report
+
+
+def main(payload_path=None, output_path=None):
     # Collect all unique stock symbols from dashboard data
     symbols = set()
+    report = {}
 
     # Read dashboard_payload.json for pick symbols
-    payload_path = os.path.join(os.path.dirname(__file__), 'data', 'dashboard_payload.json')
-    if os.path.exists(payload_path):
+    if payload_path is None:
+        payload_path = os.path.join(os.path.dirname(__file__), 'data', 'dashboard_payload.json')
+    if not os.path.exists(payload_path):
+        _warn(f"dashboard payload not found at {payload_path} — "
+              "only the hardcoded ticker list will be fetched")
+    else:
         with open(payload_path) as f:
             payload = json.load(f)
-        for section in ['active_picks', 'closed_picks', 'picks']:
-            items = payload.get(section, [])
-            if not isinstance(items, list):
-                continue
-            for pick in items:
-                if not isinstance(pick, dict):
-                    continue
-                sym = pick.get('symbol', '')
-                ac = pick.get('asset_class', '').lower()
-                if ac in ('equity', 'stock', 'etf', 'futures') or (
-                    sym and not sym.endswith('USDT') and '-USD' not in sym
-                    and len(sym) <= 5 and sym.isalpha()
-                ):
-                    symbols.add(sym)
+        pick_symbols, report = collect_pick_symbols(payload)
+        symbols.update(pick_symbols)
+        rows_total = 0
+        for section in PICKS_SECTIONS:
+            entry = report.get(section, {'rows': 0, 'added': 0})
+            rows_total += entry['rows']
+            print(f"  picks.{section}: {entry['rows']} rows -> {entry['added']} new stock symbols")
+        print(f"Collected {len(pick_symbols)} unique stock symbols "
+              f"from {rows_total} pick rows in {payload_path}")
+        if not pick_symbols:
+            _warn(f"ZERO stock symbols collected from {rows_total} pick rows in {payload_path}. "
+                  "The picks reader is broken — only the hardcoded tickers will be priced, "
+                  "so non-crypto pick rows will carry stale or absent prices.")
 
     # Also add known goldmine + smart money symbols
     known = [
@@ -104,7 +178,8 @@ def main():
         'count': len(prices),
     }
 
-    output_path = os.path.join(os.path.dirname(__file__), 'data', 'stock_prices.json')
+    output_path = output_path or os.path.join(
+        os.path.dirname(__file__), 'data', 'stock_prices.json')
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     tmp_path = f"{output_path}.tmp"
     with open(tmp_path, 'w', encoding='utf-8') as f:
