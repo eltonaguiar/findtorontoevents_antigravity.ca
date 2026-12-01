@@ -1,0 +1,147 @@
+# Backtest Trades Import — SCHEDULED
+#
+# WHY THIS FILE EXISTS (2026-12-01)
+# ---------------------------------
+# `audit_trail/import_backtest_trades.py` is the ONLY thing that populates
+# `bt_backtest_trades` / `bt_backtest_runs` from the eight local closed-trade
+# sources. Until today it had **no scheduler at all** — `grep -rln
+# import_backtest_trades .github/workflows/` returned nothing. It was a manual
+# script someone ran by hand, last on or about 2026-05-13.
+#
+# Consequence, measured 2026-12-01T12:36Z:
+#   bt_backtest_trades        ~32.72M rows, newest id 32,724,171, imported_at 2026-05-13
+#   bt_backtest_runs                285 rows, imported_at 2026-03-06
+#   at_large_backtest_results     1,105 rows, 2026-05-06
+#   at_incubator_backtest_results 1,285 rows, 2026-05-06
+# while the live ledger was current to the minute (trading_picks 2026-12-01 12:00Z).
+# So `DB Freshness Guardian` failed 24/24 hourly runs for 202 days, correctly,
+# and was dismissed as noise.
+#
+# Running the import once by hand would "fix" the alarm and reproduce the root
+# cause — a manual step nobody performs. A schedule is the fix.
+#
+# MEASURED BEFORE WRITING: `--dry-run` at 2026-12-01T12:38Z found 3,355 rows
+# ready to import: 3,328 CRYPTO, 27 EQUITY. Two caveats recorded up front:
+#   1. That is 99% crypto. A successful import restores the freshness alarm but
+#      does NOT restore equity/futures backtest coverage -- separate fix needed.
+#   2. 4 of the 8 declared sources are ZERO-BYTE files and yield `no such table`:
+#      paper_trading/data/paper.db, KIMI_RISEOFTHECLAW/data/{signal_tracker,
+#      kimi_trading}.db, sandbox/data/opposite_day.db. Also separate.
+#
+# Uses `tools/db_env.py` for credentials so this workflow inherits whatever
+# alias names are configured, rather than requiring new secrets.
+
+name: Backtest Trades Import (scheduled)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry-run only (count, no INSERTs)"
+        required: false
+        default: "false"
+        type: choice
+        options: ["true", "false"]
+  schedule:
+    # Daily 05:41 UTC. Off the hour to avoid the cron storm at :00.
+    - cron: "41 5 * * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Every alias tools/db_env.py understands. Unset ones are simply skipped.
+      DB_PASS_BACKTESTS: ${{ secrets.DB_PASS_BACKTESTS }}
+      DB_BACKTESTS_PASSWORD: ${{ secrets.BACKTESTS_DB_PASS }}
+      DB_USER_BACKTESTS: ${{ secrets.BACKTESTS_DB_USER }}
+      DB_HOST_BACKTESTS: ${{ secrets.MYSQL_HOST }}
+      DB_NAME_BACKTESTS: ${{ secrets.BACKTESTS_DB_NAME }}
+      MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+      DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install pymysql
+
+      - name: Diagnose credentials (presence only, never values)
+        run: python tools/db_env.py
+
+      - name: Pre-flight — record MAX(id)
+        id: before
+        run: |
+          python - <<'PY'
+          import os, pymysql
+          from tools.db_env import get_backtests_creds
+          c = get_backtests_creds()
+          conn = pymysql.connect(host=c["host"], port=c["port"], user=c["user"],
+                                 password=c["password"], database=c["database"],
+                                 connect_timeout=30, read_timeout=60)
+          with conn.cursor() as cur:
+              # MAX(id) is PK-index-optimised (0.01s). MAX(imported_at) is NOT
+              # indexed and does a full scan of 34.6M rows, which exceeds
+              # read_timeout and drops the connection (measured 2026-12-01:
+              # OperationalError 2013 after 60.1s). Read the newest row by PK
+              # order instead -- same pattern as tools/db_freshness_check.py.
+              cur.execute(
+                  "SELECT MAX(id), "
+                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
+              )
+              mid, mx = cur.fetchone()
+          conn.close()
+          print(f"before: max_id={mid}  max_imported_at={mx}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"max_id={mid}\n")
+              f.write(f"max_imported={mx}\n")
+          PY
+
+      - name: Dry run (always logged)
+        run: python -m audit_trail.import_backtest_trades --dry-run
+
+      - name: Import
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: python -m audit_trail.import_backtest_trades
+
+      - name: Post-flight — after-state and delta
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          BEFORE_ID: ${{ steps.before.outputs.max_id }}
+        run: |
+          python - <<'PY'
+          import os, pymysql
+          from tools.db_env import get_backtests_creds
+          c = get_backtests_creds()
+          conn = pymysql.connect(host=c["host"], port=c["port"], user=c["user"],
+                                 password=c["password"], database=c["database"],
+                                 connect_timeout=30, read_timeout=60)
+          with conn.cursor() as cur:
+              # Same PK-order read as pre-flight; MAX(imported_at) is unindexed.
+              cur.execute(
+                  "SELECT MAX(id), "
+                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
+              )
+              mid, mx = cur.fetchone()
+          conn.close()
+          before = int(os.environ.get("BEFORE_ID") or 0)
+          print(f"after:  max_id={mid}  max_imported_at={mx}")
+          print(f"delta:  {0 if mid is None else int(mid) - before} rows")
+          # The importer is idempotent, so zero new rows is a legitimate outcome
+          # when nothing new closed. Do not fail on delta; fail only on an
+          # unreadable table, which would mean the write path broke.
+          if mid is None:
+              raise SystemExit("::error::bt_backtest_trades unreadable after import")
+          print("OK — import step completed and table is readable")
+          PY
