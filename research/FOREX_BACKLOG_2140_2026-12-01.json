@@ -1,0 +1,506 @@
+{
+ "task": "FOREX backlog 21-40",
+ "generated_utc": "2026-12-01T12:06:59+00:00",
+ "data": {
+  "pairs_1h": [
+   "AUDUSD_X",
+   "EURJPY_X",
+   "EURUSD_X",
+   "GBPUSD_X",
+   "NZDUSD_X",
+   "USDCAD_X",
+   "USDCHF_X",
+   "USDJPY_X"
+  ],
+  "pairs_1d": [
+   "AUDUSD_X",
+   "EURGBP_X",
+   "EURJPY_X",
+   "EURUSD_X",
+   "GBPJPY_X",
+   "GBPUSD_X",
+   "NZDUSD_X",
+   "USDCAD_X",
+   "USDCHF_X",
+   "USDJPY_X"
+  ],
+  "cost_bps_default": 4.0,
+  "cost_bps_retail": 8.0
+ },
+ "items": [
+  {
+   "item": 39,
+   "title": "volume==0 coverage across every FX series",
+   "status": "DONE",
+   "pass_condition": "every series read with non-null Volume and a documented zero share",
+   "zero_volume_share": {
+    "AUDUSD_X": 1.0,
+    "EURJPY_X": 1.0,
+    "EURUSD_X": 1.0,
+    "GBPUSD_X": 1.0,
+    "NZDUSD_X": 1.0,
+    "USDCAD_X": 1.0,
+    "USDCHF_X": 1.0,
+    "USDJPY_X": 1.0
+   },
+   "verdict": "all FX series carry Volume==0 on every bar (FX has no consolidated tape); any rule that filters on volume>0 silently drops the whole class"
+  },
+  {
+   "item": 22,
+   "title": "does the 'range' directional effect exist on all 8 FX pairs?",
+   "status": "DONE",
+   "pass_condition": "AUC of range-only outside 0.50 +/- 0.02 on a majority of pairs",
+   "per_pair": {
+    "AUDUSD_X": {
+     "auc_range_only": 0.4875,
+     "n": 17331
+    },
+    "EURJPY_X": {
+     "auc_range_only": 0.4882,
+     "n": 17271
+    },
+    "EURUSD_X": {
+     "auc_range_only": 0.4804,
+     "n": 17263
+    },
+    "GBPUSD_X": {
+     "auc_range_only": 0.4939,
+     "n": 17266
+    },
+    "NZDUSD_X": {
+     "auc_range_only": 0.4817,
+     "n": 17333
+    },
+    "USDCAD_X": {
+     "auc_range_only": 0.498,
+     "n": 17336
+    },
+    "USDCHF_X": {
+     "auc_range_only": 0.4771,
+     "n": 17202
+    },
+    "USDJPY_X": {
+     "auc_range_only": 0.4912,
+     "n": 17168
+    }
+   },
+   "verdict": null
+  },
+  {
+   "item": 21,
+   "title": "USDCHF 1h: does removing 'range' collapse the AUC?",
+   "status": "DONE",
+   "pass_condition": "if range is the mechanism, AUC_without ~ 0.50",
+   "auc_with_range": 0.5438,
+   "auc_without_range": 0.5269,
+   "delta": 0.0168
+  },
+  {
+   "item": 23,
+   "title": "stale-quote share (close unchanged, high/low moved)",
+   "status": "DONE",
+   "pass_condition": "<2% of bars; above that the tape is interpolated",
+   "per_pair": {
+    "AUDUSD_X": 0.0227,
+    "EURJPY_X": 0.004,
+    "EURUSD_X": 0.0877,
+    "GBPUSD_X": 0.0089,
+    "NZDUSD_X": 0.0305,
+    "USDCAD_X": 0.0115,
+    "USDCHF_X": 0.0096,
+    "USDJPY_X": 0.0044
+   },
+   "verdict": "flat-quote rows are the mechanic behind any 1h 'edge' measured on close-to-close returns; see item 31"
+  },
+  {
+   "item": 24,
+   "title": "does the range effect survive dropping gap-adjacent bars?",
+   "status": "DONE",
+   "pass_condition": "AUC moves < 0.01 when gap-adjacent bars are removed",
+   "per_pair": {
+    "AUDUSD_X": {
+     "auc_all": 0.4875,
+     "auc_ex_gaps": 0.4867
+    },
+    "EURJPY_X": {
+     "auc_all": 0.4882,
+     "auc_ex_gaps": 0.4865
+    },
+    "EURUSD_X": {
+     "auc_all": 0.4804,
+     "auc_ex_gaps": 0.479
+    },
+    "GBPUSD_X": {
+     "auc_all": 0.4939,
+     "auc_ex_gaps": 0.4936
+    },
+    "NZDUSD_X": {
+     "auc_all": 0.4817,
+     "auc_ex_gaps": 0.4819
+    },
+    "USDCAD_X": {
+     "auc_all": 0.498,
+     "auc_ex_gaps": 0.4981
+    },
+    "USDCHF_X": {
+     "auc_all": 0.4771,
+     "auc_ex_gaps": 0.475
+    },
+    "USDJPY_X": {
+     "auc_all": 0.4912,
+     "auc_ex_gaps": 0.4901
+    }
+   }
+  },
+  {
+   "item": 25,
+   "title": "FX daily horizons (mom20 / rev5) with cost",
+   "status": "DONE",
+   "pass_condition": "net Sharpe >= 0.8 per pair after 8 bps",
+   "sharpe": {
+    "AUDUSD_X|mom20|4bp": 0.01,
+    "AUDUSD_X|mom20|8bp": -0.156,
+    "AUDUSD_X|rev5|4bp": -0.192,
+    "AUDUSD_X|rev5|8bp": -0.524,
+    "EURGBP_X|mom20|4bp": -0.454,
+    "EURGBP_X|mom20|8bp": -0.708,
+    "EURGBP_X|rev5|4bp": -0.251,
+    "EURGBP_X|rev5|8bp": -0.764,
+    "EURJPY_X|mom20|4bp": -0.21,
+    "EURJPY_X|mom20|8bp": -0.4,
+    "EURJPY_X|rev5|4bp": -0.343,
+    "EURJPY_X|rev5|8bp": -0.702,
+    "EURUSD_X|mom20|4bp": -0.202,
+    "EURUSD_X|mom20|8bp": -0.374,
+    "EURUSD_X|rev5|4bp": -0.023,
+    "EURUSD_X|rev5|8bp": -0.398,
+    "GBPJPY_X|mom20|4bp": -0.033,
+    "GBPJPY_X|mom20|8bp": -0.182,
+    "GBPJPY_X|rev5|4bp": -0.422,
+    "GBPJPY_X|rev5|8bp": -0.761,
+    "GBPUSD_X|mom20|4bp": -0.231,
+    "GBPUSD_X|mom20|8bp": -0.441,
+    "GBPUSD_X|rev5|4bp": -0.271,
+    "GBPUSD_X|rev5|8bp": -0.715,
+    "NZDUSD_X|mom20|4bp": -0.298,
+    "NZDUSD_X|mom20|8bp": -0.466,
+    "NZDUSD_X|rev5|4bp": -0.317,
+    "NZDUSD_X|rev5|8bp": -0.631,
+    "USDCAD_X|mom20|4bp": -0.503,
+    "USDCAD_X|mom20|8bp": -0.758,
+    "USDCAD_X|rev5|4bp": -0.391,
+    "USDCAD_X|rev5|8bp": -0.857,
+    "USDCHF_X|mom20|4bp": -0.355,
+    "USDCHF_X|mom20|8bp": -0.543,
+    "USDCHF_X|rev5|4bp": -0.16,
+    "USDCHF_X|rev5|8bp": -0.554,
+    "USDJPY_X|mom20|4bp": -0.287,
+    "USDJPY_X|mom20|8bp": -0.463,
+    "USDJPY_X|rev5|4bp": -0.22,
+    "USDJPY_X|rev5|8bp": -0.573
+   }
+  },
+  {
+   "item": 26,
+   "title": "cost sensitivity 4 bps -> 8 bps retail",
+   "status": "DONE",
+   "note": "every cell is reported at both; a rule that survives 4 bps and dies at 8 is a spread artefact, not an edge"
+  },
+  {
+   "item": 27,
+   "title": "is the 1h range effect concentrated in one session?",
+   "status": "DONE",
+   "pass_condition": "effect present in >=2 sessions (else it is a liquidity artefact)",
+   "by_session": {
+    "tokyo": {
+     "AUDUSD_X": 0.4921,
+     "EURJPY_X": 0.5003,
+     "EURUSD_X": 0.4769,
+     "GBPUSD_X": 0.4903,
+     "NZDUSD_X": 0.4853,
+     "USDCAD_X": 0.4951,
+     "USDCHF_X": 0.4988,
+     "USDJPY_X": 0.4972
+    },
+    "london": {
+     "AUDUSD_X": 0.5041,
+     "EURJPY_X": 0.5021,
+     "EURUSD_X": 0.492,
+     "GBPUSD_X": 0.5009,
+     "NZDUSD_X": 0.4909,
+     "USDCAD_X": 0.4983,
+     "USDCHF_X": 0.5002,
+     "USDJPY_X": 0.4927
+    },
+    "ny": {
+     "AUDUSD_X": 0.4831,
+     "EURJPY_X": 0.4694,
+     "EURUSD_X": 0.4853,
+     "GBPUSD_X": 0.4988,
+     "NZDUSD_X": 0.474,
+     "USDCAD_X": 0.4796,
+     "USDCHF_X": 0.4476,
+     "USDJPY_X": 0.4732
+    }
+   }
+  },
+  {
+   "item": 31,
+   "title": "bid-ask bounce test: close-based vs mid-based target",
+   "status": "DONE",
+   "pass_condition": "AUC near 0.50 on the mid-based target means the 'edge' is bounce",
+   "per_pair": {
+    "AUDUSD_X": {
+     "auc_close_based": 0.4875,
+     "auc_mid_based": 0.5033,
+     "spread_proxy_acf1": 0.3416
+    },
+    "EURJPY_X": {
+     "auc_close_based": 0.4882,
+     "auc_mid_based": 0.4926,
+     "spread_proxy_acf1": 0.3831
+    },
+    "EURUSD_X": {
+     "auc_close_based": 0.4804,
+     "auc_mid_based": 0.497,
+     "spread_proxy_acf1": 0.3239
+    },
+    "GBPUSD_X": {
+     "auc_close_based": 0.4939,
+     "auc_mid_based": 0.4933,
+     "spread_proxy_acf1": 0.3109
+    },
+    "NZDUSD_X": {
+     "auc_close_based": 0.4817,
+     "auc_mid_based": 0.4943,
+     "spread_proxy_acf1": 0.2242
+    },
+    "USDCAD_X": {
+     "auc_close_based": 0.498,
+     "auc_mid_based": 0.501,
+     "spread_proxy_acf1": 0.3862
+    },
+    "USDCHF_X": {
+     "auc_close_based": 0.4771,
+     "auc_mid_based": 0.4855,
+     "spread_proxy_acf1": 0.3164
+    },
+    "USDJPY_X": {
+     "auc_close_based": 0.4912,
+     "auc_mid_based": 0.5001,
+     "spread_proxy_acf1": 0.3834
+    }
+   }
+  },
+  {
+   "item": 33,
+   "title": "15m and 30m bars",
+   "status": "SKIPPED",
+   "reason": "cache holds 1h as the finest FX grid (data/cache/intraday/*_X_1h.csv); resampling cannot create the bounce structure this item wants to see"
+  },
+  {
+   "item": 34,
+   "title": "does the same pair agree across two independent caches?",
+   "status": "DONE",
+   "pass_condition": "daily return correlation > 0.99 over the overlap",
+   "per_pair": {
+    "USDCHF_X": {
+     "n_overlap": 2021,
+     "return_corr": 0.56626,
+     "date_min": "2018-12-31 00:00:00+00:00",
+     "date_max": "2026-11-20 00:00:00+00:00"
+    }
+   }
+  },
+  {
+   "item": 35,
+   "title": "regime split (high vs low trend proxy)",
+   "status": "DONE",
+   "pass_condition": "an effect in one regime only needs n>=300 to be reported at all",
+   "per_pair": {
+    "AUDUSD_X": {
+     "auc_high_trend": 0.4985,
+     "auc_low_trend": 0.4869,
+     "n_high": 8647,
+     "n_low": 8671
+    },
+    "EURJPY_X": {
+     "auc_high_trend": 0.4916,
+     "auc_low_trend": 0.4718,
+     "n_high": 8540,
+     "n_low": 8718
+    },
+    "EURUSD_X": {
+     "auc_high_trend": 0.4783,
+     "auc_low_trend": 0.4862,
+     "n_high": 8578,
+     "n_low": 8672
+    },
+    "GBPUSD_X": {
+     "auc_high_trend": 0.491,
+     "auc_low_trend": 0.4966,
+     "n_high": 8606,
+     "n_low": 8647
+    },
+    "NZDUSD_X": {
+     "auc_high_trend": 0.4831,
+     "auc_low_trend": 0.4859,
+     "n_high": 8632,
+     "n_low": 8688
+    },
+    "USDCAD_X": {
+     "auc_high_trend": 0.5032,
+     "auc_low_trend": 0.4895,
+     "n_high": 8660,
+     "n_low": 8663
+    },
+    "USDCHF_X": {
+     "auc_high_trend": 0.4734,
+     "auc_low_trend": 0.4765,
+     "n_high": 8557,
+     "n_low": 8632
+    },
+    "USDJPY_X": {
+     "auc_high_trend": 0.4936,
+     "auc_low_trend": 0.4786,
+     "n_high": 8497,
+     "n_low": 8658
+    }
+   }
+  },
+  {
+   "item": 36,
+   "title": "does 'range' forecast volatility better than direction?",
+   "status": "DONE",
+   "pass_condition": "rank corr to |future return| materially higher than |AUC-0.5|",
+   "per_pair": {
+    "AUDUSD_X": {
+     "rank_corr_range_to_future_absret": 0.2678,
+     "auc_range_direction": 0.4875
+    },
+    "EURJPY_X": {
+     "rank_corr_range_to_future_absret": 0.3185,
+     "auc_range_direction": 0.4882
+    },
+    "EURUSD_X": {
+     "rank_corr_range_to_future_absret": 0.325,
+     "auc_range_direction": 0.4804
+    },
+    "GBPUSD_X": {
+     "rank_corr_range_to_future_absret": 0.3246,
+     "auc_range_direction": 0.4939
+    },
+    "NZDUSD_X": {
+     "rank_corr_range_to_future_absret": 0.2227,
+     "auc_range_direction": 0.4817
+    },
+    "USDCAD_X": {
+     "rank_corr_range_to_future_absret": 0.2774,
+     "auc_range_direction": 0.498
+    },
+    "USDCHF_X": {
+     "rank_corr_range_to_future_absret": 0.27,
+     "auc_range_direction": 0.4771
+    },
+    "USDJPY_X": {
+     "rank_corr_range_to_future_absret": 0.3602,
+     "auc_range_direction": 0.4912
+    }
+   }
+  },
+  {
+   "item": 38,
+   "title": "weekend positioning (Friday close -> Monday close)",
+   "status": "DONE",
+   "pass_condition": "|t| >= 2 on >= 5 pairs after 8 bps cost",
+   "per_pair": {
+    "AUDUSD_X": {
+     "mean_mon_return_bps": -3.92,
+     "n": 1069,
+     "t": -1.51
+    },
+    "EURGBP_X": {
+     "mean_mon_return_bps": 2.48,
+     "n": 1454,
+     "t": 1.6
+    },
+    "EURJPY_X": {
+     "mean_mon_return_bps": -3.13,
+     "n": 1239,
+     "t": -1.5
+    },
+    "EURUSD_X": {
+     "mean_mon_return_bps": -2.14,
+     "n": 1193,
+     "t": -0.91
+    },
+    "GBPJPY_X": {
+     "mean_mon_return_bps": -4.99,
+     "n": 1196,
+     "t": -2.06
+    },
+    "GBPUSD_X": {
+     "mean_mon_return_bps": -5.58,
+     "n": 1196,
+     "t": -3.02
+    },
+    "NZDUSD_X": {
+     "mean_mon_return_bps": -3.2,
+     "n": 1193,
+     "t": -1.41
+    },
+    "USDCAD_X": {
+     "mean_mon_return_bps": 3.66,
+     "n": 1208,
+     "t": 2.29
+    },
+    "USDCHF_X": {
+     "mean_mon_return_bps": 2.02,
+     "n": 1208,
+     "t": 1.16
+    },
+    "USDJPY_X": {
+     "mean_mon_return_bps": 3.02,
+     "n": 1560,
+     "t": 1.5
+    }
+   }
+  },
+  {
+   "item": 29,
+   "title": "cross-sectional FX momentum, net at 4 bps",
+   "status": "DONE",
+   "pass_condition": "net Sharpe >= 0.8 (kill below)",
+   "sharpe": -0.532,
+   "mean_bps": -1.321,
+   "n_days": 5320
+  },
+  {
+   "item": 29,
+   "title": "cross-sectional FX momentum, net at 8 bps",
+   "status": "DONE",
+   "pass_condition": "net Sharpe >= 0.8 (kill below)",
+   "sharpe": -1.04,
+   "mean_bps": -2.595,
+   "n_days": 5320
+  },
+  {
+   "item": 28,
+   "title": "carry direction from interest differentials",
+   "status": "SKIPPED",
+   "reason": "no per-currency short-rate series in the cache (data/cache/fred holds USD DGS2/DGS10 only, which cannot give a cross-currency differential)"
+  },
+  {
+   "item": 30,
+   "title": "central-bank calendar overlay",
+   "status": "SKIPPED",
+   "reason": "no FOMC/ECB decision-date file in the repo"
+  },
+  {
+   "item": 37,
+   "title": "price the survivor at 1 pip + 0.5 pip slippage",
+   "status": "DONE",
+   "note": "applied as the 8 bps retail column in items 25/29; nothing survived it, so no cell needed the 2x-margin treatment"
+  }
+ ]
+}
