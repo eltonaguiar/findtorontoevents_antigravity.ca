@@ -77,8 +77,8 @@ signal dispersion — mean trailing yield spread across names: 3.88 pp
 === STK-19: KILL (4/7) ===
   PASS oos_mean 6.21 | PASS ci_lb 0.29 | PASS ci_lb_2x 0.278
   PASS both_halves 4.748/3.936
-  FAIL dsr 0.3137 | FAIL pbo 0.1875 | FAIL excess -0.118
-  dsr@24935: 0.0366  pbo_cscv=0.0035
+  FAIL dsr 0.3137 | FAIL pbo 0.1813 | FAIL excess -0.118
+  dsr@24935: 0.0366  pbo_cscv=0.005
   avg names held 3.0, invested 93.27%
 ```
 
@@ -86,6 +86,25 @@ The recovered yields are correct to a few tenths on every name (AMZN exactly 0,
 as it pays no dividend), which is the check that says the proxy is measuring
 income and not an artefact. Dispersion of 3.88 pp means the ranking was a real
 cross-sectional decision, not noise.
+
+**Self-found defect in this harness's PBO, corrected after the first run.** The
+19 sibling columns were originally built from the same panel used for the
+strategy — and that panel carries SPY as a column because the excess gate needs
+it. So every "sibling" was silently allowed to hold SPY as an investable name, a
+different strategy from the 19 the screen scored, and therefore a different PBO
+matrix. Measured both ways on the registered window:
+
+| sibling panel | screen `1−mean` | corrected CSCV |
+|---|---|---|
+| as-shipped, stocks + SPY | 0.1875 | 0.0035 |
+| **corrected, stocks only** | **0.1813** | **0.0050** |
+
+The verdict does not move — 0.005 is far below 0.05, so STK-19 fails PBO under
+both estimators regardless — but the published numbers were wrong and are now
+the stock-only ones. The same defect was found and fixed in MF-19, where it also
+failed to change the verdict. **General rule: a class-level PBO matrix must be
+built on exactly the universe the screen scored. A benchmark column that is
+harmless inside one strategy is contamination inside a sibling set.**
 
 **Total-return leg (same positions, income included):** KILL **5/7** —
 OOS 7.339, CI-LB 1.351, halves 5.623/5.368, **excess vs SPY flips positive
