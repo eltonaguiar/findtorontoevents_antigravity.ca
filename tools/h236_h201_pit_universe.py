@@ -41,6 +41,11 @@ def main():
         x=net[m].to_numpy(dtype=float); b=bench.reindex(net.index[m]).fillna(0.0).to_numpy(dtype=float)
         if len(x)<100: res["books"][label]={"error":"insufficient","n":int(len(x))}; continue
         st=stats(x,b); st["symbols_loaded"]=len(have)
+        # Write down the span the mask actually landed on. Without it the verdict's
+        # `same_window` claim is a bare float that nobody can confirm or refute --
+        # the exact blind spot that let the fx_carry mislabelling survive.
+        idx_m=net.index[m]
+        st["window"]=[str(pd.Timestamp(idx_m[0]))[:10], str(pd.Timestamp(idx_m[-1]))[:10]]
         res["books"][label]=st
         print(f"{label:<8} nn={st['n']:4d} symbols={len(have):2d} mean {st['mean_bps']:>8.3f}bp "
               f"CI[{st['ci_lb_bps']:>8.3f},{st['ci_ub_bps']:>8.3f}] excess {st['excess_bps']:>7.3f} pass={st['pass']}")
