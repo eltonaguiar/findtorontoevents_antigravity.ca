@@ -223,9 +223,19 @@ def main() -> int:
             exp = pd.Timestamp(row["expiry"]).date()
             if exp > today:
                 lad = (ladder_var_swap(row) if path == VAR_LEDGER else ladder_put_spread(row))
+                # How much of the settlement window has actually elapsed? A row struck at the entry
+                # close needs 21 trading days; counting them makes "pending" a measurable quantity
+                # rather than a status word.
+                if px is None:
+                    px = prices(ticker, refresh=a.refresh)
+                t0 = pd.Timestamp(row["as_of"])
+                elapsed = (int(len(px[(px.index > t0) & (px.index <= pd.Timestamp(today))]))
+                           if px is not None else None)
                 status["rows"].append({
                     "ledger": path.name, "as_of": row.get("as_of"), "expiry": str(exp),
                     "status": "pending", "days_remaining": (exp - today).days,
+                    "trading_days_elapsed": elapsed, "trading_days_required": 21,
+                    "latest_price_date": (str(px.index.max().date()) if px is not None else None),
                     "note": "expiry has not passed; no mark invented",
                     "settlement_ladder": lad})
                 continue
