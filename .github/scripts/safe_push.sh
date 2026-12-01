@@ -297,11 +297,33 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         exit 1
     fi
 
+    # Detect a NON-FAST-FORWARD race before the GH### permanent check.
+    # main now has a repository rule banning force-pushes, so when another workflow
+    # lands a commit in the seconds between our pull and our push, GitHub answers
+    # GH013 "Cannot force-push to this branch". That is a race, NOT a permanent
+    # rejection: retrying with a fresh pull+rebase fixes it. Observed 2026-12-01 in
+    # volatile-alt-scanner run 46649578xxx (rebased 14:32:45, rejected 14:32:53),
+    # where the old GH### pattern below exited 1 on the first race and left the
+    # workflow red for the rest of the day.
+    if echo "$push_output" | grep -qiE "non-fast-forward|fetch first|Cannot force-push to this branch|! \[rejected\]|! \[remote rejected\]"; then
+        jitter=$((RANDOM % 8 + 5))
+        wait_time=$((backoff + jitter))
+        if [ "$wait_time" -gt "$MAX_BACKOFF_SLEEP" ]; then
+            wait_time=$MAX_BACKOFF_SLEEP
+        fi
+        echo "Push failed on attempt $attempt (non-fast-forward race — another workflow pushed first), backoff ${wait_time}s..."
+        sleep $wait_time
+        backoff=$((backoff * 2))
+        continue
+    fi
+
     # Detect permanent server-side rejection (pre-receive hook / branch protection /
     # GitHub error codes GH001 large-file, GH006 protected branch, GH007 signed-commit
     # required, etc). Retrying produces identical rejection but burns runner clock,
-    # so fail fast.
-    if echo "$push_output" | grep -qiE "pre-receive hook declined|push declined due to|protected branch|GH[0-9]{3}|refusing to (allow|update)"; then
+    # so fail fast. NOTE: GH013 is deliberately NOT matched here — a rule-violation
+    # body can mean either "force-push banned" (handled above as a race) or a real
+    # policy failure, and the message text above tells them apart.
+    if echo "$push_output" | grep -qiE "pre-receive hook declined|push declined due to|protected branch|GH00[0-9]|GH01[0-2]|refusing to (allow|update)"; then
         echo "ERROR: Push permanently rejected by remote (pre-receive hook / branch protection)"
         echo "$push_output" | tail -10
         exit 1
