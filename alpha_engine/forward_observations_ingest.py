@@ -46,6 +46,7 @@ import bisect
 import hashlib
 from collections import Counter
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -375,8 +376,15 @@ def _hydrate(ids: list[int], chunk: int = 500) -> dict[int, dict]:
     return out
 
 
-def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[str, int], dict]:
+def collect(limit: int = DEFAULT_LIMIT, reader=None) -> tuple[list[dict], list[dict], dict[str, int], dict]:
     """Read the honest cohort (read-only) and build rows. No writes.
+
+    ``reader`` swaps the database backend without changing anything downstream:
+    pass a ``tools.db_http_reader.HttpReader`` to read through the 50webs endpoint,
+    or leave it None to use pymysql directly. The indirection exists because
+    ``ejaguiar1_stocks`` refuses connections from anywhere but the 50webs host —
+    so on a GitHub runner the direct path has valid credentials and still cannot
+    connect.
 
     ``fetch_bars`` is called per chunk of 400 cohort rows, not once for the whole
     cohort: at ~800 distinct symbols in one call it returns no bars at all (measured
@@ -386,8 +394,12 @@ def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[st
     """
     import tools.stamp_entry_conditions as S  # the canonical stampers
 
-    cohort = S.fetch_cohort(limit)
-    extra = _hydrate([int(p["id"]) for p in cohort if p.get("id") is not None])
+    if reader is None:
+        cohort = S.fetch_cohort(limit)
+        extra = _hydrate([int(p["id"]) for p in cohort if p.get("id") is not None])
+    else:
+        cohort = reader.cohort(limit)
+        extra = reader.hydrate([p.get("id") for p in cohort if p.get("id") is not None])
     for p in cohort:
         p.update(extra.get(int(p["id"]), {}))
     skips: dict[str, int] = {}
@@ -428,7 +440,7 @@ def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[st
                 window[p["_table"]][sym] = (min(lo, entry_ms),
                                             max(hi, exit_ms + CLOSE_AT_TOL_MS))
         # fetch_bars returns a FLAT {symbol: [(ts_ms, close), ...]} mapping.
-        fetched = S.fetch_bars(window) or {}
+        fetched = (S.fetch_bars(window) if reader is None else reader.bars(window)) or {}
         for sym, series in fetched.items():
             cache[sym] = sorted(set(cache.get(sym, [])) | set(series or []))
         marks = 0
@@ -449,12 +461,14 @@ def collect(limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], dict[st
 
 
 def ingest(apply: bool = False, limit: int = DEFAULT_LIMIT,
-           ledger: str | Path = FO.DEFAULT_LEDGER) -> dict:
-    rows, rejects, counts, meta = collect(limit)
+           ledger: str | Path = FO.DEFAULT_LEDGER, reader=None,
+           read_via: str = "pymysql") -> dict:
+    rows, rejects, counts, meta = collect(limit, reader=reader)
     report: dict[str, Any] = {
         "schema": "forward_observations.ingest.v1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "read_only_source": "at_signal_outcomes intrabar first-touch (non-ambiguous)",
+        "read_via": read_via,
         "ledger": str(ledger),
         "applied": False,
         "n_admissible": len(rows),
@@ -488,9 +502,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     ap.add_argument("--ledger", default=str(FO.DEFAULT_LEDGER))
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--source-url", default=os.environ.get("FORWARD_READ_URL", ""),
+                    help="read through the 50webs endpoint at this URL instead of pymysql "
+                         "(default: $FORWARD_READ_URL)")
+    ap.add_argument("--source-token", default=os.environ.get("FORWARD_READ_TOKEN", ""),
+                    help="token for --source-url (default: $FORWARD_READ_TOKEN)")
     args = ap.parse_args(argv)
+    reader = None
+    read_via = "pymysql"
+    if args.source_url:
+        from tools.db_http_reader import HttpReader
+        reader = HttpReader(args.source_url, args.source_token)
+        read_via = "http:" + args.source_url.split("?")[0]
     try:
-        report = ingest(apply=args.apply, limit=args.limit, ledger=args.ledger)
+        report = ingest(apply=args.apply, limit=args.limit, ledger=args.ledger,
+                        reader=reader, read_via=read_via)
     except Exception as exc:  # no DB / no creds -> honest failure, never a fake ledger
         print(f"ERROR: ingestion unavailable ({type(exc).__name__}: {exc})", file=sys.stderr)
         return 3
