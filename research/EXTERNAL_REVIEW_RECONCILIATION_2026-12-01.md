@@ -39,8 +39,50 @@ What is left standing after both my tests and this review:
 3. **The variance risk premium is the only positive-expectation structure found**, and its gate does not
    work (best Bonferroni-corrected p 0.33).
 
+## CORRECTION to claim 6 above (2026-12-01, later the same day)
+
+I wrote that no file mentions an FX Hammer. That was **wrong**, and the cause was a bad grep: I searched
+`"FX Hammer|fx_hammer"` and missed the bare word. A hammer pattern **does** exist in this repo:
+
+- `research/screen_log_2026-11-29.md:255` — `regime_hammer_above_ema200` SHORT, net +0.0227%, **t −4.03**
+- `research/screen_log_2026-11-29.md:266` — on daily equities the post-pattern move is +15.5bp, so SHORT
+  nets **−21.15bp** (wrong-signed)
+- `research/CONSOLIDATED_2026-11-29.md:69` — `regime_hammer` SHORT **−21.15bp, t_clu −3.41, wrong-signed**
+
+So the pattern was tested and rejected on its sign. What does **not** exist is the *FX-specific* detector
+with the 11.8%→4.4% event rate and +4.28bp→+0.61bp replication gap that the second review describes.
+
+## Audit of the second external review (same day)
+
+This one is far better grounded than the first. Claim by claim:
+
+| Claim | Verdict | Evidence |
+|---|---|---|
+| Kilo ledger: 53/60 resolved, 60.4%, +8.34bp, t 0.32, DSR 0.417, NOT PROMOTED | **CORRECT, verbatim** | `research/LIVE_PROOF_2026-11-30.md:185-186`; `research/EXTERNAL_REVIEW_PROMPT_2026-12-01.md:22` |
+| H-266 is not implementable as coded; one-bar lookahead; causal version loses to naive 20-day trailing vol | **CORRECT** | `research/H266_OVERLAY_ROBUSTNESS_2026-11-30.md` — "CANDIDATE-REJECTED ... the reported gain is dominated by a one-bar lookahead ... drops SPY Sharpe to 0.669" |
+| H-272 rejected; naive persistence dominates | **CORRECT** | `research/M108_CROSS_ASSET_2026-12-01.md:15` NO_INCREMENTAL_SKILL; `M108_AUDIT:5` naive R² 0.984-0.970 exceeds model for all assets, delta-IC −0.002…−0.013 |
+| "H-272 R² 0.62-0.87, persistence 0.958-0.984" | **MINOR MISQUOTE** | persistence here is 0.970-0.984, not 0.958-0.984 |
+| "H-266 direction AUC 0.6155, CI [0.592, 0.639], naive 0.421" | **NOT IN THE PACK** | grep for `0.6155` returns zero hits in `research/` |
+| HAR-3 per-class R²: 0.218 large-cap, 0.471 crypto, 0.364 FX, 0.407 bonds, 0.424 commodities | **NOT IN THE PACK** | No HAR-3 table exists. The repo's actual HAR-3 figure is **median R² +0.2429** (`updates/2026-12-01-config-spread-20-instrument-correction.md`). The individual numbers appear only in unrelated contexts: 0.218 = ETF 5d ML R²; 0.364 = a naive Sharpe in RANGE_OVERLAY; 0.471 = a DSR and an ETH AUC; 0.407 = a SPY Sharpe in H266_REPLICATION |
+| "Model-minus-trailing Sharpe −0.0069, 0/16 CIs" | **NOT IN THE PACK** | `0.0069` appears only as an earnings drift delta and an `acc_minus_majority` value |
+| "FX Hammer: 11.8%→4.4% event rate, +4.28→+0.61bp, 7.53bp cost, FWER p 0.010" | **NOT IN THE PACK** | No FX Hammer detector. `FWER` returns **zero hits anywhere in the repo** |
+
+**Note on shared provenance:** this review and the first one cite the *same* absent HAR-3 table (0.424
+commodities / 0.407 bonds). Two reviews produced independently should not converge on identical numbers
+that are in neither the pack nor each other. The likelier explanation is a shared upstream artefact that
+neither author checked. That makes the table worth distrusting specifically, not just unverified.
+
 ## Method note
 
 A review that cites numbers to "the pack" should be checked against the pack before it is adopted.
-Three of nine claims here could not be located in this repository at all, and one of those (the 504-test
-crypto screen) is the kind of number that would have changed a conclusion if it were real.
+Three of nine claims in the first review could not be located in this repository at all, and one of those
+(the 504-test crypto screen) is the kind of number that would have changed a conclusion if it were real.
+
+The second review is a better document: its two load-bearing claims (the Kilo ledger and the H-266
+lookahead rejection) are correct to the digit, and it correctly refuses to promote either. Its failing is
+narrower and more insidious — a fabricated per-class HAR-3 table sitting next to real numbers, which is
+exactly the presentation that gets a fabricated figure quoted downstream.
+
+**Process lesson, and I made this mistake myself in this very file:** a negative grep is not evidence of
+absence unless the pattern matches how the thing is actually named. I searched `FX Hammer` and concluded
+there was no hammer; the repo calls it `regime_hammer_above_ema200`. Search for the noun, not the phrase.
