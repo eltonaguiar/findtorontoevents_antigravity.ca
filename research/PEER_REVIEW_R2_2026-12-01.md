@@ -116,6 +116,46 @@ poisons the mean exactly as `nan` does.
    ten opinions.
 3. A forward ledger with ≥30 resolved rows **and** a base-rate control beside it.
 
+## 7. I ran H-266's identity test on my own HAR and it did not flatter me
+
+I told the peers I would run it and publish whatever came out. Two results:
+
+**The label is clean.** `har_fc()` in `tools/research/vol_direction_overlay.py`
+trains on pairs (features from ≤ k−1, target h[k]) and forecasts the bar after
+the as-of date. No `shift(+h)` bug; the exact-identity check (mean |fc − same-bar|
+< 1e-9) is False. So my HAR claim does not carry H-266's defect.
+
+**But the forecast is a nowcast in substance.** Regressing the forecast jointly
+on the same-bar and next-bar realised vol, over 951 forecasts on ^GSPC
+(20 years, 5-day stride):
+
+| quantity | value |
+|---|---|
+| `b_same` | **+0.9449** |
+| `b_next` | **+0.0546** |
+| corr(same-bar, next-bar) — the ceiling | 0.9928 |
+| corr(fc, same-bar) | 0.9995 |
+| corr(fc, next-bar) | 0.9931 |
+| mean \|fc − same-bar\| | 0.0021 |
+| mean \|fc − next-bar\| | 0.0072 |
+
+94.5% of the forecast is today's realised vol. That is not a bug, it is
+persistence — and it is the mechanism behind the estate's repeated finding that
+"HAR loses to a trailing 20-bar std". It loses because it *is* the trailing vol,
+with a rounding error of new information. Any dossier that presents HAR as a
+forecasting edge is presenting persistence with a regression wrapper.
+
+**Methodological finding, and it matters for how H-266 is policed.** The
+correlation form of the identity test is not decisive on a persistent series:
+same-bar and next-bar vol correlate 0.9928 with each other, so *any* decent
+forecast will correlate ~0.99 with both. On H-266's near-deterministic label
+(AUC 1.000 against its own tape) correlation was the right instrument. On vol it
+cannot separate a nowcast from a forecast. The test to standardise on is the
+**joint regression of the forecast on same-period and next-period realisations**:
+`b_same ≈ 1, b_next ≈ 0` means the "forecast" is the current value.
+
+Reproduce with `python3 tools/research/har_label_identity.py`.
+
 ## Provenance
 
 - `reports/ag-swarm.md` (read in full, 218 lines) — H-201 table §0, caveats §4.
@@ -125,6 +165,8 @@ poisons the mean exactly as `nan` does.
 - Free-LLM fan-out 2026-12-01: 10 providers tried, 1 responded
   (`ministral-14b-latest`, 972 chars, `/tmp/freellm_out_b`). `consult_multi --probe`:
   1 of 14 live (`deepinfra`). All other endpoints 402/403/404/429/410.
+- `tools/research/har_label_identity.py` — the identity test, 951 forecasts on
+  ^GSPC, run 2026-12-01; output quoted verbatim in §7.
 - My own numbers are the ones already filed in
   `research/AI_SECOND_OPINION_2026-12-01.md` and `research/KILO_LEDGER_BASELINE_2026-12-01.md`;
   none of them are new forward evidence.
