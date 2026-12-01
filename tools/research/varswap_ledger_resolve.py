@@ -130,6 +130,37 @@ def settle_put_spread(row: dict, spy: pd.Series) -> dict:
     }
 
 
+def ladder_var_swap(row: dict) -> list[dict]:
+    """What this row pays at each possible realised vol — the settlement table, minus the outcome."""
+    K_eff = math.sqrt(float(row["effective_variance_strike"]))
+    vega = float(row["vega_notional_usd"])
+    vols = sorted({15.0, 18.0, round(K_eff * 100, 2), 22.0, 25.0, 30.0, 40.0, 50.0})
+    out = []
+    for vol in vols:
+        rv = (vol / 100.0) ** 2
+        pi = (K_eff ** 2 - rv) / (2.0 * K_eff)
+        out.append({"realised_vol_pct": vol, "pi_per_unit_vega": round(pi, 6),
+                    "pnl_usd": round(pi * vega, 2),
+                    "ret_on_capital_pct": round(pi / (CAPITAL_MULT * K_eff) * 100, 2)})
+    return out
+
+
+def ladder_put_spread(row: dict) -> list[dict]:
+    k1, k2 = float(row["short_put_strike"]), float(row["long_put_strike"])
+    net = float(row["net_credit_usd_per_spread"])
+    cap = float(row["capital_usd_per_spread"])
+    closes = sorted({760.0, float(row["spot"]), 720.0, 700.0, round(k1 - net / 100.0, 2),
+                     k1, 680.0, 660.0, k2, 620.0})
+    out = []
+    for s in closes:
+        intr = max(0.0, k1 - s) - max(0.0, k2 - s)
+        pnl = net - 100.0 * intr
+        out.append({"spy_close": s, "intrinsic_usd_per_spread": round(100.0 * intr, 2),
+                    "pnl_usd_per_spread": round(pnl, 2),
+                    "ret_on_capital_pct": round(pnl / cap * 100, 2)})
+    return out
+
+
 def selftest() -> int:
     """Replay elapsed months through the settlement maths and compare with the sealed engine."""
     px = fetch("^GSPC")
@@ -191,10 +222,12 @@ def main() -> int:
                 continue
             exp = pd.Timestamp(row["expiry"]).date()
             if exp > today:
+                lad = (ladder_var_swap(row) if path == VAR_LEDGER else ladder_put_spread(row))
                 status["rows"].append({
                     "ledger": path.name, "as_of": row.get("as_of"), "expiry": str(exp),
                     "status": "pending", "days_remaining": (exp - today).days,
-                    "note": "expiry has not passed; no mark invented"})
+                    "note": "expiry has not passed; no mark invented",
+                    "settlement_ladder": lad})
                 continue
             if px is None:
                 px = prices(ticker, refresh=a.refresh)

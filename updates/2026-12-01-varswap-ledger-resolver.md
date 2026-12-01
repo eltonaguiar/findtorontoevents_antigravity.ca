@@ -60,6 +60,38 @@ vrp_forward_ledger.jsonl -> blocked: SPY series ends 2026-11-30, expiry is 2026-
 - `research/VAR_SWAP_LEDGER_STATUS.json` (new, current state of both rows)
 - `tools/agent_ownership.json` (registered the new paths)
 
+## Settlement ladder (added so the pending rows are interpretable)
+
+Every pending row now carries a `settlement_ladder` in `research/VAR_SWAP_LEDGER_STATUS.json`: what the
+row pays at each possible outcome. It is not a forecast — it is the settlement table with the outcome
+column left blank.
+
+**Variance swap** (K_eff 21.33 vol, $100k vega, $31,995 posted):
+
+| realised vol | pnl | return on capital |
+|---|---|---|
+| 15 % | +$5,391 | +16.85 % |
+| 18 % | +$3,070 | +9.60 % |
+| **21.33 % (breakeven)** | $0 | 0.00 % |
+| 25 % | −$3,986 | −12.46 % |
+| 30 % | −$10,432 | −32.61 % |
+| 40 % | −$26,841 | −83.89 % |
+| 50 % | −$47,938 | −149.83 % |
+
+**Put spread** (696.78/642.93, $139.64 net credit, $5,400 capital):
+
+| SPY close | pnl | return on capital |
+|---|---|---|
+| ≥ 696.78 | +$139.64 | +2.59 % |
+| 695.38 (breakeven) | $0 | 0.00 % |
+| 680 | −$1,538 | −28.49 % |
+| 660 | −$3,538 | −65.53 % |
+| ≤ 642.93 | −$5,245 | −97.14 % |
+
+The two ladders are the clearest statement of why the put spread was abandoned: it risks **97 % of
+capital to make 2.59 %**, a 37:1 risk-to-reward, whereas the variance swap's loss is a linear function
+of how wrong the vol forecast was rather than a cliff at a strike.
+
 ## Not changed
 
 `research/var_swap_ledger.jsonl` and `research/vrp_forward_ledger.jsonl` are untouched — both rows
