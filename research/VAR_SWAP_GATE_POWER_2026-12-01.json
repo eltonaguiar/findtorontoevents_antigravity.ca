@@ -1,0 +1,157 @@
+{
+ "n_months": 238,
+ "window": [
+  "2007-01-31",
+  "2026-10-30"
+ ],
+ "unconditional_mean_pct": 5.411,
+ "sd_pct": 32.004,
+ "monthly_sharpe": 0.1691,
+ "annualised_sharpe": 0.586,
+ "per_gate_mde": [
+  {
+   "gate": "always",
+   "n_selected": 238,
+   "skipped": "split too small"
+  },
+  {
+   "gate": "v2_sealed",
+   "n_selected": 116,
+   "share_selected_pct": 48.7,
+   "se_pct": 4.15,
+   "mde_alpha05_pct": 11.63,
+   "mde_bonferroni_pct": 15.27,
+   "mde_as_multiple_of_premium": 2.82
+  },
+  {
+   "gate": "vrp_positive",
+   "n_selected": 201,
+   "share_selected_pct": 84.5,
+   "se_pct": 5.73,
+   "mde_alpha05_pct": 16.04,
+   "mde_bonferroni_pct": 21.06,
+   "mde_as_multiple_of_premium": 3.89
+  },
+  {
+   "gate": "vrp_pct_only",
+   "n_selected": 129,
+   "share_selected_pct": 54.2,
+   "se_pct": 4.16,
+   "mde_alpha05_pct": 11.67,
+   "mde_bonferroni_pct": 15.32,
+   "mde_as_multiple_of_premium": 2.83
+  },
+  {
+   "gate": "vix_cap",
+   "n_selected": 156,
+   "share_selected_pct": 65.5,
+   "se_pct": 4.37,
+   "mde_alpha05_pct": 12.23,
+   "mde_bonferroni_pct": 16.06,
+   "mde_as_multiple_of_premium": 2.97
+  },
+  {
+   "gate": "vix_floor",
+   "n_selected": 82,
+   "share_selected_pct": 34.5,
+   "se_pct": 4.37,
+   "mde_alpha05_pct": 12.23,
+   "mde_bonferroni_pct": 16.06,
+   "mde_as_multiple_of_premium": 2.97
+  },
+  {
+   "gate": "contango",
+   "n_selected": 208,
+   "share_selected_pct": 87.4,
+   "se_pct": 6.25,
+   "mde_alpha05_pct": 17.51,
+   "mde_bonferroni_pct": 22.99,
+   "mde_as_multiple_of_premium": 4.25
+  },
+  {
+   "gate": "contango_strong",
+   "n_selected": 161,
+   "share_selected_pct": 67.6,
+   "se_pct": 4.43,
+   "mde_alpha05_pct": 12.42,
+   "mde_bonferroni_pct": 16.31,
+   "mde_as_multiple_of_premium": 3.01
+  },
+  {
+   "gate": "har_vrp",
+   "n_selected": 84,
+   "share_selected_pct": 35.3,
+   "se_pct": 4.34,
+   "mde_alpha05_pct": 12.16,
+   "mde_bonferroni_pct": 15.97,
+   "mde_as_multiple_of_premium": 2.95
+  },
+  {
+   "gate": "rv_falling",
+   "n_selected": 131,
+   "share_selected_pct": 55.0,
+   "se_pct": 4.17,
+   "mde_alpha05_pct": 11.68,
+   "mde_bonferroni_pct": 15.34,
+   "mde_as_multiple_of_premium": 2.84
+  },
+  {
+   "gate": "vix_term_level",
+   "n_selected": 151,
+   "share_selected_pct": 63.4,
+   "se_pct": 4.31,
+   "mde_alpha05_pct": 12.07,
+   "mde_bonferroni_pct": 15.85,
+   "mde_as_multiple_of_premium": 2.93
+  }
+ ],
+ "reference_50_50_split": {
+  "se_pct": 4.15,
+  "mde_alpha05_pct": 11.62,
+  "mde_bonferroni_pct": 15.26
+ },
+ "required_sample": {
+  "target_lift_pct_per_month": 1.5,
+  "n_months_needed_alpha05": 7146,
+  "n_months_needed_bonferroni": 12320,
+  "years_needed_alpha05": 595.5,
+  "years_needed_bonferroni": 1026.7,
+  "n_available": 238,
+  "shortfall_factor_bonferroni": 51.8
+ },
+ "monte_carlo": {
+  "sims": 400,
+  "seed": 20261201,
+  "planted_on_gate": "contango",
+  "candidates": 11,
+  "decision_rule": "min p over 11 gates, Bonferroni at 0.05",
+  "rows": [
+   {
+    "planted_lift_pct_per_month": 0.0,
+    "power_pct": 5.5
+   },
+   {
+    "planted_lift_pct_per_month": 1.5,
+    "power_pct": 3.8
+   },
+   {
+    "planted_lift_pct_per_month": 3.0,
+    "power_pct": 5.5
+   },
+   {
+    "planted_lift_pct_per_month": 5.0,
+    "power_pct": 5.2
+   },
+   {
+    "planted_lift_pct_per_month": 10.0,
+    "power_pct": 15.5
+   },
+   {
+    "planted_lift_pct_per_month": 15.0,
+    "power_pct": 37.5
+   }
+  ]
+ },
+ "detectable_lift_at_80pct": null,
+ "verdict": "No tested lift reaches 80% power on 238 months"
+}
