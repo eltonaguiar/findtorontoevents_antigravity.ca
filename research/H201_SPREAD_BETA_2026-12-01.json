@@ -1,0 +1,225 @@
+{
+  "generated_utc": "2026-12-01T06:13:41+00:00",
+  "hypothesis": "H-201",
+  "universe": [
+    "AAPL",
+    "AMZN",
+    "GOOGL",
+    "JNJ",
+    "JPM",
+    "META",
+    "MSFT",
+    "NVDA",
+    "UNH",
+    "XOM"
+  ],
+  "universe_missing": [],
+  "window": {
+    "start": "2012-01-03",
+    "end": "2026-11-20",
+    "days": 3744
+  },
+  "params": {
+    "lookback": 126,
+    "top_k": 3,
+    "rebalance_days": 21,
+    "cost_bps_per_turnover": 10,
+    "nw_lag": 21
+  },
+  "books": {
+    "H201_long_only_top3": {
+      "n_days": 3744,
+      "mean_bps": 11.521,
+      "bench_mean_bps": 5.737,
+      "excess_mean_bps": 5.784,
+      "excess_ci95_bps": {
+        "block5": [
+          2.534,
+          9.123
+        ],
+        "block21": [
+          2.504,
+          8.989
+        ]
+      },
+      "alpha_series_mean_bps": 5.256,
+      "alpha_series_ci95_bps": {
+        "block5": [
+          2.005,
+          8.563
+        ],
+        "block21": [
+          1.97,
+          8.378
+        ]
+      },
+      "beta_regression": {
+        "n": 3744,
+        "alpha_bps": 5.2561,
+        "alpha_se_bps": 1.7018,
+        "alpha_t": 3.0886,
+        "alpha_ci95_bps": [
+          1.9206029146363233,
+          8.591599639878094
+        ],
+        "beta": 1.0921,
+        "beta_se": 0.0447,
+        "beta_ci95": [
+          1.0045161367417967,
+          1.1796620103000008
+        ],
+        "r2": 0.5295,
+        "lag": 21
+      },
+      "sharpe_daily": 0.0736,
+      "ann_sharpe": 1.168,
+      "ann_vol_pct": 24.85,
+      "bench_vol_pct": 16.56,
+      "turnover": {
+        "n_rebalances": 118,
+        "mean_abs_weight_change": 0.7768,
+        "rebalances_per_year": 12.0,
+        "annual_cost_drag_bps": 93.2,
+        "annual_cost_drag_pct": 0.932
+      },
+      "cost_sensitivity": {
+        "10bp": {
+          "mean_bps": 11.521,
+          "ci_lb_block21": 7.604,
+          "ci_lb_block5": 7.246
+        },
+        "20bp": {
+          "mean_bps": 11.276,
+          "ci_lb_block21": 7.34,
+          "ci_lb_block5": 7.002
+        },
+        "30bp": {
+          "mean_bps": 11.031,
+          "ci_lb_block21": 7.08,
+          "ci_lb_block5": 6.733
+        }
+      }
+    },
+    "H226_long_short_top3_bottom3": {
+      "n_days": 3744,
+      "mean_bps": 1.79,
+      "bench_mean_bps": 5.737,
+      "excess_mean_bps": -3.947,
+      "excess_ci95_bps": {
+        "block5": [
+          -8.293,
+          -0.136
+        ],
+        "block21": [
+          -8.277,
+          -0.152
+        ]
+      },
+      "alpha_series_mean_bps": 1.746,
+      "alpha_series_ci95_bps": {
+        "block5": [
+          -0.813,
+          4.304
+        ],
+        "block21": [
+          -0.844,
+          4.223
+        ]
+      },
+      "beta_regression": {
+        "n": 3744,
+        "alpha_bps": 1.7459,
+        "alpha_se_bps": 1.3394,
+        "alpha_t": 1.3035,
+        "alpha_ci95_bps": [
+          -0.8793845139380468,
+          4.37123532048606
+        ],
+        "beta": 0.0076,
+        "beta_se": 0.0338,
+        "beta_ci95": [
+          -0.058627163178231925,
+          0.07388210483991962
+        ],
+        "r2": 0.0001,
+        "lag": 21
+      },
+      "sharpe_daily": 0.02172,
+      "ann_sharpe": 0.345,
+      "ann_vol_pct": 13.08,
+      "bench_vol_pct": 16.56,
+      "turnover": {
+        "n_rebalances": 152,
+        "mean_abs_weight_change": 0.5987,
+        "rebalances_per_year": 12.0,
+        "annual_cost_drag_bps": 71.8,
+        "annual_cost_drag_pct": 0.718
+      },
+      "cost_sensitivity": {
+        "10bp": {
+          "mean_bps": 1.79,
+          "ci_lb_block21": -0.795,
+          "ci_lb_block5": -0.75
+        },
+        "20bp": {
+          "mean_bps": 1.547,
+          "ci_lb_block21": -1.059,
+          "ci_lb_block5": -1.006
+        },
+        "30bp": {
+          "mean_bps": 1.304,
+          "ci_lb_block21": -1.303,
+          "ci_lb_block5": -1.246
+        }
+      }
+    }
+  },
+  "multiplicity": {
+    "observed_daily_sharpe": 0.0736,
+    "sharpe_variance_source": "per_class_edge_series_2026-11-23.csv (39 daily cells)",
+    "trial_sharpe_variance": 0.00120662,
+    "expected_max_sr_at_120_trials": 0.09011,
+    "expected_max_sr_at_29_trials": 0.07154,
+    "dsr_at_120": 0.1585,
+    "dsr_at_29": 0.5499,
+    "note": "the 2026-11-23 run declared 120 trials; the peer note assumes 29"
+  },
+  "gates": {
+    "G_alpha_positive_long_only": {
+      "pass": true,
+      "value": "alpha +5.256 bp/day, CI [+1.921, +8.592]",
+      "reading": "a CI covering zero means the long-only excess is not alpha"
+    },
+    "G_not_merely_leveraged": {
+      "pass": true,
+      "value": "beta 1.092, CI [1.005, 1.180]",
+      "reading": "rejects 'alpha is zero and the book is just beta > 1'"
+    },
+    "G_spread_neutral": {
+      "pass": true,
+      "value": "beta 0.008, CI [-0.059, 0.074]",
+      "reading": "a dollar-neutral book must have beta ~ 0"
+    },
+    "G_spread_alpha": {
+      "pass": false,
+      "value": "alpha +1.746 bp/day, CI [-0.879, +4.371]",
+      "reading": "the only gate that would make this an edge"
+    },
+    "G_spread_survives_2x_cost": {
+      "pass": false,
+      "value": "CI-LB(block21) at 20bp = -1.059 bp/day",
+      "reading": "cost is the registered constraint"
+    },
+    "G_multiplicity": {
+      "pass": false,
+      "value": "DSR 0.1585 at 120 trials (peer assumed 29 -> 0.5499)",
+      "reading": "a cell must clear the expected maximum of its own trial set"
+    }
+  },
+  "verdict": "NO-GO",
+  "verdict_basis": [
+    "G_multiplicity",
+    "G_spread_alpha",
+    "G_spread_survives_2x_cost"
+  ]
+}
