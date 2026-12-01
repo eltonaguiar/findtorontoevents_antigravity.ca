@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gha_quality_framework.py - structural quality rules (Q1-Q10) for GitHub Actions workflows.
+"""gha_quality_framework.py - structural quality rules (Q1-Q11) for GitHub Actions workflows.
 
 Complements, does not replace, tools/gha_health_audit.py (R1-R12 = "what is broken NOW" from run
 history). This tool asks whether the workflow *file itself* is well built: offline, deterministic,
@@ -9,7 +9,7 @@ Layers:
   A  inventory  - parse every workflow YAML, record triggers, cron, permissions, timeouts,
                    secrets, actions and pins, continue-on-error, `|| true`, push steps,
                    artifacts produced/consumed.
-  B  rules      - Q1..Q10 (see RULES below), each fail-closed.
+  B  rules      - Q1..Q11 (see RULES below), each fail-closed.
   C  runtime    - optionally reads GHACTIONS_LIVE/gha_health.json (R1-R12 output) to add
                    broken-now / flapping signals to the score. Skipped if the file is absent.
   D  scoring    - per-workflow 0-100 score with stated weights; repo aggregate.
@@ -66,6 +66,8 @@ RULES: Dict[str, Dict[str, Any]] = {
            "why": "one secret referenced by more workflows than the fan-in bound widens blast radius"},
     "Q10": {"name": "dead-schedule", "severity": "P2",
             "why": "a cron whose workflow has not run in > 2x its interval is silently dead"},
+    "Q11": {"name": "dispatch-default-shadows-var", "severity": "P2",
+            "why": "`inputs.x || vars.Y` can never reach vars.Y when the dispatch input has a non-empty default, so a manual run silently uses the wrong threshold"},
 }
 
 BLOCKING_SEVERITIES = {"P0", "P1"}
@@ -73,6 +75,8 @@ SECRET_FANIN_BOUND = 8       # Q9: a secret used by more than this many workflow
 DEAD_SCHEDULE_HOURS = 48     # Q10 fallback bound when no run history is available (2x a daily cron)
 
 GATE_WORD_RE = re.compile(r"\b(gate|check|lint|test|verify|validate|assert|guard)\b", re.I)
+# Q11: the falsy-fallback idiom, whichever spelling of the inputs context is used
+DISPATCH_SHADOW_RE = re.compile(r"(?:github\.event\.inputs|inputs)\.([A-Za-z_][\w-]*)\s*\|\|\s*vars\.", re.I)
 # a step whose first action is one of these is not a gate, even if its text says "verify"
 # (deploy/commit steps are retried or tolerated by design)
 NON_GATE_ACTION_RE = re.compile(r"^(commit|deploy|push|upload|download|mirror|prepare|sync|fetch|prune|alert)\b", re.I)
@@ -398,8 +402,64 @@ def _interval_hours(hour: str, dom: str) -> Optional[float]:
         return None
 
 
+def _iter_strings(node: Any):
+    """Every string leaf under a parsed workflow, so expressions inside step env are visible."""
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            yield from _iter_strings(k)
+            yield from _iter_strings(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _iter_strings(v)
+
+
+# `${{ github.event.inputs.x || vars.Y }}` — the input, when it has a default, always wins
+def q11_dispatch_default_shadows_var(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """A workflow_dispatch input with a non-empty `default` makes `inputs.x || vars.Y` dead code.
+
+    The falsy-fallback idiom only reaches `vars.Y` when the input is empty, and a declared
+    default fills it on every dispatch. Measured 2026-12-01: sign-coherence-gate ran a cron
+    with BASELINE=0 (from vars.SIGN_FLIP_BASELINE) and failed on 1 flip, then a manual
+    dispatch of the same commit reported success because its input default was 367. The
+    difference was invisible unless you compared the two runs' baseline lines.
+
+    Advisory (P2): a fail-safe default such as `apply: "0"` (dry-run) is a legitimate use, so
+    the report names the pair and a reviewer decides rather than the rule failing the build.
+    """
+    out = []
+    for wf in wfs:
+        if wf.parse_error:
+            continue
+        on = wf.data.get("on", wf.data.get(True))
+        if not isinstance(on, dict):
+            continue
+        dispatch = on.get("workflow_dispatch")
+        if not isinstance(dispatch, dict):
+            continue
+        inputs = dispatch.get("inputs")
+        if not isinstance(inputs, dict):
+            continue
+        defaults = {str(k): (v.get("default") if isinstance(v, dict) else None)
+                    for k, v in inputs.items()}
+        shadowed = set()
+        for text in _iter_strings(wf.data):
+            for m in DISPATCH_SHADOW_RE.finditer(text):
+                shadowed.add(m.group(1))
+        for name in sorted(shadowed):
+            default = defaults.get(name, "<no such input>")
+            if default is None or default == "":
+                continue  # an empty default leaves the variable reachable: correct
+            out.append(_finding(
+                "Q11", wf.name,
+                f"dispatch input {name!r} defaults to {default!r}, shadowing `{name} || vars.*`",
+                f"default={default}"))
+    return out
+
+
 # ---------------------------------------------------------------- scoring (Layer D)
-WEIGHTS = {"parse_error": 30, "Q7": 25, "Q5": 15, "Q8": 10, "Q3": 10, "Q2": 5, "Q4": 5, "Q1": 5, "Q6": 3, "Q9": 3, "Q10": 3}
+WEIGHTS = {"parse_error": 30, "Q7": 25, "Q5": 15, "Q8": 10, "Q3": 10, "Q2": 5, "Q4": 5, "Q1": 5, "Q6": 3, "Q9": 3, "Q10": 3, "Q11": 3}
 
 
 def score_workflow(wf: Workflow, findings: List[Dict[str, Any]], broken_now: bool = False) -> int:
@@ -427,6 +487,7 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
     findings += q8_missing_timeout(wfs)
     findings += q9_secret_sprawl(wfs)
     findings += q10_dead_schedule(wfs, runtime)
+    findings += q11_dispatch_default_shadows_var(wfs)
 
     broken = set()
     if runtime:
@@ -567,6 +628,32 @@ jobs:
 """
 SPRAWL_USERS = 9  # one more than SECRET_FANIN_BOUND
 
+# Q11: a dispatch input whose default defeats the `|| vars.` fallback it is chained with
+SHADOW_WF = """
+name: shadow-wf
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Override baseline
+        required: false
+        default: "367"
+  schedule:
+    - cron: '0 4 * * *'
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Gate decision
+        env:
+          BASELINE: ${{ github.event.inputs.baseline || vars.SIGN_FLIP_BASELINE || '367' }}
+        run: echo "$BASELINE"
+"""
+
+# Q11 control: the same idiom with an EMPTY default, which correctly reaches vars.*
+NO_SHADOW_WF = SHADOW_WF.replace('default: "367"', 'default: ""').replace("shadow-wf", "noshadow-wf")
+
 
 def _wf_from_text(text: str, name: str) -> Workflow:
     wf = Workflow(path=f"<fixture:{name}>")
@@ -598,6 +685,10 @@ def self_test() -> Tuple[bool, List[str]]:
         "Q8": lambda: q8_missing_timeout(allw),
         "Q9": lambda: q9_secret_sprawl(sprawl),
         "Q10": lambda: q10_dead_schedule([_wf_from_text(BAD_WF.replace("'0 0 * * *'", "'bad cron'"), "badcron")]),
+        # shadow fires; its empty-default twin must stay silent
+        "Q11": lambda: [f for f in q11_dispatch_default_shadows_var(
+            [_wf_from_text(SHADOW_WF, "shadow"), _wf_from_text(NO_SHADOW_WF, "noshadow")])
+            if "shadow" in f["workflow"] and "noshadow" not in f["workflow"]],
     }
     ok = True
     for rule, fn in checks.items():
