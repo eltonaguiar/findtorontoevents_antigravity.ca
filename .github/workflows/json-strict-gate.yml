@@ -1,0 +1,48 @@
+name: JSON strict gate
+
+# Rejects bare NaN / Infinity tokens in committed JSON.
+#
+# Why: `json.dumps` emits `NaN` by default and `json.loads` reads it back, so the
+# defect is invisible in Python and only surfaces in a strict parser. One bare
+# token makes a browser's `JSON.parse` reject the whole document, so a panel
+# shows "no data" on an HTTP-200 file with a healthy byte count.
+#
+# `ci.yml` already gates `audit_dashboard/data/*.json` and `audit-dashboard.yml`
+# gates the same directory before publishing. Both are scoped to that one
+# directory; 186 tracked JSON files elsewhere carry bare tokens. This gate is
+# repo-wide and baseline-aware: pre-existing debt is recorded in
+# `tools/json_strict_baseline.json` by exact path, so the check is green today
+# and fails only on a NEW offender.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: json-strict-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  strict-json:
+    name: no bare NaN/Infinity in committed JSON
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Scan tracked JSON for bare NaN / Infinity
+        run: python3 tools/check_json_strict.py
+
+      - name: Self-tests
+        run: python3 -m pytest tests/test_check_json_strict.py -q
