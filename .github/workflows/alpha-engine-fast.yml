@@ -85,17 +85,28 @@ jobs:
           # whenever the variant produced only one of the two files, which failed
           # the hourly job four runs in a row. Build the pathspec from files that
           # actually exist, and do nothing when there are none.
+          # A file can exist on disk AND be un-committable: .gitignore:645 lists
+          # alpha_engine/data/closed_picks_fast.json as live state, so the plain
+          # `git add` fails silently and the path is unknown to git. Passing an
+          # unknown path to `git commit -- <path>` is the pathspec error that
+          # failed this job for a day. Keep a path ONLY if git actually tracks it
+          # after the add; never force-add live state.
           PATHSPECS=""
           for _f in alpha_engine/data/active_picks_fast.json alpha_engine/data/closed_picks_fast.json; do
-            if [ -f "$_f" ]; then PATHSPECS="$PATHSPECS $_f"; fi
+            if [ ! -f "$_f" ]; then echo "skip $_f (not produced this run)"; continue; fi
+            git add -- "$_f" 2>/dev/null || true
+            if git ls-files --error-unmatch -- "$_f" >/dev/null 2>&1; then
+              PATHSPECS="$PATHSPECS $_f"
+            else
+              echo "skip $_f (exists but is not tracked: gitignored live state, see .gitignore)"
+            fi
           done
           PATHSPECS="${PATHSPECS# }"
           if [ -z "$PATHSPECS" ]; then
-            echo "no fast-variant files on disk; nothing to commit"
+            echo "no committable fast-variant files; nothing to commit"
             exit 0
           fi
           echo "committing: $PATHSPECS"
-          git add $PATHSPECS 2>/dev/null || true
           if git diff --cached --quiet -- $PATHSPECS; then
             echo "no change to the fast-variant data; nothing to commit"
           else
