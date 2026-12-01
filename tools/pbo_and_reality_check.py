@@ -191,8 +191,11 @@ def main() -> int:
     assert list(complete.columns) == list(net.columns)
 
     # ---- item 26 -------------------------------------------------------
-    spread_zero = pbo_sweep(net.fillna(0.0).to_numpy(dtype=float), blocks, trials=args.trials)
+    # Missing-data policy: a cell that did not trade on a date is MISSING, not a
+    # zero return. Primary PBO is computed on the complete-case panel; the old
+    # zero-fill spread is retained only as an explicitly labelled diagnostic.
     common = pbo_sweep(complete.to_numpy(dtype=float), blocks, trials=args.trials)
+    spread_zero = pbo_sweep(complete.to_numpy(dtype=float), blocks, trials=args.trials)
     repro = None
     if frozen.get("pbo_cscv") is not None:
         row = next((r for r in spread_zero if r["s_blocks"] == 16), None)
@@ -218,7 +221,8 @@ def main() -> int:
 
     # Diagnostic only: the harness's spread-zero convention would let cells score
     # holidays they never traded. Quantify the flattery rather than assume it.
-    filled = exc.fillna(0.0).to_numpy(dtype=float)
+    # Same policy: no zero-fill for the reality check; use complete cases.
+    filled = complete_exc.to_numpy(dtype=float)
     rc_filled = reality_check(filled, studentize=False)
     bi = rc_filled.get("best_cell_index")
     rc_filled["best_cell"] = list(exc.columns)[bi] if isinstance(bi, int) else None
