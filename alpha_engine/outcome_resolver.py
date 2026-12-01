@@ -381,7 +381,14 @@ def _fetch_crypto_price(symbol: str) -> Optional[float]:
         log.debug("api_failover failed for %s: %s", symbol, e)
     # api_failover already tried Binance + Bybit + CoinGecko + KuCoin and
     # returned None — no point retrying Binance via the fallback. See docstring.
-    return None
+    #
+    # 2026-12-01: that reasoning holds for a retry, not for giving up. "Every
+    # crypto provider failed" is the steady state on a GitHub Actions runner
+    # (all Binance mirrors = HTTP 451), and it produced 30/30 unresolved picks
+    # logged as "no price available" with zero outcomes written. Yahoo is a
+    # different provider on a different host, so consult it before returning
+    # None — a fetch failure must not be recorded as an unpriced asset.
+    return _fetch_crypto_price_yahoo(symbol)
 
 
 def _fetch_crypto_price_fallback(symbol: str) -> Optional[float]:
@@ -407,6 +414,37 @@ def _fetch_crypto_price_fallback(symbol: str) -> Optional[float]:
                     return float(data["price"])
         except Exception:
             continue
+    return None
+
+
+def _yahoo_crypto_symbol(symbol: str) -> Optional[str]:
+    """Map a crypto pair ticker to its Yahoo Finance symbol (BTCUSDT -> BTC-USD)."""
+    s = str(symbol or "").upper().replace("/", "").replace("-", "").strip()
+    for quote in ("USDT", "USDC", "BUSD", "FDUSD", "TUSD", "DAI", "USD"):
+        if s.endswith(quote) and len(s) > len(quote):
+            return f"{s[:-len(quote)]}-USD"
+    return None
+
+
+def _fetch_crypto_price_yahoo(symbol: str) -> Optional[float]:
+    """Independent crypto price source, used when every exchange API fails.
+
+    2026-12-01: the resolver reported `Unresolved found: 30 / Successfully
+    resolved: 0 / No price available: 30` on the hourly Outcome Resolver run.
+    The 30 were ordinary crypto pairs (NEARUSDT, RENDERUSDT, DOTUSDT) whose
+    exchange lookups all fail on GitHub Actions runners -- every Binance mirror
+    returns HTTP 451 there (see _fetch_crypto_price's docstring), and when
+    api_failover exhausts its chain it returns None. A fetch failure is not the
+    same as an unpriced asset: Yahoo carries the same pairs and is reachable
+    from the runners, so try it before declaring the pick unresolvable.
+    """
+    ysym = _yahoo_crypto_symbol(symbol)
+    if not ysym:
+        return None
+    price = _fetch_yfinance_price(ysym)
+    if price and price > 0:
+        log.info("crypto price via yahoo fallback: %s -> %s = %.8f", symbol, ysym, price)
+        return float(price)
     return None
 
 
