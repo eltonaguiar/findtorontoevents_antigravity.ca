@@ -2,7 +2,17 @@ name: ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds
 
 on:
   schedule:
-    - cron: '3,33 * * * *' # Every 30 min catch entries before gap widens
+    # 2026-12-01: the 30-min cron could not be honoured. Measured over the
+    # previous 12 runs: durations 37.7, 40.6, 42.8, 44.7, 46.7, 46.9, 48.9,
+    # 50.4, 53.0, 56.5 min against a 30-min interval, with cancel-in-progress
+    # false. GitHub keeps only ONE pending run per workflow, so every second
+    # :33/:03 fire was replaced before it started, and the group was permanently
+    # one run behind. The cadence was therefore already ~45-50 min in practice --
+    # the 30-min cron only added dropped dispatches, not freshness.
+    # Hourly at :03 now matches the measured runtime, so each fire completes and
+    # the next starts cleanly. Revert to '3,33 * * * *' only after the scan step
+    # is measured under 25 min.
+    - cron: '3 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -75,17 +85,28 @@ jobs:
           # whenever the variant produced only one of the two files, which failed
           # the hourly job four runs in a row. Build the pathspec from files that
           # actually exist, and do nothing when there are none.
+          # A file can exist on disk AND be un-committable: .gitignore:645 lists
+          # alpha_engine/data/closed_picks_fast.json as live state, so the plain
+          # `git add` fails silently and the path is unknown to git. Passing an
+          # unknown path to `git commit -- <path>` is the pathspec error that
+          # failed this job for a day. Keep a path ONLY if git actually tracks it
+          # after the add; never force-add live state.
           PATHSPECS=""
           for _f in alpha_engine/data/active_picks_fast.json alpha_engine/data/closed_picks_fast.json; do
-            if [ -f "$_f" ]; then PATHSPECS="$PATHSPECS $_f"; fi
+            if [ ! -f "$_f" ]; then echo "skip $_f (not produced this run)"; continue; fi
+            git add -- "$_f" 2>/dev/null || true
+            if git ls-files --error-unmatch -- "$_f" >/dev/null 2>&1; then
+              PATHSPECS="$PATHSPECS $_f"
+            else
+              echo "skip $_f (exists but is not tracked: gitignored live state, see .gitignore)"
+            fi
           done
           PATHSPECS="${PATHSPECS# }"
           if [ -z "$PATHSPECS" ]; then
-            echo "no fast-variant files on disk; nothing to commit"
+            echo "no committable fast-variant files; nothing to commit"
             exit 0
           fi
           echo "committing: $PATHSPECS"
-          git add $PATHSPECS 2>/dev/null || true
           if git diff --cached --quiet -- $PATHSPECS; then
             echo "no change to the fast-variant data; nothing to commit"
           else
