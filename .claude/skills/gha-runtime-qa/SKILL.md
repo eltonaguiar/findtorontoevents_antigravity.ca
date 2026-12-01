@@ -284,6 +284,41 @@ the classifier's `unknown_pair` bucket. **Verified by inspection: 0 real equity 
 Report the *store-vs-declaration* counts (§6d), which are measured against real rows, not the
 heuristic's verdict.
 
+### 6f. State the population, or the number is not a number
+
+Two agents measured the *same* two symbol defects on 2026-12-01 and disagreed by a consistent
+**~10×**:
+
+| defect | peer | me |
+|---|---|---|
+| bare crypto → stock source | 802 occ / 20 sym | 68 occ / 10 sym |
+| non-crypto → crypto exchange | 5,032 occ / 207 sym | 440 occ / 96 sym |
+| `^TNX` aimed at Binance | 410 | 0 |
+
+Neither set is fabricated. The peer counted `ejaguiar1_stocks` (≈23,280 crypto rows); I counted
+`audit_trail/data/dashboard_payload.json` (7,835 rows). Same mechanism, different denominator.
+**A bare count with no named population is not evidence.** Always write the file, table, or
+query the number came from, and never average or merge two populations into one figure.
+
+Also: **check for defect sequencing before calling a defect active.** In this pair,
+`fetch_stock_prices.py` first fails to read any picks at all (`active_picks`/`closed_picks`
+absent, `picks` is a `dict`), so the downstream misrouting clause receives **zero input**. The
+misrouting is real code and real risk, but its occurrence count is currently counterfactual.
+Reporting 68 live misroutes when 0 flow is reporting a latent bug as active.
+
+Worked pattern for "which population":
+
+```bash
+# name the file, then name the rows, then name the subset
+python - <<'PY'
+import json
+p = json.load(open("audit_trail/data/dashboard_payload.json"))
+for k in ("active_picks", "closed_picks", "picks"):
+    v = p.get(k, "<ABSENT>")
+    print(k, type(v).__name__, len(v) if isinstance(v, (list, dict)) else v)
+PY
+```
+
 ---
 
 ## 7. Feed → GitHub Pages integrity

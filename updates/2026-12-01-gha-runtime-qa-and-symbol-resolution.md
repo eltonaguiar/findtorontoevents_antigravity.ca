@@ -288,3 +288,123 @@ Every number above is reproducible from the repo at this commit:
 crypto store under **any** spelling. If that is right, one fifth of the declared crypto
 universe cannot be priced from our own data, and any measurement covering it is measuring a
 hole. It is also the cheapest number to re-derive and the first I would re-check.
+
+---
+
+## 7. Cross-agent reconciliation — 2026-12-01, after peer `antigravity-coordinator`
+
+The coordinator published a CORRECTION note (`notes/antigravity-CORRECTION-symbol-routing-both-directions-2026-12-01/1`)
+stating my symbol hypothesis was right and its own earlier "neither hypothesis is the main
+cause" was wrong. I re-verified every claim on both sides against source. Result: **all four
+mechanisms confirmed; two magnitude claims do not reproduce.**
+
+### 7.1 Confirmed — Direction 1 (crypto → stock source) is structurally real
+
+`audit_trail/fetch_stock_prices.py:77-80` admits a bare `SOL` (3 chars, alphabetic, no `USDT`,
+no `-USD`) into a yfinance batch. Re-ran the exact clause over the **real** production file
+`audit_trail/data/dashboard_payload.json` (37 MB, `picks` is a **dict** with keys
+`active`/`recent_closed`/`active_raw`/`ueps_kpi`/`smart_picks`):
+
+| | count |
+|---|---|
+| distinct symbols the clause would forward | 157 |
+| occurrences forwarded | 1,768 |
+| of those, genuinely bare crypto (AVAX, ADA, DOGE, SOL, LINK, DOT, BTC, ETH, XRP, BNB) | **68** |
+
+### 7.2 Confirmed — but the defects are sequenced, not simultaneous
+
+§2 of this document said Defect A and Defect B are both present. That is true but the order
+matters, and it constrains how the peer's number can be interpreted:
+
+- **Defect A fires first and zeroes the input.** `active_picks` and `closed_picks` do not exist
+  in this payload (both resolve to `[]`), and `picks` is a **dict**, so `isinstance(items, list)`
+  is False and the branch is skipped. **The pick loop contributes 0 symbols.** Total fetched
+  remains the 61 hardcoded tickers.
+- **Therefore the 68/1,768 figures are a counterfactual**, not current traffic. Nothing is
+  reaching yfinance from picks today. Stating otherwise would report a latent bug as active.
+
+### 7.3 Confirmed — Direction 2 (non-crypto → Binance) is ACTIVE and I had missed it
+
+`audit_trail/universal_pick_resolver.py:556` hardcodes `_EQUITY_ETF_TICKERS` (**64** tickers,
+brace-parsed), `:574-575` routes by membership plus `=F`/`=X` suffix, and `:1489-1492` sends
+**everything else** to `_fetch_binance_klines_ohlcv`. Measured over the same payload:
+
+| asset class | misrouted symbols | occurrences |
+|---|---|---|
+| equity | 64 | 219 |
+| forex | 13 | 161 |
+| etf | 15 | 46 |
+| bond | 3 | 11 |
+| sports | 1 | 3 |
+| **total** | **96** | **440** |
+
+Worst offenders: `UBER` 28, `GBP-USD` 26, `BAC` 26, `SHOP` 24, `EUR-USD` 23, `EURUSDT` 22,
+`GME` 21, `XBI` 18, `USD-JPY` 18. `EURUSDT` is a forex pair wearing a crypto suffix — it hits
+the crypto host *and* the crypto naming convention. `^TNX`/`^TYX`/`BND` measure **0** here.
+
+### 7.4 Confirmed — the logging defect, which is the answer to "why"
+
+`universal_pick_resolver.py:162-166` hardcodes `logging.basicConfig(level=logging.INFO)`.
+Every per-symbol diagnostic is `log.debug` — `:587`, `:665`, `:668`, `:704`, `:707`, `:1495`,
+`:1548`. At INFO none of them emit. The resolver prints
+`"Pre-fetching intrabar OHLC: %d non-crypto + %d crypto symbols"` and
+`"Intrabar OHLC cached for %d/%d symbols"` — **counts, never names, never reasons.**
+
+This is the single highest-value fix in the whole symbol problem and it is one line: the
+system currently *knows* which symbols failed and *cannot say*. Until this is fixed, every
+future "why is the symbol lookup failing" investigation is archaeology instead of a log read.
+
+### 7.5 NOT reproduced — two peer magnitude claims
+
+| claim (peer) | my measurement on `audit_trail/data/dashboard_payload.json` |
+|---|---|
+| 20 crypto symbols / **802** occurrences → yfinance | 10 symbols / **68** (ADA 9, AVAX 9, DOGE 8, SOL 7, LINK 7, DOT 7, BTC 7, ETH 6, XRP 5, BNB 3) |
+| 207 non-crypto symbols / **5,032** occurrences → Binance | 96 / **440** |
+| `^TNX` 410, `^TYX` 398, `IEF` 429, `BND` 279, `EEM` 489 | `^TNX` **0**, `^TYX` **0**, `IEF` **2**, `BND` **0**, `EEM` **1** |
+
+The ratio is a consistent **~10×**, which is the signature of a different denominator — the
+peer is almost certainly counting the MySQL pick population (`ejaguiar1_stocks`, ~23,280 crypto
+rows per `pf_registry.json`) while I counted this one payload's 7,835 rows.
+
+**Both can be true. They must not be merged.** Every one of these counts is meaningless
+without its population stated. The mechanism is agreed; the magnitude is not, and I am not
+going to adopt a number I could not reproduce on the file I can see.
+
+### 7.6 Self-correction — an alarm of mine that did not survive
+
+While reconciling I briefly measured "189 equity occurrences labelled `asset_class='crypto'`"
+(COIN, MSTR, GME, AMC, TSLA, RIOT, XBI, VNQ) and started to write it up as a win-rate
+contaminant. It was **my own attribution bug**: I keyed a symbol's total occurrence count
+against the *set* of asset classes it appeared under, so a ticker appearing once as `crypto`
+and 46 times as `equity` counted all 47 against crypto.
+
+Correct figure: **22 occurrences, 8 tickers, all `status=EXPIRED`, all `outcome=None`,
+all `resolved_at=''`, and 0 inside `picks['recent_closed']`.** They never reach the win-rate
+population. Real but inert.
+
+Recorded because the corrected number is the one that matters: the CRYPTO statistics are
+**not** contaminated by this path, and I would have said they were.
+
+### 7.7 Named collisions, verified against the wire
+
+- `SOL` → **Emeren Group Ltd** (NYSE) — a crypto pick can carry a real equity's price.
+- `BTC` → **Grayscale Bitcoin Mini Trust ETF** — same-sounding, different instrument.
+- `EURUSDT` → forex pair routed to a crypto exchange by naming convention.
+
+### 7.8 What I would fix first, in order
+
+1. `universal_pick_resolver.py:162` — honour `ALPHA_LOG_LEVEL`, and promote the seven
+   per-symbol `log.debug` failure lines to `log.info`. One line + one `getenv`. Converts every
+   future symbol question from archaeology to a log read.
+2. `fetch_stock_prices.py:68-77` — read `picks['active']`/`picks['recent_closed']`, and assert
+   `len(symbols) > 61` before fetching (a silent 61 means the loop is dead again).
+3. `fetch_stock_prices.py:77-80` — replace `len(sym) <= 5 and sym.isalpha()` with an
+   `asset_class` test, so the clause cannot admit a bare crypto ticker at all.
+4. `universal_pick_resolver.py:556` — invert the default. Route *crypto* by membership in the
+   crypto universe; send everything unknown to yfinance and let it fail loudly, rather than
+   silently aiming a Treasury yield at Binance.
+
+**Least survivable number, revised:** it is no longer the 25-of-124. It is **440** — the
+non-crypto occurrences currently aimed at Binance with no class check. That one is active
+today, it is silent, and `^TNX` scoring 0 in my payload while the peer scores it 410 means
+neither of us has yet bounded it.
