@@ -1,10 +1,10 @@
 # MF-19 — Mutual-fund distribution-yield carry (point-in-time)
 
-Generated 2026-12-01T12:20:05.709893+00:00Z · window **registered window 2012-01-03..2026-11-20** · 3744 bars · bench `SPY` · cost 20 bps
+Generated 2026-12-01T12:40:57.099446+00:00Z · window **registered window 2012-01-03..2026-11-20** · 3744 bars · bench `SPY` · cost 20 bps
 
 ## Verdict
 
-**KILL (2/7 price-only; 2/7 total-return)**
+**KILL (2/7 price-only; 2/6 total-return)**
 
 | gate | threshold | measured | result |
 |---|---|---|---|

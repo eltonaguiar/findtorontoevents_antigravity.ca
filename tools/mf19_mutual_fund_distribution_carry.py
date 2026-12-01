@@ -553,18 +553,37 @@ def main() -> int:
     }, indent=1), encoding="utf-8")
 
     gf = row["gate_flags"]
-    widths = [("oos_mean", "OOS mean > 0", row["oos_mean_bps"]),
-              ("ci_lb", "CI-LB@1x > 0", row["ci_lb_bps"]),
-              ("ci_lb_2x", "CI-LB@2x > 0", row["ci_lb_2x_bps"]),
+    # The screen's gate SET is versioned: 2026-12-01 it dropped `pbo` from the
+    # conjunctive gates (one value per asset class cannot discriminate between
+    # sibling rows).  Resolve each displayed row from the row's own measured
+    # numbers when the protocol changes, so this report neither KeyErrors nor
+    # silently claims a gate the screen no longer applies.
+    n_gates = len(gf)
+
+    def _ok(key, fallback):
+        return bool(gf[key]) if key in gf else bool(fallback)
+
+    widths = [("oos_mean", "OOS mean > 0", row["oos_mean_bps"],
+               row["oos_mean_bps"] > 0),
+              ("ci_lb", "CI-LB@1x > 0", row["ci_lb_bps"],
+               row["ci_lb_bps"] > 0),
+              ("ci_lb_2x", "CI-LB@2x > 0", row["ci_lb_2x_bps"],
+               row["ci_lb_2x_bps"] > 0),
               ("both_halves", "both halves > 0",
-               f"{row['half1_bps']} / {row['half2_bps']}"),
-              ("dsr", "DSR >= 0.95", row["dsr"]),
-              ("pbo", "PBO < 0.05", row["pbo"]),
-              ("excess", "excess vs bench > 0", row["excess_bps"])]
+               f"{row['half1_bps']} / {row['half2_bps']}",
+               row["half1_bps"] > 0 and row["half2_bps"] > 0),
+              ("dsr", "DSR >= 0.95", row["dsr"], row["dsr"] >= 0.95),
+              ("pbo", "PBO < 0.05", row["pbo"],
+               row["pbo"] is not None and row["pbo"] < 0.05),
+              ("excess", "excess vs bench > 0", row["excess_bps"],
+               row["excess_bps"] > 0)]
+    n_pass_disp = sum(1 for k, _l, _v, fb in widths if _ok(k, fb))
     npass = sum(1 for g in gf.values() if g)
-    print(f"\n=== MF-19: {row['status']} ({npass}/7) ===")
-    for k, lbl, v in widths:
-        print(f"  {'PASS' if gf[k] else 'FAIL'}  {lbl:22s} {v}")
+    npass_disp = n_pass_disp
+    print(f"\n=== MF-19: {row['status']} ({npass}/{n_gates} screen gates; "
+          f"{n_pass_disp}/7 displayed) ===")
+    for k, lbl, v, fb in widths:
+        print(f"  {'PASS' if _ok(k, fb) else 'FAIL'}  {lbl:22s} {v}")
     print(f"\n  DSR at real trial count {N_TRIALS_REAL}: {dsr_real:.4f}")
     print(f"  PBO scheme (1-mean ranks): {row['pbo']}   "
           f"corrected CSCV: {row['pbo_corrected_cscv']}")
@@ -573,7 +592,8 @@ def main() -> int:
           f"{row['exposure_frac']:.2%} of bars")
     if row_tr is not None:
         tpass = sum(1 for g in row_tr["gate_flags"].values() if g)
-        print(f"\n  TOTAL-RETURN leg: {row_tr['status']} ({tpass}/7)  "
+        print(f"\n  TOTAL-RETURN leg: {row_tr['status']} "
+              f"({tpass}/{len(row_tr['gate_flags'])})  "
               f"oos {row_tr['oos_mean_bps']}  ci_lb {row_tr['ci_lb_bps']}  "
               f"halves {row_tr['half1_bps']}/{row_tr['half2_bps']}  "
               f"excess {row_tr['excess_bps']}  dsr {row_tr['dsr']}"
@@ -588,13 +608,14 @@ def main() -> int:
       f"window **{window_label}** · {len(px)} bars · bench `{BENCH}` · "
       f"cost {COST_BPS} bps\n")
     A("## Verdict\n")
-    A(f"**{row['status']} ({npass}/7 price-only"
-      + (f"; {sum(1 for g in row_tr['gate_flags'].values() if g)}/7 total-return"
+    A(f"**{row['status']} ({npass_disp}/7 price-only"
+      + (f"; {sum(1 for g in row_tr['gate_flags'].values() if g)}"
+         f"/{len(row_tr['gate_flags'])} total-return"
          if row_tr else "") + ")**\n")
     A("| gate | threshold | measured | result |")
     A("|---|---|---|---|")
-    for k, lbl, v in widths:
-        A(f"| {lbl} | — | {v} | {'PASS' if gf[k] else 'FAIL'} |")
+    for k, lbl, v, fb in widths:
+        A(f"| {lbl} | — | {v} | {'PASS' if _ok(k, fb) else 'FAIL'} |")
     A("")
     A("## What was NOT_RUN, and why that was incomplete\n")
     A("`tools/variant_screen_20x8.py` returns `None` for family `carry` with the "
