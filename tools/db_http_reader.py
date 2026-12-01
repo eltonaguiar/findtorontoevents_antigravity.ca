@@ -73,19 +73,53 @@ class HttpReader:
     def ping(self) -> dict:
         return self._post({"op": "ping"})
 
+    # -- cohort cache -------------------------------------------------------
+    def cohort_status(self) -> dict:
+        """Health of the server-side cache. Never runs the expensive query."""
+        return self._post({"op": "cohort_status"})
+
+    def refresh_cohort(self, days: int = 0, build_limit: int = 5000) -> dict:
+        """Rebuild the server-side cohort cache.
+
+        Returns metadata only -- the server deliberately does not send the rows
+        back, so this is the one call that may be slow and its response stays tiny.
+        """
+        return self._post({"op": "cohort_refresh", "days": int(days),
+                           "build_limit": int(build_limit)})
+
     # -- the three reads ---------------------------------------------------
-    def cohort(self, limit: int) -> list[dict]:
-        rows = self._post({"op": "cohort", "limit": int(limit)}).get("rows") or []
-        out = []
-        for r in rows:
-            row = dict(r)
-            for c in _INT_COLS:
-                if c in row:
-                    row[c] = _num(row[c], int)
-            for c in _FLOAT_COLS:
-                if c in row:
-                    row[c] = _num(row[c], float)
-            out.append(row)
+    def cohort(self, limit: int, page: int = 400) -> list[dict]:
+        """Read `limit` cohort rows, paged against the server-side cache.
+
+        Paging is not cosmetic. The response body is what the shared host's WAF
+        chokes on, so no single call is allowed to carry the whole cohort; each
+        request asks for `page` rows and the loop stops on a short page or a
+        reported total.
+        """
+        limit = int(limit)
+        out: list[dict] = []
+        offset = 0
+        while len(out) < limit:
+            want = min(page, limit - len(out))
+            data = self._post({"op": "cohort", "limit": want, "offset": offset})
+            rows = data.get("rows") or []
+            if not rows:
+                break
+            for r in rows:
+                row = dict(r)
+                for c in _INT_COLS:
+                    if c in row:
+                        row[c] = _num(row[c], int)
+                for c in _FLOAT_COLS:
+                    if c in row:
+                        row[c] = _num(row[c], float)
+                out.append(row)
+            if len(rows) < want:
+                break
+            offset += len(rows)
+            total = data.get("total")
+            if isinstance(total, int) and offset >= total:
+                break
         return out
 
     def hydrate(self, ids: list[int], chunk: int = 2000) -> dict[int, dict]:

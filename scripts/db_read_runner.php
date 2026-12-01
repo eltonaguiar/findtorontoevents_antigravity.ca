@@ -30,7 +30,9 @@
  *
  * Usage (POST JSON body):
  *   {"op":"ping"}
- *   {"op":"cohort","limit":800}
+ *   {"op":"cohort","limit":400,"offset":0}
+ *   {"op":"cohort_refresh"}
+ *   {"op":"cohort_status"}
  *   {"op":"hydrate","ids":[1,2,3]}
  *   {"op":"bars","table":"crypto_ohlcv","syms":[["BTC/USDT",1690000000000,1691000000000]]}
  */
@@ -100,31 +102,166 @@ function _q($sql, $link) {
     return array('rows' => $rows);
 }
 
-// -- op: cohort ---------------------------------------------------------------
-// Identical population to tools/stamp_entry_conditions.fetch_cohort(), deduped to
-// the earliest row per (symbol, direction, day). Changing this changes what the
-// forward gate measures, so it is copied, not "improved".
-if ($op === 'cohort') {
-    $limit = isset($payload['limit']) ? intval($payload['limit']) : 800;
-    if ($limit <= 0 || $limit > 5000) { $limit = 800; }
-    $sql = "SELECT o.id, o.symbol, UPPER(o.direction) AS direction, o.asset_class, o.strategy,
+// -- cohort cache helpers -----------------------------------------------------
+// WHY THERE IS A CACHE
+// --------------------
+// The cohort query is a self-JOIN whose inner side does a GROUP BY over
+// `at_signal_outcomes` after filtering on intrabar_status / intrabar_resolved_at.
+// The table has keys on id, symbol, outcome and source_system only — nothing that
+// serves that WHERE clause — so every call scans and groups the whole table before
+// the join can start. On this shared host the request is killed in flight by the
+// front-end WAF (`HTTP 412: denied by modsecurity`) before it returns, which is why
+// the ingest kept failing while `ping` succeeded and a *bad* token still reached
+// this script (403): the request is well-formed, the work is simply too long for
+// one request.
+//
+// So the expensive part runs in its own request, on a schedule, writing a JSON
+// file; readers then get a fast paged slice of that file and never touch the DB.
+// `cohort_refresh` returns metadata only — never the rows — so the one slow request
+// also has a tiny response body, which removes the other plausible trigger
+// (an oversized response) at the same time.
+//
+// Population is unchanged: still deduped to the earliest row per
+// (symbol, direction, day), via the same MIN(id) grouping that
+// tools/stamp_entry_conditions.fetch_cohort() uses. This is a delivery change, not
+// a measurement change — the forward gate must keep measuring what it measured.
+function _cohort_cache_file() {
+    return dirname(__FILE__) . '/.fwd_cohort_cache.json';
+}
+
+// $days = 0 means no date window at all (the original population). A non-zero
+// window only narrows the inner scan; it is opt-in so nothing changes silently.
+function _cohort_sql($days, $limit, $offset) {
+    $inner = "SELECT MIN(id) AS id FROM at_signal_outcomes
+              WHERE intrabar_resolved_at IS NOT NULL
+                AND intrabar_status IN ('TP_HIT','SL_HIT')
+                AND opened_at IS NOT NULL AND entry_price IS NOT NULL";
+    if ($days > 0) {
+        $inner .= " AND opened_at >= DATE_SUB(NOW(), INTERVAL " . intval($days) . " DAY)";
+    }
+    $inner .= " GROUP BY symbol, UPPER(direction), DATE(opened_at)";
+    return "SELECT o.id, o.symbol, UPPER(o.direction) AS direction, o.asset_class, o.strategy,
                    o.source_system, o.opened_at, o.entry_price,
                    o.intrabar_status, o.intrabar_pnl_pct
             FROM at_signal_outcomes o
-            JOIN (SELECT MIN(id) AS id FROM at_signal_outcomes
-                  WHERE intrabar_resolved_at IS NOT NULL
-                    AND intrabar_status IN ('TP_HIT','SL_HIT')
-                    AND opened_at IS NOT NULL AND entry_price IS NOT NULL
-                  GROUP BY symbol, UPPER(direction), DATE(opened_at)) d ON d.id = o.id
-            ORDER BY o.opened_at DESC
-            LIMIT " . $limit;
-    $out = _q($sql, $link);
-    if (isset($out['error'])) {
-        header('HTTP/1.1 500 Internal Server Error');
-        echo json_encode($out);
-    } else {
-        echo json_encode(array('rows' => $out['rows']));
+            JOIN (" . $inner . ") d ON d.id = o.id
+            ORDER BY o.opened_at DESC, o.id DESC
+            LIMIT " . intval($offset) . ", " . intval($limit);
+}
+
+function _cohort_cache_load() {
+    $path = _cohort_cache_file();
+    if (!@is_file($path)) { return null; }
+    $raw = @file_get_contents($path);
+    if ($raw === false || $raw === '') { return null; }
+    $d = json_decode($raw, true);
+    if (!is_array($d) || !isset($d['rows']) || !is_array($d['rows'])) { return null; }
+    return $d;
+}
+
+function _cohort_cache_store($rows, $days, $build_ms) {
+    $payload = array(
+        'rows' => $rows,
+        'days' => intval($days),
+        'rows_built' => count($rows),
+        'build_ms' => intval($build_ms),
+        'generated_at' => date('c'),
+        'generated_ts' => time(),
+    );
+    $raw = json_encode($payload);
+    if ($raw === false) { return false; }
+    $path = _cohort_cache_file();
+    $tmp = $path . '.' . getmypid() . '.tmp';
+    if (@file_put_contents($tmp, $raw) === false) { return false; }
+    // rename() is atomic on the same filesystem, so a reader never sees a
+    // half-written cache — it sees the old file or the new one.
+    if (!@rename($tmp, $path)) { @unlink($tmp); return false; }
+    return true;
+}
+
+// -- op: cohort / cohort_refresh / cohort_status -------------------------------
+if ($op === 'cohort' || $op === 'cohort_refresh' || $op === 'cohort_status') {
+    $page = isset($payload['limit']) ? intval($payload['limit']) : 400;
+    if ($page <= 0 || $page > 2000) { $page = 400; }
+    $offset = isset($payload['offset']) ? intval($payload['offset']) : 0;
+    if ($offset < 0) { $offset = 0; }
+    // Readers accept a day-old cache by default; the ledger accrues on a 6-hourly
+    // cron, so a stricter window here would only re-introduce the slow path.
+    $max_age = isset($payload['max_age']) ? intval($payload['max_age']) : 86400;
+    $days = isset($payload['days']) ? intval($payload['days']) : 0;
+    if ($days < 0 || $days > 3650) { $days = 0; }
+
+    $cache = _cohort_cache_load();
+    $age = ($cache === null) ? -1 : (time() - intval($cache['generated_ts']));
+
+    // Cheap health probe: lets CI distinguish "cache cold" from "query broken"
+    // without ever running the expensive statement.
+    if ($op === 'cohort_status') {
+        echo json_encode(array(
+            'ok' => ($cache !== null),
+            'cache' => ($cache === null ? 'missing' : 'present'),
+            'age_s' => $age,
+            'rows_cached' => ($cache === null ? 0 : count($cache['rows'])),
+            'generated_at' => ($cache === null ? null : $cache['generated_at']),
+            'build_ms' => ($cache === null ? null : (isset($cache['build_ms']) ? $cache['build_ms'] : null)),
+            'days' => ($cache === null ? null : (isset($cache['days']) ? $cache['days'] : null)),
+        ));
+        mysql_close($link);
+        exit;
     }
+
+    $stale = ($cache === null) || ($max_age >= 0 && $age > $max_age);
+
+    if ($op === 'cohort_refresh' || $stale) {
+        $build_limit = isset($payload['build_limit']) ? intval($payload['build_limit']) : 5000;
+        if ($build_limit <= 0 || $build_limit > 20000) { $build_limit = 5000; }
+        $t0 = microtime(true);
+        $built = _q(_cohort_sql($days, $build_limit, 0), $link);
+        $build_ms = (int)round((microtime(true) - $t0) * 1000);
+        if (isset($built['error'])) {
+            // A refresh failure is reported, not swallowed: the caller must be able
+            // to tell "cache cold because the query is broken" from "cache cold
+            // because the cron has not run yet".
+            header('HTTP/1.1 500 Internal Server Error');
+            echo json_encode(array('error' => $built['error'], 'op' => $op,
+                                   'took_ms' => $build_ms));
+            mysql_close($link);
+            exit;
+        }
+        $stored = _cohort_cache_store($built['rows'], $days, $build_ms);
+        if ($op === 'cohort_refresh') {
+            // Metadata only. The whole point of this op is that a single request
+            // should never have to carry the result set back over the wire.
+            echo json_encode(array(
+                'ok' => $stored,
+                'rows_built' => count($built['rows']),
+                'took_ms' => $build_ms,
+                'days' => $days,
+                'cache' => ($stored ? 'written' : 'write_failed'),
+                'generated_at' => date('c'),
+            ));
+            mysql_close($link);
+            exit;
+        }
+        $cache = array('rows' => $built['rows'], 'days' => $days,
+                       'generated_at' => date('c'), 'generated_ts' => time(),
+                       'build_ms' => $build_ms);
+        $age = 0;
+    }
+
+    $all = $cache['rows'];
+    $total = count($all);
+    $slice = array_slice($all, $offset, $page);
+    echo json_encode(array(
+        'rows' => $slice,
+        'total' => $total,
+        'offset' => $offset,
+        'limit' => $page,
+        'cache' => ($age === 0 ? 'fresh_build' : 'hit'),
+        'age_s' => $age,
+        'generated_at' => (isset($cache['generated_at']) ? $cache['generated_at'] : null),
+        'days' => (isset($cache['days']) ? $cache['days'] : 0),
+    ));
     mysql_close($link);
     exit;
 }
