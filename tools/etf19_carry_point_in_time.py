@@ -232,17 +232,25 @@ def main() -> int:
     net = (gross - cost).dropna()
 
     # class-level PBO across the ETF cells (this one + the 19 registered siblings)
+    #
+    # The screen scores its siblings on the *ETF* panel only.  `px` here also
+    # carries the benchmark column because the excess gate needs it -- but
+    # building the siblings from `px` silently lets the benchmark compete as an
+    # investable name inside every sibling cell, which is a different strategy
+    # from the 19 the screen scored and therefore a different PBO matrix.
+    px_sib = px.drop(columns=[BENCH]) if BENCH in px.columns else px
+    ret_sib = px_sib.pct_change(fill_method=None)
     class_mats = {"ETF-19": net}
     for i, (fam, look, hold, side) in enumerate(SCREEN.VARIANTS, 1):
         if i == 19:
             continue
-        ww = SCREEN.positions(px, fam, look, hold, side)
+        ww = SCREEN.positions(px_sib, fam, look, hold, side)
         if ww is None:
             continue
-        ww = ww.reindex(px.index).fillna(0.0)
+        ww = ww.reindex(px_sib.index).fillna(0.0)
         if float(ww.abs().sum().sum()) == 0:
             continue
-        g = (ww.shift(1) * ret).sum(axis=1)
+        g = (ww.shift(1) * ret_sib).sum(axis=1)
         t = ww.diff().abs().sum(axis=1)
         class_mats[f"ETF-{i:02d}"] = (g - t * COST_BPS / 1e4).dropna()
     pbo_screen = SCREEN.pbo_class(pd.concat(class_mats.values(), axis=1))
@@ -321,27 +329,45 @@ def main() -> int:
     }, indent=1), encoding="utf-8")
 
     gf = row["gate_flags"]
-    widths = [("oos_mean", "OOS mean > 0", row["oos_mean_bps"]),
-              ("ci_lb", "CI-LB@1x > 0", row["ci_lb_bps"]),
-              ("ci_lb_2x", "CI-LB@2x > 0", row["ci_lb_2x_bps"]),
-              ("both_halves", "both halves > 0", f"{row['half1_bps']} / {row['half2_bps']}"),
-              ("dsr", "DSR >= 0.95", row["dsr"]),
-              ("pbo", "PBO < 0.05", row["pbo"]),
-              ("excess", "excess vs bench > 0", row["excess_bps"])]
+    # The screen's gate SET is versioned: 2026-12-01 it dropped `pbo` from the
+    # conjunctive gates (one value per asset class cannot discriminate between
+    # sibling rows).  Resolve each displayed row from the row's own measured
+    # numbers when the protocol changes, so this report neither KeyErrors nor
+    # silently claims a gate the screen no longer applies.
+    n_gates = len(gf)
+
+    def _ok(key, fallback):
+        return bool(gf[key]) if key in gf else bool(fallback)
+
+    widths = [("oos_mean", "OOS mean > 0", row["oos_mean_bps"],
+               row["oos_mean_bps"] > 0),
+              ("ci_lb", "CI-LB@1x > 0", row["ci_lb_bps"],
+               row["ci_lb_bps"] > 0),
+              ("ci_lb_2x", "CI-LB@2x > 0", row["ci_lb_2x_bps"],
+               row["ci_lb_2x_bps"] > 0),
+              ("both_halves", "both halves > 0",
+               f"{row['half1_bps']} / {row['half2_bps']}",
+               row["half1_bps"] > 0 and row["half2_bps"] > 0),
+              ("dsr", "DSR >= 0.95", row["dsr"], row["dsr"] >= 0.95),
+              ("pbo", "PBO < 0.05", row["pbo"],
+               row["pbo"] is not None and row["pbo"] < 0.05),
+              ("excess", "excess vs bench > 0", row["excess_bps"],
+               row["excess_bps"] > 0)]
+    n_pass_disp = sum(1 for k, _r, _v, fb in widths if _ok(k, fb))
     lines = [
         "# ETF-19 — distribution-yield carry (point-in-time)", "",
         f"Generated {pd.Timestamp.utcnow().isoformat()} by "
         "`tools/etf19_carry_point_in_time.py`. Read-only; no pick promotion.",
         "",
         "## Verdict", "",
-        f"**{row['status']}** — {sum(gf.values())}/7 gates on the price-only leg "
+        f"**{row['status']}** — {n_pass_disp}/7 gates on the price-only leg "
         f"(total-return leg below is also {row_tr['status'] if row_tr else 'n/a'}). "
         f"OOS mean {row['oos_mean_bps']} bps/day, CI-LB {row['ci_lb_bps']}, "
         f"DSR {row['dsr']}, excess {row['excess_bps']} bps/day.", "",
         "| gate | requirement | value | pass |", "|---|---|---|---|",
     ]
-    for k, req, val in widths:
-        lines.append(f"| {k} | {req} | {val} | {'yes' if gf[k] else 'NO'} |")
+    for k, req, val, fb in widths:
+        lines.append(f"| {k} | {req} | {val} | {'yes' if _ok(k, fb) else 'NO'} |")
     lines += [
         "", "## Pre-registered definition", "",
         f"- Universe: {', '.join(UNIVERSE)} ({len(covered)} with data); bench {BENCH}; "
@@ -377,20 +403,25 @@ def main() -> int:
     if row_tr is not None:
         gf2 = row_tr["gate_flags"]
         lines += [
-            f"**{row_tr['status']}** — {sum(gf2.values())}/7 gates on total return. "
+            f"**{row_tr['status']}** — {sum(gf2.values())}/{len(gf2)} gates on "
+            f"total return. "
             f"OOS mean {row_tr['oos_mean_bps']} bps/day, CI-LB {row_tr['ci_lb_bps']}, "
             f"2x CI-LB {row_tr['ci_lb_2x_bps']}, halves "
             f"{row_tr['half1_bps']}/{row_tr['half2_bps']}, "
             f"DSR {row_tr['dsr']}, excess {row_tr['excess_bps']} bps/day.", "",
             "| gate | requirement | total-return value | pass |", "|---|---|---|---|",
         ]
-        for k, req, _v in widths:
+        for k, req, _v, _fb in widths:
             val = {"oos_mean": row_tr["oos_mean_bps"], "ci_lb": row_tr["ci_lb_bps"],
                    "ci_lb_2x": row_tr["ci_lb_2x_bps"],
                    "both_halves": f"{row_tr['half1_bps']} / {row_tr['half2_bps']}",
                    "dsr": row_tr["dsr"], "pbo": row_tr["pbo"],
                    "excess": row_tr["excess_bps"]}[k]
-            lines.append(f"| {k} | {req} | {val} | {'yes' if gf2[k] else 'NO'} |")
+            ok = (bool(gf2[k]) if k in gf2
+                  else bool(_fb if k != "pbo"
+                            else row_tr["pbo"] is not None
+                            and row_tr["pbo"] < 0.05))
+            lines.append(f"| {k} | {req} | {val} | {'yes' if ok else 'NO'} |")
         lines += [
             "",
             f"DSR at the honest trial count (N={N_TRIALS_REAL}): "
@@ -445,9 +476,10 @@ def main() -> int:
     ]
     OUT_MD.write_text("\n".join(lines), encoding="utf-8")
 
-    print(f"\n=== ETF-19: {row['status']} ({sum(gf.values())}/7) ===")
-    for k, req, val in widths:
-        print(f"  {'PASS' if gf[k] else 'FAIL'}  {k:12s} {req:22s} = {val}")
+    print(f"\n=== ETF-19: {row['status']} ({sum(gf.values())}/{n_gates} "
+          f"screen gates; {n_pass_disp}/7 displayed) ===")
+    for k, req, val, fb in widths:
+        print(f"  {'PASS' if _ok(k, fb) else 'FAIL'}  {k:12s} {req:22s} = {val}")
     print(f"  dsr@{N_TRIALS_REAL}: {row['dsr_at_real_trial_count']}  "
           f"pbo_screen={row['pbo']} pbo_cscv={row['pbo_corrected_cscv']}")
     print(f"  avg names held {row['avg_names_held']}, invested {row['exposure_frac']:%}")
