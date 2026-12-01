@@ -196,6 +196,35 @@ def emit_all(*, include_funding: bool = True) -> dict[str, Any]:
     }
 
 
+def _json_safe(obj: Any) -> Any:
+    """Recursively replace NaN/inf with None so the output is strict JSON.
+
+    json.dumps defaults to allow_nan=True, which emits the bare tokens `NaN`,
+    `Infinity` and `-Infinity`. Python reads those back, so the bug is invisible
+    locally - but they are not valid JSON, and the deployable-static-tree check
+    in CI is a strict parser. One NaN in a feature value broke four CI runs on
+    2026-12-01 (run 46573162168 and siblings).
+
+    NaN is detected with `obj != obj` rather than math.isnan so this stays
+    import-free.
+    """
+    if isinstance(obj, float):
+        if obj != obj or obj in (float("inf"), float("-inf")):
+            return None
+        return obj
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    return obj
+
+
+def _write_json(path: Path, payload: Any) -> None:
+    """Write strict JSON: no NaN/Infinity tokens, ever."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(_json_safe(payload), indent=2, allow_nan=False), encoding="utf-8")
+
+
 def merge_feature_signals(active: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Append feature-signal picks to the active list (dedupe by symbol+strategy)."""
     if os.environ.get("FEATURE_SIGNALS_ENABLED", "1") not in ("1", "true", "TRUE", "yes"):
@@ -204,14 +233,12 @@ def merge_feature_signals(active: list[dict[str, Any]]) -> list[dict[str, Any]]:
     path = OUT_PATH
     if os.environ.get("FEATURE_SIGNALS_REFRESH", "0") in ("1", "true", "yes"):
         payload = emit_all()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        _write_json(path, payload)
     elif path.exists():
         payload = json.loads(path.read_text(encoding="utf-8"))
     else:
         payload = emit_all()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        _write_json(path, payload)
 
     keys = {
         (str(p.get("symbol", "")).upper(), str(p.get("strategy", "")).lower())
@@ -241,8 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     # (CANON_PATH is the production scanner read path; without this fix the
     # scanner would crash with NameError when FEATURE_SIGNALS_REFRESH=1)
     for out_path in (OUT_PATH, CANON_PATH):
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        _write_json(out_path, payload)
     print(f"Wrote {OUT_PATH} picks={len(payload.get('picks', []))}")
     print(f"Wrote {CANON_PATH} picks={len(payload.get('picks', []))}")
     return 0
