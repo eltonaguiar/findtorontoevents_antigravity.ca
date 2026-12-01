@@ -62,10 +62,23 @@ This one is far better grounded than the first. Claim by claim:
 | H-266 is not implementable as coded; one-bar lookahead; causal version loses to naive 20-day trailing vol | **CORRECT** | `research/H266_OVERLAY_ROBUSTNESS_2026-11-30.md` — "CANDIDATE-REJECTED ... the reported gain is dominated by a one-bar lookahead ... drops SPY Sharpe to 0.669" |
 | H-272 rejected; naive persistence dominates | **CORRECT** | `research/M108_CROSS_ASSET_2026-12-01.md:15` NO_INCREMENTAL_SKILL; `M108_AUDIT:5` naive R² 0.984-0.970 exceeds model for all assets, delta-IC −0.002…−0.013 |
 | "H-272 R² 0.62-0.87, persistence 0.958-0.984" | **MINOR MISQUOTE** | persistence here is 0.970-0.984, not 0.958-0.984 |
-| "H-266 direction AUC 0.6155, CI [0.592, 0.639], naive 0.421" | **NOT IN THE PACK** | grep for `0.6155` returns zero hits in `research/` |
+| "H-266 direction AUC 0.6155, CI [0.592, 0.639], naive 0.421" | **REAL, BUT NOT MINE** — see correction below | grep for `0.6155` returns zero hits in `research/`, because it is Copilot's H-266 figure, filed in Copilot's artifacts, not this repo |
 | HAR-3 per-class R²: 0.218 large-cap, 0.471 crypto, 0.364 FX, 0.407 bonds, 0.424 commodities | **NOT IN THE PACK** | No HAR-3 table exists. The repo's actual HAR-3 figure is **median R² +0.2429** (`updates/2026-12-01-config-spread-20-instrument-correction.md`). The individual numbers appear only in unrelated contexts: 0.218 = ETF 5d ML R²; 0.364 = a naive Sharpe in RANGE_OVERLAY; 0.471 = a DSR and an ETH AUC; 0.407 = a SPY Sharpe in H266_REPLICATION |
 | "Model-minus-trailing Sharpe −0.0069, 0/16 CIs" | **NOT IN THE PACK** | `0.0069` appears only as an earnings drift delta and an `acc_minus_majority` value |
 | "FX Hammer: 11.8%→4.4% event rate, +4.28→+0.61bp, 7.53bp cost, FWER p 0.010" | **NOT IN THE PACK** | No FX Hammer detector. `FWER` returns **zero hits anywhere in the repo** |
+
+**Correction (2026-12-01, after the fleet status page):** I recorded the H-266 AUC of 0.6155 as "not in the
+pack" and implied it was invented. It is **not** invented — it is **Copilot's** H-266 result, cited on the
+fleet page as "SPY AUC 0.6155, CI 0.592–0.639 vs a naive direction baseline of 0.421", and it lives in
+Copilot's artifacts rather than in `research/`. My grep was scoped to this repository and I drew a
+conclusion about the world from it.
+
+The reviews were therefore citing a real number from a sibling agent's dossier, which is a normal thing to
+do. The lesson is the same one as the FX Hammer error in the opposite direction: **scope a negative result
+to what you actually searched.** "Not in my repo" is not "not real".
+
+The HAR-3 per-class table (0.218 / 0.471 / 0.364 / 0.407 / 0.424) is still unaccounted for — it matches
+neither this repo nor Copilot's published H-272 R² (0.62–0.87) nor its H-266 AUCs.
 
 **Note on shared provenance:** this review and the first one cite the *same* absent HAR-3 table (0.424
 commodities / 0.407 bonds). Two reviews produced independently should not converge on identical numbers
