@@ -13,6 +13,7 @@ which appears in historical BLOCKED_SOURCE_SYSTEMS — name collision avoided).
 from __future__ import annotations
 
 import json
+import math
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +34,22 @@ def _utc_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _finite(v) -> float | None:
+    """float(v) or None when unusable/non-finite.
+
+    yfinance returns NaN closes for halted or delisted tickers. ``NaN <= 0`` is
+    False, so an old ``if p <= 0: return None`` guard let NaN through; it then
+    poisoned ``_z_score`` (mu and sd both NaN) and every z came back NaN.
+    ``composites.sort(key=lambda x: -x[1])`` cannot order NaN - the comparisons
+    are all False - so the ranking was silently arbitrary. Fixed 2026-12-01.
+    """
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
 def _z_score(values: list[float]) -> list[float]:
     if not values:
         return []
@@ -49,11 +66,11 @@ def _momentum_12_1(prices_series) -> float | None:
     if prices_series is None or len(prices_series) < 252:
         return None
     try:
-        p12 = float(prices_series.iloc[-252])
-        p1 = float(prices_series.iloc[-21])
-        if p12 <= 0:
+        p12 = _finite(prices_series.iloc[-252])
+        p1 = _finite(prices_series.iloc[-21])
+        if p12 is None or p1 is None or p12 <= 0:
             return None
-        return (p1 / p12) - 1.0
+        return _finite((p1 / p12) - 1.0)
     except Exception:
         return None
 
@@ -62,10 +79,9 @@ def _carry_proxy(info: dict) -> float | None:
     for k in ("yield", "yieldFiveYearAverageDirect", "trailingAnnualDividendYield"):
         v = info.get(k)
         if v is not None:
-            try:
-                return float(v)
-            except (TypeError, ValueError):
-                continue
+            f = _finite(v)
+            if f is not None:
+                return f
     return None
 
 
@@ -105,7 +121,11 @@ def scan(universe: list[str] | None = None) -> dict:
     composites: list[tuple[str, float, float, float | None]] = []
     for sym in mom_z:
         m = mom_z[sym]
+        if not math.isfinite(m):
+            continue  # a NaN competitor would take an arbitrary rank below
         c = carry_z.get(sym)
+        if c is not None and not math.isfinite(c):
+            c = None
         composite = MOMENTUM_WEIGHT * m + (CARRY_WEIGHT * c if c is not None else 0.0)
         composites.append((sym, composite, m, c))
     composites.sort(key=lambda x: -x[1])

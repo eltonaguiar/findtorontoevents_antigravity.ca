@@ -10,6 +10,7 @@ Fetches Binance USD-M premiumIndex (no API key).
 from __future__ import annotations
 
 import json
+import math
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
@@ -36,10 +37,15 @@ def fetch_funding_rates() -> list[dict[str, Any]]:
     for row in data:
         try:
             rate = float(row.get("lastFundingRate", 0))
+            mark = float(row.get("markPrice", 0))
+            # A non-finite rate would survive the abs() threshold and then take an
+            # arbitrary rank under abs(x["last_funding_rate"]) (see 2026-12-01 sweep).
+            if not (math.isfinite(rate) and math.isfinite(mark)):
+                continue
             if abs(rate) >= THRESHOLD:
                 out.append({
                     "symbol": str(row.get("symbol", "")),
-                    "mark_price": float(row.get("markPrice", 0)),
+                    "mark_price": mark,
                     "index_price": float(row.get("indexPrice", 0)),
                     "last_funding_rate": rate,
                 })

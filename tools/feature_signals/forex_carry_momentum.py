@@ -33,6 +33,7 @@ References:
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -95,15 +96,24 @@ def _pair_to_currencies(pair: str) -> tuple[str, str]:
     return sym[:3], sym[3:6]
 
 
+def _finite(v) -> float | None:
+    """float(v) or None when unusable/non-finite (see the 2026-12-01 NaN sweep)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
 def _momentum_12_1(prices_series) -> float | None:
     if prices_series is None or len(prices_series) < 252:
         return None
     try:
-        p_t_minus_12 = float(prices_series.iloc[-252])
-        p_t_minus_1 = float(prices_series.iloc[-21])
-        if p_t_minus_12 <= 0:
+        p_t_minus_12 = _finite(prices_series.iloc[-252])
+        p_t_minus_1 = _finite(prices_series.iloc[-21])
+        if p_t_minus_12 is None or p_t_minus_1 is None or p_t_minus_12 <= 0:
             return None
-        return (p_t_minus_1 / p_t_minus_12) - 1.0
+        return _finite((p_t_minus_1 / p_t_minus_12) - 1.0)
     except Exception:
         return None
 
@@ -124,7 +134,7 @@ def _realized_vol_annualized(prices_series, window: int = 20) -> float | None:
         mu = sum(rets) / n
         var = sum((r - mu) ** 2 for r in rets) / max(1, n - 1)
         sd = var ** 0.5
-        return sd * (252 ** 0.5)
+        return _finite(sd * (252 ** 0.5))
     except Exception:
         return None
 
@@ -136,7 +146,7 @@ def _yield_level(yf, ticker: str | None) -> float | None:
         h = yf.Ticker(ticker).history(period="1mo", interval="1d", auto_adjust=False)
         if h is None or len(h) == 0 or "Close" not in h:
             return None
-        return float(h["Close"].iloc[-1])
+        return _finite(h["Close"].iloc[-1])
     except Exception:
         return None
 
@@ -189,7 +199,9 @@ def scan(universe: list[str] | None = None) -> dict:
         except Exception as e:
             rows.append({"pair": pair, "error": str(e)[:120]})
 
-    usable = [r for r in rows if r.get("momentum") is not None and r.get("carry") is not None]
+    usable = [r for r in rows
+              if _finite(r.get("momentum")) is not None
+              and _finite(r.get("carry")) is not None]
     if len(usable) < 4:
         return {
             "generated_at": _utc_iso(),
@@ -212,6 +224,8 @@ def scan(universe: list[str] | None = None) -> dict:
     for r in usable:
         p = r["pair"]
         c = CARRY_WEIGHT * carry_z[p] + MOMENTUM_WEIGHT * mom_z[p]
+        if not math.isfinite(c):
+            continue  # NaN would rank arbitrarily under sort(key=-x)
         composites.append((p, c, carry_z[p], mom_z[p]))
     composites.sort(key=lambda x: -x[1])
 

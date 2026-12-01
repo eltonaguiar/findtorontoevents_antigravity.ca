@@ -39,6 +39,7 @@ References:
 from __future__ import annotations
 
 import json
+import math
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -98,12 +99,21 @@ def _z_score(values: list[float]) -> list[float]:
     return [(x - mu) / sd for x in values]
 
 
+def _finite(v) -> float | None:
+    """float(v) or None when unusable/non-finite (see the 2026-12-01 NaN sweep)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
 def _download_latest(ticker: str) -> float | None:
     try:
         import yfinance as yf
         hist = yf.Ticker(ticker).history(period="5d", interval="1d", auto_adjust=True)
         if hist is not None and not hist.empty:
-            return float(hist["Close"].iloc[-1])
+            return _finite(hist["Close"].iloc[-1])
     except Exception:
         pass
     return None
@@ -157,12 +167,17 @@ def fetch_term_spread(yf_ticker: str) -> dict | None:
                 break
     if back_price is None:
         return None
+    if not (front_price > 0):
+        return None
+    spread = (back_price - front_price) / front_price
+    if not math.isfinite(spread):
+        return None
     return {
         "front_ticker": yf_ticker,
         "front_price": front_price,
         "back_ticker": back_ticker,
         "back_price": back_price,
-        "spread_pct": (back_price - front_price) / front_price,
+        "spread_pct": spread,
     }
 
 
@@ -214,7 +229,9 @@ def scan(universe: list[str] | None = None) -> dict:
     for sym, d in per_symbol.items():
         cot = d["cot"]
         if cot and cot.get("commercial_net_z") is not None:
-            cot_z[sym] = -float(cot["commercial_net_z"])
+            cz = _finite(cot["commercial_net_z"])
+            if cz is not None:
+                cot_z[sym] = -cz
 
     # Composite per symbol — use whichever legs are available, re-weight
     composites: list[tuple[str, float, float | None, float | None]] = []
@@ -229,6 +246,8 @@ def scan(universe: list[str] | None = None) -> dict:
             comp = t  # COT missing — pure term-structure
         else:
             comp = c  # term missing — pure COT
+        if not math.isfinite(comp):
+            continue  # NaN would rank arbitrarily under sort(key=-x)
         composites.append((sym, comp, t, c))
 
     composites.sort(key=lambda x: -x[1])

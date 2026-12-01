@@ -31,6 +31,7 @@ References:
 from __future__ import annotations
 
 import json
+import math
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,6 +79,21 @@ def _z_score(values: list[float]) -> list[float]:
     return [(x - mu) / sd for x in values]
 
 
+def _finite(v) -> float | None:
+    """float(v) or None when unusable/non-finite.
+
+    A NaN close passes ``if p <= 0`` (NaN comparisons are all False), poisons
+    ``_z_score`` (mu and sd become NaN, so every z is NaN), and then
+    ``composites.sort(key=lambda x: -x[1])`` orders the NaN arbitrarily - the
+    top-decile picks could be selected by a broken price series. Fixed 2026-12-01.
+    """
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
 def _percentile_rank(values: list[float], target_idx: int) -> float:
     """Fractional rank of values[target_idx] within values, in [0, 1]."""
     target = values[target_idx]
@@ -91,11 +107,11 @@ def _momentum_12_1(prices_series) -> float | None:
         return None
     # ~252 trading days = 12m, ~21 trading days = 1m
     try:
-        p_t_minus_12 = float(prices_series.iloc[-252])
-        p_t_minus_1 = float(prices_series.iloc[-21])
-        if p_t_minus_12 <= 0:
+        p_t_minus_12 = _finite(prices_series.iloc[-252])
+        p_t_minus_1 = _finite(prices_series.iloc[-21])
+        if p_t_minus_12 is None or p_t_minus_1 is None or p_t_minus_12 <= 0:
             return None
-        return (p_t_minus_1 / p_t_minus_12) - 1.0
+        return _finite((p_t_minus_1 / p_t_minus_12) - 1.0)
     except Exception:
         return None
 
@@ -110,9 +126,10 @@ def _quality_score(info: dict) -> float | None:
         return None
     try:
         # Normalize to comparable signs: high ROE/GM/RG = good; high D/E = bad
-        return float(roe) + float(gm) + float(rg) - 0.01 * float(de)
+        out = float(roe) + float(gm) + float(rg) - 0.01 * float(de)
     except (TypeError, ValueError):
         return None
+    return out if math.isfinite(out) else None
 
 
 def scan(universe: list[str] | None = None) -> dict:
@@ -157,6 +174,8 @@ def scan(universe: list[str] | None = None) -> dict:
     # Composite — only for symbols with BOTH dimensions
     composites: list[tuple[str, float, float, float]] = []
     for sym in set(mom_z) & set(qual_z):
+        if not (math.isfinite(mom_z[sym]) and math.isfinite(qual_z[sym])):
+            continue  # a NaN competitor would take an arbitrary rank below
         c = MOMENTUM_WEIGHT * mom_z[sym] + QUALITY_WEIGHT * qual_z[sym]
         composites.append((sym, c, mom_z[sym], qual_z[sym]))
     composites.sort(key=lambda x: -x[1])
