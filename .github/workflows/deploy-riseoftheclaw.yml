@@ -10,11 +10,18 @@ on:
   # The 20-min cron is sufficient. Re-enable with tight paths if needed:
   #   push: {branches: [main], paths: ['KIMI_RISEOFTHECLAW/data/**', 'tools/deploy_to_ftp.py']}
 
-# Required permissions for GitHub Pages deployment + committing scanner data
+# Permissions for committing scanner data and pushing the built site to gh-pages.
+#
+# `pages: write` and `id-token: write` were REMOVED 2026-12-01 along with
+# actions/deploy-pages. That action is the GitHub *Actions* Pages API, and this
+# repository's Pages site is configured `build_type: legacy` with source = the
+# `gh-pages` branch, so the action could never succeed here:
+#   run 1: "Found 0 artifact(s) - no artifacts named github-pages"
+#   run 2 (after `gh run rerun --failed`): "Found 2 artifact(s)" - the rerun
+#          re-uploads the artifact, so a retry makes the count worse, not better.
+# Four other workflows already publish through `gh-pages`; this one now matches.
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 # One concurrent deployment.
 #
@@ -37,9 +44,8 @@ jobs:
   deploy:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 45
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    # The `github-pages` environment and its page_url output were tied to
+    # actions/deploy-pages and are gone with it.
 
     steps:
       - name: Checkout repository
@@ -611,14 +617,46 @@ jobs:
           fi
           echo " All HTML files passed JavaScript syntax validation"
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: '_site'
+      # Publish by committing _site/ into the gh-pages branch.
+      #
+      # This MERGES into the branch rather than replacing it: `cp -a _site/.
+      # /tmp/ghp/` overlays only the paths this build produces, so the other
+      # publishers on gh-pages (bestiejob/, live_tracker's output, ...) keep
+      # their files. Nothing is ever deleted from the branch here - a renamed
+      # page leaves a stale copy behind, which is the safe direction to fail.
+      - name: Publish _site/ to gh-pages (rebase-safe)
+        run: |
+          set -euo pipefail
+          git config user.name "riseoftheclaw-bot"
+          git config user.email "actions@users.noreply.github.com"
 
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          git fetch --depth=1 origin gh-pages
+          rm -rf /tmp/ghp
+          git worktree add --detach /tmp/ghp origin/gh-pages
+
+          cp -a _site/. /tmp/ghp/
+          touch /tmp/ghp/.nojekyll
+
+          cd /tmp/ghp
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to deploy - _site/ matches gh-pages."
+            exit 0
+          fi
+          git commit -m "deploy(riseoftheclaw): refresh dashboards [skip ci]"
+
+          # Another workflow (live_tracker, bestiejob) may push gh-pages while we
+          # build. Rebase and retry rather than failing the whole deploy run.
+          for i in 1 2 3; do
+            if git push origin HEAD:gh-pages; then
+              echo "Deployed to gh-pages (attempt $i)."
+              exit 0
+            fi
+            echo "Push attempt $i rejected; rebasing onto origin/gh-pages..."
+            git pull --rebase origin gh-pages
+          done
+          echo "::error::Failed to push _site/ to gh-pages after 3 attempts"
+          exit 1
 
       - name: Verify deployment
         run: |

@@ -36,6 +36,7 @@ References:
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -79,16 +80,36 @@ def _utc_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _safe_ret(numer, denom) -> float | None:
+    """Simple return, or None when either price is unusable.
+
+    yfinance hands back ``NaN`` closes for some tickers (halted, delisted, or a
+    failed adjustment). ``NaN <= 0`` is False, so the old ``denom <= 0`` guard let
+    NaN straight through: ``round(nan, 4)`` then wrote a bare ``NaN`` token into
+    feature_signals_latest.json, which is valid to Python's json.loads and
+    invalid JSON to everyone else - that is what broke the audit CI on 2026-12-01.
+
+    The JSON was the visible symptom. The real damage was silent: this module
+    ranks sectors with ``sorted(qualified, key=lambda s: -rel_mom[s])``, and NaN
+    comparisons are all False, so a NaN competitor gets an arbitrary rank instead
+    of being excluded. A sector with a broken price series could win the rotation.
+    """
+    try:
+        n, d = float(numer), float(denom)
+        if not (math.isfinite(n) and math.isfinite(d)) or d <= 0:
+            return None
+        out = (n / d) - 1.0
+    except Exception:
+        return None
+    return out if math.isfinite(out) else None
+
+
 def _momentum_12_1(prices_series) -> float | None:
     """Trailing 12m return excluding the last month (Faber/Antonacci absolute mom)."""
     if prices_series is None or len(prices_series) < 252:
         return None
     try:
-        p_t_minus_12 = float(prices_series.iloc[-252])
-        p_t_minus_1 = float(prices_series.iloc[-21])
-        if p_t_minus_12 <= 0:
-            return None
-        return (p_t_minus_1 / p_t_minus_12) - 1.0
+        return _safe_ret(prices_series.iloc[-21], prices_series.iloc[-252])
     except Exception:
         return None
 
@@ -98,11 +119,7 @@ def _momentum_6m(prices_series) -> float | None:
     if prices_series is None or len(prices_series) < 126:
         return None
     try:
-        p_t_minus_6 = float(prices_series.iloc[-126])
-        p_t = float(prices_series.iloc[-1])
-        if p_t_minus_6 <= 0:
-            return None
-        return (p_t / p_t_minus_6) - 1.0
+        return _safe_ret(prices_series.iloc[-1], prices_series.iloc[-126])
     except Exception:
         return None
 
