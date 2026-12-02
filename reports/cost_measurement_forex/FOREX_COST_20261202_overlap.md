@@ -1,9 +1,9 @@
 # FOREX cost - London/NY overlap measurement (20261202)
 
-**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `NO_TIINGO_API_KEY` - generated 2026-12-02T15:57:15.278876+00:00
+**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `OFF_SESSION_OUTSIDE_OVERLAP` - generated 2026-12-02T16:03:41.443360+00:00
 
 - **Endpoint:** `https://api.tiingo.com/tiingo/fx/top` via [`tools/fx_cost_sampler.py`](../../tools/fx_cost_sampler.py)
-- **Session check:** weekday Wednesday 15:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
+- **Session check:** weekday but 16:xx UTC is outside 13:00-16:00 UTC -> `OUTSIDE_OVERLAP` (in-window: False)
 - **Sampling:** 0 polls, 20.0s apart, target n>=30 plausible quotes per pair
 - **Commission:** `COMMISSION_UNKNOWN` - Tiingo top-of-book exposes bid/ask only; a retail commission cannot be determined from this feed and is NOT assumed zero. Round-trip cost here is SPREAD ONLY.
 - **Strategy verdict:** `BLOCKED_NO_REPRESENTATIVE_SESSION` - no representative session -> no verdict move
