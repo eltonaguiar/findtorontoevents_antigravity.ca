@@ -245,13 +245,24 @@ jobs:
           python ml_battleground/battleground_mutations.py || echo "::warning::Battleground mutations failed"
 
       - name: Run promotion gate check
+        # 2026-12-02: was `... || echo "::warning::..."`. The gate writes
+        # alpha_engine/data/promotion_gate_report.json, which `Commit picks`
+        # COMMITS — a masked failure silently re-committed the previous run's
+        # report, so a "regeneration" that never happened looked healthy.
+        # `Commit picks` is marked `if: always()` so it still runs; a failed gate
+        # now turns the run red (Q7 forbids the mask).
+        id: promotion_gate
         if: success()
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          python -m alpha_engine.validation.promotion_gate 2>&1 || echo "::warning::Promotion gate check encountered issues"
+          if ! python -m alpha_engine.validation.promotion_gate 2>&1; then
+            echo "::error title=promotion_gate::promotion_gate failed — promotion_gate_report.json was NOT regenerated; the commit below re-commits the previous report, so treat promotion decisions as stale."
+            exit 1
+          fi
 
       - name: Commit picks
+        if: always()
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
