@@ -5,8 +5,12 @@
 # it to COMS in the fleet's notes/hourly-paper/ standard. Kept as a script so the
 # operator's crontab stays one line and the order cannot drift:
 #
-#   */60 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca \
+#   40 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca \
 #       && tools/hourly_lab_cron.sh >> reports/hourly_edge_lab/cron.log 2>&1
+#
+# :40 rather than :07 so consecutive runs are 60 min apart and never collide with
+# the lab's own 50-minute duplicate-cohort guard. FORCE=1 overrides the guard,
+# SKIP_CYCLE=1 verifies the resolve/report/publish chain without a new cohort.
 #
 # Failure policy: the cycle failing is fatal (nothing new to publish, and a
 # silent skip would look like a quiet market). Resolve/report are non-fatal
@@ -19,8 +23,15 @@ PY=${PYTHON:-python3}
 STAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 echo "=== [$STAMP] hourly lab cron ==="
 
-$PY tools/hourly_multi_edge_lab.py --cycle
-CYCLE_RC=$?
+CYCLE_ARGS="--cycle"
+[ "${FORCE:-0}" = "1" ] && CYCLE_ARGS="--cycle --force"
+if [ "${SKIP_CYCLE:-0}" = "1" ]; then
+  echo "(SKIP_CYCLE=1: verification run, no new cohort)"
+  CYCLE_RC=0
+else
+  $PY tools/hourly_multi_edge_lab.py $CYCLE_ARGS
+  CYCLE_RC=$?
+fi
 if [ "$CYCLE_RC" -ne 0 ]; then
   echo "! cycle failed rc=$CYCLE_RC -- not publishing"
   exit "$CYCLE_RC"

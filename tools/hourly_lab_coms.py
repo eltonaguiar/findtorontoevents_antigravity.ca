@@ -519,6 +519,129 @@ def instructions_markdown(author: str, host: str, worktree: str, date: str,
     ])
 
 
+def plan_markdown(author: str, host: str, date: str, picks: list[dict],
+                  resolved: list[dict]) -> str:
+    cycles = sorted({p.get("cycle") for p in picks if p.get("cycle")})
+    last = cycles[-1] if cycles else "none"
+    return "\n".join([
+        f"# HOURLY LAB PLAN — {author} — {date}",
+        "",
+        "Paper only. No orders, no capital, no broker. This is a measurement plan, "
+        "not a trading recommendation.",
+        "",
+        "## 1. What runs, and for how long",
+        "",
+        "- Cadence: one cohort per hour per **open** market only — US equities "
+        "13:30–20:00 UTC on weekdays, FX Sun 21:00 → Fri 21:00 UTC, crypto 24/7. "
+        "The session clock decides eligibility, so a closed market never gets a pick.",
+        "- Universe: 15 US large caps, 8 USDT crypto pairs, 7 FX pairs.",
+        "- Hold: 30 h, or until TP/SL. Exits are checked on hourly marks, never "
+        "intrabar — an unknown fraction of TP/SL would have filled intrabar and is "
+        "scored as still open.",
+        "- Sizing: none. The 10,000/pick figure on COMS is comparability with peers, "
+        "not a book. The register publishes `declared_book_capital: null`.",
+        f"- Current state: {len(picks)} picks across {len(cycles)} cohorts, "
+        f"{len(resolved)} closed. Latest cohort {last}.",
+        "",
+        "## 2. Entry criteria (frozen per cohort)",
+        "",
+        "Four families score each instrument on a −1..+1 scale; a pick requires the "
+        "family threshold:",
+        "",
+        "| family | inputs | threshold | equity-only? |",
+        "|---|---|---|---|",
+        "| technical | EMA 9/21 trend + RSI + 20-bar breakout | 0.30 | no |",
+        "| pattern | previous-20-bar break, two-candle engulfing/hammer | 0.35 | no |",
+        "| analyst | analyst recommendation mean, ≥3 opinions | 0.25 | yes |",
+        "| fundamental | revenue growth > 0 and margin > 0 | 0.25 | yes |",
+        "",
+        "Up to 2 candidates per family per class, then **one net bet per instrument**: "
+        "family scores are averaged and the sign decides the side (H-282). Arms that "
+        "cancel exactly produce no position rather than two offsetting round trips.",
+        "",
+        "## 3. TP / SL and why the geometry matters",
+        "",
+        "`tp = entry ± 1×ATR(14)`, `sl = entry ∓ 2×ATR(14)`, fixed at entry, never "
+        "trailed, plus assumed round-trip costs (equity 10 bp, crypto 20 bp, FX 4 bp).",
+        "",
+        "This is a **reward:risk of 0.5**, so the break-even win rate before costs is "
+        "**66.7%** (p·1 = (1−p)·2). Costs push it slightly higher. That is a demanding "
+        "bar deliberately: a 50% win rate loses money here, and any family sitting "
+        "near 50% is a cost leak, not a coin flip.",
+        "",
+        "## 4. Measurement, and what would count as success",
+        "",
+        "- Primary: closed picks only, per family × class and per class. Unrealized "
+        "marks are reported for visibility and **never** scored as results.",
+        "- Metrics: n, win rate, mean net %, profit factor, t-statistic, and the "
+        "break-even gap (win rate minus 66.7%).",
+        "- Gate before any belief: **≥30 closed picks per cell** and |t| > 2. Below "
+        "that it is a story, however suggestive.",
+        "- Independence: after H-282 each instrument is one bet, so picks are distinct "
+        "instruments, not arms.",
+        "- Success is beating zero after costs on the closed book, at the gate above; "
+        "not a good hour, and not a good mark.",
+        "",
+        "## 5. Theories under test",
+        "",
+        "1. **Short-horizon pattern/technical edges exist in FX and crypto** — the "
+        "families that fire most often. Test: positive mean net % at the gate.",
+        "2. **Slow-data families are noise at hourly scale.** Analyst and fundamental "
+        "read daily or quarterly data inside a 30 h horizon; expected result is "
+        "≈0 gross and negative net. They are included to be falsified, not because "
+        "they are expected to work.",
+        "3. **Costs dominate at 1×ATR targets.** With TP 1×ATR and 10–20 bp round "
+        "trips, a large share of a winner is paid away. Falsifiable by comparing "
+        "gross vs net in the resolved ledger.",
+        "4. **The surviving edge is one trend factor, not many.** Independent evidence "
+        "from our 160-cell asset-class sweep: the 12 cells blocked only by the "
+        "deflated-Sharpe gate are 0.52–0.96 correlated with a first principal "
+        "component holding 81% of variance, and no cell keeps a significant residual "
+        "alpha.",
+        "5. **Ranking power is absent in our ML equity models.** A 20-name RF book "
+        "scores mean probability AUC 0.503/0.499/0.498 at 1/5/20-day horizons; 3 of "
+        "60 name-horizons clear 0.52, which is chance. So this lab expects little "
+        "from ML-style ranking and must earn its result from the families above.",
+        "",
+        "## 6. If it fails — pre-committed responses",
+        "",
+        "- A family reaches 30 closes with mean net % ≤ 0: **retire that family**, "
+        "record the kill in the hypothesis registry, and stop paying its costs.",
+        "- All families fail: shut the lab down rather than retune it. Retuning on the "
+        "same outcomes is how the 160-cell sweep produced a 1.94-Sharpe requirement "
+        "and zero admissible cells.",
+        "- Any rule change is pre-registered first (M-107) with a new `rule_version`, "
+        "and fixed/adaptive cohorts are never pooled.",
+        "- Interim unrealized marks never trigger a rule change on their own.",
+        "",
+        "## 7. Leveraging existing backtesting, ML and the audit surfaces",
+        "",
+        "- `reports/ASSET_CLASS_HYPOTHESIS_SWEEP_*.json` — 160 pre-registered cells "
+        "with IS/OOS splits, bootstrap CIs, permutation p-values and deflated Sharpe. "
+        "Used here as the prior: what already failed does not get re-tried hourly.",
+        "- `tools/equity_trend_factor_test.py` — the one-factor check; if the lab's "
+        "families are trend in disguise, that tool is how we show it.",
+        "- `tools/survivorship_benchmark.py` — the correct control for any \"beats SPY\" "
+        "claim (equal-weight same names; point-in-time 2016 universe).",
+        "- The /audit surfaces supply the slower, per-class book (forward-validated "
+        "picks, resolution gates); /audit2 carries the forward clock and /audit3 the "
+        "forward gate. The hourly lab is a *different* question — intraday, small n, "
+        "fast feedback — not a replacement for those gates and not wired into them.",
+        "- Deliberately not done: no promotion of an hourly pick into the audit book, "
+        "and no capital anywhere.",
+        "",
+        "## 8. Known limitations, stated rather than hidden",
+        "",
+        "- Entries are live quotes with no stored quote provenance (venue, age) — "
+        "published as null in the standard layout.",
+        "- Exits are hourly-mark, not intrabar.",
+        "- Crypto/FX shorts are paper reference prices: no borrow, no margin.",
+        "- 0 closed picks means **no result exists yet**. Nothing on this bus is "
+        "money-ready.",
+        "",
+    ])
+
+
 def status_payload(picks: list[dict], resolved: list[dict], author: str) -> dict:
     cycles = sorted({p.get("cycle") for p in picks if p.get("cycle")})
     by_class: dict[str, int] = {}
@@ -595,6 +718,8 @@ def main() -> int:
                     help="publish the fleet-wide instructions note")
     ap.add_argument("--request-index", action="store_true",
                     help="ask the roster maintainer to index this seat")
+    ap.add_argument("--plan", action="store_true",
+                    help="publish the methodology / plan / failure-criteria note")
     ap.add_argument("--broadcast", action="store_true",
                     help="one-line wake-up on mentions/all")
     ap.add_argument("--force", action="store_true",
@@ -716,6 +841,15 @@ def main() -> int:
             print(f"--- would publish {topic} ---\n{payload}")
         elif publish(topic, payload, args.broker, args.port):
             printed += 1
+
+    if args.plan:
+        note = plan_markdown(args.agent, host, day, picks, resolved)
+        for topic in (f"notes/{args.agent}-hourly-lab-plan-{day}",
+                      f"{STANDARD.format(date=day)}/{args.agent}/plan"):
+            if args.dry_run:
+                print(f"--- would publish {topic} ---\n{note[:1200]}")
+            elif publish(topic, note, args.broker, args.port):
+                printed += 1
 
     if args.instructions:
         topic = (f"{STANDARD.format(date=day)}/{args.agent}/instructions-to-all-peers")

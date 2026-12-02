@@ -405,11 +405,44 @@ def resolve_open(now):
     return n_closed
 
 
+def collapse_candidates(cands):
+    """One net bet per (class, symbol) per cycle -- H-282.
+
+    Two arms taking opposite sides of the same instrument is not two bets: the
+    position nets to ~zero while paying two round trips, and the scoreboard then
+    counts both legs as independent family observations. Average the family
+    scores, take the sign, and keep every contributing arm for attribution.
+    """
+    by = {}
+    for c in cands:
+        by.setdefault((c["asset_class"], c["symbol"]), []).append(c)
+    out = []
+    for (klass, sym), group in by.items():
+        net_score = sum(g["score"] for g in group) / len(group)
+        if abs(net_score) < 1e-12:
+            continue  # arms cancel exactly: no position, no cost
+        primary = max(group, key=lambda g: abs(g["score"]))
+        out.append({
+            "asset_class": klass, "symbol": sym,
+            "side": "LONG" if net_score > 0 else "SHORT",
+            "score": round(net_score, 4),
+            "family": primary["family"],
+            "families": sorted({g["family"] for g in group}),
+            "family_scores": {g["family"]: g["score"] for g in group},
+            "arms": len(group),
+            "agreeing_arms": sum(1 for g in group
+                                 if (g["score"] > 0) == (net_score > 0)),
+            "entry": primary["entry"], "atr": primary["atr"],
+            "detail": primary["detail"],
+        })
+    return sorted(out, key=lambda b: (b["asset_class"], -abs(b["score"])))
+
+
 def emit_cycle(now):
     classes = open_classes(now)
     cycle_id = now.strftime("%Y-%m-%dT%H%MZ")
     print(f"cycle {cycle_id}  open: {sorted(classes)}")
-    emitted = 0
+    emitted, candidates = 0, []
     for klass in sorted(classes):
         # Fetch each symbol ONCE per cycle and share it across every family:
         # 4 families x 8 refetches per symbol was minutes of pointless network.
@@ -457,22 +490,34 @@ def emit_cycle(now):
                     break
                 if abs(s) < THRESHOLD[fam]:
                     continue
-                side = "LONG" if s > 0 else "SHORT"
-                tp = px + a * (1.0 if side == "LONG" else -1.0)
-                sl = px - a * 2.0 * (1.0 if side == "LONG" else -1.0)
-                row = {
-                    "pick_id": f"{cycle_id}-{fam}-{sym}",
-                    "cycle": cycle_id, "opened_at": now.isoformat(),
-                    "asset_class": klass, "family": fam, "symbol": sym, "side": side,
-                    "entry": px, "tp": tp, "sl": sl, "atr": a,
-                    "score": round(s, 3), "cost_bp": COST_BP[klass],
-                    "max_hold_h": MAX_HOLD_H[klass], "detail": detail,
-                }
-                append_jsonl(PICKS, row)
-                emitted += 1
+                candidates.append({"asset_class": klass, "symbol": sym, "family": fam,
+                                   "score": s, "entry": px, "atr": a, "detail": detail})
                 taken += 1
-                print(f"  {klass:6s} {fam:11s} {side:5s} {sym:9s} @ {px:.5g} "
-                      f"tp={tp:.5g} sl={sl:.5g} score={s:+.2f} {detail if len(str(detail))<90 else ''}")
+
+    # H-282: collapse arms into one net bet per instrument, after every class and
+    # family has been scored (opposite arms can come from different families).
+    for bet in collapse_candidates(candidates):
+        side = bet["side"]
+        px, a = bet["entry"], bet["atr"]
+        tp = px + a * (1.0 if side == "LONG" else -1.0)
+        sl = px - a * 2.0 * (1.0 if side == "LONG" else -1.0)
+        row = {
+            "pick_id": f"{cycle_id}-net-{bet['symbol']}",
+            "cycle": cycle_id, "opened_at": now.isoformat(),
+            "asset_class": bet["asset_class"], "family": bet["family"],
+            "families": bet["families"], "family_scores": bet["family_scores"],
+            "arms": bet["arms"], "agreeing_arms": bet["agreeing_arms"],
+            "symbol": bet["symbol"], "side": side,
+            "entry": px, "tp": tp, "sl": sl, "atr": a,
+            "score": bet["score"], "cost_bp": COST_BP[bet["asset_class"]],
+            "max_hold_h": MAX_HOLD_H[bet["asset_class"]], "detail": bet["detail"],
+        }
+        append_jsonl(PICKS, row)
+        emitted += 1
+        print(f"  {row['asset_class']:6s} {row['family']:11s} {side:5s} "
+              f"{row['symbol']:9s} @ {px:.5g} tp={tp:.5g} sl={sl:.5g} "
+              f"score={bet['score']:+.2f} arms={bet['arms']} "
+              f"{bet['families'] if bet['arms'] > 1 else ''}")
     return emitted
 
 

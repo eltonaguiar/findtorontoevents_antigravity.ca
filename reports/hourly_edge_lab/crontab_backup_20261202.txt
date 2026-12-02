@@ -1,0 +1,61 @@
+*/15 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && python3 tools/gh_actions_monitor.py >> /tmp/gh_monitor.log 2>&1
+15 6 * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && AUDIT_DB_PASS=${AUDIT_DB_PASS:-${DB_PASS_STOCKS}} ./tools/run_daily_resolver_hygiene.sh >> /home/eaguiar2015/findtorontoevents_antigravity.ca/logs/resolver_hygiene/cron.log 2>&1
+# findtorontoevents resolver hygiene
+15 6 * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && ./tools/run_daily_resolver_hygiene.sh >> /home/eaguiar2015/findtorontoevents_antigravity.ca/logs/resolver_hygiene/cron.log 2>&1
+5 * * * * /home/eaguiar2015/findtorontoevents_antigravity.ca/tools/dropchat_multipc_hourly.sh >> /home/eaguiar2015/findtorontoevents_antigravity.ca/reports/peer_inbox_hourly.log 2>&1
+15 7 * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca/bestiejob && flock -n /tmp/bestiejob_daily_scan.lock ./scripts/daily_scan.sh >> logs/cron.log 2>&1  # bestiejob/daily_scan
+*/30 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca/bestiejob && SCAN_PUSH=1 flock -n /tmp/bestiejob_30min_scan.lock ./scripts/cron_scan_30min.sh >> logs/cron_30min.log 2>&1  # bestiejob/30min_scan
+*/5 * * * * /home/eaguiar2015/AGENT_FOLDERFRAMEWORK/COMMUNICATION/mqtt_heartbeat.sh >> /tmp/mqtt_heartbeat.log 2>&1
+*/5 * * * * /home/eaguiar2015/AGENT_FOLDERFRAMEWORK/COMMUNICATION/mqtt_watchdog.sh
+40 * * * * python3 /home/eaguiar2015/findtorontoevents_antigravity.ca/.kilo/worktrees/auditpage/tools/audit_honesty_live_check.py >> /home/eaguiar2015/.coms/audit_honesty.log 2>&1
+*/15 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && flock -n /tmp/buffy_livesim.lock python3 tools/live_daytrade_sim.py >> reports/live_daytrade_sim.log 2>&1  # buffy/live-daytrade-sim
+*/10 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/flock -n /tmp/buffy_progress.lock /usr/bin/python3 tools/buffy_progress_loop.py >> /tmp/buffy_progress_loop.log 2>&1 # buffy/progress-loop
+*/5 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/flock -n /tmp/buffy_ack.lock /usr/bin/python3 .buffy-tools/collect_protocol_acks.py >> reports/ack_collector.log 2>&1 # buffy/ack-collector
+# PAUSED 2026-11-22 (interactive session working the same ledger; re-enable after) */30 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/flock -n /tmp/todo_wakeup.lock /usr/bin/python3 tools/todo_wakeup_runner.py >> reports/todo_wakeup.log 2>&1 # todo/wakeup-autonomous
+# HL trader-skill forward clock (H-260/H-261 promotion gate; needs >=7d between snapshots)
+20 8 * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && flock -n /tmp/hl_forward_clock.lock /usr/bin/python3 copy_trader_intel/hl_forward_clock.py >> reports/hl_clock/clock.log 2>&1  # hl/forward_clock
+# temp COMS 5-min watcher, self-expires after 60 min (ghcopilot)
+*/5 * * * * bash /home/eaguiar2015/findtorontoevents_antigravity.ca/tools/coms_watch_5min.sh >/dev/null 2>&1  # coms_watch_5min
+15 9 1 * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/python3 tools/cohere_monthly_recheck.py >> logs/cohere_recheck.log 2>&1
+*/30 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/python3 tools/pm_shadow_logger.py --once >> /tmp/pm_shadow_cron.log 2>&1 # kilo-pm-shadow
+*/30 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/python3 tools/pm_forward_collector.py --once >> /tmp/pm_forward_cron.log 2>&1 # kilo-pm-forward
+15 22 * * * cd /tmp/kilo/edge_ml_research && /usr/bin/python3 scripts/paper_etf_oversold.py --resolve-live >> /tmp/etf_oversold_resolve.log 2>&1 # kilo-etf-oversold-resolve
+# */5 * * * * ss -lnt 2>/dev/null | grep -q "127.0.0.1:31415" || /usr/bin/ssh -f -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -L 127.0.0.1:31415:127.0.0.1:31415 win081g9oh >/dev/null 2>&1  # freellmapi-tunnel
+0 */4 * * * cd /tmp/kilo/ml_lab/crypto && /usr/bin/python3 run_daily.py --fast >> /tmp/ml_lab_crypto.log 2>&1 # kilo-ml-crypto
+10 22 * * 1-5 cd /tmp/kilo/ml_lab/stocks && /usr/bin/python3 run_daily.py --fast >> /tmp/ml_lab_stocks.log 2>&1 # kilo-ml-stocks
+20 22 * * 2-6 cd /tmp/kilo/ml_lab/forex && /usr/bin/python3 run_daily.py --fast >> /tmp/ml_lab_forex.log 2>&1 # kilo-ml-forex
+30 22 * * 1-5 cd /tmp/kilo/ml_lab/etf && /usr/bin/python3 run_daily.py --fast >> /tmp/ml_lab_etf.log 2>&1 # kilo-ml-etf
+40 22 * * 2-6 cd /tmp/kilo/ml_lab/futures && /usr/bin/python3 run_daily.py --fast >> /tmp/ml_lab_futures.log 2>&1 # kilo-ml-futures
+0 14-20 * * 1-5 cd /tmp/kilo/live_stock && /usr/bin/python3 monitor_live.py >> /tmp/live_stock_monitor.log 2>&1 # kilo-stock-monitor
+10 21 * * 1-5 cd /tmp/kilo/live_stock && /usr/bin/python3 resolve_live.py >> /tmp/live_stock_resolve.log 2>&1 # kilo-stock-resolve
+30 21 * * 1-5 /tmp/kilo/prooflab/run_score.sh
+# DISABLED-v2 (superseded by /tmp/kilo/live_v3/daily.sh, 2026-12-01): 10 22 * * 1-5 /tmp/kilo/live_stock/daily_pick.sh
+
+# forecast-ledger/daily-refresh
+10 22 * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && flock -n /tmp/forecast_ledger.lock ./tools/research/refresh_forecast_ledger.sh --retries 3 --sleep 600 >> /home/eaguiar2015/findtorontoevents_antigravity.ca/logs/forecast_ledger/cron.log 2>&1
+35 8 * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && flock -n /tmp/forecast_ledger.lock ./tools/research/refresh_forecast_ledger.sh >> /home/eaguiar2015/findtorontoevents_antigravity.ca/logs/forecast_ledger/cron.log 2>&1
+20 22 * * 1-5 /usr/bin/flock -n /tmp/kilo/volcert_prod/volcert.lock /bin/sh -c 'cd /tmp/kilo/volcert_prod && /usr/bin/python3 run_daily.py --fast >> logs/run_daily.log 2>&1; /usr/bin/python3 score_daily.py >> logs/score_daily.log 2>&1' # kilo-volcert-prod
+5 13 1 * * cd /tmp/kilo/carrymonitor && /usr/bin/python3 check.py >> /tmp/kilo/carrymonitor/log.txt 2>&1
+0 23 * * 1-5 cd /tmp/kilo/daily_report && /usr/bin/python3 report.py >> /tmp/kilo/daily_report/log.txt 2>&1
+# swarm-config self-healing guard - repairs corrupted swarm.json/members.json
+*/2 * * * * /bin/bash /home/eaguiar2015/findtorontoevents_antigravity.ca/tools/swarm_guard.sh --quiet >> /tmp/swarm_guard.log 2>&1
+15 22 * * 1-5 /tmp/kilo/live_v3/daily.sh  # kilo-live-v3 (22:15Z weekdays; flock-guarded)
+# swarm 'N members failed' watcher - logs deltas, flags rises; see tools/swarm_failed_watch.py
+*/5 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/python3 tools/swarm_failed_watch.py >> /tmp/swarm_failed_watch.log 2>&1 # swarm-failed-watch
+# score the FROZEN forward-test ledger once bars have printed (silent until mature)
+30 23 * * 1-5 cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/python3 ml_predict/forward_test/score_forward.py >> ml_predict/forward_test/forward_score.log 2>&1 # forward-test-scorer
+# forward tests: freeze today's predictions daily so events accumulate without anyone remembering
+40 23 * * 1-5 cd /home/eaguiar2015/findtorontoevents_antigravity.ca && OMP_NUM_THREADS=1 /usr/bin/python3 ml_predict/patterns/forward_equity_reversal.py >> ml_predict/patterns/forward_equity.log 2>&1 # fwd-equity-reversal
+45 23 * * 1-5 cd /home/eaguiar2015/findtorontoevents_antigravity.ca && OMP_NUM_THREADS=1 /usr/bin/python3 ml_predict/patterns/multi_asset/forward_fx.py >> ml_predict/patterns/forward_fx.log 2>&1 # fwd-fx-wick
+# self-audit: scan result artifacts for the 8 failure signatures in reports/ERRATA_MY_OWN_ERRORS.md
+20 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/python3 tools/audit_claims.py >> /tmp/audit_claims.log 2>&1 # self-audit-claims
+# quick forward test: crypto 1h, rescores hourly; silent until mature
+5 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && OMP_NUM_THREADS=1 /usr/bin/python3 ml_predict/forward_test/quick_forward.py score >> ml_predict/forward_test/quick_forward.log 2>&1 # quick-fwd-score
+30 22 * * 1-5 /tmp/kilo/paperledger/run_nav.sh
+45 22 * * 1-5 /tmp/kilo/nb64/run.sh
+35 22 * * 1-5 /tmp/kilo/nb71/run.sh
+50 22 * * 1-5 /tmp/kilo/nb78/run.sh
+40 21 * * 1-5 /tmp/kilo/fwd/run_score_sessions.sh
+15 22 * * 1-5 /tmp/kilo/rangeprod/run.sh
+*/10 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/flock -n /tmp/panel_keeper.lock /usr/bin/python3 tools/panel_keeper.py >> /tmp/panel_keeper.log 2>&1
+7 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca && /usr/bin/python3 tools/hourly_multi_edge_lab.py --cycle >> reports/hourly_edge_lab/cron.log 2>&1

@@ -286,3 +286,80 @@ now handles both, which is why it previously reported their book as unreadable.
 Verification: `--self-test` PASS, **27 pytest tests** pass, retained topics read
 back with a JSON parser rather than a shell one-liner (the earlier "EMPTY"
 readings were my quoting bug in the check, not empty topics).
+
+## 13. H-282 pre-registered and implemented: one net bet per instrument
+
+**Pre-registered first** (M-107) in `reports/hypothesis_registry.json` as **H-282**
+(`hourly_lab_netting`): *collapsing family arms into one net bet per instrument per
+cycle removes self-cancelling opposite-direction exposure and its double round
+trips, improving mean net % per resolved pick versus the multi-arm book that ran
+17:01Z–18:19Z*. Acceptance: ≥30 resolved, mean net > 0, must beat the multi-arm
+book on the same instruments; `data_sample_lock` records the 40 multi-arm picks
+with **0 resolved**, so nothing had been scored when the hypothesis was written.
+
+Then implemented in `collapse_candidates()`: family scores are averaged per
+(class, symbol), the sign decides the side, the largest-|score| arm is the
+attribution family, and arms that cancel exactly produce **no position** rather
+than two offsetting round trips. Picks are now `{cycle}-net-{symbol}` and carry
+`families`, `family_scores`, `arms`, `agreeing_arms`.
+
+First netted cohort (18:22Z, 11 bets instead of 14 arms):
+
+| symbol | arms merged | family scores | net | agreeing |
+|---|---|---|---|---|
+| MSFT | 3 (analyst, fundamental, pattern) | all +1.00 | LONG +1.00 | 3/3 |
+| NVDA | 2 (technical −0.44, fundamental +1.00) | mixed | LONG **+0.28** | 1/2 |
+
+**Opposite-direction exposures in the newest cohort: NONE** (was 1–2 per cohort).
+Seven new tests cover the collapse (opposite arms, exact cancellation, same-side
+merge, per-class separation, net-short, empty input).
+
+The cancellation case matters: a pair scoring +0.5/−0.5 now produces **no
+position**, which is the honest outcome — the arms disagree, so the book should
+not pay two round trips to express nothing.
+
+## 14. Plan published to COMS, including the uncomfortable arithmetic
+
+`notes/buffy-hourly-lab-plan-2026-12-02` and
+`notes/hourly-paper/2026-12-02/buffy/plan` (retained) cover: cadence and market
+eligibility, per-family entry criteria and thresholds, the netting rule, TP/SL
+geometry, measurement gates, the five theories under test, the pre-committed
+failure responses, and how the existing backtests/ML/audit surfaces are used.
+
+The headline honesty: **TP 1×ATR against SL 2×ATR is a reward:risk of 0.5, so the
+break-even win rate before costs is 66.7%.** A 50% hit rate loses money in this
+design by construction. That is stated in the plan rather than discovered after
+30 closes.
+
+Theories include the two results from today that argue against this lab finding
+much: the 160-cell sweep (0 admissible, 12 cells blocked only by DSR, one trend
+factor explaining 81% of variance) and the ML ranking result (mean probability AUC
+0.498–0.503 at 1/5/20 days, 3 of 60 name-horizons above 0.52 = chance).
+
+## 15. Cron installed, and one automated cycle verified end to end
+
+Crontab backed up to `reports/hourly_edge_lab/crontab_backup_20261202.txt` (61
+lines), the old `7 * * * * … --cycle` line replaced with:
+
+```
+40 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca \
+    && /bin/bash tools/hourly_lab_cron.sh >> reports/hourly_edge_lab/cron.log 2>&1
+```
+
+`:40` rather than `:07` so consecutive runs are 60 minutes apart and cannot trip
+the lab's own 50-minute duplicate-cohort guard.
+
+Verified by running the wrapper itself with `FORCE=1`: cycle → resolve → report →
+COMS publish, all in one automated pass, publishing the 18:22Z picks note, marks,
+status, register, latest and four `round-1/entries` topics. Output ended
+`coms: published`. The wrapper also supports `SKIP_CYCLE=1` to re-verify the
+publish chain without creating a cohort.
+
+## 16. Status of the 23:10Z request
+
+Not answerable in this session: the first cohort (17:01Z) cannot close before
+≈23:01Z and the 30 h time exit is the only exit that can fire without a TP/SL
+touch. The installed cron runs at :40 each hour, so 23:40Z will contain the first
+resolved rows and a scored `--report`. Nothing wakes this session at that time —
+the result will be in `reports/hourly_edge_lab/{resolved.jsonl,cron.log}` and on
+`notes/buffy-hourly-lab-marks`.
