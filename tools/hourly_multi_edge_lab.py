@@ -19,6 +19,8 @@ Ledger: reports/hourly_edge_lab/picks.jsonl      (every emitted pick)
 Modes:
   --cycle     run one full cycle (pick + resolve)          [default]
   --report    score the ledger by family/class, no fetching
+  --rebuild-resolved  re-derive every closed pick from 1-minute bars, after a
+                      resolver change, and rewrite resolved.jsonl
   --self-test run with synthetic data, no network
 
 Deliberately NOT wired to smart_picks_engine or check_active_picks.
@@ -76,14 +78,15 @@ def open_classes(now=None):
 
 
 # ------------------------------------------------------------------- fetching
-def _binance_klines(symbol, interval="1h", limit=300):
+def _binance_klines(symbol, interval="1h", limit=300, start_time=None):
     import requests
     last = None
+    params = {"symbol": symbol, "interval": interval, "limit": limit}
+    if start_time is not None:
+        params["startTime"] = int(start_time)
     for host in ("https://api.binance.com", "https://data-api.binance.vision"):
         try:
-            r = requests.get(f"{host}/api/v3/klines",
-                             params={"symbol": symbol, "interval": interval, "limit": limit},
-                             timeout=15)
+            r = requests.get(f"{host}/api/v3/klines", params=params, timeout=15)
             r.raise_for_status()
             return r.json()
         except Exception as e:  # noqa: BLE001
@@ -367,42 +370,187 @@ def live_price(symbol, klass):
         return None
 
 
+def _to_bars(raw):
+    return [{"t": int(k[0]), "o": float(k[1]), "h": float(k[2]),
+             "l": float(k[3]), "c": float(k[4]), "v": float(k[5])} for k in raw]
+
+
+def intrabar_bars(symbol, klass, start_ms, end_ms=None):
+    """1-minute bars from just before start_ms to now -- the window a TP/SL can
+    be hit in.
+
+    Sampling once an hour (the first version of this resolver) is not a fair
+    measurement: it credits the overshoot past a TP as if it were a fill, and it
+    never sees a touch that reverted before the next tick. Both flatter the
+    ledger, so exits are now replayed from the bars the pick actually lived
+    through. Any gap is reported via `exit_basis`, never silently smoothed over.
+    """
+    end_ms = end_ms or int(datetime.now(timezone.utc).timestamp() * 1000)
+    if klass == "CRYPTO":
+        out, cursor = [], max(0, int(start_ms) - 60_000)
+        while cursor < end_ms:
+            try:
+                raw = _binance_klines(symbol, interval="1m", limit=1000,
+                                      start_time=cursor)
+            except Exception:  # noqa: BLE001
+                break  # keep whatever pages we have; caller labels the basis
+            if not raw:
+                break
+            out.extend(_to_bars(raw))
+            if len(raw) < 1000:
+                break
+            cursor = int(raw[-1][0]) + 60_000
+        return out
+
+    import yfinance as yf
+    try:
+        df = yf.Ticker(symbol).history(period="5d", interval="1m", auto_adjust=False)
+    except Exception:  # noqa: BLE001
+        return []
+    if df is None or not len(df):
+        return []
+    return [{"t": int(ts.timestamp() * 1000), "o": float(r["Open"]),
+             "h": float(r["High"]), "l": float(r["Low"]), "c": float(r["Close"]),
+             "v": float(r.get("Volume", 0) or 0)}
+            for ts, r in df.iterrows()
+            if int(ts.timestamp() * 1000) >= int(start_ms) - 60_000]
+
+
+def exit_from_bars(pick, bars):
+    """First TP/SL touch inside the holding window, else the time exit.
+
+    Rules, all chosen against the lab rather than for it:
+      * the fill is the LEVEL, not the overshoot -- a resting order takes its
+        limit price; booking the extra cents is free alpha that nobody earned;
+      * when TP and SL both trade inside the same minute the order is unknowable,
+        so the loss is assumed to have come first;
+      * bars opened before the entry are skipped (their ordering vs the entry is
+        unknown), and a bar after the deadline is the time exit.
+    Returns (reason, exit_price, exit_ms) or None while the pick is still live.
+    """
+    side, tp, sl = pick["side"], pick["tp"], pick["sl"]
+    start_ms = int(datetime.fromisoformat(pick["opened_at"]).timestamp() * 1000)
+    hold_h = float(pick.get("max_hold_h") or MAX_HOLD_H[pick["asset_class"]])
+    deadline = start_ms + int(hold_h * 3600_000)
+    for b in bars:
+        if b["t"] < start_ms:
+            continue
+        if b["t"] > deadline:
+            break
+        if side == "LONG":
+            hit_tp, hit_sl = b["h"] >= tp, b["l"] <= sl
+        else:
+            hit_tp, hit_sl = b["l"] <= tp, b["h"] >= sl
+        if hit_sl:
+            return "SL", sl, int(b["t"])
+        if hit_tp:
+            return "TP", tp, int(b["t"])
+    for b in bars:
+        if b["t"] >= deadline:
+            return "TIME", float(b["c"]), int(b["t"])
+    return None
+
+
+def _resolve_one(pick, now, bar_cache, price_cache):
+    """Exit fields for one pick, or None if it is still live.
+
+    Intrabar replay first. A live-price sample is only the fallback for a pick we
+    have no bars for, it is labelled `sampled`, and even there a TP is booked at
+    the level instead of the overshoot.
+    """
+    start = datetime.fromisoformat(pick["opened_at"])
+    start_ms = int(start.timestamp() * 1000)
+    key = (pick["symbol"], pick["asset_class"], start_ms // 3_600_000)
+    if key not in bar_cache:
+        bar_cache[key] = intrabar_bars(pick["symbol"], pick["asset_class"], start_ms)
+    bars = bar_cache[key]
+
+    basis = "intrabar"
+    hit = exit_from_bars(pick, bars) if bars else None
+    if hit is None and not bars:
+        basis = "sampled"
+        k2 = (pick["symbol"], pick["asset_class"])
+        if k2 not in price_cache:
+            price_cache[k2] = live_price(*k2)
+        px = price_cache[k2]
+        if px is None:
+            return None
+        side = pick["side"]
+        hit_tp = (px >= pick["tp"]) if side == "LONG" else (px <= pick["tp"])
+        hit_sl = (px <= pick["sl"]) if side == "LONG" else (px >= pick["sl"])
+        age_h = (now - start).total_seconds() / 3600.0
+        reason = "TP" if hit_tp else ("SL" if hit_sl else None)
+        if reason is None and age_h >= MAX_HOLD_H[pick["asset_class"]]:
+            reason = "TIME"
+        if reason is None:
+            return None
+        if reason == "TP":
+            px = pick["tp"]  # level, not the sampled overshoot
+        hit = (reason, px, int(now.timestamp() * 1000))
+    if hit is None:
+        return None
+
+    reason, exit_px, exit_ms = hit
+    side = pick["side"]
+    raw = (exit_px / pick["entry"] - 1.0) * (1 if side == "LONG" else -1)
+    net = raw - COST_BP[pick["asset_class"]] / 10000.0
+    age_h = (exit_ms - start_ms) / 3600_000
+    return {"closed": True, "closed_at": now.isoformat(), "exit": exit_px,
+            "exit_reason": reason, "exit_basis": basis,
+            "gross_pct": raw * 100.0, "net_pct": net * 100.0,
+            "hours": round(age_h, 2),
+            "hit_tp": reason == "TP", "hit_sl": reason == "SL"}
+
+
 def resolve_open(now):
     """Close any pick that hit TP/SL or exceeded its holding window."""
     open_picks = [p for p in read_jsonl(PICKS) if not p.get("closed")]
     closed_ids = {r["pick_id"] for r in read_jsonl(RESOLVED)}
-    prices = {}
-    n_closed = 0
+    bar_cache, price_cache = {}, {}
+    n_closed, bases = 0, {}
     for p in open_picks:
         if p["pick_id"] in closed_ids:
             continue
-        key = (p["symbol"], p["asset_class"])
-        if key not in prices:
-            prices[key] = live_price(*key)
-        px = prices[key]
-        if px is None:
-            continue
-        side = p["side"]
-        raw = (px / p["entry"] - 1.0) * (1 if side == "LONG" else -1)
-        cost = COST_BP[p["asset_class"]] / 10000.0
-        net = raw - cost
-        opened = datetime.fromisoformat(p["opened_at"])
-        age_h = (now - opened).total_seconds() / 3600.0
-        hit_tp = (px >= p["tp"]) if side == "LONG" else (px <= p["tp"])
-        hit_sl = (px <= p["sl"]) if side == "LONG" else (px >= p["sl"])
-        reason = "TP" if hit_tp else ("SL" if hit_sl else None)
-        if reason is None and age_h >= MAX_HOLD_H[p["asset_class"]]:
-            reason = "TIME"
-        if reason is None:
+        res = _resolve_one(p, now, bar_cache, price_cache)
+        if not res:
             continue
         row = dict(p)
-        row.update({"closed": True, "closed_at": now.isoformat(), "exit": px,
-                    "exit_reason": reason, "gross_pct": raw * 100.0,
-                    "net_pct": net * 100.0, "hours": round(age_h, 2),
-                    "hit_tp": hit_tp, "hit_sl": hit_sl})
+        row.update(res)
         append_jsonl(RESOLVED, row)
         n_closed += 1
+        bases[res["exit_basis"]] = bases.get(res["exit_basis"], 0) + 1
+    if bases:
+        print("  exit basis: " + ", ".join(f"{k} {v}" for k, v in sorted(bases.items())))
     return n_closed
+
+
+def rebuild_resolved(now):
+    """Re-derive every closed pick from bar data and rewrite resolved.jsonl.
+
+    Needed when the resolver itself was wrong: a ledger scored by a biased
+    resolver has to be repairable, or the only honest option is to throw the
+    history away. Idempotent -- rerunning it on unchanged data is a no-op.
+    """
+    bar_cache, price_cache, rows, bases = {}, {}, [], {}
+    for p in read_jsonl(PICKS):
+        res = _resolve_one(p, now, bar_cache, price_cache)
+        if not res:
+            continue
+        row = dict(p)
+        row.update(res)
+        rows.append(row)
+        bases[res["exit_basis"]] = bases.get(res["exit_basis"], 0) + 1
+    tmp = RESOLVED.with_name(RESOLVED.name + ".tmp")
+    tmp.write_text("".join(json.dumps(r, default=str) + "\n" for r in rows))
+    tmp.replace(RESOLVED)
+    try:
+        label = RESOLVED.relative_to(REPO)
+    except ValueError:  # tests point the ledger at a temp dir
+        label = RESOLVED
+    print(f"rebuilt {label}: {len(rows)} closed"
+          + (" (" + ", ".join(f"{k} {v}" for k, v in sorted(bases.items())) + ")"
+             if bases else ""))
+    return len(rows)
 
 
 def collapse_candidates(cands):
@@ -854,6 +1002,9 @@ def main():
     ap.add_argument("--scorecard", action="store_true",
                     help="persist a dated performance snapshot (performance.json/.md) "
                          "and append it to performance_history.jsonl")
+    ap.add_argument("--rebuild-resolved", action="store_true",
+                    help="re-derive every closed pick from 1-minute bars and rewrite "
+                         "resolved.jsonl (after changing the resolver)")
     ap.add_argument("--self-test", action="store_true", help="offline sanity check")
     ap.add_argument("--force", action="store_true", help="run even if a cycle ran <50 min ago")
     args = ap.parse_args()
@@ -872,6 +1023,11 @@ def main():
         print("\n(unrealized, correlated, minutes old — this is not a result; only closed picks score)")
         return 0
     if args.scorecard:
+        scorecard()
+        return 0
+    if args.rebuild_resolved:
+        ensure_dirs()
+        rebuild_resolved(datetime.now(timezone.utc))
         scorecard()
         return 0
     if args.resolve:
