@@ -146,6 +146,22 @@ $ python3 tools/gha_stagger_minute_zero.py --verify   # 38 offenders, exit 1 -> 
 $ python3 tools/gha_queue_scheduled_runs.py --verify  # many offenders -> advisory, exits 0 in CI
 ```
 
+### `test (3.11)` / `test (3.12)` — the artifact inventory pin
+
+```
+assert 384 == 383
+tests/test_reports_json_parseable.py::test_parseable_artifact_inventory_is_pinned FAILED
+```
+
+This one is caused by this PR: `reports/cadence.json` is a new committed `reports/*.json` artefact, so the inventory grew by exactly one and the pin at `PARSED_ARTIFACT_COUNT = 383` no longer matched. The test's own failure message says to re-measure and update the pin when artefacts are legitimately added, which is what was done — `383 -> 384`, with the reason recorded inline.
+
+Checked before updating rather than after: `reports/cadence.json` parses as JSON (`json.load` succeeds; top-level keys `generated_at`, `census_path`, `audit_observed_at`, `audit_age_seconds`, `provenance`, `counts`), and the committed `reports/*.json` delta between `origin/main` and this branch is exactly `+1`. The note matters because the test exists to catch a *removal* that silently shrinks the guard; this was an addition.
+
+```
+$ python3 -m pytest tests/test_reports_json_parseable.py -q
+7 passed in 0.69s
+```
+
 ## 6. What is *not* verified
 
 - **The fixes above are verified locally; CI re-run is the confirmation.** `actionlint` exits 0 and `lint-masking` reports 0 NEW on this worktree.

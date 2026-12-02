@@ -114,7 +114,11 @@ REPORTS = REPO / "reports"
 # 373" while a clean checkout of the identical commit measured 373 -- an exact
 # count over a directory other tests can write into is order-dependent, so the
 # pin has to be over the committed inventory to mean anything.
-PARSED_ARTIFACT_COUNT = 383
+# 2026-12-02: 383 -> 384. This PR adds reports/cadence.json (the GHA cadence
+# audit artefact), which is a legitimate addition, so the pin is re-measured
+# rather than the guard being loosened. Verified: the file parses as JSON and
+# the committed inventory grows by exactly one.
+PARSED_ARTIFACT_COUNT = 384
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
