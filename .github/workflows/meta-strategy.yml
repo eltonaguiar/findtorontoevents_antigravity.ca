@@ -235,6 +235,7 @@ jobs:
             sleep "$delay"
           done
           if [ "$push_ok" = false ]; then
-            echo "::warning::Meta-strategy push failed after 5 retries — data self-heals next cycle"
+            echo "::error::Meta-strategy push failed after 5 retries"
+            exit 1
           fi
 

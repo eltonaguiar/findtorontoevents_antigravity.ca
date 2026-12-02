@@ -106,6 +106,16 @@ jobs:
             # which the `git add` below re-stages.
             git reset FETCH_HEAD || true
             git add "$A"
-            git commit -q -m "$M" || { echo "remote already carries this artifact"; exit 0; }
+            if ! git commit -q -m "$M"; then
+              REMOTE_TIP=$(timeout 30 git ls-remote origin refs/heads/main 2>/dev/null | awk 'NR==1{print $1}' || true)
+              LOCAL_HEAD=$(git rev-parse HEAD)
+              if [ -n "$REMOTE_TIP" ] && [ "$REMOTE_TIP" = "$LOCAL_HEAD" ]; then
+                echo "remote already carries this artifact (HEAD $LOCAL_HEAD is origin/main)"
+                exit 0
+              fi
+              echo "::error::Git commit made no changes but origin/main=${REMOTE_TIP:-unknown} does not match local HEAD ${LOCAL_HEAD}"
+              exit 1
+            fi
           done
-          echo "::warning::could not push the QA artifact; repo copy stays stale until the next run"
+          echo "::error::Could not push the QA artifact after 3 attempts; repo copy stays stale"
+          exit 1
