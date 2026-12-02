@@ -3,9 +3,9 @@ name: Master Automation Scheduler
 on:
   schedule:
     # Hourly
-    - cron: '0 * * * *'
+    - cron: '11 * * * *'
     # Every 4 hours
-    - cron: '0 */4 * * *'
+    - cron: '11 */4 * * *'
     # Daily at 3am
     - cron: '0 3 * * *'
     # Weekly Sunday
@@ -34,7 +34,7 @@ concurrency:
 jobs:
   # ========== HOURLY JOBS ==========
   hourly-tasks:
-    if: github.event.schedule == '0 * * * *' || github.event.inputs.job_type == 'hourly' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '11 * * * *' || github.event.inputs.job_type == 'hourly' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -188,7 +188,7 @@ jobs:
 
   # ========== EVERY 4 HOURS ==========
   four-hourly-tasks:
-    if: github.event.schedule == '0 */4 * * *' || github.event.inputs.job_type == 'four_hourly' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '11 */4 * * *' || github.event.inputs.job_type == 'four_hourly' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
