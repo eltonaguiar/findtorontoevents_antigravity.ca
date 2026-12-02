@@ -75,8 +75,14 @@ prior_push_rejected=false
 for attempt in $(seq 1 $MAX_RETRIES); do
     echo "=== Push attempt $attempt/$MAX_RETRIES ==="
 
-    # Fresh pull before each attempt (bounded by GIT_NET_TIMEOUT to avoid hangs)
-    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --no-recurse-submodules origin main 2>&1 | _sanitize || {
+    # Fresh pull before each attempt (bounded by GIT_NET_TIMEOUT to avoid hangs).
+    # --autostash: after attempt 1 the generated JSON/files_to_add are committed but
+    # OTHER files touched by the same run (e.g. contract/cadence/lock files) remain
+    # unstaged; a plain `git pull --rebase` then fails with "You have unstaged
+    # changes", the remote tip is never integrated, and every retry push is rejected
+    # "fetch first" → all MAX_RETRIES fail (copy-trader run 46856040081, 2026-12-02).
+    # autostash stashes those unstaged files, rebases, and restores them.
+    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
         echo "Rebase failed or timed out, trying merge strategy..."
         git rebase --abort 2>/dev/null || true
         timeout "${GIT_NET_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
