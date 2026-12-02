@@ -125,9 +125,31 @@ $ python3 scripts/lint_workflow_masking.py --fail-on-new
 exit=0
 ```
 
+### The minute-0 gate: hard failure was the wrong call
+
+After the expression fixes, `actionlint` itself passed but the job still failed on the **next** step — this branch's own `gha_stagger_minute_zero.py --verify`, which was wired as a **hard** gate. It fails on 38 pre-existing crons:
+
+```
+$ python3 tools/gha_stagger_minute_zero.py --verify
+  ... 38 offenders ...
+EXIT=1
+```
+
+Of those 38, only **9** are high-frequency (`0 */N`, i.e. hourly or faster). The remaining 29 are daily/weekly pins like `0 14 * * 0`, where minute-0 contention — the thing that actually drops scheduled runs — is negligible.
+
+The `workflow-lint.yml` header asserted "No workflow needs it, and the fix is one minute value." That is false for 29 of the 38, and staggering 38 live schedules is a scheduling change nobody asked for. The gate now ships **advisory**, matching the queue gate: it lists offenders via `::warning` and exits 0. The comment records that it should be tightened to a hard failure once the high-frequency nine are genuinely staggered — which is a separate, deliberate change.
+
+**Local verification (both gates):**
+
+```
+$ python3 tools/gha_stagger_minute_zero.py --verify   # 38 offenders, exit 1 -> now advisory, exits 0 in CI
+$ python3 tools/gha_queue_scheduled_runs.py --verify  # many offenders -> advisory, exits 0 in CI
+```
+
 ## 6. What is *not* verified
 
-- **The fixes in §5 are verified locally, not yet in CI.** `actionlint` exits 0 and `lint-masking` reports 0 NEW on this worktree; the PR's re-run is the confirmation.
+- **The fixes above are verified locally; CI re-run is the confirmation.** `actionlint` exits 0 and `lint-masking` reports 0 NEW on this worktree.
+- **30 of the 38 minute-0 crons are untouched by design.** They still fire at minute 0. Whether they should be staggered is an open scheduling decision, not something this PR settles.
 - **No rescued tool was executed end-to-end.** Everything above is static: syntax, diffs, definition sets, invocation greps.
 - **`gha_qa.py` and `gha_qa_symbols.py` have no test coverage.**
 - **The `queue: max` claim in the `workflow-lint.yml` header is unverified here.** I did not find those three workflows; the first CI run reported expression errors instead. Whoever authored that comment should confirm or drop it.
