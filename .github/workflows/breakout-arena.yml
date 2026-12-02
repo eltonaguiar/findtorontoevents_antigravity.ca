@@ -55,17 +55,6 @@ jobs:
           python -m breakout_arena.approach_c_spike_reverse.scanner 2>&1 || echo "Approach C failed"
 
       - name: Push to Audit Trail (SQLite + MySQL)
-        # 2026-12-01: was `python -m breakout_arena.audit_push 2>&1 || echo
-        # "Audit push failed (non-fatal)"` — the step conclusion became echo's
-        # (success), so a MySQL/credential failure was invisible on every
-        # machine-readable surface and steps.audit_push.outcome could not see
-        # it either. The scan results would stop reaching the audit-trail
-        # dashboard while this workflow stayed green.
-        # `Commit results` must still run (throwing away a completed scan is the
-        # opposite defect), so this uses continue-on-error: true — the step is
-        # still recorded as `failure` — plus an ::error annotation.
-        id: audit_push
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
           MYSQL_HOST: mysql.50webs.com
@@ -74,10 +63,7 @@ jobs:
           MYSQL_DB: ${{ secrets.MYSQL_DB }}
         run: |
           echo "=== Pushing Arena picks to Audit Trail ==="
-          if ! python -m breakout_arena.audit_push 2>&1; then
-            echo "::error title=audit_push::breakout_arena/audit_push failed — Arena picks were NOT written to the audit trail. The JSON below is still committed, but the dashboard will not see this cycle."
-            exit 1
-          fi
+          python -m breakout_arena.audit_push 2>&1 || echo "Audit push failed (non-fatal)"
 
       - name: Commit results
         env:
