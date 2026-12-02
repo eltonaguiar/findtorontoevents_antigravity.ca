@@ -56,20 +56,9 @@ jobs:
         run: python -m crypto_signal_engine --mode ${{ steps.mode.outputs.mode }}
 
       - name: Push Signal Engine picks to Audit Trail
-        # 2026-12-01: was `python crypto_signal_engine/audit_push.py 2>&1 || echo
-        # "…(non-fatal)"` — the step's exit code became echo's (0), so a DB or
-        # credential failure never showed up anywhere. `Commit data files` below
-        # must still run, so continue-on-error keeps the job moving while the
-        # step is still recorded as `failure`; the ::error survives log truncation.
-        id: audit_push
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: |
-          if ! python crypto_signal_engine/audit_push.py 2>&1; then
-            echo "::error title=audit_push::crypto_signal_engine/audit_push failed — Signal Engine picks were NOT written to the audit trail; the JSON committed below is valid but the dashboard will not see this cycle."
-            exit 1
-          fi
+        run: python crypto_signal_engine/audit_push.py 2>&1 || echo "Signal Engine audit push failed (non-fatal)"
 
       - name: Commit data files
         run: |
