@@ -21,6 +21,15 @@ env:
   EXPORT_SCRIPT_PATH: "db_export_tmp.php"
   IMPORT_SCRIPT_PATH: "_db_import_tmp.php"
 
+  # Credential pairs are not interchangeable, and getting it wrong looks like a host
+  # outage: lftp reports "530 Login authentication failed" and nothing else.
+  #   FTP_HOST (162.210.101.60 / ftps2.50webs.com, the 50webs origin)
+  #       -> FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS
+  #   FTP_SERVER (the separate deploy host) -> FTP_USER + FTP_PASS
+  #   FTPGODADDYHOST_TE_DOTNET (torontoevent.net) -> FTPGODADDYUSER + FTPGODADDYPASS
+  # Pairing FTP_HOST with FTP_USER/FTP_PASS returns 530 (run 46796945037, 2026-12-02).
+  # No other workflow in this repo pairs FTP_HOST with FTP_USER - keep it that way.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -80,12 +89,16 @@ jobs:
           cat > /tmp/lftp_src_deploy.script << LFTPEOF
           set ftp:ssl-force true
           set ssl:verify-certificate no
+          set cmd:fail-exit yes
           open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
           cd /findtorontoevents.ca
           put /tmp/export_runner.php -o $EXPORT_SCRIPT_PATH
           quit
           LFTPEOF
-          lftp -f /tmp/lftp_src_deploy.script
+          if ! lftp -f /tmp/lftp_src_deploy.script; then
+            echo "::error::FTP deploy to the 50webs origin failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host - the host is reachable (it answered 220) and the login, not the network, was refused. FTP_HOST takes secrets FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS; secrets FTP_USER/FTP_PASS belong to FTP_SERVER and are rejected with 530 here."
+            exit 1
+          fi
           echo " Export runner deployed to findtorontoevents.ca"
 
       #  Deploy import runner to TARGET (torontoevent.net) 
@@ -120,11 +133,15 @@ jobs:
           cat > /tmp/lftp_dst_deploy.script << LFTPEOF
           set ftp:ssl-force true
           set ssl:verify-certificate no
+          set cmd:fail-exit yes
           open -u "$DST_FTP_USER","$DST_FTP_PASS" "$DST_FTP_HOST"
           put /tmp/import_runner.php -o $IMPORT_SCRIPT_PATH
           quit
           LFTPEOF
-          lftp -f /tmp/lftp_dst_deploy.script
+          if ! lftp -f /tmp/lftp_dst_deploy.script; then
+            echo "::error::FTP deploy to the torontoevent.net mirror failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host: FTPGODADDYHOST_TE_DOTNET takes secrets FTPGODADDYUSER + FTPGODADDYPASS, never the 50webs pair."
+            exit 1
+          fi
           echo " Import runner deployed to torontoevent.net"
 
       # Fail fast when the import user cannot write the mirror databases.

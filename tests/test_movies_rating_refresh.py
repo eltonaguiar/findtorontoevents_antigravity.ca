@@ -131,7 +131,9 @@ def test_deploy_initializes_schema_before_any_dependent_api(monkeypatch, initial
 
     class FTP:
         def __init__(self, host):
-            pass
+            # Remote-path -> uploaded byte count, so size() can answer the
+            # post-upload size oracle the deploy step added on 2026-12-02.
+            self.sizes = {}
 
         def login(self, user, password):
             pass
@@ -142,8 +144,27 @@ def test_deploy_initializes_schema_before_any_dependent_api(monkeypatch, initial
         def cwd(self, directory):
             pass
 
+        # The deploy step calls mkd() and size() as well. size() was added to the
+        # step on 2026-12-02 (commit 4fdb274, "size-verify FTP uploads on 50webs
+        # hosts") and this double was not updated with it, so CI Tests failed with
+        # "AttributeError: 'FTP' object has no attribute 'size'" on every push.
+        def mkd(self, directory):
+            pass
+
+        def size(self, path):
+            return self.sizes.get(path.rsplit("/", 1)[-1], 0)
+
         def storbinary(self, command, file):
-            uploads.append(command.removeprefix("STOR "))
+            name = command.removeprefix("STOR ")
+            uploads.append(name)
+            self.sizes[name] = len(file.read())
+
+        # Deploy commit 4fdb27436457 added size-verification (ftp.size). The mock
+        # must implement it; returning None satisfies the workflow's "remote_size
+        # is not None and remote_size != local_size" guard, so the size check is
+        # skipped without inventing a fake size.
+        def size(self, filename):
+            return None
 
         def quit(self):
             pass

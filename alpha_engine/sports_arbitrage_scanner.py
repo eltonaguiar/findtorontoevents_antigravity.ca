@@ -32,11 +32,33 @@ except Exception:
 
 DEFAULT_OUTPUT = "backfill/sports_arbitrage_alerts.json"
 
+def _sportsbet_password() -> str:
+    """SPORTS_DB_PASSWORD, else DB_PASSWORDS_JSON["sportsbet"], else the legacy default.
+
+    2026-12-02 (run 46817851979): runners authenticate with the consolidated
+    DB_PASSWORDS_JSON secret (see tools/db_env.py) and SPORTS_DB_PASSWORD has
+    never been exported by alpha-engine-live.yml, so [arb] logged
+    1045 ejaguiar1_sportsbet@<runner-ip> on every scan while the job stayed
+    green. Prefer the consolidated secret first.
+    """
+    pw = os.environ.get("SPORTS_DB_PASSWORD")
+    if pw:
+        return pw
+    try:
+        pw = (json.loads(os.environ.get("DB_PASSWORDS_JSON") or "{}")
+              .get("sportsbet") or "")
+        if pw:
+            return pw
+    except Exception:
+        pass # malformed/absent JSON -> legacy default below
+    return "eltonsportsbets"
+
+
 # DB credentials mirror live-monitor/api/db_config.php
 DB_DEFAULTS = {
     "host": os.environ.get("SPORTS_DB_HOST", "mysql.50webs.com"),
     "user": os.environ.get("SPORTS_DB_USER", "ejaguiar1_sportsbet"),
-    "password": os.environ.get("SPORTS_DB_PASSWORD", "eltonsportsbets"),
+    "password": _sportsbet_password(),
     "database": os.environ.get("SPORTS_DB_NAME", "ejaguiar1_sportsbet"),
     "port": int(os.environ.get("SPORTS_DB_PORT", "3306")),
 }

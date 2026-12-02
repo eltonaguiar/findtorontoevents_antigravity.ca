@@ -135,7 +135,11 @@ def load_workflows(workflows_dir: Path) -> List[Workflow]:
     for p in sorted(list(workflows_dir.glob("*.yml")) + list(workflows_dir.glob("*.yaml"))):
         wf = Workflow(path=str(p))
         try:
-            data = yaml.safe_load(p.read_text()) if yaml else None
+            # encoding matters: workflows are UTF-8 (em-dashes etc). On a Windows
+            # runner the locale default (cp1252) throws UnicodeDecodeError on 5
+            # files, and a "parse error" here means the workflow was invisible to
+            # every rule - fail-closed becomes silently-half-blind instead.
+            data = yaml.safe_load(p.read_text(encoding="utf-8")) if yaml else None
             if not isinstance(data, dict):
                 raise ValueError("top-level is not a mapping")
             wf.data = data
@@ -758,7 +762,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         rp = Path(args.runtime_report)
         if rp.is_file():
             try:
-                runtime = json.loads(rp.read_text())
+                runtime = json.loads(rp.read_text(encoding="utf-8"))
             except Exception:
                 runtime = None
 
@@ -784,7 +788,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.check:
         blocking = [f for f in rep["findings"] if f["severity"] in BLOCKING_SEVERITIES]
         if args.baseline and Path(args.baseline).is_file():
-            known = set(json.loads(Path(args.baseline).read_text()).get("keys", []))
+            known = set(json.loads(Path(args.baseline).read_text(encoding="utf-8")).get("keys", []))
             new = [f for f in blocking if _finding_key(f) not in known]
             print(f"\n--check (baseline): {len(new)} NEW blocking violation(s) "
                   f"of {len(blocking)} total", file=sys.stderr)

@@ -258,7 +258,7 @@ jobs:
           print(f"\nAll 4 pre-scanners completed ({sum(1 for rc,_,_ in results.values() if rc==0)}/4 succeeded)")
           PYEOF
 
-      - name: Run DB health check (PnL integrity, ghost rows, OPEN bloat → audit_dashboard/data/db_health.json)
+      - name: Run DB health check (PnL integrity, ghost rows, OPEN bloat → audit_dashboard/data/db_health.json) — non-fatal
         id: db_health_check
         env:
           AUDIT_DB_HOST: mysql.50webs.com
@@ -267,7 +267,7 @@ jobs:
           AUDIT_DB_NAME: ejaguiar1_stocks
           DB_HEALTH_READ_TIMEOUT: '180'
           PYTHONUTF8: '1'
-        run: python tools/db_health_check.py --quick || echo "db_health_check non-fatal"
+        run: python tools/db_health_check.py --quick || echo "::warning title=audit-sidecar::db_health_check failed (non-fatal by design)"
         continue-on-error: true
 
       - name: Run anti-overfit audit sidecar (DSR per strategy — SUPREME EDGE P1)
@@ -361,14 +361,16 @@ jobs:
         run: python tools/effective_n_reporter.py --min-n 30 || echo "effective_n non-fatal"
         continue-on-error: true
 
-      - name: Operator status check (validation/alerting snapshot — Grok next-step #2)
+      # Quoted: the unquoted ` #2)` was a YAML comment - the parenthesised
+      # suffix never made it into the step name (and Q7 reads only the name).
+      - name: "Operator status check (validation/alerting snapshot — Grok next-step #2) — non-fatal"
         id: operator_status
-        run: python tools/operator_status_check.py || echo "operator_status non-fatal"
+        run: python tools/operator_status_check.py || echo "::warning title=audit-sidecar::operator_status_check failed (non-fatal by design)"
         continue-on-error: true
 
-      - name: ml_gatekeeper A/B sleeve decision (Phase D — reads OLD/NEW sleeves + closed_picks, runs z-test)
+      - name: ml_gatekeeper A/B sleeve decision (Phase D — reads OLD/NEW sleeves + closed_picks, runs z-test) — non-fatal
         id: ml_gatekeeper_ab_decision
-        run: python tools/ml_gatekeeper_ab_decision.py --min-n 30 --wr-delta-pp 2.0 --p-threshold 0.10 || echo "ab_decision non-fatal"
+        run: python tools/ml_gatekeeper_ab_decision.py --min-n 30 --wr-delta-pp 2.0 --p-threshold 0.10 || echo "::warning title=audit-sidecar::ml_gatekeeper_ab_decision failed (non-fatal by design)"
         continue-on-error: true
 
       - name: Active picks sync (LIVE — reads at_raw_picks, applies TP/SL/time-exit transitions)
@@ -811,7 +813,7 @@ jobs:
         run: python alpha_engine/system_trend_detector.py
         continue-on-error: true
 
-      - name: Run pick-flow funnel snapshot (DB → per-class raw/gated/forward-test counts)
+      - name: Run pick-flow funnel snapshot (DB → per-class raw/gated/forward-test counts) — non-fatal
         id: pick_flow_snapshot
         env:
           AUDIT_DB_HOST: mysql.50webs.com
@@ -823,7 +825,7 @@ jobs:
           HF_GATE_CRYPTO_BANNED_SOURCES: 'copy_trader_bitget,copy_trader_binance_smart_money,claude_gainer,ml_base_signals,ml_bg_system_f,regime_terminal,dna_rapid_fire_mutations,crypto_winners,dna_random_walk_scalper'
         run: |
           pip install pymysql -q 2>/dev/null || true
-          python tools/pick_flow_snapshot.py 2>&1 || echo "Funnel snapshot failed (non-fatal)"
+          python tools/pick_flow_snapshot.py 2>&1 || echo "::warning title=audit-sidecar::pick_flow_snapshot failed (non-fatal by design)"
         continue-on-error: true
 
       - name: Build pipeline health report (soft-fail visibility)

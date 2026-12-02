@@ -245,7 +245,27 @@ jobs:
         continue-on-error: true
         run: |
           mapfile -t DRIFT < <(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*//')
-          python -m pytest "${DRIFT[@]}" \
+          # 2026-12-02: a payload-gated suite (module-level pytest.skip while
+          # audit_dashboard/data/dashboard_data.json is absent — it is gitignored,
+          # so it is always absent on CI) cannot be addressed by node ID: pytest
+          # exits with "ERROR: found no collectors" and the whole visibility run
+          # is lost, so no quarantined test ever actually executed. Keep only the
+          # IDs collection can resolve, and say out loud which ones it cannot.
+          MODULES=$(printf '%s\n' "${DRIFT[@]}" | cut -d: -f1 | sort -u)
+          mapfile -t COLLECTED < <(python -m pytest "${MODULES[@]}" --collect-only -q -p no:cacheprovider 2>/dev/null | grep -E '::' || true)
+          RUNNABLE=()
+          for id in "${DRIFT[@]}"; do
+            if printf '%s\n' "${COLLECTED[@]}" | grep -qxF "$id"; then
+              RUNNABLE+=("$id")
+            else
+              echo "::notice::known-drift test skipped at collection (payload-gated): $id"
+            fi
+          done
+          if [ ${#RUNNABLE[@]} -eq 0 ]; then
+            echo "::notice::no quarantined test is collectable in this environment"
+            exit 0
+          fi
+          python -m pytest "${RUNNABLE[@]}" \
             -q --tb=line --no-header -p no:cacheprovider --no-cov \
             --timeout=120 --timeout-method=thread \
             || echo "::warning title=known-drift tests still red::See 'Write known-drift quarantine list' step for the reconciliation TODO."
