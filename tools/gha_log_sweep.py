@@ -275,6 +275,19 @@ def scan_log(text: str) -> dict:
     counts = {k: len(p.findall(text)) for k, p in PATTERNS.items()}
     skip_lines = [s.strip()[:220] for s in PATTERNS["skipping"].findall(text)][:6]
     counts["skipping_sample"] = skip_lines
+    # A count tells you a green run is noisy; the line tells you whether it
+    # matters. Keep the first few verbatim so the report quotes GitHub, not us.
+    samples = []
+    for line in text.splitlines():
+        low = line.lstrip()
+        if ("::error" in line or low.startswith("##[error]")
+                or re.search(r"^[A-Za-z_.]*Error: ", low)
+                or "Traceback (most recent call last)" in line
+                or PATTERNS["symbol_not_found"].search(line)):
+            samples.append(line.strip()[:200])
+            if len(samples) >= 3:
+                break
+    counts["error_sample"] = samples
     counts["chars"] = len(text)
     return counts
 
@@ -316,6 +329,10 @@ def classify(wf: dict, run: dict | None, jobs: list[dict], log: str, log_err: st
 def proceed(args, out_path: Path) -> list[dict]:
     seen = set()
     _ledger_prime(Path(getattr(args, "ledger", DEFAULT_LEDGER)))
+    if getattr(args, "wait_for_reset", False):
+        # Must come before any API call: workflows() needs quota too, and asking
+        # first is exactly how this flag used to die on the 403 it waits for.
+        wait_for_quota()
     if not args.reset and out_path.exists():
         for line in out_path.read_text().splitlines():
             try:
@@ -362,8 +379,6 @@ def proceed(args, out_path: Path) -> list[dict]:
                 print(f"  {done}/{len(todo)} {wf['name']}", flush=True)
         return row
 
-    if args.wait_for_reset:
-        wait_for_quota()
     with ThreadPoolExecutor(max_workers=args.jobs) as ex:
         for _ in ex.map(one, todo):
             pass
