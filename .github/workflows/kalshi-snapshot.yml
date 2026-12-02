@@ -46,6 +46,11 @@ jobs:
           ls -la data/kalshi_snapshots/ | tail -5
 
       - name: Commit snapshot (only when changed)
+        # 2026-12-02: bound the commit step. safe_push.sh's TOTAL_BUDGET=600 is not
+        # a hard cap (per-iteration ~180s x 5 retries ~1170s), so a hung push ate
+        # the 20-min job timeout and GHA reported the job as cancelled (run
+        # 46883569426 hung 1172s here). Fail the step cleanly instead.
+        timeout-minutes: 11
         run: |
           set -o pipefail
           git config user.name  "github-actions[bot]"
