@@ -137,12 +137,18 @@ jobs:
         run: |
           set -uo pipefail
           URL="https://torontoevent.net/${{ env.IMPORT_SCRIPT_PATH }}"
-          DBS="ejaguiar1_deals,ejaguiar1_events,ejaguiar1_favcreators,ejaguiar1_memecoin,ejaguiar1_news,ejaguiar1_sportsbet,ejaguiar1_stocks,ejaguiar1_tvmoviestrailers"
+          # Probe all ten production databases. Only the eight below are exported by
+          # this workflow, so only those may fail the job; backtests/backups are
+          # reported for information (their write state is what the freshness
+          # guardian keeps flagging).
+          DBS="ejaguiar1_backtests,ejaguiar1_backups,ejaguiar1_deals,ejaguiar1_events,ejaguiar1_favcreators,ejaguiar1_memecoin,ejaguiar1_news,ejaguiar1_sportsbet,ejaguiar1_stocks,ejaguiar1_tvmoviestrailers"
+          REQUIRED_DBS="ejaguiar1_deals,ejaguiar1_events,ejaguiar1_favcreators,ejaguiar1_memecoin,ejaguiar1_news,ejaguiar1_sportsbet,ejaguiar1_stocks,ejaguiar1_tvmoviestrailers"
+          export REQUIRED_DBS
           RESP=$(mktemp)
           CODE=$(curl -s -o "$RESP" -w "%{http_code}" -H "User-Agent: GitHub-Actions-DB-Sync/1.0" \
             "${URL}?token=${DB_SCRIPT_TOKEN}&db=__diag__&dbs=${DBS}")
           echo "  HTTP status: $CODE"
-          head -c 900 "$RESP" || true
+          head -c 1600 "$RESP" || true
           echo ""
           if [ "$CODE" != "200" ]; then
             echo "::error::Import-runner permission probe failed (HTTP $CODE). No export was attempted."
@@ -150,7 +156,7 @@ jobs:
             exit 1
           fi
           python3 - "$RESP" <<'PYEOF'
-          import json, sys
+          import json, os, sys
           try:
               d = json.load(open(sys.argv[1]))
           except Exception as exc:
@@ -160,15 +166,21 @@ jobs:
           if not probe:
               print('::error::Probe returned no per-database results. Is the import runner deployed?')
               sys.exit(1)
-          bad = [p for p in probe if not p.get('writable')]
+          required = [r for r in (os.environ.get('REQUIRED_DBS') or '').split(',') if r]
+          req_set = set(required)
           for p in probe:
-              print(f"  {p.get('db'):<26s} writable={p.get('writable')} {p.get('error') or ''}")
+              tag = 'required' if p.get('db') in req_set else 'info'
+              print(f"  [{tag:8s}] {str(p.get('db')):<26s} writable={p.get('writable')} {p.get('error') or ''}")
+          bad = [p for p in probe if p.get('db') in req_set and not p.get('writable')]
+          optional_bad = [p.get('db') for p in probe if p.get('db') not in req_set and not p.get('writable')]
+          if optional_bad:
+              print(f"::warning::Not writable (not exported by this workflow, informational): {', '.join(map(str, optional_bad))}")
           if bad:
               names = ', '.join(str(p.get('db')) for p in bad)
-              print(f"::error::Import user cannot write {len(bad)} of {len(probe)} databases on torontoevent.net: {names}")
+              print(f"::error::Import user cannot write {len(bad)} of {len(required)} exported databases on torontoevent.net: {names}")
               print('::error::Grant the import user write access on the mirror server (cPanel / MySQL grants), then re-run. Nothing was exported.')
               sys.exit(1)
-          print('All target databases writable by the import user.')
+          print(f'All {len(required)} exported databases writable by the import user.')
           PYEOF
           rm -f "$RESP"
 
