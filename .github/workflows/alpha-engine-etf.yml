@@ -73,39 +73,4 @@ jobs:
             exit 0
           fi
           git commit -m "Add ETF picks from emitter [skip ci]"
-          git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${{ github.repository }}.git"
-          # Retry loop vs push-lock contention (40+ workflows push main).
-          # Pattern matches dynamic-alpha-engine.yml (commit fb72ac9f6).
-          # 2026-04-27: widened delay coefficient 3->5 and jitter window 15->30
-          # so the 10 retries spread across a longer window (~12 min vs ~6 min
-          # at full schedule). The previous schedule clustered retries inside a
-          # tight window that frequently coincided with the same push-storm.
-          # See updates/2026-04-27-workflow-health-investigation.md.
-          push_ok=false
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            delay=$((i * i * 5 + RANDOM % 30))
-            [ $delay -gt 120 ] && delay=$((120 + RANDOM % 30))
-            git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
-              echo "Rebase failed on attempt $i (next delay ${delay}s)"
-              git rebase --abort 2>/dev/null || true
-              sleep "$delay"
-              continue
-            }
-            # `set -e` (GHA default) exits the step on a failed `$(...)` assignment
-            # BEFORE `push_rc=$?` runs, making the retry loop dead code on push failure.
-            # Same shape fix as audit-dashboard.yml in PR #440.
-            push_rc=0
-            push_output=$(git push origin main 2>&1) || push_rc=$?
-            echo "$push_output" | sed "s|${TOKEN_FOR_PUSH}|***|g"
-            if [ $push_rc -eq 0 ]; then
-              echo "Pushed on attempt $i"
-              push_ok=true
-              break
-            fi
-            echo "Push attempt $i failed, retrying in ${delay}s..."
-            sleep "$delay"
-          done
-          if [ "$push_ok" = false ]; then
-            echo "ERROR: All 10 push attempts failed — data generated, next cycle will self-heal."
-            exit 1
-          fi
+          bash .github/scripts/safe_push.sh

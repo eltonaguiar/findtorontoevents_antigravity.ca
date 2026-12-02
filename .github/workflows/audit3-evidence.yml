@@ -77,13 +77,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore(audit3): refresh evidence registry [skip ci]"
-          for i in 1 2 3; do
-            git pull --rebase --no-recurse-submodules origin main || true
-            if git push origin HEAD:main; then echo "pushed on attempt $i"; exit 0; fi
-            sleep $((i*5))
-          done
-          echo "::error title=audit3-evidence::could not push registry after 3 attempts"
-          exit 1
+          bash .github/scripts/safe_push.sh
 
       - name: Deploy registry + page to findtorontoevents.ca
         env:

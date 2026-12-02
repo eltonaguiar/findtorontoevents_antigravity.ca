@@ -139,8 +139,8 @@ jobs:
             if [ "$tree" = "$(git rev-parse "$base^{tree}")" ]; then echo "picks_now.json unchanged vs origin/main"; pushed=1; break; fi
             commit=$(git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
               commit-tree "$tree" -p "$base" -m "chore(picks-now): auto-refresh $(date -u +'%Y-%m-%d %H:%M UTC') [skip ci]")
-            if git push -q origin "$commit:refs/heads/main"; then echo "pushed picks_now.json on attempt $i"; pushed=1; break; fi
-            echo "push attempt $i lost the race — retrying"; sleep $(( (RANDOM % 6) + 2 ))
+            git reset --hard "$commit" 2>/dev/null || true
+            bash .github/scripts/safe_push.sh && { pushed=1; break; } || true
           done
           [ "$pushed" = 1 ] || echo "::warning::picks_now.json push failed after 5 retries (FTP still ships fresh; next run retries)"
 

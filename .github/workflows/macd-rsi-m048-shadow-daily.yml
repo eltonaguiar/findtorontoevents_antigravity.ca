@@ -49,8 +49,4 @@ jobs:
             exit 0
           fi
           git commit -m "shadow(macd_rsi_m048): daily emission $(date -u +%Y-%m-%d) [skip ci]"
-          # rebase + push, retry once on race
-          for i in 1 2 3; do
-            git pull --rebase origin main && git push origin main && break
-            sleep 5
-          done
+          bash .github/scripts/safe_push.sh

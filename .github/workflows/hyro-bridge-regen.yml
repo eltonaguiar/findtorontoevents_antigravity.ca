@@ -148,14 +148,6 @@ jobs:
           STAMP=$(date -u +%Y-%m-%dT%H:%MZ)
           # [skip ci] keeps this commit out of the audit-dashboard rebuild loop.
           git commit -m "chore(hyrotrader): regenerate hyro_quan_bridge.json $STAMP [skip ci]"
-          # Pull-rebase to handle concurrent main updates from other workflows
-          # before pushing.
-          git pull --rebase origin main || {
-            echo "::warning::pull-rebase failed; aborting push to avoid divergence"
-            exit 0
-          }
-          git push origin HEAD:main || {
-            echo "::warning::push failed — likely concurrent main update; will retry next run"
-          }
+          bash .github/scripts/safe_push.sh
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

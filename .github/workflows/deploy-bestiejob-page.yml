@@ -44,13 +44,7 @@ jobs:
             echo "No changes to deploy."; exit 0
           fi
           git commit -m "deploy(bestiejob): refresh discovery page [skip ci]"
-          for i in 1 2 3; do
-            if git push origin HEAD:gh-pages; then
-              echo "Deployed bestiejob/ to gh-pages (attempt $i)."; exit 0
-            fi
-            git pull --rebase origin gh-pages
-          done
-          echo "Failed to push after retries"; exit 1
+          bash .github/scripts/safe_push.sh
 
       - name: Validate deployed JSON is rights-gated
         run: |

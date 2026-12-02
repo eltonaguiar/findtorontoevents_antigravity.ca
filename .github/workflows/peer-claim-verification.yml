@@ -141,10 +141,4 @@ jobs:
             exit 0
           fi
           git commit -m "chore(verification): weekly peer-claim verification refresh [skip ci]"
-          for i in 1 2 3; do
-            git pull --rebase --no-recurse-submodules origin main || true
-            if git push origin HEAD:main; then echo "pushed on attempt $i"; exit 0; fi
-            sleep $((i*5))
-          done
-          echo "::error title=peer-claim-verification::could not push the weekly refresh"
-          exit 1
+          bash .github/scripts/safe_push.sh
