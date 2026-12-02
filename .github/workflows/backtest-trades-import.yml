@@ -91,14 +91,19 @@ jobs:
                                  password=c["password"], database=c["database"],
                                  connect_timeout=30, read_timeout=60)
           with conn.cursor() as cur:
-              # MAX(id) is PK-index-optimised (0.01s). MAX(imported_at) is NOT
-              # indexed and does a full scan of 34.6M rows, which exceeds
-              # read_timeout and drops the connection (measured 2026-12-01:
-              # OperationalError 2013 after 60.1s). Read the newest row by PK
-              # order instead -- same pattern as tools/db_freshness_check.py.
+              # Read the newest row directly by primary key. Never use
+              # SELECT MAX(id) without a FROM: that leaves `id` unbound and
+              # produces MySQL 1054 when the connection lands on a schema
+              # where the column is not visible.
+              cur.execute("SHOW COLUMNS FROM bt_backtest_trades LIKE 'id'")
+              if not cur.fetchone():
+                  raise SystemExit(
+                      "::error::bt_backtest_trades has no id column — "
+                      "check DB_NAME_BACKTESTS / DB_HOST_BACKTESTS; refusing to guess"
+                  )
               cur.execute(
-                  "SELECT MAX(id), "
-                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
+                  "SELECT id, imported_at FROM bt_backtest_trades "
+                  "ORDER BY id DESC LIMIT 1"
               )
               mid, mx = cur.fetchone()
           conn.close()
@@ -129,9 +134,15 @@ jobs:
                                  connect_timeout=30, read_timeout=60)
           with conn.cursor() as cur:
               # Same PK-order read as pre-flight; MAX(imported_at) is unindexed.
+              cur.execute("SHOW COLUMNS FROM bt_backtest_trades LIKE 'id'")
+              if not cur.fetchone():
+                  raise SystemExit(
+                      "::error::bt_backtest_trades has no id column after import — "
+                      "check DB_NAME_BACKTESTS / DB_HOST_BACKTESTS"
+                  )
               cur.execute(
-                  "SELECT MAX(id), "
-                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
+                  "SELECT id, imported_at FROM bt_backtest_trades "
+                  "ORDER BY id DESC LIMIT 1"
               )
               mid, mx = cur.fetchone()
           conn.close()
