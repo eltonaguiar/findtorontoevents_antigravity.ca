@@ -7,6 +7,9 @@ on:
     - cron: '29 * * * *' # Staggered from :50 to reduce push contention
   workflow_dispatch:
 
+env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+
 permissions:
   contents: write
 

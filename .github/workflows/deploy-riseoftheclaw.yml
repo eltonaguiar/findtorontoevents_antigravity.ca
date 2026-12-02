@@ -11,6 +11,9 @@ on:
   #   push: {branches: [main], paths: ['KIMI_RISEOFTHECLAW/data/**', 'tools/deploy_to_ftp.py']}
 
 # Required permissions for GitHub Pages deployment + committing scanner data
+env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+
 permissions:
   contents: write
   pages: write
