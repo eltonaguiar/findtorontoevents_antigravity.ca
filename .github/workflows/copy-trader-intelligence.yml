@@ -3,7 +3,7 @@ name: "Copy Trader Intelligence  Scrape + Analyze + Track"
 on:
   schedule:
     # Every 45 minutes — runs take ~35min, 15min cron caused cancellation cascade
-    - cron: '53,38 * * * *'
+    - cron: '53 * * * *'  # hourly; runs take 28-43m so 38+53 caused pending-run cancellations
   workflow_dispatch:
 
 concurrency:
