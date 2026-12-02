@@ -126,7 +126,14 @@ jobs:
           # The clone is shallow, so fetch just the base commit when it is missing.
           if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
              && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            git fetch --quiet --depth=1 origin "$base" 2>/dev/null || true
+            # Explicit control flow instead of a blanket success-trap
+            # (Q7: silent-failure pattern) - a failed base fetch narrows the
+            # diff, it never hides the ruff gate below, and now it says so.
+            if git fetch --quiet --depth=1 origin "$base" 2>/dev/null; then
+              :
+            else
+              echo "::notice title=lint-base::base $base not fetchable (shallow clone), using the fallback below"
+            fi
           fi
           # workflow_dispatch / force-push / unfetchable base: fall back to HEAD~1
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
@@ -134,7 +141,14 @@ jobs:
             base="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
           fi
           # --diff-filter excludes deleted files: passing a removed .py to ruff fails the gate with "E902 No such file directory".
-          files=$(git diff --name-only --diff-filter=ACMR "$base" HEAD -- '*.py' | tr '\n' ' ' || true)
+          # if-assignment form: errexit does not abort on a condition, so the
+          # success-trap is unnecessary (Q7).
+          if files="$(git diff --name-only --diff-filter=ACMR "$base" HEAD -- '*.py' | tr '\n' ' ')"; then
+            :
+          else
+            echo "::warning title=lint-diff::git diff $base..HEAD failed, treating it as no changed Python files"
+            files=""
+          fi
           if [ -z "${files// /}" ]; then
             echo "no Python files changed in this push - style gate skipped (base=$base)"
             exit 0

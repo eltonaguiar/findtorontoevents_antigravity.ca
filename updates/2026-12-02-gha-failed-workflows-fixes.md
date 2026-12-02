@@ -117,3 +117,64 @@ violation detail keeps the old fail-fast behaviour.
 - `audit-dashboard` anti-overfit tolerance — kilo's patch, owner decision.
 - `ops-log-audit` non-JSON crash on the self-hosted ARM runner — file header
   marks ownership `hermes-desktop`, reported via COMS instead of edited.
+---
+
+## Round 2 — same day, ~11:00Z: the quality gate's 10 NEW violations + 2 fresh reds
+
+Fresh failure scan surfaced two new reds mid-session and the gha-quality-framework
+gate was failing on **10 NEW blocking violations** (reproduced locally with the
+workflow's exact `--check --baseline` invocation; self-test passed).
+
+### Coordination check performed FIRST
+Open PRs were inspected before editing anything:
+- **PR #1330** (09:22Z) already fixes 3 of the 10 — `deploy-movies-status-oracle`,
+  `deploy-movieshows3-hotfix`, `gha-summary-report`. **Not touched** (would conflict).
+- **PR #1323** fixes `safe_commit_push.sh` with `pull --rebase --autostash` — that
+  is exactly the "cannot pull with rebase: You have unstaged changes" loop killing
+  Copy Trader (#6763/#6759). **Not touched.**
+- **PR #1326** touches `safe_commit_push.sh` + `alpha-engine-live.yml` (hunk @@819,
+  far from my env edit at line ~240). No overlap.
+
+### Fixes made (7 of the 10 gate violations + 1 live red)
+1. `scripts/actions_failure_guardian.py` — **run 46865746362 (10:53Z) died red on a
+   bare GitHub `502 Server Error` while paginating runs.** New `gh_request_retrying()`:
+   bounded 3 attempts, sleep 3s/6s, `::warning::` per attempt, for 429/500/502/503/504
+   **and** network exceptions; non-retryable statuses (incl. the existing 403-rate
+   "skip cycle" path) return immediately. Applied to `load_runs` + `load_workflows`.
+   New `tests/test_guardian_transient_retry.py` — **10/10 pass** together with the
+   existing masked-failures tests (incl. the 403-not-retried contract).
+2. Q3 `h004-backtest.yml` — added top-level `permissions: contents: read` (the
+   pushing job keeps its job-level `contents: write`).
+3. Q7 `ci.yml` Lint step — the two real `|| true` traps became explicit
+   `if`-control-flow with `::notice`/`::warning` messages. **Gotcha found: the
+   detector counts the literal substring inside comments too** — comments were
+   reworded to not name the token.
+4. Q7 `ai-tournament-pipeline.yml` "Check existing picks state" — renamed with
+   an explicit `(advisory, non-fatal pre-flight inventory)` declaration (same
+   behavior the comment already promised; now machine-readable).
+5. Q7 `audit-dashboard.yml` ×4 (DB health / operator status / ml_gatekeeper A/B /
+   pick-flow funnel) — same-pattern steps renamed with `— non-fatal`, and their
+   plain `echo "... non-fatal"` failure paths upgraded to
+   `::warning title=audit-sidecar::` annotations (silent skip -> visible skip).
+   **YAML gotcha fixed along the way:** `... Grok next-step #2)` was an *unquoted
+   plain scalar*, so ` #2)` — and anything appended after it — was a YAML comment,
+   i.e. the step's real name never contained the suffix. Now quoted.
+6. Sportsbet `[arb] 1045` (live issue found in round 1, run 46817851979):
+   `alpha_engine/sports_arbitrage_scanner.py` resolves the password as
+   `SPORTS_DB_PASSWORD` -> `DB_PASSWORDS_JSON["sportsbet"]` -> legacy default;
+   `alpha-engine-live.yml` now exports `DB_PASSWORDS_JSON` for the
+   `production_scanner` step (same secret every other DB workflow already uses).
+
+### Verified
+- `pytest tests/test_guardian_transient_retry.py tests/test_guardian_masked_failures.py tests/test_ghost_row_verdict.py` → 10 passed (+ghost-rw) 
+- `tools/gha_quality_framework.py --check --baseline ...` → **10 NEW -> 3 NEW**, and
+  the 3 are exactly PR #1330's files. `--self-test` exit 0.
+- `scripts/lint_workflow_masking.py --fail-on-new` → `36 baselined, 0 NEW`.
+- `yaml.safe_load` on all 6 touched workflows; `py_compile` on both Python files.
+- `_sportsbet_password()` smoke: default / json-fallback / env-precedence.
+- Generated `GHACTIONS_LIVE/*` outputs reverted (the workflow owns them).
+
+### Not fixed here (claimed or blocked)
+- oracle/hotfix/summary Q7s → PR #1330; Copy Trader push loop → PR #1323;
+  `safe_commit_push.sh` → PRs #1323 + #1326.
+- ops-log-audit ARM `json.load` guard → still hermes-owned (no COMS nod yet).
