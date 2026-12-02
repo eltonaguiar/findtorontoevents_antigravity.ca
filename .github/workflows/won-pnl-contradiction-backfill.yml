@@ -58,19 +58,23 @@ jobs:
           DB_STOCKS_NAME: ejaguiar1_stocks
           DB_STOCKS_PORT: '3306'
         run: |
-          APPLY="false"
-          DRY_RUN="true"
+          # APPLY must start EMPTY, not "false". The script's argparse declares
+          # only --apply and --report, so a literal "false" expands into a bare
+          # positional argument and aborts with:
+          #   audit_won_picks_auto.py: error: unrecognized arguments: false
+          #   exit code 2
+          # An empty string expands to zero words, which is the correct "dry run".
+          APPLY=""
 
           if [ "${{ inputs.apply }}" = "true" ]; then
             APPLY="--apply"
             echo "APPLY MODE: WON rows will be corrected to LOST"
+          else
+            echo "DRY RUN MODE: no --apply passed, report only, no DB writes"
           fi
 
-          if [ "${{ inputs.dry_run }}" = "false" ] && [ "${{ inputs.apply }}" = "false" ]; then
-            DRY_RUN="--dry-run-only"
-            echo "DRY RUN MODE: Report only, no changes"
-          fi
-
+          # The previous version set DRY_RUN="--dry-run-only" and never used it.
+          # The script has no such flag, so that variable was dead code. Removed.
           python tools/audit_won_picks_auto.py $APPLY --report reports/won_pnl_contradiction_dryrun_$(date -u +%Y%m%d_%H%M)Z.json
 
       - name: Upload report artifact
