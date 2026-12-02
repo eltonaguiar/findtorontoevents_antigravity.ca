@@ -204,6 +204,16 @@ jobs:
           ALPHA_CONFLUENCE: "1"
           ALPHA_TOURNAMENT: "1"
           ALPHA_MIN_FAMILIES: "2"
+          # audit_sync.sync_to_mysql() resolves AUDIT_DB_* (MYSQL_* first, but those
+          # are deliberately NOT exported here — audit-dashboard.yml documents that
+          # stale MYSQL_* secrets shadow the correct AUDIT_DB_* values and produce
+          # 1045 Access denied). Without these four the scan logged "[AUDIT SYNC]
+          # MySQL credentials not found in env -- skipping MySQL sync" 20+ times
+          # while the job stayed green.
+          AUDIT_DB_HOST: mysql.50webs.com
+          AUDIT_DB_USER: ejaguiar1_stocks
+          AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          AUDIT_DB_NAME: ejaguiar1_stocks
           CRYPTOPANIC_API_KEY: ${{ secrets.CRYPTOPANIC_API_KEY }}
           ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
           ETHPLORER_API_KEY: ${{ secrets.ETHPLORER_API_KEY }}
@@ -238,6 +248,11 @@ jobs:
           PEAD_EQUITY_ENABLED: "1"
           PEAD_REQUIRE_GUIDANCE_RAISE: "0"
           PEAD_EQUITY_PROBATION: "0"
+          # 2026-12-02: the [arb]/sports module inside production_scanner reads
+          # DB_PASSWORDS_JSON["sportsbet"] (exported by every other DB workflow)
+          # - without it the sportsbet leg fell back to the stale inline password
+          # and logged 1045 on the runner IP (run 46817851979).
+          DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
         run: |
           echo "============================================"
           echo "  ALPHA ENGINE v2.0 - Premium Signal Service"
@@ -394,7 +409,11 @@ jobs:
       #  Elite Scorer: score ALL picks (including copy trader / CTA / multi-asset) 
       - name: Score all picks with elite_scorer
         env:
-          PYTHONPATH: ${{ github.workspace }}
+          # elite_scorer.py lives in alpha_engine/, so the workspace root alone is
+          # not importable: the step logged "ModuleNotFoundError: No module named
+          # 'elite_scorer'" and fell through to its `|| echo` guard, leaving every
+          # pick unscored while the job reported success.
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/alpha_engine
         run: |
           python -c "
           from elite_scorer import enrich_picks_with_elite_score
@@ -819,20 +838,44 @@ jobs:
         continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
+          # sync_all_picks_to_mysql.py reads AUDIT_DB_* (see its connect(): password=
+          # os.environ.get("AUDIT_DB_PASS", "stocks")). Passing only DB_PASS made it fall
+          # back to the literal default "stocks" and every run died with
+          # (1045, "Access denied for user 'ejaguiar1_stocks'@'<runner ip>'"), swallowed by
+          # continue-on-error. Both name sets are exported so subprocesses work either way.
+          AUDIT_DB_HOST: mysql.50webs.com
+          AUDIT_DB_USER: ejaguiar1_stocks
+          AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          AUDIT_DB_NAME: ejaguiar1_stocks
           DB_HOST: mysql.50webs.com
           DB_USER: ejaguiar1_stocks
           DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
           DB_NAME: ejaguiar1_stocks
         run: |
-          # 2026-11-16: one retry — failures cluster on transient MySQL '(2013, Lost connection)'
-          if ! python sync_all_picks_to_mysql.py 2>&1; then
-            echo "::warning::MySQL sync attempt 1 failed (transient class?); retrying once after 60s"
-            sleep 60
-            if ! python sync_all_picks_to_mysql.py 2>&1; then
-              echo "::error::Full MySQL sync failed twice — live picks data integrity at risk. Investigate immediately."
-              exit 1
-            fi
+          set -o pipefail
+          attempt() { python sync_all_picks_to_mysql.py 2>&1 | tee "/tmp/sync_$1.log"; return "${PIPESTATUS[0]}"; }
+
+          if attempt 1; then
+            echo "MySQL sync OK on attempt 1"
+            exit 0
           fi
+
+          # An auth rejection cannot be fixed by waiting, and retrying it hid the cause
+          # behind a "transient class?" warning on every run.
+          if grep -qE "\(1045,|\(1044,|\(1130,|Access denied|is not allowed to connect" "/tmp/sync_1.log"; then
+            echo "::error::MySQL sync rejected the credentials for $AUDIT_DB_USER from runner IP $(curl -s --max-time 10 https://api.ipify.org || echo unknown) — credential or 50webs IP allowlist, not transient. Retry skipped."
+            grep -E "Access denied|\(1045,|\(1044,|\(1130," "/tmp/sync_1.log" | tail -3
+            exit 1
+          fi
+
+          echo "::warning::MySQL sync attempt 1 failed (transient class); retrying once after 60s"
+          sleep 60
+          if attempt 2; then
+            echo "MySQL sync OK on attempt 2"
+            exit 0
+          fi
+          echo "::error::Full MySQL sync failed twice — live picks data integrity at risk. Investigate immediately."
+          tail -40 /tmp/sync_2.log
 
       - name: Warn on MySQL sync failure
         if: steps.mysql_sync.outcome == 'failure'

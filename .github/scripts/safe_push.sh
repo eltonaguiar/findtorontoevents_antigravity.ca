@@ -296,6 +296,35 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         exit 1
     fi
 
+    # GH013 "Cannot force-push" / "push declined due to repository rule violations"
+    # is almost always a RACING TIP in this repo, not a real rule violation:
+    # volatile-alt-scanner run 46668479142 (2026-12-01 14:32Z) rebased onto
+    # 896847f at :45, pushed at :53, and main had moved again in those 8 seconds —
+    # so the push was merely non-fast-forward and GitHub's rule engine declined
+    # it as "force-push". PR #1280 taught this loop to retry plain
+    # non-fast-forward rejections; this is the rule-engine spelling of the same
+    # race and it still hit the permanent branch below, failing without a retry.
+    #
+    # Rule: if the ONLY violation listed by the remote is "Cannot force-push",
+    # rebase-and-retry — the next pull --rebase replays onto the new tip and the
+    # push becomes a fast-forward. If any other rule is listed (signed commits,
+    # required checks, GH001 large file, ...) or no violation detail is shown,
+    # fall through to the permanent-rejection handling as before.
+    if echo "$push_output" | grep -qiE "GH013|push declined due to repository rule"; then
+        _violations=$(echo "$push_output" | sed -n 's/^remote: - //p')
+        if [ -n "$_violations" ] && ! echo "$_violations" | grep -viq "cannot force-push"; then
+            jitter=$((RANDOM % 8 + 5))
+            wait_time=$((backoff + jitter))
+            if [ "$wait_time" -gt "$MAX_BACKOFF_SLEEP" ]; then
+                wait_time=$MAX_BACKOFF_SLEEP
+            fi
+            echo "Push declined as force-push but the only rule is force-push — racing tip, backing off ${wait_time}s then rebasing..."
+            sleep "$wait_time"
+            backoff=$((backoff * 2))
+            continue
+        fi
+    fi
+
     # Detect permanent server-side rejection (pre-receive hook / branch protection /
     # GitHub error codes GH001 large-file, GH006 protected branch, GH007 signed-commit
     # required, etc). Retrying produces identical rejection but burns runner clock,

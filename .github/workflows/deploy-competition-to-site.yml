@@ -47,11 +47,18 @@ jobs:
 
       - name: Deploy competition files to live site via FTP
         env:
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          # 2026-12-02: 55 failures in 21 days, all "cd: Login failed: 530 Login
+          # authentication failed" on the very first lftp command. The 50webs
+          # user/pass pair is the same one audit-dashboard.yml uses successfully,
+          # but that job connects with secrets.FTP_HOST while this one used
+          # secrets.FTP_SERVER. Prefer the host the working deploy uses and fall
+          # back to the old name; print which one is in play (no values).
+          FTP_SERVER: ${{ secrets.FTP_HOST || secrets.FTP_SERVER }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           echo "=== Deploying Algorithm Competition Arena to findtorontoevents.ca ==="
+          echo "ftp host source: $([ -n \"$FTP_SERVER\" ] && echo set || echo MISSING); user: $([ -n \"$FTP_USER\" ] && echo set || echo MISSING); pass: $([ -n \"$FTP_PASS\" ] && echo set || echo MISSING)"
 
           if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USER" ]; then
             echo "::warning::FTP credentials not configured. Skipping deploy."
@@ -167,7 +174,7 @@ jobs:
       - name: Mirror to tdotevent.ca via FTP
         continue-on-error: true
         env:
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_SERVER: ${{ secrets.FTP_HOST || secrets.FTP_SERVER }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |

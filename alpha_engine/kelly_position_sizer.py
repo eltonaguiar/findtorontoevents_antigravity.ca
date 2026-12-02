@@ -575,6 +575,53 @@ def compute_position_size(
     return legacy_usd
 
 
+def apply_kelly_sizing(
+    picks: list[dict],
+    portfolio_value: float = 10_000.0,
+    fraction: float = 0.25,
+) -> list[dict]:
+    """Size every pick in a portfolio in place; return the same list.
+
+    ``production_scanner.py`` imports this name (section 6h). Until 2026-12-02 the
+    function did not exist, so the import raised ImportError and every scan logged
+    ``[KELLY] Position sizing skipped (non-fatal): cannot import name
+    'apply_kelly_sizing'`` — the job stayed green while Kelly sizing never ran.
+
+    Each pick is sized with :func:`compute_position_size`, which uses the pick's own
+    ``win_rate`` / ``avg_win_pct`` / ``avg_loss_pct`` when present and falls back to
+    the asset-class defaults otherwise. Picks that already carry ``kelly_size_usd``
+    are left alone. Never raises: an unsizeable pick keeps its previous value, so a
+    single bad row cannot abort a scan.
+    """
+    if not isinstance(picks, list):
+        return picks
+    for pick in picks:
+        if not isinstance(pick, dict):
+            continue
+        if pick.get("kelly_size_usd") is not None:
+            continue
+        stats = {
+            "win_rate": pick.get("win_rate"),
+            "avg_win_pct": pick.get("avg_win_pct"),
+            "avg_loss_pct": pick.get("avg_loss_pct"),
+        }
+        try:
+            pick["kelly_size_usd"] = compute_position_size(
+                pick,
+                stats,
+                active_picks=picks,
+                portfolio_value=portfolio_value,
+                fraction=fraction,
+            )
+        except Exception as exc:  # noqa: BLE001 - sizing must never abort a scan
+            log.warning(
+                "kelly sizing failed for %s: %s",
+                pick.get("symbol") or pick.get("ticker"),
+                exc,
+            )
+    return picks
+
+
 # ---------------------------------------------------------------------------
 # Tiered conviction sizing (2026-05-17, swarm recommendation)
 # ---------------------------------------------------------------------------

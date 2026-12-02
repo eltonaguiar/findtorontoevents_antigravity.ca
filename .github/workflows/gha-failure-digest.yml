@@ -52,7 +52,16 @@ jobs:
 
       - name: Sweep latest run per workflow and fetch failing raw logs
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          # Per-repo token, NOT the shared account GH_PAT (2026-12-02): this sweep
+          # is the digest's heaviest read (run list for 300 runs + one raw log per
+          # failing job). It shared the account-wide 5000/hr bucket with the whole
+          # fleet, which emptied hourly during the 12-02 incident and made THIS
+          # reporter go red at 06:59Z and 07:06Z while everybody else was already
+          # failing. github.token has its own 1000/hr per-repo bucket that almost
+          # nothing else uses (~6% by the ops-log-audit budget notes), so the sweep keeps
+          # reporting even when the PAT bucket is gone. Issue posting below keeps
+          # the PAT (low volume, and it degrades to ::warning by design).
+          GH_TOKEN: ${{ github.token }}
           SCAN_LIMIT: ${{ github.event.inputs.limit || '300' }}
         run: |
           python3 tools/gha_raw_logs.py \
