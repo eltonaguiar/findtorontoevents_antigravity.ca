@@ -28,11 +28,117 @@ if str(REPO_ROOT) not in sys.path:
 
 from audit_trail.asset_classification import canonicalize_symbol
 
-# ── MySQL config ──
-os.environ.setdefault("AUDIT_DB_HOST", "mysql.50webs.com")
-os.environ.setdefault("AUDIT_DB_USER", "ejaguiar1_stocks")
-os.environ.setdefault("AUDIT_DB_PASS", "stocks")
-os.environ.setdefault("AUDIT_DB_NAME", "ejaguiar1_stocks")
+# ── MySQL config ──────────────────────────────────────────────────────────
+# Resolved lazily by resolve_db_config(). Do NOT setdefault placeholder
+# credentials here: a bogus password makes pymysql authenticate as the wrong
+# user (or fail with 1045) and, under the workflow's continue-on-error, the
+# failure was invisible. Only non-secret host/user/db defaults are baked in;
+# the password must come from the environment.
+
+_DEFAULT_DB_HOST = "mysql.50webs.com"
+_DEFAULT_DB_USER = "ejaguiar1_stocks"
+_DEFAULT_DB_NAME = "ejaguiar1_stocks"
+_DEFAULT_DB_PORT = "3306"
+
+
+class DbConfigError(RuntimeError):
+    """Raised when no usable MySQL password can be resolved (message is non-secret)."""
+
+
+def resolve_db_config(env=None, allow_canonical=True):
+    """Resolve MySQL connection settings without inventing a password.
+
+    Precedence per field:
+      1. ``AUDIT_DB_*``  (what audit_trail/mysql_client.py uses)
+      2. ``DB_*``        (what .github/workflows/alpha-engine-live.yml exports
+                          for the Full MySQL sync step)
+      3. ``tools.db_env`` canonical credentials (e.g. ``DB_PASSWORDS_JSON`` /
+         ``MYSQL_PASSWORD`` / ``DB_STOCKS_PASSWORD``) when available
+      4. safe non-secret defaults for host / port / user / database
+
+    ``AUDIT_DB_PASS`` and ``DB_PASS`` are both honoured as the password source.
+    There is deliberately NO literal password fallback: if nothing resolves,
+    ``DbConfigError`` is raised with a message naming the variables to set
+    (never their values).
+    """
+    environ = os.environ if env is None else env
+
+    def pick(*names, default=None):
+        for name in names:
+            try:
+                raw = environ.get(name)
+            except AttributeError:  # pragma: no cover - mapping always has .get
+                raw = None
+            if raw is None:
+                continue
+            value = str(raw).strip()
+            if value:
+                return value
+        return default
+
+    host = pick("AUDIT_DB_HOST", "DB_HOST", default=_DEFAULT_DB_HOST)
+    user = pick("AUDIT_DB_USER", "DB_USER", default=_DEFAULT_DB_USER)
+    database = pick("AUDIT_DB_NAME", "DB_NAME", default=_DEFAULT_DB_NAME)
+    port_raw = pick("AUDIT_DB_PORT", "DB_PORT", default=_DEFAULT_DB_PORT)
+    try:
+        port = int(str(port_raw).strip())
+    except (TypeError, ValueError):
+        raise DbConfigError(
+            f"invalid MySQL port {port_raw!r}; set AUDIT_DB_PORT or DB_PORT to an integer"
+        )
+
+    password = pick("AUDIT_DB_PASS", "DB_PASS")
+
+    if not password and allow_canonical:
+        password = _canonical_db_password()
+
+    if not password:
+        raise DbConfigError(
+            "no MySQL password resolved for sync_all_picks_to_mysql.py — set "
+            "AUDIT_DB_PASS or DB_PASS (or the canonical DB_PASSWORDS_JSON / "
+            "MYSQL_PASSWORD). Refusing to connect with a placeholder password."
+        )
+
+    return {
+        "host": host,
+        "port": port,
+        "user": user,
+        "password": password,
+        "database": database,
+    }
+
+
+def _canonical_db_password():
+    """Best-effort read of tools.db_env's canonical stocks password (may be None)."""
+    try:
+        from tools.db_env import get_stocks_creds
+    except ImportError:
+        return None
+    try:
+        creds = get_stocks_creds(raise_on_missing=False) or {}
+    except Exception:
+        return None
+    return (creds.get("password") or "").strip() or None
+
+
+def _export_audit_db_env(config):
+    """Mirror resolved creds into AUDIT_DB_* for downstream helpers.
+
+    ``audit_trail.mysql_client`` (used by the strategy-stats refresh) only
+    reads AUDIT_DB_* / db_env names, so without this the sync would succeed
+    while the stats refresh silently failed whenever only DB_* was exported.
+    Existing explicit AUDIT_DB_* values are left untouched.
+    """
+    mapping = {
+        "AUDIT_DB_HOST": config["host"],
+        "AUDIT_DB_PORT": str(config["port"]),
+        "AUDIT_DB_USER": config["user"],
+        "AUDIT_DB_PASS": config["password"],
+        "AUDIT_DB_NAME": config["database"],
+    }
+    for key, value in mapping.items():
+        if value and not os.environ.get(key):
+            os.environ[key] = value
 
 # ── Asset class derivation ──
 
@@ -422,19 +528,24 @@ class PickSyncer:
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             import pymysql
 
+        # Resolve AUDIT_DB_* / DB_* / canonical creds; raises DbConfigError
+        # (non-secret message) instead of silently using a placeholder password.
+        config = resolve_db_config()
+        _export_audit_db_env(config)
+
         self.conn = pymysql.connect(
-            host=os.environ.get("AUDIT_DB_HOST", "mysql.50webs.com"),
-            port=int(os.environ.get("AUDIT_DB_PORT", "3306")),
-            user=os.environ.get("AUDIT_DB_USER", "ejaguiar1_stocks"),
-            password=os.environ.get("AUDIT_DB_PASS", "stocks"),
-            database=os.environ.get("AUDIT_DB_NAME", "ejaguiar1_stocks"),
+            host=config["host"],
+            port=config["port"],
+            user=config["user"],
+            password=config["password"],
+            database=config["database"],
             connect_timeout=15,
             read_timeout=30,
             write_timeout=30,
             charset="utf8mb4",
             autocommit=True,
         )
-        print(f"Connected to MySQL: {os.environ.get('AUDIT_DB_HOST')}")
+        print(f"Connected to MySQL: {config['host']}/{config['database']} as {config['user']}")
 
     def _register_run(self):
         """Register this sync run in at_aggregation_runs."""
