@@ -45,6 +45,13 @@ WHAT THE TESTS PIN
     6. H-236's `mega10_same_window_mean_bps`, which -- unlike fx_carry -- is a
        TRUE same-window claim, reconciled offline against the PIT-universe
        artifact it copies its window from.
+    7. The checkability of every label, bucketed by WHY it cannot be verified.
+       Test 2 can only police a label when both the artifact's observed series
+       and the block's declared window are present. On 2026-12-01 that was 1 of
+       76. The remaining 75 were simply skipped -- correctly, but silently, so
+       nobody could tell a tolerated gap from an unnoticed one. This test names
+       the split and distinguishes the labels a generator edit can close from
+       the ones no artifact can ever close.
 
     Read-only. These tests assert on committed artifacts; they regenerate
     nothing and write nothing.
@@ -95,6 +102,44 @@ WINDOW_DECLARING_ARTIFACTS = {
     "strategy_bt_crypto_2026-06-11.json",  # timestamped window
     "strategy_bt_crypto_handoff_v2_2026-06-11.json",
     "turn_of_month_2026-11-22.json",
+}
+
+# --- Checkability split, measured 2026-12-01. --------------------------------
+# Test 2 checks a label only when BOTH sides exist: the artifact's own observed
+# series (`_observed_window`) and the block's declared `window`
+# (`_declared_window`). Everything else is skipped. This is the count of what
+# test 2 actually reaches, by reason, so the gap is stated instead of tolerated.
+#
+#   checkable                            both sides present -> test 2 polices it
+#   artifact_window_but_label_silent     artifact knows its window; the LABEL does
+#                                        not record one. A generator edit can close
+#                                        this -- the artifact already holds the
+#                                        evidence. Highest-value bucket.
+#   label_window_but_no_artifact_series  the label names a window, but the artifact
+#                                        carries no series to compare it against.
+#                                        Cannot be closed by a code edit alone.
+#   no_artifact_window                   neither side present. No test can ever
+#                                        check these; only a generator can.
+CHECKABLE = "checkable"
+ARTIFACT_WINDOW_BUT_LABEL_SILENT = "artifact_window_but_label_silent"
+LABEL_WINDOW_BUT_NO_ARTIFACT_SERIES = "label_window_but_no_artifact_series"
+NO_ARTIFACT_WINDOW = "no_artifact_window"
+
+LABEL_CHECKABILITY = {
+    # 72 x bench_cum_return_same_windows. The label IS honest -- it compounds the
+    # benchmark leg from each trade's own entry/exit dates -- but the artifact
+    # contains no independent series to check a declared window against, so
+    # recording one would be self-attestation dressed as verification.
+    "benchmark_ledger_proof_2026-10-19.json": {NO_ARTIFACT_WINDOW: 72},
+    # the known violation: both sides present, and they disagree
+    "fx_carry_20261122.json": {CHECKABLE: 1},
+    # artifact declares window{start,end}; the LABEL is a bare float. The next
+    # regeneration of tools/h236_h201_pit_universe.py closes this bucket.
+    "h236_h201_pit_universe_2026-11-23.json": {ARTIFACT_WINDOW_BUT_LABEL_SILENT: 1},
+    # an H-230 defect descriptor string, not a measurement label
+    "hypothesis_registry.json": {NO_ARTIFACT_WINDOW: 1},
+    # baselines_same_window_same_geometry, a dict of {n, wr_pct, pf, avg_net_pct}
+    "strategy_bt_memecoin_2026-06-11.json": {NO_ARTIFACT_WINDOW: 1},
 }
 
 # Known violations: artifact -> recorded reason. Removing the pin requires
@@ -227,6 +272,25 @@ def _load(name: str):
     if not path.exists():
         pytest.skip(f"{name} not present in this checkout")
     return json.loads(path.read_text())
+
+
+def _label_checkability(doc, block):
+    """Which of the four cases a `*_same_window` label falls into.
+
+    Test 2 can only reject a label when both the artifact's observed window and
+    the block's declared window are present. Returning the case name (rather
+    than a bool) lets test 7 distinguish a gap a generator can close from one no
+    artifact can close, and makes an unexpected fifth case impossible to hide.
+    """
+    observed = _observed_window(doc)
+    declared = _declared_window(block)
+    if observed is not None and declared is not None:
+        return CHECKABLE
+    if observed is not None:
+        return ARTIFACT_WINDOW_BUT_LABEL_SILENT
+    if declared is not None:
+        return LABEL_WINDOW_BUT_NO_ARTIFACT_SERIES
+    return NO_ARTIFACT_WINDOW
 
 
 # --------------------------------------------------------------------------- #
@@ -486,3 +550,102 @@ def test_h236_generator_masks_both_books_with_one_shared_window():
             f"h236 now hardcodes {hardcoded}; the books would no longer share the "
             "PIT artifact's window."
         )
+
+
+# --------------------------------------------------------------------------- #
+# 7. what test 2 cannot reach, stated instead of tolerated
+# --------------------------------------------------------------------------- #
+TESTS_THAT_POLICE_A_LABEL = ("test_same_window_blocks_that_declare_a_window_match"
+                            "_the_observed_series")
+
+
+def test_every_same_window_label_is_classified_and_the_unseen_ones_are_named():
+    """A label test 2 skips must show up here, not disappear.
+
+    Test 2 uses `if declared is None: continue` and `if observed is None:
+    continue`. Both are correct -- you cannot compare against a window that was
+    never written down -- but a `continue` produces no output, so a corpus that
+    is 99 percent uncheckable looks identical to one that is fully checked. That
+    is how 75 of 76 labels sat outside test 2 while the rule reported success.
+
+    "Outside test 2" is not the same as "unverified", and this test keeps the
+    three cases apart:
+
+      * 1 label IS verified by direct window comparison -- fx_carry, and it
+        fails (test 3).
+      * 1 label is verified by RECONCILIATION rather than comparison -- h236's
+        `mega10_same_window_mean_bps`, against the PIT artifact it copies its
+        window from (test 6). Its artifact records `window`; the label itself is
+        a bare float, which is why test 2 skips it. Nothing is unknown here, the
+        comparison just lives in a different test.
+      * 74 labels have no window recorded AND no series to reconcile against.
+        These are the genuinely unverifiable ones. The label stays honest -- the
+        ledger compounds the benchmark leg from each trade's own dates -- but no
+        test can confirm it from the artifact alone.
+
+    Nothing here verifies the 74. What this test does is make the number visible
+    and require it to change deliberately: a label leaving an uncheckable bucket
+    must be a generator writing its window down, and a label JOINING one must be
+    someone asserting a same-window comparison with no geometry recorded. Pinned
+    by reason, so "artifact holds the evidence, label omits it" (closeable) never
+    gets confused with "no series exists" (not closeable by any code edit).
+    """
+    observed = {}
+    totals = {CHECKABLE: 0, ARTIFACT_WINDOW_BUT_LABEL_SILENT: 0,
+              LABEL_WINDOW_BUT_NO_ARTIFACT_SERIES: 0, NO_ARTIFACT_WINDOW: 0}
+    for path, doc in _iter_json(REPORTS):
+        for _where, block in _find_same_window_keys(doc):
+            case = _label_checkability(doc, block)
+            totals[case] += 1
+            observed.setdefault(path.name, {}).setdefault(case, 0)
+            observed[path.name][case] += 1
+
+    assert observed == LABEL_CHECKABILITY, (
+        "The checkability of `*_same_window` labels changed.\n"
+        f"  recorded: {LABEL_CHECKABILITY}\n"
+        f"  observed: {observed}\n"
+        "A label moving OUT of an uncheckable bucket is progress -- record it. "
+        "A label moving IN means something asserted a same-window comparison "
+        "without recording the window: write the `window` field into the "
+        "artifact instead of pinning it here."
+    )
+
+    # No label may fall through the classifier. If these four do not partition
+    # the inventory, a fifth case exists and test 2 is skipping something nobody
+    # has counted.
+    assert sum(totals.values()) == sum(SAME_WINDOW_INVENTORY.values()) == 76, (
+        f"Classification does not partition the inventory: {totals} vs "
+        f"{sum(SAME_WINDOW_INVENTORY.values())} pinned labels. A label is falling "
+        "outside every bucket -- extend _label_checkability before trusting test 2."
+    )
+
+    # Test 2's reach, asserted as a number so it cannot shrink unnoticed.
+    assert totals[CHECKABLE] == 1, (
+        f"{TESTS_THAT_POLICE_A_LABEL} now reaches {totals[CHECKABLE]} label(s), "
+        "not 1. If a generator started recording its window, good -- but update "
+        "LABEL_CHECKABILITY and WINDOW_DECLARING_ARTIFACTS together, because the "
+        "observability changed and the graph check in test 2 is what uses it."
+    )
+
+    # The honest headline: how much of the corpus test 2 actually reaches. Stated
+    # as "outside test 2" rather than "unverified", because h236 is covered by
+    # reconciliation in test 6 and only the 74 no-window labels are unknowns.
+    outside_test_2 = 76 - totals[CHECKABLE]
+    assert outside_test_2 == 75, (
+        f"{outside_test_2} labels are outside test 2, not 75. Re-derive the "
+        "breakdown in the module docstring before citing a coverage figure."
+    )
+
+    # The closeable bucket is the actionable one, and it must stay named even
+    # while it is small -- it is the only one a code change can empty.
+    assert totals[ARTIFACT_WINDOW_BUT_LABEL_SILENT] == 1, (
+        f"Closeable-by-generator count changed to "
+        f"{totals[ARTIFACT_WINDOW_BUT_LABEL_SILENT]}. These are labels whose "
+        "artifact already holds the evidence, so the fix is a generator writing "
+        "`window` into the label -- do that instead of adjusting this count. "
+        "Note h236 currently sits here and is verified by reconciliation "
+        "(test 6), not by comparison: moving it to checkable means emitting "
+        "verdict.mega10_same_window_mean_bps as a dict carrying its window, "
+        "NOT adding a window to books.MEGA_10, which does not affect this "
+        "classifier."
+    )
