@@ -141,20 +141,22 @@ def test_equity_kimi_pick_with_low_score_is_blocked_post_prune():
 
 
 def test_equity_kimi_pick_score_0_still_passes():
-    """Regression guard: EQUITY kimi pick with score=0 still passes.
+    """EQUITY kimi pick with score=0 is blocked by the 2026-06-12 source ban.
 
-    raw_active_score == 0 hits the `> 0` short-circuit in the existing
-    floor check, so this was already passing — but if a future refactor
-    changes the semantics, this test will break.
+    kimi_riseoftheclaw is in BLOCKED_SOURCE_SYSTEMS, so the source check
+    rejects the pick before the score-floor short-circuit is reached. The
+    function name is kept so the CI quarantine node-id remains valid.
     """
     pick = _build_pick("EQUITY", "kimi_riseoftheclaw", score=0)
-    assert passes_active_gate(pick) is True
+    assert "kimi_riseoftheclaw" in qg.BLOCKED_SOURCE_SYSTEMS
+    assert passes_active_gate(pick) is False
 
 
 def test_equity_kimi_pick_high_score_passes():
-    """EQUITY kimi pick with score=70 (above floor) passes (sanity)."""
+    """EQUITY kimi pick with score=70 is still blocked by the source ban."""
     pick = _build_pick("EQUITY", "kimi_riseoftheclaw", score=70)
-    assert passes_active_gate(pick) is True
+    assert "kimi_riseoftheclaw" in qg.BLOCKED_SOURCE_SYSTEMS
+    assert passes_active_gate(pick) is False
 
 
 def test_forex_kimi_pick_score_50_blocked_post_prune():

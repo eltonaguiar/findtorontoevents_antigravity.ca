@@ -121,17 +121,21 @@ def test_per_class_skill_picks_best():
 # ---------------------------------------------------------------------------
 # 5. Empty state — no portfolios.
 # ---------------------------------------------------------------------------
-def test_empty_state_exits_clean(tmp_path, capsys):
-    # Point to an empty data dir (no pf_portfolios.json present).
+def test_empty_state_exits_clean(tmp_path, capsys, monkeypatch):
+    # The default DATA_DIR points at the real audit_dashboard/data, which may
+    # contain pf_portfolios.json. Force the "no roster" path explicitly so this
+    # test does not depend on checkout state.
+    def _no_roster(*_args, **_kwargs):
+        raise FileNotFoundError("no roster")
+
+    monkeypatch.setattr(me, "load_from_json", _no_roster)
     rc = me.main([
         "--asof", "2026-05-30",
         "--out", str(tmp_path / "report.md"),
         "--json", str(tmp_path / "pf_meta.json"),
         "--dry-run",
     ])
-    # Inject a missing data dir by monkey-patching DATA_DIR — easier: use real
-    # default path; if pf_portfolios.json is absent it should write empty JSON.
-    # Either way exit code 0.
+    # main() catches FileNotFoundError and writes empty arrays.
     assert rc == 0
     # The JSON path passed should contain empty arrays if it was written.
     target = tmp_path / "pf_meta.json"
