@@ -59,12 +59,13 @@ def test_ns_e_filter_present_in_source():
 def test_ns_e_filter_default_off():
     """NS-E: env defaults to '0' (filter OFF — preserves current sizing)."""
     src = _read_gate_source()
-    m = re.search(
-        r'_truthy\(\s*os\.environ\.get\(\s*"FOREX_HARD_DISABLE"\s*\)\s*,\s*"(\d)"\s*\)',
-        src,
-    )
-    assert m is not None, "expected _truthy FOREX_HARD_DISABLE read with default"
-    assert m.group(1) == "1", "NS-E defaults ON (2026-05-15: FOREX halted until carry backtest ships)"
+    # 2026-11-16 live-env refactor: the gate reads FOREX_HARD_DISABLE live with
+    # no literal default and falls back to alpha_engine.config.FOREX_HARD_DISABLE
+    # (resolved default OFF). Assert that shape, not the old inline "0"/"1".
+    m = re.search(r'os\.environ\.get\(\s*"FOREX_HARD_DISABLE"\s*\)', src)
+    assert m is not None, "expected live FOREX_HARD_DISABLE env read"
+    assert "_truthy(" in src[max(0, m.start() - 60):m.start() + 200]
+    assert '"1" if _ae_config.FOREX_HARD_DISABLE else "0"' in src
 
 
 def test_ns_c_filter_fires_only_on_crypto():

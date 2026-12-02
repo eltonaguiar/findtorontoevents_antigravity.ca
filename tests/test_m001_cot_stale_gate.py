@@ -65,6 +65,10 @@ def _common_env(monkeypatch):
     monkeypatch.setenv("BOOK_CONFLICT_GATE_DISABLED", "1")
     monkeypatch.setenv("COT_MATCH_GATE_ENABLED", "0")
     monkeypatch.setenv("COT_DEDUP_GATE_ENABLED", "0")
+    # T2-01 emitter registry hard-kills ("COMMODITY", "multi_asset_cot")
+    # (emitter_whitelist.py toxic pair, added 2026-06-05) after M-001 correctly
+    # stamps; disable it so M-001 is tested in isolation.
+    monkeypatch.setenv("EMITTER_REGISTRY_GATE", "0")
     monkeypatch.setenv("COMMODITY_CTF_WEEKLY_CAP", "off")
     monkeypatch.setenv("COMMODITY_CTF_CAP", "0")
     monkeypatch.setenv("COMMODITY_SOURCE_CAP", "0")

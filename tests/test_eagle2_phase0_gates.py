@@ -65,11 +65,14 @@ def test_regime_terminal_blocked_equity_crypto_forex():
 
 
 def test_equity_dragger_strategies_blocked_2026_06_05():
-    """Edge hunt P0: block copytrader + regime_accumulation on EQUITY emits."""
-    assert ("EQUITY", "multi_asset_copytrader") in BLOCKED_ASSET_STRATEGY_PAIRS
-    assert ("EQUITY", "regime_accumulation") in BLOCKED_ASSET_STRATEGY_PAIRS
-    pick = _pick(ac="EQUITY", strategy="multi_asset_copytrader", source="multi_asset_copytrader")
-    assert passes_active_gate(pick) is False
+    """EQUITY dragger quarantine was withdrawn: below the n>=30 shipping floor.
+
+    PR #552 added these pairs, then follow-up f701d070 removed them after the
+    same-PR analysis found policy-clean n<30 ("NOT shippable"). Pin the actual
+    policy: neither EQUITY pair is blocked.
+    """
+    assert ("EQUITY", "multi_asset_copytrader") not in BLOCKED_ASSET_STRATEGY_PAIRS
+    assert ("EQUITY", "regime_accumulation") not in BLOCKED_ASSET_STRATEGY_PAIRS
 
 
 def test_incubator_gainer_rejected_by_active_gate():
