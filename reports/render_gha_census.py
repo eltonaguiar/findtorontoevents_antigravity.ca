@@ -174,10 +174,18 @@ w("   Every one is `ops-*` laptop plumbing or a superseded scanner. Deleting"
   " and destroys that workflow's run history, so it is left in place pending a"
   " decision. A red badge that nobody can act on is noise, but it is"
   " recoverable noise.")
-w("3. **YAML on `main` that GitHub never registered** - real, and a defect:"
+w("3. **Prose on `main` that GitHub never registered** - real, and a defect:"
   " `.github/workflows/FIXES_2026-03-08.md`, `Untitled-1.md`, and"
-  " `The edge is real. The data proves it.md` are prose committed into the"
-  " workflows directory.")
+  " `The edge is real. The data proves it.md` are notes committed into the"
+  " workflows directory. GitHub only executes `.yml` and `.yaml` there, so"
+  " these are inert, but they sit among real workflows and invite confusion"
+  " when someone greps the directory for a job.")
+w("")
+w("Note on the sibling archives: the `.yml.disabled`, `.yml.retired`, and"
+  " `.yml.draft` files in the same directory are deliberate retirements, not"
+  " defects. GitHub never executes a file whose name does not end in `.yml` or"
+  " `.yaml`, so they are inert by construction and no API record is expected"
+  " for them. Do not \"fix\" them by renaming.")
 w("")
 
 w("## Provenance")
