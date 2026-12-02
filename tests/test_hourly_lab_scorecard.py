@@ -70,7 +70,9 @@ def test_snapshot_persists_json_and_history_once(tmp_path, monkeypatch):
     card = json.loads((tmp_path / "performance.json").read_text())
     assert card["resolved_total"] == 2 and card["open_total"] == 0
     assert abs(card["equity"]["cum_pnl"] - 100.0) < 1e-9   # +2% -1% on $10k
-    assert card["by_family_class"]["technical|EQUITY"]["n"] == 1
+    # fixture rows carry no book, so they belong to the locked g1 cohort
+    assert card["by_family_class"]["g1|technical|EQUITY"]["n"] == 1
+    assert card["by_book"]["g1"]["n"] == 2   # EQUITY + CRYPTO, both unbook-tagged
     assert "CRYPTO" in card["by_class"]
     curve = card["equity"]["curve"]
     assert [row["net_pct"] for row in curve] == [2.0, -1.0]
@@ -78,6 +80,24 @@ def test_snapshot_persists_json_and_history_once(tmp_path, monkeypatch):
     hist = (tmp_path / "performance_history.jsonl").read_text().splitlines()
     assert len(hist) == 1
     assert json.loads(hist[0])["cum_pnl"] == 100.0
+
+
+def test_books_are_never_pooled_and_geometry_is_preregistered(tmp_path, monkeypatch):
+    _wire(tmp_path, monkeypatch)
+    lab.PICKS.write_text(json.dumps(pick("a")) + "\n" + json.dumps(pick("b")) + "\n")
+    lab.RESOLVED.write_text(json.dumps({**closed("a", 2.0), "book": "g1"}) + "\n" +
+                            json.dumps({**closed("b", 1.0), "book": "g2"}) + "\n")
+    card = lab.scorecard(quiet=True)
+    assert card["by_family_class"]["g1|technical|EQUITY"]["n"] == 1
+    assert card["by_family_class"]["g2|technical|EQUITY"]["n"] == 1
+    assert card["by_book"]["g1"]["mean"] == 2.0
+    assert card["by_book"]["g2"]["mean"] == 1.0
+    assert card["books"]["g1"]["breakeven_wr"] == 66.67
+    assert card["books"]["g2"]["breakeven_wr"] == 33.33
+    assert card["books"]["g2"]["active"] is (lab.ACTIVE_BOOK == "g2")
+    # the 2:1 arm can be shown by a hit rate the 1:2 arm cannot
+    assert lab.BOOKS["g2"]["tp_atr"] / lab.BOOKS["g2"]["sl_atr"] == 2.0
+    assert lab.BOOKS["g1"]["tp_atr"] / lab.BOOKS["g1"]["sl_atr"] == 0.5
 
 
 def test_markdown_states_notional_and_breakeven_rate(tmp_path, monkeypatch):

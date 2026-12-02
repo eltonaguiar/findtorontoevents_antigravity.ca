@@ -5065,6 +5065,27 @@
       "data_sample_lock": "reports/hourly_edge_lab/picks.jsonl cycles 2026-12-02T1701Z..T1819Z (n=40 multi-arm picks, 0 resolved)",
       "result": null,
       "kill_reason": null
+    },
+    {
+      "id": "H-283",
+      "asset_class": "MULTI",
+      "family": "hourly_geometry",
+      "description": "The g1 book books take-profit at 1xATR against a stop at 2xATR and holds 30 h. That geometry breaks even only at a 66.7% hit rate BEFORE costs, so a real hourly edge of 55-60% would still score negative: the design cannot detect the edge it exists to find. This arm re-books the same signals at TP 2xATR / SL 1xATR (break-even 33.3%) with a 6 h horizon, so an hourly edge is measured on an hourly clock instead of a 30-hour one.",
+      "test_statistic": "mean net_pct per resolved pick in the g2 book, versus the g1 book on the same instruments; a verdict needs mean > 0 and t >= 2 at >= 30 closes",
+      "acceptance_criteria": {
+        "min_n_resolved": 30,
+        "min_mean_net_pct_gt": 0.0,
+        "min_t": 2.0,
+        "must_beat_g1_book": true,
+        "note": "descriptive only until 30 closes; no tuning on interim marks"
+      },
+      "economic_prior": "a 1:2 reward:risk book needs a 66.7% hit rate before costs to break even; published hourly-trend hit rates sit near 50-60%, so g1 mostly tests its own break-even, not the signal. 2:1 needs 33.3%, so a 55% signal clears it.",
+      "status": "REGISTERED",
+      "registered_at": "2026-12-02",
+      "data_sample_lock": "no pick under book=g2 exists at registration; the g1 cohort (cycles 2026-12-02T1701Z onward) keeps its stored tp/sl/max_hold_h, is scored as its own bucket, and is never pooled with g2",
+      "result": null,
+      "kill_reason": null,
+      "banned_check": "same signals, same instruments, same costs as H-282: this is a geometry replication, not independent evidence, and it cannot confirm the signal on its own."
     }
   ],
   "fork2_new_signals": [

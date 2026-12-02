@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import statistics as st
 import sys
 import time
@@ -47,8 +48,24 @@ CACHE = LAB / "cache"
 
 # Cost per round trip, basis points. Crypto is dearer (fees+slippage), FX cheapest.
 COST_BP = {"EQUITY": 10.0, "CRYPTO": 20.0, "FOREX": 4.0}
-# Family-defined holding limit, in hours, before a time exit.
+# Family-defined holding limit, in hours, before a time exit. Kept as the
+# fallback for rows written before books existed; new picks carry their own hold.
 MAX_HOLD_H = {"EQUITY": 30.0, "CRYPTO": 30.0, "FOREX": 30.0}
+
+# Book geometry (H-283). Every pick stores its own tp/sl/max_hold_h, so changing
+# this cannot rewrite a cohort that is already running: g1 resolves on the numbers
+# it was booked with. Each row carries its `book` and scoring buckets by it, so g1
+# and g2 are never pooled into one family x class verdict.
+BOOKS = {
+    # g1 = H-282's book. TP 1xATR against SL 2xATR breaks even only at a 66.7%
+    # hit rate *before* costs, so a real 55-60% hourly edge still scores negative.
+    "g1": {"tp_atr": 1.0, "sl_atr": 2.0, "hold_h": 30.0},
+    # g2 = H-283's arm. 2:1 breaks even at 33.3%, and a 6 h horizon lets an
+    # hourly edge be judged on an hourly clock instead of a 30-hour one.
+    "g2": {"tp_atr": 2.0, "sl_atr": 1.0, "hold_h": 6.0},
+}
+# New picks are booked into g2. LAB_BOOK=g1 restarts the H-282 geometry.
+ACTIVE_BOOK = os.environ.get("LAB_BOOK") or "g2"
 # Per-family conviction threshold on the -1..+1 score, and picks per class.
 THRESHOLD = {"analyst": 0.25, "technical": 0.30, "pattern": 0.35, "fundamental": 0.25}
 PICKS_PER_FAMILY = 2
@@ -479,8 +496,9 @@ def _resolve_one(pick, now, bar_cache, price_cache):
         hit_tp = (px >= pick["tp"]) if side == "LONG" else (px <= pick["tp"])
         hit_sl = (px <= pick["sl"]) if side == "LONG" else (px >= pick["sl"])
         age_h = (now - start).total_seconds() / 3600.0
+        hold_h = float(pick.get("max_hold_h") or MAX_HOLD_H[pick["asset_class"]])
         reason = "TP" if hit_tp else ("SL" if hit_sl else None)
-        if reason is None and age_h >= MAX_HOLD_H[pick["asset_class"]]:
+        if reason is None and age_h >= hold_h:
             reason = "TIME"
         if reason is None:
             return None
@@ -644,11 +662,14 @@ def emit_cycle(now):
 
     # H-282: collapse arms into one net bet per instrument, after every class and
     # family has been scored (opposite arms can come from different families).
+    book = ACTIVE_BOOK
+    geo = BOOKS[book]
     for bet in collapse_candidates(candidates):
         side = bet["side"]
         px, a = bet["entry"], bet["atr"]
-        tp = px + a * (1.0 if side == "LONG" else -1.0)
-        sl = px - a * 2.0 * (1.0 if side == "LONG" else -1.0)
+        sign = 1.0 if side == "LONG" else -1.0
+        tp = px + a * geo["tp_atr"] * sign
+        sl = px - a * geo["sl_atr"] * sign
         row = {
             "pick_id": f"{cycle_id}-net-{bet['symbol']}",
             "cycle": cycle_id, "opened_at": now.isoformat(),
@@ -658,7 +679,7 @@ def emit_cycle(now):
             "symbol": bet["symbol"], "side": side,
             "entry": px, "tp": tp, "sl": sl, "atr": a,
             "score": bet["score"], "cost_bp": COST_BP[bet["asset_class"]],
-            "max_hold_h": MAX_HOLD_H[bet["asset_class"]], "detail": bet["detail"],
+            "max_hold_h": geo["hold_h"], "book": book, "detail": bet["detail"],
         }
         append_jsonl(PICKS, row)
         emitted += 1
@@ -780,14 +801,18 @@ def build_scorecard(now=None):
                  if not p.get("closed") and p.get("pick_id") not in closed_ids]
     resolved = sorted(resolved, key=lambda r: r.get("closed_at") or "")
 
-    by_fc, by_fam, by_cls = {}, {}, {}
+    by_fc, by_fam, by_cls, by_book = {}, {}, {}, {}
     for r in resolved:
         v = r.get("net_pct")
         if v is None:
             continue
-        by_fc.setdefault((r["family"], r["asset_class"]), []).append(v)
+        # Rows written before books existed were booked by g1: default to the
+        # locked cohort, never to the live arm.
+        book = r.get("book") or "g1"
+        by_fc.setdefault((book, r["family"], r["asset_class"]), []).append(v)
         by_fam.setdefault(r["family"], []).append(v)
         by_cls.setdefault(r["asset_class"], []).append(v)
+        by_book.setdefault(book, []).append(v)
 
     allv = [r["net_pct"] for r in resolved if r.get("net_pct") is not None]
     total, dd = _drawdown([v / 100.0 * NOTIONAL for v in allv])
@@ -836,7 +861,14 @@ def build_scorecard(now=None):
         "overall": block(allv),
         "by_class": {k: block(v) for k, v in sorted(by_cls.items())},
         "by_family": {k: block(v) for k, v in sorted(by_fam.items())},
-        "by_family_class": {f"{f}|{c}": block(v) for (f, c), v in sorted(by_fc.items())},
+        "books": {k: {"tp_atr": b["tp_atr"], "sl_atr": b["sl_atr"],
+                      "hold_h": b["hold_h"],
+                      "breakeven_wr": round(b["sl_atr"] / (b["tp_atr"] + b["sl_atr"]) * 100.0, 2),
+                      "active": k == ACTIVE_BOOK}
+                  for k, b in BOOKS.items()},
+        "by_book": {k: block(v) for k, v in sorted(by_book.items())},
+        "by_family_class": {f"{b}|{f}|{c}": block(v)
+                            for (b, f, c), v in sorted(by_fc.items())},
         "equity": {"cum_pnl": total, "max_drawdown": dd,
                    "return_on_notional": total / NOTIONAL * 100.0 if NOTIONAL else 0.0,
                    "curve": curve},
@@ -878,14 +910,26 @@ def scorecard_markdown(card):
     L.append("## Family × class (the only buckets that may be judged)")
     L.append("")
     if card["by_family_class"]:
-        L.append("| family | class | n | WR | mean net % | PF | t | verdict |")
-        L.append("|---|---|---:|---:|---:|---:|---:|---|")
+        L.append("| book | family | class | n | WR | mean net % | PF | t | verdict |")
+        L.append("|---|---|---|---:|---:|---:|---:|---:|---|")
         for key, s in card["by_family_class"].items():
-            fam, klass = key.split("|")
-            L.append(f"| {fam} | {klass} | {s['n']} | {f(s['wr'], '.1f') if s['wr'] is not None else '--'} | "
+            book, fam, klass = key.split("|")
+            L.append(f"| {book} | {fam} | {klass} | {s['n']} | "
+                     f"{f(s['wr'], '.1f') if s['wr'] is not None else '--'} | "
                      f"{f(s['mean'])} | {f(s['pf'], '.2f')} | {f(s['t'], '+.2f')} | **{s['verdict']}** |")
     else:
         L.append("_empty — nothing has closed yet_")
+    L.append("")
+    L.append("## Books under test")
+    L.append("")
+    L.append("| book | geometry | hold | break-even WR | n | mean net % | verdict |")
+    L.append("|---|---|---:|---:|---:|---:|---|")
+    for name, g in card["books"].items():
+        s = card["by_book"].get(name)
+        L.append(f"| {name}{' (active)' if g['active'] else ''} | "
+                 f"TP {g['tp_atr']:g}×ATR / SL {g['sl_atr']:g}×ATR | {g['hold_h']:g} h | "
+                 f"{g['breakeven_wr']:.1f}% | {s['n'] if s else 0} | "
+                 f"{f(s['mean']) if s else '--'} | {s['verdict'] if s else 'INSUFFICIENT'} |")
     L.append("")
     L.append("## Pooled by family and by class")
     L.append("")
@@ -903,7 +947,8 @@ def scorecard_markdown(card):
     L.append(f"- Open picks: **{card['open_total']}** " +
              (", ".join(f"{k} {v}" for k, v in sorted(card["open_by_class"].items())) or "--"))
     L.append(f"- Oldest open pick: **{card['oldest_open_hours'] if card['oldest_open_hours'] is not None else '--'} h** "
-             "(30 h limit ⇒ time exits start at the first cohort + 30 h)")
+             "(each book exits on its own hold limit, so time exits start at "
+             "first cohort + that book's hold)")
     L.append("")
     L.append("## How to read this")
     L.append("")
@@ -914,7 +959,12 @@ def scorecard_markdown(card):
              "log the kill in `reports/hypothesis_registry.json`, stop paying its costs.")
     L.append("- **CANDIDATE** needs mean > 0 *and* t ≥ 2; even then it is a paper claim, not a "
              "promotion, and never capital.")
-    L.append("- Break-even win rate at TP 1×ATR / SL 2×ATR is **66.7%** before costs.")
+    for name, g in card["books"].items():
+        L.append(f"- **{name}** breaks even at a **{g['breakeven_wr']:.1f}%** win rate before "
+                 f"costs (TP {g['tp_atr']:g}×ATR / SL {g['sl_atr']:g}×ATR): a 55% hit rate "
+                 + ("cannot clear it, so that book tests its own break-even rather than "
+                    "the signal." if g["breakeven_wr"] > 55 else
+                    "clears it, so that book can show the signal."))
     L.append("")
     L.append(f"Provenance: `reports/hourly_edge_lab/{{picks,resolved}}.jsonl` → "
              f"`performance.json` (this snapshot) → `performance_history.jsonl` (every snapshot).")
