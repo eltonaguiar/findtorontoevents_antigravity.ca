@@ -61,10 +61,52 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
 API = "https://api.github.com"
+
+_USER_AGENT = "gha-step-outcome-report/1.0"
+
+
+def _auth_headers(token: str) -> Dict[str, str]:
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": _USER_AGENT,
+    }
+
+
+class _StripAuthRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects but drop credentials on cross-host hops.
+
+    GitHub's log endpoints 302-redirect to blob/receiver hosts whose signed URL
+    carries its own auth. Forwarding the bearer ``Authorization`` header to that
+    host returns 401 and turns a green run's log download into "unavailable",
+    which silently disables the masking check. Only the initial api.github.com
+    request needs the token.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            old_host = urllib.parse.urlparse(req.full_url).hostname
+            new_host = urllib.parse.urlparse(newurl).hostname
+            if old_host and new_host and old_host != new_host:
+                for h in ("Authorization", "Cookie"):
+                    try:
+                        new.remove_header(h)
+                    except KeyError:
+                        pass
+        return new
+
+
+_OPENER = urllib.request.build_opener(_StripAuthRedirect)
 
 # Steps counted as "failed" for the jobs-endpoint signals.
 STEP_FAIL_CONCLUSIONS = {"failure", "timed_out", "cancelled"}
@@ -87,19 +129,11 @@ def _is_error_line(line: str) -> bool:
 # --------------------------------------------------------------------------- #
 def _http_get(url: str, token: str, timeout: int = 60) -> Tuple[int, Optional[Any]]:
     """Return (status_code, parsed_json) or (status_code, None)."""
-    req = __import__("urllib.request").request.Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "gha-step-outcome-report/1.0",
-        },
-    )
+    req = urllib.request.Request(url, headers=_auth_headers(token))
     try:
-        with __import__("urllib.request").request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
-    except __import__("urllib.error").error.HTTPError as e:
+    except urllib.error.HTTPError as e:
         return e.code, None
     except Exception:
         return 0, None
@@ -160,31 +194,33 @@ def resolve_workflow_latest_run(token: str, repo: str, workflow: str) -> Optiona
 
 
 def fetch_log_zip(token: str, repo: str, run_id: int) -> Optional[zipfile.ZipFile]:
-    status_code = 0
-    try:
-        req = __import__("urllib.request").request.Request(
-            f"{API}/repos/{repo}/actions/runs/{run_id}/logs",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": "gha-step-outcome-report/1.0",
-            },
-        )
-        with __import__("urllib.request").request.urlopen(req, timeout=120) as resp:
-            status_code = resp.status
-            blob = resp.read()
-    except __import__("urllib.error").error.HTTPError as e:
-        status_code = e.code
-        blob = b""
-    except Exception:
-        return None
-    if status_code != 200 or not blob:
-        return None
-    try:
-        return zipfile.ZipFile(io.BytesIO(blob))
-    except zipfile.BadZipFile:
-        return None
+    """Download the run log archive, following redirects without leaking auth.
+
+    Returns a ZipFile, or None when the archive is not (yet) downloadable. The
+    archive can lag the run: while the run is still in progress GitHub may return
+    a non-200 for a moment, so we retry a few times with a short backoff.
+    """
+    url = f"{API}/repos/{repo}/actions/runs/{run_id}/logs"
+    last_status = 0
+    for attempt in range(3):
+        req = urllib.request.Request(url, headers=_auth_headers(token))
+        try:
+            with _OPENER.open(req, timeout=120) as resp:
+                last_status = resp.status
+                blob = resp.read()
+        except urllib.error.HTTPError as e:
+            last_status = e.code
+            blob = b""
+        except Exception:
+            blob = b""
+        if last_status == 200 and blob:
+            try:
+                return zipfile.ZipFile(io.BytesIO(blob))
+            except zipfile.BadZipFile:
+                return None
+        if attempt < 2:
+            time.sleep(2 * (attempt + 1))
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -241,6 +277,11 @@ def _job_by_name(jobs: List[Dict[str, Any]], filename: str) -> Optional[Dict[str
     return None
 
 
+def _step_specificity(step: str) -> int:
+    """Ranking for dedup: a real command beats an unknown '?' step."""
+    return 0 if not step or step == "?" else len(step)
+
+
 def scan_logs(zf: zipfile.ZipFile, jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Return masked step failures found in a run's raw logs.
 
@@ -248,9 +289,12 @@ def scan_logs(zf: zipfile.ZipFile, jobs: List[Dict[str, Any]]) -> List[Dict[str,
     that already concluded ``failure`` is red on its own and needs no masking
     report. The step is identified by the most recent ``##[group]Run <command>``
     block; the evidence is the full error line (timestamp stripped).
+
+    A run's archive usually contains both a combined ``<idx>_<job>.txt`` and
+    per-step ``<job>/<n>_<step>.txt`` files that repeat the same error line, so
+    findings are deduplicated on (job, evidence) keeping the most specific step.
     """
-    findings: List[Dict[str, Any]] = []
-    seen: set = set()
+    raw: List[Dict[str, Any]] = []
     for info in zf.infolist():
         if info.is_dir() or info.file_size == 0 or info.file_size > 20 * 1024 * 1024:
             continue
@@ -258,8 +302,6 @@ def scan_logs(zf: zipfile.ZipFile, jobs: List[Dict[str, Any]]) -> List[Dict[str,
             text = zf.read(info).decode("utf-8", errors="replace")
         except Exception:
             continue
-        # Attribute the file to a job by filename; fall back to the job map key
-        # embedded in the filename (GitHub names job logs "<idx>_<job>.txt").
         job = _job_by_name(jobs, info.filename)
         if job is None:
             stem = os.path.basename(info.filename).lower()
@@ -278,11 +320,7 @@ def scan_logs(zf: zipfile.ZipFile, jobs: List[Dict[str, Any]]) -> List[Dict[str,
                 current_step = line[len("##[group]Run "):].strip()
                 continue
             if _is_error_line(line):
-                key = (job.get("name"), current_step)
-                if key in seen:
-                    continue
-                seen.add(key)
-                findings.append(
+                raw.append(
                     {
                         "job": job.get("name") or "?",
                         "step": current_step,
@@ -291,7 +329,18 @@ def scan_logs(zf: zipfile.ZipFile, jobs: List[Dict[str, Any]]) -> List[Dict[str,
                         "url": job.get("html_url") or "",
                     }
                 )
-    return findings
+
+    best: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    order: List[Tuple[str, str]] = []
+    for f in raw:
+        key = (f["job"], f["evidence"])
+        prev = best.get(key)
+        if prev is None:
+            best[key] = f
+            order.append(key)
+        elif _step_specificity(f["step"]) > _step_specificity(prev["step"]):
+            best[key] = f
+    return [best[k] for k in order]
 
 
 # --------------------------------------------------------------------------- #
