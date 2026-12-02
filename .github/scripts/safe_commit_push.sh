@@ -39,6 +39,23 @@ _sanitize() {
     fi
 }
 
+# Helper: prove that a prior rejected push actually landed before exiting 0.
+# Checks the remote tip first; if it moved, fetches and checks ancestry.
+_remote_has_head() {
+    local local_head remote_tip
+    local_head=$(git rev-parse HEAD 2>/dev/null || echo "")
+    [ -n "$local_head" ] || return 1
+    remote_tip=$(timeout "${GIT_NET_TIMEOUT}" git ls-remote origin refs/heads/main 2>/dev/null | awk 'NR==1{print $1}')
+    [ -n "$remote_tip" ] || return 1
+    if [ "$local_head" = "$remote_tip" ]; then
+        return 0
+    fi
+    if timeout "${GIT_NET_TIMEOUT}" git fetch -q --no-recurse-submodules origin main 2>/dev/null; then
+        git merge-base --is-ancestor "$local_head" FETCH_HEAD 2>/dev/null && return 0
+    fi
+    return 1
+}
+
 # Stage files
 for f in "${files_to_add[@]}"; do
     git add "$f" 2>/dev/null || true
@@ -54,6 +71,7 @@ fi
 git stash 2>/dev/null || true
 
 backoff=$INITIAL_BACKOFF
+prior_push_rejected=false
 for attempt in $(seq 1 $MAX_RETRIES); do
     echo "=== Push attempt $attempt/$MAX_RETRIES ==="
 
@@ -90,6 +108,16 @@ for attempt in $(seq 1 $MAX_RETRIES); do
 
     if git diff --cached --quiet; then
         echo "No changes after pull — already up to date"
+        # A failed push leaves our commit in local HEAD, so the next attempt sees
+        # no staged diff. Do NOT report success unless the remote actually has it.
+        if [ "$prior_push_rejected" = true ]; then
+            if _remote_has_head; then
+                echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
+                exit 0
+            fi
+            echo "::error::A prior push was rejected and local HEAD is not present on origin/main"
+            exit 1
+        fi
         exit 0
     fi
 
@@ -136,6 +164,18 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         exit 1
     fi
 
+    # GH013 / "Cannot force-push" is a non-fast-forward rejection on a protected
+    # branch. A fresh pull --rebase on the next attempt turns it into a
+    # fast-forward, so classify it as retryable instead of stalling here.
+    if echo "$push_output" | grep -qiE "GH013|Cannot force-push"; then
+        prior_push_rejected=true
+        echo "Push rejected with GH013/non-fast-forward on attempt $attempt, retrying after fresh pull..."
+        sleep $backoff
+        backoff=$((backoff * 2))
+        continue
+    fi
+
+    prior_push_rejected=true
     echo "Push failed on attempt $attempt, backing off ${backoff}s..."
     sleep $backoff
     backoff=$((backoff * 2))  # exponential backoff: 3, 6, 12, 24, 48
