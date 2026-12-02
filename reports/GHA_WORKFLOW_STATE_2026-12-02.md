@@ -3,20 +3,19 @@
 **403 live workflows** on `origin/main`. The API returns 413 records: 403 live + 7 tombstones (deleted files whose records persist) + 3 `dynamic/*` (Dependabot, Pages, Copilot — not files). Every live workflow has an API record; none are invisible.
 
 Log text is read from the API ZIP because `gh run view --log` returns 0 bytes on this host.
-**233 of 403 live workflows have real log text**; the rest are stated as gaps, not passes.
+**343 of 403 live workflows have real log text**; the rest are stated as gaps, not passes.
 
 | verdict (live only) | workflows |
 |---|---|
-| LOG_READ | 189 |
-| NOT_SWEPT | 118 |
-| PARTLY_SKIPPED | 45 |
+| LOG_READ | 285 |
+| PARTLY_SKIPPED | 59 |
 | NOT_SCANNED | 28 |
-| LOG_UNAVAILABLE | 15 |
-| NO_RUN | 3 |
+| LOG_UNAVAILABLE | 21 |
+| NO_RUN | 4 |
 | no_jobs | 3 |
-| FAILED_STEP | 2 |
+| FAILED_STEP | 3 |
 
-latest conclusion (live only): success 281, no run 111, in_progress 5, pending 2, cancelled 2, failure 2
+latest conclusion (live only): success 363, no run 24, in_progress 9, failure 3, pending 2, cancelled 2
 
 ## Workflows needing action
 
@@ -24,8 +23,14 @@ latest conclusion (live only): success 281, no run 111, in_progress 5, pending 2
 |---|---|---|---|---|---|---|---|---|---|
 | Clear Channel Command | failure | — | 0 | FAILED_STEP | Clear Channel | 1 | 0 | 0 | 26553 ch |
 | gha-quality-framework | failure | 1x failure | 1 | FAILED_STEP | Gate on NEW blocking violations (basel | 2 | 0 | 0 | 60170 ch |
+| QA Market Validation | failure | 1x success | 2 | FAILED_STEP | Run QA ledger | 1 | 0 | 0 | NOT READ |
+| rsi5070 Forward-Test Snapshot (Daily) | success | — | 0 | LOG_READ | — | — | 4 | 2 | 90004 ch |
+| Signal Recorder | success | 1x success | 1 | PARTLY_SKIPPED | — | 3 | 0 | 0 | 62961 ch |
 | Forward-Test New Strategies Tracker | success | — | 0 | PARTLY_SKIPPED | — | 2 | 1 | 1 | 26769 ch |
 | Meta-Strategy Permutation Engine | success | 1x success | 1 | PARTLY_SKIPPED | — | 9 | 1 | 0 | 67531 ch |
+| Resolver Step 5-6 — at_raw_picks Backfill | success | — | 0 | PARTLY_SKIPPED | — | 1 | 3 | 0 | 44284 ch |
+| RUNNER SMOKE TEST (temporary) | success | — | 0 | PARTLY_SKIPPED | — | 1 | 1 | 2 | 26322 ch |
+| Sports Betting  Odds Refresh & Auto-Settle | success | — | 0 | PARTLY_SKIPPED | — | 7 | 1 | 1 | 97030 ch |
 | AI Leaderboard Freshness (daily FTP + data reb | success | — | 0 | LOG_READ | — | — | 2 | 2 | 103616 ch |
 | Alpha Engine  Daily Picks | success | — | 0 | LOG_READ | — | — | 1 | 7 | 118835 ch |
 | Audit Impact Tracker | success | — | 0 | LOG_READ | — | — | 1 | 0 | 46085 ch |
@@ -57,6 +62,20 @@ latest conclusion (live only): success 281, no run 111, in_progress 5, pending 2
 | Live Picks Tracker | success | 1x success | 1 | LOG_READ | — | — | 1 | 0 | 48148 ch |
 | Master Automation Scheduler | success | 1x success | 1 | LOG_READ | — | — | 1 | 0 | 59971 ch |
 | Mirror: findtorontoevents.ca  torontoevent.net | success | — | 0 | LOG_READ | — | — | 1 | 1 | 1876903 ch |
+| No stale DB passwords | success | 18x success | 18 | LOG_READ | — | — | 1 | 0 | 39464 ch |
+| Operator Review — Manual Candidates daily snap | success | — | 0 | LOG_READ | — | — | 1 | 1 | 78511 ch |
+| Outcome Resolver  Validate Unresolved Picks | success | 1x success | 1 | LOG_READ | — | — | 1 | 6 | 113063 ch |
+| Peer claim verification (weekly) | success | — | 0 | LOG_READ | — | — | 1 | 1 | 94365 ch |
+| Picks NOW Refresh | success | — | 0 | LOG_READ | — | — | 1 | 1 | 187748 ch |
+| POD-EQUITY-BREAKOUT emitter | success | — | 0 | LOG_READ | — | — | 2 | 0 | 29014 ch |
+| provenance-verify | success | 1x success | 1 | LOG_READ | — | — | 1 | 1 | 59630 ch |
+| Quant Auditor (deep nightly) | success | — | 0 | LOG_READ | — | — | 1 | 4 | 52820 ch |
+| Quant Auditor (fast PR check) | success | — | 0 | LOG_READ | — | — | 2 | 2 | 34898 ch |
+| robust-edge-miner | success | — | 0 | LOG_READ | — | — | 1 | 1 | 34919 ch |
+| Schema Drift Watchdog | success | — | 0 | LOG_READ | — | — | 4 | 1 | 30380 ch |
+| Sign-Coherence Gate | success | — | 0 | LOG_READ | — | — | 4 | 1 | 34464 ch |
+| sleeve daily marks | success | — | 0 | LOG_READ | — | — | 1 | 1 | 32865 ch |
+| Sports Prediction Market Sync | success | — | 0 | LOG_READ | — | — | 1 | 0 | 24563 ch |
 | actions-failure-guardian | success | 2x success | 2 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 259748 ch |
 | AI-Model Portfolios — Daily EOD | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 2 | 54768 ch |
 | ALPHA ENGINE - Adaptive Trust Tuner | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 34059 ch |
@@ -75,6 +94,7 @@ latest conclusion (live only): success 281, no run 111, in_progress 5, pending 2
 | Claude Gainer Short-Term Predictor | success | 3x success | 3 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 38422 ch |
 | Consensus Outcome Tracker | success | 3x success | 3 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 58518 ch |
 | Cross-System Signal Aggregator | success | 3x success | 3 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 108286 ch |
+| Crypto Signal Engine | success | 3x success | 3 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 97444 ch |
 | CRYPTO SMART PICKS - Portfolio A/B/C/D Scanner | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 49468 ch |
 | Daily Feed Summary | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 33532 ch |
 | Data Pipeline Reliability Test | success | 1x success | 1 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 68208 ch |
@@ -97,134 +117,84 @@ latest conclusion (live only): success 281, no run 111, in_progress 5, pending 2
 | ML Model Auto-Training | success | — | 0 | PARTLY_SKIPPED | — | 10 | 0 | 0 | 92698 ch |
 | MOMENTUM CATCHER - Real-time Pump Detector | success | 3x success | 3 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 57397 ch |
 | MOMENTUM TRACKER - Real-Time Gainer Scanner | success | 1x success | 1 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 45127 ch |
+| Mutation Lifecycle Runner | success | 1x success | 1 | PARTLY_SKIPPED | — | 2 | 0 | 0 | 23095 ch |
+| Optimize Score Thresholds | success | — | 0 | PARTLY_SKIPPED | — | 6 | 0 | 0 | 31446 ch |
+| Pick Data Quality Gate | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 24950 ch |
+| QUAN ENGINE - Live Autonomous Scanner | success | 3x success | 3 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 105301 ch |
+| SEC EDGAR  Insider Trades & 13F Holdings | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 9340 ch |
+| Secret Rotation Reminder | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 23564 ch |
+| Signal Quality Monitor | success | 2x success | 2 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 66444 ch |
+| Sports endpoint smoke + Playwright | success | — | 0 | PARTLY_SKIPPED | — | 2 | 0 | 4 | 74025 ch |
+| stock_picks writer (legacy table backfill) | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 24759 ch |
 | Strategy Genome Evolution | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | 54003 ch |
 | Strategy Kill Tribunal | success | — | 0 | PARTLY_SKIPPED | — | 1 | 0 | 0 | NOT READ |
 | UEPS Swing Screener Daily | success | — | 0 | PARTLY_SKIPPED | — | 2 | 0 | 0 | NOT READ |
+
+## Error lines inside runs reported as success
+
+**No stale DB passwords** (`success`)
+    Grep for stale hardcoded DB passwords	Fail if stale password literals found	2026-12-02T06:49:52.3156878Z [36;1m    echo "::error::Stale hardcoded DB password found (pattern: $PAT)
+
+**Operator Review — Manual Candidates daily snapshot** (`success`)
+    2026-12-01T07:38:48.7254977Z [36;1m# fail-closed. Any drift here surfaces a `:::error:::` warning in the[0m
+
+**Outcome Resolver  Validate Unresolved Picks** (`success`)
+    resolve-outcomes	Mirror resolved outcomes to MySQL at_signal_outcomes (INC	2026-12-02T07:07:42.7060668Z [36;1m  echo "::error title=at_signal_outcomes_mirror::backfill_local_sourc
+
+**Peer claim verification (weekly)** (`success`)
+    2026-11-30T06:48:40.1041588Z [36;1mecho "::error title=peer-claim-verification::could not push the weekly refresh"[0m
+
+**Picks NOW Refresh** (`success`)
+    refresh	Freshness assert (fail***LOUD if picks_now.json was NOT regenerated)	2026-12-02T06:55:55.4420295Z [36;1m    print(f'::error title=picks_now_stale::picks_now.json was NOT r
+
+**POC Picks Checkpoint (2-week reminder)** (`success`)
+    2026-11-26T08:29:00.9797673Z Traceback (most recent call last):
+
+**POD-EQUITY-BREAKOUT emitter** (`success`)
+    2026-11-27T01:41:52.2925019Z [36;1mtest "$n" -gt 0 \|\| { echo "::error::price cache empty after refresh"; exit 1; }[0m
+    2026-11-27T01:41:52.3097508Z [36;1mtest "$n" -gt 0 \|\| { echo "::error::dry run produced 0 rows - refusing to write"; exit 1; }[0m
+
+**provenance-verify** (`success`)
+    verify	Commit status + ANCHOR the head sha	2026-12-02T07:07:02.6736895Z [36;1m    echo "::error::could not push provenance status after 5 attempts"[0m
+
+**Quant Auditor (deep nightly)** (`success`)
+    audit	Validate result against output schema	2026-12-02T07:01:18.2889463Z [36;1m    print('::error::output failed schema validation:', e.message); sys.exit(1)[0m
+
+**Quant Auditor (fast PR check)** (`success`)
+    2026-12-01T11:48:27.1323432Z [36;1m    print('::error::output failed schema validation:', e.message)[0m
+    2026-12-01T11:48:30.4372738Z [36;1m    print('::error::quant-auditor-fast verdict: REJECT')[0m
+
+**Resolver Step 5-6 — at_raw_picks Backfill** (`success`)
+    2026-11-26T02:14:19.4038927Z [36;1m  echo "::error::confirm input must be exactly 'APPLY-BACKFILL' (got 'APPLY-BACKFILL'). Aborting."[0m
+    2026-11-26T02:14:19.5337053Z [36;1m    print("::error::No DB password in env (MYSQL_PASSWORD / AUDIT_DB_PASS secret unset).")[0m
+
+**robust-edge-miner** (`success`)
+    2026-12-02T01:08:12.4584975Z [36;1m    print(f'::error title=miner_no_output::scan JSON unreadable: {e}'); sys.exit(1)[0m
+
+**rsi5070 Forward-Test Snapshot (Daily)** (`success`)
+    2026-12-01T07:52:57.4951033Z [36;1m        print(f'::error::missing required field {k}', file=sys.stderr)[0m
+    2026-12-01T07:52:57.4953003Z [36;1m    print(f'::error::wr_pct_last30d is None despite n_last30d={d[\"n_last30d\"]}>0', file=sys.stderr)[0m
+
+**RUNNER SMOKE TEST (temporary)** (`success`)
+    2026-11-26T20:47:29.2330305Z [36;1m  echo "::error::checkout missing .github/workflows"[0m
+
+**Schema Drift Watchdog** (`success`)
+    2026-12-01T09:56:10.5539817Z [36;1m    print('::error::No baseline schema file found under schemas/')[0m
+    2026-12-01T09:56:10.5553863Z [36;1m    print(f'::error::SCHEMA_DRIFT_REMOVED {c}')[0m
+
 
 ## Not reviewed
 
 | workflow | why |
 |---|---|
-| AI Leaderboard Refresh | NOT_SWEPT |
-| AI Tournament Pipeline — Daily Picks + DB Ingest | NOT_SWEPT |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | LOG_UNAVAILABLE — failed to get run log: HTTP 410: Server Error (https://api.github.com/ |
 | ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds | LOG_UNAVAILABLE — log zip unreadable: File is not a zip file |
-| Real-Time Battle Test - Eliminate Losers, Optimize | NOT_SWEPT |
-| Battleground Mass Backtest (Part 2 - Babies) | NOT_SWEPT |
-| Fast Stocks Competition  High Frequency Scanner | NOT_SWEPT |
+| Real-Time Battle Test - Eliminate Losers, Optimize | LOG_UNAVAILABLE — failed to get run log: HTTP 410: Server Error (https://api.github.com/ |
 | DNA Genome Daily Pipeline | LOG_UNAVAILABLE — log zip unreadable: File is not a zip file |
-| Mutation analysis report | NOT_SWEPT |
-| Mutation Lab  Strategy Evolution Pipeline | NOT_SWEPT |
-| Mutation Lifecycle Runner | NOT_SWEPT |
-| MySQL Stale OPEN Picks Resolver | NOT_SWEPT |
-| MySQL Trading Picks Sync | NOT_SWEPT |
-| MySQL Dedup Fix | NOT_SWEPT |
-| 📺 News Video Health Check | NOT_SWEPT |
-| No stale DB passwords | NOT_SWEPT |
-| Non-Crypto A/B Portfolio Tracker | NOT_SWEPT |
-| Rapid Fire - NOW Scanner | NOT_SWEPT |
-| OBI Hourly Snapshot | NOT_SWEPT |
-| Operator Review — Manual Candidates daily snapshot | NOT_SWEPT |
-| Ops - FTP docroot probe (read-only) | NOT_SWEPT |
-| Ops - FTP docroot test (write probe, delete probe) | NOT_SWEPT |
-| Ops - FTP docroot locate (read-only) | NOT_SWEPT |
-| Ops - FTP credential matrix probe (read-only) | NOT_SWEPT |
-| Ops - filename block test (write probes, delete pr | NOT_SWEPT |
-| Ops - FTP php-serve test (write probe, delete prob | NOT_SWEPT |
-| Ops - htaccess audit (read-only) | NOT_SWEPT |
-| Ops - sharded audit of all workflows (self-hosted) | NOT_SWEPT |
-| Optimize Score Thresholds | NOT_SWEPT |
-| Outcome Resolver  Validate Unresolved Picks | NOT_SWEPT |
-| Overnight Mutations | NOT_SWEPT |
-| paper-pilot-daily | NOT_SWEPT |
-| Parquet Data Ingestion | NOT_SWEPT |
-| H-002 PEAD Shadow Collector | NOT_SWEPT |
-| Peer claim verification (weekly) | NOT_SWEPT |
-| Penny Skyrocket Detector | NOT_SWEPT |
-| Penny Stock Daily Picks | NOT_SWEPT |
-| PHP 5.2 Compatibility Lint | NOT_SWEPT |
-| PHP 5.2 gate (served surfaces) | NOT_SWEPT |
-| Pick Data Quality Gate | NOT_SWEPT |
-| Pick Flow Snapshot (Fast) | NOT_SWEPT |
-| Pick Funnel — nightly | NOT_SWEPT |
-| Pick Monitor & Price Validator (30min) | NOT_SWEPT |
-| Picks-Now Live PnL (hourly) | NOT_SWEPT |
-| Picks NOW Refresh | NOT_SWEPT |
-| Crypto Picks Dispatch | NOT_SWEPT |
-| POC Picks Checkpoint (2-week reminder) | NOT_SWEPT |
-| pod emission audit | NOT_SWEPT |
-| POD-EQUITY-BREAKOUT emitter | NOT_SWEPT |
-| H-201 Pod Forward Clock | NOT_SWEPT |
-| Polymarket Prediction Market Signals (Multi-Asset) | NOT_SWEPT |
-| Populate alpha_macro Daily | NOT_SWEPT |
-| portfolio-tracker | NOT_SWEPT |
-| Portfolio Trackers (Real Money + Theory) | NOT_SWEPT |
-| Pre-Spike Early Warning | NOT_SWEPT |
-| Prediction Market Agents | NOT_SWEPT |
-| Prediction Quality Tracker | NOT_SWEPT |
-| Proven Strategies Scanner | NOT_SWEPT |
-| provenance-verify | NOT_SWEPT |
-| Prune strategy_performance.json (30d) | NOT_SWEPT |
-| QA Market Validation | NOT_SWEPT |
-| QUAN ENGINE - Live Autonomous Scanner | NOT_SWEPT |
-| Quant Auditor (deep nightly) | NOT_SWEPT |
-| Quant Auditor (fast PR check) | NOT_SWEPT |
-| Quick Guess ML Agent | NOT_SWEPT |
-| Rapid Validation Engine | NOT_SWEPT |
-| REAL 2-HOUR CHALLENGE - Live Market Data | NOT_SWEPT |
-| realtime-challenge | NOT_SWEPT |
-| Recommended Portfolio Generator | NOT_SWEPT |
-| Refresh Creator Updates | NOT_SWEPT |
-| Refresh Top Movies Data | NOT_SWEPT |
-| Daily Regime Detection + Position Sizing | NOT_SWEPT |
-| Regime Terminal  HMM Live Scanner | NOT_SWEPT |
-| Research Orchestrator (weekly) | NOT_SWEPT |
-| Resolver Step 5-6 — at_raw_picks Backfill | NOT_SWEPT |
-| Resolver Step 7 — active_picks_sync APPLY | NOT_SWEPT |
-| [RiseOfTheClaw] Weekly Backtest + Elimination | NOT_SWEPT |
-| robust-edge-miner | NOT_SWEPT |
-| rsi5070 Forward-Test Snapshot (Daily) | NOT_SWEPT |
-| Runner Smoke Test (Linux) | NOT_SWEPT |
-| RUNNER SMOKE TEST (temporary) | NOT_SWEPT |
-| Schema Drift Audit | NOT_SWEPT |
-| Schema Drift Watchdog | NOT_SWEPT |
-| Scrape events | NOT_SWEPT |
-| SEC EDGAR  Insider Trades & 13F Holdings | NOT_SWEPT |
-| Secret Rotation Reminder | NOT_SWEPT |
-| Secret Scan (M-043) | NOT_SWEPT |
-| Self-Optimizing Trading Bot - Auto-Validates & Twe | NOT_SWEPT |
-| Send Accountability Reminders | NOT_SWEPT |
-| Sidecar Status Markdown Update | NOT_SWEPT |
-| Sign-Coherence Gate | NOT_SWEPT |
-| Crypto Signal Engine | NOT_SWEPT |
-| Signal Integrator - Isolated Source Aggregator | NOT_SWEPT |
-| Signal Quality Monitor | NOT_SWEPT |
-| Signal Recorder | NOT_SWEPT |
-| Signal Tracking & Validation - Beat the Market | NOT_SWEPT |
-| AI Hedge Fund Simulation — Weekly Pick Resolution | NOT_SWEPT |
-| Skyrocket Detector  Live Scanner | NOT_SWEPT |
-| sleeve daily marks | NOT_SWEPT |
-| 🧠 Smart Money Intelligence | NOT_SWEPT |
-| Smart Picks Tracker | NOT_SWEPT |
-| Social Media Prediction Tracker | NOT_SWEPT |
-| Social Media Algo Trader Investigation | NOT_SWEPT |
-| Specialized Scanners - Rocket, Short Engine, TSMOM | NOT_SWEPT |
-| Spike Scanner | NOT_SWEPT |
-| Sports Betting  Odds Refresh & Auto-Settle | NOT_SWEPT |
-| Sports data snapshots | NOT_SWEPT |
-| Sports Forensics Weekly | NOT_SWEPT |
-| Sports Prediction Market Sync | NOT_SWEPT |
-| Sports endpoint smoke + Playwright | NOT_SWEPT |
-| SPY 20d Return Refresh | NOT_SWEPT |
-| Stale Branch Cleanup | NOT_SWEPT |
-| Statistical Rigor Validation - Thousands of Signal | NOT_SWEPT |
-| stock_picks writer (legacy table backfill) | NOT_SWEPT |
-| STOCKSUNIFY Daily Stock Picks | NOT_SWEPT |
-| Daily Stock Picks Generator (STOCKSUNIFY) | NOT_SWEPT |
-| STOCKSUNIFY2 daily-stocks pull | NOT_SWEPT |
-| Strategy Forward Tester | NOT_SWEPT |
-| Strategy Funnel Hourly Refresh | NOT_SWEPT |
-| Strategy Health Monitor | NOT_SWEPT |
-| Strategy Health Report | NOT_SWEPT |
+| Rapid Fire - NOW Scanner | LOG_UNAVAILABLE — run 46832154487 is still in progress; logs will be available when it i |
+| Polymarket Prediction Market Signals (Multi-Asset) | LOG_UNAVAILABLE — run 46831849503 is still in progress; logs will be available when it i |
+| Regime Terminal  HMM Live Scanner | LOG_UNAVAILABLE — run 46832446462 is still in progress; logs will be available when it i |
+| Skyrocket Detector  Live Scanner | LOG_UNAVAILABLE — run 46832424564 is still in progress; logs will be available when it i |
 | Strategy Perf By Class Rebuild | LOG_UNAVAILABLE |
 | strategy_performance.json no-regression guard | LOG_UNAVAILABLE — failed to get run log: HTTP 410: Server Error (https://api.github.com/ |
 | swarm-janitor | LOG_UNAVAILABLE |
@@ -269,10 +239,10 @@ latest conclusion (live only): success 281, no run 111, in_progress 5, pending 2
 
 ## Tombstones (record exists, file deleted — not workflows)
 
-- `.github/workflows/db-secret-scan.yml` (DB Secret Scan) last no run
-- `.github/workflows/mermaid-test-deploy.yml` (Mermaid Test Deploy) last no run
-- `.github/workflows/ops-arm64-fleet-validation.yml` (Ops - ARM64 fleet validation) last no run
-- `.github/workflows/ops-laptop-ssh-setup.yml` (Ops - laptop SSH setup) last no run
-- `.github/workflows/ops-laptop-ssh-tunnel.yml` (Ops - laptop sshd in WSL + reverse tunnel) last no run
-- `.github/workflows/ops-laptop-wsl-addkey.yml` (Ops - laptop WSL authorise desktop key) last no run
-- `.github/workflows/ops-laptop-wsl-probe.yml` (Ops - laptop WSL probe) last no run
+- `.github/workflows/db-secret-scan.yml` (DB Secret Scan) last failure
+- `.github/workflows/mermaid-test-deploy.yml` (Mermaid Test Deploy) last failure
+- `.github/workflows/ops-arm64-fleet-validation.yml` (Ops - ARM64 fleet validation) last success
+- `.github/workflows/ops-laptop-ssh-setup.yml` (Ops - laptop SSH setup) last failure
+- `.github/workflows/ops-laptop-ssh-tunnel.yml` (Ops - laptop sshd in WSL + reverse tunnel) last failure
+- `.github/workflows/ops-laptop-wsl-addkey.yml` (Ops - laptop WSL authorise desktop key) last success
+- `.github/workflows/ops-laptop-wsl-probe.yml` (Ops - laptop WSL probe) last success
