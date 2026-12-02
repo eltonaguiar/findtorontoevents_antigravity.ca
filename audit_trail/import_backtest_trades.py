@@ -788,20 +788,34 @@ def main():
     log.info(f"  Inserted {runs_inserted} runs")
 
     # ── Summary ──
-    cur.execute("SELECT COUNT(*) FROM bt_backtest_trades")
-    total_trades_db = cur.fetchone()[0]
+    # Do not COUNT(*) a 34M-row table here: the insert has already committed,
+    # and a full count can drop the connection during the post-write summary,
+    # turning a successful import into a false failure. MAX(id) is PK-indexed;
+    # use the information_schema estimate for the human-readable total.
     cur.execute("SELECT COUNT(*) FROM bt_backtest_runs")
-    total_runs_db = cur.fetchone()[0]
+    row = cur.fetchone()
+    total_runs_db = int(row[0]) if row and row[0] is not None else 0
+    cur.execute("SELECT COALESCE(MAX(id), 0) FROM bt_backtest_trades")
+    row = cur.fetchone()
+    max_trade_id = int(row[0]) if row and row[0] is not None else 0
+    cur.execute(
+        "SELECT TABLE_ROWS FROM information_schema.TABLES "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bt_backtest_trades'"
+    )
+    row = cur.fetchone()
+    total_trades_db = int(row[0]) if row and row[0] is not None else 0
 
     cur.execute(
-        "SELECT source_db, COUNT(*) as cnt FROM bt_backtest_trades "
-        "GROUP BY source_db ORDER BY cnt DESC"
+        "SELECT source_db, COUNT(*) as cnt FROM ("
+        "SELECT source_db FROM bt_backtest_trades ORDER BY id DESC LIMIT 200000"
+        ") recent GROUP BY source_db ORDER BY cnt DESC"
     )
     by_source = cur.fetchall()
 
     cur.execute(
-        "SELECT asset_class, COUNT(*) as cnt FROM bt_backtest_trades "
-        "GROUP BY asset_class ORDER BY cnt DESC"
+        "SELECT asset_class, COUNT(*) as cnt FROM ("
+        "SELECT asset_class FROM bt_backtest_trades ORDER BY id DESC LIMIT 200000"
+        ") recent GROUP BY asset_class ORDER BY cnt DESC"
     )
     by_ac = cur.fetchall()
 
