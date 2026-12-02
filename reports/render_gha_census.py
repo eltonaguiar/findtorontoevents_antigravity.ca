@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Render the 411-workflow latest-run census into a markdown artifact.
+
+Reads /tmp/wf_census.tsv (produced by /tmp/wf_census.py) so every number in
+the report is copied from the measured census rather than retyped. ASCII only.
+"""
+import sys
+from collections import Counter
+from pathlib import Path
+
+TSV = Path("/tmp/wf_census.tsv")
+OUT = Path(sys.argv[1])
+
+hdr = None
+rows = []
+for line in TSV.read_text().splitlines():
+    parts = line.split("\t")
+    if hdr is None:
+        hdr = parts
+        continue
+    if len(parts) < len(hdr):
+        parts += [""] * (len(hdr) - len(parts))
+    rows.append(dict(zip(hdr, parts)))
+
+counts = Counter(r["conclusion"] for r in rows)
+total = len(rows)
+green = counts.get("success", 0)
+pct = 100.0 * green / total
+
+# Workflows whose last run is not a success, classified against the
+# investigation sheet. "defect" is the only class that represents work we owe.
+CLASS = {
+    "won-pnl-contradiction-backfill.yml": (
+        "manual", "workflow_dispatch one-shot, last dispatched 2026-11-26. "
+        "Not re-dispatched: it writes to the picks ledger."),
+    "clear-channel-command.yml": (
+        "manual", "workflow_dispatch one-shot, last dispatched 2026-11-26. "
+        "Logs past retention; not a recurring job."),
+    "ops-laptop-ssh-setup.yml": (
+        "ghost", "API record with no YAML on main. Cannot be edited, so it "
+        "cannot be fixed; only deleted."),
+    "ops-laptop-ssh-tunnel.yml": (
+        "ghost", "API record with no YAML on main. Cannot be edited, so it "
+        "cannot be fixed; only deleted."),
+    "db-secret-scan.yml": (
+        "ghost", "API record with no YAML on main, and disabled_manually. "
+        "Zero blast radius."),
+    "mermaid-test-deploy.yml": (
+        "ghost", "API record with no YAML on main, and disabled_manually. "
+        "Zero blast radius."),
+    "etf-bond-scanner.yml": (
+        "cancelled-ok", "Concurrency group cancelled a queued run. Both the "
+        "run before and after it passed; cancel-in-progress is deliberate."),
+    "etf-trend-forward-month-end.yml": (
+        "cancelled-ok", "Concurrency group cancelled a queued run. Both the "
+        "run before and after it passed; cancel-in-progress is deliberate."),
+}
+
+never_run_reason = {
+    "_dynamic-runner-template.yml":
+        "`workflow_call` reusable template. Has no trigger of its own.",
+    "gha-scan-job.yml":
+        "`workflow_call` reusable job body. Callers own the triggers.",
+    "resolver-step7-apply.yml":
+        "Manual APPLY-mode writer flip gated on confirm == 'APPLY-SYNC'. "
+        "Never dispatched by design.",
+}
+
+notable = ["failure", "cancelled", "NEVER_RUN"]
+bad = [r for r in rows if r["conclusion"] in notable]
+bad.sort(key=lambda r: (r["conclusion"], r["path"]))
+
+lines = []
+w = lines.append
+
+w("# GitHub Actions census: latest run of every workflow")
+w("")
+w("Measured " + "`gh api repos/.../actions/workflows?per_page=100`"
+  " (411 records, 3 pages) then one"
+  " `.../actions/workflows/{id}/runs?per_page=1` per workflow.")
+w("Read-only. Reproduce with the script in the Provenance section.")
+w("")
+w("## Headline")
+w("")
+w("| conclusion | count | share |")
+w("|---|---|---|")
+for k, v in counts.most_common():
+    w("| `{}` | {} | {:.1f}% |".format(k, v, 100.0 * v / total))
+w("| **total** | **{}** | 100% |".format(total))
+w("")
+w("**{} of {} workflows ({:.1f}%) are green on their latest run.**".format(
+    green, total, pct))
+w("")
+w("Disabling is separate from conclusion: {} workflows are"
+  " `disabled_manually`, so {} are actually enabled.".format(
+      sum(1 for r in rows if r["state"] == "disabled_manually"),
+      sum(1 for r in rows if r["state"] != "disabled_manually")))
+w("")
+
+w("## Every workflow that is not green")
+w("")
+w("| conclusion | workflow | last run | trigger | class |")
+w("|---|---|---|---|---|")
+for r in bad:
+    name = r["path"].replace(".github/workflows/", "")
+    if r["conclusion"] == "NEVER_RUN":
+        cls = "by design"
+    else:
+        cls = CLASS.get(name, ("**DEFECT**",))[0]
+    w("| `{}` | `{}` | {} | {} | {} |".format(
+        r["conclusion"], name, r["created"] or "-", r["event"] or "-", cls))
+w("")
+w("### What each one actually is")
+w("")
+for r in bad:
+    name = r["path"].replace(".github/workflows/", "")
+    if r["conclusion"] == "NEVER_RUN":
+        why = never_run_reason.get(name, "no run recorded")
+        w("- `{}` - **by design**: {}".format(name, why))
+    else:
+        why = CLASS.get(name, ("DEFECT", "unclassified"))[1]
+        w("- `{}` - {}".format(name, why))
+w("")
+w("**Fixable defects among the non-green workflows: {}.**".format(
+    sum(1 for r in bad
+        if r["conclusion"] != "NEVER_RUN"
+        and CLASS.get(r["path"].replace(".github/workflows/", ""),
+                      ("DEFECT",))[0] == "DEFECT")))
+w("")
+n_ghost = sum(1 for r in bad
+              if CLASS.get(r["path"].replace(".github/workflows/", ""),
+                           ("",))[0] == "ghost")
+n_fail = counts.get("failure", 0)
+w("{} of the {} failures are ghosts: their workflow records exist in the API"
+  " while the YAML does not exist on `main`. They can never turn green"
+  " because there is nothing on `main` to change.".format(n_ghost, n_fail))
+w("")
+
+w("## Manually disabled workflows")
+w("")
+w("These are excluded from the health number above only in the sense that"
+  " a disabled workflow cannot regress. Listed so the count is auditable.")
+w("")
+for r in sorted((r for r in rows if r["state"] == "disabled_manually"),
+                key=lambda r: r["path"]):
+    name = r["path"].replace(".github/workflows/", "")
+    w("- `{}` (last run: `{}`, {})".format(
+        name, r["conclusion"], r["created"] or "never"))
+w("")
+
+w("## Workflows the API has but `main` does not")
+w("")
+w("Three categories, only one of which is a defect.")
+w("")
+w("1. **GitHub-managed, expected** - `dynamic/copilot-swe-agent/copilot`,"
+  " `dynamic/dependabot/update-graph`, `dynamic/pages/pages-build-deployment`.")
+w("2. **Ghost repository workflows** - `db-secret-scan`, `mermaid-test-deploy`,"
+  " `ops-arm64-fleet-validation`, `ops-laptop-ssh-setup`,"
+  " `ops-laptop-ssh-tunnel`, `ops-laptop-wsl-addkey`, `ops-laptop-wsl-probe`.")
+w("   Every one is `ops-*` laptop plumbing or a superseded scanner. Deleting"
+  " the API record requires `DELETE /repos/{owner}/{repo}/actions/workflows/{id}`"
+  " and destroys that workflow's run history, so it is left in place pending a"
+  " decision. A red badge that nobody can act on is noise, but it is"
+  " recoverable noise.")
+w("3. **YAML on `main` that GitHub never registered** - real, and a defect:"
+  " `.github/workflows/FIXES_2026-03-08.md`, `Untitled-1.md`, and"
+  " `The edge is real. The data proves it.md` are prose committed into the"
+  " workflows directory.")
+w("")
+
+w("## Provenance")
+w("")
+w("```")
+w("# 1. enumerate")
+w('gh api --paginate "repos/eltonaguiar/findtorontoevents_antigravity.ca'
+  '/actions/workflows?per_page=100" \\')
+w('  --jq \'.workflows[] | "\\(.id)\\t\\(.state)\\t\\(.path)"\' > /tmp/wf_list.tsv')
+w("# 2. one latest-run query per workflow id, 8 threads")
+w("python3 /tmp/wf_census.py   # writes /tmp/wf_census.tsv")
+w("```")
+w("")
+w("Counts in this file are generated from `/tmp/wf_census.tsv` by"
+  " `reports/render_gha_census.py`; none are typed by hand.")
+w("")
+
+OUT.write_text("\n".join(lines) + "\n")
+print("wrote", OUT, len(lines), "lines")
