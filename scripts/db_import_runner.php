@@ -33,7 +33,12 @@ if ($expected_token === '' || substr($expected_token, 0, 7) === 'IMPORT_' || $ex
 // remote at 2026-05-23). 'localhost' triggers Unix-socket auth which matches the
 // 'admin'@'localhost' grant row — that row either doesn't exist or has a different
 // password on this server, yielding 1045 for every DB import.
-$db_host = '127.0.0.1';
+//
+// 2026-11-26: Switched to 'localhost' because DB-level grants on torontoevent.net
+// (mysql.db table) are keyed to Host='localhost', not Host='127.0.0.1' or '%'.
+// The bidirectional sync (db-sync-bidirectional.yml) uses 'localhost' successfully.
+// This avoids ERROR 1044 (Access denied for user to database) on 5 of 8 databases.
+$db_host = 'localhost';
 $db_user = 'IMPORT_DB_USER_PLACEHOLDER';
 $db_pass = 'IMPORT_DB_PASS_PLACEHOLDER';
 
@@ -44,7 +49,7 @@ $file_mode = isset($_GET['file']) && $_GET['file'] === '1';
 // -- Write-permission probe --
 // Used by the preflight step in db-sync-to-mirror.yml. Without it the workflow
 // exported every database for ~55 minutes and only then learned the import user
-// could not write 5 of them. GET ?db=__diag__&dbs=a,b,c
+// could not write them. GET ?db=__diag__&dbs=a,b,c
 if ($dbname === '__diag__' && isset($_GET['dbs'])) {
     $probe = array();
     foreach (explode(',', $_GET['dbs']) as $_pdb) {
@@ -56,7 +61,7 @@ if ($dbname === '__diag__' && isset($_GET['dbs'])) {
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             ));
             // Real DDL write on a table name this script owns, dropped immediately.
-            // A read-only import user fails with 1142 and we learn it before the export.
+            // A read-only import user fails with 1144/1044 here, before the export runs.
             $_ppdo->exec('CREATE TABLE IF NOT EXISTS _wprobe_perm (id INT)');
             $_ppdo->exec('DROP TABLE IF EXISTS _wprobe_perm');
             $_entry['writable'] = true;
