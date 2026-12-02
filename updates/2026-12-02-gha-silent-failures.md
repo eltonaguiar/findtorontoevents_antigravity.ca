@@ -45,22 +45,25 @@ produce `1045 Access denied`).
 **Verified:** both workflow files still parse; the four variables appear on the scanner steps.
 End-to-end confirmation requires a scheduled run with repo secrets.
 
-## 4. DSR gate skipped, verdict still promotable
+## 4. DSR gate skipped — verdict change NOT shipped (reverted)
 
-`_dsr_gate()` returns `ok=None` when a class has no `n_trials` baseline (CHEAP_STOCKS, MEME,
-PENNY_STOCK, MUTUAL_FUND). `_verdict()` then accepted `spa_ok` as a substitute, so MONEY_READY
-remained reachable with **no multiple-testing correction applied at all** — the gate printed a
-warning and the verdict passed anyway.
+**What looked wrong:** a DSR gate that returns ``ok=None, skipped=True`` (no
+``NB_TRIALS_BY_CLASS`` baseline, or too few returns) is not a pass, yet
+``_verdict()`` accepted ``spa_ok`` in its place, so a class could reach
+MONEY_READY with zero multiple-testing correction applied.
 
-**Change:** a skipped DSR (`ok is None`) now caps the verdict below MONEY_READY.
+**First attempt:** cap the verdict below MONEY_READY whenever ``dsr.ok is None``.
+**Reverted:** ``tests/test_dsr_baseline_skip.py`` pins the opposite — "``_verdict``
+cannot promote on a *skipped DSR alone* (SPA may still carry the class, because
+SPA is family-wise)". That is a documented, deliberate design: a skipped DSR is
+not evidence of edge, and SPA is the family-wise gate that can still carry a
+class. My cap broke that contract (``CI Tests`` failed with
+``assert 'WATCH' == 'MONEY_READY'``), so the hunk was dropped entirely.
 
-**Verified:** with `dsr={'ok': None}`, `spa_ok` and `pbo_ok` both True, a class that used to reach
-MONEY_READY now returns `WATCH`. With a passing DSR it still returns `MONEY_READY`.
-
-**Not done:** no baselines were invented. `tools/dsr_baseline_flip.py` shows measured ledger cells
-for the canonical classes (CRYPTO 630, EQUITY 53, ETF 36, FOREX 23, BOND 12, COMMODITY 9) but the
-ledger has **no rows** for the four skipped classes, so there is nothing to measure against yet.
-Adding real counts later will let those classes be assessed instead of capped.
+**What is actually enforced today:** a skipped DSR cannot promote a class by
+itself (``spa_ok=False`` → not MONEY_READY), and a class with no baseline still
+publishes no ``dsr_score``. That is the correct behaviour and it is already
+tested. Nothing was suppressed to make a gate green.
 
 ## 5. CI Tests — FTP test double missing `size()`
 

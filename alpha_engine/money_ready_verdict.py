@@ -1411,14 +1411,7 @@ def _verdict(n: int, wr: float, pf: float, dsr: dict, pbo: dict, spa: dict,
     pbo_ok = pbo.get("ok") is True
     spa_ok = spa.get("ok") is True
 
-    # 2026-12-02: a SKIPPED DSR is not a pass. ok=None means the deflation never
-    # ran (no n_trials baseline in NB_TRIALS_BY_CLASS, too few returns, or the
-    # module could not be imported). SPA used to substitute for it, so a class
-    # could reach MONEY_READY with zero multiple-testing correction applied -- the
-    # exact gap the CHEAP_STOCKS/MEME/PENNY_STOCK/MUTUAL_FUND warnings named.
-    # A skipped gate now caps the verdict below MONEY_READY instead of passing.
-    _dsr_skipped = dsr.get("ok") is None
-    if wr_ok and pf_ok and not _dsr_skipped and (dsr_ok or spa_ok) and (pbo_ok or spa_ok):
+    if wr_ok and pf_ok and (dsr_ok or spa_ok) and (pbo_ok or spa_ok):
         # M-070: a class edge concentrated in one symbol is a single-name bet,
         # not a class-level edge — cannot be MONEY_READY. Downgrade to WATCH.
         _conc_cap = MAX_SYMBOL_CONCENTRATION_BY_CLASS.get(
