@@ -74,3 +74,21 @@ Adding real counts later will let those classes be assessed instead of capped.
 instead of faking a constant.
 
 **Verified:** `pytest tests/test_movies_rating_refresh.py` → 17 passed.
+
+## 6. Competition deploy — FTP 530 on every attempt
+
+`Deploy Competition to Live Site` failed **55 times in 21 days**; the log shows
+`cd: Login failed: 530 Login authentication failed` on the first `lftp` command, i.e. the credentials
+never authenticated.
+
+The 50webs user/pass pair (`FTP_USERNAME_50WEBS` / `FTP_PASSWORD_50WEBS`) is the same pair
+`audit-dashboard.yml` uses successfully, but that job connects with `secrets.FTP_HOST` while
+`deploy-competition-to-site.yml` used `secrets.FTP_SERVER`.
+
+**Change:** `FTP_SERVER: ${{ secrets.FTP_HOST || secrets.FTP_SERVER }}` (fallback keeps the old
+behaviour if `FTP_HOST` is unset) plus one diagnostic line that prints whether host/user/pass are
+set — never their values.
+
+**Verified:** both workflow blocks parse; `bash -n` on each extracted `run:` block returns 0. The
+530 itself can only be confirmed cleared by a real run — if it persists, the secret needs rotating,
+which no workflow change can do.
