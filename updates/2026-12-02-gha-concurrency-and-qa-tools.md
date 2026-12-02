@@ -170,3 +170,17 @@ $ python3 -m pytest tests/test_reports_json_parseable.py -q
 - **`gha_qa.py` and `gha_qa_symbols.py` have no test coverage.**
 - **The `queue: max` claim in the `workflow-lint.yml` header is unverified here.** I did not find those three workflows; the first CI run reported expression errors instead. Whoever authored that comment should confirm or drop it.
 - **Whether `has_alerts` should also be consumed by the job** (`needs.monitor-quality.outputs`) is untouched — only the `steps.*` references were repaired.
+
+## 7. Split: the three duplicate QA tools moved out of this PR
+
+Following the review in §3, the three files that duplicate main were **removed from this branch** and put on `buffy/gha-tools-review-20261202` (based on `main`), so this PR now carries only wired, load-bearing changes.
+
+| File | Lines | Where it went | Verdict |
+|---|---|---|---|
+| `tools/gha_workflow_audit.py` | 1,226 | holding branch | **DROP** — forks the live `scripts/gha_workflow_audit.py`, invoked by nothing |
+| `tools/gha_qa.py` | 2,241 | holding branch | **CONSOLIDATE** — duplicates `gha_triage` / `gha_log_sweep` / `gha_quality_framework` / `gha_state_report` by purpose; only new axis is multi-repo |
+| `tools/gha_qa_symbols.py` | 1,009 | holding branch | **CONSOLIDATE** with `gha_qa.py` |
+
+Nothing on this branch imported or invoked any of the three (`grep` for `gha_qa`, `gha_qa_symbols` and `gha_workflow_audit` across all `.py` and `.github/workflows/` returned no consumer), so removing them changes no behaviour. The decision write-up travels with them in `updates/2026-12-02-gha-qa-tools-decision.md` on that branch.
+
+This PR is now: the four workflow lines, `workflow-lint.yml`, `.github/actionlint.yaml`, the two expressions repaired in §5, the artifact pin in §5, and the twelve smaller `tools/gha_*.py` that the two wired gates and the cadence audit use.
