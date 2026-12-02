@@ -64,6 +64,11 @@ jobs:
       DB_USER_BACKTESTS: ${{ secrets.BACKTESTS_DB_USER }}
       DB_HOST_BACKTESTS: ${{ secrets.MYSQL_HOST }}
       DB_NAME_BACKTESTS: ${{ secrets.BACKTESTS_DB_NAME }}
+      # importer_reads_BACKTESTS_DB_*_and_AUDIT_DB_HOST_directly
+      BACKTESTS_DB_USER: ejaguiar1_backtests
+      BACKTESTS_DB_PASS: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD }}
+      BACKTESTS_DB_NAME: ejaguiar1_backtests
+      AUDIT_DB_HOST: mysql.50webs.com
       MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
     steps:
