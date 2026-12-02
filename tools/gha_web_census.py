@@ -29,6 +29,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
@@ -238,6 +239,80 @@ def workflow_last_runs(repo: str, paths: list[str], workers: int = 3) -> dict:
     return res
 
 
+def publish_to_ledger(rep: dict, repo: str, ledger: str | None = None) -> None:
+    """Record what this census learned in the shared pull ledger.
+
+    The census costs zero REST calls, which makes its output the cheapest thing
+    in the repo to reuse - and therefore the most wasteful thing to throw away.
+    Writing it down lets the next agent ask ``gha_pull_ledger.py check
+    workflow:<path>`` instead of re-scraping a dozen HTML pages to learn the same
+    success rate.
+
+    Never raises. A census that read 300 runs must not fail because the ledger
+    was unwritable - the ledger is an optimisation, not a dependency.
+    """
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from tools.gha_pull_ledger import append_record, make_record
+    except Exception:
+        return
+
+    target = Path(ledger) if ledger else Path("reports/gha_pull_ledger.jsonl")
+    now = dt.datetime.now(dt.timezone.utc)
+    agent = "gha_web_census"
+    written = 0
+
+    def put(kind: str, key: str, summary: str) -> None:
+        nonlocal written
+        try:
+            append_record(target, make_record(
+                kind=kind, key=key, summary=summary, source="web", cost=0,
+                agent=agent, now=now))
+            written += 1
+        except Exception:
+            pass
+
+    win = rep.get("window") or {}
+    mix = rep.get("mix") or {}
+    put(
+        "workflow_census",
+        f"census:{win.get('newest', 'unknown')}",
+        f"{win.get('runs', 0)} runs {win.get('oldest', '?')} -> "
+        f"{win.get('newest', '?')}. mix {mix}. "
+        f"{(rep.get('unrecovered') or []) and len(rep['unrecovered'])} failing with "
+        f"no later success. Free (HTML pages, no REST quota).",
+    )
+
+    for row in rep.get("health") or []:
+        path = row.get("path") or row.get("name")
+        if not path:
+            continue
+        put(
+            "workflow_census",
+            f"workflow:{path}",
+            f"{row.get('name', path)}: {row.get('runs', 0)} runs, "
+            f"{row.get('success_rate', 0)}% ok, {row.get('failures', 0)} fails, "
+            f"streak {row.get('fail_streak', 0)}, flips {row.get('flips', 0)}, "
+            f"last {row.get('last_conclusion')} at {row.get('last')}.",
+        )
+
+    for row in rep.get("unrecovered") or []:
+        path = row.get("path") or row.get("name")
+        if not path:
+            continue
+        put(
+            "workflow_census",
+            f"workflow:{path}",
+            f"{row.get('name', path)} FAILING with no later success: "
+            f"last failure {row.get('last_failure')} run {row.get('run_id')} "
+            f"({row.get('failures')}/{row.get('runs')} runs failed), "
+            f"last success {row.get('last_success') or 'NONE'}.",
+        )
+
+    if written:
+        print(f"\nledger: recorded {written} finding(s) in {target}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default="eltonaguiar/findtorontoevents_antigravity.ca")
@@ -247,6 +322,10 @@ def main() -> int:
     ap.add_argument("--health", action="store_true",
                     help="per-workflow success rate, failure streak and flakiness")
     ap.add_argument("--json", default="reports/gha_web_census_latest.json")
+    ap.add_argument("--ledger", default=None,
+                    help="pull ledger to append to (default reports/gha_pull_ledger.jsonl)")
+    ap.add_argument("--no-ledger", action="store_true",
+                    help="do not record this census in the shared pull ledger")
     a = ap.parse_args()
 
     now = dt.datetime.now(dt.timezone.utc)
@@ -404,6 +483,8 @@ def main() -> int:
         with open(a.json, "w") as f:
             json.dump(rep, f, indent=1)
         print(f"\nwritten: {a.json}")
+    if not a.no_ledger:
+        publish_to_ledger(rep, a.repo, ledger=a.ledger)
     return 0
 
 
