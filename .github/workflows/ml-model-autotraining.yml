@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # needed to download the forward-tracking-db artifact below
 
 env:
   PYTHONUNBUFFERED: 1
@@ -78,6 +79,27 @@ jobs:
           ls -la forward_testing/models/ 2>/dev/null || echo "No quality models"
           ls -la risk_management/models/ 2>/dev/null || echo "No risk models"
       
+      # `forward_tracking.db` is gitignored (`.gitignore: **/*.db`) and is never
+      # committed, so a fresh checkout never has it and the checks below always
+      # reported "No database" -> needs_training=false (zero models, forever).
+      # forward-tracking-v2.yml uploads it as the `forward-tracking-db` artifact
+      # each hour; pull the newest successful one before checking conditions.
+      - name: Download forward tracking database
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+        run: |
+          RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow=forward-tracking-v2.yml --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
+          if [ -n "$RUN_ID" ]; then
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              -n forward-tracking-db -D . 2>/dev/null \
+              || echo "::warning::Could not download forward-tracking-db artifact"
+          else
+            echo "::warning::No successful forward-tracking-v2 run found"
+          fi
+          ls -la forward_tracking.db 2>/dev/null || echo "No forward_tracking.db after download"
+
       - name: Check training conditions
         id: check
         run: |

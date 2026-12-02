@@ -43,10 +43,11 @@ jobs:
         id: mode
         run: |
           MODE="${{ inputs.mode || 'scan' }}"
-          # Run backtest once daily at midnight UTC, otherwise just scan
+          # Run backtest once daily on the first scheduled run of the UTC day.
+          # The schedule is `41 */2 * * *`, so MINUTE is always 41 — the previous
+          # `MINUTE = 00` guard was unreachable and the backtest never ran.
           HOUR=$(date -u +%H)
-          MINUTE=$(date -u +%M)
-          if [ "$MODE" = "both" ] || ([ "$MODE" = "scan" ] && [ "$HOUR" = "00" ] && [ "$MINUTE" = "00" ]); then
+          if [ "$MODE" = "both" ] || ([ "$MODE" = "scan" ] && [ "$HOUR" = "00" ]); then
             echo "run_backtest=true" >> $GITHUB_OUTPUT
           else
             echo "run_backtest=false" >> $GITHUB_OUTPUT
