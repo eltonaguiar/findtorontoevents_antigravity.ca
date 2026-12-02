@@ -154,6 +154,11 @@ def request_json(url, timeout):
 
 def successful_object(value, label):
     if not isinstance(value, dict) or value.get("success") is not True:
+        # The endpoint's own error string is the only thing that separates "the database
+        # is down" from "this build is stale", so quote it instead of a bare "failure".
+        detail = value.get("error") if isinstance(value, dict) else None
+        if isinstance(detail, str) and detail.strip():
+            raise RefreshError(f"{label} reported failure: {redact_secrets(detail)[:ERROR_BODY_LIMIT]}")
         raise RefreshError(f"{label} reported failure")
     return value
 
@@ -165,9 +170,34 @@ def count(value, key):
     return number
 
 
+# The row-count oracle is a thin, separately deployed file (MOVIESHOWS3/log/api_status.php).
+# When it drifts, the stale build keeps its own inline MySQL login and answers HTTP 500 with
+# "[1045] Access denied" while the site's real credential in api/db-config.php is healthy -
+# api/get-movies.php and api/test-db.php still serve rows. That 1045 was read as "the database
+# password was revoked" and sent the fix in the wrong direction, so name the ambiguity here
+# instead of letting the MySQL error imply a repair it does not justify.
+ORACLE_DRIFT_HINT = (
+    "the row-count oracle ships in its own deploy step and a stale build carries its own MySQL "
+    "login, so this does not by itself prove the site credential is wrong; confirm the deployed "
+    "build answers OPTIONS with 204 (and that api/get-movies.php still serves titles) before "
+    "rotating the database password"
+)
+
+
+def status_oracle(endpoint, stage):
+    """Read the pre/post row-count oracle, naming deploy drift when it fails."""
+    try:
+        return successful_object(request_json(endpoint + "log/api_status.php", 45), stage)
+    except RefreshError as error:
+        text = str(error)
+        if is_credential_failure(text):
+            raise RefreshError(f"{text} - {ORACLE_DRIFT_HINT}") from None
+        raise
+
+
 def refresh_host(base, key, kind, pages, mode):
     endpoint = base + "/MOVIESHOWS3/"
-    before = successful_object(request_json(endpoint + "log/api_status.php", 45), "Pre-refresh database")
+    before = status_oracle(endpoint, "Pre-refresh row-count oracle")
     initial_count = count(before, "total_records")
     query = urllib.parse.urlencode({"key": key, "type": kind, "pages": pages, "mode": mode})
     result = successful_object(
@@ -184,7 +214,7 @@ def refresh_host(base, key, kind, pages, mode):
     skipped = count(summary, "skipped")
     if fetched == 0 or fetched != added + skipped:
         raise RefreshError("Refresh returned empty or inconsistent TMDB results")
-    after = successful_object(request_json(endpoint + "log/api_status.php", 45), "Post-refresh database")
+    after = status_oracle(endpoint, "Post-refresh row-count oracle")
     final_count = count(after, "total_records")
     if final_count - initial_count != added:
         raise RefreshError("Post-refresh row count does not match added titles")

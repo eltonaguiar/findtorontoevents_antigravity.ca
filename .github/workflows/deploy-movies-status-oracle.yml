@@ -1,0 +1,138 @@
+name: Deploy MOVIESHOWS3 Status Oracle (one file)
+
+# MOVIESHOWS3/log/api_status.php is the row-count oracle that
+# tools/run_movies_refresh.py reads before and after every refresh. It is the only
+# file in MOVIESHOWS3 that drifted for days at a time: the routinely dispatched
+# "Deploy MOVIESHOWS2 + MOVIESHOWS3 (All 3 Domains)" manifest did not include it,
+# so a stale build (with its own, long-dead inline MySQL login) stayed live and the
+# nightly refresh died on a [1045] that had nothing to do with the real credential.
+#
+# This workflow exists to replace *only* that file on both hosts and to prove the
+# contract, so repairing the oracle never requires re-uploading the homepage,
+# fetch_new_content.php, db-config.php or any other production PHP.
+#
+# It is a repair path, not the recurrence fix: shipping the file from the regular
+# deploy manifests keeps it current.
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: 'Only probe both hosts, do not upload'
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: movies-status-oracle-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Lint the oracle before it goes anywhere near production
+        run: php -l TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/log/api_status.php
+
+      - name: Upload log/api_status.php to findtorontoevents.ca (50webs)
+        if: inputs.verify_only == 'no'
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          REMOTE_DIR: findtorontoevents.ca/MOVIESHOWS3/log
+        run: |
+          python3 - "$REMOTE_DIR" <<'PY'
+          import ftplib, os, sys
+
+          host, user, pw = (os.environ.get(k, '') for k in ('FTP_HOST', 'FTP_USER', 'FTP_PASS'))
+          if not all([host, user, pw]):
+              print('Missing 50webs FTP credentials'); sys.exit(1)
+          remote_dir = sys.argv[1]
+          ftp = ftplib.FTP(host, timeout=60)
+          ftp.login(user, pw)
+          ftp.cwd('/')
+          for part in remote_dir.split('/'):
+              try:
+                  ftp.cwd(part)
+              except ftplib.error_perm:
+                  ftp.mkd(part); ftp.cwd(part)
+          print('uploading into /%s' % remote_dir)
+          with open('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/log/api_status.php', 'rb') as handle:
+              ftp.storbinary('STOR api_status.php', handle)
+          ftp.quit()
+          print('uploaded api_status.php to findtorontoevents.ca')
+          PY
+
+      - name: Upload log/api_status.php to torontoevent.net (GoDaddy)
+        if: inputs.verify_only == 'no'
+        env:
+          FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
+          FTP_USER: ${{ secrets.FTPGODADDYUSER }}
+          FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
+          REMOTE_DIR: MOVIESHOWS3/log
+        run: |
+          python3 - "$REMOTE_DIR" <<'PY'
+          import ftplib, os, sys
+
+          host, user, pw = (os.environ.get(k, '') for k in ('FTP_HOST', 'FTP_USER', 'FTP_PASS'))
+          if not all([host, user, pw]):
+              print('Missing GoDaddy FTP credentials'); sys.exit(1)
+          remote_dir = sys.argv[1]
+          ftp = ftplib.FTP(host, timeout=60)
+          ftp.login(user, pw)
+          ftp.cwd('/')
+          for part in remote_dir.split('/'):
+              try:
+                  ftp.cwd(part)
+              except ftplib.error_perm:
+                  ftp.mkd(part); ftp.cwd(part)
+          print('uploading into /%s' % remote_dir)
+          with open('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/log/api_status.php', 'rb') as handle:
+              ftp.storbinary('STOR api_status.php', handle)
+          ftp.quit()
+          print('uploaded api_status.php to torontoevent.net')
+          PY
+
+      # "The upload printed done" is not evidence. The oracle must answer as the
+      # CURRENT build: OPTIONS 204 (returns before touching the database) and a GET
+      # carrying a real total_records. A 500 with a SQLSTATE here means the upload
+      # went to the wrong directory and a stale build is still being served.
+      - name: Assert the oracle contract on both hosts
+        run: |
+          set -u
+          failed=0
+          for HOST in "https://findtorontoevents.ca" "https://torontoevent.net"; do
+            URL="$HOST/MOVIESHOWS3/log/api_status.php"
+            OPTIONS=$(curl -s -o "$RUNNER_TEMP/oracle.body" -w '%{http_code}' -X OPTIONS --max-time 30 "$URL" 2>/dev/null || true)
+            OPTIONS=${OPTIONS:-000}
+            echo "$URL OPTIONS -> $OPTIONS (expected 204)"
+            if [ "$OPTIONS" != "204" ]; then
+              echo "::error::$URL still answers OPTIONS with $OPTIONS - the stale build is still deployed there"
+              failed=1
+            fi
+            BODY=""
+            for attempt in 1 2 3; do
+              BODY=$(curl -s --max-time 45 "$URL" || true)
+              if printf '%s' "$BODY" | grep -q '"success":true'; then break; fi
+              sleep $((attempt * 5))
+            done
+            if printf '%s' "$BODY" | grep -q '"success":true'; then
+              echo "  GET ok: $(printf '%s' "$BODY" | head -c 200)"
+              if ! printf '%s' "$BODY" | grep -q '"total_records"'; then
+                echo "::error::$URL succeeded without total_records - the refresh cannot reconcile row counts"
+                failed=1
+              fi
+            else
+              echo "  GET body: $(printf '%s' "$BODY" | head -c 300)"
+              echo "::error::$URL did not report success:true - oracle unusable, fetch-movies-v3 would stay red"
+              failed=1
+            fi
+          done
+          exit $failed

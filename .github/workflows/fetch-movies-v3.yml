@@ -35,6 +35,27 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Fingerprint the movies status oracle (diagnostic, never fatal)
+        # The refresh step below is the authority on whether the job can run. This step only
+        # records WHICH BUILD of MOVIESHOWS3/log/api_status.php is live, because that file is
+        # deployed separately from the refresh API: the current build answers OPTIONS with 204
+        # before touching the database, while a stale build answers 500 and quotes its own
+        # dead MySQL login. Without this fingerprint a [1045] in the log reads as "the site
+        # database password is wrong" even when api/get-movies.php is serving rows normally.
+        continue-on-error: true
+        run: |
+          for HOST in "https://findtorontoevents.ca" "https://torontoevent.net"; do
+            URL="$HOST/MOVIESHOWS3/log/api_status.php"
+            OPTIONS=$(curl -s -o "$RUNNER_TEMP/oracle.body" -w '%{http_code}' -X OPTIONS --max-time 20 "$URL" 2>/dev/null || true)
+            OPTIONS=${OPTIONS:-000}
+            GET=$(curl -s -o "$RUNNER_TEMP/oracle.body" -w '%{http_code}' --max-time 20 "$URL" 2>/dev/null || true)
+            GET=${GET:-000}
+            echo "$HOST oracle: GET $GET, OPTIONS $OPTIONS"
+            if [ "$OPTIONS" != "204" ]; then
+              echo "::warning title=Stale movies status oracle::$URL answered OPTIONS with $OPTIONS, not 204: a stale build is deployed and its [1045] does not prove the site DB credential is wrong."
+            fi
+          done
+
       - name: Refresh and verify both database hosts
         env:
           MS2_SYNC_KEY: ${{ secrets.MS2_SYNC_KEY }}
