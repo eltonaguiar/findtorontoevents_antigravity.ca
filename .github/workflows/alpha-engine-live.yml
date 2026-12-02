@@ -248,6 +248,11 @@ jobs:
           PEAD_EQUITY_ENABLED: "1"
           PEAD_REQUIRE_GUIDANCE_RAISE: "0"
           PEAD_EQUITY_PROBATION: "0"
+          # 2026-12-02: the [arb]/sports module inside production_scanner reads
+          # DB_PASSWORDS_JSON["sportsbet"] (exported by every other DB workflow)
+          # - without it the sportsbet leg fell back to the stale inline password
+          # and logged 1045 on the runner IP (run 46817851979).
+          DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
         run: |
           echo "============================================"
           echo "  ALPHA ENGINE v2.0 - Premium Signal Service"
