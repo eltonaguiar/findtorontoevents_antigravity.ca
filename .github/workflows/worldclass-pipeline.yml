@@ -282,6 +282,9 @@ jobs:
     timeout-minutes: 30
     needs: [regime, alphas, bundles, intelligence]
     if: always()
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Pipeline Summary
         run: |
@@ -294,6 +297,18 @@ jobs:
           echo "Intelligence (Sprint 1+2): ${{ needs.intelligence.result }}"
           echo "Date: $(date -u '+%Y-%m-%d %H:%M UTC')"
           echo "========================================"
+
+      - name: Checkout for step-outcome reporter
+        uses: actions/checkout@v6
+
+      - name: Report masked step failures
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/gha_step_outcome_report.py \
+            --repo "${{ github.repository }}" \
+            --run-id "${{ github.run_id }}"
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)
