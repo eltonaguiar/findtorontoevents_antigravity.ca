@@ -236,6 +236,9 @@ def parse_definition(path: str) -> Dict[str, Any]:
     # A push/PR workflow with a `paths:` filter only fires for its own subtree,
     # so "latest run is on an older SHA" is expected, not a defect.
     info["paths_filtered"] = bool(re.search(r"^\s{2,}paths(-ignore)?:", text, re.M))
+    # A workflow that tolerates step failures can look green with its work broken.
+    # Those must always have their jobs inspected, whatever the sampling says.
+    info["tolerates_failure"] = "continue-on-error: true" in text
     # A fully-pinned date (minute hour day month all fixed) fires once, ever.
     info["oneoff"] = bool(info["cron"]) and all(
         len(c.split()) == 5 and all(x.isdigit() for x in (c.split()[0], c.split()[1], c.split()[2], c.split()[3]))
@@ -470,6 +473,8 @@ def audit(
             "masked_steps": [],
             "log_hits": {},
             "run_count_considered": 0,
+            # set below once the YAML is parsed; ghost/disabled rows never get that far
+            "tolerates_failure": False,
         }
 
         if on_branch and path not in on_branch:
@@ -483,6 +488,7 @@ def audit(
             continue
 
         definition = parse_definition(path)
+        row["tolerates_failure"] = bool(definition.get("tolerates_failure"))
         row["triggers"] = definition["triggers"]
         row["cadence_hours"] = definition["expected_interval_h"]
 
@@ -572,7 +578,11 @@ def audit(
                 row["findings"] = [f for f in row["findings"] if f not in ("FAILED", "CONCLUSION_CANCELLED")]
                 row["findings"].append("SUPERSEDED_CANCEL")
 
-        needs_jobs = bool(set(row["findings"]) - {"OK"}) or (idx % max(1, len(workflows) // max(job_sample, 1)) == 0)
+        needs_jobs = (
+            bool(set(row["findings"]) - {"OK"})
+            or definition.get("tolerates_failure", False)
+            or (idx % max(1, len(workflows) // max(job_sample, 1)) == 0)
+        )
         if needs_jobs:
             jobs = fetch_jobs(session, repo, int(latest["id"]), budget)
             skipped = [j.get("name") for j in jobs if j.get("conclusion") == "skipped"]
@@ -618,6 +628,20 @@ def audit(
                 seen.add(rid)
                 log_targets.append({"row": row, "run_id": rid})
     if do_logs:
+        # A `continue-on-error: true` step is reported by the jobs API as SUCCESS even
+        # when it logs "##[error]Process completed with exit code N" — measured on
+        # audit-dashboard run 46802491714. So the ONLY way to see those failures is the
+        # log text, and every workflow that tolerates failure must be scanned, not a
+        # sample of greens. 75 of 413 workflows carry the flag.
+        tolerated = [
+            c for c in green_candidates
+            if (c["row"].get("tolerates_failure") or (c["row"].get("definition") or {}).get("tolerates_failure"))
+        ]
+        for cand in tolerated:
+            if cand["run_id"] in seen:
+                continue
+            seen.add(cand["run_id"])
+            log_targets.append(cand)
         green_candidates.sort(key=lambda g: g["created_at"], reverse=True)
         step = max(1, len(green_candidates) // max(log_sample, 1))
         for cand in green_candidates[::step][:log_sample]:

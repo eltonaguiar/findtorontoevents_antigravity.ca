@@ -466,21 +466,21 @@ class TestRunCarryBacktest:
         mock_yf.Ticker.side_effect = mock_ticker
         return mock_yf
 
-    def test_backtest_returns_required_keys(self):
+    def test_backtest_returns_required_keys(self, tmp_path):
         yf_mock = self._make_yf_mock()
         with patch.dict("sys.modules", {"yfinance": yf_mock}):
             result = fc.run_carry_backtest(
                 start_date="2023-01-01",
                 end_date="2024-01-01",
                 rates=fc.FALLBACK_RATES,
-                output_path=None,
+                output_path=str(tmp_path / "forex_carry_backtest.json"),
             )
         required = {"pf", "wr", "n", "sharpe", "mdd", "total_return", "unlock_status", "production_eligible"}
         # Allow "error" key if data couldn't be fetched (shouldn't happen with mock)
         if "error" not in result:
             assert required.issubset(set(result.keys()))
 
-    def test_backtest_no_price_data_returns_error(self):
+    def test_backtest_no_price_data_returns_error(self, tmp_path):
         """When yfinance returns no data, backtest should return error dict."""
         mock_yf = MagicMock()
         mock_ticker = MagicMock()
@@ -495,19 +495,19 @@ class TestRunCarryBacktest:
                 start_date="2023-01-01",
                 end_date="2024-01-01",
                 rates=fc.FALLBACK_RATES,
-                output_path=None,
+                output_path=str(tmp_path / "forex_carry_backtest.json"),
             )
         assert result.get("pf") == 0
         assert result.get("unlock_status") == "LOCKED"
 
-    def test_unlock_status_field_present(self):
+    def test_unlock_status_field_present(self, tmp_path):
         yf_mock = self._make_yf_mock()
         with patch.dict("sys.modules", {"yfinance": yf_mock}):
             result = fc.run_carry_backtest(
                 start_date="2023-01-01",
                 end_date="2024-01-01",
                 rates=fc.FALLBACK_RATES,
-                output_path=None,
+                output_path=str(tmp_path / "forex_carry_backtest.json"),
             )
         assert "unlock_status" in result
         assert result["unlock_status"] in {"LOCKED", "UNLOCK_READY"}

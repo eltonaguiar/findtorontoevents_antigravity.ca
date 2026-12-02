@@ -56,6 +56,16 @@ def main():
     ap.add_argument("--source", default="alpha_engine/data/closed_picks.json")
     ap.add_argument("--quarantine", default="alpha_engine/data/closed_picks_quarantined.json")
     ap.add_argument("--apply", action="store_true", help="Mutate the file. Default is dry-run.")
+    # Report destination. Defaults to the repo's `reports/` for operator use;
+    # tests pass a tmp dir so the suite never writes into a directory of
+    # committed artifacts. `reports/*.json` is pinned by an exact inventory
+    # count in tests/test_reports_json_parseable.py, so a test that dropped a
+    # file here would move that pin and make it order-dependent.
+    ap.add_argument(
+        "--out-dir",
+        default="reports",
+        help="Directory for purge_zero_pnl_report.json (default: reports)",
+    )
     args = ap.parse_args()
 
     src = Path(args.source)
@@ -87,8 +97,8 @@ def main():
         print(f"  {r}: {n}")
 
     # Write report
-    out_dir = Path("reports")
-    out_dir.mkdir(exist_ok=True)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     report_path = out_dir / "purge_zero_pnl_report.json"
     report_path.write_text(json.dumps({
         "generated_at": datetime.now(timezone.utc).isoformat(),

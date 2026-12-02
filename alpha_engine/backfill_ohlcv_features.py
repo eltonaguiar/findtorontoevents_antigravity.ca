@@ -76,10 +76,70 @@ def _fetch_klines(symbol: str, interval: str, end_ms: int, limit: int = 50) -> l
                 OSError, TimeoutError) as exc:
             last_err = exc
             continue
-    # All mirrors failed
+    # Binance answers HTTP 451 ("Unavailable For Legal Reasons") from GitHub's
+    # US runners, and all four mirrors share that egress IP. Measured 2026-12-02
+    # on run 46578161335: 501 candidates, 0 processed, every single fetch 451'd —
+    # the step was green while doing nothing at all. Fall through to a source
+    # that is reachable there instead of returning [] as if it were a data gap.
+    rows = _fetch_klines_coinbase(symbol, interval, end_ms, limit)
+    if rows:
+        return rows
     if last_err:
         print(f"  [WARN] All Binance mirrors failed for {symbol}: {last_err}")
     return []
+
+
+COINBASE_GRANULARITY = {"1h": 3600, "4h": 14400, "6h": 21600, "1d": 86400}
+
+
+def _coinbase_product(symbol: str) -> str | None:
+    """BTCUSDT -> BTC-USD (Coinbase Exchange product id)."""
+    s = str(symbol or "").upper().strip()
+    for quote in ("USDT", "USDC", "BUSD"):
+        if s.endswith(quote):
+            base = s[: -len(quote)]
+            return f"{base}-USD" if base else None
+    return None
+
+
+def _fetch_klines_coinbase(symbol: str, interval: str, end_ms: int,
+                          limit: int = 50) -> list:
+    """Public Coinbase Exchange candles, returned in Binance kline shape.
+
+    Why: the backfill's only source was Binance, which geo-blocks GitHub's
+    runners with HTTP 451, so every run processed 0 of ~500 candidates while
+    exiting 0. Coinbase needs no key, keeps long history, and is reachable from
+    those IPs. Rows are re-shaped to [open_time_ms, open, high, low, close,
+    volume] so compute_features_from_klines() stays untouched.
+    """
+    product = _coinbase_product(symbol)
+    gran = COINBASE_GRANULARITY.get(str(interval).lower())
+    if not product or not gran:
+        return []
+
+    def _iso(ms: int) -> str:
+        return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+
+    start_ms = int(end_ms) - int(limit) * gran * 1000
+    url = (f"https://api.exchange.coinbase.com/products/{product}/candles"
+           f"?granularity={gran}&start={_iso(start_ms)}&end={_iso(end_ms)}")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "AlphaEngine/1.0"})
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode())
+    except (urllib.error.URLError, urllib.error.HTTPError, json.JSONDecodeError,
+            OSError, TimeoutError, ValueError):
+        return []
+    if not isinstance(data, list) or not data:
+        return []
+
+    # Coinbase sends newest-first and orders columns [t, low, high, open, close, vol].
+    rows = [
+        [int(r[0]) * 1000, float(r[3]), float(r[2]), float(r[1]), float(r[4]), float(r[5])]
+        for r in sorted(data, key=lambda x: x[0])
+    ]
+    return rows[-limit:] if limit else rows
 
 
 # ---------------------------------------------------------------------------
@@ -455,6 +515,7 @@ def main():
 
     print(f"Loaded {len(picks)} closed picks from {picks_path}")
 
+    n_candidates = sum(1 for p in picks if needs_backfill(p))
     n_processed, n_features = backfill_picks(
         picks, dry_run=args.dry_run, limit=args.limit
     )
@@ -465,6 +526,15 @@ def main():
         print(f"\nSaved updated picks to {picks_path}")
 
     print(f"\nBackfilled {n_processed} picks, {n_features} features populated")
+
+    # Fail closed. A green run that populates nothing is how this stayed broken
+    # from 2026-06 to 2026-12: every fetch returned HTTP 451, the script printed
+    # "Backfilled 0 picks" and exited 0, so nothing ever complained.
+    if not args.dry_run and n_candidates > 0 and n_processed == 0:
+        print(f"::error title=ohlcv-backfill::0 of {n_candidates} candidates "
+              "processed — no candle source returned data (Binance 451 geo-block?)")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
