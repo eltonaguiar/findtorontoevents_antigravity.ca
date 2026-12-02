@@ -19,6 +19,7 @@
 | Q8 | missing-timeout | P1 | 4 |
 | Q9 | secret-sprawl | P2 | 16 |
 | Q10 | dead-schedule | P2 | 27 |
+| Q11 | dispatch-default-shadows-var | P2 | 1 |
 
 ## Blocking findings
 
