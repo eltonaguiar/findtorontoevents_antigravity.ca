@@ -626,26 +626,99 @@ jobs:
       # site the upload step reports success, then deploy-pages runs one second
       # later and sees "Found 0 artifact(s)", dying with 'No artifacts named
       # "github-pages" were found'. This is a visibility race, not a missing
-      # upload. Poll the artifact list (up to ~75s) until the github-pages
-      # artifact is addressable before allowing the single deploy-pages call.
+      # upload. Poll the artifact list until the github-pages artifact is
+      # addressable before allowing the single deploy-pages call.
       # Deliberately no retry step: a second deploy-pages either sees the same
       # stale index or re-deploys an artifact the first call already consumed.
       - name: Wait for the pages artifact to be addressable
         id: artifact
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          # Repo-scoped token, NOT the shared GH_PAT. The PAT's REST quota is
+          # spent by every workflow that authenticates with it, so when it ran
+          # dry this poll got HTTP 403 'API rate limit exceeded for user ID
+          # 38769710' on all 15 attempts and the job died even though the upload
+          # had succeeded (run 46806143971). github.token is scoped to this
+          # repository and this workflow's actions:read permission, so unrelated
+          # jobs cannot starve it.
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for i in $(seq 1 15); do
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-                  --jq '[.artifacts[] | select(.name=="github-pages")] | length' 2>/dev/null || echo 0)
-            echo "attempt $i/15: $n 'github-pages' artifact(s) visible"
-            if [ "${n:-0}" -ge 1 ]; then
-              echo "artifact is addressable; deploying"
-              exit 0
+          # Poll the run's artifact list until 'github-pages' is addressable.
+          #
+          # Two rules, both learned from run 46806143971:
+          #   1. Never treat gh output as a count until it is a bare integer.
+          #      On a 403, gh can leave the JSON error body ({"message":...}) on
+          #      stdout; the old `$(... --jq ... 2>/dev/null || echo 0)` fed that
+          #      body into `[ "$n" -ge 1 ]`, producing '[ : { : integer expected'
+          #      and masking the real cause.
+          #   2. A 403 rate-limit (or any transient API error) is retryable. Only
+          #      exhausting the attempt AND time budget is a real failure.
+          #
+          # The budgets are env-overridable so tests can run the same block in
+          # under a second; the workflow sets none of them and gets the defaults.
+          MAX_ATTEMPTS="${ARTIFACT_MAX_ATTEMPTS:-15}"
+          BUDGET_SECONDS="${ARTIFACT_BUDGET_SECONDS:-180}"
+          SLEEP_SECONDS="${ARTIFACT_SLEEP_SECONDS:-5}"
+          ENDPOINT="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts"
+          JQ='[.artifacts[] | select(.name=="github-pages")] | length'
+          ERR_FILE="${RUNNER_TEMP:-/tmp}/artifact-poll.err"
+
+          deadline=$((SECONDS + BUDGET_SECONDS))
+          attempt=0
+          last_error="no attempt completed"
+
+          while [ "$attempt" -lt "$MAX_ATTEMPTS" ] && [ "$SECONDS" -lt "$deadline" ]; do
+            attempt=$((attempt + 1))
+
+            # `|| rc=$?` keeps the assignment from tripping the runner's bash -e:
+            # a failed gh call must be inspected, not abort the step.
+            rc=0
+            out=$(gh api "$ENDPOINT" --jq "$JQ" 2>"$ERR_FILE") || rc=$?
+            err=$(cat "$ERR_FILE" 2>/dev/null || true)
+
+            # Accept only a bare non-negative integer. Empty output, a JSON
+            # error body, or gh/jq diagnostics are not counts.
+            case "$out" in
+              ''|*[!0-9]*) n="" ;;
+              *) n="$out" ;;
+            esac
+
+            if [ -n "$n" ]; then
+              echo "attempt $attempt/$MAX_ATTEMPTS: $n 'github-pages' artifact(s) visible"
+              if [ "$n" -ge 1 ]; then
+                echo "artifact is addressable; deploying"
+                exit 0
+              fi
+              last_error="artifact not visible yet (gh exit $rc)"
+            elif printf '%s%s' "$out" "$err" | grep -Eqi 'rate limit exceeded|HTTP 403'; then
+              last_error="HTTP 403 rate limit exceeded (retryable)"
+              echo "::warning::attempt $attempt/$MAX_ATTEMPTS: Actions API rate limit exceeded; backing off"
+              echo "  response (first 200 chars): $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-200)"
+            elif [ "$rc" -ne 0 ]; then
+              last_error="gh api exited $rc: $(printf '%s' "$err" | tr '\n' ' ' | cut -c1-200)"
+              echo "::warning::attempt $attempt/$MAX_ATTEMPTS: Actions API call failed; retrying"
+            else
+              last_error="unparseable artifact count (response was not an integer)"
+              echo "::warning::attempt $attempt/$MAX_ATTEMPTS: unexpected response; retrying"
+              echo "  response (first 200 chars): $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-200)"
             fi
-            sleep 5
+
+            remaining=$((deadline - SECONDS))
+            if [ "$remaining" -le 0 ]; then
+              break
+            fi
+            nap=$SLEEP_SECONDS
+            if [ "$nap" -gt "$remaining" ]; then
+              nap=$remaining
+            fi
+            if [ "$nap" -gt 0 ]; then
+              sleep "$nap"
+            fi
+            if [ "$SLEEP_SECONDS" -lt 20 ]; then
+              SLEEP_SECONDS=$((SLEEP_SECONDS * 2))
+            fi
           done
-          echo "::error::no 'github-pages' artifact visible after 75s; not calling deploy-pages"
+
+          echo "::error::no 'github-pages' artifact visible after $attempt attempt(s) within the ${BUDGET_SECONDS}s budget; last error: $last_error. Not calling deploy-pages."
           exit 1
 
       - name: Deploy to GitHub Pages
