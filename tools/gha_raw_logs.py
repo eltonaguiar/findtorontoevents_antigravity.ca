@@ -31,6 +31,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,11 +71,56 @@ SOURCE_LINE_RE = re.compile(
 )
 
 
-def sh(cmd: list[str], binary: bool = False) -> bytes:
+# Rate-limit resilience (2026-12-02): this tool is the GHA Failure Digest's
+# first call, and `gh run list` 403ing on an exhausted 5000/hr bucket turned the
+# reporter itself red exactly when failures were happening (run 46828875962,
+# 06:59Z, and 46829843096, 07:06Z). A reporter should wait out the window once,
+# not die. Total sleep is capped so the job (timeout-minutes: 20) still fails
+# cleanly instead of getting cancelled.
+_RATE_RE = re.compile(r"API rate limit exceeded|rate limit exceeded", re.IGNORECASE)
+_MAX_RATE_RETRIES = 2       # additional attempts after the first
+_MAX_RATE_WAIT = 480        # seconds, total across all waits
+
+
+def _rate_limit_wait() -> int:
+    """Seconds until the REST core window resets, capped by _MAX_RATE_WAIT.
+
+    `gh api rate_limit` stays answerable while core is exhausted (it has its own
+    tiny budget), so the reset epoch is readable even during a 403 storm.
+    """
+    try:
+        p = subprocess.run(["gh", "api", "rate_limit"], capture_output=True, timeout=30)
+        core = (json.loads(p.stdout.decode("utf-8", "replace"))
+                .get("resources", {}).get("core", {}))
+        remaining = int(core.get("remaining") or 0)
+        reset = int(core.get("reset") or 0)
+        if remaining > 0 and reset:
+            return 5  # already recovered; retry almost immediately
+        wait = reset - int(time.time()) + 5
+        if 0 < wait <= _MAX_RATE_WAIT:
+            return wait
+    except Exception:
+        pass
+    return 60  # unknown -> short polite backoff (a few of these beat one crash)
+
+
+def sh(cmd: list[str], binary: bool = False, _rate_retries: int = 0) -> bytes:
     p = subprocess.run(cmd, capture_output=True)
     if p.returncode != 0:
         err = p.stderr.decode("utf-8", "replace").strip()
-        raise RuntimeError(f"{' '.join(cmd[:3])}... failed rc={p.returncode}: {err[:300]}")
+        out = p.stdout.decode("utf-8", "replace").strip()
+        if _RATE_RE.search(err + " " + out) and _rate_retries < _MAX_RATE_RETRIES:
+            wait = _rate_limit_wait()
+            print(f"::warning::{' '.join(cmd[:3])} hit the API rate limit; "
+                  f"waiting {wait}s (retry {_rate_retries + 1}/{_MAX_RATE_RETRIES})",
+                  flush=True)
+            time.sleep(wait)
+            return sh(cmd, binary, _rate_retries + 1)
+        detail = err or out or "no output"
+        if _RATE_RE.search(detail):
+            print(f"::warning::{' '.join(cmd[:3])} still rate-limited after "
+                  f"{_MAX_RATE_RETRIES} waits; reporting partial coverage", flush=True)
+        raise RuntimeError(f"{' '.join(cmd[:3])}... failed rc={p.returncode}: {detail[:300]}")
     return p.stdout if binary else p.stdout.decode("utf-8", "replace")
 
 

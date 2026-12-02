@@ -52,22 +52,52 @@ jobs:
         run: python3 tools/pilot_forward_bridge.py --apply --json | tee /tmp/bridge.json
 
       - name: Summarise
+        # Never fail the tick from the *reporting* step (2026-12-02): run
+        # 46805357247 crashed here with JSONDecodeError on an empty
+        # /tmp/bridge.json — the tick + bridge had already done their work, but
+        # a summarise-only crash marked the whole run red and skipped the state
+        # commit. Missing/empty/non-JSON inputs now warn and summarise with
+        # defaults instead; a genuinely broken state file still shows as
+        # ::warning in the run, so nothing is silently swallowed.
         run: |
           python3 - <<'PY'
           import json
-          rep = json.load(open("/tmp/bridge.json"))
-          state = json.load(open(
-              "verified_strategies/paper_pilot/crypto_intraday_sim_state.json"))
+          import pathlib
+
+          WARN = "::warning title=crypto-intraday-sim::"
+
+          def load(path, default):
+              """Tolerant JSON read: empty file, partial write, or non-JSON banner
+              text must not kill the tick after the work is already done."""
+              try:
+                  raw = pathlib.Path(path).read_text(encoding="utf-8").strip()
+                  if not raw:
+                      print(f"{WARN}{path} is empty; summarising with defaults")
+                      return default
+                  return json.loads(raw)
+              except FileNotFoundError:
+                  print(f"{WARN}{path} missing; summarising with defaults")
+                  return default
+              except json.JSONDecodeError as exc:
+                  print(f"{WARN}{path} not valid JSON ({exc}); summarising with defaults")
+                  return default
+
+          rep = load("/tmp/bridge.json", {})
+          state = load(
+              "verified_strategies/paper_pilot/crypto_intraday_sim_state.json", {})
           print(f"bridge: resolved={rep.get('resolved')} "
                 f"unresolved={rep.get('unresolved')} "
                 f"added={ (rep.get('write') or {}).get('added', 0) }")
           for slot, g in (state.get("guardrails") or {}).items():
-              line = (f"{slot}: {g['status']} n={g['n_closed']} "
-                      f"cum={g['cum_pnl_pct']}% dd={g['max_dd_pct']}% "
-                      f"{g['judgment']}")
+              if not isinstance(g, dict):
+                  print(f"{WARN}{slot}: unexpected guardrail shape {type(g).__name__}")
+                  continue
+              line = (f"{slot}: {g.get('status')} n={g.get('n_closed')} "
+                      f"cum={g.get('cum_pnl_pct')}% dd={g.get('max_dd_pct')}% "
+                      f"{g.get('judgment')}")
               print(line)
-              if g["status"] != "ACTIVE":
-                  print(f"::warning title=crypto-intraday-sim::{slot} {g['status']}: {g.get('reason')}")
+              if g.get("status") != "ACTIVE":
+                  print(f"{WARN}{slot} {g.get('status')}: {g.get('reason')}")
           PY
 
       - name: Commit sim state + forward ledger (data only, [skip ci])
