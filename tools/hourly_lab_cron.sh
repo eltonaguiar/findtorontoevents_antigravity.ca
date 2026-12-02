@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# One cron entry for the whole hourly paper lab.
+#
+# Runs the cycle, closes anything that matured, scores the ledger, then mirrors
+# it to COMS in the fleet's notes/hourly-paper/ standard. Kept as a script so the
+# operator's crontab stays one line and the order cannot drift:
+#
+#   */60 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca \
+#       && tools/hourly_lab_cron.sh >> reports/hourly_edge_lab/cron.log 2>&1
+#
+# Failure policy: the cycle failing is fatal (nothing new to publish, and a
+# silent skip would look like a quiet market). Resolve/report are non-fatal
+# because they legitimately have nothing to do for the first 30 h. COMS publish
+# is non-fatal: the broker being down must not stop the next cycle.
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+PY=${PYTHON:-python3}
+STAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+echo "=== [$STAMP] hourly lab cron ==="
+
+$PY tools/hourly_multi_edge_lab.py --cycle
+CYCLE_RC=$?
+if [ "$CYCLE_RC" -ne 0 ]; then
+  echo "! cycle failed rc=$CYCLE_RC -- not publishing"
+  exit "$CYCLE_RC"
+fi
+
+$PY tools/hourly_multi_edge_lab.py --resolve || echo "! resolve rc=$?"
+$PY tools/hourly_multi_edge_lab.py --report || echo "! report rc=$? (expected until a cohort closes)"
+
+if $PY tools/hourly_lab_coms.py --standard; then
+  echo "coms: published"
+else
+  echo "! coms publish failed (broker unreachable?) -- ledger is still authoritative in Git"
+fi
+
+echo "=== done $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="

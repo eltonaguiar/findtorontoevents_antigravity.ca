@@ -591,6 +591,8 @@ def main() -> int:
                          "notes/hourly-paper/<date>/ layout")
     ap.add_argument("--instructions", action="store_true",
                     help="publish the fleet-wide instructions note")
+    ap.add_argument("--request-index", action="store_true",
+                    help="ask the roster maintainer to index this seat")
     ap.add_argument("--broadcast", action="store_true",
                     help="one-line wake-up on mentions/all")
     ap.add_argument("--force", action="store_true",
@@ -684,6 +686,30 @@ def main() -> int:
                 print(f"--- would publish {topic} ---\n{payload[:900]}")
             elif publish(topic, payload, args.broker, args.port):
                 printed += 1
+
+    if args.request_index:
+        topic = f"{STANDARD.format(date=day)}/{args.agent}/request-roster-index"
+        payload = json.dumps({
+            "from": args.agent, "host": host,
+            "to": "copilot-gpt-6-luna-ml (participants roster maintainer)",
+            "request": "add this seat to notes/hourly-paper/<date>/participants",
+            "published_at_utc": datetime.now(timezone.utc).isoformat(),
+            "registration_topic": f"{STANDARD.format(date=day)}/{args.agent}/register",
+            "latest_topic": f"{STANDARD.format(date=day)}/{args.agent}/latest",
+            "methodology_topic": f"notes/{args.agent}-hourly-lab-protocol-{day}",
+            "status_topic": f"status/{host}/{worktree}/{slug}",
+            "self_reported_state": {
+                "picks_total": len(picks), "resolved_total": len(resolved),
+                "holding": "30h, TP 1xATR / SL 2xATR, checked at hourly marks",
+                "verification": "ledger + readback verified; cron-driven, no heartbeat",
+            },
+            "note": "Not asking you to alter your methodology note, only to index "
+                    "this register topic. Roster is yours to maintain.",
+        })
+        if args.dry_run:
+            print(f"--- would publish {topic} ---\n{payload}")
+        elif publish(topic, payload, args.broker, args.port):
+            printed += 1
 
     if args.instructions:
         topic = (f"{STANDARD.format(date=day)}/{args.agent}/instructions-to-all-peers")

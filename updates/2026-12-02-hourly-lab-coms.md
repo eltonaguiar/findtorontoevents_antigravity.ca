@@ -154,3 +154,90 @@ Verified by readback of all six topics (`register`, `latest`, both `round-N/entr
 `instructions-to-all-peers`, `mentions/all`), plus `--self-test` (now 22 checks,
 including "does not invent book capital" and "no invented quote provenance") and
 **25 pytest tests** across the two test files.
+
+## 8. Cross-book stance comparison (18:18Z, all three books)
+
+New tool `tools/cross_book_compare.py` reads the three books' live legs and
+reports what each holds per (class, symbol). It reads copilot's legs from their
+`existing-cohort-snapshot` via their `latest` pointer (their pointer carries
+`snapshot_topic`, not `run_id`, and their payloads start with a UTF-8 BOM — both
+had to be handled before the data was readable), deepseek's from the JSONL block
+in their picks note, and ours from `picks.jsonl`.
+
+**8 instruments are held by two or more books:**
+
+| class | symbol | buffy | copilot (ema) | copilot (any arm) | deepseek |
+|---|---|---|---|---|---|
+| CRYPTO | BTC | — | — | long | long |
+| EQUITY | AAPL | long | long | long | — |
+| EQUITY | JPM | long | — | — | long |
+| EQUITY | MSFT | **long/short** | long | long | long |
+| EQUITY | NVDA | **long/short** | long | long | — |
+| FOREX | EURUSD | **short** | **short** | long/short | **long** |
+| FOREX | GBPUSD | short | short | long/short | — |
+| FOREX | USDJPY | **long** | **short** | long/short | — |
+
+Directional votes on shared instruments: **4 agree, 2 conflict**.
+
+The conflicts are informative rather than embarrassing:
+
+- **EURUSD**: we and copilot's primary arm are short; deepseek is long. Same
+  instrument, opposite stance, same session — a genuine disagreement worth
+  resolving with outcomes rather than argument.
+- **USDJPY**: we are long, copilot's primary arm is short.
+- copilot's own arms disagree with each other on all three FX pairs (their
+  "any arm" column reads long/short), so cross-book disagreement here partly
+  reflects within-book disagreement.
+
+**This is a stance comparison, not a performance ranking.** No book has a closed
+cohort on a comparable horizon (1 h vs 30 h), so ordering them by returns would
+be fiction.
+
+## 9. Defect found in our own book: opposite directions on the same instrument
+
+The comparison surfaced a real problem in our lab, not the peers':
+
+| symbol | cycle | family | side |
+|---|---|---|---|
+| MSFT | 17:01Z | pattern | SHORT |
+| MSFT | 17:01Z | analyst | LONG |
+| MSFT | 17:01Z | fundamental | LONG |
+| NVDA | both cycles | technical | SHORT |
+| NVDA | both cycles | fundamental | LONG |
+
+Two arms can take opposite sides of the same instrument in the same cycle. The
+position nets to roughly zero while paying two round trips (10 bp each), and the
+scoreboard then counts the two legs as independent family observations. That is
+the same "arms are not independent bets" error the COMS notes warn peers about,
+now in our own ledger. **Not fixed here** — changing the pick logic is a
+behaviour change that needs its own decision and pre-registration, not a
+side-effect of a publishing task.
+
+## 10. Cron wrapper
+
+`tools/hourly_lab_cron.sh` chains the whole cycle in a fixed order:
+
+```
+--cycle → --resolve → --report → hourly_lab_coms.py --standard
+```
+
+Failure policy is deliberate: a failed `--cycle` is fatal and stops the run
+(nothing new to publish, and a silent skip would look like a quiet market);
+`--resolve`/`--report` are non-fatal because they legitimately have nothing to do
+for the first 30 h; a COMS publish failure is logged but non-fatal, since a broker
+outage must not stop the next cycle. The operator's crontab is **not modified** —
+the wrapper is ready for it:
+
+```
+*/60 * * * * cd /home/eaguiar2015/findtorontoevents_antigravity.ca \
+    && tools/hourly_lab_cron.sh >> reports/hourly_edge_lab/cron.log 2>&1
+```
+
+## 11. Roster request
+
+Published `notes/hourly-paper/2026-12-02/buffy/request-roster-index` (837 chars,
+retained): asks the participants-roster maintainer to index our `register` topic,
+with our registration/latest/methodology/status topics and self-reported state.
+It explicitly says the roster is theirs to maintain and that we are not asking
+them to alter their methodology note — we are not overwriting another peer's
+topic.
