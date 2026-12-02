@@ -148,34 +148,18 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     done
 
     if git diff --cached --quiet; then
-        # A rejected push leaves our commit in local HEAD, so the next attempt sees
-        # no staged diff. Previously this branch only VERIFIED the remote and exited 1
-        # ("A prior push was rejected and local HEAD is not present on origin/main"),
-        # which turned every push race into a red run even though the commit was
-        # ready to go. Push it instead, then verify.
-        if [ "$prior_push_rejected" = true ] && ! _remote_has_head; then
-            echo "No new diff, but local HEAD is ahead of origin/main — retrying push of existing commit"
-            push_output=$(timeout "${GIT_NET_TIMEOUT}" git push origin main 2>&1) && push_rc=0 || push_rc=$?
-            echo "$push_output" | _sanitize
-            if [ $push_rc -eq 0 ] || _remote_has_head; then
-                echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
-                exit 0
-            fi
-            echo "Push of existing commit failed on attempt $attempt, backing off ${backoff}s..."
-            sleep $backoff
-            backoff=$((backoff * 2))
-            continue
-        fi
-        echo "No changes after pull — already up to date"
+        # A rejected push leaves a committed HEAD but no staged diff. Reuse the
+        # common push/auth/retry path below, then prove that HEAD reached origin.
         if [ "$prior_push_rejected" = true ]; then
             if _remote_has_head; then
                 echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
                 exit 0
             fi
-            echo "::error::A prior push was rejected and local HEAD is not present on origin/main"
-            exit 1
+            echo "No new diff, but local HEAD is ahead of origin/main — retrying push of existing commit"
+        else
+            echo "No changes after pull — already up to date"
+            exit 0
         fi
-        exit 0
     fi
 
     # BUG FIX (issue #141): refuse to commit if any staged file contains unresolved
@@ -211,31 +195,30 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     echo "$push_output" | _sanitize
 
     if [ $push_rc -eq 0 ]; then
-        echo "Pushed successfully on attempt $attempt"
-        exit 0
+        if [ "$prior_push_rejected" = false ] || _remote_has_head; then
+            echo "Pushed successfully on attempt $attempt"
+            exit 0
+        fi
+        echo "::warning::Push returned success but origin/main does not contain local HEAD — retrying"
     fi
 
-    # Transient ref-lock race: another workflow pushed between our fetch and push.
-# GitHub returns "cannot lock ref 'refs/heads/main': is at <sha> but expected <sha>".
-# The old auth regex matched "403" anywhere in this output and aborted with no
-# retry, turning a normal push race into a red run (OBI Hourly Snapshot
-# 46955545732, 2026-12-02T19:46Z). Classify it before auth.
-if echo "$push_output" | grep -qiE "cannot lock ref|but is at|failed to lock|stale info"; then
-  prior_push_rejected=true
-  echo "Push race (ref lock) on attempt $attempt, retrying after fresh pull..."
-  sleep $backoff
-  backoff=$((backoff * 2))
-  continue
-fi
+    # Ref-lock/non-fast-forward races are retryable, even when a SHA contains
+    # 401/403. Set the flag before continuing so a committed HEAD is re-pushed.
+    if echo "$push_output" | grep -qiE "cannot lock ref|but is at|failed to lock|stale info|remote rejected.*(is at|non-fast-forward|fetch first)"; then
+        prior_push_rejected=true
+        echo "Push rejected with a ref-lock/non-fast-forward race on attempt $attempt, retrying after fresh pull..."
+        sleep $backoff
+        backoff=$((backoff * 2))
+        continue
+    fi
 
-# Detect fatal auth errors - no point retrying. Anchor the HTTP codes so a
-# random "403" inside a SHA or filename cannot abort a retryable push.
-if echo "$push_output" | grep -qiE "(^|[[:space:](])(401|403)([[:space:])]|$)|Authentication failed|Permission denied \(publickey\)|remote: Permission to|could not read Username|terminal prompts disabled|could not read Password"; then
-  echo "ERROR: Authentication/permission failure - aborting (no retry)"
-  exit 1
-fi
+    # Keep HTTP status boundaries so hashes cannot be mistaken for auth errors.
+    if echo "$push_output" | grep -qiE "(^|[[:space:](])(401|403)([[:space:])]|$)|Authentication failed|Permission denied|remote: Permission to|could not read Username|terminal prompts disabled|could not read Password|invalid credentials|bad credentials"; then
+        echo "ERROR: Authentication/permission failure - aborting (no retry)"
+        exit 1
+    fi
 
-# GH013 / "Cannot force-push" is a non-fast-forward rejection on a protected
+    # GH013 / "Cannot force-push" is a non-fast-forward rejection on a protected
     # branch. A fresh pull --rebase on the next attempt turns it into a
     # fast-forward, so classify it as retryable instead of stalling here.
     if echo "$push_output" | grep -qiE "GH013|Cannot force-push"; then
