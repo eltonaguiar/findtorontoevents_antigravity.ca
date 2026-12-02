@@ -66,6 +66,14 @@ jobs:
       DB_NAME_BACKTESTS: ${{ secrets.BACKTESTS_DB_NAME }}
       MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+      # The importer reads BACKTESTS_DB_* (audit_trail/import_backtest_trades.py:46-48);
+      # this job only exported DB_*_BACKTESTS, so it fell through to AUDIT_DB_*
+      # (never set here) and then to the literal default password "stocks", producing
+      # "(1045, Access denied for user 'ejaguiar1_stocks'@'<runner-ip>')" on 2026-12-02.
+      # Same secrets, correct names.
+      BACKTESTS_DB_USER: ${{ secrets.BACKTESTS_DB_USER }}
+      BACKTESTS_DB_PASS: ${{ secrets.BACKTESTS_DB_PASS }}
+      BACKTESTS_DB_NAME: ${{ secrets.BACKTESTS_DB_NAME }}
     steps:
       - uses: actions/checkout@v6
 
