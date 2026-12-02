@@ -1,0 +1,94 @@
+# GHA concurrency / cron-stagger fix + rescued GHA QA tooling
+
+**Date:** 2026-12-02
+**Branch:** `buffy/rescue-tmp-gha-20261202`
+**Provenance:** Rescued from throwaway `/tmp` git worktrees before a disk reclaim deleted them. Nothing here was authored in this session; this document records what was preserved, what changed, and how it was checked.
+
+---
+
+## 1. What was broken
+
+### Scheduled workflows cancelling their own predecessor
+
+Four workflows carried `cancel-in-progress: true` under `concurrency`:
+
+| Workflow | Was | Now |
+|---|---|---|
+| `.github/workflows/anti-overfit-gate.yml` | `cancel-in-progress: true` | `false` + comment |
+| `.github/workflows/gha-workflow-audit.yml` | `cancel-in-progress: true` | `false` + comment |
+| `.github/workflows/ops-log-audit.yml` | `cron: '*/30 * * * *'` | `cron: '5-59/30 * * * *'` |
+| `.github/workflows/realtime-challenge.yml` | `cron: "*/15 * * * *"` | `cron: "12-59/15 * * * *"` |
+
+Cancelling a superseded run is **correct** for a pure CI job — the new commit makes the old build irrelevant. It is **wrong** for a scheduled writer: when a job overruns its interval, the next tick kills the run mid-write, so the work is neither completed nor queued. The observable symptom is a workflow that looks green or cancelled forever and never accumulates a finished pass.
+
+The two cron edits address the second half of the same problem: minute `0` is the slot GitHub documents as the busiest, where scheduled runs are most likely to be dropped. Offset ranges (`5-59/30`, `12-59/15`) keep the same cadence but land in a less contended minute. Note that `*/30` was 12 runs/hour only in the sense of two ticks per hour — the edit does not change the frequency, only the phase.
+
+### No structural lint on 391 workflow files
+
+There was no `actionlint` gate at all. When it was first run against this repo it found three workflows carrying `queue: max` under `concurrency` — a GitLab key that GitHub silently tolerates today and documents as invalid.
+
+## 2. What changed
+
+**The behavioural fix is four lines.** Everything else is supporting tooling and a gate:
+
+- `.github/workflows/workflow-lint.yml` — new CI gate. Runs `actionlint -shellcheck=` (structural errors only; shellcheck's 1,131 style notes are deliberately out of scope, so the gate starts green rather than being disabled in a week), plus `gha_stagger_minute_zero.py --verify` as a hard failure and `gha_queue_scheduled_runs.py --verify` as advisory (`continue-on-error: true`).
+- `.github/actionlint.yaml` — actionlint configuration.
+- Fifteen `tools/gha_*.py` scripts and `tests/test_gha_error_sweep_classify.py` (see §4 for which are wired).
+- Generated artefacts carried over with the tooling: `census.tsv` (412 lines), `reports/cadence.json` (10,162 lines), `reports/cadence.md`.
+
+Total: 25 files, 18,889 insertions, 4 deletions.
+
+## 3. Duplication review against `origin/main`
+
+Requested review: do the two large rescued tools duplicate what main already has? They do, and in two different ways.
+
+### A. `tools/gha_workflow_audit.py` (1,226 lines) duplicates `scripts/gha_workflow_audit.py` (839 lines)
+
+This is the same tool, forked. Both parse every workflow YAML, derive the cron interval, fetch recent runs and jobs, scan run logs for failure evidence, classify staleness/failure, and render a markdown report. Neither is a subset of the other:
+
+- `scripts/` version — `requests` + `GITHUB_TOKEN`. **This is the live one:** `.github/workflows/gha-workflow-audit.yml:50` runs `python scripts/gha_workflow_audit.py`. It is also the documented source of truth in `scripts/gha_cadence_registry.py:24` ("consolidated from `scripts/gha_workflow_audit.py`") and `scripts/gha_cron.py:4`.
+- `tools/` version — shells out to `gh`, adds SQLite persistence (`connect_db`, `upsert_workflows`, `recompute_workflow_stats`, `sync_latest_runs`, `write_digest`) and a digest writer.
+
+**Nothing invokes the `tools/` copy.** On the rescue branch `gha-workflow-audit.yml` still calls the `scripts/` path — the fork was never switched over. Shipping it as-is adds a second, unrun implementation of the same audit, which is how two answers to one question start disagreeing.
+
+**Recommendation:** do not treat `tools/gha_workflow_audit.py` as a deliverable. Either drop it, or land the SQLite ledger deliberately as its own change that repoints `gha-workflow-audit.yml` and updates the two `scripts/` doc references. Do not have both.
+
+### B. `tools/gha_qa.py` (2,241 lines) + `tools/gha_qa_symbols.py` (1,009 lines) — new file, duplicative purpose
+
+This one is **not** copied code: 39 top-level definitions, of which exactly one (`fetch_run_jobs`) is shared with any main tool. The names are all different. The overlap is at the level of the question each subcommand answers:
+
+| `gha_qa.py` subcommand | Existing tool on main doing that job |
+|---|---|
+| `triage` | `tools/gha_triage.py` — per-workflow failure rate, duration, minutes burned, last failing step, and it makes the same `gh`-CLI-not-env-token choice |
+| `logs` | `tools/gha_log_sweep.py` (+ `gha_latest_run_log_audit.py`, `gha_coe_fatal_scan.py`) — "a success run proves the job did not fail, not that the job did the work" |
+| `inventory` | `tools/gha_quality_framework.py` layer A (+ `gha_phase1_inventory.py`) — parse every workflow, record triggers, cron, permissions, timeouts, secrets, pins |
+| `report` | `tools/gha_state_report.py` — runs, streaks, steps, log findings |
+| — | `tools/gha_health_audit.py` (R1-R12) already owns "what is broken now" |
+
+**One genuinely new axis:** `gha_qa.py` operates over a *multi-repo estate* (`DEFAULT_REPOS`). Every existing tool is single-repo. That capability is not currently available on main.
+
+**And it is unwired:** no workflow on the branch calls `gha_qa.py`. `workflow-lint.yml` calls only `gha_stagger_minute_zero.py` and `gha_queue_scheduled_runs.py`. So `gha_qa.py` arrives as 3,250 lines of code that nothing runs and nothing tests — see `tests/test_gha_error_sweep_classify.py` for the only new test in this branch, and note it covers `gha_error_sweep`, not `gha_qa`.
+
+**Recommendation:** land it only with (a) an owner and a workflow that runs it, and (b) an explicit decision that it supersedes `gha_triage.py` / `gha_log_sweep.py`, which is a consolidation, not an addition. Otherwise it becomes a third answer to a question already answered twice.
+
+### C. What is actually wired and load-bearing
+
+- `tools/gha_stagger_minute_zero.py` — hard gate in `workflow-lint.yml`.
+- `tools/gha_queue_scheduled_runs.py` — advisory gate in `workflow-lint.yml`.
+- The four workflow edits in §1.
+
+The remaining `gha_*` scripts in this branch (`annotation_lint`, `api_cache`, `cadence_static`, `daily_log_review`, `error_sweep`, `expected_cadence_audit`, `fix_schedule_conditions`, `log_scan`, `schedule_guard`, `step_audit`) are referenced by neither CI nor each other's entry points, and should be read as a toolbox carried along with the rescue rather than as reviewed deliverables.
+
+## 4. How this was verified
+
+- **Syntax:** `py_compile` clean on all 16 rescued Python files (`gha_qa`, `gha_qa_symbols`, `gha_workflow_audit`, and the 13 smaller scripts plus the one test).
+- **The fix is exactly what it claims:** `git diff origin/main...HEAD` over the four workflows shows four single-line changes and nothing else — no accidental reformatting, no other hunks in those files.
+- **The earlier overwrite hazard stays fixed:** four `tools/gha_*` files that already exist on main (`gha_analysis_ledger`, `gha_log_sweep`, `gha_pull_ledger`, `gha_stale_and_skipped_audit`) are confirmed identical to `origin/main` in this branch. Those were older `/tmp` copies that would have reverted 76 / 173 / 86 / 40 lines respectively; they were restored from `origin/main` before the rescue commit was finalised.
+- **Duplication:** measured by definition-set comparison against six main tools, and by grepping every workflow on the branch for invocations of each rescued script.
+
+## 5. What is *not* verified
+
+- **CI has not run on this branch.** `actionlint` was reported clean by the tool's author, not re-run here. The first real check is the PR's own `workflow-lint` job — and it only triggers on changes to `.github/workflows/**` or `tools/gha_*.py`, both of which this branch touches, so it should fire.
+- **No rescued tool was executed end-to-end.** Everything above is static: syntax, diffs, definition sets, invocation greps.
+- **`gha_qa.py` and `gha_qa_symbols.py` have no test coverage.**
+- **The gate's premise** — that the repo currently has no structural actionlint errors besides `queue: max` — was not independently re-measured here.
