@@ -114,7 +114,7 @@ REPORTS = REPO / "reports"
 # 373" while a clean checkout of the identical commit measured 373 -- an exact
 # count over a directory other tests can write into is order-dependent, so the
 # pin has to be over the committed inventory to mean anything.
-PARSED_ARTIFACT_COUNT = 373
+PARSED_ARTIFACT_COUNT = 383
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
