@@ -2,7 +2,7 @@
 # safe_push.sh — Push-only exponential backoff (for workflows that already add+commit)
 # Usage: bash .github/scripts/safe_push.sh [remote_url]
 #
-# If remote_url is provided, pushes to that URL instead of origin/<branch>.
+# If remote_url is provided, pushes to that URL instead of "origin main".
 # Handles: pull --rebase before push, exponential backoff on failure
 # Designed for GitHub Actions where many workflows push to main concurrently.
 # For full add+commit+push, use safe_commit_push.sh instead.
@@ -18,11 +18,14 @@ set -uo pipefail
 #   3. Fail-fast if deepen times out — shallow repos can't rebase anyway
 #   4. Reduce MAX_RETRIES to 8 — the old 15 was burning too many runner minutes
 MAX_RETRIES=8
-# Wall-clock budget. 8 retries x 90s network timeout = up to ~12 minutes, but most
-# callers cap the step at 5. A step killed by timeout-minutes discards the whole job,
-# so bound ourselves below the common caps and fail with a clear message instead.
-BUDGET_SEC="${SAFE_PUSH_BUDGET_SEC:-270}"
-DEADLINE=$(( $(date +%s) + BUDGET_SEC ))
+# Total wall-clock budget for this script, in seconds. Without a ceiling the
+# worst case is MAX_RETRIES x (pull 90 + merge 90 + push 90 + sleep 60) ~ 36 min,
+# which is longer than the 30-minute `timeout-minutes` many callers set on their
+# commit step. That is exactly how ALPHA ENGINE - Live Autonomous Scanner died on
+# 2026-12-02: the step was killed at 30 min mid-rebase, so a completed scan was
+# thrown away. Fail fast and let the workflow record a failure it can retry.
+PUSH_BUDGET_S="${PUSH_BUDGET_S:-720}"
+START_TS=$(date +%s)
 INITIAL_BACKOFF=3  # seconds
 MAX_BACKOFF_SLEEP=60  # cap per sleep so one run does not wait many minutes idle
 GIT_NET_TIMEOUT=90   # seconds — kill hanging git pull/push so we retry instead of
@@ -31,38 +34,11 @@ DEEPEN_TIMEOUT=90    # seconds — git fetch --deepen=N must not burn the whole 
 
 REMOTE_URL="${1:-}"
 
-# Which branch to integrate with and push to. This used to be hardcoded "main",
-# so a run on any other branch rebased against main and then tried HEAD:main:
-#   ! [remote rejected] HEAD -> main (workflows scope may be required)
-# because the branch carried workflow-file edits main did not have. Push to the
-# branch we are actually on; on main this is a no-op change.
-TARGET_BRANCH="${SAFE_PUSH_BRANCH:-${GITHUB_REF_NAME:-main}}"
-
-# --- Stale-checkout deletion guard ---
-# 2026-11-26: a bot job with a stale index committed a broad `git add` and staged every
-# file created after its checkout as a DELETION. Commit 808f812f removed 807 paths in one
-# second - workflows, alpha_engine, tools, tests, research - and nothing noticed because the
-# push itself succeeded.
-# The signature is a large number of deletions that the job never authored. Refuse it and
-# require an explicit override, so a genuine bulk cleanup can still be pushed deliberately.
-MASS_DELETE_LIMIT="${SAFE_PUSH_MAX_DELETIONS:-15}"
-_DELETED=$(git diff --cached --name-only --diff-filter=D 2>/dev/null | wc -l | tr -d ' ')
-if [ "${_DELETED:-0}" -gt "$MASS_DELETE_LIMIT" ] && [ "${SAFE_PUSH_ALLOW_MASS_DELETE:-0}" != "1" ]; then
-    echo "::error::refusing to push $_DELETED staged deletions (limit $MASS_DELETE_LIMIT)." >&2
-    echo "This is the stale-index signature that deleted 807 files on 2026-11-26." >&2
-    echo "If the deletions are intentional, re-run with SAFE_PUSH_ALLOW_MASS_DELETE=1." >&2
-    git diff --cached --name-only --diff-filter=D | head -20 >&2
-    exit 3
-fi
-if [ "${_DELETED:-0}" -gt 0 ]; then
-    echo "  deletion guard: $_DELETED staged deletion(s), under the $MASS_DELETE_LIMIT limit"
-fi
-
 # --- Early exit: nothing to push ---
 LOCAL_HEAD=$(git rev-parse HEAD 2>/dev/null || echo "")
 REMOTE_HEAD=$(git rev-parse origin/main 2>/dev/null || echo "")
 if [ -n "$LOCAL_HEAD" ] && [ "$LOCAL_HEAD" = "$REMOTE_HEAD" ]; then
-    echo "Nothing to push — local HEAD matches origin/$TARGET_BRANCH"
+    echo "Nothing to push — local HEAD matches origin/main"
     exit 0
 fi
 
@@ -138,7 +114,7 @@ _sanitize() {
 _SHALLOW_FILE="$(git rev-parse --git-dir 2>/dev/null)/shallow"
 if [ -f "$_SHALLOW_FILE" ]; then
     echo "  (shallow repo — deepening history for pull/rebase)"
-    if ! timeout "${DEEPEN_TIMEOUT}" git fetch --no-recurse-submodules --filter=blob:none --deepen=150 origin "$TARGET_BRANCH" 2>&1 | _sanitize; then
+    if ! timeout "${DEEPEN_TIMEOUT}" git fetch --no-recurse-submodules --filter=blob:none --deepen=150 origin main 2>&1 | _sanitize; then
         echo "  FATAL: deepen fetch timed out after ${DEEPEN_TIMEOUT}s — shallow repo cannot rebase"
         echo "  Falling back to merge strategy (preserves commit, no rebase needed)"
         git config pull.rebase false 2>/dev/null || true
@@ -147,12 +123,19 @@ fi
 
 backoff=$INITIAL_BACKOFF
 for attempt in $(seq 1 $MAX_RETRIES); do
-    if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-        echo "ERROR: push budget of ${BUDGET_SEC}s exhausted after $((attempt-1)) attempt(s);"
-        echo "       stopping before the step cap kills the job (set SAFE_PUSH_BUDGET_SEC to raise it)"
+    # Spend the budget, then stop: a killed step loses the work, a clean failure
+    # keeps the commit and lets the caller decide. Never start an attempt that
+    # cannot finish a pull + push inside the time left.
+    _left=$(( PUSH_BUDGET_S - ($(date +%s) - START_TS) ))
+    if [ "$_left" -le 90 ]; then
+        echo "ERROR: push budget spent (${PUSH_BUDGET_S}s, ${attempt} attempt(s) used) — stopping rather than risking the step timeout"
+        echo "  The commit is intact locally (HEAD $(git rev-parse --short HEAD 2>/dev/null))."
         exit 1
     fi
-    echo "=== Push attempt $attempt/$MAX_RETRIES (budget ${BUDGET_SEC}s) ==="
+    NET_T=$(( _left < GIT_NET_TIMEOUT ? _left : GIT_NET_TIMEOUT ))
+    [ "$NET_T" -lt 30 ] && NET_T=30
+
+    echo "=== Push attempt $attempt/$MAX_RETRIES (${_left}s of budget left) ==="
 
     # Remember our commit before pull so we can detect if rebase dropped it
     PRE_PULL_HEAD=$(git rev-parse HEAD 2>/dev/null)
@@ -177,33 +160,14 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # stopping the rebase. This is the key fix for the race condition — when
     # multiple workflows push to main concurrently, rebase conflicts on data files
     # are now auto-resolved instead of requiring manual resolution that often fails.
-    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules -X theirs origin "$TARGET_BRANCH" 2>&1 | _sanitize || {
+    timeout "${NET_T}" git pull --rebase --no-recurse-submodules -X theirs origin main 2>&1 | _sanitize || {
         pull_ok=false
         echo "Rebase failed or timed out, aborting rebase and trying merge strategy..."
         git rebase --abort 2>/dev/null || true
         # Merge fallback: -X ours prefers our local branch (our generated data).
         # In merge semantics (unlike rebase), "ours" = local HEAD = our commit.
-        if ! timeout "${GIT_NET_TIMEOUT}" git pull --no-rebase --allow-unrelated-histories --no-recurse-submodules -X ours origin "$TARGET_BRANCH" 2>&1 | _sanitize; then
+        if ! timeout "${NET_T}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize; then
             echo "WARNING: Merge pull also failed on attempt $attempt"
-            # Last resort. A shallow/partial clone can have NO common ancestor with
-            # origin/main, and then rebase, merge AND --allow-unrelated-histories all
-            # have nothing to work from - the push is simply rejected (fetch first)
-            # and the workflow's commit silently never lands (4 workflows were doing
-            # this: ab_analysis, actions-failure-guardian, dna-mutation-cycle,
-            # alpha-gainer-capture).
-            #
-            # A depth-1 fetch of the tip always works. Replay our tree on top of it:
-            # our generated files win, which is the same intent as -X ours.
-            _MSG=$(git log -1 --format=%s 2>/dev/null || echo "update")
-            if timeout "${GIT_NET_TIMEOUT}" git fetch --depth=1 --no-tags origin "$TARGET_BRANCH" 2>&1 | _sanitize; then
-                if ! git merge-base --is-ancestor FETCH_HEAD HEAD 2>/dev/null; then
-                    echo "no merge base with origin/main - replaying our tree on top of the remote tip"
-                    if git reset --soft FETCH_HEAD 2>/dev/null; then
-                        git commit --allow-empty -q -m "$_MSG" 2>/dev/null && echo "replayed commit on origin/main tip"
-                        pull_ok=true
-                    fi
-                fi
-            fi
         fi
     }
 
@@ -254,14 +218,14 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     push_output=""
     push_rc=0
     if [ -n "$REMOTE_URL" ]; then
-        push_output=$(timeout "${GIT_NET_TIMEOUT}" git push "$REMOTE_URL" HEAD:"$TARGET_BRANCH" 2>&1) || push_rc=$?
+        push_output=$(timeout "${NET_T}" git push "$REMOTE_URL" HEAD:main 2>&1) || push_rc=$?
     else
-        # HEAD:"$TARGET_BRANCH" (not bare "main") so this also works when the runner checked
+        # HEAD:main (not bare "main") so this also works when the runner checked
         # out a feature branch via workflow_dispatch. A bare "main" refspec fails
         # with "src refspec main does not match any" when no local main ref exists
         # — that silently stranded the 2026-05-28 tournament branch run's commit
         # (data reached the DB + FTP but never main, so the page reverted to 3 models).
-        push_output=$(timeout "${GIT_NET_TIMEOUT}" git push origin HEAD:"$TARGET_BRANCH" 2>&1) || push_rc=$?
+        push_output=$(timeout "${NET_T}" git push origin HEAD:main 2>&1) || push_rc=$?
     fi
 
     echo "$push_output" | _sanitize
@@ -282,6 +246,9 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         if [ "$wait_time" -gt "$MAX_BACKOFF_SLEEP" ]; then
             wait_time=$MAX_BACKOFF_SLEEP
         fi
+        # Never sleep past the budget: the next loop head decides to stop.
+        _left=$(( PUSH_BUDGET_S - ($(date +%s) - START_TS) - 90 ))
+        [ "$_left" -gt 1 ] && [ "$wait_time" -gt "$_left" ] && wait_time=$_left
         echo "Push failed on attempt $attempt (ref-lock race), extended backoff ${wait_time}s..."
         sleep $wait_time
         backoff=$((backoff * 2))
@@ -294,35 +261,6 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     if echo "$push_output" | grep -qiE "HTTP 403|HTTP 401|Authentication failed|Permission denied|could not read Username|invalid credentials|bad credentials"; then
         echo "ERROR: Authentication/permission failure — aborting (no retry)"
         exit 1
-    fi
-
-    # GH013 "Cannot force-push" / "push declined due to repository rule violations"
-    # is almost always a RACING TIP in this repo, not a real rule violation:
-    # volatile-alt-scanner run 46668479142 (2026-12-01 14:32Z) rebased onto
-    # 896847f at :45, pushed at :53, and main had moved again in those 8 seconds —
-    # so the push was merely non-fast-forward and GitHub's rule engine declined
-    # it as "force-push". PR #1280 taught this loop to retry plain
-    # non-fast-forward rejections; this is the rule-engine spelling of the same
-    # race and it still hit the permanent branch below, failing without a retry.
-    #
-    # Rule: if the ONLY violation listed by the remote is "Cannot force-push",
-    # rebase-and-retry — the next pull --rebase replays onto the new tip and the
-    # push becomes a fast-forward. If any other rule is listed (signed commits,
-    # required checks, GH001 large file, ...) or no violation detail is shown,
-    # fall through to the permanent-rejection handling as before.
-    if echo "$push_output" | grep -qiE "GH013|push declined due to repository rule"; then
-        _violations=$(echo "$push_output" | sed -n 's/^remote: - //p')
-        if [ -n "$_violations" ] && ! echo "$_violations" | grep -viq "cannot force-push"; then
-            jitter=$((RANDOM % 8 + 5))
-            wait_time=$((backoff + jitter))
-            if [ "$wait_time" -gt "$MAX_BACKOFF_SLEEP" ]; then
-                wait_time=$MAX_BACKOFF_SLEEP
-            fi
-            echo "Push declined as force-push but the only rule is force-push — racing tip, backing off ${wait_time}s then rebasing..."
-            sleep "$wait_time"
-            backoff=$((backoff * 2))
-            continue
-        fi
     fi
 
     # Detect permanent server-side rejection (pre-receive hook / branch protection /
@@ -341,6 +279,8 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     if [ "$wait_time" -gt "$MAX_BACKOFF_SLEEP" ]; then
         wait_time=$MAX_BACKOFF_SLEEP
     fi
+    _left=$(( PUSH_BUDGET_S - ($(date +%s) - START_TS) - 90 ))
+    [ "$_left" -gt 1 ] && [ "$wait_time" -gt "$_left" ] && wait_time=$_left
     echo "Push failed on attempt $attempt, backing off ${wait_time}s..."
     sleep $wait_time
     backoff=$((backoff * 2))

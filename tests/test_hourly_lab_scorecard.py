@@ -146,6 +146,40 @@ def test_time_to_verdict_uses_the_guaranteed_hold_clock(tmp_path, monkeypatch):
     assert "Time to verdict" in md and "Gate before data" in md
 
 
+def test_hold_clock_flags_overruns_against_the_rows_own_limit(tmp_path, monkeypatch):
+    _wire(tmp_path, monkeypatch)
+    lab.PICKS.write_text(json.dumps(geo_pick("a", "g2")) + "\n" +
+                         json.dumps(geo_pick("b", "g2")) + "\n")
+    on_time = {**geo_pick("a", "g2"), "net_pct": 1.0, "hours": 5.9,
+               "exit_reason": "TP", "closed_at": "2026-12-02T18:00:00+00:00"}
+    late = {**geo_pick("b", "g2"), "net_pct": -1.0, "hours": 6.4,
+            "exit_reason": "TIME", "closed_at": "2026-12-02T18:30:00+00:00"}
+    lab.RESOLVED.write_text(json.dumps(on_time) + "\n" + json.dumps(late) + "\n")
+    card = lab.scorecard(quiet=True)
+    hc = card["hold_clock"]["g2"]
+    assert hc["closed"] == 2 and hc["hold_h"] == 6.0
+    assert hc["breaches"] == 1          # only the 6.4 h TIME exit overran
+    assert hc["max_hours"] == 6.4 and hc["mean_hours"] == 6.15
+    assert hc["reasons"] == {"TP": 1, "TIME": 1}
+    md = (tmp_path / "PERFORMANCE.md").read_text()
+    assert "Hold clock" in md and "overrun" in md
+
+
+def test_verdict_timeline_projects_the_gate_time(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    _wire(tmp_path, monkeypatch)
+    now = datetime(2026, 12, 2, 20, 0, tzinfo=timezone.utc)
+    rows = [geo_pick(f"p{i}", "g2", opened=(now - timedelta(hours=1)).isoformat())
+            for i in range(2)]
+    lab.PICKS.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    card = lab.build_scorecard(now=now)
+    e = card["time_to_verdict"]["g2|technical|EQUITY"]
+    expected = (now + timedelta(hours=e["hours_to_gate"])).strftime("%Y-%m-%dT%H:%MZ")
+    assert e["projected_gate_utc"] == expected
+    md = lab.scorecard_markdown(card)
+    assert "Verdict timeline" in md and expected in md
+
+
 def test_markdown_states_notional_and_breakeven_rate(tmp_path, monkeypatch):
     _wire(tmp_path, monkeypatch)
     lab.PICKS.write_text(json.dumps(pick("a")) + "\n")

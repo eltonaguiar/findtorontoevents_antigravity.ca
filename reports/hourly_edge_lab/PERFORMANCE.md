@@ -1,6 +1,6 @@
 # Hourly paper lab — performance scorecard
 
-Snapshot `2026-12-02T20:43:09.399503+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
+Snapshot `2026-12-02T20:46:18.326620+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
 
 - Cycles emitted: **6** (2026-12-02T1701Z → 2026-12-02T2040Z)
 - Picks: **66** total · **64** open · **2** closed
@@ -39,22 +39,55 @@ A bucket is CANDIDATE only when it clears *both* columns at 30+ closes: mean net
 
 | bucket | closed | pending | closes next 24 h | closes/h | hours to 30 closes |
 |---|---:|---:|---:|---:|---:|
-| g1|analyst|EQUITY | 0 | 7 | 0 | 1.75 | 40.8 |
-| g1|fundamental|EQUITY | 0 | 7 | 0 | 1.75 | 40.8 |
-| g1|pattern|CRYPTO | 2 | 4 | 0 | 1.50 | 42.3 |
-| g1|pattern|EQUITY | 0 | 8 | 0 | 2.00 | 38.7 |
-| g1|pattern|FOREX | 0 | 8 | 0 | 2.00 | 38.7 |
-| g1|technical|EQUITY | 0 | 7 | 0 | 1.75 | 40.8 |
-| g1|technical|FOREX | 0 | 8 | 0 | 2.00 | 38.7 |
-| g2|analyst|EQUITY | 0 | 1 | 1 | 0.50 | 62.9 |
-| g2|fundamental|EQUITY | 0 | 1 | 1 | 0.50 | 62.9 |
-| g2|pattern|CRYPTO | 0 | 2 | 2 | 1.00 | 32.9 |
-| g2|pattern|EQUITY | 0 | 2 | 2 | 1.00 | 32.9 |
+| g1|analyst|EQUITY | 0 | 7 | 0 | 1.75 | n/a |
+| g1|fundamental|EQUITY | 0 | 7 | 0 | 1.75 | n/a |
+| g1|pattern|CRYPTO | 2 | 4 | 0 | 1.50 | n/a |
+| g1|pattern|EQUITY | 0 | 8 | 0 | 2.00 | n/a |
+| g1|pattern|FOREX | 0 | 8 | 0 | 2.00 | n/a |
+| g1|technical|EQUITY | 0 | 7 | 0 | 1.75 | n/a |
+| g1|technical|FOREX | 0 | 8 | 0 | 2.00 | n/a |
+| g2|analyst|EQUITY | 0 | 1 | 1 | 0.50 | 62.8 |
+| g2|fundamental|EQUITY | 0 | 1 | 1 | 0.50 | 62.8 |
+| g2|pattern|CRYPTO | 0 | 2 | 2 | 1.00 | 32.8 |
+| g2|pattern|EQUITY | 0 | 2 | 2 | 1.00 | 32.8 |
 | g2|pattern|FOREX | 0 | 4 | 4 | 2.00 | 18.9 |
-| g2|technical|EQUITY | 0 | 1 | 1 | 0.50 | 62.9 |
+| g2|technical|EQUITY | 0 | 1 | 1 | 0.50 | 62.8 |
 | g2|technical|FOREX | 0 | 4 | 4 | 2.00 | 18.9 |
 
 Closes/h is picks per cron cycle (the cron is hourly), or the guaranteed hold-limit schedule if that is higher — whichever the bucket has actually shown. Every pick is guaranteed out at its own hold limit, so TP/SL can only shorten the wait; a bucket whose pending picks cannot reach 30 has its tail filled at the emission rate, never assumed to be infinite.
+
+The projected gate is when the 30th close is expected, not a promise: a bucket that stops emitting stops its own clock. Verdicts are re-evaluated on every hourly tick, and each further 30 closes is a fresh verdict — the last three verdicts per bucket are what matter, not the first one.
+
+`n/a` means the bucket's pending picks alone cannot reach 30 and its book is no longer emitting, so no honest date exists. That is a stopped experiment, not a slow one.
+
+## Verdict timeline
+
+| bucket | closes | hours to 30 | projected gate | current verdict |
+|---|---:|---:|---|---|
+| g1|analyst|EQUITY | 0 | n/a | n/a | INSUFFICIENT |
+| g1|fundamental|EQUITY | 0 | n/a | n/a | INSUFFICIENT |
+| g1|pattern|CRYPTO | 2 | n/a | n/a | INSUFFICIENT |
+| g1|pattern|EQUITY | 0 | n/a | n/a | INSUFFICIENT |
+| g1|pattern|FOREX | 0 | n/a | n/a | INSUFFICIENT |
+| g1|technical|EQUITY | 0 | n/a | n/a | INSUFFICIENT |
+| g1|technical|FOREX | 0 | n/a | n/a | INSUFFICIENT |
+| g2|analyst|EQUITY | 0 | 62.8 | 2026-12-05T11:36Z | INSUFFICIENT |
+| g2|fundamental|EQUITY | 0 | 62.8 | 2026-12-05T11:36Z | INSUFFICIENT |
+| g2|pattern|CRYPTO | 0 | 32.8 | 2026-12-04T05:36Z | INSUFFICIENT |
+| g2|pattern|EQUITY | 0 | 32.8 | 2026-12-04T05:36Z | INSUFFICIENT |
+| g2|pattern|FOREX | 0 | 18.9 | 2026-12-03T15:40Z | INSUFFICIENT |
+| g2|technical|EQUITY | 0 | 62.8 | 2026-12-05T11:36Z | INSUFFICIENT |
+| g2|technical|FOREX | 0 | 18.9 | 2026-12-03T15:40Z | INSUFFICIENT |
+
+## Hold clock — did each book exit on its own hold?
+
+| book | booked hold | closes | mean h held | max h held | overruns | exits |
+|---|---:|---:|---:|---:|---:|---|
+| g1 | 30.0 h | 2 | 1.89 | 2.18 | 0 | TP 2 |
+
+An **overrun** is a close that came later than that row's own `max_hold_h` (with one bar of slack). TP/SL exits are expected to be *shorter* than the hold, which is why the hold is a ceiling and not a target.
+
+A hold that expires while an EQUITY market is closed cannot be filled until the next bar, so equity rows booked in the last hours of the session legitimately overrun — the clock is hourly, the tape is not. Crypto and FX run through the hole; only equity shows that artefact.
 
 ## Books under test
 
@@ -73,7 +106,7 @@ Closes/h is picks per cron cycle (the cron is hourly), or the guaranteed hold-li
 ## Open book
 
 - Open picks: **64** CRYPTO 6, EQUITY 34, FOREX 24
-- Oldest open pick: **3.69 h** (each book exits on its own hold limit, so time exits start at first cohort + that book's hold)
+- Oldest open pick: **3.75 h** (each book exits on its own hold limit, so time exits start at first cohort + that book's hold)
 
 ## How to read this
 

@@ -925,7 +925,7 @@ def build_scorecard(now=None):
         sched_24h = sum(1 for t in scheduled if now < t <= now + timedelta(hours=24))
         sched_rate = sched_24h / 24.0
         rate = max(emit_rate, sched_rate)
-        eta[k] = {
+        e = {
             "closed": len(already),
             "pending": len(rows) - len(already),
             "scheduled_closes_next_24h": sched_24h,
@@ -933,9 +933,45 @@ def build_scorecard(now=None):
             "cycles_in_book": max(len(book_cycles.get(b, ())), 1),
             "scheduled_rate_per_h": round(sched_rate, 3),
             "closes_per_h": round(rate, 3),
-            "hours_to_gate": _eta_hours(len(already), scheduled, rate, now),
+            # A book that is no longer emitting cannot grow its sample: filling the
+            # tail at a historical rate would print a verdict date that never
+            # arrives. Only the live book gets to extrapolate.
+            "can_grow": b == ACTIVE_BOOK,
+            "hours_to_gate": _eta_hours(len(already), scheduled,
+                                        rate if b == ACTIVE_BOOK else 0.0, now),
             "basis": "guaranteed hold-limit schedule, so TP/SL can only bring it forward",
         }
+        e["projected_gate_utc"] = (
+            (now + timedelta(hours=e["hours_to_gate"])).strftime("%Y-%m-%dT%H:%MZ")
+            if e["hours_to_gate"] is not None else None)
+        eta[k] = e
+
+    # ---- hold clock: did each book exit on the hold it actually booked?
+    # A book that silently resolves on another book's hold, or that lets a pick
+    # overrun its limit, is not the experiment it claims to be. This is checked
+    # against the row's own max_hold_h, never the class default.
+    hold_clock = {}
+    for r in resolved:
+        b = r.get("book") or "g1"
+        hc = hold_clock.setdefault(b, {"closed": 0, "hours": [], "breaches": 0,
+                                      "first_close_utc": None, "reasons": {}})
+        hc["closed"] += 1
+        hc["reasons"][r.get("exit_reason", "?")] = hc["reasons"].get(r.get("exit_reason", "?"), 0) + 1
+        if hc["first_close_utc"] is None:
+            hc["first_close_utc"] = r.get("closed_at")
+        if r.get("hours") is not None:
+            hrs = float(r["hours"])
+            hc["hours"].append(hrs)
+            limit = r.get("max_hold_h") or BOOKS.get(b, {}).get("hold_h") \
+                or MAX_HOLD_H.get(r["asset_class"], 30.0)
+            # 0.02 h = one bar of slack, so a bar-stamped time exit never reads as a breach
+            if hrs > float(limit) + 0.02:
+                hc["breaches"] += 1
+    for b, hc in hold_clock.items():
+        hc["hold_h"] = BOOKS.get(b, {}).get("hold_h")
+        hc["mean_hours"] = round(st.mean(hc["hours"]), 2) if hc["hours"] else None
+        hc["max_hours"] = round(max(hc["hours"]), 2) if hc["hours"] else None
+        hc.pop("hours")
 
     cycles = sorted({p.get("cycle") for p in picks if p.get("cycle")})
     open_by_cls = {}
@@ -977,6 +1013,7 @@ def build_scorecard(now=None):
                             for (b, f, c), v in sorted(by_fc.items())},
         "gate": gate,
         "time_to_verdict": eta,
+        "hold_clock": hold_clock,
         "equity": {"cum_pnl": total, "max_drawdown": dd,
                    "return_on_notional": total / NOTIONAL * 100.0 if NOTIONAL else 0.0,
                    "curve": curve},
@@ -1061,6 +1098,50 @@ def scorecard_markdown(card):
                  "shown. Every pick is guaranteed out at its own hold limit, so TP/SL can "
                  "only shorten the wait; a bucket whose pending picks cannot reach 30 has its "
                  "tail filled at the emission rate, never assumed to be infinite.")
+        L.append("")
+        L.append("The projected gate is when the 30th close is expected, not a promise: a "
+                 "bucket that stops emitting stops its own clock. Verdicts are re-evaluated "
+                 "on every hourly tick, and each further 30 closes is a fresh verdict — the "
+                 "last three verdicts per bucket are what matter, not the first one.")
+        L.append("")
+        L.append("`n/a` means the bucket's pending picks alone cannot reach 30 and its book "
+                 "is no longer emitting, so no honest date exists. That is a stopped "
+                 "experiment, not a slow one.")
+    else:
+        L.append("_empty — no picks yet_")
+    L.append("")
+    L.append("## Verdict timeline")
+    L.append("")
+    if card.get("time_to_verdict"):
+        L.append("| bucket | closes | hours to 30 | projected gate | current verdict |")
+        L.append("|---|---:|---:|---|---|")
+        for key, e in card["time_to_verdict"].items():
+            s = card["by_family_class"].get(key)
+            L.append(f"| {key} | {e['closed']} | "
+                     f"{f(e['hours_to_gate'], '.1f') if e['hours_to_gate'] is not None else 'n/a'} | "
+                     f"{e['projected_gate_utc'] or 'n/a'} | {s['verdict'] if s else 'INSUFFICIENT'} |")
+    else:
+        L.append("_empty — no picks yet_")
+    L.append("")
+    L.append("## Hold clock — did each book exit on its own hold?")
+    L.append("")
+    if card.get("hold_clock"):
+        L.append("| book | booked hold | closes | mean h held | max h held | overruns | exits |")
+        L.append("|---|---:|---:|---:|---:|---:|---|")
+        for b, hc in card["hold_clock"].items():
+            L.append(f"| {b} | {hc['hold_h'] if hc['hold_h'] is not None else '--'} h | "
+                     f"{hc['closed']} | {f(hc['mean_hours'], '.2f')} | {f(hc['max_hours'], '.2f')} | "
+                     f"{hc['breaches']} | " +
+                     (", ".join(f"{k} {v}" for k, v in sorted(hc['reasons'].items())) or "--") + " |")
+        L.append("")
+        L.append("An **overrun** is a close that came later than that row's own `max_hold_h` "
+                 "(with one bar of slack). TP/SL exits are expected to be *shorter* than the "
+                 "hold, which is why the hold is a ceiling and not a target.")
+        L.append("")
+        L.append("A hold that expires while an EQUITY market is closed cannot be filled until "
+                 "the next bar, so equity rows booked in the last hours of the session "
+                 "legitimately overrun — the clock is hourly, the tape is not. Crypto and "
+                 "FX run through the hole; only equity shows that artefact.")
     else:
         L.append("_empty — no picks yet_")
     L.append("")
