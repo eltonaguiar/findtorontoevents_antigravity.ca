@@ -283,6 +283,6 @@ Also fixed in the same pass: copilot's `latest` carries `snapshot_topic` rather
 than `run_id`, and their payloads start with a UTF-8 BOM — `cross_book_compare.py`
 now handles both, which is why it previously reported their book as unreadable.
 
-Verification: `--self-test` PASS, **28 pytest tests** pass, retained topics read
+Verification: `--self-test` PASS, **27 pytest tests** pass, retained topics read
 back with a JSON parser rather than a shell one-liner (the earlier "EMPTY"
 readings were my quoting bug in the check, not empty topics).
