@@ -32,6 +32,50 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MD_PATH = ROOT / "1000_TODOS.md"
 JSON_PATH = ROOT / "1000_TODOS.json"
+# One claim file PER OWNER, not one shared ledger. Three agents work in three separate checkouts of
+# this repo; if each writes the same 1000_TODOS.json they clobber each other's progress on every
+# push (an agent caught exactly this mid-sweep: "pushing my stale 1000_TODOS to main would CLOBBER
+# others' progress"). Per-owner files make concurrent writes disjoint by construction, and
+# 1000_TODOS.json becomes a derived union that any checkout can regenerate safely.
+CLAIMS_DIR = ROOT / "results" / "claims"
+
+
+def load_claims() -> dict:
+    """Union of every owner's claim file -> {cell_key: claim_record}."""
+    out = {}
+    if not CLAIMS_DIR.is_dir():
+        return out
+    for f in sorted(CLAIMS_DIR.glob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        recs = data.get("claims", data) if isinstance(data, dict) else data
+        if not isinstance(recs, list):
+            continue
+        for r in recs:
+            if isinstance(r, dict) and r.get("key"):
+                out[r["key"]] = r
+    return out
+
+
+def append_claim(cell: dict, owner: str) -> None:
+    """Append one claim to that owner's own file. Only ever touches that owner's file."""
+    CLAIMS_DIR.mkdir(parents=True, exist_ok=True)
+    path = CLAIMS_DIR / f"{owner}.json"
+    existing = []
+    if path.exists():
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            existing = d.get("claims", []) if isinstance(d, dict) else d
+        except Exception:
+            existing = []
+    existing = [r for r in existing if r.get("key") != cell["key"]]
+    existing.append({"key": cell["key"], "owner": owner,
+                     "claimed_at": cell.get("claimed_at"),
+                     "status": cell.get("status"), "note": cell.get("note")})
+    path.write_text(json.dumps({"owner": owner, "claims": existing}, indent=1) + "\n",
+                    encoding="utf-8")
 
 # 20 instruments: 7 liquid crypto, 10 US equity/ETF, 3 FX majors.
 SYMBOLS = [
@@ -61,11 +105,21 @@ DONE_CONDITION = (
 )
 
 
+# Cells that cannot reach the n>=30 floor however much data is added - measured, not assumed:
+# rsi2_pullback (RSI<7 / <10) returns 0-3 trades on daily bars, ma_cross returns 11-13 crosses in
+# five years. They stay in the grid (dropping them would hide the defect) but sort last so compute
+# is spent where a verdict is actually possible.
+STRUCTURALLY_RARE = {(s, "1d") for s in ("rsi2_pullback", "ma_cross")}
+
+
 def build_cells() -> list[dict]:
     cells = []
-    for sym in SYMBOLS:
+    # Interleave symbols instead of symbol-major order. Symbol-major exhausts one instrument's 50
+    # cells before touching any other, which concentrates multiple-testing exposure on a single
+    # symbol and delays every cross-sectional read. Flagged by an agent mid-sweep; this is the fix.
+    for hz in HORIZONS:
         for strat in STRATEGIES:
-            for hz in HORIZONS:
+            for sym in SYMBOLS:
                 key = f"{sym}/{strat}/{hz}"
                 cells.append({
                     "key": key,
@@ -78,6 +132,7 @@ def build_cells() -> list[dict]:
                     "artifact": f"results/cells/{sym}_{strat}_{hz}.json",
                     "note": None,
                 })
+    cells.sort(key=lambda c: (c["strategy"], c["horizon"]) in STRUCTURALLY_RARE)
     return cells
 
 
@@ -160,15 +215,20 @@ def main() -> int:
                       if k in ("status", "owner", "claimed_at", "note")})
 
     if a.claim:
+        owner = a.owner or "unassigned"
+        union = load_claims()            # what every other owner has already taken or finished
+        taken = {k for k, r in union.items() if r.get("status") != "open"}
         for c in cells:
-            if c["status"] == "open":
+            if c["status"] == "open" and c["key"] not in taken:
                 c["status"] = "claimed"
                 c["claimed_at"] = datetime.now(timezone.utc).isoformat()
-                c["owner"] = a.owner or "unassigned"
+                c["owner"] = owner
+                append_claim(c, owner)
                 print(json.dumps(c, indent=1))
                 break
         else:
-            print(json.dumps({"exhausted": True, "total": len(cells)}))
+            print(json.dumps({"exhausted": True, "total": len(cells),
+                              "already_taken": len(taken)}))
         write_all(cells)
         return 0
 
@@ -182,6 +242,7 @@ def main() -> int:
             hits[0]["note"] = a.note
         if a.owner:
             hits[0]["owner"] = a.owner
+        append_claim(hits[0], a.owner or (load_claims().get(a.set) or {}).get("owner") or "unassigned")
         write_all(cells)
         print(json.dumps(hits[0], indent=1))
         return 0
