@@ -145,6 +145,13 @@ def test_deploy_initializes_schema_before_any_dependent_api(monkeypatch, initial
         def storbinary(self, command, file):
             uploads.append(command.removeprefix("STOR "))
 
+        # Deploy commit 4fdb27436457 added size-verification (ftp.size). The mock
+        # must implement it; returning None satisfies the workflow's "remote_size
+        # is not None and remote_size != local_size" guard, so the size check is
+        # skipped without inventing a fake size.
+        def size(self, filename):
+            return None
+
         def quit(self):
             pass
 
