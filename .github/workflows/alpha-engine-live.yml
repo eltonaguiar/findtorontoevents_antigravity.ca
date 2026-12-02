@@ -38,6 +38,9 @@ concurrency:
   # Phase B (delta-only MySQL sync) is a separate future PR.
   cancel-in-progress: true
 
+env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+
 permissions:
   contents: write
 
