@@ -1,15 +1,27 @@
 #!/usr/bin/env python3
-"""Render the 411-workflow latest-run census into a markdown artifact.
+"""Render the latest-run workflow census into a markdown artifact.
 
-Reads /tmp/wf_census.tsv (produced by /tmp/wf_census.py) so every number in
-the report is copied from the measured census rather than retyped. ASCII only.
+Reads the TSV written by tools/gha_census_latest_run.py so every number in the
+report is copied from the measured census rather than retyped. ASCII only.
+
+    python3 reports/render_gha_census.py --tsv /tmp/wf_census.tsv \
+        --out reports/GHA_CENSUS.md
 """
-import sys
+import argparse
 from collections import Counter
 from pathlib import Path
 
-TSV = Path("/tmp/wf_census.tsv")
-OUT = Path(sys.argv[1])
+_ap = argparse.ArgumentParser(description=__doc__)
+_ap.add_argument("--tsv", default="/tmp/wf_census.tsv")
+_ap.add_argument("--out", required=True)
+_args = _ap.parse_args()
+
+TSV = Path(_args.tsv)
+OUT = Path(_args.out)
+if not TSV.is_file():
+    raise SystemExit(
+        "missing {} -- run tools/gha_census_latest_run.py --out {}".format(
+            TSV, TSV))
 
 hdr = None
 rows = []
@@ -170,17 +182,18 @@ w("")
 
 w("## Provenance")
 w("")
+w("Both scripts are in the repo; this file is their output.")
+w("")
 w("```")
-w("# 1. enumerate")
-w('gh api --paginate "repos/eltonaguiar/findtorontoevents_antigravity.ca'
-  '/actions/workflows?per_page=100" \\')
-w('  --jq \'.workflows[] | "\\(.id)\\t\\(.state)\\t\\(.path)"\' > /tmp/wf_list.tsv')
-w("# 2. one latest-run query per workflow id, 8 threads")
-w("python3 /tmp/wf_census.py   # writes /tmp/wf_census.tsv")
+w("python3 tools/gha_census_latest_run.py --out /tmp/wf_census.tsv")
+w("python3 reports/render_gha_census.py --tsv /tmp/wf_census.tsv \\")
+w("    --out reports/GHA_CENSUS_411_WORKFLOWS_2026-12-02.md")
 w("```")
 w("")
-w("Counts in this file are generated from `/tmp/wf_census.tsv` by"
-  " `reports/render_gha_census.py`; none are typed by hand.")
+w("`gha_census_latest_run.py` enumerates the workflows with one paginated"
+  " `gh api --paginate .../actions/workflows?per_page=100`, then issues one"
+  " `.../actions/workflows/{id}/runs?per_page=1` per id on 8 threads. Every"
+  " count above is computed from the resulting TSV; none is typed by hand.")
 w("")
 
 OUT.write_text("\n".join(lines) + "\n")

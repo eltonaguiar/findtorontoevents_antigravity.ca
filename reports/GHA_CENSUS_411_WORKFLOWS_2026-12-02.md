@@ -81,13 +81,13 @@ Three categories, only one of which is a defect.
 
 ## Provenance
 
+Both scripts are in the repo; this file is their output.
+
 ```
-# 1. enumerate
-gh api --paginate "repos/eltonaguiar/findtorontoevents_antigravity.ca/actions/workflows?per_page=100" \
-  --jq '.workflows[] | "\(.id)\t\(.state)\t\(.path)"' > /tmp/wf_list.tsv
-# 2. one latest-run query per workflow id, 8 threads
-python3 /tmp/wf_census.py   # writes /tmp/wf_census.tsv
+python3 tools/gha_census_latest_run.py --out /tmp/wf_census.tsv
+python3 reports/render_gha_census.py --tsv /tmp/wf_census.tsv \
+    --out reports/GHA_CENSUS_411_WORKFLOWS_2026-12-02.md
 ```
 
-Counts in this file are generated from `/tmp/wf_census.tsv` by `reports/render_gha_census.py`; none are typed by hand.
+`gha_census_latest_run.py` enumerates the workflows by requesting `.../actions/workflows?per_page=100&page=N` for N = 1, 2, ... until a short page arrives, then issues one `.../actions/workflows/{id}/runs?per_page=1` per id on 8 threads. It deliberately does not use `gh api --paginate`, which emits one JSON document per page back to back and so fails to parse on page two. Every count above is computed from the resulting TSV; none is typed by hand.
 
