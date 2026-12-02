@@ -20,8 +20,13 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+# contents: write is required to publish the generated report back to main.
+# Publishing is the fix for the 2026-05→2026-12 false green: every hourly run
+# reported SUCCESS, but audit_dashboard/data/db_freshness.json on main (and the
+# live /audit/data/db_freshness.json) stayed frozen at 2026-05-23T18:29:59Z
+# because this workflow only uploaded the report as a build artifact.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   freshness-check:
@@ -34,6 +39,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          # PAT when present, else the job's GITHUB_TOKEN (contents: write above).
+          # Always a non-empty token so the publish step's push is authenticated.
+          token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
@@ -76,6 +84,46 @@ jobs:
         # --strict makes a missing/corrupt report a failure, so a silently broken
         # guard cannot pass. See tools/db_freshness_verdict.py.
         run: python tools/db_freshness_verdict.py audit_dashboard/data/db_freshness.json --strict
+
+      # Publish the report to main so the committed copy — and, via
+      # audit-dashboard.yml's `audit_dashboard/data/*.json` FTP glob, the live
+      # /audit/data/db_freshness.json — actually moves.
+      #
+      # Runs with `always()` so a RED verdict is published instead of being
+      # swallowed by the failed job, and fails the job when it cannot publish:
+      # an unpublished report is exactly the false-green this step exists to kill.
+      # Commits ONE file with [skip ci]; the push paths above only watch
+      # tools/db_freshness_check.py and this workflow, so no re-trigger loop.
+      - name: Publish freshness report (also when RED)
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          REPORT_PATH: audit_dashboard/data/db_freshness.json
+        run: |
+          set -uo pipefail
+          if [ ! -f .github/scripts/safe_push.sh ]; then
+            echo "::error::.github/scripts/safe_push.sh missing — checkout did not complete; cannot publish"
+            exit 1
+          fi
+          if [ ! -s "$REPORT_PATH" ]; then
+            echo "::warning::No report at $REPORT_PATH (check step died before writing it) — nothing to publish"
+            exit 0
+          fi
+          overall=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("overall","UNKNOWN"))' "$REPORT_PATH" 2>/dev/null || echo "UNKNOWN")
+          generated=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("generated_at","") or "")' "$REPORT_PATH" 2>/dev/null || echo "")
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # Exactly one path. Never `git add -A` here: a stale index committing
+          # deletions is how commit 808f812f removed 807 files on 2026-11-26.
+          git add -- "$REPORT_PATH"
+          if git diff --cached --quiet; then
+            echo "Report unchanged (overall=$overall) — nothing to commit"
+            exit 0
+          fi
+          git commit -m "chore(db-freshness): publish ${overall} report ${generated} [skip ci]"
+          # Repo push helper: deepen, pull --rebase, exponential backoff,
+          # mass-deletion guard, token sanitising. Targets the branch we are on.
+          bash .github/scripts/safe_push.sh
 
       - name: Upload freshness report
         if: always()
