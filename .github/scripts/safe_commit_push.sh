@@ -85,18 +85,38 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # Restore our stashed changes
     if [ "$attempt" -eq 1 ]; then
         git stash pop 2>/dev/null || {
-            echo "Stash pop conflict — keeping our generated files"
-            # BUG FIX 2026-04-05 (mirrors 108b99aa85, 597fb2f17a): the caller-supplied
-            # files_to_add[@] are the workflow's freshly-generated outputs. We MUST take
-            # --ours (the stashed = locally generated version), NOT --theirs (origin's
-            # stale pre-run version). Pre-fix this silently reverted every caller's
-            # generator output on any stash-pop conflict. Remaining conflicts (files we
-            # did NOT generate) still use --theirs as a safe default for shared data.
+            # Stash-pop conflict semantics (verified 2026-12-02):
+            #   --ours   = current HEAD = origin/main AFTER the pull above (stale/remote)
+            #   --theirs = the stashed changes = THIS run's locally generated output
+            # (the conflict markers read "<<<<<<< Updated upstream" vs
+            #  ">>>>>>> Stashed changes"). The old code took --ours for generated files
+            # and then re-resolved every still-unmerged path with --theirs, so the
+            # --ours pass was dead code and ALL conflicts silently took the local
+            # version — including shared files this workflow does not own, which could
+            # clobber newer origin data. Resolve each side explicitly and stage it
+            # immediately: `git checkout --ours/--theirs` only touches the working
+            # tree and leaves the index unmerged, so an un-staged path is re-resolved
+            # by the next pass.
+            #   * caller-generated files  -> --theirs (local, freshly generated)
+            #   * everything else         -> --ours   (origin, keep the newer remote)
+            _conflicted=$(git diff --name-only --diff-filter=U 2>/dev/null | wc -l | tr -d ' ')
+            echo "::warning::Stash-pop conflict on ${_conflicted:-0} file(s) — keeping generated files local, shared files at origin"
             for f in "${files_to_add[@]}"; do
-                git checkout --ours -- "$f" 2>/dev/null || git checkout --theirs -- "$f" 2>/dev/null || true
+                git checkout --theirs -- "$f" 2>/dev/null && git add -- "$f" 2>/dev/null || true
             done
-            git diff --name-only --diff-filter=U 2>/dev/null | xargs -r git checkout --theirs -- 2>/dev/null || true
-            git diff --name-only --diff-filter=U 2>/dev/null | xargs -r git add 2>/dev/null || true
+            while IFS= read -r _p; do
+                [ -z "$_p" ] && continue
+                git checkout --ours -- "$_p" 2>/dev/null && git add -- "$_p" 2>/dev/null || true
+            done < <(git diff --name-only --diff-filter=U 2>/dev/null)
+            # Fail loudly on any unusual conflict type the resolver above could
+            # not settle (e.g. delete/modify) instead of silently committing
+            # nothing or, worse, committing conflict markers.
+            _left=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
+            if [ -n "$_left" ]; then
+                echo "::error::Unresolved stash-pop conflicts remain — aborting so conflicts are not masked:"
+                printf '%s\n' "$_left" | sed 's/^/::error::  /'
+                exit 1
+            fi
             git stash drop 2>/dev/null || true
         }
     fi

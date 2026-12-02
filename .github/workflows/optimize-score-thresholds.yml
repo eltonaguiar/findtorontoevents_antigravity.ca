@@ -33,6 +33,18 @@ jobs:
         with:
           python-version: '3.12'
 
+      # `audit_dashboard/data/dashboard_data.json` is gitignored, so a fresh
+      # checkout never contains it and `has_data` was always false — the workflow
+      # was a permanent no-op. Fetch the deployed copy (same source the
+      # pick-funnel-nightly workflow uses) before checking for it.
+      - name: Fetch dashboard_data.json from production
+        run: |
+          mkdir -p audit_dashboard/data
+          curl -fsS --max-time 180 \
+            "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
+            -o audit_dashboard/data/dashboard_data.json \
+            || echo "::warning::dashboard_data.json fetch failed — optimization will be skipped"
+
       - name: Check dashboard data exists
         id: check-data
         run: |
@@ -88,7 +100,10 @@ jobs:
             --payload audit_dashboard/data/dashboard_data.json
 
       - name: Commit updates
-        if: steps.check-data.outputs.has_data == 'true' && steps.check-data.outputs.pick_count > 100 && steps.validate-thresholds.outcome == 'success'
+        # There is no `validate-thresholds` step in this workflow, so the old
+        # `steps.validate-thresholds.outcome == 'success'` clause evaluated to
+        # null and made this commit unreachable even when data was present.
+        if: steps.check-data.outputs.has_data == 'true' && steps.check-data.outputs.pick_count > 100
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
