@@ -215,9 +215,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not predictable and not scanner:
-        print("[WARN] No picks derived from source — refusing to overwrite existing files.",
-              file=sys.stderr)
-        return 2
+        # Not a failure: both curators are crypto-only by design, and a window
+        # with no crypto picks in active_picks.json (e.g. only stocks/forex/
+        # commodity active) is a normal transient state. Refusing to overwrite
+        # the existing files is the correct protective behaviour, so report it
+        # and exit 0 instead of marking the step failed for a legitimate no-op.
+        print("[WARN] No crypto picks in source — nothing to regenerate; "
+              "existing files left untouched.", file=sys.stderr)
+        return 0
 
     if predictable:
         _write(OUT_PREDICTABLE, predictable)

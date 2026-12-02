@@ -99,9 +99,27 @@ jobs:
             -OutputPromPath audit_dashboard/data/drift_metrics.prom
 
       - name: Pending SPA governance check
+        # Warn-only by design: report PENDING_SPA strategies with WR below 25%
+        # as GitHub warning annotations (visible in the run summary) instead of
+        # a hard fail. A hard fail behind `continue-on-error: true` was
+        # invisible and produced a false-green run while strategies sat below
+        # the threshold.
         run: |
-          python tools/pending_spa_scan.py --fail-on-alert --wr-threshold 25
-        continue-on-error: true   # warn-only; flip to false after 7-day shadow period
+          python tools/pending_spa_scan.py --json > tmp/pending_spa_governance.json
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("tmp/pending_spa_governance.json"))
+          if d.get("error"):
+              print(f"::warning title=SPA governance skipped::{d['error']}")
+              sys.exit(0)
+          low = [s for s in d.get("pending_spa", []) if s["wr"] < 0.25]
+          for s in d.get("pending_spa", []):
+              flag = "LOW_WR" if s["wr"] < 0.25 else ""
+              print(f"{s['strategy']:<48} n={s['n']:>2}  WR={s['wr']:>6.1%}  {flag}")
+          for s in low:
+              print(f"::warning title=SPA governance: low WR::{s['strategy']} WR={s['wr']:.1%} n={s['n']}")
+          print(f"SPA governance: {len(d.get('pending_spa', []))} pending, {len(low)} below 25% WR")
+          PY
 
       - name: Data source health check (C-008)
         run: |

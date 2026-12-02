@@ -307,8 +307,14 @@ def main():
             password="", database="ejaguiar1_stocks",
         )
     creds.setdefault("connect_timeout", 30)
-    creds.setdefault("read_timeout", 30)
-    creds.setdefault("write_timeout", 30)
+    # get_stocks_creds() already supplies read_timeout=60, which the final
+    # inventory query (a full-table GROUP BY on the remote shared host
+    # mysql.50webs.com) exceeded in CI — "Lost connection to MySQL server
+    # during query (timed out)" — even though the inserts had already
+    # committed. Give the summary query enough headroom; the writes below are
+    # autocommit and unaffected.
+    creds["read_timeout"] = 300
+    creds["write_timeout"] = 300
     creds.setdefault("autocommit", True)
     conn = pymysql.connect(**creds)
     cur = conn.cursor()
@@ -328,14 +334,22 @@ def main():
         print(f"  Inserted: {n}")
         total += n
 
-    # Verify
-    cur.execute("SELECT source_system, COUNT(*) FROM at_local_picks GROUP BY source_system ORDER BY 2 DESC")
-    print(f"\n=== COMPLETE INVENTORY ({total} new rows) ===")
-    grand = 0
-    for sys, cnt in cur.fetchall():
-        print(f"  {sys:<40} {cnt:>5}")
-        grand += cnt
-    print(f"  {'TOTAL':<40} {grand:>5}")
+    # Verify (non-fatal). The backfill inserts above are autocommit and already
+    # durable; this inventory query is informational and can be slow on the
+    # shared host. A timeout here must not turn an otherwise-successful backfill
+    # into a failed step, so report it and carry on.
+    try:
+        cur.execute("SELECT source_system, COUNT(*) FROM at_local_picks "
+                    "GROUP BY source_system ORDER BY 2 DESC")
+        print(f"\n=== COMPLETE INVENTORY ({total} new rows) ===")
+        grand = 0
+        for sys, cnt in cur.fetchall():
+            print(f"  {sys:<40} {cnt:>5}")
+            grand += cnt
+        print(f"  {'TOTAL':<40} {grand:>5}")
+    except Exception as e:
+        print(f"\n[WARN] Inventory query failed ({total} rows already committed): {e}",
+              file=sys.stderr)
 
     conn.close()
 
