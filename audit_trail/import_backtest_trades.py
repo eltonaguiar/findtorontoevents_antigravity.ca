@@ -38,14 +38,39 @@ log = logging.getLogger(__name__)
 
 # ── MySQL connection (same pattern as audit_trail/mysql_client.py) ───────────
 
-DB_HOST = os.getenv("AUDIT_DB_HOST", "mysql.50webs.com")
-DB_PORT = int(os.getenv("AUDIT_DB_PORT", "3306"))
-# This script writes to bt_backtest_trades / bt_backtest_runs only — point at
-# the backtests DB if BACKTESTS_DB_NAME is set (defaults to AUDIT_DB_NAME for
-# back-compat). See updates/2026-05-04-bt-backtest-trades-archive-plan.md.
-DB_USER = os.getenv("BACKTESTS_DB_USER", os.getenv("AUDIT_DB_USER", "ejaguiar1_stocks"))
-DB_PASS = os.getenv("BACKTESTS_DB_PASS", os.getenv("AUDIT_DB_PASS", "stocks"))
-DB_NAME = os.getenv("BACKTESTS_DB_NAME", os.getenv("AUDIT_DB_NAME", "ejaguiar1_stocks"))
+def _env(name: str) -> str:
+    """Env value, treating a BLANK value as unset.
+
+    GitHub renders an undefined secret as "", so ``os.getenv("X", default)`` returns ""
+    rather than the default. On run 46801520169 that made the connection go out as OS
+    user ``runner`` with no password:
+    ``(1045, "Access denied for user 'runner'@'20.84.159.199' (using password: NO)")``.
+    """
+    value = os.environ.get(name)
+    return value.strip() if value and value.strip() else ""
+
+
+try:  # canonical resolver — understands DB_PASSWORDS_JSON and all legacy alias names
+    from tools.db_env import get_backtests_creds as _get_backtests_creds
+except Exception:  # pragma: no cover - bare checkouts without tools/
+    _get_backtests_creds = None
+
+_CREDS: Dict[str, Any] = {}
+if _get_backtests_creds is not None:
+    try:
+        _CREDS = _get_backtests_creds() or {}
+    except Exception:
+        _CREDS = {}
+
+# Explicit, non-blank env vars still win; otherwise fall back to tools.db_env, which is
+# what the workflow's pre-flight step uses (so a green pre-flight now implies the import
+# authenticates the same way). This script writes bt_backtest_trades / bt_backtest_runs
+# only. See updates/2026-05-04-bt-backtest-trades-archive-plan.md.
+DB_HOST = _env("AUDIT_DB_HOST") or _CREDS.get("host") or "mysql.50webs.com"
+DB_PORT = int(_env("AUDIT_DB_PORT") or _CREDS.get("port") or 3306)
+DB_USER = _env("BACKTESTS_DB_USER") or _env("AUDIT_DB_USER") or _CREDS.get("user") or "ejaguiar1_stocks"
+DB_PASS = _env("BACKTESTS_DB_PASS") or _env("AUDIT_DB_PASS") or _CREDS.get("password") or ""
+DB_NAME = _env("BACKTESTS_DB_NAME") or _env("AUDIT_DB_NAME") or _CREDS.get("database") or "ejaguiar1_stocks"
 
 
 def _ensure_pymysql():
