@@ -189,3 +189,26 @@ sees 0). The three `read_text()` calls now specify `encoding="utf-8"`.
 Verified: `--self-test` exit 0, `parse errors: 0`, gate still reports exactly
 the 3 NEW from PR #1330, `py_compile` OK. Discovered because my own local
 reproduction showed 5 errors while a direct UTF-8 parse showed 0.
+
+### Round 2 addendum 2: PR #1329's CI red was main's broken test, not this branch
+`test (3.11)`/`test (3.12)` failed with
+`AttributeError: 'FTP' object has no attribute 'size'` in
+`tests/test_movies_rating_refresh.py` (2 failed / 8518 passed). Diagnosis:
+main commit `4fdb27436457` (09:28:46Z, "size-verify FTP uploads on 50webs
+hosts") added `remote_size = ftp.size(fname)` to the
+`deploy-movieshows-all.yml` deploy step but never taught the test's FTP double
+about it. main's own ci-tests had not run since 06:49Z, so **main was broken
+for every PR tested after 09:28Z** — the failures trace inside
+`exec(code, {})` at `<deploy>:73` for BOTH parametrizations and reproduce
+locally after merging main (they did not reproduce pre-merge: the old deploy
+body had no size call).
+Fix on this branch: the stub now records what `storbinary` received and
+answers `size()` with that byte count — exactly what `os.path.getsize` expects
+from a healthy upload, so the new size-verification assertion is *exercised*
+rather than skipped. Verified: both params pass (`2 passed`), main's merge was
+conflict-free (375 commits), baseline JSON unchanged, and
+`tools/gha_quality_framework.py --check` now reports **0 NEW blocking
+violations** (the last 3 landed as real fixes on main while #1330 stays open).
+The 11 other failures in that file seen on a dev box are Windows-only
+`FileNotFoundError` (no `php`/`mysql` CLI); CI's Linux runners carry those
+binaries — CI's own accounting was exactly the 2.

@@ -130,6 +130,11 @@ def test_deploy_initializes_schema_before_any_dependent_api(monkeypatch, initial
     uploads = []
 
     class FTP:
+        # The 4fdb2743 deploy verifies every upload with ftp.size() against
+        # os.path.getsize(local). The double tracks what storbinary actually
+        # received so size() answers like a healthy server: same byte count.
+        uploaded = {}
+
         def __init__(self, host):
             pass
 
@@ -143,7 +148,12 @@ def test_deploy_initializes_schema_before_any_dependent_api(monkeypatch, initial
             pass
 
         def storbinary(self, command, file):
-            uploads.append(command.removeprefix("STOR "))
+            name = command.removeprefix("STOR ")
+            uploads.append(name)
+            self.uploaded[name] = len(file.read())
+
+        def size(self, fname):
+            return self.uploaded.get(fname)
 
         def quit(self):
             pass
