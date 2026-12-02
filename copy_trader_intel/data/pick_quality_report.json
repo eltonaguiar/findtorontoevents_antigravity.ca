@@ -1,24 +1,28 @@
 {
-  "generated_at": "2026-12-02T13:26:20.518916+00:00",
+  "generated_at": "2026-12-02T13:50:53.537078+00:00",
   "metrics": {
-    "total_non_crypto": 29,
-    "flagged_count": 8,
-    "pass_count": 22,
-    "pass_rate": 75.9,
-    "avg_confidence": 0.672,
-    "avg_risk_reward": 4.68,
+    "total_non_crypto": 73,
+    "flagged_count": 11,
+    "pass_count": 63,
+    "pass_rate": 86.3,
+    "avg_confidence": 0.657,
+    "avg_risk_reward": 6.29,
     "direction_balance": {
-      "long": 18,
-      "short": 11,
-      "ratio": "18L/11S",
-      "pct_long": 62.1
+      "long": 51,
+      "short": 19,
+      "ratio": "51L/19S",
+      "pct_long": 69.9
     },
     "freshness_hours": 0.0,
     "coverage": {
-      "forex": 14,
+      "forex": 25,
       "stocks": 1,
-      "commodity": 13,
-      "equity": 1
+      "commodity": 21,
+      "futures": 6,
+      "etf": 7,
+      "equity": 6,
+      "managed_futures": 1,
+      "bond": 6
     }
   },
   "flagged_picks": [
@@ -34,7 +38,39 @@
       ]
     },
     {
-      "id": "multi_asset_forex_zscore_200d_fade::NZDUSD=X::2026-12-02_1325",
+      "id": "v1::fallback::EURUSD=X|LONG|fx_cot_extremes|2026-12-02T13:28:57|FOREX",
+      "symbol": "EURUSD=X",
+      "category": "forex",
+      "strategy": "fx_cot_extremes",
+      "direction": "LONG",
+      "issues": [
+        "LONG but SL (1.08863) >= entry (1.08829)",
+        "TP distance 6.5% exceeds forex max 5.0%"
+      ]
+    },
+    {
+      "id": "v1::fallback::NZDUSD=X|LONG|fx_cot_extremes|2026-12-02T13:28:57|FOREX",
+      "symbol": "NZDUSD=X",
+      "category": "forex",
+      "strategy": "fx_cot_extremes",
+      "direction": "LONG",
+      "issues": [
+        "LONG but SL (0.54396) >= entry (0.54284)",
+        "TP distance 7.3% exceeds forex max 5.0%"
+      ]
+    },
+    {
+      "id": "v1::fallback::AUDUSD=X|LONG|fx_cot_extremes|2026-12-02T13:28:57|FOREX",
+      "symbol": "AUDUSD=X",
+      "category": "forex",
+      "strategy": "fx_cot_extremes",
+      "direction": "LONG",
+      "issues": [
+        "TP distance 6.1% exceeds forex max 5.0%"
+      ]
+    },
+    {
+      "id": "multi_asset_forex_zscore_200d_fade::NZDUSD=X::2026-12-02_1350",
       "symbol": "NZDUSD=X",
       "category": "forex",
       "strategy": "forex_zscore_200d_fade",
@@ -44,28 +80,28 @@
       ]
     },
     {
-      "id": "multi_asset_forex_zscore_200d_fade::USDCHF=X::2026-12-02_1325",
+      "id": "multi_asset_forex_zscore_200d_fade::USDCHF=X::2026-12-02_1350",
       "symbol": "USDCHF=X",
       "category": "forex",
       "strategy": "forex_zscore_200d_fade",
       "direction": "SHORT",
       "issues": [
-        "TP distance 5.1% exceeds forex max 5.0%"
+        "TP distance 5.2% exceeds forex max 5.0%"
       ]
     },
     {
-      "id": "cta_commodity_momentum_term::NG=F::2026-12-02_1326",
+      "id": "cta_commodity_momentum_term::NG=F::2026-12-02_1350",
       "symbol": "NG=F",
       "category": "commodity",
       "strategy": "cta_commodity_momentum_term",
       "direction": "SHORT",
       "issues": [
-        "TP distance 15.4% exceeds commodity max 15.0%",
-        "SL distance 12.3% exceeds commodity max 10.0%"
+        "TP distance 15.5% exceeds commodity max 15.0%",
+        "SL distance 12.4% exceeds commodity max 10.0%"
       ]
     },
     {
-      "id": "multi_asset_forex_zscore_200d_fade::EURUSD=X::2026-12-02_1325",
+      "id": "multi_asset_forex_zscore_200d_fade::EURUSD=X::2026-12-02_1350",
       "symbol": "EURUSD=X",
       "category": "forex",
       "strategy": "forex_zscore_200d_fade",
@@ -75,7 +111,7 @@
       ]
     },
     {
-      "id": "multi_asset_forex_zscore_200d_fade::AUDUSD=X::2026-12-02_1325",
+      "id": "multi_asset_forex_zscore_200d_fade::AUDUSD=X::2026-12-02_1350",
       "symbol": "AUDUSD=X",
       "category": "forex",
       "strategy": "forex_zscore_200d_fade",
@@ -86,17 +122,17 @@
     },
     {
       "id": "unknown",
-      "symbol": "ZS=F",
-      "category": "commodity",
-      "strategy": "commodity_term_cot",
-      "direction": "SHORT",
+      "symbol": "JNK",
+      "category": "bond",
+      "strategy": "bond_yield_momentum",
+      "direction": "?",
       "issues": [
-        "SHORT but TP (1301.265) >= entry (1275.75)",
-        "SHORT but SL (1262.9925) <= entry (1275.75)"
+        "LONG but TP (90.4462) <= entry (91.41)",
+        "LONG but SL (91.8726) >= entry (91.41)"
       ]
     },
     {
-      "id": "multi_asset_futures_bb_mean_reversion::CT=F::2026-12-02_1325",
+      "id": "multi_asset_futures_bb_mean_reversion::CT=F::2026-12-02_1350",
       "symbol": "CT=F",
       "category": "commodity",
       "strategy": "futures_bb_mean_reversion",
