@@ -63,7 +63,7 @@ BAD_CONCLUSIONS = {
     "cancelled",
 }
 # `stale` is a real API value but is assigned by GitHub, not a freshness policy.
-HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "MASKED_STEP_FAILURE", "FALSE_GREEN_JOBS"}
+HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "MASKED_STEP_FAILURE", "FALSE_GREEN_JOBS", "DEAD_SCHEDULE_GUARD"}
 MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED"}
 # A workflow record with no YAML on the branch can never be fixed in the repo: its
 # red badge is permanent history. Keep it out of the failure counts.
@@ -247,6 +247,21 @@ def parse_definition(path: str) -> Dict[str, Any]:
     intervals = [i for i in (cron_interval_hours(c) for c in info["cron"]) if i]
     if intervals:
         info["expected_interval_h"] = min(intervals)
+
+    # A job or step guarded on `github.event.schedule` only runs when the trigger's
+    # exact cron string matches. Editing the cron without editing the guard leaves a
+    # job that silently never runs. Collect both and diff them.
+    guards = []
+    for raw in text.splitlines():
+        line = raw.lstrip()
+        if line.startswith("#"):
+            continue
+        for m in re.finditer(r"github\.event\.schedule\s*==\s*['\"]([^'\"]+)['\"]", line):
+            guards.append(m.group(1).strip())
+        for m in re.finditer(r"github\.event\.schedule[^\n]*?=\s*\"([^\"]+)\"", line):
+            guards.append(m.group(1).strip())
+    info["guards"] = sorted(set(guards))
+    info["dead_guards"] = sorted(g for g in set(guards) if g not in info["cron"])
     return info
 
 
@@ -475,6 +490,7 @@ def audit(
             "run_count_considered": 0,
             # set below once the YAML is parsed; ghost/disabled rows never get that far
             "tolerates_failure": False,
+            "dead_guards": [],
         }
 
         if on_branch and path not in on_branch:
@@ -491,6 +507,9 @@ def audit(
         row["tolerates_failure"] = bool(definition.get("tolerates_failure"))
         row["triggers"] = definition["triggers"]
         row["cadence_hours"] = definition["expected_interval_h"]
+        row["dead_guards"] = definition.get("dead_guards", [])
+        if row["dead_guards"]:
+            row["findings"].append("DEAD_SCHEDULE_GUARD")
 
         runs = fetch_runs(session, repo, int(wf["id"]), branch, budget)
         row["run_count_considered"] = len(runs)
