@@ -7,7 +7,18 @@
 
 set -euo pipefail
 
+# Never block on a credential prompt. A missing/expired token must fail fast,
+# not hang until the pull timeout (copy-trader run 46945853402 burned ~10 min
+# on five 60s pull timeouts and then tried to push a stale HEAD).
+export GIT_TERMINAL_PROMPT=0
+export GIT_ASKPASS=/bin/true
+export GIT_HTTP_LOW_SPEED_LIMIT=1000
+export GIT_HTTP_LOW_SPEED_TIME=30
+
+GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=5
+START_EPOCH=$(date +%s)
+MAX_TOTAL_SECONDS=${MAX_TOTAL_SECONDS:-300} # keep commit step inside 10-min jobs (OBI)
 INITIAL_BACKOFF=3  # seconds
 GIT_NET_TIMEOUT=60  # seconds — kill hanging git network ops (pull/push) so we actually retry
                      # instead of burning the job's timeout-minutes waiting on one hung call.
@@ -73,6 +84,10 @@ git stash 2>/dev/null || true
 backoff=$INITIAL_BACKOFF
 prior_push_rejected=false
 for attempt in $(seq 1 $MAX_RETRIES); do
+ if [ $(( $(date +%s) - START_EPOCH )) -ge $MAX_TOTAL_SECONDS ]; then
+  echo "::error::Commit/push budget ${MAX_TOTAL_SECONDS}s exhausted after $((attempt-1)) attempt(s); aborting instead of overrunning the job"
+  exit 1
+ fi
     echo "=== Push attempt $attempt/$MAX_RETRIES ==="
 
     # Fresh pull before each attempt (bounded by GIT_NET_TIMEOUT to avoid hangs).
@@ -82,10 +97,10 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # changes", the remote tip is never integrated, and every retry push is rejected
     # "fetch first" → all MAX_RETRIES fail (copy-trader run 46856040081, 2026-12-02).
     # autostash stashes those unstaged files, rebases, and restores them.
-    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+    timeout "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
         echo "Rebase failed or timed out, trying merge strategy..."
         git rebase --abort 2>/dev/null || true
-        timeout "${GIT_NET_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+        timeout "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
     }
 
     # Restore our stashed changes
@@ -200,13 +215,27 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         exit 0
     fi
 
-    # Detect fatal auth errors — no point retrying
-    if echo "$push_output" | grep -qiE "403|401|Authentication|Permission denied"; then
-        echo "ERROR: Authentication/permission failure — aborting (no retry)"
-        exit 1
-    fi
+    # Transient ref-lock race: another workflow pushed between our fetch and push.
+# GitHub returns "cannot lock ref 'refs/heads/main': is at <sha> but expected <sha>".
+# The old auth regex matched "403" anywhere in this output and aborted with no
+# retry, turning a normal push race into a red run (OBI Hourly Snapshot
+# 46955545732, 2026-12-02T19:46Z). Classify it before auth.
+if echo "$push_output" | grep -qiE "cannot lock ref|but is at|failed to lock|stale info"; then
+  prior_push_rejected=true
+  echo "Push race (ref lock) on attempt $attempt, retrying after fresh pull..."
+  sleep $backoff
+  backoff=$((backoff * 2))
+  continue
+fi
 
-    # GH013 / "Cannot force-push" is a non-fast-forward rejection on a protected
+# Detect fatal auth errors - no point retrying. Anchor the HTTP codes so a
+# random "403" inside a SHA or filename cannot abort a retryable push.
+if echo "$push_output" | grep -qiE "(^|[[:space:](])(401|403)([[:space:])]|$)|Authentication failed|Permission denied \(publickey\)|remote: Permission to|could not read Username|terminal prompts disabled|could not read Password"; then
+  echo "ERROR: Authentication/permission failure - aborting (no retry)"
+  exit 1
+fi
+
+# GH013 / "Cannot force-push" is a non-fast-forward rejection on a protected
     # branch. A fresh pull --rebase on the next attempt turns it into a
     # fast-forward, so classify it as retryable instead of stalling here.
     if echo "$push_output" | grep -qiE "GH013|Cannot force-push"; then
