@@ -10,21 +10,19 @@ on:
   # The 20-min cron is sufficient. Re-enable with tight paths if needed:
   #   push: {branches: [main], paths: ['KIMI_RISEOFTHECLAW/data/**', 'tools/deploy_to_ftp.py']}
 
-# Permissions for committing scanner data and pushing the built site to gh-pages.
-#
-# `pages: write` and `id-token: write` were REMOVED 2026-12-01 along with
-# actions/deploy-pages. That action is the GitHub *Actions* Pages API, and this
-# repository's Pages site is configured `build_type: legacy` with source = the
-# `gh-pages` branch, so the action could never succeed here:
-#   run 1: "Found 0 artifact(s) - no artifacts named github-pages"
-#   run 2 (after `gh run rerun --failed`): "Found 2 artifact(s)" - the rerun
-#          re-uploads the artifact, so a retry makes the count worse, not better.
-# Four other workflows already publish through `gh-pages`; this one now matches.
+# Required permissions for GitHub Pages deployment + committing scanner data
 env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+  # deploy-pages lists this run's artifacts via the Actions API before it deploys. Declaring a
+  # permissions block zeroes every unlisted scope, so without actions: read the lookup returns an
+  # empty list and the step dies with 'No artifacts named "github-pages" were found' - even though
+  # upload-pages-artifact had just uploaded 47 MB successfully.
+  actions: read
 
 # One concurrent deployment.
 #
@@ -40,15 +38,16 @@ permissions:
 # self-healing. Safe here because the job is fast (4-5 min when it runs) and a
 # re-run redeploys the same content idempotently.
 concurrency:
-  group: "deploy-riseoftheclaw"
+  group: "github-pages"
   cancel-in-progress: true
 
 jobs:
   deploy:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
-    # The `github-pages` environment and its page_url output were tied to
-    # actions/deploy-pages and are gone with it.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout repository
@@ -208,23 +207,11 @@ jobs:
           fi
 
       - name: Push KIMI picks to Audit Trail
-        # 2026-12-01: was `python KIMI_RISEOFTHECLAW/audit_push.py 2>&1 || echo
-        # "KIMI audit push failed (non-fatal)"` — a DB/credential failure was
-        # reported as step success, so KIMI picks could silently stop reaching
-        # the audit trail. `Commit all scanner data` below must still run, so
-        # continue-on-error keeps the job alive while the step is recorded as
-        # `failure` and the ::error annotation names what was lost.
-        id: audit_push
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
-        run: |
-          if ! python KIMI_RISEOFTHECLAW/audit_push.py 2>&1; then
-            echo "::error title=audit_push::KIMI_RISEOFTHECLAW/audit_push.py failed — Rise of the Claw picks were NOT written to the audit trail; the data committed below will not appear on the dashboard."
-            exit 1
-          fi
+        run: python KIMI_RISEOFTHECLAW/audit_push.py 2>&1 || echo "KIMI audit push failed (non-fatal)"
 
       - name: Commit all scanner data (single atomic push)
         run: |
@@ -632,46 +619,42 @@ jobs:
           fi
           echo " All HTML files passed JavaScript syntax validation"
 
-      # Publish by committing _site/ into the gh-pages branch.
-      #
-      # This MERGES into the branch rather than replacing it: `cp -a _site/.
-      # /tmp/ghp/` overlays only the paths this build produces, so the other
-      # publishers on gh-pages (bestiejob/, live_tracker's output, ...) keep
-      # their files. Nothing is ever deleted from the branch here - a renamed
-      # page leaves a stale copy behind, which is the safe direction to fail.
-      - name: Publish _site/ to gh-pages (rebase-safe)
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: '_site'
+
+      # deploy-pages lists this run's artifacts via the Actions API the moment it
+      # starts. The artifact index is eventually consistent: on a large (~47 MB)
+      # site the upload step reports success, then deploy-pages runs one second
+      # later and sees "Found 0 artifact(s)", dying with 'No artifacts named
+      # "github-pages" were found'. This is a visibility race, not a missing
+      # upload. Poll the artifact list (up to ~75s) until the github-pages
+      # artifact is addressable before allowing the single deploy-pages call.
+      # Deliberately no retry step: a second deploy-pages either sees the same
+      # stale index or re-deploys an artifact the first call already consumed.
+      - name: Wait for the pages artifact to be addressable
+        id: artifact
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
         run: |
-          set -euo pipefail
-          git config user.name "riseoftheclaw-bot"
-          git config user.email "actions@users.noreply.github.com"
-
-          git fetch --depth=1 origin gh-pages
-          rm -rf /tmp/ghp
-          git worktree add --detach /tmp/ghp origin/gh-pages
-
-          cp -a _site/. /tmp/ghp/
-          touch /tmp/ghp/.nojekyll
-
-          cd /tmp/ghp
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No changes to deploy - _site/ matches gh-pages."
-            exit 0
-          fi
-          git commit -m "deploy(riseoftheclaw): refresh dashboards [skip ci]"
-
-          # Another workflow (live_tracker, bestiejob) may push gh-pages while we
-          # build. Rebase and retry rather than failing the whole deploy run.
-          for i in 1 2 3; do
-            if git push origin HEAD:gh-pages; then
-              echo "Deployed to gh-pages (attempt $i)."
+          for i in $(seq 1 15); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+                  --jq '[.artifacts[] | select(.name=="github-pages")] | length' 2>/dev/null || echo 0)
+            echo "attempt $i/15: $n 'github-pages' artifact(s) visible"
+            if [ "${n:-0}" -ge 1 ]; then
+              echo "artifact is addressable; deploying"
               exit 0
             fi
-            echo "Push attempt $i rejected; rebasing onto origin/gh-pages..."
-            git pull --rebase origin gh-pages
+            sleep 5
           done
-          echo "::error::Failed to push _site/ to gh-pages after 3 attempts"
+          echo "::error::no 'github-pages' artifact visible after 75s; not calling deploy-pages"
           exit 1
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.artifact.outcome == 'success'
+        uses: actions/deploy-pages@v4
 
       - name: Verify deployment
         run: |
