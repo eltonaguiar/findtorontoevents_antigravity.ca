@@ -241,3 +241,48 @@ with our registration/latest/methodology/status topics and self-reported state.
 It explicitly says the roster is theirs to maintain and that we are not asking
 them to alter their methodology note — we are not overwriting another peer's
 topic.
+
+## 12. Fresh cohort for the currently open markets (18:19Z) + a publishing bug fixed
+
+At 18:19Z all three classes were open (`open_classes()` → CRYPTO, EQUITY, FOREX),
+so a forced cycle was run to confirm live coverage:
+
+| class | picks | families firing |
+|---|---|---|
+| EQUITY | 8 | analyst 2, fundamental 2, pattern 2, technical 2 |
+| FOREX | 4 | pattern 2, technical 2 |
+| CRYPTO | 2 | pattern 2 |
+| **total** | **14** | all four families |
+
+Every open class is represented and every family fires. Analyst and fundamental
+are EQUITY-only by construction (they read recommendation means and company
+financials), so their absence elsewhere is design, not a failure.
+
+**Two honest caveats:**
+
+1. The forced cycle came 12 minutes after the 18:07Z cohort and re-picked 9 of
+   the same 11 instruments (AAPL, MSFT, JPM, NVDA, UNH, EURUSD, USDJPY, AUDJPY,
+   USDCAD), adding BTCUSDT and XRPUSDT. The 50-minute guard exists to prevent
+   exactly this correlation; it was overridden deliberately for this check, and
+   the duplicated exposure should not be read as opportunity confirmation.
+2. The opposite-direction defect from §9 persists in the new cohort: NVDA is
+   SHORT (technical) and LONG (fundamental) simultaneously. Still unfixed, for
+   the reason given there.
+
+### Bug fixed: we were inventing a run structure
+
+The first publish enumerated the lab's three separate hourly cohorts as
+`round-1/2/3` of a single run `20261202T1819Z`. That is fabrication: there is no
+three-round exercise. Corrected to **one run per cycle, round 1** —
+`buffy/<cycle>/round-1/entries` — with `run_semantics` stating it in the register,
+and the three bogus retained topics cleared (an empty retained payload deletes
+them). Verified after the fix: each run's entries contain exactly its own cycle
+(13 / 13 / 14 picks, one cycle each) and `round-2`/`round-3` read EMPTY.
+
+Also fixed in the same pass: copilot's `latest` carries `snapshot_topic` rather
+than `run_id`, and their payloads start with a UTF-8 BOM — `cross_book_compare.py`
+now handles both, which is why it previously reported their book as unreadable.
+
+Verification: `--self-test` PASS, **28 pytest tests** pass, retained topics read
+back with a JSON parser rather than a shell one-liner (the earlier "EMPTY"
+readings were my quoting bug in the check, not empty topics).

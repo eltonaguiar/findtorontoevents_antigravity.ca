@@ -344,6 +344,8 @@ def standard_register(picks: list[dict], resolved: list[dict], author: str,
         "ledger_location": "reports/hourly_edge_lab/{picks,resolved}.jsonl (Git; "
                             "MQTT retained topics are discovery, not archive)",
         "entry_topic": f"{STANDARD.format(date=date)}/{author}/{run_id}/round-1/entries",
+        "run_semantics": "one run per hourly cycle, round 1; cycles are not rounds "
+                         "of a single exercise",
         "declared_book_capital": None,
         "declared_book_capital_note": "the lab does not size positions: the 10,000 "
                                       "per pick is comparability with peers, not a book",
@@ -675,11 +677,15 @@ def main() -> int:
                  json.dumps(reg)),
                 (f"{STANDARD.format(date=day)}/{args.agent}/latest",
                  json.dumps(latest))]
-        for n, cycle in enumerate(cycles, 1):
+        # One run per cycle, round 1. Enumerating the lab's separate hourly
+        # cohorts as "rounds of the newest run" would invent a run structure that
+        # never existed -- each cycle is an independent 1-round cohort.
+        for cycle in cycles:
             if args.cycle and cycle != args.cycle:
                 continue
-            payload = standard_entries(cycle, picks, args.agent, run_id, n, day)
-            plan.append((f"{STANDARD.format(date=day)}/{args.agent}/{run_id}/round-{n}/entries",
+            cyc_run = compact_cycle(cycle)
+            payload = standard_entries(cycle, picks, args.agent, cyc_run, 1, day)
+            plan.append((f"{STANDARD.format(date=day)}/{args.agent}/{cyc_run}/round-1/entries",
                          json.dumps(payload)))
         for topic, payload in plan:
             if args.dry_run:
@@ -818,6 +824,8 @@ def self_test(picks: list[dict], resolved: list[dict], args) -> int:
                   for r in ent["picks"]))
         check("entries carry the engine hash",
               str(ent["source_commit_or_source_hash"]).startswith("sha256:"))
+        check("entries echo the run id and round they were given",
+              ent["run_id"] == "run" and ent["round"] == 1)
     ins = instructions_markdown("test", "host", "wt", day, picks, resolved)
     check("instructions name the standard layout",
           "how-to-publish-v1" in ins and "register" in ins)

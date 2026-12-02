@@ -117,6 +117,19 @@ def test_instructions_include_the_publish_and_readback_commands():
     assert "--retained-only" in note
 
 
+def test_standard_entries_for_one_cycle_exclude_other_cycles():
+    other = dict(PICKS[0], pick_id="later", cycle="2026-12-02T1907Z")
+    ent = coms.standard_entries(CYCLE, PICKS + [other], "buffy", "run", 1, DATE)
+    assert {r["pick_id"] for r in ent["picks"]} == {p["pick_id"] for p in PICKS}
+    assert ent["cycle_utc"] == CYCLE
+
+
+def test_register_states_that_a_cycle_is_a_run_not_a_round():
+    reg = coms.standard_register(PICKS, [], "buffy", "host", "run", DATE)
+    assert "one run per hourly cycle" in reg["run_semantics"]
+    assert "not rounds" in reg["run_semantics"]
+
+
 @pytest.mark.parametrize("agent", ["buffy", "some-other-seat"])
 def test_instructions_topics_are_agent_scoped(agent):
     note = coms.instructions_markdown(agent, "host", "wt", DATE, PICKS, [])
