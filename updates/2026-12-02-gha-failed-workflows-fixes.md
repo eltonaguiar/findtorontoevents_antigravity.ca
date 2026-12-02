@@ -212,3 +212,20 @@ violations** (the last 3 landed as real fixes on main while #1330 stays open).
 The 11 other failures in that file seen on a dev box are Windows-only
 `FileNotFoundError` (no `php`/`mysql` CLI); CI's Linux runners carry those
 binaries — CI's own accounting was exactly the 2.
+
+### Round 2 addendum 3: PR #1331 superseded the guardian half of my round-2 fix
+PR #1331 ("retry 5xx in guardian, autostash in safe_commit_push") merged at
+12:08:58Z with an equivalent retry **inside `gh_request()` itself** (4
+attempts, 2/4/6s backoff, 500/502/503/504 — and 3 pinning tests inside
+`test_guardian_masked_failures.py`). Mine wrapped only the two paged loaders,
+so the auto-merge of that file produced both layouts stacked (3 outer x 4
+inner attempts). Resolution on this branch: **main's `gh_request()` retry is
+the canonical one** — this branch now carries origin/main's file verbatim and
+`tests/test_guardian_transient_retry.py` (written against my wrapper's
+contract) is removed, so the two implementations do not fight. What this
+branch kept as its unique value: the movies FTP `size()` stub fix (the thing
+**main's CI is still red on**), the 7 Q7/Q3 gate clearances, the UTF-8 parser
+fix, the sportsbet secret wiring, and round-1's three fixes.
+Still worth a follow-up PR one day: #1331's loop does not retry *network
+exceptions* (a `requests.Timeout` still propagates) and does not handle 429;
+my wrapper covered both. Offered on the bus, not stacked into #1329.
