@@ -76,7 +76,7 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     echo "=== Push attempt $attempt/$MAX_RETRIES ==="
 
     # Fresh pull before each attempt (bounded by GIT_NET_TIMEOUT to avoid hangs)
-    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --no-recurse-submodules origin main 2>&1 | _sanitize || {
+    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
         echo "Rebase failed or timed out, trying merge strategy..."
         git rebase --abort 2>/dev/null || true
         timeout "${GIT_NET_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
