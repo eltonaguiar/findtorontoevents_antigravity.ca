@@ -17,6 +17,18 @@ if str(REPO_ROOT) not in sys.path:
 from tools import gha_analysis_ledger as led  # noqa: E402
 
 
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _hermetic():
+    """Never read the repo's real ledgers from a unit test."""
+    saved = led.EXTRA_LEDGERS
+    led.EXTRA_LEDGERS = ()
+    yield
+    led.EXTRA_LEDGERS = saved
+
+
 def test_record_appends_and_never_rewrites(tmp_path):
     ledger = str(tmp_path / "l.jsonl")
     led.record({"kind": "runs", "repo": "a/b", "calls": 4}, ledger)
@@ -115,6 +127,47 @@ def test_cli_accepts_the_kinds_already_in_the_ledger(tmp_path):
     for kind in ("latest", "log", "runs"):
         assert led.main(["--ledger", ledger, "record", "--kind", kind]) == 0
     assert len(led.load(ledger)) == 3
+
+
+def test_pull_ledger_entries_are_visible_to_the_query(tmp_path):
+    """Two ledgers each knowing half the answer is the bug; the query reads both."""
+    ledger = str(tmp_path / "analysis.jsonl")
+    extra = tmp_path / "pull.jsonl"
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    extra.write_text(json.dumps({"kind": "run_logs", "key": "logs:46813268364",
+                                 "cost": 2, "ts": now, "status": "ok",
+                                 "summary": "no 1045 found"}) + "\n")
+    led.EXTRA_LEDGERS = (str(extra),)
+
+    code = led.main(["--ledger", ledger, "have", "--kind", "run_logs", "--max-age-min", "60"])
+
+    assert code == 0
+    entries = led.load_all(ledger)
+    assert entries[0]["scope"] == "logs:46813268364"
+    assert entries[0]["calls"] == 2
+    assert entries[0]["note"] == "no 1045 found"
+
+
+def test_empty_repo_entry_does_not_match_a_named_repo(tmp_path):
+    entries = [{"kind": "rate_limit", "repo": "", "ts": "2026-12-02T06:00:00+00:00"}]
+    assert led.find(entries, repo="eltonaguiar/x")
+    entries.append({"kind": "runs", "repo": "a/b", "ts": "2026-12-02T06:00:00+00:00"})
+    hits = led.find(entries, repo="c/d")
+    assert [h["kind"] for h in hits] == ["rate_limit"]
+
+
+def test_guard_exit_codes(tmp_path, capsys):
+    ledger = str(tmp_path / "l.jsonl")
+    led.record({"kind": "runs", "repo": "a/b", "scope": "pages=3"}, ledger)
+
+    blocked = led.main(["--ledger", ledger, "guard", "--kind", "runs", "--repo", "a/b"])
+    assert blocked == 4
+    assert "refusing to sweep" in capsys.readouterr().out
+
+    # Nothing recorded for another repo: the sweep is allowed to proceed.
+    clear = led.main(["--ledger", ledger, "guard", "--kind", "runs", "--repo", "z/z"])
+    assert clear == 0
+    assert "clear to sweep" in capsys.readouterr().out
 
 
 def test_scope_matches_workflow_and_run_id(tmp_path):
