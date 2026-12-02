@@ -8,7 +8,7 @@ Date: 2026-12-02 (UTC) · Method: live REST via `gh api` + per-run job trees + l
 | Dataset | Volume |
 |---|---|
 | Workflow records, all 3 repos | 427 (413 main + 12 bestiejob + 2 review) |
-| Per-workflow latest runs (`/actions/workflows/{id}/runs?per_page=10`) | 419 returned, 8 hit the rate limit and were retried later |
+| Per-workflow latest runs (`/actions/workflows/{id}/runs?per_page=10`) | 419 returned; the 8 that hit the rate limit were re-queried successfully at the end |
 | Latest-run job/step trees (`/actions/runs/{id}/jobs`) | 415 |
 | Repo run window (main, newest first) | 1,500 runs = 2026-12-02 01:48 → 08:19 UTC |
 | Failing-run log ZIPs | 8 downloaded, 7 readable, 1 `410 Gone` |
@@ -23,20 +23,35 @@ That is ~230 runs/hour; the queue is dominated by high-frequency scanners, not b
 |---|---|---|---|
 | `eltonaguiar/bestiejob` | 12 (all active) | **12/12 success** | none found; no skipped-only runs, no failure streak, no stale workflow |
 | `eltonaguiar/antigravity_review_Nov192026` | 2 (all active) | **2/2 success** | none found |
-| `eltonaguiar/findtorontoevents_antigravity.ca` | 412 queried (399 active, 13 disabled) | 385 success · 8 failure · 7 in progress · 1 cancelled · 11 no run record | see below |
+| `eltonaguiar/findtorontoevents_antigravity.ca` | 413 records (399 active, 13 disabled) | **main-branch**: 372 success · 6 in progress · **4 failure** · 2 cancelled · 29 with no main-branch run among their last 10 · 3 never ran at all | see below |
+
+**Branch caveat (this changed the answer).** `/actions/workflows/{id}/runs` returns runs from every
+branch, so a workflow's "latest" can be an experiment on a feature branch. Counting all-branch
+latest gave 8 failures; restricting to `main` gives **4**, and 5 of the extra ones only ever ran
+on `ops/*`, `wiring`, `fix/*` or `verify/*` branches. Everything below is main-branch unless the
+row says otherwise.
 
 ## Failing workflows (latest run, log read)
+
+Four workflows are red on `main`; one of them is the quality gate fixed in this pass.
 
 | Workflow | Run | Evidence from the log |
 |---|---|---|
 | Refresh Movies Databases (50webs + GoDaddy) | 46832407335 | `ERROR: https://findtorontoevents.ca: HTTP 500 from /MOVIESHOWS3/log/api_status.php: {"success":false,"error":"SQLSTATE[28000] [1045] Access denied for user 'ejaguiar1_tvmoviestrailers'@'localhost' (using password: YES)"}` → `##[error]Process completed with exit code 1` |
 | Deploy MOVIESHOWS3 Status Oracle (one file) | 46836094345 | `##[error].../api_status.php still answers OPTIONS with 500` and the same `1045 Access denied` body → exit 1 |
 | gha-quality-framework | 46825825994 | Gate passed self-test (Q1–Q11 PASS) then `--check` found **4 NEW blocking violations** → exit 1. Details and fix below. |
-| Mermaid Test Deploy | 43626365232 | `fatal: unable to access 'https://github.com/...git/': The requested URL returned error: 403` → `##[error]Action failed with exit code 128`. **Workflow file no longer exists** (tombstone); streak 5 since 2026-11-14. |
+### Branch-only failures (not main-branch state)
+
+These records look red if you take the all-branch latest, but none of them has a main-branch run:
+
+| Workflow | Run | Evidence |
+|---|---|---|
+| Mermaid Test Deploy | 43626365232 | `fatal: unable to access 'https://github.com/...git/': The requested URL returned error: 403` → exit 128, on branch `wiring`. **File deleted** (tombstone); last ran 2026-11-14. |
 | Clear Channel Command | 45875893722 | `ERROR:__main__:Bot lacks permission to delete messages in channel 1476311595977150779` → exit 1. Streak 5 since 2026-11-26. Needs a Discord role change (Manage Messages), not a code change. |
-| Ops - laptop SSH setup | 45780533385 | `schtasks : ERROR: Access is denied.` on the self-hosted Windows runner (not elevated) → exit 1. **File no longer exists** (tombstone). |
-| Ops - laptop sshd in WSL + reverse tunnel | 45781436167 | `wsl : your 131072x1 screen size is bogus. expect trouble` → `NativeCommandError` → exit 1. **File no longer exists** (tombstone). |
-| DB Secret Scan | 27000447160 | Log ZIP now `410 Gone` (expired). Last run 2026-06-05, streak 2. File exists but the workflow has not run for 180 days. |
+| Ops - laptop SSH setup | 45780533385 | `schtasks : ERROR: Access is denied.` on the self-hosted Windows runner (not elevated) → exit 1, on `ops/laptop-ssh`. **File deleted** (tombstone). |
+| Ops - laptop sshd in WSL + reverse tunnel | 45781436167 | `wsl : your 131072x1 screen size is bogus. expect trouble` → `NativeCommandError` → exit 1, on `ops/laptop-ssh`. **File deleted** (tombstone). |
+| DB Secret Scan | 27000447160 | Log ZIP `410 Gone` (expired); only ever ran on `fix/md-action-items-2026-06-*`, never on main. Workflow is `disabled_manually` and has not run since 2026-06-05. |
+| Won PNL Contradiction Backfill | 45767067594 | Latest all-branch run failed on `verify/self-hosted-routing`; its **main** run at 03:42 the same day succeeded. Not a main-branch defect. |
 
 Two independent workflows are red for the **same external cause**: the MySQL password for
 `ejaguiar1_tvmoviestrailers` on the movies host is rejected. No repo change can fix that — the
@@ -94,12 +109,19 @@ UEPS guard is at least loud (it prints a warning), but the workflow has never re
 
 ## Never ran / stale / ghosts
 
-- **11 records with no run at all**: `_dynamic-runner-template.yml` and `gha-scan-job.yml`
-  (both `workflow_call`, expected), plus `resolver-step7-apply.yml`,
-  `worldclass-intelligence.yml`, `weekly-stock-simulation.yml`,
-  `weekly_score_quartile_spread.yml`, `weekly-strategy-scorecard.yml`, `weekly-scorecard.yml`,
-  `what-worked-insights.yml`, `winner-pattern-scanner.yml`, `won-pnl-contradiction-backfill.yml`.
-  The two `weekly*scorecard` files are duplicate producers and one of them should be retired.
+- **3 records with no run at all**: `_dynamic-runner-template.yml` and `gha-scan-job.yml`
+  (both `workflow_call`, expected), and `resolver-step7-apply.yml` (real: a weekly APPLY job that
+  has never executed). Eight other workflows first looked "never ran" only because the
+  per-workflow query was rate-limited; re-querying them showed recent, successful runs
+  (World-Class Intelligence, Weekly Exhaustive Stock Simulation, Weekly score quartile spread,
+  Weekly Strategy Scorecard, weekly-scorecard, What Worked Active Picks Insights,
+  Winner Pattern Precursor Scanner, Won PNL Contradiction Backfill).
+- **29 workflows have no main-branch run among their last 10** — PR-only checks
+  (Conflict Marker Check, DB Password Leak Guard, Secret Scan, masking-policy-lint,
+  Tribunal Runtime Gate, Validation Gates, Quant Auditor, walkforward-gate), ops workflows that
+  ran on `ops/*` branches, and dispatch-only jobs. Their state cannot be judged from main runs.
+- **Duplicate producers**: `weekly-scorecard.yml` and `weekly-strategy-scorecard.yml` both exist
+  and both run; one should be retired.
 - **Stale > 7 days**: 5 sports workflows (16–23 d, already `disabled_manually`), Dependency Graph
   (17 d), Mermaid Test Deploy (18 d, tombstone), and five 172–190-day zombies
   (Real-Time Battle Test, DB Secret Scan, AI Tournament Pipeline, strategy_performance guard,
@@ -130,8 +152,8 @@ No run belonging to another repo was touched.
 2. Discord: grant Manage Messages to the bot in channel `1476311595977150779` → unblocks Clear Channel.
 3. Decide KIMI's cron semantics (validate/optimize are unreachable today).
 4. Either implement `alpha_engine/value_resolver_runner.py` or disable the UEPS quarterly workflow.
-5. Retire one of the two weekly scorecard workflows; triage the 9 dispatch-only workflows that
-   have never been run.
+5. Retire one of the two weekly scorecard workflows, and decide what `resolver-step7-apply.yml`
+   (never run) and the 29 workflows with no main-branch run are supposed to do.
 6. Cron-minute collisions remain (17–18 workflows share minute `:41`, 14 share `:35`, 12 share
    `:35`/`:41` per Q1) — the main driver of the 36 cancellations per 6.5 h.
 7. CI Tests flapped 11 times this morning before going green; the log shows no failed step in the
