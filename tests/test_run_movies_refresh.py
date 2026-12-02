@@ -259,3 +259,54 @@ def test_unreadable_error_body_degrades_to_the_plain_code(monkeypatch):
     with pytest.raises(refresh.RefreshError) as caught:
         refresh.request_json("https://example.test/a.php", 5)
     assert str(caught.value).startswith("HTTP 503")
+
+
+# ---------------------------------------------------------------------------
+# Row-count oracle failures (2026-12-02): the deployed log/api_status.php drifts
+# independently of the refresh API and, when stale, answers HTTP 500 with a raw
+# MySQL [1045] for a credential the site no longer uses - while api/get-movies.php
+# and api/test-db.php keep serving rows. The error has to keep the DB text (never
+# hide it) and add the deploy-drift explanation so nobody rotates a good password.
+# ---------------------------------------------------------------------------
+
+LIVE_1045 = (
+    '{"success":false,"error":"SQLSTATE[28000] [1045] Access denied for user '
+    "'ejaguiar1_tvmoviestrailers'@'localhost' (using password: YES)\"}"
+)
+
+
+def test_stale_oracle_1045_names_deploy_drift_and_keeps_the_db_error(monkeypatch):
+    def request(url, timeout):
+        raise refresh.RefreshError(
+            "HTTP 500 from /MOVIESHOWS3/log/api_status.php: " + LIVE_1045
+        )
+
+    monkeypatch.setattr(refresh, "request_json", request)
+    with pytest.raises(refresh.RefreshError) as caught:
+        refresh.refresh_host("https://example.test", "secret", "both", 3, "trending")
+    message = str(caught.value)
+    assert "[1045]" in message and "Access denied" in message, "the DB error must not be hidden"
+    assert "row-count oracle ships in its own deploy step" in message
+    assert "OPTIONS with 204" in message
+    assert "fetch_new_content.php" not in message, "no TMDB work should start behind a dead oracle"
+
+
+def test_oracle_without_a_credential_error_gets_no_drift_hint(monkeypatch):
+    def request(url, timeout):
+        raise refresh.RefreshError("HTTP 404 from /MOVIESHOWS3/log/api_status.php")
+
+    monkeypatch.setattr(refresh, "request_json", request)
+    with pytest.raises(refresh.RefreshError) as caught:
+        refresh.refresh_host("https://example.test", "secret", "both", 3, "trending")
+    assert refresh.ORACLE_DRIFT_HINT not in str(caught.value)
+
+
+def test_success_false_response_quotes_the_site_error(monkeypatch):
+    monkeypatch.setattr(refresh, "request_json", lambda url, timeout: {
+        "success": False, "error": "DB connection failed",
+    })
+    with pytest.raises(refresh.RefreshError) as caught:
+        refresh.refresh_host("https://example.test", "secret", "both", 3, "trending")
+    message = str(caught.value)
+    assert "Pre-refresh row-count oracle reported failure" in message
+    assert "DB connection failed" in message
