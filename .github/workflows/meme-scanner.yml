@@ -45,7 +45,7 @@ jobs:
     # Step 2: Resolve past signals (runs on the 3-hourly schedule)
     - name: Resolve past signals
       continue-on-error: true
-      if: github.event.schedule == '0 */3 * * *' || github.event_name == 'workflow_dispatch'
+      if: github.event.schedule == '3 */3 * * *' || github.event_name == 'workflow_dispatch'
       run: |
         echo "=== Resolving meme signals (2h window) ==="
         RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=memescan2026") || true
