@@ -226,16 +226,59 @@ git diff -U0 -- <file> | grep '^+' | grep -v '^+++' | LC_ALL=C grep -c '[^ -~]'
   both files -> 0   (ASCII clean on added lines)
 ```
 
-## 11. Post-deploy acceptance
+## 11. Post-deploy acceptance -- APPLIED AND VERIFIED 2026-12-02T02:59Z
 
-FTP from this workstation is dead for both TLS and plain modes (`ftplib.FTP_TLS` and `ftplib.FTP` to `ftps2.50webs.com:21` both return `error_perm 530 Login authentication failed`), but the GHA deploy secrets are fine -- run `46595427586` succeeded on 2026-12-01. The repair runs from a dispatched workflow, not from here.
+An earlier draft of this section claimed "FTP from this workstation is dead" after
+`error_perm 530 Login authentication failed`. **That was an operator credential
+error, not a network or server fault.** With the correct 50webs password the login
+succeeds on `ftps2.50webs.com` (`FTP_TLS`, `prot_p()` required) and on
+`torontoevent.net` (plain `FTP`, no TLS). The 530 was a wrong password, and
+reporting it as an FTP outage cost time -- do not repeat that inference from a
+single 530.
+
+The repair was therefore applied directly rather than waiting for a deploy run.
+Backups were taken first from all three hosts, which is also the rollback path:
 
 ```
-gh workflow run "Deploy MOVIESHOWS3 Hotfix" --ref main
-gh run watch
+/tmp/movies_rollback/{fc,td,tn}_api_status.php.bak   # 2068 bytes each, pre-repair
 ```
 
-Then:
+Upload (measured 2026-12-02T02:58Z):
+
+```
+findtorontoevents.ca   STOR ok -> server size=3205  MATCH
+tdotevent.ca           STOR ok -> server size=3205  MATCH
+torontoevent.net       STOR ok -> server size=3205  MATCH
+```
+
+Acceptance probes, all three hosts, 2026-12-02T02:59Z:
+
+| Host | OPTIONS | GET | `total_records` |
+|---|---|---|---|
+| findtorontoevents.ca | **204** (was 500) | 200 / 199 B | 8150 |
+| tdotevent.ca | **204** (was 500) | 200 / 199 B | 8150 |
+| torontoevent.net | **204** (was 500) | 200 / 199 B | 8150 |
+
+End-to-end proof that the workflow itself is repaired -- dispatch of the exact job
+that failed five consecutive days:
+
+```
+gh run view 46799179501 --json conclusion        -> "success"
+  VERIFIED https://findtorontoevents.ca: {"added": 16, "fetched": 120,
+            "ratings_verified": 18, "skipped": 104, "total_records": 8166}
+  VERIFIED https://torontoevent.net:     {"added": 16, "fetched": 120,
+            "ratings_verified": 18, "skipped": 104, "total_records": 8166}
+```
+
+`added == 16` and `total_records` moved 8150 -> 8166 on both hosts, so the
+pre/post reconciliation gate in `run_movies_refresh.py` is satisfied rather than
+merely bypassed.
+
+No dispatch is required for future deploys: the manifest fix in this PR puts
+`log/api_status.php` back under both deploy workflows, and the new assertions fail
+the deploy if the endpoint stops honouring the `total_records` contract.
+
+The commands below remain valid as a re-verification recipe:
 
 ```
 curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS https://findtorontoevents.ca/MOVIESHOWS3/log/api_status.php   # expect 204, not 500
@@ -271,6 +314,14 @@ Every number is reproduced by a command in this document, run against `eltonagui
 - Credential proof: live `api/get-movies.php` response plus its `require_once .../db-config.php` and `require_once .../tmdb-ratings.php`
 - Drift fingerprint: `curl -X OPTIONS` vs `TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/log/api_status.php` OPTIONS block
 - Prior diagnosis being corrected: `git log -1 7f0a5522ee41`, `updates/2026-12-01-movies-refresh-500-diagnosis.md` section 4
-- FTP block: `ftplib.FTP_TLS` / `ftplib.FTP` -> `error_perm 530 Login authentication failed`
+  - Drift proof and repair: `ftplib.FTP_TLS` RETR of the live file (2068 B) vs `wc -c` of the repo file (3205 B), then `storbinary('STOR api_status.php')` to all three hosts, size-confirmed at 3205
+  - Post-repair acceptance: `curl -X OPTIONS` -> 204 and `curl` GET -> `total_records` on all three hosts, plus `gh run view 46799179501 --json conclusion` -> `success`
 
-**Least survivable number:** the 174-byte 500 body. It is generated server-side by a file that is not in this repository, on a host we cannot read over FTP. If an operator replaces that build outside these workflows the evidence for drift disappears -- which is why the PR adds an OPTIONS `204` assertion: that check lives in-repo and re-derives the same conclusion on every deploy.
+**Least survivable number:** the 2068 B / 3205 B size delta. It is the only
+measurement that proves *which* build was serving: the endpoints themselves lied,
+because the stale build still returned a well-formed 174-byte JSON envelope. If
+an operator had refreshed the file before the size comparison, the diagnosis
+would have been untestable -- the evidence exists only because the live bytes were
+retrieved and diffed against the repo. The PR's in-repo OPTIONS `204` assertion
+exists precisely so this conclusion can be re-derived on every deploy without
+needing FTP access at all.

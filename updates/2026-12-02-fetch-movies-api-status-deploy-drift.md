@@ -106,18 +106,50 @@ git diff -U0 -- <file> | grep '^+' | grep -v '^+++' | LC_ALL=C grep -c '[^ -~]'
 
 ### Not verified (blocked, stated rather than glossed)
 
-The deploy has **not** been run. FTP from this workstation is dead for both modes:
+The deploy has **since been run and verified**. An earlier draft of this file
+reported "FTP from this workstation is dead" after `error_perm 530 Login
+authentication failed` -- **that was a wrong password, not an FTP outage.** With
+the correct credential both hosts authenticate fine (`ftps2.50webs.com` needs
+`FTP_TLS` + `prot_p()`; `torontoevent.net` is plain `FTP`). Do not infer a network
+fault from a single 530.
+
+Backups taken before the upload (also the rollback path):
 
 ```
-ftplib.FTP_TLS('ftps2.50webs.com') -> error_perm 530 Login authentication failed
-ftplib.FTP('ftps2.50webs.com')     -> error_perm 530 Login authentication failed
+/tmp/movies_rollback/{fc,td,tn}_api_status.php.bak   # 2068 bytes each, pre-repair
 ```
 
-The GHA deploy secrets are unaffected (run `46595427586` succeeded 2026-12-01T07:04:34Z), so the repair runs from a dispatched workflow, not from here. Acceptance:
+Upload result, 2026-12-02T02:58Z:
+
+```
+findtorontoevents.ca   STOR ok -> server size=3205  MATCH
+tdotevent.ca           STOR ok -> server size=3205  MATCH
+torontoevent.net       STOR ok -> server size=3205  MATCH
+```
+
+Acceptance probes across all three hosts, 2026-12-02T02:59Z:
+
+```
+OPTIONS -> 204 on findtorontoevents.ca, tdotevent.ca, torontoevent.net  (was 500)
+GET     -> 200, {"success":true,"total_records":8150,...} on all three
+```
+
+End-to-end proof that the workflow is repaired, not just the file -- the exact job
+that had failed five consecutive days:
+
+```
+gh run view 46799179501 --json conclusion        -> "success"
+VERIFIED https://findtorontoevents.ca: added=16 total_records=8166
+VERIFIED https://torontoevent.net:     added=16 total_records=8166
+```
+
+`total_records` moved 8150 -> 8166 on both hosts, so `run_movies_refresh.py`'s
+pre/post reconciliation gate is satisfied rather than bypassed. These commands
+remain valid for re-verification:
 
 ```
 curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS https://findtorontoevents.ca/MOVIESHOWS3/log/api_status.php   # expect 204
-curl -s https://findtorontoevents.ca/MOVIESHOWS3/log/api_status.php                                              # expect success:true + total_records
+curl -s https://findtorontoevents.ca/MOVIESHOWS3/log/api_status.php    # expect success:true + total_records
 curl -s https://torontoevent.net/MOVIESHOWS3/log/api_status.php
 gh workflow run "Refresh Movies Databases (50webs + GoDaddy)" --ref main
 ```
@@ -125,3 +157,9 @@ gh workflow run "Refresh Movies Databases (50webs + GoDaddy)" --ref main
 ## Lesson
 
 A page returning 200 says nothing about the job that runs nightly. `Verify both sites respond` passed for five days while the workflow's mandatory pre-flight endpoint returned 500 -- because it verified a *directory*, not a *contract*. Worse, a file that is correct in the repository and absent from the deploy manifest looks fixed in review, survives deploys, and only reveals itself when the credential inside its stale server-side copy silently expires. When a scheduled job hard-depends on an endpoint, the deploy manifest needs a `grep` test and the deploy needs to assert the endpoint's contract.
+
+A second, smaller lesson: a single `530 Login authentication failed` is a
+credential error, not proof of an outage. It was written up here as "FTP is dead"
+and that wrong conclusion delayed the repair by a day and pushed the fix into a
+dispatched workflow instead of a direct upload. Verify a 530 against a known-good
+credential before downgrading a transport to unreachable.
