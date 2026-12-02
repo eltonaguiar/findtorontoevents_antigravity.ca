@@ -91,10 +91,15 @@ jobs:
           FTP_SERVER: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           FTP_USER: ${{ secrets.FTPGODADDYUSER }}
           FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
+          FTP_UPLOAD_STATE_DIR: ${{ runner.temp }}/ftp-upload-torontoevent
         run: |
-          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USER" ]; then
-            echo "::warning::FTP credentials not configured. Skipping deploy."
-            exit 0
+          set -uo pipefail
+
+          # A missing credential used to print a warning and exit 0, which reads as
+          # a successful deploy while nothing is shipped. Fail instead.
+          if [ -z "${FTP_SERVER:-}" ] || [ -z "${FTP_USER:-}" ]; then
+            echo "::error::FTP credentials not configured (FTPGODADDYHOST_TE_DOTNET / FTPGODADDYUSER) - refusing to report a green no-op deploy."
+            exit 1
           fi
 
           # 2026-04-17 host-guard: this step writes to root paths (/live-monitor/...).
@@ -103,45 +108,54 @@ jobs:
           bash .github/scripts/assert_ftp_host.sh "$FTP_SERVER" reject 50webs
           bash .github/scripts/assert_ftp_host.sh "$FTP_SERVER" reject ejaguiar
 
+          rm -rf "$FTP_UPLOAD_STATE_DIR"
+          mkdir -p "$FTP_UPLOAD_STATE_DIR"
+          export FTP_UPLOAD_STATE_DIR
+
           echo "=== Deploying live-monitor/api/ to torontoevent.net ==="
 
-          # Deploy each PHP file individually (create-dirs on first upload)
+          # Deploy each PHP file individually (create-dirs on first upload).
+          # ftp_upload_with_report.sh records EVERY failure and always exits 0, so
+          # one dead file cannot hide the rest; assert_ftp_uploads.sh at the end of
+          # the step is what makes any failed upload fail the job.
+          # --max-time bounds each transfer so a stalled socket cannot eat the 30m cap.
           for file in live-monitor/api/*.php; do
+            [ -f "$file" ] || continue
             filename=$(basename "$file")
-            echo "  Uploading $filename ..."
-            curl -T "$file" \
-              "ftp://$FTP_SERVER/live-monitor/api/$filename" \
-              --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent || echo "  WARNING: failed to upload $filename"
+            bash .github/scripts/ftp_upload_with_report.sh \
+              "$file" "ftp://$FTP_SERVER/live-monitor/api/$filename" --max-time 120
           done
 
           # Deploy HTML/JS frontend files
           for file in live-monitor/*.html live-monitor/*.js; do
             [ -f "$file" ] || continue
             filename=$(basename "$file")
-            echo "  Uploading $filename ..."
-            curl -T "$file" \
-              "ftp://$FTP_SERVER/live-monitor/$filename" \
-              --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent || echo "  WARNING: failed to upload $filename"
+            bash .github/scripts/ftp_upload_with_report.sh \
+              "$file" "ftp://$FTP_SERVER/live-monitor/$filename" --max-time 120
           done
 
+          bash .github/scripts/assert_ftp_uploads.sh "torontoevent.net live-monitor/api"
           echo "=== Deploy complete ==="
 
       - name: Deploy live-monitor/api/ to findtorontoevents.ca (50webs)
         env:
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          FTP_UPLOAD_STATE_DIR: ${{ runner.temp }}/ftp-upload-50webs
           DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
           ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
         run: |
-          if [ -z "$FTP_USER" ]; then
-            echo "::warning::50webs FTP credentials not configured. Skipping."
-            exit 0
+          set -uo pipefail
+          if [ -z "${FTP_USER:-}" ]; then
+            echo "::error::50webs FTP credentials not configured (FTP_USERNAME_50WEBS) - refusing to report a green no-op deploy."
+            exit 1
           fi
+          rm -rf "$FTP_UPLOAD_STATE_DIR"
+          mkdir -p "$FTP_UPLOAD_STATE_DIR"
+          export FTP_UPLOAD_STATE_DIR
           echo "=== Writing 50webs db_config.php ==="
           python3 - <<'PYEOF'
           import os, json
@@ -190,11 +204,8 @@ jobs:
               echo "  Skipping $filename (repo file needs PHP 5.4+/7+; 50webs stub written below)"
               continue
             fi
-            echo "  Uploading $filename ..."
-            curl -T "$file" \
-              "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/api/$filename" \
-              --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $filename"
+            bash .github/scripts/ftp_upload_with_report.sh \
+              "$file" "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/api/$filename" --max-time 30
           done
           echo "=== 50webs: deploy PHP-5.2-safe sports failover stubs (replaces any broken site-wide parse error) ==="
           python3 - <<'PYEOF'
@@ -221,23 +232,20 @@ jobs:
           PYEOF
           for f in /tmp/sports_failover_proxy_50webs.php /tmp/sports_failover_config_50webs.php; do
             name=$(basename "$f" | sed 's/_50webs//')
-            echo "  Uploading stub $name"
-            curl -T "$f" \
-              "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/api/$name" \
-              --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $name"
+            bash .github/scripts/ftp_upload_with_report.sh \
+              "$f" "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/api/$name" --max-time 30
           done
           for file in live-monitor/*.html live-monitor/*.js; do
             [ -f "$file" ] || continue
             filename=$(basename "$file")
-            echo "  Uploading $filename ..."
-            curl -T "$file" \
-              "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/$filename" \
-              --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $filename"
+            bash .github/scripts/ftp_upload_with_report.sh \
+              "$file" "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/$filename" --max-time 30
           done
+
+          # THIS is what turns 36 silently-failing uploads into a red run. The
+          # step's continue-on-error is gone: a failed mirror is a failed deploy.
+          bash .github/scripts/assert_ftp_uploads.sh "findtorontoevents.ca (50webs) live-monitor"
           echo "=== 50webs deploy complete ==="
-        continue-on-error: true
 
       - name: Verify endpoints on torontoevent.net
         run: |
@@ -265,6 +273,7 @@ jobs:
           echo "  pair_fingerprint performance: $pf_status"
 
       - name: Summary
+        if: always()
         run: |
           echo "## [torontoevent.net] Live Monitor APIs Deployed" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY

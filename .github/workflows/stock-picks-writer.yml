@@ -7,9 +7,21 @@ name: stock_picks writer (legacy table backfill)
 # audit_dashboard/data/stocksunify2_active_picks.json. This workflow feeds that
 # canonical file back into the legacy table via tools/stock_picks_writer.py.
 #
-# SAFE BY DEFAULT: the dry run below always executes; the write step only runs
-# when the repo variable STOCK_PICKS_WRITER_ENABLED is 'true' (or a manual
-# dispatch explicitly asks for commit). Nothing is written otherwise.
+# WRITE POLICY (2026-12-02) — read this before touching the gate
+# --------------------------------------------------------------
+# The write is ON BY DEFAULT for scheduled runs. It used to be gated on
+# `vars.STOCK_PICKS_WRITER_ENABLED == 'true'`, a repository variable that was
+# never created: every scheduled run skipped the write step and reported
+# SUCCESS while `stock_picks` stayed frozen — a silent green.
+#
+#   scheduled run                          -> writes (opt-out variable unset)
+#   workflow_dispatch                      -> writes only when inputs.commit is true
+#   vars.STOCK_PICKS_WRITER_DISABLED=true  -> does NOT write, and says so with a
+#                                             ::warning:: plus a summary line
+#
+# The opt-out is explicit and auditable, so a skip can never be mistaken for a
+# write. The writer is idempotent (pick_hash values already present are skipped)
+# and paper-only, so a daily re-run appends only genuinely new picks.
 #
 # Read-only on the repo: no commits, no deploys.
 
@@ -44,17 +56,51 @@ jobs:
 
       # setup-python ships the interpreter only -- pytest and the driver are not
       # present, which is the same gap that made the php52 gate red on PR #1096.
+      # pyyaml is for tests/test_silent_green_workflows.py, which pins the gate
+      # below so this workflow cannot silently go back to skipping its write.
       - name: Install dependencies
-        run: python3 -m pip install --quiet --disable-pip-version-check pytest pymysql
+        run: python3 -m pip install --quiet --disable-pip-version-check pytest pymysql pyyaml
 
       - name: Unit tests
-        run: python3 -m pytest tests/test_stock_picks_writer.py -q
+        run: python3 -m pytest tests/test_stock_picks_writer.py tests/test_silent_green_workflows.py -q
 
       - name: Dry run (always)
         run: python3 tools/stock_picks_writer.py
 
+      # Always executes (never `if:`-skipped) so the decision AND its reason land
+      # in the log, the annotations and the step summary. A skipped step is
+      # invisible; that invisibility is what made this workflow green-but-idle.
+      - name: Decide write mode
+        id: mode
+        env:
+          WRITER_DISABLED: ${{ vars.STOCK_PICKS_WRITER_DISABLED }}
+          COMMIT_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.commit || 'false' }}
+        run: |
+          set -uo pipefail
+          write=true
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${COMMIT_INPUT}" = "true" ]; then
+              reason="manual dispatch with commit=true"
+            else
+              write=false
+              reason="manual dispatch without commit=true (dry run only)"
+            fi
+          else
+            reason="scheduled run (write enabled by default)"
+          fi
+          if [ "$write" = "true" ] && [ "${WRITER_DISABLED:-}" = "true" ]; then
+            write=false
+            reason="vars.STOCK_PICKS_WRITER_DISABLED=true (repository opt-out)"
+            echo "::warning::stock_picks write SKIPPED: repository opt-out STOCK_PICKS_WRITER_DISABLED=true is set. Nothing was written to MySQL."
+          fi
+          echo "stock_picks writer: write=$write ($reason)"
+          echo "write=$write" >> "$GITHUB_OUTPUT"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "- **stock_picks writer:** write=\`$write\` — $reason" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Write to stock_picks
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.commit) || vars.STOCK_PICKS_WRITER_ENABLED == 'true' }}
+        if: ${{ steps.mode.outputs.write == 'true' }}
         env:
           DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
@@ -62,4 +108,34 @@ jobs:
           DB_STOCKS_HOST: ${{ secrets.DB_STOCKS_HOST }}
           DB_STOCKS_USER: ${{ secrets.DB_STOCKS_USER }}
           DB_STOCKS_NAME: ${{ secrets.DB_STOCKS_NAME }}
-        run: python3 tools/stock_picks_writer.py --commit
+        run: |
+          # errexit is off on purpose: the exit code has to be inspected and
+          # reported, and the writer's own codes are meaningful.
+          set +e
+          set -o pipefail
+
+          if [ -z "${DB_PASSWORDS_JSON:-}" ] && [ -z "${MYSQL_PASSWORD:-}" ]; then
+            echo "::error::no database credentials in this run (DB_PASSWORDS_JSON and MYSQL_PASSWORD are both empty) - the write cannot happen"
+            exit 1
+          fi
+
+          LOG="$RUNNER_TEMP/stock_picks_writer.log"
+          python3 tools/stock_picks_writer.py --commit 2>&1 | tee "$LOG"
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::stock_picks_writer --commit exited $rc (2=input missing, 3=cannot connect, 4=write failed and rolled back)"
+            exit "$rc"
+          fi
+
+          # A green writer that writes nothing is the exact defect this workflow
+          # was created to fix. Idempotence is fine (every pick already present);
+          # an empty source or an all-invalid batch is not.
+          if grep -qE 'candidate picks: 0' "$LOG"; then
+            echo "::error::the canonical source produced 0 candidate picks - nothing was written"
+            exit 1
+          fi
+          if grep -qE 'inserted 0 row\(s\); 0 already present' "$LOG"; then
+            echo "::error::inserted 0 rows with 0 existing matches - every pick was skipped as invalid"
+            exit 1
+          fi
+          grep -E '^\[stock_picks_writer\] inserted' "$LOG" || true
