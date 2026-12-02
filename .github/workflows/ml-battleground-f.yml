@@ -7,6 +7,9 @@ on:
     - cron: '29 * * * *' # Staggered from :50 to reduce push contention
   workflow_dispatch:
 
+env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+
 permissions:
   contents: write
 
@@ -25,25 +28,47 @@ jobs:
           fetch-depth: 1
 
       - name: Sync Claws of Doom data
+        # 2026-12-01: each of the four fetches ended in `|| true` (and `curl -sL`
+        # without `-f` exits 0 on an HTTP 404/500), so a broken upstream left the
+        # PREVIOUS copies of active_picks.json / closed_picks.json / picks.json in
+        # place. scan_summary.json is then rebuilt from those stale files, the
+        # audit push below publishes them, and `Commit synced data` commits them —
+        # nothing in the job can tell the difference. Tally the fetches and fail
+        # once at the end; continue-on-error keeps the scanner and commit steps
+        # running so a partial sync is still not a dead run.
+        id: sync_clawsofdoom
+        continue-on-error: true
         run: |
           echo "=== System F: Claws of Doom Syncing from CLAWSOFDOOM repo ==="
           mkdir -p ml_battleground/system_f_clawsofdoom/data
+          failed=0
+          fetch() {
+            if ! curl -fsSL --max-time 120 -o "$1" "$2"; then
+              echo "::error title=sync::failed to fetch $2 — $1 keeps its previous contents"
+              failed=$((failed + 1))
+            fi
+          }
 
           # Fetch active_picks.json
-          curl -sL -o ml_battleground/system_f_clawsofdoom/data/active_picks.json \
-            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/active_picks.json" || true
+          fetch ml_battleground/system_f_clawsofdoom/data/active_picks.json \
+            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/active_picks.json"
 
           # Fetch closed_picks.json
-          curl -sL -o ml_battleground/system_f_clawsofdoom/data/closed_picks.json \
-            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/closed_picks.json" || true
+          fetch ml_battleground/system_f_clawsofdoom/data/closed_picks.json \
+            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/closed_picks.json"
 
           # Fetch full picks.json (includes market snapshot, strategies, audit trail)
-          curl -sL -o ml_battleground/system_f_clawsofdoom/data/picks.json \
-            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/picks.json" || true
+          fetch ml_battleground/system_f_clawsofdoom/data/picks.json \
+            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/picks.json"
 
           # Fetch picks history
-          curl -sL -o ml_battleground/system_f_clawsofdoom/data/picks_history.json \
-            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/picks_history.json" || true
+          fetch ml_battleground/system_f_clawsofdoom/data/picks_history.json \
+            "https://raw.githubusercontent.com/eltonaguiar/CLAWSOFDOOM/main/docs/picks_history.json"
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error title=sync-incomplete::${failed} of 4 Claws of Doom file(s) did not download — System F is running on partially stale data and the commit below will persist it."
+            exit 1
+          fi
 
           # Generate scan_summary.json for cross-system compatibility
           python3 -c "
@@ -219,6 +244,12 @@ jobs:
           PYEOF
 
       - name: Push Battleground F picks to Audit Trail
+        # 2026-12-01: the trailing `|| echo "... (non-fatal)"` was masking a push
+        # that had been failing for months (see the pymysql note below). Keep the
+        # job moving — `Commit synced data` must still run — but record the step
+        # as failed and emit an annotation.
+        id: audit_push
+        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
@@ -227,8 +258,15 @@ jobs:
           # did not actually land — the pip install step above only installs
           # requests. Without pymysql, every run logged:
           #   "MySQL write failed after 3 attempts: No module named 'pymysql'"
+          # 2026-12-01: that comment documents a real, recurring push failure —
+          # and the `|| echo "…(non-fatal)"` that used to follow the python call
+          # is precisely why nobody could see it. The step now fails (recorded
+          # as `failure`, job still continues so `Commit synced data` runs).
           pip install -q pymysql
-          python ml_battleground/audit_push.py 2>&1 || echo "Battleground audit push failed (non-fatal)"
+          if ! python ml_battleground/audit_push.py 2>&1; then
+            echo "::error title=audit_push::ml_battleground/audit_push.py failed — System F picks were NOT written to the audit trail (missing pymysql and DB auth errors both land here)."
+            exit 1
+          fi
 
       - name: Commit synced data
         run: |
