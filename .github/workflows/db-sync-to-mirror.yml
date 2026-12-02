@@ -14,11 +14,7 @@ permissions:
   contents: read
 
 env:
-  # The host 404s this exact filename - probed 2026-11-26: zz_probe.php, _probe.php,
-  # _dbprobe.php, _export_tmp.php and db_export_tmp.php all serve 200, while
-  # _db_export_tmp.php returns 404 with an XML error body. The FTP put succeeds, so the
-  # old name was silently unservable and every run died at "Verify export script".
-  EXPORT_SCRIPT_PATH: "db_export_tmp.php"
+  EXPORT_SCRIPT_PATH: "_db_export_tmp.php"
   IMPORT_SCRIPT_PATH: "_db_import_tmp.php"
 
 concurrency:
@@ -42,8 +38,8 @@ jobs:
       - name: Deploy export runner to findtorontoevents.ca
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASS: ${{ secrets.FTP_PASS }}
           DB_CREDENTIALS_JSON: ${{ secrets.FINDTORONTOEVENTS_DB_CREDENTIALS }}
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
@@ -127,6 +123,51 @@ jobs:
           lftp -f /tmp/lftp_dst_deploy.script
           echo " Import runner deployed to torontoevent.net"
 
+      # Fail fast when the import user cannot write the mirror databases.
+      # Before this, the job exported every database for ~55 minutes and only then
+      # hit "import user cannot write 5 of 6 databases" on torontoevent.net, losing
+      # ~14 runs x ~55 min. The probe takes seconds and names the blocker.
+      - name: Preflight import permissions on torontoevent.net
+        env:
+          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+        run: |
+          set -uo pipefail
+          URL="https://torontoevent.net/_db_import_tmp.php"
+          DBS="ejaguiar1_deals,ejaguiar1_events,ejaguiar1_favcreators,ejaguiar1_memecoin,ejaguiar1_news,ejaguiar1_sportsbet,ejaguiar1_stocks,ejaguiar1_tvmoviestrailers"
+          RESP=$(mktemp)
+          CODE=$(curl -s -o "$RESP" -w "%{http_code}" -H "User-Agent: GitHub-Actions-DB-Sync/1.0" \
+            "${URL}?token=${DB_SCRIPT_TOKEN}&db=__diag__&dbs=${DBS}")
+          echo "  HTTP status: $CODE"
+          head -c 900 "$RESP" || true
+          echo ""
+          if [ "$CODE" != "200" ]; then
+            echo "::error::Import-runner permission probe failed (HTTP $CODE). No export was attempted."
+            rm -f "$RESP"
+            exit 1
+          fi
+          python3 - "$RESP" <<'PYEOF'
+          import json, sys
+          try:
+              d = json.load(open(sys.argv[1]))
+          except Exception as exc:
+              print(f"::error::Probe response is not JSON: {exc}")
+              sys.exit(1)
+          probe = d.get('probe') or []
+          if not probe:
+              print('::error::Probe returned no per-database results. Is db_import_runner.php deployed?')
+              sys.exit(1)
+          bad = [p for p in probe if not p.get('writable')]
+          for p in probe:
+              print(f"  {p.get('db'):<26s} writable={p.get('writable')} {p.get('error') or ''}")
+          if bad:
+              names = ', '.join(str(p.get('db')) for p in bad)
+              print(f"::error::Import user cannot write {len(bad)} of {len(probe)} databases on torontoevent.net: {names}")
+              print('::error::Grant the import user write access on the mirror server (cPanel / MySQL grants), then re-run. Nothing was exported.')
+              sys.exit(1)
+          print('All target databases writable by the import user.')
+          PYEOF
+          rm -f "$RESP"
+
       #  Verify export script is accessible 
       - name: Verify export script deployed
         env:
@@ -136,7 +177,7 @@ jobs:
           RESP_FILE=$(mktemp)
           HTTP_CODE=$(curl -s -o "$RESP_FILE" -w "%{http_code}" \
             -H "User-Agent: GitHub-Actions-DB-Sync/1.0" \
-            "https://findtorontoevents.ca/db_export_tmp.php?token=${DB_SCRIPT_TOKEN}&db=__ping__")
+            "https://findtorontoevents.ca/_db_export_tmp.php?token=${DB_SCRIPT_TOKEN}&db=__ping__")
           echo "  HTTP status: $HTTP_CODE"
           echo "  Response body (first 500 chars):"
           head -c 500 "$RESP_FILE" || true
@@ -167,7 +208,7 @@ jobs:
           import urllib.request, json, os, time, sys
 
           token = os.environ.get('DB_SCRIPT_TOKEN', '')
-          base_url = "https://findtorontoevents.ca/db_export_tmp.php"
+          base_url = "https://findtorontoevents.ca/_db_export_tmp.php"
 
           databases = [
               'ejaguiar1_deals',
@@ -347,26 +388,6 @@ jobs:
               print(f" Failed ({len(failed)}):")
               for f in failed:
                   print(f"  - {f}")
-
-              # 2026-11-27: 1044 = "Access denied for user to database" on the TARGET.
-              # Retrying and rewriting this step cannot fix it - the grant is missing on
-              # torontoevent.net. Name it once with the fix, instead of leaving five
-              # opaque per-database lines in the log (run 45887584284).
-              blocked = [f for f in failed if '1044' in f or 'Access denied' in f]
-              if blocked:
-                  names = ', '.join(f.split(':')[0] for f in blocked)
-                  msg = (
-                      f"PERMISSION BLOCKER on torontoevent.net: the import user cannot write "
-                      f"{len(blocked)} of {len(dump_files)} databases ({names}). This is a "
-                      f"missing MySQL grant, not a code fault, and the run stays red until it "
-                      f"is granted. Fix: cPanel -> MySQL Databases -> Add User To Database, "
-                      f"add the import user with ALL PRIVILEGES to each of those databases."
-                  )
-                  print("\n" + msg)
-                  summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
-                  if summary_path:
-                      with open(summary_path, 'a') as sh:
-                          sh.write(f"\n### Permission blocker\n\n{msg}\n")
               exit(1)
           PYEOF
 
@@ -375,8 +396,8 @@ jobs:
         if: always()
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASS: ${{ secrets.FTP_PASS }}
           DST_FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           DST_FTP_USER: ${{ secrets.FTPGODADDYUSER }}
           DST_FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
