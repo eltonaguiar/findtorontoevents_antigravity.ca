@@ -813,28 +813,51 @@ def main():
     log.info(f"  Inserted {runs_inserted} runs")
 
     # ── Summary ──
-    cur.execute("SELECT COUNT(*) FROM bt_backtest_trades")
-    total_trades_db = cur.fetchone()[0]
-    cur.execute("SELECT COUNT(*) FROM bt_backtest_runs")
-    total_runs_db = cur.fetchone()[0]
+    # Diagnostics only: every row above is already inserted and committed. On
+    # 2026-12-02 (run 46802108515) a plain COUNT(*) over 32.7M rows exceeded the 60s
+    # read_timeout and killed the step with "2013 Lost connection to MySQL server
+    # during query (timed out)" *after* it had inserted 3,052 trades and 271 runs.
+    # So totals come from information_schema (instant, approximate) and every
+    # aggregate is guarded: a slow 50webs instance degrades to "unavailable".
+    def _summary(sql: str, default):
+        try:
+            cur.execute("SET SESSION max_execution_time = 20000")
+        except Exception:
+            pass  # pre-5.7.8 server: no per-statement timeout, rely on read_timeout
+        try:
+            cur.execute(sql)
+            return cur.fetchall()
+        except Exception as exc:
+            print(f"  [summary unavailable] {type(exc).__name__}: {str(exc)[:90]}")
+            return default
 
-    cur.execute(
+    approx_rows = _summary(
+        "SELECT TABLE_NAME, TABLE_ROWS FROM information_schema.TABLES "
+        "WHERE TABLE_SCHEMA = DATABASE() "
+        "AND TABLE_NAME IN ('bt_backtest_trades', 'bt_backtest_runs')",
+        [],
+    )
+    approx = {str(name): int(rows or 0) for name, rows in approx_rows}
+    total_trades_db = approx.get("bt_backtest_trades")
+    total_runs_db = approx.get("bt_backtest_runs")
+
+    by_source = _summary(
         "SELECT source_db, COUNT(*) as cnt FROM bt_backtest_trades "
-        "GROUP BY source_db ORDER BY cnt DESC"
+        "GROUP BY source_db ORDER BY cnt DESC",
+        [],
     )
-    by_source = cur.fetchall()
 
-    cur.execute(
+    by_ac = _summary(
         "SELECT asset_class, COUNT(*) as cnt FROM bt_backtest_trades "
-        "GROUP BY asset_class ORDER BY cnt DESC"
+        "GROUP BY asset_class ORDER BY cnt DESC",
+        [],
     )
-    by_ac = cur.fetchall()
 
-    cur.execute(
+    top_runs = _summary(
         "SELECT strategy, total_trades, win_rate, profit_factor, sharpe, total_return "
-        "FROM bt_backtest_runs ORDER BY total_trades DESC LIMIT 15"
+        "FROM bt_backtest_runs ORDER BY total_trades DESC LIMIT 15",
+        [],
     )
-    top_runs = cur.fetchall()
 
     conn.close()
 
@@ -843,8 +866,8 @@ def main():
     print("=" * 70)
     print(f"Trades inserted this run:  {trades_inserted}")
     print(f"Runs inserted this run:    {runs_inserted}")
-    print(f"Total bt_backtest_trades:  {total_trades_db}")
-    print(f"Total bt_backtest_runs:    {total_runs_db}")
+    print(f"Total bt_backtest_trades:  {total_trades_db} (approx, information_schema)")
+    print(f"Total bt_backtest_runs:    {total_runs_db} (approx, information_schema)")
 
     print(f"\nBy source file:")
     for src, cnt in by_source:
