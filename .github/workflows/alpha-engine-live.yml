@@ -36,7 +36,7 @@ concurrency:
   # cancelled by hourly trigger). Pick freshness loss (1h -> 2h) is acceptable
   # because Gainer Capture (15min) + Momentum Tracker (1h) refresh picks faster.
   # Phase B (delta-only MySQL sync) is a separate future PR.
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-02: scheduled writer; never kill a run mid MySQL sync. Queue instead.
 
 env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
