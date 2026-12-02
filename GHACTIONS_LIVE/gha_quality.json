@@ -6,6 +6,7 @@
  "by_rule": {
   "Q1": 61,
   "Q10": 27,
+  "Q11": 1,
   "Q2": 9,
   "Q3": 27,
   "Q4": 4,
@@ -18,7 +19,7 @@
  "by_severity": {
   "P0": 61,
   "P1": 40,
-  "P2": 280
+  "P2": 281
  },
  "blocking_violations": 101,
  "rules": {
@@ -71,6 +72,11 @@
    "name": "dead-schedule",
    "severity": "P2",
    "why": "a cron whose workflow has not run in > 2x its interval is silently dead"
+  },
+  "Q11": {
+   "name": "dispatch-default-shadows-var",
+   "severity": "P2",
+   "why": "`inputs.x || vars.Y` can never reach vars.Y when the dispatch input has a non-empty default, so a manual run silently uses the wrong threshold"
   }
  },
  "findings": [
@@ -3121,6 +3127,14 @@
    "workflow": "Winner Pattern Precursor Scanner",
    "detail": "unusual cron minute '22,52' in '22,52 * * * *'",
    "evidence": ""
+  },
+  {
+   "rule": "Q11",
+   "rule_name": "dispatch-default-shadows-var",
+   "severity": "P2",
+   "workflow": "Auto-Retire \u2014 Daily Bleeder Check",
+   "detail": "dispatch input 'apply' defaults to '0', shadowing `apply || vars.*`",
+   "evidence": "default=0"
   }
  ],
  "scores": {
@@ -3159,7 +3173,7 @@
   "audit3 evidence registry": 100,
   "audit3 Health Monitor": 90,
   "audit3 ledger": 85,
-  "Auto-Retire \u2014 Daily Bleeder Check": 97,
+  "Auto-Retire \u2014 Daily Bleeder Check": 94,
   "Auto-Shutdown Source Monitor": 100,
   "Automated Reporting": 100,
   "Autonomous Trading Bot - Runs Automatically Every 4 Hours": 100,
@@ -3536,7 +3550,8 @@
   "Q1": 5,
   "Q6": 3,
   "Q9": 3,
-  "Q10": 3
+  "Q10": 3,
+  "Q11": 3
  },
  "runtime_used": true,
  "generated_at": null
