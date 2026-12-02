@@ -50,6 +50,19 @@ UNIVERSE = [
     "UNH", "XOM", "JNJ", "WMT", "PG", "MA", "HD", "CVX", "LLY", "KO",
 ]
 
+# Point-in-time control: the 20 largest S&P 500 issuers as they stood on
+# 2016-05-09, from the archived slickcharts S&P 500-by-weight page of that date:
+# https://web.archive.org/web/20160509232433/http://slickcharts.com/sp500
+# Top 20 distinct issuers by index weight; GOOG dropped as a duplicate share
+# class of GOOGL. FB is included under its current ticker META (same legal
+# issuer, renamed 2022-06-09). This list contains none of NVDA/AVGO/LLY/MA/V/
+# UNH — the names that did the work in the 2026-selected basket.
+PIT2016 = [
+    "AAPL", "MSFT", "XOM", "JNJ", "GE", "META", "BRK-B", "AMZN", "T", "WFC",
+    "JPM", "PG", "GOOGL", "VZ", "PFE", "CVX", "KO", "HD", "DIS", "PM",
+]
+PIT2016_ASOF = "2016-05-09"
+
 
 def model_factory(name):
     if name == "rf":
@@ -101,10 +114,15 @@ def main():
     ap.add_argument("--end", default="2026-11-30")
     ap.add_argument("--cost-bps", type=float, default=10.0)
     ap.add_argument("--limit", type=int, default=0, help="only first N names (quick check)")
+    ap.add_argument("--universe", default="current", choices=["current", "pit2016"],
+                    help="current = large caps chosen in 2026; pit2016 = top 20 by weight on 2016-05-09")
+    ap.add_argument("--no-model", action="store_true",
+                    help="universe premium only — skip model fitting")
     ap.add_argument("--out", default="reports/survivorship_benchmark.json")
     args = ap.parse_args()
 
-    tickers = UNIVERSE[: args.limit] if args.limit else UNIVERSE
+    base = PIT2016 if args.universe == "pit2016" else UNIVERSE
+    tickers = base[: args.limit] if args.limit else base
     closes, per_name, strat_cols, bh_cols = {}, [], {}, {}
 
     for t in tickers:
@@ -114,6 +132,9 @@ def main():
             print(f"  ! {t}: fetch failed {type(e).__name__}: {str(e)[:80]}")
             continue
         closes[t] = df["Close"]
+        if args.no_model:
+            print(f"  {t:6s} close-only, {len(df)} bars", flush=True)
+            continue
         feat = build_features(df, horizon=args.horizon)
         res = run_backtest(feat, model_factory(args.model),
                            train_len=args.train_len, test_len=args.test_len,
@@ -134,7 +155,9 @@ def main():
               f"auc={res['roc_auc'] if res['roc_auc'] is None else round(res['roc_auc'], 3)} "
               f"model={st_tot:+.1%} hold={bh_tot:+.1%} diff={st_tot - bh_tot:+.1%}", flush=True)
 
-    if not per_name:
+    # Guard on closes, not per_name: --no-model skips the model loop entirely and
+    # would otherwise exit before the universe premium is computed.
+    if not closes:
         print("no names produced results")
         return 2
 
@@ -157,7 +180,8 @@ def main():
     ew_hold = curve_stats(B.mean(axis=1))
 
     diffs = np.array([p["diff"] for p in per_name], dtype=float)
-    mean_d, sd_d = float(diffs.mean()), float(diffs.std(ddof=1)) if len(diffs) > 1 else 0.0
+    mean_d = float(diffs.mean()) if len(diffs) else 0.0
+    sd_d = float(diffs.std(ddof=1)) if len(diffs) > 1 else 0.0
     t_paired = mean_d / (sd_d / math.sqrt(len(diffs))) if sd_d else 0.0
     aucs = [p["auc_proba"] for p in per_name if p["auc_proba"] is not None]
     bets = int(round(len(common_idx) / max(args.horizon, 1)))
@@ -170,6 +194,8 @@ def main():
           f"-> that much of any 'beats SPY' claim needs no model at all")
 
     print("\n=== 2. MODEL EFFECT (vs the correct control, same names, same dates) ===")
+    if args.no_model:
+        print("  skipped (--no-model)")
     print(f"  shared window   {common_index_range(common_idx)}")
     print(f"  EW ML book      CAGR {fmt_pct(ew_model['cagr'])}  Sharpe {fmt_num(ew_model['sharpe'])}  MDD {fmt_pct(ew_model['mdd'])}")
     print(f"  EW buy & hold   CAGR {fmt_pct(ew_hold['cagr'])}  Sharpe {fmt_num(ew_hold['sharpe'])}  MDD {fmt_pct(ew_hold['mdd'])}")
@@ -193,6 +219,9 @@ def main():
     out = {
         "config": vars(args),
         "universe": tickers,
+        "universe_kind": args.universe,
+        "universe_source": ("slickcharts S&P 500 by weight, archived " + PIT2016_ASOF
+                            if args.universe == "pit2016" else "large caps chosen 2026 (hindsight)"),
         "universe_premium": {"ew": ew_m, "spy": spy_m,
                              "gap_cagr": (ew_m["cagr"] or 0) - (spy_m["cagr"] or 0),
                              "window": common_index_range(common)},

@@ -104,7 +104,62 @@ correlated positions and proves nothing** — the t-stats printed (e.g. −117)
 are artifacts of near-zero variance, not evidence. Recorded only so the
 accumulation is visible.
 
-## 5. Reproducibility note
+## 5. Horizon sweep — no ranking power at any horizon
+
+RF, all 20 names, net 10 bp, current-universe basket:
+
+| horizon | EW ML CAGR | EW hold CAGR | paired t | mean proba AUC | names > 0.52 |
+|---|---|---|---|---|---|
+| 1d | +4.92% | +19.52% | −3.31 | 0.5031 | 2/20 |
+| 5d | +4.42% | +19.52% | −2.59 | 0.4987 | 1/20 |
+| 20d | +5.96% | +19.52% | −3.10 | 0.4979 | 0/20 |
+
+The universe premium is identical in all three runs (+25.58% vs +14.37%, +11.21 pp),
+which is the expected invariance — it does not use the model. The model result does
+not improve with horizon: **3 of 60 name-horizons above a 0.52 probability AUC is
+exactly what chance predicts** (≈3 expected at α=0.05 one-sided), and the best single
+value (KO, h1 0.537) sits inside that noise. There is no horizon at which the ranking
+power the peer's promotion gate needs appears.
+
+## 6. Point-in-time universe — 10.3 of the 11.4 pp was survivorship
+
+New `--universe pit2016`: the 20 largest S&P 500 **issuers by index weight on
+2016-05-09** (archived slickcharts page), i.e. membership as it stood at the start of
+the test, with `GOOG` dropped as a duplicate share class of `GOOGL` and `FB` traded
+under its current ticker `META` (same legal issuer, renamed 2022). That basket
+contains `GE`, `T`, `WFC`, `PM`, `DIS`, `PFE`, `VZ` — and **none** of NVDA, AVGO,
+MA, V, LLY, UNH.
+
+Equal-weight, same window 2016-05-09 … 2026-11-27, vs SPY:
+
+| universe | EW CAGR | SPY CAGR | selection gap |
+|---|---|---|---|
+| chosen in 2026 | +25.93% | +14.56% | **+11.38 pp** |
+| membership in 2016 | **+15.60%** | +14.56% | **+1.04 pp** |
+
+The 2026-selected basket's entire advantage evaporates when the names are the ones
+that were large at the time. **10.3 of the 11.4 pp gap is survivorship selection**,
+and the peer's claimed 3.9 pp (19.5% vs 15.6%) is smaller than the 11.4 pp their own
+universe choice manufactures. The residual 1.0 pp over 10.5 years with a *deeper*
+drawdown (−33.2% vs −33.7%) is indistinguishable from noise.
+
+Model on the PIT basket:
+
+| horizon | EW ML CAGR | EW hold CAGR | paired t | mean proba AUC | names > 0.52 |
+|---|---|---|---|---|---|
+| 5d | −1.06% | +11.41% | −5.52 | 0.5015 | 3/20 |
+| 20d | +0.80% | +11.41% | −5.05 | 0.5053 | 2/20 |
+
+Same conclusion, now without the survivorship subsidy: the model sits flat part of
+the time and gives up 10.6–12.5 pp of CAGR against simply holding the basket.
+
+**Caveat on the PIT basket.** Adjusted closes do not reconstruct spin-offs: `GE`
+(GEV 2024, Health Care 2023), `T` (WBD 2022) and `PM`'s index history break
+price continuity, so those names' 10-year total returns are approximate. That cuts
+both ways and cannot create the 10.3 pp difference — but the 1.0 pp residual should
+be read as "≈0", not as a measured 1.0 pp.
+
+## 7. Reproducibility note
 
 `tools/ml_stock_backtest.py` is **not tracked in git anywhere** — not in `main`,
 not in the four worktrees, not in any branch. The engine behind the peer's
