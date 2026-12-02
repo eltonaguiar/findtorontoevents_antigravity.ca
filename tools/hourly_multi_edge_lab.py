@@ -477,12 +477,11 @@ def emit_cycle(now):
 
 
 # ----------------------------------------------------------------- the scoring
-def report():
-    rows = read_jsonl(RESOLVED)
+def _score_rows(rows, title):
     if not rows:
-        print("no resolved picks yet — the lab needs at least one closed cycle")
+        print(f"{title}: no rows")
         return
-    print(f"resolved: {len(rows)} picks\n")
+    print(f"{title}: {len(rows)} picks\n")
     by = {}
     for r in rows:
         by.setdefault((r["family"], r["asset_class"]), []).append(r["net_pct"])
@@ -500,6 +499,36 @@ def report():
     allv = [r["net_pct"] for r in rows]
     print(f"\nALL: n={len(allv)} WR={sum(1 for x in allv if x>0)/len(allv)*100:.1f}% "
           f"mean={st.mean(allv):+.3f}%")
+
+
+def mark_open(now):
+    """Score the OPEN book at live marks. Not a result — these marks are
+    unrealized, correlated and minutes old — but until the first TP/SL/time exit
+    it is the only score the ledger can produce."""
+    closed_ids = {r["pick_id"] for r in read_jsonl(RESOLVED)}
+    prices, rows = {}, []
+    for p in read_jsonl(PICKS):
+        if p.get("closed") or p["pick_id"] in closed_ids:
+            continue
+        key = (p["symbol"], p["asset_class"])
+        if key not in prices:
+            prices[key] = live_price(*key)
+        px = prices[key]
+        if px is None:
+            continue
+        raw = (px / p["entry"] - 1.0) * (1 if p["side"] == "LONG" else -1)
+        net = raw - COST_BP[p["asset_class"]] / 10000.0
+        rows.append({**p, "mark": px, "net_pct": net * 100.0,
+                     "hours": round((now - datetime.fromisoformat(p["opened_at"])).total_seconds() / 3600.0, 2)})
+    return rows
+
+
+def report():
+    rows = read_jsonl(RESOLVED)
+    if not rows:
+        print("no resolved picks yet — the lab needs at least one closed cycle")
+        return
+    _score_rows(rows, "resolved")
     fams = {r["family"] for r in rows}
     print(f"\nfamilies observed: {sorted(fams)}")
     print("(an edge needs |t| > 2 over dozens of independent picks, not a single session)")
@@ -522,12 +551,32 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cycle", action="store_true", help="run one pick+resolve cycle")
     ap.add_argument("--report", action="store_true", help="score the ledger")
+    ap.add_argument("--resolve", action="store_true",
+                    help="close matured TP/SL/time picks only, emit nothing")
+    ap.add_argument("--mark", action="store_true",
+                    help="mark the open book to market (unrealized, not a score)")
     ap.add_argument("--self-test", action="store_true", help="offline sanity check")
     ap.add_argument("--force", action="store_true", help="run even if a cycle ran <50 min ago")
     args = ap.parse_args()
 
     if args.self_test:
         self_test()
+        return 0
+    # Scoring without emitting: resolve_open() lives inside --cycle, so --report
+    # alone never closes anything. With 50-min cycles + 30h holds that meant the
+    # ledger stayed at 0 resolved rows forever unless new picks were also emitted.
+    if args.mark:
+        ensure_dirs()
+        now = datetime.now(timezone.utc)
+        rows = mark_open(now)
+        _score_rows(rows, f"OPEN book marked {now.strftime('%Y-%m-%dT%H:%MZ')} (unrealized)")
+        print("\n(unrealized, correlated, minutes old — this is not a result; only closed picks score)")
+        return 0
+    if args.resolve:
+        ensure_dirs()
+        closed = resolve_open(datetime.now(timezone.utc))
+        print(f"closed {closed} picks")
+        report()
         return 0
     if args.report:
         report()
