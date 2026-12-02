@@ -1,18 +1,18 @@
 # Hourly paper lab — performance scorecard
 
-Snapshot `2026-12-02T19:46:11.895365+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
+Snapshot `2026-12-02T20:43:09.399503+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
 
-- Cycles emitted: **5** (2026-12-02T1701Z → 2026-12-02T1936Z)
-- Picks: **62** total · **61** open · **1** closed
-- Closed book: n=1 WR **100.0%** mean net **+0.644%** t=-- PF=--
-- Cumulative P&L on $10,000/pick: **$+64.37** (+0.64% of one unit) · max drawdown **$+0.00**
-- Exit mix: TP 1
+- Cycles emitted: **6** (2026-12-02T1701Z → 2026-12-02T2040Z)
+- Picks: **66** total · **64** open · **2** closed
+- Closed book: n=2 WR **100.0%** mean net **+0.559%** t=+6.62 PF=--
+- Cumulative P&L on $10,000/pick: **$+111.83** (+1.12% of one unit) · max drawdown **$+0.00**
+- Exit mix: TP 2
 
 ## Family × class (the only buckets that may be judged)
 
 | book | family | class | n | WR | mean net % | PF | t | verdict |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| g1 | pattern | CRYPTO | 1 | 100.0 | +0.644 | -- | -- | **INSUFFICIENT** |
+| g1 | pattern | CRYPTO | 2 | 100.0 | +0.559 | -- | +6.62 | **INSUFFICIENT** |
 
 ## Gate before data — what each bucket must show to be CANDIDATE
 
@@ -29,7 +29,7 @@ Snapshot `2026-12-02T19:46:11.895365+00:00`  ·  paper only, no orders, no capit
 | g2|fundamental|EQUITY | 18.58 | 9.29 | 0.10 | **33.7%** | 0.00 | +4.811 |
 | g2|pattern|CRYPTO | 1.46 | 0.73 | 0.20 | **42.5%** | 0.00 | +0.395 |
 | g2|pattern|EQUITY | 5.28 | 2.64 | 0.10 | **34.6%** | 0.00 | +1.376 |
-| g2|pattern|FOREX | 1.09 | 0.54 | 0.04 | **35.8%** | 0.00 | +0.286 |
+| g2|pattern|FOREX | 1.09 | 0.54 | 0.04 | **35.8%** | 0.00 | +0.285 |
 | g2|technical|EQUITY | 8.88 | 4.44 | 0.10 | **34.1%** | 0.00 | +2.304 |
 | g2|technical|FOREX | 1.51 | 0.76 | 0.04 | **35.1%** | 0.00 | +0.395 |
 
@@ -39,20 +39,20 @@ A bucket is CANDIDATE only when it clears *both* columns at 30+ closes: mean net
 
 | bucket | closed | pending | closes next 24 h | closes/h | hours to 30 closes |
 |---|---:|---:|---:|---:|---:|
-| g1|analyst|EQUITY | 0 | 7 | 0 | 1.75 | 41.8 |
-| g1|fundamental|EQUITY | 0 | 7 | 0 | 1.75 | 41.8 |
-| g1|pattern|CRYPTO | 1 | 5 | 0 | 1.50 | 43.9 |
-| g1|pattern|EQUITY | 0 | 8 | 0 | 2.00 | 39.6 |
-| g1|pattern|FOREX | 0 | 8 | 0 | 2.00 | 39.6 |
-| g1|technical|EQUITY | 0 | 7 | 0 | 1.75 | 41.8 |
-| g1|technical|FOREX | 0 | 8 | 0 | 2.00 | 39.6 |
-| g2|analyst|EQUITY | 0 | 1 | 1 | 1.00 | 34.8 |
-| g2|fundamental|EQUITY | 0 | 1 | 1 | 1.00 | 34.8 |
-| g2|pattern|CRYPTO | 0 | 2 | 2 | 2.00 | 19.8 |
-| g2|pattern|EQUITY | 0 | 2 | 2 | 2.00 | 19.8 |
-| g2|pattern|FOREX | 0 | 2 | 2 | 2.00 | 19.8 |
-| g2|technical|EQUITY | 0 | 1 | 1 | 1.00 | 34.8 |
-| g2|technical|FOREX | 0 | 2 | 2 | 2.00 | 19.8 |
+| g1|analyst|EQUITY | 0 | 7 | 0 | 1.75 | 40.8 |
+| g1|fundamental|EQUITY | 0 | 7 | 0 | 1.75 | 40.8 |
+| g1|pattern|CRYPTO | 2 | 4 | 0 | 1.50 | 42.3 |
+| g1|pattern|EQUITY | 0 | 8 | 0 | 2.00 | 38.7 |
+| g1|pattern|FOREX | 0 | 8 | 0 | 2.00 | 38.7 |
+| g1|technical|EQUITY | 0 | 7 | 0 | 1.75 | 40.8 |
+| g1|technical|FOREX | 0 | 8 | 0 | 2.00 | 38.7 |
+| g2|analyst|EQUITY | 0 | 1 | 1 | 0.50 | 62.9 |
+| g2|fundamental|EQUITY | 0 | 1 | 1 | 0.50 | 62.9 |
+| g2|pattern|CRYPTO | 0 | 2 | 2 | 1.00 | 32.9 |
+| g2|pattern|EQUITY | 0 | 2 | 2 | 1.00 | 32.9 |
+| g2|pattern|FOREX | 0 | 4 | 4 | 2.00 | 18.9 |
+| g2|technical|EQUITY | 0 | 1 | 1 | 0.50 | 62.9 |
+| g2|technical|FOREX | 0 | 4 | 4 | 2.00 | 18.9 |
 
 Closes/h is picks per cron cycle (the cron is hourly), or the guaranteed hold-limit schedule if that is higher — whichever the bucket has actually shown. Every pick is guaranteed out at its own hold limit, so TP/SL can only shorten the wait; a bucket whose pending picks cannot reach 30 has its tail filled at the emission rate, never assumed to be infinite.
 
@@ -60,20 +60,20 @@ Closes/h is picks per cron cycle (the cron is hourly), or the guaranteed hold-li
 
 | book | geometry | hold | break-even WR | n | mean net % | verdict |
 |---|---|---:|---:|---:|---:|---|
-| g1 | TP 1×ATR / SL 2×ATR | 30 h | 66.7% | 1 | +0.644 | INSUFFICIENT |
+| g1 | TP 1×ATR / SL 2×ATR | 30 h | 66.7% | 2 | +0.559 | INSUFFICIENT |
 | g2 (active) | TP 2×ATR / SL 1×ATR | 6 h | 33.3% | 0 | -- | INSUFFICIENT |
 
 ## Pooled by family and by class
 
 | slice | n | WR | mean net % | PF | verdict |
 |---|---:|---:|---:|---:|---|
-| family:pattern | 1 | 100.0 | +0.644 | -- | INSUFFICIENT |
-| class:CRYPTO | 1 | 100.0 | +0.644 | -- | INSUFFICIENT |
+| family:pattern | 2 | 100.0 | +0.559 | -- | INSUFFICIENT |
+| class:CRYPTO | 2 | 100.0 | +0.559 | -- | INSUFFICIENT |
 
 ## Open book
 
-- Open picks: **61** CRYPTO 7, EQUITY 34, FOREX 20
-- Oldest open pick: **2.74 h** (each book exits on its own hold limit, so time exits start at first cohort + that book's hold)
+- Open picks: **64** CRYPTO 6, EQUITY 34, FOREX 24
+- Oldest open pick: **3.69 h** (each book exits on its own hold limit, so time exits start at first cohort + that book's hold)
 
 ## How to read this
 
