@@ -117,9 +117,7 @@ jobs:
           for HOST in "https://findtorontoevents.ca" "https://torontoevent.net"; do
             URL="$HOST/MOVIESHOWS3/log/api_status.php"
             CODE=$(curl -o /dev/null -s -w "%{http_code}" --max-time 45 "$URL" || echo "000")
-            # Q7: explicit empty fallback instead of an always-true capture; the
-            # success/total_records assertions below still decide pass/fail.
-            BODY=$(curl -s --max-time 45 "$URL" || echo "")
+            BODY=$(curl -s --max-time 45 "$URL" || true)
             echo "$URL -> HTTP $CODE"
             echo "  body: $BODY"
             if [ "$CODE" != "200" ]; then

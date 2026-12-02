@@ -20,6 +20,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+# Workflow-level declaration (the pushing job below elevates to contents:
+# write). Without a top-level block this workflow ran with the repo default
+# token permissions - Q3 flags "pushes to the repo but declares no
+# permissions:".
+permissions:
+  contents: read
+
 jobs:
   h004-backtest:
     runs-on: ubuntu-latest

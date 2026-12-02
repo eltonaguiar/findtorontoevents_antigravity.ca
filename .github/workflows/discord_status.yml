@@ -1,8 +1,6 @@
 name: ANTIGRAVITY ML  Hourly Discord Status + Picks (DISABLED)
 
 on:
-  schedule:
-    - cron: '33 * * * *'  # Every hour at minute 0
   workflow_dispatch:
 
 concurrency:
@@ -29,7 +27,9 @@ jobs:
       run: pip install requests
 
     - name: Generate and post Discord status with picks
-      # env:
-        # DISABLED: noisy/underperforming  DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      # DISABLED: noisy/underperforming — DISCORD_WEBHOOK_URL not set
+      # Schedule trigger removed 2026-12-02: workflow ran hourly but posted
+      # to nowhere (webhook commented out). Re-enable schedule only if
+      # DISCORD_WEBHOOK_URL secret is configured and the script is fixed.
       run: python ml_crypto_predictor/enhanced_models/discord_status.py
 

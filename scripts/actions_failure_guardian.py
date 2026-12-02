@@ -43,11 +43,47 @@ def gh_request(method: str, path: str, token: str, **kwargs) -> requests.Respons
     }
     return requests.request(method, f"{API_BASE}{path}", headers=headers, timeout=30, **kwargs)
 
+# Transient classes worth retrying. 2026-12-02: run 46865746362 died red on a
+# bare GitHub 502 mid-pagination ("Server Error") after surviving its whole
+# cycle - a watchdog must outlive the API's own hiccups, not amplify them.
+RETRYABLE_HTTP = {429, 500, 502, 503, 504}
+MAX_FETCH_RETRIES = 3 # bounded so the job still fails clean inside its timeout
+
+def gh_request_retrying(method: str, path: str, token: str, **kwargs) -> requests.Response:
+    """gh_request() with bounded retries for transient failures.
+
+    Non-retryable statuses return immediately (callers keep their existing
+    handling, incl. the 403-rate "skip this cycle" path). Network errors
+    (timeouts, resets) retry the same way instead of crashing the run.
+    """
+    last_exc: Optional[Exception] = None
+    resp: Optional[requests.Response] = None
+    for attempt in range(1, MAX_FETCH_RETRIES + 1):
+        try:
+            resp = gh_request(method, path, token, **kwargs)
+        except (requests.RequestException, OSError) as exc:
+            last_exc = exc
+            resp = None
+            print(f"::warning::guardian: transient {type(exc).__name__} on {path} "
+                  f"(attempt {attempt}/{MAX_FETCH_RETRIES})")
+            if attempt < MAX_FETCH_RETRIES:
+                time.sleep(3 * attempt)
+            continue
+        if resp.status_code in RETRYABLE_HTTP and attempt < MAX_FETCH_RETRIES:
+            print(f"::warning::guardian: HTTP {resp.status_code} on {path} "
+                  f"(attempt {attempt}/{MAX_FETCH_RETRIES})")
+            time.sleep(3 * attempt)
+            continue
+        return resp
+    if last_exc is not None:
+        raise last_exc # exhausted on network errors: same crash as before, bounded
+    return resp # type: ignore[return-value] # exhausted retryable status -> caller raises
+
 
 def load_runs(repo: str, token: str, pages: int, per_page: int) -> List[Dict[str, Any]]:
     runs: List[Dict[str, Any]] = []
     for page in range(1, pages + 1):
-        resp = gh_request(
+        resp = gh_request_retrying(
             "GET",
             f"/repos/{repo}/actions/runs",
             token,
@@ -69,7 +105,7 @@ def load_runs(repo: str, token: str, pages: int, per_page: int) -> List[Dict[str
 def load_workflows(repo: str, token: str, pages: int = 5, per_page: int = 100) -> List[Dict[str, Any]]:
     workflows: List[Dict[str, Any]] = []
     for page in range(1, pages + 1):
-        resp = gh_request(
+        resp = gh_request_retrying(
             "GET",
             f"/repos/{repo}/actions/workflows",
             token,

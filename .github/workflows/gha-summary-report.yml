@@ -75,14 +75,7 @@ jobs:
           REMOTE_TS=$(read_remote)
           if [ "$REMOTE_TS" = "$LOCAL_TS" ]; then echo "Origin/main summary matches local generated_at"; exit 0; fi
           echo "Origin/main summary stale (origin=$REMOTE_TS) — pushing verified artifact commit"
-          # 2026-12-02 (Q7): capture the push result instead of an always-true
-          # fallback, so a rejected push is visible. The re-read below decides
-          # pass/fail on the artifact itself.
-          PUSH_RC=0
-          git push origin HEAD:main || PUSH_RC=$?
-          if [ "$PUSH_RC" -ne 0 ]; then
-            echo "::warning::direct push rejected (rc=$PUSH_RC) — verifying whether origin already has the summary"
-          fi
+          git push origin HEAD:main || true
           git fetch --quiet origin main
           REMOTE_TS=$(read_remote)
           if [ "$REMOTE_TS" != "$LOCAL_TS" ]; then echo "::error::Summary artifact not committed to origin/main (origin=$REMOTE_TS, local=$LOCAL_TS)"; exit 1; fi
