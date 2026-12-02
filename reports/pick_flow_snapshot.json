@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "generated_at": "2026-12-02T14:39:04.719361Z",
+    "generated_at": "2026-12-02T16:05:32.651741Z",
     "window_since": "2026-12-01",
     "window_until": "2026-12-02",
     "script": "tools/pick_flow_snapshot.py"
@@ -8,18 +8,18 @@
   "per_class": [
     {
       "asset_class": "CRYPTO",
-      "raw_emitted": 1973,
-      "gate_rejected": 3233,
+      "raw_emitted": 2017,
+      "gate_rejected": 3715,
       "top_reject_reason": "banned_strategy",
-      "consensus_survivors": 68,
+      "consensus_survivors": 78,
       "closed": 1288,
       "win_rate_pct": "43.4",
       "profit_factor": 0.59
     },
     {
       "asset_class": "EQUITY",
-      "raw_emitted": 166,
-      "gate_rejected": 123,
+      "raw_emitted": 184,
+      "gate_rejected": 141,
       "top_reject_reason": "banned_strategy",
       "consensus_survivors": 0,
       "closed": 23,
@@ -28,7 +28,7 @@
     },
     {
       "asset_class": "FUTURES",
-      "raw_emitted": 154,
+      "raw_emitted": 158,
       "gate_rejected": 93,
       "top_reject_reason": "banned_strategy",
       "consensus_survivors": 0,
@@ -37,8 +37,18 @@
       "profit_factor": 0.34
     },
     {
+      "asset_class": "FOREX",
+      "raw_emitted": 155,
+      "gate_rejected": 84,
+      "top_reject_reason": "banned_strategy",
+      "consensus_survivors": 0,
+      "closed": 116,
+      "win_rate_pct": "20.7",
+      "profit_factor": 0.56
+    },
+    {
       "asset_class": "MEMECOIN",
-      "raw_emitted": 153,
+      "raw_emitted": 154,
       "gate_rejected": 0,
       "top_reject_reason": "",
       "consensus_survivors": 0,
@@ -47,29 +57,19 @@
       "profit_factor": 0.65
     },
     {
-      "asset_class": "FOREX",
-      "raw_emitted": 147,
-      "gate_rejected": 84,
+      "asset_class": "ETF",
+      "raw_emitted": 93,
+      "gate_rejected": 46,
       "top_reject_reason": "banned_strategy",
       "consensus_survivors": 0,
-      "closed": 112,
-      "win_rate_pct": "18.8",
+      "closed": 17,
+      "win_rate_pct": "23.5",
       "profit_factor": 0.56
     },
     {
-      "asset_class": "ETF",
-      "raw_emitted": 87,
-      "gate_rejected": 43,
-      "top_reject_reason": "banned_strategy",
-      "consensus_survivors": 0,
-      "closed": 11,
-      "win_rate_pct": "18.2",
-      "profit_factor": 0.48
-    },
-    {
       "asset_class": "UNKNOWN",
-      "raw_emitted": 40,
-      "gate_rejected": 811,
+      "raw_emitted": 43,
+      "gate_rejected": 934,
       "top_reject_reason": "banned_purge",
       "consensus_survivors": 0,
       "closed": 0,
@@ -78,13 +78,23 @@
     },
     {
       "asset_class": "COMMODITY",
-      "raw_emitted": 29,
+      "raw_emitted": 31,
       "gate_rejected": 0,
       "top_reject_reason": "",
       "consensus_survivors": 0,
-      "closed": 10,
-      "win_rate_pct": "90.0",
-      "profit_factor": 12.44
+      "closed": 11,
+      "win_rate_pct": "81.8",
+      "profit_factor": 10.93
+    },
+    {
+      "asset_class": "BOND",
+      "raw_emitted": 11,
+      "gate_rejected": 4,
+      "top_reject_reason": "banned_strategy",
+      "consensus_survivors": 0,
+      "closed": 5,
+      "win_rate_pct": "0.0",
+      "profit_factor": 0.0
     },
     {
       "asset_class": "PENNY_STOCK",
@@ -95,59 +105,53 @@
       "closed": 2,
       "win_rate_pct": "100.0",
       "profit_factor": Infinity
-    },
-    {
-      "asset_class": "BOND",
-      "raw_emitted": 8,
-      "gate_rejected": 4,
-      "top_reject_reason": "banned_strategy",
-      "consensus_survivors": 0,
-      "closed": 5,
-      "win_rate_pct": "0.0",
-      "profit_factor": 0.0
     }
   ],
   "crypto_hf_gate": {
-    "total": 448,
-    "hf_passed": 217,
-    "hf_rejected": 231,
+    "total": 492,
+    "hf_passed": 227,
+    "hf_rejected": 265,
     "hf_errors": 0,
-    "conf_passed": 121,
+    "conf_passed": 129,
     "reject_reasons": [
       {
         "reason": "HF_GATE: empty strategy (pipeline defect; n=10 FOREX showed 10% WR / -1.875% avg)",
-        "count": 63
+        "count": 76
       },
       {
         "reason": "HF_GATE: CRYPTO confidence 0.600 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 31
+        "count": 34
       },
       {
         "reason": "HF_GATE: CRYPTO banned symbol ADAUSDT (empirical PF<0.95, n>=20; see crypto_rsi4h_killzone_review_2026_04_28.md)",
-        "count": 14
+        "count": 15
       },
       {
         "reason": "HF_GATE: CRYPTO banned symbol LINKUSDT (empirical PF<0.95, n>=20; see crypto_rsi4h_killzone_review_2026_04_28.md)",
-        "count": 13
+        "count": 14
       },
       {
         "reason": "HF_GATE: CRYPTO confidence 0.615 in dead band [0.60,0.70) (PF 0.69 on n=882)",
         "count": 9
       },
       {
-        "reason": "HF_GATE: CRYPTO confidence 0.623 in dead band [0.60,0.70) (PF 0.69 on n=882)",
+        "reason": "HF_GATE: CRYPTO banned source_system dna_rapid_fire_mutations (negative aggregate PnL per forward-test audit 2026-05-24)",
+        "count": 8
+      },
+      {
+        "reason": "HF_GATE: CRYPTO confidence 0.650 in dead band [0.60,0.70) (PF 0.69 on n=882)",
         "count": 7
       },
       {
         "reason": "HF_GATE: CRYPTO banned symbol DOGEUSDT (empirical PF<0.95, n>=20; see crypto_rsi4h_killzone_review_2026_04_28.md)",
-        "count": 6
+        "count": 7
+      },
+      {
+        "reason": "HF_GATE: CRYPTO confidence 0.623 in dead band [0.60,0.70) (PF 0.69 on n=882)",
+        "count": 7
       },
       {
         "reason": "HF_GATE: CRYPTO confidence 0.665 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 6
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.650 in dead band [0.60,0.70) (PF 0.69 on n=882)",
         "count": 6
       },
       {
@@ -159,8 +163,28 @@
         "count": 5
       },
       {
+        "reason": "HF_GATE: CRYPTO confidence 0.662 in dead band [0.60,0.70) (PF 0.69 on n=882)",
+        "count": 4
+      },
+      {
         "reason": "HF_GATE: CRYPTO confidence 0.680 in dead band [0.60,0.70) (PF 0.69 on n=882)",
         "count": 4
+      },
+      {
+        "reason": "HF_GATE: CRYPTO confidence 0.634 in dead band [0.60,0.70) (PF 0.69 on n=882)",
+        "count": 3
+      },
+      {
+        "reason": "HF_GATE: CRYPTO confidence 0.661 in dead band [0.60,0.70) (PF 0.69 on n=882)",
+        "count": 3
+      },
+      {
+        "reason": "HF_GATE: CRYPTO confidence 0.656 in dead band [0.60,0.70) (PF 0.69 on n=882)",
+        "count": 3
+      },
+      {
+        "reason": "HF_GATE: CRYPTO banned symbol LTCUSDT (empirical PF<0.95, n>=20; see crypto_rsi4h_killzone_review_2026_04_28.md)",
+        "count": 3
       },
       {
         "reason": "HF_GATE: CRYPTO confidence 0.648 in dead band [0.60,0.70) (PF 0.69 on n=882)",
@@ -171,7 +195,7 @@
         "count": 3
       },
       {
-        "reason": "HF_GATE: CRYPTO confidence 0.634 in dead band [0.60,0.70) (PF 0.69 on n=882)",
+        "reason": "HF_GATE: CRYPTO confidence 0.642 in dead band [0.60,0.70) (PF 0.69 on n=882)",
         "count": 2
       },
       {
@@ -179,55 +203,11 @@
         "count": 2
       },
       {
-        "reason": "HF_GATE: CRYPTO confidence 0.656 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO banned source_system dna_rapid_fire_mutations (negative aggregate PnL per forward-test audit 2026-05-24)",
-        "count": 2
-      },
-      {
         "reason": "HF_GATE: CRYPTO banned symbol PEPEUSDT (empirical PF<0.95, n>=20; see crypto_rsi4h_killzone_review_2026_04_28.md)",
         "count": 2
       },
       {
-        "reason": "HF_GATE: CRYPTO confidence 0.662 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
         "reason": "HF_GATE: CRYPTO confidence 0.697 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.661 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.651 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.656 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO banned source_system dna_rapid_fire_mutations (negative aggregate PnL per forward-test audit 2026-05-24)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO banned symbol PEPEUSDT (empirical PF<0.95, n>=20; see crypto_rsi4h_killzone_review_2026_04_28.md)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.662 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.697 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.661 in dead band [0.60,0.70) (PF 0.69 on n=882)",
         "count": 2
       },
       {
@@ -253,20 +233,16 @@
       {
         "reason": "HF_GATE: CRYPTO confidence 0.630 in dead band [0.60,0.70) (PF 0.69 on n=882)",
         "count": 2
-      },
-      {
-        "reason": "HF_GATE: CRYPTO confidence 0.624 in dead band [0.60,0.70) (PF 0.69 on n=882)",
-        "count": 1
       }
     ],
     "min_confidence": 0.7
   },
   "equity_hf_gate": {
-    "total": 182,
-    "hf_passed": 155,
+    "total": 199,
+    "hf_passed": 172,
     "hf_rejected": 27,
     "hf_errors": 0,
-    "conf_passed": 155,
+    "conf_passed": 172,
     "reject_reasons": [
       {
         "reason": "HF_GATE: EQUITY SHORT rejected (LONG-only historical edge; SHORT n=4 went 0/3)",
@@ -283,9 +259,9 @@
     ],
     "min_confidence": 0.0,
     "source_breakdown": {
-      "smart_money": 100,
-      "AlphaEngine": 68,
-      "stocksunify2": 8,
+      "smart_money": 115,
+      "AlphaEngine": 67,
+      "stocksunify2": 11,
       "pm_kalshi_re_signals": 4,
       "growth_stock_screener": 1,
       "alpha_engine_fast": 1
@@ -306,7 +282,7 @@
       },
       {
         "source_system": "smart_money",
-        "raw_count": 155,
+        "raw_count": 170,
         "banned": false
       },
       {
@@ -316,7 +292,7 @@
       },
       {
         "source_system": "stocksunify2",
-        "raw_count": 8,
+        "raw_count": 11,
         "banned": false
       },
       {
