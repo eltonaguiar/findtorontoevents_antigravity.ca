@@ -62,3 +62,47 @@ def test_masker_workflow_filter(monkeypatch):
     runs = [_mk_run(4, name="other"), _mk_run(5, name="masker-wf")]
     out = g.detect_masked_failures("repo", "tok", runs, masker_workflows=frozenset({"masker-wf"}))
     assert len(out) == 1 and out[0]["workflow_name"] == "masker-wf"
+
+
+def test_gh_request_retries_on_502_then_succeeds(monkeypatch):
+    calls = []
+
+    def fake_request(method, url, **kwargs):
+        calls.append((method, url))
+        if len(calls) <= 2:
+            r = _Resp({}); r.status_code = 502; return r
+        r = _Resp({}); r.status_code = 200; return r
+
+    monkeypatch.setattr(g.requests, "request", fake_request)
+    monkeypatch.setattr(g.time, "sleep", lambda *a, **k: None)
+    resp = g.gh_request("GET", "/repos/x/actions/runs", "tok")
+    assert resp.status_code == 200
+    assert len(calls) == 3
+
+
+def test_gh_request_retries_5xx_up_to_limit(monkeypatch):
+    calls = []
+
+    def fake_request(method, url, **kwargs):
+        calls.append(url)
+        r = _Resp({}); r.status_code = 503; return r
+
+    monkeypatch.setattr(g.requests, "request", fake_request)
+    monkeypatch.setattr(g.time, "sleep", lambda *a, **k: None)
+    resp = g.gh_request("GET", "/repos/x/actions/runs", "tok")
+    assert resp.status_code == 503          # last attempt surfaces
+    assert len(calls) == 4                  # initial + 3 retries (backoff 2,4,6)
+
+
+def test_gh_request_no_retry_on_non_5xx(monkeypatch):
+    calls = []
+
+    def fake_request(method, url, **kwargs):
+        calls.append(url)
+        r = _Resp({}); r.status_code = 404; return r
+
+    monkeypatch.setattr(g.requests, "request", fake_request)
+    monkeypatch.setattr(g.time, "sleep", lambda *a, **k: None)
+    resp = g.gh_request("GET", "/repos/x/actions/runs", "tok")
+    assert resp.status_code == 404
+    assert len(calls) == 1

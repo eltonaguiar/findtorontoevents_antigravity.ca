@@ -41,6 +41,28 @@ def run(conn, apply=False, report_path=None):
 
     if count == 0:
         print("Database is clean — no corrections needed.")
+        # Still emit the report. The workflow uploads
+        # reports/won_pnl_contradiction_dryrun_*.json as an artifact, and
+        # actions/upload-artifact warns (and fails when if-no-files-found is
+        # set to error) if the glob matches nothing. A clean run must still
+        # leave evidence that it ran and found the ledger clean.
+        if report_path:
+            Path(report_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(report_path).write_text(
+                json.dumps(
+                    {
+                        "generated_at": datetime.now(timezone.utc).isoformat(),
+                        "total_bad_rows": 0,
+                        "sample": [],
+                        "avg_pnl": 0,
+                        "status": "clean",
+                    },
+                    indent=2,
+                    default=str,
+                ),
+                encoding="utf-8",
+            )
+            print(f"Report written to {report_path}")
         return 0
 
     # Sample for reporting

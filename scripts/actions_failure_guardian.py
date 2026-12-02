@@ -41,7 +41,20 @@ def gh_request(method: str, path: str, token: str, **kwargs) -> requests.Respons
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "actions-failure-guardian/1.0",
     }
-    return requests.request(method, f"{API_BASE}{path}", headers=headers, timeout=30, **kwargs)
+    # Retry transient server errors (502/503/504) with backoff — the guardian is
+    # this repo's own health watchdog, so a transient GitHub 5xx must not kill it
+    # (observed: run 46865746362, 2026-12-02 10:54Z — "Failed to fetch runs page
+    # 4: 502" turned the watchdog red and left the failure unmonitored).
+    _last_resp = None
+    for _attempt in range(4):
+        _last_resp = requests.request(
+            method, f"{API_BASE}{path}", headers=headers, timeout=30, **kwargs
+        )
+        if _last_resp.status_code not in (500, 502, 503, 504):
+            break
+        if _attempt < 3:
+            time.sleep(2 * (_attempt + 1))
+    return _last_resp
 
 # Transient classes worth retrying. 2026-12-02: run 46865746362 died red on a
 # bare GitHub 502 mid-pagination ("Server Error") after surviving its whole
