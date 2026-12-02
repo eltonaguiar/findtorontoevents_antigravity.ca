@@ -1,8 +1,175 @@
 {
   "git.enabled": false,
   "git.autoRepositoryDetection": false,
+  "git.autofetch": false,
+  "git.autorefresh": false,
   "python.terminal.useEnvFile": true,
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
   "terminal.integrated.env.windows": {
-    "Path": "${env:USERPROFILE}\.local\bin;${env:Path}"
-  }
+    "Path": "${env:USERPROFILE}\\.local\\bin;${env:Path}"
+  },
+
+  // ── File watcher ────────────────────────────────────────────────────────
+  // On Linux every watched directory costs one inotify watch, and the budget
+  // is shared with every other process of this user (see
+  // /proc/sys/fs/inotify/max_user_watches). This workspace holds ~800k files
+  // across ~54k directories; .worktrees/ (35.5k dirs), .venv/ (9.4k) and
+  // .kilo/ (3.4k) alone are ~89% of that. Measure with:
+  //   python3 tools/vscode_watch_load.py --scope watch
+  "files.watcherExclude": {
+    "**/.git/**": true,
+    "**/node_modules/**": true,
+    "**/__pycache__/**": true,
+    "**/.pytest_cache/**": true,
+    "**/*.pyc": true,
+    "**/.venv/**": true,
+    "**/venv/**": true,
+    ".worktrees/**": true,
+    ".kilo/**": true,
+    ".kilocode/**": true,
+    ".scratch/**": true,
+    "scratch/**": true,
+    "ZOOCODE/**": true,
+    ".git-corrupt-*/**": true,
+    "ALT_PARALLELSWARM/**": true,
+    "GTA5TORONTOTRACKER/**": true,
+    "wt-*/**": true,
+    "**/data/**": true,
+    "**/ml_crypto_predictor/**": true,
+    "**/ml_predict/**": true,
+    "**/incubator/**": true,
+    "**/genome/**": true,
+    "**/reports/**": true,
+    "**/tmp/**": true,
+    "**/*.log": true,
+    "**/*.jsonl": true,
+    "**/.copilot/**": true,
+    "**/.claude/**": true,
+    "**/.ruff_cache/**": true,
+    "**/.mypy_cache/**": true,
+    "**/.ipynb_checkpoints/**": true,
+    "**/dist/**": true,
+    "**/build/**": true,
+    "**/*.whl": true,
+    "**/*.sqlite3": true
+  },
+
+  // ── Search (Ctrl+Shift+F, ripgrep scope) ────────────────────────────────
+  "search.exclude": {
+    "**/.git/**": true,
+    "**/node_modules/**": true,
+    "**/__pycache__/**": true,
+    "**/.pytest_cache/**": true,
+    "**/.venv/**": true,
+    "**/venv/**": true,
+    ".worktrees/**": true,
+    ".kilo/**": true,
+    ".kilocode/**": true,
+    ".scratch/**": true,
+    "scratch/**": true,
+    "ZOOCODE/**": true,
+    ".git-corrupt-*/**": true,
+    "ALT_PARALLELSWARM/**": true,
+    "GTA5TORONTOTRACKER/**": true,
+    "wt-*/**": true,
+    "**/data/**": true,
+    "**/ml_crypto_predictor/**": true,
+    "**/ml_predict/**": true,
+    "**/incubator/**": true,
+    "**/genome/**": true,
+    "**/tmp/**": true,
+    "**/*.log": true,
+    "**/*.jsonl": true,
+    "**/*.db": true,
+    "**/*.parquet": true,
+    "**/*.cubin": true,
+    "**/*.joblib": true,
+    "**/*.pkl": true,
+    "**/*.pyc": true,
+    "**/.copilot/**": true,
+    "**/dist/**": true,
+    "**/build/**": true
+  },
+  "search.followSymlinks": false,
+  // Default is true; stated so a future edit cannot silently turn it off.
+  // ripgrep already honours .gitignore, which is why search stayed fast while
+  // the file watcher (which does NOT read .gitignore) hit the inotify limit.
+  "search.useIgnoreFiles": true,
+
+  // ── Explorer / Quick Open (Ctrl+P) ──────────────────────────────────────
+  // Only hides generated trees from the tree view and Quick Open; files stay
+  // on disk and remain readable by everything else.
+  "files.exclude": {
+    ".venv": true,
+    ".worktrees": true,
+    ".kilo": true,
+    ".kilocode": true,
+    ".scratch": true,
+    "scratch": true,
+    ".git-corrupt-*": true,
+    "ZOOCODE": true,
+    "ALT_PARALLELSWARM": true,
+    "GTA5TORONTOTRACKER": true,
+    "wt-llama3.1-8b__ollama__hermes": true,
+    "**/__pycache__": true,
+    "**/node_modules": true
+  },
+
+  // ── Python / Pylance ────────────────────────────────────────────────────
+  // "light" is Pylance's documented most-impactful perf mode. The explicit
+  // exclude below overrides light mode's default of excluding everything, so
+  // open files still get full IntelliSense.
+  "python.analysis.languageServerMode": "light",
+  "python.analysis.indexing": false,
+  "python.analysis.persistAllIndices": false,
+  "python.analysis.userFileIndexingLimit": 200,
+  "python.analysis.autoSearchPaths": false,
+  "python.analysis.useLibraryCodeForTypes": false,
+  "python.analysis.diagnosticMode": "openFilesOnly",
+  "python.analysis.typeCheckingMode": "off",
+  "python.analysis.includeVenvInWorkspaceSymbols": false,
+  "python.analysis.enablePytestSupport": false,
+  "python.analysis.supportRestructuredText": false,
+  "python.analysis.exclude": [
+    "**/.venv/**",
+    "**/venv/**",
+    ".worktrees/**",
+    ".kilo/**",
+    ".kilocode/**",
+    ".scratch/**",
+    "scratch/**",
+    "ZOOCODE/**",
+    ".git-corrupt-*/**",
+    "ALT_PARALLELSWARM/**",
+    "GTA5TORONTOTRACKER/**",
+    "wt-*/**",
+    "**/data/**",
+    "**/ml_crypto_predictor/**",
+    "**/ml_predict/**",
+    "**/incubator/**",
+    "**/genome/**",
+    "**/reports/**",
+    "**/tmp/**",
+    "**/node_modules/**",
+    "**/.git/**"
+  ],
+  "python.analysis.nodeArguments": [
+    "--max-old-space-size=6144"
+  ],
+  // python-envs defaults to [".venv", "*/.venv"], which globs for an
+  // environment in every subdirectory — across 16 nested worktrees here, on
+  // every re-discovery (it re-runs whenever workspace settings change).
+  "python-envs.workspaceSearchPaths": [".venv"],
+
+  // ── Editor ──────────────────────────────────────────────────────────────
+  "editor.minimap.enabled": false,
+  "editor.largeFileOptimizations": true,
+  "workbench.editor.limit.enabled": true,
+  "workbench.editor.limit.value": 6,
+  "terminal.integrated.scrollback": 2000,
+  // 29 bash shells from two days of sessions were still alive under one
+  // ptyHost. Persisting them across reconnects is what accumulated them.
+  "terminal.integrated.enablePersistentSessions": false,
+  "typescript.tsserver.maxTsServerMemory": 1536,
+  "typescript.disableAutomaticTypeAcquisition": true
 }
