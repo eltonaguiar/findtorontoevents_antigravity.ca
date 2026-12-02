@@ -833,20 +833,44 @@ jobs:
         continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
+          # sync_all_picks_to_mysql.py reads AUDIT_DB_* (see its connect(): password=
+          # os.environ.get("AUDIT_DB_PASS", "stocks")). Passing only DB_PASS made it fall
+          # back to the literal default "stocks" and every run died with
+          # (1045, "Access denied for user 'ejaguiar1_stocks'@'<runner ip>'"), swallowed by
+          # continue-on-error. Both name sets are exported so subprocesses work either way.
+          AUDIT_DB_HOST: mysql.50webs.com
+          AUDIT_DB_USER: ejaguiar1_stocks
+          AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          AUDIT_DB_NAME: ejaguiar1_stocks
           DB_HOST: mysql.50webs.com
           DB_USER: ejaguiar1_stocks
           DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
           DB_NAME: ejaguiar1_stocks
         run: |
-          # 2026-11-16: one retry — failures cluster on transient MySQL '(2013, Lost connection)'
-          if ! python sync_all_picks_to_mysql.py 2>&1; then
-            echo "::warning::MySQL sync attempt 1 failed (transient class?); retrying once after 60s"
-            sleep 60
-            if ! python sync_all_picks_to_mysql.py 2>&1; then
-              echo "::error::Full MySQL sync failed twice — live picks data integrity at risk. Investigate immediately."
-              exit 1
-            fi
+          set -o pipefail
+          attempt() { python sync_all_picks_to_mysql.py 2>&1 | tee "/tmp/sync_$1.log"; return "${PIPESTATUS[0]}"; }
+
+          if attempt 1; then
+            echo "MySQL sync OK on attempt 1"
+            exit 0
           fi
+
+          # An auth rejection cannot be fixed by waiting, and retrying it hid the cause
+          # behind a "transient class?" warning on every run.
+          if grep -qE "\(1045,|\(1044,|\(1130,|Access denied|is not allowed to connect" "/tmp/sync_1.log"; then
+            echo "::error::MySQL sync rejected the credentials for $AUDIT_DB_USER from runner IP $(curl -s --max-time 10 https://api.ipify.org || echo unknown) — credential or 50webs IP allowlist, not transient. Retry skipped."
+            grep -E "Access denied|\(1045,|\(1044,|\(1130," "/tmp/sync_1.log" | tail -3
+            exit 1
+          fi
+
+          echo "::warning::MySQL sync attempt 1 failed (transient class); retrying once after 60s"
+          sleep 60
+          if attempt 2; then
+            echo "MySQL sync OK on attempt 2"
+            exit 0
+          fi
+          echo "::error::Full MySQL sync failed twice — live picks data integrity at risk. Investigate immediately."
+          tail -40 /tmp/sync_2.log
 
       - name: Warn on MySQL sync failure
         if: steps.mysql_sync.outcome == 'failure'

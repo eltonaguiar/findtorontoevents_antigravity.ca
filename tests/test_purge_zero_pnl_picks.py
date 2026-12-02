@@ -17,7 +17,8 @@ def test_dry_run_does_not_mutate(tmp_path):
     ]))
     r = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "purge_zero_pnl_picks.py"),
-         "--source", str(src), "--quarantine", str(tmp_path / "q.json")],
+         "--source", str(src), "--quarantine", str(tmp_path / "q.json"),
+         "--out-dir", str(tmp_path)],
         capture_output=True, text=True,
     )
     assert r.returncode == 0
@@ -35,7 +36,8 @@ def test_apply_quarantines_zero_and_null(tmp_path):
     ]))
     r = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "purge_zero_pnl_picks.py"),
-         "--source", str(src), "--quarantine", str(tmp_path / "q.json"), "--apply"],
+         "--source", str(src), "--quarantine", str(tmp_path / "q.json"),
+         "--apply", "--out-dir", str(tmp_path)],
         capture_output=True, text=True,
     )
     assert r.returncode == 0
@@ -51,11 +53,16 @@ def test_report_written(tmp_path):
     src.write_text(json.dumps([{"id": "1", "pnl_pct": 1.0}]))
     r = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "purge_zero_pnl_picks.py"),
-         "--source", str(src), "--quarantine", str(tmp_path / "q.json")],
+         "--source", str(src), "--quarantine", str(tmp_path / "q.json"),
+         "--out-dir", str(tmp_path)],
         capture_output=True, text=True,
     )
     assert r.returncode == 0
-    report = ROOT / "reports" / "purge_zero_pnl_report.json"
+    # tmp_path, not the repo's reports/: writing a dated/report artifact into
+    # the committed `reports/` directory pollutes it and (before tools/
+    # purge_zero_pnl_picks.py grew --out-dir) made the inventory pin in
+    # tests/test_reports_json_parseable.py order-dependent.
+    report = tmp_path / "purge_zero_pnl_report.json"
     assert report.exists()
     d = json.loads(report.read_text())
     assert d["total_picks"] == 1

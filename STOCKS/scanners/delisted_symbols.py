@@ -33,6 +33,7 @@ DELISTED_SYMBOLS: dict[str, str] = {
     "EXPR": "Express Inc — Chapter 11 bankruptcy 2024, delisted",
     "CIDM": "Cinedigm — delisted; ticker stale",
     "ABIO": "ARCA biopharma — merged into Oruka (ORKA) 2024",
+    "AGBA": "AGBA Group — merged into Triller Group (ILLR) 2025; AGBA no longer trades",
 }
 
 
