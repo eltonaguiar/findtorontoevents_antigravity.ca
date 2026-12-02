@@ -68,6 +68,14 @@ jobs:
       # history (127 workflows, patch 2026-12-02) shows the failure mode is
       # widespread, so it is worth surfacing — but a hard gate here would block
       # legitimate cases and get switched off.
+      # 2026-12-02: advisory, but it must not be a silent masker. This step used to
+      # be `continue-on-error: true` with no ::warning, which the repo's own
+      # scripts/lint_workflow_masking.py --fail-on-new correctly flagged as a NEW
+      # silent masker on this very PR. Emitting the ::warning explicitly keeps the
+      # step non-blocking while making the swallowed failure visible.
       - name: Scheduled workflows should queue, not cancel (advisory)
-        continue-on-error: true
-        run: python3 tools/gha_queue_scheduled_runs.py --verify
+        run: |
+          python3 tools/gha_queue_scheduled_runs.py --verify || {
+            echo "::warning title=scheduled-writer-cancels::One or more scheduled workflows still use cancel-in-progress: true. Advisory only, merge is not blocked."
+            exit 0
+          }

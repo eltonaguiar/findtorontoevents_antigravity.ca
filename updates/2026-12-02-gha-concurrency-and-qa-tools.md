@@ -25,7 +25,7 @@ The two cron edits address the second half of the same problem: minute `0` is th
 
 ### No structural lint on 391 workflow files
 
-There was no `actionlint` gate at all. When it was first run against this repo it found three workflows carrying `queue: max` under `concurrency` — a GitLab key that GitHub silently tolerates today and documents as invalid.
+There was no `actionlint` gate at all. The gate in this PR is the first one, and its first CI run failed on three pre-existing expression errors — see §6. (The `workflow-lint.yml` header comment inherited from the rescue claims actionlint found `queue: max` under `concurrency` and "no other structural error". The first part may be true of the author's local tree; the second is **false** as of the first CI run, which found three expression errors that are fixed in this branch.)
 
 ## 2. What changed
 
@@ -86,9 +86,49 @@ The remaining `gha_*` scripts in this branch (`annotation_lint`, `api_cache`, `c
 - **The earlier overwrite hazard stays fixed:** four `tools/gha_*` files that already exist on main (`gha_analysis_ledger`, `gha_log_sweep`, `gha_pull_ledger`, `gha_stale_and_skipped_audit`) are confirmed identical to `origin/main` in this branch. Those were older `/tmp` copies that would have reverted 76 / 173 / 86 / 40 lines respectively; they were restored from `origin/main` before the rescue commit was finalised.
 - **Duplication:** measured by definition-set comparison against six main tools, and by grepping every workflow on the branch for invocations of each rescued script.
 
-## 5. What is *not* verified
+## 5. CI falsified two claims; both are now fixed
 
-- **CI has not run on this branch.** `actionlint` was reported clean by the tool's author, not re-run here. The first real check is the PR's own `workflow-lint` job — and it only triggers on changes to `.github/workflows/**` or `tools/gha_*.py`, both of which this branch touches, so it should fire.
+The first CI run on this PR failed two checks. Both failures were real and both are fixed on the branch.
+
+### `actionlint` — three pre-existing step-id bugs (red gate, not a lint-style complaint)
+
+```
+automated-reporting.yml:416:151   property "generate-report" is not defined in object type {report-type: ...}
+signal-quality-monitor.yml:205:13 property "monitor-quality" is not defined in object type {}
+signal-quality-monitor.yml:208:126 property "monitor-quality" is not defined in object type {}
+```
+
+The causes are genuine and were live on main:
+
+- **`signal-quality-monitor.yml`** — the step that writes `has_alerts`, `alert_count`, `win_rate`, `expiration_rate` to `$GITHUB_OUTPUT` had **no `id:` at all**, while three downstream steps referenced `steps.monitor-quality.outputs.*`. `monitor-quality` is the **job** id. Every one of those expressions therefore resolved to empty, so `if: steps.monitor-quality.outputs.has_alerts == 'true'` was **always false** — the "Alert on quality issues" step has never fired. Fixed by giving the writing step `id: monitor-quality`.
+- **`automated-reporting.yml:423`** — `steps.generate-report.outputs.signals_count` referenced the **job** id as if it were a step; the generating step had no id. The Discord notification's signal count was always empty. Fixed by giving the step `id: generate-report`.
+
+Both are one added line. They are in scope because the deliverable here is a gate that starts green: shipping it red would get it disabled, which is the failure mode the gate exists to prevent.
+
+### `lint-masking` — this PR's own gate was a new silent masker
+
+```
+[masking-lint] 76 workflows with continue-on-error; 37 silent (36 baselined, 1 NEW)
+  - workflow-lint.yml
+```
+
+The repo's `scripts/lint_workflow_masking.py --fail-on-new` flagged the advisory step in `workflow-lint.yml` for using `continue-on-error: true` with no `::warning` to surface the swallowed failure. Correct catch. Fixed by dropping `continue-on-error` and emitting the `::warning` explicitly (`... || { echo "::warning ..."; exit 0; }`), which keeps the step non-blocking while making the failure visible.
+
+**Local verification of both fixes:**
+
+```
+$ actionlint -no-color -shellcheck= .github/workflows/*.yml
+EXIT=0
+
+$ python3 scripts/lint_workflow_masking.py --fail-on-new
+[masking-lint] 76 workflows with continue-on-error; 36 silent (36 baselined, 0 NEW)
+exit=0
+```
+
+## 6. What is *not* verified
+
+- **The fixes in §5 are verified locally, not yet in CI.** `actionlint` exits 0 and `lint-masking` reports 0 NEW on this worktree; the PR's re-run is the confirmation.
 - **No rescued tool was executed end-to-end.** Everything above is static: syntax, diffs, definition sets, invocation greps.
 - **`gha_qa.py` and `gha_qa_symbols.py` have no test coverage.**
-- **The gate's premise** — that the repo currently has no structural actionlint errors besides `queue: max` — was not independently re-measured here.
+- **The `queue: max` claim in the `workflow-lint.yml` header is unverified here.** I did not find those three workflows; the first CI run reported expression errors instead. Whoever authored that comment should confirm or drop it.
+- **Whether `has_alerts` should also be consumed by the job** (`needs.monitor-quality.outputs`) is untouched — only the `steps.*` references were repaired.

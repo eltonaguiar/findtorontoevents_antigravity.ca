@@ -66,6 +66,10 @@ jobs:
           fi
       
       - name: Generate report
+        # 2026-12-02: writes signals_count to $GITHUB_OUTPUT; line 423 referenced
+        # steps.generate-report.outputs.signals_count while generate-report was only
+        # the JOB id and the step itself had no id, so the value was always empty.
+        id: generate-report
         run: |
           python3 << 'PYEOF'
           import os

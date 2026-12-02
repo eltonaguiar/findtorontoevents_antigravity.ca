@@ -45,6 +45,13 @@ jobs:
           ls -la forward_tracking.db 2>/dev/null || echo "Database not in repo"
       
       - name: Analyze signal quality trends
+        # 2026-12-02: this step writes has_alerts/alert_count/win_rate/expiration_rate
+        # to $GITHUB_OUTPUT, and three downstream steps reference
+        # steps.monitor-quality.outputs.* — but the step had no id, so every one of
+        # those expressions resolved to empty and the alert step's `if:` was always
+        # false. The id is what makes the alerting live. (monitor-quality is also the
+        # job id; a step id of the same name is what the call sites already assume.)
+        id: monitor-quality
         run: |
           python3 << 'PYEOF'
           import sqlite3
