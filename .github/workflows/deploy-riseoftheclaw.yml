@@ -636,19 +636,28 @@ jobs:
       - name: Wait for the pages artifact to be addressable
         id: artifact
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          # Use the built-in per-repo token, NOT the shared account GH_PAT: the
+          # artifact-listing call is repo-scoped, and the account-wide PAT bucket
+          # (5000/hr across the whole fleet) empties hourly, 403-ing every poll
+          # and failing this step even though the artifact uploaded fine.
+          GH_TOKEN: ${{ github.token }}
         run: |
           for i in $(seq 1 15); do
             n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-                  --jq '[.artifacts[] | select(.name=="github-pages")] | length' 2>/dev/null || echo 0)
+                  --jq '[.artifacts[] | select(.name=="github-pages")] | length' 2>/dev/null)
+            # On API error (e.g. 403 rate limit / 5xx) gh prints the JSON error body
+            # to stdout and exits non-zero; coerce to 0 so the test below stays sane.
+            case "$n" in
+              ''|*[!0-9]*) n=0 ;;
+            esac
             echo "attempt $i/15: $n 'github-pages' artifact(s) visible"
             if [ "${n:-0}" -ge 1 ]; then
               echo "artifact is addressable; deploying"
               exit 0
             fi
-            sleep 5
+            sleep 20
           done
-          echo "::error::no 'github-pages' artifact visible after 75s; not calling deploy-pages"
+          echo "::error::no 'github-pages' artifact visible after ~5min; not calling deploy-pages"
           exit 1
 
       - name: Deploy to GitHub Pages
