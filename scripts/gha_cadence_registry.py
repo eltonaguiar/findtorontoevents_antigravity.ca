@@ -205,16 +205,19 @@ def build_flags(row: Dict[str, Any]) -> List[str]:
     if declared and median is not None and median >= 3.0 * declared:
         flags.append("DRIFT_GT_3X")
 
-    # Cadence met (or unmeasurable) but no recent success: the failure-shaped
-    # staleness a "last run time" dashboard cannot see.
-    automated = bool(triggers & AUTOMATED_TRIGGERS)
+    # Cadence met but no recent success: the failure-shaped staleness a "last
+    # run time" dashboard cannot see. Only meaningful for ACTIVE scheduled
+    # workflows — DISABLED already explains an off workflow, and PATH_FILTERED
+    # already explains a dormant push workflow.
     drift_ok = row["drift_ratio"] is None or row["drift_ratio"] < 3.0
-    if automated and "DECLARED_NEVER_OBSERVED" not in flags and drift_ok:
-        if declared:
-            threshold = max(2.5 * declared, 24.0)
-            if last_success_age is None or last_success_age >= threshold:
-                flags.append("LAST_SUCCESS_STALE")
-        elif last_success_age is not None and last_success_age >= 24 * 14:
+    if (
+        row["state"] == "active"
+        and declared
+        and "DECLARED_NEVER_OBSERVED" not in flags
+        and drift_ok
+    ):
+        threshold = max(2.5 * declared, 24.0)
+        if last_success_age is None or last_success_age >= threshold:
             flags.append("LAST_SUCCESS_STALE")
 
     return flags
@@ -379,6 +382,36 @@ def render_markdown(result: Dict[str, Any]) -> str:
     lines.append("")
     for f, n in sorted(result["flag_counts"].items()):
         lines.append(f"- **{f}**: {n}")
+    lines.append("")
+
+    # Surface the non-drift flags that a drift-only sort would bury: one-off
+    # schedules, last-success staleness (failure-shaped), disabled, manual-only.
+    flag_priority = ["ONEOFF_DORMANT", "LAST_SUCCESS_STALE", "DECLARED_NEVER_OBSERVED",
+                     "DRIFT_GT_3X", "DISABLED", "MANUAL_ONLY", "PATH_FILTERED"]
+    def flag_rank(r: Dict[str, Any]) -> Tuple[int, str]:
+        for i, f in enumerate(flag_priority):
+            if f in r["flags"]:
+                return (i, r["workflow"])
+        return (len(flag_priority), r["workflow"])
+    flagged = sorted([r for r in rows if r["flags"]], key=flag_rank)
+    if flagged:
+        lines.append("## Flagged workflows (non-drift signals)")
+        lines.append("")
+        lines.append("| workflow | state | declared | observed median | last success | drift | flags |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for r in flagged:
+            lines.append(
+                "| {wf} | {st} | {dec} | {med} | {succ} | {drift} | {flags} |".format(
+                    wf=r["workflow"][:48].replace("|", "/"),
+                    st=r["state"],
+                    dec=fmt_hours(r["declared_hours"]),
+                    med=fmt_hours(r["observed_median_hours"]),
+                    succ=("never" if r["last_success_age_hours"] is None else fmt_hours(r["last_success_age_hours"])),
+                    drift=(f"{r['drift_ratio']:.2f}x" if r["drift_ratio"] is not None else "—"),
+                    flags=", ".join(r["flags"]),
+                )
+            )
+        lines.append("")
     return "\n".join(lines) + "\n"
 
 
