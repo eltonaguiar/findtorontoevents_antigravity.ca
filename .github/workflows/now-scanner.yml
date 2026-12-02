@@ -5,6 +5,9 @@ on:
     - cron: '34,4 * * * *'  # Every 30 minutes
   workflow_dispatch:
 
+env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+
 permissions:
   contents: write
 
