@@ -36,7 +36,7 @@ concurrency:
   # cancelled by hourly trigger). Pick freshness loss (1h -> 2h) is acceptable
   # because Gainer Capture (15min) + Momentum Tracker (1h) refresh picks faster.
   # Phase B (delta-only MySQL sync) is a separate future PR.
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-02: scheduled writer; never kill a run mid MySQL sync. Queue instead.
 
 env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
@@ -933,19 +933,26 @@ jobs:
             git commit -m "ALPHA ENGINE [$(date -u '+%Y-%m-%d %H:%M UTC')] - $MSG [skip ci]"
             git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
 
-            for i in 1 2 3; do
+            # 2026-12-02: the two pulls in this loop were UNBOUNDED. On the 20:06Z
+            # run the merge fallback hung and the 30-minute step timeout killed the
+            # whole step after the scan had already been committed - the push budget
+            # inside safe_push.sh never got a turn, because this loop hung first.
+            # Each pull is now bounded and the loop is 2 passes: worst case
+            # 2 x (90 + 90 + 180) ~ 12 min, well inside timeout-minutes: 30.
+            export SAFE_PUSH_BUDGET_SEC="${SAFE_PUSH_BUDGET_SEC:-180}"
+            for i in 1 2; do
               # Abort any stuck rebase from a previous attempt
               git rebase --abort 2>/dev/null || true
 
               # Try rebase first (clean history)
-              if git pull --rebase origin main 2>/dev/null; then
+              if timeout 90 git pull --rebase origin main 2>/dev/null; then
                 bash .github/scripts/safe_push.sh && break
               else
-                echo "Rebase failed (likely JSON conflict), falling back to merge..."
+                echo "Rebase failed or timed out (likely JSON conflict), falling back to merge..."
                 git rebase --abort 2>/dev/null || true
 
                 # Merge strategy: keep our version of data files (we just generated them)
-                git pull origin main --no-rebase -X ours 2>/dev/null || true
+                timeout 90 git pull origin main --no-rebase -X ours 2>/dev/null || true
                 bash .github/scripts/safe_push.sh && break
               fi
 
