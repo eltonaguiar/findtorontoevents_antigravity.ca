@@ -4,7 +4,7 @@
 
 - Worktree: `/home/eaguiar2015/findtorontoevents_antigravity.ca.worktrees/fixgithub-actions-issues-20261202`
 - Branch: `fix/ci-push-race-ml-schedule-20261202`
-- Base: `origin/main` at `b524e113881209252b0a9d377fb4f5ffd8ba03ec`.
+- Initial base: `origin/main` at `b524e113881209252b0a9d377fb4f5ffd8ba03ec`.
 - Initial validation was local only, without remote pushes, PRs, merges,
   workflow dispatches, or changes to the original checkout or its paper workers.
 - Three verified defects fixed. The proposed shallow-history cause of the
@@ -146,6 +146,9 @@ retry budget, ref-lock classification, and bounded HTTP-status matching. Those
 upstream protections are preserved. The combined helper keeps both sets of
 explicit ref/auth cases while adding common existing-commit retries and remote
 delivery verification; the ML selectors and scrape gate are unchanged from review.
+After rebasing onto `1c78ed13aca9` and integrating those protections, the same
+combined command passed again: **50 passed in 4.31s, zero skipped**; Bash syntax
+and staged whitespace checks also passed.
 
 Local tests do not establish live Actions health. Merge status and subsequent
 workflow runs must be verified separately. Existing intentional safety/no-change
