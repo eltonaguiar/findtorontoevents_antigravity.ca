@@ -69,7 +69,8 @@ MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE"
 # red badge is permanent history. Keep it out of the failure counts.
 GHOST_CODES = {"GHOST_RECORD", "GHOST_MANAGED"}
 # Informational: expected by construction, kept out of the alert tiers.
-INFO_CODES = {"SKIPPED_CONDITIONAL", "SUPERSEDED_CANCEL", "ONEOFF_DORMANT"}
+INFO_CODES = {"SKIPPED_CONDITIONAL", "SUPERSEDED_CANCEL", "ONEOFF_DORMANT",
+              "PR_ONLY_NEVER_RUN", "HEAD_UNCOVERED_PATHFILTERED", "MANUAL_NEVER_RUN"}
 
 # Runner log lines are prefixed with an ISO timestamp, so anchored patterns only
 # match after the prefix is stripped (see scan_logs).
@@ -232,6 +233,9 @@ def parse_definition(path: str) -> Dict[str, Any]:
             continue
         for cron in re.findall(r"cron:\s*['\"]([^'\"]+)['\"]", line):
             info["cron"].append(cron.strip())
+    # A push/PR workflow with a `paths:` filter only fires for its own subtree,
+    # so "latest run is on an older SHA" is expected, not a defect.
+    info["paths_filtered"] = bool(re.search(r"^\s{2,}paths(-ignore)?:", text, re.M))
     # A fully-pinned date (minute hour day month all fixed) fires once, ever.
     info["oneoff"] = bool(info["cron"]) and all(
         len(c.split()) == 5 and all(x.isdigit() for x in (c.split()[0], c.split()[1], c.split()[2], c.split()[3]))
@@ -487,7 +491,15 @@ def audit(
         if not runs:
             # A `workflow_call`-only template is expected to have no runs of its own.
             reusable_only = definition["triggers"] == ["workflow_call"] or Path(path).name.startswith("_")
-            row["findings"].append("NO_RUNS_REUSABLE" if reusable_only else "NEVER_RUN")
+            # Distinguish "never ran because nobody asked" from "should have run and did not".
+            if reusable_only:
+                row["findings"].append("NO_RUNS_REUSABLE")
+            elif definition["triggers"] == ["pull_request"]:
+                row["findings"].append("PR_ONLY_NEVER_RUN")
+            elif definition["triggers"] == ["workflow_dispatch"]:
+                row["findings"].append("MANUAL_NEVER_RUN")
+            else:
+                row["findings"].append("NEVER_RUN")
             rows.append(row)
             continue
 
@@ -546,7 +558,9 @@ def audit(
         if head_sha and row["run"] and row["run"].get("conclusion") == "success":
             commit_triggered = bool({"push", "pull_request"} & set(definition["triggers"]))
             if commit_triggered and row["run"].get("head_sha") != head_sha and (age or 0) > 2:
-                row["findings"].append("HEAD_UNCOVERED")
+                row["findings"].append(
+                    "HEAD_UNCOVERED_PATHFILTERED" if definition.get("paths_filtered") else "HEAD_UNCOVERED"
+                )
 
         # Jobs: always for non-green, sampled for green.
         # A cancel that lands within two hours of a successful run of the same
