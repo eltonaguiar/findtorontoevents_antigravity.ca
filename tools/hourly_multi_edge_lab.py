@@ -1246,6 +1246,13 @@ def scorecard(quiet=False):
             eta = "n/a" if e["hours_to_gate"] is None else f"{e['hours_to_gate']:.1f} h"
             print(f"  clock {key:23s} closed={e['closed']:<3d} pending={e['pending']:<3d} "
                   f"{e['closes_per_h']:.2f}/h -> 30 closes in {eta}")
+        # One line per book so cron.log answers "did it exit on its own clock?"
+        # without anyone having to open PERFORMANCE.md.
+        for b, hc in card["hold_clock"].items():
+            limit = "--" if hc["hold_h"] is None else f"{hc['hold_h']:g} h"
+            print(f"  hold {b:23s} closes={hc['closed']:<3d} mean={hc['mean_hours']} h "
+                  f"max={hc['max_hours']} h limit={limit} overruns={hc['breaches']} "
+                  f"({'/'.join(f'{k} {v}' for k, v in sorted(hc['reasons'].items())) or '--'})")
         print(f"  wrote {SCORECARD_MD.relative_to(REPO)} and {SCORECARD_JSON.relative_to(REPO)}"
               f"{' (history appended)' if fresh else ' (history unchanged: same book)'}")
     return card

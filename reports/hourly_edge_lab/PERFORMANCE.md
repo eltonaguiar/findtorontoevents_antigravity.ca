@@ -1,6 +1,6 @@
 # Hourly paper lab — performance scorecard
 
-Snapshot `2026-12-02T20:46:18.326620+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
+Snapshot `2026-12-02T20:46:36.054881+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
 
 - Cycles emitted: **6** (2026-12-02T1701Z → 2026-12-02T2040Z)
 - Picks: **66** total · **64** open · **2** closed
