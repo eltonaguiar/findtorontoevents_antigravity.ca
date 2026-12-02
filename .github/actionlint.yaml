@@ -1,0 +1,17 @@
+# actionlint configuration.
+#
+# Why this file exists
+#   `.github/workflows/ops-*.yml` run on the self-hosted box in this office:
+#       runs-on: [self-hosted, gx10]
+#   `gx10` is a real label on a real runner, but actionlint cannot know that, so
+#   without this file it reports 8 `runner-label` errors and the lint gate in
+#   .github/workflows/workflow-lint.yml would be red on its first run. A gate
+#   that is red on day one gets disabled within a week, so the label is declared
+#   here instead of being silenced at the call site.
+#
+# Declare every custom label here as you add self-hosted runners. Anything not
+# listed is a typo and SHOULD fail the gate.
+
+self-hosted-runner:
+  labels:
+    - gx10

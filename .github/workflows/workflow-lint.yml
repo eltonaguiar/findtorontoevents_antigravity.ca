@@ -1,0 +1,73 @@
+# 2026-12-02: the repo had 391 workflow files and no lint. actionlint found
+# three workflows carrying `queue: max` under `concurrency` — a GitLab key that
+# GitHub tolerates today and documents as invalid. It also found no other
+# structural error, which is why this gate can be turned on green rather than
+# shipped red: a gate that fails on day one gets disabled within a week.
+#
+# shellcheck is disabled (`-shellcheck=`) on purpose. It reports 1,131 style
+# notes across these workflows (SC2086 unquoted vars, SC2015 a && b || c). Those
+# are real, but they are not this gate's job: a gate must fail only on things
+# that break a run. Enable shellcheck once the notes are cleared, not before.
+name: Workflow lint (actionlint)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/**'
+      - 'tools/gha_*.py'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'tools/gha_*.py'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  actionlint:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      # Pinned binary from the tool's own release page rather than a Docker Hub
+      # image: anonymous pulls on hosted runners hit "toomanyrequests" often
+      # enough to make a gate flaky, and a flaky gate is a disabled gate.
+      - name: Install actionlint 1.7.7
+        run: |
+          set -euo pipefail
+          bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
+
+      - name: actionlint (structural errors only)
+        run: ./actionlint -no-color -shellcheck= .github/workflows/*.yml
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: pip install --quiet pyyaml
+
+      # Hard failure: a cron pinned to minute 0 is the slot GitHub documents as
+      # the busiest, where scheduled runs are the most likely to be dropped.
+      # No workflow needs it, and the fix is one minute value.
+      - name: No cron fires at minute 0
+        run: python3 tools/gha_stagger_minute_zero.py --verify
+
+      # Warning only, deliberately. Cancelling a superseded run is correct for a
+      # pure CI job; it is only wrong for a scheduled writer. This repo's own
+      # history (127 workflows, patch 2026-12-02) shows the failure mode is
+      # widespread, so it is worth surfacing — but a hard gate here would block
+      # legitimate cases and get switched off.
+      - name: Scheduled workflows should queue, not cancel (advisory)
+        continue-on-error: true
+        run: python3 tools/gha_queue_scheduled_runs.py --verify
