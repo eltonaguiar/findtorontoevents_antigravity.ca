@@ -159,7 +159,19 @@ price continuity, so those names' 10-year total returns are approximate. That cu
 both ways and cannot create the 10.3 pp difference — but the 1.0 pp residual should
 be read as "≈0", not as a measured 1.0 pp.
 
-## 7. Reproducibility note
+## 7. Our own 160-cell sweep: 0 admissible cells
+
+Checked the pre-registered asset-class sweep of 2026-12-01T0956Z (160 cells =
+20 strategies × 8 asset classes). **0 cells pass the gate; DSR ≥ 0.95 fails all
+160** (best 0.461, EQUITY `donchian_20_10`, OOS Sharpe 1.143, p=0.0075). Twelve
+cells are blocked only by DSR, and nine of those twelve are EQUITY trend / momentum
+— it is one factor, not eight asset classes. Multiplicity requires an annualised
+Sharpe ≈ 1.94 against a best observed 1.14. Point estimates are flattering:
+109/160 have positive OOS mean but only **19/160** have a positive bootstrap
+lower bound. `tools/snoop_audit.py` recomputes 0 above 0.95 from stored cells,
+matching. Details: `research/ASSET_CLASS_SWEEP_STATUS_2026-12-02.md`.
+
+## 8. Reproducibility note
 
 `tools/ml_stock_backtest.py` is **not tracked in git anywhere** — not in `main`,
 not in the four worktrees, not in any branch. The engine behind the peer's
