@@ -66,10 +66,6 @@ jobs:
       DB_NAME_BACKTESTS: ejaguiar1_backtests
       MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-      # audit_trail/import_backtest_trades.py reads BACKTESTS_DB_* / AUDIT_DB_*
-      # directly (not tools/db_env.py). BACKTESTS_DB_USER/NAME secrets do not
-      # exist in this repo, so use the known user/name and existing password;
-      # otherwise the importer silently targets ejaguiar1_stocks.
       BACKTESTS_DB_USER: ejaguiar1_backtests
       BACKTESTS_DB_PASS: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD }}
       BACKTESTS_DB_NAME: ejaguiar1_backtests
@@ -99,14 +95,21 @@ jobs:
                                  password=c["password"], database=c["database"],
                                  connect_timeout=30, read_timeout=60)
           with conn.cursor() as cur:
-              # MAX(id) is instant on the PK; MAX(imported_at) full-scans 34M rows
-              # and times out on 50webs. Duration is not needed for the delta.
-              cur.execute("SELECT MAX(id) FROM bt_backtest_trades")
-              mid = cur.fetchone()[0]
+              # MAX(id) is PK-index-optimised (0.01s). MAX(imported_at) is NOT
+              # indexed and does a full scan of 34.6M rows, which exceeds
+              # read_timeout and drops the connection (measured 2026-12-01:
+              # OperationalError 2013 after 60.1s). Read the newest row by PK
+              # order instead -- same pattern as tools/db_freshness_check.py.
+              cur.execute(
+                  "SELECT MAX(id), "
+                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
+              )
+              mid, mx = cur.fetchone()
           conn.close()
-          print(f"before: max_id={mid}")
+          print(f"before: max_id={mid}  max_imported_at={mx}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"max_id={mid}\n")
+              f.write(f"max_imported={mx}\n")
           PY
 
       - name: Dry run (always logged)
@@ -129,11 +132,15 @@ jobs:
                                  password=c["password"], database=c["database"],
                                  connect_timeout=30, read_timeout=60)
           with conn.cursor() as cur:
-              cur.execute("SELECT MAX(id) FROM bt_backtest_trades")
-              mid = cur.fetchone()[0]
+              # Same PK-order read as pre-flight; MAX(imported_at) is unindexed.
+              cur.execute(
+                  "SELECT MAX(id), "
+                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
+              )
+              mid, mx = cur.fetchone()
           conn.close()
           before = int(os.environ.get("BEFORE_ID") or 0)
-          print(f"after:  max_id={mid}")
+          print(f"after:  max_id={mid}  max_imported_at={mx}")
           print(f"delta:  {0 if mid is None else int(mid) - before} rows")
           # The importer is idempotent, so zero new rows is a legitimate outcome
           # when nothing new closed. Do not fail on delta; fail only on an
