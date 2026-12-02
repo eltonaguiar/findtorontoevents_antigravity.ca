@@ -99,13 +99,14 @@ jobs:
                                  password=c["password"], database=c["database"],
                                  connect_timeout=30, read_timeout=60)
           with conn.cursor() as cur:
-              cur.execute("SELECT MAX(id), MAX(imported_at) FROM bt_backtest_trades")
-              mid, mx = cur.fetchone()
+              # MAX(id) is instant on the PK; MAX(imported_at) full-scans 34M rows
+              # and times out on 50webs. Duration is not needed for the delta.
+              cur.execute("SELECT MAX(id) FROM bt_backtest_trades")
+              mid = cur.fetchone()[0]
           conn.close()
-          print(f"before: max_id={mid}  max_imported_at={mx}")
+          print(f"before: max_id={mid}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"max_id={mid}\n")
-              f.write(f"max_imported={mx}\n")
           PY
 
       - name: Dry run (always logged)
@@ -128,11 +129,11 @@ jobs:
                                  password=c["password"], database=c["database"],
                                  connect_timeout=30, read_timeout=60)
           with conn.cursor() as cur:
-              cur.execute("SELECT MAX(id), MAX(imported_at) FROM bt_backtest_trades")
-              mid, mx = cur.fetchone()
+              cur.execute("SELECT MAX(id) FROM bt_backtest_trades")
+              mid = cur.fetchone()[0]
           conn.close()
           before = int(os.environ.get("BEFORE_ID") or 0)
-          print(f"after:  max_id={mid}  max_imported_at={mx}")
+          print(f"after:  max_id={mid}")
           print(f"delta:  {0 if mid is None else int(mid) - before} rows")
           # The importer is idempotent, so zero new rows is a legitimate outcome
           # when nothing new closed. Do not fail on delta; fail only on an
