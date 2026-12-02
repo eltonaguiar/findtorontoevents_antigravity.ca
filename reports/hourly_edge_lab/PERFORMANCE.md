@@ -1,6 +1,6 @@
 # Hourly paper lab — performance scorecard
 
-Snapshot `2026-12-02T19:37:11.703860+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
+Snapshot `2026-12-02T19:46:11.895365+00:00`  ·  paper only, no orders, no capital. **money_ready: false**
 
 - Cycles emitted: **5** (2026-12-02T1701Z → 2026-12-02T1936Z)
 - Picks: **62** total · **61** open · **1** closed
@@ -13,6 +13,48 @@ Snapshot `2026-12-02T19:37:11.703860+00:00`  ·  paper only, no orders, no capit
 | book | family | class | n | WR | mean net % | PF | t | verdict |
 |---|---|---|---:|---:|---:|---:|---:|---|
 | g1 | pattern | CRYPTO | 1 | 100.0 | +0.644 | -- | -- | **INSUFFICIENT** |
+
+## Gate before data — what each bucket must show to be CANDIDATE
+
+| bucket | TP % | SL % | cost % | break-even WR | mean net % > | mean net % for t≥2 |
+|---|---:|---:|---:|---:|---:|---:|
+| g1|analyst|EQUITY | 2.72 | 5.43 | 0.10 | **67.9%** | 0.00 | +1.389 |
+| g1|fundamental|EQUITY | 6.73 | 13.45 | 0.10 | **67.2%** | 0.00 | +3.460 |
+| g1|pattern|CRYPTO | 0.77 | 1.55 | 0.20 | **75.3%** | 0.00 | +0.365 |
+| g1|pattern|EQUITY | 2.65 | 5.30 | 0.10 | **67.9%** | 0.00 | +1.356 |
+| g1|pattern|FOREX | 0.55 | 1.10 | 0.04 | **69.1%** | 0.00 | +0.279 |
+| g1|technical|EQUITY | 6.52 | 13.04 | 0.10 | **67.2%** | 0.00 | +3.353 |
+| g1|technical|FOREX | 0.76 | 1.51 | 0.04 | **68.4%** | 0.00 | +0.385 |
+| g2|analyst|EQUITY | 4.60 | 2.30 | 0.10 | **34.8%** | 0.00 | +1.200 |
+| g2|fundamental|EQUITY | 18.58 | 9.29 | 0.10 | **33.7%** | 0.00 | +4.811 |
+| g2|pattern|CRYPTO | 1.46 | 0.73 | 0.20 | **42.5%** | 0.00 | +0.395 |
+| g2|pattern|EQUITY | 5.28 | 2.64 | 0.10 | **34.6%** | 0.00 | +1.376 |
+| g2|pattern|FOREX | 1.09 | 0.54 | 0.04 | **35.8%** | 0.00 | +0.286 |
+| g2|technical|EQUITY | 8.88 | 4.44 | 0.10 | **34.1%** | 0.00 | +2.304 |
+| g2|technical|FOREX | 1.51 | 0.76 | 0.04 | **35.1%** | 0.00 | +0.395 |
+
+A bucket is CANDIDATE only when it clears *both* columns at 30+ closes: mean net above 0 **and** t ≥ 2. The break-even WR already includes the round-trip cost, so a hit rate below it cannot be a candidate however many picks accumulate.
+
+## Time to verdict
+
+| bucket | closed | pending | closes next 24 h | closes/h | hours to 30 closes |
+|---|---:|---:|---:|---:|---:|
+| g1|analyst|EQUITY | 0 | 7 | 0 | 1.75 | 41.8 |
+| g1|fundamental|EQUITY | 0 | 7 | 0 | 1.75 | 41.8 |
+| g1|pattern|CRYPTO | 1 | 5 | 0 | 1.50 | 43.9 |
+| g1|pattern|EQUITY | 0 | 8 | 0 | 2.00 | 39.6 |
+| g1|pattern|FOREX | 0 | 8 | 0 | 2.00 | 39.6 |
+| g1|technical|EQUITY | 0 | 7 | 0 | 1.75 | 41.8 |
+| g1|technical|FOREX | 0 | 8 | 0 | 2.00 | 39.6 |
+| g2|analyst|EQUITY | 0 | 1 | 1 | 1.00 | 34.8 |
+| g2|fundamental|EQUITY | 0 | 1 | 1 | 1.00 | 34.8 |
+| g2|pattern|CRYPTO | 0 | 2 | 2 | 2.00 | 19.8 |
+| g2|pattern|EQUITY | 0 | 2 | 2 | 2.00 | 19.8 |
+| g2|pattern|FOREX | 0 | 2 | 2 | 2.00 | 19.8 |
+| g2|technical|EQUITY | 0 | 1 | 1 | 1.00 | 34.8 |
+| g2|technical|FOREX | 0 | 2 | 2 | 2.00 | 19.8 |
+
+Closes/h is picks per cron cycle (the cron is hourly), or the guaranteed hold-limit schedule if that is higher — whichever the bucket has actually shown. Every pick is guaranteed out at its own hold limit, so TP/SL can only shorten the wait; a bucket whose pending picks cannot reach 30 has its tail filled at the emission rate, never assumed to be infinite.
 
 ## Books under test
 
@@ -31,7 +73,7 @@ Snapshot `2026-12-02T19:37:11.703860+00:00`  ·  paper only, no orders, no capit
 ## Open book
 
 - Open picks: **61** CRYPTO 7, EQUITY 34, FOREX 20
-- Oldest open pick: **2.59 h** (each book exits on its own hold limit, so time exits start at first cohort + that book's hold)
+- Oldest open pick: **2.74 h** (each book exits on its own hold limit, so time exits start at first cohort + that book's hold)
 
 ## How to read this
 

@@ -782,6 +782,75 @@ def _verdict(s):
     return "WATCH"
 
 
+def _gate_for(vals_picks, klass, book):
+    """What this bucket must show *before* it has data, from its own geometry.
+
+    CANDIDATE needs mean net > 0 and t >= 2 at 30 closes. Both are computable in
+    advance from the tp/sl the book booked:
+
+      * break-even WR: WR*(tp+sl) = sl + cost  ->  WR = (sl+cost)/(tp+sl)
+      * mean needed for t>=2: under a win/loss two-point model the sd is
+        (tp+sl)*sqrt(WR*(1-WR)), so mean >= 2*sd/sqrt(30).
+
+    Publishing the number now is the point: a bucket that cannot reach it is a
+    known dead end, and a bucket that clears it is not a search for a favourable
+    threshold after the fact.
+    """
+    geo = BOOKS[book]
+    cost_pct = COST_BP[klass] / 100.0
+    tp, sl = [], []
+    for p in vals_picks:
+        entry = p.get("entry") or 0
+        if not entry or p.get("tp") is None or p.get("sl") is None:
+            continue
+        tp.append(abs(p["tp"] - entry) / entry * 100.0)
+        sl.append(abs(p["sl"] - entry) / entry * 100.0)
+    if tp:
+        tp_pct, sl_pct = st.mean(tp), st.mean(sl)
+    else:  # no picks yet: fall back to the book's ATR multiples, no ATR known
+        tp_pct, sl_pct = float(geo["tp_atr"]), float(geo["sl_atr"])
+    span = tp_pct + sl_pct
+    req_wr = (sl_pct + cost_pct) / span * 100.0 if span else None
+    sd_model = span * math.sqrt((req_wr / 100.0) * (1 - req_wr / 100.0)) if req_wr else None
+    mean_for_t = 2.0 * sd_model / math.sqrt(MIN_CLOSES) if sd_model is not None else None
+    return {
+        "book": book,
+        "tp_pct": round(tp_pct, 4),
+        "sl_pct": round(sl_pct, 4),
+        "cost_pct": round(cost_pct, 4),
+        "breakeven_wr_pct": round(req_wr, 2) if req_wr is not None else None,
+        "candidate_needs": {
+            "min_closes": MIN_CLOSES,
+            "wr_pct_above": round(req_wr, 2) if req_wr is not None else None,
+            "mean_net_pct_above": 0.0,
+            "mean_net_pct_for_t2": round(mean_for_t, 4) if mean_for_t is not None else None,
+        },
+        "band": "ACCEPT" if (req_wr is not None and req_wr < 55) else "LONG-SHOT",
+        "note": ("break-even WR includes the round-trip cost; the t>=2 figure uses a "
+                 "win/loss two-point sd model at exactly 30 closes"),
+    }
+
+
+def _eta_hours(closed_n, scheduled, rate, now, target=MIN_CLOSES):
+    """Hours until `target` closes for one bucket, from the known exit schedule.
+
+    Every pick has a guaranteed close at opened_at + its own hold, so the schedule
+    is a lower bound on the clock: TP/SL can only pull closes forward. If the
+    pending pipeline cannot supply the remaining closes, the tail is filled at the
+    observed emission rate -- never silently assumed to be infinite.
+    """
+    need = target - closed_n
+    if need <= 0:
+        return 0.0
+    ts = sorted(t for t in scheduled if t > now)
+    if len(ts) >= need:
+        return round((ts[need - 1] - now).total_seconds() / 3600.0, 2)
+    base = ts[-1] if ts else now
+    if not rate or rate <= 0:
+        return None
+    return round(max(0.0, (base - now).total_seconds() / 3600.0) + (need - len(ts)) / rate, 2)
+
+
 def _drawdown(pnls):
     """Peak-to-trough on the cumulative P&L curve, in notional dollars."""
     cum = peak = worst = 0.0
@@ -831,6 +900,43 @@ def build_scorecard(now=None):
     for r in resolved:
         reasons[r.get("exit_reason", "?")] = reasons.get(r.get("exit_reason", "?"), 0) + 1
 
+    # ---- pre-data gate: what each bucket's own geometry demands, plus the clock
+    gate, eta = {}, {}
+    by_bucket_picks = {}
+    for p in picks:
+        key = (p.get("book") or "g1", p["family"], p["asset_class"])
+        by_bucket_picks.setdefault(key, []).append(p)
+    # Throughput is picks per cron cycle, and the cron is hourly: a bucket that
+    # emitted 2 picks across 4 cycles runs at 0.5 picks/h, not at "2 picks per
+    # ten minutes" just because the newest cohort is young.
+    book_cycles = {}
+    for p in picks:
+        bkey = p.get("book") or "g1"
+        book_cycles.setdefault(bkey, set()).add(p.get("cycle") or p["opened_at"][:13])
+    for (b, fam, klass), rows in sorted(by_bucket_picks.items()):
+        k = f"{b}|{fam}|{klass}"
+        gate[k] = _gate_for(rows, klass, b)
+        already = by_fc.get((b, fam, klass), [])
+        scheduled = []
+        for p in rows:
+            hold = p.get("max_hold_h") or MAX_HOLD_H[p["asset_class"]]
+            scheduled.append(datetime.fromisoformat(p["opened_at"]) + timedelta(hours=hold))
+        emit_rate = len(rows) / max(len(book_cycles.get(b, ())), 1)
+        sched_24h = sum(1 for t in scheduled if now < t <= now + timedelta(hours=24))
+        sched_rate = sched_24h / 24.0
+        rate = max(emit_rate, sched_rate)
+        eta[k] = {
+            "closed": len(already),
+            "pending": len(rows) - len(already),
+            "scheduled_closes_next_24h": sched_24h,
+            "emission_rate_per_h": round(emit_rate, 3),
+            "cycles_in_book": max(len(book_cycles.get(b, ())), 1),
+            "scheduled_rate_per_h": round(sched_rate, 3),
+            "closes_per_h": round(rate, 3),
+            "hours_to_gate": _eta_hours(len(already), scheduled, rate, now),
+            "basis": "guaranteed hold-limit schedule, so TP/SL can only bring it forward",
+        }
+
     cycles = sorted({p.get("cycle") for p in picks if p.get("cycle")})
     open_by_cls = {}
     for p in open_rows:
@@ -869,6 +975,8 @@ def build_scorecard(now=None):
         "by_book": {k: block(v) for k, v in sorted(by_book.items())},
         "by_family_class": {f"{b}|{f}|{c}": block(v)
                             for (b, f, c), v in sorted(by_fc.items())},
+        "gate": gate,
+        "time_to_verdict": eta,
         "equity": {"cum_pnl": total, "max_drawdown": dd,
                    "return_on_notional": total / NOTIONAL * 100.0 if NOTIONAL else 0.0,
                    "curve": curve},
@@ -919,6 +1027,42 @@ def scorecard_markdown(card):
                      f"{f(s['mean'])} | {f(s['pf'], '.2f')} | {f(s['t'], '+.2f')} | **{s['verdict']}** |")
     else:
         L.append("_empty — nothing has closed yet_")
+    L.append("")
+    L.append("## Gate before data — what each bucket must show to be CANDIDATE")
+    L.append("")
+    if card.get("gate"):
+        L.append("| bucket | TP % | SL % | cost % | break-even WR | mean net % > | mean net % for t≥2 |")
+        L.append("|---|---:|---:|---:|---:|---:|---:|")
+        for key, g in card["gate"].items():
+            c = g["candidate_needs"]
+            L.append(f"| {key} | {g['tp_pct']:.2f} | {g['sl_pct']:.2f} | {g['cost_pct']:.2f} | "
+                     f"**{f(g['breakeven_wr_pct'], '.1f')}%** | "
+                     f"{f(c['mean_net_pct_above'], '.2f')} | {f(c['mean_net_pct_for_t2'], '+.3f')} |")
+        L.append("")
+        L.append("A bucket is CANDIDATE only when it clears *both* columns at 30+ closes: "
+                 "mean net above 0 **and** t ≥ 2. The break-even WR already includes the "
+                 "round-trip cost, so a hit rate below it cannot be a candidate however "
+                 "many picks accumulate.")
+    else:
+        L.append("_empty — no picks yet_")
+    L.append("")
+    L.append("## Time to verdict")
+    L.append("")
+    if card.get("time_to_verdict"):
+        L.append("| bucket | closed | pending | closes next 24 h | closes/h | hours to 30 closes |")
+        L.append("|---|---:|---:|---:|---:|---:|")
+        for key, e in card["time_to_verdict"].items():
+            L.append(f"| {key} | {e['closed']} | {e['pending']} | {e['scheduled_closes_next_24h']} | "
+                     f"{e['closes_per_h']:.2f} | "
+                     f"{f(e['hours_to_gate'], '.1f') if e['hours_to_gate'] is not None else 'n/a'} |")
+        L.append("")
+        L.append("Closes/h is picks per cron cycle (the cron is hourly), or the guaranteed "
+                 "hold-limit schedule if that is higher — whichever the bucket has actually "
+                 "shown. Every pick is guaranteed out at its own hold limit, so TP/SL can "
+                 "only shorten the wait; a bucket whose pending picks cannot reach 30 has its "
+                 "tail filled at the emission rate, never assumed to be infinite.")
+    else:
+        L.append("_empty — no picks yet_")
     L.append("")
     L.append("## Books under test")
     L.append("")
@@ -1012,6 +1156,15 @@ def scorecard(quiet=False):
             print("  no closed picks yet -- snapshot written, no verdict possible")
         for key, s in card["by_family_class"].items():
             print(f"  {key:26s} n={s['n']:<3d} verdict={s['verdict']}")
+        for key, g in card["gate"].items():
+            c = g["candidate_needs"]
+            print(f"  gate {key:24s} needs WR > {g['breakeven_wr_pct']:.1f}% "
+                  f"and mean net > {c['mean_net_pct_above']:.2f}% "
+                  f"(t>=2 ~ {c['mean_net_pct_for_t2']:+.3f}%)")
+        for key, e in card["time_to_verdict"].items():
+            eta = "n/a" if e["hours_to_gate"] is None else f"{e['hours_to_gate']:.1f} h"
+            print(f"  clock {key:23s} closed={e['closed']:<3d} pending={e['pending']:<3d} "
+                  f"{e['closes_per_h']:.2f}/h -> 30 closes in {eta}")
         print(f"  wrote {SCORECARD_MD.relative_to(REPO)} and {SCORECARD_JSON.relative_to(REPO)}"
               f"{' (history appended)' if fresh else ' (history unchanged: same book)'}")
     return card

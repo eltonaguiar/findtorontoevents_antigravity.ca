@@ -100,6 +100,52 @@ def test_books_are_never_pooled_and_geometry_is_preregistered(tmp_path, monkeypa
     assert lab.BOOKS["g1"]["tp_atr"] / lab.BOOKS["g1"]["sl_atr"] == 0.5
 
 
+def geo_pick(pid, book, klass="EQUITY", opened="2026-12-02T17:00:00+00:00"):
+    geo = lab.BOOKS[book]
+    entry, atr = 100.0, 1.0
+    return {**pick(pid, klass=klass, opened=opened), "book": book,
+            "entry": entry, "atr": atr,
+            "tp": entry + atr * geo["tp_atr"], "sl": entry - atr * geo["sl_atr"],
+            "max_hold_h": geo["hold_h"], "cost_bp": lab.COST_BP[klass]}
+
+
+def test_gate_states_required_wr_and_mean_including_costs():
+    """The CANDIDATE bar must exist before data, and must charge the round trip."""
+    g2 = lab._gate_for([geo_pick("a", "g2")], "EQUITY", "g2")
+    # TP 2% / SL 1% on equities, 10 bp round trip: WR = (1 + 0.1) / 3 = 36.67%
+    assert round(g2["breakeven_wr_pct"], 2) == 36.67
+    assert g2["candidate_needs"]["mean_net_pct_above"] == 0.0
+    assert g2["candidate_needs"]["mean_net_pct_for_t2"] > 0
+    assert g2["candidate_needs"]["min_closes"] == 30
+    # the same geometry on crypto pays 20 bp, so it needs a higher hit rate
+    g2c = lab._gate_for([geo_pick("b", "g2", klass="CRYPTO")], "CRYPTO", "g2")
+    assert g2c["breakeven_wr_pct"] > g2["breakeven_wr_pct"]
+    # g1's 1:2 geometry is the dead end the gate is meant to expose early
+    g1 = lab._gate_for([geo_pick("c", "g1")], "EQUITY", "g1")
+    assert g1["breakeven_wr_pct"] > 50
+    assert g1["band"] == "LONG-SHOT" and g2["band"] == "ACCEPT"
+
+
+def test_time_to_verdict_uses_the_guaranteed_hold_clock(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    _wire(tmp_path, monkeypatch)
+    now = datetime(2026, 12, 2, 20, 0, tzinfo=timezone.utc)
+    rows = [geo_pick(f"p{i}", "g2", opened=(now - timedelta(hours=1)).isoformat())
+            for i in range(3)]
+    lab.PICKS.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    card = lab.build_scorecard(now=now)
+    e = card["time_to_verdict"]["g2|technical|EQUITY"]
+    assert e["closed"] == 0 and e["pending"] == 3
+    # all three are guaranteed out at +6 h from entry, i.e. 5 h from now
+    assert e["scheduled_closes_next_24h"] == 3
+    assert e["hours_to_gate"] is not None and e["hours_to_gate"] > 5
+    # 27 more closes can only come from new emissions, filled at the observed rate
+    assert e["closes_per_h"] == 3.0     # 3 picks since the bucket's first open hour
+    assert abs(e["hours_to_gate"] - (5 + 27 / 3.0)) < 0.05
+    md = lab.scorecard_markdown(card)
+    assert "Time to verdict" in md and "Gate before data" in md
+
+
 def test_markdown_states_notional_and_breakeven_rate(tmp_path, monkeypatch):
     _wire(tmp_path, monkeypatch)
     lab.PICKS.write_text(json.dumps(pick("a")) + "\n")
