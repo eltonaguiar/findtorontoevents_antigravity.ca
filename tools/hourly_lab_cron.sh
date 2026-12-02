@@ -39,8 +39,11 @@ fi
 
 $PY tools/hourly_multi_edge_lab.py --resolve || echo "! resolve rc=$?"
 $PY tools/hourly_multi_edge_lab.py --report || echo "! report rc=$? (expected until a cohort closes)"
+# Persist a dated snapshot every cycle, closed book or not: the tracker has to
+# show the zero-result days too, or the record only starts once it looks good.
+$PY tools/hourly_multi_edge_lab.py --scorecard || echo "! scorecard rc=$?"
 
-if $PY tools/hourly_lab_coms.py --standard; then
+if $PY tools/hourly_lab_coms.py --standard --performance; then
   echo "coms: published"
 else
   echo "! coms publish failed (broker unreachable?) -- ledger is still authoritative in Git"

@@ -720,6 +720,10 @@ def main() -> int:
                     help="ask the roster maintainer to index this seat")
     ap.add_argument("--plan", action="store_true",
                     help="publish the methodology / plan / failure-criteria note")
+    ap.add_argument("--performance", action="store_true",
+                    help="publish the dated performance scorecard (PERFORMANCE.md)")
+    ap.add_argument("--scorecard", default=str(PICKS.parent / "PERFORMANCE.md"),
+                    help="path to the scorecard written by --scorecard")
     ap.add_argument("--broadcast", action="store_true",
                     help="one-line wake-up on mentions/all")
     ap.add_argument("--force", action="store_true",
@@ -841,6 +845,19 @@ def main() -> int:
             print(f"--- would publish {topic} ---\n{payload}")
         elif publish(topic, payload, args.broker, args.port):
             printed += 1
+
+    if args.performance:
+        card = Path(args.scorecard)
+        if not card.exists():
+            print(f"  no scorecard at {card} -- run --scorecard first")
+        else:
+            note = card.read_text()
+            for topic in (f"{args.prefix}/{slug}-performance-{day}",
+                          f"{STANDARD.format(date=day)}/{args.agent}/performance"):
+                if args.dry_run:
+                    print(f"--- would publish {topic} ---\n{note[:1200]}")
+                elif publish(topic, note, args.broker, args.port):
+                    printed += 1
 
     if args.plan:
         note = plan_markdown(args.agent, host, day, picks, resolved)

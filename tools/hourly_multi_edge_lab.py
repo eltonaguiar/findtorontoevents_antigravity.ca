@@ -568,6 +568,257 @@ def mark_open(now):
     return rows
 
 
+# ------------------------------------------------------------------ scorecard
+# The ledger is the honest record, but it is one JSONL line at a time. A
+# scorecard turns it into what an operator actually needs: a dated snapshot with
+# per-family/class verdicts, an equity curve and a drawdown, written to Git so
+# the record survives a reboot, a lost session and a sceptical reader.
+SCORECARD_JSON = LAB / "performance.json"
+SCORECARD_HISTORY = LAB / "performance_history.jsonl"
+SCORECARD_MD = LAB / "PERFORMANCE.md"
+NOTIONAL = 10000.0          # comparability only; the lab sizes nothing
+MIN_CLOSES = 30             # pre-registered: 30 closes before a family is judged
+SNAPSHOT_GAP_S = 15 * 60    # never append the same ledger twice within 15 min
+
+
+def _bucket_stats(vals):
+    n = len(vals)
+    if not n:
+        return {"n": 0, "wins": 0, "wr": None, "mean": None, "sd": None,
+                "t": None, "pf": None, "sum_pct": 0.0, "pnl": 0.0}
+    wins = [x for x in vals if x > 0]
+    losses = [x for x in vals if x <= 0]
+    mean = st.mean(vals)
+    sd = st.stdev(vals) if n > 1 else 0.0
+    t = (mean / (sd / math.sqrt(n))) if sd else None
+    pf = (sum(wins) / abs(sum(losses))) if losses and sum(losses) else None
+    return {"n": n, "wins": len(wins), "wr": len(wins) / n * 100.0,
+            "mean": mean, "sd": sd, "t": t, "pf": pf,
+            "sum_pct": sum(vals), "pnl": sum(vals) / 100.0 * NOTIONAL}
+
+
+def _verdict(s):
+    """Pre-registered decision rule from the published plan.
+
+    Under 30 closes there is no verdict, not a weak one -- that is the whole
+    reason the lab exists. At 30+, a non-positive mean retires the family; a
+    positive mean that is not yet significant is watched, not promoted.
+    """
+    if s["n"] < MIN_CLOSES:
+        return "INSUFFICIENT"
+    if s["mean"] <= 0:
+        return "RETIRE"
+    if s["t"] is not None and s["t"] >= 2.0:
+        return "CANDIDATE"
+    return "WATCH"
+
+
+def _drawdown(pnls):
+    """Peak-to-trough on the cumulative P&L curve, in notional dollars."""
+    cum = peak = worst = 0.0
+    for p in pnls:
+        cum += p
+        peak = max(peak, cum)
+        worst = min(worst, cum - peak)
+    return cum, worst
+
+
+def build_scorecard(now=None):
+    now = now or datetime.now(timezone.utc)
+    resolved = read_jsonl(RESOLVED)
+    picks = read_jsonl(PICKS)
+    closed_ids = {r.get("pick_id") for r in resolved}
+    open_rows = [p for p in picks
+                 if not p.get("closed") and p.get("pick_id") not in closed_ids]
+    resolved = sorted(resolved, key=lambda r: r.get("closed_at") or "")
+
+    by_fc, by_fam, by_cls = {}, {}, {}
+    for r in resolved:
+        v = r.get("net_pct")
+        if v is None:
+            continue
+        by_fc.setdefault((r["family"], r["asset_class"]), []).append(v)
+        by_fam.setdefault(r["family"], []).append(v)
+        by_cls.setdefault(r["asset_class"], []).append(v)
+
+    allv = [r["net_pct"] for r in resolved if r.get("net_pct") is not None]
+    total, dd = _drawdown([v / 100.0 * NOTIONAL for v in allv])
+    # The closed-book curve, in closure order. Kept in the snapshot so a reader can
+    # see *when* the P&L was earned, not just the final sum -- a curve that only
+    # exists as a total hides every drawdown that produced it.
+    curve, run = [], 0.0
+    for r in resolved:
+        if r.get("net_pct") is None:
+            continue
+        run += r["net_pct"] / 100.0 * NOTIONAL
+        curve.append({"closed_at": r.get("closed_at"), "pick_id": r.get("pick_id"),
+                      "family": r.get("family"), "asset_class": r.get("asset_class"),
+                      "net_pct": round(r["net_pct"], 4), "cum_pnl": round(run, 2)})
+    reasons = {}
+    for r in resolved:
+        reasons[r.get("exit_reason", "?")] = reasons.get(r.get("exit_reason", "?"), 0) + 1
+
+    cycles = sorted({p.get("cycle") for p in picks if p.get("cycle")})
+    open_by_cls = {}
+    for p in open_rows:
+        open_by_cls[p["asset_class"]] = open_by_cls.get(p["asset_class"], 0) + 1
+    oldest = None
+    if open_rows:
+        oldest = round(max((now - datetime.fromisoformat(p["opened_at"])).total_seconds()
+                           for p in open_rows) / 3600.0, 2)
+
+    def block(vals):
+        s = _bucket_stats(vals)
+        s["verdict"] = _verdict(s)
+        return s
+
+    return {
+        "snapshot_utc": now.isoformat(),
+        "notional_per_pick": NOTIONAL,
+        "min_closes_for_verdict": MIN_CLOSES,
+        "cycles": len(cycles),
+        "first_cycle": cycles[0] if cycles else None,
+        "last_cycle": cycles[-1] if cycles else None,
+        "picks_total": len(picks),
+        "open_total": len(open_rows),
+        "resolved_total": len(resolved),
+        "open_by_class": open_by_cls,
+        "oldest_open_hours": oldest,
+        "exit_mix": reasons,
+        "overall": block(allv),
+        "by_class": {k: block(v) for k, v in sorted(by_cls.items())},
+        "by_family": {k: block(v) for k, v in sorted(by_fam.items())},
+        "by_family_class": {f"{f}|{c}": block(v) for (f, c), v in sorted(by_fc.items())},
+        "equity": {"cum_pnl": total, "max_drawdown": dd,
+                   "return_on_notional": total / NOTIONAL * 100.0 if NOTIONAL else 0.0,
+                   "curve": curve},
+        "paper_only": True,
+        "money_ready": False,
+        "note": ("No result exists until picks close. Unrealized marks are not "
+                 "results; open rows are counted, never scored."),
+    }
+
+
+def scorecard_markdown(card):
+    def f(x, spec="+.3f", dash="--"):
+        return dash if x is None else format(x, spec)
+
+    L = []
+    L.append(f"# Hourly paper lab — performance scorecard")
+    L.append("")
+    L.append(f"Snapshot `{card['snapshot_utc']}`  ·  paper only, no orders, no capital. "
+             f"**money_ready: false**")
+    L.append("")
+    L.append(f"- Cycles emitted: **{card['cycles']}** "
+             f"({card['first_cycle']} → {card['last_cycle']})")
+    L.append(f"- Picks: **{card['picks_total']}** total · **{card['open_total']}** open · "
+             f"**{card['resolved_total']}** closed")
+    o = card["overall"]
+    if not o["n"]:
+        L.append("- **No closed pick yet — there is no measured result.** The open book "
+                 "is marked to market on `notes/buffy-hourly-lab-marks`; those marks are "
+                 "unrealized, correlated and minutes old, so they never change a rule.")
+    else:
+        L.append(f"- Closed book: n={o['n']} WR **{o['wr']:.1f}%** mean net "
+                 f"**{o['mean']:+.3f}%** t={f(o['t'], '+.2f')} PF={f(o['pf'], '.2f')}")
+        L.append(f"- Cumulative P&L on ${NOTIONAL:,.0f}/pick: **${card['equity']['cum_pnl']:+,.2f}** "
+                 f"({card['equity']['return_on_notional']:+.2f}% of one unit) · "
+                 f"max drawdown **${card['equity']['max_drawdown']:+,.2f}**")
+        L.append(f"- Exit mix: " + (", ".join(f"{k} {v}" for k, v in sorted(card['exit_mix'].items()))
+                                      or "--"))
+    L.append("")
+    L.append("## Family × class (the only buckets that may be judged)")
+    L.append("")
+    if card["by_family_class"]:
+        L.append("| family | class | n | WR | mean net % | PF | t | verdict |")
+        L.append("|---|---|---:|---:|---:|---:|---:|---|")
+        for key, s in card["by_family_class"].items():
+            fam, klass = key.split("|")
+            L.append(f"| {fam} | {klass} | {s['n']} | {f(s['wr'], '.1f') if s['wr'] is not None else '--'} | "
+                     f"{f(s['mean'])} | {f(s['pf'], '.2f')} | {f(s['t'], '+.2f')} | **{s['verdict']}** |")
+    else:
+        L.append("_empty — nothing has closed yet_")
+    L.append("")
+    L.append("## Pooled by family and by class")
+    L.append("")
+    L.append("| slice | n | WR | mean net % | PF | verdict |")
+    L.append("|---|---:|---:|---:|---:|---|")
+    for name, s in card["by_family"].items():
+        L.append(f"| family:{name} | {s['n']} | {f(s['wr'], '.1f') if s['wr'] is not None else '--'} | "
+                 f"{f(s['mean'])} | {f(s['pf'], '.2f')} | {s['verdict']} |")
+    for name, s in card["by_class"].items():
+        L.append(f"| class:{name} | {s['n']} | {f(s['wr'], '.1f') if s['wr'] is not None else '--'} | "
+                 f"{f(s['mean'])} | {f(s['pf'], '.2f')} | {s['verdict']} |")
+    L.append("")
+    L.append("## Open book")
+    L.append("")
+    L.append(f"- Open picks: **{card['open_total']}** " +
+             (", ".join(f"{k} {v}" for k, v in sorted(card["open_by_class"].items())) or "--"))
+    L.append(f"- Oldest open pick: **{card['oldest_open_hours'] if card['oldest_open_hours'] is not None else '--'} h** "
+             "(30 h limit ⇒ time exits start at the first cohort + 30 h)")
+    L.append("")
+    L.append("## How to read this")
+    L.append("")
+    L.append("- **INSUFFICIENT** below 30 closes is not a soft verdict: it is the refusal to "
+             "call a coin-flip edge. Picks are correlated (same symbols, same hours), so the "
+             "effective sample is smaller than n.")
+    L.append("- **RETIRE** at 30+ closes with mean net ≤ 0 is pre-committed: kill the family, "
+             "log the kill in `reports/hypothesis_registry.json`, stop paying its costs.")
+    L.append("- **CANDIDATE** needs mean > 0 *and* t ≥ 2; even then it is a paper claim, not a "
+             "promotion, and never capital.")
+    L.append("- Break-even win rate at TP 1×ATR / SL 2×ATR is **66.7%** before costs.")
+    L.append("")
+    L.append(f"Provenance: `reports/hourly_edge_lab/{{picks,resolved}}.jsonl` → "
+             f"`performance.json` (this snapshot) → `performance_history.jsonl` (every snapshot).")
+    return "\n".join(L)
+
+
+def scorecard(quiet=False):
+    ensure_dirs()
+    card = build_scorecard()
+    SCORECARD_JSON.write_text(json.dumps(card, indent=2))
+    SCORECARD_MD.write_text(scorecard_markdown(card))
+
+    # One history row per distinct ledger state, not one per invocation: a manual
+    # rerun ten minutes after the cron tick must not double-count the same book.
+    hist = read_jsonl(SCORECARD_HISTORY)
+    last = hist[-1] if hist else None
+    fresh = True
+    if last and last.get("resolved_total") == card["resolved_total"] \
+            and last.get("picks_total") == card["picks_total"] \
+            and last.get("snapshot_utc"):
+        age = (datetime.now(timezone.utc)
+               - datetime.fromisoformat(last["snapshot_utc"])).total_seconds()
+        fresh = age >= SNAPSHOT_GAP_S
+    if fresh:
+        append_jsonl(SCORECARD_HISTORY, {
+            "snapshot_utc": card["snapshot_utc"],
+            "picks_total": card["picks_total"],
+            "open_total": card["open_total"],
+            "resolved_total": card["resolved_total"],
+            "n_scored": card["overall"]["n"],
+            "mean_net_pct": card["overall"]["mean"],
+            "wr": card["overall"]["wr"],
+            "cum_pnl": card["equity"]["cum_pnl"],
+            "max_drawdown": card["equity"]["max_drawdown"],
+        })
+
+    if not quiet:
+        o = card["overall"]
+        print(f"scorecard {card['snapshot_utc']}: {card['picks_total']} picks, "
+              f"{card['open_total']} open, {card['resolved_total']} closed")
+        if o["n"]:
+            print(f"  overall n={o['n']} WR={o['wr']:.1f}% mean={o['mean']:+.3f}% "
+                  f"cum=${card['equity']['cum_pnl']:+,.2f} dd=${card['equity']['max_drawdown']:+,.2f}")
+        else:
+            print("  no closed picks yet -- snapshot written, no verdict possible")
+        for key, s in card["by_family_class"].items():
+            print(f"  {key:26s} n={s['n']:<3d} verdict={s['verdict']}")
+        print(f"  wrote {SCORECARD_MD.relative_to(REPO)} and {SCORECARD_JSON.relative_to(REPO)}"
+              f"{' (history appended)' if fresh else ' (history unchanged: same book)'}")
+    return card
+
+
 def report():
     rows = read_jsonl(RESOLVED)
     if not rows:
@@ -600,6 +851,9 @@ def main():
                     help="close matured TP/SL/time picks only, emit nothing")
     ap.add_argument("--mark", action="store_true",
                     help="mark the open book to market (unrealized, not a score)")
+    ap.add_argument("--scorecard", action="store_true",
+                    help="persist a dated performance snapshot (performance.json/.md) "
+                         "and append it to performance_history.jsonl")
     ap.add_argument("--self-test", action="store_true", help="offline sanity check")
     ap.add_argument("--force", action="store_true", help="run even if a cycle ran <50 min ago")
     args = ap.parse_args()
@@ -617,11 +871,16 @@ def main():
         _score_rows(rows, f"OPEN book marked {now.strftime('%Y-%m-%dT%H:%MZ')} (unrealized)")
         print("\n(unrealized, correlated, minutes old — this is not a result; only closed picks score)")
         return 0
+    if args.scorecard:
+        scorecard()
+        return 0
     if args.resolve:
         ensure_dirs()
         closed = resolve_open(datetime.now(timezone.utc))
         print(f"closed {closed} picks")
         report()
+        if closed:
+            scorecard()
         return 0
     if args.report:
         report()
