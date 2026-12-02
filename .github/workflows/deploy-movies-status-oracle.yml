@@ -110,7 +110,7 @@ jobs:
           failed=0
           for HOST in "https://findtorontoevents.ca" "https://torontoevent.net"; do
             URL="$HOST/MOVIESHOWS3/log/api_status.php"
-            OPTIONS=$(curl -s -o "${RUNNER_TEMP:-/tmp}/oracle.body" -w '%{http_code}' -X OPTIONS --max-time 30 "$URL" 2>/dev/null || true)
+            if ! OPTIONS=$(curl -s -o "${RUNNER_TEMP:-/tmp}/oracle.body" -w '%{http_code}' -X OPTIONS --max-time 30 "$URL" 2>/dev/null); then OPTIONS=""; fi
             OPTIONS=${OPTIONS:-000}
             echo "$URL OPTIONS -> $OPTIONS (expected 204)"
             if [ "$OPTIONS" != "204" ]; then
@@ -119,7 +119,7 @@ jobs:
             fi
             BODY=""
             for attempt in 1 2 3; do
-              BODY=$(curl -s --max-time 45 "$URL" || true)
+              if ! BODY=$(curl -s --max-time 45 "$URL"); then BODY=""; fi
               if printf '%s' "$BODY" | grep -q '"success":true'; then break; fi
               sleep $((attempt * 5))
             done
