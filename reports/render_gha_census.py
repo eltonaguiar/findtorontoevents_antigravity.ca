@@ -190,10 +190,13 @@ w("python3 reports/render_gha_census.py --tsv /tmp/wf_census.tsv \\")
 w("    --out reports/GHA_CENSUS_411_WORKFLOWS_2026-12-02.md")
 w("```")
 w("")
-w("`gha_census_latest_run.py` enumerates the workflows with one paginated"
-  " `gh api --paginate .../actions/workflows?per_page=100`, then issues one"
-  " `.../actions/workflows/{id}/runs?per_page=1` per id on 8 threads. Every"
-  " count above is computed from the resulting TSV; none is typed by hand.")
+w("`gha_census_latest_run.py` enumerates the workflows by requesting"
+  " `.../actions/workflows?per_page=100&page=N` for N = 1, 2, ... until a short"
+  " page arrives, then issues one `.../actions/workflows/{id}/runs?per_page=1`"
+  " per id on 8 threads. It deliberately does not use `gh api --paginate`, which"
+  " emits one JSON document per page back to back and so fails to parse on page"
+  " two. Every count above is computed from the resulting TSV; none is typed by"
+  " hand.")
 w("")
 
 OUT.write_text("\n".join(lines) + "\n")
