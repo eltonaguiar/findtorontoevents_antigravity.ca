@@ -68,6 +68,13 @@ jobs:
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/.htaccess',         'findtorontoevents.ca/MOVIESHOWS3/api', '.htaccess'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/db-config.php',     'findtorontoevents.ca/MOVIESHOWS3/api', 'db-config.php'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/test-db.php',       'findtorontoevents.ca/MOVIESHOWS3/api', 'test-db.php'),
+              # log/api_status.php is the pre/post row-count oracle that
+              # tools/run_movies_refresh.py requires. A full deploy that omits
+              # it leaves whatever stale build is on the server in place, and
+              # that build carries its own credentials -- which is how the
+              # nightly refresh went red on 2026-11-27 with a [1045] against a
+              # database whose current credentials work fine.
+              ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/log/api_status.php',    'findtorontoevents.ca/MOVIESHOWS3/log', 'api_status.php'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/freestyle-search.php', 'findtorontoevents.ca/MOVIESHOWS3/api', 'freestyle-search.php'),
           ]
           print(f'Connecting to {host} (findtorontoevents.ca)...')
@@ -92,6 +99,15 @@ jobs:
                   data = successful_object(request_json('https://findtorontoevents.ca/MOVIESHOWS3/fetch_new_content.php?' + query, 600), 'Rating schema initialization')
                   if count(data, 'errors') != 0:
                       raise RuntimeError('Rating schema initialization failed; dependent APIs not deployed')
+          # Deploying the file is not the same as the file working. api_status.php
+          # is the row-count oracle run_movies_refresh.py calls before it does
+          # anything else, so assert it answers with a real count here rather
+          # than discovering it on the next nightly run.
+          status = successful_object(
+              request_json('https://findtorontoevents.ca/MOVIESHOWS3/log/api_status.php', 45),
+              'api_status.php row-count oracle',
+          )
+          print('   api_status.php verified  total_records=' + str(count(status, 'total_records')))
           ftp.quit()
           print(' findtorontoevents.ca deploy complete')
           "
@@ -150,6 +166,7 @@ jobs:
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/.htaccess',         'tdotevent.ca/MOVIESHOWS3/api', '.htaccess'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/db-config.php',     'tdotevent.ca/MOVIESHOWS3/api', 'db-config.php'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/test-db.php',       'tdotevent.ca/MOVIESHOWS3/api', 'test-db.php'),
+              ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/log/api_status.php',    'tdotevent.ca/MOVIESHOWS3/log', 'api_status.php'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/freestyle-search.php', 'tdotevent.ca/MOVIESHOWS3/api', 'freestyle-search.php'),
           ]
           print(f'Connecting to {host} (tdotevent.ca)...')
@@ -224,6 +241,7 @@ jobs:
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/.htaccess',         'MOVIESHOWS3/api', '.htaccess'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/db-config.php',     'MOVIESHOWS3/api', 'db-config.php'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/test-db.php',       'MOVIESHOWS3/api', 'test-db.php'),
+              ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/log/api_status.php',    'MOVIESHOWS3/log', 'api_status.php'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/freestyle-search.php', 'MOVIESHOWS3/api', 'freestyle-search.php'),
           ]
           print(f'Connecting to {host} (torontoevent.net)...')
