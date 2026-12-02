@@ -150,7 +150,25 @@ def test_deploy_initializes_schema_before_any_dependent_api(monkeypatch, initial
 
     helper = types.ModuleType("tools.run_movies_refresh")
 
+    # How many files the deploy loop in this step uploads. Counted from the
+    # step source rather than copied, so adding a file to the manifest does not
+    # need a matching edit here and cannot silently weaken the oracle check.
+    deployed_files = step["run"].count("('TORONTOEVENTS_ANTIGRAVITY/")
+    assert deployed_files > 2, "deploy manifest not found; the step was rewritten"
+
     def request(url, timeout):
+        if "api_status.php" in url:
+            # Row-count oracle. It is a POST-deploy assertion: it may only run
+            # once the loop has uploaded the whole manifest, otherwise it
+            # reports on the previous build and proves nothing about this one.
+            assert uploads, "api_status.php checked before anything was deployed"
+            assert len(uploads) == deployed_files, (
+                f"api_status.php checked after only {len(uploads)} of "
+                f"{deployed_files} uploads; it must run after the deploy loop"
+            )
+            return {"success": True, "total_records": 8150, "errors": 0}
+        # Rating schema initialization. It must be the very first request of
+        # the run, and no dependent file may be deployed before it.
         assert uploads == ["tmdb-ratings.php", "fetch_new_content.php"]
         if initialization_fails:
             raise RuntimeError("Initialization failed")
@@ -172,3 +190,4 @@ def test_deploy_initializes_schema_before_any_dependent_api(monkeypatch, initial
     else:
         exec(code, {})
         assert "get-movies.php" in uploads[2:]
+        assert len(uploads) == deployed_files
