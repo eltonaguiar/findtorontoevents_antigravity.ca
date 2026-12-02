@@ -46,9 +46,9 @@ jobs:
         run: |
           for HOST in "https://findtorontoevents.ca" "https://torontoevent.net"; do
             URL="$HOST/MOVIESHOWS3/log/api_status.php"
-            OPTIONS=$(curl -s -o "$RUNNER_TEMP/oracle.body" -w '%{http_code}' -X OPTIONS --max-time 20 "$URL" 2>/dev/null || true)
+            OPTIONS=$(curl -s -o "${RUNNER_TEMP:-/tmp}/oracle.body" -w '%{http_code}' -X OPTIONS --max-time 20 "$URL" 2>/dev/null || true)
             OPTIONS=${OPTIONS:-000}
-            GET=$(curl -s -o "$RUNNER_TEMP/oracle.body" -w '%{http_code}' --max-time 20 "$URL" 2>/dev/null || true)
+            GET=$(curl -s -o "${RUNNER_TEMP:-/tmp}/oracle.body" -w '%{http_code}' --max-time 20 "$URL" 2>/dev/null || true)
             GET=${GET:-000}
             echo "$HOST oracle: GET $GET, OPTIONS $OPTIONS"
             if [ "$OPTIONS" != "204" ]; then
