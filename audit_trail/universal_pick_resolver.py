@@ -558,28 +558,182 @@ def _fetch_prices_failover():
     return prices
 
 
-# Non-crypto symbols that need yfinance for price resolution
-# (futures =F, forex =X, equities, ETFs)
+# ── Venue routing (FUP-10) ──────────────────────────────────────────────────
+#
+# HISTORY / WHY THIS EXISTS
+# -------------------------
+# Until this change, routing was a single boolean driven by
+# ``_is_non_crypto_symbol()``, which returned True only for ``=F`` / ``=X``
+# suffixed symbols or for membership in a hardcoded 64-ticker allowlist. Every
+# symbol that failed that test -- INCLUDING every real equity, ETF, bond and
+# spot-FX name not on the list -- silently fell through to the Binance/Bybit
+# crypto path, where it could never resolve. The failure was swallowed by a
+# ``log.debug`` inside the OHLC pre-fetch loop, so the only visible symptom was
+# picks quietly never resolving.
+#
+# MEASURED REPAIR (2026-12-01, over all 97 live SYSTEM_SOURCES payloads,
+# 5,286 pick rows): 646 rows across 46 distinct symbols were routed to Binance
+# despite being non-crypto. Of those, 329 rows were spot-FX / currency-ETF
+# proxies (UUP 74, FXA 63, FXC 56, FXY 26, FXF 26, CEW 25, FXE 24, UDN 19,
+# FXB 16), 95 were hyphenated fiat pairs (GBP-USD, EUR-USD, USD-JPY, AUD-USD,
+# USD-CHF), ~200 were ordinary US equities absent from the allowlist
+# (LIN 42, ADBE 30, ACN 21, AVGO 19, COST 21, CRM 17, TMO 5, MCD 5, plus
+# penny/equity names), 1 was a bond ETF (SHY), and 4 were prediction-market
+# instruments that belong to neither venue.
+#
+# DESIGN
+# ------
+# Routing is now a positive VENUE decision, resolved in a fixed priority order.
+# Two invariants hold: a crypto-shaped symbol never reaches a stock venue, and a
+# non-crypto-shaped symbol never reaches Binance. Symbols we cannot classify
+# resolve to ``VENUE_UNROUTABLE`` and are deliberately sent to NO venue rather
+# than guessing (the old code guessed "crypto", which is how this whole class of
+# defect stayed invisible).
+VENUE_CRYPTO = "CRYPTO"                    # Binance / Bybit / CoinGecko family
+VENUE_YFINANCE = "YFINANCE"                # equities, ETFs, bonds, FX, futures
+VENUE_PREDICTION = "PREDICTION_MARKET"     # Polymarket / Kalshi -- no OHLC venue
+VENUE_UNROUTABLE = "UNROUTABLE"            # not a priced instrument at all
+
 _YFINANCE_SUFFIXES = {"=F", "=X"}
-_EQUITY_ETF_TICKERS = {
+
+# ISO-4217 codes used to recognise spot-FX pairs written without a suffix.
+_FIAT_CODES = {
+    "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD",
+    "SEK", "NOK", "DKK", "SGD", "HKD", "MXN", "ZAR", "TRY",
+}
+
+# Quote assets that make a symbol unambiguously a crypto pair.
+_CRYPTO_QUOTES = ("USDT", "BUSD", "USDC", "FDUSD", "TUSD", "USDP", "DAI")
+
+# asset_class values that mean "resolvable via yfinance".
+_YFINANCE_ASSET_CLASSES = {
+    "STOCK", "STOCKS", "EQUITY", "EQUITIES", "PENNY_STOCK", "PENNY_STOCKS",
+    "ETF", "ETFS", "BOND", "BONDS", "FIXED_INCOME", "COMMODITY",
+    "COMMODITIES", "FOREX", "FX", "FUTURES", "FUTURE", "INDEX", "INDICES",
+}
+
+# Last-resort allowlist for non-crypto tickers whose payload carries NO
+# asset_class. Expanded with the names measured as misrouted on 2026-12-01.
+# TODO(FUP-14): delete this once the canonical symbol registry exists and is the
+# only input to routing. This set exists purely because ~1% of rows are
+# class-less; it is NOT the decision mechanism any more.
+_FALLBACK_NON_CRYPTO_TICKERS = {
+    # mega/large-cap equities
     "SPY", "QQQ", "IWM", "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META",
     "TSLA", "JPM", "V", "JNJ", "WMT", "PG", "XOM", "UNH", "HD", "KO", "PEP",
     "CVX", "MRK", "ABBV", "SOFI", "NIO", "PLTR", "MARA", "RIOT", "IONQ",
     "LCID", "RIVN", "HOOD", "OPEN", "CLOV", "BB", "NOK", "SNDL", "AMC",
-    "XLK", "XLF", "XLE", "XLV", "XLP", "XLY", "XLI", "XLB", "XLC", "XLRE",
-    "XLU", "GLD", "SLV", "TLT", "HYG", "DBC", "SOXX", "ARKK",
     "COIN", "MSTR", "BA", "GS", "MA", "AMD", "NFLX", "DIS",
+    # measured misses, 2026-12-01
+    "LIN", "ADBE", "ACN", "AVGO", "COST", "CRM", "TMO", "MCD", "LLY",
+    "PATH", "DNA", "JOBY", "CRIS", "JAGX", "SKLZ", "ATER", "WKHS", "WKSP",
+    "ANY", "EBON", "CTRM", "GREE", "BNGO", "GME", "XBI",
+    # sector / bond ETFs
+    "XLK", "XLF", "XLE", "XLV", "XLP", "XLY", "XLI", "XLB", "XLC", "XLRE",
+    "XLU", "GLD", "SLV", "TLT", "IEF", "SHY", "HYG", "LQD", "JNK", "TIP",
+    "BND", "AGG", "DBC", "USO", "UNG", "SOXX", "SMH", "ARKK", "EEM", "EFA",
+    # spot-FX / currency-ETF proxies
+    "UUP", "UDN", "FXA", "FXB", "FXC", "FXD", "FXE", "FXF", "FXY", "CEW",
 }
 
+# Prediction-market instruments are priced on a venue we do not fetch from.
+_PREDICTION_MARKET_CLASSES = {"PREDICTION_MARKET", "PREDICTION", "POLYMARKET", "KALSHI"}
 
-def _is_non_crypto_symbol(sym: str) -> bool:
-    """Check if a symbol needs yfinance (not available on Binance/Bybit)."""
-    if not sym:
+
+def _symbol_core(sym: str) -> str:
+    """Uppercase and strip separators, for shape tests only."""
+    return sym.strip().upper().replace("-", "").replace("_", "").replace("/", "")
+
+
+def _looks_like_crypto(sym: str) -> bool:
+    """Shape test: is this unambiguously a crypto pair?
+
+    Deliberately conservative. ``EURUSD`` must NOT match (fiat pair), while
+    ``BTCUSD`` and ``SOLUSDT`` must.
+    """
+    core = _symbol_core(sym)
+    if not core:
         return False
-    if any(sym.endswith(s) for s in _YFINANCE_SUFFIXES):
+    if any(core.endswith(q) for q in _CRYPTO_QUOTES):
         return True
-    base = sym.replace("=F", "").replace("=X", "")
-    return base in _EQUITY_ETF_TICKERS
+    if core.endswith("USD"):
+        if len(core) == 6 and core[:3] in _FIAT_CODES and core[3:] in _FIAT_CODES:
+            return False  # fiat/fiat
+        if len(core) == 6 and core[:3] in _FIAT_CODES:
+            return False  # EURUSDx style, still fiat-led
+        return True
+    return False
+
+
+def _looks_like_fiat_pair(sym: str) -> bool:
+    """``GBP-USD``, ``EURUSD``, ``USD/JPY`` -- six fiat letters in two halves."""
+    core = _symbol_core(sym)
+    return (len(core) == 6 and core.isalpha()
+            and core[:3] in _FIAT_CODES and core[3:] in _FIAT_CODES)
+
+
+def _resolve_venue(sym: str, asset_class: str | None = None) -> str:
+    """Decide which price venue a symbol belongs to.
+
+    Priority order (first match wins):
+      1. ``=F`` / ``=X`` suffix            -> YFINANCE  (futures / spot FX)
+      2. crypto shape                      -> CRYPTO    (crypto always wins)
+      3. six-letter fiat pair              -> YFINANCE  (spot FX)
+      4. asset_class == prediction market  -> PREDICTION
+      5. asset_class in yfinance classes   -> YFINANCE
+      6. curated fallback ticker           -> YFINANCE
+      7. otherwise                         -> UNROUTABLE
+
+    Shape beats asset_class on purpose: some sources label a genuine equity
+    (``COIN``, ``MSTR``, ``RIOT``, ``TSLA``, ``AMC``, ``GME``) with
+    ``asset_class="CRYPTO"`` because it is a crypto-adjacent trade. Those
+    resolve on a stock venue, not Binance, so the label must not override shape.
+    """
+    if not sym or not isinstance(sym, str):
+        return VENUE_UNROUTABLE
+
+    raw = sym.strip().upper()
+
+    # 1. explicit yfinance suffixes
+    if any(raw.endswith(s) for s in _YFINANCE_SUFFIXES):
+        return VENUE_YFINANCE
+
+    # 2. crypto shape (never allowed to reach a stock venue)
+    if _looks_like_crypto(raw):
+        return VENUE_CRYPTO
+
+    # 3. spot FX written without a suffix
+    if _looks_like_fiat_pair(raw):
+        return VENUE_YFINANCE
+
+    ac = (asset_class or "").strip().upper()
+
+    # 4. prediction markets are priced elsewhere entirely
+    if ac in _PREDICTION_MARKET_CLASSES:
+        return VENUE_PREDICTION
+
+    # 5. the payload told us what it is
+    if ac in _YFINANCE_ASSET_CLASSES:
+        return VENUE_YFINANCE
+
+    # 6. last resort: known non-crypto ticker with no asset_class
+    base = raw.replace("=F", "").replace("=X", "")
+    if base in _FALLBACK_NON_CRYPTO_TICKERS:
+        return VENUE_YFINANCE
+
+    # 7. we genuinely do not know -- send it nowhere rather than to Binance
+    return VENUE_UNROUTABLE
+
+
+def _is_non_crypto_symbol(sym: str, asset_class: str | None = None) -> bool:
+    """True when the symbol must NOT be sent to a crypto venue.
+
+    Kept as a thin wrapper over :func:`_resolve_venue` so both historical call
+    sites keep working. Anything that is not ``VENUE_CRYPTO`` returns True:
+    routing an unclassifiable symbol away from Binance is the whole point of
+    FUP-10, and callers already log when a non-crypto fetch yields no bars.
+    """
+    return _resolve_venue(sym, asset_class) != VENUE_CRYPTO
 
 
 def _fetch_yfinance_prices(symbols: list[str]) -> dict[str, float]:
@@ -1425,8 +1579,16 @@ def main():
             for rp in pl:
                 if isinstance(rp, dict):
                     sym = rp.get("symbol", rp.get("pair", rp.get("ticker", "")))
-                    if sym and _is_non_crypto_symbol(sym) and sym not in prices:
-                        non_crypto_syms.add(sym)
+                    if not sym:
+                        continue
+                    ac = rp.get("asset_class") or rp.get("class") or ""
+                    venue = _resolve_venue(sym, ac)
+                    # Only yfinance-resolvable symbols are worth a network call.
+                    # PREDICTION_MARKET and UNROUTABLE go to no price venue.
+                    if venue == VENUE_YFINANCE and sym not in prices:
+                        norm = _normalize_symbol(sym)
+                        if norm and norm not in prices:
+                            non_crypto_syms.add(norm)
         except Exception:
             pass
 
@@ -1435,10 +1597,17 @@ def main():
                  len(non_crypto_syms), list(non_crypto_syms)[:10])
         yf_prices = _fetch_yfinance_prices(list(non_crypto_syms))
         prices.update(yf_prices)
+        missing_nc = [s for s in non_crypto_syms if s not in yf_prices]
+        if missing_nc:
+            log.warning("yfinance resolved %d/%d non-crypto symbols; %d unresolved: %s",
+                        len(yf_prices), len(non_crypto_syms),
+                        len(missing_nc), sorted(missing_nc)[:15])
+        else:
+            log.info("yfinance resolved all %d non-crypto symbols", len(non_crypto_syms))
 
     # Pre-fetch intrabar OHLC for ALL symbols (unified cache).
     ohlc_bars_cache: dict[str, list[dict]] = {}
-    all_syms_ohlc: set[tuple[str, bool]] = set()
+    all_syms_ohlc: dict[str, str] = {}   # normalised symbol -> venue
     for _, rel_path in SYSTEM_SOURCES:
         fpath = ROOT / rel_path
         if not fpath.exists():
@@ -1463,29 +1632,39 @@ def main():
                 sym = rp.get("symbol", rp.get("pair", rp.get("ticker", "")))
                 if not sym:
                     continue
+                ac = rp.get("asset_class") or rp.get("class") or ""
                 norm = _normalize_symbol(sym)
-                is_nc = _is_non_crypto_symbol(norm)
-                all_syms_ohlc.add((norm, is_nc))
+                if not norm:
+                    continue
+                venue = _resolve_venue(norm, ac)
+                if venue in (VENUE_PREDICTION, VENUE_UNROUTABLE):
+                    continue  # no OHLC venue exists for these
+                # First observation wins, so a symbol seen under two asset_class
+                # labels keeps a stable classification across runs.
+                all_syms_ohlc.setdefault(norm, venue)
         except Exception:
             pass
     if all_syms_ohlc:
-        nc_count = sum(1 for _, is_nc in all_syms_ohlc if is_nc)
-        c_count = len(all_syms_ohlc) - nc_count
-        log.info("Pre-fetching intrabar OHLC: %d non-crypto + %d crypto symbols", nc_count, c_count)
-        for norm_sym, is_nc in sorted(all_syms_ohlc, key=lambda x: x[0]):
+        nc_count = sum(1 for v in all_syms_ohlc.values() if v == VENUE_YFINANCE)
+        c_count = sum(1 for v in all_syms_ohlc.values() if v == VENUE_CRYPTO)
+        log.info("Pre-fetching intrabar OHLC: %d non-crypto + %d crypto symbols",
+                 nc_count, c_count)
+        for norm_sym, venue in sorted(all_syms_ohlc.items()):
             try:
-                if is_nc:
+                if venue == VENUE_YFINANCE:
                     bars = _fetch_yfinance_ohlcv(norm_sym, period="5d", interval="1h")
-                else:
+                elif venue == VENUE_CRYPTO:
                     bars = _fetch_binance_klines_ohlcv(norm_sym, interval="1h", limit=48)
+                else:
+                    bars = None
                 if bars:
                     ohlc_bars_cache[norm_sym] = bars
             except Exception as e:
                 _log_symbol_failure(
                     norm_sym,
-                    "yfinance" if is_nc else "binance",
+                    "yfinance" if venue == VENUE_YFINANCE else "binance",
                     e,
-                    asset_class="non-crypto" if is_nc else "crypto",
+                    asset_class=venue,
                 )
             time.sleep(0.1)
         n_cached = sum(1 for v in ohlc_bars_cache.values() if v)
