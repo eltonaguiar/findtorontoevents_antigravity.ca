@@ -127,9 +127,25 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     done
 
     if git diff --cached --quiet; then
+        # A rejected push leaves our commit in local HEAD, so the next attempt sees
+        # no staged diff. Previously this branch only VERIFIED the remote and exited 1
+        # ("A prior push was rejected and local HEAD is not present on origin/main"),
+        # which turned every push race into a red run even though the commit was
+        # ready to go. Push it instead, then verify.
+        if [ "$prior_push_rejected" = true ] && ! _remote_has_head; then
+            echo "No new diff, but local HEAD is ahead of origin/main — retrying push of existing commit"
+            push_output=$(timeout "${GIT_NET_TIMEOUT}" git push origin main 2>&1) && push_rc=0 || push_rc=$?
+            echo "$push_output" | _sanitize
+            if [ $push_rc -eq 0 ] || _remote_has_head; then
+                echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
+                exit 0
+            fi
+            echo "Push of existing commit failed on attempt $attempt, backing off ${backoff}s..."
+            sleep $backoff
+            backoff=$((backoff * 2))
+            continue
+        fi
         echo "No changes after pull — already up to date"
-        # A failed push leaves our commit in local HEAD, so the next attempt sees
-        # no staged diff. Do NOT report success unless the remote actually has it.
         if [ "$prior_push_rejected" = true ]; then
             if _remote_has_head; then
                 echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
