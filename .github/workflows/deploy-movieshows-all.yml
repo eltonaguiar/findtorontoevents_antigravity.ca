@@ -92,7 +92,11 @@ jobs:
                   except: ftp.mkd(part); ftp.cwd(part)
               with open(local, 'rb') as f:
                   ftp.storbinary('STOR ' + fname, f)
-              print(f'   {fname}  findtorontoevents.ca/{remote_dir.split(\"/\",1)[1] if \"/\" in remote_dir else remote_dir}')
+              local_size = os.path.getsize(local)
+              remote_size = ftp.size(fname)
+              if remote_size is not None and remote_size != local_size:
+                  raise RuntimeError(f'{fname} upload size mismatch on findtorontoevents.ca: local={local_size} remote={remote_size}')
+              print(f'   {fname}  findtorontoevents.ca/{remote_dir.split(\"/\",1)[1] if \"/\" in remote_dir else remote_dir}  ({local_size} bytes, size-verified)')
               if fname == 'fetch_new_content.php':
                   from urllib.parse import urlencode
                   query = urlencode({'key': key, 'mode': 'ratings'})
@@ -181,7 +185,11 @@ jobs:
                   except: ftp.mkd(part); ftp.cwd(part)
               with open(local, 'rb') as f:
                   ftp.storbinary('STOR ' + fname, f)
-              print(f'   {fname}  tdotevent.ca/{remote_dir.split(\"/\",1)[1] if \"/\" in remote_dir else remote_dir}')
+              local_size = os.path.getsize(local)
+              remote_size = ftp.size(fname)
+              if remote_size is not None and remote_size != local_size:
+                  raise RuntimeError(f'{fname} upload size mismatch on tdotevent.ca: local={local_size} remote={remote_size}')
+              print(f'   {fname}  tdotevent.ca/{remote_dir.split(\"/\",1)[1] if \"/\" in remote_dir else remote_dir}  ({local_size} bytes, size-verified)')
           ftp.quit()
           print(' tdotevent.ca deploy complete')
           "
