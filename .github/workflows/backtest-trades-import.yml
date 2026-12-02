@@ -66,6 +66,11 @@ jobs:
       DB_NAME_BACKTESTS: ejaguiar1_backtests
       MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+      # The importer reads BACKTESTS_DB_* (audit_trail/import_backtest_trades.py:46-48);
+      # this job only exported DB_*_BACKTESTS, so it fell through to AUDIT_DB_*
+      # (never set here) and then to the literal default password "stocks", producing
+      # "(1045, Access denied for user 'ejaguiar1_stocks'@'<runner-ip>')" on 2026-12-02.
+      # Same secrets, correct names.
       BACKTESTS_DB_USER: ejaguiar1_backtests
       BACKTESTS_DB_PASS: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD }}
       BACKTESTS_DB_NAME: ejaguiar1_backtests
@@ -84,32 +89,27 @@ jobs:
       - name: Diagnose credentials (presence only, never values)
         run: python tools/db_env.py
 
-      - name: Pre-flight — record MAX(id)
+      - name: Pre-flight — record table marker
         id: before
         run: |
           python - <<'PY'
           import os, pymysql
           from tools.db_env import get_backtests_creds
+          from tools.bt_trades_progress import read_progress, format_progress
           c = get_backtests_creds()
           conn = pymysql.connect(host=c["host"], port=c["port"], user=c["user"],
                                  password=c["password"], database=c["database"],
                                  connect_timeout=30, read_timeout=60)
-          with conn.cursor() as cur:
-              # MAX(id) is PK-index-optimised (0.01s). MAX(imported_at) is NOT
-              # indexed and does a full scan of 34.6M rows, which exceeds
-              # read_timeout and drops the connection (measured 2026-12-01:
-              # OperationalError 2013 after 60.1s). Read the newest row by PK
-              # order instead -- same pattern as tools/db_freshness_check.py.
-              cur.execute(
-                  "SELECT MAX(id), "
-                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
-              )
-              mid, mx = cur.fetchone()
+          # The ordering column is resolved from information_schema instead of being
+          # assumed: this step read MAX(id) and died 2026-12-02 with "1054 Unknown
+          # column 'id'", which skipped the Import step entirely.
+          p = read_progress(conn)
           conn.close()
-          print(f"before: max_id={mid}  max_imported_at={mx}")
+          print(format_progress("before", p))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write(f"max_id={mid}\n")
-              f.write(f"max_imported={mx}\n")
+              f.write(f"marker_kind={p['kind']}\n")
+              f.write(f"marker_col={p['column'] or ''}\n")
+              f.write(f"marker_value={p['value']}\n")
           PY
 
       - name: Dry run (always logged)
@@ -122,30 +122,28 @@ jobs:
       - name: Post-flight — after-state and delta
         if: ${{ github.event.inputs.dry_run != 'true' }}
         env:
-          BEFORE_ID: ${{ steps.before.outputs.max_id }}
+          BEFORE_VALUE: ${{ steps.before.outputs.marker_value }}
+          BEFORE_KIND: ${{ steps.before.outputs.marker_kind }}
         run: |
           python - <<'PY'
           import os, pymysql
           from tools.db_env import get_backtests_creds
+          from tools.bt_trades_progress import read_progress, format_progress
           c = get_backtests_creds()
           conn = pymysql.connect(host=c["host"], port=c["port"], user=c["user"],
                                  password=c["password"], database=c["database"],
                                  connect_timeout=30, read_timeout=60)
-          with conn.cursor() as cur:
-              # Same PK-order read as pre-flight; MAX(imported_at) is unindexed.
-              cur.execute(
-                  "SELECT MAX(id), "
-                  "(SELECT imported_at FROM bt_backtest_trades ORDER BY id DESC LIMIT 1)"
-              )
-              mid, mx = cur.fetchone()
+          p = read_progress(conn)
           conn.close()
-          before = int(os.environ.get("BEFORE_ID") or 0)
-          print(f"after:  max_id={mid}  max_imported_at={mx}")
-          print(f"delta:  {0 if mid is None else int(mid) - before} rows")
+          before = int(os.environ.get("BEFORE_VALUE") or 0)
+          print(format_progress("after ", p))
+          note = "" if p["kind"] == os.environ.get("BEFORE_KIND") else " (marker kind changed)"
+          delta = p["value"] - before
+          print(f"delta:  {delta} rows (marker {p['kind']}){note}")
           # The importer is idempotent, so zero new rows is a legitimate outcome
-          # when nothing new closed. Do not fail on delta; fail only on an
-          # unreadable table, which would mean the write path broke.
-          if mid is None:
-              raise SystemExit("::error::bt_backtest_trades unreadable after import")
+          # when nothing new closed. Do not fail on delta; fail only on a table that
+          # went backwards or is unreadable, which means the write path broke.
+          if delta < 0:
+              raise SystemExit("::error::bt_backtest_trades lost rows during import")
           print("OK — import step completed and table is readable")
           PY
