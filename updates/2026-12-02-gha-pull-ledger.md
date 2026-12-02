@@ -80,7 +80,7 @@ All commands run locally against a throwaway ledger; no GitHub calls were made.
 
 ```
 pytest tests/test_gha_pull_ledger.py tests/test_gha_web_census_ledger.py -q
-49 passed in 0.20s
+51 passed in 0.20s
 ```
 
 The suite targets the ways a ledger fails at its job, not the argparse surface:
@@ -143,7 +143,7 @@ workflow:.github/workflows/deploy-battleground-ftp.yml: fresh (age 0 min, expire
 ```
 
 ```
-49 passed in 0.20s   (40 ledger + 9 census wiring)
+51 passed in 0.20s   (42 ledger + 9 census wiring)
 ```
 
 ### Not shipped here: the sweep wiring

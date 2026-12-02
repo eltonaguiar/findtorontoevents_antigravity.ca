@@ -92,6 +92,7 @@ KNOWN_KINDS = (
     "pr_list",
     "pr_checks",
     "pr_files",
+    "issue_list",
     "rate_limit",
     "repo_meta",
     "dispatch",
@@ -109,6 +110,11 @@ DEFAULT_TTL_MIN = {
     "pr_list": 15,
     "pr_checks": 10,
     "pr_files": 120,
+    # Issues change as slowly as PRs, and the cost of a stale answer is the same
+    # shape: an agent re-lists them, reads the same two numbers, and re-derives
+    # the same triage. Added after recording an issue list and being warned that
+    # the kind was unknown, which is the tool telling you it cannot help yet.
+    "issue_list": 60,
     "rate_limit": 5,
     "repo_meta": 1440,
     "dispatch": 60,

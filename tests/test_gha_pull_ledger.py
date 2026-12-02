@@ -29,6 +29,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from tools.gha_pull_ledger import (  # noqa: E402
     DEFAULT_TTL_MIN,
+    KNOWN_KINDS,
     MAX_LINE,
     append_record,
     assess,
@@ -280,6 +281,26 @@ def test_coverage_counts_only_newest_per_key_as_fresh(tmp_path):
     assert cov["records"] == 2
     assert cov["fresh"] == 1
     assert cov["stale"] == 0
+
+
+def test_every_known_kind_has_a_default_ttl():
+    """A kind with no TTL cannot be reused safely, so it should not exist.
+
+    ``record`` warns and continues when the kind is unknown, which is right - it
+    must not refuse to record a real finding. But that warning is easy to scroll
+    past, and it is the tool saying it cannot answer questions about that kind
+    yet. This is the assertion that keeps the registry honest instead of relying
+    on someone noticing the warning.
+    """
+    assert set(KNOWN_KINDS) == set(DEFAULT_TTL_MIN)
+    for kind, ttl in DEFAULT_TTL_MIN.items():
+        assert ttl > 0, f"{kind} has a non-positive TTL"
+
+
+def test_issue_list_is_a_known_kind():
+    """Added after recording an issue list and being told the kind was unknown."""
+    assert "issue_list" in KNOWN_KINDS
+    assert DEFAULT_TTL_MIN["issue_list"] > 0
 
 
 def test_coverage_is_independent_of_the_wall_clock(tmp_path):
