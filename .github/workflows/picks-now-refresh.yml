@@ -8,6 +8,9 @@ on:
     - cron: "27 6,12,18 * * *"
   workflow_dispatch:  # manual trigger
 
+env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+
 permissions:
   contents: write
 
