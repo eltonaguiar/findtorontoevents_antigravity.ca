@@ -43,7 +43,12 @@ DEFAULT_LEDGER = os.path.join("reports", "gha_analysis_ledger.jsonl")
 # `latest` and `log` are already used by another writer in this repo; accepting them keeps one
 # ledger instead of two competing ones.
 KINDS = ("rate_limit", "workflows", "runs", "jobs", "logs", "annotations", "artifacts",
-         "analysis", "latest", "log")
+         "analysis", "latest", "log", "workflow", "audit", "skip", "stale")
+
+# `tools/gha_log_sweep.py` writes a second ledger with its own vocabulary
+# (key/summary/cost/status). Two ledgers that each know half the answer is the
+# rework bug this tool exists to prevent, so a query reads both.
+EXTRA_LEDGERS = (os.path.join("reports", "gha_pull_ledger.jsonl"),)
 
 
 def _ts(entry: dict) -> str:
@@ -90,6 +95,40 @@ def record(entry: dict, ledger: str = DEFAULT_LEDGER) -> dict:
     return entry
 
 
+def _normalise_foreign(entry: dict) -> dict:
+    """Map the pull-ledger vocabulary (key/summary/cost) onto ours."""
+    out = dict(entry)
+    out.setdefault("kind", "log")
+    out.setdefault("scope", str(entry.get("key") or ""))
+    out.setdefault("note", str(entry.get("summary") or ""))
+    out.setdefault("calls", int(entry.get("cost") or 0))
+    out.setdefault("repo", "")
+    return out
+
+
+def load_all(ledger: str = DEFAULT_LEDGER, extras=None):
+    """Every entry any writer has recorded, whichever ledger it landed in."""
+    # Resolved at call time, not at import time: the pull-ledger list is
+    # configurable and a default bound at def-time silently ignores that.
+    extras = EXTRA_LEDGERS if extras is None else extras
+    entries = [_normalise_foreign(e) for e in load(ledger)]
+    seen = {os.path.abspath(ledger)}
+    for extra in extras:
+        path = os.path.abspath(extra)
+        if path in seen or not os.path.exists(path):
+            continue
+        seen.add(path)
+        entries += [_normalise_foreign(e) for e in load(extra)]
+    return entries
+
+
+def guard(kind: str, repo: str = "", scope: str = "", max_age_min: float = 60.0,
+          ledger: str = DEFAULT_LEDGER):
+    """Sweep gate: entries matching this pull, if still fresh enough to reuse."""
+    return find(load_all(ledger), kind=kind or None, repo=repo or None,
+                scope=scope or None, max_age_min=max_age_min)
+
+
 def load(ledger: str = DEFAULT_LEDGER):
     entries = []
     try:
@@ -125,7 +164,10 @@ def find(entries, kind=None, repo=None, scope=None, max_age_min=None, now=None):
     for entry in entries:
         if kind and entry.get("kind") != kind:
             continue
-        if repo and repo not in _entry_repo(entry) and _entry_repo(entry) not in repo:
+        entry_repo = _entry_repo(entry)
+        # An entry with no repo (the pull ledger's rate_limit/quota notes) applies to
+        # every repo; it must not be treated as a match for a *different* named repo.
+        if repo and entry_repo and repo not in entry_repo and entry_repo not in repo:
             continue
         if scope and scope not in _entry_scope(entry):
             continue
@@ -188,19 +230,28 @@ def main(argv=None) -> int:
     rec.add_argument("--note", default="")
     rec.add_argument("--workflow", default="", help="workflow name (interop with the other writer)")
     rec.add_argument("--run-id", default="", help="run id (interop with the other writer)")
+    rec.add_argument("--status", default="", help="run/step status, e.g. completed or blocked")
+    rec.add_argument("--conclusion", default="", help="success / failure / cancelled")
 
-    hv = sub.add_parser("have", help="is there a fresh entry? (exit 3 = no)")
+    hv = sub.add_parser("have", aliases=["has"], help="is there a fresh entry? (exit 3 = no)")
     hv.add_argument("--kind", default="")
     hv.add_argument("--repo", default="")
     hv.add_argument("--scope", default="")
+    hv.add_argument("--run-id", default="", help="shorthand for --scope <run id>")
     hv.add_argument("--max-age-min", type=float, default=120.0)
 
-    st = sub.add_parser("status", help="summarise the ledger")
+    gd = sub.add_parser("guard", help="sweep gate: exit 4 when a fresh equivalent pull exists")
+    gd.add_argument("--kind", default="")
+    gd.add_argument("--repo", default="")
+    gd.add_argument("--scope", default="")
+    gd.add_argument("--max-age-min", type=float, default=60.0)
+
+    st = sub.add_parser("status", aliases=["query"], help="summarise the ledger")
     st.add_argument("--json", action="store_true")
     st.add_argument("--md", action="store_true")
 
     args = ap.parse_args(argv)
-    entries = load(args.ledger)
+    entries = load_all(args.ledger)
 
     if args.cmd == "record":
         payload = {"kind": args.kind, "repo": args.repo, "scope": args.scope,
@@ -209,17 +260,32 @@ def main(argv=None) -> int:
             payload["workflow"] = args.workflow
         if args.run_id:
             payload["run_id"] = args.run_id
+        if args.status:
+            payload["status"] = args.status
+        if args.conclusion:
+            payload["conclusion"] = args.conclusion
         entry = record(payload, args.ledger)
         print(json.dumps(entry, sort_keys=True))
         return 0
 
-    if args.cmd == "have":
+    if args.cmd in ("have", "has", "guard"):
+        scope = args.scope or args.run_id if args.cmd != "guard" else args.scope
         hits = find(entries, kind=args.kind or None, repo=args.repo or None,
-                    scope=args.scope or None, max_age_min=args.max_age_min)
+                    scope=scope or None, max_age_min=args.max_age_min)
+        blocked = 4 if args.cmd == "guard" else 3
+        if args.cmd == "guard" and hits:
+            for hit in sorted(hits, key=_ts, reverse=True)[:3]:
+                print("fresh pull already recorded: %s  %-11s %-34s artifact=%s" % (
+                    _ts(hit)[:19], hit.get("kind", "?"), _entry_repo(hit)[:34],
+                    hit.get("artifact") or "—"))
+            print("refusing to sweep: reuse the recorded artifact, or pass --force")
+            return blocked
         if not hits:
-            print("no fresh entry (kind=%s repo=%s scope=%s within %g min) — fetch it"
-                  % (args.kind or "*", args.repo or "*", args.scope or "*", args.max_age_min))
-            return 3
+            print("no fresh entry (kind=%s repo=%s scope=%s within %g min) — %s"
+                  % (args.kind or "*", args.repo or "*", scope or "*", args.max_age_min,
+                     "clear to sweep" if args.cmd == "guard" else "fetch it"))
+            # guard: nothing recorded => the sweep may proceed. have: nothing => caller fetches.
+            return 0 if args.cmd == "guard" else 3
         for hit in sorted(hits, key=_ts, reverse=True)[:3]:
             print("%s  %-11s %-42s calls=%s  artifact=%s  note=%s" % (
                 _ts(hit)[:19], hit.get("kind", "?"), _entry_repo(hit)[:42],
