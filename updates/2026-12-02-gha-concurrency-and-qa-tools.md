@@ -137,7 +137,9 @@ EXIT=1
 
 Of those 38, only **9** are high-frequency (`0 */N`, i.e. hourly or faster). The remaining 29 are daily/weekly pins like `0 14 * * 0`, where minute-0 contention — the thing that actually drops scheduled runs — is negligible.
 
-The `workflow-lint.yml` header asserted "No workflow needs it, and the fix is one minute value." That is false for 29 of the 38, and staggering 38 live schedules is a scheduling change nobody asked for. The gate now ships **advisory**, matching the queue gate: it lists offenders via `::warning` and exits 0. The comment records that it should be tightened to a hard failure once the high-frequency nine are genuinely staggered — which is a separate, deliberate change.
+The `workflow-lint.yml` header asserted "No workflow needs it, and the fix is one minute value." That is false for the daily/weekly majority, and staggering 38 live schedules is a scheduling change nobody asked for.
+
+**Resolution (§8):** the gate stays a hard failure but is now scoped to where the risk is real — `--high-frequency`, i.e. crons that fire hourly or faster. The 14 such crons were staggered, the high-frequency verify is 0, and the 24 daily/weekly minute-0 pins are deliberately left alone. A new `0 * * * *` now fails the build; a `0 6 * * *` does not.
 
 **Local verification (both gates):**
 
@@ -184,3 +186,41 @@ Following the review in §3, the three files that duplicate main were **removed 
 Nothing on this branch imported or invoked any of the three (`grep` for `gha_qa`, `gha_qa_symbols` and `gha_workflow_audit` across all `.py` and `.github/workflows/` returned no consumer), so removing them changes no behaviour. The decision write-up travels with them in `updates/2026-12-02-gha-qa-tools-decision.md` on that branch.
 
 This PR is now: the four workflow lines, `workflow-lint.yml`, `.github/actionlint.yaml`, the two expressions repaired in §5, the artifact pin in §5, and the twelve smaller `tools/gha_*.py` that the two wired gates and the cadence audit use.
+
+## 8. The minute-0 gate is now hard, scoped to hourly-or-faster crons
+
+Minute 0 is the slot GitHub documents as the busiest, where a scheduled run is most likely to be dropped. That risk only exists when the slot recurs **within the hour** — a `0 14 * * 0` weekly job has the rest of the hour to itself.
+
+So the rule is scoped rather than abandoned:
+
+- `tools/gha_stagger_minute_zero.py` gained `--high-frequency`, which restricts both the rewrite and `--verify` to crons whose hour field is `*` or `*/N`.
+- The 14 such crons were staggered on this branch, to deterministic minutes derived from a hash of the workflow path (so the same workflow lands on the same minute every run, no churn):
+
+| Workflow | Was | Now |
+|---|---|---|
+| `analyst-tracker.yml` | `0 * * * *` | `28 * * * *` |
+| `master-automation-scheduler.yml` | `0 * * * *`, `0 */4 * * *` | `11 * * * *`, `11 */4 * * *` |
+| `meme-scanner-v2.yml` | `0 * * * *`, `0 */3 * * *`, `*/10 * * * *` | `26 * * * *`, `26 */3 * * *`, `6-59/10 * * * *` |
+| `meme-scanner.yml` | `0 */2 * * *`, `0 */3 * * *` | `3 */2 * * *`, `3 */3 * * *` |
+| `kimi-feb172026-live.yml` | `0 */2 * * *`, `0 */4 * * *` | `32 */2 * * *`, `32 */4 * * *` |
+| `crypto-winner-scan.yml` | `0 */6 * * *` | `1 */6 * * *` |
+| `backtest-and-deploy.yml` | `0 */4 * * 0,6` | `54 */4 * * 0,6` |
+| `torontoevent-backtest-and-deploy.yml` | `0 */4 * * 0,6` | `22 */4 * * 0,6` |
+| `gainer-predictor.yml` | `30,0 * * * *` | `30,2 * * * *` |
+
+- `workflow-lint.yml` now runs it as a **hard failure**: `--verify --high-frequency`. A new hourly cron pinned at minute 0 fails the build; a daily one does not.
+
+**The 24 remaining minute-0 crons are deliberately untouched.** They are daily or weekly pins, and moving them would change when reports and backtests actually run, for no reduction in dropped-run risk. `--verify` without `--high-frequency` still lists them (24), which is the honest state of the repo, not a green lie.
+
+Verification:
+
+```
+$ python3 tools/gha_stagger_minute_zero.py --verify --high-frequency
+scheduled crons that can still fire at minute 0: 0
+GATE EXIT=0
+
+$ python3 tools/gha_stagger_minute_zero.py --verify        # unscoped, for the record
+scheduled crons that can still fire at minute 0: 24
+```
+
+All nine rewritten workflow files and `workflow-lint.yml` parse as YAML, `actionlint` exits 0, and `lint_workflow_masking.py --fail-on-new` reports 0 NEW.

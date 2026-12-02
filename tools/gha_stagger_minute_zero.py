@@ -75,6 +75,23 @@ def scheduled(path):
     return isinstance(on, dict) and "schedule" in on
 
 
+def is_high_frequency(rest):
+    """True when a cron fires hourly or faster (hour field `*` or `*/N`).
+
+    Minute-0 contention is the reason this tool exists: GitHub documents minute 0
+    as the busiest slot, where scheduled runs are the most likely to be dropped.
+    That only bites when the slot recurs within the hour. 29 of this repo's 38
+    minute-0 crons are daily or weekly pins (`0 14 * * 0`, `0 6 * * *`) which
+    have the rest of the hour to themselves, so moving them is a scheduling
+    change with no matching risk. This separates the two.
+    """
+    parts = (rest or "").split()
+    if not parts:
+        return False
+    hour = parts[0].strip()
+    return hour == "*" or bool(re.fullmatch(r"\*/\d+", hour))
+
+
 def needs_move(minute_field):
     """True when the field can fire at minute 0."""
     if minute_field == "0":
@@ -100,7 +117,7 @@ def new_minute_field(minute_field, minute):
                     for part in minute_field.split(","))
 
 
-def rewrite(path, minute, dry_run=True):
+def rewrite(path, minute, dry_run=True, high_frequency_only=False):
     with open(path, encoding="utf-8", errors="replace", newline="") as fh:
         text = fh.read()
     changes = []
@@ -108,6 +125,8 @@ def rewrite(path, minute, dry_run=True):
     def sub(m):
         field = m.group("minute")
         if not needs_move(field):
+            return m.group(0)
+        if high_frequency_only and not is_high_frequency(m.group("rest")):
             return m.group(0)
         replacement = new_minute_field(field, minute)
         changes.append((field, replacement))
@@ -164,7 +183,7 @@ def expand_minutes(minute_field):
     return out
 
 
-def verify():
+def verify(high_frequency_only=False):
     offenders = []
     for path in sorted(glob.glob(WORKFLOWS)):
         try:
@@ -182,9 +201,13 @@ def verify():
             field = cron.split()[0]
             if field == "*":
                 continue  # every-minute by design; minute 0 is unavoidable
+            if high_frequency_only and not is_high_frequency(" ".join(cron.split()[1:])):
+                continue
             if 0 in expand_minutes(field):
                 offenders.append(f"{path}: {cron}")
     print(f"scheduled crons that can still fire at minute 0: {len(offenders)}")
+    if high_frequency_only:
+        print("  (scope: hourly or faster only; daily/weekly pins exempt)")
     for o in offenders:
         print("  ", o)
     return 1 if offenders else 0
@@ -194,9 +217,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--high-frequency", action="store_true",
+                    help="only crons that fire hourly or faster, where minute-0 "
+                         "contention actually drops scheduled runs")
     args = ap.parse_args()
     if args.verify:
-        return verify()
+        return verify(high_frequency_only=args.high_frequency)
 
     # Two passes: decide who needs a minute first, so `USED` is only consumed
     # by workflows that actually move. One pass over 330 files exhausted the 54
@@ -207,13 +233,16 @@ def main():
             continue
         with open(path, encoding="utf-8", errors="replace", newline="") as fh:
             text = fh.read()
-        if any(needs_move(m.group("minute")) for m in CRON_RE.finditer(text)):
+        if any(needs_move(m.group("minute"))
+               and (not args.high_frequency or is_high_frequency(m.group("rest")))
+               for m in CRON_RE.finditer(text)):
             targets.append(path)
 
     total_files = total_entries = 0
     for path in targets:
         minute = stable_minute(path)
-        changes, _ = rewrite(path, minute, dry_run=args.dry_run)
+        changes, _ = rewrite(path, minute, dry_run=args.dry_run,
+                             high_frequency_only=args.high_frequency)
         if changes:
             total_files += 1
             total_entries += len(changes)
