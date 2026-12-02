@@ -178,3 +178,14 @@ Open PRs were inspected before editing anything:
 - oracle/hotfix/summary Q7s → PR #1330; Copy Trader push loop → PR #1323;
   `safe_commit_push.sh` → PRs #1323 + #1326.
 - ops-log-audit ARM `json.load` guard → still hermes-owned (no COMS nod yet).
+
+### Round 2 addendum: the "5 parse errors" were a Windows artifact, tool fixed
+`gha_quality_framework.py` read workflow files with `read_text()` (locale
+default). On Windows agents (cp1252) five UTF-8 workflows — battle_test,
+claude-gainer-ml-live, quant-auditor-fast-pr, scrape-events,
+sports-smoke-and-e2e — raised `UnicodeDecodeError`, i.e. **those 5 files were
+invisible to every rule** for any agent running the gate locally (CI on Linux
+sees 0). The three `read_text()` calls now specify `encoding="utf-8"`.
+Verified: `--self-test` exit 0, `parse errors: 0`, gate still reports exactly
+the 3 NEW from PR #1330, `py_compile` OK. Discovered because my own local
+reproduction showed 5 errors while a direct UTF-8 parse showed 0.
