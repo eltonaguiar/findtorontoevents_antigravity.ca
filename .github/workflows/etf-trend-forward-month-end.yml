@@ -25,7 +25,11 @@ permissions:
 jobs:
   month-end:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 2026-12-02: raised 10 -> 30. The git-auto-commit step (Commit the ledger record)
+    # fetches+pushes to this ~50k-file, constantly-pushed repo and routinely exceeds 10m;
+    # run 46762710790 was cancelled at the 10m cap ("The operation was canceled."), not by
+    # concurrency -- this workflow already has its own group with cancel-in-progress: false.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v6
