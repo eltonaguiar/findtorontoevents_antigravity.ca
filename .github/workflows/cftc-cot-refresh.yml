@@ -28,4 +28,19 @@ jobs:
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
           DB_NAME_STOCKS: ejaguiar1_stocks
-        run: python3 tools/refresh_cftc_cot.py --execute --weeks "${{ github.event.inputs.weeks || '12' }}"
+          # Passed via env, never interpolated into the shell line: a dispatch
+          # input is attacker-controllable text and must not become shell syntax.
+          COT_WEEKS: ${{ github.event.inputs.weeks || '12' }}
+        run: |
+          set -euo pipefail
+          case "$COT_WEEKS" in
+            ''|*[!0-9]*)
+              echo "::error::weeks must be a non-negative integer, got '$COT_WEEKS'"
+              exit 1
+              ;;
+          esac
+          if [ "$COT_WEEKS" -lt 1 ] || [ "$COT_WEEKS" -gt 520 ]; then
+            echo "::error::weeks must be between 1 and 520, got '$COT_WEEKS'"
+            exit 1
+          fi
+          python3 tools/refresh_cftc_cot.py --execute --weeks "$COT_WEEKS"

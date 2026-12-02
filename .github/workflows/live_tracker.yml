@@ -16,8 +16,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # One repo-wide gh-pages deploy group, shared with fix-battleground.yml and
+  # deploy-bestiejob-page.yml. peaceiris publishes with keep_files=false, so a
+  # concurrent writer loses its commit; serializing removes that race.
+  # cancel-in-progress: false so an in-flight publish is never aborted.
+  group: github-pages
+  cancel-in-progress: false
 
 jobs:
   update-dashboard:

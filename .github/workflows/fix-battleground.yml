@@ -1,5 +1,13 @@
 name: Fix Battleground Deployment
 
+# SAFETY (2026-12-02 hardening):
+#  - No force push. `--force` here overwrote every commit other gh-pages writers
+#    made between our checkout and our push (deploy-bestiejob-page.yml,
+#    live_tracker.yml via peaceiris keep_files=false). We now push normally, and
+#    rebase + retry when the push is rejected.
+#  - One repo-wide `github-pages` concurrency group, shared with the other
+#    gh-pages writers, so two deploys are never in flight at once.
+#  - Commit message carries [skip ci] so the push can never re-trigger this loop.
 on:
   workflow_dispatch:
   push:
@@ -12,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: github-pages
   cancel-in-progress: false
 
 jobs:
@@ -34,9 +42,7 @@ jobs:
           git checkout origin/main -- battleground/
           ls -la battleground/
 
-      - name: Commit and push
-        env:
-          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+      - name: Commit and push (non-destructive)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -45,8 +51,20 @@ jobs:
             echo "No changes to commit"
             exit 0
           fi
-          git commit -m "Update battleground from main"
-          git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
-          # Force push to gh-pages (deployment branch - always overwrite with latest)
-          git push origin HEAD:gh-pages --force
+          git commit -m "Update battleground from main [skip ci]"
 
+          # Never force. Rebase onto gh-pages and retry when another writer won
+          # the race; if the rebase conflicts, fail loudly instead of clobbering
+          # the other writer's commit.
+          for attempt in 1 2 3 4 5; do
+            if push_out=$(git push origin HEAD:gh-pages 2>&1); then
+              echo "$push_out"
+              echo "Pushed battleground/ to gh-pages (attempt $attempt)"
+              exit 0
+            fi
+            echo "$push_out"
+            echo "::warning::gh-pages push rejected (attempt $attempt) - rebasing and retrying"
+            git pull --rebase origin gh-pages
+          done
+          echo "::error::push to gh-pages failed after rebase retries"
+          exit 1
