@@ -48,6 +48,7 @@ from collections import Counter
 import json
 import os
 import sys
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -519,6 +520,12 @@ def main(argv: list[str] | None = None) -> int:
                         reader=reader, read_via=read_via)
     except Exception as exc:  # no DB / no creds -> honest failure, never a fake ledger
         print(f"ERROR: ingestion unavailable ({type(exc).__name__}: {exc})", file=sys.stderr)
+        # Type + message alone left this un-debuggable: the CI failure was
+        # "TypeError: str.replace() takes no keyword arguments" for weeks with no frame,
+        # and it does not reproduce on the pymysql path, only on --source-url.
+        tb = traceback.format_exc(limit=8).strip().splitlines()
+        for line in tb[-8:]:
+            print(f"  {line}", file=sys.stderr)
         return 3
     if args.json:
         print(json.dumps(report, indent=2, default=str))
