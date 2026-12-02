@@ -204,6 +204,16 @@ jobs:
           ALPHA_CONFLUENCE: "1"
           ALPHA_TOURNAMENT: "1"
           ALPHA_MIN_FAMILIES: "2"
+          # audit_sync.sync_to_mysql() resolves AUDIT_DB_* (MYSQL_* first, but those
+          # are deliberately NOT exported here — audit-dashboard.yml documents that
+          # stale MYSQL_* secrets shadow the correct AUDIT_DB_* values and produce
+          # 1045 Access denied). Without these four the scan logged "[AUDIT SYNC]
+          # MySQL credentials not found in env -- skipping MySQL sync" 20+ times
+          # while the job stayed green.
+          AUDIT_DB_HOST: mysql.50webs.com
+          AUDIT_DB_USER: ejaguiar1_stocks
+          AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          AUDIT_DB_NAME: ejaguiar1_stocks
           CRYPTOPANIC_API_KEY: ${{ secrets.CRYPTOPANIC_API_KEY }}
           ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
           ETHPLORER_API_KEY: ${{ secrets.ETHPLORER_API_KEY }}
@@ -394,7 +404,11 @@ jobs:
       #  Elite Scorer: score ALL picks (including copy trader / CTA / multi-asset) 
       - name: Score all picks with elite_scorer
         env:
-          PYTHONPATH: ${{ github.workspace }}
+          # elite_scorer.py lives in alpha_engine/, so the workspace root alone is
+          # not importable: the step logged "ModuleNotFoundError: No module named
+          # 'elite_scorer'" and fell through to its `|| echo` guard, leaving every
+          # pick unscored while the job reported success.
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/alpha_engine
         run: |
           python -c "
           from elite_scorer import enrich_picks_with_elite_score

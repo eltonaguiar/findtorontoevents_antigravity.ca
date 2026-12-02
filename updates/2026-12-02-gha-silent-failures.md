@@ -1,0 +1,76 @@
+# 2026-12-02 — close four GitHub Actions silent failures
+
+Source: `reports/GHA_AUDIT_2026-12-02.md` (410 logs read across 413 workflows). Each item below was a
+**job that reported success while doing nothing**, which is why none of them showed up as red.
+
+## 1. Kelly position sizing never ran
+
+`alpha_engine/production_scanner.py` (section 6h) does `from kelly_position_sizer import
+apply_kelly_sizing`, but `kelly_position_sizer.py` never defined that name. The import raised
+`ImportError`, the surrounding `except` printed `[KELLY] Position sizing skipped (non-fatal):
+cannot import name 'apply_kelly_sizing' from 'kelly_position_sizer'`, and the scan continued.
+
+**Change:** added `apply_kelly_sizing(picks, portfolio_value, fraction)` — a thin, non-raising
+wrapper over the existing `compute_position_size()`, skipping picks that already carry
+`kelly_size_usd`.
+
+**Verified:** `apply_kelly_sizing` on two picks returns USD sizes (BTCUSDT 416.67, AAPL 394.57 at a
+10k bankroll) and mutates in place. The exact import that used to raise now succeeds.
+
+## 2. `elite_scorer` unimportable in the Live Scanner
+
+`alpha-engine-live.yml` ran `python -c "from elite_scorer import ..."` with
+`PYTHONPATH=${{ github.workspace }}`, but the module lives at `alpha_engine/elite_scorer.py`.
+Every run logged `ModuleNotFoundError: No module named 'elite_scorer'` and fell through to the
+step's `|| echo "Elite scorer failed (non-fatal)"` guard, so picks were never scored.
+
+**Change:** `PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/alpha_engine`.
+
+**Verified:** the old PYTHONPATH reproduces `ModuleNotFoundError`; the new one imports
+`enrich_picks_with_elite_score` successfully.
+
+## 3. Audit-DB sync silently skipped
+
+`alpha_engine/audit_sync.py` resolves `MYSQL_*` then `DB_*` then `AUDIT_DB_*`. Neither
+`alpha-engine-fast.yml` nor the Live Scanner's cycle step exported any of them, so every run printed
+`[AUDIT SYNC] MySQL credentials not found in env -- skipping MySQL sync` — ALPHA FAST 21 times,
+Live Scanner 20 times in the sampled logs — and the audit DB stopped receiving trade-log rows.
+
+**Change:** both steps now export `AUDIT_DB_HOST=mysql.50webs.com`,
+`AUDIT_DB_USER=ejaguiar1_stocks`, `AUDIT_DB_PASS=${{ secrets.MYSQL_PASSWORD }}`,
+`AUDIT_DB_NAME=ejaguiar1_stocks`, mirroring the mapping already used by `audit-dashboard.yml`
+(which documents why `MYSQL_*` must NOT be exported: stale values shadow the correct ones and
+produce `1045 Access denied`).
+
+**Verified:** both workflow files still parse; the four variables appear on the scanner steps.
+End-to-end confirmation requires a scheduled run with repo secrets.
+
+## 4. DSR gate skipped, verdict still promotable
+
+`_dsr_gate()` returns `ok=None` when a class has no `n_trials` baseline (CHEAP_STOCKS, MEME,
+PENNY_STOCK, MUTUAL_FUND). `_verdict()` then accepted `spa_ok` as a substitute, so MONEY_READY
+remained reachable with **no multiple-testing correction applied at all** — the gate printed a
+warning and the verdict passed anyway.
+
+**Change:** a skipped DSR (`ok is None`) now caps the verdict below MONEY_READY.
+
+**Verified:** with `dsr={'ok': None}`, `spa_ok` and `pbo_ok` both True, a class that used to reach
+MONEY_READY now returns `WATCH`. With a passing DSR it still returns `MONEY_READY`.
+
+**Not done:** no baselines were invented. `tools/dsr_baseline_flip.py` shows measured ledger cells
+for the canonical classes (CRYPTO 630, EQUITY 53, ETF 36, FOREX 23, BOND 12, COMMODITY 9) but the
+ledger has **no rows** for the four skipped classes, so there is nothing to measure against yet.
+Adding real counts later will let those classes be assessed instead of capped.
+
+## 5. CI Tests — FTP test double missing `size()`
+
+`tests/test_movies_rating_refresh.py` doubles `ftplib.FTP_TLS` for the deploy step. Commit
+4fdb274 (`size-verify FTP uploads on 50webs hosts`, 2026-12-02 09:28Z) added `ftp.size()` to
+`deploy-movieshows-all.yml` without updating the double, so every push to main failed CI with
+`AttributeError: 'FTP' object has no attribute 'size'`: 2 failed / 8,520 passed.
+
+**Change:** the double now implements `mkd()`, `storbinary()` recording the uploaded byte count, and
+`size()` returning that count for the remote path — i.e. it mirrors the real post-upload oracle
+instead of faking a constant.
+
+**Verified:** `pytest tests/test_movies_rating_refresh.py` → 17 passed.
