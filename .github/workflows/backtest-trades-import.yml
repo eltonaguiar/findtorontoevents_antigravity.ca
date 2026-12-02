@@ -60,10 +60,10 @@ jobs:
     env:
       # Every alias tools/db_env.py understands. Unset ones are simply skipped.
       DB_PASS_BACKTESTS: ${{ secrets.DB_PASS_BACKTESTS }}
-      DB_BACKTESTS_PASSWORD: ${{ secrets.BACKTESTS_DB_PASS }}
-      DB_USER_BACKTESTS: ${{ secrets.BACKTESTS_DB_USER }}
-      DB_HOST_BACKTESTS: ${{ secrets.MYSQL_HOST }}
-      DB_NAME_BACKTESTS: ${{ secrets.BACKTESTS_DB_NAME }}
+      DB_BACKTESTS_PASSWORD: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD }}
+      DB_USER_BACKTESTS: ejaguiar1_backtests
+      DB_HOST_BACKTESTS: mysql.50webs.com
+      DB_NAME_BACKTESTS: ejaguiar1_backtests
       MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
       # The importer reads BACKTESTS_DB_* (audit_trail/import_backtest_trades.py:46-48);
@@ -71,9 +71,10 @@ jobs:
       # (never set here) and then to the literal default password "stocks", producing
       # "(1045, Access denied for user 'ejaguiar1_stocks'@'<runner-ip>')" on 2026-12-02.
       # Same secrets, correct names.
-      BACKTESTS_DB_USER: ${{ secrets.BACKTESTS_DB_USER }}
-      BACKTESTS_DB_PASS: ${{ secrets.BACKTESTS_DB_PASS }}
-      BACKTESTS_DB_NAME: ${{ secrets.BACKTESTS_DB_NAME }}
+      BACKTESTS_DB_USER: ejaguiar1_backtests
+      BACKTESTS_DB_PASS: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD }}
+      BACKTESTS_DB_NAME: ejaguiar1_backtests
+      AUDIT_DB_HOST: mysql.50webs.com
     steps:
       - uses: actions/checkout@v6
 
