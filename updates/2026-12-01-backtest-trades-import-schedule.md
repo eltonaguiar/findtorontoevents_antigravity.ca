@@ -131,3 +131,73 @@ with c.cursor() as cur:
 # the readiness
 python3 audit_trail/import_backtest_trades.py --dry-run
 ```
+
+---
+
+## Follow-up 2026-12-02T03:30Z — the scheduled import was re-inserting history; make it incremental
+
+The producer now runs (the cron is real, and the credential/marker/summary fixes
+are on main as #1300 / #1302 / #1304 / #1305). But running it as-is every day
+does **not** leave the archive healthy: it is not idempotent.
+
+Measured while the first scheduled run fired on 2026-12-02:
+
+- The 03:12Z scheduled run on main inserted **4,781 rows** at 03:16:11Z; a
+  dispatch added another **778** at 03:20:44Z. Every row is a re-insert of
+  already-archived history (max id 32,725,092 -> 32,730,651).
+- A single run loads **4,891** closed-trade rows that collapse to **2,988**
+  unique ones (1,903 exact duplicates across overlapping JSON sources), and
+  `INSERT INTO bt_backtest_trades ... imported_at=NOW` has no DB-side dedupe.
+- **1,490** of those 2,988 rows have no `exit_time` at all. They previously
+  landed with NULL timestamps and `imported_at=NOW`, i.e. they turned the
+  freshness alarm green without adding anything an analyst can backtest.
+
+This is the same mechanism that grew the table from ~282K rows (2026-05-04) to
+~34.6M by 2026-05-13.
+
+### What changed (`audit_trail/import_backtest_trades.py`)
+
+- **Incremental watermark.** A real run reads the newest `imported_at` in PK
+  order (instant; `MAX(imported_at)` is an unindexed 34.6M-row scan) and imports
+  only trades whose `exit_time` is strictly newer. `--since` overrides it for
+  one-offs; `--dry-run` previews the filtered payload without a DB.
+- **Skip unclosed rows.** Rows without `exit_time` are counted and dropped.
+- **Dedupe within a run** on `(symbol, strategy, entry_time, exit_time, pnl_pct)`.
+- **`bt_backtest_runs` dedupe.** UUID PK, no natural key: insert only
+  `(strategy, symbol)` pairs that do not already exist, instead of duplicating
+  every summary daily.
+- Unit tests: `tests/test_import_backtest_trades_incremental.py` (7 passed).
+
+### Verification
+
+```
+dry-run --since '2026-05-13 00:03:45'
+  Trades loaded (deduped): 2,988   without exit_time: 1,490   to import: 921
+
+real run (the bounded backfill)
+  Watermark: 2026-05-13 00:03:45
+  921 closed trades newer than the watermark (1,490 without exit_time skipped)
+  max_id 32,724,171 -> 32,725,092; imported_at 2026-12-02 02:58Z
+
+second run
+  Watermark: 2026-12-02 02:58:00
+  0 closed trades newer than the watermark; inserted 0 trades / 0 runs
+
+python tools/db_freshness_check.py -> overall=GREEN (backtests minutes_stale 1.5)
+python tools/db_freshness_verdict.py --strict -> "DB freshness GREEN", rc 0
+workflow_dispatch on this branch -> success (pre-flight -> dry run -> import ->
+post-flight, delta 0 rows for this run)
+```
+
+### Remaining, explicitly not fixed here
+
+- The ~5,559 rows inserted by main's non-idempotent runs on 2026-12-02 remain in
+  the archive; they are duplicates of existing history. Removing them needs an
+  owner-approved dedupe pass over a 34.6M-row table.
+- `sync_all_picks_to_mysql.py` has the same `AUDIT_DB_*` vs `DB_*` auth bug; its
+  2-hourly step fails with `Access denied` under `continue-on-error`. Its
+  `_insert_bt_trade` also has no dedupe, so it needs a guard + owner sign-off
+  before being re-enabled.
+- `ejaguiar1_stocks.bt_backtest_trades` stays frozen at 2026-05-13 (new rows go
+  to the backtests DB the guardian checks).
+
