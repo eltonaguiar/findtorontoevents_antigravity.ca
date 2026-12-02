@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 401 (parse errors: 0)
-- aggregate score: 95.0/100
-- blocking violations: 101
+- workflows scanned: 403 (parse errors: 0)
+- aggregate score: 95.1/100
+- blocking violations: 100
 - runtime signals merged: True
 
 ## Findings by rule
@@ -10,11 +10,11 @@
 | Rule | Name | Severity | Count |
 |---|---|---|---|
 | Q1 | cron-stampede | P2 | 61 |
-| Q2 | unpinned-action | P1 | 9 |
+| Q2 | unpinned-action | P1 | 8 |
 | Q3 | write-all-default | P1 | 27 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 21 |
-| Q6 | orphan-artifact | P2 | 172 |
+| Q6 | orphan-artifact | P2 | 171 |
 | Q7 | silent-failure | P0 | 40 |
 | Q8 | missing-timeout | P1 | 4 |
 | Q9 | secret-sprawl | P2 | 16 |
@@ -26,7 +26,6 @@
 | Rule | Workflow | Detail |
 |---|---|---|
 | Q2 | FINDTORONTOEVENTS.CA Database Backups | third-party action not SHA-pinned: dawidd6/action-send-mail@v24 |
-| Q2 | ETF Trend Forward Clock (month-end) | third-party action not SHA-pinned: stefanzweifel/git-auto-commit-action@v7 |
 | Q2 | DNA Genome Daily Pipeline | third-party action not SHA-pinned: SamKirkland/FTP-Deploy-Action@4.3.0 |
 | Q2 | DNA Genome Daily Pipeline | third-party action not SHA-pinned: SamKirkland/FTP-Deploy-Action@4.3.0 |
 | Q2 | KIMI Goldmine Data Collection | third-party action not SHA-pinned: shivammathur/setup-php@v2 |
@@ -105,6 +104,7 @@
 | Q7 | DB Sync: findtorontoevents.ca  torontoevent.net | gate-shaped step swallows failure: Verify export script deployed |
 | Q7 | Deals & Freebies  Verify & Refresh | gate-shaped step swallows failure: Verify deals API health |
 | Q7 | Deals & Freebies  Verify & Refresh | gate-shaped step swallows failure: Verify birthday freebies |
+| Q7 | Deals & Freebies  Verify & Refresh | gate-shaped step swallows failure: Verify free today |
 
 ## Lowest-scoring workflows
 
@@ -121,10 +121,10 @@
 | Daily Stock Data Refresh | 50 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 57 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
-| DB Freshness Guardian | 65 |
 | Verified pilot daily | 70 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
+| Regime Terminal  HMM Live Scanner | 73 |
 
 ## Advisory findings (P2)
 
@@ -138,7 +138,7 @@
 - Q1 (repo): 12 workflows share cron minute :14
 - Q1 (repo): 10 workflows share cron minute :15
 - Q1 (repo): 3 workflows share cron minute :16
-- Q1 (repo): 3 workflows share cron minute :17
+- Q1 (repo): 4 workflows share cron minute :17
 - Q1 (repo): 5 workflows share cron minute :18
 - Q1 (repo): 6 workflows share cron minute :19
 - Q1 (repo): 4 workflows share cron minute :2
@@ -151,7 +151,7 @@
 - Q1 (repo): 4 workflows share cron minute :27
 - Q1 (repo): 3 workflows share cron minute :28
 - Q1 (repo): 7 workflows share cron minute :29
-- Q1 (repo): 5 workflows share cron minute :3
+- Q1 (repo): 6 workflows share cron minute :3
 - Q1 (repo): 4 workflows share cron minute :30
 - Q1 (repo): 4 workflows share cron minute :31
 - Q1 (repo): 7 workflows share cron minute :32
