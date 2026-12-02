@@ -35,8 +35,11 @@ References:
 from __future__ import annotations
 
 import json
+import os
+import sys
 import urllib.request
 import urllib.error
+import warnings
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -45,8 +48,36 @@ try:
     from config import CRYPTO_SYMBOLS, ALL_SYMBOLS
     from indicators import rsi, sma, ema, atr, adx, bollinger_bands, volume_ratio
 except ImportError:
-    CRYPTO_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "DOGEUSDT", "XRPUSDT", "AVAXUSDT", "LINKUSDT"]
-    ALL_SYMBOLS = CRYPTO_SYMBOLS
+    # Imported as a package (e.g. ``alpha_engine.enhanced_strategies``) with only
+    # the repo root on sys.path: ``config``/``indicators`` are siblings inside
+    # this package directory, so add it to sys.path and retry once instead of
+    # silently degrading to the 8-ticker Binance-style fallback.
+    _MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
+    if _MODULE_DIR not in sys.path:
+        sys.path.insert(0, _MODULE_DIR)
+    # A failed ``from config import ...`` can leave an unrelated *namespace*
+    # package named ``config`` (e.g. the repo-root ``config/`` data directory)
+    # cached in sys.modules. Namespace packages have no ``__file__`` and carry
+    # no code, so drop them before the retry or the cached stub shadows the
+    # sibling ``alpha_engine/config.py`` we just put on sys.path.
+    for _shadow in ("config", "indicators"):
+        _cached = sys.modules.get(_shadow)
+        if _cached is not None and getattr(_cached, "__file__", None) is None:
+            del sys.modules[_shadow]
+    try:
+        from config import CRYPTO_SYMBOLS, ALL_SYMBOLS
+        from indicators import rsi, sma, ema, atr, adx, bollinger_bands, volume_ratio
+    except ImportError as _exc:
+        warnings.warn(
+            "alpha_engine.enhanced_strategies: could not import 'config' and/or "
+            f"'indicators' from the package directory {_MODULE_DIR!r} ({_exc}); "
+            "falling back to an 8-ticker Binance-style symbol list, which will "
+            "not match Yahoo-style cache keys. Fix sys.path or the package layout.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        CRYPTO_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "DOGEUSDT", "XRPUSDT", "AVAXUSDT", "LINKUSDT"]
+        ALL_SYMBOLS = CRYPTO_SYMBOLS
 
 
 # ---------------------------------------------------------------------------
