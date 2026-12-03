@@ -1423,6 +1423,12 @@ def render(rows, errors, agents):
             _l = abs(sum(v for v in _nets if v <= 0))
             if _l:
                 evd["pf"] = round(_g / _l, 2)
+        # The table cell below only links a code_path that exists. The drilldown
+        # panel is built in JS from this dict, so it needs the same answer as a
+        # boolean - otherwise a lane's Windows-only path (tools/poc/... never
+        # committed) renders a link that 404s on the hub.
+        code_ok = bool(s.get("code_path")) and os.path.exists(
+            os.path.join(ROOT, str(s.get("code_path"))))
         detail = {
             "id": s["id"], "name": s["name"], "agent": s["agent"],
             "class": s["asset_class"], "status": s["status"], "tier": _label,
@@ -1434,7 +1440,8 @@ def render(rows, errors, agents):
             "open_pick": open_pick_of(s),
             "status_source": s.get("status_source"), "source_file": s.get("source_file"),
             "last_trades": [_trade_row(s, x) for x in (evd.get("trades") or [])[-5:]],
-            "code_path": s.get("code_path"), "source_doc": s.get("source_doc"),
+            "code_path": s.get("code_path"), "code_ok": code_ok,
+            "source_doc": s.get("source_doc"),
             "benchmark": _bench,
             "by_symbol": symbol_stats(evd.get("trades") or []),
             "span": span_stats(evd.get("trades") or []),
@@ -1928,7 +1935,10 @@ __BHLB__
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     h+=k('symbols',(d.symbols||[]).join(', '));
-    h+='<div><span class="k">code</span>'+(d.code_path?('<a href="/code/'+esc(d.code_path)+'" target="_blank">'+esc(d.code_path)+'</a>'):'not supplied')+'</div>';
+    h+='<div><span class="k">code</span>'+(d.code_path
+      ?(d.code_ok?('<a href="/code/'+esc(d.code_path)+'" target="_blank">'+esc(d.code_path)+'</a>')
+        :esc(d.code_path)+' <span class="ext">(not in this repo - the path is a claim, not a file)</span>')
+      :'not supplied')+'</div>';
     h+=k('submitted in',d.source_file||'not recorded')+k('status source',d.status_source||'not recorded')+k('tier',d.tier||'tier unstated');
     h+=k('horizon',(d.horizon&&d.horizon.label?d.horizon.label+' ('+(d.horizon.median_hold_days!=null?d.horizon.median_hold_days+'d':'n/a')+', '+d.horizon.source+')':'undeclared'));
     if(d.open_pick){const p=d.open_pick;const tp=(p.tp!=null?p.tp:(p.tp_pct!=null?p.tp_pct+'%':'not supplied'));const sl=(p.sl!=null?p.sl:(p.sl_pct!=null?p.sl_pct+'%':'not supplied'));
