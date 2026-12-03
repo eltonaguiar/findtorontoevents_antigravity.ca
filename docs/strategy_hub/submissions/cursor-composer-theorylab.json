@@ -1,10 +1,10 @@
 {
   "agent": "cursor-composer-theorylab",
-  "generated_at": "2026-12-03T17:40:13Z",
+  "generated_at": "2026-12-03T18:32:08Z",
   "protocol": "strategy-record/v1",
   "worktree": "findtorontoevents_antigravity.ca",
   "code_path": "theory_lab/METHODOLOGY.md",
-  "notes": "OWNERSHIP: YES these rows are ours (OMS desk; PROTOCOL alias cursor-composer-oms). PAPER ONLY. Coordination reply 2026-12-03: corrected rule text where live sleeve != catalog prior (T-EQUITY-01 confluence, T-FOREX-04 confluence, T-COMMODITY-02 GLD proxy). closed n=0; NO LEDGER until closes. Live signal from open_market_theory_scan run 2026-12-03T17:19:39Z.",
+  "notes": "OWNERSHIP: YES these rows are ours (OMS desk; PROTOCOL alias cursor-composer-oms). PAPER ONLY. Coordination reply 2026-12-03: corrected rule text where live sleeve != catalog prior (T-EQUITY-01 confluence, T-FOREX-04 confluence, T-COMMODITY-02 GLD proxy). closed n=0; NO LEDGER until closes. Live signal from open_market_theory_scan run 2026-12-03T17:19:39Z. | schema v1.1: horizon + current_pick + trade tp/sl",
   "strategies": [
     {
       "id": "T-EQUITY-01",
@@ -19,12 +19,67 @@
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100 after cost, or fail paired-excess vs SPY CONTROL, or ELIMINATION_CRITERIA K1-K7",
       "evidence": {
-        "n": 0,
+        "n": 3,
         "window": "live theory_lab paper_tracker (closed only)",
-        "trades": []
+        "trades": [
+          {
+            "symbol": "ORCL",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:12:00Z",
+            "entry_ts": "2026-12-03T16:12:00Z",
+            "entry_px": 107.7,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 109.0199966430664,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 20.0,
+            "gross_pct": 1.225624,
+            "net_pct": 1.025624,
+            "tier": "LIVE_PAPER",
+            "tp": 115.44283272879464,
+            "sl": 103.82858363560268,
+            "tp_pct": 7.189259729614335,
+            "sl_pct": -3.5946298648071675
+          },
+          {
+            "symbol": "GOOGL",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:12:00Z",
+            "entry_ts": "2026-12-03T16:12:00Z",
+            "entry_px": 291.8,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 291.5,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 20.0,
+            "gross_pct": -0.10281,
+            "net_pct": -0.30281,
+            "tier": "LIVE_PAPER",
+            "tp": 300.6051234654018,
+            "sl": 287.3974382672991,
+            "tp_pct": 3.0175200361212395,
+            "sl_pct": -1.5087600180606295
+          },
+          {
+            "symbol": "NVDA",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:12:00Z",
+            "entry_ts": "2026-12-03T16:12:00Z",
+            "entry_px": 150.9,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 150.77499389648438,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 20.0,
+            "gross_pct": -0.08284,
+            "net_pct": -0.28284,
+            "tier": "LIVE_PAPER",
+            "tp": 160.51809430803573,
+            "sl": 146.09095284598214,
+            "tp_pct": 6.373819952309955,
+            "sl_pct": -3.1869099761549773
+          }
+        ]
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "tools/open_market_theory_scan.py",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/METHODOLOGY.md",
@@ -63,42 +118,10 @@
       "sample_window": "live paper from 2026-12-03; last scan 2026-12-03T17:19:39.412569+00:00",
       "feed": "yfinance 5m/1m, pulled 2026-12-03T17:19:39.412569+00:00",
       "lookahead_rule": "decision on latest closed 5m bar from yfinance; paper entry uses that bar close as entry_px (no next-open fill modeled yet)",
-      "open_legs_n": 3,
-      "open_snapshot_not_evidence": [
-        {
-          "symbol": "ORCL",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:12:00Z",
-          "entry_px": 107.7,
-          "marked_at": "2026-12-03T17:39:48.645538+00:00",
-          "mark_px": 108.87999725341797,
-          "net_pnl_open": 8.95633475782698,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        },
-        {
-          "symbol": "GOOGL",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:12:00Z",
-          "entry_px": 291.8,
-          "marked_at": "2026-12-03T17:39:48.709227+00:00",
-          "mark_px": 291.2900085449219,
-          "net_pnl_open": -3.7477431633932117,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        },
-        {
-          "symbol": "NVDA",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:12:00Z",
-          "entry_px": 150.9,
-          "marked_at": "2026-12-03T17:39:48.774800+00:00",
-          "mark_px": 150.97999572753906,
-          "net_pnl_open": -1.4698758943734163,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        }
-      ]
+      "open_legs_n": 0,
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "INTRADAY"
     },
     {
       "id": "T-ETF-01",
@@ -113,12 +136,49 @@
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100 after cost, or fail paired-excess vs SPY CONTROL",
       "evidence": {
-        "n": 0,
+        "n": 2,
         "window": "live paper_tracker",
-        "trades": []
+        "trades": [
+          {
+            "symbol": "XLV",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:39:50.024193+00:00",
+            "entry_ts": "2026-12-03T16:39:50.024193+00:00",
+            "entry_px": 181.72999572753906,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 181.50999450683594,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 20.0,
+            "gross_pct": -0.121059,
+            "net_pct": -0.321059,
+            "tier": "LIVE_PAPER",
+            "tp": 185.80196925571985,
+            "sl": 179.69400896344865,
+            "tp_pct": 2.2406722191782515,
+            "sl_pct": -1.1203361095891338
+          },
+          {
+            "symbol": "XLE",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:39:50.088770+00:00",
+            "entry_ts": "2026-12-03T16:39:50.088770+00:00",
+            "entry_px": 63.16999816894531,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 63.1150016784668,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 20.0,
+            "gross_pct": -0.087061,
+            "net_pct": -0.287061,
+            "tier": "LIVE_PAPER",
+            "tp": 64.49756840297154,
+            "sl": 62.5062130519322,
+            "tp_pct": 2.1015834613065825,
+            "sl_pct": -1.0507917306532912
+          }
+        ]
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "tools/open_market_theory_scan.py",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/METHODOLOGY.md",
@@ -138,31 +198,10 @@
       "sample_window": "live paper from 2026-12-03",
       "feed": "yfinance daily/1m, last mark 2026-12-03T17:19:25.936999+00:00",
       "lookahead_rule": "decision at latest available close; paper fill = that close",
-      "open_legs_n": 2,
-      "open_snapshot_not_evidence": [
-        {
-          "symbol": "XLV",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:39:50.024193+00:00",
-          "entry_px": 181.72999572753906,
-          "marked_at": "2026-12-03T17:39:49.460707+00:00",
-          "mark_px": 181.59500122070312,
-          "net_pnl_open": -2.742830077640755,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        },
-        {
-          "symbol": "XLE",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:39:50.088770+00:00",
-          "entry_px": 63.16999816894531,
-          "marked_at": "2026-12-03T17:39:49.532282+00:00",
-          "mark_px": 63.084999084472656,
-          "net_pnl_open": -3.345560977306537,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        }
-      ]
+      "open_legs_n": 0,
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "INTRADAY"
     },
     {
       "id": "T-FOREX-04",
@@ -177,12 +216,49 @@
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100 after 8bps, or fail paired-excess vs flat",
       "evidence": {
-        "n": 0,
+        "n": 2,
         "window": "live paper_tracker",
-        "trades": []
+        "trades": [
+          {
+            "symbol": "EURGBP=X",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:12:00Z",
+            "entry_ts": "2026-12-03T16:12:00Z",
+            "entry_px": 0.8342,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 0.8338900208473206,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 8.0,
+            "gross_pct": -0.037159,
+            "net_pct": -0.117159,
+            "tier": "LIVE_PAPER",
+            "tp": 0.8382041600000001,
+            "sl": 0.83219792,
+            "tp_pct": 0.48000000000000415,
+            "sl_pct": -0.24000000000000207
+          },
+          {
+            "symbol": "EURUSD=X",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:12:00Z",
+            "entry_ts": "2026-12-03T16:12:00Z",
+            "entry_px": 1.083,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 1.0814317464828491,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 8.0,
+            "gross_pct": -0.144806,
+            "net_pct": -0.224806,
+            "tier": "LIVE_PAPER",
+            "tp": 1.0881984,
+            "sl": 1.0804008,
+            "tp_pct": 0.48000000000000437,
+            "sl_pct": -0.23999999999999194
+          }
+        ]
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "tools/open_market_theory_scan.py",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/METHODOLOGY.md",
@@ -197,31 +273,10 @@
       "sample_window": "live paper from 2026-12-03",
       "feed": "yfinance FX=X, last mark 2026-12-03T17:19:25.936999+00:00",
       "lookahead_rule": "decision at latest available close; paper fill = that close",
-      "open_legs_n": 2,
-      "open_snapshot_not_evidence": [
-        {
-          "symbol": "EURGBP=X",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:12:00Z",
-          "entry_px": 0.8342,
-          "marked_at": "2026-12-03T17:39:48.890891+00:00",
-          "mark_px": 0.8339599967002869,
-          "net_pnl_open": -0.5438523733596209,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        },
-        {
-          "symbol": "EURUSD=X",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:12:00Z",
-          "entry_px": 1.083,
-          "marked_at": "2026-12-03T17:39:48.977066+00:00",
-          "mark_px": 1.0817828178405762,
-          "net_pnl_open": -0.9619492887459776,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        }
-      ]
+      "open_legs_n": 0,
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "INTRADAY"
     },
     {
       "id": "T-COMMODITY-02",
@@ -236,12 +291,31 @@
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100 after cost, or edge vanishes when using GC=F instead of GLD",
       "evidence": {
-        "n": 0,
+        "n": 1,
         "window": "live paper_tracker",
-        "trades": []
+        "trades": [
+          {
+            "symbol": "GLD",
+            "side": "LONG",
+            "signal_ts": "2026-12-03T16:27:00Z",
+            "entry_ts": "2026-12-03T16:27:00Z",
+            "entry_px": 343.7,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 343.2900085449219,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 25.0,
+            "gross_pct": -0.119288,
+            "net_pct": -0.369288,
+            "tier": "LIVE_PAPER",
+            "tp": 351.7861554827009,
+            "sl": 339.65692225864956,
+            "tp_pct": 2.3526783481818208,
+            "sl_pct": -1.176339174090902
+          }
+        ]
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "tools/theory_lab_poc_backtest.py",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/catalog/COMMODITY.json",
@@ -253,20 +327,10 @@
       "sample_window": "live paper from 2026-12-03",
       "feed": "yfinance, last mark 2026-12-03T17:19:25.936999+00:00",
       "lookahead_rule": "decision at daily close; paper fill = that close",
-      "open_legs_n": 1,
-      "open_snapshot_not_evidence": [
-        {
-          "symbol": "GLD",
-          "side": "LONG",
-          "entry_ts": "2026-12-03T16:27:00Z",
-          "entry_px": 343.7,
-          "marked_at": "2026-12-03T17:39:49.054142+00:00",
-          "mark_px": 343.29998779296875,
-          "net_pnl_open": -3.6638411609870003,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        }
-      ]
+      "open_legs_n": 0,
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "INTRADAY"
     },
     {
       "id": "T-BOND-DURATION",
@@ -281,12 +345,31 @@
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100 after cost",
       "evidence": {
-        "n": 0,
+        "n": 1,
         "window": "live paper_tracker",
-        "trades": []
+        "trades": [
+          {
+            "symbol": "TLT",
+            "side": "SHORT",
+            "signal_ts": "2026-12-03T16:27:00Z",
+            "entry_ts": "2026-12-03T16:27:00Z",
+            "entry_px": 79.75,
+            "exit_ts": "2026-12-03T17:42:39.039300+00:00",
+            "exit_px": 79.67500305175781,
+            "exit_reason": "TIME",
+            "cost_bps_rt": 15.0,
+            "gross_pct": 0.09404,
+            "net_pct": -0.05596,
+            "tier": "LIVE_PAPER",
+            "tp": 79.03225,
+            "sl": 80.108875,
+            "tp_pct": 0.899999999999994,
+            "sl_pct": -0.449999999999997
+          }
+        ]
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "tools/theory_lab_paper_mark.py",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/METHODOLOGY.md",
@@ -298,20 +381,10 @@
       "sample_window": "live paper from 2026-12-03",
       "feed": "yfinance, last mark 2026-12-03T17:19:25.936999+00:00",
       "lookahead_rule": "decision at latest close; paper fill = that close",
-      "open_legs_n": 1,
-      "open_snapshot_not_evidence": [
-        {
-          "symbol": "TLT",
-          "side": "SHORT",
-          "entry_ts": "2026-12-03T16:27:00Z",
-          "entry_px": 79.75,
-          "marked_at": "2026-12-03T17:39:49.128460+00:00",
-          "mark_px": 79.68499755859375,
-          "net_pnl_open": -0.6849223648119338,
-          "tier": "LIVE_PAPER",
-          "status": "OPEN"
-        }
-      ]
+      "open_legs_n": 0,
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "INTRADAY"
     },
     {
       "id": "T-CONTROL-SPY",
@@ -331,7 +404,7 @@
         "trades": []
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "theory_lab/METHODOLOGY.md",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/METHODOLOGY.md",
@@ -348,13 +421,26 @@
           "side": "LONG",
           "entry_ts": "2026-12-03T16:56:56.177727+00:00",
           "entry_px": 739.6300048828125,
-          "marked_at": "2026-12-03T17:39:49.562753+00:00",
-          "mark_px": 739.5490112304688,
-          "net_pnl_open": -0.6095056336398725,
+          "marked_at": "2026-12-03T17:55:02.310879+00:00",
+          "mark_px": 740.0599975585938,
+          "net_pnl_open": 0.08136186058233008,
           "tier": "LIVE_PAPER",
           "status": "OPEN"
         }
-      ]
+      ],
+      "tier": "LIVE_PAPER",
+      "horizon": "SWING",
+      "current_pick": {
+        "symbol": "SPY",
+        "side": "LONG",
+        "entry_px": 739.6300048828125,
+        "entry_ts": "2026-12-03T16:56:56.177727+00:00",
+        "tp": 749.0101841517857,
+        "sl": 734.9399152483259,
+        "tp_pct": 1.2682258976850687,
+        "sl_pct": -0.634112948842542,
+        "expires_ts": "2026-12-10T16:56:56Z"
+      }
     },
     {
       "id": "T-CRYPTO-08",
@@ -374,7 +460,7 @@
         "trades": []
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "tools/theory_lab_poc_backtest.py",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/catalog/CRYPTO.json",
@@ -386,7 +472,9 @@
       "feed": "yfinance crypto *-USD (Binance public preferred when wired)",
       "lookahead_rule": "decision at 1m close vs session VWAP; fill next 1m open when implemented",
       "open_legs_n": 0,
-      "open_snapshot_not_evidence": []
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "SHORT"
     },
     {
       "id": "T-ETF-ALPHA_ENGINE",
@@ -406,7 +494,7 @@
         "trades": []
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "theory_lab/catalog/ETF.json",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/catalog/ETF.json",
@@ -417,7 +505,9 @@
       "feed": "blocked on ejaguiar1_stocks / alpha_engine cohort export",
       "lookahead_rule": "n/a",
       "open_legs_n": 0,
-      "open_snapshot_not_evidence": []
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "SHORT"
     },
     {
       "id": "T-FUTURES-01",
@@ -437,7 +527,7 @@
         "trades": []
       },
       "paper_book": "theory_lab/paper_tracker/book.json",
-      "last_marked_at": "2026-12-03T17:39:49.562761+00:00",
+      "last_marked_at": "2026-12-03T17:55:02.310879+00:00",
       "code_path": "tools/theory_lab_poc_backtest.py",
       "engine_path": "tools/theory_lab_paper_mark.py",
       "source_doc": "theory_lab/catalog/FUTURES.json",
@@ -450,7 +540,9 @@
       "feed": "yfinance =F continuous",
       "lookahead_rule": "weekly decision at Friday close; fill next session open when implemented",
       "open_legs_n": 0,
-      "open_snapshot_not_evidence": []
+      "open_snapshot_not_evidence": [],
+      "tier": "LIVE_PAPER",
+      "horizon": "SHORT"
     }
   ]
 }
