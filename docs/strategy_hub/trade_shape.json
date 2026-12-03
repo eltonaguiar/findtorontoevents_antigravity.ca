@@ -1,0 +1,78 @@
+{
+ "generated_at": "2026-12-03T19:58:55Z",
+ "schema": "strategy-hub-trade-shape/v1",
+ "family": "trend_vol",
+ "label": "trend_vol sma 100, no volatility cap (FU-06 lineage)",
+ "params": {
+  "sma": 100,
+  "vol_pct": 100,
+  "lookback": 200,
+  "threshold": 1.0
+ },
+ "universe": [
+  "CL=F",
+  "ES=F",
+  "GC=F",
+  "NQ=F"
+ ],
+ "cost_bps_rt": 6.0,
+ "shape": {
+  "n": 148,
+  "win_pct": 23.6,
+  "avg_win_pct": 15.15,
+  "avg_loss_pct": -1.95,
+  "payoff_ratio": 7.8,
+  "pf": 2.41,
+  "mean_net_pct": 2.0953,
+  "median_net_pct": -1.022,
+  "pf_without_best_1": 2.08,
+  "pf_without_best_3": 1.62,
+  "pf_without_best_5": 1.3,
+  "top5_share_of_profit_pct": 46.1,
+  "max_dd_pct": -48.4,
+  "longest_loss_streak": 17,
+  "longest_streak_pct": -43.59,
+  "mean_hold_days": 45.5,
+  "forward_closed": 4,
+  "per_symbol": {
+   "CL=F": {
+    "n": 44,
+    "net_sum_pct": 51.9,
+    "pf": 1.52,
+    "longest_streak": 17
+   },
+   "ES=F": {
+    "n": 29,
+    "net_sum_pct": 72.5,
+    "pf": 3.5,
+    "longest_streak": 10
+   },
+   "GC=F": {
+    "n": 36,
+    "net_sum_pct": 101.0,
+    "pf": 3.43,
+    "longest_streak": 14
+   },
+   "NQ=F": {
+    "n": 39,
+    "net_sum_pct": 84.7,
+    "pf": 2.7,
+    "longest_streak": 7
+   }
+  }
+ },
+ "rules": [
+  "PF >= 1.5 and PF without the best 3 trades >= 1.2",
+  "max drawdown at full size <= 25% of the account, else the size is 25/max_dd",
+  "forward closed trades >= 30"
+ ],
+ "verdict": {
+  "standalone_tradeable": false,
+  "max_size": 0.52,
+  "headline": "not tradeable as a standalone book - overlay only",
+  "reasons": [
+   "max drawdown -48.4% at full size exceeds the 25% budget, so the maximum size is 0.52x",
+   "forward closed trades 4 < 30"
+  ]
+ }
+}

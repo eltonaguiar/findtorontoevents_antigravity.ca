@@ -958,6 +958,147 @@ CLASS_BASELINE = {"CRYPTO": "BH-BTC", "EQUITY": "BH-SPY", "ETF": "BH-SPY",
                   "COMMODITY": "BH-GLD", "MEMECOIN": "BH-BTC"}
 
 
+def trade_shape_panel(rows):
+    """Read-only trade-shape decomposition for the closest futures row.
+
+    PF alone hides a 24% win rate: the width of the loss distribution decides whether
+    a row is a standalone book or an overlay. The verdict in trade_shape.json is
+    computed by tools/hub_trade_shape.py against rules fixed before the numbers, and
+    this panel only prints it.
+    """
+    path = os.path.join(HUB, "trade_shape.json")
+    if not os.path.exists(path):
+        return ""
+    try:
+        v = json.load(open(path))
+    except (OSError, ValueError):
+        return ""
+    sh = v.get("shape") or {}
+    vd = v.get("verdict") or {}
+    if not sh.get("n"):
+        return ""
+
+    def f(k, form):
+        x = sh.get(k)
+        return (form % x) if x is not None else "&mdash;"
+
+    per = " &middot; ".join(
+        "%s %d tr %+.0f%%" % (html.escape(str(s)), d.get("n") or 0,
+                              d.get("net_sum_pct") or 0)
+        for s, d in (sh.get("per_symbol") or {}).items()) or "&mdash;"
+    streak = ("%d in a row (%+.1f%%)" % (sh["longest_loss_streak"],
+                                         sh.get("longest_streak_pct") or 0.0)
+              if sh.get("longest_loss_streak") else "&mdash;")
+    reasons = "".join("<li>%s</li>" % html.escape(r) for r in (vd.get("reasons") or []))
+    # The lab is a re-implementation; its number must never be read as the hub row's
+    # record. Print the hub's own closest futures row beside it and say they disagree.
+    hubnote = ""
+    fut = [x for x in (money_readiness(rows) if rows else [])
+           if x.get("class") == "FUTURES" and x.get("row")]
+    if fut:
+        f0 = fut[0]
+        hubnote = ("<div class='meta'><b>Not the hub's row.</b> The hub's closest FUTURES "
+                   "row is <code>%s</code> (%s, n=%d, PF %s, status %s). This panel "
+                   "decomposes the lab's own re-implementation on 4 futures, and the two "
+                   "disagree, so this PF must not be quoted as that row's record - the "
+                   "ledger on the page is the authority.</div>"
+                   % (html.escape(str(f0["row"])[:40]), html.escape(str(f0.get("agent") or "?")),
+                      f0.get("n") or 0,
+                      ("%.2f" % f0["pf"]) if isinstance(f0.get("pf"), (int, float)) else "&mdash;",
+                      html.escape(str(f0.get("status") or "?"))))
+    tone = "beat" if vd.get("standalone_tradeable") else "lag"
+    size = ("%.2fx" % vd["max_size"]) if vd.get("max_size") is not None else "&mdash;"
+    return (
+        "<h3 style='margin:16px 0 4px'>Trade shape &mdash; the lab's trend_vol rule: PF 2.4 "
+        "at a 24%% win rate is not a standalone book</h3>"
+        "<div class='meta'>%s &middot; %d closed trades &middot; per symbol: %s. "
+        "The check rules live in <code>tools/hub_trade_shape.py</code> and were fixed "
+        "before the numbers.</div>"
+        "%s"
+        "<table class='lbtab'><tr><th>n</th><th>win %%</th><th>avg win</th>"
+        "<th>avg loss</th><th>payoff</th><th>PF</th><th>PF without best 3</th>"
+        "<th>median trade</th><th>max DD</th><th>loss streak</th><th>mean hold</th></tr>"
+        "<tr><td class='num'>%d</td><td class='num'>%s</td><td class='num'>%s</td>"
+        "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
+        "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
+        "<td class='num'>%s</td><td class='num'>%s</td></tr></table>"
+        "<div class='meta'><b>Verdict:</b> <span class='%s'>%s</span> &middot; "
+        "maximum size %s of a full book</div><ul class='meta'>%s</ul>"
+        % (html.escape(str(v.get("label") or v.get("family"))), sh["n"], per, hubnote,
+           sh["n"], f("win_pct", "%.1f"), f("avg_win_pct", "%+.2f%%"),
+           f("avg_loss_pct", "%+.2f%%"), f("payoff_ratio", "%.1fx"),
+           f("pf", "%.2f"), f("pf_without_best_3", "%.2f"),
+           f("median_net_pct", "%+.2f%%"), f("max_dd_pct", "%+.1f%%"),
+           streak,
+           (("%.0f d" % sh["mean_hold_days"])
+            if sh.get("mean_hold_days") is not None else "&mdash;"), tone,
+           html.escape(str(vd.get("headline") or "?")), size, reasons))
+
+
+def prereg_panel():
+    """Two shortlisted variations, filed before their forward bars existed.
+
+    The variation lab is in-sample: its shortlist was chosen on the same bars it
+    scored. These rows are the honest continuation - parameters, universe and gate are
+    fixed in docs/strategy_hub/preregistrations.json, and this panel prints the
+    running count. It never promotes: a FORWARD_GATE_PASSED row still needs a human.
+    """
+    path = os.path.join(HUB, "prereg_forward.json")
+    if not os.path.exists(path):
+        return ""
+    try:
+        v = json.load(open(path))
+    except (OSError, ValueError):
+        return ""
+    tests = v.get("tests") or []
+    if not tests:
+        return ""
+    rows = []
+    for t in tests:
+        g = t.get("gate") or {}
+        opens = t.get("open_positions") or []
+        opentxt = ("; ".join("%s %s" % (html.escape(str(o.get("symbol"))),
+                                       html.escape(str(o.get("side"))))
+                            for o in opens) or "flat")
+        verdict = str(t.get("verdict") or "?")
+        tone = ("beat" if verdict.startswith("FORWARD_GATE_PASSED") else
+                "lag" if verdict.startswith("FORWARD_FAILED") else "")
+        p = t.get("params") or {}
+        rows.append(
+            "<tr><td>%s<br><span class='meta'>z_fade lb %s / th %s</span></td>"
+            "<td>%s</td><td class='num'>%d / %s</td><td>%s</td>"
+            "<td class='num'>%s</td>"
+            "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
+            "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
+            "<td class='%s'>%s</td></tr>"
+            % (html.escape(str(t.get("id"))), p.get("lookback"), p.get("threshold"),
+               html.escape(str(t.get("forward_start"))), t.get("n") or 0,
+               g.get("min_n"), html.escape(opentxt),
+               ("%+.3f%%" % t["mean_net_pct"]) if t.get("mean_net_pct") is not None
+               else "&mdash;",
+               t.get("t") if t.get("t") is not None else "&mdash;",
+               g.get("t_min") or 0.0,
+               ("%.2f" % t["pf"]) if t.get("pf") is not None else "&mdash;",
+               g.get("pf_min") or 0.0, tone, html.escape(verdict)))
+    caveats = "".join("<li>%s</li>" % html.escape(c) for c in (v.get("caveats") or []))
+    return (
+        "<h3 style='margin:18px 0 4px'>Pre-registered forward tests &mdash; the clock "
+        "started before the result</h3>"
+        "<div class='meta'>The variation lab above is in-sample: its shortlist was "
+        "picked on the bars it scored. These two rows are that shortlist filed "
+        "<b>before</b> any forward bar existed, with the gate fixed in "
+        "<code>docs/strategy_hub/preregistrations.json</code>. Only entries strictly "
+        "after <code>forward_start</code> count, and the runner refuses a forward_start "
+        "earlier than its registration. Generated %s by "
+        "<code>tools/hub_prereg_forward.py</code>, run hourly by "
+        "<code>.github/workflows/strategy-hub-db-publish.yml</code>.</div>"
+        "<table class='lbtab'><tr><th>test</th><th>start</th>"
+        "<th>closed forward trades</th><th>open now</th><th>mean %%</th><th>t</th>"
+        "<th>PF</th><th>verdict</th></tr>%s</table>"
+        "<ul class='meta'>%s</ul>"
+        % (html.escape(str(v.get("generated_at"))[:19]), "".join(rows), caveats))
+
+
 def variation_panel():
     """Read-only render of the variation lab (tools/hub_variation_lab.py).
 
@@ -1573,7 +1714,9 @@ tr.drow td{background:#0d1117;border-top:2px solid #1f6feb}
 __ERR__
 __TLDR__
 __MONEY__
+__SHAPE__
 __VARIATIONS__
+__PREREG__
 <div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="/code/docs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>
 <div class="eli5"><b>ELI5 &mdash; what is this page?</b><br>
 Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days in a row and the market is oversold&rdquo;. No real money is used anywhere here. Each hour we ask: would this rule open a position right now? If yes we record the entry, then we watch it until it hits its stop, its target, or its time limit. When it closes we write down what it made or lost <i>after fees</i>. This page is that notebook, grouped by asset class. A rule with three closed trades proves nothing, which is why the status says <span class="st s-ACCUMULATING">ACCUMULATING</span> and not &ldquo;working&rdquo;. A rule that loses money at n&ge;100 is marked <span class="st s-ELIMINATED">ELIMINATED</span> and stays on the page &mdash; deleting it would hide the fact that we tried.</div>
@@ -1761,7 +1904,9 @@ __BHLB__
                 .replace("__HZPILLS__", hz_pills)
                 .replace("__BHLB__", lb_html)
                 .replace("__MONEY__", money_html)
+                .replace("__SHAPE__", trade_shape_panel(rows))
                 .replace("__VARIATIONS__", variation_panel())
+                .replace("__PREREG__", prereg_panel())
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
     return payload

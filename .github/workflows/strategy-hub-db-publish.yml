@@ -31,6 +31,21 @@ jobs:
       - name: Install MySQL client library
         run: python3 -m pip install --quiet pymysql
 
+      - name: Measure pre-registered forward tests
+        # A sensor, not the gate: if yfinance is unreachable the hourly closed-trade
+        # publish below must still run, so this step never fails the job.
+        continue-on-error: true
+        env:
+          DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS }}
+          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS }}
+          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS }}
+        run: |
+          set -o pipefail
+          python3 -m pip install --quiet pandas yfinance
+          python3 tools/hub_prereg_forward.py --publish-db
+
       - name: Publish closed trades and open picks
         env:
           # Canonical credential source (JSON map of DB name -> password).
