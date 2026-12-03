@@ -1,0 +1,221 @@
+{
+  "asset_class": "COMMODITY",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:45:00Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "money_ready_verdict": "WATCH",
+  "source": "cursor-subagent",
+  "class_notes": "money_ready_verdict WATCH only — live audit commodity sleeve is sub-T2 with thin n; stay humble. Default RT cost 25bps. Theories are exploratory priors, not size-up claims.",
+  "theories": [
+    {
+      "id": "T-COMMODITY-01",
+      "name": "wti_cl_trend_63d",
+      "one_liner": "Long CL=F when 63d return > 0; flat when negative — humble single-factor oil trend.",
+      "economic_prior": "Oil trends with inventory cycles and geopolitical supply shocks; continuous series embeds roll noise and may not match physical P&L.",
+      "signal": "At daily close: long 1 paper unit CL=F if ret_63d > 0; exit when ret_63d <= 0. No leverage.",
+      "free_data": "yfinance CL=F;",
+      "mutations": [
+        "horizon: 63d vs 126d",
+        "filter: USO 20d return > 0 confirm",
+        "skip: EIA Wednesday ±1d no new entries"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-02",
+      "name": "gold_gc_real_rates_proxy",
+      "one_liner": "Long GC=F when TNX 20d change negative and GC 21d return positive.",
+      "economic_prior": "Gold often benefits when nominal yields fall faster than inflation expectations; free-data proxy is coarse.",
+      "signal": "Long GC=F when ^TNX 20d change < -5bp AND GC=F ret_21d > 0; flat otherwise.",
+      "free_data": "yfinance GC=F, ^TNX;",
+      "mutations": [
+        "tnx threshold: -5bp vs -10bp",
+        "add DXY weak filter",
+        "hold: 21d rotate vs until signal off"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-03",
+      "name": "copper_hg_growth_proxy",
+      "one_liner": "Long HG=F when global equity risk-on (SPY 63d > 0) and copper 21d momentum up.",
+      "economic_prior": "Copper correlates with industrial demand; equity risk-on is imperfect China growth proxy.",
+      "signal": "Long HG=F if SPY ret_63d > 0 AND HG=F ret_21d > 0; exit HG when SPY ret_21d < -3%.",
+      "free_data": "yfinance HG=F, SPY;",
+      "mutations": [
+        "equity gate: SPY vs EEM",
+        "copper signal: HG vs CPER ETF",
+        "size: full vs half when VIX > 20"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-04",
+      "name": "dxy_inverse_gold",
+      "one_liner": "Long GC=F when DXY 63d return negative by more than 1%.",
+      "economic_prior": "Dollar weakness supports USD-priced commodities, especially gold; correlation is unstable in crises.",
+      "signal": "Long GC=F when DX-Y.NYB ret_63d < -1%; exit when ret_63d > 0.",
+      "free_data": "yfinance GC=F, DX-Y.NYB;",
+      "mutations": [
+        "threshold: -1% vs -2%",
+        "instrument: GC vs GLD",
+        "pair: add short DXY synthetic vs gold only"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-05",
+      "name": "broad_commodity_momentum_pdbc",
+      "one_liner": "Long PDBC when its 126d return ranks above median of GLD USO DBA 126d returns.",
+      "economic_prior": "Diversified commodity momentum may harvest time-series trend across sectors; ETF expenses and roll differ from futures.",
+      "signal": "If PDBC ret_126d > median(ret_126d of GLD, USO, DBA): long PDBC; else flat.",
+      "free_data": "yfinance PDBC, GLD, USO, DBA;",
+      "mutations": [
+        "benchmark set: add CPER UNG",
+        "horizon: 126d vs 252d",
+        "equal-weight futures sleeve vs PDBC only"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-06",
+      "name": "gold_silver_ratio_mean_revert",
+      "one_liner": "Fade GC/SI ratio when z-score exceeds ±1.5 on 252d window.",
+      "economic_prior": "Gold-silver ratio mean-reverts on macro vs industrial demand mix; slow and roll-noisy.",
+      "signal": "R = GC=F / SI=F; z from 252d. z>1.5: long SI short GC vol-neutral; z<-1.5: opposite; exit |z|<0.5.",
+      "free_data": "yfinance GC=F, SI=F;",
+      "mutations": [
+        "z: 1.5 vs 2.0",
+        "window: 252d vs 126d",
+        "ETF legs: GLD/SLV vs futures"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-07",
+      "name": "brent_wti_spread_bz_cl",
+      "one_liner": "Trade mean reversion in BZ=F minus CL=F spread when |z|>1.5.",
+      "economic_prior": "Brent-WTI reflects transport and quality differentials; extremes relate to inventory geography.",
+      "signal": "Spread S = BZ=F - CL=F (price diff); z on 126d. z>1.5: long CL short BZ equal barrels proxy; z<-1.5: reverse; exit |z|<0.5.",
+      "free_data": "yfinance BZ=F, CL=F;",
+      "mutations": [
+        "lookback: 126d vs 63d",
+        "notional: 1:1 vs beta-neutral",
+        "pause when front-month volume flag low"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-08",
+      "name": "energy_equity_vs_cl_divergence",
+      "one_liner": "Long XLE when CL=F 21d up but XLE 21d lags CL by >3% (catch-up paper).",
+      "economic_prior": "Equity energy can lag futures on macro fear; convergence is episodic not guaranteed.",
+      "signal": "If CL=F ret_21d > 2% AND XLE ret_21d < CL ret_21d - 3%: long XLE 5d hold; else flat.",
+      "free_data": "yfinance CL=F, XLE;",
+      "mutations": [
+        "lag gap: 3% vs 5%",
+        "hold: 5d vs 10d",
+        "filter: VIX < 25"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-09",
+      "name": "ag_ratio_corn_soy",
+      "one_liner": "Mean-revert ZC=F / ZS=F ratio toward 5y seasonal median.",
+      "economic_prior": "Corn-soy planting economics create long-run ratio band; weather shocks break relation.",
+      "signal": "R = ZC=F / ZS=F; if R > 90d p90: long ZS short ZC; if R < p10: reverse; hold 30 sessions.",
+      "free_data": "yfinance ZC=F, ZS=F;",
+      "mutations": [
+        "percentile: 90/10 vs 80/20",
+        "seasonal: Mar-Sep only",
+        "ETF: CORN SOYB proxy vs futures"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-10",
+      "name": "nat_gas_ng_seasonal_winter",
+      "one_liner": "Long NG=F Nov–Feb when 21d momentum positive; flat offseason.",
+      "economic_prior": "US gas demand peaks in winter; seasonality is weak after shale and LNG exports.",
+      "signal": "Calendar Nov 1 – Feb 28: long NG=F when ret_21d > 0; otherwise flat. No positions Mar–Oct.",
+      "free_data": "yfinance NG=F;",
+      "mutations": [
+        "window: strict calendar vs heating-degree proxy",
+        "momentum: 21d vs 63d",
+        "filter: skip when ret_252d vol > 80% ann"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-11",
+      "name": "crude_inventory_day_fade",
+      "one_liner": "Fade CL=F open-to-close move on EIA report Wednesdays when move >1.5σ.",
+      "economic_prior": "Headline inventory shocks often partially reverse as details digested; high noise and costs.",
+      "signal": "On Wednesdays (EIA crude report calendar): if |CL open-to-close return| > 1.5σ(63d): next-day paper fade (short if up, long if down). Exit after 1 session.",
+      "free_data": "yfinance CL=F daily OHLC; EIA release schedule public CSV/HTML;",
+      "mutations": [
+        "σ: 1.5 vs 2.0",
+        "hold: 1d vs 2d",
+        "filter: only when USO volume > 20d avg"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-12",
+      "name": "copper_gold_ratio_macro",
+      "one_liner": "Long HG short GC when HG/GC ratio 63d momentum > 0 (risk-on industrial bias).",
+      "economic_prior": "Rising copper vs gold signals growth optimism vs defensive gold bid; can invert in stagflation.",
+      "signal": "R = HG=F / GC=F; if R ret_63d > 2%: long HG short GC equal notional; exit R ret_21d < 0.",
+      "free_data": "yfinance HG=F, GC=F;",
+      "mutations": [
+        "threshold: 2% vs 0%",
+        "add SPY risk-on gate",
+        "notional: vol-scaled"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-13",
+      "name": "commodity_vol_timing",
+      "one_liner": "Halve commodity sleeve exposure when realized vol of DBC 20d exceeds 90th percentile of 2y history.",
+      "economic_prior": "High commodity vol clusters; sizing down is risk control, not documented alpha.",
+      "signal": "If σ_20d(DBC returns) > p90 of rolling 2y: cut all open commodity paper positions to 50% for 10 sessions.",
+      "free_data": "yfinance DBC;",
+      "mutations": [
+        "vol index: DBC vs PDBC",
+        "cut: 50% vs flat",
+        "p90 vs p95 trigger"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-COMMODITY-14",
+      "name": "term_structure_carry_uso_cl",
+      "one_liner": "Underweight CL exposure when USO 63d return materially trails CL=F (contango drag regime).",
+      "economic_prior": "ETF roll yield approximates curve; persistent underperformance signals costly contango for longs.",
+      "signal": "If USO ret_63d - CL=F ret_63d < -8%: paper zero new CL longs and halve existing CL trend positions 42d.",
+      "free_data": "yfinance USO, CL=F;",
+      "mutations": [
+        "spread: -8% vs -5%",
+        "duration: 42d vs 21d",
+        "proxy: USL vs USO"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    }
+  ]
+}

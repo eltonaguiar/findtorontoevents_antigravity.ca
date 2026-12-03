@@ -1,0 +1,94 @@
+{
+  "version": "v0.2",
+  "as_of": "2026-12-03",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "purpose": "Kill rules for theory_lab paper sleeves before any size-up or M-107 graduation to reports/hypothesis_registry.json",
+  "cost_bps_rt_default": {
+    "EQUITY": 20,
+    "ETF": 20,
+    "PENNY_STOCK": 50,
+    "CHEAP_STOCKS": 40,
+    "CRYPTO": 40,
+    "MEME": 80,
+    "FOREX": 8,
+    "BOND": 15,
+    "OPTIONS": 100,
+    "COMMODITY": 25,
+    "FUTURES": 15
+  },
+  "hard_kills": [
+    {
+      "id": "K1_COST_EATS_EDGE",
+      "rule": "After stated RT costs, net mean return <= 0 over >=30 closed paper trades",
+      "action": "ELIMINATE"
+    },
+    {
+      "id": "K2_PAIRED_EXCESS_FAIL",
+      "rule": "Paired excess vs equal-weight same-asset/universe on same dates: mean<=0 OR t<1.0 after >=50 closed",
+      "action": "ELIMINATE"
+    },
+    {
+      "id": "K3_SIGN_FLIP",
+      "rule": "Walk-forward windows (>=5 of n>=20): fewer than 3 windows same-sign as pooled edge",
+      "action": "ELIMINATE"
+    },
+    {
+      "id": "K4_REGIME_ONLY_ILLUSION",
+      "rule": "Edge exists only in one calendar month OR only when SPY 20d>0 and vanishes otherwise (interaction p not supportive)",
+      "action": "DEMOTE_TO_REGIME_CONDITIONAL or ELIMINATE if no gated variant pre-registered"
+    },
+    {
+      "id": "K5_LEAKAGE_ARTIFACT",
+      "rule": "PF>=999, WR=100% with n<30, EXPIRED->WON inflation, split-corrupted marks, duplicate-import fingerprints",
+      "action": "ELIMINATE_IMMEDIATE"
+    },
+    {
+      "id": "K6_AUDIT3_KILL",
+      "rule": "Matching audit3 cell status=KILL or denylist family",
+      "action": "ELIMINATE"
+    },
+    {
+      "id": "K7_MUTATION_DOES_NOT_RESCUE",
+      "rule": "After volume/mcap/sector/long-only/obscurity mutations (pre-registered), still fails K1-K3",
+      "action": "ELIMINATE_FAMILY"
+    }
+  ],
+  "soft_holds": [
+    {
+      "id": "H1_INSUFFICIENT_N",
+      "rule": "n_closed < 30 (or <50 for paired-excess claim)",
+      "action": "KEEP_PAPER_WATCH \u2014 not a pass"
+    },
+    {
+      "id": "H2_HIGH_MDD",
+      "rule": "Paper MDD > 25% of sleeve NAV while PF still >1",
+      "action": "HALVE_SIZE + require mutation test"
+    },
+    {
+      "id": "H3_THROTTLE_FROM_LIVE_VS_RESEARCH",
+      "rule": "If live-vs-research matrix tags THROTTLE/DISABLE for a family, cap paper notional (e.g. 50-70%) or WATCH-only until forward clock clears",
+      "action": "THROTTLE_OR_WATCH",
+      "source": "live-monitor/research/live-vs-research.html + investments_crawl_hub_goldmine.md HG-03"
+    }
+  ],
+  "graduation_to_hypothesis_registry": {
+    "requires": [
+      "Pre-register M-107 H-id BEFORE denser backtest",
+      "Pass K1-K3 on paper tracker with stated costs",
+      "Banned_check vs killed families",
+      "Economic prior written",
+      "Free-data only reproducible script path"
+    ],
+    "note": "theory_lab IDs (T-*) are exploratory; only graduates become H-*"
+  },
+  "mutation_axes": [
+    "volume_filter_min",
+    "market_cap_bucket",
+    "sector_or_theme",
+    "long_only_in_up_market",
+    "short_only_in_down_market",
+    "obscurity_rank_decile",
+    "options_iv_rank_bucket",
+    "meme_social_heat_bucket"
+  ]
+}

@@ -1,0 +1,460 @@
+{
+  "asset_class": "FUTURES",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:39:31Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "source": "cursor-subagent",
+  "class_notes": "Paper on yfinance continuous =F (ES, NQ, CL, GC, etc.). Default RT cost 15bps. Existing catalog retained (>=12 theories); CTA momentum + term-structure sleeves represented.",
+  "theories": [
+    {
+      "id": "T-FUTURES-01",
+      "name": "Equity Index Roll Slope Rank",
+      "one_liner": "Rank equity index futures by roll slope; fade steepest contango.",
+      "economic_prior": "Roll yield and fair-value dividends shape curve; edge often arbed.",
+      "signal": {
+        "universe": "ES, NQ, RTY continuous via yfinance =F",
+        "timeframe": "weekly",
+        "entry": "Paper spread: long flattest / short steepest contango tertile by front-next proxy",
+        "exit": "Weekly rebalance; roll 5d before notice"
+      },
+      "free_data": [
+        "yfinance futures",
+        "CME settlements",
+        "Stooq"
+      ],
+      "mutations": [
+        "equity index only",
+        "long_only_in_up_market risk-on filter",
+        "OI top-half names"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (equal-weight buckets without slope).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Continuous splice bias."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-02",
+      "name": "CTA 20/60 Dual MA",
+      "one_liner": "Dual moving average trend on liquid continuous futures.",
+      "economic_prior": "CTA momentum premium; sensitive to chop and splice errors.",
+      "signal": {
+        "universe": "ES, NQ, CL, GC, ZN one position each",
+        "timeframe": "daily",
+        "entry": "LONG close>SMA60 and SMA20>SMA60; SHORT opposite",
+        "exit": "Flip signal or 1\u00d7ATR(20) stop"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "CME free settle"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "CL-only sleeve",
+        "ZB excluded thin tests"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random MA crosses).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Spliced continuous inflation."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-03",
+      "name": "Crude Calendar Spread Z-Score",
+      "one_liner": "Prompt vs deferred spread mean-reverts after inventory shocks.",
+      "economic_prior": "Storage and convenience yield; spread must be honest proxy legs.",
+      "signal": {
+        "universe": "CL=F spread proxy front vs deferred",
+        "timeframe": "daily",
+        "entry": "FADE |z|>2 on calendar spread proxy",
+        "exit": "|z|<0.5 or 20 sessions"
+      },
+      "free_data": [
+        "yfinance CL",
+        "EIA weekly",
+        "FRED"
+      ],
+      "mutations": [
+        "post-EIA window",
+        "exclude hurricane weeks",
+        "CL-only"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random spread entries).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Not true calendar legs."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-04",
+      "name": "Gold Real-Yield Response",
+      "one_liner": "Gold rises when US 10y real yields fall.",
+      "economic_prior": "Macro link crowded; likely near-zero net after costs.",
+      "signal": {
+        "universe": "GC=F, FRED DFII10",
+        "timeframe": "daily",
+        "entry": "LONG GC if 5d real yield change < -5bp and GC > 50d SMA",
+        "exit": "ATR stop 1.5\u00d7, TP 2\u00d7 ATR"
+      },
+      "free_data": [
+        "yfinance GC",
+        "FRED DFII10",
+        "Stooq"
+      ],
+      "mutations": [
+        "VIX>25 gate",
+        "USD down 5d filter",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long GC random rate-down days).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "FRED revision look-ahead."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-05",
+      "name": "Treasury Futures Yield Trend",
+      "one_liner": "ZN trends with sustained yield moves.",
+      "economic_prior": "Duration momentum around macro cycles.",
+      "signal": {
+        "universe": "ZN=F continuous",
+        "timeframe": "daily",
+        "entry": "LONG ZN when 10y yield 20d change < -15bp",
+        "exit": "20 sessions or yield sign flip"
+      },
+      "free_data": [
+        "yfinance ZN",
+        "FRED DGS10",
+        "Stooq"
+      ],
+      "mutations": [
+        "long_only risk-off",
+        "Fed blackout skip",
+        "ZN not ZB"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random bond entries).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Yield stamp misalignment."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-06",
+      "name": "VIX Futures Contango Carry",
+      "one_liner": "Short vol carry when VIX futures in contango with crash filter.",
+      "economic_prior": "Known carry trade; tail risk dominates K4.",
+      "signal": {
+        "universe": "VIX futures front vs next (or documented VXX proxy limits)",
+        "timeframe": "daily",
+        "entry": "SHORT vol carry contango >5%/month; flat in backwardation",
+        "exit": "Weekly; exit if VIX spot > 35"
+      },
+      "free_data": [
+        "Cboe VIX data",
+        "yfinance VIX futures",
+        "methodology notes in paper tracker"
+      ],
+      "mutations": [
+        "FOMC skip",
+        "half paper notional",
+        "VIX regime gate"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random entries).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "ETF proxy claimed as futures without flag."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-07",
+      "name": "Open Interest Breakout",
+      "one_liner": "Rising OI with range break confirms participation.",
+      "economic_prior": "OI confirms new positioning; requires lag-honest CME reports.",
+      "signal": {
+        "universe": "ES, CL, GC front",
+        "timeframe": "daily",
+        "entry": "LONG OI up >5% and close > 5d high",
+        "exit": "10 sessions or OI down 2d"
+      },
+      "free_data": [
+        "CME OI reports",
+        "yfinance",
+        "manual CSV"
+      ],
+      "mutations": [
+        "CL-only",
+        "GC-only",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (breakouts without OI).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Same-day OI from lagged report."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-08",
+      "name": "Equity Index Settlement Fade",
+      "one_liner": "Last 30m before ES settlement micro mean reversion.",
+      "economic_prior": "Index arbitrage marking; delayed data limits paper honesty.",
+      "signal": {
+        "universe": "ES=F non-triple-witching",
+        "timeframe": "5m 15:00\u201316:00 ET",
+        "entry": "FADE 30m trend if move > 0.3%",
+        "exit": "Flat 16:00, SL 0.15%"
+      },
+      "free_data": [
+        "yfinance 5m ES",
+        "CME settlement docs",
+        "quote_stale"
+      ],
+      "mutations": [
+        "NQ variant",
+        "skip month-end",
+        "RTH only"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random 15:30 entries).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Delayed bars unusable \u2192 ELIMINATE if claimed live."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-09",
+      "name": "ES-NQ Beta Spread Revert",
+      "one_liner": "ES vs NQ relative strength mean reverts after tech extreme.",
+      "economic_prior": "Cross-index risk appetite expression.",
+      "signal": {
+        "universe": "ES=F and NQ=F",
+        "timeframe": "daily",
+        "entry": "LONG ES SHORT NQ beta-neutral when spread z>+2",
+        "exit": "z<0.5 or 10 sessions"
+      },
+      "free_data": [
+        "yfinance ES NQ",
+        "Stooq",
+        "local beta estimate"
+      ],
+      "mutations": [
+        "tech earnings skip",
+        "long_only_in_up_market",
+        "half size"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random spread z).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Beta look-ahead."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-10",
+      "name": "COT Commercial Extreme Lagged",
+      "one_liner": "Commercial positioning extremes traded only after CFTC publication lag.",
+      "economic_prior": "Tests honest COT implementation unlike look-ahead variants.",
+      "signal": {
+        "universe": "CL, GC CFTC disaggregated",
+        "timeframe": "weekly after 3-session lag",
+        "entry": "LONG commercials net long >80th pct 2y",
+        "exit": "Until 50th pct cross or 8 weeks"
+      },
+      "free_data": [
+        "CFTC COT CSV",
+        "yfinance",
+        "pandas lag"
+      ],
+      "mutations": [
+        "CL-only",
+        "GC-only",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (COT without lag).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "K5 immediate on lag violation."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-11",
+      "name": "Nat Gas Shoulder Calendar",
+      "one_liner": "Shoulder-month storage positioning \u2014 humble prior.",
+      "economic_prior": "Seasonality plus weather noise; expect K1.",
+      "signal": {
+        "universe": "NG=F",
+        "timeframe": "Apr-May, Sep-Oct windows",
+        "entry": "LONG if storage vs 5y avg below median at window open",
+        "exit": "Window end"
+      },
+      "free_data": [
+        "EIA nat gas storage",
+        "yfinance NG",
+        "FRED"
+      ],
+      "mutations": [
+        "storage percentile tight",
+        "hurricane skip",
+        "warm-winter short mutation"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random NG same months).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Storage revision look-ahead."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-12",
+      "name": "First Notice Roll Pressure",
+      "one_liner": "Contango front weakness into first notice week.",
+      "economic_prior": "Delivery-driven roll pressure.",
+      "signal": {
+        "universe": "CL, GC 10d before notice",
+        "timeframe": "daily event",
+        "entry": "SHORT front / steep contango spread when contango > threshold",
+        "exit": "Notice day"
+      },
+      "free_data": [
+        "CME notice calendar",
+        "yfinance",
+        "CME notices"
+      ],
+      "mutations": [
+        "CL-only",
+        "GC-only",
+        "steep contango filter"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random roll windows).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Notice date wrong."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-13",
+      "name": "Copper-Gold Macro ES",
+      "one_liner": "Rising copper/gold ratio signals growth \u2014 lean long ES.",
+      "economic_prior": "Dr Copper macro barometer.",
+      "signal": {
+        "universe": "HG=F or CPER, GC=F, signal ES=F",
+        "timeframe": "daily",
+        "entry": "LONG ES when 20d Cu/Au up and ES > 200d SMA",
+        "exit": "Ratio 20d down or 15 sessions"
+      },
+      "free_data": [
+        "yfinance HG CPER GC ES",
+        "Stooq",
+        "FRED"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "China holiday skip",
+        "HG direct vs ETF"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long ES random ratio-up).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Copper proxy mismatch."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-14",
+      "name": "Gold Curve Steepener",
+      "one_liner": "Backwardation deepening \u2014 paper long back vs short front.",
+      "economic_prior": "Scarcity in term structure.",
+      "signal": {
+        "universe": "GC curve proxy",
+        "timeframe": "weekly",
+        "entry": "LONG backwardation steepening week-over-week",
+        "exit": "Flatten on inventory surprise against"
+      },
+      "free_data": [
+        "yfinance",
+        "COMEX stocks reports",
+        "CME"
+      ],
+      "mutations": [
+        "SI instead GC",
+        "USD filter",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random curve).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Synthetic 6m leg."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FUTURES-15",
+      "name": "EIA Night ES Risk Transfer",
+      "one_liner": "Crude inventory surprise \u2014 ES overnight direction.",
+      "economic_prior": "Cross-asset risk transfer; small effect.",
+      "signal": {
+        "universe": "ES=F after Wed EIA",
+        "timeframe": "event to Europe open",
+        "entry": "LONG ES on draw surprise vs 4w avg; SHORT on build surprise",
+        "exit": "08:00 ET"
+      },
+      "free_data": [
+        "EIA petroleum status",
+        "yfinance ES",
+        "no invented consensus"
+      ],
+      "mutations": [
+        "skip if ES moved >0.5% pre",
+        "CL confirm",
+        "long-only mutation long leg"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 15bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random EIA nights).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Pre-release entry."
+      },
+      "status": "UNTESTED"
+    }
+  ]
+}

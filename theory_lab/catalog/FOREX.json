@@ -1,0 +1,240 @@
+{
+  "asset_class": "FOREX",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:37:00Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "class_notes": "FOREX default RT cost 8bps in theory_lab; majors often fail K1 after spread+slippage on short-hold MR. Treat all entries as cost-stress mandatory.",
+  "theories": [
+    {
+      "id": "T-FOREX-01",
+      "name": "G10 Carry Slow Bleed",
+      "one_liner": "Long high-yield vs low-yield G10 overnight carry with monthly rebalance.",
+      "economic_prior": "Interest rate differential compensates for long high-yield currency exposure over months; short-horizon paper may not show edge after mark-to-market volatility — classic carry with crash risk.",
+      "signal": "Monthly close: rank AUD, NZD, GBP, USD, EUR, JPY, CHF by 1m OIS/rate proxy from free CPI+policy surprise where available else use yfinance implied yield spread vs USD. Long top-2 vs short bottom-2 equal notional (USD-neutral basket). Hold to next month; no intraday.",
+      "free_data": "yfinance FX=X daily (EURUSD, GBPUSD, USDJPY, AUDUSD, NZDUSD, USDCAD, USDCHF); ECB/Fed calendar for events skip; Stooq daily backup.",
+      "mutations": [
+        "universe: G10 vs EM carry (TRY, MXN off free data caution)",
+        "rebalance: monthly vs weekly",
+        "risk-off filter: skip when VIX>25 or DXY 5d momentum >1σ up"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "cost_warning": "FX often fails costs on short holds; carry needs months of paper to judge",
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-02",
+      "name": "Carry Unwind Stress",
+      "one_liner": "Flat carry longs and short high-yield when VIX spikes and DXY rallies together.",
+      "economic_prior": "Risk-off episodes unwind crowded carry; tactical defensive overlay may reduce tail loss — hedging carry not alpha alone.",
+      "signal": "If VIX close > 75th pctile 60d AND DXY 5d return > +1.0% AND AUDJPY 5d return < -1.5%: paper exit all carry longs; synthetic short AUDJPY or short AUDUSD for 5d. Re-enter carry when VIX < 50th pctile.",
+      "free_data": "yfinance ^VIX, DX-Y.NYB or UUP ETF proxy, AUDJPY=X, AUDUSD=X.",
+      "mutations": [
+        "trigger: VIX 75th vs 90th percentile",
+        "instrument: AUDJPY vs NZDJPY",
+        "hold: 5d vs 10d defensive window"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K6_AUDIT3_KILL"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-03",
+      "name": "PPP Deviation Z-Score Fade",
+      "one_liner": "Fade 5y rolling z-score of USD vs PPP-implied fair value for major pairs.",
+      "economic_prior": "Purchasing power parity reverts over years; short-term fade is weak and slow — paper may show mostly noise vs 8bps RT.",
+      "signal": "Use free Big Mac / OECD REER approximation or CPI differential index: z = (spot - ppp_fair) / rolling_std(spot - ppp_fair, 5y monthly). If z > +1.5: SHORT pair (USD overvalued in USD-quote convention per pair spec). If z < -1.5: LONG. Rebalance monthly; min hold 63d.",
+      "free_data": "yfinance monthly FX; OECD/BIS CSV PPP where downloadable; World Bank CPI differential as coarse proxy (flag coarse).",
+      "mutations": [
+        "z threshold: 1.5 vs 2.0",
+        "ppp source: OECD vs CPI-only proxy",
+        "pairs: EURUSD+GBPUSD only vs full G7"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "H1_INSUFFICIENT_N"],
+      "cost_warning": "Low turnover helps costs; edge claim still requires paired excess over years",
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-04",
+      "name": "Real Rate Spread Momentum",
+      "one_liner": "Follow 6m change in ex-ante real rate spread when spot already moving same direction.",
+      "economic_prior": "FX responds to relative real yields; momentum in spread may continue if policy divergence persists.",
+      "signal": "Monthly: Δreal_spread = (foreign_10y_nominal - foreign_CPI_yoy) - (US_10y - US_CPI_yoy) approx from free FRED/yfinance. Long foreign currency vs USD if Δreal_spread increased QoQ AND pair 3m return > 0. Hold 3m.",
+      "free_data": "yfinance ^TNX, ^TYX; FRED CPIAUCSL, EU CPI if available; FX daily.",
+      "mutations": [
+        "horizon: 3m hold vs 6m",
+        "filter: spot 3m return >0 vs no filter",
+        "pairs: EURUSD+USDJPY vs add GBPUSD"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K4_REGIME_ONLY_ILLUSION", "K3_SIGN_FLIP"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-05",
+      "name": "DXY Overlay Risk-On",
+      "one_liner": "Long EUR/GBP/AUD basket when DXY below 50d SMA and US equities up 20d.",
+      "economic_prior": "Dollar weakens in global risk-on when US growth priced in; overlay not pair-specific microstructure.",
+      "signal": "If DXY close < SMA(DXY,50) AND SPY 20d return > 0: long equal-weight EURUSD, GBPUSD, AUDUSD (quote convention long EUR = long EURUSD). Exit when DXY > SMA50 or SPY 20d < -3%.",
+      "free_data": "yfinance DX-Y.NYB, EURUSD=X, GBPUSD=X, AUDUSD=X, SPY.",
+      "mutations": [
+        "dxy filter: SMA50 vs SMA200",
+        "equity gate: SPY>0 vs no equity gate",
+        "weighting: equal vs GDP-weight"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-06",
+      "name": "DXY Shock Commodity FX",
+      "one_liner": "Long CAD/NOK/AUD vs USD after DXY 1-week spike >2σ without oil collapse.",
+      "economic_prior": "Commodity currencies mean-revert after dollar liquidity shocks if commodity bid holds.",
+      "signal": "If DXY 5d return >= +2.0% (approx 2σ on 5d) AND WTI 5d return > -3%: LONG USDCAD short convention = SHORT USDCAD (long CAD), LONG AUDUSD, LONG USDNOK short = SHORT USDNOK at next daily open. Hold 10d.",
+      "free_data": "yfinance DXY proxy, USDCAD=X, AUDUSD=X, USDNOK=X, CL=F WTI.",
+      "mutations": [
+        "dxy shock: +2% vs +2.5%",
+        "oil filter: WTI>-3% vs WTI>-5%",
+        "hold: 10d vs 20d"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K7_MUTATION_DOES_NOT_RESCUE"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-07",
+      "name": "London Open Momentum",
+      "one_liner": "Enter in direction of first-hour London range break on EURUSD/GBPUSD.",
+      "economic_prior": "London fix and flow concentrates; breakout of Asian range sometimes extends — spread at open hurts edge.",
+      "signal": "Asian range: 00:00–07:00 UTC high/low on 15m. At 08:00 UTC: long if 15m close > Asian high + 2 pips; short if below Asian low - 2 pips. Stop opposite side + 5 pips; max hold 6h.",
+      "free_data": "yfinance 15m FX where available (limited history); Stooq intraday if present; else paper uses 1h proxy with flag reduced_fidelity.",
+      "mutations": [
+        "session: London 08:00 vs Frankfurt 07:00",
+        "pairs: EURUSD only vs EUR+GBP",
+        "buffer: 2 pips vs 5 pips break"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "cost_warning": "Intraday FX frequently fails 8bps RT on sub-6h holds",
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-08",
+      "name": "NY Open Asia Range Fade",
+      "one_liner": "Fade false London break at NY equity open when range was wide.",
+      "economic_prior": "US equities open can reverse FX noise trades made on thin London liquidity.",
+      "signal": "If London leg moved >0.30% from 07:00 open by 12:00 UTC AND price retraces >50% of London leg by 13:30 UTC: enter fade to midpoint of 24h range. Stop beyond London extreme. Target 24h midpoint.",
+      "free_data": "yfinance 1h EURUSD, GBPUSD; US session clock aligned UTC.",
+      "mutations": [
+        "London move threshold: 0.30% vs 0.50%",
+        "fade timing: 13:30 vs 14:00 UTC",
+        "pairs: EURUSD vs GBPUSD"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-09",
+      "name": "Tokyo Fix Range Break",
+      "one_liner": "Trade break of Tokyo session range when USDJPY vol compression prior day.",
+      "economic_prior": "BoJ and MoF flow cluster in Tokyo; compression-break pattern classic but crowded.",
+      "signal": "Prior day ATR(14,1h)/close < p30(90d). Tokyo range 00:00–06:00 UTC. Long USDJPY if 06:15 close > range high; short if below low. Stop 0.25% price; exit 12h.",
+      "free_data": "yfinance USDJPY=X 1h.",
+      "mutations": [
+        "vol filter: p30 vs p20 ATR ratio",
+        "range: Tokyo vs Tokyo+Sydney",
+        "stop: 0.25% vs 0.40%"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-10",
+      "name": "RSI14 Major Fade",
+      "one_liner": "Mean revert RSI(14) extremes on 4h majors with spread-aware minimum hold.",
+      "economic_prior": "FX ranges on 4h may revert from extremes; costs often erase gains — repo forex RSI family showed low WR with fat tails (exploratory).",
+      "signal": "Long EURUSD if RSI(14,4h)<30; short if >70. Same for GBPUSD, USDJPY (invert convention for JPY). Min hold 3 bars; exit RSI 50 cross. Skip if ATR/price < 0.15% (too tight for costs).",
+      "free_data": "yfinance 4h FX; computed RSI.",
+      "mutations": [
+        "extreme: RSI 30/70 vs 25/75",
+        "hold: 3 bars vs 8 bars",
+        "cost stress: paper at 8bps vs 15bps RT"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "cost_warning": "FX MR on 4h is high kill probability vs stated 8bps",
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-11",
+      "name": "RSI2 Connors FX Lab",
+      "one_liner": "RSI(2)<10 long on daily majors with 200 SMA trend filter.",
+      "economic_prior": "Connors MR works better in equities; FX daily noise and costs may dominate — matches repo curiosity on forex_rsi2_mean_reversion not demonstrated edge.",
+      "signal": "Long if close > SMA(200,d) AND RSI(2,d)<=10. Short if close < SMA(200) AND RSI(2)>=90. Enter next day open. Exit RSI(2)>70 (long) or <30 (short) or 5 days.",
+      "free_data": "yfinance daily FX=X.",
+      "mutations": [
+        "RSI2: <=10 vs <=5",
+        "trend: SMA200 vs EMA100",
+        "pairs: EURUSD only vs 4 majors portfolio"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K7_MUTATION_DOES_NOT_RESCUE", "K6_AUDIT3_KILL"],
+      "cost_warning": "Expect K1 failure unless hold extended and spreads tight",
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-12",
+      "name": "Session Volatility Compression",
+      "one_liner": "Enter next session breakout when prior session range in bottom decile.",
+      "economic_prior": "Volatility clustering implies expansion after compression; FX session segmentation is noisy on free 1h data.",
+      "signal": "Prior session range/session_mid in bottom 10% of 60 sessions. Trade break of current session high/low on first occurrence after session start (London 08:00). 1% stop, 0.5% target (2:1 attempt).",
+      "free_data": "yfinance 1h EURUSD, GBPUSD.",
+      "mutations": [
+        "decile: 10% vs 20% compression",
+        "rr: 2:1 vs 1:1",
+        "session anchor: London vs NY"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-13",
+      "name": "Post-CB Drift Day 2",
+      "one_liner": "Follow initial post-decision move on day T+1 if day T close confirms direction.",
+      "economic_prior": "Institutions digest CB decisions slowly; drift may continue — event skew and gap risk high.",
+      "signal": "On FOMC/ECB/BoE decision days: if day T 1h move from decision time > 0.4% in direction D and day T close holds >50% of move: enter D at T+1 08:00 UTC. Exit T+2 close or stop 0.5%. Calendar from free forexfactory RSS scrape or hardcoded major dates with manual refresh.",
+      "free_data": "yfinance intraday around dates; Fed ECB calendars public HTML.",
+      "mutations": [
+        "move threshold: 0.4% vs 0.6%",
+        "cb set: Fed only vs Fed+ECB",
+        "hold: T+2 vs T+5"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K1_COST_EATS_EDGE", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-14",
+      "name": "Month-End Flow Rebalance",
+      "one_liner": "Lean against USD strength last 2 days of month when DXY rose >1% MTD.",
+      "economic_prior": "Pension rebalancing may sell USD strength into month-end — weak, calendar effect.",
+      "signal": "If today in {last 2 BD of month} AND DXY MTD return > +1.0%: SHORT DXY proxy via short UUP or basket short USD (long EURUSD 50%, AUDUSD 50% notional). Exit day 3 new month.",
+      "free_data": "yfinance UUP, DXY, EURUSD, AUDUSD monthly.",
+      "mutations": [
+        "dxy mtd: 1% vs 1.5%",
+        "window: last 2 BD vs last 5 BD",
+        "instrument: spot FX vs ETF UUP"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "H1_INSUFFICIENT_N"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-FOREX-15",
+      "name": "Triangular Residual Stress",
+      "one_liner": "Paper log when EURUSD*USDJPY deviates from EURJPY synthetic beyond band — not tradable at retail costs.",
+      "economic_prior": "No-arb should bind; residuals are micro and HFT-dominated — curiosity to measure how often free data shows >5bps dislocation.",
+      "signal": "synthetic = EURUSD * USDJPY; residual_bps = (EURJPY - synthetic)/EURJPY * 10000. Log when |residual_bps| > 5; paper enter convergence trade if >10 bps — expect K1 fail.",
+      "free_data": "yfinance EURUSD, USDJPY, EURJPY at 1m or 5m.",
+      "mutations": [
+        "band: 5bps log vs 10bps paper entry",
+        "hold: 1h vs 15m",
+        "latency: assume 30s delay vs instant (stress)"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K6_AUDIT3_KILL", "K5_LEAKAGE_ARTIFACT"],
+      "cost_warning": "Designed expect ELIMINATE — documents FX cost wall",
+      "status": "UNTESTED"
+    }
+  ]
+}

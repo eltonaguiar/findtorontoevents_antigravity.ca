@@ -1,0 +1,361 @@
+{
+  "asset_class": "BOND",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:40:00Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "universe_note": "US fixed income via liquid ETFs and freely available yield indices; futures not required for paper v0.1",
+  "theories": [
+    {
+      "id": "T-BOND-01",
+      "name": "yield_curve_steepener_carry",
+      "one_liner": "Paper long belly vs short front when 10y-2y spread widening and above long-term median.",
+      "economic_prior": "Carry and rolldown pay for duration in steepening cycles; flatteners hurt in Fed tightening surprises.",
+      "signal": {
+        "universe": "SHY vs IEF (2y vs 7-10y proxy) or SHY/TLT spread trade paper.",
+        "timeframe": "Monthly rebalance.",
+        "entry": "If (^TNX - ^IRX proxy 13w) 20d change > 0 and spread > 0 bps, long IEF 1.5x notional paper short SHY 1x (DV01 matched approximately by duration table).",
+        "exit": "Spread 20d change < 0 two months running.",
+        "benchmark_paired": "Always IEF."
+      },
+      "free_data": "yfinance ^TNX ^FVX ^IRX SHY IEF TLT; FRED DGS2 DGS10.",
+      "mutations": [
+        "long_only_in_up_market: steepener only when unemployment rate 3m MA flat/down",
+        "sector_or_theme: nominal vs TIPS pair",
+        "volume_filter_min: use most liquid SHY/IEF only"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Duration mismatch in ETF legs", "Flight-to-quality flattening"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-02",
+      "name": "fly_mean_reversion_2s5s10s",
+      "one_liner": "Fade extreme belly richness via ETF proxy when 5y yield vs 2s10s average deviates.",
+      "economic_prior": "Relative value in curve flies mean-reverts as supply and Fed path clarify; macro shocks break models.",
+      "signal": {
+        "universe": "SHY (2y), IEI (5y), IEF (10y) from yfinance.",
+        "timeframe": "Biweekly.",
+        "entry": "Compute fly = 2*yield_IEI - yield_SHY - yield_IEF using yield changes on ETF total return proxy; enter mean-revert when |z|>1.5 on 2y rolling fly P&L proxy.",
+        "exit": "z < 0.5 or 6 weeks.",
+        "benchmark_paired": "Equal-weight SHY/IEI/IEF."
+      },
+      "free_data": "yfinance bond ETFs; FRED yields for signal, ETFs for P&L.",
+      "mutations": [
+        "market_cap_bucket: gov only vs AGG",
+        "long_only_in_up_market: disable in Fed black-out week",
+        "obscurity_rank_decile: use TLT long end only variant"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["ETF yield not clean yield", "Low signal frequency"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-03",
+      "name": "cross_maturity_momentum",
+      "one_liner": "Buy best 6-month performing duration bucket ETF.",
+      "economic_prior": "Bond momentum exists from slow Fed and inflation repricing; crashes fast when CPI surprises.",
+      "signal": {
+        "universe": "SHY, IEI, IEF, TLT.",
+        "timeframe": "Monthly.",
+        "entry": "Long single ETF with highest 126d total return.",
+        "exit": "Monthly switch.",
+        "benchmark_paired": "Equal-weight four ETFs."
+      },
+      "free_data": "yfinance adjusted close.",
+      "mutations": [
+        "long_only_in_up_market: momentum only when 10y yield 3m change < 0",
+        "sector_or_theme: credit vs gov split",
+        "volume_filter_min: ADV filter on ETFs"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Whipsaw at rate turning points"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-04",
+      "name": "credit_spread_carry_ig_hy",
+      "one_liner": "Overweight IG when HY-IG spread elevated and compressing; underweight when tight.",
+      "economic_prior": "Credit risk premium compensates default/vol; spreads blow out in recessions—timing required.",
+      "signal": {
+        "universe": "LQD (IG), HYG (HY).",
+        "timeframe": "Monthly.",
+        "entry": "If HYG/LQD 63d return spread negative (HY lagging) and HY OAS proxy at 90d high tercile, long LQD; if HY outperforming 63d, long HYG 50% notional.",
+        "exit": "Monthly.",
+        "benchmark_paired": "50/50 LQD/HYG."
+      },
+      "free_data": "yfinance LQD HYG; FRED BAMLH0A0HYM2 OAS optional.",
+      "mutations": [
+        "sector_or_theme: EM bond EMB vs HY",
+        "long_only_in_up_market: no HY when VIX>28",
+        "obscurity_rank_decile: fallen angel ANGL vs HYG"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Crisis gap risk in HY"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-05",
+      "name": "treasury_roll_down_bullet",
+      "one_liner": "Hold constant maturity segment with max roll-down (IEF vs SHY barbell).",
+      "economic_prior": "Pull-to-par and rolldown earn carry in stable curves; inversion kills roll advantage at front end.",
+      "signal": {
+        "universe": "SHY, IEI, IEF.",
+        "timeframe": "Quarterly.",
+        "entry": "Pick ETF with highest modeled roll-down: 3m return of on-the-run proxy using prior quarter duration yield grid from FRED.",
+        "exit": "Quarterly.",
+        "benchmark_paired": "Always IEF."
+      },
+      "free_data": "FRED constant maturity + yfinance ETFs.",
+      "mutations": [
+        "market_cap_bucket: TLT for long-end roll",
+        "long_only_in_up_market: risk-on shorten duration",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Model approximation error"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-06",
+      "name": "tips_breakeven_mean_reversion",
+      "one_liner": "Trade TIPS vs nominal when 10y breakeven z-score extreme.",
+      "economic_prior": "Inflation expectations overreact to oil and CPI prints; mean revert but can trend in deglobalization shocks.",
+      "signal": {
+        "universe": "TIP, IEF.",
+        "timeframe": "Monthly.",
+        "entry": "Breakeven proxy = DGS10 - DFII10 from FRED; if z-score(90d) > 1.5 long TIP short IEF duration-matched paper 0.7 ratio; z < -1.5 opposite.",
+        "exit": "z crosses 0.",
+        "benchmark_paired": "Always TIP."
+      },
+      "free_data": "FRED DFII10 DGS10; yfinance TIP IEF.",
+      "mutations": [
+        "sector_or_theme: energy ETF XLE as breakeven hedge",
+        "long_only_in_up_market",
+        "obscurity_rank_decile: STIP front TIPS"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Structural inflation regime"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-07",
+      "name": "calendar_q4_flight_quality",
+      "one_liner": "Overweight long Treasuries in Q4; shorten in Q1.",
+      "economic_prior": "Window dressing and tax trades may favor bonds in Q4; weak and regime-specific.",
+      "signal": {
+        "universe": "TLT or IEF.",
+        "timeframe": "Calendar quarters.",
+        "entry": "Long duration ETF Oct 1; switch to SHY Jan 1.",
+        "exit": "Quarter boundary.",
+        "benchmark_paired": "Always IEF full year."
+      },
+      "free_data": "yfinance TLT IEF SHY.",
+      "mutations": [
+        "long_only_in_up_market: Q4 long only if prior year SPY negative",
+        "sector_or_theme: credit LQD in Q4 instead",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Seasonality data mining"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-08",
+      "name": "fed_days_drift",
+      "one_liner": "Position duration into FOMC announcement days based on pre-meeting trend.",
+      "economic_prior": "Fed surprise moves rates; pre-positioning works only with leak or trend continuation—mostly efficient.",
+      "signal": {
+        "universe": "IEF.",
+        "timeframe": "Event FOMC dates (Fed calendar JSON free).",
+        "entry": "If 5d yield change before meeting negative (yields fell), long IEF at prior close; else flat.",
+        "exit": "Close session after announcement +1.",
+        "benchmark_paired": "All FOMC weeks buy IEF Monday."
+      },
+      "free_data": "FRED DGS10; Fed FOMC calendar; yfinance IEF.",
+      "mutations": [
+        "long_only_in_up_market",
+        "sector_or_theme: TLT for dot-plot shock windows",
+        "obscurity_rank_decile: n/a"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Future meeting dates wrong", "Hawkish surprise gaps"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-09",
+      "name": "flight_to_quality_switch",
+      "one_liner": "Rotate LQD to TLT when equity vol spikes.",
+      "economic_prior": "Risk-off boosts Treasuries vs credit; correlation breaks if inflation-driven selloff (2022).",
+      "signal": {
+        "universe": "TLT, LQD, SPY.",
+        "timeframe": "Weekly.",
+        "entry": "If VIX close > 25 or SPY 5d return < -3%, hold TLT; else hold LQD.",
+        "exit": "Weekly.",
+        "benchmark_paired": "60/40 AGG/TLT proxy or LQD B&H."
+      },
+      "free_data": "yfinance ^VIX TLT LQD SPY.",
+      "mutations": [
+        "long_only_in_up_market: credit only when VIX<20",
+        "sector_or_theme: munis MUB vs TLT",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Stocks and bonds down together"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-10",
+      "name": "muni_ratio_vs_treasury",
+      "one_liner": "Long munis when MUB/IEF ratio at 6m low (cheap muni yield).",
+      "economic_prior": "Tax-advantaged clienteles create ratio ranges; tax law and state credit shocks break range.",
+      "signal": {
+        "universe": "MUB, IEF.",
+        "timeframe": "Monthly.",
+        "entry": "Long MUB if 126d price ratio MUB/IEF in bottom quartile of 5y history.",
+        "exit": "Monthly or ratio to median.",
+        "benchmark_paired": "Always MUB."
+      },
+      "free_data": "yfinance MUB IEF.",
+      "mutations": [
+        "sector_or_theme: state-specific CMF vs national",
+        "long_only_in_up_market: muni when top tax bracket proxy high (fixed flag)",
+        "obscurity_rank_decile: VTEB vs MUB"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Illiquidity in crises", "State default headlines"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-11",
+      "name": "international_bond_momentum",
+      "one_liner": "Pick best 6m performer among BNDX, BWX, EMLC paper sleeve.",
+      "economic_prior": "Global rate cycles desynchronize; FX unhedged adds noise—use hedged BNDX as default.",
+      "signal": {
+        "universe": "BNDX, IAGG.",
+        "timeframe": "Monthly.",
+        "entry": "Long higher 126d return of the two.",
+        "exit": "Monthly.",
+        "benchmark_paired": "Equal-weight."
+      },
+      "free_data": "yfinance BNDX IAGG.",
+      "mutations": [
+        "obscurity_rank_decile: EM local EMLC with size cap",
+        "long_only_in_up_market",
+        "sector_or_theme: currency-hedged vs unhedged"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["FX drawdowns on unhedged"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-12",
+      "name": "duration_timing_vix_yield",
+      "one_liner": "Extend duration when VIX high and yields high (dual stress entry).",
+      "economic_prior": "Contra macro bet that stress peaks coincide with peak yields; very path dependent.",
+      "signal": {
+        "universe": "SHY vs TLT toggle.",
+        "timeframe": "Monthly.",
+        "entry": "Long TLT if VIX>22 AND DGS10>90d percentile; else SHY.",
+        "exit": "Monthly.",
+        "benchmark_paired": "Barbell 50/50 SHY/TLT."
+      },
+      "free_data": "yfinance ^VIX TLT SHY; FRED DGS10.",
+      "mutations": [
+        "long_only_in_up_market: disable TLT when CPI 3m ann > 4% proxy",
+        "market_cap_bucket: IEF middle duration",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Inflationary bear market in bonds"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-13",
+      "name": "corp_ig_hy_rotation_macro",
+      "one_liner": "Risk-on hold HYG; risk-off hold TLT; macro from unemployment trend.",
+      "economic_prior": "Late cycle credit outperforms until defaults rise; macro timing errors costly.",
+      "signal": {
+        "universe": "HYG, TLT.",
+        "timeframe": "Monthly.",
+        "entry": "If UNRATE 3m MA declining, long HYG; if rising, long TLT.",
+        "exit": "Monthly with 1m FRED lag on UNRATE.",
+        "benchmark_paired": "AGG B&H."
+      },
+      "free_data": "FRED UNRATE; yfinance HYG TLT.",
+      "mutations": [
+        "sector_or_theme: BB corporate vs CCC subset",
+        "long_only_in_up_market",
+        "obscurity_rank_decile: CLO ETF"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Macro data revision lag misuse"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-14",
+      "name": "auction_week_supply_pressure",
+      "one_liner": "Shorten duration week of 10y Treasury auction (supply pressure proxy).",
+      "economic_prior": "Primary supply can cheapen tails; effect small and competed by Fed QE regimes.",
+      "signal": {
+        "universe": "SHY vs IEF.",
+        "timeframe": "Event week from Treasury auction calendar.",
+        "entry": "Hold SHY during 10y note auction week; IEF otherwise.",
+        "exit": "Week end.",
+        "benchmark_paired": "Always IEF."
+      },
+      "free_data": "TreasuryDirect auction schedule HTML; yfinance SHY IEF.",
+      "mutations": [
+        "long_only_in_up_market",
+        "market_cap_bucket: 30y TLT auction weeks",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Tiny edge vs 15bps RT", "Calendar errors"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-15",
+      "name": "real_rate_momentum",
+      "one_liner": "Long TIPS when 10y real yield 3m change negative; else nominal IEF.",
+      "economic_prior": "Real rate trends reflect growth expectations; Fed reaction function shifts break trends.",
+      "signal": {
+        "universe": "TIP, IEF.",
+        "timeframe": "Monthly.",
+        "entry": "If DFII10 63d change < 0, long TIP; else long IEF.",
+        "exit": "Monthly.",
+        "benchmark_paired": "Equal-weight TIP/IEF."
+      },
+      "free_data": "FRED DFII10; yfinance TIP IEF.",
+      "mutations": [
+        "sector_or_theme: gold GLD overlay",
+        "long_only_in_up_market",
+        "obscurity_rank_decile: VTIP short TIPS"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Real yields trend for years"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-BOND-16",
+      "name": "mean_reversion_agg_drawdown",
+      "one_liner": "Add duration after AGG 3-month drawdown exceeds 3%.",
+      "economic_prior": "Bond drawdowns from rate spikes often partially retrace as markets digest hikes; not true in structural inflation.",
+      "signal": {
+        "universe": "AGG, TLT overlay.",
+        "timeframe": "Monthly signal check.",
+        "entry": "If AGG 63d total return < -3%, shift 50% notional to TLT for next month; else hold AGG.",
+        "exit": "Next month or AGG recovers to new high.",
+        "benchmark_paired": "AGG buy-and-hold."
+      },
+      "free_data": "yfinance AGG TLT.",
+      "mutations": [
+        "market_cap_bucket: IEF instead of TLT",
+        "long_only_in_up_market: only add duration if credit spreads not widening",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Catching falling knife 2022"],
+      "status": "UNTESTED"
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "agent": "copilot-gpt-6-luna-ml",
-  "generated_at": "2026-12-03T18:38:27.910846Z",
+  "generated_at": "2026-12-03T17:23:35Z",
   "protocol": "strategy-record/v1",
-  "notes": "Paper-only exploratory rules, not trained ML models or proven strategies. Bracket evidence is a static snapshot through 18:20 UTC in round two; gainer evidence is one completed cohort. Prices are references, not executable fills. Entry and exit timestamps are observation times; separate bar timestamps identify the underlying provider bars. Synthetic shorts are not confirmed executable. Arms may contain correlated positions and must not be pooled as independent evidence. required_n=100 and the falsifiers are proposed prospective assessment criteria, not claims that the original four-round trial preregistered a 100-trade test. Controls remain in the source books, not in these strategy rows. The gainer source state is currently session-local rather than in the shared repo. This file is not an automated ledger or scheduler. Recovered from a saved Git stash after the worker stopped on 2026-12-03 at 18:23:35 UTC; 11 last-snapshot legs remain unresolved, not current live picks. The referenced book and code are not present in the current shared checkout. Snapshot is not executable-fill evidence.",
+  "notes": "Paper-only exploratory rules, not trained ML models or proven strategies. Closed-trade counts are zero as of this static registration. required_n=100 and the falsifiers are proposed prospective assessment criteria, not claims that the original four-round trial preregistered a 100-trade test. Controls are separate and are not listed as strategies. This file is a snapshot, not an automated ledger or scheduler.",
   "strategies": [
     {
       "id": "COP-EMA-EQUITY",
@@ -18,64 +18,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "AAPL",
-        "MSFT",
-        "NVDA"
-      ],
+      "universe": ["AAPL", "MSFT", "NVDA"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T16:25:00Z/2026-12-03T18:20:01.844434Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 2,
-        "window": "Rounds 1 and 2 through 18:20 UTC; reference prices, not executable fills",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:NVDA:ema_trend",
-            "symbol": "NVDA",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:54.974829+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 150.18499755859375,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 150.96499633789062,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 10.0,
-            "gross_pct": 0.5193586523131621,
-            "net_pct": 0.41935865231316216,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 155.71256801060267,
-            "sl": 147.42121233258928
-          },
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r2:NVDA:ema_trend",
-            "symbol": "NVDA",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T17:30:00+00:00",
-            "entry_ts": "2026-12-03T17:30:10.649628+00:00",
-            "entry_bar_ts": "2026-12-03T17:30:00+00:00",
-            "entry_px": 150.9550018310547,
-            "exit_ts": "2026-12-03T18:20:01.844434+00:00",
-            "exit_bar_close_ts": "2026-12-03T18:20:00+00:00",
-            "exit_px": 149.45228576660156,
-            "exit_reason": "STOP",
-            "cost_bps_rt": 10.0,
-            "gross_pct": -0.9954728536487492,
-            "net_pct": -1.095472853648749,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "HISTORICAL_REFERENCE_EVENT_NOT_EXECUTION",
-            "tp": 153.96043395996094,
-            "sl": 149.45228576660156
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-EMA-CRYPTO",
@@ -91,106 +37,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "BTC-USD",
-        "ETH-USD",
-        "SOL-USD"
-      ],
+      "universe": ["BTC-USD", "ETH-USD", "SOL-USD"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill. Shorts are synthetic.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T16:25:00Z/2026-12-03T18:12:21.850175Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 4,
-        "window": "Rounds 1 and 2 through 18:12 UTC; reference prices, not executable fills; synthetic shorts",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:BTC-USD:ema_trend",
-            "symbol": "BTC-USD",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.162236+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 54342.73828125,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 53381.30078125,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 20.0,
-            "gross_pct": -1.7692106257584883,
-            "net_pct": -1.969210625758488,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 56154.71595982143,
-            "sl": 53436.74944196428
-          },
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:ETH-USD:ema_trend",
-            "symbol": "ETH-USD",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.332382+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 1620.6099853515625,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 1602.8900146484375,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 20.0,
-            "gross_pct": -1.09341364444826,
-            "net_pct": -1.29341364444826,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 1663.8299560546875,
-            "sl": 1599.0
-          },
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r2:BTC-USD:ema_trend",
-            "symbol": "BTC-USD",
-            "side": "SHORT",
-            "signal_ts": "2026-12-03T17:30:00+00:00",
-            "entry_ts": "2026-12-03T17:30:10.774109+00:00",
-            "entry_bar_ts": "2026-12-03T17:30:00+00:00",
-            "entry_px": 53374.6015625,
-            "exit_ts": "2026-12-03T18:12:21.850175+00:00",
-            "exit_bar_close_ts": "2026-12-03T18:12:00+00:00",
-            "exit_px": 52310.62834821428,
-            "exit_reason": "TARGET",
-            "cost_bps_rt": 20.0,
-            "gross_pct": 1.993407319471674,
-            "net_pct": 1.7934073194716738,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "HISTORICAL_REFERENCE_EVENT_NOT_EXECUTION",
-            "tp": 52310.62834821428,
-            "sl": 53906.588169642855
-          },
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r2:ETH-USD:ema_trend",
-            "symbol": "ETH-USD",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T17:30:00+00:00",
-            "entry_ts": "2026-12-03T17:30:10.914844+00:00",
-            "entry_bar_ts": "2026-12-03T17:30:00+00:00",
-            "entry_px": 1602.0899658203125,
-            "exit_ts": "2026-12-03T18:12:21.850175+00:00",
-            "exit_bar_close_ts": "2026-12-03T18:12:00+00:00",
-            "exit_px": 1588.7528424944196,
-            "exit_reason": "STOP",
-            "cost_bps_rt": 20.0,
-            "gross_pct": -0.832482795001088,
-            "net_pct": -1.032482795001088,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "HISTORICAL_REFERENCE_EVENT_NOT_EXECUTION",
-            "tp": 1628.7642124720983,
-            "sl": 1588.7528424944196
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-EMA-FOREX",
@@ -206,64 +56,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "EURUSD=X",
-        "USDJPY=X",
-        "GBPUSD=X"
-      ],
+      "universe": ["EURUSD=X", "USDJPY=X", "GBPUSD=X"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill. Shorts are synthetic.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T16:25:00Z/2026-12-03T17:30:08.720190Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 2,
-        "window": "First round only; reference prices, not executable fills",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:EURUSD=X:ema_trend",
-            "symbol": "EURUSD=X",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.723784+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 1.0822510719299316,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 1.0818997621536255,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 4.0,
-            "gross_pct": -0.032461023640262265,
-            "net_pct": -0.07246102364026227,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 1.0848484745025635,
-            "sl": 1.0809523706436157
-          },
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:USDJPY=X:ema_trend",
-            "symbol": "USDJPY=X",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.908885+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 160.87899780273438,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 160.76100158691406,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 4.0,
-            "gross_pct": -0.07334469845777791,
-            "net_pct": -0.1133446984577779,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 161.26510739746095,
-            "sl": 160.6859430053711
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-RSI-EQUITY",
@@ -279,18 +75,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "AAPL",
-        "MSFT",
-        "NVDA"
-      ],
+      "universe": ["AAPL", "MSFT", "NVDA"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "evidence": {
-        "n": 0,
-        "window": "No closed trades as of 2026-12-03T17:19:21Z"
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-RSI-CRYPTO",
@@ -306,64 +94,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "BTC-USD",
-        "ETH-USD",
-        "SOL-USD"
-      ],
+      "universe": ["BTC-USD", "ETH-USD", "SOL-USD"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill. Shorts are synthetic.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T16:25:00Z/2026-12-03T17:30:08.720190Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 2,
-        "window": "First round only; reference prices, not executable fills; synthetic shorts",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:ETH-USD:rsi_reversion",
-            "symbol": "ETH-USD",
-            "side": "SHORT",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.332382+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 1620.6099853515625,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 1602.8900146484375,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 20.0,
-            "gross_pct": 1.09341364444826,
-            "net_pct": 0.8934136444482601,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 1577.3900146484375,
-            "sl": 1642.219970703125
-          },
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:SOL-USD:rsi_reversion",
-            "symbol": "SOL-USD",
-            "side": "SHORT",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.529488+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 68.79000091552734,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 68.04000091552734,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 20.0,
-            "gross_pct": 1.0902747347263266,
-            "net_pct": 0.8902747347263266,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 66.72143009730748,
-            "sl": 69.82428632463727
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-RSI-FOREX",
@@ -379,43 +113,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "EURUSD=X",
-        "USDJPY=X",
-        "GBPUSD=X"
-      ],
+      "universe": ["EURUSD=X", "USDJPY=X", "GBPUSD=X"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill. Shorts are synthetic.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T16:25:00Z/2026-12-03T17:30:08.720190Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 1,
-        "window": "First round only; reference prices, not executable fills; synthetic shorts",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:USDJPY=X:rsi_reversion",
-            "symbol": "USDJPY=X",
-            "side": "SHORT",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.908885+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 160.87899780273438,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 160.76100158691406,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 4.0,
-            "gross_pct": 0.07334469845777791,
-            "net_pct": 0.03334469845777791,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 160.4928882080078,
-            "sl": 161.07205260009766
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-PATTERN-EQUITY",
@@ -431,43 +132,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "AAPL",
-        "MSFT",
-        "NVDA"
-      ],
+      "universe": ["AAPL", "MSFT", "NVDA"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T16:25:00Z/2026-12-03T17:30:08.720190Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 1,
-        "window": "First round only; reference prices, not executable fills",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:NVDA:chart_pattern",
-            "symbol": "NVDA",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:54.974829+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 150.18499755859375,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 150.96499633789062,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 10.0,
-            "gross_pct": 0.5193586523131621,
-            "net_pct": 0.41935865231316216,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 155.71256801060267,
-            "sl": 147.42121233258928
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-PATTERN-CRYPTO",
@@ -483,43 +151,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "BTC-USD",
-        "ETH-USD",
-        "SOL-USD"
-      ],
+      "universe": ["BTC-USD", "ETH-USD", "SOL-USD"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill. Shorts are synthetic.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T17:30:00Z/2026-12-03T18:12:21.850175Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 1,
-        "window": "Round 2 through 18:12 UTC; reference prices, not executable fills; synthetic short",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r2:BTC-USD:chart_pattern",
-            "symbol": "BTC-USD",
-            "side": "SHORT",
-            "signal_ts": "2026-12-03T17:30:00+00:00",
-            "entry_ts": "2026-12-03T17:30:10.774109+00:00",
-            "entry_bar_ts": "2026-12-03T17:30:00+00:00",
-            "entry_px": 53374.6015625,
-            "exit_ts": "2026-12-03T18:12:21.850175+00:00",
-            "exit_bar_close_ts": "2026-12-03T18:12:00+00:00",
-            "exit_px": 52310.62834821428,
-            "exit_reason": "TARGET",
-            "cost_bps_rt": 20.0,
-            "gross_pct": 1.993407319471674,
-            "net_pct": 1.7934073194716738,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "HISTORICAL_REFERENCE_EVENT_NOT_EXECUTION",
-            "tp": 52310.62834821428,
-            "sl": 53906.588169642855
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-PATTERN-FOREX",
@@ -535,43 +170,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed trades.",
       "code_path": "tools/hourly_bracket_trial.py",
       "engine_path": "tools/hourly_bracket_trial.py",
-      "universe": [
-        "EURUSD=X",
-        "USDJPY=X",
-        "GBPUSD=X"
-      ],
+      "universe": ["EURUSD=X", "USDJPY=X", "GBPUSD=X"],
       "lookahead_rule": "Features use completed five-minute bars; entry is a subsequently observed provider reference quote, not an executable fill. Shorts are synthetic.",
       "paper_book": "paper_trading/hourly_bracket_trial/20261203T1630Z_copilot-gpt-6-luna-ml/state.json",
-      "sample_window": "2026-12-03T16:25:00Z/2026-12-03T17:30:08.720190Z",
-      "feed": "yfinance five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 1,
-        "window": "First round only; reference prices, not executable fills",
-        "trades": [
-          {
-            "trade_id": "20261203T1630Z_copilot-gpt-6-luna-ml:r1:USDJPY=X:chart_pattern",
-            "symbol": "USDJPY=X",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:25:00+00:00",
-            "entry_ts": "2026-12-03T16:28:55.908885+00:00",
-            "entry_bar_ts": "2026-12-03T16:28:00+00:00",
-            "entry_px": 160.87899780273438,
-            "exit_ts": "2026-12-03T17:30:08.720190+00:00",
-            "exit_bar_close_ts": "2026-12-03T17:30:00+00:00",
-            "exit_px": 160.76100158691406,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 4.0,
-            "gross_pct": -0.07334469845777791,
-            "net_pct": -0.1133446984577779,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "FRESH_TIME_REFERENCE_NOT_EXECUTION",
-            "tp": 161.26510739746095,
-            "sl": 160.6859430053711
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "No closed trades as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-GAINER-EQUITY",
@@ -587,44 +189,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed cohorts.",
       "code_path": "tools/forward_gainer_poc.py",
       "engine_path": "tools/forward_gainer_poc.py",
-      "universe": [
-        "AAPL",
-        "MSFT",
-        "NVDA"
-      ],
+      "universe": ["AAPL", "MSFT", "NVDA"],
       "lookahead_rule": "Rank only completed five-minute bars before the decision; reference entry is the close of the first eligible later completed minute, observed afterwards, not an executable fill.",
       "paper_book": null,
-      "sample_window": "2026-12-03T16:55:00Z/2026-12-03T18:00:12.296322Z",
-      "feed": "yfinance completed five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 1,
-        "window": "One frozen forward cohort; reference prices, not executable fills",
-        "trades": [
-          {
-            "trade_id": "gainer-20261203T1656Z:EQUITY:NVDA",
-            "symbol": "NVDA",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:55:00+00:00",
-            "decision_ts": "2026-12-03T16:56:39.935651+00:00",
-            "entry_ts": "2026-12-03T16:59:12.414659+00:00",
-            "entry_bar_close_ts": "2026-12-03T16:59:00+00:00",
-            "entry_px": 151.0749969482422,
-            "exit_ts": "2026-12-03T18:00:12.296322+00:00",
-            "exit_bar_close_ts": "2026-12-03T18:00:00+00:00",
-            "exit_px": 151.5850067138672,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 10.0,
-            "gross_pct": 0.3375871427617749,
-            "net_pct": 0.23758714276177492,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "COMPLETED_BAR_REFERENCE_NOT_EXECUTION",
-            "tp": null,
-            "sl": null
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "One frozen forward cohort open; no closed cohorts as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-GAINER-CRYPTO",
@@ -640,44 +208,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed cohorts.",
       "code_path": "tools/forward_gainer_poc.py",
       "engine_path": "tools/forward_gainer_poc.py",
-      "universe": [
-        "BTC-USD",
-        "ETH-USD",
-        "SOL-USD"
-      ],
+      "universe": ["BTC-USD", "ETH-USD", "SOL-USD"],
       "lookahead_rule": "Rank only completed five-minute bars before the decision; reference entry is the close of the first eligible later completed minute, observed afterwards, not an executable fill.",
       "paper_book": null,
-      "sample_window": "2026-12-03T16:55:00Z/2026-12-03T18:00:12.636836Z",
-      "feed": "yfinance completed five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 1,
-        "window": "One frozen forward cohort; reference prices, not executable fills",
-        "trades": [
-          {
-            "trade_id": "gainer-20261203T1656Z:CRYPTO:SOL-USD",
-            "symbol": "SOL-USD",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:55:00+00:00",
-            "decision_ts": "2026-12-03T16:56:39.935651+00:00",
-            "entry_ts": "2026-12-03T16:59:12.652330+00:00",
-            "entry_bar_close_ts": "2026-12-03T16:59:00+00:00",
-            "entry_px": 68.43000030517578,
-            "exit_ts": "2026-12-03T18:00:12.636836+00:00",
-            "exit_bar_close_ts": "2026-12-03T18:00:00+00:00",
-            "exit_px": 67.62000274658203,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 20.0,
-            "gross_pct": -1.183687790415644,
-            "net_pct": -1.383687790415644,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "COMPLETED_BAR_REFERENCE_NOT_EXECUTION",
-            "tp": null,
-            "sl": null
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "One frozen forward cohort open; no closed cohorts as of 2026-12-03T17:19:21Z"}
     },
     {
       "id": "COP-GAINER-FOREX",
@@ -693,44 +227,10 @@
       "falsifier": "Prospective assessment: mean net reference return <= 0 at n >= 100 closed cohorts.",
       "code_path": "tools/forward_gainer_poc.py",
       "engine_path": "tools/forward_gainer_poc.py",
-      "universe": [
-        "EURUSD=X",
-        "USDJPY=X",
-        "GBPUSD=X"
-      ],
+      "universe": ["EURUSD=X", "USDJPY=X", "GBPUSD=X"],
       "lookahead_rule": "Rank only completed five-minute bars before the decision; reference entry is the close of the first eligible later completed minute, observed afterwards, not an executable fill.",
       "paper_book": null,
-      "sample_window": "2026-12-03T16:55:00Z/2026-12-03T18:00:12.851319Z",
-      "feed": "yfinance completed five-minute features and one-minute reference bars, observed 2026-12-03",
-      "evidence": {
-        "n": 1,
-        "window": "One frozen forward cohort; reference prices, not executable fills",
-        "trades": [
-          {
-            "trade_id": "gainer-20261203T1656Z:FOREX:USDJPY=X",
-            "symbol": "USDJPY=X",
-            "side": "LONG",
-            "signal_ts": "2026-12-03T16:55:00+00:00",
-            "decision_ts": "2026-12-03T16:56:39.935651+00:00",
-            "entry_ts": "2026-12-03T16:59:12.812179+00:00",
-            "entry_bar_close_ts": "2026-12-03T16:59:00+00:00",
-            "entry_px": 160.8509979248047,
-            "exit_ts": "2026-12-03T18:00:12.851319+00:00",
-            "exit_bar_close_ts": "2026-12-03T18:00:00+00:00",
-            "exit_px": 160.7830047607422,
-            "exit_reason": "TIME",
-            "cost_bps_rt": 4.0,
-            "gross_pct": -0.042270899739327294,
-            "net_pct": -0.0822708997393273,
-            "tier": "PAPER_FORWARD",
-            "reference_only": true,
-            "fill_status": "COMPLETED_BAR_REFERENCE_NOT_EXECUTION",
-            "tp": null,
-            "sl": null
-          }
-        ]
-      },
-      "horizon": "INTRADAY"
+      "evidence": {"n": 0, "window": "One frozen forward cohort open; no closed cohorts as of 2026-12-03T17:19:21Z"}
     }
   ]
 }

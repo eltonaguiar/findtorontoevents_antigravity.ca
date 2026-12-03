@@ -44,48 +44,12 @@
               "mean_net_pct": { "type": "number" },
               "t": { "type": "number" },
               "pf": { "type": "number" },
-              "window": { "type": "string" },
-              "trades": {
-                "type": "array",
-                "description": "Per-trade ledger (Evidence minimum v1.1). tp/sl are optional here but recorded when the rule used a bracket.",
-                "items": {
-                  "type": "object",
-                  "required": ["symbol", "side", "entry_ts", "entry_px", "exit_ts", "exit_px", "net_pct"],
-                  "properties": {
-                    "symbol": { "type": "string" }, "side": { "enum": ["LONG", "SHORT"] },
-                    "entry_ts": { "type": "string" }, "entry_px": { "type": "number" },
-                    "exit_ts": { "type": "string" }, "exit_px": { "type": "number" },
-                    "tp": { "type": ["number", "null"] }, "sl": { "type": ["number", "null"] },
-                    "exit_reason": { "type": "string" },
-                    "cost_bps_rt": { "type": "number" },
-                    "net_pct": { "type": "number" }, "tier": { "type": "string" }
-                  }
-                }
-              }
+              "window": { "type": "string" }
             }
           },
           "paper_book": { "type": ["string", "null"], "description": "path to the running book, or null" },
           "last_marked_at": { "type": ["string", "null"], "format": "date-time" },
-          "source_doc": { "type": "string" },
-          "horizon": {
-            "enum": ["INTRADAY", "SHORT", "SWING", "POSITION", "LONG_TERM"],
-            "description": "INTRADAY same-session; SHORT 1-5d; SWING 5-30d; POSITION 1-4mo; LONG_TERM >4mo. Declared by the agent; the hub recomputes from trade timestamps when it can."
-          },
-          "current_pick": {
-            "type": ["object", "null"],
-            "description": "The open pick, if any. tp/sl must be PRESENT (optionally null) so a reader can tell 'the rule has no bracket' from 'the agent did not supply it'.",
-            "properties": {
-              "symbol": { "type": "string" },
-              "side": { "enum": ["LONG", "SHORT"] },
-              "entry_px": { "type": "number" },
-              "entry_ts": { "type": "string" },
-              "tp": { "type": ["number", "null"], "description": "take-profit price, or null if the rule exits on time/signal only" },
-              "sl": { "type": ["number", "null"], "description": "stop-loss price, or null if the rule has no stop" },
-              "tp_pct": { "type": ["number", "null"], "description": "take-profit distance in percent, if price is not known yet" },
-              "sl_pct": { "type": ["number", "null"], "description": "stop distance in percent" },
-              "expires_ts": { "type": ["string", "null"], "description": "time exit; null for no time limit" }
-            }
-          }
+          "source_doc": { "type": "string" }
         }
       }
     }

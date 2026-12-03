@@ -1,0 +1,457 @@
+{
+  "asset_class": "PENNY_STOCK",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:39:31Z",
+  "theories": [
+    {
+      "id": "T-PENNY-01",
+      "name": "Spread-Adjusted Gap Fade",
+      "one_liner": "Overnight gaps on illiquid penny names often partially fill when dollar volume does not confirm.",
+      "economic_prior": "Retail chases scanners into wide spreads; without volume confirmation, gap-up opens tend to revert toward prior close. PAPER ONLY; ~50bps RT and dilution risk imply high elimination odds.",
+      "signal": {
+        "universe": "US common $0.10\u2013$4.99, OTCQB or listed, 20d avg dollar volume >= $250k",
+        "timeframe": "daily; signal 09:35 ET; max 3 RTH sessions",
+        "entry": "SHORT gap up >8% vs prior close if open dollar vol < 2\u00d7 20d median and range/open spread proxy > 3%",
+        "exit": "Cover close D+1, TP -4%, SL +6%; flat if S-3/S-1 filed within 5 sessions or reverse split pending"
+      },
+      "free_data": [
+        "yfinance OHLCV",
+        "SEC EDGAR RSS/API",
+        "Stooq backup"
+      ],
+      "mutations": [
+        "volume_filter_min: 20d dollar vol >= $500k",
+        "long_only_in_up_market: SPY 20d return > 0",
+        "obscurity_rank_decile: nano-cap bottom 30% only"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (equal-weight penny gap-up cohort same dates).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "OTC marks with bad splits or unverifiable quotes (K5_LEAKAGE_ARTIFACT)."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-02",
+      "name": "Toxic Financing Dilution Drift",
+      "one_liner": "Shelf and ATM financing tends to drag price as overhang clears.",
+      "economic_prior": "Continuous offerings add mechanical supply; sellers with better information lean on retail bids. High K1 risk after 50bps RT.",
+      "signal": {
+        "universe": "Price $0.05\u2013$3, cap < $300M, dilution-related 424B5/S-3 within 60d",
+        "timeframe": "daily; enter T+1 after filing flag",
+        "entry": "SHORT next open after dilution filing; open bid dollar vol >= $100k",
+        "exit": "15 sessions, TP -12%, SL +8%; flat on reverse split or uplist hype without audit"
+      },
+      "free_data": [
+        "SEC EDGAR",
+        "yfinance",
+        "Finviz free screener (manual export)"
+      ],
+      "mutations": [
+        "sector_or_theme: exclude clinical-stage biotech-only",
+        "volume_filter_min: dollar vol >= $1M/day",
+        "market_cap_bucket: nano < $50M"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (short filing-matched peers without event timing).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Wrong offering effective dates from feeds."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-03",
+      "name": "Reverse-Split Exhaustion Fade",
+      "one_liner": "Post reverse-split attention spikes often fade after day-one exhaustion.",
+      "economic_prior": "Reverse splits signal distress; tourist volume mean-reverts. Split-adjusted marks must be correct or K5 kills immediately.",
+      "signal": {
+        "universe": "Reverse split ratio >= 1:5 effective within last 5 sessions",
+        "timeframe": "daily, window 0\u20135 sessions post effective",
+        "entry": "SHORT when day+1 close > open and volume > 3\u00d7 20d avg",
+        "exit": "5 sessions, TP -10%, SL +12%"
+      },
+      "free_data": [
+        "yfinance auto_adjust",
+        "SEC 8-K",
+        "NASDAQ corporate actions RSS"
+      ],
+      "mutations": [
+        "volume_filter_min: exhaustion vol > 5\u00d7 median",
+        "short_only_in_down_market: SPY 20d < 0",
+        "long_only_in_up_market: disabled (shorts only)"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random entries on split calendar).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Split-adjustment errors in marks."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-04",
+      "name": "Dollar-Volume Capitulation Long",
+      "one_liner": "Climax down-day on high dollar volume may mark short washout if spread tightens.",
+      "economic_prior": "Panic hits visible bids; close in upper range hints two-sided trade. Dilution follow-through usually kills \u2014 low base rate.",
+      "signal": {
+        "universe": "Price <$2, 20d dollar vol $200k\u2013$2M, no active S-1",
+        "timeframe": "daily signal at close",
+        "entry": "LONG: down >=15%, 60d highest dollar vol, close top 25% of range, spread proxy < 5%",
+        "exit": "Close D+3, TP +8%, SL -5%"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "SEC offering check"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "sector_or_theme: non-biotech",
+        "volume_filter_min: signal day >= $750k"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long random high-vol down days same universe).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Delisted names missing from marks."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-05",
+      "name": "Opening VWAP Reclaim Scalp",
+      "one_liner": "Reclaim of VWAP after opening liquidity sweep may trap early shorts.",
+      "economic_prior": "Opening auction imbalances fade when depth returns; spread often eats +3% TP \u2014 expect K1.",
+      "signal": {
+        "universe": "Price $0.50\u2013$5, premarket dollar vol >= $150k, NASDAQ/NYSE American",
+        "timeframe": "1m bars 09:30\u201311:00 ET",
+        "entry": "LONG: pierce OR low in first 15m, then 1m close above VWAP with vol > 3\u00d7 1m median",
+        "exit": "Flat 11:00 or TP +3%, SL -2%"
+      },
+      "free_data": [
+        "yfinance 1m (delayed)",
+        "Stooq",
+        "quote_stale if age > 15m"
+      ],
+      "mutations": [
+        "volume_filter_min: premarket $300k",
+        "market_cap_bucket: $10M\u2013$100M",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random VWAP crosses same tickers).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Delayed 1m treated as live through 8% spreads."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-06",
+      "name": "Pump PR Distribution Fade",
+      "one_liner": "Promotional press spikes without financing follow-through tend to fade.",
+      "economic_prior": "Attention without fundamentals; distribution candles into close signal supply. Halts and litigation tails unmodeled.",
+      "signal": {
+        "universe": "Price <$1.50, day up >=30%, >=2 PR wires same day",
+        "timeframe": "EOD signal; trade next 2\u20135 sessions",
+        "entry": "SHORT next open if day0 close in bottom 40% of range",
+        "exit": "D+4 or TP -8%, SL +10%"
+      },
+      "free_data": [
+        "GlobeNewswire/PR Newswire RSS",
+        "yfinance",
+        "SEC comment letters"
+      ],
+      "mutations": [
+        "sector_or_theme: exclude cannabis promo cluster",
+        "volume_filter_min",
+        "short_only_in_down_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (short all PR spike days).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "PR timestamp misaligned to session."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-07",
+      "name": "Low-Float Breakout Continuation",
+      "one_liner": "Tight float plus volume can trend intraday until halt or borrow shock.",
+      "economic_prior": "Price impact amplified on low float; rare winners, frequent K1/K5 from halts.",
+      "signal": {
+        "universe": "Float < 10M, price $1\u2013$10, gap >=10%, dollar vol > $5M",
+        "timeframe": "5m 09:45\u201312:00",
+        "entry": "LONG first 5m close above premarket high after 09:45, spread proxy < 4%",
+        "exit": "Trail 1.5\u00d7 ATR(5m) or flat 12:00, hard SL -4%"
+      },
+      "free_data": [
+        "yfinance 5m",
+        "Finviz float",
+        "NASDAQ trade halts page"
+      ],
+      "mutations": [
+        "volume_filter_min: $10M day",
+        "long_only_in_up_market",
+        "obscurity_rank_decile: skip top hype decile"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (breakouts without premarket high rule).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Halt gaps counted as fills."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-08",
+      "name": "After-Hours Gap Fill Fade",
+      "one_liner": "Thin AH moves often partially fill toward official close in first hour RTH.",
+      "economic_prior": "AH liquidity sparse; mean reversion toward last close is microstructure-only.",
+      "signal": {
+        "universe": "Price $0.20\u2013$4, AH vol > 10% of RTH, AH move > 5% vs close",
+        "timeframe": "overnight signal; trade 09:30\u201310:30",
+        "entry": "FADE AH direction at open (SHORT if AH up)",
+        "exit": "Flat 10:30 or 50% gap fill, SL +3% beyond open"
+      },
+      "free_data": [
+        "yfinance extended hours",
+        "Stooq",
+        "manual quote_stale"
+      ],
+      "mutations": [
+        "volume_filter_min",
+        "spread proxy max 5%",
+        "long_only_in_up_market for AH-down long fades"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (fade vs random AH movers).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "AH vs RTH price bases mixed in marks."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-09",
+      "name": "Wide-Spread Bid Withdrawal Short",
+      "one_liner": "Persistent wide spreads with weakening closes signal informed selling.",
+      "economic_prior": "MMs widen and withdraw bids ahead of financing; next prints drift down.",
+      "signal": {
+        "universe": "Price <$3, spread proxy > 8% for 3 sessions then false tighten",
+        "timeframe": "daily",
+        "entry": "SHORT when spread tightens without price rise and closes lower 2 days",
+        "exit": "5 sessions, TP -6%, SL +5%"
+      },
+      "free_data": [
+        "yfinance",
+        "OTC delayed quotes (manual)",
+        "no synthetic L2"
+      ],
+      "mutations": [
+        "volume_filter_min $500k",
+        "exclude biotech",
+        "nano cap only"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random penny shorts).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Invented depth not from free feed triggers K5."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-10",
+      "name": "Uplist Milestone Speculation",
+      "one_liner": "OTC-to-NASDAQ milestones attract speculators until denial or delay.",
+      "economic_prior": "Upgrade reduces friction temporarily; reverses on failed listing \u2014 K4 regime risk.",
+      "signal": {
+        "universe": "OTC $0.50\u2013$3 with verifiable uplist milestone in SEC/PR",
+        "timeframe": "daily, 5\u201315 sessions",
+        "entry": "LONG first close > 30d high with vol > 2\u00d7 median after milestone",
+        "exit": "Denial 8-K, TP +20%, SL -8%"
+      },
+      "free_data": [
+        "SEC filings",
+        "yfinance",
+        "exchange notices RSS"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "volume_filter_min",
+        "sector_or_theme"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long random 30d highs OTC).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Unverifiable uplist rumors in signals."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-11",
+      "name": "Offering Price Failed Retest Short",
+      "one_liner": "Registered offering price acts as magnet; failed retests accelerate downside.",
+      "economic_prior": "Anchoring and bagholder supply at offering print.",
+      "signal": {
+        "universe": "Direct offering within 20d; price within \u00b115% of offering",
+        "timeframe": "daily",
+        "entry": "SHORT failed retest of offering from below with red close + rising vol",
+        "exit": "7 sessions, TP -7%, SL +6%"
+      },
+      "free_data": [
+        "SEC 424B5",
+        "yfinance",
+        "Stooq"
+      ],
+      "mutations": [
+        "volume_filter",
+        "market_cap < $100M",
+        "short_only_in_down_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (short at offering touch random).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Offering price parse errors."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-12",
+      "name": "High-SI Momentum Squeeze Long",
+      "one_liner": "FINRA short-volume spikes plus price strength may continue briefly.",
+      "economic_prior": "Covering pressure plus attention; borrow not modeled \u2014 paper bias toward long wins.",
+      "signal": {
+        "universe": "Price <$5, SI/float > 20%, vol > SI/5",
+        "timeframe": "daily 1\u20135 sessions",
+        "entry": "LONG close above 5d high with elevated short volume ratio",
+        "exit": "SL -6%, TP +12%, 5d time exit"
+      },
+      "free_data": [
+        "FINRA short sale files",
+        "yfinance",
+        "Finviz free"
+      ],
+      "mutations": [
+        "volume_filter",
+        "long_only_in_up_market",
+        "float < 20M"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long high-SI random days).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Stale short interest publication dates."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-13",
+      "name": "Liquidity-Gated RSI2 Bounce",
+      "one_liner": "Connors RSI2 oversold in uptrend only when spread and dollar vol pass gates.",
+      "economic_prior": "Mean reversion works in large caps; pennies violate assumptions unless gated.",
+      "signal": {
+        "universe": "Price $0.50\u2013$3, above 200d SMA, dollar vol >= $400k",
+        "timeframe": "daily",
+        "entry": "LONG RSI(2)<10, spread proxy < 4%",
+        "exit": "RSI2>70 or 5 sessions, SL -4%"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "local RSI calc"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "volume_filter $1M",
+        "non-biotech sector"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (RSI2 long random penny set).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Split-broken 200d SMA."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-14",
+      "name": "Warrant Parity Dislocation Short",
+      "one_liner": "Common trades rich vs warrant parity after speculative pumps.",
+      "economic_prior": "Capital structure complexity; retail piles into common, parity reverts.",
+      "signal": {
+        "universe": "Common+warrant pair; common +25% 3d vs warrant +10%",
+        "timeframe": "daily",
+        "entry": "SHORT common if premium vs warrant-implied parity > 30%",
+        "exit": "TP -10%, SL +8%, 10 sessions"
+      },
+      "free_data": [
+        "yfinance multi-symbol",
+        "SEC warrant exhibits",
+        "manual parity"
+      ],
+      "mutations": [
+        "volume_filter common",
+        "nano cap",
+        "short_only_in_down_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (short random paired tickers).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Wrong exercise ratio in parity."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-PENNY-15",
+      "name": "Panic Low Reclaim Long",
+      "one_liner": "First-hour pierce of prior low then reclaim within 60m \u2014 bounce play.",
+      "economic_prior": "Liquidity void refill; 50bps RT usually eliminates edge.",
+      "signal": {
+        "universe": "NASDAQ $0.30\u2013$2, first hour range > 10%, vol pace > $1M by 10:00",
+        "timeframe": "5m 09:30\u201310:30",
+        "entry": "LONG 5m close reclaims prior low after >=3% pierce",
+        "exit": "TP +4%, SL -3%, flat 10:30"
+      },
+      "free_data": [
+        "yfinance 5m",
+        "Stooq",
+        "quote_stale skip"
+      ],
+      "mutations": [
+        "volume_filter",
+        "long_only_in_up_market",
+        "spread < 5%"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 50bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random reclaim bars).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Intrabar fills on delayed bars."
+      },
+      "status": "UNTESTED"
+    }
+  ]
+}

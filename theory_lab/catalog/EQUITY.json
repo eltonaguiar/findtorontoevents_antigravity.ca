@@ -1,0 +1,361 @@
+{
+  "asset_class": "EQUITY",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:40:00Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "universe_note": "US large/mid: liquid common stocks, primary listing NYSE/NASDAQ, exclude OTC and shell names unless mutation obscurity axis",
+  "theories": [
+    {
+      "id": "T-EQUITY-01",
+      "name": "jegadeesh_momentum_12_1",
+      "one_liner": "Buy prior 12-month winners skipping last month; hold one month; equal-risk across names.",
+      "economic_prior": "Slow information diffusion and behavioral under-reaction let past winners keep outperforming; crashes and liquidity dry-ups cause momentum crashes (especially post-2009 crowding). Short leg adds borrow/crowding risk.",
+      "signal": {
+        "universe": "All US names with market cap >= 2B USD and 20d median dollar volume >= 5M; exclude financials if using book-to-market overlays (optional filter).",
+        "timeframe": "Monthly rebalance on first RTH session.",
+        "entry": "Rank by total return months t-12 through t-2; long top decile (or top 30 by rank), optionally short bottom decile paper-only if borrow flag off use long-only variant.",
+        "exit": "Exit all at next rebalance; no intramonth stops unless mutation adds 15% MDD stop.",
+        "benchmark_paired": "Equal-weight all universe names same hold dates."
+      },
+      "free_data": "yfinance adjusted close batch via pandas; failover Stooq CSV for delisted checks; SEC tickers for universe if needed.",
+      "mutations": [
+        "market_cap_bucket: large (>=50B) vs mid (2-50B) only",
+        "sector_or_theme: single GICS sector sleeves",
+        "long_only_in_up_market: signal active only when SPY close > 200d SMA"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Momentum crash months", "High turnover vs 20bps RT", "Short leg unrealistic in paper"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-02",
+      "name": "short_term_reversal_5d",
+      "one_liner": "Fade 5-day losers in liquid large caps; hold 5 days.",
+      "economic_prior": "Microstructure liquidity provision and temporary overreaction to noise create short-horizon reversal; fails when trends extend (earnings, macro shocks) and when costs dominate on high turnover.",
+      "signal": {
+        "universe": "S&P 500 members or cap >= 10B, ADV >= 20M USD.",
+        "timeframe": "Daily signal, 5-day hold.",
+        "entry": "At close, long bottom quintile of 5d return; paper short top quintile optional.",
+        "exit": "Close position after 5 trading sessions or at max hold.",
+        "benchmark_paired": "Random quintile-matched controls same entry days."
+      },
+      "free_data": "yfinance daily OHLCV; Stooq backup.",
+      "mutations": [
+        "volume_filter_min: only ADV top half of universe",
+        "long_only_in_up_market: reversal longs only when VIX < 20",
+        "obscurity_rank_decile: mid-cap 2-10B only"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Trend continuation after news", "Turnover tax", "Crowded short-term factor decay"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-03",
+      "name": "post_earnings_drift",
+      "one_liner": "Long positive earnings surprise drift; exit at fixed horizon post announcement.",
+      "economic_prior": "Investors under-react to earnings news; post-announcement drift persists weeks in literature but weakened post-Reg FD and algo reaction; transaction costs and gap risk at open matter.",
+      "signal": {
+        "universe": "Cap >= 5B, options-listed names with earnings calendar.",
+        "timeframe": "Event-driven; hold 20 trading days post report.",
+        "entry": "Long at next session open if standardized surprise proxy positive: (close_pre - close_t-5)/close_t-5 > 0 AND report-day gap up > 1% OR use free earnings calendar + same-day return > 2% as coarse surprise proxy (no whisper numbers).",
+        "exit": "Time exit day 20 or stop -8% from entry open.",
+        "benchmark_paired": "All earnings days same universe equal-weight next-day open entry."
+      },
+      "free_data": "yfinance prices; earnings dates via yfinance get_calendar or Nasdaq earnings API HTML scrape; SEC 8-K timestamps as failover.",
+      "mutations": [
+        "sector_or_theme: tech-only vs staples-only",
+        "market_cap_bucket: large only >=50B",
+        "volume_filter_min: report-day volume > 1.5x 20d average"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE", "K3_SIGN_FLIP"],
+      "failure_modes": ["Using future earnings data", "Gap-and-crap reversals", "Sparse events low n"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-04",
+      "name": "low_volatility_anomaly",
+      "one_liner": "Overweight low realized-vol stocks vs high-vol within cap band.",
+      "economic_prior": "Leverage constraints and benchmark hugging make high-beta stocks expensive; low-vol earns abnormal risk-adjusted returns but can lag in sharp risk-on rallies.",
+      "signal": {
+        "universe": "Cap 2B-200B US common, min price 5 USD.",
+        "timeframe": "Monthly rebalance.",
+        "entry": "Rank by 60d realized vol of daily returns; long lowest vol quintile, paper short highest quintile or long-only spread vs SPY.",
+        "exit": "Monthly rebalance.",
+        "benchmark_paired": "Equal-weight universe same dates."
+      },
+      "free_data": "yfinance adjusted close; compute vol locally.",
+      "mutations": [
+        "long_only_in_up_market: hold low-vol sleeve only when SPY 20d return > 0",
+        "sector_or_theme: utilities/consumer staples sleeve",
+        "market_cap_bucket: large cap low-vol only"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Interest-rate shock hurts low-vol defensives", "Factor crowding"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-05",
+      "name": "industry_relative_strength",
+      "one_liner": "Buy leaders within winning industries; rotate monthly on industry momentum.",
+      "economic_prior": "Industry shocks propagate slowly across supply chains; industry momentum complements stock momentum but concentrates sector risk.",
+      "signal": {
+        "universe": "Russell 1000 proxy: liquid US stocks cap >= 2B with GICS sector tag from free mapping CSV.",
+        "timeframe": "Monthly.",
+        "entry": "Rank 11 GICS sectors by 6-month return; take top 3 sectors; within each, long top 3 stocks by 6m return.",
+        "exit": "Full rebalance monthly.",
+        "benchmark_paired": "Equal-weight all Russell 1000 proxy names."
+      },
+      "free_data": "yfinance + static GICS map (Wikipedia/FMP free tier if keyed); sector ETFs as sector return proxy if mapping missing.",
+      "mutations": [
+        "sector_or_theme: rotate single top sector only",
+        "volume_filter_min: industry constituents ADV >= 10M",
+        "short_only_in_down_market: industry momentum longs gated SPY < 200d SMA off"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Sector bubble concentration", "Mapping errors"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-06",
+      "name": "overnight_gap_fade",
+      "one_liner": "Fade extreme overnight gaps absent clear catalyst flag.",
+      "economic_prior": "Retail attention and illiquid overnight moves mean-revert into RTH; fails on true catalyst gaps (M&A, FDA) and in momentum tapes.",
+      "signal": {
+        "universe": "Cap >= 5B, ADV >= 15M.",
+        "timeframe": "Intraday/day trade; hold 1-3 days max.",
+        "entry": "If open gap vs prior close > +3% OR < -3%, enter opposite direction at first 15m VWAP touch (proxy: average of open and first-hour close from daily bar if no intraday: enter at open for paper simplicity with slippage flag).",
+        "exit": "Target 50% gap fill or stop 1.5x gap size; max hold 3 sessions.",
+        "benchmark_paired": "All gap events >=3% same-direction buy-and-hold 3d."
+      },
+      "free_data": "yfinance daily open/close; optional Alpaca paper historical if user keys.",
+      "mutations": [
+        "volume_filter_min: gap day volume > 2x 20d avg",
+        "market_cap_bucket: mega-cap >=100B only",
+        "long_only_in_up_market: fade down-gaps only in SPY uptrend"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Catalyst gaps never fill", "Gap-and-go momentum"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-07",
+      "name": "turn_of_month_flow",
+      "one_liner": "Overweight equities last 2 and first 3 sessions of month.",
+      "economic_prior": "Pension/401k inflows and dividend reinvestment cluster around month-end; effect small and competed away; may be liquidity not risk premium.",
+      "signal": {
+        "universe": "SPY hold or cap-weighted top 100 liquid names.",
+        "timeframe": "Calendar; ~5 sessions per month in sleeve.",
+        "entry": "Long sleeve from session -2 of month end through session +3 of new month (Ariel–Waggoner convention).",
+        "exit": "Flat remainder of month or hold SPY benchmark overlay.",
+        "benchmark_paired": "SPY buy-and-hold all sessions same month."
+      },
+      "free_data": "yfinance SPY or index components.",
+      "mutations": [
+        "long_only_in_up_market: TOM long only when prior month SPY positive",
+        "sector_or_theme: cyclicals vs defensives TOM",
+        "market_cap_bucket: small mid TOM vs large"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Effect size below costs", "Regime-dependent illusion"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-08",
+      "name": "pairs_cointegration_sector",
+      "one_liner": "Trade mean-reversion in sector pairs when spread z-score extreme.",
+      "economic_prior": "Shared fundamentals keep related firms co-moving; temporary dislocations revert but structural breaks (regulation, product shift) blow up pairs.",
+      "signal": {
+        "universe": "Pairs within same GICS industry, both cap >= 5B, 2y price history.",
+        "timeframe": "Daily signal.",
+        "entry": "Estimate hedge ratio on 60d rolling OLS log prices; enter market-neutral when spread z-score > 2 or < -2 (long cheap leg, short rich leg paper).",
+        "exit": "Z-score crosses 0 or stop z=3.5 adverse; max hold 40 sessions.",
+        "benchmark_paired": "Random sector pairs same entry rule."
+      },
+      "free_data": "yfinance daily adjusted close.",
+      "mutations": [
+        "sector_or_theme: restrict to banks or semis",
+        "volume_filter_min: both legs ADV >= 20M",
+        "obscurity_rank_decile: less famous pair members only"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL", "K5_LEAKAGE_ARTIFACT"],
+      "failure_modes": ["Structural breaks", "Borrow on short leg", "Overfitting pair selection"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-09",
+      "name": "52w_high_momentum",
+      "one_liner": "Buy stocks near 52-week highs with positive 6m trend.",
+      "economic_prior": "Anchoring and disposition effect make investors reluctant to buy highs; winners continue (George & Hwang); fails in mean-reverting markets.",
+      "signal": {
+        "universe": "Cap >= 2B, price >= 5.",
+        "timeframe": "Monthly rebalance.",
+        "entry": "Long if close within 5% of 252d high AND 126d return > 0.",
+        "exit": "Monthly rebalance or exit if close > 15% below 252d high.",
+        "benchmark_paired": "Universe equal-weight."
+      },
+      "free_data": "yfinance history 400d.",
+      "mutations": [
+        "sector_or_theme: tech growth sleeve",
+        "long_only_in_up_market: require SPY > 200d SMA",
+        "market_cap_bucket: mid-cap 2-20B"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Bubble tops", "Bear market long-only bleed"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-10",
+      "name": "dividend_exdate_premium",
+      "one_liner": "Capture ex-dividend drop undershoot vs theoretical; short hold around ex-date.",
+      "economic_prior": "Tax clientele and dividend capture trading can make prices drop less than dividend on ex-date; tiny edge, heavily competed, tax and borrow frictions.",
+      "signal": {
+        "universe": "Dividend payers cap >= 10B, yield 1-4%.",
+        "timeframe": "Event 2 sessions before through ex-date.",
+        "entry": "Long at close T-2 before ex-date if dividend yield >= 0.25% of price.",
+        "exit": "Sell at close ex-date or open ex+1.",
+        "benchmark_paired": "All ex-dates same universe buy-and-hold ex-window."
+      },
+      "free_data": "yfinance dividends + price history.",
+      "mutations": [
+        "market_cap_bucket: mega-cap only",
+        "volume_filter_min: high ADV capture names",
+        "sector_or_theme: REIT/utilities excluded (tax noise)"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Edge below 20bps", "Special dividends distort"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-11",
+      "name": "short_interest_contrarian",
+      "one_liner": "Long high short-interest names with positive recent price trend (squeeze setup filter).",
+      "economic_prior": "High SI reflects bearish consensus; combined with positive price trend, forced covering can amplify moves; fundamental short sellers often right—many blow-ups.",
+      "signal": {
+        "universe": "Cap 2B-50B US; short interest from free FINRA biweekly if available else skip stale.",
+        "timeframe": "Biweekly rebalance aligned to SI publication + 2d lag.",
+        "entry": "Long top decile SI/ADV among names with 20d return > 0.",
+        "exit": "Biweekly rebalance.",
+        "benchmark_paired": "High SI names without trend filter."
+      },
+      "free_data": "FINRA short interest CSV + yfinance prices; failover exchange-reported placeholders with stale flag.",
+      "mutations": [
+        "obscurity_rank_decile: mid-cap high SI",
+        "long_only_in_up_market: SPY 20d > 0",
+        "sector_or_theme: biotech-only (high SI) isolated sleeve"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["SI data lag", "Value traps with high SI"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-12",
+      "name": "quality_minus_junk",
+      "one_liner": "Long profitable stable firms vs speculative junk on price-based quality scores.",
+      "economic_prior": "Investors overpay for lottery stocks; quality (profitability, low leverage proxy) earns premium; needs fundamentals—price-only proxies are weak.",
+      "signal": {
+        "universe": "Cap >= 2B.",
+        "timeframe": "Quarterly rebalance.",
+        "entry": "Quality score = rank(ROE proxy: net income/shares from yfinance financials lagged 90d) + rank(low 1y vol) − rank(high idiosyncratic vol); long top tertile.",
+        "exit": "Quarterly.",
+        "benchmark_paired": "Equal-weight universe."
+      },
+      "free_data": "yfinance financials (quarterly, point-in-time with publication lag field); Stooq.",
+      "mutations": [
+        "market_cap_bucket: large quality tilt",
+        "sector_or_theme: exclude financials for leverage proxy",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Fundamental lookahead", "Growth regimes favor junk"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-13",
+      "name": "vix_regime_risk_on_rotation",
+      "one_liner": "Tilt toward high-beta cyclicals when VIX declines; defensives when VIX rises.",
+      "economic_prior": "Risk appetite drives cross-section; macro timing is hard and often looks good only in bull markets (K4 risk).",
+      "signal": {
+        "universe": "Sector ETFs or top 3 stocks per cyclical/defensive sector.",
+        "timeframe": "Weekly.",
+        "entry": "If VIX 5d change < -5%, long XLY/XLK equal weight; if VIX 5d change > +5%, long XLP/XLU.",
+        "exit": "Opposite trigger or weekly flat.",
+        "benchmark_paired": "Always long SPY same weeks."
+      },
+      "free_data": "yfinance ^VIX and sector ETF prices.",
+      "mutations": [
+        "long_only_in_up_market: cyclical leg only if SPY > 200d SMA",
+        "volume_filter_min: use most liquid sector names",
+        "sector_or_theme: single cyclical sector"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Whipsaw on VIX", "Bull-market-only edge"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-14",
+      "name": "open_close_momentum_intraday_proxy",
+      "one_liner": "Buy stocks with strong open-to-close trend persistence (close near high).",
+      "economic_prior": "Institutional execution and informed trading cluster into close; weak day-level proxy for microstructure without true tick data.",
+      "signal": {
+        "universe": "Cap >= 10B, ADV >= 30M.",
+        "timeframe": "Daily hold overnight to next close (momentum continuation).",
+        "entry": "If (close-low)/(high-low) > 0.8 on day t, long at close t, hold to close t+1.",
+        "exit": "Close t+1.",
+        "benchmark_paired": "Random same-universe next-day holds."
+      },
+      "free_data": "yfinance OHLC daily.",
+      "mutations": [
+        "volume_filter_min: day t volume > 1.2x 20d avg",
+        "market_cap_bucket: large only",
+        "obscurity_rank_decile: exclude top 10 mega names"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["High turnover", "OHLC not true intraday"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-15",
+      "name": "value_book_to_price_monthly",
+      "one_liner": "Long cheapest quintile by book-to-market proxy; quarterly fundamental refresh.",
+      "economic_prior": "Classic value premium compensation for distress and risk; long stretches of underperformance vs growth; value crashes in liquidity crises.",
+      "signal": {
+        "universe": "Cap >= 2B, positive book equity from lagged financials.",
+        "timeframe": "Monthly with quarterly score refresh.",
+        "entry": "Long bottom quintile price/book (highest B/M).",
+        "exit": "Monthly rebalance.",
+        "benchmark_paired": "Universe equal-weight."
+      },
+      "free_data": "yfinance balance sheet quarterly with 45d lag rule.",
+      "mutations": [
+        "sector_or_theme: financials excluded",
+        "market_cap_bucket: mid-value",
+        "long_only_in_up_market: value only when yield curve 10y-2y > 0"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL", "K5_LEAKAGE_ARTIFACT"],
+      "failure_modes": ["Value traps", "Lookahead on book value"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-EQUITY-16",
+      "name": "insider_buy_cluster_signal",
+      "one_liner": "Long after clustered open-market insider purchases with delay.",
+      "economic_prior": "Insiders trade on private information but filings lag; clusters stronger than singles; enforcement and window rules add noise.",
+      "signal": {
+        "universe": "Cap >= 1B US.",
+        "timeframe": "Event study; hold 60d.",
+        "entry": "Long at open >=2 calendar days after SEC Form 4 filing showing >=2 unique insiders buying within 5d (no sales same window).",
+        "exit": "60d time exit or -10% stop.",
+        "benchmark_paired": "All Form 4 buy filings same delay."
+      },
+      "free_data": "SEC EDGAR Form 4 RSS/JSON + yfinance prices; OpenInsider scrape as failover with ToS respect.",
+      "mutations": [
+        "market_cap_bucket: small mid 1-10B",
+        "sector_or_theme: healthcare insider buys",
+        "obscurity_rank_decile: non-index names"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Filing delay simulation errors", "Sparse events"],
+      "status": "UNTESTED"
+    }
+  ]
+}

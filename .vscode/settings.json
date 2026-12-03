@@ -4,13 +4,31 @@
   "git.autofetch": false,
   "git.autorefresh": false,
   "python.terminal.useEnvFile": true,
-  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  "python.defaultInterpreterPath": "/home/eaguiar2015/findtorontoevents_antigravity.ca/.venv/bin/python",  // ^ absolute, NOT ${workspaceFolder}. The ms-python.vscode-python-envs extension
+  // resolves this setting in TWO scopes: folder scope expands the variable and finds
+  // .venv (3.13.13), but global scope has no folder, logs
+  //   defaultInterpreterPath "../.venv/bin/python" contains workspace-specific
+  //   variables, skipping for global scope
+  // and silently falls through to auto-discovery -> /usr/bin/python (3.12.3). Pylance
+  // is fed both, global arrives last, last wins. Proven from the extension bundle and
+  // the 13 `pythonPath ... "/usr/bin/python"` lines in the Pylance log.
+  // TESTED 2026-12-02 05:57Z: this did NOT fix it. The log still shows the same
+  // two-line pair (.venv then /usr/bin/python) and the count went 13 -> 14. The
+  // absolute path is kept because it is more correct, but the mechanism was not
+  // ${workspaceFolder} expansion. The UI selection is still required.
   "terminal.integrated.env.windows": {
     "Path": "${env:USERPROFILE}\\.local\\bin;${env:Path}"
   },
+
+  // ── File watcher ────────────────────────────────────────────────────────
+  // On Linux every watched directory costs one inotify watch, and the budget
+  // is shared with every other process of this user (see
+  // /proc/sys/fs/inotify/max_user_watches). This workspace holds ~800k files
+  // across ~54k directories; .worktrees/ (35.5k dirs), .venv/ (9.4k) and
+  // .kilo/ (3.4k) alone are ~89% of that. Measure with:
+  //   python3 tools/vscode_watch_load.py --scope watch
   "files.watcherExclude": {
     "**/.git/**": true,
-    "**/.git/objects/**": true,
     "**/node_modules/**": true,
     "**/__pycache__/**": true,
     "**/.pytest_cache/**": true,
@@ -18,19 +36,30 @@
     "**/.venv/**": true,
     "**/venv/**": true,
     ".worktrees/**": true,
-    "**/.worktrees/**": true,
     ".kilo/**": true,
-    "**/.kilo/**": true,
     ".kilocode/**": true,
-    "**/.kilocode/**": true,
     ".scratch/**": true,
-    "**/.scratch/**": true,
     "scratch/**": true,
+    // Knowledge-base harvest clones — 2.4k dirs (~half of remaining watches).
+    // Flagged by: python3 tools/vscode_watch_load.py --scope watch --fail-on-budget
+    ".kb/**": true,
+    ".archive/**": true,
     "ZOOCODE/**": true,
     ".git-corrupt-*/**": true,
     "ALT_PARALLELSWARM/**": true,
     "GTA5TORONTOTRACKER/**": true,
     "wt-*/**": true,
+    // Frozen peer-review / snapshot trees (not day-to-day edit targets)
+    "final_2026_11_14/**": true,
+    "2026-11-14/**": true,
+    "final_v2/**": true,
+    "final_v4/**": true,
+    "WIRED_IN/**": true,
+    "KIMI_RISEOFTHECLAW/**": true,
+    "STOCKSUNIFY/**": true,
+    "swarm_runs/**": true,
+    "artifacts/**": true,
+    "logs/**": true,
     "**/data/**": true,
     "**/ml_crypto_predictor/**": true,
     "**/ml_predict/**": true,
@@ -40,6 +69,11 @@
     "**/tmp/**": true,
     "**/*.log": true,
     "**/*.jsonl": true,
+    "**/*.parquet": true,
+    "**/*.db": true,
+    "**/*.sqlite*": true,
+    "**/*.joblib": true,
+    "**/*.pkl": true,
     "**/.copilot/**": true,
     "**/.claude/**": true,
     "**/.ruff_cache/**": true,
@@ -50,6 +84,8 @@
     "**/*.whl": true,
     "**/*.sqlite3": true
   },
+
+  // ── Search (Ctrl+Shift+F, ripgrep scope) ────────────────────────────────
   "search.exclude": {
     "**/.git/**": true,
     "**/node_modules/**": true,
@@ -62,11 +98,23 @@
     ".kilocode/**": true,
     ".scratch/**": true,
     "scratch/**": true,
+    ".kb/**": true,
+    ".archive/**": true,
     "ZOOCODE/**": true,
     ".git-corrupt-*/**": true,
     "ALT_PARALLELSWARM/**": true,
     "GTA5TORONTOTRACKER/**": true,
     "wt-*/**": true,
+    "final_2026_11_14/**": true,
+    "2026-11-14/**": true,
+    "final_v2/**": true,
+    "final_v4/**": true,
+    "WIRED_IN/**": true,
+    "KIMI_RISEOFTHECLAW/**": true,
+    "STOCKSUNIFY/**": true,
+    "swarm_runs/**": true,
+    "artifacts/**": true,
+    "logs/**": true,
     "**/data/**": true,
     "**/ml_crypto_predictor/**": true,
     "**/ml_predict/**": true,
@@ -77,6 +125,7 @@
     "**/*.jsonl": true,
     "**/*.db": true,
     "**/*.parquet": true,
+    "**/*.sqlite*": true,
     "**/*.cubin": true,
     "**/*.joblib": true,
     "**/*.pkl": true,
@@ -86,7 +135,14 @@
     "**/build/**": true
   },
   "search.followSymlinks": false,
+  // Default is true; stated so a future edit cannot silently turn it off.
+  // ripgrep already honours .gitignore, which is why search stayed fast while
+  // the file watcher (which does NOT read .gitignore) hit the inotify limit.
   "search.useIgnoreFiles": true,
+
+  // ── Explorer / Quick Open (Ctrl+P) ──────────────────────────────────────
+  // Only hides generated trees from the tree view and Quick Open; files stay
+  // on disk and remain readable by everything else.
   "files.exclude": {
     ".venv": true,
     ".worktrees": true,
@@ -94,14 +150,28 @@
     ".kilocode": true,
     ".scratch": true,
     "scratch": true,
+    ".kb": true,
+    ".archive": true,
     ".git-corrupt-*": true,
     "ZOOCODE": true,
     "ALT_PARALLELSWARM": true,
     "GTA5TORONTOTRACKER": true,
     "wt-llama3.1-8b__ollama__hermes": true,
+    "final_2026_11_14": true,
+    "2026-11-14": true,
+    "final_v2": true,
+    "final_v4": true,
+    "swarm_runs": true,
+    "artifacts": true,
+    "logs": true,
     "**/__pycache__": true,
     "**/node_modules": true
   },
+
+  // ── Python / Pylance ────────────────────────────────────────────────────
+  // "light" is Pylance's documented most-impactful perf mode. The explicit
+  // exclude below overrides light mode's default of excluding everything, so
+  // open files still get full IntelliSense.
   "python.analysis.languageServerMode": "light",
   "python.analysis.indexing": false,
   "python.analysis.persistAllIndices": false,
@@ -120,16 +190,24 @@
     ".kilo/**",
     ".kilocode/**",
     ".scratch/**",
-    "**/.worktrees/**",
-    "**/.kilo/**",
-    "**/.kilocode/**",
-    "**/.scratch/**",
     "scratch/**",
+    ".kb/**",
+    ".archive/**",
     "ZOOCODE/**",
     ".git-corrupt-*/**",
     "ALT_PARALLELSWARM/**",
     "GTA5TORONTOTRACKER/**",
     "wt-*/**",
+    "final_2026_11_14/**",
+    "2026-11-14/**",
+    "final_v2/**",
+    "final_v4/**",
+    "WIRED_IN/**",
+    "KIMI_RISEOFTHECLAW/**",
+    "STOCKSUNIFY/**",
+    "swarm_runs/**",
+    "artifacts/**",
+    "logs/**",
     "**/data/**",
     "**/ml_crypto_predictor/**",
     "**/ml_predict/**",
@@ -143,22 +221,20 @@
   "python.analysis.nodeArguments": [
     "--max-old-space-size=6144"
   ],
+  // python-envs defaults to [".venv", "*/.venv"], which globs for an
+  // environment in every subdirectory — across 16 nested worktrees here, on
+  // every re-discovery (it re-runs whenever workspace settings change).
   "python-envs.workspaceSearchPaths": [".venv"],
+
+  // ── Editor ──────────────────────────────────────────────────────────────
   "editor.minimap.enabled": false,
   "editor.largeFileOptimizations": true,
   "workbench.editor.limit.enabled": true,
   "workbench.editor.limit.value": 6,
   "terminal.integrated.scrollback": 2000,
+  // 29 bash shells from two days of sessions were still alive under one
+  // ptyHost. Persisting them across reconnects is what accumulated them.
   "terminal.integrated.enablePersistentSessions": false,
-  "typescript.tsserver.maxTsServerMemory": 4096,
-  "typescript.tsserver.watchOptions": {
-    "excludeDirectories": [
-      ".worktrees",
-      ".venv",
-      ".kilo",
-      ".kilocode",
-      "node_modules"
-    ]
-  },
+  "typescript.tsserver.maxTsServerMemory": 1536,
   "typescript.disableAutomaticTypeAcquisition": true
 }
