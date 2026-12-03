@@ -93,3 +93,85 @@ HERMES-02 in payload: CANDIDATE, n=41, mean +0.574, t 5.9, universe 3 pairs
 - The page was rendered and its JS syntax-checked, not visually inspected.
 - The DB write uses the environment's `ejaguiar1_stocks` credentials; if the publisher
   is run from CI it needs the same secret (`DB_PASSWORDS_JSON` or `DB_PASS_STOCKS`).
+
+---
+
+# Follow-up: page as a decision surface, variation lab, and the visual check
+
+## Visual check (Chrome, 1500x1100, screenshots inspected)
+
+The stamp chips render and work: `intraday clock (1001)` and `date-only daily bars
+(5579)` are visible, the active chip is highlighted, and clicking each one filters the
+closed table (12 intraday rows / 8 date-only rows) and the strategy table. Three real
+defects were found and fixed:
+
+1. **Net % printed raw**: `-1.095472853648749` in the closed table. Now 4 dp
+   (`-1.0955`), same in the drill-down.
+2. **Date-only filter showed an empty table**: the preview was `_recs[:12]`, and the
+   newest 12 trades are all intraday today, so filtering to date-only hid every preview
+   row with no explanation. The preview is now the newest **8 intraday + 8 date-only**
+   rows, the label says so, and a yellow note appears if a filter ever hides all 16.
+3. **Decision content buried**: the TL;DR sat below ELI5, the submission template and an
+   open "how this page works" block. TL;DR now sits directly under the warning, the
+   how-to is collapsed, and a **Path to real money** table follows it.
+
+A fourth finding was environmental, not page-side: Chrome headless here hangs on
+`http://127.0.0.1:8099` (even on a 183-byte page) and renders some multi-hundred-KB
+pages as a uniform background. Screenshots were taken from a `file://` copy with the
+page's own HTML/CSS/JS, which is the same document the server returns.
+
+## Path to real money (new panel)
+
+Per class, the row closest to the published FORWARD gate (most closed trades, ties by t)
+with the exact gaps: trades still needed, t floor, PF floor, positive net. No row is at
+the gate. Example gaps today: FUTURES `trend_vol_filter` n=527, t 3.27, PF 0.48 → PF is
+the blocker; EQUITY `52w_high_breakout` n=216, t 2.67, PF 0.49; FOREX n=109, t 0.90.
+
+## Variation lab (new: `tools/hub_variation_lab.py` -> `docs/strategy_hub/variations.json`)
+
+Three families, each measured on its own universe, each re-priced at 2x cost, with the
+trial count and the Bonferroni-style t printed:
+
+| family | trials | gate t | best t | best variant | at 2x cost | passes |
+|---|---|---|---|---|---|---|
+| z_fade (HERMES-02) | 12 | 2.87 | 2.66 | lookback 200, threshold 1.0 | +0.774% | **no** |
+| rsi2 (HERMES-01) | 3 | 2.39 | 0.74 | entry 5 | +0.006% | **no** |
+| trend_vol (FU-06) | 8 | 2.73 | 2.32 | sma 100, no vol cap, n=148 | +2.035% | **no** |
+
+So: **no tweak survives its own trial count.** The best z_fade tweak (t 2.66) is below
+the 2.87 it must beat after 12 tries, and the trend_vol variants that look strongest on
+mean are the ones with the fewest trades. The page says this in the panel instead of
+ordering the variants by t and calling the top one a discovery.
+
+Forward read on the same rules (bars after 2026-10-20): z_fade 0 closed / **6 positions
+currently open**; rsi2 15 closed, -0.10%; trend_vol 3 closed, -9.10%. All
+`INSUFFICIENT_N` — a first read, not proof.
+
+## Hourly DB publisher (new workflow)
+
+`.github/workflows/strategy-hub-db-publish.yml` runs at `:25` hourly and on dispatch:
+checkout, `pip install pymysql`, then `python3 tools/strategy_hub.py --publish-db
+--db-only`. `--db-only` stops before the page is rewritten, so CI never commits a
+generated artifact and cannot create a push loop. Secrets: `DB_PASSWORDS_JSON`
+(canonical) or the `DB_PASS_STOCKS` / `DB_HOST_STOCKS` / `DB_USER_STOCKS` /
+`DB_NAME_STOCKS` fallbacks. Workflow YAML validated with `yaml.safe_load`;
+`--db-only` exercised locally.
+
+## Verification for this follow-up
+
+```
+python3 -m py_compile tools/strategy_hub.py tools/hub_variation_lab.py   # ok
+python3 tools/strategy_hub.py --check      # 150 strategies, 6 agents, 0 errors
+python3 tools/strategy_hub.py              # page 609,877 B, variants embedded
+node --check /tmp/hub5.js                  # JS OK
+python3 -c "yaml.safe_load(workflow)"      # workflow YAML ok
+screenshots: top, money panel, variation lab, date-only filter -- all inspected
+```
+
+## Limitations
+
+- The variation lab is a re-implementation of the rules, not the original engine; its
+  absolute numbers differ from the hub's HERMES-01/02 ledgers by construction.
+- Futures variants use yfinance daily `ES=F/NQ=F/CL=F/GC=F`, which is not the roll
+  series FU-06 originally used.
+- The forward windows are weeks long (n<30), so they can only say "not yet".

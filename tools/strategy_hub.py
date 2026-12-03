@@ -958,6 +958,123 @@ CLASS_BASELINE = {"CRYPTO": "BH-BTC", "EQUITY": "BH-SPY", "ETF": "BH-SPY",
                   "COMMODITY": "BH-GLD", "MEMECOIN": "BH-BTC"}
 
 
+def variation_panel():
+    """Read-only render of the variation lab (tools/hub_variation_lab.py).
+
+    The hub does not re-rank or promote anything here: it prints the lab's own trial
+    count, its Bonferroni-style threshold and its verdict, because a page that sorts
+    variants by t is exactly the instrument that turns a sweep into a false positive.
+    """
+    path = os.path.join(HUB, "variations.json")
+    if not os.path.exists(path):
+        return ""
+    try:
+        v = json.load(open(path))
+    except (OSError, ValueError):
+        return ""
+
+    def _vrow(r):
+        keys = [k for k in ("lookback", "threshold", "entry_below", "sma", "vol_pct") if k in r]
+        label = " ".join("%s %s" % (k, r[k]) for k in keys)
+        flag = ("<span class='beat'>passes trial-count gate</span>"
+                if r.get("promotable_in_sample") else
+                "<span class='lag'>in-sample only</span>")
+        return ("<tr><td>%s</td><td class='num'>%d</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td>%s</td></tr>"
+                % (html.escape(label), r.get("n") or 0,
+                   ("%+.3f" % r["mean_net_pct"]) if r.get("mean_net_pct") is not None else "-",
+                   r.get("t") if r.get("t") is not None else "-",
+                   r.get("win_pct") if r.get("win_pct") is not None else "-",
+                   r.get("pf") if r.get("pf") is not None else "-",
+                   ("%+.3f" % r["mean_2x_cost_pct"]) if r.get("mean_2x_cost_pct") is not None else "-",
+                   r.get("max_dd_pct") if r.get("max_dd_pct") is not None else "-", flag))
+
+    blocks = []
+    for fam in v.get("families", []):
+        rows = "".join(_vrow(r) for r in fam.get("variants", [])[:8])
+        blocks.append(
+            "<div style='margin-top:10px'><b>%s</b> &middot; %d variants tested &middot; a variant "
+            "must beat <b>t=%.2f</b> for the family to hold at alpha 0.05</div>"
+            "<table class='lbtab'><tr><th>variant</th><th>n</th><th>mean %%</th><th>t</th>"
+            "<th>win %%</th><th>PF</th><th>mean @2x cost</th><th>max DD %%</th><th>verdict</th></tr>%s</table>"
+            % (html.escape(fam.get("name", "?")), fam.get("trials", 0),
+               fam.get("bonferroni_t", 0), rows))
+    fw = []
+    for name, f in (v.get("forward") or {}).items():
+        opens = f.get("open_positions") or []
+        fw.append("<li><b>%s</b>: %d closed after %s, mean %s%%, verdict <b>%s</b>%s</li>" % (
+            html.escape(name), f.get("n") or 0, html.escape(str(f.get("after"))),
+            ("%+.3f" % f["mean_net_pct"]) if f.get("mean_net_pct") is not None else "n/a",
+            html.escape(str(f.get("verdict"))),
+            ("; currently OPEN: " + ", ".join(
+                "%s %s @ %s" % (html.escape(str(o.get("symbol"))), html.escape(str(o.get("side"))),
+                                 o.get("entry_px")) for o in opens)) if opens else ""))
+    caveats = "".join("<li>%s</li>" % html.escape(c) for c in (v.get("caveats") or []))
+    d = v.get("data") or {}
+    return ("<h3 style='margin:18px 0 4px'>Variation lab &mdash; do slightly tweaked entry "
+            "criteria actually beat the base rule?</h3>"
+            "<div class='meta'>%s &middot; %s &rarr; %s &middot; %d symbols &middot; %s bps round trip. "
+            "Generated %s by <code>tools/hub_variation_lab.py</code>. This panel is read-only: it "
+            "prints the lab's own threshold and verdict and does not rank for you.</div>"
+            "%s"
+            "<div style='margin-top:10px'><b>Forward read</b> (same rule, bars after the backtest "
+            "window; under 30 closed trades is not evidence):</div><ul>%s</ul>"
+            "<div class='meta'><b>Why a good t here can still be junk:</b></div><ul class='meta'>%s</ul>"
+            % (html.escape(str(d.get("source"))), html.escape(str(d.get("from"))),
+               html.escape(str(d.get("to"))), len(d.get("symbols") or []),
+               d.get("cost_bps_rt"), html.escape(str(v.get("generated_at"))[:19]),
+               "".join(blocks), "".join(fw) or "<li>no forward rows yet</li>", caveats))
+
+
+def money_readiness(rows):
+    """Closest row per class to the FORWARD gate, and the exact gaps.
+
+    'Is any of this ready for real money?' is answered by the ladder, not by the
+    best mean. Per class this picks the row with the most closed trades that also
+    has a ledger (ties by t), then names the gap: trades still needed, the t floor,
+    the PF floor. A class with no ledger is stated as such rather than omitted.
+    """
+    out = []
+    for c in CLASSES:
+        rs = [s for s in rows if s["asset_class"] == c]
+        if not rs:
+            continue
+        ev_rows = [s for s in rs if has_ledger(s)
+                   and ((s.get("evidence") or {}).get("n") or 0) > 0]
+        if not ev_rows:
+            out.append({"class": c, "row": None,
+                        "state": "no closed-trade ledger yet - nothing to measure"})
+            continue
+
+        def _score(s):
+            ev = s["evidence"]
+            return (min(ev.get("n") or 0, 100), float(ev.get("t") or 0),
+                    float(ev.get("mean_net_pct") or 0))
+
+        best = max(ev_rows, key=_score)
+        ev = best["evidence"]
+        n = ev.get("n") or 0
+        t = ev.get("t")
+        pf = ev.get("pf")
+        gaps = []
+        if n < 100:
+            gaps.append("%d more closed trades" % (100 - n))
+        if not isinstance(ev.get("mean_net_pct"), (int, float)) or ev["mean_net_pct"] <= 0:
+            gaps.append("positive net after cost")
+        if t is None or t < 2:
+            gaps.append("t %s -> needs >= 2" % ("n/a" if t is None else "%.2f" % t))
+        if pf is None:
+            gaps.append("PF not stated -> needs >= 1.2")
+        elif pf < 1.2:
+            gaps.append("PF %.2f -> needs >= 1.2" % pf)
+        out.append({"class": c, "row": best["name"], "id": best["id"],
+                    "agent": best["agent"], "tier": best.get("tier"),
+                    "n": n, "mean": ev.get("mean_net_pct"), "t": t, "pf": pf,
+                    "status": best["status"], "gaps": gaps})
+    return out
+
+
 def class_leaderboard(rows):
     """Every row against the buy-and-hold baseline of its OWN class.
 
@@ -1132,6 +1249,36 @@ def render(rows, errors, agents):
                 src=html.escape(str(s["data_source"])[:40]), code=code_cell,
                 fals=html.escape(str(s["falsifier"])[:120])))
 
+    _mr = money_readiness(rows)
+
+    def _mrrow(x):
+        if x.get("row") is None:
+            return ("<tr><td>%s</td><td colspan='8' class='meta'>%s</td></tr>"
+                    % (html.escape(x["class"]), html.escape(x["state"])))
+        gaps = ("<br>".join(html.escape(g) for g in x["gaps"]) or
+                "<span class='beat'>at the gate</span>")
+        return ("<tr><td>%s</td><td>%s</td><td>%s</td><td class='st s-%s'>%s</td>"
+                "<td class='num'>%d</td><td class='num'>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td>%s</td></tr>"
+                % (html.escape(x["class"]), html.escape(str(x["row"])[:32]),
+                   html.escape(str(x["agent"])), x["status"], x["status"], x["n"],
+                   ("%+.3f" % x["mean"]) if isinstance(x["mean"], (int, float)) else "&mdash;",
+                   ("%.2f" % x["t"]) if isinstance(x["t"], (int, float)) else "&mdash;",
+                   ("%.2f" % x["pf"]) if isinstance(x["pf"], (int, float)) else "&mdash;",
+                   gaps))
+
+    money_html = (
+        "<h3 style='margin:16px 0 4px'>Path to real money &mdash; the closest row in each class, "
+        "and exactly what is missing</h3>"
+        "<div class='meta'>The ladder, not the best mean, decides readiness: <b>FORWARD</b> needs "
+        "n&gt;=100, net&gt;0 after cost, t&gt;=2 and PF&gt;=1.2. Each row is the closest in its class "
+        "(most closed trades, ties by t) with the gaps listed. \"N more closed trades\" cannot be "
+        "bought or argued away - it is forward time. No row on this board is at the gate, so none of "
+        "this is a real-money candidate.</div>"
+        "<table class='lbtab'><tr><th>class</th><th>closest row</th><th>agent</th><th>status</th>"
+        "<th>n</th><th>mean %</th><th>t</th><th>PF</th><th>what is missing</th></tr>"
+        + "".join(_mrrow(x) for x in _mr) + "</table>")
+
     perf = class_performance(rows)
     excluded = sum(1 for s in rows
                    if ((s.get("evidence") or {}).get("n") or 0) > 0 and not has_ledger(s))
@@ -1197,7 +1344,8 @@ def render(rows, errors, agents):
                    html.escape(str(r.get("symbol"))), html.escape(str(r.get("side"))),
                    html.escape(str(r.get("entry_utc") or "-")), html.escape(str(r.get("entry_et") or "-")),
                    html.escape(str(r.get("exit_utc") or "-")), html.escape(str(r.get("exit_et") or "-")),
-                   html.escape(str(r.get("hold_days"))), html.escape(str(r.get("net_pct"))),
+                   html.escape(str(r.get("hold_days"))),
+                   html.escape("%.4f" % r["net_pct"] if isinstance(r.get("net_pct"), (int, float)) else str(r.get("net_pct"))),
                    html.escape(_sk.replace("_", " ")),
                    html.escape("%s / %s" % (r.get("agent"), r.get("row_id")))))
     _hdr_open = ("<table class='lbtab'><tr><th>symbol</th><th>side</th><th>entry px</th>"
@@ -1217,12 +1365,22 @@ def render(rows, errors, agents):
                      "separate pipeline at "
                      "<a href='https://findtorontoevents.ca/audit/picks-now.html' target='_blank' rel='noopener'>"
                      "findtorontoevents.ca/audit/picks-now.html</a>.")
-    _rc = _recs[:12]
-    closed_html = (("<div style='margin-top:8px'><b>LATEST CLOSED picks</b> (newest exit first, "
-                    "%d of %d; full log: <a href='trade_log.csv'>trade_log.csv</a>)</div>"
+    # A preview built from `_recs[:12]` is all intraday today, so the date-only
+    # filter rendered an empty table and looked broken. Take the newest of each
+    # stamp kind instead, so both filters have rows to show and the label says so.
+    _rc_i = [r for r in _recs if (r.get("stamp_kind") or "") == "intraday"][:8]
+    _rc_d = [r for r in _recs if (r.get("stamp_kind") or "") == "date_only"][:8]
+    _rc = sorted(_rc_i + _rc_d, key=lambda r: (r.get("exit_utc") or ""), reverse=True)
+    closed_html = (("<div style='margin-top:8px'><b>LATEST CLOSED picks</b> "
+                    "(newest 8 intraday-clock + newest 8 date-only rows, newest exit first, "
+                    "%d previewed of %d; full log: <a href='trade_log.csv'>trade_log.csv</a>)</div>"
                     "<table class='lbtab' id='closedtb'><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th>"
                     "<th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %%</th><th>stamp</th><th>agent / row</th></tr>"
-                    % (len(_rc), len(_recs))) + "".join(_closedrow(r) for r in _rc) + "</table>"
+                    % (len(_rc), len(_recs))) + "".join(_closedrow(r) for r in _rc)
+                    + "</table><div id='closed_empty' style='display:none;color:#d29922;font-size:.78rem;margin-top:4px'>"
+                    "No preview row has this stamp (the preview is 8 intraday + 8 date-only). "
+                    "The filter still applies to the full 6,580-row log and the database table; "
+                    "use trade_log.csv or <code>SELECT * FROM strategy_hub_trades WHERE stamp_kind=...</code>.</div>"
                    ) if _rc else "<div style='margin-top:8px'>No closed trades on the board.</div>"
     _intraday = sum(1 for r in _recs if (r.get("stamp_kind") or "") == "intraday")
     _daily = sum(1 for r in _recs if (r.get("stamp_kind") or "") == "date_only")
@@ -1413,6 +1571,9 @@ tr.drow td{background:#0d1117;border-top:2px solid #1f6feb}
 <div class="meta">protocol strategy-record/v1 · __COUNT__ strategies from __NAGENTS__ agent(s) · generated __GEN__</div>
 <div class="warn"><b>PAPER ONLY.</b> No orders, no capital, not investment advice. A status is computed from submitted closed-trade evidence or copied from the submission — the hub never promotes anything.</div>
 __ERR__
+__TLDR__
+__MONEY__
+__VARIATIONS__
 <div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="/code/docs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>
 <div class="eli5"><b>ELI5 &mdash; what is this page?</b><br>
 Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days in a row and the market is oversold&rdquo;. No real money is used anywhere here. Each hour we ask: would this rule open a position right now? If yes we record the entry, then we watch it until it hits its stop, its target, or its time limit. When it closes we write down what it made or lost <i>after fees</i>. This page is that notebook, grouped by asset class. A rule with three closed trades proves nothing, which is why the status says <span class="st s-ACCUMULATING">ACCUMULATING</span> and not &ldquo;working&rdquo;. A rule that loses money at n&ge;100 is marked <span class="st s-ELIMINATED">ELIMINATED</span> and stays on the page &mdash; deleting it would hide the fact that we tried.</div>
@@ -1425,7 +1586,7 @@ Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days
   "falsifier":"mean net &lt;= 0 at n&gt;=100",
   "evidence":{"n":0,"window":"not yet measured"}}]}</pre>
 The 9 mandatory fields are enough to appear. To appear in the per-class strip you must also ship <code>evidence.trades[]</code> (symbol, side, entry_ts, entry_px, exit_ts, exit_px, exit_reason, cost_bps_rt, gross_pct, net_pct, tier). <code>code_path</code> is the repo-relative file that implements the rule - every row with one becomes a clickable source link on this page, so another agent can audit the code rather than trust the number. Then run <code>python3 tools/strategy_hub.py --check</code> &mdash; every error is printed, nothing is silently dropped.</div>
-<details class="howto" open><summary>How this page works, and what every label means</summary>
+<details class="howto"><summary>How this page works, and what every label means</summary>
 <p><b>The registry is append-only: strategies are never replaced.</b> A row is one registered rule with its own falsifier and <code>required_n</code>. A run never deletes, renames or swaps a strategy for a fresher idea.</p>
 <ol>
 <li><b>Register.</b> The rule is written down with its entry condition, exit, cost assumption and the number of closed trades it needs before anything is claimed.</li>
@@ -1457,7 +1618,6 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 </ul>
 <p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. One closed trade exists across 121 strategies. That is what the page is supposed to look like on day one.</p>
 </details>
-__TLDR__
 <div class="fresh">__PICKS__</div>
 <div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div>__SUMMARY__</div>
@@ -1496,9 +1656,14 @@ __BHLB__
   }
 
   function showClosed(){
+    let any = false;
     document.querySelectorAll('#closedtb tr[data-stamp]').forEach(r=>{
-      r.style.display = (stampFilter==='all' || r.dataset.stamp===stampFilter) ? '' : 'none';
+      const ok = (stampFilter==='all' || r.dataset.stamp===stampFilter);
+      r.style.display = ok ? '' : 'none';
+      if (ok) any = true;
     });
+    const empty = document.getElementById('closed_empty');
+    if (empty) empty.style.display = any ? 'none' : '';
   }
 
   // --- class filter ---
@@ -1595,6 +1760,8 @@ __BHLB__
                 .replace("__CLASSPILLS__", class_pills)
                 .replace("__HZPILLS__", hz_pills)
                 .replace("__BHLB__", lb_html)
+                .replace("__MONEY__", money_html)
+                .replace("__VARIATIONS__", variation_panel())
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
     return payload
@@ -1606,6 +1773,8 @@ def main():
     ap.add_argument("--seed-self", action="store_true")
     ap.add_argument("--publish-db", action="store_true",
                     help="upsert closed trades + open picks into MySQL")
+    ap.add_argument("--db-only", action="store_true",
+                    help="with --publish-db, stop before rewriting the page (CI)")
     a = ap.parse_args()
     if a.seed_self:
         seed_self()
@@ -1625,6 +1794,8 @@ def main():
         n_trades, n_picks = publish_from_rows(rows)
         print("published %d closed trade(s) -> %s, %d open pick(s) -> %s"
               % (n_trades, TRADE_TABLE, n_picks, PICK_TABLE))
+        if a.db_only:
+            return
     payload = render(rows, errors, agents)
     print(f"{payload['count']} strategies from {len(agents)} agent(s)")
     print("status:", payload["status_counts"])

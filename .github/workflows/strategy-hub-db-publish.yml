@@ -1,0 +1,45 @@
+name: strategy-hub-db-publish
+
+# Keeps strategy_hub_trades / strategy_hub_open_picks current without a human running
+# the publisher. Read-only on git: --db-only stops before the page is rewritten, so
+# CI never commits a generated artifact and cannot create a push loop.
+on:
+  schedule:
+    - cron: "25 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: strategy-hub-db-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install MySQL client library
+        run: python3 -m pip install --quiet pymysql
+
+      - name: Publish closed trades and open picks
+        env:
+          # Canonical credential source (JSON map of DB name -> password).
+          DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
+          # Legacy per-DB fallbacks, used only if the JSON secret is absent.
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS }}
+          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS }}
+          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS }}
+        run: |
+          set -o pipefail
+          python3 tools/strategy_hub.py --publish-db --db-only
