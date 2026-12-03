@@ -250,7 +250,8 @@
    "expression": "4h RSI+MACD confluence long on BTC/ETH/SOL with TP/SL and time exit, run as a live paper slot (crypto_intraday_sim).",
    "acceptance_criteria": "Forward rows dated after 2026-11-19: n>=100, net CI lower bound > 0 at 2x measured slippage, IR>=0.5 vs a matched BTC leg, split-half stable.",
    "evidence_at_registration": "audit3_ledger 2026-11-19 cell btc-4h-rsi-macd-scout LONG n=35 WR 57% PF 2.15 DSR 0.118 verdict WEAK.",
-   "observe_reason": "discovery-namespace WEAK; n=35 lab rows only."  },
+   "observe_reason": "discovery-namespace WEAK; n=35 lab rows only."
+  },
   {
    "id": "POD-CRYPTO-RSI5070-US",
    "status": "declined",
@@ -267,6 +268,27 @@
    ],
    "decline_reason": "Evaluated on 435 forward rows, all intrabar-true first touch: net-of-cost PF CI-LB 0.9325 <= 1.0, IR 0.0502 < 0.5 and benchmark-leg coverage 80% < 90%. Shadow-only, never sized. Declared here so H-119 stops rendering as an unexplained orphan while the rejection stays auditable.",
    "revisit_if": "net PF CI-LB > 1.15 at n >= 150 with time-split holding and top-symbol concentration < 35%, per the H-119 acceptance criteria in reports/hypothesis_registry.json."
+  },
+  {
+   "id": "POD-DEEPSEEK-H02-PAIRED-EXCESS",
+   "status": "unemitted_approved",
+   "registered_at": "2026-12-02",
+   "hypothesis_id": "H-2026-12-02-HOURLY-02",
+   "strategies": [
+    "h02_equity_rsi30_above200d_5d"
+   ],
+   "asset_classes": [
+    "EQUITY"
+   ],
+   "directions": [
+    "LONG"
+   ],
+   "thesis": "Large-cap oversold mean reversion is a liquidity premium, but the absolute return is beta. The only admissible test is paired excess vs the equal-weight universe on identical dates.",
+   "expression": "One cohort per day at the 16:00 ET close, max 5 names, 10,000 USD/name, 5-session hold, -8% intraday stop, 20 bp round-trip cost.",
+   "acceptance_criteria": "Forward rows dated after 2026-12-02: n>=50, paired-excess mean>0, t>=2.0, sign-test p<0.10. Kill if paired-excess mean<=0 after 30 positions.",
+   "evidence_at_registration": "n=157 net +1.315% t=+3.18; paired-excess n=76 +0.372% t=+0.87 p=0.39 (42/76, p=0.42). Absolute clears, paired excess does not.",
+   "observe_reason": "forward n=0. The pod is explicitly unemitted_approved (research only): the 16:05 ET emitter is not built yet. Paired-excess gate is primary; in-sample paired excess +0.372% t=+0.87 p=0.39 fails it.",
+   "wiring_plan": "tools/emit_h02_paired_excess.py at 16:05 ET writes one cohort/day to trading_picks; first fire is the next 16:00 ET close after 2026-12-02. Until then this pod is research-only and must not be gate-ready."
   }
  ]
 }
