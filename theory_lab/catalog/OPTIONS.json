@@ -1,0 +1,361 @@
+{
+  "asset_class": "OPTIONS",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:40:00Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "universe_note": "US equity/index options on liquid underlyings; paper marks use mid quotes with 100bps RT default per ELIMINATION_CRITERIA; no live order flow",
+  "theories": [
+    {
+      "id": "T-OPTIONS-01",
+      "name": "iv_rank_short_strangle",
+      "one_liner": "Sell 16-delta strangle when IV rank > 50 on liquid name; exit at 50% credit or 21 DTE.",
+      "economic_prior": "Vol risk premium: implied vol tends to overstate realized over long samples; tail gaps destroy short vol; requires strict risk caps in paper.",
+      "signal": {
+        "universe": "SPY, QQQ, IWM plus top 20 S&P names by options volume.",
+        "timeframe": "Enter new trades when IV rank (252d) > 50; manage daily.",
+        "entry": "Sell put and call ~16 delta same expiry 30-45 DTE at open; credit = combined premium.",
+        "exit": "Buy back at 50% max profit OR 21 DTE OR 2x credit loss stop.",
+        "benchmark_paired": "Same underlyings long straddle entry same days."
+      },
+      "free_data": "yfinance option chains (delayed); compute IV rank from historical realized vol if chain IV thin.",
+      "mutations": [
+        "options_iv_rank_bucket: only IV rank > 80 sleeve",
+        "volume_filter_min: underlying ADV > 50M",
+        "long_only_in_up_market: short puts only when SPY > 200d SMA"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Gap risk", "Wide spreads inflate paper P&L", "100bps RT wipes premium harvest"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-02",
+      "name": "post_earnings_iv_crush_long",
+      "one_liner": "Long straddle into earnings when IV still low vs its 90d percentile; exit day after report.",
+      "economic_prior": "When pre-earnings IV underprices realized move, straddle wins; usually opposite—IV crushed; this tests selective filter only.",
+      "signal": {
+        "universe": "Earnings within 5 sessions, cap >= 20B, options listed.",
+        "timeframe": "Event.",
+        "entry": "Long ATM straddle expiring >= report+7d if pre-ER IV rank < 40 AND implied move < median historical realized earnings move.",
+        "exit": "Close AM session after earnings.",
+        "benchmark_paired": "All earnings straddles unfiltered same universe."
+      },
+      "free_data": "yfinance chains + earnings calendar; historical earnings move from price gaps only (no whisper data).",
+      "mutations": [
+        "sector_or_theme: tech earnings subset",
+        "market_cap_bucket: mega-cap only",
+        "options_iv_rank_bucket: split low vs mid IV buckets"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["IV crush default loss", "Using after-the-fact implied move"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-03",
+      "name": "skew_put_risk_reversal",
+      "one_liner": "Sell rich downside skew via put spread vs call spread when 25-delta put IV minus call IV > threshold.",
+      "economic_prior": "Investors overpay for crash protection; skew mean-reverts in calm markets; skew steepens in crises and shorts get hurt.",
+      "signal": {
+        "universe": "SPY monthly options.",
+        "timeframe": "Roll monthly.",
+        "entry": "If put25 IV - call25 IV > 6 vol points, sell put spread 30/25 delta and sell call spread 30/25 delta (iron condor variant) 35 DTE.",
+        "exit": "21 DTE or 50% profit or short strike touch.",
+        "benchmark_paired": "ATM long straddle same entries."
+      },
+      "free_data": "yfinance SPY chains; delta approx from BS using yfinance IV.",
+      "mutations": [
+        "options_iv_rank_bucket: trade only VIX<20",
+        "long_only_in_up_market: drop call side in downtrend",
+        "volume_filter_min: SPY only"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Left-tail events", "Skew stays steep months"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-04",
+      "name": "put_call_ratio_contrarian",
+      "one_liner": "Contrarian equity tilt when CBOE equity-only put/call ratio spikes.",
+      "economic_prior": "Extreme pessimism in option activity may precede rebounds; ratio noisy and structural shifts in market maker hedging.",
+      "signal": {
+        "universe": "SPY directional overlay.",
+        "timeframe": "Daily.",
+        "entry": "If CPCE or CPCEI proxy > 90d 90th percentile, long SPY at close; if < 10th percentile, flat or paper short via put spread.",
+        "exit": "5 sessions or ratio back to median.",
+        "benchmark_paired": "SPY B&H."
+      },
+      "free_data": "CBOE CPCE CSV free; yfinance SPY.",
+      "mutations": [
+        "long_only_in_up_market: long signals only",
+        "sector_or_theme: QQQ vs SPY",
+        "volume_filter_min: n/a index"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Bear market repeated spikes", "Ratio regime change"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-05",
+      "name": "calendar_spread_term_structure",
+      "one_liner": "Sell near-term vol, buy far-term when term structure inverted on ATM IV.",
+      "economic_prior": "Calendar spreads harvest time decay differential when front IV rich; earnings and events break term structure model.",
+      "signal": {
+        "universe": "AAPL, MSFT, SPY (liquid LEAPs and weeklies).",
+        "timeframe": "Open 30d before front expiry.",
+        "entry": "Short ATM front month, long ATM back month same strike when front IV > back IV + 2 vol pts and no earnings in front month.",
+        "exit": "Front expiry or max loss 1.5x debit.",
+        "benchmark_paired": "Long front ATM straddle same days."
+      },
+      "free_data": "yfinance multi-expiry chains.",
+      "mutations": [
+        "options_iv_rank_bucket: high front IV only",
+        "market_cap_bucket: single-name mega caps",
+        "obscurity_rank_decile: exclude SPY use single stocks"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Pin at front strike", "Illiquid back month marks"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-06",
+      "name": "vix_contango_roll_short_vixy",
+      "one_liner": "Avoid long vol ETPs when VIX futures in contango; paper benefit from staying cash vs long VIXY benchmark.",
+      "economic_prior": "Rolling long vol ETPs bleed in contango; structural edge is not selling UVXY without risk controls.",
+      "signal": {
+        "universe": "VIXY, SHV cash proxy.",
+        "timeframe": "Weekly.",
+        "entry": "Hold SHV when VIX3M > VIX; paper 'active' sleeve holds nothing when backwardation (no long VIXY in v0.1 base).",
+        "exit": "Weekly.",
+        "benchmark_paired": "Buy-and-hold VIXY (negative control)."
+      },
+      "free_data": "yfinance ^VIX ^VIX3M VIXY SHV.",
+      "mutations": [
+        "long_only_in_up_market",
+        "options_iv_rank_bucket: add small VIX call hedge when IV rank>85",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Backwardation clusters", "Paper sleeve looks good only vs awful benchmark"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-07",
+      "name": "covered_call_momentum",
+      "one_liner": "Long stock on 6m winners; sell 30-delta 30 DTE call.",
+      "economic_prior": "Covered calls cap upside; works in grind-up low-vol markets; underperforms in sharp rallies.",
+      "signal": {
+        "universe": "S&P 100 liquid options.",
+        "timeframe": "Monthly roll.",
+        "entry": "Long stocks top decile 126d return; sell call 30 delta monthly.",
+        "exit": "Roll at expiry or called away.",
+        "benchmark_paired": "Same stocks without call sale."
+      },
+      "free_data": "yfinance stock + options.",
+      "mutations": [
+        "long_only_in_up_market: require SPY>200d",
+        "sector_or_theme: tech only",
+        "options_iv_rank_bucket: sell calls only IV rank>30"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Caps winner tails", "Assignment tax lots ignored in paper"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-08",
+      "name": "iron_condor_range_spx",
+      "one_liner": "Sell SPX/SPY iron condor when 14d realized vol low vs IV.",
+      "economic_prior": "Range-bound markets let short vol structures collect theta; one gap stops out full loss.",
+      "signal": {
+        "universe": "SPY weekly options.",
+        "timeframe": "Weekly entry Monday.",
+        "entry": "Sell iron condor width $5 wings, short strikes at ~20 delta both sides, 7 DTE when 14d realized < IV by 3 vol pts.",
+        "exit": "50% profit or expiration or short strike breach.",
+        "benchmark_paired": "Long 7d ATM straddle same Mondays."
+      },
+      "free_data": "yfinance SPY chains + realized vol.",
+      "mutations": [
+        "options_iv_rank_bucket: low RV only bucket",
+        "volume_filter_min: use SPX if data available else SPY",
+        "long_only_in_up_market: skip when SPY 5d trend down"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Macro gap Mondays", "Multiple adjustments not modeled"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-09",
+      "name": "earnings_straddle_pre_iv_rise",
+      "one_liner": "Buy straddle 10 days before earnings if IV rising and still below realized earnings move median.",
+      "economic_prior": "Pre-ER IV ramp can pay if realized move large; crowded trade erodes edge.",
+      "signal": {
+        "universe": "Cap >= 15B, earnings date known.",
+        "timeframe": "Event T-10 to T-1.",
+        "entry": "Long ATM straddle T-10 if IV 5d change > 0 and implied move < 0.8 * median 8q realized gap move.",
+        "exit": "T-1 close.",
+        "benchmark_paired": "Enter T-1 straddles all names."
+      },
+      "free_data": "yfinance calendar + chains history stored locally.",
+      "mutations": [
+        "sector_or_theme: biotech FDA vs regular ER",
+        "market_cap_bucket: large cap",
+        "options_iv_rank_bucket"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Need historical chain archive", "Peek at realized move construction"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-10",
+      "name": "weekend_theta_sell_sp",
+      "one_liner": "Sell Fri 0DTE/1DTE put spread on SPY if Fri IV elevated vs Thu.",
+      "economic_prior": "Weekend decay exists but overnight gap risk dominates; 0DTE highly efficient microstructure.",
+      "signal": {
+        "universe": "SPY options Fri only.",
+        "timeframe": "Weekly Fri open.",
+        "entry": "Sell put spread 10-wide below spot if Fri ATM IV > Thu IV + 1 pt and VIX < 22.",
+        "exit": "Fri close or stop 2x credit.",
+        "benchmark_paired": "No trade SPY hold Fri."
+      },
+      "free_data": "yfinance intraday limited—use Fri vs Thu close IV proxy from last chain snap.",
+      "mutations": [
+        "options_iv_rank_bucket",
+        "long_only_in_up_market",
+        "volume_filter_min: SPY only"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["0DTE mark noise", "Delayed yfinance chains"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-11",
+      "name": "opex_pin_magnetic_strike",
+      "one_liner": "Fade moves away from max open interest strike into monthly opex.",
+      "economic_prior": "Dealer gamma hedging may pin price near large OI strikes; effect debated and strongest on index opex.",
+      "signal": {
+        "universe": "SPY monthly opex week.",
+        "timeframe": "Wed-Fri opex week.",
+        "entry": "Identify max OI strike from chain Wed close; if spot > strike+1%, paper short call spread toward strike; if below, put spread.",
+        "exit": "Fri close.",
+        "benchmark_paired": "Flat SPY opex week."
+      },
+      "free_data": "yfinance OI per strike (may be partial).",
+      "mutations": [
+        "obscurity_rank_decile: single stock opex AAPL",
+        "volume_filter_min: OI > 10k contracts strike",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["OI data quality", "Macro overrides pin"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-12",
+      "name": "dispersion_index_vs_components",
+      "one_liner": "Long index vol vs short implied vol on top index components when correlation spikes.",
+      "economic_prior": "High correlation compresses index vol relative to single-stock vol; dispersion trades lose in unified selloffs.",
+      "signal": {
+        "universe": "SPY straddle vs equal basket of top 10 names short strangles (simplified dispersion proxy).",
+        "timeframe": "Monthly.",
+        "entry": "If 20d avg correlation of top 10 > 60d avg by 0.15, long SPY straddle finance with short 1/10 size strangles on components 30 DTE.",
+        "exit": "30 DTE or correlation spread normalize.",
+        "benchmark_paired": "Long SPY straddle only."
+      },
+      "free_data": "yfinance prices + chains multi-ticker.",
+      "mutations": [
+        "sector_or_theme: QQQ components",
+        "options_iv_rank_bucket: high corr only",
+        "market_cap_bucket: top 5 names"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Margin/legs modeling", "Correlation estimator noise"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-13",
+      "name": "vrp_harvest_spy_monthly",
+      "one_liner": "Systematic short 1-month SPY put at 20 delta when VRP (IV - realized) > 0.",
+      "economic_prior": "Variance risk premium positive on average per academic literature; skewed left tail losses.",
+      "signal": {
+        "universe": "SPY.",
+        "timeframe": "Monthly new trade.",
+        "entry": "Sell 30 DTE 20-delta put first trading day if 30d IV > 30d realized vol.",
+        "exit": "Expiry or 50% profit.",
+        "benchmark_paired": "Long SPY shares same days."
+      },
+      "free_data": "yfinance SPY chain + realized vol.",
+      "mutations": [
+        "options_iv_rank_bucket: VRP terciles",
+        "long_only_in_up_market: skip when SPY below 200d",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Put assignment in crash", "100bps RT dominates small puts"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-14",
+      "name": "gamma_scalp_atm_straddle",
+      "one_liner": "Long ATM straddle delta-hedge when realized vol expected > IV (low IV rank).",
+      "economic_prior": "Long gamma profits from realized moves exceeding implied; hedging costs and vol crush hurt.",
+      "signal": {
+        "universe": "SPY.",
+        "timeframe": "14 DTE straddle; hedge daily.",
+        "entry": "Long ATM straddle when IV rank < 30.",
+        "exit": "Daily delta hedge at close (P&L from gamma vs theta); close at 7 DTE.",
+        "benchmark_paired": "Unhedged straddle same entries."
+      },
+      "free_data": "yfinance; delta from BS.",
+      "mutations": [
+        "options_iv_rank_bucket: very low IV only",
+        "market_cap_bucket: QQQ",
+        "long_only_in_up_market: disable in low VIX grind"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Hedge frequency fantasy", "Theta bleed in range"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-15",
+      "name": "tail_hedge_put_spread_cheap",
+      "one_liner": "Buy far OTM put spreads when skew cheap vs history (long tail convexity).",
+      "economic_prior": "Mandated tail hedgers may overpay usually; this tests buying when skew cheap—not default VRP harvest.",
+      "signal": {
+        "universe": "SPY quarterly options.",
+        "timeframe": "Quarterly rebalance.",
+        "entry": "If 10-delta put IV < 252d 20th percentile, buy 60-day 5%-10% OTM put spread size 0.5% NAV paper.",
+        "exit": "Expiry or 2x premium profit.",
+        "benchmark_paired": "No hedge SPY hold."
+      },
+      "free_data": "yfinance SPY LEAPS and monthly.",
+      "mutations": [
+        "options_iv_rank_bucket: invert—only low skew bucket",
+        "long_only_in_up_market: hedge only when portfolio long SPY",
+        "sector_or_theme: QQQ tail"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Premium bleed most quarters", "Cheap skew stays cheap"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-OPTIONS-16",
+      "name": "momentum_jade_lizard",
+      "one_liner": "Sell put spread + sell call on strong 3m momentum stock (no upside call risk if structured as jade lizard).",
+      "economic_prior": "Directional bullish bias plus premium collection; crashes breach short put.",
+      "signal": {
+        "universe": "Top 20 S&P momentum names monthly.",
+        "timeframe": "35 DTE.",
+        "entry": "Jade lizard: short put spread + short call at strike where call credit covers long call wing; enter on names with 63d return > 10%.",
+        "exit": "50% max profit or short put touch.",
+        "benchmark_paired": "Long stock same names."
+      },
+      "free_data": "yfinance stock + options.",
+      "mutations": [
+        "sector_or_theme: semis only",
+        "market_cap_bucket: mega-cap",
+        "long_only_in_up_market: SPY filter"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Complex structure marks", "Momentum reversal"],
+      "status": "UNTESTED"
+    }
+  ]
+}

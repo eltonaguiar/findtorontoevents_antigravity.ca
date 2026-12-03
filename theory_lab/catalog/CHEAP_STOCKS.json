@@ -1,0 +1,457 @@
+{
+  "asset_class": "CHEAP_STOCKS",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:39:31Z",
+  "theories": [
+    {
+      "id": "T-CHEAP-01",
+      "name": "Small-Cap PEAD 3-Day",
+      "one_liner": "Earnings surprise drift on liquid cheap names may persist a few days.",
+      "economic_prior": "PEAD documented; sub-$15 names have wider spreads but less coverage \u2014 40bps RT gate.",
+      "signal": {
+        "universe": "Price $2\u2013$15, cap $100M\u2013$2B, 20d dollar vol >= $2M",
+        "timeframe": "daily; signal day0 post-earnings",
+        "entry": "LONG standardized surprise > 2\u03c3, close top third of range, skip gap > 15%",
+        "exit": "3 sessions, SL -4%, TP +6%"
+      },
+      "free_data": [
+        "yfinance",
+        "SEC 8-K EPS",
+        "Alpha Vantage earnings (optional key)"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "volume_filter $5M",
+        "exclude binary biotech"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long all positive earnings same cap bucket).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Unreleased EPS in surprise."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-02",
+      "name": "Russell Microcap 3-1-3 Momentum",
+      "one_liner": "Skip-month momentum in investable cheap segment.",
+      "economic_prior": "Jegadeesh-Titman style; delisting and spread still threaten K1.",
+      "signal": {
+        "universe": "Price $3\u2013$20, cap $50M\u2013$1B, avg vol >= 500k sh",
+        "timeframe": "monthly rebalance",
+        "entry": "LONG top decile 12-1 return skipping last month",
+        "exit": "Monthly rebalance; drop members down >25% in month"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "NASDAQ trader lists"
+      ],
+      "mutations": [
+        "volume_filter_min",
+        "long_only_in_up_market",
+        "obscurity_rank_decile bottom half"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random decile same dates).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Survivorship in delisted names."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-03",
+      "name": "Opening Range Breakout",
+      "one_liner": "OR break with dollar volume confirms participation in cheap liquid names.",
+      "economic_prior": "Classic intraday breakout when liquidity sufficient.",
+      "signal": {
+        "universe": "Price $2\u2013$12, dollar vol >= $3M",
+        "timeframe": "5m OR 09:30\u201309:45",
+        "entry": "LONG break OR high before 11:00, 5m vol > 2\u00d7 median",
+        "exit": "TP +5%, SL -2.5%, flat 15:30"
+      },
+      "free_data": [
+        "yfinance 5m",
+        "Stooq",
+        "quote_stale gate"
+      ],
+      "mutations": [
+        "volume_filter $5M",
+        "long_only_in_up_market",
+        "sector leaders only"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random OR breaks).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Delayed 5m execution assumption."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-04",
+      "name": "Sector Laggard Catch-Up",
+      "one_liner": "Temporary sector rotation overshoots cheap laggards.",
+      "economic_prior": "Laggards revert vs sector ETF if balance sheet not distressed.",
+      "signal": {
+        "universe": "Price $2\u2013$15, cap $100M\u2013$1.5B vs liquid sector ETF",
+        "timeframe": "daily",
+        "entry": "LONG bottom quartile 5d return vs peers, RSI14 25\u201340",
+        "exit": "7 sessions, TP +5%, SL -4%"
+      },
+      "free_data": [
+        "yfinance sector map",
+        "Stooq",
+        "ETF holdings public lists"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "volume_filter",
+        "no reverse split 1y"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long random laggards).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Sector mis-tag."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-05",
+      "name": "Insider Cluster Buy",
+      "one_liner": "Multiple open-market insider buys signal information in underfollowed cheap caps.",
+      "economic_prior": "Cohen-Malloy-Pomorski insider effect stronger in small caps.",
+      "signal": {
+        "universe": "Price $1\u2013$10, >=3 insiders buy within 14d, cap < $1B",
+        "timeframe": "enter T+2 after cluster",
+        "entry": "LONG open T+2 if no new shelf S-3",
+        "exit": "60 sessions, TP +15%, SL -8%"
+      },
+      "free_data": [
+        "SEC Form 4 RSS",
+        "OpenInsider free",
+        "yfinance"
+      ],
+      "mutations": [
+        "volume_filter",
+        "market_cap $50M\u2013$500M",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long random Form 4 dates).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "10b5-1 counted as open market."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-06",
+      "name": "High Short-Interest Breakout",
+      "one_liner": "SI plus breakout may trend until borrow shock.",
+      "economic_prior": "Squeeze dynamics; borrow omitted in paper \u2014 skeptical prior.",
+      "signal": {
+        "universe": "Price $2\u2013$8, SI/float > 25%, dollar vol > $10M",
+        "timeframe": "daily up to 10 sessions",
+        "entry": "LONG close > 20d high, SI/float rose prior month",
+        "exit": "SL -7%, TP +15%, 10d max"
+      },
+      "free_data": [
+        "FINRA",
+        "yfinance",
+        "Finviz"
+      ],
+      "mutations": [
+        "volume_filter $15M",
+        "long_only_in_up_market",
+        "float < 50M"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long 20d highs without SI).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "SI lag abused."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-07",
+      "name": "Earnings Beat Down-Day Rebound",
+      "one_liner": "Stock down on earnings despite EPS beat vs prior Q \u2014 overreaction long.",
+      "economic_prior": "Headline reflexivity; uses 8-K only, not paid whisper consensus.",
+      "signal": {
+        "universe": "Price $3\u2013$15, earnings day down >8%, EPS beat prior Q per 8-K",
+        "timeframe": "daily",
+        "entry": "LONG next open if no additional gap down >3%",
+        "exit": "5 sessions, TP +6%, SL -4%"
+      },
+      "free_data": [
+        "SEC 8-K",
+        "yfinance",
+        "yfinance options IV context optional"
+      ],
+      "mutations": [
+        "volume_filter",
+        "long_only_in_up_market",
+        "exclude PDUFA binary week"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long all post-earnings drops).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Paid whisper data forbidden."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-08",
+      "name": "Stock-Sector ETF Spread Revert",
+      "one_liner": "Idiosyncratic shock widens beta-adjusted spread vs sector ETF.",
+      "economic_prior": "Relative value within sector; pair not guaranteed cointegrated.",
+      "signal": {
+        "universe": "Price $2\u2013$12, beta 0.5\u20131.5 to sector ETF",
+        "timeframe": "daily",
+        "entry": "LONG stock when 20d spread z < -2 (paper long-only mutation shorts ETF hedge off)",
+        "exit": "z > -0.5 or 15 sessions"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "local z-score"
+      ],
+      "mutations": [
+        "sector_or_theme single sector",
+        "volume_filter",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random z<-2).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Spurious spread without cointegration."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-09",
+      "name": "Volume Climax at Support",
+      "one_liner": "6-month volume climax at support may mark exhaustion bounce.",
+      "economic_prior": "Capitulation without dilution overhang sometimes bounces.",
+      "signal": {
+        "universe": "Price $1.50\u2013$8, climax vol > 3\u00d7 20d at 6m support band",
+        "timeframe": "daily",
+        "entry": "LONG green close after climax at support",
+        "exit": "TP +8%, SL -5%, 8 sessions"
+      },
+      "free_data": [
+        "yfinance",
+        "SEC shelf check",
+        "Stooq"
+      ],
+      "mutations": [
+        "long_only_in_up_market",
+        "volume_filter",
+        "no shelf 90d"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long random climax).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Support drawn with future data."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-10",
+      "name": "January Seasonal Liquid Cheap",
+      "one_liner": "Tax-loss reversal into January in liquid cheap cohort.",
+      "economic_prior": "Seasonal small-cap effect; must not conflate with penny illiquidity.",
+      "signal": {
+        "universe": "Price $2\u2013$10, cap $100M\u2013$1B, Dec dollar vol >= $1M",
+        "timeframe": "calendar Jan enter/exit",
+        "entry": "LONG equal-weight first 5 Jan sessions",
+        "exit": "Last Jan session"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "FRED macro context"
+      ],
+      "mutations": [
+        "volume_filter",
+        "exclude REITs",
+        "sector_or_theme"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long same caps in February).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Single-year pass illusion."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-11",
+      "name": "20-Day Donchian Breakout",
+      "one_liner": "Donchian breakout with dollar-volume gate.",
+      "economic_prior": "Trend following when costs bounded.",
+      "signal": {
+        "universe": "Price $2\u2013$15, 20d high break, dollar vol > $5M",
+        "timeframe": "daily",
+        "entry": "LONG close > 20d high",
+        "exit": "Trail 2\u00d7 ATR(14), 20 session cap"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "local ATR"
+      ],
+      "mutations": [
+        "volume_filter $10M",
+        "long_only_in_up_market",
+        "momentum skip-month filter"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random 20d highs).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "ATR peek bias."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-12",
+      "name": "Gap-Hold Mid-Morning Pullback",
+      "one_liner": "Gap-up holds; first 5m pullback to 9 EMA entry.",
+      "economic_prior": "Continuation in liquid runners; spread still material.",
+      "signal": {
+        "universe": "Price $2\u2013$10, gap 5\u201320%, premarket dollar vol >= $500k",
+        "timeframe": "5m until 12:00",
+        "entry": "LONG first touch 9 EMA from above after gap hold",
+        "exit": "SL below pullback low, TP 2R, flat noon"
+      },
+      "free_data": [
+        "yfinance 5m",
+        "Stooq",
+        "stale skip"
+      ],
+      "mutations": [
+        "volume_filter",
+        "long_only_in_up_market",
+        "gap max 15%"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long all gaps).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Premarket vol unverified."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-13",
+      "name": "Short-Volume Ratio Momentum",
+      "one_liner": "Elevated FINRA short volume ratio with uptrend \u2014 speculative continuation.",
+      "economic_prior": "Hard-to-borrow proxy from public short volume only; no invented borrow fees.",
+      "signal": {
+        "universe": "Price $2\u2013$8, short vol ratio top decile 5d, 3d price up",
+        "timeframe": "daily",
+        "entry": "LONG close day 3",
+        "exit": "5 sessions, SL -6%, TP +10%"
+      },
+      "free_data": [
+        "FINRA short volume",
+        "yfinance",
+        "no paid borrow data"
+      ],
+      "mutations": [
+        "volume_filter",
+        "long_only_in_up_market",
+        "SI>15%"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (random high short-vol days).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Borrow fee invented \u2192 K5."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-14",
+      "name": "Revenue Beat Price Punish",
+      "one_liner": "Revenue beat YoY but stock punished \u2014 rebound if no insider dump.",
+      "economic_prior": "Overreaction to guidance tone vs revenue line.",
+      "signal": {
+        "universe": "Price $3\u2013$12, down >6% on earnings, revenue beat YoY in 8-K",
+        "timeframe": "daily",
+        "entry": "LONG next open, no insider selling Form 4 cluster 30d",
+        "exit": "7 sessions, TP +5%, SL -4%"
+      },
+      "free_data": [
+        "SEC 8-K",
+        "yfinance",
+        "Form 4 RSS"
+      ],
+      "mutations": [
+        "volume_filter",
+        "long_only_in_up_market",
+        "sector_or_theme"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (long earnings down days).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Revenue parse errors."
+      },
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CHEAP-15",
+      "name": "Three-Day Overextension Fade",
+      "one_liner": "Three +4% days with fading volume \u2014 short-term fade.",
+      "economic_prior": "Retail chase exhausts; short borrow unmodeled.",
+      "signal": {
+        "universe": "Price $2\u2013$10, 3d cumulative >12%, day3 vol < day2",
+        "timeframe": "daily",
+        "entry": "SHORT open day 4",
+        "exit": "TP -5%, SL +4%, 4 sessions"
+      },
+      "free_data": [
+        "yfinance",
+        "Stooq",
+        "FINRA short volume"
+      ],
+      "mutations": [
+        "short_only_in_down_market",
+        "volume_filter",
+        "skip SI/float > 40%"
+      ],
+      "kill_hooks": {
+        "K1": "Net mean return <= 0 after 40bps RT over >=30 closed paper trades (K1_COST_EATS_EDGE).",
+        "K2": "Paired excess vs benchmark: mean<=0 or t<1.0 after >=50 closed (short random 3d rallies).",
+        "K3": "Fewer than 3 of >=5 walk-forward windows (n>=20 each) same-sign as pooled edge (K3_SIGN_FLIP).",
+        "K4": "Edge only in one calendar month or only SPY-up regime without pre-registered gate (K4_REGIME_ONLY_ILLUSION).",
+        "K5": "Short squeeze tails unmarked."
+      },
+      "status": "UNTESTED"
+    }
+  ]
+}

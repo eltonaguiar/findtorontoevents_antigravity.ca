@@ -1,0 +1,249 @@
+{
+  "asset_class": "CRYPTO",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:37:00Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "theories": [
+    {
+      "id": "T-CRYPTO-01",
+      "name": "Funding Extreme Fade",
+      "one_liner": "Fade crowded perpetual funding when 8h rate is in top/bottom decile vs 90d history.",
+      "economic_prior": "Elevated positive funding reflects long crowding; marginal buyers exhausted, short-term mean reversion in perp premium is plausible before costs. Not structural carry — episodic positioning stress.",
+      "signal": "On USDT-M perpetual at 8h funding mark: if funding_rate >= p90(funding_rate, lookback=90d) AND spot 24h return > 0, enter SHORT perp at mark; if funding_rate <= p10(90d) AND spot 24h return < 0, enter LONG. Exit at next funding mark or stop 1.5×ATR(14,1h). Flat if |funding_rate| < p25.",
+      "free_data": "Binance public GET /fapi/v1/fundingRate, /fapi/v1/premiumIndex; failover api1–api3.binance.com → KuCoin contracts funding → CoinGecko derivative tick (if available). Spot: /api/v3/klines 1h.",
+      "mutations": [
+        "universe: BTC+ETH only vs top-20 by 30d volume",
+        "funding threshold: p90/p10 vs fixed ±0.05% per 8h",
+        "hold: exit at 1 funding vs hold through 3 funding intervals"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K6_AUDIT3_KILL", "K7_MUTATION_DOES_NOT_RESCUE"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-02",
+      "name": "Funding Settlement Momentum",
+      "one_liner": "Trade in direction of post-settlement drift when funding and 1h momentum align.",
+      "economic_prior": "Some desks rebalance around funding prints; if positioning already trends, continuation into illiquid minutes after settlement may exist — weak, likely small edge.",
+      "signal": "At T=fundingTime (8h UTC grid): if funding_rate > 0 AND close_1h > open_1h AND close_1h > EMA(20,1h), LONG at T+5m; if funding_rate < 0 AND close_1h < open_1h AND close_1h < EMA(20,1h), SHORT. Max hold 4h. One signal per symbol per funding event.",
+      "free_data": "Binance /fapi/v1/fundingRate (nextFundingTime), /fapi/v1/klines interval=1m,5m; failover KuCoin funding + klines.",
+      "mutations": [
+        "trigger window: T+5m vs T+30m entry",
+        "filter: |funding_rate| > 0.03% vs any sign",
+        "symbols: BTCUSDT only vs alt basket excluding stablecoin perps"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-03",
+      "name": "Perp-Spot Basis Compression",
+      "one_liner": "Long spot / short perp when annualized basis is wide; unwind as basis mean-reverts.",
+      "economic_prior": "Cash-and-carry arbitrage pressures wide basis toward funding-implied fair value; retail dislocations on alts can persist — edge is capacity-limited and fee-sensitive.",
+      "signal": "annualized_basis = (markPrice - indexPrice) / indexPrice * (365*3) [8h funding intervals]. Entry when annualized_basis >= p95(90d) AND funding_rate >= 0: open LONG spot, SHORT perp equal notional (paper: track spread only). Exit when annualized_basis <= p50(30d) or 48h time stop.",
+      "free_data": "Binance /fapi/v1/premiumIndex, /fapi/v1/indexPrice; spot mark from /api/v3/ticker/price; failover KuCoin index + mark.",
+      "mutations": [
+        "notional cap: simulate $10k vs $100k (slippage sensitivity)",
+        "alts: top-10 volume vs BTC/ETH only",
+        "exit: p50 basis vs fixed +50bps ann. narrowing"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K5_LEAKAGE_ARTIFACT"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-04",
+      "name": "Negative Basis Snapback",
+      "one_liner": "Long perp when perp trades below index with funding non-positive (distressed shorts).",
+      "economic_prior": "Deep backwardation often follows sharp selloffs; reflexive short cover can snap basis positive — tactical bounce, not trend.",
+      "signal": "If (markPrice - indexPrice)/indexPrice <= -0.15% AND funding_rate <= 0 AND RSI(14,1h) < 30: LONG perp at close of 1h bar. TP when basis >= 0 OR RSI > 50; SL -1.2×ATR(14,1h).",
+      "free_data": "Binance premiumIndex + fundingRate + 1h klines; CoinGecko simple price for cross-check.",
+      "mutations": [
+        "RSI gate: RSI<30 vs RSI<25",
+        "basis threshold: -0.15% vs -0.30%",
+        "hold max: 12h vs 24h"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K7_MUTATION_DOES_NOT_RESCUE"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-05",
+      "name": "RSI14 Extreme Mean Reversion",
+      "one_liner": "Buy 1h oversold RSI(14)<25 in uptrend; sell overbought RSI>75 in downtrend.",
+      "economic_prior": "Crypto mean-reverts intraday in range regimes; extremes with trend filter reduce catching falling knives.",
+      "signal": "Trend: EMA(50,4h) slope > 0 (long-bias) or < 0 (short-bias). Long: RSI(14,1h) < 25 AND close > EMA(50,4h). Short: RSI(14,1h) > 75 AND close < EMA(50,4h). Exit RSI cross 50 or 6 bars. No new entries if ATR(14,1h)/close > 4%.",
+      "free_data": "Binance /api/v3/klines 1h,4h; computed RSI; failover KuCoin klines.",
+      "mutations": [
+        "trend filter: EMA50 4h vs ADX(14,1h)>25 trend-follow only",
+        "extreme: RSI 25/75 vs Connors RSI2<10",
+        "universe: BTC+ETH vs liquid alts top-30"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-06",
+      "name": "RSI2 Short-Horizon Reversion",
+      "one_liner": "Connors-style RSI(2) spike fade on 1h with 200-period trend gate.",
+      "economic_prior": "Very short RSI extremes on liquid pairs sometimes revert; crypto fat tails and funding costs often dominate — exploratory only.",
+      "signal": "Long: close > SMA(200,1h) AND RSI(2,1h) <= 5. Short: close < SMA(200,1h) AND RSI(2,1h) >= 95. Enter next bar open. Exit RSI(2) crosses 50 or 8 bars max.",
+      "free_data": "Binance 1h klines; local RSI compute; yfinance BTC-USD, ETH-USD as sanity check.",
+      "mutations": [
+        "gate: SMA200 vs IBS(1d)<0.2 additional filter",
+        "RSI2 entry: <=5 vs <=2",
+        "cost stress: apply 40bps vs 80bps RT in paper marks"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K6_AUDIT3_KILL"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-07",
+      "name": "Donchian 20 Breakout Continuation",
+      "one_liner": "Enter on 20-bar 4h high/low breakout with volume confirmation.",
+      "economic_prior": "Momentum and volatility clustering in crypto favors breakout continuation in trending regimes; false breaks common in chop.",
+      "signal": "Long: close(4h) > highest(high, 20 bars) excluding current AND volume > SMA(volume,20)*1.2. Short: close < lowest(low,20). Stop: opposite channel boundary. Trail: chandelier exit 3×ATR(14,4h) after +1R.",
+      "free_data": "Binance /api/v3/klines interval=4h; volume from kline[5].",
+      "mutations": [
+        "channel: 20 vs 55 bars",
+        "volume filter: 1.2× vs 1.5× SMA",
+        "long_only_in_up_market: BTC 20d return > 0 for alt longs only"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-08",
+      "name": "Session VWAP Deviation Reversion",
+      "one_liner": "Fade >2σ deviation from session VWAP on ETH/BTC; related family to vwap_deviation_reversion_eth_v1 (sober BT prior, NOT proven live).",
+      "economic_prior": "Intraday liquidity providers anchor to VWAP; extreme deviations may revert in liquid sessions. Repo family vwap_deviation_reversion_eth_v1 showed mixed forward/slippage stress — cite as related hypothesis only, no live proof.",
+      "signal": "Build session VWAP from 1m klines (UTC 00:00–23:59). z = (close - VWAP) / stdev(close - VWAP, 60m rolling). Short if z >= +2.0; Long if z <= -2.0. Exit z cross 0 OR 120m. Symbol default ETHUSDT; require quote_volume_24h > p50 universe.",
+      "free_data": "Binance 1m klines; failover KuCoin 1m. Related code family: alpha_engine strategies referencing vwap_deviation_reversion_eth_v1 (research only).",
+      "mutations": [
+        "threshold: z±2.0 vs z±2.5",
+        "session: UTC day vs US equities RTH overlap only",
+        "symbol: ETHUSDT vs BTCUSDT (family naming: vwap_deviation_reversion_eth_v1)"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K7_MUTATION_DOES_NOT_RESCUE"],
+      "related_family_not_proven": "vwap_deviation_reversion_eth_v1",
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-09",
+      "name": "Alt Relative Strength Rotation",
+      "one_liner": "Long alts with highest 7d return vs BTC when BTC trend is flat-to-up.",
+      "economic_prior": "Risk-on phases rotate into high-beta alts; relative strength persistence short-horizon may exist before mean reversion.",
+      "signal": "Daily at 00:00 UTC: rs_7d = (alt_close/alt_close_7d_ago) / (btc_close/btc_close_7d_ago) - 1. Rank top 5 USDT pairs by rs_7d with vol_24h > $50M (paper: Binance ticker quoteVolume). Long equal-weight top 3 if BTC 7d return >= -5%. Rebalance weekly; drop if rs_7d rank falls below 15.",
+      "free_data": "Binance /api/v3/ticker/24hr, /api/v3/klines 1d BTCUSDT + alts; CoinGecko markets list as failover rank.",
+      "mutations": [
+        "horizon: rs_7d vs rs_3d",
+        "btc_regime: BTC 7d>=-5% vs no filter",
+        "basket: top3 vs top5 equal weight"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K4_REGIME_ONLY_ILLUSION", "K3_SIGN_FLIP"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-10",
+      "name": "Weekend Gap Fade",
+      "one_liner": "Fade exaggerated Fri close → Sun open return on BTC/ETH.",
+      "economic_prior": "Thin weekend liquidity exaggerates moves; institutional flow returns London Monday often partial gap fill — not guaranteed.",
+      "signal": "Define Fri 20:00 UTC close C_fri, Sun 20:00 UTC open C_sun. gap = (C_sun - C_fri)/C_fri. If gap > +1.5%, SHORT at Sun 20:00 UTC; if gap < -1.5%, LONG. Exit Wed 12:00 UTC or gap 50% retraced. No trade if |gap| <= 1.5%.",
+      "free_data": "Binance 1h klines stitched; yfinance BTC-USD ETH-USD weekend bars as cross-check.",
+      "mutations": [
+        "gap threshold: 1.5% vs 2.5%",
+        "exit: Wed noon vs 24h hold",
+        "symbols: BTC+ETH vs include SOL BNB"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-11",
+      "name": "Weekend Volatility Breakout",
+      "one_liner": "Enter Monday Asia open breakout when weekend range was unusually tight.",
+      "economic_prior": "Volatility compression often precedes expansion; weekend range as proxy for pent-up flow at week open.",
+      "signal": "Weekend range R = (max high - min low) / Fri close for Sat 00:00–Sun 23:59 UTC on 1h bars. If R <= p20(R, 52 weekends): Monday 00:00 UTC long if first 4h close > weekend high; short if below weekend low. Stop midpoint of weekend range.",
+      "free_data": "Binance 1h klines; computed percentiles locally.",
+      "mutations": [
+        "compression: p20 vs p30 weekend range",
+        "entry: Mon 00:00 vs Mon 08:00 London",
+        "filter: BTC realized vol 7d rising vs falling"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K7_MUTATION_DOES_NOT_RESCUE"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-12",
+      "name": "Open Interest Price Divergence",
+      "one_liner": "Fade price up + OI down (short covering) and follow price up + OI up (new longs) with delay.",
+      "economic_prior": "OI informs positioning; divergence signals differ from headline price — noisy on free OI snapshots.",
+      "signal": "1d bar: if close > prior close AND oi_change < -2% → SHORT next day open (short-cover rally fade). If close > prior AND oi_change > +2% → LONG next day open. Mirror for down moves with OI up/down. Require symbol in top-15 OI on Binance futures.",
+      "free_data": "Binance /futures/data/openInterestHist (pair, period=1d); /fapi/v1/klines 1d.",
+      "mutations": [
+        "oi threshold: 2% vs 5%",
+        "variant: fade-only vs follow-only split tests",
+        "hold: 1d vs 3d"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K5_LEAKAGE_ARTIFACT", "K2_PAIRED_EXCESS_FAIL"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-13",
+      "name": "Liquidation Cascade Fade",
+      "one_liner": "Counter-trend entry after large 1h liquidation notional spike with wick rejection.",
+      "economic_prior": "Forced liquidations overshoot fair value; reflexive bounce if spot book intact — high variance, timing-sensitive.",
+      "signal": "If aggregated_liquidations_1h_usd >= p95(90d) AND low wick >= 2% of range (hammer on 1h): LONG next bar. For upside liquidations (longs rekt) with shooting star wick: SHORT. Exit 4h or 1.5×ATR stop.",
+      "free_data": "Binance public liquidation stream or /fapi/v1/forceOrders where available; proxy via extreme volume z-score if stream unavailable (flag proxy in paper log). CoinGlass free tier if keyed — else volume spike fallback only.",
+      "mutations": [
+        "trigger: real liquidations vs volume z-score proxy",
+        "wick rule: 2% vs 3% of range",
+        "BTC only vs high-OI alts"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K5_LEAKAGE_ARTIFACT", "K3_SIGN_FLIP"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-14",
+      "name": "BTC Dominance Mean Reversion",
+      "one_liner": "Long alts basket when BTC.D spikes; long BTC when dominance collapses.",
+      "economic_prior": "BTC dominance mean-reverts over weeks as risk appetite cycles; slow signal, funding on alts costly.",
+      "signal": "btc_d = BTC market cap / (BTC+ETH+top50 ex-stable market cap) from free aggregate. If btc_d >= p80(180d): long equal-weight alt basket (top 5 ex-BTC). If btc_d <= p20(180d): long BTC only. Rebalance at weekly close when signal flips.",
+      "free_data": "CoinGecko /global and /coins/markets; failover CryptoCompare top list.",
+      "mutations": [
+        "dominance window: 180d vs 90d percentiles",
+        "alt basket: top5 vs top10 volume",
+        "hedge: long alts unhedged vs BTC short 50% notional hedge"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-15",
+      "name": "Funding-Basis Term Skew",
+      "one_liner": "Trade when funding-implied carry disagrees with observed basis by >1σ.",
+      "economic_prior": "Arbitrageurs align basis and funding over time; transient disagreements may predict short-term convergence trades.",
+      "signal": "implied = funding_rate * 3 * 365 annualized approx; realized = (mark-index)/index annualized. spread = implied - realized. If spread >= p90(60d): SHORT perp (expect basis widen / funding normalize). If spread <= p10: LONG perp. Exit 24h or spread cross 0.",
+      "free_data": "Binance premiumIndex + fundingRate history; local percentile cache.",
+      "mutations": [
+        "lookback: 60d vs 30d percentiles",
+        "symbols: ETH vs BTC",
+        "exit: 24h vs next 3 funding marks"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K7_MUTATION_DOES_NOT_RESCUE", "K6_AUDIT3_KILL"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-CRYPTO-16",
+      "name": "Asia Session Momentum Handoff",
+      "one_liner": "Continue Tokyo 4h trend into London first hour when overlap volatility rises.",
+      "economic_prior": "Session handoffs transmit momentum when macro news sparse; crypto 24/7 but flow still clusters by geography.",
+      "signal": "Tokyo window 00:00–08:00 UTC: ret_asia = close_08:00/open_00:00 - 1. At 08:00 if |ret_asia| > 0.5%: enter in direction of ret_asia. Exit 12:00 UTC or opposite 0.4% move.",
+      "free_data": "Binance 1h klines timestamped UTC.",
+      "mutations": [
+        "threshold: 0.5% vs 1.0% Asia move",
+        "London filter: only if first hour range > median",
+        "weekend: exclude Sat-Sun Tokyo windows"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION"],
+      "status": "UNTESTED"
+    }
+  ]
+}
