@@ -2999,41 +2999,6 @@
     "reason": "Pre-registered per M-107 before the forward sample exists. In-sample t=+3.73 at n=72 clears the 3.2 bar only barely and 3 correlated siblings do not; no capital until the frozen forward window confirms."
    },
    "banned_check": "Distinct from the BANNED keltner_doge_specific variant (DOGE-only, banned in battleground/incubator STRATEGY_REGISTRY). This is the 20-asset generic parent, not a DOGE re-test. Distinct from the four archived failing keltner variants (keltner-bounce, keltner_compression_breakout, keltner_expansion_continuation, bollinger_keltner_squeeze), each with n<=5. No prior H-### in this registry covers keltner (verified across every top-level group on live main)."
-  },
-  {
-   "id": "H-2026-12-02-HOURLY-02",
-   "asset_class": "EQUITY",
-   "family": "equity_rsi30_above200d_5d_paired_excess",
-   "description": "At the 16:00 ET close, buy up to 5 US large caps from a frozen 20-name universe with RSI(14) < 30 and close > SMA(200); 10,000 USD per name, max 5 concurrent, 5-trading-session hold, -8% intraday stop. Paper only; one cohort per day.",
-   "test_statistic": "paired excess return vs an equal-weight basket of the same frozen universe over the same entry and exit dates, net of 20 bps round-trip cost. Promotion requires mean paired excess > 0, one-sided t >= 2.0, sign-test p < 0.10 over >= 50 positions.",
-   "acceptance_criteria": {
-    "primary_metric": "paired_excess_return_vs_equal_weight_universe",
-    "paired_excess_mean_gt": 0.0,
-    "t_floor": 2.0,
-    "sign_test_p_max": 0.1,
-    "min_forward_positions": 50,
-    "kill_after_positions": 30,
-    "kill_if_paired_excess_mean_lte": 0.0,
-    "cost_round_trip_bp": 20,
-    "same_sign": true,
-    "no_reselection": "frozen universe, entry rule, exit rule, stop and cost at registration; any change is a new hypothesis"
-   },
-   "economic_prior": "Short-horizon oversold mean reversion in large caps is a liquidity-provision premium, but the absolute return is mostly equity beta. The in-sample evidence is exactly that split: n=157 gross +1.515% / net +1.315% at 20 bp round trip, t=+3.18, PF 2.12; paired excess vs the equal-weight universe is only +0.372% (n=76, t=+0.87, p=0.39, 42/76 sign wins, p=0.42). The prior is weak and the forward test is deliberately paired-excess, not absolute return.",
-   "status": "PRE_REGISTERED",
-   "registered_at": "2026-12-02",
-   "data_sample_lock": {
-    "universe": "AAPL AMZN AVGO COST GOOGL HD JPM KO LLY MA META MSFT NVDA PEP PG TSLA UNH V WMT XOM",
-    "in_sample_rows": "n=157 closed 5-session positions, gross +1.515%/trade, net +1.315% at 20 bp RT, t=+3.18, PF 2.12; paired-excess n=76, mean +0.372%, t=+0.87, p=0.39",
-    "in_sample_source": "reports/2026-12-02_hourly_lab_preregistration.json; lab run 2026-12-02",
-    "forward_window_starts": "first 16:00 ET close after 2026-12-02"
-   },
-   "result": {
-    "verdict": "UNTESTED",
-    "reason": "No forward positions yet. The in-sample absolute result is beta: paired excess is +0.372%/position with t=+0.87 and sign-test p=0.42, so it does not clear the gate. Forward rows must be paired-excess; do not promote on absolute return."
-   },
-   "banned_check": "Supersedes H-2026-12-02-HOURLY-01, whose 60-minute cadence is killed (33 trades, net -723.57 USD, -0.219%/trade, t=-4.53, PF 0.08, hit 9.1%). Do not relaunch the hourly cadence. This is a 5-session hold with one cohort per day, not a re-test of the hourly sample. No leverage, no shorts, paper only.",
-   "provenance": "reports/2026-12-02_hourly_lab_preregistration.json; COMS notes/deepseek-v4-1-flash-followups-2026-12-02; lab E:/tmp/ml_lab_20261202",
-   "paper_only": true
   }
  ],
  "fork2_new_signals": [

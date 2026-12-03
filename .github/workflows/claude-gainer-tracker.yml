@@ -179,7 +179,7 @@ jobs:
           RESOLVED=$(python3 -c "import json,os; f='claude_gainer_ml/tracker/claude_pick_history.json'; print(len(json.load(open(f))) if os.path.exists(f) else 0)" 2>/dev/null || echo "0")
 
           git diff --staged --quiet || git commit -m "Claude Code ML: ${PICKS} active, ${RESOLVED} resolved @ ${TIMESTAMP} [skip ci]"
-          git pull --rebase --autostash origin main || { echo '::error::commit step: pull --rebase --autostash failed (unexpected: dirty tree should be stashed)'; exit 1; }
+          git pull --rebase origin main || true
           bash .github/scripts/safe_push.sh
 
       - name: "Step 7: Send enhanced Discord notification"
@@ -374,6 +374,6 @@ jobs:
           git config user.email "claude-code@findtorontoevents.ca"
           git add claude_gainer_ml/models/ claude_gainer_ml/data/online_training_data.csv claude_gainer_ml/data/augmented_real_data.csv claude_gainer_ml/tracker/claude_pick_history.json || true
           git diff --staged --quiet || git commit -m "Claude Code ML: Weekly retrain via trigger_retraining.py [skip ci]"
-          git pull --rebase --autostash origin main || { echo '::error::commit step: pull --rebase --autostash failed (unexpected: dirty tree should be stashed)'; exit 1; }
+          git pull --rebase origin main || true
           bash .github/scripts/safe_push.sh
 
