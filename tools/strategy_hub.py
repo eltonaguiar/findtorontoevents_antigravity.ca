@@ -471,6 +471,19 @@ def spy_series():
             break
         except (OSError, StopIteration):
             continue
+    if not _SPY:
+        # A worktree without the gitignored cache would otherwise report every row as
+        # "no benchmark" and silently drop the laggards from the page.
+        try:
+            import yfinance as yf
+            df = yf.download("SPY", period="10y", interval="1d", progress=False,
+                             auto_adjust=False)
+            if getattr(df.columns, "nlevels", 1) > 1:
+                df.columns = [c[0] for c in df.columns]
+            for ts_, row in df.dropna().iterrows():
+                _SPY[str(ts_)[:10]] = float(row["Close"])
+        except Exception:
+            pass
     return _SPY
 
 
