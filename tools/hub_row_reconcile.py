@@ -286,9 +286,18 @@ def fix_rule_text(row):
         except (OSError, ValueError):
             continue
         for s in d.get("strategies") or []:
-            if s.get("id") != row or s.get("rule") == RULE_TEXT:
+            ev = s.get("evidence") or {}
+            # A submission may carry the row's rule text at the top level or under
+            # `evidence`; read both so a row filed either way is matched and
+            # rewritten, not silently skipped.
+            if s.get("id") != row or (s.get("rule") or ev.get("rule")) == RULE_TEXT:
                 continue
             s["rule"] = RULE_TEXT
+            # Write the shape it was read from as well: updating only the top-level
+            # key would leave a stale copy under `evidence.rule` for a row filed
+            # that way, so the submission would carry two contradicting rules.
+            if ev.get("rule") is not None:
+                ev["rule"] = RULE_TEXT
             s["hold"] = "<=10 bars"
             s["rule_note"] = RULE_NOTE
             with open(p + ".tmp", "w") as fh:

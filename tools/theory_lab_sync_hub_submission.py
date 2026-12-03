@@ -70,10 +70,14 @@ def main() -> int:
                         "status": "OPEN",
                     }
                 )
+        ev = s.setdefault("evidence", {})
         s["open_snapshot_not_evidence"] = opens
         s["open_legs_n"] = len(opens)
-
-        ev = s.setdefault("evidence", {})
+        # Canonical shape: tools/strategy_hub.py::open_pick_of() lifts a row's open
+        # pick out of `evidence.current_pick`. Writing only the private
+        # `open_snapshot_not_evidence` key left this agent's OPEN leg on no page,
+        # so the same dict is also written where every hub reader already looks.
+        ev["current_pick"] = opens[0] if opens else None
         trades = list(ev.get("trades") or [])
         seen = {trade_key(t) for t in trades}
         for leg in group:

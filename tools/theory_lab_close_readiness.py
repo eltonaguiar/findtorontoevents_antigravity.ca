@@ -18,6 +18,23 @@ SUB = ROOT / "docs" / "strategy_hub" / "submissions" / "cursor-composer-theoryla
 BRACKET_KEYS = ("stop", "target", "hold_hours")
 
 
+def evidence_n(s):
+    """A submission's closed-trade count from whichever shape it was written in.
+
+    `evidence.n` is the field the protocol names, but a submission that only
+    appended `evidence.trades[]` (and never recomputed `n`) would otherwise read
+    as zero closed trades. Read the ledger length too, so a row is not counted as
+    empty because of the shape it happens to use.
+    """
+    ev = s.get("evidence") or {}
+    n = ev.get("n")
+    if n is None:
+        n = len(ev.get("trades") or []) or None
+    if n is None:
+        n = s.get("n")
+    return int(n or 0)
+
+
 def main() -> int:
     if not BOOK.exists():
         print("ERROR missing", BOOK)
@@ -44,7 +61,7 @@ def main() -> int:
     hub_n = None
     if SUB.exists():
         sub = json.loads(SUB.read_text())
-        hub_n = sum(int((s.get("evidence") or {}).get("n") or 0) for s in sub.get("strategies") or [])
+        hub_n = sum(evidence_n(s) for s in sub.get("strategies") or [])
 
     report = {
         "book": str(BOOK),
