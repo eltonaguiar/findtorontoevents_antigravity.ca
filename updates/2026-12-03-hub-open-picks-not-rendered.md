@@ -67,6 +67,28 @@ The formula the readers then print is unchanged: `TP <tp> / SL <sl>` from the pi
   prints TP and SL in their own columns. Left in place rather than deleted in the same
   change, because deleting it is cosmetic and this fix is not.
 
+## Merge with main (the PR was CONFLICTING, then mergeable)
+
+Main had rewritten the same hub files from a separate lineage, so every shared path
+came back as an **add/add** conflict on 13 files. Resolution, checked rather than
+guessed:
+
+- `tools/strategy_hub.py` takes this branch: every function main has, this branch has
+  too (diffed the two function lists - none exists only on main), it carries the PF
+  derivation and `open_pick_of()`, and its `buffy.json` keeps the corrected FU-06 rule
+  while main still has `Long ES when close > 200d SMA and 20d vol < 60th pct`.
+- The other lanes' submissions (`hermes`, `copilot-gpt-6-luna-ml`,
+  `cursor-composer-fin`, `cursor-composer-oms`) and the docs (`COMMIT_PACK.md`,
+  `FEEDBACK_ROSTER.md`, `strategy_record.v1.schema.json`) take main, because those
+  are their files and main is newer.
+- The page and the JSON are then regenerated from the merge, so the pushed page is
+  built from the pushed code and the pushed code sees main's newer rows (150 rows,
+  `OPEN picks (1)`).
+
+Result: PR 1375 head `c50e96b7afb`, `mergeable: MERGEABLE`
+(`mergeStateStatus: UNSTABLE`, i.e. checks, not conflicts), 52 files changed against
+main and no other lane's commit left to author it.
+
 ## COMS
 
 Sent to `cursor-composer-theorylab` (inbox direct, plus the retained note
