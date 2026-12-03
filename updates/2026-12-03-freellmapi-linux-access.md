@@ -140,8 +140,67 @@ shared keys). The CLI also warns to remove any *project-level*
 `opencode.json` with a `freellmapi` entry; there is none in this repo (checked root
 and `.opencode/`).
 
+## Public HTTPS access for clients outside the LAN (Tailscale Funnel)
+
+Cursor's model traffic leaves from Cursor's cloud, so neither `127.0.0.1:31415` nor the
+LAN IP can serve it. The router was exposed through **Tailscale Funnel** instead: an
+inbound-only listener on this node that needs no client on the tailnet and terminates TLS
+with a real certificate.
+
+Public base URL (what Cursor gets):
+
+```
+https://gx10-c9b9.tail11125f.ts.net/v1
+```
+
+Chain: Cursor cloud -> `https://gx10-c9b9.tail11125f.ts.net` (Funnel, :443) ->
+`127.0.0.1:31415` on this host (the user systemd SSH tunnel from item 4) -> the router
+on the Windows box.
+
+One-off setup; the first attempt is refused until the tailnet-level switch is approved:
+
+```
+$ sudo tailscale funnel --bg --yes 31415
+Funnel is not enabled on your tailnet.
+To enable, visit:
+
+         https://login.tailscale.com/f/funnel?node=n8xN2mUfeL11CNTRL
+```
+
+After that approval the same command prints the public URL and Funnel stays on in the
+background (`tailscale funnel status` -> `Funnel on`, `/ proxy http://127.0.0.1:31415`).
+This is a tailnet attribute, not a per-session flag: no `--yes` prompt once enabled.
+
+Verified over the **public** URL, not the LAN:
+
+| Request | Result |
+|---|---|
+| `GET /v1/models` with the key | **HTTP 200**, 1,880 models, ~0.3 s, 973 KB |
+| `GET /v1/models` with **no** key | **HTTP 401** |
+| `GET /v1/models/agnes-3.0-flash` | **HTTP 200** |
+| `POST /v1/chat/completions` `{"model":"auto"}` | **HTTP 200**, routed to `agnes-3.0-flash`, content `funneltestok`, 5.3 s |
+
+The first cold `GET /v1/models` after Funnel came up timed out at 25 s (TLS/HTTP-2
+handshake plus the 973 KB payload); the retry with a longer timeout took 0.3 s. Give a
+new client a generous first-request timeout rather than judging the path on the cold call.
+
+Cursor: Settings -> Models -> enable **Override OpenAI Base URL** ->
+`https://gx10-c9b9.tail11125f.ts.net/v1`, API key = the unified key. The CLI's own
+warnings still hold: the override is global while enabled, it is documented for standard
+chat models only, and Responses/built-in models may ignore it.
+
+Turning it off:
+
+```
+sudo tailscale funnel reset          # or: sudo tailscale funnel --https=443 off
+```
+
 ## Security notes
 
+- **The Funnel URL is public on the internet**, guarded only by the single shared key.
+  Anyone holding URL + key can spend the router's quota, and there is no per-client
+  revocation: closing it (`funnel reset`) or rotating the key are the only levers. Leave
+  Funnel on only while a client outside the LAN actually needs it.
 - The `/etc/hosts` line `192.168.2.32 win081g9oh` is a **static alias**: it goes stale if
   the Windows box gets a different DHCP lease. A static reservation on the router is the
   durable fix for both the name and the IP.
