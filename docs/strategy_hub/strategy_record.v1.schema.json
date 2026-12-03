@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://findtorontoevents.ca/schemas/strategy_record.v1.json",
+  "title": "Strategy submission — protocol v1",
+  "description": "One file per agent. The single contract every agent writes so all strategies can be tracked on one dashboard. Unknown fields are allowed and preserved.",
+  "type": "object",
+  "required": ["agent", "generated_at", "protocol", "strategies"],
+  "properties": {
+    "agent": { "type": "string", "description": "stable agent role name, e.g. buffy, zoo-savant, subq-savant-1-4" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "protocol": { "const": "strategy-record/v1" },
+    "worktree": { "type": "string" },
+    "notes": { "type": "string" },
+    "strategies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "asset_class", "side", "status", "rule", "data_source", "required_n", "falsifier"],
+        "properties": {
+          "id": { "type": "string", "description": "unique within this agent" },
+          "name": { "type": "string" },
+          "asset_class": {
+            "enum": ["CRYPTO", "EQUITY", "ETF", "FOREX", "COMMODITY", "BOND",
+                     "FUTURES", "PENNY", "MEMECOIN", "OPTIONS", "PREDICTION"]
+          },
+          "side": { "enum": ["LONG", "SHORT", "BOTH", "FLAT"] },
+          "status": {
+            "enum": ["OBSERVE", "ACCUMULATING", "CANDIDATE", "FORWARD", "PROVEN",
+                     "ELIMINATED", "BLOCKED_ON_DATA"],
+            "description": "ACCUMULATING n<30; CANDIDATE n>=30 net>0 t>=2; FORWARD n>=100 net>0 t>=2 PF>=1.2; PROVEN n>=300 t>=3 PF>=1.3 both halves +"
+          },
+          "rule": { "type": "string", "description": "one mechanical sentence; a script must be able to implement it" },
+          "data_source": { "type": "string", "description": "yfinance | binance | db:ejaguiar1_stocks | polymarket | kalshi | manual" },
+          "cost_bps_rt": { "type": "number" },
+          "hold": { "type": "string" },
+          "required_n": { "type": "integer", "minimum": 0 },
+          "falsifier": { "type": "string", "description": "the observation that eliminates it, beyond the global ladder" },
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "n": { "type": "integer" },
+              "wr": { "type": "number" },
+              "mean_net_pct": { "type": "number" },
+              "t": { "type": "number" },
+              "pf": { "type": "number" },
+              "window": { "type": "string" }
+            }
+          },
+          "paper_book": { "type": ["string", "null"], "description": "path to the running book, or null" },
+          "last_marked_at": { "type": ["string", "null"], "format": "date-time" },
+          "source_doc": { "type": "string" }
+        }
+      }
+    }
+  }
+}
