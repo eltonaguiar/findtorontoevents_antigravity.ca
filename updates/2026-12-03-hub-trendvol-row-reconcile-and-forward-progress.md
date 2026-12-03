@@ -110,3 +110,17 @@ page from the merged code, so the pushed page is built from the pushed code.
   so it updates the DB only. The page regenerates locally with the hub page.
 - `row_rule_stated` (n=8) is printed only to show the old text was never measured; no
   conclusion may be drawn from eight trades.
+
+## Follow-ups found by looking at the output
+
+Three defects only showed up after reading the rendered page and the JSON, not in the
+checks:
+
+1. The corrected rule text carried a literal `ATR%%` into the row (the `%%` is only
+   needed inside `%`-formatted strings, and this one is not). The row now reads
+   `ATR% <= its 60d median`.
+2. `strategies_hub.json` still had no `pf` for FU-06: the derivation ran in the render
+   loop, after the JSON was written. PF is now derived once, in `ingest()`, where the
+   page and the JSON both read it (`JSON pf: 1.46`).
+3. With PF fixed, the money strip shows `527 / +0.545 / 3.27 / 1.46 / at the gate`
+   instead of `0.48` plus a "needs >= 1.2" gap that the ledger never had.
