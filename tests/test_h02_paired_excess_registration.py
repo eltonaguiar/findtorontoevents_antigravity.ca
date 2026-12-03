@@ -38,9 +38,10 @@ def test_a_pod_claims_h02_and_does_not_claim_forward_evidence() -> None:
     doc = _load(REPO / "reports/audit3_confirmatory.json")
     pod = next(x for x in doc["pods"] if x["id"] == PID)
     assert pod["hypothesis_id"] == HID
-    assert pod["status"] == "observe"
+    assert pod["status"] == "unemitted_approved"
     assert pod["asset_classes"] == ["EQUITY"]
     assert pod.get("observe_reason")
+    assert pod.get("wiring_plan")
 
 
 def test_audit2_lists_h02_as_awaiting_rows_not_gate_ready() -> None:

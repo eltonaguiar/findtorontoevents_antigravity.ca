@@ -15,8 +15,10 @@ and `audit_dashboard/data/audit2_forward.json` did not list it.
 - Registered `H-2026-12-02-HOURLY-02` in `reports/hypothesis_registry.json`
   with paired excess as the primary metric and the frozen 20-name universe.
 - Added `POD-DEEPSEEK-H02-PAIRED-EXCESS` to
-  `reports/audit3_confirmatory.json`, status `observe`, so the forward clock is
-  visible without claiming promotability.
+  `reports/audit3_confirmatory.json`, status `unemitted_approved`, so the forward
+  clock is visible without claiming promotability and without a new phantom.
+  The pod carries the explicit wiring plan: a 16:05 ET emitter writes one
+  cohort/day to `trading_picks`.
 - Added `reports/2026-12-02_hourly_lab_preregistration.json` as the filed
   artifact the registry points at.
 - Regenerated `audit_dashboard/data/audit2_pods.json` (13 pods) and

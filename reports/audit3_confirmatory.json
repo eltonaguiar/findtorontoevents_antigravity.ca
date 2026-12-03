@@ -271,7 +271,7 @@
   },
   {
    "id": "POD-DEEPSEEK-H02-PAIRED-EXCESS",
-   "status": "observe",
+   "status": "unemitted_approved",
    "registered_at": "2026-12-02",
    "hypothesis_id": "H-2026-12-02-HOURLY-02",
    "strategies": [
@@ -287,7 +287,8 @@
    "expression": "One cohort per day at the 16:00 ET close, max 5 names, 10,000 USD/name, 5-session hold, -8% intraday stop, 20 bp round-trip cost.",
    "acceptance_criteria": "Forward rows dated after 2026-12-02: n>=50, paired-excess mean>0, t>=2.0, sign-test p<0.10. Kill if paired-excess mean<=0 after 30 positions.",
    "evidence_at_registration": "n=157 net +1.315% t=+3.18; paired-excess n=76 +0.372% t=+0.87 p=0.39 (42/76, p=0.42). Absolute clears, paired excess does not.",
-   "observe_reason": "forward n=0; paired-excess gate is primary and the in-sample paired excess fails it. No capital."
+   "observe_reason": "forward n=0. The pod is explicitly unemitted_approved (research only): the 16:05 ET emitter is not built yet. Paired-excess gate is primary; in-sample paired excess +0.372% t=+0.87 p=0.39 fails it.",
+   "wiring_plan": "tools/emit_h02_paired_excess.py at 16:05 ET writes one cohort/day to trading_picks; first fire is the next 16:00 ET close after 2026-12-02. Until then this pod is research-only and must not be gate-ready."
   }
  ]
 }
