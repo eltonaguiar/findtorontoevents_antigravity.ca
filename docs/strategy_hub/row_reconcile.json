@@ -1,0 +1,155 @@
+{
+ "generated_at": "2026-12-03T20:49:50Z",
+ "schema": "strategy-hub-row-reconcile/v1",
+ "row": "FU-06",
+ "owner": "buffy",
+ "owner_evidence": "docs/strategy_hub/submissions/buffy.json (agent buffy, id FU-06)",
+ "code_path": "tools/futures_rule_backtest.py",
+ "cost_bps_rt": 6.0,
+ "lab_variant": {
+  "sma": 100,
+  "vol_pct": 100,
+  "label": "trend_vol sma 100, no volatility cap (FU-06 lineage)",
+  "source": "docs/strategy_hub/variations.json / trade_shape.json"
+ },
+ "feed": "yfinance daily bars, 2017-01-01..now, CL=F, ES=F, GC=F, NQ=F",
+ "cells": {
+  "recorded": {
+   "n": 527,
+   "mean_net_pct": 0.5455,
+   "t": 3.27,
+   "pf": 1.46,
+   "win_pct": 56.9,
+   "exits": {
+    "STOP": 150,
+    "TIME": 339,
+    "TARGET": 38
+   },
+   "per_symbol": {
+    "GC=F": 125,
+    "CL=F": 128,
+    "ES=F": 137,
+    "NQ=F": 137
+   },
+   "mean_hold_days": 11.1,
+   "first": "2017-02-27",
+   "last": "2026-11-12"
+  },
+  "row_rule": {
+   "n": 521,
+   "mean_net_pct": 0.4912,
+   "t": 3.08,
+   "pf": 1.41,
+   "win_pct": 56.8,
+   "exits": {
+    "TIME": 337,
+    "STOP": 147,
+    "TARGET": 37
+   },
+   "per_symbol": {
+    "ES=F": 135,
+    "NQ=F": 135,
+    "CL=F": 128,
+    "GC=F": 123
+   },
+   "mean_hold_days": 0.0,
+   "first": "2017-03-30",
+   "last": "2026-12-03"
+  },
+  "row_rule_2019": {
+   "n": 413,
+   "mean_net_pct": 0.4723,
+   "t": 2.48,
+   "pf": 1.36,
+   "win_pct": 55.7,
+   "exits": {
+    "TIME": 266,
+    "STOP": 117,
+    "TARGET": 30
+   },
+   "per_symbol": {
+    "ES=F": 110,
+    "NQ=F": 107,
+    "CL=F": 100,
+    "GC=F": 96
+   },
+   "mean_hold_days": 0.0,
+   "first": "2019-03-29",
+   "last": "2026-12-03"
+  },
+  "lab_variant": {
+   "n": 148,
+   "mean_net_pct": 2.0953,
+   "t": 2.32,
+   "pf": 2.41,
+   "win_pct": 23.6,
+   "exits": {
+    "?": 148
+   },
+   "per_symbol": {
+    "ES=F": 29,
+    "NQ=F": 39,
+    "CL=F": 44,
+    "GC=F": 36
+   },
+   "mean_hold_days": 0.0,
+   "first": "2020-01-31",
+   "last": "2026-11-16"
+  },
+  "lab_variant_full": {
+   "n": 211,
+   "mean_net_pct": 1.2541,
+   "t": 1.93,
+   "pf": 1.83,
+   "win_pct": 23.2,
+   "exits": {
+    "?": 211
+   },
+   "per_symbol": {
+    "ES=F": 46,
+    "NQ=F": 55,
+    "CL=F": 66,
+    "GC=F": 44
+   },
+   "mean_hold_days": 0.0,
+   "first": "2018-02-01",
+   "last": "2026-11-16"
+  },
+  "row_rule_stated": {
+   "n": 8,
+   "mean_net_pct": 10.3993,
+   "t": 1.9,
+   "pf": 18.41,
+   "win_pct": 62.5,
+   "exits": {
+    "?": 8
+   },
+   "per_symbol": {
+    "ES=F": 8
+   },
+   "mean_hold_days": 0.0,
+   "first": "2020-07-10",
+   "last": "2026-11-17"
+  }
+ },
+ "page_pf_defect": {
+  "page_showed": 0.48,
+  "page_formula": "number of winning trades / sum of lost percentage points",
+  "numbers": {
+   "winning_trades": 300,
+   "lost_pct_points": 622.73,
+   "gross_wins_pct": 910.21
+  },
+  "correct_pf": 1.46,
+  "fixed": "tools/strategy_hub.py derived-PF fallback now divides gross winning percent by gross losing percent; the row renders PF 1.46"
+ },
+ "drivers": {
+  "derivation_bug": "page PF 0.48 -> ledger PF 1.46: strategy_hub.py divided the COUNT of winning trades (300) by the SUM of lost percent (622.73), a unit mix; the same 527 trades are PF 1.46 when wins and losses are both percent",
+  "reproduced": "recorded PF 1.46 vs row_rule PF 1.41 on yfinance, n=527 vs 521: the ledger is a real measurement of the code rule, not a stale or corrupted number - so neither the lab nor a decimal bug is the reason the row is unimpressive",
+  "rule": "row_rule PF 1.41 vs lab_variant PF 2.41: the lab's published rule is sma 100 / vol cap 100 with a hold-until-the-SMA-cross exit, while the row's code rule is sma 20 + ATR% band with a 2xATR stop / 4xATR target / 10-bar cap - different entry AND different exit",
+  "window": "lab_variant PF 2.41 (2019+) -> lab_variant_full PF 1.83 (2017+): the lab's edge is not a period artefact of the window it chose",
+  "stated_text": "the row's OLD text (200d SMA / 60th vol pct, ES only) measures PF 18.41 on n=8; it was never the rule behind the 527-trade ledger, which is why the text was corrected, not the ledger"
+ },
+ "verdict": "Three numbers, three things, and only one is this row's record. (1) The row's ledger is PF 1.46, mean +0.545%, t 3.27 over 527 closed trades - the record. (2) The page printed 0.48 from a derivation bug (winning-trade COUNT over lost PERCENT), fixed 2026-12-03; the ledger never said 0.48. (3) The lab's PF 2.41 is its own published variant (sma 100, no vol cap, hold-until-SMA-cross exit) on 2019+ yfinance bars: a different rule, window and exit, so it is neither this row's record nor a contradiction of it. Re-running the row's code rule on yfinance reproduces the ledger (PF 1.41 vs 1.46), so the row stays at its ledger number and the lab number stays labelled a re-implementation.",
+ "errors": []
+}
