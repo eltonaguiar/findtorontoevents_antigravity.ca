@@ -390,6 +390,13 @@ def ingest():
             headline_n = ev.get("n")
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
             ev["t"] = round(t, 2) if t is not None else None
+            # Derive PF here, where the page AND strategies_hub.json both read it.
+            # Doing it only in the render loop left the JSON without a PF, and an
+            # earlier count/sum mix in that loop printed PF 0.48 for a 1.46 ledger.
+            if ev.get("pf") is None:
+                _w = sum(v for v in nets if v > 0)
+                _l = abs(sum(v for v in nets if v <= 0))
+                ev["pf"] = round(_w / _l, 2) if _l else None
             ev["headline"] = {"n": headline_n, "mean_net_pct": headline_mean,
                               "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None}
             if isinstance(headline_mean, (int, float)) and abs(headline_mean - mean) > 1e-6:
