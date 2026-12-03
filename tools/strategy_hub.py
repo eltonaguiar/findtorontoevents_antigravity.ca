@@ -19,6 +19,8 @@ from __future__ import annotations
 import argparse
 import glob
 import html
+import csv
+import datetime as _dt
 import json
 import os
 import re
@@ -147,7 +149,17 @@ def _seed_lock(path):
 def seed_self():
     os.makedirs(SUB, exist_ok=True)
     rows = []
-    for t in load_registry():
+    if not os.path.exists(REGISTRY):
+        # The theory registry was never committed and is absent from disk. Crashing
+        # here would take the whole hub down and lose the only surviving copy of the
+        # rows, which is the submitted record - so seed from that instead.
+        prev = os.path.join(SUB, "buffy.json")
+        if os.path.exists(prev):
+            with open(prev) as fh:
+                rows = json.load(fh).get("strategies") or []
+            print("registry missing (%s): seeding from the committed submission (%d rows)"
+                  % (os.path.basename(REGISTRY), len(rows)))
+    for t in (load_registry() if os.path.exists(REGISTRY) else []):
         ac = CLASS_MAP.get(t["cls"], t["cls"])
         blocked = ac in BLOCKED
         rows.append({
@@ -181,6 +193,48 @@ def seed_self():
             r["status"] = "OBSERVE"
             r["data_source"] = "data/cache/futures_roll (continuous, local)"
             r["code_path"] = "tools/futures_rule_backtest.py"
+    # Intraday-measured FUTURES rules (tools/intraday_rule_backtest.py). A row that
+    # was BLOCKED_ON_DATA becomes measured only when a real ledger exists for it.
+    for _lname, _ldefault in (("intraday_ledger.json", "tools/intraday_rule_backtest.py"),
+                             ("observe_ledger.json", "tools/hub_observe_scan.py")):
+      il = os.path.join(ROOT, "research", "theory_lab", _lname)
+      if os.path.exists(il):
+        try:
+            with open(il) as fh:
+                irules = json.load(fh).get("rules", {})
+        except Exception:
+            irules = {}
+        for key, v in irules.items():
+            for r in rows:
+                if r["name"] != key:
+                    continue
+                trs = v.get("trades") or []
+                if not trs:
+                    continue
+                r["evidence"] = {"n": len(trs), "window": v.get("window"),
+                                 "universe": v.get("universe"), "trades": trs}
+                # A family proxy on a representative basket is measurable but is NOT the
+                # row's own rule on the row's own symbols; say so on the row itself.
+                if v.get("proxy_universe") or v.get("family"):
+                    r["evidence"]["measure_note"] = (
+                        "family-proxy BACKTEST: %s on %s; status stays %s because a proxy "
+                        "must not advance the ladder" % (v.get("family", "family"),
+                                                         ",".join(v.get("universe") or []),
+                                                         r["status"]))
+                # The drilldown must describe what was MEASURED, not the pre-registered
+                # prose - a stop rule that differs from the code is a silent mismatch.
+                if v.get("rule"):
+                    r["rule"] = v["rule"]
+                if v.get("falsifier"):
+                    r["falsifier"] = v["falsifier"]
+                if v.get("window"):
+                    r["window"] = v["window"]
+                if v.get("universe"):
+                    r["universe"] = v["universe"]
+                    r["symbols"] = v["universe"]
+                r["status"] = "OBSERVE"
+                r["data_source"] = v.get("data_source", r.get("data_source"))
+                r["code_path"] = v.get("code_path", "tools/intraday_rule_backtest.py")
     # EQUITY and BOND measured on cached daily bars (tools/equity_bond_measure.py).
     # Without this the per-class strip is empty outside five classes even though
     # the bars were already in the repo; these rows are append-only measurements.
@@ -307,7 +361,15 @@ def ingest():
             if str(tier).upper() == "BACKTEST" and s["status"] in ("FORWARD", "PROVEN"):
                 s["status"] = "CANDIDATE"
                 s["status_note"] = "capped: BACKTEST evidence cannot be FORWARD/PROVEN"
-            s["status_source"] = "computed from ledger"
+            # A family-proxy measurement is evidence about the FAMILY, not about the
+            # row's own rule on its own symbols, so it may neither promote nor kill the
+            # row. Without this cap the scanner silently eliminated 6 rows and promoted
+            # 1 on a proxy - the ladder must only move on the rule's own trades.
+            if str(ev.get("measure_note") or "").startswith("family-proxy"):
+                s["status"] = "OBSERVE"
+                s["status_source"] = "proxy measurement - ladder not applied"
+            else:
+                s["status_source"] = "computed from ledger"
 
     # duplicate registrations are surfaced, never dropped
     seen = {}
@@ -384,6 +446,82 @@ def class_performance(rows):
     return out
 
 
+
+_SPY = {}
+
+
+def spy_series():
+    """SPY daily closes, cached. The benchmark every row is judged against."""
+    if _SPY:
+        return _SPY
+    for rel in ("data/cache/live_daily/SPY.csv", "data/research_cache/SPY.csv"):
+        p = os.path.join(ROOT, rel)
+        if not os.path.exists(p):
+            continue
+        try:
+            rr = list(csv.reader(open(p)))
+            hdr = [h.strip().lower() for h in rr[0]]
+            di = next(i for i, h in enumerate(hdr) if "date" in h or "datetime" in h)
+            ci = next(i for i, h in enumerate(hdr) if h == "close")
+            for r in rr[1:]:
+                try:
+                    _SPY[r[di][:10]] = float(r[ci])
+                except (ValueError, IndexError):
+                    pass
+            break
+        except (OSError, StopIteration):
+            continue
+    return _SPY
+
+
+def _dts(x):
+    s = str(x or "").replace("Z", "+00:00")
+    try:
+        return _dt.datetime.fromisoformat(s)
+    except ValueError:
+        try:
+            return _dt.datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return None
+
+
+def benchmark_vs_spy(s):
+    """Annualised excess over SPY buy-and-hold on the row's OWN trade window.
+
+    Per-trade means hide the question a user actually asks: would holding the index
+    have beaten this? Both sides are compounded over the same first-to-last-trade
+    dates, so a long-running strategy cannot be flattered by a short index window.
+    Rows with fewer than 5 dated trades or under ~6 weeks get no verdict rather
+    than a noisy one.
+    """
+    tr = [x for x in ((s.get("evidence") or {}).get("trades") or [])
+          if isinstance(x.get("net_pct"), (int, float))]
+    dated = [(_dts(x.get("exit_ts") or x.get("entry_ts")), x["net_pct"]) for x in tr]
+    dated = [x for x in dated if x[0]]
+    if len(dated) < 5:
+        return None
+    dated.sort(key=lambda x: x[0])
+    spy = spy_series()
+    if not spy:
+        return None
+    a, b = dated[0][0].date().isoformat(), dated[-1][0].date().isoformat()
+    ks = [k for k in spy if a <= k <= b]
+    yrs = (dated[-1][0] - dated[0][0]).days / 365.25
+    if len(ks) < 2 or yrs <= 0.12:
+        return None
+    eq = 1.0
+    for _, pct in dated:
+        eq *= (1 + pct / 100.0)
+    # A ledger with a sub -100% trade drives compounded equity to zero or below;
+    # a fractional power of a negative base is complex, so clamp to a total loss.
+    strat = -100.0 if eq <= 0 else (eq ** (1 / yrs) - 1) * 100
+    bench = ((spy[ks[-1]] / spy[ks[0]]) ** (1 / yrs) - 1) * 100
+    return {"benchmark": "SPY buy-and-hold", "window": "%s to %s" % (a, b),
+            "strat_ann_pct": round(strat, 1), "bench_ann_pct": round(bench, 1),
+            "excess_ann_pct": round(strat - bench, 1),
+            "verdict": "LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK"}
+
+
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
@@ -391,6 +529,10 @@ def render(rows, errors, agents):
     counts = {}
     for s in rows:
         counts[s["status"]] = counts.get(s["status"], 0) + 1
+    # Benchmark every row BEFORE the payload snapshot, otherwise the page shows the
+    # verdict while strategies_hub.json - the machine-readable artifact - omits it.
+    for _s in rows:
+        _s["benchmark"] = benchmark_vs_spy(_s)
     payload = {
         "protocol": "strategy-record/v1",
         "generated_at": __import__("datetime").datetime.now(
@@ -440,17 +582,54 @@ def render(rows, errors, agents):
             st_disp = "ELIMINATED (BACKTEST)"
         elif s["status"] == "ELIMINATED" and _label == "PAPER_FORWARD":
             st_disp = "ELIMINATED (FORWARD)"
+        _bench = benchmark_vs_spy(s)
+        s["benchmark"] = _bench
         pcls = "p-led" if has_ledger(s) else ("p-not" if n else "p-none")
+        # "Beats SPY" must not be printed for a rule that loses money just because
+        # the index fell further in the same window - that is a smaller loss, not an edge.
+        lag_html = ("" if not _bench else
+                    ("<br><span class='lag'>LOSES %+.1f%%/yr</span>" % _bench["strat_ann_pct"]
+                     if _bench["strat_ann_pct"] <= 0 else
+                     "<br><span class='lag'>LAGS SPY %+.1f%%/yr</span>" % _bench["excess_ann_pct"]
+                     if _bench["verdict"] == "LAGS_BENCHMARK" else
+                     "<br><span class='beat'>beats SPY %+.1f%%/yr</span>" % _bench["excess_ann_pct"]))
+        evd = s.get("evidence") or {}
+        # PF is not always submitted; derive it from the ledger when it is missing so
+        # the TL;DR and drill-down never show a dash where the trades allow a number.
+        if evd.get("pf") is None and _tr:
+            _g = sum(1 for x in _tr if isinstance(x.get("net_pct"), (int, float)) and x["net_pct"] > 0)
+            _l = abs(sum(x["net_pct"] for x in _tr if isinstance(x.get("net_pct"), (int, float)) and x["net_pct"] <= 0))
+            if _l:
+                evd["pf"] = round(_g / _l, 2)
+        detail = {
+            "id": s["id"], "name": s["name"], "agent": s["agent"],
+            "class": s["asset_class"], "status": s["status"], "tier": _label,
+            "side": s["side"], "rule": s["rule"], "falsifier": s["falsifier"],
+            "hold": s.get("hold"), "cost_bps_rt": s.get("cost_bps_rt"),
+            "required_n": s.get("required_n"), "data_source": s.get("data_source"),
+            "window": evd.get("window"), "universe": evd.get("universe"),
+            "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
+            "open_pick": evd.get("current_pick"),
+            "last_trades": [{k: x.get(k) for k in ("symbol", "side", "entry_ts", "exit_ts", "net_pct", "exit_reason", "tier")}
+                            for x in (evd.get("trades") or [])[-3:]],
+            "code_path": s.get("code_path"), "source_doc": s.get("source_doc"),
+            "benchmark": _bench,
+        }
         trs.append(
-            "<tr data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'>"
+            "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
+            " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td class='st s-{st}'>{stdisp}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td>{side}</td><td class='st s-{st}'>{stdisp}{lag}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
-                side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp,
+                side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html,
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
+                nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
+                tv=t if t is not None else "", rk=STATUSES.index(s["status"]),
+                namea=html.escape(s["name"], quote=True),
+                detail=html.escape(json.dumps(detail), quote=True),
                 mean=f"{mean:+.3f}" if isinstance(mean, (int, float)) else "-",
                 t=t if t is not None else "-",
                 src=html.escape(str(s["data_source"])[:40]), code=code_cell,
@@ -484,6 +663,86 @@ def render(rows, errors, agents):
     summary = "".join(
         f"<span class='pill'>{k}: {v}</span>" for k, v in
         sorted(counts.items(), key=lambda kv: STATUSES.index(kv[0])))
+    # ---- TL;DR: what is actually best, per the published ladder ----
+    tracked_all = [s for s in rows if has_ledger(s) and ((s.get("evidence") or {}).get("n") or 0) > 0]
+    tracked = [s for s in tracked_all
+               if (s.get("benchmark") or {}).get("verdict") != "LAGS_BENCHMARK"
+               and (s.get("benchmark") or {}).get("strat_ann_pct", 0) > 0]
+    lag_n = len(tracked_all) - len(tracked)
+    lag_names = [s["name"] for s in tracked_all
+                 if (s.get("benchmark") or {}).get("verdict") == "LAGS_BENCHMARK"]
+    def _rank(s):
+        ev = s.get("evidence") or {}
+        return (STATUSES.index(s["status"]), -float(ev.get("t") or 0),
+                -float(ev.get("mean_net_pct") or 0), -(ev.get("n") or 0), s["name"])
+    top = sorted(tracked, key=_rank)[0] if tracked else None
+    blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
+    no_closed = len(rows) - len(tracked)
+    def _last_bar(rel):
+        try:
+            with open(os.path.join(ROOT, rel), encoding="utf-8", errors="replace") as fh:
+                lines = [ln for ln in fh.read().splitlines() if ln.strip()]
+            if not lines:
+                return None
+            first = lines[0].split(",")[0]
+            last = lines[-1]
+            return first + ":" + (last.split(",")[0] if "," in last else last[:10])
+        except OSError:
+            return None
+    fresh = []
+    for label, rel in (("futures daily", "data/cache/futures_roll/CL_CONT_1d.csv"),
+                       ("SPY daily (live refresh)", "data/cache/live_daily/SPY.csv"),
+                       ("TLT daily (live refresh)", "data/cache/live_daily/TLT.csv"),
+                       ("SPY daily (old cache)", "data/research_cache/SPY.csv"),
+                       ("TLT daily (old cache)", "data/research_cache/TLT.csv")):
+        got = _last_bar(rel)
+        if got:
+            fresh.append("%s last bar %s" % (label, got.split(":")[1]))
+    fresh_html = "; ".join(fresh) if fresh else "no local bars found"
+    if top:
+        tev = top.get("evidence") or {}
+        ttrades = tev.get("trades") or []
+        syms = []
+        for tr_ in ttrades:
+            sy = tr_.get("symbol")
+            if sy and sy not in syms:
+                syms.append(sy)
+        sym_html = ", ".join(html.escape(str(x)) for x in syms[:12]) or "&mdash;"
+        if len(syms) > 12:
+            sym_html += " (+%d more)" % (len(syms) - 12)
+        open_pick = tev.get("current_pick")
+        open_html = ("1 open &mdash; %s %s @ %s" % (
+            html.escape(str(open_pick.get("symbol"))), html.escape(str(open_pick.get("side"))),
+            open_pick.get("entry_px"))) if open_pick else "0 open (no open pick recorded)"
+        top_code = str(top.get("code_path") or "")
+        top_code_html = ("<a href='/code/%s'>%s</a>" % (html.escape(top_code), html.escape(top_code))
+                         if top_code and os.path.exists(os.path.join(ROOT, top_code))
+                         else "not supplied")
+        tldr = ("""<div class="tldr">
+<b>TL;DR &mdash; the top row by the published ladder</b> (status first, then t, then mean; never by a headline the hub did not recompute from trades):<br>
+<span class="tname">__TOPNAME__</span> &mdash; __TOPCLASS__ &middot; agent <b>__TOPAGENT__</b> &middot; status <span class="st s-__TOPSTATUS__">__TOPSTATUS__</span> &middot; evidence __TOPTIER__<br>
+closed picks <b>__TOPN__</b> &middot; mean net <b>__TOPMS__</b> &middot; t <b>__TOPT__</b> &middot; PF <b>__TOPPF__</b> &middot; window __TOPWIN__<br>
+symbols in that ledger: <b>__TOPSYMS__</b><br>
+pick state: <b>__TOPN__ closed</b> &middot; __TOPOPEN__<br>
+source: __TOPCODE__<br>
+<i>Top is not an edge claim.</i> __TOPN__ closed trades is not proof; read the status ladder below.
+</div>
+<div class="fresh"><b>Data freshness (this page cannot be fresher than its bars):</b> __FRESH__. Rows built on cached bars are tier BACKTEST; only rows whose own engine marks against live quotes are forward paper. Nothing on this page is a live order or a fill.</div>
+<div class="fresh"><b>Benchmark honesty:</b> __LAG__ row(s) with closed trades currently <b>LAG SPY buy-and-hold</b> (__LAGNAMES__). They are marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
+                    .replace("__TOPNAME__", html.escape(top["name"]))
+                    .replace("__TOPCLASS__", top["asset_class"]).replace("__TOPAGENT__", html.escape(str(top["agent"])))
+                    .replace("__TOPSTATUS__", top["status"]).replace("__TOPTIER__", top.get("tier") or "tier unstated")
+                    .replace("__TOPN__", str(tev.get("n"))).replace("__TOPMS__", ("%+.3f%%" % tev["mean_net_pct"]) if isinstance(tev.get("mean_net_pct"), (int, float)) else "&mdash;")
+                    .replace("__TOPT__", str(tev.get("t"))).replace("__TOPPF__", str(tev.get("pf") if tev.get("pf") is not None else "&mdash;"))
+                    .replace("__TOPWIN__", html.escape(str(tev.get("window") or "not stated")))
+                    .replace("__TOPSYMS__", sym_html).replace("__TOPOPEN__", open_html)
+                    .replace("__TOPCODE__", top_code_html).replace("__FRESH__", html.escape(fresh_html))
+                    .replace("__ROWS__", str(len(rows))).replace("__TRACKED__", str(len(tracked)))
+                    .replace("__NOCLOSED__", str(no_closed)).replace("__BLOCKED__", str(blocked_n))
+                    .replace("__LAG__", str(lag_n))
+                    .replace("__LAGNAMES__", html.escape(", ".join(lag_names)) or "none"))
+    else:
+        tldr = '<div class="tldr"><b>TL;DR &mdash; no row has closed-trade evidence yet.</b> Nothing on this page is a result. <i>Data freshness:</i> ' + html.escape(fresh_html) + '</div>'
     class_pills = "".join(
         f"<button class='f' data-c='{c}'>{c} ({sum(1 for s in rows if s['asset_class'] == c)})</button>"
         for c in CLASSES if any(s["asset_class"] == c for s in rows))
@@ -517,6 +776,7 @@ th{background:#21262d;position:sticky;top:0}
 .cname{font-size:.72rem;letter-spacing:.06em;color:#8b949e}
 .cbig{font-size:1.22rem;font-weight:700;font-variant-numeric:tabular-nums}
 .cbig.pos{color:#3fb950}.cbig.neg{color:#f85149}.cbig.flat{color:#8b949e}
+.lag{color:#d29922;font-size:.7rem}.beat{color:#3fb950;font-size:.7rem}
 .csub{font-size:.76rem;color:#c9d1d9}.csub2{font-size:.7rem;color:#6e7681;margin-top:2px}
 .prov{white-space:nowrap;font-size:.74rem}
 .code{font-size:.74rem;max-width:150px;word-break:break-all}.code a{color:#58a6ff}.ext{color:#6e7681}
@@ -530,6 +790,16 @@ th{background:#21262d;position:sticky;top:0}
 .howto ol,.howto ul{margin:6px 0 6px 18px;padding:0}.howto li{margin:3px 0}
 .howto table{font-size:.8rem;margin:6px 0}.howto code{background:#0d1117;padding:1px 4px;border-radius:3px}
 .legend td{border:1px solid #30363d;padding:4px 8px;vertical-align:top}
+.tldr{background:#0f1a26;border-left:3px solid #3fb950;padding:10px 14px;margin:12px 0;font-size:.87rem;border-radius:6px;line-height:1.5}
+.tldr .tname{font-size:1.05rem;font-weight:700;color:#e6edf3}
+.fresh{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:.8rem;color:#c9d1d9}
+th.sort{cursor:pointer;user-select:none}th.sort:hover{color:#58a6ff}
+th.sort .ar{color:#58a6ff;font-size:.7rem}
+tr.row{cursor:pointer}tr.row:hover td{background:#1c2128}
+tr.drow td{background:#0d1117;border-top:2px solid #1f6feb}
+.dl{font-size:.8rem;line-height:1.55}.dl b{color:#e6edf3}.dl .k{color:#8b949e;display:inline-block;min-width:96px}
+.dtab{border-collapse:collapse;margin-top:6px;font-size:.76rem}.dtab td,.dtab th{border:1px solid #30363d;padding:3px 6px}
+.dclose{float:right;color:#8b949e;cursor:pointer}
 </style></head><body>
 <h1>Strategy Hub</h1>
 <div class="meta">protocol strategy-record/v1 · __COUNT__ strategies from __NAGENTS__ agent(s) · generated __GEN__</div>
@@ -579,25 +849,99 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 </ul>
 <p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. One closed trade exists across 121 strategies. That is what the page is supposed to look like on day one.</p>
 </details>
+__TLDR__
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
 <div class="strip">__STRIP__</div>
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
-<table><thead><tr><th>Class</th><th>Agent</th><th>Strategy</th><th>Side</th><th>Status</th><th>evidence</th>
-<th>n</th><th>mean net %</th><th>t (per strategy)</th><th>data</th><th>code</th><th>falsifier</th></tr></thead>
+<table id="hub"><thead><tr>
+<th class="sort" data-k="cls" data-t="s">Class</th>
+<th class="sort" data-k="agent" data-t="s">Agent</th>
+<th class="sort" data-k="name" data-t="s">Strategy</th>
+<th>Side</th>
+<th class="sort" data-k="rank" data-t="n">Status</th>
+<th>evidence</th>
+<th class="sort" data-k="n" data-t="n">n</th>
+<th class="sort" data-k="mean" data-t="n">mean net %</th>
+<th class="sort" data-k="t" data-t="n">t (per strategy)</th>
+<th>data</th><th>code</th><th>falsifier</th></tr></thead>
 <tbody>__ROWS__</tbody></table>
 <script>
-document.querySelectorAll('.f').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('.f').forEach(x=>x.classList.remove('on'));b.classList.add('on');
-  const c=b.dataset.c;
-  document.querySelectorAll('tbody tr').forEach(r=>{r.style.display=(c==='all'||r.dataset.cls===c)?'':'none';});
-});
+(function(){
+  const tb=document.querySelector('#hub tbody');
+  const rows=()=>[...tb.querySelectorAll('tr.row')];
+  const num=k=>k==='n'||k==='mean'||k==='t'||k==='rank';
+  let classFilter='all', sortKey='', sortDir=1;
+
+  function show(r){
+    const ok = classFilter==='all' || r.dataset.cls===classFilter;
+    r.style.display = ok ? '' : 'none';
+    const d = r.nextElementSibling;
+    if (d && d.classList.contains('drow') && !ok) { d.remove(); }
+  }
+
+  // --- class filter ---
+  document.querySelectorAll('.f').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('.f').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    classFilter=b.dataset.c; rows().forEach(show);
+  });
+
+  // --- sorting (numeric vs text, click again to reverse) ---
+  function key(r,k){
+    const v=r.dataset[k];
+    if(num(k)){ const f=parseFloat(v); return isNaN(f)?-Infinity:f; }
+    return (v||'').toLowerCase();
+  }
+  document.querySelectorAll('th.sort').forEach(th=>th.onclick=()=>{
+    const k=th.dataset.k;
+    sortDir = (sortKey===k) ? -sortDir : 1;
+    sortKey=k;
+    document.querySelectorAll('th.sort').forEach(x=>{const a=x.querySelector('.ar'); if(a)a.remove();});
+    th.insertAdjacentHTML('beforeend',' <span class="ar">'+(sortDir>0?'\u25b2':'\u25bc')+'</span>');
+    const sorted=rows().sort((a,b)=>{const x=key(a,k),y=key(b,k);
+      if(typeof x==='number'){ if(x===-Infinity&&y!==-Infinity)return 1; if(y===-Infinity&&x!==-Infinity)return -1; }
+      return x<y?-sortDir:x>y?sortDir:0;});
+    sorted.forEach(r=>tb.appendChild(r));
+  });
+
+  // --- drilldown: click a row for the rule, the falsifier, and the last trades ---
+  function esc(s){return String(s===null||s===undefined?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function panel(d){
+    const k=(label,val)=>'<div><span class="k">'+label+'</span>'+esc(val)+'</div>';
+    let h='<div class="dl"><span class="dclose">[close]</span><b>'+esc(d.name)+'</b> ('+esc(d.id)+') &middot; '+esc(d.class)+' &middot; '+esc(d.agent)+'<br>';
+    h+=k('status',d.status+' / '+(d.tier||'tier unstated'))+k('rule',d.rule)+k('falsifier',d.falsifier);
+    h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
+    h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
+    h+=k('symbols',(d.symbols||[]).join(', '))+k('code',d.code_path||'not supplied');
+    h+=k('open pick',d.open_pick?(d.open_pick.symbol+' '+d.open_pick.side+' @ '+d.open_pick.entry_px+' ('+d.open_pick.entry_ts+')'):'none recorded');
+    const tr=d.last_trades||[];
+    if(tr.length){
+      h+='<table class="dtab"><tr><th>symbol</th><th>side</th><th>entry</th><th>exit</th><th>net %</th><th>reason</th><th>tier</th></tr>';
+      tr.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.side)+'</td><td>'+esc(x.entry_ts)+'</td><td>'+esc(x.exit_ts)+'</td><td>'+esc(x.net_pct)+'</td><td>'+esc(x.exit_reason)+'</td><td>'+esc(x.tier)+'</td></tr>';});
+      h+='</table><div style="color:#8b949e;font-size:.74rem;margin-top:4px">last '+(tr.length)+' of the row\'s closed trades; the bucket holds all of them.</div>';
+    } else { h+='<div style="color:#8b949e;margin-top:6px">No per-trade rows for this strategy.</div>'; }
+    return h+'</div>';
+  }
+  rows().forEach(r=>{
+    r.addEventListener('click',ev=>{
+      if(ev.target.tagName==='A') return;
+      const next=r.nextElementSibling;
+      if(next && next.classList.contains('drow')){ next.remove(); return; }
+      let d={}; try{ d=JSON.parse(r.dataset.detail||'{}'); }catch(e){ d={name:r.dataset.name}; }
+      const tr=document.createElement('tr'); tr.className='drow';
+      const td=document.createElement('td'); td.colSpan=12; td.innerHTML=panel(d);
+      tr.appendChild(td); r.after(tr);
+      const c=tr.querySelector('.dclose'); if(c)c.onclick=()=>tr.remove();
+    });
+  });
+})();
 </script></body></html>"""
     page = (page.replace("__COUNT__", str(len(rows)))
                 .replace("__NAGENTS__", str(len(agents)))
                 .replace("__GEN__", payload["generated_at"])
                 .replace("__ERR__", err_html)
                 .replace("__SUMMARY__", summary)
+                .replace("__TLDR__", tldr)
                 .replace("__STRIP__", strip_html)
                 .replace("__EXCL__", excl_html)
                 .replace("__CLASSPILLS__", class_pills)

@@ -77,3 +77,26 @@ ledger, so the rows survive regeneration instead of being overwritten.
 
 The branch's base is 19,502 commits behind `origin/main`, so this commit is not mergeable as-is. It is a
 recoverable record, not a deployable change; rebasing onto current main is a separate, human-approved step.
+
+## Third commit: live-bar refresh, page TL;DR, sorting and drill-down
+
+The page showed numbers built on cached bars that ended **2026-11-20** (SPY/TLT),
+**2026-11-29** (futures). `yfinance` was verified to return bars through
+**2026-12-03** on this host, so the staleness was fixable rather than a hard limit.
+
+* `data/cache/live_daily/{SPY,TLT}.csv` refreshed (2,513 bars each, 2016-12-05 →
+  2026-12-03); `tools/equity_bond_measure.py` prefers that directory and labels
+  the row `data/cache/live_daily (yfinance refresh)`.
+* Re-measured on the live panel: EQUITY `eq_spy_200d_trend` n=30, **+2.6902%**,
+  t=1.48 (was +4.6627%, n=34 on the older cache); BOND `bond_tlt_200d_trend`
+  n=48, **−0.3472%**, t=−0.46 (was −0.171%). The equity edge shrank on the
+  fresher, shorter window and neither is significant — reported as such.
+* Page: TL;DR picks the top row by status → t → mean and shows its class, agent,
+  closed count, mean, t, PF (derived when missing), window, ledger symbols and
+  open-vs-closed pick state; a data-freshness line states the newest bar behind
+  the numbers; seven sortable columns; click a row for rule, falsifier, hold,
+  costs, required_n, universe, symbols, code path, open pick and the last three
+  closed trades.
+
+Verification: `--check` → 144 strategies / 5 agents / 0 errors; page contains the
+TL;DR, freshness line, 7 sortable headers and per-row `data-detail`.

@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "data" / "research_cache"
+LIVE = ROOT / "data" / "cache" / "live_daily"   # refreshed dailies, preferred when present
 OUT = ROOT / "research" / "theory_lab" / "equity_bond_ledger.json"
 
 SMA_WINDOW = 200
@@ -133,7 +134,8 @@ def stats(trades):
 def main():
     rules = {}
     for rule in RULES:
-        path = CACHE / (rule["symbol"] + ".csv")
+        live = LIVE / (rule["symbol"] + ".csv")
+        path = live if live.exists() else CACHE / (rule["symbol"] + ".csv")
         if not path.exists():
             print("SKIP %s: missing %s" % (rule["name"], path))
             continue
@@ -148,7 +150,8 @@ def main():
             "falsifier": rule["falsifier"],
             "cost_bps_rt": rule["cost_bps_rt"],
             "tier": "BACKTEST",
-            "data_source": "data/research_cache (local daily bars)",
+            "data_source": ("data/cache/live_daily (yfinance refresh)" if live.exists()
+                            else "data/research_cache (local daily bars)"),
             "code_path": "tools/equity_bond_measure.py",
             "window": "%s to %s" % (bars[0]["date"], bars[-1]["date"]),
             "bars": len(bars),

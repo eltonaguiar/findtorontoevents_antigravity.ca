@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Daily: re-measure the hub rows that have code but no trades, then re-render.
+# PAPER ONLY - reads vendor bars, writes local ledger + page, never trades.
+#
+# Why daily and not hourly: the panel is daily bars, so a second run inside the
+# same session cannot produce a new closed trade - it only burns rate limit and
+# rewrites identical numbers. 06:40 UTC runs after the US close and before the
+# next open, so each run sees exactly one new bar per symbol.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+LOG_DIR="$ROOT/logs/hub_observe_scan"
+mkdir -p "$LOG_DIR"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+exec >>"$LOG_DIR/cron.log" 2>&1
+echo "==== START $STAMP ===="
+
+PY="$(command -v python3 || echo /usr/bin/python3)"
+
+# 1. measure (refreshes only bars older than 2 days unless REFRESH=1)
+"$PY" tools/hub_observe_scan.py || echo "SCAN_FAILED rc=$?"
+
+# 2. re-render page + payload so the hub reflects the new measurements
+"$PY" tools/strategy_hub.py --seed-self || echo "RENDER_FAILED rc=$?"
+
+# 3. a one-line health record, so a silent stop is visible in the log itself
+"$PY" - <<'PYEOF'
+import json, datetime
+d=json.load(open("docs/strategy_hub/strategies_hub.json"))
+zeros=sum(1 for r in d["strategies"] if not (r.get("evidence") or {}).get("n"))
+print("HEALTH %s rows=%d n0=%d status=%s" % (
+    datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+    len(d["strategies"]), zeros, d.get("status_counts")))
+PYEOF
+echo "==== END $STAMP ===="
