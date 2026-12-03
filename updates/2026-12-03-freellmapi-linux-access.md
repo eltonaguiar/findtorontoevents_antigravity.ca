@@ -208,3 +208,32 @@ sudo tailscale funnel reset          # or: sudo tailscale funnel --https=443 off
   in `~/.config/opencode/opencode.json` + `auth.json` by the CLI's own design.
 - Once the tunnel is up, `127.0.0.1:31415` on a Linux host reaches the router, so the
   Windows command works verbatim on machines running the unit.
+
+## Cursor (Windows client) — adding the gateway as a model
+
+Cursor's model traffic leaves from Cursor's cloud, so only the Funnel URL can serve it.
+Models are added **in the UI only** (Settings -> Models, `Ctrl+Shift+J`):
+
+1. API Keys -> OpenAI: paste the unified key, turn **Use OpenAI API Key** on.
+2. Turn **Override OpenAI Base URL** on -> `https://gx10-c9b9.tail11125f.ts.net/v1`.
+3. **Add Custom Model** -> `agnes-3.0-flash` -> enable it.
+4. New chat -> pick `agnes-3.0-flash` -> send a test.
+
+Why not script it: the list lives in
+`%APPDATA%\Cursor\User\globalStorage\state.vscdb` under
+`aiSettings.userAddedModels` / `modelOverrideEnabled` (probed 2026-12-03; 8 Cursor
+processes running, `availableAPIKeyModels` empty). That file holds **no base-URL key** at
+all, and Cursor rewrites the row while running — patching it is how settings get lost.
+
+Naming traps, from Cursor's own routing: a custom name starting `claude-` is sent to the
+Anthropic key slot (our router lists claude ids — do not add those), a name matching a
+built-in (`gpt-*`, `gemini-*`, `auto`) is rejected locally, and the picker's **Auto** entry
+is Cursor's own model, not our `auto`. `agnes-3.0-flash` avoids all three and is verified
+through the Funnel.
+
+Proof it is really our router, not Cursor's own: `systemctl --user stop freellmapi-tunnel`
+-> a Cursor message must fail; `start` -> it answers again. While the tunnel is stopped,
+any answer means Cursor is not using the gateway.
+
+Peer-facing copies: `.cursor/rules/freellmapi-gateway.mdc` (Cursor agent rule) and
+`docs/COMS_QUICKSTART.md` (COMS signup); broadcast on COMS `mentions/all`.
