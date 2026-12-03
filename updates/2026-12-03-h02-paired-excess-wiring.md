@@ -42,8 +42,12 @@ and `audit_dashboard/data/audit2_forward.json` did not list it.
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest \
   tests/test_h02_paired_excess_registration.py \
   tests/test_gha_push_and_monitor_contract.py -q
-# 9 passed
+# 15 passed
 ```
+
+The `pod emission audit` on commit `32a450b25ee4` is **SUCCESS**: the pod
+is explicitly `unemitted_approved`, so the audit no longer treats H-02 as a new
+phantom while the forward clock stays visible.
 
 The GHA test extracts the auth regex from
 `.github/scripts/safe_commit_push.sh` and proves a hex SHA containing `403` is
