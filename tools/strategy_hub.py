@@ -235,6 +235,39 @@ def seed_self():
                 r["status"] = "OBSERVE"
                 r["data_source"] = v.get("data_source", r.get("data_source"))
                 r["code_path"] = v.get("code_path", "tools/intraday_rule_backtest.py")
+    # Buy-and-hold baselines (tools/buyhold_baseline.py). These are ROWS, not just
+    # evidence: without them the page can only compare rules with SPY and never
+    # answers "should I just buy NVDA and hold?".
+    bl = os.path.join(ROOT, "research", "theory_lab", "buyhold_ledger.json")
+    if os.path.exists(bl):
+        try:
+            with open(bl) as fh:
+                brules = json.load(fh).get("rules", {})
+        except Exception:
+            brules = {}
+        have = {r["id"] for r in rows}
+        for key, v in brules.items():
+            trs = v.get("trades") or []
+            base = dict(v.get("row") or {})
+            if not trs or not base:
+                continue
+            ev = {"n": len(trs), "window": v.get("window"), "universe": v.get("universe"),
+                  "trades": trs,
+                  "measure_note": "buy-and-hold baseline: one trade per calendar year, vendor closes, no dividends"}
+            if base["id"] in have:
+                for r in rows:
+                    if r["id"] == base["id"]:
+                        r["evidence"] = ev
+                        r["horizon"] = "LONG_TERM"
+            else:
+                base["evidence"] = ev
+                base["horizon"] = "LONG_TERM"
+                base["code_path"] = v.get("code_path", "tools/buyhold_baseline.py")
+                base["data_source"] = v.get("data_source", base.get("data_source"))
+                base.setdefault("paper_book", None)
+                base.setdefault("last_marked_at", None)
+                rows.append(base)
+                have.add(base["id"])
     # EQUITY and BOND measured on cached daily bars (tools/equity_bond_measure.py).
     # Without this the per-class strip is empty outside five classes even though
     # the bars were already in the repo; these rows are append-only measurements.
@@ -535,6 +568,55 @@ def benchmark_vs_spy(s):
             "verdict": "LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK"}
 
 
+
+HORIZONS = [("INTRADAY", "intraday", 0, 1), ("SHORT", "1-5d", 1, 5),
+            ("SWING", "5-30d", 5, 30), ("POSITION", "1-4mo", 30, 120),
+            ("LONG_TERM", ">4mo", 120, 10 ** 9)]
+
+
+def horizon_of(s):
+    """Holding horizon, recomputed from the trades when they exist.
+
+    The declared `hold` field is a promise; the trade timestamps are what happened.
+    When at least three dated trades exist the measured median wins and the source
+    says so, because "1-3d" declared but 21 days held is a different strategy.
+    """
+    tr = [x for x in ((s.get("evidence") or {}).get("trades") or [])
+          if isinstance(x.get("net_pct"), (int, float))]
+    holds = []
+    for x in tr:
+        a, b = _dts(x.get("entry_ts") or x.get("signal_ts")), _dts(x.get("exit_ts") or x.get("entry_ts"))
+        if a and b:
+            holds.append((b - a).total_seconds() / 86400.0)
+    med = None
+    src = "declared"
+    if len(holds) >= 3:
+        holds.sort()
+        med = holds[len(holds) // 2]
+        src = "trades"
+    elif s.get("horizon") in [h[0] for h in HORIZONS]:
+        h = [x for x in HORIZONS if x[0] == s["horizon"]][0]
+        return {"code": h[0], "label": h[1], "median_hold_days": None, "source": "declared"}
+    else:
+        hold = str(s.get("hold") or "").lower()
+        m = re.search(r"(\d+)\s*-\s*(\d+)\s*([dm])", hold)
+        if m:
+            days = (float(m.group(1)) + float(m.group(2))) / 2 * (1 if m.group(3) == "d" else 30)
+            med = days
+        elif re.search(r"\bmonth|\bmo\b", hold):
+            med = 45.0
+        elif re.search(r"\byear", hold):
+            med = 400.0
+        elif re.search(r"\b\d+\s*h", hold):
+            med = 0.2
+        if med is None:
+            return {"code": None, "label": "undeclared", "median_hold_days": None, "source": "none"}
+    for code, label, lo, hi in HORIZONS:
+        if lo <= med < hi:
+            return {"code": code, "label": label, "median_hold_days": round(med, 1), "source": src}
+    return {"code": None, "label": "undeclared", "median_hold_days": None, "source": "none"}
+
+
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
@@ -546,6 +628,7 @@ def render(rows, errors, agents):
     # verdict while strategies_hub.json - the machine-readable artifact - omits it.
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
+        _s["horizon"] = horizon_of(_s)
     payload = {
         "protocol": "strategy-record/v1",
         "generated_at": __import__("datetime").datetime.now(
@@ -600,6 +683,10 @@ def render(rows, errors, agents):
         pcls = "p-led" if has_ledger(s) else ("p-not" if n else "p-none")
         # "Beats SPY" must not be printed for a rule that loses money just because
         # the index fell further in the same window - that is a smaller loss, not an edge.
+        _hz = s.get("horizon") or {}
+        hzcell = ("<span class='hz'>%s</span><br><span class='hzsub'>%s</span>"
+                  % (html.escape(_hz.get("label") or "undeclared"),
+                     html.escape(_hz.get("source") or ""))) if _hz else "-"
         lag_html = ("" if not _bench else
                     ("<br><span class='lag'>LOSES %+.1f%%/yr</span>" % _bench["strat_ann_pct"]
                      if _bench["strat_ann_pct"] <= 0 else
@@ -618,7 +705,7 @@ def render(rows, errors, agents):
             "id": s["id"], "name": s["name"], "agent": s["agent"],
             "class": s["asset_class"], "status": s["status"], "tier": _label,
             "side": s["side"], "rule": s["rule"], "falsifier": s["falsifier"],
-            "hold": s.get("hold"), "cost_bps_rt": s.get("cost_bps_rt"),
+            "hold": s.get("hold"), "cost_bps_rt": s.get("cost_bps_rt"), "horizon": _hz,
             "required_n": s.get("required_n"), "data_source": s.get("data_source"),
             "window": evd.get("window"), "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
@@ -630,14 +717,15 @@ def render(rows, errors, agents):
         }
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
+            " data-hz='{hz}'"
             " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td class='st s-{st}'>{stdisp}{lag}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td>{side}</td><td class='st s-{st}'>{stdisp}{lag}</td><td>{hzcell}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
-                side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html,
+                side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html, hzcell=hzcell, hz=(_hz.get("code") or ""),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "", rk=STATUSES.index(s["status"]),
@@ -689,6 +777,14 @@ def render(rows, errors, agents):
         return (STATUSES.index(s["status"]), -float(ev.get("t") or 0),
                 -float(ev.get("mean_net_pct") or 0), -(ev.get("n") or 0), s["name"])
     top = sorted(tracked, key=_rank)[0] if tracked else None
+    _opens = [s for s in rows if (s.get("evidence") or {}).get("current_pick")]
+    _bracketed = [s for s in _opens if any(k in (s["evidence"]["current_pick"] or {})
+                                           for k in ("tp", "sl", "tp_pct", "sl_pct"))]
+    tpsl_html = ("%d row(s) report an open pick; %d of those declare a TP and/or SL. "
+                 "The schema now requires tp/sl keys on a pick (null allowed) so 'no bracket' "
+                 "is distinguishable from 'not supplied'; today the hub records the exits "
+                 "that fired (STOP/TARGET) without their levels."
+                 % (len(_opens), len(_bracketed)))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
     no_closed = len(rows) - len(tracked)
     def _last_bar(rel):
@@ -741,6 +837,7 @@ source: __TOPCODE__<br>
 <i>Top is not an edge claim.</i> __TOPN__ closed trades is not proof; read the status ladder below.
 </div>
 <div class="fresh"><b>Data freshness (this page cannot be fresher than its bars):</b> __FRESH__. Rows built on cached bars are tier BACKTEST; only rows whose own engine marks against live quotes are forward paper. Nothing on this page is a live order or a fill.</div>
+<div class="fresh"><b>Brackets (TP/SL):</b> __TPSL__</div>
 <div class="fresh"><b>Benchmark honesty:</b> __LAG__ row(s) with closed trades currently <b>LAG SPY buy-and-hold</b> (__LAGNAMES__). They are marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
                     .replace("__TOPNAME__", html.escape(top["name"]))
                     .replace("__TOPCLASS__", top["asset_class"]).replace("__TOPAGENT__", html.escape(str(top["agent"])))
@@ -752,10 +849,15 @@ source: __TOPCODE__<br>
                     .replace("__TOPCODE__", top_code_html).replace("__FRESH__", html.escape(fresh_html))
                     .replace("__ROWS__", str(len(rows))).replace("__TRACKED__", str(len(tracked)))
                     .replace("__NOCLOSED__", str(no_closed)).replace("__BLOCKED__", str(blocked_n))
-                    .replace("__LAG__", str(lag_n))
+                    .replace("__TPSL__", tpsl_html)
+                .replace("__LAG__", str(lag_n))
                     .replace("__LAGNAMES__", html.escape(", ".join(lag_names)) or "none"))
     else:
         tldr = '<div class="tldr"><b>TL;DR &mdash; no row has closed-trade evidence yet.</b> Nothing on this page is a result. <i>Data freshness:</i> ' + html.escape(fresh_html) + '</div>'
+    hz_pills = "".join(
+        "<button class='h' data-h='%s'>%s (%d)</button>" % (c, l, sum(1 for s in rows if (s.get("horizon") or {}).get("code") == c))
+        for c, l in (("INTRADAY", "intraday"), ("SHORT", "1-5d"), ("SWING", "5-30d"),
+                     ("POSITION", "1-4mo"), ("LONG_TERM", ">4mo")))
     class_pills = "".join(
         f"<button class='f' data-c='{c}'>{c} ({sum(1 for s in rows if s['asset_class'] == c)})</button>"
         for c in CLASSES if any(s["asset_class"] == c for s in rows))
@@ -789,6 +891,7 @@ th{background:#21262d;position:sticky;top:0}
 .cname{font-size:.72rem;letter-spacing:.06em;color:#8b949e}
 .cbig{font-size:1.22rem;font-weight:700;font-variant-numeric:tabular-nums}
 .cbig.pos{color:#3fb950}.cbig.neg{color:#f85149}.cbig.flat{color:#8b949e}
+.hz{font-size:.76rem}.hzsub{color:#6e7681;font-size:.68rem}
 .lag{color:#d29922;font-size:.7rem}.beat{color:#3fb950;font-size:.7rem}
 .csub{font-size:.76rem;color:#c9d1d9}.csub2{font-size:.7rem;color:#6e7681;margin-top:2px}
 .prov{white-space:nowrap;font-size:.74rem}
@@ -867,11 +970,13 @@ __TLDR__
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
 <div class="strip">__STRIP__</div>
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
+<div style="margin:6px 0">horizon: __HZPILLS__ <button class="h" data-h="all">ALL</button></div>
 <table id="hub"><thead><tr>
 <th class="sort" data-k="cls" data-t="s">Class</th>
 <th class="sort" data-k="agent" data-t="s">Agent</th>
 <th class="sort" data-k="name" data-t="s">Strategy</th>
 <th>Side</th>
+<th class="sort" data-k="hz" data-t="s">horizon</th>
 <th class="sort" data-k="rank" data-t="n">Status</th>
 <th>evidence</th>
 <th class="sort" data-k="n" data-t="n">n</th>
@@ -884,16 +989,21 @@ __TLDR__
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
   const num=k=>k==='n'||k==='mean'||k==='t'||k==='rank';
-  let classFilter='all', sortKey='', sortDir=1;
+  let classFilter='all', hzFilter='all', sortKey='', sortDir=1;
 
   function show(r){
-    const ok = classFilter==='all' || r.dataset.cls===classFilter;
+    const ok = (classFilter==='all' || r.dataset.cls===classFilter)
+            && (hzFilter==='all' || r.dataset.hz===hzFilter);
     r.style.display = ok ? '' : 'none';
     const d = r.nextElementSibling;
     if (d && d.classList.contains('drow') && !ok) { d.remove(); }
   }
 
   // --- class filter ---
+  document.querySelectorAll('.h').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('.h').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    hzFilter=b.dataset.h; rows().forEach(show);
+  });
   document.querySelectorAll('.f').forEach(b=>b.onclick=()=>{
     document.querySelectorAll('.f').forEach(x=>x.classList.remove('on'));b.classList.add('on');
     classFilter=b.dataset.c; rows().forEach(show);
@@ -926,7 +1036,10 @@ __TLDR__
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     h+=k('symbols',(d.symbols||[]).join(', '))+k('code',d.code_path||'not supplied');
-    h+=k('open pick',d.open_pick?(d.open_pick.symbol+' '+d.open_pick.side+' @ '+d.open_pick.entry_px+' ('+d.open_pick.entry_ts+')'):'none recorded');
+    h+=k('horizon',(d.horizon&&d.horizon.label?d.horizon.label+' ('+(d.horizon.median_hold_days!=null?d.horizon.median_hold_days+'d':'n/a')+', '+d.horizon.source+')':'undeclared'));
+    if(d.open_pick){const p=d.open_pick;const tp=(p.tp!=null?p.tp:(p.tp_pct!=null?p.tp_pct+'%':'not supplied'));const sl=(p.sl!=null?p.sl:(p.sl_pct!=null?p.sl_pct+'%':'not supplied'));
+      h+=k('open pick',p.symbol+' '+p.side+' @ '+p.entry_px+' ('+p.entry_ts+')')+k('TP',tp)+k('SL',sl);}
+    else { h+=k('open pick','none recorded')+k('TP / SL','no open pick, so no bracket to show'); }
     const tr=d.last_trades||[];
     if(tr.length){
       h+='<table class="dtab"><tr><th>symbol</th><th>side</th><th>entry</th><th>exit</th><th>net %</th><th>reason</th><th>tier</th></tr>';
@@ -942,7 +1055,7 @@ __TLDR__
       if(next && next.classList.contains('drow')){ next.remove(); return; }
       let d={}; try{ d=JSON.parse(r.dataset.detail||'{}'); }catch(e){ d={name:r.dataset.name}; }
       const tr=document.createElement('tr'); tr.className='drow';
-      const td=document.createElement('td'); td.colSpan=12; td.innerHTML=panel(d);
+      const td=document.createElement('td'); td.colSpan=13; td.innerHTML=panel(d);
       tr.appendChild(td); r.after(tr);
       const c=tr.querySelector('.dclose'); if(c)c.onclick=()=>tr.remove();
     });
@@ -958,6 +1071,7 @@ __TLDR__
                 .replace("__STRIP__", strip_html)
                 .replace("__EXCL__", excl_html)
                 .replace("__CLASSPILLS__", class_pills)
+                .replace("__HZPILLS__", hz_pills)
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
     return payload
