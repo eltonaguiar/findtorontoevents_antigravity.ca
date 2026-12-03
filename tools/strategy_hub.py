@@ -609,6 +609,21 @@ HORIZONS = [("INTRADAY", "intraday", 0, 1), ("SHORT", "1-5d", 1, 5),
             ("LONG_TERM", ">4mo", 120, 10 ** 9)]
 
 
+def open_pick_of(s):
+    """The row's live pick, wherever the lane filed it.
+
+    A submission puts it in `evidence.current_pick`; ingestion lifts it to the
+    row's own `current_pick`. A reader that looks in only one place reports
+    "OPEN picks: 0" while the row is holding a position with a TP and an SL
+    (T-CONTROL-SPY did exactly this), so every reader goes through here.
+    """
+    ev = s.get("evidence") or {}
+    for p in (s.get("current_pick"), ev.get("current_pick"), ev.get("open_pick")):
+        if p:
+            return p
+    return None
+
+
 def horizon_of(s):
     """Holding horizon, recomputed from the trades when they exist.
 
@@ -957,7 +972,7 @@ def publish_db(recs, picks):
 def publish_from_rows(rows):
     recs = trade_records(rows)
     picks = [_pick_record(s, p) for s in rows
-             for p in [(s.get("evidence") or {}).get("current_pick")] if p]
+             for p in [open_pick_of(s)] if p]
     return publish_db(recs, picks)
 
 
@@ -1332,8 +1347,7 @@ def render(rows, errors, agents):
         "class_performance": class_performance(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
         "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"], **p}
-                       for s in rows for p in [((s.get("evidence") or {}).get("current_pick"))]
-                       if p],
+                       for s in rows for p in [open_pick_of(s)] if p],
         "recent_closed": _recs[:40], "closed_trade_count": len(_recs),
         "timestamp_view": _timestamp_view(_recs),
         "strategies": rows,
@@ -1417,7 +1431,7 @@ def render(rows, errors, agents):
             "required_n": s.get("required_n"), "data_source": s.get("data_source"),
             "window": evd.get("window"), "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
-            "open_pick": evd.get("current_pick"),
+            "open_pick": open_pick_of(s),
             "status_source": s.get("status_source"), "source_file": s.get("source_file"),
             "last_trades": [_trade_row(s, x) for x in (evd.get("trades") or [])[-5:]],
             "code_path": s.get("code_path"), "source_doc": s.get("source_doc"),
@@ -1532,8 +1546,7 @@ def render(rows, errors, agents):
             len(aliases), ", ".join("%s &rarr; %s" % (a["agent"], a.get("alias_of") or "same desk")
                                     for a in aliases)))
 
-    _picks = [(s, (s.get("evidence") or {}).get("current_pick")) for s in rows
-              if (s.get("evidence") or {}).get("current_pick")]
+    _picks = [(s, p) for s in rows for p in [open_pick_of(s)] if p]
     def _pickrow(s, p):
         bracket = ("TP %s / SL %s" % (p.get("tp"), p.get("sl"))
                    if (p.get("tp") is not None or p.get("sl") is not None) else "no bracket recorded")
@@ -1622,8 +1635,8 @@ def render(rows, errors, agents):
         return (STATUSES.index(s["status"]), -float(ev.get("t") or 0),
                 -float(ev.get("mean_net_pct") or 0), -(ev.get("n") or 0), s["name"])
     top = sorted(tracked, key=_rank)[0] if tracked else None
-    _opens = [s for s in rows if (s.get("evidence") or {}).get("current_pick")]
-    _bracketed = [s for s in _opens if any(k in (s["evidence"]["current_pick"] or {})
+    _opens = [s for s in rows if open_pick_of(s)]
+    _bracketed = [s for s in _opens if any(k in (open_pick_of(s) or {})
                                            for k in ("tp", "sl", "tp_pct", "sl_pct"))]
     _tr_all = [t for s in rows for t in ((s.get("evidence") or {}).get("trades") or [])]
     _tgt = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "TARGET")
@@ -1670,7 +1683,7 @@ def render(rows, errors, agents):
         sym_html = ", ".join(html.escape(str(x)) for x in syms[:12]) or "&mdash;"
         if len(syms) > 12:
             sym_html += " (+%d more)" % (len(syms) - 12)
-        open_pick = tev.get("current_pick")
+        open_pick = open_pick_of(top)
         open_html = ("1 open &mdash; %s %s @ %s" % (
             html.escape(str(open_pick.get("symbol"))), html.escape(str(open_pick.get("side"))),
             open_pick.get("entry_px"))) if open_pick else "0 open (no open pick recorded)"
