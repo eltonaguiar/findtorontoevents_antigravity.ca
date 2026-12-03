@@ -110,6 +110,20 @@ holds **92.4 GB**:
 
 Disk and pagefile are healthy: pagefile 28 GB allocated, 6.3 GB peak.
 
+## Verified after the WSL shutdown (09:47Z)
+
+- RAM is back to **43.1 GB free of 63.7 GB** (15.6 GB at 09:40).
+- `vmmemWSL` is gone; `UbuntuRecovered`, `Ubuntu` and `docker-desktop` are all
+  Stopped; only `vmmemCmZygote` (819 MB private) remains.
+- Cursor is up again with a new log dir `20261203T094144`: **no `EBUSY`, no
+  `StorageIPC#init` failure**. The storage error is resolved.
+- `qwen3:4b` (3.4 GB, 100 % GPU) is **Zoo Code's** model on this Windows box — do
+  **not** run `ollama stop qwen3:4b`. It has a keep-alive countdown and `llama-server`
+  is already down to 4,382 MB, so leave it to idle out or Zoo Code to keep warm.
+- Still outstanding: 92.4 GB in `globalStorage` (six `.bak-*` plus the February
+  `.corrupted` copy), now redundant because the live DB verified `ok`; and the two
+  invented `cursor.general.*` keys with the plaintext gateway key in `settings.json`.
+
 ## Lesson
 
 Never let a script copy or patch a running editor's 12 GB state DB, and never kill the
