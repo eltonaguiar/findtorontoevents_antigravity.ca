@@ -723,6 +723,26 @@ def _stamp(x):
     return (utc, et)
 
 
+def _stamp_kind(*vals):
+    """Classify a timestamp set: 'intraday' (real clock) or 'date_only' (daily bar).
+
+    A daily bar only knows the date, and the hub normalises it to 00:00 UTC so the
+    field stays a datetime. That 00:00 is a bar stamp, not a fill time, so any claim
+    about when inside a session a trade happened can only be made for rows carrying a
+    real hour:minute. Computing it once here keeps the CSV, the JSON payload and the
+    page filter from disagreeing about which rows are which.
+    """
+    kinds = []
+    for v in vals:
+        d = _dts(v)
+        if not d:
+            continue
+        kinds.append("intraday" if (d.hour or d.minute or d.second) else "date_only")
+    if not kinds:
+        return "unknown"
+    return "intraday" if "intraday" in kinds else "date_only"
+
+
 def _trade_row(s, x, idx=0):
     """One closed trade, normalised for display and for trade_log.csv."""
     eu, ee = _stamp(x.get("entry_ts") or x.get("signal_ts"))
@@ -738,6 +758,8 @@ def _trade_row(s, x, idx=0):
         "gross_pct": x.get("gross_pct"), "net_pct": x.get("net_pct"),
         "cost_bps_rt": x.get("cost_bps_rt"), "exit_reason": x.get("exit_reason"),
         "tier": x.get("tier"), "tp": x.get("tp"), "sl": x.get("sl"),
+        "stamp_kind": _stamp_kind(x.get("entry_ts") or x.get("signal_ts"),
+                                  x.get("exit_ts")),
     }
 
 
@@ -750,9 +772,35 @@ def trade_records(rows):
     return recs
 
 
+def _timestamp_view(recs):
+    """Split the closed log by stamp quality: real clocks vs date-only daily bars.
+
+    Per strategy, because a board total hides that one row's whole ledger is intraday
+    and another's is bars. An intraday question ('did the stop fire at 09:31 or
+    15:55?') is answerable only for the former, and mixing the two in one count is how
+    a daily-bar row gets credited with a fill time it never had.
+    """
+    by = {}
+    for r in recs:
+        key = "%s:%s" % (r.get("agent"), r.get("row_id"))
+        b = by.setdefault(key, {"agent": r.get("agent"), "row_id": r.get("row_id"),
+                                "row": r.get("row"), "intraday": 0,
+                                "date_only": 0, "unknown": 0})
+        b[r.get("stamp_kind") or "unknown"] += 1
+    per = [b for b in by.values() if b["intraday"] or b["date_only"]]
+    per.sort(key=lambda b: (-b["intraday"], -b["date_only"]))
+    intraday = sum(1 for r in recs if (r.get("stamp_kind") or "") == "intraday")
+    date_only = sum(1 for r in recs if (r.get("stamp_kind") or "") == "date_only")
+    return {"intraday_trades": intraday, "date_only_trades": date_only,
+            "unknown_trades": len(recs) - intraday - date_only,
+            "strategies_with_intraday": sum(1 for b in per if b["intraday"]),
+            "by_strategy": per}
+
+
 TRADE_LOG_COLS = ["trade_id", "agent", "row_id", "row", "symbol", "side",
                   "entry_utc", "entry_et", "exit_utc", "exit_et", "hold_days",
-                  "gross_pct", "net_pct", "cost_bps_rt", "exit_reason", "tier", "tp", "sl"]
+                  "gross_pct", "net_pct", "cost_bps_rt", "exit_reason", "tier", "tp", "sl",
+                  "stamp_kind"]
 
 
 def write_trade_log(recs):
@@ -763,6 +811,147 @@ def write_trade_log(recs):
         w.writeheader()
         w.writerows(recs)
     return path
+
+
+TRADE_TABLE = "strategy_hub_trades"
+PICK_TABLE = "strategy_hub_open_picks"
+
+_TRADE_DDL = (
+    "CREATE TABLE IF NOT EXISTS " + TRADE_TABLE + " ("
+    " trade_id VARCHAR(160) NOT NULL,"
+    " agent VARCHAR(64) NULL, row_id VARCHAR(64) NULL, row_name VARCHAR(160) NULL,"
+    " symbol VARCHAR(40) NULL, side VARCHAR(8) NULL,"
+    " entry_utc DATETIME NULL, entry_et VARCHAR(40) NULL,"
+    " exit_utc DATETIME NULL, exit_et VARCHAR(40) NULL,"
+    " hold_days DECIMAL(12,3) NULL, gross_pct DECIMAL(14,4) NULL, net_pct DECIMAL(14,4) NULL,"
+    " cost_bps_rt DECIMAL(10,2) NULL, exit_reason VARCHAR(40) NULL, tier VARCHAR(24) NULL,"
+    " tp DECIMAL(20,6) NULL, sl DECIMAL(20,6) NULL, stamp_kind VARCHAR(12) NULL,"
+    " published_at DATETIME NOT NULL,"
+    " PRIMARY KEY (trade_id), KEY ix_agent_row (agent, row_id), KEY ix_symbol (symbol),"
+    " KEY ix_stamp (stamp_kind), KEY ix_exit (exit_utc)"
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+)
+_PICK_DDL = (
+    "CREATE TABLE IF NOT EXISTS " + PICK_TABLE + " ("
+    " pick_key VARCHAR(200) NOT NULL,"
+    " agent VARCHAR(64) NULL, row_id VARCHAR(64) NULL, row_name VARCHAR(160) NULL,"
+    " symbol VARCHAR(40) NULL, side VARCHAR(8) NULL, entry_px DECIMAL(20,6) NULL,"
+    " entry_utc DATETIME NULL, entry_et VARCHAR(40) NULL,"
+    " tp DECIMAL(20,6) NULL, sl DECIMAL(20,6) NULL, expires_ts VARCHAR(40) NULL,"
+    " stamp_kind VARCHAR(12) NULL, published_at DATETIME NOT NULL,"
+    " PRIMARY KEY (pick_key), KEY ix_agent_row (agent, row_id), KEY ix_symbol (symbol)"
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+)
+
+
+def _sql_dt(v):
+    """Datetime string from a hub stamp (which is already UTC), or None."""
+    d = _dts(v)
+    if not d:
+        return None
+    if d.tzinfo is not None:
+        d = d.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+    return d.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _pick_record(s, p):
+    eu, ee = _stamp(p.get("entry_ts"))
+    return {
+        "pick_key": "%s:%s:%s:%s" % (s.get("agent"), s.get("id"), p.get("symbol"), p.get("side")),
+        "agent": s.get("agent"), "row_id": s.get("id"), "row": s.get("name"),
+        "symbol": p.get("symbol"), "side": p.get("side"), "entry_px": p.get("entry_px"),
+        "entry_utc": eu, "entry_et": ee,
+        "tp": p.get("tp") if p.get("tp") is not None else p.get("tp_pct"),
+        "sl": p.get("sl") if p.get("sl") is not None else p.get("sl_pct"),
+        "expires_ts": p.get("expires_ts"),
+        "stamp_kind": _stamp_kind(p.get("entry_ts")),
+    }
+
+
+def publish_db(recs, picks):
+    """Upsert the closed-trade log and open picks into MySQL, idempotently.
+
+    trade_log.csv lives in one worktree; anyone asking 'what did row X trade' should
+    not need that checkout. Both tables key on a stable id (trade_id = agent:row:index,
+    pick_key = agent:row_id:symbol:side) and are upserted, so re-running every hour
+    refreshes rather than duplicates. Returns (closed_rows, open_picks).
+    """
+    try:
+        import pymysql
+    except ImportError as e:  # pragma: no cover - environment problem, not logic
+        raise RuntimeError("pymysql is required for --publish-db") from e
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    from tools.db_env import get_stocks_creds
+    conn = pymysql.connect(**get_stocks_creds())
+    now = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    trade_sql = (
+        "INSERT INTO " + TRADE_TABLE +
+        " (trade_id, agent, row_id, row_name, symbol, side, entry_utc, entry_et,"
+        " exit_utc, exit_et, hold_days, gross_pct, net_pct, cost_bps_rt, exit_reason,"
+        " tier, tp, sl, stamp_kind, published_at)"
+        " VALUES (" + ",".join(["%s"] * 20) + ")"
+        " ON DUPLICATE KEY UPDATE agent=VALUES(agent), row_id=VALUES(row_id),"
+        " row_name=VALUES(row_name), symbol=VALUES(symbol), side=VALUES(side),"
+        " entry_utc=VALUES(entry_utc), entry_et=VALUES(entry_et),"
+        " exit_utc=VALUES(exit_utc), exit_et=VALUES(exit_et),"
+        " hold_days=VALUES(hold_days), gross_pct=VALUES(gross_pct),"
+        " net_pct=VALUES(net_pct), cost_bps_rt=VALUES(cost_bps_rt),"
+        " exit_reason=VALUES(exit_reason), tier=VALUES(tier), tp=VALUES(tp),"
+        " sl=VALUES(sl), stamp_kind=VALUES(stamp_kind),"
+        " published_at=VALUES(published_at)"
+    )
+    pick_sql = (
+        "INSERT INTO " + PICK_TABLE +
+        " (pick_key, agent, row_id, row_name, symbol, side, entry_px, entry_utc,"
+        " entry_et, tp, sl, expires_ts, stamp_kind, published_at)"
+        " VALUES (" + ",".join(["%s"] * 14) + ")"
+        " ON DUPLICATE KEY UPDATE agent=VALUES(agent), row_id=VALUES(row_id),"
+        " row_name=VALUES(row_name), symbol=VALUES(symbol), side=VALUES(side),"
+        " entry_px=VALUES(entry_px), entry_utc=VALUES(entry_utc),"
+        " entry_et=VALUES(entry_et), tp=VALUES(tp), sl=VALUES(sl),"
+        " expires_ts=VALUES(expires_ts), stamp_kind=VALUES(stamp_kind),"
+        " published_at=VALUES(published_at)"
+    )
+    trade_rows = [
+        (r.get("trade_id"), r.get("agent"), r.get("row_id"), r.get("row"),
+         r.get("symbol"), r.get("side"), _sql_dt(r.get("entry_utc")), r.get("entry_et"),
+         _sql_dt(r.get("exit_utc")), r.get("exit_et"), r.get("hold_days"),
+         r.get("gross_pct"), r.get("net_pct"), r.get("cost_bps_rt"),
+         r.get("exit_reason"), r.get("tier"), r.get("tp"), r.get("sl"),
+         r.get("stamp_kind"), now) for r in recs
+    ]
+    pick_rows = [
+        (p.get("pick_key"), p.get("agent"), p.get("row_id"), p.get("row"),
+         p.get("symbol"), p.get("side"), p.get("entry_px"), _sql_dt(p.get("entry_utc")),
+         p.get("entry_et"), p.get("tp"), p.get("sl"), p.get("expires_ts"),
+         p.get("stamp_kind"), now) for p in picks
+    ]
+    # pymysql's `with conn:` closes the connection on exit, so an explicit
+    # commit/rollback keeps the success path from raising "Already closed"
+    # after the rows were already written.
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_TRADE_DDL)
+            cur.execute(_PICK_DDL)
+            for i in range(0, len(trade_rows), 500):
+                cur.executemany(trade_sql, trade_rows[i:i + 500])
+            if pick_rows:
+                cur.executemany(pick_sql, pick_rows)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return len(trade_rows), len(pick_rows)
+
+
+def publish_from_rows(rows):
+    recs = trade_records(rows)
+    picks = [_pick_record(s, p) for s in rows
+             for p in [(s.get("evidence") or {}).get("current_pick")] if p]
+    return publish_db(recs, picks)
 
 
 CLASS_BASELINE = {"CRYPTO": "BH-BTC", "EQUITY": "BH-SPY", "ETF": "BH-SPY",
@@ -828,6 +1017,7 @@ def render(rows, errors, agents):
                        for s in rows for p in [((s.get("evidence") or {}).get("current_pick"))]
                        if p],
         "recent_closed": _recs[:40], "closed_trade_count": len(_recs),
+        "timestamp_view": _timestamp_view(_recs),
         "strategies": rows,
     }
     _write_atomic(os.path.join(HUB, "strategies_hub.json"), json.dumps(payload, indent=2))
@@ -851,6 +1041,10 @@ def render(rows, errors, agents):
         else:
             code_cell = "<span class='ext'>not supplied</span>"
         _tr = (s.get("evidence") or {}).get("trades") or []
+        _stamp_mix = {"intraday": 0, "date_only": 0, "unknown": 0}
+        for _x in _tr:
+            _stamp_mix[_stamp_kind(_x.get("entry_ts") or _x.get("signal_ts"),
+                                   _x.get("exit_ts"))] += 1
         _tiers = {t.get("tier") for t in _tr if t.get("tier")}
         _tier = _tiers.pop() if len(_tiers) == 1 else ("MIXED" if _tiers else "")
         _valid = {"BACKTEST", "PAPER_FORWARD", "LIVE_PAPER"}
@@ -908,10 +1102,11 @@ def render(rows, errors, agents):
             "benchmark": _bench,
             "by_symbol": symbol_stats(evd.get("trades") or []),
             "span": span_stats(evd.get("trades") or []),
+            "stamp_mix": _stamp_mix,
         }
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
-            " data-hz='{hz}'"
+            " data-hz='{hz}' data-stamp='{ds}'"
             " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
             "<td>{side}</td><td class='st s-{st}'>{stdisp}{lag}</td><td>{hzcell}</td><td class='prov {pcls}'>{prov}</td>"
@@ -920,6 +1115,13 @@ def render(rows, errors, agents):
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
                 side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html, hzcell=hzcell, hz=(_hz.get("code") or ""),
+                # Same vocabulary as a closed row's stamp_kind, plus 'mixed'/'none',
+                # so one chip value filters both tables instead of silently matching
+                # only one of them.
+                ds=("mixed" if _stamp_mix["intraday"] and _stamp_mix["date_only"] else
+                    "intraday" if _stamp_mix["intraday"] else
+                    "date_only" if _stamp_mix["date_only"] else
+                    "unknown" if _stamp_mix["unknown"] else "none"),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "", rk=STATUSES.index(s["status"]),
@@ -989,11 +1191,14 @@ def render(rows, errors, agents):
                    html.escape(bracket), html.escape(str((s.get("horizon") or {}).get("label") or "-")),
                    html.escape(s["agent"])))
     def _closedrow(r):
-        return ("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
-                % (html.escape(str(r.get("symbol"))), html.escape(str(r.get("side"))),
+        _sk = str(r.get("stamp_kind") or "unknown")
+        return ("<tr data-stamp='%s'><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                % (html.escape(_sk, quote=True),
+                   html.escape(str(r.get("symbol"))), html.escape(str(r.get("side"))),
                    html.escape(str(r.get("entry_utc") or "-")), html.escape(str(r.get("entry_et") or "-")),
                    html.escape(str(r.get("exit_utc") or "-")), html.escape(str(r.get("exit_et") or "-")),
                    html.escape(str(r.get("hold_days"))), html.escape(str(r.get("net_pct"))),
+                   html.escape(_sk.replace("_", " ")),
                    html.escape("%s / %s" % (r.get("agent"), r.get("row_id")))))
     _hdr_open = ("<table class='lbtab'><tr><th>symbol</th><th>side</th><th>entry px</th>"
                  "<th>entry (UTC)</th><th>entry (ET)</th><th>TP</th><th>SL</th><th>expires</th><th>agent / row</th></tr>")
@@ -1015,17 +1220,29 @@ def render(rows, errors, agents):
     _rc = _recs[:12]
     closed_html = (("<div style='margin-top:8px'><b>LATEST CLOSED picks</b> (newest exit first, "
                     "%d of %d; full log: <a href='trade_log.csv'>trade_log.csv</a>)</div>"
-                    "<table class='lbtab'><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th>"
-                    "<th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %%</th><th>agent / row</th></tr>"
+                    "<table class='lbtab' id='closedtb'><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th>"
+                    "<th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %%</th><th>stamp</th><th>agent / row</th></tr>"
                     % (len(_rc), len(_recs))) + "".join(_closedrow(r) for r in _rc) + "</table>"
                    ) if _rc else "<div style='margin-top:8px'>No closed trades on the board.</div>"
-    _daily = sum(1 for r in _recs if (r.get("entry_utc") or "").endswith("00:00"))
-    picks_html = open_html + closed_html + (
-        "<div style='color:#8b949e;font-size:.78rem;margin-top:4px'>%d of %d closed rows carry a "
-        "date-only stamp (daily bars, shown as 00:00 UTC). Where a source supplies a time it is kept "
-        "to the minute; the ET column is America/New_York, so 04:00 UTC prints as 23:00 EST the "
-        "previous day. Every trade has a stable trade_id (agent:row:index) for cross-reference."
-        % (_daily, len(_recs)))
+    _intraday = sum(1 for r in _recs if (r.get("stamp_kind") or "") == "intraday")
+    _daily = sum(1 for r in _recs if (r.get("stamp_kind") or "") == "date_only")
+    _unstamped = len(_recs) - _intraday - _daily
+    stamp_pills = ("<div style='margin:8px 0 2px'>closed-trade stamp: "
+                   "<button class='s on' data-s='all'>all (%d)</button>"
+                   "<button class='s' data-s='intraday'>intraday clock (%d)</button>"
+                   "<button class='s' data-s='date_only'>date-only daily bars (%d)</button>%s</div>" % (
+                       len(_recs), _intraday, _daily,
+                       ("<button class='s' data-s='unknown'>no parseable stamp (%d)</button>"
+                        % _unstamped) if _unstamped else ""))
+    picks_html = open_html + closed_html + stamp_pills + (
+        "<div style='color:#8b949e;font-size:.78rem;margin-top:4px'>"
+        "<b>Intraday clock</b> = the source supplied a real hour:minute. "
+        "<b>Date-only</b> = a daily bar: the source knows the date and the hub prints 00:00 UTC "
+        "because that is the bar's stamp, <b>not a fill time</b> &mdash; so 'did the stop fire at "
+        "09:31 or 15:55?' can only be answered for the intraday rows. The buttons above screen "
+        "this table and the strategy table by stamp quality, so the two are never added into one "
+        "count. ET is America/New_York, so 04:00 UTC prints as 23:00 EST the previous day. Every "
+        "trade has a stable trade_id (agent:row:index).</div>")
     summary = "".join(
         f"<span class='pill'>{k}: {v}</span>" for k, v in
         sorted(counts.items(), key=lambda kv: STATUSES.index(kv[0])))
@@ -1157,7 +1374,9 @@ th{background:#21262d;position:sticky;top:0}
 .s-BLOCKED_ON_DATA{color:#db6d28}
 .pill{display:inline-block;border:1px solid #30363d;border-radius:99px;padding:2px 9px;margin:2px;font-size:.78rem}
 .f{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:4px 9px;margin:2px;cursor:pointer;font-size:.8rem}
-.f.on{background:#1f6feb;border-color:#1f6feb}.dup{background:#3d2a00;color:#e3b341;font-size:.68rem;padding:1px 5px;border-radius:4px}
+.f.on{background:#1f6feb;border-color:#1f6feb}
+.s{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:4px 9px;margin:2px;cursor:pointer;font-size:.8rem}
+.s.on{background:#1f6feb;border-color:#1f6feb}.dup{background:#3d2a00;color:#e3b341;font-size:.68rem;padding:1px 5px;border-radius:4px}
 .strip{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
 .card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:8px 12px;min-width:150px}
 .cname{font-size:.72rem;letter-spacing:.06em;color:#8b949e}
@@ -1265,14 +1484,21 @@ __BHLB__
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
   const num=k=>k==='n'||k==='mean'||k==='t'||k==='rank';
-  let classFilter='all', hzFilter='all', sortKey='', sortDir=1;
+  let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1;
 
   function show(r){
     const ok = (classFilter==='all' || r.dataset.cls===classFilter)
-            && (hzFilter==='all' || r.dataset.hz===hzFilter);
+            && (hzFilter==='all' || r.dataset.hz===hzFilter)
+            && (stampFilter==='all' || r.dataset.stamp===stampFilter);
     r.style.display = ok ? '' : 'none';
     const d = r.nextElementSibling;
     if (d && d.classList.contains('drow') && !ok) { d.remove(); }
+  }
+
+  function showClosed(){
+    document.querySelectorAll('#closedtb tr[data-stamp]').forEach(r=>{
+      r.style.display = (stampFilter==='all' || r.dataset.stamp===stampFilter) ? '' : 'none';
+    });
   }
 
   // --- class filter ---
@@ -1283,6 +1509,10 @@ __BHLB__
   document.querySelectorAll('.f').forEach(b=>b.onclick=()=>{
     document.querySelectorAll('.f').forEach(x=>x.classList.remove('on'));b.classList.add('on');
     classFilter=b.dataset.c; rows().forEach(show);
+  });
+  document.querySelectorAll('.s').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('.s').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    stampFilter=b.dataset.s; rows().forEach(show); showClosed();
   });
 
   // --- sorting (numeric vs text, click again to reverse) ---
@@ -1322,6 +1552,8 @@ __BHLB__
     if(sp.n){ h+=k('what the % is', d.horizon&&d.horizon.source==='trades'
       ? 'net % per CLOSED TRADE (not hourly, not annualised): n='+sp.n+' round trips over '+sp.days+' days '+esc(sp.first)+' to '+esc(sp.last)+' ('+sp.trades_per_year+'/yr), median hold '+sp.median_hold_days+'d'
       : 'net % per closed trade; window '+esc(sp.first)+' to '+esc(sp.last)); }
+    const smix=d.stamp_mix||null;
+    if(smix){h+=k('closed-trade stamps','intraday clock '+smix.intraday+' / date-only daily bars '+smix.date_only+(smix.unknown?' / unparsed '+smix.unknown:''));}
     const bs=d.by_symbol||[];
     if(bs.length){
       h+='<div style="margin-top:6px"><b>per-symbol breakdown</b> (the pooled mean is not spread evenly)</div>';
@@ -1331,8 +1563,8 @@ __BHLB__
     }
     const tr=d.last_trades||[];
     if(tr.length){
-      h+='<table class="dtab"><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th><th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %</th><th>reason</th></tr>';
-      tr.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.side)+'</td><td>'+esc(x.entry_utc)+'</td><td>'+esc(x.entry_et)+'</td><td>'+esc(x.exit_utc)+'</td><td>'+esc(x.exit_et)+'</td><td>'+esc(x.hold_days)+'</td><td>'+esc(x.net_pct)+'</td><td>'+esc(x.exit_reason)+'</td></tr>';});
+      h+='<table class="dtab"><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th><th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %</th><th>stamp</th><th>reason</th></tr>';
+      tr.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.side)+'</td><td>'+esc(x.entry_utc)+'</td><td>'+esc(x.entry_et)+'</td><td>'+esc(x.exit_utc)+'</td><td>'+esc(x.exit_et)+'</td><td>'+esc(x.hold_days)+'</td><td>'+esc(x.net_pct)+'</td><td>'+esc(x.stamp_kind)+'</td><td>'+esc(x.exit_reason)+'</td></tr>';});
       h+='</table><div style="color:#8b949e;font-size:.74rem;margin-top:4px">last '+(tr.length)+' of this row&#39;s closed trades; the bucket holds all of them.</div>';
     } else { h+='<div style="color:#8b949e;margin-top:6px">No per-trade rows for this strategy.</div>'; }
     return h+'</div>';
@@ -1372,6 +1604,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--seed-self", action="store_true")
+    ap.add_argument("--publish-db", action="store_true",
+                    help="upsert closed trades + open picks into MySQL")
     a = ap.parse_args()
     if a.seed_self:
         seed_self()
@@ -1387,6 +1621,10 @@ def main():
             msg += f" (+{len(aliases)} alias declaration(s) excluded from count)"
         print(msg)
         sys.exit(2 if errors else 0)
+    if a.publish_db:
+        n_trades, n_picks = publish_from_rows(rows)
+        print("published %d closed trade(s) -> %s, %d open pick(s) -> %s"
+              % (n_trades, TRADE_TABLE, n_picks, PICK_TABLE))
     payload = render(rows, errors, agents)
     print(f"{payload['count']} strategies from {len(agents)} agent(s)")
     print("status:", payload["status_counts"])
