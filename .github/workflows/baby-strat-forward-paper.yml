@@ -126,6 +126,16 @@ jobs:
             incubator/config/baby_strats_dashboard.json \
             incubator/agents/**/*.py.meta.json \
             incubator/backtest_results/forward_matches_*.json || true
+          # QA-owned snapshot files (picks_now_live_pnl.json,
+          # picks_now_track_record.json) are refreshed hourly by
+          # picks-now-live-pnl.yml. Never sweep them into this aggregate commit:
+          # when this run's checkout predates the latest refresh, re-publishing
+          # them here reverts generated_at to a previous hour, which trips the QA
+          # Market Validation freshness gate (STALE_SNAPSHOT). Restore them to
+          # HEAD so they cannot be staged.
+          git restore --source=HEAD --staged --worktree \
+            audit_dashboard/data/picks_now_live_pnl.json \
+            audit_dashboard/data/picks_now_track_record.json 2>/dev/null || true
           git diff --cached --quiet && echo "No changes to commit" && exit 0
           # issue #141: block conflict-marker commits
           bash .github/scripts/assert_no_conflict_markers.sh || exit 1
