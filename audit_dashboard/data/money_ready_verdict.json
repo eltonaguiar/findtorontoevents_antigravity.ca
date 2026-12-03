@@ -17,8 +17,8 @@
         "honest_pf": 0.6151,
         "honest_wr": 0.3048,
         "honest_n": 689,
-        "pf_inflation_x": 0.53,
-        "wr_inflation_pp": -1.4,
+        "pf_inflation_x": 0.47,
+        "wr_inflation_pp": -15.8,
         "gate_source": "intrabar_truth",
         "flag": false
       },
@@ -49,7 +49,7 @@
       "pbo_ok": null,
       "pbo": null,
       "spa_ok": false,
-      "spa_p": 0.474,
+      "spa_p": 0.512,
       "n_spa_pass": 0,
       "expectancy": -0.021738,
       "expectancy_ok": false,
@@ -66,10 +66,10 @@
       "_mdd_cvar_gate_ok": false,
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
-      "fdr_ok": false,
+      "fdr_ok": null,
       "n_fdr_pass": 0,
       "n_bonferroni_pass": 0,
-      "n_fdr_tested": 2,
+      "n_fdr_tested": 1,
       "_fdr_recommend": null,
       "_single_source_gate_enforce": true,
       "single_source_ok": null,
@@ -108,11 +108,11 @@
       "policy_frozen": true,
       "data_source": "closed_picks",
       "top_symbol": "AUDJPY=X",
-      "top_symbol_share": 0.2377,
+      "top_symbol_share": 0.5105,
       "concentration_capped": false,
-      "top_source": "UNKNOWN",
-      "top_source_share": 0.7925,
-      "source_concentration_capped": true,
+      "top_source": "multi_asset_copytrader",
+      "top_source_share": 0.2867,
+      "source_concentration_capped": false,
       "high_conviction_rate": 1.0,
       "long_term_stability_rate": 1.0,
       "details": {
@@ -124,15 +124,14 @@
         },
         "pbo": {
           "ok": null,
-          "note": "n_strategies=2 < 5 \u2014 PBO statistically unreliable (N/A)",
-          "pbo": null,
-          "n_strategies": 2
+          "note": "need \u22652 strategies with n\u226520, got 1",
+          "pbo": null
         },
         "spa": {
           "ok": false,
-          "spa_p": 0.474,
+          "spa_p": 0.512,
           "n_spa_pass": 0,
-          "n_strategies_tested": 2,
+          "n_strategies_tested": 1,
           "note": ""
         },
         "expectancy": {
@@ -152,14 +151,13 @@
           "mdd_source": "registry"
         },
         "fdr": {
-          "ok": false,
-          "n_tested": 2,
+          "ok": null,
+          "n_tested": 1,
           "n_fdr_pass": 0,
           "n_bonferroni_pass": 0,
-          "min_p": 0.55713,
+          "min_p": null,
           "fdr_q": 0.1,
-          "bonferroni_threshold": 0.05,
-          "note": ""
+          "note": "need >=2 testable strategies (n>=20), got 1"
         },
         "single_source": {
           "ok": null,
@@ -230,7 +228,7 @@
       "_slippage_gate_enabled": true,
       "_slippage_recommend": null,
       "_ml_enhanced_quarantine_enabled": true,
-      "_ml_enhanced_quarantine_n": 520,
+      "_ml_enhanced_quarantine_n": 0,
       "_ml_enhanced_quarantine_recommend": null,
       "_mdd_gate_enforce": true,
       "mdd": 1.0009,
@@ -393,18 +391,9 @@
           "n_profitable_single_source": 30,
           "n_profitable_multi_source": 1,
           "single_source_strategies": [
-            "ADX Trend Confirmation",
-            "BTCSPXCorrBreakdownStrategy",
-            "Bollinger Band Squeeze Breakout",
-            "Bollinger Squeeze Breakout",
-            "CCI Reversal Scout",
-            "Calendar Effect Crypto",
-            "CorrKamaAdaptiveStrategy",
-            "CorrVwapZscoreReversionStrategy",
-            "EMA Ribbon Momentum Pullback",
-            "EchoForecastStrategy"
+            "crypto_rsi_whaleconfirmed_v1"
           ],
-          "note": ""
+          "note": "all profitable sleeves are single-source (artifact edge)"
         },
         "recency": {
           "ok": true,
@@ -1242,8 +1231,8 @@
       "spa_ok": null,
       "spa_p": null,
       "n_spa_pass": 0,
-      "expectancy": -0.000867,
-      "expectancy_ok": false,
+      "expectancy": 0.000743,
+      "expectancy_ok": true,
       "_slippage_gate_enabled": true,
       "_slippage_recommend": null,
       "_ml_enhanced_quarantine_enabled": true,
@@ -1283,15 +1272,15 @@
       "_recency_warn": false,
       "verdict": "INSUFFICIENT_DATA",
       "policy_frozen": true,
-      "data_source": "closed_picks",
+      "data_source": "dashboard_fallback",
       "top_symbol": "GC=F",
-      "top_symbol_share": 0.3,
+      "top_symbol_share": 0.2222,
       "concentration_capped": false,
       "top_source": "multi_asset_scanner",
-      "top_source_share": 0.55,
+      "top_source_share": 0.6111,
       "source_concentration_capped": true,
-      "high_conviction_rate": 1.0,
-      "long_term_stability_rate": 1.0,
+      "high_conviction_rate": 0.9,
+      "long_term_stability_rate": 0.9,
       "details": {
         "dsr": {
           "ok": false,
@@ -1311,9 +1300,9 @@
           "n_spa_pass": 0
         },
         "expectancy": {
-          "expectancy": -0.000867,
-          "expectancy_ok": false,
-          "adj_win": 0.041037,
+          "expectancy": 0.000743,
+          "expectancy_ok": true,
+          "adj_win": 0.044955,
           "adj_loss": 0.03012,
           "slippage_bps": 10.0,
           "note": ""
@@ -1394,19 +1383,19 @@
       "spa_ok": null,
       "spa_p": null,
       "n_spa_pass": 0,
-      "expectancy": -0.065758,
-      "expectancy_ok": false,
+      "expectancy": null,
+      "expectancy_ok": null,
       "_slippage_gate_enabled": true,
       "_slippage_recommend": null,
       "_ml_enhanced_quarantine_enabled": true,
       "_ml_enhanced_quarantine_n": 0,
       "_ml_enhanced_quarantine_recommend": null,
       "_mdd_gate_enforce": true,
-      "mdd": 0.4936,
-      "mdd_ok": false,
-      "cvar_95": -13.8523,
-      "cvar_ok": false,
-      "_mdd_cvar_gate_ok": false,
+      "mdd": null,
+      "mdd_ok": null,
+      "cvar_95": null,
+      "cvar_ok": null,
+      "_mdd_cvar_gate_ok": null,
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
       "fdr_ok": null,
@@ -1435,15 +1424,15 @@
       "_recency_warn": false,
       "verdict": "INSUFFICIENT_DATA",
       "policy_frozen": false,
-      "data_source": "closed_picks",
-      "top_symbol": "DOGE-USD",
-      "top_symbol_share": 0.4,
+      "data_source": "dashboard_fallback",
+      "top_symbol": "",
+      "top_symbol_share": 0.0,
       "concentration_capped": false,
-      "top_source": "UNKNOWN",
-      "top_source_share": 1.0,
-      "source_concentration_capped": true,
-      "high_conviction_rate": 1.0,
-      "long_term_stability_rate": 1.0,
+      "top_source": "",
+      "top_source_share": 0.0,
+      "source_concentration_capped": false,
+      "high_conviction_rate": 0.0,
+      "long_term_stability_rate": 0.0,
       "details": {
         "dsr": {
           "ok": null,
@@ -1464,20 +1453,17 @@
           "n_spa_pass": 0
         },
         "expectancy": {
-          "expectancy": -0.065758,
-          "expectancy_ok": false,
-          "adj_win": 0.014543,
-          "adj_loss": 0.07468,
-          "slippage_bps": 10.0,
-          "note": ""
+          "expectancy": null,
+          "expectancy_ok": null,
+          "note": "avg_win or avg_loss unavailable (no pick data)"
         },
         "mdd_cvar": {
-          "mdd": 0.4936,
-          "mdd_ok": false,
-          "cvar_95": -13.8523,
-          "cvar_ok": false,
-          "gate_ok": false,
-          "mdd_source": "registry"
+          "mdd": null,
+          "mdd_ok": null,
+          "cvar_95": null,
+          "cvar_ok": null,
+          "gate_ok": null,
+          "mdd_source": null
         },
         "fdr": {
           "ok": null,
@@ -1908,9 +1894,7 @@
   },
   "summary": {
     "money_ready": [],
-    "watch": [
-      "EQUITY"
-    ],
+    "watch": [],
     "n_classes": 11
   }
 }
