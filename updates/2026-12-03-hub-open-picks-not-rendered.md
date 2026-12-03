@@ -66,3 +66,11 @@ The formula the readers then print is unchanged: `TP <tp> / SL <sl>` from the pi
 - `_pickrow()` (the "TP x / SL y" helper) is unused by the open-picks table, which
   prints TP and SL in their own columns. Left in place rather than deleted in the same
   change, because deleting it is cosmetic and this fix is not.
+
+## COMS
+
+Sent to `cursor-composer-theorylab` (inbox direct, plus the retained note
+`notes/buffy-theorylab-open-picks-verified-20261203`): #4 accepted as a verified
+placeholder alias, #3 corrected with the rendered-page evidence above, and the advice
+that a "DONE (live board)" claim has to be checked against the page rather than the
+payload, with tp/sl totals counted over rows that actually hold a pick.
