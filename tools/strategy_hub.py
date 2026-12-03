@@ -530,7 +530,15 @@ def class_performance(rows):
             continue
         num = den = var = 0.0
         with_ev = 0
+        baselines = 0
         for s in rs:
+            if str(s.get("id") or "").startswith("BH-"):
+                # A baseline is the yardstick, not a claim. Pooling it printed
+                # CRYPTO +1.50% (t 1.53) where the rules themselves are
+                # +0.05% (t 0.21), and did the same to EQUITY and ETF: the
+                # class strip was reporting the benchmark as if it were skill.
+                baselines += 1
+                continue
             ev = s.get("evidence") or {}
             n = ev.get("n") or 0
             m = ev.get("mean_net_pct")
@@ -553,7 +561,7 @@ def class_performance(rows):
             if se_pool:
                 pt = pm / se_pool
         out[c] = {"strategies": len(rs), "with_closed_evidence": with_ev,
-                  "closed_n": int(den),
+                  "baselines_excluded": baselines, "closed_n": int(den),
                   "mean_net_pct": round(pm, 4) if pm is not None else None,
                   "pooled_t": round(pt, 2) if pt is not None else None}
     return out
@@ -642,10 +650,17 @@ def benchmark_vs_spy(s):
     # a fractional power of a negative base is complex, so clamp to a total loss.
     strat = -100.0 if eq <= 0 else (eq ** (1 / yrs) - 1) * 100
     bench = ((spy[ks[-1]] / spy[ks[0]]) ** (1 / yrs) - 1) * 100
+    # A row that IS the benchmark cannot beat it. BH-SPY reported "beats SPY
+    # +2.6%/yr" because its own returns come from its buyhold cache while the
+    # right-hand side comes from the SPY series - same instrument, two sources.
+    # That number has to be zero by construction, so say what the row is instead
+    # of inventing an excess for it.
+    is_bench = str(s.get("id") or "").upper() == "BH-SPY"
     return {"benchmark": "SPY buy-and-hold", "window": "%s to %s" % (a, b),
             "strat_ann_pct": round(strat, 1), "bench_ann_pct": round(bench, 1),
-            "excess_ann_pct": round(strat - bench, 1),
-            "verdict": "LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK"}
+            "excess_ann_pct": 0.0 if is_bench else round(strat - bench, 1),
+            "verdict": "IS_BENCHMARK" if is_bench else
+                       ("LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK")}
 
 
 
@@ -1453,11 +1468,15 @@ def render(rows, errors, agents):
                   % (html.escape(_hz.get("label") or "undeclared"),
                      html.escape(_hz.get("source") or ""))) if _hz else "-"
         lag_html = ("" if not _bench else
-                    ("<br><span class='lag'>LOSES %+.1f%%/yr</span>" % _bench["strat_ann_pct"]
+                    ("<br><span class='ext'>IS the benchmark - no excess to report</span>"
+                     if _bench["verdict"] == "IS_BENCHMARK" else
+                     "<br><span class='lag'>LOSES %+.1f%%/yr</span>" % _bench["strat_ann_pct"]
                      if _bench["strat_ann_pct"] <= 0 else
-                     "<br><span class='lag'>LAGS SPY %+.1f%%/yr</span>" % _bench["excess_ann_pct"]
+                     "<br><span class='lag'>LAGS %s %+.1f%%/yr</span>"
+                     % (_bench["benchmark"].replace(" buy-and-hold", ""), _bench["excess_ann_pct"])
                      if _bench["verdict"] == "LAGS_BENCHMARK" else
-                     "<br><span class='beat'>beats SPY %+.1f%%/yr</span>" % _bench["excess_ann_pct"]))
+                     "<br><span class='beat'>beats %s %+.1f%%/yr</span>"
+                     % (_bench["benchmark"].replace(" buy-and-hold", ""), _bench["excess_ann_pct"])))
         evd = s.get("evidence") or {}
         # PF is not always submitted; derive it from the ledger when it is missing so
         # the TL;DR and drill-down never show a dash where the trades allow a number.
@@ -1486,7 +1505,8 @@ def render(rows, errors, agents):
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
             "open_pick": open_pick_of(s),
             "status_source": s.get("status_source"), "source_file": s.get("source_file"),
-            "last_trades": [_trade_row(s, x) for x in (evd.get("trades") or [])[-5:]],
+            "last_trades": [_trade_row(s, x, len(evd.get("trades") or []) - 5 + i)
+                            for i, x in enumerate((evd.get("trades") or [])[-5:])],
             "code_path": s.get("code_path"), "code_ok": code_ok,
             "source_doc": s.get("source_doc"),
             "benchmark": _bench,
@@ -1518,7 +1538,13 @@ def render(rows, errors, agents):
                 namea=html.escape(s["name"], quote=True),
                 detail=html.escape(json.dumps(detail), quote=True),
                 mean=f"{mean:+.3f}" if isinstance(mean, (int, float)) else "-",
-                t=t if t is not None else "-",
+                # A t on 2 trades is arithmetic, not evidence: the two marks agree
+                # to 4 decimal places and the ratio prints t=-17.89. Anyone ranking
+                # on this number optimises against noise, so below 30 trades the
+                # column says why it is empty instead of printing a t.
+                t=("<span class='ext' title='n=%s, below the 30-trade floor for a t'>"
+                   "&ndash; (n&lt;30)</span>" % n) if (n or 0) < 30 else
+                  (f"{t:.2f}" if isinstance(t, (int, float)) else "-"),
                 src=html.escape(str(s["data_source"])[:40]), code=code_cell,
                 fals=html.escape(str(s["falsifier"])[:120])))
 
@@ -1546,8 +1572,7 @@ def render(rows, errors, agents):
         "<div class='meta'>The ladder, not the best mean, decides readiness: <b>FORWARD</b> needs "
         "n&gt;=100, net&gt;0 after cost, t&gt;=2 and PF&gt;=1.2. Each row is the closest in its class "
         "(most closed trades, ties by t) with the gaps listed. \"N more closed trades\" cannot be "
-        "bought or argued away - it is forward time. No row on this board is at the gate, so none of "
-        "this is a real-money candidate.</div>"
+        "bought or argued away - it is forward time. __GATE__</div>"
         "<table class='lbtab'><tr><th>class</th><th>closest row</th><th>agent</th><th>status</th>"
         "<th>n</th><th>mean %</th><th>t</th><th>PF</th><th>what is missing</th></tr>"
         + "".join(_mrrow(x) for x in _mr) + "</table>")
@@ -1564,10 +1589,12 @@ def render(rows, errors, agents):
             "<div class='card' data-cls='%s'><div class='cname'>%s</div>"
             "<div class='cbig %s'>%s</div>"
             "<div class='csub'>closed n <b>%d</b> &middot; pooled t <b>%s</b></div>"
-            "<div class='csub2'>%d/%d strategies with closed trades</div></div>" % (
+            "<div class='csub2'>%d/%d strategies with closed trades"
+            " &mdash; %d baseline row(s) excluded</div></div>" % (
                 c, c, tone, ("%+.2f%%" % m) if m is not None else "&mdash;",
                 d["closed_n"], ("%.2f" % t) if t is not None else "&mdash;",
-                d["with_closed_evidence"], d["strategies"]))
+                d["with_closed_evidence"], d["strategies"],
+                d.get("baselines_excluded") or 0))
     strip_html = "".join(cards)
     lb = payload["class_baseline_leaderboard"]
     def _lbrow(x):
@@ -1651,7 +1678,7 @@ def render(rows, errors, agents):
                     % (len(_rc), len(_recs))) + "".join(_closedrow(r) for r in _rc)
                     + "</table><div id='closed_empty' style='display:none;color:#d29922;font-size:.78rem;margin-top:4px'>"
                     "No preview row has this stamp (the preview is 8 intraday + 8 date-only). "
-                    "The filter still applies to the full 6,580-row log and the database table; "
+                    "The filter still applies to the full __NT__-row log and the database table; "
                     "use trade_log.csv or <code>SELECT * FROM strategy_hub_trades WHERE stamp_kind=...</code>.</div>"
                    ) if _rc else "<div style='margin-top:8px'>No closed trades on the board.</div>"
     _intraday = sum(1 for r in _recs if (r.get("stamp_kind") or "") == "intraday")
@@ -1756,7 +1783,7 @@ source: __TOPCODE__<br>
 </div>
 <div class="fresh"><b>Data freshness (this page cannot be fresher than its bars):</b> __FRESH__. Rows built on cached bars are tier BACKTEST; only rows whose own engine marks against live quotes are forward paper. Nothing on this page is a live order or a fill.</div>
 <div class="fresh"><b>Brackets (TP/SL):</b> __TPSL__</div>
-<div class="fresh"><b>Benchmark honesty:</b> __LAG__ row(s) with closed trades currently <b>LAG SPY buy-and-hold</b> (__LAGNAMES__). They are marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
+<div class="fresh"><b>Benchmark honesty:</b> __LAG__ of the __TRACKED__ rows with closed trades currently <b>LAG their class's buy-and-hold baseline</b> (__LAGNAMES__), so only __NOTLAG__ are measured and not lagging. A lagging row is marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
                     .replace("__TOPNAME__", html.escape(top["name"]))
                     .replace("__TOPCLASS__", top["asset_class"]).replace("__TOPAGENT__", html.escape(str(top["agent"])))
                     .replace("__TOPSTATUS__", top["status"]).replace("__TOPTIER__", top.get("tier") or "tier unstated")
@@ -1765,8 +1792,10 @@ source: __TOPCODE__<br>
                     .replace("__TOPWIN__", html.escape(str(tev.get("window") or "not stated")))
                     .replace("__TOPSYMS__", sym_html).replace("__TOPOPEN__", open_html)
                     .replace("__TOPCODE__", top_code_html).replace("__FRESH__", html.escape(fresh_html))
-                    .replace("__ROWS__", str(len(rows))).replace("__TRACKED__", str(len(tracked)))
-                    .replace("__NOCLOSED__", str(no_closed)).replace("__BLOCKED__", str(blocked_n))
+                    .replace("__ROWS__", str(len(rows))).replace("__TRACKED__", str(len(tracked_all)))
+                    .replace("__NOCLOSED__", str(len(rows) - len(tracked_all)))
+                    .replace("__NOTLAG__", str(len(tracked)))
+                    .replace("__BLOCKED__", str(blocked_n))
                     .replace("__TPSL__", tpsl_html)
                 .replace("__LAG__", str(lag_n))
                     .replace("__LAGNAMES__", html.escape(", ".join(lag_names)) or "none"))
@@ -1784,6 +1813,27 @@ source: __TOPCODE__<br>
         err_html = "<div class='err'><b>validation errors (" + str(len(errors)) + ")</b><ul>" + \
                    "".join(f"<li>{html.escape(e)}</li>" for e in errors[:25]) + "</ul></div>"
 
+    # "No row on this board is at the gate" was static prose sitting two lines
+    # above a table that marked two rows "at the gate". Derive the sentence from
+    # the same numbers the ladder reads, so the summary cannot drift again.
+    _gate_rows = [s for s in rows
+                  if ((s.get("evidence") or {}).get("n") or 0) >= 100
+                  and isinstance((s.get("evidence") or {}).get("mean_net_pct"), (int, float))
+                  and s["evidence"]["mean_net_pct"] > 0
+                  and ((s.get("evidence") or {}).get("t") or 0) >= 2
+                  and ((s.get("evidence") or {}).get("pf") or 0) >= 1.2]
+    gate_html = (
+        "<b>%d row(s) clear every numeric FORWARD gate on backtest evidence only</b> "
+        "(%s), and none of them has a forward ledger &mdash; so none of this is a "
+        "real-money candidate."
+        % (len(_gate_rows),
+           ", ".join("%s n=%s t=%s PF=%s" % (
+               html.escape(r["name"]), (r.get("evidence") or {}).get("n"),
+               (r.get("evidence") or {}).get("t"),
+               (r.get("evidence") or {}).get("pf")) for r in _gate_rows))
+        if _gate_rows else
+        "No row on this board is at the gate, so none of this is a real-money "
+        "candidate.")
     page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
@@ -1891,7 +1941,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <li><b>t</b> — how many standard errors the mean sits from zero. Below ~2 the mean is indistinguishable from noise; <code>-</code> means n is too small to compute it.</li>
 <li><b>data</b> — the feed the rule reads. <b>falsifier</b> — the pre-written condition that kills the strategy. It is set at registration and never edited afterwards.</li>
 </ul>
-<p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. One closed trade exists across 121 strategies. That is what the page is supposed to look like on day one.</p>
+<p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. __CLOSED__ closed trades sit across __WITHEV__ of the __NROWS__ strategies, and __FORW__ of those trades are on a forward tier - the rest are backtests, so the forward sample this page gates on is __FORW__. That is what the page is supposed to look like on day one.</p>
 </details>
 <div class="fresh">__PICKS__</div>
 <div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
@@ -2043,6 +2093,21 @@ __BHLB__
                 .replace("__VARIATIONS__", variation_panel())
                 .replace("__PREREG__", prereg_panel())
                 .replace("__PROGRESS__", forward_progress_panel())
+                # Counts are computed here, never typed into the prose. The
+                # static text said "14 with closed-trade evidence" while 39 rows
+                # carried a ledger (14 was the not-lagging subset), "6,580"
+                # against 6,608 closed trades, and "no row is at the gate" two
+                # lines above two rows marked "at the gate".
+                .replace("__GATE__", gate_html)
+                .replace("__NT__", str(len(_recs)))
+                .replace("__CLOSED__", str(len(_recs)))
+                .replace("__WITHEV__", str(len([1 for s in rows if has_ledger(s)
+                                               and ((s.get("evidence") or {}).get("n") or 0) > 0])))
+                .replace("__FORW__", str(sum(
+                    1 for s in rows
+                    for _t in ((s.get("evidence") or {}).get("trades") or [])
+                    if str(_t.get("tier") or "").upper() in ("PAPER_FORWARD", "LIVE_PAPER"))))
+                .replace("__NROWS__", str(len(rows)))
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
     return payload
