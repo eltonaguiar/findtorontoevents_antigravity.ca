@@ -50,6 +50,9 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
+NOTES = []
+
+
 def ladder(n, mean, t, pf):
     """Only ever called with real closed-trade evidence."""
     if mean is not None and mean <= 0 and n >= 100:
@@ -174,6 +177,12 @@ def seed_self():
             "bucket": t["cls"],
         })
     rows += lab_rows()
+    # load_registry-free seeding starts from the previous submission, so the lab rows
+    # were appended again on every run: LAB-EQUITY-SPY200 and LAB-BOND-TLT200 reached
+    # 8 copies each. Deduplicate by id, keeping the first (the one already carrying
+    # merged ledger evidence), before anything else touches the list.
+    _seen = set()
+    rows = [r for r in rows if not (r.get("id") in _seen or _seen.add(r.get("id")))]
     led = {}
     lp = os.path.join(ROOT, "research", "theory_lab", "futures_ledger.json")
     if os.path.exists(lp):
@@ -404,6 +413,25 @@ def ingest():
             else:
                 s["status_source"] = "computed from ledger"
 
+    # One id must appear once. Keep the copy with the most trades (freshest evidence)
+    # and record the collision instead of silently rendering two rows.
+    _byid = {}
+    _deduped = []
+    for s in rows:
+        prev = _byid.get(s["id"])
+        if prev is None:
+            _byid[s["id"]] = s
+            _deduped.append(s)
+            continue
+        keep, drop = (s, prev) if len(((s.get("evidence") or {}).get("trades") or [])) > \
+            len(((prev.get("evidence") or {}).get("trades") or [])) else (prev, s)
+        NOTES.append("%s: duplicate id %s - kept the copy with n=%s"
+                     % (s.get("agent"), s["id"], (keep.get("evidence") or {}).get("n")))
+        if keep is s:
+            _deduped[_deduped.index(prev)] = s
+            _byid[s["id"]] = s
+    rows = _deduped
+
     # duplicate registrations are surfaced, never dropped
     seen = {}
     for s in rows:
@@ -617,6 +645,126 @@ def horizon_of(s):
     return {"code": None, "label": "undeclared", "median_hold_days": None, "source": "none"}
 
 
+def symbol_stats(trades):
+    """Per-symbol math behind a row's headline mean.
+
+    A pooled mean of +0.39% over 86 trades hides that 3 symbols carry almost all of
+    the t-stat. This is the breakdown that lets someone check it: n, mean, t, win
+    rate, median hold and the first/last date each symbol traded.
+    """
+    by = {}
+    for t_ in trades:
+        s = t_.get("symbol") or "?"
+        b = by.setdefault(s, {"symbol": s, "nets": [], "holds": [], "first": None,
+                              "last": None, "long": 0, "short": 0})
+        if isinstance(t_.get("net_pct"), (int, float)):
+            b["nets"].append(t_["net_pct"])
+        a, c = _dts(t_.get("entry_ts") or t_.get("signal_ts")), _dts(t_.get("exit_ts") or t_.get("entry_ts"))
+        if a and c:
+            b["holds"].append((c - a).total_seconds() / 86400.0)
+            b["first"] = b["first"] or a
+            b["last"] = c
+        b["long" if str(t_.get("side")).upper() == "LONG" else "short"] += 1
+    out = []
+    for s, b in by.items():
+        nets = b["nets"]
+        if not nets:
+            continue
+        m = sum(nets) / len(nets)
+        sd = (sum((x - m) ** 2 for x in nets) / (len(nets) - 1)) ** 0.5 if len(nets) > 1 else 0.0
+        holds = sorted(b["holds"])
+        out.append({"symbol": s, "n": len(nets), "mean_pct": round(m, 4),
+                    "t": round(m / (sd / len(nets) ** 0.5), 2) if sd else None,
+                    "win_pct": round(100.0 * sum(1 for x in nets if x > 0) / len(nets), 1),
+                    "med_hold_d": round(holds[len(holds) // 2], 1) if holds else None,
+                    "first": b["first"].date().isoformat() if b["first"] else None,
+                    "last": b["last"].date().isoformat() if b["last"] else None,
+                    "long": b["long"], "short": b["short"]})
+    out.sort(key=lambda x: -x["n"])
+    return out
+
+
+def span_stats(trades):
+    """Calendar span and trade rate: what the return % is actually per."""
+    ds = [( _dts(x.get("entry_ts") or x.get("signal_ts")), _dts(x.get("exit_ts") or x.get("entry_ts")))
+          for x in trades]
+    ds = [(a, b) for a, b in ds if a]
+    if len(ds) < 2:
+        return {}
+    first = min(a for a, _ in ds)
+    last = max((b or a) for a, b in ds)
+    days = max(1, (last - first).days)
+    holds = sorted((b - a).total_seconds() / 86400.0 for a, b in ds if b)
+    n = sum(1 for x in trades if isinstance(x.get("net_pct"), (int, float)))
+    return {"first": first.date().isoformat(), "last": last.date().isoformat(),
+            "days": days, "years": round(days / 365.25, 2),
+            "n": n, "trades_per_year": round(n / (days / 365.25), 1) if days else None,
+            "median_hold_days": round(holds[len(holds) // 2], 1) if holds else None,
+            "mean_hold_days": round(sum(holds) / len(holds), 1) if holds else None}
+
+
+def _stamp(x):
+    """(UTC, America/New_York) strings for one timestamp, or (None, None).
+
+    Audit needs the clock, not just a date: entry and exit in both UTC and ET, with
+    the zone abbreviation, so an 04:00 UTC fill is visibly 23:00 EST the day before.
+    """
+    d = _dts(x)
+    if not d:
+        return (None, None)
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=_dt.timezone.utc)
+    utc = d.astimezone(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M")
+    try:
+        from zoneinfo import ZoneInfo
+        et = d.astimezone(ZoneInfo("America/New_York")).strftime("%Y-%m-%d %H:%M %Z")
+    except Exception:
+        et = d.strftime("%Y-%m-%d %H:%M UTC")
+    return (utc, et)
+
+
+def _trade_row(s, x, idx=0):
+    """One closed trade, normalised for display and for trade_log.csv."""
+    eu, ee = _stamp(x.get("entry_ts") or x.get("signal_ts"))
+    xu, xe = _stamp(x.get("exit_ts"))
+    a = _dts(x.get("entry_ts") or x.get("signal_ts"))
+    b = _dts(x.get("exit_ts"))
+    return {
+        "trade_id": "%s:%s:%d" % (s.get("agent"), s.get("id"), idx),
+        "agent": s.get("agent"), "row_id": s.get("id"), "row": s.get("name"),
+        "symbol": x.get("symbol"), "side": x.get("side"),
+        "entry_utc": eu, "entry_et": ee, "exit_utc": xu, "exit_et": xe,
+        "hold_days": round((b - a).total_seconds() / 86400.0, 2) if (a and b) else None,
+        "gross_pct": x.get("gross_pct"), "net_pct": x.get("net_pct"),
+        "cost_bps_rt": x.get("cost_bps_rt"), "exit_reason": x.get("exit_reason"),
+        "tier": x.get("tier"), "tp": x.get("tp"), "sl": x.get("sl"),
+    }
+
+
+def trade_records(rows):
+    recs = []
+    for s in rows:
+        for i, x in enumerate((s.get("evidence") or {}).get("trades") or []):
+            recs.append(_trade_row(s, x, i))
+    recs.sort(key=lambda r: (r["exit_utc"] or "", r["entry_utc"] or ""), reverse=True)
+    return recs
+
+
+TRADE_LOG_COLS = ["trade_id", "agent", "row_id", "row", "symbol", "side",
+                  "entry_utc", "entry_et", "exit_utc", "exit_et", "hold_days",
+                  "gross_pct", "net_pct", "cost_bps_rt", "exit_reason", "tier", "tp", "sl"]
+
+
+def write_trade_log(recs):
+    """Durable, auditable export: every closed trade with UTC and ET stamps."""
+    path = os.path.join(HUB, "trade_log.csv")
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=TRADE_LOG_COLS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(recs)
+    return path
+
+
 CLASS_BASELINE = {"CRYPTO": "BH-BTC", "EQUITY": "BH-SPY", "ETF": "BH-SPY",
                   "COMMODITY": "BH-GLD", "MEMECOIN": "BH-BTC"}
 
@@ -666,18 +814,24 @@ def render(rows, errors, agents):
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
         _s["horizon"] = horizon_of(_s)
+    _recs = trade_records(rows)
     payload = {
         "protocol": "strategy-record/v1",
         "generated_at": __import__("datetime").datetime.now(
             __import__("datetime").timezone.utc).isoformat(),
         "agents": agents, "count": len(rows), "status_counts": counts,
-        "validation_errors": errors, "money_ready": False,
+        "validation_errors": errors, "dedupe_notes": NOTES, "money_ready": False,
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
+        "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"], **p}
+                       for s in rows for p in [((s.get("evidence") or {}).get("current_pick"))]
+                       if p],
+        "recent_closed": _recs[:40], "closed_trade_count": len(_recs),
         "strategies": rows,
     }
     _write_atomic(os.path.join(HUB, "strategies_hub.json"), json.dumps(payload, indent=2))
+    write_trade_log(_recs)
 
     trs = []
     for s in sorted(rows, key=lambda r: (CLASSES.index(r["asset_class"]),
@@ -748,10 +902,12 @@ def render(rows, errors, agents):
             "window": evd.get("window"), "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
             "open_pick": evd.get("current_pick"),
-            "last_trades": [{k: x.get(k) for k in ("symbol", "side", "entry_ts", "exit_ts", "net_pct", "exit_reason", "tier")}
-                            for x in (evd.get("trades") or [])[-3:]],
+            "status_source": s.get("status_source"), "source_file": s.get("source_file"),
+            "last_trades": [_trade_row(s, x) for x in (evd.get("trades") or [])[-5:]],
             "code_path": s.get("code_path"), "source_doc": s.get("source_doc"),
             "benchmark": _bench,
+            "by_symbol": symbol_stats(evd.get("trades") or []),
+            "span": span_stats(evd.get("trades") or []),
         }
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
@@ -822,6 +978,54 @@ def render(rows, errors, agents):
             len(aliases), ", ".join("%s &rarr; %s" % (a["agent"], a.get("alias_of") or "same desk")
                                     for a in aliases)))
 
+    _picks = [(s, (s.get("evidence") or {}).get("current_pick")) for s in rows
+              if (s.get("evidence") or {}).get("current_pick")]
+    def _pickrow(s, p):
+        bracket = ("TP %s / SL %s" % (p.get("tp"), p.get("sl"))
+                   if (p.get("tp") is not None or p.get("sl") is not None) else "no bracket recorded")
+        return ("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                % (html.escape(str(p.get("symbol"))), html.escape(str(p.get("side"))),
+                   html.escape(str(p.get("entry_px"))), html.escape(str(p.get("entry_ts"))),
+                   html.escape(bracket), html.escape(str((s.get("horizon") or {}).get("label") or "-")),
+                   html.escape(s["agent"])))
+    def _closedrow(r):
+        return ("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                % (html.escape(str(r.get("symbol"))), html.escape(str(r.get("side"))),
+                   html.escape(str(r.get("entry_utc") or "-")), html.escape(str(r.get("entry_et") or "-")),
+                   html.escape(str(r.get("exit_utc") or "-")), html.escape(str(r.get("exit_et") or "-")),
+                   html.escape(str(r.get("hold_days"))), html.escape(str(r.get("net_pct"))),
+                   html.escape("%s / %s" % (r.get("agent"), r.get("row_id")))))
+    _hdr_open = ("<table class='lbtab'><tr><th>symbol</th><th>side</th><th>entry px</th>"
+                 "<th>entry (UTC)</th><th>entry (ET)</th><th>TP</th><th>SL</th><th>expires</th><th>agent / row</th></tr>")
+    if _picks:
+        open_html = ("<b>OPEN picks (%d)</b>" % len(_picks)) + _hdr_open + "".join(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+            % (html.escape(str(pk.get("symbol"))), html.escape(str(pk.get("side"))),
+               html.escape(str(pk.get("entry_px"))), html.escape(str(eu or "-")),
+               html.escape(str(ee or "-")), html.escape(str(pk.get("tp") if pk.get("tp") is not None else pk.get("tp_pct"))),
+               html.escape(str(pk.get("sl") if pk.get("sl") is not None else pk.get("sl_pct"))),
+               html.escape(str(pk.get("expires_ts") or "-")), html.escape("%s / %s" % (s["agent"], s["id"])))
+            for s, pk in _picks for eu, ee in [_stamp(pk.get("entry_ts"))]) + "</table>"
+    else:
+        open_html = ("<b>OPEN picks: 0.</b> No row on this board reports an open position, so there is no "
+                     "live entry, TP or SL to show. Closed history is below; the live scanner is a "
+                     "separate pipeline at "
+                     "<a href='https://findtorontoevents.ca/audit/picks-now.html' target='_blank' rel='noopener'>"
+                     "findtorontoevents.ca/audit/picks-now.html</a>.")
+    _rc = _recs[:12]
+    closed_html = (("<div style='margin-top:8px'><b>LATEST CLOSED picks</b> (newest exit first, "
+                    "%d of %d; full log: <a href='trade_log.csv'>trade_log.csv</a>)</div>"
+                    "<table class='lbtab'><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th>"
+                    "<th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %%</th><th>agent / row</th></tr>"
+                    % (len(_rc), len(_recs))) + "".join(_closedrow(r) for r in _rc) + "</table>"
+                   ) if _rc else "<div style='margin-top:8px'>No closed trades on the board.</div>"
+    _daily = sum(1 for r in _recs if (r.get("entry_utc") or "").endswith("00:00"))
+    picks_html = open_html + closed_html + (
+        "<div style='color:#8b949e;font-size:.78rem;margin-top:4px'>%d of %d closed rows carry a "
+        "date-only stamp (daily bars, shown as 00:00 UTC). Where a source supplies a time it is kept "
+        "to the minute; the ET column is America/New_York, so 04:00 UTC prints as 23:00 EST the "
+        "previous day. Every trade has a stable trade_id (agent:row:index) for cross-reference."
+        % (_daily, len(_recs)))
     summary = "".join(
         f"<span class='pill'>{k}: {v}</span>" for k, v in
         sorted(counts.items(), key=lambda kv: STATUSES.index(kv[0])))
@@ -935,6 +1139,7 @@ source: __TOPCODE__<br>
 
     page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
 <title>Strategy Hub — all agents, one page</title>
 <style>
 body{font-family:ui-sans-serif,system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:24px}
@@ -1034,6 +1239,8 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. One closed trade exists across 121 strategies. That is what the page is supposed to look like on day one.</p>
 </details>
 __TLDR__
+<div class="fresh">__PICKS__</div>
+<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
 <div class="strip">__STRIP__</div>
@@ -1104,16 +1311,29 @@ __BHLB__
     h+=k('status',d.status+' / '+(d.tier||'tier unstated'))+k('rule',d.rule)+k('falsifier',d.falsifier);
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
-    h+=k('symbols',(d.symbols||[]).join(', '))+k('code',d.code_path||'not supplied');
+    h+=k('symbols',(d.symbols||[]).join(', '));
+    h+='<div><span class="k">code</span>'+(d.code_path?('<a href="/code/'+esc(d.code_path)+'" target="_blank">'+esc(d.code_path)+'</a>'):'not supplied')+'</div>';
+    h+=k('submitted in',d.source_file||'not recorded')+k('status source',d.status_source||'not recorded')+k('tier',d.tier||'tier unstated');
     h+=k('horizon',(d.horizon&&d.horizon.label?d.horizon.label+' ('+(d.horizon.median_hold_days!=null?d.horizon.median_hold_days+'d':'n/a')+', '+d.horizon.source+')':'undeclared'));
     if(d.open_pick){const p=d.open_pick;const tp=(p.tp!=null?p.tp:(p.tp_pct!=null?p.tp_pct+'%':'not supplied'));const sl=(p.sl!=null?p.sl:(p.sl_pct!=null?p.sl_pct+'%':'not supplied'));
       h+=k('open pick',p.symbol+' '+p.side+' @ '+p.entry_px+' ('+p.entry_ts+')')+k('TP',tp)+k('SL',sl);}
     else { h+=k('open pick','none recorded')+k('TP / SL','no open pick, so no bracket to show'); }
+    const sp=d.span||{};
+    if(sp.n){ h+=k('what the % is', d.horizon&&d.horizon.source==='trades'
+      ? 'net % per CLOSED TRADE (not hourly, not annualised): n='+sp.n+' round trips over '+sp.days+' days '+esc(sp.first)+' to '+esc(sp.last)+' ('+sp.trades_per_year+'/yr), median hold '+sp.median_hold_days+'d'
+      : 'net % per closed trade; window '+esc(sp.first)+' to '+esc(sp.last)); }
+    const bs=d.by_symbol||[];
+    if(bs.length){
+      h+='<div style="margin-top:6px"><b>per-symbol breakdown</b> (the pooled mean is not spread evenly)</div>';
+      h+='<table class="dtab"><tr><th>symbol</th><th>n</th><th>mean %</th><th>t</th><th>win %</th><th>median hold d</th><th>L/S</th><th>first</th><th>last</th></tr>';
+      bs.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.n)+'</td><td>'+esc(x.mean_pct)+'</td><td>'+esc(x.t)+'</td><td>'+esc(x.win_pct)+'</td><td>'+esc(x.med_hold_d)+'</td><td>'+esc(x.long+'/'+x.short)+'</td><td>'+esc(x.first)+'</td><td>'+esc(x.last)+'</td></tr>';});
+      h+='</table>';
+    }
     const tr=d.last_trades||[];
     if(tr.length){
-      h+='<table class="dtab"><tr><th>symbol</th><th>side</th><th>entry</th><th>exit</th><th>net %</th><th>reason</th><th>tier</th></tr>';
-      tr.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.side)+'</td><td>'+esc(x.entry_ts)+'</td><td>'+esc(x.exit_ts)+'</td><td>'+esc(x.net_pct)+'</td><td>'+esc(x.exit_reason)+'</td><td>'+esc(x.tier)+'</td></tr>';});
-      h+='</table><div style="color:#8b949e;font-size:.74rem;margin-top:4px">last '+(tr.length)+' of the row\'s closed trades; the bucket holds all of them.</div>';
+      h+='<table class="dtab"><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th><th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %</th><th>reason</th></tr>';
+      tr.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.side)+'</td><td>'+esc(x.entry_utc)+'</td><td>'+esc(x.entry_et)+'</td><td>'+esc(x.exit_utc)+'</td><td>'+esc(x.exit_et)+'</td><td>'+esc(x.hold_days)+'</td><td>'+esc(x.net_pct)+'</td><td>'+esc(x.exit_reason)+'</td></tr>';});
+      h+='</table><div style="color:#8b949e;font-size:.74rem;margin-top:4px">last '+(tr.length)+' of this row&#39;s closed trades; the bucket holds all of them.</div>';
     } else { h+='<div style="color:#8b949e;margin-top:6px">No per-trade rows for this strategy.</div>'; }
     return h+'</div>';
   }
@@ -1137,6 +1357,7 @@ __BHLB__
                 .replace("__ERR__", err_html)
                 .replace("__SUMMARY__", summary)
                 .replace("__TLDR__", tldr)
+                .replace("__PICKS__", picks_html)
                 .replace("__STRIP__", strip_html)
                 .replace("__EXCL__", excl_html)
                 .replace("__CLASSPILLS__", class_pills)
