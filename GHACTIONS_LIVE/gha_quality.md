@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 403 (parse errors: 0)
-- aggregate score: 95.3/100
+- aggregate score: 95.4/100
 - blocking violations: 93
 - runtime signals merged: True
 
@@ -14,7 +14,7 @@
 | Q3 | write-all-default | P1 | 26 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 21 |
-| Q6 | orphan-artifact | P2 | 172 |
+| Q6 | orphan-artifact | P2 | 173 |
 | Q7 | silent-failure | P0 | 34 |
 | Q8 | missing-timeout | P1 | 4 |
 | Q9 | secret-sprawl | P2 | 16 |
