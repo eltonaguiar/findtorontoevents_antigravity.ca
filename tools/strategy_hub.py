@@ -1415,6 +1415,10 @@ def render(rows, errors, agents):
     _write_atomic(os.path.join(HUB, "strategies_hub.json"), json.dumps(payload, indent=2))
     write_trade_log(_recs)
 
+    # One yardstick per class, so the row badge and the class leaderboard cannot
+    # disagree about the same row: the badge used to always say SPY, while the
+    # class panel correctly compared a crypto row with BTC and a bond row with TLT.
+    _lb_by_id = {x["id"]: x for x in class_leaderboard(rows)}
     trs = []
     for s in sorted(rows, key=lambda r: (CLASSES.index(r["asset_class"]),
                                          STATUSES.index(r["status"]), r["name"])):
@@ -1467,16 +1471,22 @@ def render(rows, errors, agents):
         hzcell = ("<span class='hz'>%s</span><br><span class='hzsub'>%s</span>"
                   % (html.escape(_hz.get("label") or "undeclared"),
                      html.escape(_hz.get("source") or ""))) if _hz else "-"
+        _cel = _lb_by_id.get(s["id"])
+        if _bench:
+            _blabel = _bench["benchmark"].replace(" buy-and-hold", "")
+            _bex, _bver = _bench["excess_ann_pct"], _bench["verdict"]
+            if _cel and _bench["verdict"] != "IS_BENCHMARK":
+                _blabel = "buy-and-hold " + str(_cel["baseline_symbol"])
+                _bex = _cel["excess_pct"]
+                _bver = "LAGS_BENCHMARK" if _bex < 0 else "BEATS_BENCHMARK"
         lag_html = ("" if not _bench else
                     ("<br><span class='ext'>IS the benchmark - no excess to report</span>"
-                     if _bench["verdict"] == "IS_BENCHMARK" else
+                     if _bver == "IS_BENCHMARK" else
                      "<br><span class='lag'>LOSES %+.1f%%/yr</span>" % _bench["strat_ann_pct"]
                      if _bench["strat_ann_pct"] <= 0 else
-                     "<br><span class='lag'>LAGS %s %+.1f%%/yr</span>"
-                     % (_bench["benchmark"].replace(" buy-and-hold", ""), _bench["excess_ann_pct"])
-                     if _bench["verdict"] == "LAGS_BENCHMARK" else
-                     "<br><span class='beat'>beats %s %+.1f%%/yr</span>"
-                     % (_bench["benchmark"].replace(" buy-and-hold", ""), _bench["excess_ann_pct"])))
+                     "<br><span class='lag'>LAGS %s %+.1f%%/yr</span>" % (_blabel, _bex)
+                     if _bver == "LAGS_BENCHMARK" else
+                     "<br><span class='beat'>beats %s %+.1f%%/yr</span>" % (_blabel, _bex)))
         evd = s.get("evidence") or {}
         # PF is not always submitted; derive it from the ledger when it is missing so
         # the TL;DR and drill-down never show a dash where the trades allow a number.
