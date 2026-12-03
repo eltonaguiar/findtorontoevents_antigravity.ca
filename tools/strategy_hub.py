@@ -469,6 +469,51 @@ def has_ledger(s):
     return isinstance(ev.get("trades"), list) and len(ev["trades"]) > 0
 
 
+def code_link_audit(rows):
+    """Every code_path that is not a file in this repo.
+
+    A row is only auditable when its code_path resolves to a file somebody can
+    open. A path that names a file on its author's machine is a claim, not code:
+    the page must not link it, and a build must say so out loud instead of
+    shipping 150 rows that look sourced and are not.
+    """
+    out = []
+    for s in rows:
+        cp = str(s.get("code_path") or "")
+        if cp and not os.path.exists(os.path.join(ROOT, cp)):
+            out.append((s.get("agent"), s["id"], cp))
+    return out
+
+
+def report_code_links(rows, limit=12):
+    """Print the code-link audit. Returns how many code_paths do not resolve.
+
+    A warning, not an error, on purpose: a lane may pre-register a rule before
+    it commits its engine, and that must not take the whole page down. Pass
+    --strict-links to make --check fail on it instead.
+    """
+    bad = code_link_audit(rows)
+    if not bad:
+        print("code links: every code_path resolves to a file in this repo")
+        return 0
+    good = sum(1 for s in rows
+               if str(s.get("code_path") or "")
+               and os.path.exists(os.path.join(ROOT, str(s["code_path"]))))
+    print("WARN: %d of %d code_path(s) are not files in this repo "
+          "(%d resolve). The page shows those as absent, never as a link."
+          % (len(bad), len(rows), good))
+    per_agent = {}
+    for ag, _, _ in bad:
+        per_agent[ag] = per_agent.get(ag, 0) + 1
+    print("  by agent: " + ", ".join("%s=%d" % (k, v)
+                                     for k, v in sorted(per_agent.items())))
+    for ag, sid, cp in bad[:limit]:
+        print("  - %s/%s: %s" % (ag, sid, cp))
+    if len(bad) > limit:
+        print("  +%d more" % (len(bad) - limit))
+    return len(bad)
+
+
 def class_performance(rows):
     """Closed-trade evidence pooled per asset class.
 
@@ -1368,10 +1413,12 @@ def render(rows, errors, agents):
             code_cell = "<a href='/code/%s' target='_blank'>%s</a>" % (
                 html.escape(cp), html.escape(os.path.basename(cp)))
         elif cp:
-            code_cell = "<span class='ext' title='%s'>%s</span>" % (
-                html.escape(cp), html.escape(os.path.basename(cp.replace("\\", "/"))))
+            # A path that is not a file in this repo is a claim about another
+            # machine. Name the absence instead of printing a dead path - the
+            # path itself reads as evidence of code that nobody can open.
+            code_cell = "<span class='ext'>no file in repo</span>"
         else:
-            code_cell = "<span class='ext'>not supplied</span>"
+            code_cell = "<span class='ext'>none supplied</span>"
         _tr = (s.get("evidence") or {}).get("trades") or []
         _stamp_mix = {"intraday": 0, "date_only": 0, "unknown": 0}
         for _x in _tr:
@@ -1937,8 +1984,8 @@ __BHLB__
     h+=k('symbols',(d.symbols||[]).join(', '));
     h+='<div><span class="k">code</span>'+(d.code_path
       ?(d.code_ok?('<a href="/code/'+esc(d.code_path)+'" target="_blank">'+esc(d.code_path)+'</a>')
-        :esc(d.code_path)+' <span class="ext">(not in this repo - the path is a claim, not a file)</span>')
-      :'not supplied')+'</div>';
+        :'<span class="ext">no implementation file in this repo</span>')
+      :'<span class="ext">no implementation file supplied</span>')+'</div>';
     h+=k('submitted in',d.source_file||'not recorded')+k('status source',d.status_source||'not recorded')+k('tier',d.tier||'tier unstated');
     h+=k('horizon',(d.horizon&&d.horizon.label?d.horizon.label+' ('+(d.horizon.median_hold_days!=null?d.horizon.median_hold_days+'d':'n/a')+', '+d.horizon.source+')':'undeclared'));
     if(d.open_pick){const p=d.open_pick;const tp=(p.tp!=null?p.tp:(p.tp_pct!=null?p.tp_pct+'%':'not supplied'));const sl=(p.sl!=null?p.sl:(p.sl_pct!=null?p.sl_pct+'%':'not supplied'));
@@ -2009,10 +2056,14 @@ def main():
                     help="upsert closed trades + open picks into MySQL")
     ap.add_argument("--db-only", action="store_true",
                     help="with --publish-db, stop before rewriting the page (CI)")
+    ap.add_argument("--strict-links", action="store_true",
+                    help="with --check, exit 2 when a code_path is not a file "
+                         "in this repo (default: warn)")
     a = ap.parse_args()
     if a.seed_self:
         seed_self()
     rows, errors, agents = ingest()
+    n_bad_links = report_code_links(rows)
     if a.check:
         for e in errors:
             print("ERROR", e)
@@ -2023,7 +2074,7 @@ def main():
         if aliases:
             msg += f" (+{len(aliases)} alias declaration(s) excluded from count)"
         print(msg)
-        sys.exit(2 if errors else 0)
+        sys.exit(2 if (errors or (a.strict_links and n_bad_links)) else 0)
     if a.publish_db:
         n_trades, n_picks = publish_from_rows(rows)
         print("published %d closed trade(s) -> %s, %d open pick(s) -> %s"
