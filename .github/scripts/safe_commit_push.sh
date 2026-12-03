@@ -12,16 +12,25 @@ set -euo pipefail
 # on five 60s pull timeouts and then tried to push a stale HEAD).
 export GIT_TERMINAL_PROMPT=0
 export GIT_ASKPASS=/bin/true
-export GIT_HTTP_LOW_SPEED_LIMIT=1000
-export GIT_HTTP_LOW_SPEED_TIME=30
+# Don't kill slow-but-alive RPC transfers. Git's default low-speed guard
+# (1000 bytes/s for 30s) aborts healthy pushes/pulls on this busy repo with
+# "error: RPC failed; curl 28 Operation too slow" - seen repeatedly on
+# copy-trader scan (run 47144610813): every push attempt burned ~60s on two
+# curl-28 kills, and by the time the slow push finished the remote tip had
+# moved again, so every attempt was rejected "! [rejected] main -> main
+# (fetch first)" until the 300s commit budget ran out. 0 disables the limit.
+export GIT_HTTP_LOW_SPEED_LIMIT=0
+export GIT_HTTP_LOW_SPEED_TIME=999999
 
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=5
 START_EPOCH=$(date +%s)
 MAX_TOTAL_SECONDS=${MAX_TOTAL_SECONDS:-300} # keep commit step inside 10-min jobs (OBI)
 INITIAL_BACKOFF=3  # seconds
-GIT_NET_TIMEOUT=60  # seconds — kill hanging git network ops (pull/push) so we actually retry
-                     # instead of burning the job's timeout-minutes waiting on one hung call.
+GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT:-120}  # per-op cap. The low-speed guard no longer kills
+                                          # slow-but-alive transfers, and MAX_TOTAL_SECONDS
+                                          # below still bounds the whole step, so a longer
+                                          # per-op cap cannot overrun the job.
 
 commit_msg="$1"
 shift
@@ -34,6 +43,13 @@ fi
 
 git config user.name "github-actions[bot]"
 git config user.email "github-actions[bot]@users.noreply.github.com"
+# HTTP transport tuning for data-heavy pushes: no low-speed kill (see above),
+# a larger post buffer for big pack uploads, and HTTP/1.1 to avoid GitHub
+# server-side chunked stalls that surface as curl 28.
+git config http.lowSpeedLimit 0 || true
+git config http.lowSpeedTime 999999 || true
+git config http.postBuffer 524288000 || true
+git config http.version HTTP/1.1 || true
 
 # Auto-inject PAT into origin URL if available (fixes 403 for workflows without explicit token)
 _TOKEN="${TOKEN_FOR_PUSH:-${GH_PAT:-}}"
@@ -155,7 +171,17 @@ for attempt in $(seq 1 $MAX_RETRIES); do
                 echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
                 exit 0
             fi
-            echo "No new diff, but local HEAD is ahead of origin/main — retrying push of existing commit"
+            echo "No new diff, but local HEAD is ahead of origin/main - retrying push of existing commit"
+            # Re-integrate the latest remote tip NOW, immediately before the push.
+            # With dozens of workflows writing to main, the base can move again
+            # between the loop-top pull and this push; pushing a stale base is the
+            # #1 cause of "! [rejected] main -> main (fetch first)" rejections.
+            # Rebasing here closes that window.
+            timeout "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+                echo "Pre-push rebase failed or timed out, trying merge strategy..."
+                git rebase --abort 2>/dev/null || true
+                timeout "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+            }
         else
             echo "No changes after pull — already up to date"
             exit 0
