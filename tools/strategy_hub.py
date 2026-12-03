@@ -617,6 +617,43 @@ def horizon_of(s):
     return {"code": None, "label": "undeclared", "median_hold_days": None, "source": "none"}
 
 
+CLASS_BASELINE = {"CRYPTO": "BH-BTC", "EQUITY": "BH-SPY", "ETF": "BH-SPY",
+                  "COMMODITY": "BH-GLD", "MEMECOIN": "BH-BTC"}
+
+
+def class_leaderboard(rows):
+    """Every row against the buy-and-hold baseline of its OWN class.
+
+    SPY is the right yardstick for an equity rule and the wrong one for a crypto
+    rule, so a single SPY column understates a crypto row and overstates a bond row.
+    This compares each row with the baseline a holder of that class could actually
+    have bought, and says which baseline was used.
+    """
+    by_id = {r["id"]: r for r in rows}
+    out = []
+    for r in rows:
+        if r["id"].startswith("BH-"):
+            continue  # a baseline is the yardstick, not a competitor
+        bid = CLASS_BASELINE.get(r["asset_class"])
+        base = by_id.get(bid) if bid else None
+        if not base:
+            continue
+        rs = (r.get("benchmark") or {}).get("strat_ann_pct")
+        bs = (base.get("benchmark") or {}).get("strat_ann_pct")
+        if rs is None or bs is None:
+            continue
+        out.append({"id": r["id"], "name": r["name"], "class": r["asset_class"],
+                    "baseline": base["name"], "baseline_symbol": base["name"].replace("buyhold_", "").upper(),
+                    "row_ann_pct": rs, "baseline_ann_pct": bs,
+                    "excess_pct": round(rs - bs, 1),
+                    "horizon": (r.get("horizon") or {}).get("label"),
+                    "status": r["status"],
+                    "flag": ("IMPLAUSIBLE" if rs > 200 else
+                             "SHORT_WINDOW" if rs > 60 else "")})
+    out.sort(key=lambda x: -x["excess_pct"])
+    return out
+
+
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
@@ -637,6 +674,7 @@ def render(rows, errors, agents):
         "validation_errors": errors, "money_ready": False,
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
+        "class_baseline_leaderboard": class_leaderboard(rows),
         "strategies": rows,
     }
     _write_atomic(os.path.join(HUB, "strategies_hub.json"), json.dumps(payload, indent=2))
@@ -753,6 +791,29 @@ def render(rows, errors, agents):
                 d["closed_n"], ("%.2f" % t) if t is not None else "&mdash;",
                 d["with_closed_evidence"], d["strategies"]))
     strip_html = "".join(cards)
+    lb = payload["class_baseline_leaderboard"]
+    def _lbrow(x):
+        tone = "beat" if x["excess_pct"] > 0 else "lag"
+        return ("<tr><td>%s</td><td>%s</td><td>%s</td><td class='num'>%+.1f%%</td>"
+                "<td class='num'>%s</td><td class='num %s'>%+.1f%%</td><td>%s%s</td></tr>"
+                % (html.escape(x["class"]), html.escape(x["name"][:34]),
+                   html.escape(x["baseline"]), x["row_ann_pct"],
+                   ("%+.1f%%" % x["baseline_ann_pct"]), tone, x["excess_pct"],
+                   html.escape(str(x.get("horizon") or "-")),
+                   (" <span class='lbtab-flag'>" + x["flag"] + "</span>") if x.get("flag") else ""))
+    lb_html = ("<h3>Each row against buying and holding its own class</h3>"
+               "<div class='meta'>SPY is the wrong yardstick for crypto and the wrong one for bonds. "
+               "This compares each row with the class baseline a holder could actually buy "
+               "(ETF/EQUITY&rarr;SPY, CRYPTO&rarr;BTC, COMMODITY&rarr;GLD); classes with no baseline "
+               "are omitted rather than guessed.</div>"
+               "<table class='lbtab'><tr><th>class</th><th>row</th><th>baseline</th>"
+               "<th>row ann.</th><th>baseline ann.</th><th>excess</th><th>horizon</th></tr>"
+               + "".join(_lbrow(x) for x in lb[:8])
+               + ("" if len(lb) <= 8 else
+                  "<tr><td colspan='7' class='meta'>... and the worst 4 of %d</td></tr>" % len(lb)
+                  + "".join(_lbrow(x) for x in lb[-4:]))
+               + "</table>") if lb else ""
+
     excl_html = ("" if not excluded else
                  "<b>%d</b> row(s) report n&gt;0 with no per-trade ledger and are excluded "
                  "from these numbers (see Evidence minimum v1.1)." % excluded)
@@ -780,11 +841,17 @@ def render(rows, errors, agents):
     _opens = [s for s in rows if (s.get("evidence") or {}).get("current_pick")]
     _bracketed = [s for s in _opens if any(k in (s["evidence"]["current_pick"] or {})
                                            for k in ("tp", "sl", "tp_pct", "sl_pct"))]
+    _tr_all = [t for s in rows for t in ((s.get("evidence") or {}).get("trades") or [])]
+    _tgt = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "TARGET")
+    _stp = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "STOP")
     tpsl_html = ("%d row(s) report an open pick; %d of those declare a TP and/or SL. "
                  "The schema now requires tp/sl keys on a pick (null allowed) so 'no bracket' "
                  "is distinguishable from 'not supplied'; today the hub records the exits "
-                 "that fired (STOP/TARGET) without their levels."
-                 % (len(_opens), len(_bracketed)))
+                 "that fired (STOP/TARGET) without their levels. "
+                 "%d of %d closed trades exited by bracket (%d TARGET, %d STOP), and not one "
+                 "records the level it was set at, so those brackets cannot be reconstructed - "
+                 "only forward-collected."
+                 % (len(_opens), len(_bracketed), _tgt + _stp, len(_tr_all), _tgt, _stp))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
     no_closed = len(rows) - len(tracked)
     def _last_bar(rel):
@@ -891,6 +958,7 @@ th{background:#21262d;position:sticky;top:0}
 .cname{font-size:.72rem;letter-spacing:.06em;color:#8b949e}
 .cbig{font-size:1.22rem;font-weight:700;font-variant-numeric:tabular-nums}
 .cbig.pos{color:#3fb950}.cbig.neg{color:#f85149}.cbig.flat{color:#8b949e}
+.lbtab{border-collapse:collapse;font-size:.78rem;margin-top:6px}.lbtab td,.lbtab th{border:1px solid #30363d;padding:4px 8px}.lbtab .beat{color:#3fb950}.lbtab .lag{color:#d29922}.lbtab-flag{color:#f85149;font-size:.7rem}
 .hz{font-size:.76rem}.hzsub{color:#6e7681;font-size:.68rem}
 .lag{color:#d29922;font-size:.7rem}.beat{color:#3fb950;font-size:.7rem}
 .csub{font-size:.76rem;color:#c9d1d9}.csub2{font-size:.7rem;color:#6e7681;margin-top:2px}
@@ -969,6 +1037,7 @@ __TLDR__
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
 <div class="strip">__STRIP__</div>
+__BHLB__
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
 <div style="margin:6px 0">horizon: __HZPILLS__ <button class="h" data-h="all">ALL</button></div>
 <table id="hub"><thead><tr>
@@ -1072,6 +1141,7 @@ __TLDR__
                 .replace("__EXCL__", excl_html)
                 .replace("__CLASSPILLS__", class_pills)
                 .replace("__HZPILLS__", hz_pills)
+                .replace("__BHLB__", lb_html)
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
     return payload
