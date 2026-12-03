@@ -50,11 +50,11 @@ FUT = ["ES=F", "NQ=F", "CL=F", "GC=F"]
 START = "2017-01-01"
 LAB_START = "2019-01-01"
 COST = 6.0
-RULE_TEXT = ("Long ES/NQ/CL/GC when close > 20d SMA and ATR%% <= its 60d median; "
+RULE_TEXT = ("Long ES/NQ/CL/GC when close > 20d SMA and ATR% <= its 60d median; "
              "exit at 2xATR stop, 4xATR target, or 10 bars.")
 RULE_NOTE = ("Corrected 2026-12-03: this row quoted a 200d-SMA/ES-only rule, but its "
              "ledger was produced by tools/futures_rule_backtest.py::trend_vol_filter "
-             "(SMA20 + ATR%% filter, 2xATR stop / 4xATR target / 10-bar cap, 4 futures). "
+             "(SMA20 + ATR% filter, 2xATR stop / 4xATR target / 10-bar cap, 4 futures). "
              "See docs/strategy_hub/row_reconcile.json.")
 
 
