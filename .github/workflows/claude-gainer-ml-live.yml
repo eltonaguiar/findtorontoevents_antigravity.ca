@@ -141,7 +141,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add claude_gainer_ml/tracker/ claude_gainer_ml/data/ updates/data/ || true
           git diff --staged --quiet || git commit -m "Claude Gainer ML scan $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
-          git pull --rebase origin main || true
+          git pull --rebase --autostash origin main || { echo '::error::commit step: pull --rebase --autostash failed (unexpected: dirty tree should be stashed)'; exit 1; }
           bash .github/scripts/safe_push.sh
 
       - name: Notify sandbox on failure
