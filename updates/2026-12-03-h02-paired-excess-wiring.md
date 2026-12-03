@@ -49,7 +49,15 @@ The `pod emission audit` on commit `32a450b25ee4` is **SUCCESS**: the pod
 is explicitly `unemitted_approved`, so the audit no longer treats H-02 as a new
 phantom while the forward clock stays visible.
 
-The artifact-inventory pin in `tests/test_reports_json_parseable.py` moved
+Two CI-stability fixes rode with this PR because they were red on the same run:
+
+1. `tests/test_gha_pull_ledger.py::test_recent_surfaces_a_peer_sweep_under_a_different_key`
+   called `recent(recs, agent="peer-agent")` without `now`, so it resolved freshness
+   against the wall clock. The fixture record is dated `2026-12-02T06:00Z`; by
+   `2026-12-03T15:20Z` it is past the `run_logs` TTL and the test flips from
+   `fresh` to `stale` without any code change. Passing `now=NOW` makes the test
+   deterministic and matches the other `recent` tests.
+2. The artifact-inventory pin in `tests/test_reports_json_parseable.py` moved
 383 -> **386** because three top-level `reports/*.json` artifacts landed since
 the pin commit `d2a56531aadb` (ours plus two peer artifacts) and all 386 parse.
 Without the re-measure the 3.11 leg was red on a count assertion, not on a bad

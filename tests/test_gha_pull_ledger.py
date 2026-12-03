@@ -467,7 +467,7 @@ def test_recent_surfaces_a_peer_sweep_under_a_different_key(tmp_path):
     # An exact lookup for a per-run key still misses it, by design.
     assert latest_for(recs, "logs:run-123") is None
     # But browsing shows the peer already read 349 logs.
-    rows = recent(recs, agent="peer-agent")
+    rows = recent(recs, agent="peer-agent", now=NOW)
     assert len(rows) == 1
     assert rows[0]["cost"] == 349
     assert rows[0]["state"] == "fresh"
