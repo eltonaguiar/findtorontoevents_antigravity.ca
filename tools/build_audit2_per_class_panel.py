@@ -161,6 +161,12 @@ def build_per_class_verdicts(ledger: dict, rows: list[dict],
             "in_rollup": roll is not None,
             "in_tribunal": ver is not None,
             "field_sources": dict(FIELD_SOURCES),
+            # A1: pin one denominator on every tile — every class carries the
+            # same pinned population/cost_model/win_definition so no tile can
+            # be read in isolation without its denominator contract.
+            "population": POPULATION,
+            "cost_model": COST_MODEL,
+            "win_definition": WIN_DEFINITION,
         }
         entries.append(entry)
 
