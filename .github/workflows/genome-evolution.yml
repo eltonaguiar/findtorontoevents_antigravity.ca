@@ -43,7 +43,7 @@ jobs:
           python-version: '3.13'
 
       - name: Install dependencies
-        run: pip install pandas numpy scipy
+        run: pip install -r requirements.txt
 
       - name: Refresh price data
         run: |
@@ -99,25 +99,20 @@ jobs:
 
       - name: Commit results
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          # `crypto_data.db` is a runtime sqlite cache (re-populated by
-          # sqlite3.connect('crypto_data.db') at line 62 of this same job) and
-          # is gitignored by the `*.db` rule. Persisting it bloats history and
-          # nothing reads it across runs. Genome JSON artifacts are the
-          # durable output. Drop the .db from the commit.
-          git add quant_lab/genome_results/
-          git diff --staged --quiet || git commit -m "Genome evolution run [$(date -u +%Y-%m-%d)] top strategy: $(python -c "
-          import json, glob
-          files = sorted(glob.glob('quant_lab/genome_results/genome_results_*.json'))
-          if files:
-              data = json.load(open(files[-1]))
-              if data:
-                  print(f\"{data[0].get('name','?')[:30]} fitness={data[0].get('fitness_score',0):.3f}\")
-              else: print('no results')
-          else: print('no files')
-          ") [skip ci]"
-          bash .github/scripts/safe_push.sh
+          TOP_STRAT=$(python -c "
+import json, glob
+files = sorted(glob.glob('quant_lab/genome_results/genome_results_*.json'))
+if files:
+    data = json.load(open(files[-1]))
+    if data:
+        print(f\"{data[0].get('name','?')[:30]} fitness={data[0].get('fitness_score',0):.3f}\")
+    else: print('no results')
+else: print('no files')
+" 2>/dev/null || echo "no results")
+
+          bash .github/scripts/safe_commit_push.sh \
+            "Genome evolution run [$(date -u +%Y-%m-%d)] top strategy: $TOP_STRAT [skip ci]" \
+            quant_lab/genome_results/
 
       - name: Notify sandbox on failure
         if: failure()
