@@ -42,8 +42,8 @@ CACHE_FILES = {
     "GLD": ["data/cache/hub_scan/GLD_1d.csv", "combined_book/data/GLD.csv"],
     "USO": ["combined_book/data/USO.csv"],
     "SLV": ["combined_book/data/SLV.csv"],
-    "DBA": [],
-    "COPX": [],
+    "DBA": ["data/cache/hub_scan/DBA_1d.csv"],
+    "COPX": ["data/cache/hub_scan/COPX_1d.csv"],
 }
 CACHE_DIRS = ["data", "reports", "research", "combined_book/data"]
 
@@ -310,8 +310,8 @@ def main():
         print("verdict BLOCKED missing=", sorted(missing))
         return
 
-    # Full data present — run the family backtest.
-    closes, opens, dates = {}, {}, None
+    # Full data present — run the family backtest (inner-merge on common dates).
+    frames = {}
     for s, c in cens.items():
         df = None
         for p in c["found"]:
@@ -319,7 +319,7 @@ def main():
             try:
                 df = pd.read_csv(full, parse_dates=["Date"])
                 df = df.sort_values("Date").reset_index(drop=True)
-                if df.columns.tolist() == ["Date", "close"] or "open" not in df.columns:
+                if "open" not in df.columns:
                     df["open"] = df["close"].shift(-1)  # close-only fallback
                     df["high"] = df["close"]
                     df["low"] = df["close"]
@@ -328,13 +328,17 @@ def main():
                 continue
         if df is None:
             raise RuntimeError(f"cannot load {s}")
-        d = df.dropna(subset=["close", "open"])
-        closes[s] = d["close"].to_numpy()
-        opens[s] = d["open"].to_numpy(dtype=float)
-        if dates is None:
-            dates = d["Date"].to_numpy()
-        else:
-            assert (d["Date"].to_numpy() == dates).all(), "date axis mismatch"
+        d = df.dropna(subset=["close", "open"])[["Date", "open", "high", "low", "close"]]
+        frames[s] = d.set_index("Date")
+    # inner join across all symbols on common dates
+    merged = None
+    for s, d in frames.items():
+        merged = d if merged is None else merged.join(d, how="inner", rsuffix=f"_{s}")
+    if len(merged) == 0:
+        raise RuntimeError("no common dates across commodity symbols")
+    dates = merged.index.to_numpy()
+    closes = {s: merged["close"].to_numpy(dtype=float) for s in frames}
+    opens = {s: merged["open"].to_numpy(dtype=float) for s in frames}
 
     trades = run_cross_sectional(closes, opens, dates)
     st = compute_stats(trades)

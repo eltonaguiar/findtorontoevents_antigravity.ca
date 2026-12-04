@@ -11,17 +11,17 @@ Engine: `research/hermes_edge_lab/gates_audit4/crypto_family_engine.py` (hub-ide
 ## CRYPTO-K1
 
 - Verdict: **ACCUMULATING**
-- n=364, mean net %/trade=5.47456755529113 (IS), t_cl=2.3303813843211447, PF=1.9128909408984416, maxDD%=96.58014105687147
-- OOS: n=140, mean net%=-1.1034061234452004, t_cl=-0.7422175409662031
-- IS: n=224, mean net%=5.47456755529113, t_cl=2.988041948088257
-- Method: vol-parity top-10 by inverse realized vol; monthly-rebalanced; 7-session holds; universe = cached daily OHLCV BTC/ETH/SOL/DOGE (token-10 cap = universe size = 4); signal at close of month-end session t, entry at open of t+1, exit close of 7th session, long-only, one position per leg, no stop; cost 5 bps/side/leg (10 bps RT); realized vol = std(log ret, trailing 20d, min 15d); momentum = 0.5*ret7 + 0.5*ret30.
-- Cache files: /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BTC-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ETH-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/SOL-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/DOGE-USD_1d.csv
+- n=912, mean net %/trade=4.818337933627176 (IS), t_cl=2.397627842451405, PF=1.7831643033593498, maxDD%=99.93304142264002
+- OOS: n=350, mean net%=-0.8434613149578974, t_cl=-0.5481090453748154
+- IS: n=562, mean net%=4.818337933627176, t_cl=3.162115525670344
+- Method: vol-parity top-10 by inverse realized vol; monthly-rebalanced; 7-session holds; universe = cached daily OHLCV BTC/ETH/SOL/DOGE (token-10 cap = universe size = 10); signal at close of month-end session t, entry at open of t+1, exit close of 7th session, long-only, one position per leg, no stop; cost 5 bps/side/leg (10 bps RT); realized vol = std(log ret, trailing 20d, min 15d); momentum = 0.5*ret7 + 0.5*ret30.
+- Cache files: /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BTC-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ETH-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/SOL-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/DOGE-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/XRP-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ADA-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AVAX-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LINK-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LTC-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BNB-USD_1d.csv
 
 ## CRYPTO-K2
 
 - Verdict: **ACCUMULATING**
-- n=363, mean net %/trade=5.550224583458451 (IS), t_cl=2.3675069890234237, PF=1.9316413010189228, maxDD%=96.58014105687147
-- OOS: n=140, mean net%=-1.1034061234452004, t_cl=-0.7422175409662031
-- IS: n=223, mean net%=5.550224583458451, t_cl=3.032056844206642
-- Method: 7d/30d momentum cross-sectional rank of top-10; vol-targeted; monthly-rebalanced; 7-session holds; universe = cached daily OHLCV BTC/ETH/SOL/DOGE (token-10 cap = universe size = 4); signal at close of month-end session t, entry at open of t+1, exit close of 7th session, long-only, one position per leg, no stop; cost 5 bps/side/leg (10 bps RT); realized vol = std(log ret, trailing 20d, min 15d); momentum = 0.5*ret7 + 0.5*ret30.
-- Cache files: /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BTC-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ETH-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/SOL-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/DOGE-USD_1d.csv
+- n=911, mean net %/trade=4.847242189704983 (IS), t_cl=2.413398403447103, PF=1.7897855564539344, maxDD%=99.93304142264002
+- OOS: n=350, mean net%=-0.8434613149578974, t_cl=-0.5481090453748154
+- IS: n=561, mean net%=4.847242189704983, t_cl=3.1820167081222994
+- Method: 7d/30d momentum cross-sectional rank of top-10; vol-targeted; monthly-rebalanced; 7-session holds; universe = cached daily OHLCV BTC/ETH/SOL/DOGE (token-10 cap = universe size = 10); signal at close of month-end session t, entry at open of t+1, exit close of 7th session, long-only, one position per leg, no stop; cost 5 bps/side/leg (10 bps RT); realized vol = std(log ret, trailing 20d, min 15d); momentum = 0.5*ret7 + 0.5*ret30.
+- Cache files: /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BTC-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ETH-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/SOL-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/DOGE-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/XRP-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ADA-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AVAX-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LINK-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LTC-USD_1d.csv, /home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BNB-USD_1d.csv

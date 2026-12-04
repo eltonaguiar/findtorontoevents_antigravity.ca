@@ -220,18 +220,80 @@ def cache_files_for(spec):
     return files
 
 
+
+def run_f2_ranked(spec):
+    """F2 duration momentum: cross-sectional rank of TLT/AGG/IEF 21-session
+    returns at close t; B2a longs the top-ranked name, B2b shorts the bottom.
+    Entry at open of t+1, one position at a time, stop-first, time exit after
+    max_hold sessions. 5 bps round-trip cost (hub constant)."""
+    syms = ["TLT", "AGG", "IEF"]
+    dfs = {s: load(s).set_index("Date") for s in syms}
+    closes = pd.DataFrame({s: dfs[s]["close"] for s in syms}).dropna()
+    opens = pd.DataFrame({s: dfs[s]["open"] for s in syms}).reindex(closes.index)
+    ret21 = closes / closes.shift(21) - 1.0
+    q = spec["signal_type"]
+    n = len(ret21)
+    trades = []
+    dates = list(ret21.index)
+    pos = None
+    for i in range(n):
+        if pos is not None:
+            pos["hold"] += 1
+            exited = False
+            exit_px = None
+            dt = dates[i]
+            if spec.get("stop") is not None:
+                hl = dfs[pos["sym"]].loc[dt]
+                if pos["side"] == "long" and float(hl["low"]) <= pos["stop"]:
+                    exit_px, exited = pos["stop"], True
+                elif pos["side"] == "short" and float(hl["high"]) >= pos["stop"]:
+                    exit_px, exited = pos["stop"], True
+            if not exited and pos["hold"] >= int(spec.get("max_hold", 21)):
+                exit_px, exited = float(dfs[pos["sym"]].loc[dt, "close"]), True
+            if exited:
+                if pos["side"] == "long":
+                    pnl = (exit_px / pos["entry_px"] - 1.0 - COST) * 100.0
+                else:
+                    pnl = (pos["entry_px"] / exit_px - 1.0 - COST) * 100.0
+                trades.append({
+                    "entry_date": pos["entry_date"], "exit_date": str(dt.date()),
+                    "entry_px": pos["entry_px"], "exit_px": exit_px,
+                    "pnl": pnl, "side": pos["side"], "bars_held": pos["hold"],
+                })
+                pos = None
+        if pos is None and i + 1 < n and i >= 21:
+            r = ret21.iloc[i]
+            if pd.isna(r).all():
+                continue
+            if q == "rank21_long_top":
+                sym = r.idxmax()
+            else:
+                sym = r.idxmin()
+            entry_dt = dates[i + 1]
+            ep = float(opens.loc[entry_dt, sym])
+            pos = {
+                "entry_date": str(entry_dt.date()), "entry_px": ep, "sym": sym,
+                "side": "long" if q == "rank21_long_top" else "short",
+                "stop": spec.get("stop"), "hold": 0,
+            }
+    return trades
+
 def run_spec(spec):
     spec = dict(spec)
     if spec["family"] == "F2":
-        # AGG daily OHLCV is not in the cache -> BLOCKED (no data)
-        st = {"id": spec["id"], "verdict": "BLOCKED", "n": 0,
-              "mean": None, "t_cl": None, "pf": None, "win_rate": None,
-              "max_dd_pct": None, "blocked_reason": "AGG daily OHLCV not found in cache "
-              "(no data/cache/hub_scan/AGG_1d.csv; searched data/, research/, combined_book/data, data_lake, data/cache/fred)",
-              "IS": compute_stats([]), "OOS": compute_stats([])}
-        st["params"] = {k: spec[k] for k in ("family", "id", "signal_type", "entry",
-                                             "exit", "stop", "max_hold", "cost_bps") if k in spec}
-        st["cache_files_used"] = cache_files_for(spec)
+        trades = run_f2_ranked(spec)
+        st = compute_stats(trades)
+        is_t, oos_t = split_window(trades)
+        is_st = compute_stats(is_t)
+        oos_st = compute_stats(oos_t)
+        verdict = verdict_for(is_st, oos_st)
+        st.update({
+            "id": spec["id"], "verdict": verdict, "IS": is_st, "OOS": oos_st,
+            "max_dd_pct": max_drawdown_pct(trades), "oos_net_pct": oos_st["mean"],
+            "cache_files_used": cache_files_for(spec), "engine_script": "bond_etf_engine.py",
+            "params": {k: spec[k] for k in ("family", "id", "signal_type", "entry",
+                                            "exit", "stop", "max_hold", "cost_bps") if k in spec},
+        })
         return st
     sym = spec["symbol"]
     side = spec["side"]
@@ -284,7 +346,7 @@ def main():
                 "LQD": CACHE_FILES["LQD"] + " (last 2026-12-04)",
                 "IEF": CACHE_FILES["IEF"] + " (last 2026-12-04)",
                 "SPY": CACHE_FILES["SPY"] + " (last 2026-12-04)",
-                "AGG": CACHE_FILES["AGG"] + " (NOT FOUND -> F2 BLOCKED)",
+                "AGG": CACHE_FILES["AGG"] + " (last 2026-12-04)",
             },
             "engine_script": open(os.path.abspath(__file__), encoding="utf-8").read(),
         },
@@ -342,11 +404,11 @@ SPECS = [
     {"family": "F2", "id": "B2a", "signal_type": "rank21_long_top",
      "entry": "next_open", "exit": "close_after_max_hold", "stop": None,
      "max_hold": 21, "cost_bps": COST_BPS,
-     "desc": "Long top-ranked (21-session return) of TLT/AGG/IEF — BLOCKED (AGG cache missing)"},
+     "desc": "Long top-ranked (21-session return) of TLT/AGG/IEF (cross-sectional rank)"},
     {"family": "F2", "id": "B2b", "signal_type": "rank21_short_bottom",
      "entry": "next_open", "exit": "close_after_max_hold", "stop": None,
      "max_hold": 21, "cost_bps": COST_BPS,
-     "desc": "Short bottom-ranked (21-session return) of TLT/AGG/IEF — BLOCKED (AGG cache missing)"},
+     "desc": "Short bottom-ranked (21-session return) of TLT/AGG/IEF (cross-sectional rank)"},
     # ---- F3 rate-hedged bond momentum: TLT vs 20d SMA ----
     {"family": "F3", "id": "B3a", "symbol": "TLT", "side": "long",
      "signal_type": "tlt_gt_sma20", "entry": "next_open", "exit": "close_after_max_hold",

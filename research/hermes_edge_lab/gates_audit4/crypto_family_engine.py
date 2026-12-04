@@ -40,7 +40,7 @@ TOP_N = 10
 VOL_LOOKBACK = 20
 MIN_VOL_ROWS = 15
 
-SYMS = ["BTC", "ETH", "SOL", "DOGE"]
+SYMS = ["BTC", "ETH", "SOL", "DOGE", "XRP", "ADA", "AVAX", "LINK", "LTC", "BNB"]
 CACHE_FILES = {s: os.path.join(HUB, f"{s}-USD_1d.csv") for s in SYMS}
 ALT_FILES = {
     "BTC": os.path.join(FUND, "ohlc_BTCUSDT.csv"),
