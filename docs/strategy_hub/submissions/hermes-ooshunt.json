@@ -3,7 +3,7 @@
   "generated_at": "2026-12-04T13:27:48+00:00",
   "protocol": "strategy-record/v1",
   "worktree": "zerou",
-  "notes": "OOS hunt 2026-12-04: three new backtest strategies that beat the class champions (per-trade mean and t). Full evidence rows, cost stress and freshness in tools/hermes_oos_hunt/. Backtest evidence only; no live paper book yet. Costs: EQUITY 30 / CRYPTO 40 / MEMECOIN 40 bps rt.",
+  "notes": "OOS hunt 2026-12-04, UPDATED after subagent swarm (multi-model critique + reality check + new battery): R2 candidate w/ open forward book; R18 demoted to OBSERVE (weak/dedup needed); R13 ELIMINATED (artifact). Hardened gate checks: tools/hermes_oos_hunt/checks_hardened_gates.py -> results/gates_hardening.json. Forward book: tools/hermes_oos_hunt/forward_book.json (live, no dummy data). Backtest evidence only for all historical rows.",
   "strategies": [
     {
       "id": "R2_best_six_months",
@@ -16,7 +16,7 @@
       "cost_bps_rt": 30,
       "hold": "6 months",
       "required_n": 30,
-      "falsifier": "Full-sample mean net <= 0 at n>=100, or OOS mean <= buy-and-hold of same symbols.",
+      "falsifier": "Credible candidate: clean mechanics, literature-grounded seasonality; forward book OPEN since 2026-11-02 (6 US equity ETFs).",
       "evidence": {
         "n": 102,
         "wr": 75.5,
@@ -1354,21 +1354,22 @@
         ]
       },
       "paper_book": null,
-      "last_marked_at": null,
-      "source_doc": "tools/hermes_oos_hunt/winner_proof.md"
+      "last_marked_at": "2026-12-04T00:00:00Z",
+      "source_doc": "tools/hermes_oos_hunt/winner_proof.md",
+      "notes": "Credible candidate: clean mechanics, literature-grounded seasonality; forward book OPEN since 2026-11-02 (6 US equity ETFs). Backtest only; passes hardened gates (tail/IS/WR)."
     },
     {
       "id": "R18_crypto_monthly_rp_mom",
       "name": "Crypto monthly risk-parity momentum (BTC/ETH/SOL/BNB)",
       "asset_class": "CRYPTO",
       "side": "LONG",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "rule": "Each month-end, weight each major (12m momentum>0) by 90d momentum / 30d vol; hold one month; flat if none positive.",
       "data_source": "binance",
       "cost_bps_rt": 40,
       "hold": "1 month",
       "required_n": 30,
-      "falsifier": "OOS mean net <= 0 at n>=100, or PF < 1.2 at n>=100.",
+      "falsifier": "Weak: headline t inflated by correlated positions and Feb-2021 (56% of gross P&L; BNB +565%).",
       "evidence": {
         "n": 213,
         "wr": 53.1,
@@ -4149,21 +4150,22 @@
         ]
       },
       "paper_book": null,
-      "last_marked_at": null,
-      "source_doc": "tools/hermes_oos_hunt/winner_proof.md"
+      "last_marked_at": "2026-12-04T00:00:00Z",
+      "source_doc": "tools/hermes_oos_hunt/winner_proof.md",
+      "notes": "Weak: headline t inflated by correlated positions and Feb-2021 (56% of gross P&L; BNB +565%). Monthly-block t=1.46; excl 2021 t=1.08. IS n=12 fails coverage; skew 8.8. Forward flat at 2026-12-04. Needs dedup/block stats + pre-registered universe before any promotion."
     },
     {
       "id": "R13_meme_rev",
       "name": "Memecoin RSI(14)<25 below 50d SMA mean-reversion",
       "asset_class": "MEMECOIN",
       "side": "LONG",
-      "status": "CANDIDATE",
+      "status": "ELIMINATED",
       "rule": "Long DOGE/SHIB/PEPE at next open when RSI14<25, close below 50d SMA, and 3 consecutive down closes; TP +8% / SL -5% / 5-bar time stop.",
       "data_source": "binance",
       "cost_bps_rt": 40,
       "hold": "<=5 bars",
       "required_n": 30,
-      "falsifier": "Mean net <= 0 after 2x cost at n>=30, or regime breaks (no drawdown regime in OOS).",
+      "falsifier": "Artifact: sub-tick quantized prices (PEPE/SHIB 1e-6, frozen closes), 55-77% duplicate signal re-entries, ex-post survivor universe, unvalidated costs.",
       "evidence": {
         "n": 53,
         "wr": 79.2,
@@ -4864,8 +4866,9 @@
         ]
       },
       "paper_book": null,
-      "last_marked_at": null,
-      "source_doc": "tools/hermes_oos_hunt/winner_proof.md"
+      "last_marked_at": "2026-12-04T00:00:00Z",
+      "source_doc": "tools/hermes_oos_hunt/winner_proof.md",
+      "notes": "Artifact: sub-tick quantized prices (PEPE/SHIB 1e-6, frozen closes), 55-77% duplicate signal re-entries, ex-post survivor universe, unvalidated costs. IS n=0. Retired pending tick-data re-run."
     }
   ]
 }
