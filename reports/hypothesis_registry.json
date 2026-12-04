@@ -5728,11 +5728,88 @@
             },
             "economic_prior": "A crash gate is a tail-risk instrument: it is expected to cost mean return and buy back drawdown. Judging it by mean return per trade (H-285's criterion) asks it to be something it is not. If an investor targets return-to-drawdown, a 20% return give-up for a 50% drawdown cut is an improvement, and the correct test is Calmar, not mean.",
             "falsifier": "OOS Calmar improvement < 25%, or more than 25% of CAGR given up, or the full sample disagrees - any one means the gate does not pay for itself and should stay rejected",
-            "status": "REGISTERED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_source": "data/cache/hub_scan daily (SPY/QQQ/GLD/TLT/IWM, VIX)",
             "cost_bps_rt": 8,
-            "retrospective": "yes - the underlying price panel and the H-285 trade lists have already been examined, so this is a retrospective re-analysis on a NEW metric, not a confirmatory out-of-sample test; a positive result licenses forward paper testing only"
+            "retrospective": "yes - the underlying price panel and the H-285 trade lists have already been examined, so this is a retrospective re-analysis on a NEW metric, not a confirmatory out-of-sample test; a positive result licenses forward paper testing only",
+            "verdict_note": "NOT JUSTIFIED. On the daily equity curve the gate does cut the drawdown - maxDD -30.8% -> -23.8% full sample, annVol 11.9% -> 8.6% - but it gives up too much return to be worth it: OOS CAGR 13.17% -> 7.81% (retains 59%, bar was 75%) and OOS Calmar 0.43 -> 0.33 (x0.77, bar was x1.25). Full-sample Calmar is flat (0.19 -> 0.18). Sharpe also falls OOS (0.83 -> 0.70). Mechanism: the gate holds cash 44.1% of the time vs 61.9% invested, and it closes AFTER the damage (SPY below 200d, VIX above its 80th pct) so it re-enters late and misses the recovery - the 2019-2026 bull is exactly where the base earned its return. H-285 stays rejected, now on the objective it was designed for, not just on mean return. Retrospective: panel and trade lists were already seen; thresholds were fixed before the equity curves were built.",
+            "decided_at": "2026-12-04",
+            "metrics": {
+                "base": {
+                    "full": {
+                        "days": 8520,
+                        "cagr_pct": 5.98,
+                        "max_dd_pct": -30.75,
+                        "calmar": 0.19,
+                        "ann_vol_pct": 11.87,
+                        "sharpe": 0.55,
+                        "total_x": 7.14
+                    },
+                    "is": {
+                        "days": 6528,
+                        "cagr_pct": 3.87,
+                        "max_dd_pct": -24.55,
+                        "calmar": 0.16,
+                        "ann_vol_pct": 10.03,
+                        "sharpe": 0.43,
+                        "total_x": 2.67
+                    },
+                    "oos": {
+                        "days": 1992,
+                        "cagr_pct": 13.17,
+                        "max_dd_pct": -30.75,
+                        "calmar": 0.43,
+                        "ann_vol_pct": 16.54,
+                        "sharpe": 0.83,
+                        "total_x": 2.66
+                    },
+                    "exposure_pct": 61.9,
+                    "trades": 753
+                },
+                "gated": {
+                    "full": {
+                        "days": 8520,
+                        "cagr_pct": 4.24,
+                        "max_dd_pct": -23.76,
+                        "calmar": 0.18,
+                        "ann_vol_pct": 8.6,
+                        "sharpe": 0.53,
+                        "total_x": 4.07
+                    },
+                    "is": {
+                        "days": 6528,
+                        "cagr_pct": 3.16,
+                        "max_dd_pct": -21.57,
+                        "calmar": 0.15,
+                        "ann_vol_pct": 7.33,
+                        "sharpe": 0.46,
+                        "total_x": 2.24
+                    },
+                    "oos": {
+                        "days": 1992,
+                        "cagr_pct": 7.81,
+                        "max_dd_pct": -23.76,
+                        "calmar": 0.33,
+                        "ann_vol_pct": 11.83,
+                        "sharpe": 0.7,
+                        "total_x": 1.81
+                    },
+                    "exposure_pct": 44.1,
+                    "trades": 537
+                },
+                "ratios": {
+                    "result": "NOT JUSTIFIED",
+                    "checks": {
+                        "oos_calmar_up_25pct": "False",
+                        "oos_keeps_75pct_cagr": "False",
+                        "full_sample_agrees": "False"
+                    },
+                    "oos_calmar_ratio": 0.767,
+                    "oos_cagr_retention": 0.593,
+                    "full_calmar_ratio": 0.947
+                }
+            }
         }
     ],
     "fork2_new_signals": [
