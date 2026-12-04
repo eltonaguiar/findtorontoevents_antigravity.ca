@@ -2646,6 +2646,7 @@ def render(rows, errors, agents):
             "rule_is_id": _rule_is_id, "side_conflict": _side_conflict,
             "cluster_sign_flip": _flip, "post_hoc": _posthoc,
             "ladder": ladder_of(s),
+            "notes": evd.get("notes"),
             "audit3": audit3_result,
         }
         trs.append(
@@ -3387,6 +3388,7 @@ __BHLB__
     const k=(label,val)=>'<div><span class="k">'+label+'</span>'+esc(val)+'</div>';
     let h='<div class="dl"><span class="dclose">[close]</span><b>'+esc(d.name)+'</b> ('+esc(d.id)+') &middot; '+esc(d.class)+' &middot; '+esc(d.agent)+'<br>';
     h+=k('status',d.status+' / '+(d.tier||'tier unstated'))+k('rule',d.rule)+k('falsifier',d.falsifier);
+    if(d.notes){h+=k('notes',d.notes);}
     if(d.gross_mean_pct!=null){h+=k('gross vs net',d.gross_mean_pct+'% gross -> '+d.net_mean_pct+'% net per closed trade (cost '+d.cost_drag_bps+'bps)'+(d.gross_mean_pct<0?' - the rule already loses money GROSS, so slippage is not the cause of the loss':(d.net_mean_pct<0?' - positive gross, negative net: cost alone kills it':'')));}
     if(d.ladder){h+=k('ladder (recomputed)',d.status==='RETIRED'?'ladder would say '+d.ladder+'; RETIRED overrides it because the ledger stopped over 2 years ago':(d.ladder===d.status?d.ladder+' - agrees with the status column':d.ladder+' - differs from the status column ('+d.status+')'));}
     h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
