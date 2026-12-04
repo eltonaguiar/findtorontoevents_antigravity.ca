@@ -1589,7 +1589,11 @@ def render(rows, errors, agents):
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
-        "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"], **p}
+        "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"],
+                        "asset_class": s.get("asset_class"),
+                        "code_path": s.get("code_path"),
+                        "entry_et": _stamp(p.get("entry_ts"))[1],
+                        **p}
                        for s in rows for p in [open_pick_of(s)] if p],
         "recent_closed": _recs[:40], "closed_trade_count": len(_recs),
         "timestamp_view": _timestamp_view(_recs),
@@ -1618,7 +1622,21 @@ def render(rows, errors, agents):
             # A path that is not a file in this repo is a claim about another
             # machine. Name the absence instead of printing a dead path - the
             # path itself reads as evidence of code that nobody can open.
-            code_cell = "<span class='ext'>no file in repo</span>"
+            # The row still has to be auditable, so fall back to the agent's own
+            # strategy record (its submission JSON) and keep the dead path as a
+            # tooltip rather than a link nobody can follow.
+            _rec = str(s.get("source_file") or "")
+            if not (_rec and os.path.exists(os.path.join(ROOT, _rec))):
+                _guess = os.path.join("docs", "strategy_hub", "submissions",
+                                      "%s.json" % str(s.get("agent") or ""))
+                _rec = _guess if os.path.exists(os.path.join(ROOT, _guess)) else ""
+            if _rec:
+                code_cell = ("<span class='ext' title='declared code_path %s &mdash; not in this repo'>"
+                             "no impl</span> <a href='/code/%s' target='_blank'>record</a>"
+                             % (html.escape(cp, quote=True), html.escape(_rec)))
+            else:
+                code_cell = ("<span class='ext' title='declared code_path %s &mdash; not in this repo'>"
+                             "no file in repo</span>" % html.escape(cp, quote=True))
         else:
             code_cell = "<span class='ext'>none supplied</span>"
         _tr = (s.get("evidence") or {}).get("trades") or []
@@ -1867,6 +1885,68 @@ def render(rows, errors, agents):
                      "separate pipeline at "
                      "<a href='https://findtorontoevents.ca/audit/picks-now.html' target='_blank' rel='noopener'>"
                      "findtorontoevents.ca/audit/picks-now.html</a>.")
+    # ---- PICK AUDIT: open date/time in ET, per asset class, with a source link ----
+    # The question "what is open, when did it open, in which class, and where is the
+    # code?" used to need a JSON reader. This answers it on the page, and lists every
+    # class on the board so a class with no live pick is visibly empty, not absent.
+    def _codelink(s):
+        cp = str(s.get("code_path") or "").strip()
+        if cp and os.path.exists(os.path.join(ROOT, cp)):
+            return "<a href='/code/%s' target='_blank' rel='noopener'>%s</a>" % (
+                html.escape(cp, quote=True), html.escape(os.path.basename(cp)))
+        _rec = os.path.join("docs", "strategy_hub", "submissions",
+                            "%s.json" % str(s.get("agent") or ""))
+        if os.path.exists(os.path.join(ROOT, _rec)):
+            return ("<span class='ext'>no impl</span> "
+                    "<a href='/code/%s' target='_blank' rel='noopener'>record</a>"
+                    % html.escape(_rec))
+        return "<span class='fals'>none</span>"
+
+    def _age_h(ts):
+        d = _dts(ts)
+        if not d:
+            return "-"
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=_dt.timezone.utc)
+        h = (_dt.datetime.now(_dt.timezone.utc) - d).total_seconds() / 3600.0
+        return ("%.1f h" % h) if h < 48 else ("%.1f d" % (h / 24.0))
+
+    _classes = sorted({str(s.get("asset_class") or "UNKNOWN") for s in rows})
+    _by_class = {}
+    for s, pk in _picks:
+        _by_class.setdefault(str(s.get("asset_class") or "UNKNOWN"), []).append((s, pk))
+    _empty = [c for c in _classes if c not in _by_class]
+    _audit_rows = []
+    for c in _classes:
+        for s, pk in sorted(_by_class.get(c, []),
+                            key=lambda sp: str(sp[1].get("entry_ts") or ""), reverse=True):
+            eu, ee = _stamp(pk.get("entry_ts"))
+            _audit_rows.append(
+                "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"
+                "<td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                % (html.escape(c), html.escape(str(ee or "-")), html.escape(str(eu or "-")),
+                   html.escape(_age_h(pk.get("entry_ts"))),
+                   html.escape(str(pk.get("symbol"))), html.escape(str(pk.get("side"))),
+                   html.escape(_fmt_px(pk.get("entry_px"))),
+                   html.escape("TP %s / SL %s" % (
+                       _fmt_px(pk.get("tp") if pk.get("tp") is not None else pk.get("tp_pct")),
+                       _fmt_px(pk.get("sl") if pk.get("sl") is not None else pk.get("sl_pct")))),
+                   html.escape("%s / %s" % (s["agent"], s["id"])), _codelink(s)))
+    audit_html = (
+        "<div style='margin-top:14px'><b>PICK AUDIT &mdash; open date/time in ET, per asset class</b> "
+        "<span class='rule'>(%d open pick(s) in %d class(es). ET is America/New_York with the zone "
+        "abbreviation, so a 23:00 EST fill opened the previous UTC day. Every class on the board is "
+        "listed: %s)</span></div>"
+        % (len(_picks), len(_by_class),
+           ("empty: " + ", ".join(html.escape(c) for c in _empty)) if _empty else "no empty class")
+    ) + (
+        "<table class='lbtab' id='audittb'><tr><th>asset class</th><th>open (ET)</th><th>open (UTC)</th>"
+        "<th>age</th><th>symbol</th><th>side</th><th>entry px</th><th>TP / SL</th>"
+        "<th>strategy</th><th>code</th></tr>"
+    ) + ("".join(_audit_rows) if _audit_rows else
+         "<tr><td colspan='10' class='fals'>No open pick on the board right now; closed history is below.</td></tr>"
+         ) + "</table>"
+    open_html += audit_html
     # A preview built from `_recs[:12]` is all intraday today, so the date-only
     # filter rendered an empty table and looked broken. Take the newest of each
     # stamp kind instead, so both filters have rows to show and the label says so.
