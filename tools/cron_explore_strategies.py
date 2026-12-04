@@ -131,6 +131,11 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
     log("\n## 3. Previously-blocked rules on free feeds")
     run([sys.executable, "tools/unblock_rules.py"], "unblock_rules.py")
 
+    # 3b. Cross-family exploration sweep (TA / candlestick / growth-screener
+    #     families x asset classes; audit3 gates incl. DSR multiplicity + G8).
+    log("\n## 3b. Exploration sweep")
+    run([sys.executable, "tools/strategy_explorer.py"], "strategy_explorer.py", timeout=1800)
+
     # 4. Parameter sweeps
     log("\n## 4. Parameter sweeps on strong families")
     run([sys.executable, "tools/etf_momentum_sweep.py"], "etf_momentum_sweep.py")
