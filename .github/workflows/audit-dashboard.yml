@@ -1056,7 +1056,9 @@ jobs:
             # Safety check: conflict markers in generated files (belt-and-suspenders)
             if grep -rq '<<<<<<' audit_dashboard/index.html; then
               echo "Conflict markers found in index.html after merge — regenerating"
-              python -m audit_trail.dashboard_generator 2>&1 || true
+              # Must not swallow generator failure (S0): a green push with conflict
+              # markers still in HTML is worse than failing this attempt and retrying.
+              python -m audit_trail.dashboard_generator 2>&1
               # dashboard_data.json / dashboard_payload.json intentionally NOT
               # re-added here — see the repo-bloat note on the PHASE 1 git-add
               # loop above. They are .gitignored and FTP-deployed, not committed.
@@ -1096,8 +1098,11 @@ jobs:
               git add audit_dashboard/data/hybrid_gate_report.json
               git commit -m "chore(audit-dashboard): hybrid gate report [skip ci]" || true
             fi
-            # Verify publish consistency (advisory check — non-fatal by design)
-            python3 .github/scripts/verify_dashboard_publish_consistency.py || true
+            # Verify publish consistency — still non-fatal for the push loop, but
+            # surface a visible ::warning instead of silent `|| true` (S0 soft-mask).
+            if ! python3 .github/scripts/verify_dashboard_publish_consistency.py; then
+              echo "::warning title=publish consistency check failed::verify_dashboard_publish_consistency.py exited non-zero; push continues but published HTML may disagree with FTP/data"
+            fi
             # Push attempt (sanitize output to avoid leaking PAT in error messages).
             # NOTE: `set -e` (default in GHA shell: bash) exits the step on a failed
             # command-substitution assignment BEFORE `push_rc=$?` runs. Without the
