@@ -5712,6 +5712,27 @@
                     ]
                 }
             }
+        },
+        {
+            "id": "H-290",
+            "asset_class": "ETF",
+            "family": "sector_momentum_12_1_risk_gate",
+            "description": "H-285's crash gate re-scored on the objective it was built for. ET-02 = monthly top-3 of SPY/QQQ/GLD/TLT/IWM by 12-1 momentum, equal weight, 21-bar holds, next-open fills. The gate skips a rebalance when, on the prior close, SPY is below its 200d SMA OR VIX is above its trailing 252d 80th percentile; skipped months sit in cash. This arm builds the DAILY portfolio equity curve for base and gated books and compares annualised return, max drawdown and Calmar (CAGR/|maxDD|) rather than mean return per trade.",
+            "test_statistic": "Calmar_gated / Calmar_base and CAGR_gated / CAGR_base on OOS (2019-01-01..2026-12-04), with the full sample reported alongside; max drawdown is measured on the daily equity curve, peak to trough",
+            "acceptance_criteria": {
+                "oos_calmar_ratio_min": 1.25,
+                "oos_cagr_retention_min": 0.75,
+                "full_sample_calmar_ratio_min": 1.0,
+                "decision_rule": "gate is JUSTIFIED only if OOS Calmar improves by at least 25% AND at least 75% of the annualised return is retained AND the full sample agrees in direction; otherwise the return given up is not paid back in drawdown terms",
+                "note": "thresholds fixed before any equity curve was computed"
+            },
+            "economic_prior": "A crash gate is a tail-risk instrument: it is expected to cost mean return and buy back drawdown. Judging it by mean return per trade (H-285's criterion) asks it to be something it is not. If an investor targets return-to-drawdown, a 20% return give-up for a 50% drawdown cut is an improvement, and the correct test is Calmar, not mean.",
+            "falsifier": "OOS Calmar improvement < 25%, or more than 25% of CAGR given up, or the full sample disagrees - any one means the gate does not pay for itself and should stay rejected",
+            "status": "REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_source": "data/cache/hub_scan daily (SPY/QQQ/GLD/TLT/IWM, VIX)",
+            "cost_bps_rt": 8,
+            "retrospective": "yes - the underlying price panel and the H-285 trade lists have already been examined, so this is a retrospective re-analysis on a NEW metric, not a confirmatory out-of-sample test; a positive result licenses forward paper testing only"
         }
     ],
     "fork2_new_signals": [
