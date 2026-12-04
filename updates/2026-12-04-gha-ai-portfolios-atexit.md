@@ -30,4 +30,4 @@ python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ai-model-portfol
 
 ## Diagnostic (for #1389)
 
-`log_reviewed: YES` — engine soft-masked under `continue-on-error`; root cause `NameError: atexit` in `tools/portfolios/prices.py` (module import aborts before any book write).
+`log_reviewed: YES` — job log 47222754193: `NameError: name 'atexit' is not defined` at `prices.py:64` during `run_daily` import; `##[error]Process completed with exit code 1` on engine + export; job conclusion still `success` via `continue-on-error`.
