@@ -31,7 +31,7 @@ OUT = os.path.join(REPO, "research", "hermes_edge_lab")
 REPORT = os.path.join(REPO, "reports", "forward_tracker.log")
 STATE_PATH = os.path.join(OUT, "forward_state.json")
 HERMES_PATH = os.path.join(SUB, "hermes.json")
-KEYS = ["N01", "N02", "N03", "N04", "N05", "N06"]
+KEYS = ["N01", "N02", "N03", "N04", "N05", "N06", "N07"]
 
 def load_daily(sym):
     df = pd.read_csv(os.path.join(HUB, f"{sym}_1d.csv"), parse_dates=["Date"]).set_index("Date").sort_index()
@@ -49,7 +49,7 @@ def sma(s, n):
 def rvolf(df, n=20):
     return df["close"].pct_change().rolling(n).std() * math.sqrt(252)
 
-def replay(df, sig, side, cost_bps, hold, atr_mult=None, name="X"):
+def replay(df, sig, side, cost_bps, hold, atr_mult=None, name="X", stop_pct=None):
     """Same bracket logic as the lab engine; returns (closed_trades, open_pos)."""
     a = atr(df); o, h, l, c = df["open"], df["high"], df["low"], df["close"]
     trades, pos = [], None
@@ -59,7 +59,9 @@ def replay(df, sig, side, cost_bps, hold, atr_mult=None, name="X"):
         if pos is None and t in sig_set:
             e = float(o.iloc[i])
             stop = None
-            if atr_mult and not math.isnan(a.iloc[i - 1]):
+            if stop_pct is not None:
+                stop = e * (1 - stop_pct) if side == "LONG" else e * (1 + stop_pct)
+            elif atr_mult and not math.isnan(a.iloc[i - 1]):
                 stop = e - atr_mult * a.iloc[i - 1] if side == "LONG" else e + atr_mult * a.iloc[i - 1]
             pos = dict(ei=i, ets=df.index[i], epx=e, stop=stop, side=side)
             continue
@@ -139,6 +141,12 @@ def build(k):
         va = vix["close"].reindex(vxx.index).ffill()
         v3a = vix3m["close"].reindex(vxx.index).ffill()
         return [replay(vxx, va < v3a, "SHORT", 20, 10, None, name="VXX")]
+    if k == "N07":
+        df = load_daily("SPY")
+        last = df.groupby(df.index.to_period("M")).apply(lambda x: x.index[-1])
+        sig = pd.Series(False, index=df.index)
+        sig.loc[list(last)] = True
+        return [replay(df, sig, "LONG", 5, 3, None, name="SPY", stop_pct=0.02)]
     raise ValueError(k)
 
 def clustered_t(trades):
@@ -197,7 +205,7 @@ def main():
                      "N02": ["BTC-USD", "ETH-USD", "SOL-USD"],
                      "N03": ["GC=F", "SI=F", "CL=F", "HG=F", "NG=F", "GLD"],
                      "N04": ["CL=F", "GC=F", "HG=F", "NG=F", "SI=F"],
-                     "N05": ["DOGE-USD"], "N06": ["VXX"]}[k]
+                     "N05": ["DOGE-USD"], "N06": ["VXX"], "N07": ["SPY"]}[k]
         for sym in meta_syms:
             d = sym.replace("=F", "_F")
             try:
