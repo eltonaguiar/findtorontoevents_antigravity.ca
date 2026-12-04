@@ -1,0 +1,52 @@
+name: Copy Trader Source Freshness Watchdog
+
+# Guards against the SILENT failure where the copy-trader-intelligence run
+# stays green while per-source feeds go stale (binance/htx/dydx were frozen
+# for weeks). Runs the staleness report against expected-active sources and
+# fails loudly if any is older than the threshold. Does not depend on the
+# copy-trader run itself, so a dead feed is caught even when that run is
+# green.
+
+on:
+  schedule:
+    # Every 6h, offset to avoid the :00/:10/:30 cluster.
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copy-trader-freshness-watchdog
+  cancel-in-progress: false
+
+jobs:
+  freshness-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            copy_trader_intel
+          sparse-checkout-cone-mode: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Run source freshness report
+        env:
+          CT_MAX_AGE_DAYS: '7'
+        run: python copy_trader_intel/source_freshness_report.py
+
+      - name: Upload freshness manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-freshness
+          path: copy_trader_intel/data/source_freshness.json
+          if-no-files-found: warn
