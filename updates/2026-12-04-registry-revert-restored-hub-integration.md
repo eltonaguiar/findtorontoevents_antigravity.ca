@@ -99,7 +99,7 @@ guard is that the number is *known*, not that the commits are published.
 | `tests/test_strategy_hub_registry_coverage.py` | 5 passed (off-board named, post-hoc labelled, no `family` match) |
 | Full patched generator on real submissions | `191 strategies from 17 agent(s)`, page written |
 | Panel on the restored 227-entry registry | `227 registered rule(s), 220 with no row`; `H-305`, `H-306`, `H-310`, `H-315` all listed |
-| `/strategies.html` on `:5173` | 200 (was 404) |
+| `/strategies.html` on a fresh `serve_local` (`:5199`) | 200 (was 404); the long-running `:5173` process serves it after a restart |
 | `py_compile` on every touched Python file | OK |
 
 Local `docs/strategy_hub/` was snapshotted and restored, because another agent's
