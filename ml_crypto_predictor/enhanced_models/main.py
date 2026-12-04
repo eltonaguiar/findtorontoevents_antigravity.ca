@@ -41,10 +41,16 @@ def cmd_train(quick: bool = False, massive: bool = False):
         timeframes = ["1h", "4h", "1d"]
     
     summary = train_full_suite(pairs=pairs, timeframes=timeframes)
-    
+
+    n_models = int(summary.get("total_models", 0) or 0)
     print("\n✅ Training complete!")
-    print(f"   Models trained: {summary.get('total_models', 0)}")
+    print(f"   Models trained: {n_models}")
     print(f"   A/B winner: {summary.get('ab_test_winner', 'N/A')}")
+    # Soft-green on run 47242592626: train-quick reported success with 0 models
+    # (all pairs skipped for 0 samples) while feedback dump also FileNotFoundError'd.
+    if n_models <= 0:
+        print("::error title=enhanced-ml-train::trained 0 models — failing critical train path")
+        sys.exit(1)
     return summary
 
 

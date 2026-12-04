@@ -270,7 +270,10 @@ jobs:
       - name: Multi-Asset Scanner (forex/equity/commodity/futures)
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python multi_asset/scanner.py || echo 'Multi-asset scanner failed (non-fatal)'
+        run: |
+          if ! python multi_asset/scanner.py; then
+            echo "::warning title=multi-asset-scanner::scanner exited non-zero (non-fatal for pick emission; KeyError Close / data gaps must not stay silent)"
+          fi
 
       # Stamp trust_tier + conviction on active picks (unblocks HC gate)
       # Prior to this step being wired, trust_tier was None on 130/130 active
@@ -765,7 +768,10 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m alpha_engine.auto_tuner || echo "Auto-tuner run failed (non-fatal)"
+        run: |
+          if ! python -m alpha_engine.auto_tuner; then
+            echo "::warning title=auto-tuner::auto_tuner exited non-zero (drawdown gating / ML retrain skipped this cycle)"
+          fi
 
       #  Auto DNA Mutator: create inverse + amplification mutations 
       - name: Auto DNA Mutator (mutate before kill)

@@ -91,8 +91,19 @@ def main() -> int:
             ov = json.loads(OVERLAY.read_text())
             payload = ov.get("picks") or ov.get("signals") or ov.get("series") or []
             if not payload:
-                problems.append("B/OVERLAY: snapshot present but payload EMPTY "
-                                "(fetcher returned nothing — the pre-#575 no-op signature)")
+                # Intentional empty (Kalshi/Polymarket disagreement / HOLD) still
+                # writes generated_at + pick_count=0. Warn-only, not pre-#575 no-op.
+                if ov.get("generated_at") is not None or "pick_count" in ov:
+                    warns.append(
+                        "B/OVERLAY: payload EMPTY with generated_at/pick_count "
+                        f"(pick_count={ov.get('pick_count', 0)}) — likely "
+                        "consensus disagreement/HOLD, not a fetcher no-op"
+                    )
+                else:
+                    problems.append(
+                        "B/OVERLAY: snapshot present but payload EMPTY "
+                        "(fetcher returned nothing — the pre-#575 no-op signature)"
+                    )
         except Exception as exc:
             problems.append(f"B/OVERLAY: unreadable ({exc})")
 
