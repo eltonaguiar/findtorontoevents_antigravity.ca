@@ -38,7 +38,7 @@ CLASS_UNIVERSE = {
     "ETF": ["SPY", "QQQ", "IWM", "SPX"],
     "BOND": ["TLT", "IEF", "SHY", "HYG", "LQD"],
     "COMMODITY": ["GC=F", "CL=F", "SI=F", "HG=F", "NG=F"],
-    # The seven pairs the z-fade pre-registrations use (H-303 widened this from
+    # The seven pairs the z-fade pre-registrations use (H-304 widened this from
     # the four majors; NZD/CAD/CHF had no panel file before 2026-12-04).
     "FOREX": ["EURUSD=X", "GBPUSD=X", "USDJPY=X", "AUDUSD=X",
               "NZDUSD=X", "USDCAD=X", "USDCHF=X"],

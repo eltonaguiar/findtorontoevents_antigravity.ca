@@ -54,11 +54,11 @@ yfinance under the **unsanitised** spelling so `panel_paths` resolves them:
 | USDCAD=X | 6,039 | 2003-09-17..2026-12-04 |
 | USDCHF=X | 6,037 | 2003-09-17..2026-12-04 |
 
-Pre-registered as **H-303 before the run** (the question was whether the four-major
+Pre-registered as **H-304 before the run** (the question was whether the four-major
 0-survivor result was a universe artefact), then `CLASS_UNIVERSE["FOREX"]` widened
 to the seven pairs the z-fade pre-registrations already use.
 
-Result — **H-303 REJECTED, 0 of 21 FX cells survive** at the same 153-cell bar
+Result — **H-304 REJECTED, 0 of 21 FX cells survive** at the same 153-cell bar
 (|t| ≈ 3.59):
 
 | evidence | four pairs | seven pairs |
