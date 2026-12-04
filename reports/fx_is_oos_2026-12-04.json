@@ -1,9 +1,18 @@
 {
- "generated_at": "2026-12-04T12:18:31.606307+00:00",
- "tests": 20,
- "survivors": 0,
+ "generated_at": "2026-12-04T12:38:08.903535+00:00",
  "class": "FOREX",
- "note": "H-301 FX cells re-measured on the long panel (1996/2003-2026) with the rules and gate unchanged. Trades dropped for size; rerun `python3 tools/ta_candle_sweep.py --classes FOREX --json /tmp/fx.json` for the full trade lists.",
+ "tests": 21,
+ "survivors": 0,
+ "not_measurable": [
+  {
+   "class": "FOREX",
+   "rule": "vol_break_h10",
+   "status": "NOT_MEASURABLE",
+   "reason": "panel has no volume field for this class (vol_break needs v > 1.5x vol20)"
+  }
+ ],
+ "coverage": "21 of 22 rules measurable; vol_break needs a volume field FOREX does not have",
+ "note": "FOREX cells from the full 2026-12-04 battery (long panel, spike-quarantined). Includes range_break_h10, the volume-free analogue pre-registered as H-302.",
  "cells": [
   {
    "rule": "rsi2_lt5_h3",
@@ -434,6 +443,30 @@
     "n": 76,
     "mean": -0.268,
     "t": -1.16
+   },
+   "survivor": false
+  },
+  {
+   "rule": "range_break_h10",
+   "class": "FOREX",
+   "direction": "LONG",
+   "hold": 10,
+   "stop_atr": 2.5,
+   "cost_bps_rt": 4,
+   "n": 249,
+   "mean_net_pct": 0.1,
+   "t": 0.93,
+   "pf": 1.16,
+   "wr": 0.518,
+   "is": {
+    "n": 175,
+    "mean": 0.209,
+    "t": 1.52
+   },
+   "oos": {
+    "n": 74,
+    "mean": -0.157,
+    "t": -0.97
    },
    "survivor": false
   },

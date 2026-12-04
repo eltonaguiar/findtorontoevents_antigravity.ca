@@ -95,10 +95,19 @@ def bars(sym):
     """Daily bars from cache, refreshing only when stale or REFRESH=1."""
     CACHE.mkdir(parents=True, exist_ok=True)
     safe = sym.replace("=", "_").replace("^", "").replace("/", "_")
-    path = CACHE / ("%s_1d.csv" % safe)
+    path = CACHE / ("%s_1d.csv" % safe)   # write target, deliberately unchanged
+    # Read the longest available file, but never write over it: a refresh here
+    # downloads only LOOKBACK_YEARS=5, so writing to the cron's 20-year
+    # EURUSD=X_1d.csv would truncate history everyone else reads. Refreshes go
+    # to the sanitised name; the fresh copy is then what we read.
+    try:
+        from panel_paths import panel_file
+    except ImportError:  # imported as tools.hub_observe_scan
+        from tools.panel_paths import panel_file
+    read_path = Path(panel_file(sym, CACHE) or path)
     fresh = False
-    if path.exists() and not os.environ.get("REFRESH"):
-        age = (dt.datetime.now() - dt.datetime.fromtimestamp(path.stat().st_mtime)).days
+    if read_path.exists() and not os.environ.get("REFRESH"):
+        age = (dt.datetime.now() - dt.datetime.fromtimestamp(read_path.stat().st_mtime)).days
         fresh = age <= 2
     if not fresh:
         import yfinance as yf
@@ -116,8 +125,9 @@ def bars(sym):
                 w.writerow([str(ts)[:10], float(r["Open"]), float(r["High"]),
                             float(r["Low"]), float(r["Close"]),
                             int(r.get("Volume", 0) or 0)])
+        read_path = path      # the copy just written is the one to read
     out = []
-    with open(path) as fh:
+    with open(read_path) as fh:
         for r in csv.DictReader(fh):
             try:
                 out.append({"d": r["Date"][:10], "o": float(r["open"]), "h": float(r["high"]),

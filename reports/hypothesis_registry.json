@@ -6239,6 +6239,47 @@
                 "tool": "tools/ta_candle_sweep.py"
             },
             "paper_only": true
+        },
+        {
+            "id": "H-302",
+            "asset_class": "FOREX",
+            "family": "range_expansion_breakout",
+            "description": "Volume-free analogue of H-301's vol_break rule, for asset classes whose cached panel has no volume field. Registered BEFORE the cell was measured so the FOREX version of the idea is a pre-registered test rather than a post-hoc substitute for a rule that could not run.",
+            "test_statistic": "same construction as H-301: per-trade mean net after 4bp round-trip cost, with the IS/OOS split at 2018-12-31",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "the battery now runs 22 rules x 7 classes; 153 measurable cells, Bonferroni bar |t|~3.59",
+                "verdict_rule": "a survivor is promoted to its own named hypothesis with a forward pre-registration before any forward use; nothing from this battery is money-ready"
+            },
+            "economic_prior": "vol_break (unusual volume plus a 20-day-high close) is the standard 'activity confirms breakout' construction and it survived H-301 on crypto. The construction is unmeasurable where the panel carries no volume (FOREX), so true range > 1.5x its 20-day average stands in for volume: an unusually wide bar that also closes above the 20-day high tests the same idea from price alone.",
+            "rule_detail": {
+                "entry": "signal on bar t close: TR(t) > 1.5 * mean TR(20) and close > 20-day high; entry bar t+1 open",
+                "exit": "hold-bar open or ATR stop, whichever first",
+                "hold": 10,
+                "stop": "2.5 x ATR(14)",
+                "cost_bps_rt": 4,
+                "is_end": "2018-12-31",
+                "universe": [
+                    "EURUSD=X",
+                    "GBPUSD=X",
+                    "USDJPY=X",
+                    "AUDUSD=X"
+                ]
+            },
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "data/cache/hub_scan FOREX daily OHLC, 1996-10-30/2003-12-01..2026-12-04, longest-history spelling resolved by tools/panel_paths.py and 2008 reversed spike prints quarantined",
+            "result": {
+                "verdict": "REJECTED - no edge on FOREX. n=249 pooled mean 0.100% t=0.93; IS n=175 mean +0.209% t=1.52; OOS n=74 mean -0.157% t=-0.97. Fails both legs (each needs |t|>=2).",
+                "cross_check": "Where volume does exist the substitution behaves like the original: on CRYPTO, range_break OOS t=3.66 (n=176, mean +4.977%) against vol_break OOS t=3.54 (n=126, mean +6.071%). The analogue reproduces the volume rule's finding, so the FOREX null is the market and not a broken substitute. The crypto cell is NOT separately promoted: it restates KYT-04, and registering both would double-count one finding.",
+                "coverage": "FOREX now covers 21 of 22 rules; vol_break_h10 is reported NOT_MEASURABLE (panel has no volume field) instead of being silently absent.",
+                "measured_at": "2026-12-04",
+                "tool": "tools/ta_candle_sweep.py"
+            },
+            "paper_only": true
         }
     ],
     "fork2_new_signals": [

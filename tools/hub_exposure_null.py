@@ -43,11 +43,13 @@ SEED = 20261204
 
 
 def panel_path(sym):
-    for name in (str(sym).replace("=", "_") + "_1d.csv", str(sym) + "_1d.csv"):
-        p = os.path.join(PANEL, name)
-        if os.path.isfile(p):
-            return p
-    return None
+    try:
+        from panel_paths import panel_file
+    except ImportError:  # imported as tools.hub_exposure_null
+        from tools.panel_paths import panel_file
+    # Longest history, not the first spelling that happens to exist: the
+    # sanitised EURUSD_X_1d.csv (2021+) shadows EURUSD=X_1d.csv (2003+).
+    return panel_file(sym, PANEL)
 
 
 def load_close(sym):
