@@ -301,6 +301,106 @@ worst combination: it *looks* like a working ML pipeline on the Actions page.
 
 ---
 
+## Root cause #5 — six "active" workflows whose files no longer exist
+
+The most literal form of "constantly skipped". These are listed as **`active`** by the
+Actions API and occupy space in the workflow list, but **their YAML is not on `main`**, so
+they can never be triggered again.
+
+| Workflow (API name) | Path | State | Last run | File present? |
+|---|---|---|---|---|
+| `Workflow lint (actionlint)` | `.github/workflows/workflow-lint.yml` | **active** | 2026-12-02T16:25:07Z | **no** — only on `origin/buffy/rescue-tmp-gha-20261202` |
+| `Ops - ARM64 fleet validation` | `.github/workflows/ops-arm64-fleet-validation.yml` | **active** | 2026-11-26T08:23:32Z | **never in git** |
+| `Ops - laptop SSH setup` | `.github/workflows/ops-laptop-ssh-setup.yml` | **active** | 2026-11-26T08:07:33Z | **never in git** |
+| `Ops - laptop sshd in WSL + reverse tunnel` | `.github/workflows/ops-laptop-ssh-tunnel.yml` | **active** | 2026-11-26T08:14:06Z | **never in git** |
+| `Ops - laptop WSL authorise desktop key` | `.github/workflows/ops-laptop-wsl-addkey.yml` | **active** | 2026-11-26T08:15:21Z | **never in git** |
+| `Ops - laptop WSL probe` | `.github/workflows/ops-laptop-wsl-probe.yml` | **active** | 2026-11-26T08:10:11Z | **never in git** |
+
+Method: for every workflow path returned by
+`gh api repos/.../actions/workflows?per_page=100&page=1..5` (414 entries), checked
+`[ -f "$path" ]` in a clean `origin/main` checkout, then confirmed with
+`git log --all -- <path>` and `git branch -r --contains`.
+
+Findings:
+
+- **`workflow-lint.yml` is the important one.** It exists in full on
+  `origin/buffy/rescue-tmp-gha-20261202` but was never merged back. Its last successful
+  run was 2026-12-02T16:25:07Z — the same afternoon a GHA-touching PR series landed. So
+  **the repo's own actionlint gate has been dark since 2026-12-02**, which is precisely
+  when workflow edits most needed linting.
+- **The five `ops-*` workflows were never committed to this repo at all.** All five ran
+  inside a 16-minute window on 2026-11-26 (08:07–08:23Z), then vanished. They look like
+  files created on a throwaway branch (or via the UI) that was deleted after use. Two of
+  them failed on that final run, so the SSH/WSL bootstrap they describe may genuinely be
+  unfinished. Confirm intent, then either restore or delete them from the Actions list.
+- `DB Secret Scan` and `Mermaid Test Deploy` are also file-absent but correctly marked
+  `disabled_manually`, so they are not a problem.
+
+**Why this matters for the green-rate question:** these six can never run, yet they are
+`active`. Any dashboard that counts workflows or measures coverage from the Actions API
+is silently over-counting by six, and the actionlint gate it thinks exists has been off
+for two days.
+
+**Fix:** restore `workflow-lint.yml` (do this first — it is the guard that would have
+caught several of the other findings), and resolve the five `ops-*` entries.
+
+### Restoring the gate exposed 9 more defects — all now fixed
+
+Restoring the file alone would have shipped a gate that **fails on its first run**,
+which is how gates get disabled within a week (the restored file says exactly this in
+its own header). Re-running `actionlint 1.7.7` against the tree found 9 real errors that
+accumulated during the two dark days:
+
+| Count | Error | Cause | Fix |
+|---|---|---|---|
+| 8 | `[runner-label] label "gx10" is unknown` | 8 `ops-*.yml` workflows use `runs-on: [self-hosted, gx10]`; `gx10` is the operator's own box label | new `.github/actionlint.yaml` declaring the label |
+| 1 | `[expression] property "generate-report" is not defined` | `automated-reporting.yml`'s *Generate report* step had **no `id`**, yet line 423 reads `steps.generate-report.outputs.signals_count` — and the step really does write `signals_count` to `$GITHUB_OUTPUT` at line 275. **Every Discord notification was reporting a blank signal count.** | added `id: generate-report` |
+
+Renaming `gx10` in 8 workflows instead of declaring it would have broken the runner match
+on the `gx10-c9b9` box. The four `queue:` errors the gate's header describes were already
+fixed on 12-02 and do not reappear.
+
+Separately, the gate's **second step** is a hard `--verify` on
+`tools/gha_stagger_minute_zero.py`, which had also been dropped from `main` along with
+`tools/gha_queue_scheduled_runs.py` — so the gate would have died with `can't open file`.
+Both restored, and 6 crons that had regressed to minute 0 while unwatched were staggered
+off it:
+
+```
+backtest-and-deploy.yml             0 */4 * * 0,6        -> 54 */4 * * 0,6
+crypto-winner-scan.yml              0 */6 * * *          -> 2 */6 * * *
+gainer-predictor.yml                30,0 * * * *         -> 30,3 * * * *
+meme-scanner.yml                    0 */2 * * *          -> 4 */2 * * *
+                                    0 */3 * * *          -> 4 */3 * * *
+torontoevent-backtest-and-deploy    0 */4 * * 0,6        -> 22 */4 * * 0,6
+                                    */15 14-21 * * 1-5   -> 7-59/15 14-21 * * 1-5
+```
+
+Daily and weekly pins were deliberately left alone — the gate exempts them because they
+have the rest of the hour to themselves.
+
+### Verified in real CI, not just locally
+
+PR #1387, workflow `Workflow lint (actionlint)`:
+
+| Commit | Content | Result |
+|---|---|---|
+| `6b8fa920` | restore the file only | **failure** — 8 × `gx10` runner-label errors |
+| `7459e261` | restore + the 9 fixes above | **success** |
+
+The passing run's own log:
+
+```
+scheduled crons that can still fire at minute 0: 0
+##[warning]One or more scheduled workflows still use cancel-in-progress: true.
+           Advisory only, merge is not blocked.
+```
+
+So the gate is back **and green**, and it has already demonstrated it catches things. The
+advisory third step stays non-blocking by design.
+
+---
+
 ## Per-workflow verdicts (41 with failures)
 
 7-day window `2026-11-27 → 2026-12-04`.
