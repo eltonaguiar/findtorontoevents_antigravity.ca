@@ -6239,6 +6239,133 @@
                 "tool": "tools/ta_candle_sweep.py"
             },
             "paper_only": true
+        },
+        {
+            "id": "H-302",
+            "asset_class": "FOREX",
+            "family": "range_expansion_breakout",
+            "description": "Volume-free analogue of H-301's vol_break rule, for asset classes whose cached panel has no volume field. Registered BEFORE the cell was measured so the FOREX version of the idea is a pre-registered test rather than a post-hoc substitute for a rule that could not run.",
+            "test_statistic": "same construction as H-301: per-trade mean net after 4bp round-trip cost, with the IS/OOS split at 2018-12-31",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "the battery now runs 22 rules x 7 classes; 153 measurable cells, Bonferroni bar |t|~3.59",
+                "verdict_rule": "a survivor is promoted to its own named hypothesis with a forward pre-registration before any forward use; nothing from this battery is money-ready"
+            },
+            "economic_prior": "vol_break (unusual volume plus a 20-day-high close) is the standard 'activity confirms breakout' construction and it survived H-301 on crypto. The construction is unmeasurable where the panel carries no volume (FOREX), so true range > 1.5x its 20-day average stands in for volume: an unusually wide bar that also closes above the 20-day high tests the same idea from price alone.",
+            "rule_detail": {
+                "entry": "signal on bar t close: TR(t) > 1.5 * mean TR(20) and close > 20-day high; entry bar t+1 open",
+                "exit": "hold-bar open or ATR stop, whichever first",
+                "hold": 10,
+                "stop": "2.5 x ATR(14)",
+                "cost_bps_rt": 4,
+                "is_end": "2018-12-31",
+                "universe": [
+                    "EURUSD=X",
+                    "GBPUSD=X",
+                    "USDJPY=X",
+                    "AUDUSD=X"
+                ]
+            },
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "data/cache/hub_scan FOREX daily OHLC, 1996-10-30/2003-12-01..2026-12-04, longest-history spelling resolved by tools/panel_paths.py and 2008 reversed spike prints quarantined",
+            "result": {
+                "verdict": "REJECTED - no edge on FOREX. n=249 pooled mean 0.100% t=0.93; IS n=175 mean +0.209% t=1.52; OOS n=74 mean -0.157% t=-0.97. Fails both legs (each needs |t|>=2).",
+                "cross_check": "Where volume does exist the substitution behaves like the original: on CRYPTO, range_break OOS t=3.66 (n=176, mean +4.977%) against vol_break OOS t=3.54 (n=126, mean +6.071%). The analogue reproduces the volume rule's finding, so the FOREX null is the market and not a broken substitute. The crypto cell is NOT separately promoted: it restates KYT-04, and registering both would double-count one finding.",
+                "coverage": "FOREX now covers 21 of 22 rules; vol_break_h10 is reported NOT_MEASURABLE (panel has no volume field) instead of being silently absent.",
+                "measured_at": "2026-12-04",
+                "tool": "tools/ta_candle_sweep.py",
+                "remeasured_7pair": "After H-304 widened the universe, this cell re-measures at n=407, pooled t=0.39; IS n=285 mean +0.082% t=0.74; OOS n=122 mean -0.080% t=-0.60. Still fails both legs; verdict unchanged."
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-303",
+            "asset_class": "EQUITY",
+            "family": "cross_sectional_multifactor_ml_ranker",
+            "description": "Using reports/pit_equity_universe_20261122.json (44 US names, constant membership, partial non-delisting-aware) and adjusted-close/volume histories over its locked 2021-11-22..2026-11-19 window: at each fifth-session rebalance, compute each name's 252-21d and 126-21d adjusted-close returns, 5d return, 63d realized volatility, 63d beta to SPY, and 20d dollar-volume z-score; percentile-rank each feature cross-sectionally as of that date. Fit sklearn HistGradientBoostingRegressor with fixed parameters (max_iter=100, max_leaf_nodes=15, min_samples_leaf=40, learning_rate=.05, l2_regularization=1, early_stopping=False) on the prior three years of samples whose 21-session forward SPY-excess label is fully resolved strictly before the decision. Score eligible names and allocate one-quarter of a long-only book to each of the four most recent weekly top-quintile cohorts, equal-weighted within each cohort; each cohort enters at the next session close and exits after 21 sessions. Charge 10 bp per one-way traded notional, with no leverage or shorting. No feature or model tuning is permitted. Compare against same-universe equal weight, SPY total return, pure 252-21d top-quintile momentum, and a fixed equal-weight cross-sectional rank-average of the same six features.",
+            "test_statistic": "Purged expanding walk-forward OOS portfolio returns net of turnover costs; Newey-West alpha vs SPY; paired moving-block bootstrap by weekly rebalance date vs rank-average and momentum controls. Secondary score test: tools/edge_stability_harness.py is_admissible() on resolved per-name prediction scores.",
+            "acceptance_criteria": {
+                "eff_floor": 0.3,
+                "min_windows_admissible": 3,
+                "same_sign": true,
+                "cost_survival_min": 0.6,
+                "min_oos_rebalance_dates": 80,
+                "net_excess_vs_spy_ci95_lower_bps_gt": 0,
+                "must_beat_rank_average_control": true
+            },
+            "economic_prior": "Momentum persistence, short-horizon overreaction/reversal, low-volatility risk premia, and liquidity differences may be complementary across regimes; a fixed gradient-boosted model can combine their interactions. This is a causal prior only, not evidence of an edge. Fundamentals, earnings, and insider features are excluded because the available records lack verified point-in-time availability.",
+            "status": "UNTESTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": {
+                "universe_artifact": "reports/pit_equity_universe_20261122.json",
+                "universe_size": 44,
+                "start": "2021-11-22",
+                "end": "2026-11-19",
+                "survivorship": "PARTIAL_NON_DELISTING_AWARE",
+                "rebalance_step_sessions": 5,
+                "label_horizon_sessions": 21,
+                "oos_start_rule": "after 756-session training history"
+            },
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Pre-registered per M-107 before implementation/backtest. Implementation/backtest is blocked as of 2026-12-04 by the enforced reports/strategy_freeze.json gate (open P0 E11, E13, E14); leave UNTESTED until the gate is cleared. Partial delisting coverage remains an additional limitation."
+            },
+            "banned_check": "Not a re-test of H-133/H-201/H-236 pure cross-sectional momentum or H-267 ETF 12-1 momentum: this is a fixed six-feature supervised ranker with 21-session labels, weekly overlapping cohorts, and a long-only portfolio; pure momentum remains a control and its existing verdict is unchanged. Not H-126 reversal-only. No hyperparameter or feature search is allowed; related prior trials remain part of the multiple-testing context. The PIT artifact is only partially delisting-aware."
+        },
+        {
+            "id": "H-304",
+            "asset_class": "FOREX",
+            "family": "ta_candle_screener_battery",
+            "description": "H-301's 22-rule battery re-run on the seven-pair FX universe used by the z-fade pre-registrations (AUD, EUR, GBP, NZD, CAD, CHF, JPY) instead of the four majors. Filed BEFORE the run: the question is whether FOREX's 0-survivor result is a property of the market or of a four-pair sample.",
+            "test_statistic": "identical to H-301: per (rule,class) mean net with IS/OOS split at 2018-12-31; survivor needs IS t>=2 AND OOS t>=2 AND OOS n>=20 AND pooled n>=40",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "same battery bar as the run reports (153 measurable cells, |t|~3.59)",
+                "verdict_rule": "a survivor is promoted to its own named hypothesis with a forward pre-registration before any forward use"
+            },
+            "economic_prior": "The four-major FX panel found no edge in 246 rule-cells with up to 2,244 in-sample trades per rule. Three pairs (NZD, CAD, CHF) were absent from the panel entirely, so the cross-section was narrower than the seven pairs the z-fade work already uses. If the null is genuine it should survive the wider cross-section; if it does not, the earlier negative was partly a universe artefact.",
+            "rule_detail": {
+                "entry": "signal on bar t close, entry bar t+1 open",
+                "exit": "hold-bar open or ATR stop",
+                "hold": "per rule (3-20 bars)",
+                "stop": "2.0-3.0 x ATR(14) by rule",
+                "cost_bps_rt": 4,
+                "is_end": "2018-12-31",
+                "rules": 22,
+                "universe": [
+                    "AUDUSD=X",
+                    "EURUSD=X",
+                    "GBPUSD=X",
+                    "NZDUSD=X",
+                    "USDCAD=X",
+                    "USDCHF=X",
+                    "USDJPY=X"
+                ]
+            },
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "renumbered_note": "Filed as H-303 first; that id was already taken by an EQUITY cross_sectional_multifactor_ml_ranker registered by another agent, so this hypothesis moved to H-304 (same collision pattern as the earlier H-295/296/297 DIFF clash). Nothing about the measurement changed.",
+            "data_sample_lock": "data/cache/hub_scan FOREX daily OHLC, 2003-09-17..2026-12-04 (USDJPY from 1996-10-30); NZD/CAD/CHF fetched 2026-12-04 under the unsanitised spelling so panel_paths resolves them; 2008 reversed spikes quarantined",
+            "result": {
+                "verdict": "NO EDGE SURVIVES THE WIDER CROSS-SECTION. 7 pairs, 22 rules: 21 measurable FX cells (vol_break has no volume to read), 0 survivors at the 153-cell bar of |t|~3.59. The four-major null was not a small-sample artefact - trade counts roughly doubled (rsi2_lt10_h5 2,871 -> 4,915) and the rules moved further negative, not positive. Two cells are significantly UNPROFITABLE after 4bp: rsi2_lt10_h5 n=4915 t=-2.10, rsi2_lt5_h3 n=5680 t=-2.60. Several more are significantly negative out of sample only (soldiers OOS t=-3.04, hammer -3.06, star -2.80, gap_up -2.59, keltner -2.49).",
+                "cell_count": 21,
+                "survivors": 0,
+                "comparison_4pair": "4 pairs -> 7 pairs: cells 20 -> 21 (range_break added), survivors 0 -> 0, pooled trade count up 60-100% per rule. The wider panel corroborates the four-major reading rather than overriding it.",
+                "artifacts": [
+                    "reports/fx_is_oos_2026-12-04.json",
+                    "reports/ta_sweep/battery_summary_2026-12-04.json"
+                ],
+                "measured_at": "2026-12-04",
+                "tool": "tools/ta_candle_sweep.py"
+            },
+            "paper_only": true
         }
     ],
     "fork2_new_signals": [

@@ -22,7 +22,7 @@ import numpy as np
 
 PANEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                      "data", "cache", "hub_scan")
-_CACHE: dict[str, str | None] = {}
+_CACHE: dict[tuple, str | None] = {}
 
 #: A >5% single-day move in a major pair is a suspect print. What makes 5% safe
 #: rather than trigger-happy is the second test: a spike is only treated as bad
@@ -33,7 +33,7 @@ FX_MAX_DAY = 0.05
 FX_REVERSAL_TOL = 0.02
 
 
-def candidates(sym: str) -> list[str]:
+def candidates(sym: str, cache_dir: str | None = None) -> list[str]:
     """Every plausible filename for `sym`, in preference order (not by length)."""
     s = str(sym)
     names = ["%s_1d.csv" % s,                                  # ticker as-is, cron writes this
@@ -41,11 +41,12 @@ def candidates(sym: str) -> list[str]:
              "%s_1d.csv" % s.replace("=", "_").replace("^", ""),
              "%s_1d.csv" % s.replace("=", "_").replace("-", "_"),
              "%s_1d.csv" % s.replace("=", "_").replace("/", "_")]
+    base = str(cache_dir) if cache_dir else PANEL
     out, seen = [], set()
     for n in names:
         if n not in seen:
             seen.add(n)
-            out.append(os.path.join(PANEL, n))
+            out.append(os.path.join(base, n))
     return out
 
 
@@ -57,18 +58,23 @@ def _rows(path: str) -> int:
         return 0
 
 
-def panel_file(sym: str) -> str | None:
-    """The existing candidate with the most lines (None when the panel lacks `sym`)."""
-    if sym in _CACHE:
-        return _CACHE[sym]
+def panel_file(sym: str, cache_dir: str | None = None) -> str | None:
+    """The existing candidate with the most lines (None when the panel lacks `sym`).
+
+    `cache_dir` lets a tool keep its own cache directory (`data/cache/buyhold`, ...)
+    while still resolving the spelling by history length rather than by guess.
+    """
+    key = (str(sym), str(cache_dir) if cache_dir else PANEL)
+    if key in _CACHE:
+        return _CACHE[key]
     best, best_rows = None, 0
-    for p in candidates(sym):
+    for p in candidates(sym, cache_dir):
         if not os.path.isfile(p):
             continue
         n = _rows(p)
         if n > best_rows:
             best, best_rows = p, n
-    _CACHE[sym] = best
+    _CACHE[key] = best
     return best
 
 
@@ -122,13 +128,13 @@ def clean_fx_spikes(d, sym: str, max_day: float = FX_MAX_DAY,
     return out, repairs
 
 
-def describe(sym: str) -> str:
+def describe(sym: str, cache_dir: str | None = None) -> str:
     """One line naming the chosen file and every rejected candidate, for reports."""
-    chosen = panel_file(sym)
+    chosen = panel_file(sym, cache_dir)
     if not chosen:
         return "%s: no panel file" % sym
     parts = []
-    for p in candidates(sym):
+    for p in candidates(sym, cache_dir):
         if os.path.isfile(p):
             parts.append("%s(%d)" % (os.path.basename(p), _rows(p)))
     return "%s: chose %s from %s" % (sym, os.path.basename(chosen), ", ".join(parts))

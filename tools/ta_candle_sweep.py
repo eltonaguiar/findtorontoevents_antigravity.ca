@@ -38,7 +38,10 @@ CLASS_UNIVERSE = {
     "ETF": ["SPY", "QQQ", "IWM", "SPX"],
     "BOND": ["TLT", "IEF", "SHY", "HYG", "LQD"],
     "COMMODITY": ["GC=F", "CL=F", "SI=F", "HG=F", "NG=F"],
-    "FOREX": ["EURUSD=X", "GBPUSD=X", "USDJPY=X", "AUDUSD=X"],
+    # The seven pairs the z-fade pre-registrations use (H-304 widened this from
+    # the four majors; NZD/CAD/CHF had no panel file before 2026-12-04).
+    "FOREX": ["EURUSD=X", "GBPUSD=X", "USDJPY=X", "AUDUSD=X",
+              "NZDUSD=X", "USDCAD=X", "USDCHF=X"],
 }
 COST = {"CRYPTO": 20, "MEMECOIN": 60, "EQUITY": 10, "ETF": 8, "BOND": 6,
         "COMMODITY": 12, "FOREX": 4}
@@ -107,6 +110,12 @@ def indicators(d):
     x["crows"] = (c < o) & (c.shift() < o.shift()) & (c.shift(2) < o.shift(2)) & \
                  (c < c.shift()) & (c.shift() < c.shift(2))
     x["vol_break"] = (v > 1.5 * x["vol20"]) & (c > x["dc20"])
+    # Volume-free analogue of vol_break, for classes whose panel has no volume
+    # field (FOREX). Same idea - an unusually active bar closing above the
+    # 20-day high - with true range standing in for volume. Pre-registered as
+    # H-302 before its FOREX cell was measured.
+    x["tr20"] = tr.rolling(20).mean()
+    x["range_break"] = (tr > 1.5 * x["tr20"]) & (c > x["dc20"])
     x["trend_tmpl"] = (c > x["sma50"]) & (x["sma50"] > x["sma150"]) & \
                       (x["sma150"] > x["sma200"]) & (c > 0.75 * x["hi52"])
     x["vcp"] = (x["atr"] / x["atr"].rolling(60).mean().replace(0, np.nan) < 0.75) & \
@@ -136,6 +145,7 @@ def rule_specs():
         ("star_h5", lambda d, x: x["star"], S, 5, 2.0),
         ("crows_h5", lambda d, x: x["crows"], S, 5, 2.0),
         ("vol_break_h10", lambda d, x: x["vol_break"], L, 10, 2.5),
+        ("range_break_h10", lambda d, x: x["range_break"], L, 10, 2.5),
         ("trend_template_h20", lambda d, x: x["trend_tmpl"], L, 20, 3.0),
         ("vcp_break_h10", lambda d, x: x["vcp"], L, 10, 2.5),
         ("mom_12_1_h20", lambda d, x: d["close"] / d["close"].shift(252) > 1.0, L, 20, 3.0),
@@ -205,6 +215,15 @@ def stats(tr):
             "is": part(is_), "oos": part(oos)}
 
 
+def _unmeasurable(name, frames):
+    """Reason a (rule, class) cell produced no trades, or None if the rule can run."""
+    if name != "vol_break_h10":
+        return None
+    if any(d["volume"].fillna(0).abs().sum() > 0 for d in frames.values()):
+        return None  # volume exists; the signal simply never fired
+    return "panel has no volume field for this class (vol_break needs v > 1.5x vol20)"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", default=os.path.join(OUTDIR, "results.json"))
@@ -221,7 +240,7 @@ def main():
                          % (", ".join(missing), ", ".join(CLASS_UNIVERSE)))
     prices = {c: {s: load(s) for s in syms} for c, syms in universe.items()}
     specs = rule_specs()
-    results, tests = [], 0
+    results, skipped, tests = [], [], 0
     for cls, frames in prices.items():
         for name, sig, direction, hold, stop in specs:
             trades = []
@@ -232,6 +251,14 @@ def main():
                     continue
                 trades += backtest(d, x, sig, direction, hold, stop, COST[cls], sym)
             if not trades:
+                # Say why a cell is absent instead of dropping it: a rule that
+                # needs volume cannot be measured on a class that has none, and
+                # silence there reads as "no edge" when it is "no data".
+                note = _unmeasurable(name, frames)
+                if note:
+                    skipped.append({"class": cls, "rule": name, "status": "NOT_MEASURABLE",
+                                    "reason": note})
+                    print("%-9s %-26s NOT_MEASURABLE  %s" % (cls, name, note))
                 continue
             tests += 1
             s = stats(trades)
@@ -251,7 +278,7 @@ def main():
     results.sort(key=lambda r: -((r.get("oos") or {}).get("t") or -9))
     json.dump({"generated_at": pd.Timestamp.utcnow().isoformat(),
                "tests": tests, "survivors": [r for r in results if r["survivor"]],
-               "results": results}, open(a.json, "w"), indent=1)
+               "not_measurable": skipped, "results": results}, open(a.json, "w"), indent=1)
     surv = [r for r in results if r["survivor"]]
     print("\n%d test(s); %d survivor(s); Bonferroni bar for %d tests at 5%% is |t| ~ %.2f"
           % (tests, len(surv), max(tests, 1),
