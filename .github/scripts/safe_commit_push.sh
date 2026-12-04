@@ -2,8 +2,27 @@
 # safe_commit_push.sh — Robust commit + push with exponential backoff
 # Usage: safe_commit_push.sh "commit message" [files_to_add...]
 #
-# Handles: pull conflicts, push race conditions, exponential backoff
-# Designed for GitHub Actions where many workflows push to main concurrently.
+# Handles: pull conflicts, push race conditions, exponential backoff + jitter
+# Designed for GitHub Actions where many workflows push to main concurrently
+# (~2400 commits/day on main as of 2026-12 — see issue #1389).
+#
+# Env knobs (all optional):
+#   MAX_TOTAL_SECONDS              wall-clock budget (default 360)
+#   SAFE_COMMIT_INITIAL_JITTER_MAX desync sleep before attempt 1 (default 12)
+#   SAFE_COMMIT_MAX_BACKOFF_SLEEP  cap per sleep (default 45)
+#   SAFE_COMMIT_MAX_RETRIES        retry count (default 8)
+#   GIT_PULL_TIMEOUT / GIT_NET_TIMEOUT  per-op network caps
+#   TOKEN_FOR_PUSH / GH_PAT        push auth
+#
+# Workflow template for git writers (do NOT invent a global serialize group —
+# that would queue ~250 writers; prefer per-workflow groups + this helper):
+#   permissions:
+#     contents: write
+#   concurrency:
+#     group: auto-commit-main-${{ github.workflow }}
+#     cancel-in-progress: false
+#   env:
+#     MAX_TOTAL_SECONDS: "480"   # raise for heavy trees (CT uses 900)
 
 set -euo pipefail
 
@@ -23,14 +42,46 @@ export GIT_HTTP_LOW_SPEED_LIMIT=0
 export GIT_HTTP_LOW_SPEED_TIME=999999
 
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
-MAX_RETRIES=5
+MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
 START_EPOCH=$(date +%s)
-MAX_TOTAL_SECONDS=${MAX_TOTAL_SECONDS:-300} # keep commit step inside 10-min jobs (OBI)
+# 2026-12-04 (theorylab / #1389): default 300→360 — room for jittered retries
+# without overrunning common 5–10m jobs. Heavy writers already override higher
+# (ETF 480, CT 900). Short jobs can still set MAX_TOTAL_SECONDS=240.
+MAX_TOTAL_SECONDS=${MAX_TOTAL_SECONDS:-360}
 INITIAL_BACKOFF=3  # seconds
+MAX_BACKOFF_SLEEP=${SAFE_COMMIT_MAX_BACKOFF_SLEEP:-45}
+INITIAL_JITTER_MAX=${SAFE_COMMIT_INITIAL_JITTER_MAX:-12}
 GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT:-120}  # per-op cap. The low-speed guard no longer kills
                                           # slow-but-alive transfers, and MAX_TOTAL_SECONDS
                                           # below still bounds the whole step, so a longer
                                           # per-op cap cannot overrun the job.
+
+# Seed bash RANDOM from the run id so concurrent runners do not share the
+# same jitter sequence when they finish a cron minute together.
+if [ -n "${GITHUB_RUN_ID:-}" ]; then
+    RANDOM=$(( GITHUB_RUN_ID % 32768 ))
+fi
+
+# Cap a sleep to MAX_BACKOFF_SLEEP and account for the remaining wall budget.
+_backoff_sleep() {
+    local base=$1
+    local jitter=$2
+    local wait_time=$((base + jitter))
+    if [ "$wait_time" -gt "$MAX_BACKOFF_SLEEP" ]; then
+        wait_time=$MAX_BACKOFF_SLEEP
+    fi
+    local elapsed=$(( $(date +%s) - START_EPOCH ))
+    local remaining=$(( MAX_TOTAL_SECONDS - elapsed ))
+    if [ "$remaining" -le 0 ]; then
+        echo "::error::Commit/push budget ${MAX_TOTAL_SECONDS}s exhausted before backoff; aborting"
+        exit 1
+    fi
+    if [ "$wait_time" -gt "$remaining" ]; then
+        wait_time=$remaining
+    fi
+    echo "backing off ${wait_time}s (base=${base} jitter=${jitter} budget_left=${remaining}s)..."
+    sleep "$wait_time"
+}
 
 commit_msg="$1"
 shift
@@ -97,6 +148,18 @@ fi
 # Stash staged changes so we can pull cleanly
 git stash 2>/dev/null || true
 
+# Desync cron-aligned finishers before the first pull/push. Many workflows end
+# near the same minute; without this they all hit "fetch first" together and
+# the pure exponential sleeps (3/6/12/…) stay synchronized. Cap is small so
+# short jobs still fit under MAX_TOTAL_SECONDS.
+if [ "${INITIAL_JITTER_MAX}" -gt 0 ]; then
+    _init_jitter=$((RANDOM % (INITIAL_JITTER_MAX + 1)))
+    if [ "$_init_jitter" -gt 0 ]; then
+        echo "Initial desync jitter ${_init_jitter}s (cap ${INITIAL_JITTER_MAX}s) before commit/push"
+        sleep "$_init_jitter"
+    fi
+fi
+
 backoff=$INITIAL_BACKOFF
 prior_push_rejected=false
 for attempt in $(seq 1 $MAX_RETRIES); do
@@ -104,7 +167,7 @@ for attempt in $(seq 1 $MAX_RETRIES); do
   echo "::error::Commit/push budget ${MAX_TOTAL_SECONDS}s exhausted after $((attempt-1)) attempt(s); aborting instead of overrunning the job"
   exit 1
  fi
-    echo "=== Push attempt $attempt/$MAX_RETRIES ==="
+    echo "=== Push attempt $attempt/$MAX_RETRIES (budget ${MAX_TOTAL_SECONDS}s) ==="
 
     # Fresh pull before each attempt (bounded by GIT_NET_TIMEOUT to avoid hangs).
     # --autostash: after attempt 1 the generated JSON/files_to_add are committed but
@@ -230,10 +293,12 @@ for attempt in $(seq 1 $MAX_RETRIES); do
 
     # Ref-lock/non-fast-forward races are retryable, even when a SHA contains
     # 401/403. Set the flag before continuing so a committed HEAD is re-pushed.
+    # Extended jitter (5-12s) matches safe_push.sh — plain exponential alone
+    # re-collides when N writers share the same backoff clock (#1389).
     if echo "$push_output" | grep -qiE "cannot lock ref|but is at|failed to lock|stale info|remote rejected.*(is at|non-fast-forward|fetch first)"; then
         prior_push_rejected=true
         echo "Push rejected with a ref-lock/non-fast-forward race on attempt $attempt, retrying after fresh pull..."
-        sleep $backoff
+        _backoff_sleep "$backoff" $((RANDOM % 8 + 5))
         backoff=$((backoff * 2))
         continue
     fi
@@ -250,15 +315,15 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     if echo "$push_output" | grep -qiE "GH013|Cannot force-push"; then
         prior_push_rejected=true
         echo "Push rejected with GH013/non-fast-forward on attempt $attempt, retrying after fresh pull..."
-        sleep $backoff
+        _backoff_sleep "$backoff" $((RANDOM % 8 + 5))
         backoff=$((backoff * 2))
         continue
     fi
 
     prior_push_rejected=true
-    echo "Push failed on attempt $attempt, backing off ${backoff}s..."
-    sleep $backoff
-    backoff=$((backoff * 2))  # exponential backoff: 3, 6, 12, 24, 48
+    echo "Push failed on attempt $attempt..."
+    _backoff_sleep "$backoff" $((RANDOM % 4))
+    backoff=$((backoff * 2))  # exponential backoff: 3, 6, 12, 24, … (capped per sleep)
 done
 
 echo "ERROR: All $MAX_RETRIES push attempts failed"
