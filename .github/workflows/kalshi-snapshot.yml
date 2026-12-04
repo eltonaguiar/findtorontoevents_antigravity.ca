@@ -15,6 +15,8 @@ on:
   workflow_dispatch:
 
 concurrency:
+  # Per-workflow queue (cancel-in-progress: false). Do not invent a global
+  # git-writers-main group — that would serialize ~250 writers (#1389).
   group: kalshi-snapshot
   cancel-in-progress: false
 
@@ -24,9 +26,12 @@ permissions:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Fetch + Kalshi API + contention-aware commit (MAX_TOTAL_SECONDS=480).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
 
       - uses: actions/setup-python@v6
         with:
@@ -46,20 +51,26 @@ jobs:
           ls -la data/kalshi_snapshots/ | tail -5
 
       - name: Commit snapshot (only when changed)
-        # 2026-12-02: bound the commit step. safe_push.sh's TOTAL_BUDGET=600 is not
-        # a hard cap (per-iteration ~180s x 5 retries ~1170s), so a hung push ate
-        # the 20-min job timeout and GHA reported the job as cancelled (run
-        # 46883569426 hung 1172s here). Fail the step cleanly instead.
-        timeout-minutes: 11
+        # 2026-12-02: step timeout so a hung push fails cleanly (run 46883569426
+        # burned the whole job and surfaced as cancelled).
+        # 2026-12-04: replace bare `git commit` + unbounded `git pull --rebase` +
+        # `git push` with safe_commit_push.sh. Run 47175552892 committed the
+        # snapshot then hung ~11m on pull/rebase against busy main until the
+        # step timeout; orphan git PIDs were killed on cleanup. The helper
+        # wraps pull in GIT_PULL_TIMEOUT, retries with jitter, and aborts at
+        # MAX_TOTAL_SECONDS instead of hanging forever (same pattern as ETF
+        # month-end #1390).
+        timeout-minutes: 12
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: '480'
+          GIT_PULL_TIMEOUT: '90'
         run: |
           set -o pipefail
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/kalshi_snapshots/
-          if git diff --cached --quiet; then
+          if ! git status --porcelain -- data/kalshi_snapshots/ | grep -q .; then
             echo "no snapshot change"
             exit 0
           fi
-          git commit -m "chore(kalshi): refresh sports market snapshot [skip ci]"
-          git pull --rebase --autostash origin main
-          git push
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(kalshi): refresh sports market snapshot [skip ci]" \
+            data/kalshi_snapshots/
