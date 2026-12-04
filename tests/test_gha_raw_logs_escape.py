@@ -5,18 +5,16 @@ diagnosis:
 
 1. `gh api .../actions/jobs/<id>/logs` on newer gh aborts with
    "the response contains terminal escape sequences; pass
-   --allow-escape-sequences to output it anyway". `api_raw()` called it with no
-   flag, so every failing job recorded `fetch error` instead of a log.
-   The flag does NOT exist on gh 2.45.0, so it must be probed, never assumed.
+   --allow-escape-sequences to output it anyway". That flag does NOT exist on
+   gh 2.45.0. The fix is to stop calling that endpoint and use
+   `gh run view --log --job <id>` instead (works on both fleets).
 
 2. `extract_cause()` filtered the generic "Process completed with exit code N"
    annotation out of *both* the cause and the outcome. For exit-code-only
    failures — the most common class — the digest then reported
    "no error line found in log" for a log that says `exit code 56`.
 
-These tests stub subprocess entirely; no gh binary and no network needed. The
-refusing-gh path cannot be exercised against the local gh 2.45.0 (it prints the
-log happily), which is precisely why it is pinned here.
+These tests stub subprocess entirely; no gh binary and no network needed.
 """
 from __future__ import annotations
 
@@ -26,14 +24,6 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-
-ESCAPE_REFUSAL = (
-    b"the response contains terminal escape sequences; "
-    b"pass --allow-escape-sequences to output it anyway"
-)
-HELP_WITH_FLAG = b"      --allow-escape-sequences   Trust the response content\n"
-HELP_WITHOUT_FLAG = b"      --cache duration   Cache the response\n"
-JOB_PATH = "/repos/o/r/actions/jobs/123/logs"
 
 
 @pytest.fixture(scope="module")
@@ -53,14 +43,6 @@ class _FakeProc:
         self.stderr = stderr
 
 
-@pytest.fixture(autouse=True)
-def _reset_probe(gha_raw_logs):
-    """The probe is cached on the module; every test needs a cold cache."""
-    gha_raw_logs._ESCAPE_FLAG = None
-    yield
-    gha_raw_logs._ESCAPE_FLAG = None
-
-
 def _stub(monkeypatch, mod, outputs, record):
     calls = {"n": 0}
 
@@ -75,60 +57,52 @@ def _stub(monkeypatch, mod, outputs, record):
     return calls
 
 
-def test_flag_is_appended_when_gh_help_lists_it(gha_raw_logs, monkeypatch):
+def test_fetch_job_log_uses_gh_run_view(gha_raw_logs, monkeypatch):
     record = []
-    _stub(monkeypatch, gha_raw_logs,
-          [_FakeProc(0, stdout=HELP_WITH_FLAG), _FakeProc(0, stdout=b"log body")], record)
-    raw = gha_raw_logs.api_raw(JOB_PATH)
-    assert raw == b"log body"
-    assert record[0][:3] == ["gh", "api", "--help"]
-    assert "--allow-escape-sequences" in record[1], record[1]
+    _stub(monkeypatch, gha_raw_logs, [_FakeProc(0, stdout=b"job\tstep\tlog body\n")], record)
+    raw = gha_raw_logs.fetch_job_log("o/r", 111, 222)
+    assert raw == b"job\tstep\tlog body\n"
+    assert record == [[
+        "gh", "run", "view", "111",
+        "--repo", "o/r",
+        "--log",
+        "--job", "222",
+    ]], record
 
 
-def test_flag_is_not_appended_on_older_gh(gha_raw_logs, monkeypatch):
-    """gh 2.45.0: no such flag in --help, and the plain call works."""
+def test_fetch_job_routes_through_run_view(gha_raw_logs, monkeypatch):
     record = []
-    _stub(monkeypatch, gha_raw_logs,
-          [_FakeProc(0, stdout=HELP_WITHOUT_FLAG), _FakeProc(0, stdout=b"log body")], record)
-    raw = gha_raw_logs.api_raw(JOB_PATH)
-    assert raw == b"log body"
-    assert "--allow-escape-sequences" not in record[1], record[1]
+    body = (
+        b"index\tIndex All Creator Content\t"
+        b"##[error]Process completed with exit code 56.\n"
+    )
+    _stub(monkeypatch, gha_raw_logs, [_FakeProc(0, stdout=body)], record)
+    info = gha_raw_logs.fetch_job("o/r", 222, "index-content", 111, save=False)
+    assert record[0][:4] == ["gh", "run", "view", "111"]
+    assert "--log" in record[0]
+    assert "--job" in record[0] and "222" in record[0]
+    assert "allow-escape-sequences" not in " ".join(record[0])
+    assert info["cause"] == "##[error]Process completed with exit code 56."
 
 
-def test_flag_is_not_added_to_non_log_endpoints(gha_raw_logs, monkeypatch):
-    """The flag is a log-endpoint workaround; it must not leak onto every call.
-
-    A non-log endpoint short-circuits before the --help probe, so exactly one
-    subprocess call happens and the flag is never mentioned.
-    """
+def test_fetch_job_log_raises_on_failure(gha_raw_logs, monkeypatch):
     record = []
-    _stub(monkeypatch, gha_raw_logs,
-          [_FakeProc(0, stdout=b'{"jobs": []}'), _FakeProc(0, stdout=b'{"jobs": []}')], record)
-    gha_raw_logs.api_raw("/repos/o/r/actions/runs/1/jobs")
-    assert record == [["gh", "api", "/repos/o/r/actions/runs/1/jobs"]], record
+    _stub(monkeypatch, gha_raw_logs, [_FakeProc(1, stderr=b"HTTP 404: Not Found")], record)
+    with pytest.raises(RuntimeError, match="failed rc=1"):
+        gha_raw_logs.fetch_job_log("o/r", 1, 2)
+    assert len(record) == 1
 
 
-def test_refusal_message_triggers_one_retry_with_the_flag(gha_raw_logs, monkeypatch):
-    """A gh that refuses but does NOT advertise the flag in --help must still be retried."""
-    record = []
-    _stub(monkeypatch, gha_raw_logs,
-          [_FakeProc(0, stdout=HELP_WITHOUT_FLAG),
-           _FakeProc(1, stderr=ESCAPE_REFUSAL),
-           _FakeProc(0, stdout=b"log body")], record)
-    raw = gha_raw_logs.api_raw(JOB_PATH)
-    assert raw == b"log body"
-    assert record[1] == ["gh", "api", JOB_PATH]
-    assert record[2] == ["gh", "api", JOB_PATH, "--allow-escape-sequences"]
-
-
-def test_unrelated_error_is_raised_not_retried(gha_raw_logs, monkeypatch):
-    record = []
-    _stub(monkeypatch, gha_raw_logs,
-          [_FakeProc(0, stdout=HELP_WITHOUT_FLAG), _FakeProc(2, stderr=b"HTTP 404: Not Found")],
-          record)
-    with pytest.raises(RuntimeError, match="failed rc=2"):
-        gha_raw_logs.api_raw(JOB_PATH)
-    assert len(record) == 2  # help probe + the single attempt
+def test_run_view_prefix_and_ansi_are_stripped(gha_raw_logs):
+    raw = (
+        b"job\tstep\t\x1b[31m##[error]Process completed with exit code 56.\x1b[0m\n"
+        b"job\tstep\t\x1b[1;33mwarning\x1b[0m plain text\n"
+    )
+    lines = gha_raw_logs.clean_lines(raw)
+    assert lines[0] == "##[error]Process completed with exit code 56."
+    assert lines[1] == "warning plain text"
+    assert all("\x1b" not in ln for ln in lines)
+    assert all("\t" not in ln for ln in lines)
 
 
 def test_ansi_escapes_are_stripped_from_log_lines(gha_raw_logs):

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Fetch GitHub Actions *raw* job logs and extract the actual failure cause.
 
-The UI's "View raw logs" link is just a redirect to a signed Azure blob URL that
-expires in ~10 minutes. That redirect can be followed directly with the
-authenticated session, so raw logs are available programmatically:
+Job logs are fetched with:
 
-    gh api /repos/{repo}/actions/jobs/{job_id}/logs   -> plain-text job log
+    gh run view <run_id> --repo <repo> --log --job <job_id>
+
+That path avoids `gh api .../actions/jobs/<id>/logs`, which on gh >= 2.60 aborts
+with "pass --allow-escape-sequences" — a flag that does not exist on older gh
+(2.45.0). Using `gh run view --log` works across both fleets and is what the
+GHA Failure Digest relies on (issue #1389 / PR #1397 follow-up).
 
 Three modes:
 
@@ -42,30 +45,12 @@ LOG_DIR = Path("reports/gha_logs")
 # Timestamps prefixed to every line by the runner: "2026-11-25T23:23:22.6916319Z ".
 TS_RE = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 
-# ANSI/terminal escapes. Job logs are full of colour codes, and newer `gh` refuses
-# to print them at all (see _supports_escape_flag). Stripping them here means an
-# extracted cause never carries `\x1b[31m` noise into the digest issue.
+# `gh run view --log` prefixes every line with "job_name<TAB>step_name<TAB>".
+RUN_VIEW_PREFIX_RE = re.compile(r"^[^\t\n]+\t[^\t\n]+\t")
+
+# ANSI/terminal escapes. Job logs are full of colour codes; stripping them here
+# means an extracted cause never carries `\x1b[31m` noise into the digest issue.
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[@-Z\\-_]")
-
-# `gh api .../logs` on gh >= 2.60 aborts with "the response contains terminal
-# escape sequences; pass --allow-escape-sequences" instead of printing the log.
-# That flag does not exist on older gh (2.45.0 on this box), so it is probed once
-# and only appended when the local binary actually knows it. Without this the
-# GHA Failure Digest printed `fetch error` for EVERY failing job and shipped no
-# diagnosis at all (issue #1389, 2026-12-04).
-_ESCAPE_FLAG: bool | None = None
-
-
-def _supports_escape_flag() -> bool:
-    global _ESCAPE_FLAG
-    if _ESCAPE_FLAG is None:
-        try:
-            p = subprocess.run(["gh", "api", "--help"], capture_output=True, timeout=30)
-            help_text = (p.stdout + p.stderr).decode("utf-8", "replace")
-            _ESCAPE_FLAG = "allow-escape-sequences" in help_text
-        except Exception:
-            _ESCAPE_FLAG = False
-    return bool(_ESCAPE_FLAG)
 
 # Ordered by diagnostic value: a specific annotation beats a bare exit code.
 # `##[error]` is the runner's own annotation format and is authoritative. The bare
@@ -153,25 +138,19 @@ def api_json(path: str) -> dict:
     return json.loads(sh(["gh", "api", path]))
 
 
-def api_raw(path: str) -> bytes:
-    """GET a raw endpoint, tolerating gh's escape-sequence refusal on job logs.
+def fetch_job_log(repo: str, run_id: int, job_id: int) -> bytes:
+    """Fetch one job's plain-text log via `gh run view --log`.
 
-    Two failure modes have to be covered, because the fleet runs several gh
-    versions: the flag exists and must be passed (gh >= 2.60), or the flag does
-    not exist and the call works anyway (gh 2.45). A third case is a gh that
-    refuses without listing the flag in --help, so the message itself triggers
-    one retry with the flag appended.
+    Prefer this over `gh api .../jobs/<id>/logs`: newer gh refuses that endpoint
+    unless `--allow-escape-sequences` is passed, and that flag does not exist on
+    older gh. `gh run view --log` works on both.
     """
-    cmd = ["gh", "api", path]
-    wants_logs = path.split("?")[0].rstrip("/").endswith("/logs")
-    if wants_logs and _supports_escape_flag():
-        cmd.append("--allow-escape-sequences")
-    try:
-        return sh(cmd, binary=True)
-    except RuntimeError as exc:
-        if wants_logs and "--allow-escape-sequences" not in cmd and "escape sequence" in str(exc):
-            return sh(cmd + ["--allow-escape-sequences"], binary=True)
-        raise
+    return sh([
+        "gh", "run", "view", str(run_id),
+        "--repo", repo,
+        "--log",
+        "--job", str(job_id),
+    ], binary=True)
 
 
 def parse_id(value: str, kind: str = "run") -> int:
@@ -189,7 +168,11 @@ def parse_id(value: str, kind: str = "run") -> int:
 
 def clean_lines(raw: bytes) -> list[str]:
     text = ANSI_RE.sub("", raw.decode("utf-8", "replace"))
-    return [TS_RE.sub("", ln) for ln in text.splitlines()]
+    out: list[str] = []
+    for ln in text.splitlines():
+        ln = RUN_VIEW_PREFIX_RE.sub("", ln)
+        out.append(TS_RE.sub("", ln))
+    return out
 
 
 def extract_cause(lines: list[str]) -> tuple[str, list[str], str | None]:
@@ -240,7 +223,7 @@ def extract_cause(lines: list[str]) -> tuple[str, list[str], str | None]:
 
 
 def fetch_job(repo: str, job_id: int, job_name: str, run_id: int, save: bool) -> dict:
-    raw = api_raw(f"/repos/{repo}/actions/jobs/{job_id}/logs")
+    raw = fetch_job_log(repo, run_id, job_id)
     lines = clean_lines(raw)
     cause, support, outcome = extract_cause(lines)
     log_path = None
