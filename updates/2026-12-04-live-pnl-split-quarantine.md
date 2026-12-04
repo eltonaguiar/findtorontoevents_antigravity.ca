@@ -47,7 +47,10 @@ yfinance confirms there was no split.
 - `python3 -m py_compile tools/live_pnl_tracker.py` -> exit 0.
 - End-to-end on the current artifact (`generated_at 2026-12-03T23:30:21Z`):
   `MTUM` split factor 4.0 -> quarantine, `QUAL` 4.0 -> quarantine,
-  `PANW` 1.0 -> not quarantined. No dashboard generator was run locally.
+  `PANW` 1.0 -> not quarantined, `MBS` 1:7 reverse split -> quarantine.
+- Read-only CLI run (`python3 tools/live_pnl_tracker.py --summary`, no writes):
+  182 open picks / 179 priced / avg **+0.07%**; ETF avg **-1.38%** after the
+  three split names left the priced set. No dashboard generator was run locally.
 
 ## Follow-up
 
