@@ -62,3 +62,10 @@ rule (`mean ≤ 0 at n ≥ 100`) decides FX-05, not the t.
 
 Generating the page in place was for the :8099 review; the generated artefacts are not
 committed (hourly cron owns them). The durable fix is the library change.
+
+## Follow-up: opposite-signed t is now explained on the row
+
+Logical consistency is not enough if the rendered row reads as a contradiction. When the
+entry-clustered t and the trade-level mean disagree in sign (unequal trades per day), the
+row now carries a `status_note` naming which number decided the status and why the other
+differs. This is display-only — the ladder's decision is unchanged.

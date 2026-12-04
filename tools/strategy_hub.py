@@ -567,6 +567,14 @@ def reclassify_from_trades(rows, default_tier=None):
             if str(tier).upper() == "BACKTEST" and s["status"] in ("FORWARD", "PROVEN"):
                 s["status"] = "CANDIDATE"
                 s["status_note"] = "capped: BACKTEST evidence cannot be FORWARD/PROVEN"
+            # A clustered t can carry the opposite sign to the trade-level mean when
+            # days hold unequal numbers of trades (FX-05: mean -0.047%, clustered t
+            # +0.20). The ladder decides on the mean rule, so say which number decided
+            # instead of publishing a row that looks self-contradictory.
+            if t is not None and mean and t * mean < 0:
+                s["status_note"] = ("ladder read the trade-level mean (%+.3f%%); the "
+                                    "entry-clustered t (%+.2f) is opposite-signed because "
+                                    "days carry unequal trade counts" % (mean, t))
             # A family-proxy measurement is evidence about the FAMILY, not about the
             # row's own rule on its own symbols, so it may neither promote nor kill the
             # row. Without this cap the scanner silently eliminated 6 rows and promoted
