@@ -5629,12 +5629,28 @@
                 "note": "both halves must pass independently; a good pooled number with a failing half is a fail"
             },
             "economic_prior": "Trend-following whipsaws when the complex is internally split and trends when it is internally aligned. Breadth across four economically distinct commodities (energy, metals, precious, gas) is a regime measure computed only from prior closes; it should raise the conditional hit rate of a trend entry without changing the entry rule. If breadth carries no information, this variation should be indistinguishable from the base out-of-sample.",
-            "status": "UNTESTED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_sample_lock": null,
             "result": {
-                "verdict": "UNTESTED",
-                "reason": "Pre-registered per M-107 before backtest."
+                "verdict": "REJECTED",
+                "reason": "IS t=2.93 (mean 0.394%) / OOS t=0.86 (mean 0.251%) on fixed split IS<=2018-12-31, OOS>=2019-01-01. Beats base OOS mean (0.145%) but OOS t<2, so the improvement is directional, not established.",
+                "metrics": {
+                    "is": {
+                        "n": 1067,
+                        "mean_net_pct": 0.394,
+                        "t": 2.93
+                    },
+                    "oos": {
+                        "n": 357,
+                        "mean_net_pct": 0.251,
+                        "t": 0.86
+                    },
+                    "base_oos_mean_pct": 0.1452,
+                    "pf": 1.25,
+                    "cost_survival_pct": 85.6
+                },
+                "doc": "reports/h284_h286_variation_lab_2026-12-04.md"
             },
             "banned_check": "Not a re-test of H-008 (yield-curve z-score), H-010 (PEAD), H-014 (on-chain), H-012 (funding arb) - none of those are a commodity trend-following breadth gate. Distinct from FU-06-V1 (trend_vol_filter_optimized), which tunes parameters rather than adding a cross-asset state variable."
         },
@@ -5652,12 +5668,28 @@
                 "note": "both halves must pass independently; a good pooled number with a failing half is a fail"
             },
             "economic_prior": "12-1 cross-asset momentum has a known crash leg: it fails hardest at regime transitions (Daniel-Moskowitz momentum crash), exactly when a trend break or a vol spike is happening. A gate that stands aside when the equity trend has broken or implied vol is in its top quintile removes the period in which the strategy's correlation to the market flips, at the cost of missing some recoveries. The gate uses only prior closes, and the mechanism is a documented property of momentum, not a fitted parameter.",
-            "status": "UNTESTED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_sample_lock": null,
             "result": {
-                "verdict": "UNTESTED",
-                "reason": "Pre-registered per M-107 before backtest."
+                "verdict": "REJECTED",
+                "reason": "Clears the both-halves bar (IS 0.697 t=3.14; OOS 0.838 t=2.33) but fails must_beat_base_in_oos: base OOS mean is 1.031% vs 0.838% gated. Raises PF 1.48->1.54 and cuts trade count ~29%, so it is a drawdown tool, not an alpha source.",
+                "metrics": {
+                    "is": {
+                        "n": 333,
+                        "mean_net_pct": 0.697,
+                        "t": 3.14
+                    },
+                    "oos": {
+                        "n": 204,
+                        "mean_net_pct": 0.838,
+                        "t": 2.33
+                    },
+                    "base_oos_mean_pct": 1.031,
+                    "pf": 1.54,
+                    "cost_survival_pct": 90.4
+                },
+                "doc": "reports/h284_h286_variation_lab_2026-12-04.md"
             },
             "banned_check": "Not a re-test of H-008 (yield-curve z-score), H-010 (PEAD), H-014 (on-chain), H-012 (funding arb). Distinct from ET-03 trend_filter_200d, which is a single-asset SPY trend rule, and from ET-12 gap_down_reclaim; this is a gate layered on a 5-ETF cross-sectional momentum book."
         },
@@ -5675,12 +5707,28 @@
                 "must_beat_base_in_oos": true
             },
             "economic_prior": "The published trend_vol shape shows PF near 2.4 at roughly a 24% win rate, which is the signature of cutting winners at a fixed 5-bar clock while letting the losers run to the same clock. A trailing stop lets the winning tail extend and cuts the losing tail earlier; if the entry has real trend information, the improvement should appear in the same trades, and it should survive in the out-of-sample half.",
-            "status": "UNTESTED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_sample_lock": null,
             "result": {
-                "verdict": "UNTESTED",
-                "reason": "Pre-registered per M-107 before backtest."
+                "verdict": "REJECTED",
+                "reason": "OOS t=1.24. Direction was right: pooled mean 0.210->0.437%, PF 1.14->1.25, OOS mean 0.145->0.444%. Fails the pre-registered t>=2-in-both-halves bar.",
+                "metrics": {
+                    "is": {
+                        "n": 890,
+                        "mean_net_pct": 0.434,
+                        "t": 2.6
+                    },
+                    "oos": {
+                        "n": 335,
+                        "mean_net_pct": 0.444,
+                        "t": 1.24
+                    },
+                    "base_oos_mean_pct": 0.1452,
+                    "pf": 1.25,
+                    "cost_survival_pct": 87.9
+                },
+                "doc": "reports/h284_h286_variation_lab_2026-12-04.md"
             },
             "banned_check": "Not a re-test of any killed family. It is not a parameter sweep: exactly one geometry change (trailing ATR exit + 10-bar cap) against the registry exit."
         }
