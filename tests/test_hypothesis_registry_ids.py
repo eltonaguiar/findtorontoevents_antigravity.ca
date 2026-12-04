@@ -6,10 +6,12 @@ entry's measurement and verdict vanish from every downstream reader while the JS
 still looks complete. That happened on 2026-12-04 - an FX hypothesis was written as
 H-303, an id already owned by another agent's equity entry.
 
-The registry already contains five such pairs (H-243..H-247, landed before this gate).
-Renumbering published ids would break the reports that cite them, so those are frozen
-here as KNOWN_COLLISIONS: the gate's job is to stop the set from growing. Fixing the
-existing five is a separate, deliberate renumbering task.
+The five pairs that predated this gate (H-243..H-247) were resolved on 2026-12-04
+without touching a published id: the 2026-11-23 pre-registration keeps H-243..H-247
+(its reports cite them), and the 2026-12-04 Investment Hub bridge copies - which minted
+ids without checking the registry - were renamed to IH-01..IH-05, the handles the
+Strategy Hub already published for those same five strategies. The allowlist is
+therefore empty and any duplicate id at all now fails the gate.
 """
 import json
 import os
@@ -20,9 +22,7 @@ REGISTRY = os.environ.get("HYPOTHESIS_REGISTRY") or os.path.join(
     "reports", "hypothesis_registry.json")
 
 # Freeze, do not bless: no NEW collision may join this set.
-KNOWN_COLLISIONS = {
-    "H-243", "H-244", "H-245", "H-246", "H-247",
-}
+KNOWN_COLLISIONS = set()  # empty since 2026-12-04 - see the module docstring
 
 
 def _hypotheses(doc):

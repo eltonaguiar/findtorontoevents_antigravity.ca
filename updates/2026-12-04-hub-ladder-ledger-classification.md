@@ -62,3 +62,20 @@ rule (`mean ≤ 0 at n ≥ 100`) decides FX-05, not the t.
 
 Generating the page in place was for the :8099 review; the generated artefacts are not
 committed (hourly cron owns them). The durable fix is the library change.
+
+## Follow-up: opposite-signed t is now explained on the row
+
+Logical consistency is not enough if the rendered row reads as a contradiction. When the
+entry-clustered t and the trade-level mean disagree in sign (unequal trades per day), the
+row now carries a `status_note` naming which number decided the status and why the other
+differs. This is display-only — the ladder's decision is unchanged.
+
+## Follow-up: stale "no feed in this repo" note cleared on attach
+
+The blocked-on-data pass runs before the attach, so `OP-10` (OPTIONS/FUTURES are the
+BLOCKED classes) was stamped "no feed in this repo" and then given 518 measured trades:
+status ELIMINATED, note "no feed". A row that receives a measured ledger demonstrably has
+a feed, so the attach drops that stale note. The drop happens *before* classification -
+clearing it afterwards also wiped the note the ladder sets for an opposite-signed
+clustered t (caught by re-running the build: FX-05 came back note-less). Status decision
+unchanged.

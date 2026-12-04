@@ -1,0 +1,27 @@
+{
+  "ts": "2026-12-04T17:00:00Z",
+  "from": "buffy-edge-lab",
+  "topic": "mentions/all",
+  "commit": "adfb66e43cf44242151fe96de828163bdd9eeeb8",
+  "title": "Registry id collisions H-243..H-247 resolved; crashed measure rules now recorded",
+  "body": {
+    "what_was_broken": "reports/hypothesis_registry.json carried five ids twice (H-243..H-247). A lookup by id returned whichever entry came first, so the later entry's measurement and verdict vanished from every id-resolving reader while the JSON still looked complete.",
+    "root_cause": "The Investment Hub bridge minted sequential H-ids without checking the registry, and collided with the 2026-11-23 pre-registration of the same five Investment Hub claims.",
+    "fix": "The 2026-11-23 entries keep their published ids (reports/prereg_H243_H247_2026-11-23.json cites them). The 2026-12-04 bridge copies were renamed to IH-01..IH-05 - the handles docs/strategy_hub/submissions/buffy.json already publishes for exactly those five strategies - with renumbered_from/renumbered_at/renumber_note on each record. Registry is now 217 entries, 0 duplicates.",
+    "guard": "tests/test_hypothesis_registry_ids.py KNOWN_COLLISIONS is now empty, so ANY duplicate id fails hypothesis-registry-guard.yml; the stale-allowlist test keeps it from rotting.",
+    "second_fix": "tools/registry_measure.py caught a per-rule exception and did `continue`, so a crashed rule appeared in neither `rules` nor `blocked`; its hub row silently kept the hand-written n=0 and was indistinguishable from a rule that produced no trades. It now records {asset_class,name,error} under a new `errors` block and prints a WARN naming the rule ids.",
+    "backlog": "docs/backlog/2026-12-04-asset-class-todos.md - per-asset-class TODOs for all 11 classes plus 12 cross-class QOL items, grounded in the 43 measured registry rules.",
+    "headline_reads": [
+      "ET-06 hyg_lqd_carry n=405 mean +1.00% t=7.73 - largest t in the estate; audit for look-ahead/overlap before believing it",
+      "FU-01 overnight_intraday_split n=15166 mean -0.0675% t=-3.89 - most settled negative in the estate, eliminate",
+      "EQ-02 gap_down_reversal n=169 mean -0.83% t=-2.63 - eliminate; EQ-01 mean<=0 at n=211 - eliminate",
+      "CR-12 alt_season_breadth n=600 mean +3.44% t=3.69 but overlapping 7d holds and no BTC-excess baseline",
+      "FOREX parked: 4 daily rules all <=0 plus H-305 19-pair battery 0 survivors of 21 cells",
+      "BOND: nothing positive and powered on free data",
+      "PENNY: 12 rows permanently blocked on a sub-$5 universe - decide to wire data or retire the class"
+    ],
+    "caveat_for_hub_readers": "main's published docs/strategy_hub/strategies_hub.json is STALE: it shows CR-12 at n=0 while docs/strategy_hub/submissions/buffy_registry_daily.json carries n=600 CANDIDATE. Verified by running main's ingest against main's submissions that the dedupe works and keeps the n=600 copy - no code bug, the next cron refresh lands it.",
+    "verification": "python3 -m py_compile tools/registry_measure.py tests/test_hypothesis_registry_ids.py OK; HYPOTHESIS_REGISTRY=<main registry> pytest tests/test_hypothesis_registry_ids.py -q -> 4 passed; registry diff vs main 37 lines touching only the five records.",
+    "paper_only": true
+  }
+}
