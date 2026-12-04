@@ -44,6 +44,22 @@ from tools.db_env import get_stocks_creds  # noqa: E402
 OUT_JSON = REPO / "audit_dashboard" / "data" / "picks_now_live_pnl.json"
 _KEEP = ("host", "user", "password", "database", "port", "connect_timeout")
 
+# A split is not a 75% loss. The 4:1 MTUM and QUAL splits on 2026-12-04 printed
+# -77.68% / -75.81% because only BOND moves >100% were guarded. Quarantine any
+# non-crypto move beyond half the position: for a paper book a missed real move is
+# cheaper than publishing a split as a loss. Crypto/memecoin keep their move - a
+# 50% token move is plausible and is not evidence of a split.
+MAX_PLAUSIBLE_MOVE_PCT = 50.0
+_NO_SPLIT_QUARANTINE_CLASSES = ("CRYPTO", "MEMECOIN")
+
+
+def _should_quarantine(asset_class: str, pnl_pct: float) -> bool:
+    """True when a live move is too large to be a price move (split/collision)."""
+    ac = str(asset_class or "").upper()
+    if ac in _NO_SPLIT_QUARANTINE_CLASSES:
+        return False
+    return abs(float(pnl_pct)) > MAX_PLAUSIBLE_MOVE_PCT
+
 
 def _connect():
     creds = {k: v for k, v in get_stocks_creds().items() if k in _KEEP}
@@ -262,14 +278,15 @@ def build(apply_db: bool = False) -> dict:
         entry = float(p["entry_price"])
         pnl = round(compute_pnl(entry, price, p["direction"]), 2)
 
-        # A >100% live move on a BOND is a symbol-resolution collision, not a
-        # market move: `MBS` (the ~$58 MBS ETF) resolved to a different security at
-        # entry (8.295), publishing +602% on the dashboard and keeping the QA gate
-        # red every hour. Publish the quarantine, not the number -- QA verifies
-        # that a quarantined row carries no PnL instead of "validating" +602%.
-        if str(p["asset_class"]).upper() == "BOND" and abs(pnl) > 100.0:
-            log.warning("[live_pnl] quarantined %s: bond PnL %+.1f%% (entry %.4f -> %.4f)",
-                        p["symbol"], pnl, entry, price)
+        # A >50% move on a non-crypto asset is a split, symbol-resolution collision,
+        # or bad quote -- not a market move. MTUM/QUAL (4:1 splits) printed -77.68% /
+        # -75.81% under the old BOND-only >100% guard. Publish the quarantine, not the
+        # number; the row then carries no PnL and cannot validate a phantom loss.
+        if _should_quarantine(p["asset_class"], pnl):
+            log.warning("[live_pnl] quarantined %s (%s): move %+.1f%% "
+                        "(entry %.4f -> %.4f, threshold %.0f%%)",
+                        p["symbol"], p["asset_class"], pnl, entry, price,
+                        MAX_PLAUSIBLE_MOVE_PCT)
             results.append({
                 "symbol": p["symbol"],
                 "asset_class": p["asset_class"],
