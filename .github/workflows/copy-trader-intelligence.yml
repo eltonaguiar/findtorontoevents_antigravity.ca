@@ -109,7 +109,144 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
 
+      # Hermes silent-fail #1: continue-on-error scrapers can leave exchange outputs
+      # months-stale while the job stays green. Do NOT trust filesystem mtime after
+      # checkout (actions/checkout resets it). A file is fresh if this run modified
+      # it OR its last committed change is <7d. Optional enrichment = warn only.
+      - name: Freshness watchdog (critical CT sources)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, subprocess, sys, time
+          from pathlib import Path
+
+          root = Path("copy_trader_intel/data")
+          now = time.time()
+          max_age_s = 7 * 86400
+
+          critical = [
+              "okx_picks.json",
+              "okx_trader_profiles.json",
+              "trader_profiles.json",
+              "bitget_trader_profiles.json",
+              "bybit_picks.json",
+              "bybit_trader_profiles.json",
+              "bingx_picks.json",
+              "bingx_trader_profiles.json",
+              "dex_picks.json",
+              "dex_trader_profiles.json",
+              "polymarket_picks.json",
+              "polymarket_trader_profiles.json",
+          ]
+          optional = [
+              "gate_picks.json",
+              "gate_trader_profiles.json",
+              "dydx_picks.json",
+              "gmx_picks.json",
+              "gains_picks.json",
+              "technical_analysis.json",
+              "strategy_profiles.json",
+          ]
+
+          def last_commit_unix(rel: str):
+              try:
+                  out = subprocess.check_output(
+                      ["git", "log", "-1", "--format=%ct", "--", rel],
+                      text=True,
+                      stderr=subprocess.DEVNULL,
+                  ).strip()
+                  return int(out) if out else None
+              except Exception:
+                  return None
+
+          def touched_this_run(rel: str) -> bool:
+              # Unstaged or staged diff vs HEAD means scrapers rewrote the file.
+              r1 = subprocess.run(
+                  ["git", "diff", "--quiet", "HEAD", "--", rel]
+              )
+              if r1.returncode != 0:
+                  return True
+              r2 = subprocess.run(
+                  ["git", "diff", "--cached", "--quiet", "--", rel]
+              )
+              return r2.returncode != 0
+
+          def age_days_for(rel: str):
+              ts = last_commit_unix(rel)
+              if ts is None:
+                  return None
+              return (now - ts) / 86400.0
+
+          stale_crit = []
+          missing_crit = []
+          refreshed = []
+          for name in critical:
+              rel = str(root / name)
+              p = Path(rel)
+              if not p.is_file():
+                  missing_crit.append(name)
+                  continue
+              if touched_this_run(rel):
+                  refreshed.append(name)
+                  continue
+              age = age_days_for(rel)
+              if age is None or age > (max_age_s / 86400.0):
+                  stale_crit.append((name, age if age is not None else -1.0))
+
+          for name in optional:
+              rel = str(root / name)
+              p = Path(rel)
+              if not p.is_file():
+                  print(f"::warning title=CT optional source missing::{name}")
+                  continue
+              if touched_this_run(rel):
+                  continue
+              age = age_days_for(rel)
+              if age is None or age > (max_age_s / 86400.0):
+                  print(
+                      f"::warning title=CT optional source stale::{name} "
+                      f"commit_age={age if age is not None else 'unknown'}d"
+                  )
+
+          if missing_crit:
+              print("::error title=CT critical sources missing::" + ", ".join(missing_crit))
+          if stale_crit:
+              detail = ", ".join(f"{n}={d:.1f}d" for n, d in stale_crit)
+              print(
+                  f"::error title=CT critical sources stale "
+                  f"(not updated this run and commit age >{max_age_s // 86400}d)::{detail}"
+              )
+
+          manifest = {
+              "checked_at_unix": int(now),
+              "max_age_days": 7,
+              "refreshed_this_run": refreshed,
+              "critical_missing": missing_crit,
+              "critical_stale": [
+                  {"file": n, "commit_age_days": round(d, 2)} for n, d in stale_crit
+              ],
+          }
+          root.mkdir(parents=True, exist_ok=True)
+          (root / "source_freshness.json").write_text(
+              json.dumps(manifest, indent=2) + "\n"
+          )
+          print("Wrote copy_trader_intel/data/source_freshness.json")
+          print(
+              f"refreshed={len(refreshed)} missing={len(missing_crit)} "
+              f"stale={len(stale_crit)}"
+          )
+
+          if missing_crit or stale_crit:
+              sys.exit(1)
+          print("Freshness watchdog: OK (critical sources refreshed or <7d commit age)")
+          PY
+
       - name: Commit all data changes
+        env:
+          # Job timeout is 50m; default 300s budget dies under main push storms
+          # (seen: 47243053829 exhausted after 2 rejected pushes).
+          MAX_TOTAL_SECONDS: "900"
+          GIT_PULL_TIMEOUT: "90"
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -165,6 +302,7 @@ jobs:
           trader_trust.json
           high_water_marks.json
           technical_analysis.json
+          source_freshness.json
           "
           _ct_missing=""
           _ct_unstaged=""
