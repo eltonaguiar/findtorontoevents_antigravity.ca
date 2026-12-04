@@ -115,17 +115,12 @@ REPORTS = REPO / "reports"
 # count over a directory other tests can write into is order-dependent, so the
 # pin has to be over the committed inventory to mean anything.
 #
-# Re-measured 2026-12-05: 397. Main grew by 10 reports (health snapshots,
-# HFPA_phase3 panel, MANUAL_SPORTS verification JSONs, POC_TACTICAL, TODO_LEDGER)
-# after the 2026-12-04 pin of 387; bump so CI stops failing every PR.
-#
-# Re-measured again 2026-12-05 (later the same day): 462 -> 464. Two forward
-# ledger artifacts landed on main after the 462 pin without a re-measure:
-# reports/fu_es_trend_extended_ledger.json and
-# reports/fu_nq_trend_extended_ledger.json. Both are legitimate generated
-# output from the futures extended-trend forward run, not scratch files, so the
-# pin moves with them.
-PARSED_ARTIFACT_COUNT = 464
+# Re-measured 2026-12-05 after rebasing onto current main: 468 committed
+# reports/*.json. This pin has drifted every time a generated artifact lands
+# without a re-measure (387 -> 397 -> 462 -> 464 on main, 386 -> 390 on the
+# branch), so it is set from the actual inventory of the rebased tree rather
+# than from either side's stale number.
+PARSED_ARTIFACT_COUNT = 468
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
