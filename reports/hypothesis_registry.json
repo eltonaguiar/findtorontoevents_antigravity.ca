@@ -5656,6 +5656,28 @@
             "cost_bps_rt": 10,
             "verdict_note": "low-vol proxy: IS passes (406 trades, mean excess +0.66%, t=2.56) but OOS is flat-to-negative (95 trades, mean excess -0.01%, t=-0.03). The anomaly does not survive 2019+ in this 6-name universe, so it is rejected rather than promoted.",
             "decided_at": "2026-12-04"
+        },
+        {
+            "id": "H-289",
+            "asset_class": "ETF",
+            "family": "sector_momentum_12_1_holdout",
+            "description": "ET-02 replication on a universe it was never selected on. ET-02 was chosen as the best rule on SPY/QQQ/GLD/TLT/IWM; this arm applies the IDENTICAL mechanics to a held-out set with zero overlap: HYG, LQD, IEF, SHY, VXX. Each month-end rank the five by 12-1 momentum (231-bar return lagged 21 bars), buy the top 3 equal weight, hold 21 bars, fill at the next bar's open, 8 bps round trip per position. No parameter is re-tuned: the selection fraction (3 of 5) is preserved exactly.",
+            "test_statistic": "mean net_pct per position, IS <= 2018-12-31 and OOS >= 2019-01-01, with a 95% bootstrap CI of the mean; verdict needs n>=30 per half, mean>0 in both halves, OOS t>=2, and CI low > 0",
+            "acceptance_criteria": {
+                "min_n_per_half": 30,
+                "min_mean_net_pct_gt": 0.0,
+                "min_oos_t": 2.0,
+                "bootstrap_ci_low_gt": 0.0,
+                "same_sign_is_oos": true,
+                "note": "secondary, declared in advance: the same test on HYG/LQD/IEF/SHY only (4 names, top-2) is reported descriptively because VXX is a volatility ETN whose structural decay may dominate its momentum"
+            },
+            "economic_prior": "12-1 momentum is one of the few effects replicated across asset classes (equities, government bonds, credit, commodities). If ET-02's result is that effect, it must appear on assets the search never saw; if it only appears on the five ETFs that won the selection, it was a universe artefact and should be demoted rather than promoted.",
+            "falsifier": "mean net <= 0 in the OOS half, or OOS t < 2, or the sign disagrees with IS, or the bootstrap CI includes zero on the held-out universe - any one of these demotes ET-02 from its current status",
+            "status": "REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_source": "data/cache/hub_scan daily (HYG, LQD, IEF, SHY, VXX)",
+            "cost_bps_rt": 8,
+            "registered_before_data_contact": "yes - this entry was committed before any held-out price series was read"
         }
     ],
     "fork2_new_signals": [
