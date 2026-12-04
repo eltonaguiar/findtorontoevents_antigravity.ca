@@ -1,0 +1,71 @@
+name: GHA Workflow Census
+
+# Answers "does every workflow have a current conclusion?" — which the failure
+# digest cannot, because it only sweeps the last N runs (a window). This is a
+# slow, deliberately expensive census: ~420 REST calls (5 for the workflow list,
+# 1 per workflow for its latest run). On the repository's 1,000/hr GITHUB_TOKEN
+# budget that is ~42%, so it runs 6-hourly and refuses to start if the bucket is
+# already low (--min-quota).
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      stale_days:
+        description: 'flag active workflows with no run in more than N days'
+        required: false
+        default: '14'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: gha-workflow-census
+  cancel-in-progress: false
+
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      STALE_DAYS: ${{ github.event.inputs.stale_days || '14' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run the census
+        run: |
+          python3 tools/gha_workflow_census.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --stale-days "$STALE_DAYS" \
+            --out reports/gha_workflow_census.json \
+            --print-summary | tee /tmp/census.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## GHA workflow census"
+            echo '```'
+            cat /tmp/census.txt 2>/dev/null || echo "(census produced no output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit census
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/gha_workflow_census.json
+          if git diff --cached --quiet; then
+            echo "census unchanged"
+            exit 0
+          fi
+          git commit -m "chore(gha): workflow census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
+          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh
