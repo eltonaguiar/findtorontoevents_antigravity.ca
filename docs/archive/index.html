@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>findtorontoevents / Antigravity estate — archive &amp; repo map (2026-12-04)</title>
+<meta name="description" content="Where the findtorontoevents / Antigravity trading-estate project actually lives: code repo, live sites, what is backed up and what is only on one machine. PAPER ONLY research estate.">
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--dim:#8b949e;--accent:#58a6ff;--warn:#d29922;--bad:#f85149;--ok:#3fb950}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:960px;margin:0 auto;padding:32px 20px 80px}
+  h1{font-size:26px;margin:0 0 4px;line-height:1.25}
+  h2{font-size:19px;margin:34px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  h3{font-size:15px;margin:18px 0 6px;color:var(--accent)}
+  p,li{color:var(--fg)}
+  .sub{color:var(--dim);margin:0 0 20px}
+  .banner{border:1px solid var(--warn);background:#2a2109;color:#f0d999;padding:10px 14px;border-radius:6px;margin:16px 0;font-size:14px}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+  code{background:#1f242c;padding:1px 5px;border-radius:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:14px 0}
+  .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+  ul{margin:8px 0 8px 22px;padding:0}
+  .foot{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>findtorontoevents / Antigravity estate — archive &amp; repo map</h1>
+<p class="sub">Snapshot written <strong>2026-12-04</strong> from a working checkout on <code>gx10-c9b9</code>. This page answers "where is the project actually backed up?" with evidence rather than assumption.</p>
+
+<div class="banner"><strong>Research estate, PAPER ONLY.</strong> Nothing described here is money-ready and nothing on this page is investment advice. These are bar-replay and forward-paper research systems.</div>
+
+<h2>1. Where the project lives</h2>
+<table>
+  <tr><th>Surface</th><th>URL</th><th>What it is</th></tr>
+  <tr>
+    <td><strong>Canonical code repo</strong></td>
+    <td><a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca">github.com/eltonaguiar/findtorontoevents_antigravity.ca</a></td>
+    <td>Public. The <code>origin</code> remote of every working checkout. ~5.9&nbsp;GB, created 2026-05-23, default branch <code>main</code>. <strong>This is the project backup.</strong></td>
+  </tr>
+  <tr>
+    <td>Live dashboard (GitHub Pages)</td>
+    <td><a href="https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/">eltonaguiar.github.io/findtorontoevents_antigravity.ca</a></td>
+    <td>Published from the <code>gh-pages</code> branch ("Alpha Engine — Live Autonomous Dashboard"). Note: several workflows write to <code>gh-pages</code> and one (<code>fix-battleground.yml</code>) force-pushes it, so it is a live surface, not an archive.</td>
+  </tr>
+  <tr>
+    <td>Production site / audit dashboard</td>
+    <td><a href="https://findtorontoevents.ca/audit/">findtorontoevents.ca/audit/</a></td>
+    <td>Deployed by FTP from CI (<code>audit-dashboard.yml</code>, 3-hourly cron). Static dashboard over the pick ledger; data comes from <code>dashboard_data.json</code>.</td>
+  </tr>
+  <tr>
+    <td><strong>Review write-up repo</strong></td>
+    <td><a href="https://github.com/eltonaguiar/antigravity_review_Nov192026">github.com/eltonaguiar/antigravity_review_Nov192026</a></td>
+    <td>Public, ~7&nbsp;MB, created 2026-11-19. A <em>reports</em> repo (<code>00_CHARTER.md</code>, <code>01_INVENTORY/</code>, <code>02_FINDINGS/</code>, peer reviews, <code>PROVEIT/</code>, <code>ZOOCODE/</code>) with its own Pages build from <code>main</code>&nbsp;→&nbsp;<code>docs/</code>. It is <strong>not</strong> a mirror of the code. This page is published here.</td>
+  </tr>
+  <tr>
+    <td>Review Pages site</td>
+    <td><a href="https://eltonaguiar.github.io/antigravity_review_Nov192026/">eltonaguiar.github.io/antigravity_review_Nov192026</a></td>
+    <td>Built by <code>.github/workflows/pages.yml</code> on any push to <code>docs/**</code>. Separate repo and separate workflow, so it cannot be wiped by the force-push into the main repo's <code>gh-pages</code>.</td>
+  </tr>
+</table>
+
+<div class="panel">
+<strong>Answer in one line:</strong> the code is backed up on <code>eltonaguiar/findtorontoevents_antigravity.ca</code>. The <code>antigravity_review_Nov192026</code> repo is the review/reporting companion with its own Pages site — useful as a public archive surface, but it has never held the codebase.
+</div>
+
+<h2>2. What is backed up, and what is only on one machine</h2>
+<p>Checked on 2026-12-04 against <code>origin</code>:</p>
+<table>
+  <tr><th>Check</th><th>Result</th></tr>
+  <tr><td>Pushes to <code>origin/main</code></td><td class="ok">Current — repo pushed 2026-12-04T16:46Z; this page's companion work landed as commits <code>adfb66e</code>, <code>410b842</code>.</td></tr>
+  <tr><td>Local clone completeness</td><td class="warn">The checkout on this machine is a <strong>partial/shallow clone</strong> (<code>.git/shallow</code> present, ~20&nbsp;GiB pack). It can read history on demand but is not a full copy of the repo.</td></tr>
+  <tr><td>Unpushed commits on the current branch</td><td class="bad"><strong>25 commits</strong> on <code>strategy-exploration-round2</code> are ahead of <code>origin/main</code> and exist only on this machine.</td></tr>
+  <tr><td>Local branches</td><td class="bad"><strong>974 local branches, 747 with no <code>origin/</code> counterpart.</strong> Most are scratch/agent branches, but any commit on them that was never pushed is not backed up.</td></tr>
+  <tr><td>Working tree</td><td class="warn">303 modified/untracked paths, including large generated JSON ledgers that are deliberately git-ignored.</td></tr>
+</table>
+<p>So the honest status is: <strong><code>main</code> is backed up; agent scratch work is not, automatically.</strong> The cheap fix is to push each active branch under its own name (a backup of refs, not a merge into <code>main</code>), and to <code>git fetch --unshallow</code> on at least one machine so a full-history copy exists outside GitHub.</p>
+
+<h2>3. Research state at this snapshot</h2>
+<p>From <code>reports/hypothesis_registry.json</code> on <code>main</code> and the Strategy Hub built from <code>docs/strategy_hub/submissions/</code>.</p>
+<h3>Hypothesis registry — 227 entries, 0 duplicate ids</h3>
+<table>
+  <tr><th>Status</th><th>Count</th></tr>
+  <tr><td>PRE_REGISTERED</td><td>74</td></tr>
+  <tr><td>REJECTED</td><td>27</td></tr>
+  <tr><td>REFUTED</td><td>27</td></tr>
+  <tr><td>FORWARD_OBSERVATION</td><td>19</td></tr>
+  <tr><td>UNTESTED</td><td>10</td></tr>
+  <tr><td>PAPER_PILOT</td><td>7</td></tr>
+  <tr><td>FORWARD_SHADOW</td><td>6</td></tr>
+  <tr><td>PENDING</td><td>5</td></tr>
+  <tr><td>other / long-tail statuses</td><td>52</td></tr>
+</table>
+<h3>Strategy Hub — 184 rows across 13 agents</h3>
+<table>
+  <tr><th>Ladder status</th><th>Count</th></tr>
+  <tr><td>ELIMINATED</td><td>34</td></tr>
+  <tr><td>ACCUMULATING</td><td>38</td></tr>
+  <tr><td>BLOCKED_ON_DATA</td><td>50</td></tr>
+  <tr><td>CANDIDATE</td><td>34</td></tr>
+  <tr><td>OBSERVE</td><td>20</td></tr>
+  <tr><td>GATE</td><td>4</td></tr>
+  <tr><td>RETIRED</td><td>4</td></tr>
+</table>
+<p>Nothing reaches FORWARD or PROVEN from a backtest: a bar replay is capped at CANDIDATE by the ladder, and promotion needs closed forward trades at the pre-registered sample size.</p>
+
+<h2>4. Recent settled findings (2026-12-04)</h2>
+<ul>
+  <li><strong>Ten eliminations recorded</strong> in the registry as <code>H-306</code>..<code>H-315</code> with their measured numbers: <code>FU-01</code> (−0.0675%/trade, n=15,166, t=−3.89), <code>EQ-01</code>, <code>EQ-02</code> (−0.83%/trade, t=−2.63), <code>CM-12</code>, <code>BD-01</code>, <code>BD-03</code>, <code>BD-05</code>, <code>BD-06</code>, <code>BD-09</code>, <code>OP-07</code> (−1.46%/trade, n=57, underpowered).</li>
+  <li><strong>No verifiable pre-registration</strong> exists for those ten: their hub rows cite <code>research/theory_registry_2026_12_03.py</code>, which is absent from <code>main</code> and from the entire git history. They are therefore recorded as <code>POST_HOC_SURVEILLANCE</code> — post-hoc evidence may reject but never promote.</li>
+  <li><strong>Registry collisions resolved</strong> without renumbering any published id (the bridge copies became <code>IH-01</code>..<code>IH-05</code>); the duplicate-id gate now has an empty allowlist.</li>
+  <li><strong>FOREX parked:</strong> four daily rules all ≤ 0, plus a 19-pair battery with 0 survivors out of 21 cells.</li>
+  <li><strong>Biggest unverified claim:</strong> <code>ET-06</code> HYG/LQD carry at t=7.73 — flagged for an audit before anyone treats it as real.</li>
+</ul>
+
+<h2>5. How to restore or verify this snapshot</h2>
+<div class="panel">
+<pre style="margin:0;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px">git clone https://github.com/eltonaguiar/findtorontoevents_antigravity.ca
+cd findtorontoevents_antigravity.ca
+git log --oneline -1            # confirm a commit at/after 410b842
+python3 -m pytest tests/test_hypothesis_registry_ids.py -q   # 4 passed, 0 duplicate ids
+python3 tools/strategy_hub.py   # rebuild docs/strategy_hub/strategies.html from submissions
+python3 tools/registry_measure.py  # regenerate the 11 MB daily ledger (git-ignored)</pre>
+</div>
+
+<div class="foot">
+Archive page published through the review repo's Pages workflow (<code>.github/workflows/pages.yml</code>, built from <code>main</code> → <code>docs/</code>).
+Companion docs in the code repo: <code>updates/2026-12-04-registry-id-collision-resolved.md</code>, <code>updates/2026-12-04-settled-eliminations.md</code>, <code>docs/backlog/2026-12-04-asset-class-todos.md</code>.
+PAPER ONLY — no live capital, no trade recommendations.
+</div>
+
+</div>
+</body>
+</html>
