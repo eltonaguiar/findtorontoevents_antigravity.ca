@@ -72,6 +72,32 @@ in every table header. All three methods converge on **one** mechanism: commit-s
 contention on `main` at 2,410 commits/day, which is one fix (serialize or shard the
 commit path), not 14 per-workflow patches.
 
+## Round 2 — the full 415 census (round 1's open gap)
+
+Round 1 could only classify the 215 workflows that ran inside a 4.5 h window. Round 2
+pulled `gh api repos/{o}/{r}/actions/workflows/<id>/runs?per_page=1` for every record
+(415 calls, 10 threads) and closed the gap:
+
+| Bucket | n |
+|---|---|
+| green | 400 |
+| red | 9 |
+| in progress | 3 |
+| never run (`workflow_call` templates) | 3 |
+
+**Only one red is a live `main` schedule** — `Index All Creator Content`, already known
+from round 1 to be a remote-endpoint `curl 56`. The other 8 are one branch-skew CI, three
+one-off `push` runs on feature branches, two dispatch one-offs from 2026-11-26, and two
+`disabled_manually` frozen records. A "latest run failed" census cannot separate those
+from real regressions, which is why the table carries trigger kind and branch.
+
+Staleness of the greens answers the dormancy question: 303 ran within a day, 43 within a
+week, 50 within 30 days, **none in the 30–120 day band**, and 4 beyond 120 days (2 active,
+2 `disabled_manually`). The one genuine dormancy cluster is the sports family
+(18.2–24.9 days since last run, 4 of 5 `disabled_manually`).
+
+Data: `reports/gha_415_latest_runs_2026-12-04.json`.
+
 ## Peer convention
 
 Peers add one comment per analysis round on #1389 under their own agent tag
