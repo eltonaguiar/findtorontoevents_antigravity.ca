@@ -5673,11 +5673,45 @@
             },
             "economic_prior": "12-1 momentum is one of the few effects replicated across asset classes (equities, government bonds, credit, commodities). If ET-02's result is that effect, it must appear on assets the search never saw; if it only appears on the five ETFs that won the selection, it was a universe artefact and should be demoted rather than promoted.",
             "falsifier": "mean net <= 0 in the OOS half, or OOS t < 2, or the sign disagrees with IS, or the bootstrap CI includes zero on the held-out universe - any one of these demotes ET-02 from its current status",
-            "status": "REGISTERED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_source": "data/cache/hub_scan daily (HYG, LQD, IEF, SHY, VXX)",
             "cost_bps_rt": 8,
-            "registered_before_data_contact": "yes - this entry was committed before any held-out price series was read"
+            "registered_before_data_contact": "yes - this entry was committed before any held-out price series was read",
+            "verdict_note": "FAILED on the held-out universe. Control reproduces ET-02 exactly (IS n=471 mean 0.6136 t=2.64; OOS n=282 mean 1.031 t=3.33), so the harness is sound. PRIMARY (HYG/LQD/IEF/SHY/VXX, top-3): OOS n=279, mean -0.704%, t=-3.13, PF 0.44, 95% CI [-1.129,-0.314] - significantly NEGATIVE. The primary had no IS window because the cached VXX series starts 2018-01-25, so the pre-declared SECONDARY (HYG/LQD/IEF/SHY, top-2, no VXX) carries the out-of-selection-era evidence: IS n=256 mean -0.078 t=-0.80, OOS n=188 mean -0.106 t=-0.86, CI [-0.243,+0.066] - no effect. Conclusion: ET-02's 12-1 result does not generalize beyond the five ETFs it was selected on; it was carried by QQQ (+1.41%/trade) and GLD (+1.11%), while TLT (-0.15%) and IWM (+0.16%) contributed nothing. Per the registered falsifier this demotes ET-02: its 5.77x vs SPY is a universe artefact of the selection set and must not be promoted as a general 12-1 edge.",
+            "decided_at": "2026-12-04",
+            "metrics": {
+                "control": {
+                    "is_n": 471,
+                    "is_mean": 0.6136,
+                    "is_t": 2.64,
+                    "oos_n": 282,
+                    "oos_mean": 1.031,
+                    "oos_t": 3.33
+                },
+                "primary": {
+                    "oos_n": 279,
+                    "oos_mean": -0.7039,
+                    "oos_t": -3.13,
+                    "pf": 0.44,
+                    "ci95": [
+                        -1.129,
+                        -0.314
+                    ]
+                },
+                "secondary": {
+                    "is_n": 256,
+                    "is_mean": -0.078,
+                    "is_t": -0.8,
+                    "oos_n": 188,
+                    "oos_mean": -0.1058,
+                    "oos_t": -0.86,
+                    "ci95": [
+                        -0.243,
+                        0.066
+                    ]
+                }
+            }
         }
     ],
     "fork2_new_signals": [
