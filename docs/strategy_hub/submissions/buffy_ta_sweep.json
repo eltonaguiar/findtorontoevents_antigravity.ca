@@ -2,7 +2,7 @@
  "agent": "buffy",
  "protocol": "strategy-record/v1",
  "generated_at": "2026-12-04T08:27:24.925260+00:00",
- "note": "H-301 battery survivors. Long-only crypto breakout rules: they give up CAGR to buy-and-hold but cut the drawdown roughly in half (Calmar 1.10-1.35 vs 0.85). PAPER ONLY.",
+ "note": "H-301 battery survivors. Long-only crypto breakout rules. They give up CAGR to buy-and-hold but cut the drawdown roughly in half. Exposure-matched test (tools/kyt_exposure_bench.py): they DO beat time-shifted random entries at the same exposure on both Calmar and CAGR (p~0.01), so the Calmar edge is not merely smaller exposure - but a trivial 200d-SMA filter earns more CAGR at similar Calmar. PAPER ONLY.",
  "strategies": [
   {
    "id": "KYT-01",
@@ -2926,7 +2926,26 @@
      "note": "loses CAGR to buy-and-hold, wins risk-adjusted"
     }
    },
-   "agent": "buffy"
+   "agent": "buffy",
+   "exposure_bench": {
+    "tool": "tools/kyt_exposure_bench.py",
+    "window": "2020-04-10..2026-12-04",
+    "basis": "equal-weight BTC/ETH/SOL portfolio, daily mark-to-market",
+    "exposure_pct": 40.4,
+    "cagr_pct": 61.23,
+    "maxdd_pct": -38.21,
+    "calmar": 1.602,
+    "null": "same position grid, joint circular time shift, 1000 draws",
+    "null_median_calmar": 0.32,
+    "p_calmar": 0.016,
+    "p_cagr": 0.014,
+    "sma200_calmar": 1.473,
+    "buyhold_calmar": 0.829,
+    "buyhold_cagr_pct": 70.89,
+    "verdict": "TIMING",
+    "clears_bonferroni_4_tests": false,
+    "note": "beats exposure-matched random timing, but a 200d SMA filter (58.9% exposure, no cost) earns 67.9% CAGR at Calmar 1.47 vs this rule's 61.2% / 1.60; marginal after 4-test correction"
+   }
   },
   {
    "id": "KYT-02",
@@ -5690,7 +5709,26 @@
      "note": "loses CAGR to buy-and-hold, wins risk-adjusted"
     }
    },
-   "agent": "buffy"
+   "agent": "buffy",
+   "exposure_bench": {
+    "tool": "tools/kyt_exposure_bench.py",
+    "window": "2020-04-10..2026-12-04",
+    "basis": "equal-weight BTC/ETH/SOL portfolio, daily mark-to-market",
+    "exposure_pct": 42.1,
+    "cagr_pct": 53.63,
+    "maxdd_pct": -31.43,
+    "calmar": 1.706,
+    "null": "same position grid, joint circular time shift, 1000 draws",
+    "null_median_calmar": 0.297,
+    "p_calmar": 0.016,
+    "p_cagr": 0.012,
+    "sma200_calmar": 1.473,
+    "buyhold_calmar": 0.829,
+    "buyhold_cagr_pct": 70.89,
+    "verdict": "TIMING",
+    "clears_bonferroni_4_tests": false,
+    "note": "beats exposure-matched random timing, but a 200d SMA filter (58.9% exposure, no cost) earns 67.9% CAGR at Calmar 1.47 vs this rule's 53.6% / 1.71; marginal after 4-test correction"
+   }
   },
   {
    "id": "KYT-03",
@@ -8184,7 +8222,26 @@
      "note": "loses CAGR to buy-and-hold, wins risk-adjusted"
     }
    },
-   "agent": "buffy"
+   "agent": "buffy",
+   "exposure_bench": {
+    "tool": "tools/kyt_exposure_bench.py",
+    "window": "2020-04-10..2026-12-04",
+    "basis": "equal-weight BTC/ETH/SOL portfolio, daily mark-to-market",
+    "exposure_pct": 40.2,
+    "cagr_pct": 48.38,
+    "maxdd_pct": -29.06,
+    "calmar": 1.665,
+    "null": "same position grid, joint circular time shift, 1000 draws",
+    "null_median_calmar": 0.291,
+    "p_calmar": 0.017,
+    "p_cagr": 0.012,
+    "sma200_calmar": 1.473,
+    "buyhold_calmar": 0.829,
+    "buyhold_cagr_pct": 70.89,
+    "verdict": "TIMING",
+    "clears_bonferroni_4_tests": false,
+    "note": "beats exposure-matched random timing, but a 200d SMA filter (58.9% exposure, no cost) earns 67.9% CAGR at Calmar 1.47 vs this rule's 48.4% / 1.67; marginal after 4-test correction"
+   }
   },
   {
    "id": "KYT-04",
@@ -9788,7 +9845,26 @@
      "note": "loses CAGR to buy-and-hold, wins risk-adjusted"
     }
    },
-   "agent": "buffy"
+   "agent": "buffy",
+   "exposure_bench": {
+    "tool": "tools/kyt_exposure_bench.py",
+    "window": "2020-04-10..2026-12-04",
+    "basis": "equal-weight BTC/ETH/SOL portfolio, daily mark-to-market",
+    "exposure_pct": 27.1,
+    "cagr_pct": 44.93,
+    "maxdd_pct": -18.11,
+    "calmar": 2.481,
+    "null": "same position grid, joint circular time shift, 1000 draws",
+    "null_median_calmar": 0.216,
+    "p_calmar": 0.008,
+    "p_cagr": 0.008,
+    "sma200_calmar": 1.473,
+    "buyhold_calmar": 0.829,
+    "buyhold_cagr_pct": 70.89,
+    "verdict": "TIMING",
+    "clears_bonferroni_4_tests": true,
+    "note": "beats exposure-matched random timing, but a 200d SMA filter (58.9% exposure, no cost) earns 67.9% CAGR at Calmar 1.47 vs this rule's 44.9% / 2.48; clears the 4-test Bonferroni bar"
+   }
   }
  ]
 }
