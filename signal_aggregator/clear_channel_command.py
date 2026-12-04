@@ -28,6 +28,16 @@ logger = logging.getLogger(__name__)
 DISCORD_API_BASE = "https://discord.com/api/v10"
 
 
+def emit_gha_error(message: str) -> None:
+    """Emit a digest-visible GitHub Actions error annotation.
+
+    ``gha_raw_logs`` / failure digests prefer ``::error::`` over a bare exit code.
+    Safe locally (prints a line that is ignored outside Actions).
+    """
+    safe = message.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    print(f"::error::{safe}", flush=True)
+
+
 def get_bot_token() -> Optional[str]:
     """Get Discord bot token from environment."""
     token = os.getenv('DISCORD_BOT_TOKEN')
@@ -101,7 +111,10 @@ def get_messages(bot_token: str, channel_id: str, limit: int = 100) -> Optional[
             logger.info(f"Fetched {len(messages)} messages from channel {channel_id}")
             return messages
         elif response.status_code == 403:
-            logger.error(f"Bot lacks permission to read messages in channel {channel_id}")
+            logger.error(
+                f"Bot lacks permission to read messages in channel {channel_id}: "
+                f"grant VIEW_CHANNEL + READ_MESSAGE_HISTORY"
+            )
             return None
         else:
             logger.error(f"Error fetching messages: {response.status_code} - {response.text}")
@@ -341,6 +354,21 @@ def main():
     if result['errors']:
         for error in result['errors']:
             print(f"  Error: {error}")
+
+    if not result['success']:
+        # Actionable annotation for GHA digests. External Discord grant — this
+        # repo cannot grant MANAGE_MESSAGES; an operator must do it in Discord.
+        detail_parts = list(result.get('errors') or [])
+        if not detail_parts:
+            detail_parts.append(result.get('message') or 'clear failed')
+        detail = '; '.join(detail_parts)
+        if 'MANAGE_MESSAGES' not in detail and 'VIEW_CHANNEL' not in detail:
+            detail = (
+                f"{detail} — Discord 403 is usually missing MANAGE_MESSAGES on "
+                f"the bot role for #{channel_name} (channel Permissions). "
+                f"Repo cannot grant Discord perms; operator must."
+            )
+        emit_gha_error(f"clear-channel-command: {detail}")
     
     sys.exit(0 if result['success'] else 1)
 

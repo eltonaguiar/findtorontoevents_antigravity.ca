@@ -1,3 +1,8 @@
+# Manual Discord channel clear (workflow_dispatch only — no cron).
+# Honest-red on Discord 403 is intentional: the bot often can *post* via webhook
+# but lacks MANAGE_MESSAGES to delete. That grant is external (Discord channel
+# Permissions → bot role → Manage Messages). Repo/CI cannot grant it. Do not
+# soft-green or skip-gate this; digests should see ::error naming MANAGE_MESSAGES.
 name: Clear Channel Command
 
 on:
@@ -63,4 +68,14 @@ jobs:
         if: always()
         run: |
           echo "Clear channel command completed at $(date -u +"%Y-%m-%d %H:%M UTC")"
+          if [ "${{ job.status }}" != "success" ]; then
+            echo "::error::clear-channel-command job failed — if the Clear Channel step hit Discord 403, grant MANAGE_MESSAGES to the bot on the target channel (Discord UI). Repo cannot grant Discord permissions."
+            {
+              echo "### clear-channel-command — operator handoff"
+              echo ""
+              echo "- External: Discord bot role needs **Manage Messages** on the target channel."
+              echo "- Prior evidence: run \`45875893722\` — \`#freshpicks\` channel \`1476311595977150779\` returned 403 on bulk-delete (0/100 deleted)."
+              echo "- Repo/CI cannot grant Discord perms; re-dispatch after the grant."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
