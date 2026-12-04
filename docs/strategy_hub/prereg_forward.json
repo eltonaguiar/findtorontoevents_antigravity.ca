@@ -1,0 +1,122 @@
+{
+ "generated_at": "2026-12-03T19:58:20Z",
+ "schema": "strategy-hub-prereg-forward/v1",
+ "registered_at": "2026-12-03T20:30:00Z",
+ "data": {
+  "source": "yfinance daily bars (via hub_variation_lab.fetch)",
+  "cache": "/tmp/hub_prereg_cache",
+  "note": "only entries strictly after each test's forward_start are counted"
+ },
+ "tests": [
+  {
+   "id": "PR-2026-12-03-01",
+   "family": "z_fade",
+   "params": {
+    "lookback": 200,
+    "threshold": 1.0
+   },
+   "asset_class": "FOREX",
+   "universe": [
+    "AUDUSD=X",
+    "EURUSD=X",
+    "GBPUSD=X",
+    "NZDUSD=X",
+    "USDCAD=X",
+    "USDCHF=X",
+    "USDJPY=X"
+   ],
+   "rule": "Daily bars: z=(close-SMA200)/std200. Long when z<=-1.0, short when z>=1.0, exit when z crosses 0.",
+   "registered_at": "2026-12-03T20:30:00Z",
+   "forward_start": "2026-12-03",
+   "cost_bps_rt": 3.0,
+   "in_sample": {
+    "n": 145,
+    "mean_net_pct": 0.8042,
+    "t": 2.66,
+    "pf": 1.91,
+    "win_pct": 80.0,
+    "max_dd_pct": -26.5,
+    "first": "2019-10-16",
+    "last": "2026-11-04"
+   },
+   "gate": {
+    "min_n": 100,
+    "net_gt": 0,
+    "pf_min": 1.2,
+    "t_min": 2.24,
+    "t_min_reason": "two tests in one family: alpha 0.05/2 two-sided",
+    "trials": 2
+   },
+   "n": 0,
+   "mean_net_pct": null,
+   "t": null,
+   "pf": null,
+   "win_pct": null,
+   "max_dd_pct": null,
+   "compounded_pct": null,
+   "first": null,
+   "last": null,
+   "open_positions": [],
+   "verdict": "INSUFFICIENT_N (0/100 closed forward trades)",
+   "errors": []
+  },
+  {
+   "id": "PR-2026-12-03-02",
+   "family": "z_fade",
+   "params": {
+    "lookback": 200,
+    "threshold": 0.75
+   },
+   "asset_class": "FOREX",
+   "universe": [
+    "AUDUSD=X",
+    "EURUSD=X",
+    "GBPUSD=X",
+    "NZDUSD=X",
+    "USDCAD=X",
+    "USDCHF=X",
+    "USDJPY=X"
+   ],
+   "rule": "Same rule as PR-2026-12-03-01 with the entry threshold at 0.75 instead of 1.0.",
+   "registered_at": "2026-12-03T20:30:00Z",
+   "forward_start": "2026-12-03",
+   "cost_bps_rt": 3.0,
+   "in_sample": {
+    "n": 178,
+    "mean_net_pct": 0.6406,
+    "t": 2.58,
+    "pf": 1.8,
+    "win_pct": 80.9,
+    "max_dd_pct": -26.5,
+    "first": "2019-10-16",
+    "last": "2026-11-11"
+   },
+   "gate": {
+    "min_n": 100,
+    "net_gt": 0,
+    "pf_min": 1.2,
+    "t_min": 2.24,
+    "t_min_reason": "two tests in one family: alpha 0.05/2 two-sided",
+    "trials": 2
+   },
+   "n": 0,
+   "mean_net_pct": null,
+   "t": null,
+   "pf": null,
+   "win_pct": null,
+   "max_dd_pct": null,
+   "compounded_pct": null,
+   "first": null,
+   "last": null,
+   "open_positions": [],
+   "verdict": "INSUFFICIENT_N (0/100 closed forward trades)",
+   "errors": []
+  }
+ ],
+ "caveats": [
+  "This is the only out-of-sample read on the page: the rule, the universe and the gate were filed before the first forward bar.",
+  "An empty row is not a negative result. 100 closed forward trades are needed before the gate can say anything; a new position that is open now contributes nothing to any number.",
+  "Two tests of one family: the t gate is Bonferroni-corrected for the pair (2.24), and at most one may be promoted.",
+  "Daily-bar bars from yfinance, 3 bps round-trip. This is a re-implementation, not the original HERMES-02 engine."
+ ]
+}

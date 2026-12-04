@@ -1,0 +1,104 @@
+name: strategy-hub-db-publish
+
+# Keeps strategy_hub_trades / strategy_hub_open_picks current without a human running
+# the publisher, then refreshes the page that reads them. The closed trades and open
+# picks published here are the page's only inputs, so regenerating it in the same job
+# is what stops docs/strategy_hub/forward_progress.html from sitting on last week's
+# numbers while the DB moves hourly.
+#
+# The only git write is docs/strategy_hub/forward_progress.{json,html}; the `[skip ci]`
+# on that commit is what keeps the write from re-triggering anything (this workflow has
+# no push trigger at all - schedule + dispatch only).
+on:
+  schedule:
+    - cron: "25 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: strategy-hub-db-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install MySQL client library
+        run: python3 -m pip install --quiet pymysql
+
+      - name: Measure pre-registered forward tests
+        # A sensor, not the gate: if yfinance is unreachable the hourly closed-trade
+        # publish below must still run. The failure is surfaced as a warning
+        # annotation rather than swallowed by continue-on-error:true.
+        env:
+          DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS }}
+          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS }}
+          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS }}
+        run: |
+          set -o pipefail
+          python3 -m pip install --quiet pandas yfinance
+          if ! python3 tools/hub_prereg_forward.py --publish-db; then
+            echo "::warning title=forward measure failed::tools/hub_prereg_forward.py exited non-zero (yfinance unreachable?); closed forward trades stay stale this run, the DB publish below still runs"
+          fi
+
+      - name: Publish closed trades and open picks
+        env:
+          # Canonical credential source (JSON map of DB name -> password).
+          DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
+          # Legacy per-DB fallbacks, used only if the JSON secret is absent.
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS }}
+          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS }}
+          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS }}
+        run: |
+          set -o pipefail
+          python3 tools/strategy_hub.py --publish-db --db-only
+
+      - name: Refresh realized vs expected page from those closed trades
+        # The page is built from the numbers published above, so it is regenerated in
+        # the same job instead of waiting for a human. A page refresh must never cost
+        # the publish, so a failure becomes a warning annotation naming the stale page.
+        run: |
+          set -o pipefail
+          python3 -m pip install --quiet pandas
+          if ! python3 tools/hub_forward_progress.py; then
+            echo "::warning title=forward-progress refresh failed::docs/strategy_hub/forward_progress.html still shows the previous run; the closed-trade publish above succeeded"
+          fi
+
+      - name: Commit the regenerated forward-progress page
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/strategy_hub/forward_progress.json docs/strategy_hub/forward_progress.html
+          if git diff --cached --quiet; then
+            echo "forward-progress page unchanged; nothing to commit"
+            exit 0
+          fi
+          git commit -m "chore(hub): refresh the forward-progress page [skip ci]"
+          # Another workflow may have pushed while this job ran; rebase onto main and
+          # retry. The page is generated, so on a conflict ours is the newer build.
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "pushed on attempt $i"
+              exit 0
+            fi
+            git pull --rebase --no-recurse-submodules origin main || {
+              echo "::warning title=forward-progress push blocked::the regenerated page is committed locally but main moved and the rebase conflicted; next hour's run rebuilds it"
+              exit 0
+            }
+          done
+          echo "::warning title=forward-progress push blocked::three push attempts failed; next hour's run rebuilds the page"

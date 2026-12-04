@@ -1,0 +1,1031 @@
+{
+  "protocol": "hub-variation-lab/1",
+  "generated_at": "2026-12-03T19:39:44.954554+00:00",
+  "paper_only": true,
+  "disclaimer": "PAPER ONLY - in-sample variation sweep, not evidence, not advice",
+  "method": "Daily bars from yfinance. z_fade: z=(close-SMA_lookback)/std, long z<-T, short z>T, exit when z crosses 0. rsi2: long RSI(2)<X, exit RSI(2)>50. Entries/exits at the daily close; net = gross - cost_bps/100 per round trip. Every variant is re-measured at 2x cost. t is the per-trade t of the pooled mean; the Bonferroni threshold is the t a variant must beat for the family to hold at alpha=0.05 across the trials actually run.",
+  "data": {
+    "source": "yfinance daily",
+    "symbols": [
+      "AUDUSD=X",
+      "CL=F",
+      "ES=F",
+      "EURUSD=X",
+      "GBPUSD=X",
+      "GC=F",
+      "NQ=F",
+      "NZDUSD=X",
+      "USDCAD=X",
+      "USDCHF=X",
+      "USDJPY=X"
+    ],
+    "from": "2019-01-01",
+    "to": "2026-12-03",
+    "cost_bps_rt": 3.0
+  },
+  "families": [
+    {
+      "name": "z_fade",
+      "trials": 12,
+      "bonferroni_t": 2.87,
+      "variants": [
+        {
+          "n": 145,
+          "mean_net_pct": 0.8042,
+          "t": 2.66,
+          "win_pct": 80.0,
+          "pf": 1.91,
+          "compounded_pct": 188.0,
+          "max_dd_pct": -26.5,
+          "first": "2019-10-16",
+          "last": "2026-11-04",
+          "family": "z_fade",
+          "lookback": 200,
+          "threshold": 1.0,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.7742,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 178,
+          "mean_net_pct": 0.6406,
+          "t": 2.58,
+          "win_pct": 80.9,
+          "pf": 1.8,
+          "compounded_pct": 180.3,
+          "max_dd_pct": -26.5,
+          "first": "2019-10-16",
+          "last": "2026-11-11",
+          "family": "z_fade",
+          "lookback": 200,
+          "threshold": 0.75,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.6106,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 118,
+          "mean_net_pct": 0.9124,
+          "t": 2.57,
+          "win_pct": 77.1,
+          "pf": 1.95,
+          "compounded_pct": 165.9,
+          "max_dd_pct": -24.9,
+          "first": "2019-10-16",
+          "last": "2026-11-04",
+          "family": "z_fade",
+          "lookback": 200,
+          "threshold": 1.25,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.8824,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 101,
+          "mean_net_pct": 0.9493,
+          "t": 2.4,
+          "win_pct": 77.2,
+          "pf": 1.96,
+          "compounded_pct": 138.5,
+          "max_dd_pct": -24.6,
+          "first": "2019-11-21",
+          "last": "2026-11-04",
+          "family": "z_fade",
+          "lookback": 200,
+          "threshold": 1.5,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.9193,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 70,
+          "mean_net_pct": 1.0576,
+          "t": 2.29,
+          "win_pct": 74.3,
+          "pf": 1.97,
+          "compounded_pct": 98.0,
+          "max_dd_pct": -20.2,
+          "first": "2020-03-04",
+          "last": "2026-11-09",
+          "family": "z_fade",
+          "lookback": 300,
+          "threshold": 1.5,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 1.0276,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 117,
+          "mean_net_pct": 0.5751,
+          "t": 1.89,
+          "win_pct": 80.3,
+          "pf": 1.61,
+          "compounded_pct": 83.0,
+          "max_dd_pct": -25.3,
+          "first": "2020-03-02",
+          "last": "2026-11-09",
+          "family": "z_fade",
+          "lookback": 300,
+          "threshold": 0.75,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.5451,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 80,
+          "mean_net_pct": 0.7602,
+          "t": 1.81,
+          "win_pct": 76.2,
+          "pf": 1.68,
+          "compounded_pct": 72.9,
+          "max_dd_pct": -22.1,
+          "first": "2020-03-04",
+          "last": "2026-11-09",
+          "family": "z_fade",
+          "lookback": 300,
+          "threshold": 1.25,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.7302,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 94,
+          "mean_net_pct": 0.6415,
+          "t": 1.76,
+          "win_pct": 76.6,
+          "pf": 1.6,
+          "compounded_pct": 71.6,
+          "max_dd_pct": -23.1,
+          "first": "2020-03-04",
+          "last": "2026-11-09",
+          "family": "z_fade",
+          "lookback": 300,
+          "threshold": 1.0,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.6115,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 188,
+          "mean_net_pct": 0.3667,
+          "t": 1.61,
+          "win_pct": 71.3,
+          "pf": 1.43,
+          "compounded_pct": 80.2,
+          "max_dd_pct": -30.4,
+          "first": "2019-06-10",
+          "last": "2026-11-12",
+          "family": "z_fade",
+          "lookback": 100,
+          "threshold": 1.5,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.3367,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 212,
+          "mean_net_pct": 0.2596,
+          "t": 1.26,
+          "win_pct": 72.6,
+          "pf": 1.31,
+          "compounded_pct": 56.3,
+          "max_dd_pct": -33.4,
+          "first": "2019-06-10",
+          "last": "2026-11-12",
+          "family": "z_fade",
+          "lookback": 100,
+          "threshold": 1.25,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.2296,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 296,
+          "mean_net_pct": 0.1785,
+          "t": 1.16,
+          "win_pct": 75.7,
+          "pf": 1.24,
+          "compounded_pct": 51.6,
+          "max_dd_pct": -32.8,
+          "first": "2019-06-10",
+          "last": "2026-11-12",
+          "family": "z_fade",
+          "lookback": 100,
+          "threshold": 0.75,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.1485,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 239,
+          "mean_net_pct": 0.2175,
+          "t": 1.16,
+          "win_pct": 72.8,
+          "pf": 1.26,
+          "compounded_pct": 50.7,
+          "max_dd_pct": -32.5,
+          "first": "2019-06-10",
+          "last": "2026-11-12",
+          "family": "z_fade",
+          "lookback": 100,
+          "threshold": 1.0,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.1875,
+          "variants_tested": 12,
+          "bonferroni_t": 2.87,
+          "promotable_in_sample": false
+        }
+      ]
+    },
+    {
+      "name": "rsi2",
+      "trials": 3,
+      "bonferroni_t": 2.39,
+      "variants": [
+        {
+          "n": 455,
+          "mean_net_pct": 0.0356,
+          "t": 0.74,
+          "win_pct": 65.9,
+          "pf": 1.11,
+          "compounded_pct": 14.7,
+          "max_dd_pct": -15.0,
+          "first": "2019-01-23",
+          "last": "2026-11-30",
+          "family": "rsi2",
+          "entry_below": 5,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": 0.0056,
+          "variants_tested": 3,
+          "bonferroni_t": 2.39,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 769,
+          "mean_net_pct": 0.0062,
+          "t": 0.18,
+          "win_pct": 64.6,
+          "pf": 1.02,
+          "compounded_pct": 1.1,
+          "max_dd_pct": -18.4,
+          "first": "2019-01-11",
+          "last": "2026-12-01",
+          "family": "rsi2",
+          "entry_below": 10,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": -0.0238,
+          "variants_tested": 3,
+          "bonferroni_t": 2.39,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 1043,
+          "mean_net_pct": 0.0031,
+          "t": 0.1,
+          "win_pct": 63.4,
+          "pf": 1.01,
+          "compounded_pct": -1.9,
+          "max_dd_pct": -23.2,
+          "first": "2019-01-11",
+          "last": "2026-12-01",
+          "family": "rsi2",
+          "entry_below": 15,
+          "universe": [
+            "AUDUSD=X",
+            "EURUSD=X",
+            "GBPUSD=X",
+            "NZDUSD=X",
+            "USDCAD=X",
+            "USDCHF=X",
+            "USDJPY=X"
+          ],
+          "mean_2x_cost_pct": -0.0269,
+          "variants_tested": 3,
+          "bonferroni_t": 2.39,
+          "promotable_in_sample": false
+        }
+      ]
+    },
+    {
+      "name": "trend_vol",
+      "trials": 8,
+      "bonferroni_t": 2.73,
+      "variants": [
+        {
+          "n": 148,
+          "mean_net_pct": 2.0953,
+          "t": 2.32,
+          "win_pct": 23.6,
+          "pf": 2.41,
+          "compounded_pct": 985.5,
+          "max_dd_pct": -48.4,
+          "first": "2020-02-25",
+          "last": "2026-11-16",
+          "family": "trend_vol",
+          "sma": 100,
+          "vol_pct": 100,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 2.0353,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 136,
+          "mean_net_pct": 2.0149,
+          "t": 2.12,
+          "win_pct": 23.5,
+          "pf": 2.36,
+          "compounded_pct": 695.6,
+          "max_dd_pct": -46.9,
+          "first": "2020-02-25",
+          "last": "2026-11-16",
+          "family": "trend_vol",
+          "sma": 100,
+          "vol_pct": 80,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 1.9549,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 49,
+          "mean_net_pct": 6.7796,
+          "t": 2.06,
+          "win_pct": 26.5,
+          "pf": 5.4,
+          "compounded_pct": 1016.9,
+          "max_dd_pct": -42.1,
+          "first": "2020-03-16",
+          "last": "2026-11-17",
+          "family": "trend_vol",
+          "sma": 200,
+          "vol_pct": 50,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 6.7196,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 57,
+          "mean_net_pct": 6.2038,
+          "t": 2.01,
+          "win_pct": 24.6,
+          "pf": 4.44,
+          "compounded_pct": 1082.9,
+          "max_dd_pct": -41.2,
+          "first": "2020-03-16",
+          "last": "2026-11-17",
+          "family": "trend_vol",
+          "sma": 200,
+          "vol_pct": 60,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 6.1438,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 74,
+          "mean_net_pct": 4.8617,
+          "t": 1.96,
+          "win_pct": 21.6,
+          "pf": 3.6,
+          "compounded_pct": 1059.7,
+          "max_dd_pct": -39.2,
+          "first": "2020-02-27",
+          "last": "2026-11-17",
+          "family": "trend_vol",
+          "sma": 200,
+          "vol_pct": 80,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 4.8017,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 97,
+          "mean_net_pct": 3.7633,
+          "t": 1.89,
+          "win_pct": 18.6,
+          "pf": 2.92,
+          "compounded_pct": 987.0,
+          "max_dd_pct": -37.7,
+          "first": "2020-02-27",
+          "last": "2026-11-17",
+          "family": "trend_vol",
+          "sma": 200,
+          "vol_pct": 100,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 3.7033,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 93,
+          "mean_net_pct": 2.091,
+          "t": 1.81,
+          "win_pct": 28.0,
+          "pf": 2.38,
+          "compounded_pct": 341.3,
+          "max_dd_pct": -52.9,
+          "first": "2020-03-13",
+          "last": "2026-11-09",
+          "family": "trend_vol",
+          "sma": 100,
+          "vol_pct": 50,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 2.031,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        },
+        {
+          "n": 111,
+          "mean_net_pct": 1.813,
+          "t": 1.78,
+          "win_pct": 22.5,
+          "pf": 2.22,
+          "compounded_pct": 350.7,
+          "max_dd_pct": -52.7,
+          "first": "2020-03-13",
+          "last": "2026-11-09",
+          "family": "trend_vol",
+          "sma": 100,
+          "vol_pct": 60,
+          "universe": [
+            "CL=F",
+            "ES=F",
+            "GC=F",
+            "NQ=F"
+          ],
+          "mean_2x_cost_pct": 1.753,
+          "variants_tested": 8,
+          "bonferroni_t": 2.73,
+          "promotable_in_sample": false
+        }
+      ]
+    }
+  ],
+  "shortlist": [
+    {
+      "n": 145,
+      "mean_net_pct": 0.8042,
+      "t": 2.66,
+      "win_pct": 80.0,
+      "pf": 1.91,
+      "compounded_pct": 188.0,
+      "max_dd_pct": -26.5,
+      "first": "2019-10-16",
+      "last": "2026-11-04",
+      "family": "z_fade",
+      "lookback": 200,
+      "threshold": 1.0,
+      "universe": [
+        "AUDUSD=X",
+        "EURUSD=X",
+        "GBPUSD=X",
+        "NZDUSD=X",
+        "USDCAD=X",
+        "USDCHF=X",
+        "USDJPY=X"
+      ],
+      "mean_2x_cost_pct": 0.7742,
+      "variants_tested": 12,
+      "bonferroni_t": 2.87,
+      "promotable_in_sample": false
+    },
+    {
+      "n": 178,
+      "mean_net_pct": 0.6406,
+      "t": 2.58,
+      "win_pct": 80.9,
+      "pf": 1.8,
+      "compounded_pct": 180.3,
+      "max_dd_pct": -26.5,
+      "first": "2019-10-16",
+      "last": "2026-11-11",
+      "family": "z_fade",
+      "lookback": 200,
+      "threshold": 0.75,
+      "universe": [
+        "AUDUSD=X",
+        "EURUSD=X",
+        "GBPUSD=X",
+        "NZDUSD=X",
+        "USDCAD=X",
+        "USDCHF=X",
+        "USDJPY=X"
+      ],
+      "mean_2x_cost_pct": 0.6106,
+      "variants_tested": 12,
+      "bonferroni_t": 2.87,
+      "promotable_in_sample": false
+    },
+    {
+      "n": 455,
+      "mean_net_pct": 0.0356,
+      "t": 0.74,
+      "win_pct": 65.9,
+      "pf": 1.11,
+      "compounded_pct": 14.7,
+      "max_dd_pct": -15.0,
+      "first": "2019-01-23",
+      "last": "2026-11-30",
+      "family": "rsi2",
+      "entry_below": 5,
+      "universe": [
+        "AUDUSD=X",
+        "EURUSD=X",
+        "GBPUSD=X",
+        "NZDUSD=X",
+        "USDCAD=X",
+        "USDCHF=X",
+        "USDJPY=X"
+      ],
+      "mean_2x_cost_pct": 0.0056,
+      "variants_tested": 3,
+      "bonferroni_t": 2.39,
+      "promotable_in_sample": false
+    },
+    {
+      "n": 148,
+      "mean_net_pct": 2.0953,
+      "t": 2.32,
+      "win_pct": 23.6,
+      "pf": 2.41,
+      "compounded_pct": 985.5,
+      "max_dd_pct": -48.4,
+      "first": "2020-02-25",
+      "last": "2026-11-16",
+      "family": "trend_vol",
+      "sma": 100,
+      "vol_pct": 100,
+      "universe": [
+        "CL=F",
+        "ES=F",
+        "GC=F",
+        "NQ=F"
+      ],
+      "mean_2x_cost_pct": 2.0353,
+      "variants_tested": 8,
+      "bonferroni_t": 2.73,
+      "promotable_in_sample": false
+    },
+    {
+      "n": 136,
+      "mean_net_pct": 2.0149,
+      "t": 2.12,
+      "win_pct": 23.5,
+      "pf": 2.36,
+      "compounded_pct": 695.6,
+      "max_dd_pct": -46.9,
+      "first": "2020-02-25",
+      "last": "2026-11-16",
+      "family": "trend_vol",
+      "sma": 100,
+      "vol_pct": 80,
+      "universe": [
+        "CL=F",
+        "ES=F",
+        "GC=F",
+        "NQ=F"
+      ],
+      "mean_2x_cost_pct": 1.9549,
+      "variants_tested": 8,
+      "bonferroni_t": 2.73,
+      "promotable_in_sample": false
+    }
+  ],
+  "forward": {
+    "z_fade": {
+      "n": 0,
+      "params": [
+        200,
+        1.0
+      ],
+      "after": "2026-10-20",
+      "verdict": "INSUFFICIENT_N",
+      "open_positions": [
+        {
+          "side": "LONG",
+          "entry_ts": "2026-09-17",
+          "entry_px": 1.146986,
+          "z_last": -2.88,
+          "symbol": "EURUSD=X"
+        },
+        {
+          "side": "LONG",
+          "entry_ts": "2026-11-12",
+          "entry_px": 1.327669,
+          "z_last": -2.94,
+          "symbol": "GBPUSD=X"
+        },
+        {
+          "side": "LONG",
+          "entry_ts": "2026-09-16",
+          "entry_px": 0.575129,
+          "z_last": -2.73,
+          "symbol": "NZDUSD=X"
+        },
+        {
+          "side": "SHORT",
+          "entry_ts": "2026-09-22",
+          "entry_px": 1.40328,
+          "z_last": 1.47,
+          "symbol": "USDCAD=X"
+        },
+        {
+          "side": "SHORT",
+          "entry_ts": "2026-06-19",
+          "entry_px": 0.8049,
+          "z_last": 2.39,
+          "symbol": "USDCHF=X"
+        },
+        {
+          "side": "LONG",
+          "entry_ts": "2026-11-06",
+          "entry_px": 0.69311,
+          "z_last": -2.82,
+          "symbol": "AUDUSD=X"
+        }
+      ],
+      "trades": []
+    },
+    "rsi2": {
+      "n": 15,
+      "mean_net_pct": -0.1023,
+      "t": -0.47,
+      "win_pct": 60.0,
+      "pf": 0.69,
+      "compounded_pct": -1.6,
+      "max_dd_pct": -2.5,
+      "first": "2026-10-26",
+      "last": "2026-12-01",
+      "params": [
+        10
+      ],
+      "after": "2026-10-20",
+      "verdict": "INSUFFICIENT_N",
+      "open_positions": [
+        {
+          "side": "LONG",
+          "entry_ts": "2026-12-01",
+          "entry_px": 1.088293,
+          "rsi_last": 1.8,
+          "symbol": "EURUSD=X"
+        },
+        {
+          "side": "LONG",
+          "entry_ts": "2026-12-01",
+          "entry_px": 1.304121,
+          "rsi_last": 1.8,
+          "symbol": "GBPUSD=X"
+        },
+        {
+          "side": "LONG",
+          "entry_ts": "2026-12-01",
+          "entry_px": 0.542841,
+          "rsi_last": 1.9,
+          "symbol": "NZDUSD=X"
+        }
+      ],
+      "trades": [
+        {
+          "entry_ts": "2026-10-27",
+          "exit_ts": "2026-10-30",
+          "side": "LONG",
+          "entry_px": 1.117381,
+          "exit_px": 1.118281,
+          "gross_pct": 0.0805,
+          "net_pct": 0.0505
+        },
+        {
+          "entry_ts": "2026-11-13",
+          "exit_ts": "2026-11-25",
+          "side": "LONG",
+          "entry_px": 1.105021,
+          "exit_px": 1.096227,
+          "gross_pct": -0.7959,
+          "net_pct": -0.8259
+        },
+        {
+          "entry_ts": "2026-10-28",
+          "exit_ts": "2026-10-30",
+          "side": "LONG",
+          "entry_px": 1.33063,
+          "exit_px": 1.337864,
+          "gross_pct": 0.5437,
+          "net_pct": 0.5137
+        },
+        {
+          "entry_ts": "2026-11-13",
+          "exit_ts": "2026-11-25",
+          "side": "LONG",
+          "entry_px": 1.323136,
+          "exit_px": 1.311183,
+          "gross_pct": -0.9034,
+          "net_pct": -0.9334
+        },
+        {
+          "entry_ts": "2026-10-29",
+          "exit_ts": "2026-11-05",
+          "side": "LONG",
+          "entry_px": 0.562901,
+          "exit_px": 0.562439,
+          "gross_pct": -0.0821,
+          "net_pct": -0.1121
+        },
+        {
+          "entry_ts": "2026-11-17",
+          "exit_ts": "2026-11-25",
+          "side": "LONG",
+          "entry_px": 0.5501,
+          "exit_px": 0.547741,
+          "gross_pct": -0.4289,
+          "net_pct": -0.4589
+        },
+        {
+          "entry_ts": "2026-10-21",
+          "exit_ts": "2026-10-28",
+          "side": "LONG",
+          "entry_px": 1.40662,
+          "exit_px": 1.40502,
+          "gross_pct": -0.1137,
+          "net_pct": -0.1437
+        },
+        {
+          "entry_ts": "2026-11-26",
+          "exit_ts": "2026-12-01",
+          "side": "LONG",
+          "entry_px": 1.42156,
+          "exit_px": 1.42812,
+          "gross_pct": 0.4615,
+          "net_pct": 0.4315
+        },
+        {
+          "entry_ts": "2026-10-23",
+          "exit_ts": "2026-10-26",
+          "side": "LONG",
+          "entry_px": 0.81981,
+          "exit_px": 0.82383,
+          "gross_pct": 0.4904,
+          "net_pct": 0.4604
+        },
+        {
+          "entry_ts": "2026-11-03",
+          "exit_ts": "2026-11-09",
+          "side": "LONG",
+          "entry_px": 0.8184,
+          "exit_px": 0.81954,
+          "gross_pct": 0.1393,
+          "net_pct": 0.1093
+        },
+        {
+          "entry_ts": "2026-11-25",
+          "exit_ts": "2026-11-30",
+          "side": "LONG",
+          "entry_px": 0.83578,
+          "exit_px": 0.83657,
+          "gross_pct": 0.0945,
+          "net_pct": 0.0645
+        },
+        {
+          "entry_ts": "2026-11-04",
+          "exit_ts": "2026-11-05",
+          "side": "LONG",
+          "entry_px": 0.69684,
+          "exit_px": 0.70043,
+          "gross_pct": 0.5152,
+          "net_pct": 0.4852
+        }
+      ]
+    },
+    "trend_vol": {
+      "n": 3,
+      "mean_net_pct": -9.0955,
+      "t": -5.38,
+      "win_pct": 0.0,
+      "pf": 0.0,
+      "compounded_pct": -25.0,
+      "max_dd_pct": -25.0,
+      "first": "2026-11-05",
+      "last": "2026-11-17",
+      "params": [
+        200,
+        60
+      ],
+      "after": "2026-10-20",
+      "verdict": "INSUFFICIENT_N",
+      "open_positions": [],
+      "trades": [
+        {
+          "entry_ts": "2026-10-21",
+          "exit_ts": "2026-11-17",
+          "side": "LONG",
+          "entry_px": 7800.25,
+          "exit_px": 7359.0,
+          "gross_pct": -5.6569,
+          "net_pct": -5.7169
+        },
+        {
+          "entry_ts": "2026-10-21",
+          "exit_ts": "2026-11-05",
+          "side": "LONG",
+          "entry_px": 30007.0,
+          "exit_px": 26752.0,
+          "gross_pct": -10.8475,
+          "net_pct": -10.9075
+        },
+        {
+          "entry_ts": "2026-10-21",
+          "exit_ts": "2026-11-09",
+          "side": "LONG",
+          "entry_px": 97.150002,
+          "exit_px": 86.849998,
+          "gross_pct": -10.6022,
+          "net_pct": -10.6622
+        }
+      ]
+    }
+  },
+  "caveats": [
+    "In-sample. The variants were run on the same bars; a top t is inflated by selection and is not a forward measurement.",
+    "The keep rule was fixed before the run (n>=100, positive at 2x cost, top t, max 2 per family) so the shortlist is reproducible, but it is still a selection over the same data.",
+    "This is a re-implementation of the published rules, not the original engine that produced the hub's HERMES-01/02 ledgers, so absolute numbers will differ.",
+    "Forward rows here are a first read, not proof: anything under 30 trades is labelled INSUFFICIENT_N and cannot support a promotion."
+  ]
+}
