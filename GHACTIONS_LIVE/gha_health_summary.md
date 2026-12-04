@@ -1,64 +1,64 @@
 # GHA Health Summary (R1-R12)
 
-- **Generated:** 2026-12-03T20:44:47.753162+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
-- **Window:** 2026-11-25T20:44:47.753162+00:00 → 2026-12-03T20:44:47.753162+00:00 (1000 runs scanned, truncated=False; 400 workflows)
-- **API budget:** 97/300 calls used
+- **Generated:** 2026-12-04T01:24:08.446382+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
+- **Window:** 2026-11-26T01:24:08.446382+00:00 → 2026-12-04T01:24:08.446382+00:00 (1000 runs scanned, truncated=False; 400 workflows)
+- **API budget:** 127/300 calls used
 
 ## 1. BROKEN NOW (action required)
 
 | Workflow | Branch | Last failure (ended) | Age h | Conclusion | Ever passed? |
 |---|---|---|---|---|---|
-| Copy Trader Intelligence  Scrape + Analyze + Track | main | 2026-12-03T20:28:19Z | 0.27 | failure | NEVER (prune candidate if dormant) |
-| Kalshi snapshot (sports markets cache) | main | 2026-12-03T19:38:04Z | 1.11 | failure | NEVER (prune candidate if dormant) |
-| CI Tests | feat/ml-lab-poc-mimo-lane | 2026-12-03T18:44:31Z | 2.0 | failure | NEVER (prune candidate if dormant) |
-| CI Tests | chore/theory-lab-paper-desk | 2026-12-03T18:28:46Z | 2.27 | failure | NEVER (prune candidate if dormant) |
-| CI Tests | chore/strategy-hub-v1 | 2026-12-03T18:28:36Z | 2.27 | failure | NEVER (prune candidate if dormant) |
-| CI Tests | poc/live-picks-asset-scan | 2026-12-03T17:25:03Z | 3.33 | failure | NEVER (prune candidate if dormant) |
-| Validation Gates (P0.0h) | investigate-litellm-port-conflict | 2026-12-03T17:13:42Z | 3.52 | failure | NEVER (prune candidate if dormant) |
+| Regime Terminal  HMM Live Scanner | main | 2026-12-04T01:22:43Z | 0.02 | failure | yes |
+| ETF Trend Forward Clock (month-end) | main | 2026-12-04T00:02:13Z | 1.37 | failure | NEVER (prune candidate if dormant) |
 
 ## 2. FLAPPING (watch list + failing steps)
 
-| Workflow | Branch | Fails/15 | Failing steps | Infra vs bug |
-|---|---|---|---|---|
-| CI | main | 6/15 | Install dependencies | infra 4 / bug 0 |
+_None — no workflow has ≥5 fails in its last 15 runs with a green latest._
 
-**R2 monitor-next-run (18 watching):** auto-watch next 2 occurrences; green ⇒ reclassify FLAPPING, missing ⇒ escalate (scheduler dead).
+**R2 monitor-next-run (16 watching):** auto-watch next 2 occurrences; green ⇒ reclassify FLAPPING, missing ⇒ escalate (scheduler dead).
 - CI Tests @ fix/bt-import-producer-auth-dedupe — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
 - CI Tests @ fix/bt-import-summary-timeout — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
 - CI Tests @ fix/bt-import-summary — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
 - CI Tests @ fix/bt-import-cred-resolution — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
 - CI Tests @ fix/bt-trades-marker-schema-agnostic — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
 
-- resolved: Validation Gates (P0.0h) → **escalated_scheduler_dead**
+- resolved: Copy Trader Intelligence  Scrape + Analyze + Track → **resolved_flapping**
+- resolved: Kalshi snapshot (sports markets cache) → **resolved_flapping**
+- resolved: CI Tests → **resolved_flapping**
 
 ## 3. QUEUE HOGS (phantom batches, runner hogs, churn %, volume/fan-in)
 
 - **Phantom queued runs (> 24h, 0 jobs):** 0
-- **Runner hogs (in_progress > 2h or > 2x p90):** 1
-  - Discord Bot  Persistent — 3.68h running (p90 n/a)
+- **Runner hogs (in_progress > 2h or > 2x p90):** 11
+  - Discord Bot  Persistent — 2.66h running (p90 n/a)
+  - Tribunal Runtime Gate — 0.18h running (p90 0.01h)
+  - Live Picks Tracker — 0.16h running (p90 0.02h)
+  - Picks-Now Live PnL (hourly) — 0.16h running (p90 0.08h)
+  - Meme Coin Scanner v2  Fixed & Monitored — 0.14h running (p90 0.02h)
 - **Cancel churn (≥50% cancelled/15, own tick spacing, timeout-shaped excluded):** 0
-- **Timeout kills (R5/R6 `timeout-kill`, excluded from churn):** 4
-  - Low-Score Winner Tracker — run 47174181734 killed at 317.0s mid-step `Commit tracking data` — timeout problem, not churn
-  - Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities — run 47183676229 killed at 918.0s mid-step `Commit and push changes` — timeout problem, not churn
-  - Non-Crypto A/B Portfolio Tracker — run 47183910030 killed at 617.0s mid-step `Commit results` — timeout problem, not churn
-  - audit3 ledger — run 47176082149 killed at 917.0s mid-step `Commit ledger (data only, [skip ci])` — timeout problem, not churn
-- **CANCEL BUCKETS (R7)** — 14 cancelled run(s) examined (14 jobs probes; created_at herds are cron stamps, not cancel evidence):
-  - timeout-shaped: 4 · eviction-shaped: 1 · stack-kill: 1 · pr-close: 0 · external: 8
-  - stack-kill sub-buckets: supersede: 0 · cancel-in-progress: 1 (supersede = 'higher priority waiting request' + newer same/referenced run ≤10m)
-  - external residual (8) — the true R7 signal, investigate:
-    - run 47150328842 Master Automation Scheduler — cancelled at 2026-12-03T16:25:31Z (branch main)
-    - run 47157637229 [torontoevent.net] Deploy Rise of the Claw — cancelled at 2026-12-03T17:02:00Z (branch main)
-    - run 47157637160 No stale DB passwords — cancelled at 2026-12-03T17:02:01Z (branch main)
-    - run 47172034802 CI Tests — cancelled at 2026-12-03T18:25:53Z (branch fix/ci-pin-385-peer-sweep-clock)
-    - run 47172500619 QA Market Validation — cancelled at 2026-12-03T18:27:43Z (branch main)
-    - run 47174266305 No stale DB passwords — cancelled at 2026-12-03T18:29:18Z (branch main)
-    - run 47173567331 CI Tests — cancelled at 2026-12-03T18:31:06Z (branch fix/ci-pin-385-peer-sweep-clock)
-    - run 47174319567 [torontoevent.net] Deploy Rise of the Claw — cancelled at 2026-12-03T18:33:29Z (branch main)
+- **Timeout kills (R5/R6 `timeout-kill`, excluded from churn):** 2
+  - Conflict Marker Check — run 47240766091 killed at 367.0s mid-step `?` — timeout problem, not churn
+  - DB Password Leak Guard — run 47241789283 killed at 303.0s mid-step `?` — timeout problem, not churn
+- **CANCEL BUCKETS (R7)** — 36 cancelled run(s) examined (30 jobs probes; created_at herds are cron stamps, not cancel evidence):
+  - timeout-shaped: 2 · eviction-shaped: 2 · stack-kill: 2 · pr-close: 0 · external: 30
+  - stack-kill sub-buckets: supersede: 0 · cancel-in-progress: 2 (supersede = 'higher priority waiting request' + newer same/referenced run ≤10m)
+  - external residual (30) — the true R7 signal, investigate:
+    - run 47206965234 Secret Scan (M-043) — cancelled at 2026-12-03T21:30:16Z (branch hub/buffy-prereg-trendvol)
+    - run 47206965058 CI Tests — cancelled at 2026-12-03T21:30:32Z (branch hub/buffy-prereg-trendvol)
+    - run 47229101929 CI Tests — cancelled at 2026-12-03T23:40:19Z (branch hub/buffy-prereg-trendvol)
+    - run 47229700641 Secret Scan (M-043) — cancelled at 2026-12-03T23:42:35Z (branch hub/buffy-prereg-trendvol)
+    - run 47229699673 Tribunal Runtime Gate — cancelled at 2026-12-03T23:42:47Z (branch hub/buffy-prereg-trendvol)
+    - run 47229701227 Verification Tests — cancelled at 2026-12-03T23:42:47Z (branch hub/buffy-prereg-trendvol)
+    - run 47229796266 CI Tests — cancelled at 2026-12-03T23:45:36Z (branch hub/buffy-prereg-trendvol)
+    - run 47230219269 CI Tests — cancelled at 2026-12-03T23:53:15Z (branch hub/buffy-prereg-trendvol)
+    - run 47233986972 Tribunal Runtime Gate — cancelled at 2026-12-04T00:11:09Z (branch subq/ml-scan-2026-12-03)
+    - run 47233986932 Secret Scan (M-043) — cancelled at 2026-12-04T00:11:09Z (branch subq/ml-scan-2026-12-03)
+    - _(+10 more in JSON)_
 - **workflow_run fan-in chains:** 6
-  - Deploy Competition to Live Site ← 8 upstreams ≈ 3.8 runs/day
-  - [torontoevent.net] Deploy Competition to Live Site ← 4 upstreams ≈ 0.8 runs/day
-  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.8 runs/day
-  - Deploy FindCryptoPairs to FTP ← 1 upstreams ≈ 1.4 runs/day
+  - Deploy Competition to Live Site ← 8 upstreams ≈ 2.6 runs/day
+  - [torontoevent.net] Deploy Competition to Live Site ← 4 upstreams ≈ 0.5 runs/day
+  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.6 runs/day
+  - Deploy FindCryptoPairs to FTP ← 1 upstreams ≈ 1.1 runs/day
   - Deploy findtorontoevents.ca next/events.json ← 1 upstreams ≈ 0.0 runs/day
 
 ## 4. STALE / SKIPPED / PRUNE (trigger-aware verdicts)
@@ -67,20 +67,20 @@
   - dynamic-alpha-engine — skip ratio None — known always-skipped job: measured 2026-11-16 audit: job if: always false (static config)
 - **Stale-by-cadence (R9):** 40 (40 dispatch-only workflows EXEMPT by design)
   - Dynamic Runner Template [unknown] — NEVER RUN with live trigger (unknown) — dead trigger or broken filter
-  - DNA Mutation Cycle [daily] — SKIPPED(budget): latest-run probe cap reached
-  - DXY State Update [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - Edge decay monitor [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - Edge stability refresh [daily] — SKIPPED(budget): latest-run probe cap reached
-  - Edge stability refresh [daily] — SKIPPED(budget): latest-run probe cap reached
-  - Equities & Stocks Agent [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - ETF Agent [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - Feature Stability Check (Weekly) [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - Refresh Movies Databases (50webs + GoDaddy) [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Fix Battleground Deployment [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Forex Smart Picks Scanner [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - Forward Benchmark Ledger Refresh (Daily) [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Forward Ledger — daily sync [daily] — SKIPPED(budget): latest-run probe cap reached
+  - FRED Macro Refresh [daily] — SKIPPED(budget): latest-run probe cap reached
 - **Branch-only push waste (R10):** 0
 - **Prune rows (R1: never passed + dormant):** 0
 
 ## 5. NOT AN ISSUE (recovered) — suppressed count
 
 **6** workflow/branch group(s) had a success complete AFTER their most recent failure — suppressed per triage principle (recovered failures are explicitly filtered so 'green' and 'filtered noise' stay distinguishable).
-- additionally **242** group(s) were plain green (no failure in window).
+- additionally **265** group(s) were plain green (no failure in window).
 - queue-hog / stale rows above are live issues, NOT included in this suppressed count.
 
 ---
