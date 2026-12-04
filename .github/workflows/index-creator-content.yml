@@ -14,45 +14,111 @@ concurrency:
 jobs:
   index-content:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    # Retries + ~120s proxy cliff on large batches need headroom beyond the old 15m.
+    timeout-minutes: 30
 
     steps:
+      - name: Prepare curl retry helper
+        run: |
+          cat > /tmp/curl_index_batch.sh << 'EOF'
+          #!/usr/bin/env bash
+          # Retry wrapper for long-running fc/api/index_all_creators.php calls.
+          # curl exit 56 = CURLE_RECV_ERROR (peer closed / recv fail) — common when a
+          # host/proxy cuts a response around ~120s. Retries are safe: endpoint is
+          # idempotent (content_already_exists).
+          set -u
+          OFFSET="$1"
+          LIMIT="$2"
+          OUTFILE="$3"
+          LABEL="${4:-batch}"
+          URL="https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=${OFFSET}&limit=${LIMIT}"
+          MAX_ATTEMPTS=3
+          CONNECT_TIMEOUT=30
+          MAX_TIME=300
+          attempt=1
+          delay=15
+
+          while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
+            echo "→ ${LABEL}: attempt ${attempt}/${MAX_ATTEMPTS} GET ${URL}"
+            set +e
+            HTTP_CODE=$(curl -sS \
+              --connect-timeout "${CONNECT_TIMEOUT}" \
+              --max-time "${MAX_TIME}" \
+              -o "${OUTFILE}" \
+              -w "%{http_code}" \
+              "${URL}" 2>/tmp/curl_index_stderr.txt)
+            RC=$?
+            set -e
+            STDERR="$(cat /tmp/curl_index_stderr.txt 2>/dev/null || true)"
+
+            if [ "$RC" -eq 0 ] && [ "$HTTP_CODE" = "200" ]; then
+              echo "✓ ${LABEL}: HTTP 200 on attempt ${attempt}"
+              exit 0
+            fi
+
+            echo "⚠ ${LABEL}: attempt ${attempt} failed rc=${RC} http=${HTTP_CODE:-?} stderr=${STDERR}"
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::error title=Index creator content curl failed::${LABEL} failed after ${MAX_ATTEMPTS} attempts. url=${URL} last_curl_exit=${RC} last_http=${HTTP_CODE:-?} stderr=${STDERR}. curl 56=CURLE_RECV_ERROR (peer reset/recv); often a ~120s host/proxy cut on large batches."
+              if [ -f "${OUTFILE}" ]; then
+                echo "Partial body (first 500 bytes):"
+                head -c 500 "${OUTFILE}" || true
+                echo
+              fi
+              exit "${RC:-1}"
+            fi
+            echo "Retrying in ${delay}s..."
+            sleep "${delay}"
+            delay=$((delay * 2))
+            attempt=$((attempt + 1))
+          done
+          EOF
+          chmod +x /tmp/curl_index_batch.sh
+
       - name: Index All Creator Content (Batch 1 - first 15 creators)
         run: |
-          echo " Indexing creator content into creator_mentions (batch 1: 0-14)..."
-          curl -s --max-time 300 "https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=0&limit=15" > /tmp/index_result_1.json
+          echo "Indexing creator content into creator_mentions (batch 1: 0-14)..."
+          /tmp/curl_index_batch.sh 0 15 /tmp/index_result_1.json "batch1"
           echo "Batch 1 result:"
-          cat /tmp/index_result_1.json | python3 -m json.tool 2>/dev/null || cat /tmp/index_result_1.json
+          python3 -m json.tool < /tmp/index_result_1.json 2>/dev/null || cat /tmp/index_result_1.json
 
       - name: Index All Creator Content (Batch 2 - next 15 creators)
         run: |
-          echo " Indexing creator content into creator_mentions (batch 2: 15-29)..."
-          curl -s --max-time 300 "https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=15&limit=15" > /tmp/index_result_2.json
+          echo "Indexing creator content into creator_mentions (batch 2: 15-29)..."
+          /tmp/curl_index_batch.sh 15 15 /tmp/index_result_2.json "batch2"
           echo "Batch 2 result:"
-          cat /tmp/index_result_2.json | python3 -m json.tool 2>/dev/null || cat /tmp/index_result_2.json
+          python3 -m json.tool < /tmp/index_result_2.json 2>/dev/null || cat /tmp/index_result_2.json
 
       - name: Index All Creator Content (Batch 3 - next 15 creators)
         run: |
-          echo " Indexing creator content into creator_mentions (batch 3: 30-44)..."
-          curl -s --max-time 300 "https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=30&limit=15" > /tmp/index_result_3.json
+          echo "Indexing creator content into creator_mentions (batch 3: 30-44)..."
+          /tmp/curl_index_batch.sh 30 15 /tmp/index_result_3.json "batch3"
           echo "Batch 3 result:"
-          cat /tmp/index_result_3.json | python3 -m json.tool 2>/dev/null || cat /tmp/index_result_3.json
+          python3 -m json.tool < /tmp/index_result_3.json 2>/dev/null || cat /tmp/index_result_3.json
 
-      - name: Index All Creator Content (Batch 4 - remaining creators)
+      # Former batch 4 used limit=30; run 47262209721 died at ~120s with curl 56
+      # (proxy/host recv cut). Keep limit<=15 so each call stays under that cliff.
+      - name: Index All Creator Content (Batch 4 - creators 45-59)
         run: |
-          echo " Indexing creator content into creator_mentions (batch 4: 45+)..."
-          curl -s --max-time 300 "https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=45&limit=30" > /tmp/index_result_4.json
+          echo "Indexing creator content into creator_mentions (batch 4: 45-59)..."
+          /tmp/curl_index_batch.sh 45 15 /tmp/index_result_4.json "batch4"
           echo "Batch 4 result:"
-          cat /tmp/index_result_4.json | python3 -m json.tool 2>/dev/null || cat /tmp/index_result_4.json
+          python3 -m json.tool < /tmp/index_result_4.json 2>/dev/null || cat /tmp/index_result_4.json
+
+      - name: Index All Creator Content (Batch 5 - creators 60-74)
+        run: |
+          echo "Indexing creator content into creator_mentions (batch 5: 60-74)..."
+          /tmp/curl_index_batch.sh 60 15 /tmp/index_result_5.json "batch5"
+          echo "Batch 5 result:"
+          python3 -m json.tool < /tmp/index_result_5.json 2>/dev/null || cat /tmp/index_result_5.json
 
       - name: Check Results
         run: |
-          echo " === Index Creator Content Summary ==="
-          
+          echo "=== Index Creator Content Summary ==="
+
           TOTAL_ADDED=0
-          ALL_OK=true
-          
-          for i in 1 2 3 4; do
+          ANY_FAIL=0
+
+          for i in 1 2 3 4 5; do
             FILE="/tmp/index_result_${i}.json"
             if [ -f "$FILE" ]; then
               if grep -q '"ok":true' "$FILE"; then
@@ -60,18 +126,27 @@ jobs:
                 PROCESSED=$(grep -o '"creators_processed":[0-9]*' "$FILE" | grep -o '[0-9]*' || echo "0")
                 ERRORS=$(grep -o '"errors":[0-9]*' "$FILE" | grep -o '[0-9]*' || echo "0")
                 ENSURED=$(grep -o '"creators_ensured_in_table":[0-9]*' "$FILE" | grep -o '[0-9]*' || echo "0")
-                echo " Batch $i: $PROCESSED creators processed, $ADDED content added, $ENSURED creators ensured, $ERRORS errors"
+                echo "Batch $i: $PROCESSED creators processed, $ADDED content added, $ENSURED creators ensured, $ERRORS errors"
                 TOTAL_ADDED=$((TOTAL_ADDED + ADDED))
               else
-                echo " Batch $i: No 'ok:true' found"
+                echo "::error title=Batch missing ok:true::Batch $i response did not contain ok:true"
                 cat "$FILE"
+                ANY_FAIL=1
               fi
+            else
+              echo "::error title=Missing batch result::Batch $i output file missing: $FILE"
+              ANY_FAIL=1
             fi
           done
-          
+
           echo ""
-          echo " Total new content added: $TOTAL_ADDED"
-          echo " Creator content indexing complete"
+          echo "Total new content added: $TOTAL_ADDED"
+          if [ "$ANY_FAIL" -ne 0 ]; then
+            echo "::error title=Index creator content incomplete::One or more batches lacked ok:true — see logs above."
+            exit 1
+          fi
+          echo "Creator content indexing complete"
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)
+# hardened 2026-12-04: curl 56 retries + batch4 split (theorylab/gha-index-creator-curl56)
