@@ -29,6 +29,17 @@ name: CI Tests
       - 'pytest.ini'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
+      # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
+      # trading_scan/ and #1384's copy_trader_intel/ had NO CI Tests run at all
+      # -- actions/runs?head_sha returned total_count=0, not a pending run. Both
+      # are live code (trading_scan is 19 scripts; copy_trader_intel is 76
+      # tracked .py), so they get the same *.py-only treatment as the dirs above:
+      # both still commit data JSON hourly, and a dir-wide glob would re-trigger
+      # this suite on those commits.
+      - 'trading_scan/*.py'
+      - 'trading_scan/**/*.py'
+      - 'copy_trader_intel/*.py'
+      - 'copy_trader_intel/**/*.py'
       - '.github/workflows/ci-tests.yml'
   pull_request:
     paths:
@@ -50,6 +61,17 @@ name: CI Tests
       - 'pytest.ini'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
+      # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
+      # trading_scan/ and #1384's copy_trader_intel/ had NO CI Tests run at all
+      # -- actions/runs?head_sha returned total_count=0, not a pending run. Both
+      # are live code (trading_scan is 19 scripts; copy_trader_intel is 76
+      # tracked .py), so they get the same *.py-only treatment as the dirs above:
+      # both still commit data JSON hourly, and a dir-wide glob would re-trigger
+      # this suite on those commits.
+      - 'trading_scan/*.py'
+      - 'trading_scan/**/*.py'
+      - 'copy_trader_intel/*.py'
+      - 'copy_trader_intel/**/*.py'
       - '.github/workflows/ci-tests.yml'
   workflow_dispatch:
 
