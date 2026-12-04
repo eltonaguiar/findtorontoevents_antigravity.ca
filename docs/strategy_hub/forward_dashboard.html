@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Forward Book Dashboard — Live</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--txt:#e6edf3;--mut:#8b949e;
+    --green:#3fb950;--red:#f85149;--amber:#e3b341;--blue:#58a6ff}
+  *{box-sizing:border-box}
+  body{font-family:ui-sans-serif,system-ui,sans-serif;background:var(--bg);color:var(--txt);margin:0;padding:20px}
+  .wrap{max-width:1100px;margin:0 auto}
+  h1{font-size:1.3rem;margin:0 0 2px}
+  .sub{color:var(--mut);font-size:.85rem;margin-bottom:12px}
+  .banner{border-left:3px solid var(--amber);background:var(--panel);padding:8px 12px;font-size:.82rem;margin-bottom:14px;color:var(--mut)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:16px}
+  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+  .kpi .lb{font-size:.72rem;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .val{font-size:1.3rem;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-size:.85rem;background:var(--panel)}
+  th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;white-space:nowrap}
+  th{background:#21262d}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  .foot{margin-top:16px;color:var(--mut);font-size:.76rem;line-height:1.5}
+  .live{color:var(--green);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Forward Book Dashboard — <span class="live">LIVE</span></h1>
+  <div class="sub">hermes-ooshunt · R2 best-six-months forward experiment · started 2026-11-02 · first marks 2026-12-04</div>
+  <div class="banner">⚠ This is the LIVE forward experiment (kind=FORWARD). Prices come from cached market bars; no synthetic/dummy data. Marks are modeled at bar close (US session 16:00 ET). Not investment advice; paper only.</div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <h3 style="margin:10px 0 6px;font-size:.95rem">Open positions — R2 (Nov–Apr seasonal)</h3>
+  <table id="tbl"><thead><tr><th>Symbol</th><th>Entry px</th><th>Mark px</th><th>Mark date</th><th>Unrealized %</th><th class="num">Open days</th></tr></thead><tbody id="body"></tbody></table>
+
+  <div class="sub" id="notes" style="margin-top:12px"></div>
+
+  <div class="foot">Data source: data/cache/ooshunt/EQUITY/*.csv (yfinance daily). Forward book: tools/hermes_oos_hunt/forward_book.json. Backtest evidence (368 historical trades) is separate and labelled BACKTEST; this page is forward only.</div>
+</div>
+<script>
+const DATA = {"book": {"generated_at": "2026-12-04T13:5Z", "kind": "FORWARD", "note": "Live picks from real cached bars (last bars 2026-12-03/04). No synthetic/dummy data. Backtest evidence labelled separately.", "picks": [{"strategy": "R2_best_six_months", "asset_class": "EQUITY", "symbol": "SPY", "side": "LONG", "status": "OPEN", "kind": "FORWARD", "entry_bar_date": "2026-11-02", "entry_fill_est": "2026-11-02 09:30 ET (modeled US open)", "entry_px": 759.45, "exit_scheduled": "first session May 2027 (09:30 ET)", "signal": "calendar: Nov-Apr window active", "source": "live bars as of 2026-12-04"}, {"strategy": "R2_best_six_months", "asset_class": "EQUITY", "symbol": "QQQ", "side": "LONG", "status": "OPEN", "kind": "FORWARD", "entry_bar_date": "2026-11-02", "entry_fill_est": "2026-11-02 09:30 ET (modeled US open)", "entry_px": 695.32, "exit_scheduled": "first session May 2027 (09:30 ET)", "signal": "calendar: Nov-Apr window active", "source": "live bars as of 2026-12-04"}, {"strategy": "R2_best_six_months", "asset_class": "EQUITY", "symbol": "DIA", "side": "LONG", "status": "OPEN", "kind": "FORWARD", "entry_bar_date": "2026-11-02", "entry_fill_est": "2026-11-02 09:30 ET (modeled US open)", "entry_px": 520.89, "exit_scheduled": "first session May 2027 (09:30 ET)", "signal": "calendar: Nov-Apr window active", "source": "live bars as of 2026-12-04"}, {"strategy": "R2_best_six_months", "asset_class": "EQUITY", "symbol": "IWM", "side": "LONG", "status": "OPEN", "kind": "FORWARD", "entry_bar_date": "2026-11-02", "entry_fill_est": "2026-11-02 09:30 ET (modeled US open)", "entry_px": 281.64, "exit_scheduled": "first session May 2027 (09:30 ET)", "signal": "calendar: Nov-Apr window active", "source": "live bars as of 2026-12-04"}, {"strategy": "R2_best_six_months", "asset_class": "EQUITY", "symbol": "EFA", "side": "LONG", "status": "OPEN", "kind": "FORWARD", "entry_bar_date": "2026-11-02", "entry_fill_est": "2026-11-02 09:30 ET (modeled US open)", "entry_px": 103.69, "exit_scheduled": "first session May 2027 (09:30 ET)", "signal": "calendar: Nov-Apr window active", "source": "live bars as of 2026-12-04"}, {"strategy": "R2_best_six_months", "asset_class": "EQUITY", "symbol": "EEM", "side": "LONG", "status": "OPEN", "kind": "FORWARD", "entry_bar_date": "2026-11-02", "entry_fill_est": "2026-11-02 09:30 ET (modeled US open)", "entry_px": 62.07, "exit_scheduled": "first session May 2027 (09:30 ET)", "signal": "calendar: Nov-Apr window active", "source": "live bars as of 2026-12-04"}, {"strategy": "R13_meme_rev", "asset_class": "MEMECOIN", "symbol": "DOGEUSDT", "side": "FLAT", "status": "NO_SIGNAL", "kind": "FORWARD", "entry_bar_date": "2026-12-04", "entry_fill_est": "2026-12-04 close (evaluated)", "entry_px": null, "exit_scheduled": "TP +8% / SL -5% / 5-bar time stop", "signal": "RSI14=34.6; 3-red-day=True; below50dSMA=True", "source": "live bars as of 2026-12-04"}, {"strategy": "R13_meme_rev", "asset_class": "MEMECOIN", "symbol": "SHIBUSDT", "side": "FLAT", "status": "NO_SIGNAL", "kind": "FORWARD", "entry_bar_date": "2026-12-04", "entry_fill_est": "2026-12-04 close (evaluated)", "entry_px": null, "exit_scheduled": "TP +8% / SL -5% / 5-bar time stop", "signal": "RSI14=30.6; 3-red-day=True; below50dSMA=True", "source": "live bars as of 2026-12-04"}, {"strategy": "R13_meme_rev", "asset_class": "MEMECOIN", "symbol": "PEPEUSDT", "side": "FLAT", "status": "NO_SIGNAL", "kind": "FORWARD", "entry_bar_date": "2026-12-04", "entry_fill_est": "2026-12-04 close (evaluated)", "entry_px": null, "exit_scheduled": "TP +8% / SL -5% / 5-bar time stop", "signal": "RSI14=33.2; 3-red-day=True; below50dSMA=True", "source": "live bars as of 2026-12-04"}], "marks_log": [{"mark_date": "2026-12-03", "as_of": "2026-12-04 close (cached bars)", "marks": [{"symbol": "SPY", "entry_px": 759.45, "mark_date": "2026-12-03", "mark_px": 739.18, "unrealized_pct": -2.669, "open_days": 31}, {"symbol": "QQQ", "entry_px": 695.32, "mark_date": "2026-12-03", "mark_px": 672.16, "unrealized_pct": -3.331, "open_days": 31}, {"symbol": "DIA", "entry_px": 520.89, "mark_date": "2026-12-03", "mark_px": 511.73, "unrealized_pct": -1.759, "open_days": 31}, {"symbol": "IWM", "entry_px": 281.64, "mark_date": "2026-12-03", "mark_px": 276.71, "unrealized_pct": -1.75, "open_days": 31}, {"symbol": "EFA", "entry_px": 103.69, "mark_date": "2026-12-03", "mark_px": 102.01, "unrealized_pct": -1.62, "open_days": 31}, {"symbol": "EEM", "entry_px": 62.07, "mark_date": "2026-12-03", "mark_px": 60.55, "unrealized_pct": -2.449, "open_days": 31}], "total_weight_unrealized_pct": -2.263}]}, "last_marks": [{"symbol": "SPY", "entry_px": 759.45, "mark_date": "2026-12-03", "mark_px": 739.18, "unrealized_pct": -2.669, "open_days": 31}, {"symbol": "QQQ", "entry_px": 695.32, "mark_date": "2026-12-03", "mark_px": 672.16, "unrealized_pct": -3.331, "open_days": 31}, {"symbol": "DIA", "entry_px": 520.89, "mark_date": "2026-12-03", "mark_px": 511.73, "unrealized_pct": -1.759, "open_days": 31}, {"symbol": "IWM", "entry_px": 281.64, "mark_date": "2026-12-03", "mark_px": 276.71, "unrealized_pct": -1.75, "open_days": 31}, {"symbol": "EFA", "entry_px": 103.69, "mark_date": "2026-12-03", "mark_px": 102.01, "unrealized_pct": -1.62, "open_days": 31}, {"symbol": "EEM", "entry_px": 62.07, "mark_date": "2026-12-03", "mark_px": 60.55, "unrealized_pct": -2.449, "open_days": 31}]};
+const $ = id => document.getElementById(id);
+const fmt = (x,d=2)=>{ if(x===null||x===undefined) return '—'; const v=parseFloat(x); return isNaN(v)?'—':v.toFixed(d); };
+const clsNet = v => v>=0?'pos':'neg';
+const marks = DATA.last_marks || [];
+const n = marks.length;
+const unreal = n ? marks.reduce((a,m)=>a+m.unrealized_pct,0)/n : null;
+$('kpis').innerHTML = `
+  <div class="kpi"><div class="lb">Strategy</div><div class="val">R2 (best six months)</div></div>
+  <div class="kpi"><div class="lb">Positions</div><div class="val">${n}</div></div>
+  <div class="kpi"><div class="lb">Equal-weight unrealized</div><div class="val ${unreal!==null?clsNet(unreal):''}">${unreal!==null?fmt(unreal)+' %':'—'}</div></div>
+  <div class="kpi"><div class="lb">Entry date</div><div class="val" style="font-size:1rem">2026-11-02</div></div>
+  <div class="kpi"><div class="lb">Scheduled exit</div><div class="val" style="font-size:1rem">~May 2027</div></div>`;
+$('body').innerHTML = marks.map(m=>`
+  <tr>
+    <td><b>${m.symbol}</b></td>
+    <td class="num">${fmt(m.entry_px)}</td>
+    <td class="num">${fmt(m.mark_px)}</td>
+    <td>${m.mark_date}</td>
+    <td class="num ${clsNet(m.unrealized_pct)}"><b>${fmt(m.unrealized_pct)}%</b></td>
+    <td class="num">${m.open_days}</td>
+  </tr>`).join('');
+$('notes').innerHTML = `Marks as of ${marks.length?marks[0].mark_date:'—'} close (cached bars). Backtest reference: R2 mean net +5.37%/season, t=4.92, PF=3.58, WR 75.5%, OOS n=42 +4.38%. The forward book is the live test of that backtest.`;
+</script>
+</body>
+</html>
