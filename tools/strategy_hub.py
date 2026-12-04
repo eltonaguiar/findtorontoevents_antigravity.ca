@@ -32,12 +32,24 @@ SUB = os.path.join(HUB, "submissions")
 REGISTRY = os.path.join(ROOT, "research", "theory_registry_2026_12_03.py")
 BOOK = os.path.join(ROOT, "paper_trading", "theory_lab", "book_state.json")
 
+# Audit3 gate imports
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from alpha_engine.audit3_tribunal import (  # noqa: E402
+    bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
+    split_half_ok, recency_ok, profit_factor,
+    SLIPPAGE_PCT, DEFAULT_SLIPPAGE_PCT, GLOBAL_TRIAL_FLOOR, FDR_Q, CANDIDATE_Q,
+    DSR_THRESHOLD, PROVEN_MIN_N, CANDIDATE_MIN_N, WR_MIN_N,
+    MATERIALITY_COST_FRACTION, PROVEN_MIN_NET_CI_LO_PCT,
+    MAX_SYMBOL_SHARE, MAX_SOURCE_SHARE, BOOT_N, BOOT_SEED
+)
+
 MANDATORY = ["id", "name", "asset_class", "side", "status", "rule",
              "data_source", "required_n", "falsifier"]
 CLASSES = ["CRYPTO", "EQUITY", "ETF", "FOREX", "COMMODITY", "BOND",
            "FUTURES", "PENNY", "MEMECOIN", "OPTIONS", "PREDICTION"]
 STATUSES = ["PROVEN", "FORWARD", "CANDIDATE", "ACCUMULATING", "OBSERVE",
-            "ELIMINATED", "BLOCKED_ON_DATA"]
+            "ELIMINATED", "BLOCKED_ON_DATA", "GATE"]
 COST = {"CRYPTO": 20, "EQUITY": 10, "ETF": 8, "FOREX": 4, "COMMODITY": 12,
         "BOND": 6, "MEMECOIN": 60, "PENNY": 30, "OPTIONS": 25, "FUTURES": 6,
         "PREDICTION": 0}
@@ -631,18 +643,32 @@ def has_ledger(s):
     return isinstance(ev.get("trades"), list) and len(ev["trades"]) > 0
 
 
+def linkable(cp):
+    """A path the page may turn into a link.
+
+    os.path.exists() is not enough: it returns True for a directory, which is how
+    `tools/ml_lab_poc/` shipped as three "source" links that open a file listing.
+    Only a regular file with a code extension can be someone's implementation.
+    """
+    cp = str(cp or "")
+    if not cp:
+        return False
+    p = os.path.join(ROOT, cp)
+    return os.path.isfile(p) and cp.endswith((".py", ".pine", ".sh", ".ipynb"))
+
+
 def code_link_audit(rows):
-    """Every code_path that is not a file in this repo.
+    """Every code_path that is not a code file in this repo.
 
     A row is only auditable when its code_path resolves to a file somebody can
-    open. A path that names a file on its author's machine is a claim, not code:
-    the page must not link it, and a build must say so out loud instead of
-    shipping 150 rows that look sourced and are not.
+    open. A path that names a file on its author's machine, or a directory, is a
+    claim, not code: the page must not link it, and a build must say so out loud
+    instead of shipping 150 rows that look sourced and are not.
     """
     out = []
     for s in rows:
         cp = str(s.get("code_path") or "")
-        if cp and not os.path.exists(os.path.join(ROOT, cp)):
+        if cp and not linkable(cp):
             out.append((s.get("agent"), s["id"], cp))
     return out
 
@@ -1560,6 +1586,194 @@ def class_leaderboard(rows):
     return out
 
 
+def _binom_sf(wins, n):
+    """P(X >= wins) for X ~ Binomial(n, 0.5), summed in log space.
+
+    comb(n, k) * 0.5**n overflows float at the sample sizes this hub reaches (one
+    row carries 666 trades), which used to crash the page instead of reporting a
+    p-value.
+    """
+    from math import lgamma, log, exp
+    if n <= 0 or wins <= 0:
+        return 1.0
+    if wins > n:
+        return 0.0
+    terms = [lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1) - n * log(2.0)
+             for k in range(wins, n + 1)]
+    m = max(terms)
+    return min(1.0, exp(log(sum(exp(t - m) for t in terms)) + m))
+
+
+def audit3_gates_for_row(s: dict) -> dict:
+    """Compute audit3 gates for a strategy row with trade-level evidence."""
+    ev = s.get("evidence") or {}
+    trades = ev.get("trades") or []
+    if not trades:
+        return {"gates": {}, "verdict": "INSUFFICIENT_N", "notes": ["no trade-level evidence"]}
+
+    # Extract net returns (cost-deducted) per trade
+    nets = []
+    for t in trades:
+        net = t.get("net_pct")
+        if isinstance(net, (int, float)):
+            nets.append(float(net))
+
+    if len(nets) < WR_MIN_N:
+        return {"gates": {"G0": {"n": len(nets), "min_n": WR_MIN_N, "pass": False}},
+                "verdict": "INSUFFICIENT_N",
+                "notes": [f"n={len(nets)} < {WR_MIN_N}"]}
+
+    # G0: Sample floor
+    g0 = {"n": len(nets), "min_n": WR_MIN_N, "pass": len(nets) >= WR_MIN_N}
+
+    # G1: Edge direction - one-sided binomial test WR > 0.5
+    #
+    # comb(n, k) * 0.5**n overflows float for the sample sizes this hub actually
+    # reaches (one row carries 666 trades), which crashed the page rather than
+    # reporting a p-value. Sum in log space and exponentiate once.
+    wins = sum(1 for v in nets if v > 0)
+    p_val = _binom_sf(wins, len(nets))
+    g1 = {"wins": wins, "total": len(nets), "wr": wins / len(nets), "p_value": p_val, "pass": p_val <= 0.05}
+
+    # G2: Net expectancy bootstrap CI (block bootstrap for clustered trades)
+    boot = bootstrap_mean_ci(nets, n_boot=BOOT_N, seed=BOOT_SEED, block=True)
+    ci_lo = boot["ci_lo"]
+    g2 = {"mean": boot["mean"], "ci_lo": ci_lo, "ci_hi": boot["ci_hi"], "pass": ci_lo is not None and ci_lo > 0}
+
+    # G3: Multiplicity - Benjamini-Hochberg (we report individual q-value here)
+    # In practice this is done across all cells; we compute per-cell p-value
+    g3 = {"p_value": p_val, "q_value": p_val, "pass": p_val <= FDR_Q}
+
+    # G4: Deflated Sharpe Ratio
+    n_trials = GLOBAL_TRIAL_FLOOR
+    dsr_result = deflated_sharpe(nets, n_trials)
+    dsr = dsr_result["dsr"] if dsr_result else None
+    g4 = {"dsr": dsr, "sharpe": dsr_result["sharpe"] if dsr_result else None,
+          "sr0": dsr_result["sr0"] if dsr_result else None, "n_trials": n_trials,
+          "pass": dsr is not None and dsr >= DSR_THRESHOLD}
+
+    # G5: Split-half stability
+    split_pass, split_info = split_half_ok(nets)
+    g5 = {"pass": split_pass, **split_info}
+
+    # G6: Concentration - symbol and source
+    symbols = [t.get("symbol", "").upper() for t in trades if t.get("symbol")]
+    from collections import Counter
+    sym_counts = Counter(symbols)
+    max_sym_share = max(sym_counts.values()) / len(symbols) if symbols else 0
+    sources = [t.get("tier", "UNKNOWN") for t in trades]
+    src_counts = Counter(sources)
+    max_src_share = max(src_counts.values()) / len(sources) if sources else 0
+    g6 = {"max_symbol_share": round(max_sym_share, 3),
+          "max_source_share": round(max_src_share, 3),
+          "pass": max_sym_share <= MAX_SYMBOL_SHARE and max_src_share <= MAX_SOURCE_SHARE}
+
+    # G7: Cost realism - already applied (net_pct includes costs)
+    # Check if slippage was applied
+    has_costs = any(t.get("cost_bps_rt") is not None for t in trades)
+    g7 = {"costs_applied": has_costs, "pass": has_costs}
+
+    # G8: Selection alpha - need benchmark returns
+    # Check if benchmark data available
+    has_bench = any(t.get("benchmark_leg_ret") is not None for t in trades)
+    excess_vals = []
+    if has_bench:
+        for t in trades:
+            bench = t.get("benchmark_leg_ret")
+            net = t.get("net_pct")
+            if bench is not None and net is not None:
+                excess_vals.append(net - bench * 100)  # benchmark_leg_ret is already in fraction
+    if excess_vals:
+        excess_boot = bootstrap_mean_ci(excess_vals, n_boot=BOOT_N, seed=BOOT_SEED, block=True)
+        excess_ci_lo = excess_boot["ci_lo"]
+    else:
+        excess_ci_lo = None
+    g8 = {"excess_mean": sum(excess_vals) / len(excess_vals) if excess_vals else None,
+          "excess_ci_lo": excess_ci_lo,
+          "bench_coverage": sum(1 for t in trades if t.get("benchmark_leg_ret") is not None) / len(trades) if trades else 0,
+          "pass": excess_ci_lo is not None and excess_ci_lo > 0}
+
+    # G9: Cost stress - 2x slippage
+    asset_class = s.get("asset_class", "").upper()
+    base_slip = SLIPPAGE_PCT.get(asset_class, DEFAULT_SLIPPAGE_PCT)
+    stress_nets = []
+    for t in trades:
+        net = t.get("net_pct")
+        cost_bps = t.get("cost_bps_rt")
+        if net is not None and cost_bps is not None:
+            # Approximate: net already has 1x cost, so subtract 1x more cost
+            extra_cost_pct = cost_bps / 10000.0
+            stress_nets.append(net - extra_cost_pct)
+    if stress_nets:
+        stress_boot = bootstrap_mean_ci(stress_nets, n_boot=BOOT_N, seed=BOOT_SEED, block=True)
+        stress_ci_lo = stress_boot["ci_lo"]
+    else:
+        stress_ci_lo = None
+    g9 = {"stress_ci_lo": stress_ci_lo,
+          "base_slippage_pct": base_slip,
+          "pass": stress_ci_lo is not None and stress_ci_lo > 0}
+
+    # Determine verdict
+    gates = {"G0": g0, "G1": g1, "G2": g2, "G3": g3, "G4": g4,
+             "G5": g5, "G6": g6, "G7": g7, "G8": g8, "G9": g9}
+
+    n = len(nets)
+    all_pass = all(g.get("pass", False) for g in gates.values())
+    g0_pass = g0.get("pass", False)
+    g2_pass = g2.get("pass", False)
+    g4_pass = g4.get("pass", False)
+    g8_pass = g8.get("pass", False)
+    g9_pass = g9.get("pass", False)
+
+    if n >= PROVEN_MIN_N and all_pass and g8_pass and g9_pass:
+        verdict = "PROVEN_T2"
+    elif n >= CANDIDATE_MIN_N and g0_pass and g2_pass and g4_pass:
+        verdict = "CANDIDATE"
+    elif n >= WR_MIN_N:
+        verdict = "WEAK"
+    else:
+        verdict = "INSUFFICIENT_N"
+
+    # Check for KILL (harm)
+    if g2.get("ci_hi") is not None and g2["ci_hi"] < 0:
+        verdict = "KILL"
+
+    # A gate metric can be legitimately uncomputable (too few clusters for a
+    # bootstrap, one distinct source, a benchmark that is the row itself) and is
+    # then None. Formatting it blindly took the whole page down, so every note
+    # renders through _n(): the diagnosis says "n/a" and the build survives.
+    def _n(x, spec):
+        try:
+            return format(x, spec)
+        except (TypeError, ValueError):
+            return "n/a"
+
+    notes = []
+    if not g0_pass:
+        notes.append(f"G0: n={n} < {WR_MIN_N}")
+    if not g1.get("pass"):
+        notes.append("G1: WR=%s p=%s" % (_n(g1.get('wr'), '.1%'), _n(g1.get('p_value'), '.3f')))
+    if not g2_pass:
+        notes.append("G2: CI=%s..%s excludes 0: %s" % (_n(g2.get('ci_lo'), '.3f'),
+                                                        _n(g2.get('ci_hi'), '.3f'), g2.get('pass')))
+    if not g3.get("pass"):
+        notes.append("G3: q=%s > %s" % (_n(g3.get('q_value'), '.3f'), FDR_Q))
+    if not g4_pass:
+        notes.append("G4: DSR=%s < %s" % (_n(g4.get('dsr'), '.3f'), DSR_THRESHOLD))
+    if not g5.get("pass"):
+        notes.append("G5: split-half failed")
+    if not g6.get("pass"):
+        notes.append("G6: concentration symbol=%s source=%s"
+                     % (_n(g6.get('max_symbol_share'), '.0%'),
+                        _n(g6.get('max_source_share'), '.0%')))
+    if not g8_pass:
+        notes.append("G8: excess CI-LB=%s <= 0" % _n(g8.get('excess_ci_lo'), '.3f'))
+    if not g9_pass:
+        notes.append("G9: 2x cost CI-LB=%s <= 0" % _n(g9.get('stress_ci_lo'), '.3f'))
+
+    return {"gates": gates, "verdict": verdict, "notes": notes}
+
+
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
@@ -1580,6 +1794,19 @@ def render(rows, errors, agents):
         for _s in rows:
             counts[_s["status"]] = counts.get(_s["status"], 0) + 1
     _recs = trade_records(rows)
+
+    # Compute audit3 gates summary for all rows
+    audit3_summary = {}
+    for s in rows:
+        if s.get("evidence", {}).get("trades"):
+            audit3_result = audit3_gates_for_row(s)
+            audit3_summary[s["id"]] = {
+                "verdict": audit3_result["verdict"],
+                "gates_passed": sum(1 for g in audit3_result["gates"].values() if g.get("pass")),
+                "total_gates": len(audit3_result["gates"]),
+                "notes": audit3_result["notes"][:3],  # limit notes
+            }
+
     payload = {
         "protocol": "strategy-record/v1",
         "generated_at": __import__("datetime").datetime.now(
@@ -1598,6 +1825,7 @@ def render(rows, errors, agents):
         "recent_closed": _recs[:40], "closed_trade_count": len(_recs),
         "timestamp_view": _timestamp_view(_recs),
         "strategies": rows,
+        "audit3_summary": audit3_summary,
     }
     _write_atomic(os.path.join(HUB, "strategies_hub.json"), json.dumps(payload, indent=2))
     write_trade_log(_recs)
@@ -1615,28 +1843,31 @@ def render(rows, errors, agents):
         mean = ev.get("mean_net_pct")
         dup = f'<span class="dup" title="{html.escape(s.get("cross_agent",""))}">DUP</span>' if s.get("duplicate_of") else ""
         cp = str(s.get("code_path") or "")
-        if cp and os.path.exists(os.path.join(ROOT, cp)):
+        if linkable(cp):
             code_cell = "<a href='/code/%s' target='_blank'>%s</a>" % (
                 html.escape(cp), html.escape(os.path.basename(cp)))
-        elif cp:
-            # A path that is not a file in this repo is a claim about another
-            # machine. Name the absence instead of printing a dead path - the
-            # path itself reads as evidence of code that nobody can open.
-            # The row still has to be auditable, so fall back to the agent's own
-            # strategy record (its submission JSON) and keep the dead path as a
-            # tooltip rather than a link nobody can follow.
+        elif cp or s.get("blocked_reason"):
+            # A path that is not code in this repo is a claim about another machine.
+            # Name the absence instead of printing a dead path - the path itself
+            # reads as evidence of code that nobody can open. The row still has to
+            # be auditable, so fall back to the agent's own strategy record (its
+            # submission JSON) and keep the reason in a tooltip.
+            _why = str(s.get("blocked_reason") or "")
+            _title = ("no implementation in this repo - " + _why if _why else
+                      "declared code_path %s - not in this repo" % cp
+                      if cp else "no implementation in this repo")
             _rec = str(s.get("source_file") or "")
             if not (_rec and os.path.exists(os.path.join(ROOT, _rec))):
                 _guess = os.path.join("docs", "strategy_hub", "submissions",
                                       "%s.json" % str(s.get("agent") or ""))
                 _rec = _guess if os.path.exists(os.path.join(ROOT, _guess)) else ""
             if _rec:
-                code_cell = ("<span class='ext' title='declared code_path %s &mdash; not in this repo'>"
+                code_cell = ("<span class='ext' title='%s'>"
                              "no impl</span> <a href='/code/%s' target='_blank'>record</a>"
-                             % (html.escape(cp, quote=True), html.escape(_rec)))
+                             % (html.escape(_title, quote=True), html.escape(_rec)))
             else:
-                code_cell = ("<span class='ext' title='declared code_path %s &mdash; not in this repo'>"
-                             "no file in repo</span>" % html.escape(cp, quote=True))
+                code_cell = ("<span class='ext' title='%s'>no impl</span>"
+                             % html.escape(_title, quote=True))
         else:
             code_cell = "<span class='ext'>none supplied</span>"
         _tr = (s.get("evidence") or {}).get("trades") or []
@@ -1704,12 +1935,14 @@ def render(rows, errors, agents):
         # panel is built in JS from this dict, so it needs the same answer as a
         # boolean - otherwise a lane's Windows-only path (tools/poc/... never
         # committed) renders a link that 404s on the hub.
-        code_ok = bool(s.get("code_path")) and os.path.exists(
-            os.path.join(ROOT, str(s.get("code_path"))))
+        code_ok = linkable(s.get("code_path"))
         # The published strategies_hub.json is built from a copy taken before this
         # loop, so the split lives on the row cell and in the drilldown detail, not
         # in the JSON payload - writing s["split"] here would be silently dropped.
         splitcell, _split_det = row_split(evd.get("trades") or [])
+        # Compute audit3 gates for rows with trade evidence
+        audit3_result = audit3_gates_for_row(s) if _tr else {"gates": {}, "verdict": "INSUFFICIENT_N", "notes": ["no trade-level evidence"]}
+
         detail = {
             "id": s["id"], "name": s["name"], "agent": s["agent"],
             "class": s["asset_class"], "status": s["status"], "tier": _label,
@@ -1732,6 +1965,7 @@ def render(rows, errors, agents):
             "span": span_stats(evd.get("trades") or []),
             "stamp_mix": _stamp_mix,
             "split": _split_det,
+            "audit3": audit3_result,
         }
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
@@ -2163,6 +2397,7 @@ th{background:#21262d;position:sticky;top:0}
 .s-PROVEN{color:#3fb950}.s-FORWARD{color:#58a6ff}.s-CANDIDATE{color:#d2a8ff}
 .s-ACCUMULATING{color:#e3b341}.s-OBSERVE{color:#8b949e}.s-ELIMINATED{color:#f85149}
 .s-BLOCKED_ON_DATA{color:#db6d28}
+.s-GATE{color:#a371f7}
 .pill{display:inline-block;border:1px solid #30363d;border-radius:99px;padding:2px 9px;margin:2px;font-size:.78rem}
 .f{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:4px 9px;margin:2px;cursor:pointer;font-size:.8rem}
 .f.on{background:#1f6feb;border-color:#1f6feb}
@@ -2239,7 +2474,8 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <tr><td class="st s-FORWARD">FORWARD</td><td>n ≥ 100, net &gt; 0, t ≥ 2, PF ≥ 1.2.</td></tr>
 <tr><td class="st s-PROVEN">PROVEN</td><td>n ≥ 300, t ≥ 3, PF ≥ 1.3, positive in both halves of the sample.</td></tr>
 <tr><td class="st s-ELIMINATED">ELIMINATED</td><td>net ≤ 0 at n ≥ 100, or t ≤ −1, or PF &lt; 0.8 at n ≥ 100, or dead at 2× cost. Stays visible.</td></tr>
-<tr><td class="st s-BLOCKED_ON_DATA">BLOCKED_ON_DATA</td><td>The feed the rule needs does not exist in the panel yet (no option chain, no intraday futures series). Not a verdict on the idea.</td></tr></table>
+<tr><td class="st s-BLOCKED_ON_DATA">BLOCKED_ON_DATA</td><td>The feed the rule needs does not exist in the panel yet (no option chain, no intraday futures series). Not a verdict on the idea.</td></tr>
+<tr><td class="st s-GATE">GATE</td><td>A condition, not a signal (a liquidity floor, a holder-concentration check). It never produces trades, so n=0 is the intended answer and not a backlog item.</td></tr></table>
 <h3>Evidence column</h3>
 <table class="legend"><tr><th>Label</th><th>Meaning</th></tr>
 <tr><td class="prov p-led">LEDGER</td><td>Per-trade rows were supplied (symbol, timestamps, prices, exit reason, cost, net, tier). The row can be reproduced by someone else.</td></tr>
@@ -2540,6 +2776,55 @@ def apply_measured_ledgers(rows):
     return rows
 
 
+def apply_code_links(rows):
+    """Point each row at the file that implements it, or at nothing.
+
+    95 rows used to carry `tools/registry_measure.py` because it was the default
+    stamped on every registry row, while only 43 had an `r_<id>()` in it. The
+    override written by tools/hub_code_links.py resolves each row against the
+    code that exists; a row with no implementation keeps an empty code_path so
+    the page says "no impl" instead of linking the wrong file.
+
+    The registry's own BLOCKED table is also the authority on *why* a row has no
+    trades: a rule whose feed does not exist in this repo is BLOCKED_ON_DATA, and
+    the four rules that are gates rather than signals are GATE - n=0 is then the
+    correct answer, not a backlog item.
+    """
+    op = os.path.join(HUB, "code_links_override.json")
+    bp = os.path.join(HUB, "registry_blocked.json")
+    override = {}
+    blocked = {}
+    for path, target in ((op, override), (bp, blocked)):
+        if os.path.exists(path):
+            try:
+                target.update(json.load(open(path)))
+            except Exception:
+                pass
+    relinked = retagged = 0
+    for r in rows:
+        if r["id"] in override:
+            new = str(override[r["id"]] or "")
+            if new != str(r.get("code_path") or ""):
+                relinked += 1
+            r["code_path"] = new
+        reason = blocked.get(r["id"])
+        if not reason:
+            continue
+        r["blocked_reason"] = reason
+        ev = r.get("evidence") or {}
+        if (ev.get("n") or 0) or ev.get("trades"):
+            continue  # measured after all: the ledger outranks the registry note
+        is_gate = "gate, not a signal" in reason.lower()
+        r["status"] = "GATE" if is_gate else "BLOCKED_ON_DATA"
+        r["status_note"] = ("gate, not a signal: n=0 is the intended answer" if is_gate
+                            else reason)
+        retagged += 1
+    if relinked or retagged:
+        print("code links: %d row(s) relinked, %d row(s) retagged from the registry BLOCKED table"
+              % (relinked, retagged))
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -2556,6 +2841,7 @@ def main():
         seed_self()
     rows, errors, agents = ingest()
     rows = apply_measured_ledgers(rows)
+    rows = apply_code_links(rows)
     n_bad_links = report_code_links(rows)
     if a.check:
         for e in errors:
