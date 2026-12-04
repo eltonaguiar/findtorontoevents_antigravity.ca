@@ -1,64 +1,69 @@
 # GHA Health Summary (R1-R12)
 
-- **Generated:** 2026-12-04T04:39:37.511403+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
-- **Window:** 2026-11-26T04:39:37.511403+00:00 → 2026-12-04T04:39:37.511403+00:00 (1000 runs scanned, truncated=False; 400 workflows)
-- **API budget:** 125/300 calls used
+- **Generated:** 2026-12-04T08:40:26.649975+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
+- **Window:** 2026-11-26T08:40:26.649975+00:00 → 2026-12-04T08:40:26.649975+00:00 (1000 runs scanned, truncated=False; 400 workflows)
+- **API budget:** 121/300 calls used
 
 ## 1. BROKEN NOW (action required)
 
 | Workflow | Branch | Last failure (ended) | Age h | Conclusion | Ever passed? |
 |---|---|---|---|---|---|
-| Copy Trader Intelligence  Scrape + Analyze + Track | main | 2026-12-04T04:38:24Z | 0.02 | failure | yes |
-| CI Tests | main | 2026-12-04T04:35:56Z | 0.06 | failure | yes |
-| CI Tests | fix/gha-commit-contention-and-silent-failures | 2026-12-04T04:31:43Z | 0.13 | failure | yes |
-| Index All Creator Content | main | 2026-12-04T03:55:46Z | 0.73 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | main | 2026-12-04T08:37:10Z | 0.05 | failure | yes |
+| Refresh Movies Databases (50webs + GoDaddy) | main | 2026-12-04T08:27:30Z | 0.22 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | hermes/restore-missing-hub-harnesses | 2026-12-04T08:08:41Z | 0.53 | failure | NEVER (prune candidate if dormant) |
+| Enhanced ML Crypto Train & Predict | main | 2026-12-04T07:53:55Z | 0.78 | failure | NEVER (prune candidate if dormant) |
+| GHA Workflow Census | main | 2026-12-04T07:53:03Z | 0.79 | failure | NEVER (prune candidate if dormant) |
+| GHA Workflow Census | fix/gha-census-unbound-arg | 2026-12-04T07:07:04Z | 1.56 | failure | NEVER (prune candidate if dormant) |
+| Strategy Genome Evolution | fix/gha-commit-contention-and-silent-failures | 2026-12-04T05:41:53Z | 2.98 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | fix/gha-commit-contention-and-silent-failures | 2026-12-04T05:33:32Z | 3.12 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | buffy/gha-index-empty-body-20261204 | 2026-12-04T05:23:08Z | 3.29 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | buffy/gha-silent-mask-critical-20261204 | 2026-12-04T05:22:58Z | 3.29 | failure | NEVER (prune candidate if dormant) |
+
+_(+1 more in JSON)_
 
 ## 2. FLAPPING (watch list + failing steps)
 
 _None — no workflow has ≥5 fails in its last 15 runs with a green latest._
 
-**R2 monitor-next-run (16 watching):** auto-watch next 2 occurrences; green ⇒ reclassify FLAPPING, missing ⇒ escalate (scheduler dead).
-- CI Tests @ fix/bt-import-producer-auth-dedupe — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
-- CI Tests @ fix/bt-import-summary-timeout — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
-- CI Tests @ fix/bt-import-summary — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
-- CI Tests @ fix/bt-import-cred-resolution — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
-- CI Tests @ fix/bt-trades-marker-schema-agnostic — cadence 24.0h, expect resolution by 2026-12-04T05:47:54.830910+00:00
+**R2 monitor-next-run (19 watching):** auto-watch next 2 occurrences; green ⇒ reclassify FLAPPING, missing ⇒ escalate (scheduler dead).
+- CI Tests @ fix/gha-retry-5xx-and-autostash — cadence 24.0h, expect resolution by 2026-12-04T13:52:23.328770+00:00
+- CI Tests @ fix/qa-ledger-demoted-and-fresh-window — cadence 24.0h, expect resolution by 2026-12-04T21:43:04.171196+00:00
+- CI Tests @ buffy/auc-fix-survivorship-20261202 — cadence 24.0h, expect resolution by 2026-12-04T21:43:04.171196+00:00
+- CI Tests @ chore/theory-lab-paper-desk — cadence 24.0h, expect resolution by 2026-12-05T21:44:47.753162+00:00
+- CI Tests @ chore/strategy-hub-v1 — cadence 24.0h, expect resolution by 2026-12-05T21:44:47.753162+00:00
 
-- resolved: Optimize Score Thresholds → **resolved_flapping**
-- resolved: ETF Trend Forward Clock (month-end) → **resolved_flapping**
-- resolved: Refresh Movies Databases (50webs + GoDaddy) → **resolved_flapping**
-- resolved: Regime Terminal  HMM Live Scanner → **resolved_flapping**
+- resolved: CI Tests → **escalated_scheduler_dead**
+- resolved: CI Tests → **escalated_scheduler_dead**
+- resolved: CI Tests → **escalated_scheduler_dead**
+- resolved: CI Tests → **escalated_scheduler_dead**
+- resolved: CI Tests → **escalated_scheduler_dead**
 
 ## 3. QUEUE HOGS (phantom batches, runner hogs, churn %, volume/fan-in)
 
 - **Phantom queued runs (> 24h, 0 jobs):** 0
-- **Runner hogs (in_progress > 2h or > 2x p90):** 0
+- **Runner hogs (in_progress > 2h or > 2x p90):** 1
+  - Discord Bot  Persistent — 4.24h running (p90 n/a)
 - **Cancel churn (≥50% cancelled/15, own tick spacing, timeout-shaped excluded):** 0
-- **Timeout kills (R5/R6 `timeout-kill`, excluded from churn):** 5
-  - Conflict Marker Check — run 47240766091 killed at 367.0s mid-step `?` — timeout problem, not churn
-  - DB Password Leak Guard — run 47241789283 killed at 303.0s mid-step `?` — timeout problem, not churn
-  - Live Picks Tracker — run 47252185634 killed at 1818.0s mid-step `Commit dashboard` — timeout problem, not churn
-  - Pick Monitor & Price Validator (30min) — run 47266820914 killed at 617.0s mid-step `Commit any fixes` — timeout problem, not churn
-  - Signal Recorder — run 47246881246 killed at 1819.0s mid-step `Commit data` — timeout problem, not churn
-- **CANCEL BUCKETS (R7)** — 29 cancelled run(s) examined (29 jobs probes; created_at herds are cron stamps, not cancel evidence):
-  - timeout-shaped: 5 · eviction-shaped: 4 · stack-kill: 1 · pr-close: 0 · external: 19
-  - stack-kill sub-buckets: supersede: 0 · cancel-in-progress: 1 (supersede = 'higher priority waiting request' + newer same/referenced run ≤10m)
-  - external residual (19) — the true R7 signal, investigate:
-    - run 47239965293 Master Automation Scheduler — cancelled at 2026-12-04T01:01:54Z (branch main)
-    - run 47239943543 Deploy FindCryptoPairs to FTP — cancelled at 2026-12-04T01:07:30Z (branch main)
-    - run 47239598146 crypto intraday sim — cancelled at 2026-12-04T01:08:13Z (branch main)
-    - run 47241136974 [torontoevent.net] Deploy Rise of the Claw — cancelled at 2026-12-04T01:13:10Z (branch main)
-    - run 47240766423 Secret Scan (M-043) — cancelled at 2026-12-04T01:13:40Z (branch hub/buffy-prereg-trendvol)
-    - run 47241193910 Verification Tests — cancelled at 2026-12-04T01:13:50Z (branch main)
-    - run 47241193781 No stale DB passwords — cancelled at 2026-12-04T01:15:32Z (branch main)
-    - run 47240766096 Tribunal Runtime Gate — cancelled at 2026-12-04T01:15:52Z (branch hub/buffy-prereg-trendvol)
-    - run 47240488962 CI Tests — cancelled at 2026-12-04T01:17:58Z (branch deepseek/live-pnl-split-adjust-20261204)
-    - run 47240766274 CI Tests — cancelled at 2026-12-04T01:18:36Z (branch hub/buffy-prereg-trendvol)
+- **Timeout kills (R5/R6 `timeout-kill`, excluded from churn):** 0
+- **CANCEL BUCKETS (R7)** — 27 cancelled run(s) examined (27 jobs probes; created_at herds are cron stamps, not cancel evidence):
+  - timeout-shaped: 0 · eviction-shaped: 7 · stack-kill: 5 · pr-close: 0 · external: 15
+  - stack-kill sub-buckets: supersede: 0 · cancel-in-progress: 5 (supersede = 'higher priority waiting request' + newer same/referenced run ≤10m)
+  - external residual (15) — the true R7 signal, investigate:
+    - run 47272106148 CI Tests — cancelled at 2026-12-04T05:16:49Z (branch theorylab/gha-alpha-ml-softgreen-vet)
+    - run 47272701534 CI Tests — cancelled at 2026-12-04T05:25:10Z (branch theorylab/gha-digest-live-failures-clean)
+    - run 47273736323 Secret Scan (M-043) — cancelled at 2026-12-04T05:26:28Z (branch fix/gha-commit-contention-and-silent-failures)
+    - run 47273736145 CI Tests — cancelled at 2026-12-04T05:26:42Z (branch fix/gha-commit-contention-and-silent-failures)
+    - run 47273648320 [torontoevent.net] Deploy Rise of the Claw — cancelled at 2026-12-04T05:27:29Z (branch main)
+    - run 47277175897 Secret Scan (M-043) — cancelled at 2026-12-04T05:55:10Z (branch buffy/gha-digest-live-only-20261204b)
+    - run 47277175916 CI Tests — cancelled at 2026-12-04T05:55:26Z (branch buffy/gha-digest-live-only-20261204b)
+    - run 47277865893 Secret Scan (M-043) — cancelled at 2026-12-04T06:02:21Z (branch kilo/gha-ct-structural-fix)
+    - run 47282662511 DB Sync: findtorontoevents.ca  torontoevent.net — cancelled at 2026-12-04T06:37:00Z (branch main)
+    - run 47288608877 [torontoevent.net] Deploy Rise of the Claw — cancelled at 2026-12-04T07:25:40Z (branch main)
 - **workflow_run fan-in chains:** 6
-  - Deploy Competition to Live Site ← 8 upstreams ≈ 2.9 runs/day
-  - [torontoevent.net] Deploy Competition to Live Site ← 4 upstreams ≈ 0.6 runs/day
-  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.6 runs/day
-  - Deploy FindCryptoPairs to FTP ← 1 upstreams ≈ 1.1 runs/day
+  - Deploy Competition to Live Site ← 8 upstreams ≈ 2.4 runs/day
+  - [torontoevent.net] Deploy Competition to Live Site ← 4 upstreams ≈ 0.5 runs/day
+  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.8 runs/day
+  - Deploy FindCryptoPairs to FTP ← 1 upstreams ≈ 1.0 runs/day
   - Deploy findtorontoevents.ca next/events.json ← 1 upstreams ≈ 0.1 runs/day
 
 ## 4. STALE / SKIPPED / PRUNE (trigger-aware verdicts)
@@ -67,20 +72,20 @@ _None — no workflow has ≥5 fails in its last 15 runs with a green latest._
   - dynamic-alpha-engine — skip ratio None — known always-skipped job: measured 2026-11-16 audit: job if: always false (static config)
 - **Stale-by-cadence (R9):** 40 (40 dispatch-only workflows EXEMPT by design)
   - Dynamic Runner Template [unknown] — NEVER RUN with live trigger (unknown) — dead trigger or broken filter
-  - Equities & Stocks Agent [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - ETF Agent [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - ETF & Bond Scanner [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - Feature Stability Check (Weekly) [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - Fix Battleground Deployment [daily] — SKIPPED(budget): latest-run probe cap reached
-  - Forex Smart Picks Scanner [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - Forward Benchmark Ledger Refresh (Daily) [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Futures Agent [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - fx-cost-overlap [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - GHA scan job (reusable) [unknown] — SKIPPED(budget): latest-run probe cap reached
+  - Growth Stock Screener Daily [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - guard-ops-workflows [daily] — SKIPPED(budget): latest-run probe cap reached
+  - H-004 — Inventory Surprise + Roll Yield Backtest (real EIA data) [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - H-103 Forward Logger [monthly] — SKIPPED(budget): latest-run probe cap reached
 - **Branch-only push waste (R10):** 0
 - **Prune rows (R1: never passed + dormant):** 0
 
 ## 5. NOT AN ISSUE (recovered) — suppressed count
 
-**1** workflow/branch group(s) had a success complete AFTER their most recent failure — suppressed per triage principle (recovered failures are explicitly filtered so 'green' and 'filtered noise' stay distinguishable).
-- additionally **344** group(s) were plain green (no failure in window).
+**2** workflow/branch group(s) had a success complete AFTER their most recent failure — suppressed per triage principle (recovered failures are explicitly filtered so 'green' and 'filtered noise' stay distinguishable).
+- additionally **379** group(s) were plain green (no failure in window).
 - queue-hog / stale rows above are live issues, NOT included in this suppressed count.
 
 ---
