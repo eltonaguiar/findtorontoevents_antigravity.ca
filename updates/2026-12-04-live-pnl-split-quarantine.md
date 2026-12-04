@@ -67,4 +67,3 @@ adjusted return is published without rewriting historical entry records.
   that owns the scheduler.
 
 Branch: `deepseek/live-pnl-split-adjust-20261204`; PR #1386.
-

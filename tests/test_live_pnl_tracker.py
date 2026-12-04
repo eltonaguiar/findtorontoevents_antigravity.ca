@@ -80,4 +80,3 @@ def test_adjusted_split_is_trusted_not_quarantined():
 def test_known_split_without_adjustment_is_quarantined():
     assert _should_quarantine("ETF", -75.81, 4.0) is True
     assert _should_quarantine("BOND", 594.8, 1 / 7) is True
-
