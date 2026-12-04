@@ -58,27 +58,10 @@ jobs:
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
-          git config user.name "Regime Terminal Bot"
-          git config user.email "regime-bot@findtorontoevents.ca"
-          git add regime_terminal/data/regime_state.json || echo "No regime_state.json changes"
-          git add regime_terminal/data/active_signals.json || echo "No active_signals.json changes"
-          git add STOCKS/competition/.regime_cache.json || echo "No regime_cache.json changes"
-          git add alpha_engine/data/hmm_regime.json || echo "No hmm_regime.json changes"
-          if git diff --staged --quiet; then
-            echo "No changes to commit"
-            exit 0
-          fi
-          bash .github/scripts/assert_no_conflict_markers.sh || exit 1
-          git commit -m "Regime Terminal scan: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
-          git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
-          for i in 1 2 3; do
-            git pull --rebase origin main || true
-            if bash .github/scripts/safe_push.sh; then
-              exit 0
-            fi
-            echo "Push attempt $i failed, retrying in 5s..."
-            sleep 5
-          done
-          echo "::error::Failed to push regime state after 3 attempts"
-          exit 1
+          bash .github/scripts/safe_commit_push.sh \
+            "Regime Terminal scan: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]" \
+            regime_terminal/data/regime_state.json \
+            regime_terminal/data/active_signals.json \
+            STOCKS/competition/.regime_cache.json \
+            alpha_engine/data/hmm_regime.json
 

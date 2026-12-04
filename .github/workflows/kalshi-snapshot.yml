@@ -50,16 +50,12 @@ jobs:
         # a hard cap (per-iteration ~180s x 5 retries ~1170s), so a hung push ate
         # the 20-min job timeout and GHA reported the job as cancelled (run
         # 46883569426 hung 1172s here). Fail the step cleanly instead.
+        # 2026-12-04: replaced manual git pull/push with safe_commit_push.sh
+        # for exponential backoff and proper auth handling.
         timeout-minutes: 11
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
-          set -o pipefail
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/kalshi_snapshots/
-          if git diff --cached --quiet; then
-            echo "no snapshot change"
-            exit 0
-          fi
-          git commit -m "chore(kalshi): refresh sports market snapshot [skip ci]"
-          git pull --rebase --autostash origin main
-          git push
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(kalshi): refresh sports market snapshot [skip ci]" \
+            data/kalshi_snapshots/
