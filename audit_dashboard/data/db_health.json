@@ -1,13 +1,60 @@
 {
-  "generated_at": "2026-12-04T15:34:34.004079+00:00",
+  "generated_at": "2026-12-04T18:39:00.119979+00:00",
   "host": "mysql.50webs.com",
   "database": "ejaguiar1_stocks",
   "engine": "MySQL 8.4.7",
   "checks": {
+    "status_standardization": {
+      "name": "status_standardization",
+      "ok": true,
+      "elapsed_s": 0.58,
+      "attempts": 1,
+      "data": {
+        "non_canonical": {},
+        "n_non_canonical": 0,
+        "tier": "green",
+        "threshold_pass": true
+      },
+      "tier_label": "Tier 1"
+    },
+    "open_bloat": {
+      "name": "open_bloat",
+      "ok": true,
+      "elapsed_s": 26.53,
+      "attempts": 1,
+      "data": {
+        "open_count": 104758,
+        "info_schema_estimate": 172015,
+        "bt_backtest_trades": {
+          "open_count": 29939255,
+          "total_count": 33203046,
+          "info_schema_estimate": 27212129,
+          "count_suspect": false
+        },
+        "trading_picks": {
+          "open_count": 104758,
+          "active_count": 53,
+          "total_count": 158814,
+          "info_schema_estimate": 172015,
+          "count_suspect": false
+        },
+        "last_terminal_write": "2026-12-04 17:51:26",
+        "hours_since_last_close": 0,
+        "validator_frozen": false,
+        "open_bloat": {
+          "open": 104758,
+          "active": 53,
+          "fail": true
+        },
+        "tier": "red",
+        "threshold_pass": false
+      },
+      "tier_label": "Tier 1"
+    },
     "ghost_rows": {
       "name": "ghost_rows",
       "ok": true,
-      "elapsed_s": 478.73,
+      "elapsed_s": 492.6,
       "attempts": 1,
       "data": {
         "total_ghost_rows": 22947,
@@ -134,96 +181,49 @@
     "pnl_integrity": {
       "name": "pnl_integrity",
       "ok": true,
-      "elapsed_s": 1.35,
+      "elapsed_s": 1.57,
       "attempts": 1,
       "data": {
-        "sampled": 27965,
+        "sampled": 28016,
         "id_range": [
-          16631934,
-          16831934
+          16643084,
+          16843084
         ],
         "metric": "sign_consistency (direction-aware, leverage-agnostic)",
-        "gt1pct_mismatch": 145,
-        "sign_mismatch": 145,
-        "mismatch_pct": 0.52,
-        "naive_magnitude_mismatch": 7610,
-        "naive_magnitude_mismatch_pct": 27.21,
+        "gt1pct_mismatch": 153,
+        "sign_mismatch": 153,
+        "mismatch_pct": 0.55,
+        "naive_magnitude_mismatch": 7874,
+        "naive_magnitude_mismatch_pct": 28.11,
         "tier": "green",
         "threshold_pass": true
-      },
-      "tier_label": "Tier 1"
-    },
-    "status_standardization": {
-      "name": "status_standardization",
-      "ok": true,
-      "elapsed_s": 0.51,
-      "attempts": 1,
-      "data": {
-        "non_canonical": {},
-        "n_non_canonical": 0,
-        "tier": "green",
-        "threshold_pass": true
-      },
-      "tier_label": "Tier 1"
-    },
-    "open_bloat": {
-      "name": "open_bloat",
-      "ok": true,
-      "elapsed_s": 28.97,
-      "attempts": 1,
-      "data": {
-        "open_count": 104675,
-        "info_schema_estimate": 172015,
-        "bt_backtest_trades": {
-          "open_count": 29918984,
-          "total_count": 33180745,
-          "info_schema_estimate": 27212129,
-          "count_suspect": false
-        },
-        "trading_picks": {
-          "open_count": 104675,
-          "active_count": 53,
-          "total_count": 158703,
-          "info_schema_estimate": 172015,
-          "count_suspect": false
-        },
-        "last_terminal_write": "2026-12-04 14:52:12",
-        "hours_since_last_close": 0,
-        "validator_frozen": false,
-        "open_bloat": {
-          "open": 104675,
-          "active": 53,
-          "fail": true
-        },
-        "tier": "red",
-        "threshold_pass": false
       },
       "tier_label": "Tier 1"
     },
     "won_pnl_contradiction": {
       "name": "won_pnl_contradiction",
       "ok": true,
-      "elapsed_s": 0.54,
+      "elapsed_s": 1.03,
       "attempts": 1,
       "data": {
         "by_status": [
           {
             "status": "TP_HIT",
-            "n": 7433,
-            "avg_pnl": 3.3945317,
+            "n": 7440,
+            "avg_pnl": 3.39176519,
             "negative_pnl_count": 0
           },
           {
             "status": "SL_HIT",
-            "n": 4085,
-            "avg_pnl": -3.17910284,
-            "negative_pnl_count": 4085
+            "n": 4088,
+            "avg_pnl": -3.1797762,
+            "negative_pnl_count": 4088
           },
           {
             "status": "LOST",
-            "n": 6063,
-            "avg_pnl": -1.90897204,
-            "negative_pnl_count": 6034
+            "n": 6080,
+            "avg_pnl": -1.90402313,
+            "negative_pnl_count": 6051
           }
         ],
         "contradiction_detected": false,
@@ -234,7 +234,7 @@
     }
   },
   "overall": {
-    "elapsed_s": 510.09,
+    "elapsed_s": 522.31,
     "checks_run": 5,
     "checks_passed": 3,
     "checks_failed": 2,
