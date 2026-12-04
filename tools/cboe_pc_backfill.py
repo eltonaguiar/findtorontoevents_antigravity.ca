@@ -46,7 +46,10 @@ def fetch_day(d):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--from", dest="start", default="2019-10-07")
+    ap.add_argument("--until", default=None, help="stop date (inclusive), for chunked runs")
     ap.add_argument("--sleep", type=float, default=0.25)
+    ap.add_argument("--workers", type=int, default=1,
+                    help="parallel requests; each day's page takes ~2.5s serially")
     a = ap.parse_args()
 
     cache = {}
@@ -56,38 +59,50 @@ def main():
         except Exception:
             cache = {}
     d = date.fromisoformat(a.start)
-    end = date.today()
-    n_new = fails = 0
+    end = date.fromisoformat(a.until) if a.until else date.today()
+    todo = []
     while d <= end:
         key = d.isoformat()
-        if key in cache:
-            d += timedelta(days=1); continue
-        if d.weekday() < 5:                      # weekends have no report
-            try:
-                v = fetch_day(d)
-            except Exception:
-                v = None
+        if key not in cache and d.weekday() < 5:
+            todo.append(d)
+        d += timedelta(days=1)
+    print("to fetch: %d day(s); %d already cached" % (len(todo), len(cache)), flush=True)
+    n_new = fails = 0
+
+    def one(day):
+        try:
+            return day.isoformat(), fetch_day(day)
+        except Exception:
+            return day.isoformat(), None
+
+    if a.workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=a.workers) as ex:
+            for key, v in ex.map(one, todo):
+                if v is None:
+                    fails += 1
+                else:
+                    cache[key] = v; n_new += 1
+                if n_new and n_new % 100 == 0:
+                    print("  %d fetched, at %s" % (n_new, key), flush=True)
+                    json.dump(cache, open(CACHE, "w"))
+    else:
+        for day in todo:
+            key, v = one(day)
             if v is None:
                 fails += 1
-                if fails % 50 == 0:
-                    print("  %d misses so far (last %s)" % (fails, key), flush=True)
             else:
-                cache[key] = v
-                n_new += 1
-                if n_new % 100 == 0:
-                    print("  %d days fetched, at %s" % (n_new, key), flush=True)
-                    json.dump(cache, open(CACHE, "w"))
-        d += timedelta(days=1)
-        time.sleep(a.sleep)
+                cache[key] = v; n_new += 1
+            time.sleep(a.sleep)
     json.dump(cache, open(CACHE, "w"))
     print("fetched %d new day(s), %d miss(es), cache %d" % (n_new, fails, len(cache)))
 
-    rows = [{"date": pd.Timestamp(k), "pc_ratio": v} for k, v in cache.items()]
+    frames = [pd.DataFrame([{"date": pd.Timestamp(k), "pc_ratio": v}
+                            for k, v in cache.items()])]
     if os.path.exists(SNAP):
-        have = pd.read_csv(SNAP, parse_dates=["date"])
-        rows.append(have)
-    out = (pd.concat([pd.DataFrame(rows)]).drop_duplicates("date")
-           .sort_values("date"))
+        frames.append(pd.read_csv(SNAP, parse_dates=["date"]))
+    out = (pd.concat(frames).dropna(subset=["pc_ratio"])
+           .drop_duplicates("date").sort_values("date"))
     out.to_csv(SNAP, index=False)
     print("wrote %s: %d rows %s..%s" % (os.path.relpath(SNAP, ROOT), len(out),
           out["date"].min().date(), out["date"].max().date()))

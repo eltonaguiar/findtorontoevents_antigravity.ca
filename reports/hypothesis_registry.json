@@ -6037,7 +6037,7 @@
             "_merged_from": "hermes_forex_reconciliation"
         },
         {
-            "id": "H-295",
+            "id": "H-298",
             "asset_class": "FOREX",
             "family": "cot_extreme_fade",
             "description": "FX-05 cot_extreme_fade: fade crowded speculative positioning in currency futures. Non-commercial net position as a share of open interest, from CFTC's weekly legacy futures-only report (Socrata 6dca-aqww, keyed on stable contract_market_code).",
@@ -6050,7 +6050,7 @@
                 "verdict_rule": "REJECTED if pooled mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
             },
             "economic_prior": "Positioning extremes are documented contrarian signals: when speculators are maximally long a currency there are few marginal buyers left, so the next move tends to be against them.",
-            "status": "PRE_REGISTERED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_sample_lock": "reports/cftc_cot_snapshot.csv (CFTC legacy futures-only), data/cache/hub_scan/*_1d.csv for prices",
             "rule_detail": {
@@ -6070,12 +6070,31 @@
                 "single_parameterisation": true
             },
             "result": {
-                "verdict": "PRE_REGISTERED - not measured yet"
+                "n": 620,
+                "mean_net_pct": 0.15,
+                "t": 0.38,
+                "pf": 1.05,
+                "wr": 0.485,
+                "is": {
+                    "n": 397,
+                    "mean": 0.386,
+                    "t": 0.71
+                },
+                "oos": {
+                    "n": 223,
+                    "mean": -0.269,
+                    "t": -0.5
+                },
+                "window": "2000-08-30..2026-06-08",
+                "verdict": "REJECTED",
+                "measured_at": "2026-12-04",
+                "tool": "tools/cot_pc_measure.py",
+                "note": "feed wired 2026-12-04; the rule shows no edge. Renumbered from H-295/296/297 after a DIFF collision with futures_param_sweep.py, which owns those ids."
             },
             "paper_only": true
         },
         {
-            "id": "H-296",
+            "id": "H-299",
             "asset_class": "COMMODITY",
             "family": "cot_commercial_net_long",
             "description": "CM-02 cot_commercial_net_long: follow commercial (hedger) positioning in commodity futures. Commercial net as a share of open interest, same CFTC legacy report and lag convention as H-295.",
@@ -6088,7 +6107,7 @@
                 "verdict_rule": "REJECTED if pooled mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
             },
             "economic_prior": "Commercials are the physical hedgers; their extreme net position is the classic 'smart money' side of the COT report and is expected to precede the commercial's own price exposure.",
-            "status": "PRE_REGISTERED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_sample_lock": "reports/cftc_cot_snapshot.csv (CFTC legacy futures-only), data/cache/hub_scan/*_1d.csv for prices",
             "rule_detail": {
@@ -6108,12 +6127,31 @@
                 "single_parameterisation": true
             },
             "result": {
-                "verdict": "PRE_REGISTERED - not measured yet"
+                "n": 602,
+                "mean_net_pct": 0.112,
+                "t": 0.28,
+                "pf": 1.03,
+                "wr": 0.492,
+                "is": {
+                    "n": 385,
+                    "mean": 0.119,
+                    "t": 0.24
+                },
+                "oos": {
+                    "n": 217,
+                    "mean": 0.098,
+                    "t": 0.15
+                },
+                "window": "2000-08-30..2026-06-08",
+                "verdict": "REJECTED",
+                "measured_at": "2026-12-04",
+                "tool": "tools/cot_pc_measure.py",
+                "note": "feed wired 2026-12-04; the rule shows no edge. Renumbered from H-295/296/297 after a DIFF collision with futures_param_sweep.py, which owns those ids."
             },
             "paper_only": true
         },
         {
-            "id": "H-297",
+            "id": "H-300",
             "asset_class": "EQUITY",
             "family": "put_call_ratio_extreme",
             "description": "OP-10 put_call_ratio_extreme: fade CBOE equity put/call ratio extremes on SPY. Free data: equitypc.csv + equitypcarchive.csv (2003-10-17..2019-10-04) extended day-by-day from the CBOE daily market-statistics page.",
@@ -6126,7 +6164,7 @@
                 "verdict_rule": "REJECTED if mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
             },
             "economic_prior": "The equity put/call ratio is a retail-sentiment gauge: extreme put buying marks capitulation and extreme call buying marks complacency, both documented as contrarian.",
-            "status": "PRE_REGISTERED",
+            "status": "REJECTED",
             "registered_at": "2026-12-04",
             "data_sample_lock": "reports/cboe_equity_pc_history.csv (CBOE), data/cache/hub_scan/SPY_1d.csv for prices",
             "rule_detail": {
@@ -6142,7 +6180,26 @@
                 "single_parameterisation": true
             },
             "result": {
-                "verdict": "PRE_REGISTERED - not measured yet"
+                "n": 518,
+                "mean_net_pct": -0.049,
+                "t": -0.42,
+                "pf": 0.94,
+                "wr": 0.483,
+                "is": {
+                    "n": 318,
+                    "mean": -0.094,
+                    "t": -0.66
+                },
+                "oos": {
+                    "n": 200,
+                    "mean": 0.023,
+                    "t": 0.12
+                },
+                "window": "2004-10-20..2026-12-01",
+                "verdict": "REJECTED",
+                "measured_at": "2026-12-04",
+                "tool": "tools/cot_pc_measure.py",
+                "note": "feed wired 2026-12-04; the rule shows no edge. Renumbered from H-295/296/297 after a DIFF collision with futures_param_sweep.py, which owns those ids."
             },
             "paper_only": true
         }

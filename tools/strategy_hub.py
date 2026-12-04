@@ -1974,7 +1974,8 @@ def render(rows, errors, agents):
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
             "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
-            "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td></tr>".format(
+            "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
+            "<td class='why'>{why}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
                 side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html, hzcell=hzcell,
@@ -2003,7 +2004,12 @@ def render(rows, errors, agents):
                   (f"{t:.2f}" if isinstance(t, (int, float)) else "-"),
                 pf=("%0.2f" % evd["pf"]) if isinstance(evd.get("pf"), (int, float)) else "-",
                 src=html.escape(str(s["data_source"])[:40]), code=code_cell,
-                fals=html.escape(str(s["falsifier"])[:120])))
+                fals=html.escape(str(s["falsifier"])[:120]),
+                # The 51 feed-blocked rows carried the reason only in a tooltip, which
+                # is invisible on a phone and in a printed page. A read-only column
+                # says it where the row is.
+                why=("<span class='whytext'>%s</span>" % html.escape(str(s["blocked_reason"])[:70])
+                     if s.get("blocked_reason") else "")))
 
     _mr = money_readiness(rows)
 
@@ -2398,6 +2404,8 @@ th{background:#21262d;position:sticky;top:0}
 .s-ACCUMULATING{color:#e3b341}.s-OBSERVE{color:#8b949e}.s-ELIMINATED{color:#f85149}
 .s-BLOCKED_ON_DATA{color:#db6d28}
 .s-GATE{color:#a371f7}
+.why{font-size:.72rem;color:#8b949e;max-width:260px}
+.whytext{color:#db6d28}
 .pill{display:inline-block;border:1px solid #30363d;border-radius:99px;padding:2px 9px;margin:2px;font-size:.78rem}
 .f{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:4px 9px;margin:2px;cursor:pointer;font-size:.8rem}
 .f.on{background:#1f6feb;border-color:#1f6feb}
@@ -2510,7 +2518,7 @@ __BHLB__
 <th class="sort" data-k="mean" data-t="n">mean net %</th>
 <th class="sort" data-k="t" data-t="n">t (per strategy)</th>
 <th class="sort" data-k="pf" data-t="n">PF</th>
-<th>data</th><th>code</th><th>falsifier</th></tr></thead>
+<th>data</th><th>code</th><th>falsifier</th><th>blocked / why</th></tr></thead>
 <tbody>__ROWS__</tbody></table>
 <script>
 (function(){
@@ -2800,6 +2808,26 @@ def apply_code_links(rows):
                 target.update(json.load(open(path)))
             except Exception:
                 pass
+    # An alias row declares two agents are the same desk; its code is whatever the
+    # row it aliases points at, not its own submission JSON.
+    by_id = {r["id"]: r for r in rows}
+    for r in rows:
+        if not is_alias(r):
+            continue
+        ref = str(r.get("alias_of") or "")
+        tgt = by_id.get(ref)
+        if tgt is None:
+            # alias_of often names the OTHER DESK, not another row id. Take that
+            # agent's best-sourced row: highest status rank, then most trades.
+            cands = [x for x in rows if x.get("agent") == ref
+                     and not is_alias(x) and linkable(x.get("code_path"))]
+            cands.sort(key=lambda x: (-STATUSES.index(x["status"]),
+                                      -((x.get("evidence") or {}).get("n") or 0)))
+            tgt = cands[0] if cands else None
+        if tgt and linkable(tgt.get("code_path")):
+            r["code_path"] = tgt["code_path"]
+            override[r["id"]] = tgt["code_path"]
+
     relinked = retagged = 0
     for r in rows:
         if r["id"] in override:
@@ -2810,10 +2838,13 @@ def apply_code_links(rows):
         reason = blocked.get(r["id"])
         if not reason:
             continue
-        r["blocked_reason"] = reason
         ev = r.get("evidence") or {}
         if (ev.get("n") or 0) or ev.get("trades"):
-            continue  # measured after all: the ledger outranks the registry note
+            # Measured after all: the ledger outranks the registry note, and a stale
+            # "needs CFTC positioning history" on a row with 620 trades is a lie.
+            r.pop("blocked_reason", None)
+            continue
+        r["blocked_reason"] = reason
         is_gate = "gate, not a signal" in reason.lower()
         r["status"] = "GATE" if is_gate else "BLOCKED_ON_DATA"
         r["status_note"] = ("gate, not a signal: n=0 is the intended answer" if is_gate
