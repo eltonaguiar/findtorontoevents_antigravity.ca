@@ -38,7 +38,10 @@ jobs:
         run: pip install discord.py requests numpy pandas pymysql
 
       - name: Pull latest data before starting
-        run: git pull origin main || true
+        run: |
+          if ! git pull origin main; then
+            echo "::warning::git pull failed; bot will start on the checkout SHA"
+          fi
 
       - name: Run Discord bot (5h 50m max)
         env:
@@ -47,9 +50,21 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PYTHONPATH: ${{ github.workspace }}
         run: |
+          # Do NOT mask the bot with `|| true` — that made a crash in minute 5
+          # look identical to a full 5h50m session (theorylab/hermes silent audit).
+          # timeout(1) exits 124 when the wall clock hits; treat that as the
+          # expected end-of-window. Any other non-zero is a real failure.
+          set +e
           cd claude_gainer_ml
-          timeout 20400 python discord_bot.py || true
-          # 21000s = 5h 50m  bot exits gracefully, then we restart
+          timeout 20400 python discord_bot.py
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ]; then
+            echo "Bot session ended normally (rc=$rc)"
+            exit 0
+          fi
+          echo "::error::Discord bot exited abnormally with rc=$rc"
+          exit "$rc"
 
       - name: Self-restart  dispatch new run
         if: always()
@@ -57,5 +72,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "Bot session ended. Dispatching restart..."
-          gh workflow run discord-bot.yml --repo ${{ github.repository }} || true
+          if ! gh workflow run discord-bot.yml --repo ${{ github.repository }}; then
+            echo "::warning::self-restart dispatch failed; safety cron (*/6h) is the fallback"
+          fi
 
