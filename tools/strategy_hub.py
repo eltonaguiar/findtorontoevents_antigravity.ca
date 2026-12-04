@@ -2283,6 +2283,60 @@ def hermes_forward_panel():
         + open_tbl + closed_tbl + "</div>")
 
 
+def live_signals_panel():
+    lab = os.path.join(ROOT, "research", "hermes_edge_lab")
+    path = os.path.join(lab, "forward_state.json")
+    if not os.path.exists(path):
+        return "<div class='fresh'><b>Live Signals:</b> no forward_state.json yet.</div>"
+    try:
+        d = json.load(open(path))
+    except Exception as e:
+        return "<div class='err'>Live signals unreadable: %s</div>" % html.escape(str(e))
+    book = d.get("state") or {}
+    rows_html = []
+    n_open = 0
+    for key in sorted(book):
+        b = book[key]
+        name = b.get("name") or key
+        for p in b.get("open_positions") or []:
+            n_open += 1
+            side = str(p.get("side") or "LONG").upper()
+            px = p.get("entry_px"); last = p.get("last"); last = last if last is not None else p.get("last_close")
+            un = p.get("unrealized_pct_net")
+            if un is None and isinstance(px,(int,float)) and isinstance(last,(int,float)) and px:
+                un = (last/px-1)*100*(1 if side=="LONG" else -1)
+            un_s = ("%+.2f%%" % un) if isinstance(un,(int,float)) else "<span class='ext'>pending first mark</span>"
+            stop = p.get("stop")
+            entry_d = p.get("entry_date") or p.get("entry_ts") or ""
+            last_d = p.get("last_date") or ""
+            age = p.get("age_days"); due = p.get("exit_due_days")
+            age_s = ("%d" % age) if isinstance(age,int) else "&mdash;"
+            due_s = ("%d" % due) if isinstance(due,int) else "&mdash;"
+            rule = b.get("rule") or b.get("spec") or b.get("falsifier") or ""
+            rule_s = html.escape(rule)[:160]
+            rows_html.append(
+                "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td><td>%s</td></tr>"
+                % (html.escape(name), html.escape(str(p.get("symbol") or "")), side,
+                   html.escape(str(entry_d)), px, stop if stop is not None else "&mdash;",
+                   last if last is not None else "<span class='ext'>no mark yet</span>",
+                   un_s, age_s, due_s, last_d, rule_s))
+    tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>side</th><th>entry fill</th>"
+           "<th>entry px</th><th>stop</th><th>last close</th><th>unrealized net</th><th>days held</th>"
+           "<th>exit due (sessions)</th><th>as of</th><th>rule (first 160 chars)</th></tr>%s</table>"
+           % "".join(rows_html)) if rows_html else "<i>No open forward positions right now.</i>"
+    return (
+        "<div class='fresh'><b>Live Signals &mdash; confirmed paper fills (the coordinator's "
+        "SYMBOL|SIDE|PRICE|UTC|RULE rows, as of the latest close)</b><br>"
+        "Every open position here was entered at the next market open after its signal close; "
+        "marks come from the daily tracker (<code>tools/forward_tracker.py</code>), which replays "
+        "the shipped ledgers and records closures as tier PAPER_FORWARD in the rows' ledgers. "
+        "Source: <code>research/hermes_edge_lab/forward_state.json</code>. PAPER ONLY - no orders, "
+        "no capital, not investment advice.<br>%d open position(s), %d closed forward trade(s)."
+        % (n_open, sum(len(b.get("closed_forward_trades") or []) for b in book.values()))
+        + tbl + "</div>")
+
 def gate_audit_panel():
     path = os.path.join(ROOT, "research", "hermes_edge_lab", "gate_audit.json")
     if not os.path.exists(path):
@@ -3230,6 +3284,7 @@ nav#tabs button.on small{color:#dbe9ff}
 <button data-t="overview" class="on">Overview <small>the result, first</small></button>
 <button data-t="library">Strategy Library <small>__COUNT__ rows</small></button>
 <button data-t="forward">Forward Lab <small>live paper book</small></button>
+<button data-t="livesig">Live Signals <small>confirmed paper fills</small></button>
 <button data-t="audit">Audit &amp; Data <small>provenance, integrity</small></button>
 <button data-t="method">Methodology <small>ELI5, ladder, rules</small></button>
 </nav>
@@ -3257,7 +3312,11 @@ __PROGRESS__
 __HERMESBOOK__
 __GATEAUDIT__
 </div>
-<div class="tp" id="tp-method" hidden>
+<div class="tp" id="tp-livesig" hidden>
+<h2>Live Signals &mdash; confirmed forward paper fills, marked daily</h2>
+<div class="warn"><b>PAPER &mdash; simulated fills only: no live orders, no capital, not investment advice.</b> Rows are confirmed when a live signal fired (rule written before the bar), entered at the next open, and marked against the latest close by the daily tracker. This is the hub's forward test in progress.</div>
+__LIVESIG__
+</div>
 <h2>Methodology &mdash; how to read this page</h2>
 __VARIATIONS__
 <div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="/code/docs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>
@@ -3457,7 +3516,7 @@ __BHLB__
 <script>
 (function(){
   var nav=document.getElementById('tabs'); if(!nav) return;
-  var map={overview:['tp-overview'],library:['tp-library'],forward:['tp-forward','tp-forward2'],audit:['tp-audit'],method:['tp-method']};
+  var map={overview:['tp-overview'],library:['tp-library'],forward:['tp-forward','tp-forward2'],livesig:['tp-livesig'],audit:['tp-audit'],method:['tp-method']};
   function show(id,push){
     Object.keys(map).forEach(function(t){
       var on=(t===id);
@@ -3507,6 +3566,7 @@ __BHLB__
                 .replace("__DATABANK__", data_trust_panel(rows))
                 .replace("__AUDITISSUES__", audit_issues_panel(rows))
                 .replace("__HERMESBOOK__", hermes_forward_panel())
+                .replace("__LIVESIG__", live_signals_panel())
                 .replace("__GATEAUDIT__", gate_audit_panel())
                 .replace("__NT__", str(len(_recs)))
                 .replace("__CLOSED__", str(len(_recs)))
