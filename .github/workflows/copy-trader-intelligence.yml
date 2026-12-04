@@ -241,6 +241,75 @@ jobs:
           print("Freshness watchdog: OK (critical sources refreshed or <7d commit age)")
           PY
 
+      # Residual post-#1394: freshness treats "touched this run" as OK even when the
+      # scraper wrote []. continue-on-error scrapers can therefore stay green while
+      # critical exchanges emit zero rows. Warn per empty critical file; hard-fail
+      # only if EVERY critical picks file is an empty list (total scrape collapse).
+      - name: Zero-row visibility (critical CT picks)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          root = Path("copy_trader_intel/data")
+          # Picks-shaped critical outputs (lists). Profiles are dict wrappers and
+          # can be non-empty while picks stay [] — surface those separately.
+          critical_picks = [
+              "okx_picks.json",
+              "bybit_picks.json",
+              "bingx_picks.json",
+              "dex_picks.json",
+              "polymarket_picks.json",
+          ]
+
+          empty = []
+          missing = []
+          nonempty = []
+          for name in critical_picks:
+              p = root / name
+              if not p.is_file():
+                  missing.append(name)
+                  continue
+              try:
+                  data = json.loads(p.read_text(encoding="utf-8"))
+              except Exception as exc:
+                  print(f"::warning title=CT critical picks unreadable::{name}: {exc}")
+                  continue
+              if isinstance(data, list) and len(data) == 0:
+                  empty.append(name)
+              elif isinstance(data, list):
+                  nonempty.append((name, len(data)))
+              else:
+                  # Unexpected shape — do not treat as zero-row success.
+                  print(
+                      f"::warning title=CT critical picks unexpected shape::"
+                      f"{name} type={type(data).__name__}"
+                  )
+
+          for name in empty:
+              print(
+                  f"::warning title=CT critical picks zero-row::"
+                  f"{name} is [] (scraper continue-on-error may be hiding a dead source)"
+              )
+          for name, n in nonempty:
+              print(f"CT critical picks ok: {name} n={n}")
+          if missing:
+              print("::warning title=CT critical picks missing::" + ", ".join(missing))
+
+          # Total collapse only — one dead exchange must not block the others.
+          if empty and not nonempty and not missing:
+              print(
+                  "::error title=CT all critical picks empty::"
+                  + ", ".join(empty)
+              )
+              sys.exit(1)
+          print(
+              f"Zero-row check: empty={len(empty)} nonempty={len(nonempty)} "
+              f"missing={len(missing)}"
+          )
+          PY
+
       - name: Commit all data changes
         env:
           # Job timeout is 50m; default 300s budget dies under main push storms
@@ -251,107 +320,99 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Add copy trader intel data
-          # 2026-12-04: this block used to be ~36 lines of
-          #   git add -f <file> 2>/dev/null || true
-          # which made "generator did not produce this file" indistinguishable from
-          # success, and silently staged files that are gitignored by design
-          # (.gitignore:326 **/data/active_picks.json). Replaced with a loop that
-          # stages each file if present and loudly reports any that are missing.
-          # Deliberately still non-fatal: a single scraper outage should not block
-          # the commit of every other exchange's output.
+          # Producer paths this workflow owns. Do NOT pass copy_trader_intel/data/
+          # as a directory to safe_commit_push: that re-stages the whole 131-file
+          # tree (and any stray untracked non-ignored JSON). Stage only paths that
+          # actually differ from HEAD, plus source_freshness.json when producers
+          # also changed.
           #
-          # NOTE on why this block can be non-fatal at all: `git reset HEAD` runs
-          # below and safe_commit_push.sh re-stages `copy_trader_intel/data/`
-          # itself (with plain `git add`, which skips gitignored paths). So what
-          # actually reaches the commit is decided there, not here. This block's
-          # real job is the `git diff --staged --quiet` gate a few lines down —
-          # its output is what tells the step whether the run produced anything
-          # at all. That is precisely why the "missing file" signal matters and
-          # the old `|| true` version was a liability.
-          _ct_data_files="
-          okx_trader_profiles.json
-          okx_picks.json
-          trader_profiles.json
-          qualified_traders.json
-          bitget_trader_profiles.json
-          bybit_trader_profiles.json
-          bybit_picks.json
-          bingx_trader_profiles.json
-          bingx_picks.json
-          dex_trader_profiles.json
-          dex_picks.json
-          gate_trader_profiles.json
-          gate_picks.json
-          polymarket_trader_profiles.json
-          polymarket_picks.json
-          copin_trader_profiles.json
-          copin_picks.json
-          dydx_trader_profiles.json
-          dydx_picks.json
-          gmx_trader_profiles.json
-          gmx_picks.json
-          gains_trader_profiles.json
-          gains_picks.json
-          portfolio_tracker.json
-          strategy_profiles.json
-          extracted_strategies.json
-          dex_whale_picks.json
-          closed_trades.json
-          trader_performance.json
-          trader_trust.json
-          high_water_marks.json
-          technical_analysis.json
-          source_freshness.json
+          # Not committed by design: active_picks.json / scan_metadata.json
+          # (gitignored). unified_trader_research.json / aggregator_trader_database.json
+          # have no live writer — do not re-add until wired.
+          _ct_ae_files="
+          alpha_engine/data/active_picks.json
+          alpha_engine/data/portfolio_copytrader.json
+          alpha_engine/data/portfolio_copytrader_dashboard.json
+          alpha_engine/data/copy_trader_patterns.json
+          alpha_engine/data/portfolio_1x.json
+          alpha_engine/data/portfolio_20x.json
+          "
+
+          # Changed tracked files under CT data (excludes identical blobs).
+          mapfile -t _ct_changed < <(git diff --name-only -- copy_trader_intel/data/ || true)
+          # New tracked-worthy artifacts created this run (freshness manifest).
+          if [ -f copy_trader_intel/data/source_freshness.json ] \
+             && ! git ls-files --error-unmatch copy_trader_intel/data/source_freshness.json >/dev/null 2>&1; then
+            _ct_changed+=("copy_trader_intel/data/source_freshness.json")
+          elif [ -f copy_trader_intel/data/source_freshness.json ] \
+             && ! git diff --quiet -- copy_trader_intel/data/source_freshness.json; then
+            # Already tracked + dirty — ensure it is on the list even if path filter missed it.
+            _ct_changed+=("copy_trader_intel/data/source_freshness.json")
+          fi
+
+          _ct_ae_changed=()
+          for _f in $_ct_ae_files; do
+            if [ -f "$_f" ] && ! git diff --quiet -- "$_f"; then
+              _ct_ae_changed+=("$_f")
+            elif [ -f "$_f" ] && ! git ls-files --error-unmatch "$_f" >/dev/null 2>&1; then
+              _ct_ae_changed+=("$_f")
+            fi
+          done
+
+          # Drop duplicates while preserving order.
+          _ct_paths=()
+          _seen=$'\n'
+          for _f in "${_ct_changed[@]+"${_ct_changed[@]}"}" "${_ct_ae_changed[@]+"${_ct_ae_changed[@]}"}"; do
+            case "$_seen" in
+              *$'\n'"$_f"$'\n'*) continue ;;
+            esac
+            _seen="${_seen}${_f}"$'\n'
+            _ct_paths+=("$_f")
+          done
+
+          if [ "${#_ct_paths[@]}" -eq 0 ]; then
+            echo "No producer file changes vs HEAD — skipping commit/push"
+            exit 0
+          fi
+
+          # Push-storm residual: freshness watchdog always rewrites
+          # source_freshness.json. Committing that alone forces an hourly rebase
+          # on the 6GB tree with no scrapers/portfolios changed. Keep the file
+          # on disk for annotations; only commit it alongside real producer diffs.
+          _non_freshness=0
+          for _f in "${_ct_paths[@]}"; do
+            if [ "$_f" != "copy_trader_intel/data/source_freshness.json" ]; then
+              _non_freshness=1
+              break
+            fi
+          done
+          if [ "$_non_freshness" -eq 0 ]; then
+            echo "Only source_freshness.json changed — skipping commit/push (no producer delta)"
+            exit 0
+          fi
+
+          # Visibility: report allowlisted critical outputs that are still missing
+          # after scrapers (non-fatal — one dead exchange must not block others).
+          _ct_expect="
+          okx_trader_profiles.json okx_picks.json trader_profiles.json
+          bitget_trader_profiles.json bybit_trader_profiles.json bybit_picks.json
+          bingx_trader_profiles.json bingx_picks.json dex_trader_profiles.json
+          dex_picks.json polymarket_trader_profiles.json polymarket_picks.json
           "
           _ct_missing=""
-          _ct_unstaged=""
-          for _f in $_ct_data_files; do
-            if [ -f "copy_trader_intel/data/$_f" ]; then
-              git add -f "copy_trader_intel/data/$_f" 2>/dev/null || _ct_unstaged="$_ct_unstaged $_f"
-            else
+          for _f in $_ct_expect; do
+            if [ ! -f "copy_trader_intel/data/$_f" ]; then
               _ct_missing="$_ct_missing $_f"
             fi
           done
-          # Missing output and failed staging are reported but not fatal: one dead
-          # exchange scraper must not block committing every other exchange.
           if [ -n "$_ct_missing" ]; then
             echo "::warning::copy-trader produced no output for:$_ct_missing (not committed)"
           fi
-          if [ -n "$_ct_unstaged" ]; then
-            echo "::warning::copy-trader could not stage:$_ct_unstaged"
-          fi
 
-          # Not committed by design, listed here so the next reader does not
-          # re-add them: active_picks.json and scan_metadata.json are written by
-          # main.py:411/425 but are gitignored (.gitignore:326). They are consumed
-          # in-run only.
-          #
-          # Also intentionally absent: unified_trader_research.json and
-          # aggregator_trader_database.json. No workflow invokes the script that
-          # writes either one (unified_trader_research.py exists but is never
-          # called; aggregator_trader_database.json has no writer in the repo).
-          # Staging them only ever re-added a frozen file. Wire the writer first,
-          # then add it back here.
+          echo "Staging ${#_ct_paths[@]} changed path(s) for safe_commit_push:"
+          printf '  %s\n' "${_ct_paths[@]}"
 
-          # Add alpha engine data files
-          git add -f alpha_engine/data/active_picks.json 2>/dev/null || true
-          git add -f alpha_engine/data/portfolio_copytrader.json 2>/dev/null || true
-          git add -f alpha_engine/data/portfolio_copytrader_dashboard.json 2>/dev/null || true
-          git add -f alpha_engine/data/copy_trader_patterns.json 2>/dev/null || true
-          git add -f alpha_engine/data/portfolio_1x.json 2>/dev/null || true
-          git add -f alpha_engine/data/portfolio_20x.json 2>/dev/null || true
-
-          # Reset staging so safe_commit_push.sh can handle it
-          git diff --staged --quiet && echo "No changes to commit" && exit 0
-          git reset HEAD
           bash .github/scripts/safe_commit_push.sh \
             "Copy trader intelligence scan $(date -u +'%Y-%m-%d %H:%M') UTC [skip ci]" \
-            copy_trader_intel/data/ \
-            alpha_engine/data/active_picks.json \
-            alpha_engine/data/portfolio_copytrader.json \
-            alpha_engine/data/portfolio_copytrader_dashboard.json \
-            alpha_engine/data/copy_trader_patterns.json \
-            alpha_engine/data/portfolio_1x.json \
-            alpha_engine/data/portfolio_20x.json
+            "${_ct_paths[@]}"
 
