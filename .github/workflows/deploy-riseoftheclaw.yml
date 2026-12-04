@@ -214,7 +214,12 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
-        run: python KIMI_RISEOFTHECLAW/audit_push.py 2>&1 || echo "KIMI audit push failed (non-fatal)"
+        run: |
+          # Was `|| echo "... (non-fatal)"`, which hid a DB write failure with no
+          # annotation at all. Still non-fatal by design, but now visible.
+          if ! python KIMI_RISEOFTHECLAW/audit_push.py; then
+            echo "::warning::KIMI audit push failed — non-fatal by design (the Pages deploy continues, the audit trail will lag)"
+          fi
 
       - name: Commit all scanner data (single atomic push)
         run: |
@@ -247,11 +252,24 @@ jobs:
             TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M UTC')
             git commit -m "Scanner data update [$TIMESTAMP] [skip ci]"
             # Retry loop: rebase against any concurrent push before retrying
+            # safe_push.sh already retries internally and exits 1 when it gives up.
+            # This outer loop used to END on `done`, so three failed pushes were
+            # swallowed and the step exited 0: the Pages deploy below then published
+            # the PREVIOUS run's data while the workflow reported success (#1389
+            # audit: unfailable payload steps). Fail loudly instead.
+            PUSHED=0
             for i in 1 2 3; do
-              bash .github/scripts/safe_push.sh && break
-              echo "Push attempt $i failed, retrying in 10s..."
+              if bash .github/scripts/safe_push.sh; then
+                PUSHED=1
+                break
+              fi
+              echo "::warning::push attempt $i/3 did not land; retrying in 10s"
               sleep 10
             done
+            if [ "$PUSHED" -ne 1 ]; then
+              echo "::error::scanner data was committed but could NOT be pushed after 3 safe_push.sh runs — the Pages deploy below would serve STALE data, so this run fails instead of going green"
+              exit 1
+            fi
           fi
 
       - name: Prepare deployment directory
