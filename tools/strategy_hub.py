@@ -1706,6 +1706,10 @@ def render(rows, errors, agents):
         # committed) renders a link that 404s on the hub.
         code_ok = bool(s.get("code_path")) and os.path.exists(
             os.path.join(ROOT, str(s.get("code_path"))))
+        # The published strategies_hub.json is built from a copy taken before this
+        # loop, so the split lives on the row cell and in the drilldown detail, not
+        # in the JSON payload - writing s["split"] here would be silently dropped.
+        splitcell, _split_det = row_split(evd.get("trades") or [])
         detail = {
             "id": s["id"], "name": s["name"], "agent": s["agent"],
             "class": s["asset_class"], "status": s["status"], "tier": _label,
@@ -1727,18 +1731,20 @@ def render(rows, errors, agents):
             "by_symbol": symbol_stats(evd.get("trades") or []),
             "span": span_stats(evd.get("trades") or []),
             "stamp_mix": _stamp_mix,
+            "split": _split_det,
         }
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
             " data-hz='{hz}' data-stamp='{ds}'"
             " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
-                side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html, hzcell=hzcell, hz=(_hz.get("code") or ""),
+                side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html, hzcell=hzcell,
+                split=splitcell, hz=(_hz.get("code") or ""),
                 # Same vocabulary as a closed row's stamp_kind, plus 'mixed'/'none',
                 # so one chip value filters both tables instead of silently matching
                 # only one of them.
@@ -2421,6 +2427,49 @@ __BHLB__
     return payload
 
 
+IS_END = "2018-12-31"
+OOS_START = "2019-01-01"
+
+
+def _half(xs):
+    """(n, mean_net_pct, t) for one half of a book."""
+    v = [x for x in xs if isinstance(x, (int, float))]
+    if len(v) < 2:
+        return (len(v), None, None)
+    m = sum(v) / len(v)
+    var = sum((x - m) ** 2 for x in v) / (len(v) - 1)
+    return (len(v), round(m, 3), round(m / ((var / len(v)) ** 0.5), 2) if var > 0 else None)
+
+
+def row_split(trades):
+    """IS/OOS halves computed from a row's OWN trades.
+
+    The variation lab reported ET-02's split (IS 0.614/t2.64, OOS 1.031/t3.33) in a
+    markdown file nobody reading the hub would ever open, so the row showed a
+    single blended mean and its out-of-sample pass was invisible. Computing the
+    two halves from the ledger the hub already holds puts the split on the row and
+    gives every other row the same treatment, instead of a hand-written claim
+    pasted into one cell.
+    """
+    if not trades:
+        return "", None
+    is_ = [t.get("net_pct") for t in trades if str(t.get("entry_ts") or "") <= IS_END]
+    oos = [t.get("net_pct") for t in trades if str(t.get("entry_ts") or "") >= OOS_START]
+    ni, mi, ti = _half(is_)
+    no, mo, to = _half(oos)
+    if ni < 2 and no < 2:
+        return "", None
+
+    def f(n, m, t):
+        return "n=%d" % n if m is None else "%+.2f (t%s, n%d)" % (
+            m, ("%.2f" % t) if t is not None else "-", n)
+
+    cell = ("<br><span class='rule' title='IS &lt;= %s, OOS &gt;= %s'>IS %s &middot; OOS %s</span>"
+            % (IS_END, OOS_START, f(ni, mi, ti), f(no, mo, to)))
+    return cell, {"is": {"n": ni, "mean": mi, "t": ti},
+                  "oos": {"n": no, "mean": mo, "t": to}}
+
+
 def apply_measured_ledgers(rows):
     """Attach already-measured trades to rows that still report n=0.
 
@@ -2445,6 +2494,30 @@ def apply_measured_ledgers(rows):
         for key, v in rules.items():
             if (v.get("trades") or []) and key not in measured:
                 measured[key] = (v, fn)
+    # A row whose own data_source says the feed is missing cannot have trades. 17
+    # such rows (all OP-* and the blocked FU-*) carried identical placeholder
+    # fixtures - entry_ts 2024-01-01T00:00:00Z (a market holiday), SPY 400->405 -
+    # and were being counted as evidence, lifting BLOCKED_ON_DATA rows to
+    # ACCUMULATING. Discard them; the guard clears itself the moment the row's
+    # data_source stops saying "missing".
+    for r in rows:
+        if "missing" not in str(r.get("data_source") or ""):
+            continue
+        ev = r.get("evidence") or {}
+        n_rej = len(ev.get("trades") or [])
+        if n_rej:
+            r["evidence"] = {
+                "n": 0,
+                "window": "no feed: the declared data source is not present in this repo",
+                "rejected_stub_trades": n_rej,
+                "rejected_reason": ("trades contradict the row's own data_source; placeholder "
+                                    "fixtures must never count as a measurement"),
+            }
+        # The ladder only knows n=0 -> OBSERVE, which hides WHY there is no evidence.
+        # A row that declares its own feed missing is BLOCKED_ON_DATA, not "observed".
+        r["status"] = "BLOCKED_ON_DATA"
+        r["status_note"] = ("no feed in this repo" + ("; %d placeholder trade(s) rejected" % n_rej)
+                            if n_rej else "no feed in this repo")
     n = 0
     for r in rows:
         if ((r.get("evidence") or {}).get("n") or 0) > 0:
