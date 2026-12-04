@@ -5,9 +5,14 @@ on:
     - cron: '1 6 * * 1'  # Monday 06:00 UTC
   workflow_dispatch:
 
+# Per-workflow group (safe_commit_push.sh / #1389 template). cancel-in-progress
+# false so a late dispatch never aborts a push already in flight on hot main.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: auto-commit-main-${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
   run-filter:
@@ -21,19 +26,21 @@ jobs:
       - name: Install deps
         run: pip install -r requirements.txt || pip install yfinance pandas numpy requests
       - name: Run weekly filter
+        # No continue-on-error: a failed filter must fail the job (soft-mask
+        # unmask). Previously green-on-failure via continue-on-error: true.
         run: python tools/edge_filter_engine_v3.py
-        continue-on-error: true
-      - name: Pull latest before commit (storm-commit race protection)
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git stash --include-untracked || true
-          git pull --rebase origin main || true
-          git stash pop || true
       - name: Commit filter report
-        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c
-        with:
-          commit_message: 'auto: weekly real-money filter [skip ci]'
-          file_pattern: 'reports/weekly_filter_*.md reports/weekly_filter_*.json'
-          push_options: '--force-with-lease'
+        # Replaced stefanzweifel/git-auto-commit-action + soft stash/pull||true
+        # + --force-with-lease (listed at-risk in
+        # updates/2026-12-04-gha-commit-contention-core.md #10) with
+        # contention-aware safe_commit_push.sh (rebase + jittered backoff).
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: '480'
+        run: |
+          # Globs expand to tracked + newly written reports; safe_commit_push
+          # no-ops when the index is unchanged after git add.
+          bash .github/scripts/safe_commit_push.sh \
+            "auto: weekly real-money filter [skip ci]" \
+            reports/weekly_filter_*.md \
+            reports/weekly_filter_*.json
