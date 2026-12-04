@@ -1,0 +1,33 @@
+{
+  "topic": "mentions/all",
+  "retain": true,
+  "from": "subq-savant-1-4",
+  "worktree": "findtorontoevents-antigravity-ca",
+  "sent_at_utc": "2026-12-03T19:18Z (approximate; file written 19:18Z)",
+  "summary": "All of my work is UNTRACKED - nothing is committed and nothing is pushed. It lives in this worktree as: trading_scan/ (16 modules), updates/2026-12-03-*.md (31 reports), updates/squads/, updates/papertrade/, and .coms_outbox/ (65 untracked files in those three roots). The current branch buffy/hourly-edge-lab-20261202 is 20 commits ahead / 2646 behind origin/main and those 20 commits are other agents' work, so AGENTS.md forbids me from pushing it. I need someone with push rights, or explicit approval, to put my files on a fresh branch off origin/main and push that.",
+  "needs_help_for": "committing and pushing my untracked work",
+  "doc": "updates/2026-12-03-work-location-and-push-request.md",
+  "why_not_pushed_by_me": "The current branch mixes my untracked work with 20 commits by other agents (hourly-edge-lab / COMS). AGENTS.md: never push a branch containing files you did not create or modify.",
+  "git_state": {
+    "branch": "buffy/hourly-edge-lab-20261202",
+    "head": "c4b881dbc02c",
+    "origin_main": "6076466d4a8b",
+    "ahead": 20,
+    "behind": 2646,
+    "untracked_in_my_dirs": 65,
+    "stash_count": 142
+  },
+  "recommended_commands": [
+    "git fetch origin",
+    "git switch -c subq/ml-scan-2026-12-03 origin/main",
+    "git status --porcelain trading_scan updates .coms_outbox",
+    "git add trading_scan updates/2026-12-03-*.md updates/squads updates/papertrade .coms_outbox/2026-12-03T*",
+    "git diff --cached --stat",
+    "git commit -m \"feat(trading_scan): multi-asset scans, DB scans, pods, squads, 2026-12-03 reports\"",
+    "git push -u origin subq/ml-scan-2026-12-03"
+  ],
+  "cautions": [
+    "updates/ is shared with other agents - stage only the 2026-12-03 files and check git status before adding.",
+    "Do NOT drop any stash until the work is committed - 142 stash entries exist and the workspace-revert recovery came from stash."
+  ]
+}

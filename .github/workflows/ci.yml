@@ -168,6 +168,12 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
+        # puppeteer is only a devDependency here and the CI jobs never drive it: the
+        # Playwright tests use their own browsers (npx playwright install), so npm ci does
+        # not need to download chrome-headless-shell. Skipping that download removes the
+        # puppeteer postinstall fetch that was failing with ECONNRESET (run 47229480205).
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "1"
         run: npm ci --no-audit --no-fund
 
       - name: Build — deployable static tree is consistent
