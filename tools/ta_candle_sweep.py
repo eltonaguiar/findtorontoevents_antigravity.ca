@@ -211,7 +211,8 @@ def main():
                 continue
             tests += 1
             s = stats(trades)
-            s.update({"rule": name, "class": cls, "direction": "LONG" if direction > 0 else "SHORT",
+            s.update({"rule": name, "class": cls, "trades": trades,
+                      "direction": "LONG" if direction > 0 else "SHORT",
                       "hold": hold, "stop_atr": stop, "cost_bps_rt": COST[cls]})
             s["survivor"] = bool((s.get("is") or {}).get("t", 0) and s["is"]["t"] >= 2
                                  and (s.get("oos") or {}).get("t") and s["oos"]["t"] >= 2
