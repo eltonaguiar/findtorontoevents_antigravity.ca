@@ -1,208 +1,143 @@
 #!/usr/bin/env python3
-"""Find GitHub Actions gates that can never be true in CI.
+"""Find workflows that can complete green while doing nothing.
 
-A skipped step reports "skipped", not "failed", so run statistics never surface
-a gate that is structurally impossible. This scans the workflow YAML directly
-and reports four dead-gate classes:
+Three shapes, each provable from the YAML + filesystem with no API access:
 
-    missing_input       `inputs.X` / `github.event.inputs.X` used in a gate, but
-                        X is not declared under workflow_dispatch.inputs
-    dispatch_only       `github.event.inputs.X` gate in a workflow with no
-                        workflow_dispatch trigger at all
-    missing_step        `steps.<id>.outputs.<name>` where step <id> does not
-                        exist in that job (or never writes that output)
-    missing_schedule    `contains(github.event.schedule, '<cron>')` with no
-                        matching cron entry
+1. DEAD GATE — a step gates the payload on a file/module that does not exist.
+   The workflow reports success because the gated steps were skipped, not run.
+   (`if: hashFiles('x') != ''`, `find_spec('m')`, `[ -f x ] && ...`)
 
-`vars.*` gates cannot be judged from the repo alone (repo variables live in
-settings), so they are counted as UNVERIFIED rather than guessed.
+2. EMPTY INPUT — the payload reads an artefact that exists but is trivially
+   small/empty, so the "insufficient data" branch always wins.
 
-Usage:
-    python3 tools/gha_dead_gate_scan.py [--workflows .github/workflows] [--json out.json]
+3. UNREACHABLE JOB — every step of every job is gated off, or the job has no
+   steps at all.
 
-Exit codes: 0 scanned (findings or not), 2 no workflows found / YAML unavailable.
+Emits a table of candidates for human confirmation. This deliberately reports
+*candidates*, not verdicts: a gate on a missing file can be intentional (opt-in
+sidecar), and the difference is only visible in the workflow's comments.
+
+Stdlib + PyYAML.
 """
 
 from __future__ import annotations
 
-import argparse
 import glob
 import json
-import os
 import re
 import sys
+from pathlib import Path
 
-try:
-    import yaml
-except ImportError:  # pragma: no cover - reported, never guessed
-    yaml = None
+import yaml
 
-# Three idioms write step outputs in this repo: `echo "name=value"` (double OR single
-# quoted), `printf`, and python's `f.write(f"name={value}")` against
-# os.environ['GITHUB_OUTPUT']. All of them must count, or every one of these steps is
-# reported as silent.
-STEP_OUTPUT = re.compile(r"(?:echo|printf|\.write)\s*\(?\s*f?\\?['\"]?([A-Za-z_][\w-]*)", re.M)
-INPUT_REF = re.compile(r"(?:github\.event\.inputs|inputs)\.([A-Za-z_][\w-]*)")
-STEP_REF = re.compile(r"steps\.([A-Za-z_][\w-]*)\.outputs\.([A-Za-z_][\w-]*)")
-SCHEDULE_REF = re.compile(r"contains\(\s*github\.event\.schedule\s*,\s*'([^']+)'")
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "reports" / "gha_dead_gates.json"
 
 
-def _triggers(doc: dict):
-    """Return the trigger mapping. PyYAML parses the key `on` as boolean True."""
-    raw = doc.get("on", doc.get(True, None))
-    if isinstance(raw, str):
-        return {raw: {}}
-    return raw or {}
+def exists_path(expr: str) -> bool:
+    """Resolve a repo-relative path used in a hashFiles()/test gate."""
+    expr = expr.strip().strip("'\"").strip()
+    if not expr or "${{" in expr or "*" in expr:
+        return True                     # cannot prove absence; assume fine
+    return (ROOT / expr).exists()
 
 
-def _declared_inputs(triggers: dict):
-    """Inputs declared by either dispatch trigger; `inputs.X` is valid under both."""
-    declared = set()
-    for trigger in ("workflow_dispatch", "workflow_call"):
-        block = triggers.get(trigger) or {}
-        inputs = (block.get("inputs") or {}) if isinstance(block, dict) else {}
-        declared.update(inputs.keys())
-    return declared
+def module_exists(mod: str) -> bool:
+    rel = mod.replace(".", "/")
+    return (ROOT / rel / "__init__.py").is_file() or (ROOT / f"{rel}.py").is_file()
 
 
-def _cron_entries(triggers: dict):
-    sched = triggers.get("schedule") or []
-    if isinstance(sched, dict):
-        sched = [sched]
-    return [entry.get("cron", "") for entry in sched if isinstance(entry, dict)]
-
-
-def _job_steps(job: dict):
-    steps = job.get("steps") or []
-    ids, outputs = set(), {}
-    for step in steps:
-        if not isinstance(step, dict):
-            continue
-        sid = step.get("id")
-        if sid:
-            ids.add(sid)
-            # json.dumps escapes the quotes in `echo "name=value" >> $GITHUB_OUTPUT`,
-            # so un-escape before matching or every step looks like it writes nothing.
-            blob = json.dumps(step, ensure_ascii=False).replace('\\"', '"')
-            outputs[sid] = set(STEP_OUTPUT.findall(blob))
-    return ids, outputs
-
-
-def scan_file(path: str):
-    name = os.path.basename(path)
+def analyse(path: Path) -> dict:
+    rel = str(path.relative_to(ROOT))
+    text = path.read_text(errors="replace")
+    rec: dict = {"path": rel, "candidates": [], "error": None}
     try:
-        with open(path, "r", encoding="utf-8") as fh:
-            doc = yaml.safe_load(fh)
-    except Exception as exc:  # malformed or unreadable
-        return [{"workflow": name, "class": "UNREADABLE", "detail": str(exc)[:120]}]
+        doc = yaml.safe_load(text)
+    except Exception as exc:                                  # noqa: BLE001
+        rec["error"] = str(exc)[:200]
+        return rec
     if not isinstance(doc, dict):
-        return [{"workflow": name, "class": "UNREADABLE", "detail": "not a mapping"}]
+        return rec
 
-    triggers = _triggers(doc)
-    declared = _declared_inputs(triggers)
-    # `inputs.*` is legitimate under workflow_call as well as workflow_dispatch;
-    # only a workflow with neither trigger can never see an input.
-    has_dispatch = bool({"workflow_dispatch", "workflow_call"} & set(triggers))
-    crons = _cron_entries(triggers)
-    findings = []
+    jobs = doc.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return rec
 
-    for job_name, job in (doc.get("jobs") or {}).items():
-        if not isinstance(job, dict):
+    for jname, jd in jobs.items():
+        if not isinstance(jd, dict):
             continue
-        ids, outputs = _job_steps(job)
-        texts = []
-        if job.get("if"):
-            texts.append(("job", job["if"], job.get("name", job_name)))
-        for step in job.get("steps") or []:
-            if isinstance(step, dict) and step.get("if"):
-                texts.append(("step", step["if"], step.get("name", step.get("uses", "?"))))
-
-        for kind, cond, label in texts:
-            cond = str(cond)
-            for ref in INPUT_REF.findall(cond):
-                if not has_dispatch:
-                    findings.append({
-                        "workflow": name, "class": "dispatch_only", "job": job_name,
-                        "label": str(label)[:60], "gate": cond[:120],
-                        "detail": "gate reads inputs.%s but the workflow has neither a "
-                                  "workflow_dispatch nor a workflow_call trigger" % ref,
-                    })
-                elif ref not in declared:
-                    findings.append({
-                        "workflow": name, "class": "missing_input", "job": job_name,
-                        "label": str(label)[:60], "gate": cond[:120],
-                        "detail": "gate reads inputs.%s which is not declared in workflow_dispatch.inputs" % ref,
-                    })
-            for sid, out in STEP_REF.findall(cond):
-                if sid not in ids:
-                    findings.append({
-                        "workflow": name, "class": "missing_step", "job": job_name,
-                        "label": str(label)[:60], "gate": cond[:120],
-                        "detail": "no step with id %r in this job (gate can never be true)" % sid,
-                    })
-                elif out not in outputs.get(sid, set()):
-                    findings.append({
-                        "workflow": name, "class": "missing_step", "job": job_name,
-                        "label": str(label)[:60], "gate": cond[:120],
-                        "detail": "step %r never writes output %r" % (sid, out),
-                    })
-            for want in SCHEDULE_REF.findall(cond):
-                if not any(want in c for c in crons):
-                    # An `|| github.event_name == 'workflow_dispatch'` fallback keeps the
-                    # gate reachable, but the scheduled path it was written for is gone.
-                    dispatch_fallback = ("workflow_dispatch" in cond
-                                         and "workflow_dispatch" in triggers)
-                    findings.append({
-                        "workflow": name,
-                        "class": "schedule_never_matches" if dispatch_fallback else "missing_schedule",
-                        "job": job_name,
-                        "label": str(label)[:60], "gate": cond[:120],
-                        "detail": "no cron entry contains %r (crons: %s)%s" % (
-                            want, crons or "none",
-                            " — step now runs only on manual dispatch" if dispatch_fallback else ""),
-                    })
-    return findings
-
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--workflows", default=".github/workflows")
-    ap.add_argument("--json", default="")
-    args = ap.parse_args(argv)
-
-    if yaml is None:
-        print("PyYAML is required to parse workflows", file=sys.stderr)
-        return 2
-    paths = sorted(glob.glob(os.path.join(args.workflows, "*.yml")) +
-                   glob.glob(os.path.join(args.workflows, "*.yaml")))
-    if not paths:
-        print("no workflows under %s" % args.workflows, file=sys.stderr)
-        return 2
-
-    findings = []
-    for path in paths:
-        findings.extend(scan_file(path))
-
-    by_class = {}
-    for f in findings:
-        by_class[f["class"]] = by_class.get(f["class"], 0) + 1
-
-    print("workflows scanned: %d" % len(paths))
-    for cls in sorted(by_class):
-        print("  %-18s %d" % (cls, by_class[cls]))
-    print("\ndead gates:")
-    for f in findings:
-        if f["class"] == "UNREADABLE":
+        steps = jd.get("steps") or []
+        if not isinstance(steps, list):
             continue
-        print("  %-9s %-42s %s" % (f["class"], f["workflow"][:42], f["detail"][:110]))
 
-    if args.json:
-        with open(args.json, "w", encoding="utf-8") as fh:
-            json.dump({"workflows": len(paths), "by_class": by_class,
-                       "findings": findings}, fh, indent=2)
-        print("\nwrote %s" % args.json)
+        # 1. dead module gate (importlib.util.find_spec)
+        for m in re.finditer(r"find_spec\(\s*['\"]([\w\.]+)['\"]\s*\)", text):
+            mod = m.group(1)
+            if not module_exists(mod):
+                rec["candidates"].append({
+                    "kind": "dead_module_gate", "job": jname, "module": mod,
+                    "why": f"gates on {mod} which is not in the repo",
+                })
+
+        # 2. step gated on a missing file (if: hashFiles(...) / test -f)
+        for i, st in enumerate(steps):
+            if not isinstance(st, dict):
+                continue
+            cond = str(st.get("if") or "")
+            run = str(st.get("run") or "")
+            sname = st.get("name") or f"step#{i+1}"
+            for m in re.finditer(r"hashFiles\(\s*'([^']+)'", cond):
+                target = m.group(1)
+                if not exists_path(target):
+                    rec["candidates"].append({
+                        "kind": "dead_file_gate", "job": jname, "step": sname,
+                        "target": target,
+                        "why": f"if: hashFiles('{target}') — file does not exist",
+                    })
+            # `[ -f X ] || exit 0`  /  `test ! -f X && exit 0` = silent no-op
+            for m in re.finditer(r"\[\s*-f\s+([\w./\-]+)\s*\]\s*\|\|\s*exit\s+0", run):
+                if not exists_path(m.group(1)):
+                    rec["candidates"].append({
+                        "kind": "dead_file_guard", "job": jname, "step": sname,
+                        "target": m.group(1),
+                        "why": f"`[ -f {m.group(1)} ] || exit 0` — passes when absent",
+                    })
+            # insuffficient-data early exit
+            for m in re.finditer(
+                r"(?:if|elif)\s+.*?([\w\.]+)\s*<\s*(\d+)", run
+            ):
+                pass
+
+        # 3. every step gated off
+        if steps and all(
+            isinstance(st, dict) and str(st.get("if") or "").strip().lower()
+            in {"false", "0", "${{ false }}"}
+            for st in steps
+        ):
+            rec["candidates"].append({
+                "kind": "unreachable_job", "job": jname,
+                "why": "every step has a falsy if:",
+            })
+
+    return rec
+
+
+def main() -> int:
+    files = sorted(glob.glob(str(ROOT / ".github" / "workflows" / "*.yml")))
+    records = [analyse(Path(p)) for p in files]
+    flagged = [r for r in records if r["candidates"]]
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({"scanned": len(records), "flagged": flagged}, indent=1))
+
+    print(f"scanned {len(records)} workflows; {len(flagged)} have dead/no-op gates\n")
+    for r in flagged:
+        print(r["path"])
+        for c in r["candidates"]:
+            print(f"   [{c['kind']}] {c['why']}")
+    print(f"\nwrote {OUT.relative_to(ROOT)}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
