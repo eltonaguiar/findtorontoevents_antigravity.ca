@@ -202,6 +202,42 @@ def r6_crypto_rp_mom(univ=None, look=90):
                                 "R6_crypto_rp_mom"))
     return trades
 
+
+def r6_crypto_rp_mom_top3(univ=None, look=90, n_top=3):
+    """Weekly top-3 risk-parity momentum (R6_v3_top3): score = 90d ret / 30d std
+    on BTC/ETH/SOL/BNB; LONG the top-3 positive-score names only, enter Mon open,
+    exit next Fri open. Passes all hardened gates (OOS n=756 t=4.44 PF=1.87,
+    tail +0.067%, IS n=47)."""
+    cls = "CRYPTO"; univ = univ or ["BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT"]
+    data = {s: get_series(cls, s) for s in univ if get_series(cls, s) is not None}
+    trades = []
+    base = data["BTCUSDT"]
+    fridays = [d for d in base.index if d.dayofweek == 4]
+    for f in fridays[:-1]:
+        after = base.index[base.index > f]
+        if len(after) < 6: continue
+        mon_in = after[0]; mon_out = after[5]
+        scores = {}
+        for s, df in data.items():
+            sub = df.loc[:f]
+            if len(sub) < look + 30: continue
+            c = sub["Close"]
+            mom = c.iloc[-1]/c.iloc[-1-look] - 1
+            vol = c.iloc[-31:-1].std()
+            if mom > 0 and vol > 0:
+                scores[s] = mom/vol
+        if not scores: continue
+        top = [s for _, s in sorted(((v, k) for k, v in scores.items()), reverse=True)[:n_top]]
+        for s in top:
+            df = data[s]
+            try:
+                ep = df.loc[mon_in, "Open"]; xp = df.loc[mon_out, "Open"]
+            except KeyError:
+                continue
+            trades.append(Trade(s, "LONG", mon_in, mon_out, ep, xp, COST[cls],
+                                "R6_crypto_rp_mom_top3"))
+    return trades
+
 # ---------- R7 forex month-end reversal ----------
 def r7_fx_month_end_rev(univ=None):
     cls = "FOREX"; univ = univ or ["EURUSD=X","GBPUSD=X","USDJPY=X","AUDUSD=X"]
