@@ -19,7 +19,10 @@ permissions:
 jobs:
   copy-trader-scan:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 50  # Was 30→runs take 28-43min; 30min killed 60% at commit step
+    # 50m left headroom for scan but commit/push still burned the 900s
+    # budget on 90s rebase timeouts (run 47262664002: 3 attempts, each
+    # rebase+merge pair ~8min). Raise job + pull caps so one rebase can finish.
+    timeout-minutes: 65
 
     steps:
       - name: Checkout
@@ -312,10 +315,15 @@ jobs:
 
       - name: Commit all data changes
         env:
-          # Job timeout is 50m; default 300s budget dies under main push storms
-          # (seen: 47243053829 exhausted after 2 rejected pushes).
-          MAX_TOTAL_SECONDS: "900"
-          GIT_PULL_TIMEOUT: "90"
+          # Job timeout is 65m. 900s/90s still died under main push storms
+          # (47243053829; 47262664002 exhausted after 3 attempts — each
+          # `git pull --rebase` hit the 90s timeout on the large CT JSON set,
+          # then merge burned more wall clock before the next reject).
+          MAX_TOTAL_SECONDS: "1500"
+          GIT_PULL_TIMEOUT: "240"
+          # Desync from the :53 hourly pack so attempt-1 is less likely to
+          # collide with other [skip ci] writers (#1400 jitter defaults are 12s).
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "90"
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
