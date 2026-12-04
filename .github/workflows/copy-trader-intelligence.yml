@@ -92,10 +92,15 @@ jobs:
         continue-on-error: true
 
       - name: "Step 4: Update portfolios"
+        # Do not swallow tracker exits with `|| true` — that made green runs
+        # indistinguishable from all three trackers dying (S0 soft-mask).
+        # continue-on-error keeps one dead tracker from blocking the commit step,
+        # but the step itself will show failed/orange in the Actions UI.
         run: |
-          python alpha_engine/portfolio_tracker_copytrader.py || true
-          python alpha_engine/portfolio_tracker_1x.py || true
-          python alpha_engine/portfolio_tracker_20x.py || true
+          set -e
+          python alpha_engine/portfolio_tracker_copytrader.py
+          python alpha_engine/portfolio_tracker_1x.py
+          python alpha_engine/portfolio_tracker_20x.py
         continue-on-error: true
         timeout-minutes: 5
 
