@@ -130,7 +130,9 @@ def rule_specs():
     ]
 
 
-def backtest(d, x, sig, direction, hold, stop_mult, cost, sym):
+def backtest(d, x, sig, direction, hold, stop_mult, cost, sym, start=None):
+    """Entries at the open after a signal bar; `start` = first signal-bar index that
+    may open a trade (used by the forward clock so pre-registration bars cannot enter)."""
     cal = d.index
     atr = x["atr"].values
     out = []
@@ -138,6 +140,8 @@ def backtest(d, x, sig, direction, hold, stop_mult, cost, sym):
     s = sig(d, x).fillna(False).values
     o, lo, hi = d["open"].values, d["low"].values, d["high"].values
     for i in range(len(cal) - 1):
+        if start is not None and i < start:
+            continue
         if not s[i]:
             continue
         j = i + 1
