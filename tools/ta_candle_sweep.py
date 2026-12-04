@@ -45,7 +45,16 @@ COST = {"CRYPTO": 20, "MEMECOIN": 60, "EQUITY": 10, "ETF": 8, "BOND": 6,
 
 
 def load(sym):
-    p = os.path.join(PANEL, "%s_1d.csv" % sym.replace("=", "_"))
+    # Resolve by history length, not by one spelling: the panel carries both
+    # `EURUSD=X_1d.csv` (2003+) and `EURUSD_X_1d.csv` (2021+), and the sanitised
+    # name silently gave FOREX no in-sample period at all.
+    try:
+        from panel_paths import clean_fx_spikes, panel_file
+    except ImportError:  # imported as tools.ta_candle_sweep
+        from tools.panel_paths import clean_fx_spikes, panel_file
+    p = panel_file(sym)
+    if not p:
+        raise FileNotFoundError("no panel file for %s" % sym)
     d = pd.read_csv(p)
     d.columns = [c.strip().lower() for c in d.columns]
     d["date"] = pd.to_datetime(d["date"], errors="coerce")
@@ -53,7 +62,10 @@ def load(sym):
     for c in ("open", "high", "low", "close", "volume"):
         d[c] = pd.to_numeric(d.get(c), errors="coerce")
     d = d.dropna(subset=["open", "high", "low", "close"])
-    return d[~d.index.duplicated(keep="last")]
+    d = d[~d.index.duplicated(keep="last")]
+    # Reversed one-day spike prints (2008 FX) must not reach a stop or an ATR.
+    d, _repairs = clean_fx_spikes(d, sym)
+    return d
 
 
 def indicators(d):
@@ -196,10 +208,18 @@ def stats(tr):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", default=os.path.join(OUTDIR, "results.json"))
+    ap.add_argument("--classes", default="",
+                    help="comma-separated subset, e.g. FOREX (default: all)")
     a = ap.parse_args()
     os.makedirs(OUTDIR, exist_ok=True)
 
-    prices = {c: {s: load(s) for s in syms} for c, syms in CLASS_UNIVERSE.items()}
+    want = [c.strip().upper() for c in a.classes.split(",") if c.strip()]
+    universe = {c: v for c, v in CLASS_UNIVERSE.items() if not want or c in want}
+    missing = [c for c in want if c not in CLASS_UNIVERSE]
+    if missing:
+        raise SystemExit("unknown class(es): %s (have %s)"
+                         % (", ".join(missing), ", ".join(CLASS_UNIVERSE)))
+    prices = {c: {s: load(s) for s in syms} for c, syms in universe.items()}
     specs = rule_specs()
     results, tests = [], 0
     for cls, frames in prices.items():

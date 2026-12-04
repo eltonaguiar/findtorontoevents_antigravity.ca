@@ -38,7 +38,13 @@ LAG_DAYS = 3
 
 
 def load_prices(sym):
-    p = os.path.join(PANEL, "%s_1d.csv" % sym.replace("=", "_"))
+    try:
+        from panel_paths import clean_fx_spikes, panel_file
+    except ImportError:
+        from tools.panel_paths import clean_fx_spikes, panel_file
+    # Longest history, not the sanitised spelling: `EURUSD_X_1d.csv` starts in
+    # 2021 and silently truncated every FOREX measurement built on this loader.
+    p = panel_file(sym) or os.path.join(PANEL, "%s_1d.csv" % sym.replace("=", "_"))
     if not os.path.exists(p):
         raise FileNotFoundError(p)
     d = pd.read_csv(p)
@@ -50,6 +56,7 @@ def load_prices(sym):
         d[c] = pd.to_numeric(d[c], errors="coerce")
     d = d.dropna(subset=["open", "close"])
     d = d[~d.index.duplicated(keep="last")]
+    d, _repairs = clean_fx_spikes(d, sym)
     return d
 
 

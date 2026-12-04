@@ -58,7 +58,13 @@ def frame(sym: str):
     """Load a panel symbol once; None when the panel does not carry it."""
     if sym in _LOADED:
         return _LOADED[sym]
-    p = os.path.join(PANEL, fname(sym))
+    try:
+        from panel_paths import clean_fx_spikes, panel_file
+    except ImportError:
+        from tools.panel_paths import clean_fx_spikes, panel_file
+    # Longest history wins: `EURUSD_X_1d.csv` (2021+) was silently shadowing
+    # `EURUSD=X_1d.csv` (2003+), which left every FOREX rule with no in-sample period.
+    p = panel_file(sym) or os.path.join(PANEL, fname(sym))
     df = None
     if os.path.exists(p):
         d = pd.read_csv(p, parse_dates=["Date"]).set_index("Date").sort_index()
@@ -69,6 +75,7 @@ def frame(sym: str):
             d = d[[cols[c] for c in need] + ([cols["volume"]] if "volume" in cols else [])]
             d.columns = need + (["volume"] if "volume" in cols else [])
             df = d.astype(float).dropna()
+            df, _repairs = clean_fx_spikes(df, sym)
     _LOADED[sym] = df
     return df
 
