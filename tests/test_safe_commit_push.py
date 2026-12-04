@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -11,6 +12,22 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / ".github/scripts/safe_commit_push.sh"
 GIT = shutil.which("git")
+
+
+def default_max_retries() -> int:
+    """Read the helper's default retry count instead of pinning a magic number.
+
+    #1400 raised the default from 5 to 8. These two tests hard-coded 5, so they
+    failed on `main` (8781 passed, 2 failed) and every open PR inherited the red
+    gating check. A test that guards the retry path must not itself break when the
+    retry count changes: derive it, and keep the assertions about BEHAVIOUR — every
+    attempt is made, and exhaustion is a failure.
+    """
+    match = re.search(
+        r"^MAX_RETRIES=\${SAFE_COMMIT_MAX_RETRIES:-(\d+)}", HELPER.read_text(), re.M
+    )
+    assert match, "MAX_RETRIES default not found in safe_commit_push.sh"
+    return int(match.group(1))
 
 
 def git(repo, *args):
@@ -141,21 +158,28 @@ def test_auth_failure_on_existing_commit_aborts(repositories, runner):
 def test_retry_exhaustion_is_failure(repositories, runner):
     remote, _, worker = repositories
     before = git(remote, "rev-parse", "main")
-    result, pushes, _ = runner(worker, "cannot lock ref: expected f401f", rejects=5)
+    limit = default_max_retries()
+    # Reject EVERY attempt, so this tests exhaustion rather than "rejects < limit",
+    # which is what broke when the default moved from 5 to 8.
+    result, pushes, _ = runner(worker, "cannot lock ref: expected f401f", rejects=limit)
     assert result.returncode != 0
-    assert pushes == 5
-    assert "All 5 push attempts failed" in result.stdout
+    assert pushes == limit, "every attempt must be made before giving up"
+    assert f"All {limit} push attempts failed" in result.stdout
     assert git(remote, "rev-parse", "main") == before
 
 
 def test_successful_repush_must_reach_remote(repositories, runner):
     remote, _, worker = repositories
     before = git(remote, "rev-parse", "main")
+    limit = default_max_retries()
     result, pushes, _ = runner(
         worker, "cannot lock ref", rejects=1, false_success=True,
     )
     assert result.returncode != 0, result.stdout
-    assert pushes == 5
+    assert pushes == limit, (
+        "a push that reports success without reaching the remote must be retried "
+        "until the attempt limit"
+    )
     assert git(remote, "rev-parse", "main") == before
 
 
