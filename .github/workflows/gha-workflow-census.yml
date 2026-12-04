@@ -67,5 +67,11 @@ jobs:
             echo "census unchanged"
             exit 0
           fi
-          git commit -m "chore(gha): workflow census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
-          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh
+          # safe_commit_push.sh owns BOTH the commit and the push. Previously this
+          # step committed here and then called the helper with no arguments, which
+          # dies at `commit_msg="$1"` under `set -u` (run 47281763955:
+          # `safe_commit_push.sh: line 86: $1: unbound variable`) — so the census
+          # was committed locally and then never pushed.
+          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh \
+            "chore(gha): workflow census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" \
+            reports/gha_workflow_census.json
