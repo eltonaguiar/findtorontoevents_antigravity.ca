@@ -69,3 +69,10 @@ Logical consistency is not enough if the rendered row reads as a contradiction. 
 entry-clustered t and the trade-level mean disagree in sign (unequal trades per day), the
 row now carries a `status_note` naming which number decided the status and why the other
 differs. This is display-only — the ladder's decision is unchanged.
+
+## Follow-up: stale "no feed in this repo" note cleared on attach
+
+The blocked-on-data pass runs before the attach, so `OP-10` (OPTIONS/FUTURES are the
+BLOCKED classes) was stamped "no feed in this repo" and then given 518 measured trades:
+status ELIMINATED, note "no feed". A row that receives a measured ledger demonstrably has
+a feed, so the attach now drops that stale note. Status decision unchanged.

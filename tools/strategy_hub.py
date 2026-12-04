@@ -2816,6 +2816,10 @@ def apply_measured_ledgers(rows):
         # a measured, losing ledger keeps the OBSERVE it earned by having no evidence.
         reclassify_from_trades(attached, default_tier="BACKTEST")
         for r in attached:
+            # The blocked-on-data pass ran first and stamped "no feed in this repo".
+            # A row that just received a measured ledger demonstrably has a feed, so
+            # that note is stale the moment the trades land.
+            r.pop("status_note", None)
             r["status_source"] = "computed from measured ledger (attached at n=0)"
         print("attached measured trades to %d row(s) that reported n=0" % n)
     return rows
