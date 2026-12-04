@@ -602,6 +602,10 @@ HORIZONS = [("INTRADAY", "intraday", 0, 1), ("SHORT", "1-5d", 1, 5),
             ("LONG_TERM", ">4mo", 120, 10 ** 9)]
 
 
+def current_pick_of(s):
+    """Open pick from evidence.current_pick or top-level current_pick (schema v1.1)."""
+    return ((s.get("evidence") or {}).get("current_pick") or s.get("current_pick"))
+
 def horizon_of(s):
     """Holding horizon, recomputed from the trades when they exist.
 
@@ -824,8 +828,9 @@ def render(rows, errors, agents):
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
+        # Prefer evidence.current_pick; also accept top-level current_pick (schema v1.1).
         "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"], **p}
-                       for s in rows for p in [((s.get("evidence") or {}).get("current_pick"))]
+                       for s in rows for p in [current_pick_of(s)]
                        if p],
         "recent_closed": _recs[:40], "closed_trade_count": len(_recs),
         "strategies": rows,
@@ -901,7 +906,7 @@ def render(rows, errors, agents):
             "required_n": s.get("required_n"), "data_source": s.get("data_source"),
             "window": evd.get("window"), "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
-            "open_pick": evd.get("current_pick"),
+            "open_pick": (evd.get("current_pick") or s.get("current_pick")),
             "status_source": s.get("status_source"), "source_file": s.get("source_file"),
             "last_trades": [_trade_row(s, x) for x in (evd.get("trades") or [])[-5:]],
             "code_path": s.get("code_path"), "source_doc": s.get("source_doc"),
@@ -914,7 +919,7 @@ def render(rows, errors, agents):
             " data-hz='{hz}'"
             " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td class='st s-{st}'>{stdisp}{lag}</td><td>{hzcell}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
@@ -978,8 +983,8 @@ def render(rows, errors, agents):
             len(aliases), ", ".join("%s &rarr; %s" % (a["agent"], a.get("alias_of") or "same desk")
                                     for a in aliases)))
 
-    _picks = [(s, (s.get("evidence") or {}).get("current_pick")) for s in rows
-              if (s.get("evidence") or {}).get("current_pick")]
+    _picks = [(s, current_pick_of(s)) for s in rows
+              if current_pick_of(s)]
     def _pickrow(s, p):
         bracket = ("TP %s / SL %s" % (p.get("tp"), p.get("sl"))
                    if (p.get("tp") is not None or p.get("sl") is not None) else "no bracket recorded")
@@ -1042,8 +1047,8 @@ def render(rows, errors, agents):
         return (STATUSES.index(s["status"]), -float(ev.get("t") or 0),
                 -float(ev.get("mean_net_pct") or 0), -(ev.get("n") or 0), s["name"])
     top = sorted(tracked, key=_rank)[0] if tracked else None
-    _opens = [s for s in rows if (s.get("evidence") or {}).get("current_pick")]
-    _bracketed = [s for s in _opens if any(k in (s["evidence"]["current_pick"] or {})
+    _opens = [s for s in rows if current_pick_of(s)]
+    _bracketed = [s for s in _opens if any(k in (current_pick_of(s) or {})
                                            for k in ("tp", "sl", "tp_pct", "sl_pct"))]
     _tr_all = [t for s in rows for t in ((s.get("evidence") or {}).get("trades") or [])]
     _tgt = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "TARGET")
@@ -1090,7 +1095,7 @@ def render(rows, errors, agents):
         sym_html = ", ".join(html.escape(str(x)) for x in syms[:12]) or "&mdash;"
         if len(syms) > 12:
             sym_html += " (+%d more)" % (len(syms) - 12)
-        open_pick = tev.get("current_pick")
+        open_pick = current_pick_of(top)
         open_html = ("1 open &mdash; %s %s @ %s" % (
             html.escape(str(open_pick.get("symbol"))), html.escape(str(open_pick.get("side"))),
             open_pick.get("entry_px"))) if open_pick else "0 open (no open pick recorded)"
