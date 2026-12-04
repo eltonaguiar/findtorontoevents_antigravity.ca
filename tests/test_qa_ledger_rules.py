@@ -9,6 +9,7 @@ implies.
 """
 import importlib.util
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,7 @@ def _run(monkeypatch, tmp_path, picks, external=(None, None)):
     spec.loader.exec_module(mod)
     live = tmp_path / "live.json"
     out = tmp_path / "qa.json"
-    live.write_text(json.dumps({"picks": picks}), encoding="utf-8")
+    live.write_text(json.dumps({"picks": picks, "generated_at": datetime.now(timezone.utc).isoformat()}), encoding="utf-8")
     monkeypatch.setattr(mod, "LIVE_JSON", live)
     monkeypatch.setattr(mod, "OUT_JSON", out)
     monkeypatch.setattr(mod, "fetch_external", lambda sym, aclass: external)

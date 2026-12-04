@@ -60,6 +60,9 @@ jobs:
         run: python3 tools/etf_trend_forward_clock.py --stats
 
       - name: Commit the ledger record
+        # 2026-12-02: bound the auto-commit push. It hung 555s on a hot main and
+        # the old 10-min job timeout killed the job as 'cancelled' (run 46762710790).
+        timeout-minutes: 8
         uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c  # v7
         with:
           commit_message: 'auto: ETF trend forward clock month-end record [skip ci]'

@@ -1,0 +1,361 @@
+{
+  "asset_class": "ETF",
+  "version": "v0.1",
+  "generated_at": "2026-12-03T16:40:00Z",
+  "money": "PAPER_ONLY_NOT_MONEY_READY",
+  "universe_note": "US-listed ETFs with AUM > 500M USD and avg daily dollar volume > 5M unless obscurity mutation",
+  "theories": [
+    {
+      "id": "T-ETF-01",
+      "name": "sector_momentum_rotation",
+      "one_liner": "Rotate into top 3 US sector ETFs by 6-month total return monthly.",
+      "economic_prior": "Sector business cycles and slow macro repricing create persistent sector trends; concentration risk and late-cycle reversals hurt.",
+      "signal": {
+        "universe": "11 SPDR sector ETFs (XLB..XLY) plus XLRE.",
+        "timeframe": "Monthly rebalance first RTH day.",
+        "entry": "Equal weight long top 3 by 126d total return.",
+        "exit": "Next rebalance.",
+        "benchmark_paired": "Equal-weight all sector ETFs same dates."
+      },
+      "free_data": "yfinance sector ETF symbols.",
+      "mutations": [
+        "sector_or_theme: hold only 1 top sector",
+        "long_only_in_up_market: rotation active if SPY > 200d SMA",
+        "volume_filter_min: require each ETF ADV > 50M"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL", "K4_REGIME_ONLY_ILLUSION"],
+      "failure_modes": ["Sector bubble peaks", "High correlation in crises"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-02",
+      "name": "etf_relative_strength_vs_spy",
+      "one_liner": "Buy ETFs outperforming SPY over 3 months; sell laggards paper spread.",
+      "economic_prior": "Relative strength among passive vehicles reflects underlying factor flows; may chase flows not fundamentals.",
+      "signal": {
+        "universe": "Top 50 US ETFs by AUM (static list refreshed quarterly from etfdb free scrape or hardcoded liquid set).",
+        "timeframe": "Monthly.",
+        "entry": "Long top 10 by 63d excess return vs SPY.",
+        "exit": "Monthly.",
+        "benchmark_paired": "Equal-weight top 50 ETF basket."
+      },
+      "free_data": "yfinance ETF prices + SPY.",
+      "mutations": [
+        "market_cap_bucket: equity ETFs only vs bond ETFs only",
+        "obscurity_rank_decile: bottom AUM half of liquid set",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE", "K3_SIGN_FLIP"],
+      "failure_modes": ["Flow chasing", "Style crowding"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-03",
+      "name": "risk_on_risk_off_gld_spy",
+      "one_liner": "Rotate SPY vs GLD based on 20d realized vol ratio.",
+      "economic_prior": "Flight to safety shifts demand gold vs equities; signals lag and whipsaw around Fed pivots.",
+      "signal": {
+        "universe": "SPY, GLD only.",
+        "timeframe": "Weekly.",
+        "entry": "If 20d vol(SPY)/vol(GLD) > 1.2 hold GLD; if < 0.8 hold SPY; else cash paper.",
+        "exit": "Weekly re-eval.",
+        "benchmark_paired": "60/40 SPY/GLD static rebalance."
+      },
+      "free_data": "yfinance SPY GLD.",
+      "mutations": [
+        "long_only_in_up_market: SPY leg only when term spread positive",
+        "sector_or_theme: add TLT third sleeve",
+        "volume_filter_min: n/a single instruments"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Both assets drawdown together (2022)"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-04",
+      "name": "inverse_vol_weighted_etf",
+      "one_liner": "Allocate across equity ETFs inverse to 60d realized volatility.",
+      "economic_prior": "Risk parity lite improves Sharpe in theory; bond leg omitted here—equity-only variant may be redundant with low-vol stock factor.",
+      "signal": {
+        "universe": "SPY, QQQ, IWM, EFA, EEM.",
+        "timeframe": "Monthly.",
+        "entry": "Weights w_i ∝ 1/vol_60d; normalize to 100% long.",
+        "exit": "Monthly.",
+        "benchmark_paired": "Equal-weight five ETFs."
+      },
+      "free_data": "yfinance.",
+      "mutations": [
+        "market_cap_bucket: US only SPY/QQQ/IWM",
+        "long_only_in_up_market: scale gross exposure 50% when VIX>25",
+        "sector_or_theme: add sector ETF subset"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Leveraged ETFs excluded—different beast"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-05",
+      "name": "thematic_etf_momentum",
+      "one_liner": "Trend-follow thematic ETFs (clean energy, semis, cannabis) with liquidity gate.",
+      "economic_prior": "Retail narrative flows create trend episodes; thematic baskets high fee and high drawdown when story breaks.",
+      "signal": {
+        "universe": "Thematic ETFs AUM>300M from curated list (SMH, TAN, ARKK, etc.).",
+        "timeframe": "Monthly.",
+        "entry": "Long if price > 200d SMA and 126d return > 0.",
+        "exit": "Exit if close below 200d SMA.",
+        "benchmark_paired": "Equal-weight thematic universe always invested."
+      },
+      "free_data": "yfinance.",
+      "mutations": [
+        "obscurity_rank_decile: smallest AUM quartile",
+        "volume_filter_min: ADV top half",
+        "short_only_in_down_market: flat when SPY below 200d SMA"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K3_SIGN_FLIP", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["ARKK-style drawdowns", "Delisted thematic products"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-06",
+      "name": "bond_equity_tlt_spy_timing",
+      "one_liner": "Hold TLT when 10y yield 20d change negative; else SPY.",
+      "economic_prior": "Duration rallies when growth/inflation surprises fade; equity-duration correlation unstable post-2022.",
+      "signal": {
+        "universe": "TLT, SPY.",
+        "timeframe": "Weekly.",
+        "entry": "Use ^TNX 20d delta from yfinance; if yield down > 10bp hold TLT else SPY.",
+        "exit": "Weekly.",
+        "benchmark_paired": "50/50 SPY/TLT monthly rebalance."
+      },
+      "free_data": "yfinance ^TNX ^TYX TLT SPY.",
+      "mutations": [
+        "long_only_in_up_market: SPY bias when unemployment 4wk MA falling (macro proxy)",
+        "sector_or_theme: use IEF instead of TLT",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Positive stock-bond correlation regimes"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-07",
+      "name": "international_home_bias_reversal",
+      "one_liner": "Long EFA/EEM when US underperforms ex-US 6m; reverse otherwise.",
+      "economic_prior": "Mean reversion in relative country performance and currency cycles; momentum in FX can extend US outperformance years.",
+      "signal": {
+        "universe": "SPY, EFA, EEM.",
+        "timeframe": "Monthly.",
+        "entry": "If SPY 126d return < min(EFA,EEM) 126d return by >5%, allocate 70% to better intl ETF + 30% SPY hedge paper; else 100% SPY.",
+        "exit": "Monthly.",
+        "benchmark_paired": "33/33/33 SPY/EFA/EEM."
+      },
+      "free_data": "yfinance.",
+      "mutations": [
+        "market_cap_bucket: single-country ETFs (EWJ, EWG)",
+        "obscurity_rank_decile: frontier single-country funds",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["USD strength headwind", "Geopolitical gaps"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-08",
+      "name": "factor_etf_value_growth_spread",
+      "one_liner": "Trade long VTV vs short VUG spread on 12m relative return z-score.",
+      "economic_prior": "Value/growth cycle mean-reverts at ETF level; spread vol high and costs on rebalance.",
+      "signal": {
+        "universe": "VTV, VUG.",
+        "timeframe": "Monthly.",
+        "entry": "If VTV-VUG 252d cumulative return spread z > 1.5 long VTV short VUG dollar-neutral paper; z < -1.5 opposite.",
+        "exit": "z crosses 0 or monthly.",
+        "benchmark_paired": "Always long VTV."
+      },
+      "free_data": "yfinance VTV VUG.",
+      "mutations": [
+        "sector_or_theme: IWD/IWF iShares pair",
+        "long_only_in_up_market: long growth leg only in SPY uptrend",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Growth decade drawdown on value leg"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-09",
+      "name": "etf_premium_discount_mean_rev",
+      "one_liner": "Fade large NAV premium/discount on ETFs where iNAV deviates >0.5%.",
+      "economic_prior": "AP arbitrage keeps most liquid ETFs near NAV; dislocations happen in stressed or international funds—edge small and fast.",
+      "signal": {
+        "universe": "ETFs with published NAV: use yfinance price vs manual NAV from issuer or proxy closing NAV (stale risk flagged).",
+        "timeframe": "Daily.",
+        "entry": "If (price/NAV - 1) > +0.005 short paper ETF; if < -0.005 long.",
+        "exit": "When deviation < 0.1% or 3 days.",
+        "benchmark_paired": "Random entry on same ETFs."
+      },
+      "free_data": "yfinance last price; NAV from fund daily CSV (Vanguard/iShares public) or etf.com delayed.",
+      "mutations": [
+        "obscurity_rank_decile: illiquid EM ETFs",
+        "volume_filter_min: only ADV>20M",
+        "sector_or_theme: fixed income ETFs only"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["NAV timestamp mismatch", "Stale NAV paper profits fake"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-10",
+      "name": "rebalance_week_effect",
+      "one_liner": "Overweight equity ETFs early week; underweight or flat into Friday.",
+      "economic_prior": "Macro ETF flow seasonality and option gamma weakly documented; effect tiny.",
+      "signal": {
+        "universe": "SPY.",
+        "timeframe": "Weekly pattern Mon open Fri close.",
+        "entry": "Long Mon open; flat or 0.5x Fri close vs full week B&H.",
+        "exit": "Fri close.",
+        "benchmark_paired": "SPY Mon-Fri full hold."
+      },
+      "free_data": "yfinance SPY daily.",
+      "mutations": [
+        "sector_or_theme: QQQ weekday pattern",
+        "long_only_in_up_market",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K1_COST_EATS_EDGE", "K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Below transaction costs", "Data mined day-of-week"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-11",
+      "name": "dividend_etf_seasonality",
+      "one_liner": "Overweight VIG/DVY in months with heavy dividend cluster (Feb/Mar/Jun).",
+      "economic_prior": "Dividend capture at fund level may create mild seasonality; competed away at ETF scale.",
+      "signal": {
+        "universe": "VIG, SCHD, DVY.",
+        "timeframe": "Calendar months {2,3,6}.",
+        "entry": "Long equal weight first session of month.",
+        "exit": "Last session of month.",
+        "benchmark_paired": "Same ETFs all months."
+      },
+      "free_data": "yfinance.",
+      "mutations": [
+        "market_cap_bucket: compare vs SPY same months",
+        "sector_or_theme: REIT ETF VNQ seasonality separate",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Month-of-year data mining"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-12",
+      "name": "spy_qqq_spread_mean_reversion",
+      "one_liner": "Fade extreme 20d SPY-QQQ return spread.",
+      "economic_prior": "Tech-heavy QQQ vs broad SPY dislocations mean-revert unless mega-cap momentum regime persists.",
+      "signal": {
+        "universe": "SPY, QQQ.",
+        "timeframe": "Daily hold 10d.",
+        "entry": "If 20d return(SPY)-return(QQQ) > 3% long QQQ short SPY beta-neutral paper (~0.9 beta); opposite if spread < -3%.",
+        "exit": "Spread crosses 0 or 10 sessions.",
+        "benchmark_paired": "QQQ buy-and-hold."
+      },
+      "free_data": "yfinance.",
+      "mutations": [
+        "long_only_in_up_market: only trade spread when VIX<22",
+        "obscurity_rank_decile: IWM vs SPY spread instead",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K3_SIGN_FLIP", "K1_COST_EATS_EDGE", "K2_PAIRED_EXCESS_FAIL"],
+      "failure_modes": ["Mega-cap tech momentum decade"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-13",
+      "name": "commodity_etf_roll_yield",
+      "one_liner": "Prefer backwardated commodity ETFs (USO excluded—use USL or broad DBC); long when front>second month proxy.",
+      "economic_prior": "Positive roll yield from backwardation compensates storage; contango bleeds long ETF holders—timing curve via free futures proxies hard.",
+      "signal": {
+        "universe": "DBC, PDBC, GLD (spot), SLV.",
+        "timeframe": "Monthly.",
+        "entry": "Long DBC/PDBC if 20d return > 0 and GLD 20d vol < 90d vol (calm inflation regime proxy); else flat.",
+        "exit": "Monthly.",
+        "benchmark_paired": "Always long DBC."
+      },
+      "free_data": "yfinance commodity ETFs; CFTC or FRED free series for curve validation optional.",
+      "mutations": [
+        "sector_or_theme: energy-only XLE vs broad",
+        "long_only_in_up_market",
+        "obscurity_rank_decile: single-commodity ETNs excluded (credit risk)"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Contango bleed not modeled", "USO path dependence"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-14",
+      "name": "high_dividend_low_vol_combo",
+      "one_liner": "Intersection of low vol and high dividend rank among equity ETFs.",
+      "economic_prior": "Combining defensive factors may reduce drawdown; overlap dilutes incremental edge.",
+      "signal": {
+        "universe": "US equity ETFs AUM>1B.",
+        "timeframe": "Quarterly.",
+        "entry": "Score = rank(div yield 12m) + rank(-vol_90d); long top 3.",
+        "exit": "Quarterly.",
+        "benchmark_paired": "Equal-weight equity ETF universe."
+      },
+      "free_data": "yfinance prices + dividend history.",
+      "mutations": [
+        "market_cap_bucket: dividend growers VIG vs high yield DVY",
+        "sector_or_theme: utility/financial ETF focus",
+        "long_only_in_up_market"
+      ],
+      "kill_hooks": ["K2_PAIRED_EXCESS_FAIL", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Factor redundancy"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-15",
+      "name": "vix_etf_uvxy_decay_fade",
+      "one_liner": "Paper short volatility ETP exposure only via contango gate—not literal short UVXY in retail paper without borrow model.",
+      "economic_prior": "Vol ETPs structurally decay from contango and fees; occasional spike wipes short vol; model as 'avoid long UVXY when VIX futures contango steep' as long VIXY avoidance signal.",
+      "signal": {
+        "universe": "VIXY, SVXY (track only—paper rule: hold cash not UVXY when VIX9D futures proxy contango > 5% via ^VIX term slope).",
+        "timeframe": "Weekly.",
+        "entry": "When ^VIX < ^VIX3M (proxy contango), hold SHV (cash-like); when backwardation, paper long VIXY 25% notional capped.",
+        "exit": "Weekly.",
+        "benchmark_paired": "Always SHV."
+      },
+      "free_data": "yfinance ^VIX ^VIX3M VIXY SHV.",
+      "mutations": [
+        "options_iv_rank_bucket: enter vol long only IV rank > 80",
+        "long_only_in_up_market: reduce vol long in SPY uptrend",
+        "volume_filter_min: n/a"
+      ],
+      "kill_hooks": ["K5_LEAKAGE_ARTIFACT", "K4_REGIME_ONLY_ILLUSION", "K1_COST_EATS_EDGE"],
+      "failure_modes": ["Mis-modeled vol ETP paths", "Blow-up risk understated"],
+      "status": "UNTESTED"
+    },
+    {
+      "id": "T-ETF-16",
+      "name": "etf_52w_high_breakout",
+      "one_liner": "Buy equity ETFs breaking to 52-week highs with volume confirmation.",
+      "economic_prior": "ETF highs reflect aggregate constituent strength; fewer idiosyncratic false breaks than single stocks.",
+      "signal": {
+        "universe": "Top 30 AUM US equity ETFs.",
+        "timeframe": "Weekly scan.",
+        "entry": "Long if close within 1% of 252d high and 20d avg volume > 60d avg volume.",
+        "exit": "Close below 20d low or 8 weeks.",
+        "benchmark_paired": "Equal-weight top 30 ETFs."
+      },
+      "free_data": "yfinance.",
+      "mutations": [
+        "sector_or_theme: sector ETFs only",
+        "long_only_in_up_market: require SPY 20d > 0",
+        "obscurity_rank_decile: thematic ETFs subset"
+      ],
+      "kill_hooks": ["K4_REGIME_ONLY_ILLUSION", "K2_PAIRED_EXCESS_FAIL", "K3_SIGN_FLIP"],
+      "failure_modes": ["Late cycle breakouts fail"],
+      "status": "UNTESTED"
+    }
+  ]
+}

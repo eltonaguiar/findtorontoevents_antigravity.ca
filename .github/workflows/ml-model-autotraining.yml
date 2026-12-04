@@ -186,7 +186,7 @@ jobs:
           GITHUB_OUTPUT: $GITHUB_OUTPUT
       
       - name: Train ML Consensus Model
-        if: steps.check.outputs.needs_training == 'true' && (github.event.inputs.model_type == 'all' || github.event.inputs.model_type == 'consensus')
+        if: steps.check.outputs.needs_training == 'true' && (github.event_name != 'workflow_dispatch' || github.event.inputs.model_type == 'all' || github.event.inputs.model_type == 'consensus')
         run: |
           echo "Training ML Consensus Model..."
           python3 << 'PYEOF'
@@ -223,7 +223,7 @@ jobs:
           PYEOF
       
       - name: Train Signal Quality Models
-        if: steps.check.outputs.needs_training == 'true' && (github.event.inputs.model_type == 'all' || github.event.inputs.model_type == 'quality')
+        if: steps.check.outputs.needs_training == 'true' && (github.event_name != 'workflow_dispatch' || github.event.inputs.model_type == 'all' || github.event.inputs.model_type == 'quality')
         run: |
           echo "Training Signal Quality Models..."
           python3 << 'PYEOF'

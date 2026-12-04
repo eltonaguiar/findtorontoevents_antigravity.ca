@@ -7,10 +7,30 @@
 
 set -euo pipefail
 
+# Never block on a credential prompt. A missing/expired token must fail fast,
+# not hang until the pull timeout (copy-trader run 46945853402 burned ~10 min
+# on five 60s pull timeouts and then tried to push a stale HEAD).
+export GIT_TERMINAL_PROMPT=0
+export GIT_ASKPASS=/bin/true
+# Don't kill slow-but-alive RPC transfers. Git's default low-speed guard
+# (1000 bytes/s for 30s) aborts healthy pushes/pulls on this busy repo with
+# "error: RPC failed; curl 28 Operation too slow" - seen repeatedly on
+# copy-trader scan (run 47144610813): every push attempt burned ~60s on two
+# curl-28 kills, and by the time the slow push finished the remote tip had
+# moved again, so every attempt was rejected "! [rejected] main -> main
+# (fetch first)" until the 300s commit budget ran out. 0 disables the limit.
+export GIT_HTTP_LOW_SPEED_LIMIT=0
+export GIT_HTTP_LOW_SPEED_TIME=999999
+
+GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=5
+START_EPOCH=$(date +%s)
+MAX_TOTAL_SECONDS=${MAX_TOTAL_SECONDS:-300} # keep commit step inside 10-min jobs (OBI)
 INITIAL_BACKOFF=3  # seconds
-GIT_NET_TIMEOUT=60  # seconds — kill hanging git network ops (pull/push) so we actually retry
-                     # instead of burning the job's timeout-minutes waiting on one hung call.
+GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT:-120}  # per-op cap. The low-speed guard no longer kills
+                                          # slow-but-alive transfers, and MAX_TOTAL_SECONDS
+                                          # below still bounds the whole step, so a longer
+                                          # per-op cap cannot overrun the job.
 
 commit_msg="$1"
 shift
@@ -23,6 +43,13 @@ fi
 
 git config user.name "github-actions[bot]"
 git config user.email "github-actions[bot]@users.noreply.github.com"
+# HTTP transport tuning for data-heavy pushes: no low-speed kill (see above),
+# a larger post buffer for big pack uploads, and HTTP/1.1 to avoid GitHub
+# server-side chunked stalls that surface as curl 28.
+git config http.lowSpeedLimit 0 || true
+git config http.lowSpeedTime 999999 || true
+git config http.postBuffer 524288000 || true
+git config http.version HTTP/1.1 || true
 
 # Auto-inject PAT into origin URL if available (fixes 403 for workflows without explicit token)
 _TOKEN="${TOKEN_FOR_PUSH:-${GH_PAT:-}}"
@@ -73,6 +100,10 @@ git stash 2>/dev/null || true
 backoff=$INITIAL_BACKOFF
 prior_push_rejected=false
 for attempt in $(seq 1 $MAX_RETRIES); do
+ if [ $(( $(date +%s) - START_EPOCH )) -ge $MAX_TOTAL_SECONDS ]; then
+  echo "::error::Commit/push budget ${MAX_TOTAL_SECONDS}s exhausted after $((attempt-1)) attempt(s); aborting instead of overrunning the job"
+  exit 1
+ fi
     echo "=== Push attempt $attempt/$MAX_RETRIES ==="
 
     # Fresh pull before each attempt (bounded by GIT_NET_TIMEOUT to avoid hangs).
@@ -82,10 +113,10 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # changes", the remote tip is never integrated, and every retry push is rejected
     # "fetch first" → all MAX_RETRIES fail (copy-trader run 46856040081, 2026-12-02).
     # autostash stashes those unstaged files, rebases, and restores them.
-    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+    timeout "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
         echo "Rebase failed or timed out, trying merge strategy..."
         git rebase --abort 2>/dev/null || true
-        timeout "${GIT_NET_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+        timeout "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
     }
 
     # Restore our stashed changes
@@ -133,34 +164,28 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     done
 
     if git diff --cached --quiet; then
-        # A rejected push leaves our commit in local HEAD, so the next attempt sees
-        # no staged diff. Previously this branch only VERIFIED the remote and exited 1
-        # ("A prior push was rejected and local HEAD is not present on origin/main"),
-        # which turned every push race into a red run even though the commit was
-        # ready to go. Push it instead, then verify.
-        if [ "$prior_push_rejected" = true ] && ! _remote_has_head; then
-            echo "No new diff, but local HEAD is ahead of origin/main — retrying push of existing commit"
-            push_output=$(timeout "${GIT_NET_TIMEOUT}" git push origin main 2>&1) && push_rc=0 || push_rc=$?
-            echo "$push_output" | _sanitize
-            if [ $push_rc -eq 0 ] || _remote_has_head; then
-                echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
-                exit 0
-            fi
-            echo "Push of existing commit failed on attempt $attempt, backing off ${backoff}s..."
-            sleep $backoff
-            backoff=$((backoff * 2))
-            continue
-        fi
-        echo "No changes after pull — already up to date"
+        # A rejected push leaves a committed HEAD but no staged diff. Reuse the
+        # common push/auth/retry path below, then prove that HEAD reached origin.
         if [ "$prior_push_rejected" = true ]; then
             if _remote_has_head; then
                 echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
                 exit 0
             fi
-            echo "::error::A prior push was rejected and local HEAD is not present on origin/main"
-            exit 1
+            echo "No new diff, but local HEAD is ahead of origin/main - retrying push of existing commit"
+            # Re-integrate the latest remote tip NOW, immediately before the push.
+            # With dozens of workflows writing to main, the base can move again
+            # between the loop-top pull and this push; pushing a stale base is the
+            # #1 cause of "! [rejected] main -> main (fetch first)" rejections.
+            # Rebasing here closes that window.
+            timeout "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+                echo "Pre-push rebase failed or timed out, trying merge strategy..."
+                git rebase --abort 2>/dev/null || true
+                timeout "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+            }
+        else
+            echo "No changes after pull — already up to date"
+            exit 0
         fi
-        exit 0
     fi
 
     # BUG FIX (issue #141): refuse to commit if any staged file contains unresolved
@@ -196,13 +221,26 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     echo "$push_output" | _sanitize
 
     if [ $push_rc -eq 0 ]; then
-        echo "Pushed successfully on attempt $attempt"
-        exit 0
+        if [ "$prior_push_rejected" = false ] || _remote_has_head; then
+            echo "Pushed successfully on attempt $attempt"
+            exit 0
+        fi
+        echo "::warning::Push returned success but origin/main does not contain local HEAD — retrying"
     fi
 
-    # Detect fatal auth errors — no point retrying
-    if echo "$push_output" | grep -qiE "403|401|Authentication|Permission denied"; then
-        echo "ERROR: Authentication/permission failure — aborting (no retry)"
+    # Ref-lock/non-fast-forward races are retryable, even when a SHA contains
+    # 401/403. Set the flag before continuing so a committed HEAD is re-pushed.
+    if echo "$push_output" | grep -qiE "cannot lock ref|but is at|failed to lock|stale info|remote rejected.*(is at|non-fast-forward|fetch first)"; then
+        prior_push_rejected=true
+        echo "Push rejected with a ref-lock/non-fast-forward race on attempt $attempt, retrying after fresh pull..."
+        sleep $backoff
+        backoff=$((backoff * 2))
+        continue
+    fi
+
+    # Keep HTTP status boundaries so hashes cannot be mistaken for auth errors.
+    if echo "$push_output" | grep -qiE "(^|[[:space:](])(401|403)([[:space:])]|$)|Authentication failed|Permission denied|remote: Permission to|could not read Username|terminal prompts disabled|could not read Password|invalid credentials|bad credentials"; then
+        echo "ERROR: Authentication/permission failure - aborting (no retry)"
         exit 1
     fi
 

@@ -52,7 +52,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-02: scheduled gate runs must queue behind their predecessor, not cancel it
 
 jobs:
   gate:

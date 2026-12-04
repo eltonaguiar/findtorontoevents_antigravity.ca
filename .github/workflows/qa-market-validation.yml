@@ -47,6 +47,38 @@ jobs:
       - name: Install dependencies
         run: pip install pandas numpy requests pymysql
 
+      # This gate validates the PUBLISHED snapshot. When the scheduled run is
+      # queued behind the other ~40 cron workflows, actions/checkout checks out
+      # the headSha captured at run creation — a copy of
+      # audit_dashboard/data/picks_now_live_pnl.json that is routinely older than
+      # the freshest one already pushed to main (and occasionally regressed by
+      # aggregate sweep commits such as "chore: refresh real forward baby picks",
+      # which re-publish a previous hour's generated_at). That produced
+      # STALE_SNAPSHOT failures even though a fresh snapshot exists on main (e.g.
+      # run 47161939601: 140 min old > 90 min limit while origin carried a
+      # 30-min-old snapshot). Adopt the freshest copy from origin/main when it is
+      # newer, so the gate measures the actual published artifact instead of a
+      # stale checkout race.
+      - name: Use freshest published snapshot
+        run: |
+          git fetch --quiet --depth=1 origin main || exit 0
+          git show FETCH_HEAD:audit_dashboard/data/picks_now_live_pnl.json > /tmp/freshest_picks.json 2>/dev/null || exit 0
+          python - <<'EOF'
+          import json, shutil
+          from datetime import datetime, timezone
+          def age_min(p):
+              try:
+                  gen = datetime.fromisoformat(str(json.load(open(p))["generated_at"]).replace("Z", "+00:00"))
+                  if gen.tzinfo is None:
+                      gen = gen.replace(tzinfo=timezone.utc)
+                  return (datetime.now(timezone.utc) - gen).total_seconds() / 60.0
+              except Exception:
+                  return float("inf")
+          if age_min("/tmp/freshest_picks.json") < age_min("audit_dashboard/data/picks_now_live_pnl.json"):
+              shutil.copy("/tmp/freshest_picks.json", "audit_dashboard/data/picks_now_live_pnl.json")
+              print("Adopted freshest published picks snapshot from origin/main")
+          EOF
+
       - name: Run QA ledger
         run: python tools/qa_ledger.py
         env:

@@ -6,24 +6,24 @@ name: Scrape events
 on:
   workflow_dispatch:
   schedule:
-    # 23:00 America/Toronto. This scrape is what refreshes the events database
+    # 23:58 America/Toronto. This scrape is what refreshes the events database
     # (events_sync.php at the end of the job), so these crons ARE the DB's
     # refresh time. GitHub cron is UTC-only and EST/EDT are an hour apart, so
-    # fire at both 04:00 UTC (23:00 EST) and 03:00 UTC (23:00 EDT); the `gate`
-    # job keeps whichever one actually lands on 23:00 local and drops the other.
-    - cron: '58 4 * * *'   # 04:00 UTC = 11:00 PM EST (winter)
-    - cron: '58 3 * * *'   # 03:00 UTC = 11:00 PM EDT (summer)
+    # fire at both 04:58 UTC (23:58 EST) and 03:58 UTC (23:58 EDT); the `gate`
+    # job evaluates the scheduled occurrence, not the delayed execution clock.
+    - cron: '58 4 * * *'   # 04:58 UTC = 11:58 PM EST (winter)
+    - cron: '58 3 * * *'   # 03:58 UTC = 11:58 PM EDT (summer)
 
 permissions:
   contents: write   # read + push for events.json and last_update.json
+  actions: read     # immutable run creation time for the seasonal cron gate
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # Keeps the 23:00 Toronto slot across daylight-saving changes: only one of the
-  # two crons matches local 23:00, and this job lets that one through.
+  # Only the cron whose occurrence is 23:58 Toronto passes, even after queuing.
   gate:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -31,15 +31,52 @@ jobs:
       run: ${{ steps.clock.outputs.run }}
     steps:
       - id: clock
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          hour=$(TZ=America/Toronto date +%H)
-          if [ "$hour" = "23" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "run=yes" >> "$GITHUB_OUTPUT"
-            echo "Proceeding — America/Toronto $(TZ=America/Toronto date '+%Y-%m-%d %H:%M %Z')"
-          else
-            echo "run=no" >> "$GITHUB_OUTPUT"
-            echo "Skipping — America/Toronto time is ${hour}:00, not the 23:00 slot"
-          fi
+          python3 <<'PY'
+          import json
+          import os
+          import subprocess
+          from datetime import datetime, timedelta, timezone
+          from zoneinfo import ZoneInfo
+
+          event = os.environ["GITHUB_EVENT_NAME"]
+          if event == "workflow_dispatch":
+              run = True
+              reason = "manual dispatch"
+          elif event == "schedule":
+              with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+                  cron = json.load(f)["schedule"]
+              slots = {"58 4 * * *": (4, 58), "58 3 * * *": (3, 58)}
+              if cron not in slots:
+                  raise SystemExit(f"Unexpected scrape schedule: {cron!r}")
+              created_at = subprocess.check_output(
+                  ["gh", "api",
+                   f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+                   "--jq", ".created_at"],
+                  text=True, timeout=30,
+              ).strip()
+              created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+              if created.tzinfo is None:
+                  raise ValueError("Run creation timestamp must include a timezone")
+              created = created.astimezone(timezone.utc)
+              hour, minute = slots[cron]
+              # Anchor the cron occurrence to run creation, never runner start
+              # or rerun time, which can be more than a day later.
+              occurrence = created.replace(hour=hour, minute=minute, second=0, microsecond=0)
+              if occurrence > created:
+                  occurrence -= timedelta(days=1)
+              local = occurrence.astimezone(ZoneInfo("America/Toronto"))
+              run = local.hour == 23
+              reason = f"cron {cron!r}, occurrence {local:%Y-%m-%d %H:%M %Z}"
+          else:
+              raise SystemExit(f"Unexpected scrape event: {event!r}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"run={'yes' if run else 'no'}\n")
+          print(f"{'Proceeding' if run else 'Skipping inactive seasonal cron'}: {reason}")
+          PY
 
   scrape:
     needs: gate

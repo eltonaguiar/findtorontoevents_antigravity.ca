@@ -1,9 +1,12 @@
 name: Deploy Rise of the Claw Dashboard
 
 on:
-  # Run every 30 minutes to avoid overlap (scanner + deploy often takes 15-27 min).
+  # Run twice hourly, but not at :19. The GitHub-managed pages-build-deployment
+  # branch build deploys around :33-:35; a :19 run (15-27 min) is still in
+  # progress then and collides on the github-pages environment (HTTP 400).
+  # :02 finishes by ~:29 and :49 by ~:16, both clear of the branch build.
   schedule:
-    - cron: '49,19 * * * *'
+    - cron: '49,2 * * * *'
   # Allow manual trigger
   workflow_dispatch:
   # Push trigger REMOVED — was triggering on nearly every CI commit (80% cancellation rate).
