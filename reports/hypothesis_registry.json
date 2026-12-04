@@ -5614,6 +5614,75 @@
             "result": null,
             "kill_reason": null,
             "banned_check": "same signals, same instruments, same costs as H-282: this is a geometry replication, not independent evidence, and it cannot confirm the signal on its own."
+        },
+        {
+            "id": "H-284",
+            "asset_class": "FUTURES",
+            "family": "trend_vol_breadth_gate",
+            "description": "Base = FU-06 trend_vol_filter as implemented in tools/registry_measure.py r_fu06: universe CL=F, GC=F, HG=F, NG=F daily; signal on bar i close when close_i > SMA200_i AND rolling20 std of daily returns <= its trailing 252-bar 60th percentile; entry at bar i+1 open; exit at close of the 5th bar after entry or earlier per registry rule (max_bars=5, no stop, no target); cost 6 bps round trip. VARIATION adds one gate: at bar i, count how many of the four majors have close > SMA200; require >= 3 of 4 (i.e. >= 0.75 breadth) for the long to be taken. Signal uses only closes up to and including bar i; execution at i+1 open.",
+            "test_statistic": "mean net_pct per resolved trade; must hold in BOTH halves independently: IS 2021-12-04..2024-12-03 and OOS 2024-12-04..2026-12-04, n>=100 each, mean>0 and t>=2 in each",
+            "acceptance_criteria": {
+                "min_n_per_half": 100,
+                "min_mean_net_pct_gt": 0.0,
+                "min_t_per_half": 2.0,
+                "must_beat_base_in_oos": true,
+                "note": "both halves must pass independently; a good pooled number with a failing half is a fail"
+            },
+            "economic_prior": "Trend-following whipsaws when the complex is internally split and trends when it is internally aligned. Breadth across four economically distinct commodities (energy, metals, precious, gas) is a regime measure computed only from prior closes; it should raise the conditional hit rate of a trend entry without changing the entry rule. If breadth carries no information, this variation should be indistinguishable from the base out-of-sample.",
+            "status": "UNTESTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": null,
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Pre-registered per M-107 before backtest."
+            },
+            "banned_check": "Not a re-test of H-008 (yield-curve z-score), H-010 (PEAD), H-014 (on-chain), H-012 (funding arb) - none of those are a commodity trend-following breadth gate. Distinct from FU-06-V1 (trend_vol_filter_optimized), which tunes parameters rather than adding a cross-asset state variable."
+        },
+        {
+            "id": "H-285",
+            "asset_class": "ETF",
+            "family": "sector_momentum_crash_gate",
+            "description": "Base = ET-02 sector_momentum_12_1 exactly as tools/registry_measure.py r_et02 implements it: universe SPY, QQQ, GLD, TLT, IWM; every 21 bars on the SPY calendar, rank the five by 12-1 momentum (close.pct_change(231).shift(21), i.e. lagged one month), take the top 3, enter each at that bar's open, exit at the open 21 bars later, equal weight, cost 8 bps round trip per leg. VARIATION adds one gate: at each rebalance bar i, rebalance normally only if BOTH (a) SPY close[i-1] > SPY SMA200[i-1] and (b) VIX close[i-1] <= the 80th percentile of VIX closes over the trailing 252 bars. If the gate is off, no new positions are opened for that period (the book sits in cash for the 21 bars). The gate is evaluated on bar i-1, so it cannot read the bar whose open it trades.",
+            "test_statistic": "mean net_pct per resolved leg in both halves independently: IS from each symbol's first available bar to 2018-12-31, OOS 2019-01-01..2026-12-04; n>=100 each, mean>0 and t>=2 in each; plus must beat the ungated base in the OOS half",
+            "acceptance_criteria": {
+                "min_n_per_half": 100,
+                "min_mean_net_pct_gt": 0.0,
+                "min_t_per_half": 2.0,
+                "must_beat_base_in_oos": true,
+                "note": "both halves must pass independently; a good pooled number with a failing half is a fail"
+            },
+            "economic_prior": "12-1 cross-asset momentum has a known crash leg: it fails hardest at regime transitions (Daniel-Moskowitz momentum crash), exactly when a trend break or a vol spike is happening. A gate that stands aside when the equity trend has broken or implied vol is in its top quintile removes the period in which the strategy's correlation to the market flips, at the cost of missing some recoveries. The gate uses only prior closes, and the mechanism is a documented property of momentum, not a fitted parameter.",
+            "status": "UNTESTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": null,
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Pre-registered per M-107 before backtest."
+            },
+            "banned_check": "Not a re-test of H-008 (yield-curve z-score), H-010 (PEAD), H-014 (on-chain), H-012 (funding arb). Distinct from ET-03 trend_filter_200d, which is a single-asset SPY trend rule, and from ET-12 gap_down_reclaim; this is a gate layered on a 5-ETF cross-sectional momentum book."
+        },
+        {
+            "id": "H-286",
+            "asset_class": "FUTURES",
+            "family": "trend_vol_atr_trailing_exit",
+            "description": "Base = FU-06 (same universe and entry as H-284 base: CL=F, GC=F, HG=F, NG=F; close > SMA200 and vol <= 60th pct; entry i+1 open; cost 6 bps). VARIATION changes ONLY the exit geometry: from entry, place an ATR(14)-based trailing stop at 2.0 x ATR below the highest close since entry for longs; hard max hold 10 bars, exit at that bar's close if not stopped. Exit is checked on each bar's low (stop) with the stop level computed from closes strictly before that bar, so the stop cannot use the bar it fills on.",
+            "test_statistic": "mean net_pct per resolved trade in both halves independently (IS/OOS as above, n>=100 each, mean>0 and t>=2), plus net/gross cost survival >= 60%",
+            "acceptance_criteria": {
+                "min_n_per_half": 100,
+                "min_mean_net_pct_gt": 0.0,
+                "min_t_per_half": 2.0,
+                "cost_survival_min": 0.6,
+                "must_beat_base_in_oos": true
+            },
+            "economic_prior": "The published trend_vol shape shows PF near 2.4 at roughly a 24% win rate, which is the signature of cutting winners at a fixed 5-bar clock while letting the losers run to the same clock. A trailing stop lets the winning tail extend and cuts the losing tail earlier; if the entry has real trend information, the improvement should appear in the same trades, and it should survive in the out-of-sample half.",
+            "status": "UNTESTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": null,
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Pre-registered per M-107 before backtest."
+            },
+            "banned_check": "Not a re-test of any killed family. It is not a parameter sweep: exactly one geometry change (trailing ATR exit + 10-bar cap) against the registry exit."
         }
     ],
     "fork2_new_signals": [
