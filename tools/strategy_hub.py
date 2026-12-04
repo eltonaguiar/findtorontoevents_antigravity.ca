@@ -499,38 +499,19 @@ def seed_self():
     return path
 
 
-def ingest():
-    files = sorted(glob.glob(os.path.join(SUB, "*.json")))
-    errors, rows, agents = [], [], []
-    for p in files:
-        try:
-            with open(p) as fh:
-                d = json.load(fh)
-        except Exception as e:
-            errors.append(f"{os.path.basename(p)}: unreadable ({e})")
-            continue
-        if d.get("protocol") != "strategy-record/v1":
-            errors.append(f"{os.path.basename(p)}: protocol must be strategy-record/v1")
-            continue
-        agents.append(d.get("agent") or os.path.basename(p)[:-5])
-        for s in d.get("strategies", []):
-            missing = [k for k in MANDATORY if s.get(k) in (None, "")]
-            if missing:
-                errors.append(f"{d.get('agent')}/{s.get('id', '?')}: missing {','.join(missing)}")
-                continue
-            if s["asset_class"] not in CLASSES:
-                errors.append(f"{d.get('agent')}/{s['id']}: bad asset_class {s['asset_class']}")
-                continue
-            if s["status"] not in STATUSES:
-                errors.append(f"{d.get('agent')}/{s['id']}: bad status {s['status']}")
-                continue
-            ev = s.get("evidence") or {}
-            s = dict(s)
-            s["agent"] = d.get("agent")
-            s["source_file"] = os.path.basename(p)
-            s["code_path"] = (s.get("code_path") or s.get("source_doc")
-                              or (d.get("code_path") if isinstance(d.get("code_path"), str) else ""))
-            rows.append(s)
+def reclassify_from_trades(rows, default_tier=None):
+    """Recompute n / mean / t / pf from rows' own trades, then the ladder.
+
+    The ladder must never read a headline a submitter shipped next to its own
+    trades: the two can disagree, so the numbers are rebuilt from per-trade rows
+    and the status is derived from them. Called twice - on ingest, and again after
+    apply_measured_ledgers() attaches measured trades to rows that shipped n=0.
+    Without the second call a row that arrives with no evidence keeps the OBSERVE
+    the ladder gave it at n=0 and never sees the measurement it was given.
+
+    default_tier stamps trades that carry no tier of their own: a measured ledger
+    is a bar replay, so callers pass BACKTEST and the FORWARD/PROVEN cap binds.
+    """
     # The ledger is the source of truth. If per-trade rows exist, recompute n / mean / t
     # from them and derive the status from the pre-registered ladder - never trust a
     # headline that shipped alongside its own trades, because the two can disagree.
@@ -578,6 +559,8 @@ def ingest():
             s["evidence"] = ev
             _tiers = {tr.get("tier") for tr in tr if tr.get("tier")}
             tier = list(_tiers)[0] if len(_tiers) == 1 else None
+            if tier is None and default_tier:
+                tier = default_tier
             s["status"] = ladder(n, mean, t, pf)
             # FORWARD and PROVEN mean "validated ahead of the data". A bar replay cannot
             # earn those words no matter how good the t-stat is; it caps at CANDIDATE.
@@ -593,6 +576,44 @@ def ingest():
                 s["status_source"] = "proxy measurement - ladder not applied"
             else:
                 s["status_source"] = "computed from ledger"
+
+
+def ingest():
+    files = sorted(glob.glob(os.path.join(SUB, "*.json")))
+    errors, rows, agents = [], [], []
+    for p in files:
+        try:
+            with open(p) as fh:
+                d = json.load(fh)
+        except Exception as e:
+            errors.append(f"{os.path.basename(p)}: unreadable ({e})")
+            continue
+        if d.get("protocol") != "strategy-record/v1":
+            errors.append(f"{os.path.basename(p)}: protocol must be strategy-record/v1")
+            continue
+        agents.append(d.get("agent") or os.path.basename(p)[:-5])
+        for s in d.get("strategies", []):
+            missing = [k for k in MANDATORY if s.get(k) in (None, "")]
+            if missing:
+                errors.append(f"{d.get('agent')}/{s.get('id', '?')}: missing {','.join(missing)}")
+                continue
+            if s["asset_class"] not in CLASSES:
+                errors.append(f"{d.get('agent')}/{s['id']}: bad asset_class {s['asset_class']}")
+                continue
+            if s["status"] not in STATUSES:
+                errors.append(f"{d.get('agent')}/{s['id']}: bad status {s['status']}")
+                continue
+            ev = s.get("evidence") or {}
+            s = dict(s)
+            s["agent"] = d.get("agent")
+            s["source_file"] = os.path.basename(p)
+            s["code_path"] = (s.get("code_path") or s.get("source_doc")
+                              or (d.get("code_path") if isinstance(d.get("code_path"), str) else ""))
+            rows.append(s)
+    # The ledger is the source of truth. If per-trade rows exist, recompute n / mean / t
+    # from them and derive the status from the pre-registered ladder - never trust a
+    # headline that shipped alongside its own trades, because the two can disagree.
+    reclassify_from_trades(rows)
 
     # One id must appear once. Keep the copy with the most trades (freshest evidence)
     # and record the collision instead of silently rendering two rows.
@@ -2763,6 +2784,7 @@ def apply_measured_ledgers(rows):
         r["status_note"] = ("no feed in this repo" + ("; %d placeholder trade(s) rejected" % n_rej)
                             if n_rej else "no feed in this repo")
     n = 0
+    attached = []
     for r in rows:
         if ((r.get("evidence") or {}).get("n") or 0) > 0:
             continue
@@ -2779,7 +2801,14 @@ def apply_measured_ledgers(rows):
                             % (v.get("code_path"), fn),
         }
         n += 1
+        attached.append(r)
     if n:
+        # Classify on the trades that were just attached. Ingest already ran the ladder,
+        # but it ran on the row's n=0 evidence, so without this second pass a rule with
+        # a measured, losing ledger keeps the OBSERVE it earned by having no evidence.
+        reclassify_from_trades(attached, default_tier="BACKTEST")
+        for r in attached:
+            r["status_source"] = "computed from measured ledger (attached at n=0)"
         print("attached measured trades to %d row(s) that reported n=0" % n)
     return rows
 
