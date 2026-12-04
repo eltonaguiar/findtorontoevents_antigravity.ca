@@ -577,6 +577,27 @@ jobs:
           </html>
           EOF
 
+          # S2 soft-mask visibility: dozens of `cp … || true` above can omit packs
+          # while the job stays green. Surface missing *critical* paths once.
+          missing=""
+          for req in \
+            _site/riseoftheclaw/index.html \
+            _site/riseoftheclaw/data/live_competition.json \
+            _site/riseoftheclaw/data/live_signals_now.json \
+            _site/alpha/index.html \
+            _site/regime/index.html \
+            _site/hub/index.html
+          do
+            if [ ! -f "$req" ] && [ ! -d "$req" ]; then
+              missing="$missing $req"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning title=Rise of Claw critical packs missing::Deploy will proceed but these expected paths are absent:$missing"
+          else
+            echo "Critical pack check: OK"
+          fi
+
           echo " Unified GitHub Pages deployment directory ready"
           echo " Structure:"
           ls -lah _site/
