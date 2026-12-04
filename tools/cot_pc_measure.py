@@ -44,7 +44,7 @@ def load_prices(sym):
         from tools.panel_paths import clean_fx_spikes, panel_file
     # Longest history, not the sanitised spelling: `EURUSD_X_1d.csv` starts in
     # 2021 and silently truncated every FOREX measurement built on this loader.
-    p = panel_file(sym) or os.path.join(PANEL, "%s_1d.csv" % sym.replace("=", "_"))
+    p = panel_file(sym) or os.path.join(PANEL, "%s_1d.csv" % sym.replace("=", "_"))  # panel-filename-ok: fallback only when panel_file finds nothing
     if not os.path.exists(p):
         raise FileNotFoundError(p)
     d = pd.read_csv(p)
@@ -155,6 +155,44 @@ def stats(tr):
             "oos": _h([t["net_pct"] for t in oos])}
 
 
+LEDGER = os.path.join(ROOT, "research", "theory_lab", "observe_ledger.json")
+
+
+def update_ledger(out):
+    """Persist these measurements where the hub actually reads them.
+
+    strategy_hub.apply_measured_ledgers() attaches trades from this ledger to hub
+    rows that report n=0. Writing only the JSON report left the page showing the
+    old sample: after the panel-loader fix produced 933 FX-05 trades, the hub
+    still displayed the pre-fix 620 because nothing rewrote this file.
+    """
+    if not os.path.exists(LEDGER):
+        return []
+    try:
+        doc = json.load(open(LEDGER))
+    except Exception as e:  # a corrupt ledger must not fail the measurement
+        print("ledger not updated (%s)" % e)
+        return []
+    rules = doc.setdefault("rules", {})
+    written = []
+    for key, s in out.items():
+        name = key.split()[-1]                      # "H-295 FX-05 cot_extreme_fade" -> cot_extreme_fade
+        entry = dict(rules.get(name) or {})
+        entry.setdefault("id", key)
+        entry["summary"] = {k: s.get(k) for k in ("n", "mean_net_pct", "t", "pf", "wr")}
+        entry["window"] = s.get("window")
+        entry["trades"] = s.get("trades") or []
+        entry["is"], entry["oos"] = s.get("is"), s.get("oos")
+        entry["verdict"] = s.get("verdict")
+        entry["code_path"] = "tools/cot_pc_measure.py"
+        entry["measured_at"] = pd.Timestamp.utcnow().date().isoformat()
+        rules[name] = entry
+        written.append((name, entry["summary"].get("n")))
+    doc["generated_at"] = pd.Timestamp.utcnow().isoformat()
+    json.dump(doc, open(LEDGER, "w"), indent=1)
+    return written
+
+
 def verdict(s, min_n=100):
     if s.get("n", 0) < min_n:
         return "INSUFFICIENT_N"
@@ -203,6 +241,8 @@ def main():
              s.get("oos", {}).get("n"), s.get("oos", {}).get("mean"), s["verdict"]))
 
     json.dump(out, open(OUT, "w"), indent=1)
+    for name, n in update_ledger(out):
+        print("ledger %-28s n=%s" % (name, n))
     print("\nwrote", os.path.relpath(OUT, ROOT))
     return 0
 

@@ -48,7 +48,7 @@ CLS_MAP = {"EQUITY_LARGE": "EQUITY", "EQUITY_CHEAP": "PENNY",
 
 # ----------------------------------------------------------------- file access
 def fname(sym: str) -> str:
-    return sym.replace("=", "_").replace("/", "_") + "_1d.csv"
+    return sym.replace("=", "_").replace("/", "_") + "_1d.csv"  # panel-filename-ok: fallback only; frame() resolves via panel_file first
 
 
 _LOADED = {}

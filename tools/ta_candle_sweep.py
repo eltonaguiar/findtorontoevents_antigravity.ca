@@ -38,7 +38,10 @@ CLASS_UNIVERSE = {
     "ETF": ["SPY", "QQQ", "IWM", "SPX"],
     "BOND": ["TLT", "IEF", "SHY", "HYG", "LQD"],
     "COMMODITY": ["GC=F", "CL=F", "SI=F", "HG=F", "NG=F"],
-    "FOREX": ["EURUSD=X", "GBPUSD=X", "USDJPY=X", "AUDUSD=X"],
+    # The seven pairs the z-fade pre-registrations use (H-303 widened this from
+    # the four majors; NZD/CAD/CHF had no panel file before 2026-12-04).
+    "FOREX": ["EURUSD=X", "GBPUSD=X", "USDJPY=X", "AUDUSD=X",
+              "NZDUSD=X", "USDCAD=X", "USDCHF=X"],
 }
 COST = {"CRYPTO": 20, "MEMECOIN": 60, "EQUITY": 10, "ETF": 8, "BOND": 6,
         "COMMODITY": 12, "FOREX": 4}

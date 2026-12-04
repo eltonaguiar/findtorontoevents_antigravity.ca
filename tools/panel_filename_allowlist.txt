@@ -1,0 +1,14 @@
+# Files allowed to BUILD a `*_1d.csv` name from a symbol, with the reason.
+# Enforced by tools/check_panel_filename_resolution.py (CI: panel-filename-guard).
+#
+# Format:  <path relative to repo root>  <reason>       (two spaces or a tab)
+#
+# The bug this gate exists for: `"%s_1d.csv" % sym.replace("=", "_")` reads
+# `EURUSD_X_1d.csv` (1,300 rows, 2021+) instead of `EURUSD=X_1d.csv` (5,971 rows,
+# 2003+), which silently removed FOREX's in-sample period. Readers must use
+# panel_paths.panel_file() / candidates(). Writers and the resolver itself are
+# exempt here; anything else needs a reason and a reviewer's eye.
+
+tools/panel_paths.py               The resolver: enumerating both spellings is its job.
+tools/check_panel_filename_resolution.py   Its own docstring quotes the pattern it bans.
+tools/buyhold_baseline.py          Private cache (data/cache/buyhold, close-only files written and read by this tool). No dual spelling of any symbol exists there.

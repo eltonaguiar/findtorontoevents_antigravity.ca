@@ -1,0 +1,113 @@
+# Seven-pair FOREX battery and hub reconciliation
+
+Date: 2026-12-04. PAPER ONLY. Follows `updates/2026-12-04-battery-rerun-and-fx-volume-coverage.md`.
+
+Two asks: (1) reconcile the corrected FX numbers onto the Strategy Hub rows and
+verify they render, (2) widen the FOREX battery to the seven-pair z-fade universe
+and see whether the null survives a broader cross-section.
+
+## 1. The hub was serving a stale FX-05
+
+After the panel-loader fix, `registry_measure` produced new FX numbers and the hub
+picked four of them up immediately (FX-02 502, FX-06 230, FX-09 1,104, FX-10
+1,643) because those rows are served from `submissions/buffy_registry_daily.json`.
+
+**FX-05 was not.** It is served from `submissions/buffy.json` with `n: 0`, and the
+hub attaches its trades afterwards from `research/theory_lab/observe_ledger.json`.
+`cot_pc_measure.py` re-measured FX-05 at **n=933** but wrote only
+`reports/h295_h296_h297_measure_2026-12-04.json` — never the ledger — so the page
+kept showing the pre-fix **n=620, t=+0.38**.
+
+Fix: `cot_pc_measure.update_ledger()` now writes each measurement back into the
+ledger the hub reads (summary, window, trades, IS/OOS, verdict), and
+`main()` calls it after writing the report. The ledger is the single source the
+hub consults, so any future re-measurement reaches the page without a manual edit.
+
+| row | before | after |
+|---|---|---|
+| FX-05 | n=620, t=+0.38, pf=1.05 | **n=933, t=−0.18, pf=0.98** (IS 680 / OOS 253) |
+| CM-02 (H-296) | n=602 | n=894 (IS 647 / OOS 247) |
+| OP-10 (H-297) | n=518 | n=518 (unchanged) |
+
+Rendered check (`python3 tools/strategy_hub.py`, 171 strategies / 12 agents, "code
+links: every code_path resolves"):
+
+    FX-05  cot_extreme_fade   status=OBSERVE     n=933   t=-0.18  pf=0.98
+    FX-10  doji_break         status=ELIMINATED  n=1643  t=-1.92  pf=0.89
+    FX-02  zscore_200d_fade   status=ELIMINATED  n=502   t=-1.29  pf=0.93
+
+**One inconsistency found and left visible:** FX-05 carries a negative measured
+edge but still shows `OBSERVE`, while FX-02/06/09/10 show `ELIMINATED`. The
+elimination ladder runs during `ingest()`, before `apply_measured_ledgers()`
+attaches the ledger trades, so rows that arrive with `n=0` are classified before
+their evidence exists. Fixing the ladder order is a separate change (it would
+reclassify other ledger-fed rows too) and is not done here.
+
+## 2. Seven-pair universe: the null survives, and deepens
+
+Three pairs were missing from the panel entirely. Fetched 2026-12-04 from
+yfinance under the **unsanitised** spelling so `panel_paths` resolves them:
+
+| pair | bars | window |
+|---|---|---|
+| NZDUSD=X | 5,972 | 2003-12-01..2026-12-04 |
+| USDCAD=X | 6,039 | 2003-09-17..2026-12-04 |
+| USDCHF=X | 6,037 | 2003-09-17..2026-12-04 |
+
+Pre-registered as **H-303 before the run** (the question was whether the four-major
+0-survivor result was a universe artefact), then `CLASS_UNIVERSE["FOREX"]` widened
+to the seven pairs the z-fade pre-registrations already use.
+
+Result — **H-303 REJECTED, 0 of 21 FX cells survive** at the same 153-cell bar
+(|t| ≈ 3.59):
+
+| evidence | four pairs | seven pairs |
+|---|---|---|
+| cells | 20 | 21 (+range_break) |
+| survivors | 0 | 0 |
+| `rsi2_lt10_h5` | n=2,871, t=−1.25 | **n=4,915, t=−2.10** |
+| `rsi2_lt5_h3` | n=3,329, t=−1.40 | **n=5,680, t=−2.60** |
+| `soldiers_h5` OOS | t=−3.89 (n=143) | t=−3.04 (n=207) |
+| `hammer_h5` OOS | t=−2.47 (n=169) | t=−3.06 (n=258) |
+
+Trade counts roughly doubled and the readings moved **further negative, not
+positive**. Two cells are now significantly unprofitable after 4bp cost at the
+pooled level (`rsi2_lt5_h3` t=−2.60, `rsi2_lt10_h5` t=−2.10) — that is a stronger
+statement than "no edge": the classic oversold-bounce rules lose money in FX
+reliably enough to detect.
+
+`range_break_h10` (H-302) re-measured on the wider panel at n=407, pooled t=0.39,
+IS t=0.74, OOS t=−0.60 — still fails both legs, verdict unchanged.
+
+Non-FX cells are untouched by the widening (class universe for CRYPTO/EQUITY/ETF/
+BOND/COMMODITY unchanged); the battery still reports 153 cells / 25 survivors.
+
+## Verification
+
+- `py_compile` on `cot_pc_measure.py`, `ta_candle_sweep.py` and the guard — OK.
+- Panel resolution: `panel_paths.describe('NZDUSD=X')` picks the new long file;
+  all seven pairs load with 2003+ history.
+- `cot_pc_measure.py` run: prints the three measurements and
+  `ledger cot_extreme_fade n=933`, `cot_commercial_net_long n=894`,
+  `put_call_ratio_extreme n=518`.
+- Ledger diff against `main`: exactly two rules changed (620→933, 602→894), same
+  24 rule keys, nothing else touched.
+- Hub: ingest shows the numbers above; page build writes
+  `strategies.html` (1.24 MB) + `strategies_hub.json` with FX-05/FX-10 carrying
+  the new evidence and every code_path resolving.
+- Battery: 153 tests, 25 survivors, 21 FX cells, 0 FX survivors, one
+  `NOT_MEASURABLE` FX row.
+
+## Limitations
+
+- `observe_ledger.json` carries the trades and summaries the hub displays; the hub
+  page itself is regenerated by the hourly `strategy-hub-db-publish.yml` cron, so
+  the committed ledger is the durable fix and the page catches up on its own. The
+  regenerated `strategies.html`/`strategies_hub.json` were **not** committed
+  (generated artefacts, rewritten hourly).
+- The elimination-ladder-ordering inconsistency above is documented, not fixed.
+- The three new pairs are a single yfinance download with no independent
+  cross-check against another vendor; the spike quarantine runs on them but no
+  second source confirms the recent prints.
+- Nine pairs remain unmeasured (CAD/CHF crosses, Scandies); the null now rests on
+  seven rather than four, not on "all of FX".

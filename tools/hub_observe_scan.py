@@ -95,7 +95,8 @@ def bars(sym):
     """Daily bars from cache, refreshing only when stale or REFRESH=1."""
     CACHE.mkdir(parents=True, exist_ok=True)
     safe = sym.replace("=", "_").replace("^", "").replace("/", "_")
-    path = CACHE / ("%s_1d.csv" % safe)   # write target, deliberately unchanged
+    # panel-filename-ok: WRITE target only (refreshes hold LOOKBACK_YEARS); reads use panel_file
+    path = CACHE / ("%s_1d.csv" % safe)
     # Read the longest available file, but never write over it: a refresh here
     # downloads only LOOKBACK_YEARS=5, so writing to the cron's 20-year
     # EURUSD=X_1d.csv would truncate history everyone else reads. Refreshes go
