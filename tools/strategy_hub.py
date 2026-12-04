@@ -91,7 +91,12 @@ def clustered_stats(trades):
     for t in trades:
         if not isinstance(t.get("net_pct"), (int, float)):
             continue
-        day = str(t.get("entry_ts") or t.get("signal_ts") or t.get("exit_ts") or "")[:10]
+        # entry_utc/exit_utc come last: some ledgers (R6, R18, R2, R13) are
+        # stamped only in UTC, and without these keys every trade collapsed
+        # into one empty-day cluster, so the hub displayed the iid t under a
+        # clustering label.
+        day = str(t.get("entry_ts") or t.get("signal_ts") or t.get("exit_ts")
+                  or t.get("entry_utc") or t.get("exit_utc") or "")[:10]
         pairs.append((day, float(t["net_pct"])))
     if not pairs:
         return {}
@@ -2362,15 +2367,22 @@ def gate_audit_panel():
            "mechanically exact specs across %d families; the engine backtested every one "
            "under the hub contract (signal close t / entry open t+1, stop-first, stated "
            "cost, entry-date clustered t, IS/OOS split 2019-01-01). <b>%d cleared the "
-           "gates.</b>" % (d.get("generated_at") or "?", len(panels), n_spec, len(panels),
-                            n_pass)]
+           "gates.</b> Click any panel below to expand its spec table and full verdict."
+           % (d.get("generated_at") or "?", len(panels), n_spec, len(panels),
+              n_pass)]
     for p in panels:
-        out.append("<div class='tabh'>Panel %s &mdash; %s <span class='meta'>(model "
-                   "served: %s)</span></div>"
-                   % (html.escape(str(p.get("subagent") or "?")),
-                      html.escape(str(p.get("family") or "")),
-                      html.escape(str(p.get("model_served") or "n/a"))))
+        pid = html.escape(str(p.get("subagent") or "?"))
+        fam = html.escape(str(p.get("family") or ""))
+        model = html.escape(str(p.get("model_served") or "n/a"))
+        verdict = html.escape(str(p.get("verdict") or ""))
+        verdict_short = (verdict[:220] + "…") if len(verdict) > 220 else verdict
         ps = passers(p)
+        out.append("<details class='gatepanel'><summary>Panel %s &mdash; %s "
+                   "<span class='meta'>(model served: %s)</span>"
+                   " <span class='gverdict'>verdict:</span> <i>%s</i>"
+                   " <span class='gtoggle'>&#9656;</span></summary>"
+                   % (pid, fam, model, verdict_short))
+        out.append("<div class='body'>")
         if ps:
             tr = "".join(
                 "<tr><td>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
@@ -2383,7 +2395,9 @@ def gate_audit_panel():
             out.append("<table class='legend'><tr><th>spec (engine numbers)</th><th>n</th>"
                        "<th>t clustered</th><th>PF</th><th>OOS t</th><th>t @ 2x cost</th>"
                        "<th>gate</th></tr>%s</table>" % tr)
-        out.append("<div class='meta'>Verdict: %s</div>" % html.escape(str(p.get("verdict") or "")))
+        out.append("<div class='meta'>Full verdict: %s</div>" % verdict)
+        out.append("<div class='meta' style='margin-top:4px'><a href='/code/research/hermes_edge_lab/gate_audit.json' target='_blank'>open gate_audit.json source</a> &middot; panel %s</div>" % pid)
+        out.append("</div></details>")
     if d.get("consensus"):
         out.append("<div class='fresh' style='border-color:#58a6ff'><b>Consensus:</b> %s</div>"
                    % html.escape(str(d["consensus"])))
@@ -2395,6 +2409,18 @@ def gate_audit_panel():
     out.append("</div>")
     return "".join(out)
 
+
+def _load_qol_js():
+    """Load the QoL search + CSV-export JS block from its sidecar file.
+    Kept out of the page template so backslash-heavy JS never has to survive
+    Python string-literal escaping.
+    """
+    p = os.path.join(ROOT, "tools", "strategy_hub_qol_searchcsv.js")
+    try:
+        with open(p, encoding="utf-8") as fh:
+            return fh.read()
+    except Exception:
+        return ""
 
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
@@ -2709,15 +2735,29 @@ def render(rows, errors, agents):
             "notes": evd.get("notes"),
             "audit3": audit3_result,
         }
+        _dd_id = str(s.get("id") or s.get("name") or "")
+        _dd_cp = str(s.get("code_path") or "")
+        _dd_owner = html.escape(str(s.get("agent") or ""), quote=True)
+        _dd_base = html.escape(os.path.basename(_dd_cp)) if _dd_cp else ""
+        _q = " ".join([str(s.get("asset_class") or ""), str(s.get("agent") or ""),
+                       str(s.get("name") or ""), str(s.get("rule") or ""),
+                       str(s.get("id") or ""), str(s.get("data_source") or ""),
+                       _dd_cp, str(s.get("falsifier") or "")]).lower()
+        if linkable(_dd_cp):
+            dd_cell = ("<a class='ddlink' href='drilldown_v4.html#%s' title='drilldown v4 - code_path owner: %s'>v4 &#10548; %s &middot; %s</a>"
+                       % (html.escape(_dd_id, quote=True), _dd_owner, _dd_owner, _dd_base))
+        else:
+            dd_cell = ("<a class='ddlink' href='drilldown_v4.html#%s' title='drilldown v4 - code_path owner: %s (no local code_path)'>v4 &#10548; %s</a>"
+                       % (html.escape(_dd_id, quote=True), _dd_owner, _dd_owner))
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
             " data-hz='{hz}' data-stamp='{ds}'"
-            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
+            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
             "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
-            "<td class='why'>{why}</td></tr>".format(
+            "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
                 side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html, hzcell=hzcell,
@@ -2737,6 +2777,7 @@ def render(rows, errors, agents):
                 rk=STATUSES.index(s["status"]),
                 namea=html.escape(s["name"], quote=True),
                 detail=html.escape(json.dumps(detail), quote=True),
+                q=html.escape(_q, quote=True), dd=dd_cell,
                 mean=f"{mean:+.3f}" if isinstance(mean, (int, float)) else "-",
                 # A t on 2 trades is arithmetic, not evidence: the two marks agree
                 # to 4 decimal places and the ratio prints t=-17.89. Anyone ranking
@@ -3276,6 +3317,23 @@ nav#tabs button.on small{color:#dbe9ff}
 .tp{margin-top:4px}
 .tp h2{font-size:1.02rem;margin:12px 0 6px;color:#58a6ff;letter-spacing:.04em}
 .tabh{font-weight:700;color:#58a6ff;margin:10px 0 4px}
+#hubtoolbar{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+#hubsearch{background:#0d1117;border:1px solid #30363d;color:#e6edf3;border-radius:8px;padding:6px 12px;font-size:.84rem;width:min(420px,100%)}
+#hubsearch:focus{outline:none;border-color:#1f6feb}
+#csvexp{background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:.82rem;font-weight:600}
+#csvexp:hover{border-color:#1f6feb;background:#1f6feb;color:#fff}
+#hubcount{color:#8b949e;font-size:.78rem}
+td.dd{white-space:nowrap}
+a.ddlink{color:#58a6ff;text-decoration:none;font-weight:600;font-size:.78rem}
+a.ddlink:hover{text-decoration:underline}
+.gatepanel{background:#161b22;border:1px solid #30363d;border-radius:8px;margin:8px 0;padding:0}
+.gatepanel summary{cursor:pointer;padding:8px 12px;font-weight:700;color:#58a6ff;list-style:none;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.gatepanel summary::-webkit-details-marker{display:none}
+.gatepanel[open] summary{border-bottom:1px solid #30363d}
+.gatepanel .gtoggle{color:#8b949e;margin-left:auto;transition:transform .15s}
+.gatepanel[open] .gtoggle{transform:rotate(90deg)}
+.gatepanel .body{padding:8px 12px}
+.gverdict{color:#8b949e;font-weight:400;font-size:.78rem}
 </style></head><body>
 <h1>Strategy Hub</h1>
 <div class="meta">protocol strategy-record/v1 · __COUNT__ strategies from __NAGENTS__ agent(s) · generated __GEN__</div>
@@ -3285,6 +3343,7 @@ nav#tabs button.on small{color:#dbe9ff}
 <button data-t="library">Strategy Library <small>__COUNT__ rows</small></button>
 <button data-t="forward">Forward Lab <small>live paper book</small></button>
 <button data-t="livesig">Live Signals <small>confirmed paper fills</small></button>
+<button data-t="gates">Gate-Panels <small>11 audit panels</small></button>
 <button data-t="audit">Audit &amp; Data <small>provenance, integrity</small></button>
 <button data-t="method">Methodology <small>ELI5, ladder, rules</small></button>
 </nav>
@@ -3310,12 +3369,15 @@ __GATE2__
 __PREREG__
 __PROGRESS__
 __HERMESBOOK__
-__GATEAUDIT__
 </div>
 <div class="tp" id="tp-livesig" hidden>
 <h2>Live Signals &mdash; confirmed forward paper fills, marked daily</h2>
 <div class="warn"><b>PAPER &mdash; simulated fills only: no live orders, no capital, not investment advice.</b> Rows are confirmed when a live signal fired (rule written before the bar), entered at the next open, and marked against the latest close by the daily tracker. This is the hub's forward test in progress.</div>
 __LIVESIG__
+</div>
+<div class="tp" id="tp-gates" hidden>
+<h2>Gate-Panels &mdash; 11 multi-model audit panels (A&ndash;I, H1/H2), engine-computed; click a panel to open its specs and full verdict</h2>
+__GATEAUDIT__
 </div>
 <h2>Methodology &mdash; how to read this page</h2>
 __VARIATIONS__
@@ -3379,6 +3441,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 __BHLB__
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
 <div style="margin:6px 0">horizon: __HZPILLS__ <button class="h" data-h="all">ALL</button></div>
+<div id="hubtoolbar"><input id="hubsearch" type="text" placeholder="Search id / agent / rule / class / code_path..." autocomplete="off"> <button id="csvexp" type="button">&#11015; CSV export (filtered)</button> <span id="hubcount"></span></div>
 <table id="hub"><thead><tr>
 <th class="sort" data-k="cls" data-t="s">Class</th>
 <th class="sort" data-k="agent" data-t="s">Agent</th>
@@ -3392,7 +3455,7 @@ __BHLB__
 <th class="sort" data-k="mean" data-t="n">mean net %</th>
 <th class="sort" data-k="t" data-t="n">t (per strategy)</th>
 <th class="sort" data-k="pf" data-t="n">PF</th>
-<th>data</th><th>code</th><th>falsifier</th><th>blocked / why</th></tr></thead>
+<th>data</th><th>code</th><th>falsifier</th><th>blocked / why</th><th>Drilldown v4</th></tr></thead>
 <tbody>__ROWS__</tbody></table>
 </div>
 <script>
@@ -3400,15 +3463,23 @@ __BHLB__
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
   const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='rank'||k==='gross';
-  let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1;
+  let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1, q='';
 
   function show(r){
     const ok = (classFilter==='all' || r.dataset.cls===classFilter)
             && (hzFilter==='all' || r.dataset.hz===hzFilter)
-            && (stampFilter==='all' || r.dataset.stamp===stampFilter);
+            && (stampFilter==='all' || r.dataset.stamp===stampFilter)
+            && (q==='' || (r.dataset.q||'').indexOf(q)!==-1);
     r.style.display = ok ? '' : 'none';
     const d = r.nextElementSibling;
     if (d && d.classList.contains('drow') && !ok) { d.remove(); }
+    return ok;
+  }
+
+  function updCount(){
+    const el=document.getElementById('hubcount'); if(!el) return;
+    let n=0; rows().forEach(r=>{ if(r.style.display!=='none') n++; });
+    el.textContent = n + ' / ' + rows().length + ' rows shown';
   }
 
   function showClosed(){
@@ -3435,6 +3506,8 @@ __BHLB__
     document.querySelectorAll('.s').forEach(x=>x.classList.remove('on'));b.classList.add('on');
     stampFilter=b.dataset.s; rows().forEach(show); showClosed();
   });
+
+__SEARCHCSV_JS__
 
   // --- sorting (numeric vs text, click again to reverse) ---
   function key(r,k){
@@ -3506,7 +3579,7 @@ __BHLB__
       if(next && next.classList.contains('drow')){ next.remove(); return; }
       let d={}; try{ d=JSON.parse(r.dataset.detail||'{}'); }catch(e){ d={name:r.dataset.name}; }
       const tr=document.createElement('tr'); tr.className='drow';
-      const td=document.createElement('td'); td.colSpan=16; td.innerHTML=panel(d);
+      const td=document.createElement('td'); td.colSpan=17; td.innerHTML=panel(d);
       tr.appendChild(td); r.after(tr);
       const c=tr.querySelector('.dclose'); if(c)c.onclick=()=>tr.remove();
     });
@@ -3516,7 +3589,7 @@ __BHLB__
 <script>
 (function(){
   var nav=document.getElementById('tabs'); if(!nav) return;
-  var map={overview:['tp-overview'],library:['tp-library'],forward:['tp-forward','tp-forward2'],livesig:['tp-livesig'],audit:['tp-audit'],method:['tp-method']};
+  var map={overview:['tp-overview'],library:['tp-library'],forward:['tp-forward','tp-forward2'],livesig:['tp-livesig'],gates:['tp-gates'],audit:['tp-audit'],method:['tp-method']};
   function show(id,push){
     Object.keys(map).forEach(function(t){
       var on=(t===id);
@@ -3545,6 +3618,7 @@ __BHLB__
                 .replace("__STRIP__", strip_html)
                 .replace("__EXCL__", excl_html)
                 .replace("__CLASSPILLS__", class_pills)
+                .replace("__SEARCHCSV_JS__", _load_qol_js())
                 .replace("__HZPILLS__", hz_pills)
                 .replace("__BHLB__", lb_html)
                 .replace("__MONEY__", money_html)
@@ -3579,8 +3653,64 @@ __BHLB__
                 .replace("__NROWS__", str(len(rows)))
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
+    _write_drilldown_v4(rows)
     write_units_summary(payload)
     return payload
+
+
+def _write_drilldown_v4(rows):
+    """Drilldown v4 page: one card per strategy linked from strategies.html's
+    Drilldown column. Presentation only — same rows, no data/verdict change."""
+    cards = []
+    for s in sorted(rows, key=lambda r: (CLASSES.index(r["asset_class"]), r["name"])):
+        sid = html.escape(str(s.get("id") or s.get("name") or ""), quote=True)
+        cp = str(s.get("code_path") or "")
+        owner = html.escape(str(s.get("agent") or ""))
+        if linkable(cp):
+            code_html = ("<a href='/code/%s' target='_blank'>%s</a>" % (
+                html.escape(cp), html.escape(os.path.basename(cp))))
+        elif cp:
+            code_html = "<span class='meta'>%s (not in this repo)</span>" % html.escape(cp)
+        else:
+            code_html = "<span class='meta'>none supplied</span>"
+        cards.append(
+            "<div class='card' id='%s'><h3>%s <span class='cls'>%s</span></h3>"
+            "<div class='kpis2'>"
+            "<div>id <b>%s</b></div><div>agent / code_path owner <b>%s</b></div>"
+            "<div>status <b>%s</b></div><div>side <b>%s</b></div>"
+            "<div>data <b>%s</b></div><div>asset class <b>%s</b></div>"
+            "</div><div class='meta' style='margin:6px 0'>code_path: %s</div>"
+            "<div class='meta'>rule: %s</div>"
+            "<div class='meta' style='margin-top:8px'>drilldown v4 &mdash; generated by tools/strategy_hub.py; same data as strategies.html, presentation only.</div>"
+            "</div>"
+            % (sid, html.escape(str(s.get("name") or "?")),
+               html.escape(str(s.get("asset_class") or "")),
+               sid, owner, html.escape(str(s.get("status") or "")),
+               html.escape(str(s.get("side") or "")),
+               html.escape(str(s.get("data_source") or "")),
+               html.escape(str(s.get("asset_class") or "")),
+               code_html, html.escape(str(s.get("rule") or ""))[:300]))
+    page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
+<title>Strategy Hub — Drilldown v4</title>
+<style>
+body{font-family:ui-sans-serif,system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:20px}
+.wrap{max-width:1200px;margin:0 auto}
+h1{font-size:1.3rem}h2{font-size:1rem;color:#8b949e;font-weight:400}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px}
+.card h3{margin:0 0 8px;font-size:.95rem}
+.cls{font-size:.68rem;color:#d2a8ff;border:1px solid #30363d;padding:1px 8px;border-radius:99px;margin-left:6px}
+.kpis2{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:.76rem;color:#8b949e}
+.kpis2 b{color:#e6edf3;font-variant-numeric:tabular-nums}
+.meta{font-size:.76rem;color:#8b949e;line-height:1.5}
+a{color:#58a6ff}
+</style></head><body><div class="wrap">
+<h1>Strategy Hub — Drilldown v4</h1>
+<h2>Per-strategy detail: code_path owner, status, rule. Linked from every row of strategies.html. Presentation only — same data as the hub page.</h2>
+<div class="cards">__CARDS__</div>
+</div></body></html>"""
+    page = page.replace("__CARDS__", "\n".join(cards))
+    _write_atomic(os.path.join(HUB, "drilldown_v4.html"), page)
 
 
 def write_units_summary(payload):
