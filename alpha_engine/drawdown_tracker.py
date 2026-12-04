@@ -38,8 +38,15 @@ def _load_closed_picks():
         return []
     with open(CLOSED_PICKS_PATH, "r", encoding="utf-8") as f:
         picks = json.load(f)
-    # Sort by exit_date then entry_date as tiebreaker
-    picks.sort(key=lambda p: (p.get("exit_date", ""), p.get("entry_date", "")))
+    # Sort by exit_date then entry_date as tiebreaker.
+    # Coerce None → "" — closed picks often have exit_date=null, and
+    # None < str raises TypeError (auto_tuner soft-green on run 47241628729).
+    picks.sort(
+        key=lambda p: (
+            p.get("exit_date") or "",
+            p.get("entry_date") or "",
+        )
+    )
     return picks
 
 

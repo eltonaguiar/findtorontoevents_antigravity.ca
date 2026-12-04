@@ -131,7 +131,10 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           echo "Training feedback model from closed trade outcomes..."
-          python -m ml_crypto_predictor.enhanced_models.feedback_trainer || echo "Feedback training skipped"
+          mkdir -p ml_crypto_predictor/enhanced_models/models ml_crypto_predictor/enhanced_models/results
+          if ! python -m ml_crypto_predictor.enhanced_models.feedback_trainer; then
+            echo "::warning title=feedback-trainer::feedback training failed (mkdir/data); continuing to main pipeline"
+          fi
 
       - name: Run enhanced ML pipeline
         env:

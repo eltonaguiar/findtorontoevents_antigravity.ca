@@ -410,6 +410,30 @@ def check_circuit_breakers(active: list[dict], data: dict[str, pd.DataFrame]) ->
     return still_open, force_closed, cb
 
 
+def _ohlc_close_series(df: pd.DataFrame) -> pd.Series | None:
+    """Extract a 1-D Close series from yfinance frames (flat or MultiIndex).
+
+    Newer yfinance often returns MultiIndex columns with ticker on level 0
+    (`(^VIX, Close)`), so `df["Close"]` raises KeyError — that killed the
+    entire multi_asset scanner behind `|| echo non-fatal` (run 47241628729).
+    """
+    if df is None or getattr(df, "empty", True):
+        return None
+    series = None
+    if isinstance(df.columns, pd.MultiIndex):
+        for lvl in range(df.columns.nlevels):
+            if "Close" in df.columns.get_level_values(lvl):
+                series = df.xs("Close", axis=1, level=lvl)
+                break
+    elif "Close" in df.columns:
+        series = df["Close"]
+    if series is None:
+        return None
+    if isinstance(series, pd.DataFrame):
+        series = series.iloc[:, 0]
+    return series.dropna()
+
+
 def detect_regime(vix_data: pd.DataFrame | None, spy_data: pd.DataFrame | None) -> str:
     """
     Market regime detection:
@@ -422,16 +446,20 @@ def detect_regime(vix_data: pd.DataFrame | None, spy_data: pd.DataFrame | None) 
     if vix_data is None or vix_data.empty:
         return REGIME_CHOP
 
-    spy_close = spy_data["Close"]
+    spy_close = _ohlc_close_series(spy_data)
+    if spy_close is None or len(spy_close) < 200:
+        return REGIME_CHOP
     spy_price = float(spy_close.iloc[-1])
     spy_sma200 = float(sma(spy_close, 200).iloc[-1])
 
-    vix_close = vix_data["Close"]
+    vix_close = _ohlc_close_series(vix_data)
     try:
+        if vix_close is None or vix_close.empty:
+            raise ValueError("no VIX close")
         vix_last = vix_close.iloc[-1]
         if hasattr(vix_last, 'values'): vix_last = vix_last.values[0]
         vix_val = float(vix_last)
-    except:
+    except Exception:
         vix_val = 20.0 # Default neutral
 
     if not all(np.isfinite([spy_price, spy_sma200, vix_val])):
@@ -1018,7 +1046,9 @@ def vix_reversal(df: pd.DataFrame, symbol: str, info: dict, vix_data: pd.DataFra
     if len(df) < 20:
         return signals
 
-    vix_close = vix_data["Close"]
+    vix_close = _ohlc_close_series(vix_data)
+    if vix_close is None or len(vix_close) < 5:
+        return signals
     vix_now = float(vix_close.iloc[-1].item() if hasattr(vix_close.iloc[-1], 'item') else vix_close.iloc[-1])
     vix_5d_ago = float(vix_close.iloc[-5].item() if hasattr(vix_close.iloc[-5], 'item') else vix_close.iloc[-5])
     vix_peak = float(vix_close.iloc[-5:].max().item() if hasattr(vix_close.iloc[-5:].max(), 'item') else vix_close.iloc[-5:].max())
@@ -1031,7 +1061,9 @@ def vix_reversal(df: pd.DataFrame, symbol: str, info: dict, vix_data: pd.DataFra
     reversal = vix_now < vix_peak * 0.9  # VIX dropped >10% from peak
 
     if spike > 0.20 and reversal:
-        close = df["Close"]
+        close = _ohlc_close_series(df)
+        if close is None or close.empty:
+            return signals
         price = float(close.iloc[-1])
         sl_pct, tp_pct, _ = RISK_PARAMS.get(cat, RISK_PARAMS["stock"])
 

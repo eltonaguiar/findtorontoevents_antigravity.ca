@@ -40,6 +40,8 @@ MODELS_DIR = BASE_DIR / "models"
 RESULTS_DIR = BASE_DIR / "results"
 FEEDBACK_DIR = BASE_DIR / "feedback_data"
 FEEDBACK_DIR.mkdir(parents=True, exist_ok=True)
+MODELS_DIR.mkdir(parents=True, exist_ok=True)
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # All known closed picks sources
 CLOSED_PICKS_SOURCES = {
@@ -585,6 +587,7 @@ def train_outcome_model(X: np.ndarray, y: np.ndarray,
     }
 
     model_path = MODELS_DIR / "outcome_feedback_model.joblib"
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(model_data, str(model_path))
     print(f"\n  Model saved to {model_path}")
 
