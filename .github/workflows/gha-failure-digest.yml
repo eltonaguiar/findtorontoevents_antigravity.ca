@@ -8,6 +8,13 @@ name: GHA Failure Digest
 #   3. ONE GitHub issue that is edited in place, so failures have a durable
 #      address and do not pile up as a new issue every 2 hours.
 #
+# Coverage (2026-12-04): the sweep sees only the last $SCAN_LIMIT runs, so it can
+# only report a workflow that ran inside that window. This repo does ~2,400
+# commits/day, which made the old 300-run default a ~3h window while there are 415
+# workflow records - most scheduled workflows could never appear. The default is
+# now 1000 (~10h). A true "every workflow has a current conclusion" answer needs a
+# per-workflow census (`runs?per_page=1`, 415 calls) on a slower cadence.
+#
 # This is a REPORTER, not a gate. It exits 0 even when workflows are failing: a
 # red digest run would add a failure of its own and bury the signal it exists to
 # deliver. The signal is the issue + summary content, not the exit code.
@@ -24,9 +31,15 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: 'runs to scan to find the latest run per workflow'
+        # 300 was ~3h of this repo's traffic (2,400 commits/day) against 415
+        # workflow records, so most daily/weekly workflows were never in the
+        # window: the 2026-12-04 body reported `workflows seen: 143` and 7 of the
+        # 9 known reds were older than the window. 1000 is ~10h - still a window,
+        # just one that can see a daily cron. The correct shape is a per-workflow
+        # `runs?per_page=1` census on a slower cadence (415 calls), not this.
+        description: 'runs to scan to find the latest run per workflow (~10h at 1000)'
         required: false
-        default: '300'
+        default: '1000'
 
 permissions:
   actions: read # run list + raw job logs
@@ -62,12 +75,12 @@ jobs:
           # reporting even when the PAT bucket is gone. Issue posting below keeps
           # the PAT (low volume, and it degrades to ::warning by design).
           GH_TOKEN: ${{ github.token }}
-          SCAN_LIMIT: ${{ github.event.inputs.limit || '300' }}
+          SCAN_LIMIT: ${{ github.event.inputs.limit || '1000' }}
         run: |
           python3 tools/gha_raw_logs.py \
             --latest-failing \
             --include-cancelled \
-            --limit "${SCAN_LIMIT:-300}" \
+            --limit "${SCAN_LIMIT:-1000}" \
             --out reports/gha_raw_logs_latest
 
       - name: Publish digest to the job summary
