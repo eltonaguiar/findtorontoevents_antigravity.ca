@@ -267,6 +267,12 @@ def extract_cause(lines: list[str]) -> tuple[str, list[str], str | None]:
                 continue
             if any(g in ln for g in GENERIC):
                 continue  # recorded under exit_code only, never as the cause
+            # A pytest PASS line can contain `fatal:` inside a parametrized test id
+            # (e.g. `...[1-fatal: HTTP 401] PASSED [ 79%]`). Quoting a PASSED line as
+            # the failure cause is worse than quoting nothing - the live 04:39Z
+            # digest did exactly that for CI Tests (issue #1389).
+            if ln.startswith("PASSED") or " PASSED " in ln:
+                continue
             if name in ("error_annotation", "python_error", "failure_line") and SOURCE_LINE_RE.search(ln):
                 continue  # script source being echoed, not an event
             hits.setdefault(name, []).append(ln.strip()[:400])
