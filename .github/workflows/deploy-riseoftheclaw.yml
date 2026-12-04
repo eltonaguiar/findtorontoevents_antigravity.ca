@@ -95,13 +95,13 @@ jobs:
       - name: Run Signal Tracker (TP/SL validation)
         run: |
           echo " Running signal tracker validating TP/SL against live prices..."
-          python KIMI_RISEOFTHECLAW/signal_tracker.py || echo " Signal tracker had errors (non-fatal)"
+          python KIMI_RISEOFTHECLAW/signal_tracker.py || { echo "::error::signal_tracker.py failed — TP/SL validation did not complete"; exit 1; }
           echo " Signal tracker complete"
 
       - name: Run Health Checks (run_check alias)
         run: |
           echo " Running quality analysis and heartbeat log..."
-          python audit_dashboard/analyze_quality.py || echo " analyze_quality.py had errors (non-fatal)"
+          python audit_dashboard/analyze_quality.py || { echo "::error::analyze_quality.py failed — quality gate did not complete"; exit 1; }
           echo " Heartbeat Log:"
           cat audit_dashboard/data/heartbeat_log.txt || true
           echo " Health checks complete"
@@ -214,7 +214,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
-        run: python KIMI_RISEOFTHECLAW/audit_push.py 2>&1 || echo "KIMI audit push failed (non-fatal)"
+        run: python KIMI_RISEOFTHECLAW/audit_push.py || { echo "::error::audit_push.py failed — DB push did not complete"; exit 1; }
 
       - name: Commit all scanner data (single atomic push)
         run: |
