@@ -45,20 +45,74 @@ OUT_JSON = REPO / "audit_dashboard" / "data" / "picks_now_live_pnl.json"
 _KEEP = ("host", "user", "password", "database", "port", "connect_timeout")
 
 # A split is not a 75% loss. The 4:1 MTUM and QUAL splits on 2026-12-04 printed
-# -77.68% / -75.81% because only BOND moves >100% were guarded. Quarantine any
-# non-crypto move beyond half the position: for a paper book a missed real move is
-# cheaper than publishing a split as a loss. Crypto/memecoin keep their move - a
-# 50% token move is plausible and is not evidence of a split.
+# -77.68% / -75.81% because only BOND moves >100% were guarded. A blanket 50%
+# guard would hide PANW +75.48%, a real five-month move, so first ask yfinance
+# whether the name split after entry; only then quarantine. Crypto/memecoin keep
+# their move - a 50% token move is plausible and is not evidence of a split.
 MAX_PLAUSIBLE_MOVE_PCT = 50.0
+HARD_QUARANTINE_MOVE_PCT = 200.0
 _NO_SPLIT_QUARANTINE_CLASSES = ("CRYPTO", "MEMECOIN")
 
 
-def _should_quarantine(asset_class: str, pnl_pct: float) -> bool:
-    """True when a live move is too large to be a price move (split/collision)."""
+def _split_factor(events, entry_at: datetime, now: datetime | None = None) -> float:
+    """Product of split ratios strictly after entry_at and at/before now."""
+    if not isinstance(entry_at, datetime):
+        return None
+    if entry_at.tzinfo is None:
+        entry_at = entry_at.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    factor = 1.0
+    for ts, ratio in events or []:
+        if not isinstance(ts, datetime):
+            continue
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        if entry_at < ts <= now:
+            factor *= float(ratio)
+    return factor
+
+
+def _parse_entry_at(value) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except Exception:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def split_factor_after(symbol: str, entry_at, now: datetime | None = None) -> float | None:
+    """Split ratio product since entry, or None when history is unavailable."""
+    dt = _parse_entry_at(entry_at)
+    if dt is None or (now or datetime.now(timezone.utc)) <= dt:
+        return None
+    try:
+        splits = yf.Ticker(symbol).splits
+        if splits is None:
+            return None
+        return _split_factor(list(splits.items()), dt, now)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("[live_pnl] split history failed for %s: %s", symbol, exc)
+        return None
+
+
+def _should_quarantine(asset_class: str, pnl_pct: float,
+                       split_factor: float | None) -> bool:
+    """True when a large non-crypto move lacks a legitimate split explanation."""
     ac = str(asset_class or "").upper()
     if ac in _NO_SPLIT_QUARANTINE_CLASSES:
         return False
-    return abs(float(pnl_pct)) > MAX_PLAUSIBLE_MOVE_PCT
+    move = abs(float(pnl_pct))
+    if move <= MAX_PLAUSIBLE_MOVE_PCT:
+        return False
+    if move > HARD_QUARANTINE_MOVE_PCT:
+        return True
+    # No history = do not trust the number. A known split (4.0, or 0.25 for a
+    # reverse split) means the move is a corporate action, not a return.
+    return split_factor is None or abs(float(split_factor) - 1.0) > 1e-9
 
 
 def _connect():
@@ -278,15 +332,19 @@ def build(apply_db: bool = False) -> dict:
         entry = float(p["entry_price"])
         pnl = round(compute_pnl(entry, price, p["direction"]), 2)
 
-        # A >50% move on a non-crypto asset is a split, symbol-resolution collision,
-        # or bad quote -- not a market move. MTUM/QUAL (4:1 splits) printed -77.68% /
-        # -75.81% under the old BOND-only >100% guard. Publish the quarantine, not the
-        # number; the row then carries no PnL and cannot validate a phantom loss.
-        if _should_quarantine(p["asset_class"], pnl):
+        # A >50% move on a non-crypto asset needs a split check. MTUM/QUAL (4:1
+        # splits) printed -77.68% / -75.81% under the old BOND-only >100% guard;
+        # PANW +75.48% had no split and is a real move. Fetch history only for
+        # suspects, then quarantine a known split or a >200% collision.
+        sf = None
+        if (str(p["asset_class"]).upper() not in _NO_SPLIT_QUARANTINE_CLASSES
+                and abs(pnl) > MAX_PLAUSIBLE_MOVE_PCT):
+            sf = split_factor_after(p["symbol"], p["generated_at"])
+        if _should_quarantine(p["asset_class"], pnl, sf):
             log.warning("[live_pnl] quarantined %s (%s): move %+.1f%% "
-                        "(entry %.4f -> %.4f, threshold %.0f%%)",
+                        "(entry %.4f -> %.4f, split factor %s, threshold %.0f%%)",
                         p["symbol"], p["asset_class"], pnl, entry, price,
-                        MAX_PLAUSIBLE_MOVE_PCT)
+                        sf, MAX_PLAUSIBLE_MOVE_PCT)
             results.append({
                 "symbol": p["symbol"],
                 "asset_class": p["asset_class"],
@@ -300,7 +358,10 @@ def build(apply_db: bool = False) -> dict:
                 "sl_pct": round((float(p["suggested_sl"]) / entry - 1) * 100, 1)
                     if p["suggested_sl"] else None,
                 "score": float(p["score"]) if p["score"] else None,
-                "price_source": "quarantined:implausible_move",
+                "price_source": ("quarantined:split_suspected"
+                                 if sf is not None and abs(sf - 1.0) > 1e-9
+                                 else "quarantined:implausible_move"),
+                "split_factor": round(sf, 4) if sf is not None else None,
                 "quarantined": True,
             })
             continue
