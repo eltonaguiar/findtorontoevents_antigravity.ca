@@ -50,7 +50,19 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        # Transient registry/network resets (ECONNRESET on npm ci) have failed CI
+        # on otherwise-green tips (e.g. run 47229480205). Retry with backoff.
+        run: |
+          set -e
+          for i in 1 2 3; do
+            if npm ci --no-audit --no-fund; then
+              exit 0
+            fi
+            echo "::warning title=npm ci retry::attempt $i failed; backing off"
+            sleep $((i * 15))
+          done
+          echo "::error title=npm ci failed::exhausted 3 attempts (ECONNRESET/network)"
+          exit 1
 
       - name: Install lint tooling
         run: python3 -m pip install --quiet pyyaml ruff
@@ -168,7 +180,17 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: |
+          set -e
+          for i in 1 2 3; do
+            if npm ci --no-audit --no-fund; then
+              exit 0
+            fi
+            echo "::warning title=npm ci retry::attempt $i failed; backing off"
+            sleep $((i * 15))
+          done
+          echo "::error title=npm ci failed::exhausted 3 attempts (ECONNRESET/network)"
+          exit 1
 
       - name: Build — deployable static tree is consistent
         run: |
