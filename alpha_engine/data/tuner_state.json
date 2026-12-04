@@ -368,48 +368,6 @@
   "last_ml_train_picks": 2505,
   "tuning_log": [
     {
-      "timestamp": "2026-03-16T19:48:32.574037+00:00",
-      "type": "ML_TRAINED",
-      "strategy": "ml_ranker",
-      "reason": "Accuracy=0.0%, samples=406",
-      "data": {
-        "status": "trained",
-        "model_type": "random_forest",
-        "samples": 406,
-        "cv_roc_auc": NaN,
-        "cv_std": NaN,
-        "val_roc_auc": NaN,
-        "feature_importance": {
-          "strategy_win_rate": 0.3231,
-          "strategy_encoded": 0.1111,
-          "day_of_week": 0.0918,
-          "strategy_closed_picks": 0.082,
-          "hour_of_day_sin": 0.077,
-          "hour_of_day_cos": 0.072,
-          "strategy_sharpe": 0.0601,
-          "confidence": 0.0579
-        }
-      }
-    },
-    {
-      "timestamp": "2026-03-16T20:09:47.928447+00:00",
-      "type": "PROBATION",
-      "strategy": "cyclic_momentum_adaptive",
-      "reason": "Win rate 0.0% below 42.0% warning level"
-    },
-    {
-      "timestamp": "2026-03-16T20:09:47.928468+00:00",
-      "type": "DISABLED",
-      "strategy": "day_of_week_effect",
-      "reason": "Win rate 0.0% < 40.0% threshold (5+ picks)"
-    },
-    {
-      "timestamp": "2026-03-17T02:47:34.087784+00:00",
-      "type": "DISABLED",
-      "strategy": "order_book_imbalance",
-      "reason": "HARD DISABLED (confirmed net-negative by audit)"
-    },
-    {
       "timestamp": "2026-03-18T01:23:34.761706+00:00",
       "type": "DISABLED",
       "strategy": "forex_rsi2_mean_reversion",
@@ -2356,10 +2314,50 @@
         "rolling_sharpe": -42.835,
         "overall_sharpe": -48.031
       }
+    },
+    {
+      "timestamp": "2026-12-04T17:09:39.480002+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "cot_positioning",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=32>=15",
+      "data": {
+        "current_drawdown_pct": 1.6353,
+        "longest_losing_streak": 32
+      }
+    },
+    {
+      "timestamp": "2026-12-04T17:09:39.480034+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "forex_zscore_200d_fade",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=23>=15",
+      "data": {
+        "current_drawdown_pct": 8.4411,
+        "longest_losing_streak": 23
+      }
+    },
+    {
+      "timestamp": "2026-12-04T17:09:39.480044+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "fx_cot_extremes",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=16>=15",
+      "data": {
+        "current_drawdown_pct": 0.0653,
+        "longest_losing_streak": 16
+      }
+    },
+    {
+      "timestamp": "2026-12-04T17:09:39.708752+00:00",
+      "type": "SHARPE_DECAY",
+      "strategy": "cot_positioning",
+      "reason": "Rolling Sharpe -42.84 below -0.5 threshold",
+      "data": {
+        "rolling_sharpe": -42.835,
+        "overall_sharpe": -48.031
+      }
     }
   ],
   "created_at": "2026-02-17T20:23:39.161869+00:00",
-  "last_updated": "2026-12-04T15:13:18.896242+00:00",
+  "last_updated": "2026-12-04T17:09:39.713300+00:00",
   "direction_restrictions": {
     "widened_tp_momentum_carry": {
       "allowed_direction": "BUY",
