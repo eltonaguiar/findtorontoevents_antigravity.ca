@@ -42,5 +42,7 @@ jobs:
           python-version: "3.12"
       - name: Check no tool builds a sanitised panel filename
         run: python3 tools/check_panel_filename_resolution.py
+      - name: Install pytest
+        run: python3 -m pip install --quiet --disable-pip-version-check pytest
       - name: Self-test the guard
         run: python3 -m pytest tests/test_panel_filename_guard.py -q
