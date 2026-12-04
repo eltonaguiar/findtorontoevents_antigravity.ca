@@ -42,6 +42,31 @@ LOG_DIR = Path("reports/gha_logs")
 # Timestamps prefixed to every line by the runner: "2026-11-25T23:23:22.6916319Z ".
 TS_RE = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 
+# ANSI/terminal escapes. Job logs are full of colour codes, and newer `gh` refuses
+# to print them at all (see _supports_escape_flag). Stripping them here means an
+# extracted cause never carries `\x1b[31m` noise into the digest issue.
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[@-Z\\-_]")
+
+# `gh api .../logs` on gh >= 2.60 aborts with "the response contains terminal
+# escape sequences; pass --allow-escape-sequences" instead of printing the log.
+# That flag does not exist on older gh (2.45.0 on this box), so it is probed once
+# and only appended when the local binary actually knows it. Without this the
+# GHA Failure Digest printed `fetch error` for EVERY failing job and shipped no
+# diagnosis at all (issue #1389, 2026-12-04).
+_ESCAPE_FLAG: bool | None = None
+
+
+def _supports_escape_flag() -> bool:
+    global _ESCAPE_FLAG
+    if _ESCAPE_FLAG is None:
+        try:
+            p = subprocess.run(["gh", "api", "--help"], capture_output=True, timeout=30)
+            help_text = (p.stdout + p.stderr).decode("utf-8", "replace")
+            _ESCAPE_FLAG = "allow-escape-sequences" in help_text
+        except Exception:
+            _ESCAPE_FLAG = False
+    return bool(_ESCAPE_FLAG)
+
 # Ordered by diagnostic value: a specific annotation beats a bare exit code.
 # `##[error]` is the runner's own annotation format and is authoritative. The bare
 # `::error::` workflow command must be matched too, but ONLY when it is real output —
@@ -129,7 +154,24 @@ def api_json(path: str) -> dict:
 
 
 def api_raw(path: str) -> bytes:
-    return sh(["gh", "api", path], binary=True)
+    """GET a raw endpoint, tolerating gh's escape-sequence refusal on job logs.
+
+    Two failure modes have to be covered, because the fleet runs several gh
+    versions: the flag exists and must be passed (gh >= 2.60), or the flag does
+    not exist and the call works anyway (gh 2.45). A third case is a gh that
+    refuses without listing the flag in --help, so the message itself triggers
+    one retry with the flag appended.
+    """
+    cmd = ["gh", "api", path]
+    wants_logs = path.split("?")[0].rstrip("/").endswith("/logs")
+    if wants_logs and _supports_escape_flag():
+        cmd.append("--allow-escape-sequences")
+    try:
+        return sh(cmd, binary=True)
+    except RuntimeError as exc:
+        if wants_logs and "--allow-escape-sequences" not in cmd and "escape sequence" in str(exc):
+            return sh(cmd + ["--allow-escape-sequences"], binary=True)
+        raise
 
 
 def parse_id(value: str, kind: str = "run") -> int:
@@ -146,7 +188,7 @@ def parse_id(value: str, kind: str = "run") -> int:
 
 
 def clean_lines(raw: bytes) -> list[str]:
-    text = raw.decode("utf-8", "replace")
+    text = ANSI_RE.sub("", raw.decode("utf-8", "replace"))
     return [TS_RE.sub("", ln) for ln in text.splitlines()]
 
 
@@ -175,8 +217,12 @@ def extract_cause(lines: list[str]) -> tuple[str, list[str], str | None]:
                     hits["python_error"].append(nxt[:400])
             break
 
-    annotated = [ln.strip()[:400] for ln in lines
-                 if ln.startswith("##[error]") and not any(g in ln for g in GENERIC)]
+    # `outcome` is how the job ENDED, so a bare "Process completed with exit code N"
+    # is legitimate here even though it is useless as a cause. Filtering GENERIC out
+    # of the outcome too (as this did until 2026-12-04) made exit-code-only failures
+    # report neither a cause nor an outcome — the digest said "no error line found in
+    # log" for a log that plainly says `exit code 56` (issue #1389).
+    annotated = [ln.strip()[:400] for ln in lines if ln.startswith("##[error]")]
     outcome = annotated[-1] if annotated else None
 
     for name, _ in CAUSE_PATTERNS:
@@ -184,6 +230,12 @@ def extract_cause(lines: list[str]) -> tuple[str, list[str], str | None]:
         if found:
             support = [ln for ln in found[1:6] if ln != outcome]
             return found[0], support, outcome
+    # No specific cause survived the generic filter. Report the terminal annotation
+    # rather than claiming nothing was found: "exit code 56" is the diagnosis a human
+    # needs (curl 56 = receive failure), and inventing a root cause from it would be
+    # exactly the fabrication docs/AGENT_DIFF_FABRICATION_PATTERN_2026-05-31.md warns about.
+    if outcome:
+        return outcome, [], outcome
     return "no error line found in log", [], outcome
 
 
