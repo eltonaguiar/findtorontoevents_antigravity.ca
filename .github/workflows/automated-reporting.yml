@@ -66,6 +66,14 @@ jobs:
           fi
       
       - name: Generate report
+        # 2026-12-04: this step had no id, but the Discord notification below
+        # reads steps.generate-report.outputs.signals_count (automated-reporting.yml:423)
+        # while this step writes signals_count= to $GITHUB_OUTPUT at line 275.
+        # Without an id that reference always resolved to empty, so every Discord
+        # notification reported a blank signal count. actionlint flagged it as
+        # "property generate-report is not defined" the moment the lint gate was
+        # restored. Adding the id is the whole fix.
+        id: generate-report
         run: |
           python3 << 'PYEOF'
           import os

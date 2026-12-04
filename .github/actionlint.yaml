@@ -1,0 +1,35 @@
+# actionlint configuration
+#
+# Purpose: declare this repo's self-hosted runner labels so the restored
+# `Workflow lint (actionlint)` gate (.github/workflows/workflow-lint.yml) can pass.
+#
+# Background (2026-12-04): the actionlint gate existed and was green on
+# 2026-12-02, then its YAML was dropped from main (it survived only on
+# origin/buffy/rescue-tmp-gha-20261202), so nothing linted the workflows for two
+# days. Re-running actionlint 1.7.7 against the tree after restoring the gate
+# surfaced 8 [runner-label] errors that had accumulated during that dark window:
+#
+#   .github/workflows/ops-ftp-docroot-probe.yml
+#   .github/workflows/ops-ftp-docroot-test.yml
+#   .github/workflows/ops-ftp-locate.yml
+#   .github/workflows/ops-ftp-matrix.yml
+#   .github/workflows/ops-ftp-names.yml
+#   .github/workflows/ops-ftp-php-test.yml
+#   .github/workflows/ops-htaccess-audit.yml
+#   .github/workflows/ops-log-audit.yml
+#
+# All eight use `runs-on: [self-hosted, gx10]`. `gx10` is not a GitHub-hosted
+# label, so actionlint reports it as unknown. It is a legitimate operator-defined
+# label for the `gx10-c9b9` Linux box (see COMS roster), so the correct fix is to
+# declare it rather than rename it in eight workflows and break the runner match.
+#
+# Adding a label here does NOT make it a GitHub-hosted runner; it only tells the
+# linter that the label is intentional for a self-hosted pool.
+#
+# If you add another self-hosted label, add it below. If you see any OTHER
+# actionlint error, fix the workflow rather than widening this file — the point
+# of the gate is that structural errors stop being invisible.
+self-hosted-runner:
+  # Labels of self-hosted runner in array of strings.
+  labels:
+    - gx10
