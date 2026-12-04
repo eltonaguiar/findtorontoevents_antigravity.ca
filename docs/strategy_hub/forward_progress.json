@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-04T11:28:35Z",
+ "generated_at": "2026-12-04T12:16:37Z",
  "schema": "strategy-hub-forward-progress/v1",
  "registered_at": "2026-12-03T20:30:00Z",
  "source": "docs/strategy_hub/prereg_forward.json (measured by tools/hub_prereg_forward.py)",
@@ -56,50 +56,50 @@
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 0.656728,
-      "z_last": -3.18,
+      "entry_px": 0.657419,
+      "z_last": -3.13,
       "symbol": "AUDUSD=X"
      },
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 1.080497,
-      "z_last": -2.89,
+      "entry_px": 1.080731,
+      "z_last": -2.88,
       "symbol": "EURUSD=X"
      },
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 1.293962,
-      "z_last": -3.13,
+      "entry_px": 1.29537,
+      "z_last": -3.03,
       "symbol": "GBPUSD=X"
      },
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 0.537259,
-      "z_last": -2.85,
+      "entry_px": 0.537403,
+      "z_last": -2.84,
       "symbol": "NZDUSD=X"
      },
      {
       "side": "SHORT",
       "entry_ts": "2026-12-04",
-      "entry_px": 1.4279,
+      "entry_px": 1.42784,
       "z_last": 1.54,
       "symbol": "USDCAD=X"
      },
      {
       "side": "SHORT",
       "entry_ts": "2026-12-04",
-      "entry_px": 0.85365,
+      "entry_px": 0.85366,
       "z_last": 2.47,
       "symbol": "USDCHF=X"
      },
      {
       "side": "SHORT",
       "entry_ts": "2026-12-04",
-      "entry_px": 161.093994,
-      "z_last": 1.04,
+      "entry_px": 161.048996,
+      "z_last": 1.02,
       "symbol": "USDJPY=X"
      }
     ]
@@ -177,50 +177,50 @@
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 0.656728,
-      "z_last": -3.18,
+      "entry_px": 0.657419,
+      "z_last": -3.13,
       "symbol": "AUDUSD=X"
      },
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 1.080497,
-      "z_last": -2.89,
+      "entry_px": 1.080731,
+      "z_last": -2.88,
       "symbol": "EURUSD=X"
      },
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 1.293962,
-      "z_last": -3.13,
+      "entry_px": 1.29537,
+      "z_last": -3.03,
       "symbol": "GBPUSD=X"
      },
      {
       "side": "LONG",
       "entry_ts": "2026-12-04",
-      "entry_px": 0.537259,
-      "z_last": -2.85,
+      "entry_px": 0.537403,
+      "z_last": -2.84,
       "symbol": "NZDUSD=X"
      },
      {
       "side": "SHORT",
       "entry_ts": "2026-12-04",
-      "entry_px": 1.4279,
+      "entry_px": 1.42784,
       "z_last": 1.54,
       "symbol": "USDCAD=X"
      },
      {
       "side": "SHORT",
       "entry_ts": "2026-12-04",
-      "entry_px": 0.85365,
+      "entry_px": 0.85366,
       "z_last": 2.47,
       "symbol": "USDCHF=X"
      },
      {
       "side": "SHORT",
       "entry_ts": "2026-12-04",
-      "entry_px": 161.093994,
-      "z_last": 1.04,
+      "entry_px": 161.048996,
+      "z_last": 1.02,
       "symbol": "USDJPY=X"
      }
     ]
@@ -245,13 +245,282 @@
    },
    "verdict": "INSUFFICIENT_N (0/100 closed forward trades)",
    "errors": []
+  },
+  {
+   "id": "KYT-01",
+   "family": "kyt_breakout",
+   "params": {
+    "rule": "keltner_up_h10",
+    "hold": 10,
+    "stop_atr": 2.5
+   },
+   "asset_class": "CRYPTO",
+   "universe": [
+    "BTC-USD",
+    "ETH-USD",
+    "SOL-USD"
+   ],
+   "rule": "keltner up h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+   "forward_start": "2026-12-04",
+   "registered_at": "2026-12-04T12:00:00Z",
+   "cost_bps_rt": 20.0,
+   "gate": {
+    "min_n": 100,
+    "net_gt": 0,
+    "pf_min": 1.2,
+    "t_min": 3.02,
+    "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+    "trials": 4,
+    "selection_trials": 146
+   },
+   "expected": {
+    "n": 289,
+    "mean_net_pct": 4.832,
+    "t": 4.84,
+    "pf": 2.31,
+    "window": "2014-11-13..2026-09-29",
+    "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+   },
+   "realized": {
+    "n": 0,
+    "mean_net_pct": null,
+    "t": null,
+    "pf": null,
+    "win_pct": null,
+    "first": null,
+    "last": null,
+    "max_dd_pct": null,
+    "open_positions": []
+   },
+   "progress": {
+    "min_n": 100,
+    "n": 0,
+    "n_pct": 0.0,
+    "days_open": 0,
+    "span_days": 1,
+    "rate_per_day": 0.0,
+    "remaining": 100,
+    "eta_days": null,
+    "eta_date": null,
+    "pace_note": "no pace yet: 0 closed forward trades since 2026-12-04"
+   },
+   "gates": {
+    "n": false,
+    "net": null,
+    "pf": null,
+    "t": null
+   },
+   "verdict": "INSUFFICIENT_N (0/100 closed forward trades)",
+   "errors": []
+  },
+  {
+   "id": "KYT-02",
+   "family": "kyt_breakout",
+   "params": {
+    "rule": "donchian20_h10",
+    "hold": 10,
+    "stop_atr": 2.5
+   },
+   "asset_class": "CRYPTO",
+   "universe": [
+    "BTC-USD",
+    "ETH-USD",
+    "SOL-USD"
+   ],
+   "rule": "donchian20 h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+   "forward_start": "2026-12-04",
+   "registered_at": "2026-12-04T12:00:00Z",
+   "cost_bps_rt": 20.0,
+   "gate": {
+    "min_n": 100,
+    "net_gt": 0,
+    "pf_min": 1.2,
+    "t_min": 3.02,
+    "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+    "trials": 4,
+    "selection_trials": 146
+   },
+   "expected": {
+    "n": 273,
+    "mean_net_pct": 4.949,
+    "t": 4.66,
+    "pf": 2.4,
+    "window": "2014-11-13..2026-09-29",
+    "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+   },
+   "realized": {
+    "n": 0,
+    "mean_net_pct": null,
+    "t": null,
+    "pf": null,
+    "win_pct": null,
+    "first": null,
+    "last": null,
+    "max_dd_pct": null,
+    "open_positions": []
+   },
+   "progress": {
+    "min_n": 100,
+    "n": 0,
+    "n_pct": 0.0,
+    "days_open": 0,
+    "span_days": 1,
+    "rate_per_day": 0.0,
+    "remaining": 100,
+    "eta_days": null,
+    "eta_date": null,
+    "pace_note": "no pace yet: 0 closed forward trades since 2026-12-04"
+   },
+   "gates": {
+    "n": false,
+    "net": null,
+    "pf": null,
+    "t": null
+   },
+   "verdict": "INSUFFICIENT_N (0/100 closed forward trades)",
+   "errors": []
+  },
+  {
+   "id": "KYT-03",
+   "family": "kyt_breakout",
+   "params": {
+    "rule": "bb_break_up_h10",
+    "hold": 10,
+    "stop_atr": 2.5
+   },
+   "asset_class": "CRYPTO",
+   "universe": [
+    "BTC-USD",
+    "ETH-USD",
+    "SOL-USD"
+   ],
+   "rule": "bb break up h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+   "forward_start": "2026-12-04",
+   "registered_at": "2026-12-04T12:00:00Z",
+   "cost_bps_rt": 20.0,
+   "gate": {
+    "min_n": 100,
+    "net_gt": 0,
+    "pf_min": 1.2,
+    "t_min": 3.02,
+    "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+    "trials": 4,
+    "selection_trials": 146
+   },
+   "expected": {
+    "n": 246,
+    "mean_net_pct": 5.019,
+    "t": 4.7,
+    "pf": 2.48,
+    "window": "2014-11-13..2026-09-29",
+    "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+   },
+   "realized": {
+    "n": 0,
+    "mean_net_pct": null,
+    "t": null,
+    "pf": null,
+    "win_pct": null,
+    "first": null,
+    "last": null,
+    "max_dd_pct": null,
+    "open_positions": []
+   },
+   "progress": {
+    "min_n": 100,
+    "n": 0,
+    "n_pct": 0.0,
+    "days_open": 0,
+    "span_days": 1,
+    "rate_per_day": 0.0,
+    "remaining": 100,
+    "eta_days": null,
+    "eta_date": null,
+    "pace_note": "no pace yet: 0 closed forward trades since 2026-12-04"
+   },
+   "gates": {
+    "n": false,
+    "net": null,
+    "pf": null,
+    "t": null
+   },
+   "verdict": "INSUFFICIENT_N (0/100 closed forward trades)",
+   "errors": []
+  },
+  {
+   "id": "KYT-04",
+   "family": "kyt_breakout",
+   "params": {
+    "rule": "vol_break_h10",
+    "hold": 10,
+    "stop_atr": 2.5
+   },
+   "asset_class": "CRYPTO",
+   "universe": [
+    "BTC-USD",
+    "ETH-USD",
+    "SOL-USD"
+   ],
+   "rule": "vol break h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+   "forward_start": "2026-12-04",
+   "registered_at": "2026-12-04T12:00:00Z",
+   "cost_bps_rt": 20.0,
+   "gate": {
+    "min_n": 100,
+    "net_gt": 0,
+    "pf_min": 1.2,
+    "t_min": 3.02,
+    "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+    "trials": 4,
+    "selection_trials": 146
+   },
+   "expected": {
+    "n": 157,
+    "mean_net_pct": 6.071,
+    "t": 4.12,
+    "pf": 2.77,
+    "window": "2014-11-13..2026-09-29",
+    "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+   },
+   "realized": {
+    "n": 0,
+    "mean_net_pct": null,
+    "t": null,
+    "pf": null,
+    "win_pct": null,
+    "first": null,
+    "last": null,
+    "max_dd_pct": null,
+    "open_positions": []
+   },
+   "progress": {
+    "min_n": 100,
+    "n": 0,
+    "n_pct": 0.0,
+    "days_open": 0,
+    "span_days": 1,
+    "rate_per_day": 0.0,
+    "remaining": 100,
+    "eta_days": null,
+    "eta_date": null,
+    "pace_note": "no pace yet: 0 closed forward trades since 2026-12-04"
+   },
+   "gates": {
+    "n": false,
+    "net": null,
+    "pf": null,
+    "t": null
+   },
+   "verdict": "INSUFFICIENT_N (0/100 closed forward trades)",
+   "errors": []
   }
  ],
  "caveats": [
   "This is the only out-of-sample read on the page: the rule, the universe and the gate were filed before the first forward bar.",
-  "An empty row is not a negative result. 100 closed forward trades are needed before the gate can say anything; a new position that is open now contributes nothing to any number.",
-  "Two tests of one family: the t gate is Bonferroni-corrected for the pair (2.24), and at most one may be promoted.",
-  "Daily-bar bars from yfinance, 3 bps round-trip. This is a re-implementation, not the original HERMES-02 engine."
+  "An empty row is not a negative result. Up to 100 closed forward trades are needed before a gate can say anything; a position that is open now contributes nothing to any number.",
+  "The t gate is Bonferroni-corrected within each family (kyt_breakout 3.02, z_fade 2.24), not across the page: a FOREX z-fade test and a crypto breakout test are not competing variants of one idea.",
+  "Families: kyt_breakout, z_fade. Round-trip cost per test: 3, 20 bps. z_fade is a re-implementation of the lab variant; kyt_breakout runs the same indicator and entry/stop code (ta_candle_sweep) that produced its evidence.",
+  "Only closed trades are counted, and they are re-derived from bars on every pass, so a vendor bar revision can rewrite a forward trade."
  ],
  "note": "The projection is a pace, not a promise: it extrapolates the closed trades seen since forward_start. A test with 0 closed trades has no pace and gets no date. The verdict is the runner's, not this page's."
 }
