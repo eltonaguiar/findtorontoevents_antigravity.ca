@@ -549,21 +549,24 @@ def ingest():
                               else "trade-level (one trade per date)")
             ev["n_clusters"] = _cs.get("n_clusters")
             ev["design_effect"] = _cs.get("design_effect")
-            # Derive PF here, where the page AND strategies_hub.json both read it.
-            # Doing it only in the render loop left the JSON without a PF, and an
-            # earlier count/sum mix in that loop printed PF 0.48 for a 1.46 ledger.
-            if ev.get("pf") is None:
-                _w = sum(v for v in nets if v > 0)
-                _l = abs(sum(v for v in nets if v <= 0))
-                ev["pf"] = round(_w / _l, 2) if _l else None
+            # Always recompute PF from ledger sums (never trust a submitted PF, and
+            # never use win-count/loss-sum — that printed 0.28/0.48 on 2.x books).
+            headline_pf = ev.get("pf")
+            _w = sum(v for v in nets if v > 0)
+            _l = abs(sum(v for v in nets if v <= 0))
+            pf = round(_w / _l, 2) if _l else None
+            ev["pf"] = pf
             ev["headline"] = {"n": headline_n, "mean_net_pct": headline_mean,
-                              "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None}
+                              "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None,
+                              "pf": headline_pf}
             if isinstance(headline_mean, (int, float)) and abs(headline_mean - mean) > 1e-6:
                 ev["ledger_vs_headline"] = round(mean - headline_mean, 4)
+            if isinstance(headline_pf, (int, float)) and pf is not None and abs(headline_pf - pf) > 1e-6:
+                ev["ledger_vs_headline_pf"] = round(pf - headline_pf, 4)
             s["evidence"] = ev
             _tiers = {tr.get("tier") for tr in tr if tr.get("tier")}
             tier = list(_tiers)[0] if len(_tiers) == 1 else None
-            s["status"] = ladder(n, mean, t, ev.get("pf"))
+            s["status"] = ladder(n, mean, t, pf)
             # FORWARD and PROVEN mean "validated ahead of the data". A bar replay cannot
             # earn those words no matter how good the t-stat is; it caps at CANDIDATE.
             if str(tier).upper() == "BACKTEST" and s["status"] in ("FORWARD", "PROVEN"):
@@ -942,6 +945,16 @@ def span_stats(trades):
             "n": n, "trades_per_year": round(n / (days / 365.25), 1) if days else None,
             "median_hold_days": round(holds[len(holds) // 2], 1) if holds else None,
             "mean_hold_days": round(sum(holds) / len(holds), 1) if holds else None}
+
+
+def _fmt_px(v, digits=2):
+    """Human price for OPEN table — avoid float dump like 739.6300048828125."""
+    if v is None or v == "":
+        return "-"
+    try:
+        return ("%." + str(digits) + "f") % float(v)
+    except (TypeError, ValueError):
+        return str(v)
 
 
 def _stamp(x):
@@ -1700,10 +1713,10 @@ def render(rows, errors, agents):
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
             " data-hz='{hz}' data-stamp='{ds}'"
-            " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
+            " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td class='st s-{st}'>{stdisp}{lag}</td><td>{hzcell}</td><td class='prov {pcls}'>{prov}</td>"
-            "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
@@ -1717,7 +1730,9 @@ def render(rows, errors, agents):
                     "unknown" if _stamp_mix["unknown"] else "none"),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
-                tv=t if t is not None else "", rk=STATUSES.index(s["status"]),
+                tv=t if t is not None else "",
+                pfv=evd.get("pf") if isinstance(evd.get("pf"), (int, float)) else "",
+                rk=STATUSES.index(s["status"]),
                 namea=html.escape(s["name"], quote=True),
                 detail=html.escape(json.dumps(detail), quote=True),
                 mean=f"{mean:+.3f}" if isinstance(mean, (int, float)) else "-",
@@ -1728,6 +1743,7 @@ def render(rows, errors, agents):
                 t=("<span class='ext' title='n=%s, below the 30-trade floor for a t'>"
                    "&ndash; (n&lt;30)</span>" % n) if (n or 0) < 30 else
                   (f"{t:.2f}" if isinstance(t, (int, float)) else "-"),
+                pf=("%0.2f" % evd["pf"]) if isinstance(evd.get("pf"), (int, float)) else "-",
                 src=html.escape(str(s["data_source"])[:40]), code=code_cell,
                 fals=html.escape(str(s["falsifier"])[:120])))
 
@@ -1834,13 +1850,17 @@ def render(rows, errors, agents):
                  "<th>entry (UTC)</th><th>entry (ET)</th><th>TP</th><th>SL</th><th>expires</th><th>agent / row</th></tr>")
     if _picks:
         open_html = ("<b>OPEN picks (%d)</b>" % len(_picks)) + _hdr_open + "".join(
-            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s<br><span class='hzsub'>%s</span></td><td>%s</td></tr>"
             % (html.escape(str(pk.get("symbol"))), html.escape(str(pk.get("side"))),
-               html.escape(str(pk.get("entry_px"))), html.escape(str(eu or "-")),
-               html.escape(str(ee or "-")), html.escape(str(pk.get("tp") if pk.get("tp") is not None else pk.get("tp_pct"))),
-               html.escape(str(pk.get("sl") if pk.get("sl") is not None else pk.get("sl_pct"))),
-               html.escape(str(pk.get("expires_ts") or "-")), html.escape("%s / %s" % (s["agent"], s["id"])))
-            for s, pk in _picks for eu, ee in [_stamp(pk.get("entry_ts"))]) + "</table>"
+               html.escape(_fmt_px(pk.get("entry_px"))), html.escape(str(eu or "-")),
+               html.escape(str(ee or "-")),
+               html.escape(_fmt_px(pk.get("tp") if pk.get("tp") is not None else pk.get("tp_pct"))),
+               html.escape(_fmt_px(pk.get("sl") if pk.get("sl") is not None else pk.get("sl_pct"))),
+               html.escape(str(xu or "-")), html.escape(str(xe or "-")),
+               html.escape("%s / %s" % (s["agent"], s["id"])))
+            for s, pk in _picks
+            for eu, ee in [_stamp(pk.get("entry_ts"))]
+            for xu, xe in [_stamp(pk.get("expires_ts"))]) + "</table>"
     else:
         open_html = ("<b>OPEN picks: 0.</b> No row on this board reports an open position, so there is no "
                      "live entry, TP or SL to show. Closed history is below; the live scanner is a "
@@ -2161,19 +2181,20 @@ __BHLB__
 <th class="sort" data-k="agent" data-t="s">Agent</th>
 <th class="sort" data-k="name" data-t="s">Strategy</th>
 <th>Side</th>
-<th class="sort" data-k="hz" data-t="s">horizon</th>
+<th class="sort" data-k="hz" data-t="s">Horizon</th>
 <th class="sort" data-k="rank" data-t="n">Status</th>
 <th>evidence</th>
 <th class="sort" data-k="n" data-t="n">n</th>
 <th class="sort" data-k="mean" data-t="n">mean net %</th>
 <th class="sort" data-k="t" data-t="n">t (per strategy)</th>
+<th class="sort" data-k="pf" data-t="n">PF</th>
 <th>data</th><th>code</th><th>falsifier</th></tr></thead>
 <tbody>__ROWS__</tbody></table>
 <script>
 (function(){
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
-  const num=k=>k==='n'||k==='mean'||k==='t'||k==='rank';
+  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='rank';
   let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1;
 
   function show(r){
