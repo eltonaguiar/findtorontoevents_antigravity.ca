@@ -44,6 +44,95 @@ from tools.db_env import get_stocks_creds  # noqa: E402
 OUT_JSON = REPO / "audit_dashboard" / "data" / "picks_now_live_pnl.json"
 _KEEP = ("host", "user", "password", "database", "port", "connect_timeout")
 
+# A split is not a 75% loss. The 4:1 MTUM and QUAL splits on 2026-12-04 printed
+# -77.68% / -75.81% because only BOND moves >100% were guarded. A blanket 50%
+# guard would hide PANW +75.48%, a real five-month move, so first ask yfinance
+# whether the name split after entry; only then quarantine. Crypto/memecoin keep
+# their move - a 50% token move is plausible and is not evidence of a split.
+MAX_PLAUSIBLE_MOVE_PCT = 50.0
+HARD_QUARANTINE_MOVE_PCT = 200.0
+_NO_SPLIT_QUARANTINE_CLASSES = ("CRYPTO", "MEMECOIN")
+
+
+def _split_factor(events, entry_at: datetime, now: datetime | None = None) -> float:
+    """Product of split ratios strictly after entry_at and at/before now."""
+    if not isinstance(entry_at, datetime):
+        return None
+    if entry_at.tzinfo is None:
+        entry_at = entry_at.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    factor = 1.0
+    for ts, ratio in events or []:
+        if not isinstance(ts, datetime):
+            continue
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        if entry_at < ts <= now:
+            factor *= float(ratio)
+    return factor
+
+
+def _parse_entry_at(value) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except Exception:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def split_factor_after(symbol: str, entry_at, now: datetime | None = None) -> float | None:
+    """Split ratio product since entry, or None when history is unavailable."""
+    dt = _parse_entry_at(entry_at)
+    if dt is None or (now or datetime.now(timezone.utc)) <= dt:
+        return None
+    try:
+        splits = yf.Ticker(symbol).splits
+        if splits is None:
+            return None
+        return _split_factor(list(splits.items()), dt, now)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("[live_pnl] split history failed for %s: %s", symbol, exc)
+        return None
+
+
+def _apply_split_adjustment(entry: float, tp: float | None, sl: float | None,
+                            split_factor: float | None):
+    """Restate entry/TP/SL in post-split terms. Percentages are unchanged."""
+    try:
+        f = float(split_factor)
+    except (TypeError, ValueError):
+        return entry, tp, sl
+    if abs(f - 1.0) <= 1e-9:
+        return entry, tp, sl
+    return (entry / f,
+            tp / f if tp is not None else None,
+            sl / f if sl is not None else None)
+
+
+def _should_quarantine(asset_class: str, pnl_pct: float,
+                       split_factor: float | None,
+                       split_adjusted: bool = False) -> bool:
+    """True when a large non-crypto move lacks a legitimate split explanation."""
+    ac = str(asset_class or "").upper()
+    if ac in _NO_SPLIT_QUARANTINE_CLASSES:
+        return False
+    move = abs(float(pnl_pct))
+    if move <= MAX_PLAUSIBLE_MOVE_PCT:
+        return False
+    if move > HARD_QUARANTINE_MOVE_PCT:
+        return True
+    if split_adjusted:
+        # The entry was restated; a residual move beyond 50% is a real move
+        # (up to the hard cap), not a split artefact.
+        return False
+    # No history = do not trust the number. A known split (4.0, or 0.25 for a
+    # reverse split) means the move is a corporate action, not a return.
+    return split_factor is None or abs(float(split_factor) - 1.0) > 1e-9
+
 
 def _connect():
     creds = {k: v for k, v in get_stocks_creds().items() if k in _KEEP}
@@ -259,31 +348,53 @@ def build(apply_db: bool = False) -> dict:
             })
             continue
 
-        entry = float(p["entry_price"])
-        pnl = round(compute_pnl(entry, price, p["direction"]), 2)
+        raw_entry = float(p["entry_price"])
+        entry = raw_entry
+        tp = float(p["suggested_tp"]) if p["suggested_tp"] else None
+        sl = float(p["suggested_sl"]) if p["suggested_sl"] else None
+        raw_pnl = round(compute_pnl(raw_entry, price, p["direction"]), 2)
+        pnl = raw_pnl
+        sf = None
+        split_adjusted = False
 
-        # A >100% live move on a BOND is a symbol-resolution collision, not a
-        # market move: `MBS` (the ~$58 MBS ETF) resolved to a different security at
-        # entry (8.295), publishing +602% on the dashboard and keeping the QA gate
-        # red every hour. Publish the quarantine, not the number -- QA verifies
-        # that a quarantined row carries no PnL instead of "validating" +602%.
-        if str(p["asset_class"]).upper() == "BOND" and abs(pnl) > 100.0:
-            log.warning("[live_pnl] quarantined %s: bond PnL %+.1f%% (entry %.4f -> %.4f)",
-                        p["symbol"], pnl, entry, price)
+        # A >50% move on a non-crypto asset needs a split check. MTUM/QUAL (4:1
+        # splits) printed -77.68% / -75.81% under the old BOND-only >100% guard;
+        # PANW +75.48% had no split and is a real move. Restate the entry and
+        # TP/SL in post-split terms, then quarantine only an unexplained or
+        # still-implausible move.
+        if (str(p["asset_class"]).upper() not in _NO_SPLIT_QUARANTINE_CLASSES
+                and abs(raw_pnl) > MAX_PLAUSIBLE_MOVE_PCT):
+            sf = split_factor_after(p["symbol"], p["generated_at"])
+            if sf is not None and abs(float(sf) - 1.0) > 1e-9:
+                entry, tp, sl = _apply_split_adjustment(entry, tp, sl, sf)
+                pnl = round(compute_pnl(entry, price, p["direction"]), 2)
+                split_adjusted = True
+                log.info("[live_pnl] split-adjusted %s x%.4f: entry %.4f -> %.4f, "
+                         "pnl %+.1f%% -> %+.1f%%", p["symbol"], float(sf),
+                         raw_entry, entry, raw_pnl, pnl)
+        if _should_quarantine(p["asset_class"], pnl, sf,
+                              split_adjusted=split_adjusted):
+            log.warning("[live_pnl] quarantined %s (%s): move %+.1f%% "
+                        "(entry %.4f -> %.4f, split factor %s, threshold %.0f%%)",
+                        p["symbol"], p["asset_class"], pnl, raw_entry, price,
+                        sf, MAX_PLAUSIBLE_MOVE_PCT)
             results.append({
                 "symbol": p["symbol"],
                 "asset_class": p["asset_class"],
                 "direction": p["direction"],
                 "entry_price": entry,
+                "entry_price_original": raw_entry if split_adjusted else None,
                 "generated_at": str(p["generated_at"]),
                 "current_price": None,
                 "pnl_pct": None,
-                "tp_pct": round((float(p["suggested_tp"]) / entry - 1) * 100, 1)
-                    if p["suggested_tp"] else None,
-                "sl_pct": round((float(p["suggested_sl"]) / entry - 1) * 100, 1)
-                    if p["suggested_sl"] else None,
+                "tp_pct": round((tp / entry - 1) * 100, 1) if tp else None,
+                "sl_pct": round((sl / entry - 1) * 100, 1) if sl else None,
                 "score": float(p["score"]) if p["score"] else None,
-                "price_source": "quarantined:implausible_move",
+                "price_source": ("quarantined:implausible_move"
+                                 if sf is None or split_adjusted
+                                 else "quarantined:split_suspected"),
+                "split_factor": round(float(sf), 4) if sf is not None else None,
+                "split_adjusted": split_adjusted,
                 "quarantined": True,
             })
             continue
@@ -295,15 +406,17 @@ def build(apply_db: bool = False) -> dict:
             "asset_class": p["asset_class"],
             "direction": p["direction"],
             "entry_price": entry,
+            "entry_price_original": raw_entry if split_adjusted else None,
             "generated_at": str(p["generated_at"]),
             "current_price": round(price, 4),
             "pnl_pct": pnl,
-            "tp_pct": round((float(p["suggested_tp"]) / entry - 1) * 100, 1)
-                if p["suggested_tp"] else None,
-            "sl_pct": round((float(p["suggested_sl"]) / entry - 1) * 100, 1)
-                if p["suggested_sl"] else None,
+            "tp_pct": round((tp / entry - 1) * 100, 1) if tp else None,
+            "sl_pct": round((sl / entry - 1) * 100, 1) if sl else None,
             "score": float(p["score"]) if p["score"] else None,
-            "price_source": source,
+            "price_source": (f"{source} (split-adjusted x{sf:g})"
+                             if split_adjusted else source),
+            "split_factor": round(float(sf), 4) if sf is not None else None,
+            "split_adjusted": split_adjusted,
         })
 
         if apply_db:
