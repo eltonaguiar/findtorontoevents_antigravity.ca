@@ -41,20 +41,50 @@ jobs:
       - name: Install deps
         run: pip install pymysql requests pytz
       - name: Run robust edge miner
+        # 2026-12-04: this step used to be
+        #     python3 ... > reports/entry_cell_scan_robust_latest.json 2> /tmp/miner.err || true
+        # which broke itself two ways at once:
+        #   1. `> file` truncates the target BEFORE python starts, so any crash
+        #      leaves a ZERO-BYTE json where a valid one used to be;
+        #   2. `|| true` hides the non-zero exit, so the step reported success.
+        # The next step then did json.load on the empty file, hit its
+        # `miner_no_output` branch, and exited 1 — so the workflow failed under a
+        # step name that reads "fail-LOUD = good news", i.e. a red run that a
+        # reader would dismiss as expected. Write to a temp file, validate it,
+        # and only then move it into place.
         run: |
+          set -o pipefail
+          _tmp="$(mktemp)"
+          _rc=0
           python3 tools/mine_entry_condition_cells.py --limit 4000 \
-            > reports/entry_cell_scan_robust_latest.json 2> /tmp/miner.err || true
+            > "$_tmp" 2> /tmp/miner.err || _rc=$?
+
           echo '### robust-edge-miner' >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           tail -30 /tmp/miner.err >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$_rc" -ne 0 ]; then
+            echo "::warning title=miner_exit::miner exited ${_rc} — see summary"
+          fi
+          if python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$_tmp" 2>/dev/null; then
+            mv "$_tmp" reports/entry_cell_scan_robust_latest.json
+            echo "scan JSON written (exit=${_rc})"
+          else
+            rm -f "$_tmp"
+            # Do NOT truncate the last good scan. Fail loudly instead: a miner
+            # that cannot produce parseable output is a real breakage, and the
+            # previous version's silent overwrite is what made it invisible.
+            echo "::error title=miner_no_output::miner produced no parseable JSON (exit=${_rc}); previous scan left untouched"
+            exit 1
+          fi
       - name: Upload scan artifact
         uses: actions/upload-artifact@v6
         with:
           name: entry-cell-scan-robust
           path: reports/entry_cell_scan_robust_latest.json
           retention-days: 30
-      - name: Alert if a ROBUST candidate appeared (fail-LOUD = good news, review now)
+      - name: Report ROBUST candidates (red run = new edge OR miner breakage, never silent)
         run: |
           python3 -c "
           import json, sys
