@@ -2618,6 +2618,7 @@ tr.drow td{background:#0d1117;border-top:2px solid #1f6feb}
 <h1>Strategy Hub</h1>
 <div class="meta">protocol strategy-record/v1 · __COUNT__ strategies from __NAGENTS__ agent(s) · generated __GEN__</div>
 <div class="warn"><b>PAPER ONLY.</b> No orders, no capital, not investment advice. A status is computed from submitted closed-trade evidence or copied from the submission — the hub never promotes anything.</div>
+<div class="warn" style="border-color:#3fb950"><b>Independent audit (hermes-newedge, 2026-12-04):</b> 47-cell preregistered out-of-sample sweep (lag1d, class costs, BH q≤0.10, 2000× permutation control) — <b>0 of 47 pass all gates.</b> Closest: <b>DUR</b> (bond duration-rotation) perm p=0.045, BH q=0.0826, fails only t&lt;2 (n=84). Full 6-tab audit page with per-class verdicts, gate cross-reference, live forward tracker and risk metrics: <a href="audit_redesign.html">audit_redesign.html</a> · data: <a href="audit_redesign_data.json">audit_redesign_data.json</a> · Forward picks are FORWARD/PAPER observations only, no dummy data.</div>
 __ERR__
 __TLDR__
 __MONEY__

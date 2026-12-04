@@ -216,8 +216,13 @@ UPLOADS = [
     # Shared population sidecar (2026-11-21): every rate must print what it
     # divides by. Mirrored next to the page because audit2.js fetches it
     # relatively.
-    ("audit_dashboard/data/denominator.json",               "/findtorontoevents.ca/audit/denominator.json",                    "audit_data"),
-    ("audit_dashboard/data/denominator.json",               "/findtorontoevents.ca/audit/data/denominator.json",               "audit_data"),
+    # 2026-12-04: hermes-newedge redesigned unified audit page (47-cell OOS
+    # sweep + live forward tracker + risk metrics). Mirrored to /audit2/ and
+    # /audit/ so either path stays fresh.
+    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign.html", "/findtorontoevents.ca/audit2/audit_redesign.html", "audit_redesign"),
+    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign.html", "/findtorontoevents.ca/audit/audit_redesign.html", "audit_redesign"),
+    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign_data.json", "/findtorontoevents.ca/audit2/data/audit_redesign_data.json", "audit_redesign"),
+    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign_data.json", "/findtorontoevents.ca/audit/data/audit_redesign_data.json", "audit_redesign"),
 ]
 
 
