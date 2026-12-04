@@ -5810,6 +5810,341 @@
                     "full_calmar_ratio": 0.947
                 }
             }
+        },
+        {
+            "id": "H-291",
+            "asset_class": "EQUITY",
+            "family": "S1_mega_rsi30_20d",
+            "description": "S1-MIMO: M1 mega_rsi30_20d ensemble from ml_lab_poc. RSI(30) extreme reversion on 20-day hold. n=246, mean=2.57%, t=3.82, PF=2.15 from backtest.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Mean reversion on oversold RSI extremes with 20-day horizon captures reversal premium in large-cap equities.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "registry_daily_ledger.json as of 2026-12-04",
+            "result": {
+                "backtest_n": 246,
+                "backtest_mean_pct": 2.5674,
+                "backtest_t": 3.82,
+                "backtest_pf": 2.15,
+                "verdict": "CANDIDATE per Strategy Hub ladder; pending audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "strategy_hub_audit3_integration"
+        },
+        {
+            "id": "H-292",
+            "asset_class": "ETF",
+            "family": "E1_faber_top2",
+            "description": "E1-MIMO: Faber tactical allocation top-2 momentum from ml_lab_poc. Monthly long top-2 of SPY/TLT/GLD/SHY by 12-1 momentum. n=169, mean=1.01%, t=3.80, PF=2.17 from backtest.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Cross-asset momentum (Faber 2007) with top-2 selection and skip-last-month avoids reversal; ETF liquidity minimizes slippage.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "registry_daily_ledger.json as of 2026-12-04",
+            "result": {
+                "backtest_n": 169,
+                "backtest_mean_pct": 1.0078,
+                "backtest_t": 3.8,
+                "backtest_pf": 2.17,
+                "verdict": "CANDIDATE per Strategy Hub ladder; pending audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "strategy_hub_audit3_integration"
+        },
+        {
+            "id": "H-293",
+            "asset_class": "FUTURES",
+            "family": "trend_vol_filter",
+            "description": "FU-06: trend_vol_filter - SMA trend filter with ATR volatility gate on ES/NQ futures. n=1818, mean=0.21%, t=1.97, PF=1.14 from daily backtest. Best optimized variant: sma=20, atr_pct=0.3, hold=20d, stop=1.5x, target=6.0x (n=151, t=1.0).",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0 at 2x cost, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "cost_stress": "2x slippage CI-LB > 0",
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Trend following with vol targeting on index futures; ATM straddle cost model applies.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "registry_daily_ledger.json + futures_param_sweep.json as of 2026-12-04",
+            "result": {
+                "backtest_n": 1818,
+                "backtest_mean_pct": 0.2096,
+                "backtest_t": 1.97,
+                "backtest_pf": 1.14,
+                "best_variant_n": 151,
+                "best_variant_t": 1.0,
+                "verdict": "CANDIDATE per Strategy Hub ladder; t<2 on full sample, needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "strategy_hub_audit3_integration"
+        },
+        {
+            "id": "H-243",
+            "asset_class": "CRYPTO",
+            "family": "funding_rate_arb",
+            "description": "Funding Rate Arbitrage: capture positive perp funding by shorting overfunded perps and hedging with spot. Alpha from structural demand for leverage. Score 88/100 (A) per Investment Hub live-monitor/research/live-vs-research.html.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Perp funding rates reflect leveraged demand; persistent positive funding on major coins (BTC, ETH) is structurally profitable to short with delta-neutral hedge.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "Binance funding history + spot/perp basis",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P0)",
+                "score": 88,
+                "grade": "A",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge"
+        },
+        {
+            "id": "H-244",
+            "asset_class": "MULTI",
+            "family": "pairs_trading",
+            "description": "Pairs Trading: statistical arbitrage on cointegrated crypto/equity pairs. Mean-reversion on spread z-score with half-life estimation. Score 79/100 (B+) per Investment Hub.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Cointegrated pairs (same sector, same asset class) exhibit mean-reverting spreads; structural market-making provides edge.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "multi-asset price panels (crypto + equity)",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P0)",
+                "score": 79,
+                "grade": "B+",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge"
+        },
+        {
+            "id": "H-245",
+            "asset_class": "EQUITY",
+            "family": "betting_against_beta",
+            "description": "Betting Against Beta (BAB): long low-beta stocks, short high-beta stocks, leveraged to market beta=1. Frazzini-Pedersen (2014). Score 77/100 (A-) per Investment Hub.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Leverage constraints create low-beta anomaly; low-beta stocks outperform on risk-adjusted basis.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "equity universe with beta estimates",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P0)",
+                "score": 77,
+                "grade": "A-",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge"
+        },
+        {
+            "id": "H-246",
+            "asset_class": "EQUITY",
+            "family": "quality_minus_junk",
+            "description": "Quality Minus Junk (QMJ): long high-quality (profitable, stable, growing) stocks, short junk. Asness-Frazzini-Pedersen (2019). Score 75/100 (B+) per Investment Hub. Note: HML value test returned KILL (net +0.02%/yr vs 4.32% hurdle).",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Quality (profitability, stability, growth) commands premium; junk stocks have lottery demand.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "equity fundamentals + price data",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P1)",
+                "score": 75,
+                "grade": "B+",
+                "verdict": "PRE_REGISTERED per M-107; note: hml_result.json shows KILL for value proxy. QMJ needs independent forward test."
+            },
+            "_merged_from": "investment_hub_bridge"
+        },
+        {
+            "id": "H-247",
+            "asset_class": "CRYPTO",
+            "family": "flash_crash_reversal",
+            "description": "Flash Crash Reversal: detect extreme intraday drops (>20% in 1h) with volume spike, enter long on reclaim. Score 71/100 (B) per Investment Hub.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Liquidation cascades create temporary dislocations; reclaim after forced selling is a structural mean-reversion edge.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "Binance 1h/4h klines + funding",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P1)",
+                "score": 71,
+                "grade": "B",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge"
+        },
+        {
+            "id": "H-294",
+            "asset_class": "FOREX",
+            "family": "zscore_200d_fade_reconciliation",
+            "description": "Reconcile HERMES-02 (yfinance, n=86, mean=0.39%, t=2.74) vs FX-02 (hub_scan cache, n=72, mean=0.26%, t=0.98). Same rule, different data sources. Need common data source validation.",
+            "test_statistic": "net expectancy on common yfinance + cache merged panel, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability. Both data sources must agree on direction."
+            },
+            "economic_prior": "Mean reversion on 200d SMA z-score extremes; data source discrepancy must be resolved before promotion.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "yfinance FOREX daily OHLC + hub_scan cache",
+            "result": {
+                "hermes_n": 86,
+                "hermes_mean": 0.3873,
+                "hermes_t": 2.74,
+                "fx02_n": 72,
+                "fx02_mean": 0.2578,
+                "fx02_t": 0.98,
+                "verdict": "PRE_REGISTERED - reconciliation required before audit3 tribunal"
+            },
+            "_merged_from": "hermes_forex_reconciliation"
+        },
+        {
+            "id": "H-295",
+            "asset_class": "FOREX",
+            "family": "cot_extreme_fade",
+            "description": "FX-05 cot_extreme_fade: fade crowded speculative positioning in currency futures. Non-commercial net position as a share of open interest, from CFTC's weekly legacy futures-only report (Socrata 6dca-aqww, keyed on stable contract_market_code).",
+            "test_statistic": "net expectancy of a 4-week holding period after a 3-year percentile extreme in speculator net positioning",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "net_expectancy_ci_lb": 0.0,
+                "t_threshold": 2.0,
+                "screens": "pooled across the four pairs; IS 1986/2004-2018-12-31, OOS 2019-01-01 onward",
+                "verdict_rule": "REJECTED if pooled mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
+            },
+            "economic_prior": "Positioning extremes are documented contrarian signals: when speculators are maximally long a currency there are few marginal buyers left, so the next move tends to be against them.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "reports/cftc_cot_snapshot.csv (CFTC legacy futures-only), data/cache/hub_scan/*_1d.csv for prices",
+            "rule_detail": {
+                "universe": {
+                    "EUR": "EURUSD=X",
+                    "GBP": "GBPUSD=X",
+                    "JPY": "USDJPY=X",
+                    "AUD": "AUDUSD=X"
+                },
+                "signal": "noncomm_net = noncomm_long - noncomm_short; spec_pct = noncomm_net / open_interest_all; 156-week rolling percentile",
+                "long_when": "spec_pct <= 10th percentile (crowded short -> buy the currency)",
+                "short_when": "spec_pct >= 90th percentile (crowded long -> sell the currency)",
+                "usdjpy_sign": "-1: long JPY is short USDJPY, applied to the pair direction",
+                "entry": "first bar strictly after report_date + 3 calendar days (Friday 15:30 ET release, act Monday open)",
+                "hold": "4 weeks (20 trading days)",
+                "cost_bps_rt": 4,
+                "single_parameterisation": true
+            },
+            "result": {
+                "verdict": "PRE_REGISTERED - not measured yet"
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-296",
+            "asset_class": "COMMODITY",
+            "family": "cot_commercial_net_long",
+            "description": "CM-02 cot_commercial_net_long: follow commercial (hedger) positioning in commodity futures. Commercial net as a share of open interest, same CFTC legacy report and lag convention as H-295.",
+            "test_statistic": "net expectancy of a 4-week holding period after a 3-year percentile extreme in commercial net positioning",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "net_expectancy_ci_lb": 0.0,
+                "t_threshold": 2.0,
+                "screens": "pooled across the five commodities; IS 1986-2018-12-31, OOS 2019-01-01 onward",
+                "verdict_rule": "REJECTED if pooled mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
+            },
+            "economic_prior": "Commercials are the physical hedgers; their extreme net position is the classic 'smart money' side of the COT report and is expected to precede the commercial's own price exposure.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "reports/cftc_cot_snapshot.csv (CFTC legacy futures-only), data/cache/hub_scan/*_1d.csv for prices",
+            "rule_detail": {
+                "universe": {
+                    "GOLD": "GC=F",
+                    "SILVER": "SI=F",
+                    "WTI": "CL=F",
+                    "NAT GAS": "NG=F",
+                    "COPPER": "HG=F"
+                },
+                "signal": "comm_pct = (comm_long - comm_short) / open_interest_all; 156-week rolling percentile",
+                "long_when": "comm_pct >= 90th percentile",
+                "short_when": "comm_pct <= 10th percentile",
+                "entry": "first bar strictly after report_date + 3 calendar days",
+                "hold": "4 weeks (20 trading days)",
+                "cost_bps_rt": 12,
+                "single_parameterisation": true
+            },
+            "result": {
+                "verdict": "PRE_REGISTERED - not measured yet"
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-297",
+            "asset_class": "EQUITY",
+            "family": "put_call_ratio_extreme",
+            "description": "OP-10 put_call_ratio_extreme: fade CBOE equity put/call ratio extremes on SPY. Free data: equitypc.csv + equitypcarchive.csv (2003-10-17..2019-10-04) extended day-by-day from the CBOE daily market-statistics page.",
+            "test_statistic": "net expectancy of a 5-day holding period after a 1-year percentile extreme in the equity put/call ratio",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "net_expectancy_ci_lb": 0.0,
+                "t_threshold": 2.0,
+                "screens": "SPY only; IS to 2018-12-31, OOS 2019-01-01 onward (OOS window depends on how far the scrape reaches)",
+                "verdict_rule": "REJECTED if mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
+            },
+            "economic_prior": "The equity put/call ratio is a retail-sentiment gauge: extreme put buying marks capitulation and extreme call buying marks complacency, both documented as contrarian.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "reports/cboe_equity_pc_history.csv (CBOE), data/cache/hub_scan/SPY_1d.csv for prices",
+            "rule_detail": {
+                "universe": {
+                    "EQUITY": "SPY"
+                },
+                "signal": "equity P/C ratio, 252-day rolling percentile",
+                "long_when": "ratio >= 90th percentile (heavy put buying -> buy)",
+                "short_when": "ratio <= 10th percentile",
+                "entry": "next trading day after the ratio's own date",
+                "hold": "5 trading days",
+                "cost_bps_rt": 8,
+                "single_parameterisation": true
+            },
+            "result": {
+                "verdict": "PRE_REGISTERED - not measured yet"
+            },
+            "paper_only": true
         }
     ],
     "fork2_new_signals": [
