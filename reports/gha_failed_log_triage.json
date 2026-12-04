@@ -1,0 +1,2506 @@
+{
+  "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
+  "method": "For each ledger workflow with a non-empty failed_steps list, pull the most recent failure's --log-failed body and match an ordered, narrow signature table. Generic 'Process completed with exit code' lines are excluded so they cannot mask a specific cause.",
+  "targets": 101,
+  "triaged": 101,
+  "coverage_pct": 100.0,
+  "by_nature": {
+    "code": 74,
+    "infra": 15,
+    "auth": 6,
+    "external": 3,
+    "unknown": 2,
+    "data-gate": 1
+  },
+  "by_label": {
+    "step_failed_no_diagnostic": 32,
+    "missing_file": 12,
+    "python_module_missing": 11,
+    "git_push_rejected": 11,
+    "db_access_denied": 4,
+    "sandbox_eperm": 3,
+    "git_merge_conflict": 3,
+    "dependency_install_failed": 3,
+    "setup_python_failed": 3,
+    "db_connect_failed": 2,
+    "browser_install_failed": 2,
+    "dns_resolve_failed": 2,
+    "log_fetch_failed": 2,
+    "ftp_auth_failed": 2,
+    "upstream_unavailable": 1,
+    "missing_shell_binary": 1,
+    "staleness_gate_fired": 1,
+    "assertion_failed": 1,
+    "json_decode_error": 1,
+    "modsecurity_block": 1,
+    "rate_limited": 1,
+    "test_failed": 1,
+    "unknown_runner_label": 1
+  },
+  "by_label_examples": {
+    "python_module_missing": [
+      "academic-strategies-daily.yml",
+      "alpha-engine-live.yml",
+      "audit-dashboard.yml",
+      "closed-picks-command.yml",
+      "dynamic-universe.yml",
+      "enhanced-ml-crypto.yml",
+      "etf-agent.yml",
+      "forex-agent.yml",
+      "hindsight-learner.yml",
+      "hoffman-tracker.yml",
+      "torontoevent-backtest-and-deploy.yml"
+    ],
+    "upstream_unavailable": [
+      "actions-failure-guardian.yml"
+    ],
+    "step_failed_no_diagnostic": [
+      "algorithm-competition-refresh.yml",
+      "alpha-engine-daily-picks.yml",
+      "alpha-verify-predictions.yml",
+      "branch-large-file-dup-guard.yml",
+      "claudes-test-portfolios.yml",
+      "clear-channel-command.yml",
+      "daily-feed-summary.yml",
+      "deploy-movieshows-all.yml",
+      "edge-stability-refresh.yml",
+      "etf-trend-forward-month-end.yml",
+      "fetch-movies.yml",
+      "gha-quality-framework.yml"
+    ],
+    "git_push_rejected": [
+      "alpha-engine-etf.yml",
+      "dna-mutation-cycle.yml",
+      "gate-config-emit.yml",
+      "ghcopilot-paper-monitor.yml",
+      "pod-h201-forward-clock.yml",
+      "portfolio-trackers.yml",
+      "qa-market-validation.yml",
+      "self_optimizing_trading.yml",
+      "volatile-alt-scanner.yml",
+      "walk-forward-backtest.yml",
+      "weekly-scorecard.yml"
+    ],
+    "sandbox_eperm": [
+      "anti-overfit-gate.yml",
+      "dna_strategy_pipeline.yml",
+      "genome-daily-pipeline.yml"
+    ],
+    "missing_shell_binary": [
+      "audit-drift-telemetry.yml"
+    ],
+    "missing_file": [
+      "audit-impact-tracker.yml",
+      "fast-stocks-competition.yml",
+      "fc-crypto-pro.yml",
+      "feature-stability-check.yml",
+      "forward-signal-scanner.yml",
+      "genome-evolution.yml",
+      "gha-failure-digest.yml",
+      "honest-kill-switch.yml",
+      "incubator-strategies.yml",
+      "insider-trades-refresh.yml",
+      "mermaid-test-deploy.yml",
+      "schema-drift-audit.yml"
+    ],
+    "git_merge_conflict": [
+      "audit3-evidence.yml",
+      "backfill-features.yml",
+      "claude-gainer-tracker.yml"
+    ],
+    "staleness_gate_fired": [
+      "audit3-health.yml"
+    ],
+    "db_connect_failed": [
+      "backfill.yml",
+      "backtest-trades-import.yml"
+    ],
+    "assertion_failed": [
+      "ci-tests.yml"
+    ],
+    "browser_install_failed": [
+      "ci.yml",
+      "sports-smoke-and-e2e.yml"
+    ],
+    "dns_resolve_failed": [
+      "copy-trader-intelligence.yml",
+      "ops-laptop-ssh-tunnel.yml"
+    ],
+    "json_decode_error": [
+      "crypto-intraday-sim.yml"
+    ],
+    "dependency_install_failed": [
+      "daily_runs.yml",
+      "market_beating.yml",
+      "signal_tracking.yml"
+    ],
+    "log_fetch_failed": [
+      "db-secret-scan.yml",
+      "robust-edge-miner.yml"
+    ],
+    "db_access_denied": [
+      "db-sync-to-mirror.yml",
+      "deploy-movies-status-oracle.yml",
+      "fetch-movies-v3.yml",
+      "picks-now-refresh.yml"
+    ],
+    "ftp_auth_failed": [
+      "deploy-fte-integrations.yml",
+      "send-accountability-reminders.yml"
+    ],
+    "modsecurity_block": [
+      "deploy-riseoftheclaw.yml"
+    ],
+    "setup_python_failed": [
+      "ema-retracement-scan.yml",
+      "funding-rate-collector.yml",
+      "h103-forward-logger.yml"
+    ],
+    "rate_limited": [
+      "pead-shadow-collector.yml"
+    ],
+    "test_failed": [
+      "verification-tests.yml"
+    ],
+    "unknown_runner_label": [
+      "workflow-lint.yml"
+    ]
+  },
+  "workflows": [
+    {
+      "path": ".github/workflows/academic-strategies-daily.yml",
+      "name": "Academic Strategies Daily",
+      "run_id": "45771017658",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T06:54:28.3861145Z 2026-11-26 06:54:28,385 [alpha_engine.eight_class_flagship_strategies] FOREX flagship failed: No module named 'alpha_engine.fx_cross_pair_momentum_correlation_break'",
+      "job_log": "0_emit-academic-picks.txt",
+      "log_bytes": 98106,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45771017658,
+          "run_number": 186,
+          "job": "emit-academic-picks",
+          "step": "Commit JSON updates",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/actions-failure-guardian.yml",
+      "name": "actions-failure-guardian",
+      "run_id": "46865746362",
+      "label": "upstream_unavailable",
+      "nature": "external",
+      "evidence": "2026-12-02T10:54:14.7896066Z RuntimeError: Failed to fetch runs page 4: 502 {",
+      "job_log": "0_monitor-and-retry.txt",
+      "log_bytes": 27046,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46865746362,
+          "run_number": 7199,
+          "job": "monitor-and-retry",
+          "step": "Run failure guardian script",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/algorithm-competition-refresh.yml",
+      "name": "Algorithm Competition Refresh",
+      "run_id": "45766945292",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Deploy to live site via FTP",
+      "job_log": "refresh-competition/system.txt",
+      "log_bytes": 36584,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45766945292,
+          "run_number": 31,
+          "job": "refresh-competition",
+          "step": "Deploy to live site via FTP",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/alpha-engine-daily-picks.yml",
+      "name": "Alpha Engine  Daily Picks",
+      "run_id": "45891040099",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Display pick summary",
+      "job_log": "generate-picks/system.txt",
+      "log_bytes": 104439,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45891040099,
+          "run_number": 170,
+          "job": "generate-picks",
+          "step": "Display pick summary",
+          "number": 6
+        },
+        {
+          "run_id": 45890307911,
+          "run_number": 169,
+          "job": "generate-picks",
+          "step": "Display pick summary",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/alpha-engine-etf.yml",
+      "name": "ALPHA ENGINE - ETF Emitter",
+      "run_id": "45766409936",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-11-26T06:15:19.5836686Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca.git'",
+      "job_log": "0_emit-etf-picks.txt",
+      "log_bytes": 43392,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45766409936,
+          "run_number": 750,
+          "job": "emit-etf-picks",
+          "step": "Commit ETF picks",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/alpha-engine-live.yml",
+      "name": "ALPHA ENGINE - Live Autonomous Scanner",
+      "run_id": "47052978642",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-12-03T08:48:25.9391240Z fredapi failed for DTWEXBGS: No module named 'fredapi'",
+      "job_log": "0_alpha-engine.txt",
+      "log_bytes": 532953,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47052978642,
+          "run_number": 2925,
+          "job": "alpha-engine",
+          "step": "Commit results",
+          "number": 56
+        },
+        {
+          "run_id": 46942669659,
+          "run_number": 2919,
+          "job": "alpha-engine",
+          "step": "Commit results",
+          "number": 56
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/alpha-verify-predictions.yml",
+      "name": "ALPHA  Verify Predictions",
+      "run_id": "45771023849",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit updated verification log",
+      "job_log": "verify/system.txt",
+      "log_bytes": 20675,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45771023849,
+          "run_number": 2230,
+          "job": "verify",
+          "step": "Commit updated verification log",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/anti-overfit-gate.yml",
+      "name": "anti-overfit-gate",
+      "run_id": "45750243307",
+      "label": "sandbox_eperm",
+      "nature": "infra",
+      "evidence": "2026-11-26T04:53:09.3380129Z Error: spawn EPERM",
+      "job_log": "0_gate.txt",
+      "log_bytes": 4130,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45750243307,
+          "run_number": 6,
+          "job": "gate",
+          "step": "Checkout",
+          "number": 2
+        },
+        {
+          "run_id": 45746853364,
+          "run_number": 5,
+          "job": "gate",
+          "step": "Run anti-overfit gate (blocking)",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/audit-dashboard.yml",
+      "name": "Unified Audit Dashboard",
+      "run_id": "46881775636",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-12-02T13:59:56.6589034Z 2026-12-02 13:59:56,658 [WARNING] combined_confidence: DXY regime fetch failed (No module named 'yfinance') \u2014 gate disabled",
+      "job_log": "0_generate-and-deploy.txt",
+      "log_bytes": 2311371,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46881775636,
+          "run_number": 3965,
+          "job": "generate-and-deploy",
+          "step": "Anti-overfit GATE (blocking \u2014 fails only on regression vs the previous audit)",
+          "number": 53
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/audit-drift-telemetry.yml",
+      "name": "Audit Drift Telemetry",
+      "run_id": "45770895965",
+      "label": "missing_shell_binary",
+      "nature": "code",
+      "evidence": "2026-11-26T06:50:40.3824093Z ##[error]pwsh: command not found",
+      "job_log": "0_drift.txt",
+      "log_bytes": 25417,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45770895965,
+          "run_number": 3712,
+          "job": "drift",
+          "step": "Validate backtest integrity",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/audit-impact-tracker.yml",
+      "name": "Audit Impact Tracker",
+      "run_id": "45770905820",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T06:53:40.6335827Z   [WARN] Could not load strategy_performance.json: [Errno 2] No such file or directory: '/home/eaguiar2015/gx10-runner-5/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/alpha_engine/data/strategy_performance.json'",
+      "job_log": "0_audit-impact.txt",
+      "log_bytes": 56756,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45770905820,
+          "run_number": 754,
+          "job": "audit-impact",
+          "step": "Commit results",
+          "number": 7
+        },
+        {
+          "run_id": 45769176398,
+          "run_number": 752,
+          "job": "audit-impact",
+          "step": "Commit results",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/audit3-evidence.yml",
+      "name": "audit3 evidence registry",
+      "run_id": "45766954912",
+      "label": "git_merge_conflict",
+      "nature": "code",
+      "evidence": "2026-11-26T06:45:48.3664070Z CONFLICT (add/add): Merge conflict in .github/workflows/actions-failure-guardian.yml",
+      "job_log": "0_evidence.txt",
+      "log_bytes": 82212,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45766954912,
+          "run_number": 5,
+          "job": "evidence",
+          "step": "Commit registry (data only, [skip ci])",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/audit3-health.yml",
+      "name": "audit3 Health Monitor",
+      "run_id": "45766958191",
+      "label": "staleness_gate_fired",
+      "nature": "data-gate",
+      "evidence": "2026-11-26T07:07:35.0765514Z ##[error]ledger is 2.02 days old (limit 2.0)",
+      "job_log": "0_health.txt",
+      "log_bytes": 22998,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45766958191,
+          "run_number": 20,
+          "job": "health",
+          "step": "Denylist is armed (fail loudly if stale/missing)",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/backfill-features.yml",
+      "name": "Backfill OHLCV Features",
+      "run_id": "45771257998",
+      "label": "git_merge_conflict",
+      "nature": "code",
+      "evidence": "2026-11-26T07:20:54.0893310Z CONFLICT (add/add): Merge conflict in .github/workflows/actions-failure-guardian.yml",
+      "job_log": "0_backfill.txt",
+      "log_bytes": 99365,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45771257998,
+          "run_number": 190,
+          "job": "backfill",
+          "step": "Commit updated picks",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/backfill.yml",
+      "name": "Backfill Missing Audit Trail Sources",
+      "run_id": "45765931723",
+      "label": "db_connect_failed",
+      "nature": "infra",
+      "evidence": "2026-11-26T08:00:51.9006814Z pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (timed out)')",
+      "job_log": "0_backfill.txt",
+      "log_bytes": 142732,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45765931723,
+          "run_number": 2221,
+          "job": "backfill",
+          "step": "Commit any updated tracking files",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/backtest-trades-import.yml",
+      "name": "Backtest Trades Import (scheduled)",
+      "run_id": "46802108515",
+      "label": "db_connect_failed",
+      "nature": "infra",
+      "evidence": "2026-12-02T03:25:00.8243941Z pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query (timed out)')",
+      "job_log": "0_import.txt",
+      "log_bytes": 43240,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46802108515,
+          "run_number": 11,
+          "job": "import",
+          "step": "Import",
+          "number": 8
+        },
+        {
+          "run_id": 46801520169,
+          "run_number": 8,
+          "job": "import",
+          "step": "Import",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/branch-large-file-dup-guard.yml",
+      "name": "Branch Large File Duplicate Guard",
+      "run_id": "45769179227",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Scan for duplicated large blobs across non-main branches",
+      "job_log": "0_detect-duplicate-large-blobs.txt",
+      "log_bytes": 74236,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45769179227,
+          "run_number": 1499,
+          "job": "detect-duplicate-large-blobs",
+          "step": "Scan for duplicated large blobs across non-main branches",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/ci-tests.yml",
+      "name": "CI Tests",
+      "run_id": "47251860984",
+      "label": "assertion_failed",
+      "nature": "code",
+      "evidence": "2026-12-04T02:35:10.6848029Z FAILED tests/test_reports_json_parseable.py::test_parseable_artifact_inventory_is_pinned - AssertionError: 389 committed `reports/*.json` artifacts (source: git ls-files), pinned 386. If artifacts were legitimately added or removed, re-measure and update PARSED_ARTIFACT_",
+      "job_log": "0_test (3.11).txt",
+      "log_bytes": 6158090,
+      "job_logs": 36,
+      "declared_failed_steps": [
+        {
+          "run_id": 47236754755,
+          "run_number": 3745,
+          "job": "test (3.12)",
+          "step": "Run all tests (gating \u2014 known-drift quarantined)",
+          "number": 9
+        },
+        {
+          "run_id": 47236754755,
+          "run_number": 3745,
+          "job": "test (3.11)",
+          "step": "Run all tests (gating \u2014 known-drift quarantined)",
+          "number": 9
+        },
+        {
+          "run_id": 47235736856,
+          "run_number": 3741,
+          "job": "test (3.12)",
+          "step": "Run all tests (gating \u2014 known-drift quarantined)",
+          "number": 9
+        },
+        {
+          "run_id": 47235736856,
+          "run_number": 3741,
+          "job": "test (3.11)",
+          "step": "Run all tests (gating \u2014 known-drift quarantined)",
+          "number": 9
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "name": "CI",
+      "run_id": "47229480205",
+      "label": "browser_install_failed",
+      "nature": "infra",
+      "evidence": "2026-12-03T23:41:10.2569527Z npm error Error: ERROR: Failed to set up chrome-headless-shell v144.0.7559.96! Set \"PUPPETEER_SKIP_DOWNLOAD\" env variable to skip download.",
+      "job_log": "1_build.txt",
+      "log_bytes": 57843,
+      "job_logs": 4,
+      "declared_failed_steps": [
+        {
+          "run_id": 47229480205,
+          "run_number": 781,
+          "job": "build",
+          "step": "Install dependencies",
+          "number": 4
+        },
+        {
+          "run_id": 47178421771,
+          "run_number": 773,
+          "job": "lint",
+          "step": "Install dependencies",
+          "number": 5
+        },
+        {
+          "run_id": 47178421771,
+          "run_number": 773,
+          "job": "build",
+          "step": "Install dependencies",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/claude-gainer-tracker.yml",
+      "name": "Claude Code Gainer ML Tracker",
+      "run_id": "45769508204",
+      "label": "git_merge_conflict",
+      "nature": "code",
+      "evidence": "2026-11-26T06:56:47.3097798Z CONFLICT (add/add): Merge conflict in .github/workflows/actions-failure-guardian.yml",
+      "job_log": "0_predict-and-track.txt",
+      "log_bytes": 129569,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45769508204,
+          "run_number": 1338,
+          "job": "predict-and-track",
+          "step": "Step 6: Commit results",
+          "number": 12
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/claudes-test-portfolios.yml",
+      "name": "Claude's Test - Portfolio Manager",
+      "run_id": "46141771019",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Run portfolio manager",
+      "job_log": "manage-portfolios/system.txt",
+      "log_bytes": 24829,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46141771019,
+          "run_number": 6937,
+          "job": "manage-portfolios",
+          "step": "Run portfolio manager",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/clear-channel-command.yml",
+      "name": "Clear Channel Command",
+      "run_id": "45875893722",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Clear Channel",
+      "job_log": "clear-channel/system.txt",
+      "log_bytes": 26483,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45875893722,
+          "run_number": 5,
+          "job": "clear-channel",
+          "step": "Clear Channel",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/closed-picks-command.yml",
+      "name": "Closed Picks Command",
+      "run_id": "45863503627",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T16:58:25.1876186Z ERROR:__main__:Error: No module named 'numpy'",
+      "job_log": "0_send-closed-picks.txt",
+      "log_bytes": 25848,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45863503627,
+          "run_number": 6,
+          "job": "send-closed-picks",
+          "step": "Send Closed Picks Summary",
+          "number": 5
+        },
+        {
+          "run_id": 45782913394,
+          "run_number": 5,
+          "job": "send-closed-picks",
+          "step": "Send Closed Picks Summary",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/copy-trader-intelligence.yml",
+      "name": "Copy Trader Intelligence  Scrape + Analyze + Track",
+      "run_id": "47243053829",
+      "label": "dns_resolve_failed",
+      "nature": "infra",
+      "evidence": "2026-12-04T01:56:52.0221408Z   Scanning SOLUSDT (index 0)...   [ERROR] DLOB /l2: HTTPSConnectionPool(host='dlob.drift.trade', port=443): Max retries exceeded with url: /l2?marketIndex=0&marketType=perp (Caused by NameResolutionError(\"HTTPSConnection(host='dlob.drift.trade', port=443): Failed to reso",
+      "job_log": "0_copy-trader-scan.txt",
+      "log_bytes": 344102,
+      "job_logs": 15,
+      "declared_failed_steps": [
+        {
+          "run_id": 47211716891,
+          "run_number": 6807,
+          "job": "copy-trader-scan",
+          "step": "Commit all data changes",
+          "number": 11
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/crypto-intraday-sim.yml",
+      "name": "crypto intraday sim",
+      "run_id": "46805357247",
+      "label": "json_decode_error",
+      "nature": "code",
+      "evidence": "2026-12-02T03:50:50.9474099Z json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+      "job_log": "0_tick.txt",
+      "log_bytes": 29746,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46805357247,
+          "run_number": 591,
+          "job": "tick",
+          "step": "Summarise",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/daily-feed-summary.yml",
+      "name": "Daily Feed Summary",
+      "run_id": "45861374765",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Deploy to production via FTP",
+      "job_log": "generate-summary/system.txt",
+      "log_bytes": 36117,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45861374765,
+          "run_number": 2229,
+          "job": "generate-summary",
+          "step": "Deploy to production via FTP",
+          "number": 7
+        },
+        {
+          "run_id": 45841872020,
+          "run_number": 2228,
+          "job": "generate-summary",
+          "step": "Deploy to production via FTP",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/daily_runs.yml",
+      "name": "Daily Runs",
+      "run_id": "46330292900",
+      "label": "dependency_install_failed",
+      "nature": "infra",
+      "evidence": "step: Install dependencies",
+      "job_log": "run-daily/system.txt",
+      "log_bytes": 25718,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46330292900,
+          "run_number": 193,
+          "job": "run-daily",
+          "step": "Install dependencies",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/db-secret-scan.yml",
+      "name": "DB Secret Scan",
+      "run_id": "27000447160",
+      "label": "log_fetch_failed",
+      "nature": "unknown",
+      "evidence": "rc=1",
+      "job_log": "",
+      "log_bytes": 0,
+      "job_logs": 0,
+      "declared_failed_steps": [
+        {
+          "run_id": 27000447160,
+          "run_number": 2,
+          "job": "Block hardcoded DB passwords",
+          "step": "Scan for hardcoded stocks password",
+          "number": 3
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/db-sync-to-mirror.yml",
+      "name": "DB Sync: findtorontoevents.ca  torontoevent.net",
+      "run_id": "46798851780",
+      "label": "db_access_denied",
+      "nature": "auth",
+      "evidence": "2026-12-02T02:57:21.6312803Z {\"status\":\"ok\",\"diag\":true,\"probe\":[{\"db\":\"***_backtests\",\"writable\":false,\"error\":\"SQLSTATE[HY000] [1044] Access denied for user '***'@'localhost' to database '***_backtests'\"},{\"db\":\"***_backups\",\"writable\":false,\"error\":\"SQLSTATE[HY000] [1044] Access denied for user '",
+      "job_log": "0_Sync databases to torontoevent.net.txt",
+      "log_bytes": 42661,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46798851780,
+          "run_number": 209,
+          "job": "Sync databases to torontoevent.net",
+          "step": "Preflight import permissions on torontoevent.net",
+          "number": 6
+        },
+        {
+          "run_id": 46797674957,
+          "run_number": 207,
+          "job": "Sync databases to torontoevent.net",
+          "step": "Preflight import permissions on torontoevent.net",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/deploy-fte-integrations.yml",
+      "name": "Deploy findtorontoevents.ca integrations page",
+      "run_id": "45895087719",
+      "label": "ftp_auth_failed",
+      "nature": "auth",
+      "evidence": "2026-11-26T21:52:22.2391363Z ftplib.error_perm: 530 Login authentication failed",
+      "job_log": "0_deploy.txt",
+      "log_bytes": 25320,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45895087719,
+          "run_number": 2,
+          "job": "deploy",
+          "step": "Upload integrations page to findtorontoevents.ca (50webs FTP)",
+          "number": 4
+        },
+        {
+          "run_id": 45894732139,
+          "run_number": 1,
+          "job": "deploy",
+          "step": "Upload integrations page to findtorontoevents.ca (50webs FTP)",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/deploy-movies-status-oracle.yml",
+      "name": "Deploy MOVIESHOWS3 Status Oracle (one file)",
+      "run_id": "46836094345",
+      "label": "db_access_denied",
+      "nature": "auth",
+      "evidence": "2026-12-02T08:36:55.1343230Z   GET body: {\"success\":false,\"error\":\"SQLSTATE[28000] [1045] Access denied for user '***_tvmoviestrailers'@'localhost' (using password: YES)\",\"timestamp\":\"2026-12-02 08:36:40 UTC\"}",
+      "job_log": "0_deploy.txt",
+      "log_bytes": 24221,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46836094345,
+          "run_number": 1,
+          "job": "deploy",
+          "step": "Assert the oracle contract on both hosts",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/deploy-movieshows-all.yml",
+      "name": "Deploy MOVIESHOWS2 + MOVIESHOWS3 (All 3 Domains)",
+      "run_id": "46235122263",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Initialize and verify rating metadata on both databases",
+      "job_log": "deploy/system.txt",
+      "log_bytes": 58543,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46235122263,
+          "run_number": 760,
+          "job": "deploy",
+          "step": "Initialize and verify rating metadata on both databases",
+          "number": 6
+        },
+        {
+          "run_id": 45956429579,
+          "run_number": 751,
+          "job": "deploy",
+          "step": "Deploy to torontoevent.net (GoDaddy FTP)",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/deploy-riseoftheclaw.yml",
+      "name": "Deploy Rise of the Claw Dashboard",
+      "run_id": "47144589744",
+      "label": "modsecurity_block",
+      "nature": "external",
+      "evidence": "2026-12-03T15:58:56.6441933Z \u001b[36;1m# OAuth landing page (bypasses 50webs mod_security)\u001b[0m",
+      "job_log": "0_deploy.txt",
+      "log_bytes": 981540,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47144589744,
+          "run_number": 7314,
+          "job": "deploy",
+          "step": "Deploy to GitHub Pages",
+          "number": 16
+        },
+        {
+          "run_id": 46829864105,
+          "run_number": 7252,
+          "job": "deploy",
+          "step": "Wait for the pages artifact to be addressable",
+          "number": 15
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/dna-mutation-cycle.yml",
+      "name": "DNA Mutation Cycle",
+      "run_id": "45771458239",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-11-26T07:34:52.3960471Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca.git'",
+      "job_log": "0_mutation-cycle.txt",
+      "log_bytes": 32888,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45771458239,
+          "run_number": 191,
+          "job": "mutation-cycle",
+          "step": "Commit mutation data",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/dna_strategy_pipeline.yml",
+      "name": "DNA Strategy Pipeline",
+      "run_id": "45749920578",
+      "label": "sandbox_eperm",
+      "nature": "infra",
+      "evidence": "2026-11-26T04:53:40.1441414Z Error: spawn EPERM",
+      "job_log": "6_Evolve Strategy Population.txt",
+      "log_bytes": 7823,
+      "job_logs": 4,
+      "declared_failed_steps": [
+        {
+          "run_id": 45749920578,
+          "run_number": 1135,
+          "job": "Evolve Strategy Population",
+          "step": "Checkout repository",
+          "number": 2
+        },
+        {
+          "run_id": 45749920578,
+          "run_number": 1135,
+          "job": "Send Notifications",
+          "step": "Summary",
+          "number": 2
+        },
+        {
+          "run_id": 41865449984,
+          "run_number": 998,
+          "job": "Generate Active Picks",
+          "step": "Generate Picks",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/dynamic-universe.yml",
+      "name": "Dynamic Universe Scanner",
+      "run_id": "45764649259",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T05:55:23.0441259Z /root/actions-runner-desktop-081g9oh-wsl-2/_work/_tool/Python/3.11.18/x64/bin/python: Error while finding module specification for 'alpha_engine.dynamic_universe' (ModuleNotFoundError: No module named 'alpha_engine')",
+      "job_log": "0_update-universe.txt",
+      "log_bytes": 20969,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764649259,
+          "run_number": 2228,
+          "job": "update-universe",
+          "step": "Run dynamic universe scanner",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/edge-stability-refresh.yml",
+      "name": "Edge stability refresh",
+      "run_id": "45875925876",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit refreshed JSONs",
+      "job_log": "refresh/system.txt",
+      "log_bytes": 75754,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45875925876,
+          "run_number": 187,
+          "job": "refresh",
+          "step": "Commit refreshed JSONs",
+          "number": 6
+        },
+        {
+          "run_id": 45864216848,
+          "run_number": 186,
+          "job": "refresh",
+          "step": "Commit refreshed JSONs",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/ema-retracement-scan.yml",
+      "name": "EMA Retracement Mean Reversion Scanner",
+      "run_id": "45764913869",
+      "label": "setup_python_failed",
+      "nature": "infra",
+      "evidence": "step: Set up Python",
+      "job_log": "0_ema-retracement.txt",
+      "log_bytes": 14926,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764913869,
+          "run_number": 4041,
+          "job": "ema-retracement",
+          "step": "Set up Python",
+          "number": 3
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/enhanced-ml-crypto.yml",
+      "name": "Enhanced ML Crypto Train & Predict",
+      "run_id": "45765913224",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T06:07:27.3035945Z [external] SPX/VIX fetch failed: No module named 'yfinance'",
+      "job_log": "0_enhanced-ml.txt",
+      "log_bytes": 83565,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45765913224,
+          "run_number": 2415,
+          "job": "enhanced-ml",
+          "step": "Commit and push results",
+          "number": 11
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/etf-agent.yml",
+      "name": "ETF Agent",
+      "run_id": "45764651647",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T05:56:06.2316866Z ModuleNotFoundError: No module named 'config'",
+      "job_log": "0_ETF Scanner.txt",
+      "log_bytes": 31014,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764651647,
+          "run_number": 136,
+          "job": "ETF Scanner",
+          "step": "Run ETF scanner",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/etf-trend-forward-month-end.yml",
+      "name": "ETF Trend Forward Clock (month-end)",
+      "run_id": "47220605224",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit the ledger record",
+      "job_log": "month-end/system.txt",
+      "log_bytes": 39728,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47220605224,
+          "run_number": 10,
+          "job": "month-end",
+          "step": "Commit the ledger record",
+          "number": 10
+        },
+        {
+          "run_id": 46988178185,
+          "run_number": 9,
+          "job": "month-end",
+          "step": "Commit the ledger record",
+          "number": 10
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/fast-stocks-competition.yml",
+      "name": "Fast Stocks Competition  High Frequency Scanner",
+      "run_id": "45783059788",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T08:52:58.0627970Z python: can't open file '/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/STOCKS/competition/run_fast_competition.py': [Errno 2] No such file or directory",
+      "job_log": "0_scan.txt",
+      "log_bytes": 25210,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45783059788,
+          "run_number": 1,
+          "job": "scan",
+          "step": "Run Fast Stocks Competition",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/fc-crypto-pro.yml",
+      "name": "FC-CRYPTO PRO Top Actionable Picks",
+      "run_id": "45764900337",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:57:25.8324680Z python: can't open file '/root/actions-runner-desktop-081g9oh-wsl-2/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/battleground/export_top_picks.py': [Errno 2] No such file or directory",
+      "job_log": "0_fc-crypto-pro.txt",
+      "log_bytes": 20801,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764900337,
+          "run_number": 2217,
+          "job": "fc-crypto-pro",
+          "step": "Run FC-CRYPTO PRO scanner",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/feature-stability-check.yml",
+      "name": "Feature Stability Check (Weekly)",
+      "run_id": "45764654479",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:56:15.9380817Z [Errno 2] No such file or directory: 'alpha_engine/feature_stability_monitor.py'",
+      "job_log": "0_feature-stability.txt",
+      "log_bytes": 15886,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764654479,
+          "run_number": 30,
+          "job": "feature-stability",
+          "step": "Syntax check",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/fetch-movies-v3.yml",
+      "name": "Refresh Movies Databases (50webs + GoDaddy)",
+      "run_id": "47057706458",
+      "label": "db_access_denied",
+      "nature": "auth",
+      "evidence": "2026-12-03T07:56:55.5000454Z ERROR: https://findtorontoevents.ca: HTTP 500 from /MOVIESHOWS3/log/api_status.php: {\"success\":false,\"error\":\"SQLSTATE[28000] [1045] Access denied for user 'ejaguiar1_tvmoviestrailers'@'localhost' (using password: YES)\",\"timestamp\":\"2026-12-03 07:56:55 UTC\"} - the row-co",
+      "job_log": "0_refresh.txt",
+      "log_bytes": 25430,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47057706458,
+          "run_number": 212,
+          "job": "refresh",
+          "step": "Refresh and verify both database hosts",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/fetch-movies.yml",
+      "name": "Fetch New Movies & TV Shows (Manual)",
+      "run_id": "45773104012",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Refresh and verify both database hosts",
+      "job_log": "refresh/system.txt",
+      "log_bytes": 16685,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45773104012,
+          "run_number": 145,
+          "job": "refresh",
+          "step": "Refresh and verify both database hosts",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/forex-agent.yml",
+      "name": "Forex Agent",
+      "run_id": "45764656961",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T05:55:55.5129713Z ModuleNotFoundError: No module named 'config'",
+      "job_log": "0_Forex Scanner.txt",
+      "log_bytes": 31641,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764656961,
+          "run_number": 69,
+          "job": "Forex Scanner",
+          "step": "Run Forex scanner",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/forward-signal-scanner.yml",
+      "name": "Forward Signal Scanner",
+      "run_id": "45764903476",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:57:36.3440703Z python: can't open file '/root/actions-runner-desktop-081g9oh-wsl-2/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/incubator/backtest_team/forward_signal_scanner.py': [Errno 2] No such file or directory",
+      "job_log": "0_scan.txt",
+      "log_bytes": 20750,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764903476,
+          "run_number": 2221,
+          "job": "scan",
+          "step": "Run forward signal scanner",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/funding-rate-collector.yml",
+      "name": "Funding-Rate Archive Collector",
+      "run_id": "45764644091",
+      "label": "setup_python_failed",
+      "nature": "infra",
+      "evidence": "step: Set up Python",
+      "job_log": "0_collect.txt",
+      "log_bytes": 14903,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764644091,
+          "run_number": 190,
+          "job": "collect",
+          "step": "Set up Python",
+          "number": 3
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/gate-config-emit.yml",
+      "name": "Gate Config Emit",
+      "run_id": "46581152456",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-12-01T05:55:45.5344732Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca'",
+      "job_log": "0_emit.txt",
+      "log_bytes": 26426,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46581152456,
+          "run_number": 233,
+          "job": "emit",
+          "step": "Commit gate_config.json",
+          "number": 5
+        },
+        {
+          "run_id": 46357734451,
+          "run_number": 232,
+          "job": "emit",
+          "step": "Commit gate_config.json",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/genome-daily-pipeline.yml",
+      "name": "DNA Genome Daily Pipeline",
+      "run_id": "45750031354",
+      "label": "sandbox_eperm",
+      "nature": "infra",
+      "evidence": "2026-11-26T04:54:48.9401727Z Error: spawn EPERM",
+      "job_log": "3_data-collection.txt",
+      "log_bytes": 4240,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45750031354,
+          "run_number": 1498,
+          "job": "data-collection",
+          "step": "Run actions/checkout@v6",
+          "number": 2
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/genome-evolution.yml",
+      "name": "Strategy Genome Evolution",
+      "run_id": "45764916595",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:58:57.5145342Z bash: .github/notify-failure.sh: No such file or directory",
+      "job_log": "0_evolve.txt",
+      "log_bytes": 28164,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764916595,
+          "run_number": 30,
+          "job": "evolve",
+          "step": "Run Strategy Genome Evolution",
+          "number": 6
+        },
+        {
+          "run_id": 45764916595,
+          "run_number": 30,
+          "job": "evolve",
+          "step": "Notify sandbox on failure",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/gha-failure-digest.yml",
+      "name": "GHA Failure Digest",
+      "run_id": "45890928038",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T20:25:55.2107122Z python3: can't open file '/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/tools/gha_raw_logs.py': [Errno 2] No such file or directory",
+      "job_log": "0_digest.txt",
+      "log_bytes": 22333,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45890928038,
+          "run_number": 8,
+          "job": "digest",
+          "step": "Sweep latest run per workflow and fetch failing raw logs",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/gha-quality-framework.yml",
+      "name": "gha-quality-framework",
+      "run_id": "46825825994",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Gate on NEW blocking violations (baseline)",
+      "job_log": "quality/system.txt",
+      "log_bytes": 42397,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46825825994,
+          "run_number": 26,
+          "job": "quality",
+          "step": "Gate on NEW blocking violations (baseline)",
+          "number": 6
+        },
+        {
+          "run_id": 45921369405,
+          "run_number": 4,
+          "job": "quality",
+          "step": "Gate on NEW blocking violations (baseline)",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/gha-stale-workflows-audit.yml",
+      "name": "GHA stale workflows audit",
+      "run_id": "45773206205",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Scan workflows (30d threshold)",
+      "job_log": "0_scan.txt",
+      "log_bytes": 15383,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45773206205,
+          "run_number": 190,
+          "job": "scan",
+          "step": "Scan workflows (30d threshold)",
+          "number": 3
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/ghcopilot-paper-monitor.yml",
+      "name": "GHCOPILOT prospective paper monitor",
+      "run_id": "45858791200",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-11-26T17:24:42.6304614Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca'",
+      "job_log": "0_monitor.txt",
+      "log_bytes": 37676,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45858791200,
+          "run_number": 837,
+          "job": "monitor",
+          "step": "Deploy public monitor and preserve live footer",
+          "number": 8
+        },
+        {
+          "run_id": 45848945041,
+          "run_number": 836,
+          "job": "monitor",
+          "step": "Deploy public monitor and preserve live footer",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/h103-forward-logger.yml",
+      "name": "H-103 Forward Logger",
+      "run_id": "45764906122",
+      "label": "setup_python_failed",
+      "nature": "infra",
+      "evidence": "step: Set up Python",
+      "job_log": "0_log-h103-pick.txt",
+      "log_bytes": 16395,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764906122,
+          "run_number": 8,
+          "job": "log-h103-pick",
+          "step": "Set up Python",
+          "number": 3
+        },
+        {
+          "run_id": 45750066952,
+          "run_number": 7,
+          "job": "log-h103-pick",
+          "step": "Checkout",
+          "number": 2
+        },
+        {
+          "run_id": 45750066952,
+          "run_number": 7,
+          "job": "log-h103-pick",
+          "step": "Summary",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/hindsight-learner.yml",
+      "name": "Hindsight Learner  Hourly Winner Analysis",
+      "run_id": "45764908583",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T05:58:04.8277994Z ModuleNotFoundError: No module named 'alpha_engine'",
+      "job_log": "0_analyze.txt",
+      "log_bytes": 19396,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764908583,
+          "run_number": 4012,
+          "job": "analyze",
+          "step": "Run Hindsight Learner",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/hoffman-tracker.yml",
+      "name": "Hoffman IRB Strategy Tracker",
+      "run_id": "45764646973",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-11-26T05:55:32.9451688Z /root/actions-runner-desktop-081g9oh-wsl-2/_work/_tool/Python/3.11.18/x64/bin/python: Error while finding module specification for 'strategy_health.hoffman_tracker' (ModuleNotFoundError: No module named 'strategy_health')",
+      "job_log": "0_track.txt",
+      "log_bytes": 18968,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764646973,
+          "run_number": 750,
+          "job": "track",
+          "step": "Post Hoffman tracker report",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/honest-kill-switch.yml",
+      "name": "Honest Kill Switch",
+      "run_id": "45764911304",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:58:14.7599179Z python3: can't open file '/root/actions-runner-desktop-081g9oh-wsl-2/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/alpha_engine/honest_kill_switch.py': [Errno 2] No such file or directory",
+      "job_log": "0_evaluate.txt",
+      "log_bytes": 17560,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764911304,
+          "run_number": 312,
+          "job": "evaluate",
+          "step": "Run honest kill switch (apply kills)",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/incubator-pipeline.yml",
+      "name": "Incubator Pipeline  Strategy Graduation",
+      "run_id": "45771042205",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit results",
+      "job_log": "0_incubator.txt",
+      "log_bytes": 41851,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45771042205,
+          "run_number": 190,
+          "job": "incubator",
+          "step": "Commit results",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/incubator-strategies.yml",
+      "name": "ALPHA ENGINE - Incubator Strategies",
+      "run_id": "45764659549",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:56:30.4787925Z [Errno 2] No such file or directory: 'alpha_engine/incubator_strategies.py'",
+      "job_log": "0_incubator-scan.txt",
+      "log_bytes": 15862,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764659549,
+          "run_number": 2227,
+          "job": "incubator-scan",
+          "step": "Syntax check",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/insider-trades-refresh.yml",
+      "name": "Insider Trades Refresh",
+      "run_id": "45764641636",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:54:55.8538095Z python3: can't open file '/root/actions-runner-desktop-081g9oh-wsl-2/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/tools/refresh_insider_trades.py': [Errno 2] No such file or directory",
+      "job_log": "0_refresh-insider.txt",
+      "log_bytes": 18512,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764641636,
+          "run_number": 26,
+          "job": "refresh-insider",
+          "step": "Land SEC Form-4 insider trades (gm_sec_insider_trades)",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/kalshi-snapshot.yml",
+      "name": "Kalshi snapshot (sports markets cache)",
+      "run_id": "47175552892",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit snapshot (only when changed)",
+      "job_log": "snapshot/system.txt",
+      "log_bytes": 26371,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47175552892,
+          "run_number": 67,
+          "job": "snapshot",
+          "step": "Commit snapshot (only when changed)",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/kimi-fetch-movies.yml",
+      "name": "Kimi Fetch Movies/TV (Manual)",
+      "run_id": "45775970454",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Refresh and verify both database hosts",
+      "job_log": "refresh/system.txt",
+      "log_bytes": 22877,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45775970454,
+          "run_number": 149,
+          "job": "refresh",
+          "step": "Refresh and verify both database hosts",
+          "number": 4
+        },
+        {
+          "run_id": 45772977021,
+          "run_number": 145,
+          "job": "refresh",
+          "step": "Refresh and verify both database hosts",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/live_spike_trading.yml",
+      "name": "LIVE SPIKE TRADING - Autonomous Crypto Monitor",
+      "run_id": "45765925840",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit results",
+      "job_log": "0_spike-trading.txt",
+      "log_bytes": 70887,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45765925840,
+          "run_number": 2229,
+          "job": "spike-trading",
+          "step": "Commit results",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/market_beating.yml",
+      "name": "Market Beating System - Crypto & Forex Priority",
+      "run_id": "42185852474",
+      "label": "dependency_install_failed",
+      "nature": "infra",
+      "evidence": "step: Install dependencies",
+      "job_log": "market-beating/system.txt",
+      "log_bytes": 62673,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 42185852474,
+          "run_number": 1985,
+          "job": "market-beating",
+          "step": "Install dependencies",
+          "number": 5
+        },
+        {
+          "run_id": 42173240411,
+          "run_number": 1984,
+          "job": "market-beating",
+          "step": "Install dependencies",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/masking-policy-lint.yml",
+      "name": "masking-policy-lint",
+      "run_id": "47207297210",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Lint workflow masking (fail only on NEW silent maskers)",
+      "job_log": "lint-masking/system.txt",
+      "log_bytes": 24636,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47207297210,
+          "run_number": 616,
+          "job": "lint-masking",
+          "step": "Lint workflow masking (fail only on NEW silent maskers)",
+          "number": 5
+        },
+        {
+          "run_id": 47206965267,
+          "run_number": 615,
+          "job": "lint-masking",
+          "step": "Lint workflow masking (fail only on NEW silent maskers)",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/mermaid-test-deploy.yml",
+      "name": "Mermaid Test Deploy",
+      "run_id": "43626365232",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-14T18:24:14.4103383Z cp: no such file or directory: /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/docs/mermaid_tests/.*",
+      "job_log": "0_deploy.txt",
+      "log_bytes": 22372,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 43626365232,
+          "run_number": 5,
+          "job": "deploy",
+          "step": "Deploy to GH Pages",
+          "number": 3
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/mirror-site.yml",
+      "name": "Mirror: findtorontoevents.ca  torontoevent.net",
+      "run_id": "39829850345",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Download from findtorontoevents.ca (50webs FTP)",
+      "job_log": "mirror/system.txt",
+      "log_bytes": 2314682,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 39829850345,
+          "run_number": 613,
+          "job": "mirror",
+          "step": "Download from findtorontoevents.ca (50webs FTP)",
+          "number": 3
+        },
+        {
+          "run_id": 39777632804,
+          "run_number": 612,
+          "job": "mirror",
+          "step": "Download from findtorontoevents.ca (50webs FTP)",
+          "number": 3
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/ops-laptop-ssh-setup.yml",
+      "name": "Ops - laptop SSH setup",
+      "run_id": "45780533385",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Attempt 1 - schtasks highest run level, no password",
+      "job_log": "elevate-and-install/system.txt",
+      "log_bytes": 7811,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45780533385,
+          "run_number": 4,
+          "job": "elevate-and-install",
+          "step": "Attempt 1 - schtasks highest run level, no password",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/ops-laptop-ssh-tunnel.yml",
+      "name": "Ops - laptop sshd in WSL + reverse tunnel",
+      "run_id": "45781436167",
+      "label": "dns_resolve_failed",
+      "nature": "infra",
+      "evidence": "2026-11-26T08:14:30.8285993Z ssh: Could not resolve hostname gx10-c9b9.local: Name or service not known",
+      "job_log": "0_tunnel.txt",
+      "log_bytes": 17487,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45781436167,
+          "run_number": 1,
+          "job": "tunnel",
+          "step": "Verify",
+          "number": 4
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/ops-log-audit.yml",
+      "name": "Ops - sharded audit of all workflows (self-hosted)",
+      "run_id": "46594092282",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Audit shard 0 of 3 (runs feed)",
+      "job_log": "arm (1)/system.txt",
+      "log_bytes": 24156,
+      "job_logs": 6,
+      "declared_failed_steps": [
+        {
+          "run_id": 46594092282,
+          "run_number": 248,
+          "job": "arm (0)",
+          "step": "Audit shard 0 of 3 (runs feed)",
+          "number": 2
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/optimize-score-thresholds.yml",
+      "name": "Optimize Score Thresholds",
+      "run_id": "47027143974",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit updates",
+      "job_log": "optimize/system.txt",
+      "log_bytes": 54442,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47027143974,
+          "run_number": 197,
+          "job": "optimize",
+          "step": "Commit updates",
+          "number": 10
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/outcome-resolver.yml",
+      "name": "Outcome Resolver  Validate Unresolved Picks",
+      "run_id": "46625635618",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Run Outcome Resolver",
+      "job_log": "resolve-outcomes/system.txt",
+      "log_bytes": 51713,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46625635618,
+          "run_number": 4157,
+          "job": "resolve-outcomes",
+          "step": "Run Outcome Resolver",
+          "number": 9
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/pead-shadow-collector.yml",
+      "name": "H-002 PEAD Shadow Collector",
+      "run_id": "45769511054",
+      "label": "rate_limited",
+      "nature": "external",
+      "evidence": "2026-11-26T06:39:04.6229239Z 2026-11-26 06:39:04,622 WARNING alpha_engine.earnings_calendar_fetcher: Finnhub earnings history failed for AMT: HTTP Error 429: Too Many Requests",
+      "job_log": "0_collect-pead-shadow.txt",
+      "log_bytes": 172318,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45769511054,
+          "run_number": 140,
+          "job": "collect-pead-shadow",
+          "step": "Commit shadow log",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/picks-now-live-pnl.yml",
+      "name": "Picks-Now Live PnL (hourly)",
+      "run_id": "45858949762",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: FTP deploy to production",
+      "job_log": "refresh/system.txt",
+      "log_bytes": 31471,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45858949762,
+          "run_number": 3825,
+          "job": "refresh",
+          "step": "FTP deploy to production",
+          "number": 10
+        },
+        {
+          "run_id": 45849016277,
+          "run_number": 3824,
+          "job": "refresh",
+          "step": "FTP deploy to production",
+          "number": 10
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/picks-now-refresh.yml",
+      "name": "Picks NOW Refresh",
+      "run_id": "45821092522",
+      "label": "db_access_denied",
+      "nature": "auth",
+      "evidence": "2026-11-26T13:56:50.5228853Z MySQL write failed (attempt 1/3): (1045, \"Access denied for user 'ejaguiar1_stocks'@'172.210.229.57' (using password: YES)\"). Retrying in 0.5s",
+      "job_log": "0_refresh.txt",
+      "log_bytes": 307286,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45821092522,
+          "run_number": 541,
+          "job": "refresh",
+          "step": "FTP deploy picks***now assets to production",
+          "number": 14
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/pod-emission-audit.yml",
+      "name": "pod emission audit",
+      "run_id": "47132586544",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Audit manifest strategies against emission tables",
+      "job_log": "audit/system.txt",
+      "log_bytes": 26679,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47132586544,
+          "run_number": 27,
+          "job": "audit",
+          "step": "Audit manifest strategies against emission tables",
+          "number": 5
+        },
+        {
+          "run_id": 46111236703,
+          "run_number": 19,
+          "job": "audit",
+          "step": "Audit manifest strategies against emission tables",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/pod-equity-breakout-emit.yml",
+      "name": "POD-EQUITY-BREAKOUT emitter",
+      "run_id": "45923821315",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Dry run (proves the signal rules still produce rows)",
+      "job_log": "emit/system.txt",
+      "log_bytes": 19618,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45923821315,
+          "run_number": 2,
+          "job": "emit",
+          "step": "Dry run (proves the signal rules still produce rows)",
+          "number": 5
+        },
+        {
+          "run_id": 45923716203,
+          "run_number": 1,
+          "job": "emit",
+          "step": "Dry run (proves the signal rules still produce rows)",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/pod-h201-forward-clock.yml",
+      "name": "H-201 Pod Forward Clock",
+      "run_id": "45743174538",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-11-26T02:39:23.5632406Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca'",
+      "job_log": "0_Accrue H-201 forward rows.txt",
+      "log_bytes": 43305,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45743174538,
+          "run_number": 4,
+          "job": "Accrue H-201 forward rows",
+          "step": "Commit forward rows [skip ci]",
+          "number": 7
+        },
+        {
+          "run_id": 45742550700,
+          "run_number": 3,
+          "job": "Accrue H-201 forward rows",
+          "step": "Commit forward rows [skip ci]",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/portfolio-trackers.yml",
+      "name": "Portfolio Trackers (Real Money + Theory)",
+      "run_id": "46813268364",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-12-02T05:33:38.1986637Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca.git'",
+      "job_log": "0_track.txt",
+      "log_bytes": 71533,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46813268364,
+          "run_number": 4166,
+          "job": "track",
+          "step": "Commit and push results",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/qa-market-validation.yml",
+      "name": "QA Market Validation",
+      "run_id": "47161939601",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-12-03T18:03:46.1008428Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca'",
+      "job_log": "0_QA Market Validation.txt",
+      "log_bytes": 92650,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47161939601,
+          "run_number": 471,
+          "job": "QA Market Validation",
+          "step": "Run QA ledger",
+          "number": 5
+        },
+        {
+          "run_id": 47126747306,
+          "run_number": 468,
+          "job": "QA Market Validation",
+          "step": "Run QA ledger",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/regime-terminal.yml",
+      "name": "Regime Terminal  HMM Live Scanner",
+      "run_id": "47239430961",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Commit regime state data",
+      "job_log": "0_regime-scan.txt",
+      "log_bytes": 54290,
+      "job_logs": 1,
+      "declared_failed_steps": [
+        {
+          "run_id": 47239430961,
+          "run_number": 7391,
+          "job": "regime-scan",
+          "step": "Commit regime state data",
+          "number": 7
+        },
+        {
+          "run_id": 47183011940,
+          "run_number": 7381,
+          "job": "regime-scan",
+          "step": "Commit regime state data",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/robust-edge-miner.yml",
+      "name": "robust-edge-miner",
+      "run_id": "32086811263",
+      "label": "log_fetch_failed",
+      "nature": "unknown",
+      "evidence": "rc=1",
+      "job_log": "",
+      "log_bytes": 0,
+      "job_logs": 0,
+      "declared_failed_steps": [
+        {
+          "run_id": 32086811263,
+          "run_number": 116,
+          "job": "mine",
+          "step": "Alert if a ROBUST candidate appeared (fail-LOUD = good news, review now)",
+          "number": 7
+        },
+        {
+          "run_id": 32032709394,
+          "run_number": 115,
+          "job": "mine",
+          "step": "Alert if a ROBUST candidate appeared (fail-LOUD = good news, review now)",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/runner-smoke-test.yml",
+      "name": "RUNNER SMOKE TEST (temporary)",
+      "run_id": "45759603393",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Did checkout land somewhere sane",
+      "job_log": "0_smoke.txt",
+      "log_bytes": 21632,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45759603393,
+          "run_number": 6,
+          "job": "smoke",
+          "step": "Did checkout land somewhere sane",
+          "number": 5
+        },
+        {
+          "run_id": 45759596598,
+          "run_number": 5,
+          "job": "smoke",
+          "step": "Did checkout land somewhere sane",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/schema-drift-audit.yml",
+      "name": "Schema Drift Audit",
+      "run_id": "45764263203",
+      "label": "missing_file",
+      "nature": "code",
+      "evidence": "2026-11-26T05:51:36.0458362Z python: can't open file '/root/actions-runner-desktop-081g9oh-wsl-2/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/tools/db_schema_snapshot.py': [Errno 2] No such file or directory",
+      "job_log": "0_schema-check.txt",
+      "log_bytes": 17754,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764263203,
+          "run_number": 190,
+          "job": "schema-check",
+          "step": "Run schema drift check",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/secret-rotation-reminder.yml",
+      "name": "Secret Rotation Reminder",
+      "run_id": "45764275150",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Create GitHub Issue",
+      "job_log": "create-rotation-reminder/system.txt",
+      "log_bytes": 22353,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45764275150,
+          "run_number": 9,
+          "job": "create-rotation-reminder",
+          "step": "Create GitHub Issue",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/self_optimizing_trading.yml",
+      "name": "Self-Optimizing Trading Bot - Auto-Validates & Tweaks",
+      "run_id": "45767057273",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-11-26T06:43:00.2983613Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca.git'",
+      "job_log": "0_trade.txt",
+      "log_bytes": 108656,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45767057273,
+          "run_number": 1132,
+          "job": "trade",
+          "step": "Commit results",
+          "number": 9
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/send-accountability-reminders.yml",
+      "name": "Send Accountability Reminders",
+      "run_id": "45848777481",
+      "label": "ftp_auth_failed",
+      "nature": "auth",
+      "evidence": "2026-11-26T16:25:34.7812973Z ftplib.error_perm: 530 Login authentication failed",
+      "job_log": "0_send-reminders.txt",
+      "log_bytes": 8896,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45848777481,
+          "run_number": 4076,
+          "job": "send-reminders",
+          "step": "Merge API keys into existing .env on server",
+          "number": 2
+        },
+        {
+          "run_id": 45838790038,
+          "run_number": 4075,
+          "job": "send-reminders",
+          "step": "Merge API keys into existing .env on server",
+          "number": 2
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/sign-coherence-gate.yml",
+      "name": "Sign-Coherence Gate",
+      "run_id": "46578166289",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Gate decision",
+      "job_log": "scan/system.txt",
+      "log_bytes": 35105,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46578166289,
+          "run_number": 188,
+          "job": "scan",
+          "step": "Gate decision",
+          "number": 6
+        },
+        {
+          "run_id": 46354817898,
+          "run_number": 187,
+          "job": "scan",
+          "step": "Gate decision",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/signal_tracking.yml",
+      "name": "Signal Tracking & Validation - Beat the Market",
+      "run_id": "42199468113",
+      "label": "dependency_install_failed",
+      "nature": "infra",
+      "evidence": "step: Install dependencies",
+      "job_log": "track-and-validate/system.txt",
+      "log_bytes": 62928,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 42199468113,
+          "run_number": 1993,
+          "job": "track-and-validate",
+          "step": "Install dependencies",
+          "number": 5
+        },
+        {
+          "run_id": 42184936288,
+          "run_number": 1992,
+          "job": "track-and-validate",
+          "step": "Install dependencies",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/sports-smoke-and-e2e.yml",
+      "name": "Sports endpoint smoke + Playwright",
+      "run_id": "42945335033",
+      "label": "browser_install_failed",
+      "nature": "infra",
+      "evidence": "2026-11-11T03:08:37.1840574Z \u001b[36;1mnpx playwright install --with-deps chromium\u001b[0m",
+      "job_log": "0_smoke.txt",
+      "log_bytes": 25477,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 42945335033,
+          "run_number": 3680,
+          "job": "smoke",
+          "step": "Install Playwright (chromium only)",
+          "number": 6
+        },
+        {
+          "run_id": 42937940827,
+          "run_number": 3679,
+          "job": "smoke",
+          "step": "Install Playwright (chromium only)",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/torontoevent-backtest-and-deploy.yml",
+      "name": "[torontoevent.net] Run Backtests & Deploy Dashboards",
+      "run_id": "47148256917",
+      "label": "python_module_missing",
+      "nature": "code",
+      "evidence": "2026-12-03T16:16:30.2602499Z RF training failed: No module named 'sklearn'",
+      "job_log": "0_backtest.txt",
+      "log_bytes": 80697,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 47148256917,
+          "run_number": 3324,
+          "job": "backtest",
+          "step": "Deploy dashboard to torontoevent.net via FTP",
+          "number": 9
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/verification-tests.yml",
+      "name": "Verification Tests",
+      "run_id": "45875941675",
+      "label": "test_failed",
+      "nature": "code",
+      "evidence": "2026-11-26T19:27:39.0681686Z FAILED tests/test_combined_book_reproduction.py::test_research_dataset_reproducible_subset - ValueError: Invalid frequency: ME",
+      "job_log": "0_verification-tests.txt",
+      "log_bytes": 467807,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45875941675,
+          "run_number": 60,
+          "job": "verification-tests",
+          "step": "Run verification test suites",
+          "number": 6
+        },
+        {
+          "run_id": 45789403155,
+          "run_number": 59,
+          "job": "verification-tests",
+          "step": "Run verification test suites",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/verified-pilot-daily.yml",
+      "name": "Verified pilot daily",
+      "run_id": "43696245567",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Run verified pilots",
+      "job_log": "pilot/system.txt",
+      "log_bytes": 30265,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 43696245567,
+          "run_number": 177,
+          "job": "pilot",
+          "step": "Run verified pilots",
+          "number": 5
+        },
+        {
+          "run_id": 43695911095,
+          "run_number": 174,
+          "job": "pilot",
+          "step": "Run verified pilots",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/volatile-alt-scanner.yml",
+      "name": "VOLATILE ALT SCANNER Hyperliquid High-Vol Alts",
+      "run_id": "46668479142",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-12-01T14:32:53.4553561Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca'",
+      "job_log": "0_volatile-alt-scan.txt",
+      "log_bytes": 36195,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 46668479142,
+          "run_number": 4109,
+          "job": "volatile-alt-scan",
+          "step": "Push with retry",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/walk-forward-backtest.yml",
+      "name": "Walk-Forward Backtest (Weekly)",
+      "run_id": "45765934573",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-11-26T08:42:13.7101535Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca.git'",
+      "job_log": "0_walk-forward.txt",
+      "log_bytes": 261472,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45765934573,
+          "run_number": 30,
+          "job": "walk-forward",
+          "step": "Commit results",
+          "number": 10
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/weekly-scorecard.yml",
+      "name": "weekly-scorecard",
+      "run_id": "45740861437",
+      "label": "git_push_rejected",
+      "nature": "code",
+      "evidence": "2026-11-26T02:12:59.0228417Z error: failed to push some refs to 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca'",
+      "job_log": "0_scorecard.txt",
+      "log_bytes": 39804,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45740861437,
+          "run_number": 1,
+          "job": "scorecard",
+          "step": "Commit scorecard",
+          "number": 9
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/won-pnl-contradiction-backfill.yml",
+      "name": "Won PNL Contradiction Backfill",
+      "run_id": "45767067594",
+      "label": "step_failed_no_diagnostic",
+      "nature": "code",
+      "evidence": "step: Run Won PNL Contradiction Backfill",
+      "job_log": "0_backfill.txt",
+      "log_bytes": 18487,
+      "job_logs": 2,
+      "declared_failed_steps": [
+        {
+          "run_id": 45767067594,
+          "run_number": 5,
+          "job": "backfill",
+          "step": "Run Won PNL Contradiction Backfill",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "path": ".github/workflows/workflow-lint.yml",
+      "name": "Workflow lint (actionlint)",
+      "run_id": "47241386186",
+      "label": "unknown_runner_label",
+      "nature": "code",
+      "evidence": "2026-12-04T01:14:03.0197210Z .github/workflows/ops-ftp-docroot-probe.yml:22:28: label \"gx10\" is unknown. available labels are \"windows-latest\", \"windows-latest-8-cores\", \"windows-2025\", \"windows-2022\", \"windows-2019\", \"ubuntu-latest\", \"ubuntu-latest-4-cores\", \"ubuntu-latest-8-cores\", \"ubuntu-latest-",
+      "job_log": "0_actionlint.txt",
+      "log_bytes": 30770,
+      "job_logs": 1,
+      "declared_failed_steps": [
+        {
+          "run_id": 47241386186,
+          "run_number": 13,
+          "job": "actionlint",
+          "step": "actionlint (structural errors only)",
+          "number": 4
+        },
+        {
+          "run_id": 47240998019,
+          "run_number": 12,
+          "job": "actionlint",
+          "step": "actionlint (structural errors only)",
+          "number": 4
+        }
+      ]
+    }
+  ]
+}
