@@ -792,7 +792,10 @@ def spy_series():
     """SPY daily closes, cached. The benchmark every row is judged against."""
     if _SPY:
         return _SPY
-    for rel in ("data/cache/live_daily/SPY.csv", "data/research_cache/SPY.csv"):
+    # 2026-12-04: prefer the full-history hub_scan cache (1993+). The research_cache
+    # copy held only 2021-12-06+ and deflated every benchmark (5y return annualized
+    # over a 45y window). Longest available series wins by position, not content.
+    for rel in ("data/cache/hub_scan/SPY_1d.csv", "data/cache/live_daily/SPY.csv", "data/research_cache/SPY.csv"):
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
@@ -2876,6 +2879,7 @@ def render(rows, errors, agents):
                    html.escape("%s / %s" % (s["agent"], s["id"])), _codelink(s)))
     audit_html = (
         "<div style='margin-top:14px'><b>PICK AUDIT &mdash; open date/time in ET, per asset class</b> "
+        "<a href='audit.html'>full pick audit</a> "
         "<span class='rule'>(%d open pick(s) in %d class(es). ET is America/New_York with the zone "
         "abbreviation, so a 23:00 EST fill opened the previous UTC day. Every class on the board is "
         "listed: %s)</span></div>"
