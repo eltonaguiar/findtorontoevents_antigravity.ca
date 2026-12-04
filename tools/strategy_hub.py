@@ -66,6 +66,153 @@ def ladder(n, mean, t, pf):
     return "ACCUMULATING"
 
 
+def clustered_stats(trades):
+    """Trade-level t, entry-date clustered t, and the cluster count.
+
+    Six FX pairs opened on the same day are one dollar bet, not six observations.
+    The trade-level t assumes independence and inflates by roughly sqrt(pairs per
+    date); clustering on the entry date takes each date's mean return and runs the
+    t across dates, which is the number the ladder has to read. Design effect
+    (n / clusters) says how many trades one real episode was worth.
+    """
+    pairs = []
+    for t in trades:
+        if not isinstance(t.get("net_pct"), (int, float)):
+            continue
+        day = str(t.get("entry_ts") or t.get("signal_ts") or t.get("exit_ts") or "")[:10]
+        pairs.append((day, float(t["net_pct"])))
+    if not pairs:
+        return {}
+
+    def _t(xs):
+        if len(xs) < 2:
+            return None
+        mu = sum(xs) / len(xs)
+        var = sum((x - mu) ** 2 for x in xs) / (len(xs) - 1)
+        return mu / ((var / len(xs)) ** 0.5) if var > 0 else None
+
+    by_day = {}
+    for day, v in pairs:
+        by_day.setdefault(day, []).append(v)
+    day_means = [sum(v) / len(v) for v in by_day.values()]
+    n, k = len(pairs), len(day_means)
+    return {"n": n, "n_clusters": k,
+            "t_iid": _t([v for _, v in pairs]), "t_clustered": _t(day_means),
+            "design_effect": round(n / k, 2) if k else None}
+
+
+def falsifier_check(s, n, mean, t, pf, excess=None):
+    """Evaluate the row's written falsifier when it is stated in machine terms.
+
+    Returns (triggered, reason, unparsed_note). A falsifier the page cannot
+    evaluate is not a control, so the parser is deliberately narrow: it only
+    claims the clauses it can read, and says 'unparsed' for the rest rather than
+    pretending the row is guarded. t/PF clauses are only evaluated once n>=30:
+    a t on 6 trades can cross any threshold by noise.
+    """
+    text = str(s.get("falsifier") or "")
+    if not text:
+        return False, None, "no falsifier stated"
+    low = text.lower()
+    if "not applicable" in low or "benchmark" in low:
+        return False, None, "not applicable (benchmark row)"
+    # 'recognized' separates "we read the clause and it did not fire" from "this
+    # falsifier is prose" - reporting both as unparsed hides which rows are guarded.
+    recognized = bool(re.search(r"\bt\s*[<>]=?\s*[0-9.]|mean\s*(?:net\s*)?<=?\s*0|"
+                                r"pf\s*[<>]=?\s*[0-9.]|excess[^.;]*?<=?\s*0", low))
+    if not recognized:
+        return False, None, "unparsed - the page cannot evaluate this falsifier"
+    m = re.search(r"mean\s*(?:net\s*)?<=?\s*0[^.;]*?at\s*n\s*>=?\s*(\d+)", low)
+    if m and n >= int(m.group(1)) and mean is not None and mean <= 0:
+        return True, "mean net %.3f%% <= 0 at n=%d" % (mean, n), None
+    m = re.search(r"\bt\s*<=?\s*([0-9.]+)[^.;]*?at\s*n\s*>=?\s*(\d+)", low)
+    if m:
+        thr, nmin = float(m.group(1)), int(m.group(2))
+        if n >= nmin and t is not None and n >= 30 and t < thr:
+            return True, "t %.2f < %.2f at n=%d" % (t, thr, n), None
+        if n < max(nmin, 30):
+            return False, None, "t clause not yet evaluable (n=%d)" % n
+    m = re.search(r"pf\s*<=?\s*([0-9.]+)", low)
+    if m:
+        thr = float(m.group(1))
+        if n >= 30 and isinstance(pf, (int, float)) and pf < thr:
+            return True, "PF %.2f < %.2f at n=%d" % (pf, thr, n), None
+    if re.search(r"excess[^.;]*?<=?\s*0", low):
+        if excess is None:
+            return False, None, "excess clause not evaluable (no baseline for this class)"
+        if excess <= 0:
+            return True, "excess %+.1f%%/yr <= 0" % excess, None
+    if re.search(r"mean\s*(?:net\s*)?<=?\s*0", low) and n >= 100 and mean is not None and mean <= 0:
+        return True, "mean net %.3f%% <= 0 at n=%d" % (mean, n), None
+    return False, None, "evaluated - not triggered"
+
+
+def apply_falsifiers(rows):
+    """Eliminate rows whose own falsifier has fired, and record why.
+
+    Status was 'computed or copied from the submission', so three rows kept an
+    ACCUMULATING label after their own written falsifier (t<2 at n>=100) had
+    already fired. The ladder is a claim; the falsifier is the kill switch, and
+    a kill switch nobody flips is decoration.
+    """
+    fired = []
+    # An 'excess' falsifier has to use the yardstick the row is actually judged
+    # against. SPY is right for an equity row and wrong for a bond or an FX row,
+    # so a class with no baseline makes that clause not evaluable rather than
+    # false: eliminating a bond row for lagging SPY is the exact error the class
+    # panel exists to avoid.
+    class_excess = {x["id"]: x["excess_pct"] for x in class_leaderboard(rows)}
+    for s in rows:
+        ev = s.get("evidence") or {}
+        _text = str(s.get("falsifier") or "").lower()
+        if "spy" in _text:
+            excess = (s.get("benchmark") or {}).get("excess_ann_pct")
+        else:
+            excess = class_excess.get(s["id"])
+        trig, why, note = falsifier_check(
+            s, ev.get("n") or 0, ev.get("mean_net_pct"), ev.get("t"), ev.get("pf"),
+            excess)
+        if trig:
+            s["falsifier_state"] = "TRIGGERED"
+            s["falsifier_reason"] = why
+            if s.get("status") != "ELIMINATED":
+                s["status_before_falsifier"] = s.get("status")
+                s["status"] = "ELIMINATED"
+                s["status_source"] = "falsifier triggered (auto): " + why
+                fired.append((s.get("agent"), s["id"], why))
+        elif note:
+            s["falsifier_state"] = note
+    return fired
+
+
+def bracket_audit(rows):
+    """How much bracket evidence can be re-run, and under whose tie-break.
+
+    A STOP/TARGET exit is only checkable if the trade records the levels it was
+    bracketed at and the bar that closed it. With daily OHLC a bar can contain
+    both barriers, so the order is a policy choice, not a fact - and a
+    target-first tie-break manufactures wins. This counts what is re-runnable and
+    what the observed TARGET share is against the driftless expectation for the
+    stated bracket geometry (4xATR target / 2xATR stop -> 1 target per 2 stops).
+    """
+    tr = [t for s in rows for t in ((s.get("evidence") or {}).get("trades") or [])]
+    def er(t):
+        return str(t.get("exit_reason") or "").upper()
+    br = [t for t in tr if er(t) in ("STOP", "TARGET")]
+    lev = [t for t in br if any(t.get(k) is not None for k in ("tp", "sl", "tp_px", "sl_px"))]
+    pol = {}
+    for t in br:
+        key = str(t.get("tie_break") or "unset")
+        pol[key] = pol.get(key, 0) + 1
+    tgt = sum(1 for t in br if er(t) == "TARGET")
+    stp = sum(1 for t in br if er(t) == "STOP")
+    return {"bracket_exits": len(br), "with_levels": len(lev),
+            "rerunnable": len([t for t in lev if t.get("exit_px") is not None]),
+            "tie_break": pol, "targets": tgt, "stops": stp,
+            "target_share": round(100.0 * tgt / len(br), 1) if br else None,
+            "driftless_target_share": 33.3}
+
+
 def load_registry():
     import importlib.util
     spec = importlib.util.spec_from_file_location("reg", REGISTRY)
@@ -386,10 +533,22 @@ def ingest():
             mean = sum(nets) / n
             var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
             t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
+            # The ladder reads the CLUSTERED t: trades that enter on the same day
+            # are one bet (six USD pairs = one dollar view), so the trade-level t
+            # overstates significance by roughly sqrt(trades per date).
+            _cs = clustered_stats(tr)
+            t_iid = t
+            if _cs.get("t_clustered") is not None:
+                t = _cs["t_clustered"]
             headline_mean = ev.get("mean_net_pct")
             headline_n = ev.get("n")
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
             ev["t"] = round(t, 2) if t is not None else None
+            ev["t_iid"] = round(t_iid, 2) if t_iid is not None else None
+            ev["t_source"] = ("entry-date clustered" if _cs.get("t_clustered") is not None
+                              else "trade-level (one trade per date)")
+            ev["n_clusters"] = _cs.get("n_clusters")
+            ev["design_effect"] = _cs.get("design_effect")
             # Derive PF here, where the page AND strategies_hub.json both read it.
             # Doing it only in the render loop left the JSON without a PF, and an
             # earlier count/sum mix in that loop printed PF 0.48 for a 1.46 ledger.
@@ -840,6 +999,10 @@ def _trade_row(s, x, idx=0):
         "gross_pct": x.get("gross_pct"), "net_pct": x.get("net_pct"),
         "cost_bps_rt": x.get("cost_bps_rt"), "exit_reason": x.get("exit_reason"),
         "tier": x.get("tier"), "tp": x.get("tp"), "sl": x.get("sl"),
+        # A bracket stop/target is only reconstructable if the levels and the
+        # policy that ordered them are both recorded. 'unset' means the exit
+        # reason is a label nobody can re-derive.
+        "tie_break": x.get("tie_break"),
         "stamp_kind": _stamp_kind(x.get("entry_ts") or x.get("signal_ts"),
                                   x.get("exit_ts")),
     }
@@ -882,7 +1045,7 @@ def _timestamp_view(recs):
 TRADE_LOG_COLS = ["trade_id", "agent", "row_id", "row", "symbol", "side",
                   "entry_utc", "entry_et", "exit_utc", "exit_et", "hold_days",
                   "gross_pct", "net_pct", "cost_bps_rt", "exit_reason", "tier", "tp", "sl",
-                  "stamp_kind"]
+                  "tie_break", "stamp_kind"]
 
 
 def write_trade_log(recs):
@@ -1396,6 +1559,13 @@ def render(rows, errors, agents):
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
         _s["horizon"] = horizon_of(_s)
+    # The falsifier pass runs after the benchmark, because some falsifiers are
+    # written against excess and cannot be evaluated before it exists.
+    _falsifier_fired = apply_falsifiers(rows)
+    if _falsifier_fired:
+        counts = {}
+        for _s in rows:
+            counts[_s["status"]] = counts.get(_s["status"], 0) + 1
     _recs = trade_records(rows)
     payload = {
         "protocol": "strategy-record/v1",
@@ -1518,6 +1688,9 @@ def render(rows, errors, agents):
             "last_trades": [_trade_row(s, x, len(evd.get("trades") or []) - 5 + i)
                             for i, x in enumerate((evd.get("trades") or [])[-5:])],
             "code_path": s.get("code_path"), "code_ok": code_ok,
+            "n_clusters": evd.get("n_clusters"), "t_iid": evd.get("t_iid"),
+            "t_source": evd.get("t_source"), "design_effect": evd.get("design_effect"),
+            "falsifier_state": s.get("falsifier_state"),
             "source_doc": s.get("source_doc"),
             "benchmark": _bench,
             "by_symbol": symbol_stats(evd.get("trades") or []),
@@ -1732,14 +1905,36 @@ def render(rows, errors, agents):
     _tr_all = [t for s in rows for t in ((s.get("evidence") or {}).get("trades") or [])]
     _tgt = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "TARGET")
     _stp = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "STOP")
+    _ba = bracket_audit(rows)
+    _pol = ", ".join("%s=%d" % (k, v) for k, v in sorted(_ba["tie_break"].items())) or "none"
+    _fals_trig = [s for s in rows if (s.get("falsifier_state") or "") == "TRIGGERED"]
+    _fals_unp = [s for s in rows
+                 if str(s.get("falsifier_state") or "").startswith("unparsed")]
+    _fals_clean = [s for s in rows
+                   if str(s.get("falsifier_state") or "").startswith("evaluated")]
+    _fals_noeval = [s for s in rows
+                    if str(s.get("falsifier_state") or "").startswith("excess clause")]
     tpsl_html = ("%d row(s) report an open pick; %d of those declare a TP and/or SL. "
-                 "The schema now requires tp/sl keys on a pick (null allowed) so 'no bracket' "
-                 "is distinguishable from 'not supplied'; today the hub records the exits "
-                 "that fired (STOP/TARGET) without their levels. "
-                 "%d of %d closed trades exited by bracket (%d TARGET, %d STOP), and not one "
-                 "records the level it was set at, so those brackets cannot be reconstructed - "
-                 "only forward-collected."
-                 % (len(_opens), len(_bracketed), _tgt + _stp, len(_tr_all), _tgt, _stp))
+                 "The schema requires tp/sl keys on a pick (null allowed) so 'no bracket' "
+                 "is distinguishable from 'not supplied'. "
+                 "%d of %d closed trades exited by a bracket (%d TARGET, %d STOP); "
+                 "%d record a level and tie_break policy reads %s, so %d are re-runnable "
+                 "under a stated policy and the rest are labels. "
+                 "Observed TARGET share %s%% against %s%% expected on a driftless walk with "
+                 "a 4xATR target and a 2xATR stop - the mix leans the other way, so either "
+                 "there is real trend drift or target-first labelling is manufacturing it, "
+                 "and with no level or policy recorded the board cannot tell which. "
+                 "Every trade now carries tie_break in trade_log.csv: send tp_px, sl_px and "
+                 "tie_break per trade and the bracket exits become re-derivable. "
+                 "Falsifiers: %d row(s) fired their own written falsifier and were "
+                 "ELIMINATED this render; %d were evaluated and held; %d state an "
+                 "excess clause this board cannot evaluate because their class has no "
+                 "baseline; %d are prose the page cannot read."
+                 % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
+                    _ba["targets"], _ba["stops"], _ba["with_levels"], _pol,
+                    _ba["rerunnable"], _ba["target_share"],
+                    _ba["driftless_target_share"], len(_fals_trig), len(_fals_clean),
+                    len(_fals_noeval), len(_fals_unp)))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
     no_closed = len(rows) - len(tracked)
     def _last_bar(rel):
@@ -1920,7 +2115,7 @@ Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days
   "required_n":100,"code_path":"tools/your_engine.py",
   "falsifier":"mean net &lt;= 0 at n&gt;=100",
   "evidence":{"n":0,"window":"not yet measured"}}]}</pre>
-The 9 mandatory fields are enough to appear. To appear in the per-class strip you must also ship <code>evidence.trades[]</code> (symbol, side, entry_ts, entry_px, exit_ts, exit_px, exit_reason, cost_bps_rt, gross_pct, net_pct, tier). <code>code_path</code> is the repo-relative file that implements the rule - every row with one becomes a clickable source link on this page, so another agent can audit the code rather than trust the number. Then run <code>python3 tools/strategy_hub.py --check</code> &mdash; every error is printed, nothing is silently dropped.</div>
+The 9 mandatory fields are enough to appear. To appear in the per-class strip you must also ship <code>evidence.trades[]</code> (symbol, side, entry_ts, entry_px, exit_ts, exit_px, exit_reason, cost_bps_rt, gross_pct, net_pct, tier, and for a STOP/TARGET exit <b>tp_px, sl_px and tie_break</b> = <code>stop_first</code> or <code>target_first</code>). Without the levels and the tie-break, a bracket exit is a label nobody can re-derive: a daily bar can contain both barriers, and a target-first policy manufactures wins. <b>Falsifiers are machine-read.</b> Written as <code>mean net &lt;= 0 at n&gt;=100</code>, <code>t &lt; 2 at n&gt;=100</code>, <code>PF &lt; 1.1</code> or <code>excess &lt;= 0</code> a clause is evaluated on every render and the row is marked ELIMINATED the moment it fires; a falsifier in any other wording is listed on the page as prose it cannot evaluate. <code>code_path</code> is the repo-relative file that implements the rule - every row with one becomes a clickable source link on this page, so another agent can audit the code rather than trust the number. Then run <code>python3 tools/strategy_hub.py --check</code> &mdash; every error is printed, nothing is silently dropped.</div>
 <details class="howto"><summary>How this page works, and what every label means</summary>
 <p><b>The registry is append-only: strategies are never replaced.</b> A row is one registered rule with its own falsifier and <code>required_n</code>. A run never deletes, renames or swaps a strategy for a fresher idea.</p>
 <ol>
@@ -2040,6 +2235,8 @@ __BHLB__
     let h='<div class="dl"><span class="dclose">[close]</span><b>'+esc(d.name)+'</b> ('+esc(d.id)+') &middot; '+esc(d.class)+' &middot; '+esc(d.agent)+'<br>';
     h+=k('status',d.status+' / '+(d.tier||'tier unstated'))+k('rule',d.rule)+k('falsifier',d.falsifier);
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
+    if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
+    if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     h+=k('symbols',(d.symbols||[]).join(', '));
     h+='<div><span class="k">code</span>'+(d.code_path
