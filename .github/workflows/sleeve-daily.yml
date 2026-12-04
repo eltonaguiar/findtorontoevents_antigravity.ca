@@ -45,6 +45,7 @@ jobs:
             echo "::warning title=sleeve-daily::no DB secret — marks skipped"
             exit 0
           fi
+          set -euo pipefail
           DAY=$(date -u +%F)
           python3 -m paper_trading.sleeves --mark --report --date "$DAY" \
             --out audit_dashboard/data/sleeve_daily.json
@@ -52,21 +53,20 @@ jobs:
 
       - name: Commit marks (data only, [skip ci])
         if: github.ref == 'refs/heads/main' && (env.DB_PASS_STOCKS != '' || env.DB_PASSWORDS_JSON != '')
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          # Daily marks are tiny; 360s default is enough. Explicit for auditability.
+          MAX_TOTAL_SECONDS: '360'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add audit_dashboard/data/sleeve_daily.json \
-                  audit_dashboard/data/sleeve_summary.json \
-                  paper_trading/data/sleeves_state.json
-          if git diff --cached --quiet; then
-            echo "sleeves unchanged"
-            exit 0
+          # Contention-aware add+commit+push (safe_commit_push.sh). Restores
+          # the #1151/#1156 hardened push path after Meme Scanner Bot stale
+          # checkout rewrite (d0d5c78) put back a 3-try raw loop with soft-masked
+          # `git pull … || true` (rebase failures invisible until push dies).
+          if ! bash .github/scripts/safe_commit_push.sh \
+            "chore(sleeves): daily marks [skip ci]" \
+            audit_dashboard/data/sleeve_daily.json \
+            audit_dashboard/data/sleeve_summary.json \
+            paper_trading/data/sleeves_state.json; then
+            echo "::error title=sleeve-daily::marks could not be pushed"
+            exit 1
           fi
-          git commit -m "chore(sleeves): daily marks [skip ci]"
-          for i in 1 2 3; do
-            git pull --rebase --no-recurse-submodules origin main || true
-            if git push origin HEAD:main; then echo "pushed on attempt $i"; exit 0; fi
-            sleep $((i*5))
-          done
-          echo "::error title=sleeve-daily::marks could not be pushed"
-          exit 1
