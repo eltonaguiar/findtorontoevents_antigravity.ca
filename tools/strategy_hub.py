@@ -1119,7 +1119,7 @@ def render(rows, errors, agents):
         got = _last_bar(rel)
         if got:
             fresh.append("%s last bar %s" % (label, got.split(":")[1]))
-    fresh_html = "; ".join(fresh) if fresh else "no local bars found"
+    fresh_html = "; ".join(fresh) if fresh else "no local bar CSVs on this host (paper MTM may still use live quotes via paper_mark)"
     if top:
         tev = top.get("evidence") or {}
         ttrades = tev.get("trades") or []
