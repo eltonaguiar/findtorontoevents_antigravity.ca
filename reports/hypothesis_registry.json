@@ -6202,6 +6202,37 @@
                 "note": "feed wired 2026-12-04; the rule shows no edge. Renumbered from H-295/296/297 after a DIFF collision with futures_param_sweep.py, which owns those ids."
             },
             "paper_only": true
+        },
+        {
+            "id": "H-301",
+            "asset_class": "MULTI",
+            "family": "ta_candle_screener_battery",
+            "description": "Exploratory battery: 21 standard technical / candlestick / screener-style rules x 7 asset classes on the cached daily panel. Not a promotion vehicle - a screen to find which standard construction survives out of sample.",
+            "test_statistic": "per (rule,class) mean net with IS/OOS split; survivor needs IS t>=2 AND OOS t>=2 AND OOS n>=20 AND pooled n>=40",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "reported against a Bonferroni bar computed from the number of tests actually run",
+                "verdict_rule": "any cell meeting the survivor rule is promoted to a named hypothesis with its own pre-registration before forward use; nothing from this battery is money-ready"
+            },
+            "economic_prior": "Standard price-action constructions (RSI extremes, band breaks, Donchian/momentum breakouts, candlestick reversals, volume-confirmed breakouts, Minervini-style trend template) are widely claimed to persist; the cached panel is the cheapest place to falsify them.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "data/cache/hub_scan daily OHLCV, 7 classes; costs per class from the registry COST table",
+            "rule_detail": {
+                "entry": "signal on bar t close, entry bar t+1 open",
+                "exit": "hold-bar open or ATR stop, whichever first",
+                "stop": "2.0-3.0 x ATR(14) by rule",
+                "carry": "none (long-only except the three bearish candle rules)",
+                "is_end": "2018-12-31",
+                "rules": 21
+            },
+            "result": {
+                "verdict": "PRE_REGISTERED - not run yet"
+            },
+            "paper_only": true
         }
     ],
     "fork2_new_signals": [
