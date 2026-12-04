@@ -22,14 +22,19 @@ on:
 permissions:
   contents: write
 
+# Per-workflow serialize (do NOT use a global git-writers group — see
+# .github/scripts/safe_commit_push.sh header / #1389). cancel-in-progress
+# false so a late tick never aborts a push already in flight.
 concurrency:
-  group: crypto-intraday-sim
+  group: auto-commit-main-${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 10→15: room for sim+bridge (~1–3m) plus safe_commit_push budget (≤360s)
+    # under main commit contention without killing an in-flight push.
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -101,22 +106,16 @@ jobs:
           PY
 
       - name: Commit sim state + forward ledger (data only, [skip ci])
+        # Replaced hand-rolled 3× pull/push loop (no jitter, short sleep) with
+        # safe_commit_push.sh — same helper as ETF month-end / CT / money-ready.
+        # Listed as top-risk raw pusher in updates/2026-12-04-gha-commit-contention-core.md.
         if: github.ref == 'refs/heads/main'
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: '360'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add verified_strategies/paper_pilot/crypto_intraday_sim_state.json \
-                  verified_strategies/paper_pilot/crypto_intraday_sim_paper_log.jsonl \
-                  reports/forward_observations.jsonl 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "nothing to commit"
-            exit 0
-          fi
-          git commit -m "chore(sim): crypto intraday paper tick + forward bridge [skip ci]"
-          for i in 1 2 3; do
-            git pull --rebase --no-recurse-submodules origin main || true
-            if git push origin HEAD:main; then echo "pushed on attempt $i"; exit 0; fi
-            sleep $((i*5))
-          done
-          echo "::error title=crypto-intraday-sim::tick could not be pushed"
-          exit 1
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(sim): crypto intraday paper tick + forward bridge [skip ci]" \
+            verified_strategies/paper_pilot/crypto_intraday_sim_state.json \
+            verified_strategies/paper_pilot/crypto_intraday_sim_paper_log.jsonl \
+            reports/forward_observations.jsonl
