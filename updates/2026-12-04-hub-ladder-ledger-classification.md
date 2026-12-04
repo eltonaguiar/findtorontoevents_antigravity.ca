@@ -75,4 +75,7 @@ differs. This is display-only — the ladder's decision is unchanged.
 The blocked-on-data pass runs before the attach, so `OP-10` (OPTIONS/FUTURES are the
 BLOCKED classes) was stamped "no feed in this repo" and then given 518 measured trades:
 status ELIMINATED, note "no feed". A row that receives a measured ledger demonstrably has
-a feed, so the attach now drops that stale note. Status decision unchanged.
+a feed, so the attach drops that stale note. The drop happens *before* classification -
+clearing it afterwards also wiped the note the ladder sets for an opposite-signed
+clustered t (caught by re-running the build: FX-05 came back note-less). Status decision
+unchanged.
