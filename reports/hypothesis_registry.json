@@ -6366,6 +6366,52 @@
                 "tool": "tools/ta_candle_sweep.py"
             },
             "paper_only": true
+        },
+        {
+            "id": "H-305",
+            "asset_class": "FOREX",
+            "family": "cross_section_widening",
+            "description": "H-304 showed the FOREX z-fade/oversold-short rules were significantly UNPROFITABLE on seven USD-major pairs. Widening to nineteen pairs (the seven majors plus EUR/GBP/CHF/JPY/CAD crosses and the NOK/SEK Scandies) tests the opposite reading: that the negative result is a USD-major phenomenon and a dollar-neutral cross-section behaves differently. Registered BEFORE the widened cell was measured.",
+            "test_statistic": "per-(rule,class) pooled cell: per-trade mean net after 4bp round-trip cost, IS/OOS split at 2018-12-31, on the 19-pair FOREX panel resolved by tools/panel_paths.py",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "reported against the H-301 frozen battery bar |t|~3.59 for 22 rules x 7 classes; widening symbols does not widen the rule count, so the same bar applies",
+                "verdict_rule": "ACCEPTED only if a cell clears the bar on the 19-pair universe with the same sign in both halves; the 7-pair numbers from H-304 must be reproduced as a subset check. Otherwise REJECTED - and the widened null is the finding: the negative result is not a USD-major artefact."
+            },
+            "economic_prior": "Carry and momentum in the Scandies and the EUR crosses are distinct bets from the USD majors: a EURCHF or USDNOK fade is partly a rates/commodity view, not a dollar view. If the z-fade loss were purely a dollar-block effect, a broader cross-section should dilute or reverse it. If it persists, the loss is the rule, not the basket.",
+            "rule_detail": {
+                "entry": "same 22-rule battery as H-301, evaluated on the widened universe",
+                "cost_bps_rt": 4,
+                "is_end": "2018-12-31",
+                "universe": [
+                    "EURUSD=X",
+                    "GBPUSD=X",
+                    "USDJPY=X",
+                    "AUDUSD=X",
+                    "NZDUSD=X",
+                    "USDCAD=X",
+                    "USDCHF=X",
+                    "EURCAD=X",
+                    "EURCHF=X",
+                    "EURJPY=X",
+                    "EURGBP=X",
+                    "CADCHF=X",
+                    "GBPJPY=X",
+                    "USDNOK=X",
+                    "USDSEK=X",
+                    "EURNOK=X",
+                    "EURSEK=X",
+                    "NZDCAD=X",
+                    "NZDJPY=X"
+                ]
+            },
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "data/cache/hub_scan FOREX daily OHLC, 12 new series fetched 2026-12-04 from yfinance (2003+ except EURGBP 1999, EURSEK 1998, USDNOK/USDSEK 2001, EURNOK 2000); spike-cleaned by tools/panel_paths.clean_fx_spikes",
+            "paper_only": true
         }
     ],
     "fork2_new_signals": [
