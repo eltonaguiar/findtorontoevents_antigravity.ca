@@ -2130,7 +2130,7 @@ def _fals_parsable(fals):
 
 
 def audit_issues_panel(rows):
-    missing_px, missing_tb, unparsed = [], [], []
+    missing_px, missing_tb, unparsed, no_impl = [], [], [], []
     code_paths, trip = {}, {}
     for s in rows:
         ev = s.get("evidence") or {}
@@ -2146,6 +2146,8 @@ def audit_issues_panel(rows):
         cp = str(s.get("code_path") or "")
         if cp:
             code_paths[cp] = code_paths.get(cp, 0) + 1
+        else:
+            no_impl.append(s["id"])
         for t in tr:
             k = (str(t.get("symbol")), str(t.get("entry_ts")), str(t.get("exit_ts")))
             trip.setdefault(k, set()).add(s["id"])
@@ -2206,6 +2208,8 @@ def audit_issues_panel(rows):
         parts.append("<div class='fresh' style='border-color:#238636'><b>code_path "
                      "concentration</b> &mdash; every implementation file maps to exactly one "
                      "row.</div>")
+    parts.append(sect("Rows with no implementation file (untraceable &mdash; the number "
+                      "cannot be re-derived from code)", no_impl, ids(no_impl)))
     return "".join(parts)
 
 
@@ -2240,14 +2244,15 @@ def hermes_forward_panel():
                 chg = (last / px - 1.0) * 100.0 * (1 if side == "LONG" else -1)
                 un = "%+.2f%%" % chg
             else:
-                un = "&mdash;"
+                un = "<span class='ext'>pending first mark</span>"
             stop = p.get("stop")
             open_rows.append(
                 "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='num'>%s</td>"
                 "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td></tr>"
                 % (html.escape(str(b.get("name") or key)), html.escape(str(p.get("symbol") or "")),
                    side, html.escape(str(p.get("entry_date") or p.get("entry_ts") or "")),
-                   px, stop if stop is not None else "&mdash;", last, un))
+                   px, stop if stop is not None else "&mdash;",
+                   last if last is not None else "<span class='ext'>no mark yet</span>", un))
         for t in b.get("closed_forward_trades") or []:
             n_closed += 1
             netp = t.get("net_pct")
@@ -2460,7 +2465,8 @@ def render(rows, errors, agents):
                       "<br><span class='stale' title='last closed trade %s'>"
                       "STALE %dy</span>" % (_last.date().isoformat(), _stale_n // 365))
         prov = ("LEDGER &middot; " + _label) if has_ledger(s) else (
-            "NOT TRACKABLE" if n else "&mdash;")
+            "<span class='tt tt-none' title='reports n > 0 but ships no per-trade rows, so the number cannot be checked'>NOT TRACKABLE</span>" if n else
+            "<span class='tt tt-none' title='no closed trades at all - declared evidence only, nothing to check or claim yet'>no closed trades</span>")
         # Backtest vs forward: the status and the mean are only as forward as the trade
         # tier says, so the test type renders right next to the evidence label.
         _tm = _tier_mix((s.get("evidence") or {}).get("trades") or [])
@@ -2768,7 +2774,11 @@ def render(rows, errors, agents):
                "<div class='meta'>SPY is the wrong yardstick for crypto and the wrong one for bonds. "
                "This compares each row with the class baseline a holder could actually buy "
                "(ETF/EQUITY&rarr;SPY, CRYPTO&rarr;BTC, COMMODITY&rarr;GLD); classes with no baseline "
-               "are omitted rather than guessed.</div>"
+               "are omitted rather than guessed. <b>Backtest performance only</b> &mdash; every "
+               "number in this table is a replay of past bars, not live performance. Rows tagged "
+               "SHORT_WINDOW (5&ndash;30d holds) are not comparable to month+ horizons. The 1993 "
+               "cache boundary and the 2026-12-04 deflation fix are documented in Overview &rarr; "
+               "Benchmark honesty.</div>"
                "<table class='lbtab'><tr><th>class</th><th>row</th><th>baseline</th>"
                "<th>row ann.</th><th>baseline ann.</th><th>excess</th><th>horizon</th></tr>"
                + "".join(_lbrow(x) for x in lb[:8])
@@ -3203,6 +3213,7 @@ tr.drow td{background:#0d1117;border-top:2px solid #1f6feb}
 .tt-bt{background:#10233a;color:#79c0ff;border:1px solid #1f6feb66}
 .tt-fwd{background:#0f2417;color:#3fb950;border:1px solid #3fb95066}
 .tt-mix{background:#2a1f33;color:#d2a8ff;border:1px solid #d2a8ff66}
+.tt-none{background:#161b22;color:#8b949e;border:1px solid #30363d88}
 nav#tabs{position:sticky;top:0;z-index:50;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#0d1117f2;padding:8px 0;margin:10px 0 2px;border-bottom:1px solid #30363d}
 nav#tabs button{background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:7px 13px;cursor:pointer;font-size:.84rem;font-weight:600}
 nav#tabs button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
@@ -3238,6 +3249,7 @@ __SHAPE__
 </div>
 <div class="tp" id="tp-forward" hidden>
 <h2>Forward Lab &mdash; picks made before the result</h2>
+<div class="warn"><b>PAPER &mdash; simulated fills only: no live orders, no capital, not investment advice.</b> Open positions are marked against the latest close; <b>last</b>/<b>unrealized</b> read &ldquo;pending first mark&rdquo; until a close lands on them. Entries are at the next market open, so a pick dated today is unfilled until that open &mdash; an entry date can look &ldquo;future&rdquo; at render time without anything being wrong.</div>
 <div class="fresh"><b>Backtest &ne; forward.</b> Every row's mean / t / PF is computed from its closed-trade ledger, and the ledger's <b>tier</b> says whether those trades are <span class='tt tt-bt'>BACKTEST</span> (replayed over past bars) or <span class='tt tt-fwd'>FORWARD paper</span> (marked live, after the rule was written down). Each row in the library carries its test type; only forward-tier trades can ever promote a row, and the ladder says so out loud.</div>
 __GATE2__
 __PREREG__
@@ -3283,8 +3295,8 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <h3>Evidence column</h3>
 <table class="legend"><tr><th>Label</th><th>Meaning</th></tr>
 <tr><td class="prov p-led">LEDGER</td><td>Per-trade rows were supplied (symbol, timestamps, prices, exit reason, cost, net, tier). The row can be reproduced by someone else.</td></tr>
-<tr><td class="prov p-not">NOT TRACKABLE</td><td>Reports n &gt; 0 but ships no per-trade rows, so the number cannot be checked. Listed, excluded from the per-class strip.</td></tr>
-<tr><td class="prov p-none">&mdash;</td><td>No closed trades at all.</td></tr></table>
+<tr><td class="prov p-not"><span class="tt tt-none">NOT TRACKABLE</span></td><td>Reports n &gt; 0 but ships no per-trade rows, so the number cannot be checked. Listed, excluded from the per-class strip.</td></tr>
+<tr><td class="prov p-none"><span class="tt tt-none">no closed trades</span></td><td>No closed trades at all. Declared evidence only &mdash; nothing to check yet, and nothing to claim.</td></tr></table>
 <h3>Column meanings</h3>
 <ul>
 <li><b>n</b> — closed trades, after cost. Not signals, not open positions.</li>
@@ -3301,6 +3313,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <div class="tp" id="tp-library" hidden>
 <h2>Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
 <div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
+<div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
 <div class="strip">__STRIP__</div>
