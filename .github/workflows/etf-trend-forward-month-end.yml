@@ -60,10 +60,23 @@ jobs:
         run: python3 tools/etf_trend_forward_clock.py --stats
 
       - name: Commit the ledger record
-        # 2026-12-02: bound the auto-commit push. It hung 555s on a hot main and
-        # the old 10-min job timeout killed the job as 'cancelled' (run 46762710790).
-        timeout-minutes: 8
-        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c  # v7
-        with:
-          commit_message: 'auto: ETF trend forward clock month-end record [skip ci]'
-          file_pattern: 'reports/etf_trend_forward/positions.jsonl'
+        # Replaced git-auto-commit-action (timed out at 8m on hot main —
+        # runs 47220605224 / 46988178185) with the repo's contention-aware
+        # safe_commit_push.sh (rebase + backoff). Job timeout stays 15m.
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: '480'
+        run: |
+          LEDGER=reports/etf_trend_forward/positions.jsonl
+          if [ ! -f "$LEDGER" ]; then
+            echo "No positions.jsonl — nothing to commit"
+            exit 0
+          fi
+          if ! git status --porcelain -- "$LEDGER" | grep -q .; then
+            echo "Ledger unchanged — nothing to commit"
+            exit 0
+          fi
+          bash .github/scripts/safe_commit_push.sh \
+            "auto: ETF trend forward clock month-end record [skip ci]" \
+            "$LEDGER"
+
