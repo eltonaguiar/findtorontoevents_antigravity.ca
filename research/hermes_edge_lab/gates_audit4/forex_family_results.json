@@ -1,0 +1,145 @@
+{
+  "meta": {
+    "engine": "forex_family_engine.py",
+    "host": "eltonsgx10",
+    "last_data_date": "2026-12-04",
+    "oos_cut": "2024-01-01 (entry date)",
+    "is_range": "2019-01-01..2023-12-31",
+    "oos_range": "2024-01-01..2026-12-04",
+    "cost_bps_per_side": 5,
+    "cost_bps_per_leg_rt": 10,
+    "fx_convention": "spot only, USD-per-base (USD_IS_BASE pairs inverted); no swap/funding accrual; PnL is price-only",
+    "gate": "CANDIDATE iff n>=100 & t_cl>=2 & PF>=1.2 & mean net>0 (IS+OOS); mean net<=0 @ n>=30 -> ELIMINATED; else ACCUMULATING; BLOCKED on missing data"
+  },
+  "cache_files": {
+    "fx_pairs": [
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/EURUSD=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/GBPUSD=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AUDUSD=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/NZDUSD=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDJPY=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCHF=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCAD=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDSEK=X_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDNOK=X_1d.csv"
+    ],
+    "dff": "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/fred/DFF.csv"
+  },
+  "specs": [
+    {
+      "id": "F1_G10_carry",
+      "verdict": "BLOCKED",
+      "n": 0,
+      "t": null,
+      "pf": null,
+      "oos_net_pct": null,
+      "max_dd_pct": null,
+      "cache_files_used": [
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/EURUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/GBPUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AUDUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/NZDUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDJPY=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCHF=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCAD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDSEK=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDNOK=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/fred/DFF.csv"
+      ],
+      "engine_script": "research/hermes_edge_lab/gates_audit4/forex_family_engine.py",
+      "note": "BLOCKED: per-pair interest-rate differentials not in cache (hub row FX-01 carry_long_high_yield is BLOCKED_ON_DATA for the same reason). G10 pair spot cache verified present; only USD FRED rates (DFF/DGS*) cached; no foreign short-rate series.",
+      "method": "long high-carry vs short low-carry G10 basket, 21-session hold, 5bps/side; cannot rank carry without rate differentials."
+    },
+    {
+      "id": "F2_momentum12_1_PPP_value_composite",
+      "verdict": "ELIMINATED",
+      "n": 98,
+      "t": -0.8196796972322163,
+      "pf": 0.7964289794555126,
+      "oos_net_pct": -0.20849845803784836,
+      "max_dd_pct": 15.58399293060643,
+      "cache_files_used": [
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/EURUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/GBPUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AUDUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/NZDUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDJPY=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCHF=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCAD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDSEK=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDNOK=X_1d.csv"
+      ],
+      "engine_script": "research/hermes_edge_lab/gates_audit4/forex_family_engine.py",
+      "note": "composite = x-sectional z(12/1 momentum: close[t-21]/close[t-252]-1) + z(PPP value proxy: -zscore(log spot vs trailing 1260-session mean)); LONG top-ranked ccy / SHORT bottom-ranked ccy; 21-session hold; no stop; 5bps/side/leg.",
+      "method": "composite = cross-sectional z(12/1 momentum) + z(PPP value proxy); LONG top-ranked currency, SHORT bottom-ranked; 21-session hold; no stop",
+      "IS": {
+        "n": 63,
+        "mean": -0.021886694718935975,
+        "t_cl": -0.1598035907640745,
+        "pf": 0.9439454706168469,
+        "win_rate": 0.5079365079365079,
+        "n_cl": 63,
+        "max_dd_pct": 10.562970467082291,
+        "first_entry": "2019-01-01",
+        "last_entry": "2023-12-29"
+      },
+      "OOS": {
+        "n": 35,
+        "mean": -0.20849845803784836,
+        "t_cl": -1.1848908645647998,
+        "pf": 0.5950804644476531,
+        "win_rate": 0.45714285714285713,
+        "n_cl": 35,
+        "max_dd_pct": 9.941903193165286,
+        "first_entry": "2024-01-29",
+        "last_entry": "2026-10-30"
+      }
+    },
+    {
+      "id": "F3_vol_targeted_long_USD_high_carry_regime_gated",
+      "verdict": "ACCUMULATING",
+      "n": 36,
+      "t": 1.2699047174044895,
+      "pf": 1.723993187957392,
+      "oos_net_pct": 2.621003321760739,
+      "max_dd_pct": 7.496589517685617,
+      "cache_files_used": [
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/EURUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/GBPUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AUDUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/NZDUSD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDJPY=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCHF=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDCAD=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDSEK=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/USDNOK=X_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/fred/DFF.csv"
+      ],
+      "engine_script": "research/hermes_edge_lab/gates_audit4/forex_family_engine.py",
+      "note": "LONG USD vs equal-weight G10 basket when high-carry regime proxy true (DFF > trailing 252d median); vol-scaled position (scale 0.08/rv21d, clip 0.25-3.0); 21-session hold; no stop; 5bps/side/leg.",
+      "method": "LONG USD vs equal-weight G10 basket (short 9 non-USD ccys) when USD-funding high-carry regime proxy true (DFF > trailing 252d median); position scaled by 0.08/realized-21d-vol (clip 0.25-3.0); 21-session hold; no stop",
+      "IS": {
+        "n": 34,
+        "mean": 0.45290414010773583,
+        "t_cl": 0.9664925083007556,
+        "pf": 1.5401249865658115,
+        "win_rate": 0.5882352941176471,
+        "n_cl": 34,
+        "max_dd_pct": 7.496589517685617,
+        "first_entry": "2019-01-01",
+        "last_entry": "2023-12-26"
+      },
+      "OOS": {
+        "n": 2,
+        "mean": 2.621003321760739,
+        "t_cl": 2.9432266940154,
+        "pf": Infinity,
+        "win_rate": 1.0,
+        "n_cl": 2,
+        "max_dd_pct": 0.0,
+        "first_entry": "2026-09-18",
+        "last_entry": "2026-10-19"
+      }
+    }
+  ]
+}

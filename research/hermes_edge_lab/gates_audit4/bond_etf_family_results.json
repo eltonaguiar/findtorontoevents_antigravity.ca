@@ -1,0 +1,719 @@
+{
+  "meta": {
+    "engine": "bond_etf_engine.py",
+    "host": "eltonsgx10",
+    "panel_family": "bond_etf",
+    "oos_cut": "2024-01-01 (entry date; IS 2019-01-01..2023-12-31)",
+    "cost_bps": 5.0,
+    "gate": "CANDIDATE iff IS AND OOS both pass n>=100, t>=2 (entry-date clustered), PF>=1.2, net>0 after cost",
+    "data_sources": {
+      "TLT": "data/cache/hub_scan/TLT_1d.csv (last 2026-12-04)",
+      "HYG": "data/cache/hub_scan/HYG_1d.csv (last 2026-12-04)",
+      "LQD": "data/cache/hub_scan/LQD_1d.csv (last 2026-12-04)",
+      "IEF": "data/cache/hub_scan/IEF_1d.csv (last 2026-12-04)",
+      "SPY": "data/cache/hub_scan/SPY_1d.csv (last 2026-12-04)",
+      "AGG": "data/cache/hub_scan/AGG_1d.csv (NOT FOUND -> F2 BLOCKED)"
+    },
+    "engine_script": "#!/usr/bin/env python3\n\"\"\"\nbond_etf_engine.py — BOND/ETF new-family panel backtest engine (hub-identical).\n\nFamilies:\n  F1 credit-spread proxy  : HYG/LQD ratio signal -> TLT/SPY risk-on/off\n  F2 duration momentum     : cross-sectional rank of TLT/AGG/IEF 21-session returns\n                             (long top / short bottom) — BLOCKED: AGG OHLCV not in cache\n  F3 rate-hedged momentum  : TLT vs 20d SMA long/short\n\nEngine contract (identical to vol_engine.py / curve_engine.py):\n  - Signal evaluated at close of session t (data through close t only).\n  - Entry at OPEN of t+1.\n  - One position at a time; stop executes intraday before time exit on same bar\n    (stop-first low/high tie-break); time exit at close after max_hold sessions.\n  - Transaction cost: 5 bps round-trip per closed trade (hub constant COST_BPS=5.0,\n    charged once per closed trade, as in vol/curve/macro engines).\n  - PnL per closed trade in %; t-stat clustered by entry date (t_cl).\n  - IS window: entries in [2019-01-01, 2024-01-01); OOS: entries >= 2024-01-01.\n  - Deterministic: no RNG, no dataframe index dependence; row order by Date.\n\"\"\"\nimport os\nimport sys\nimport json\nimport math\nimport pandas as pd\nimport numpy as np\n\nBASE = \"/home/eaguiar2015/findtorontoevents_antigravity.ca\"\nDATA = os.path.join(BASE, \"data/cache/hub_scan\")\nOUT = os.path.join(BASE, \"research/hermes_edge_lab/gates_audit4\")\nRESULTS = os.path.join(OUT, \"bond_etf_family_results.json\")\n\nCOST_BPS = 5.0            # hub constant, round-trip bps (charged once per closed trade)\nCOST = COST_BPS / 10000.0  # 0.0005 fraction\nIS_START = pd.Timestamp(\"2019-01-01\")\nOOS_START = pd.Timestamp(\"2024-01-01\")\n\nCACHE_FILES = {\n    \"TLT\": \"data/cache/hub_scan/TLT_1d.csv\",\n    \"HYG\": \"data/cache/hub_scan/HYG_1d.csv\",\n    \"LQD\": \"data/cache/hub_scan/LQD_1d.csv\",\n    \"IEF\": \"data/cache/hub_scan/IEF_1d.csv\",\n    \"SPY\": \"data/cache/hub_scan/SPY_1d.csv\",\n    \"AGG\": \"data/cache/hub_scan/AGG_1d.csv\",  # expected, NOT FOUND\n}\n\n\ndef load(sym):\n    df = pd.read_csv(os.path.join(DATA, f\"{sym}_1d.csv\"), parse_dates=[\"Date\"])\n    df = df.sort_values(\"Date\").reset_index(drop=True)\n    return df[[\"Date\", \"open\", \"high\", \"low\", \"close\"]]\n\n\ndef _sig(s):\n    s = pd.Series(s)\n    s.name = \"sig\"\n    return s\n\n\ndef build_indicator(spec):\n    \"\"\"Return boolean Series indexed by Date: signal at close of day t.\"\"\"\n    fam = spec[\"family\"]\n    if fam == \"F1\":\n        hyg = load(\"HYG\").set_index(\"Date\")[\"close\"]\n        lqd = load(\"LQD\").set_index(\"Date\")[\"close\"]\n        r = (hyg / lqd).rename(\"R\")\n        q = spec[\"signal_type\"]\n        if q == \"ratio_gt_sma20\":\n            sma = r.rolling(20, min_periods=20).mean()\n            return _sig(r > sma)\n        if q == \"ratio_lt_sma20\":\n            sma = r.rolling(20, min_periods=20).mean()\n            return _sig(r < sma)\n        if q == \"ratio_chg5_gt\":\n            return _sig(r / r.shift(5) - 1.0 > 0.0)\n        if q == \"ratio_chg5_lt\":\n            return _sig(r / r.shift(5) - 1.0 < 0.0)\n        if q == \"ratio_chg21_gt\":\n            return _sig(r / r.shift(21) - 1.0 > 0.0)\n        if q == \"ratio_chg21_lt\":\n            return _sig(r / r.shift(21) - 1.0 < 0.0)\n        raise ValueError(f\"unknown F1 signal_type {q}\")\n    if fam == \"F3\":\n        tlt = load(\"TLT\").set_index(\"Date\")[\"close\"]\n        q = spec[\"signal_type\"]\n        if q == \"tlt_gt_sma20\":\n            sma = tlt.rolling(20, min_periods=20).mean()\n            return _sig(tlt > sma)\n        if q == \"tlt_lt_sma20\":\n            sma = tlt.rolling(20, min_periods=20).mean()\n            return _sig(tlt < sma)\n        if q == \"tlt_ret21_gt\":\n            return _sig(tlt / tlt.shift(21) - 1.0 > 0.0)\n        if q == \"tlt_ret21_lt\":\n            return _sig(tlt / tlt.shift(21) - 1.0 < 0.0)\n        raise ValueError(f\"unknown F3 signal_type {q}\")\n    raise ValueError(f\"family {fam} has no indicator builder\")\n\n\ndef run_backtest(df, sig, side, max_hold, stop=None, cost=COST):\n    closes = df[\"close\"].values\n    opens = df[\"open\"].values\n    highs = df[\"high\"].values\n    lows = df[\"low\"].values\n    dates = df[\"Date\"].values\n    sigv = sig.reindex(df[\"Date\"]).fillna(False).values.astype(bool)\n    n = len(df)\n    trades = []\n    pos = None\n    for i in range(n):\n        if pos is not None:\n            exited = False\n            exit_px = None\n            if stop is not None:\n                if side == \"long\" and lows[i] <= stop:\n                    exit_px, exited = stop, True\n                elif side == \"short\" and highs[i] >= stop:\n                    exit_px, exited = stop, True\n            if not exited:\n                pos[\"hold\"] += 1\n                if pos[\"hold\"] >= max_hold:\n                    exit_px, exited = closes[i], True\n            if exited:\n                entry = pos[\"entry_price\"]\n                if side == \"long\":\n                    pnl = (exit_px / entry - 1.0 - cost) * 100.0\n                else:\n                    pnl = (entry / exit_px - 1.0 - cost) * 100.0\n                trades.append({\n                    \"entry_date\": pos[\"entry_date\"],\n                    \"exit_date\": dates[i],\n                    \"entry_px\": entry,\n                    \"exit_px\": exit_px,\n                    \"pnl\": pnl,\n                    \"side\": side,\n                    \"bars_held\": i - pos[\"entry_i\"],\n                })\n                pos = None\n        if pos is None and i + 1 < n and sigv[i]:\n            entry_px = opens[i + 1]\n            if not math.isnan(entry_px):\n                pos = {\"entry_date\": dates[i + 1], \"entry_i\": i + 1,\n                       \"entry_price\": entry_px, \"hold\": 0}\n    return trades\n\n\ndef compute_stats(trades):\n    if not trades:\n        return {\"n\": 0, \"mean\": None, \"t_cl\": None, \"pf\": None, \"win_rate\": None,\n                \"n_cl\": 0, \"first_entry\": None, \"last_entry\": None}\n    df = pd.DataFrame(trades)\n    pnl = df[\"pnl\"]\n    n = int(len(df))\n    mean = float(pnl.mean())\n    cl = df.groupby(\"entry_date\")[\"pnl\"].mean()\n    n_cl = int(len(cl))\n    mean_cl = float(cl.mean())\n    sd_cl = float(cl.std(ddof=1)) if n_cl >= 2 else float(\"nan\")\n    t_cl = float(mean_cl / (sd_cl / math.sqrt(n_cl))) if (n_cl >= 2 and sd_cl > 0) else float(\"nan\")\n    pos_sum = float(pnl[pnl > 0].sum())\n    neg_sum = float(-pnl[pnl < 0].sum())\n    if neg_sum > 0:\n        pf = pos_sum / neg_sum\n    elif pos_sum > 0:\n        pf = float(\"inf\")\n    else:\n        pf = float(\"nan\")\n    win = float((pnl > 0).mean())\n    return {\"n\": n, \"mean\": mean, \"t_cl\": t_cl, \"pf\": pf, \"win_rate\": win,\n            \"n_cl\": n_cl, \"first_entry\": str(pd.Timestamp(df[\"entry_date\"].min()).date()),\n            \"last_entry\": str(pd.Timestamp(df[\"entry_date\"].max()).date())}\n\n\ndef max_drawdown_pct(trades):\n    if not trades:\n        return None\n    df = pd.DataFrame(trades).sort_values(\"exit_date\")\n    eq = 100.0\n    peak = 100.0\n    max_dd = 0.0\n    for p in df[\"pnl\"]:\n        eq *= (1.0 + p / 100.0)\n        if eq > peak:\n            peak = eq\n        dd = eq / peak - 1.0\n        if dd < max_dd:\n            max_dd = dd\n    return float(max_dd * 100.0)\n\n\ndef split_window(trades):\n    is_t = [tr for tr in trades if IS_START <= pd.Timestamp(tr[\"entry_date\"]) < OOS_START]\n    oos_t = [tr for tr in trades if pd.Timestamp(tr[\"entry_date\"]) >= OOS_START]\n    return is_t, oos_t\n\n\ndef verdict_for(is_st, oos_st):\n    \"\"\"CANDIDATE only if IS AND OOS both pass n>=100, t>=2, PF>=1.2, net>0.\"\"\"\n    def passes(s):\n        return (s[\"n\"] >= 100 and s[\"mean\"] is not None and s[\"mean\"] > 0.0\n                and s[\"t_cl\"] is not None and s[\"t_cl\"] >= 2.0\n                and s[\"pf\"] is not None and s[\"pf\"] >= 1.2)\n    if passes(is_st) and passes(oos_st):\n        return \"CANDIDATE\"\n    # strongly negative overall -> eliminated (hub convention)\n    if is_st[\"n\"] >= 100 and is_st[\"mean\"] is not None and is_st[\"mean\"] <= 0.0:\n        return \"ELIMINATED\"\n    return \"ACCUMULATING\"\n\n\ndef cache_files_for(spec):\n    files = []\n    if spec[\"family\"] == \"F1\":\n        files = [CACHE_FILES[\"HYG\"], CACHE_FILES[\"LQD\"]]\n    elif spec[\"family\"] == \"F3\":\n        files = [CACHE_FILES[\"TLT\"]]\n    elif spec[\"family\"] == \"F2\":\n        files = [CACHE_FILES[\"TLT\"], CACHE_FILES[\"AGG\"], CACHE_FILES[\"IEF\"]]\n    return files\n\n\ndef run_spec(spec):\n    spec = dict(spec)\n    if spec[\"family\"] == \"F2\":\n        # AGG daily OHLCV is not in the cache -> BLOCKED (no data)\n        st = {\"id\": spec[\"id\"], \"verdict\": \"BLOCKED\", \"n\": 0,\n              \"mean\": None, \"t_cl\": None, \"pf\": None, \"win_rate\": None,\n              \"max_dd_pct\": None, \"blocked_reason\": \"AGG daily OHLCV not found in cache \"\n              \"(no data/cache/hub_scan/AGG_1d.csv; searched data/, research/, combined_book/data, data_lake, data/cache/fred)\",\n              \"IS\": compute_stats([]), \"OOS\": compute_stats([])}\n        st[\"params\"] = {k: spec[k] for k in (\"family\", \"id\", \"signal_type\", \"entry\",\n                                             \"exit\", \"stop\", \"max_hold\", \"cost_bps\") if k in spec}\n        st[\"cache_files_used\"] = cache_files_for(spec)\n        return st\n    sym = spec[\"symbol\"]\n    side = spec[\"side\"]\n    max_hold = int(spec[\"max_hold\"])\n    stop = spec.get(\"stop\")\n    df = load(sym)\n    ind = build_indicator(spec)\n    trades = run_backtest(df, ind, side, max_hold, stop)\n    st = compute_stats(trades)\n    is_t, oos_t = split_window(trades)\n    is_st = compute_stats(is_t)\n    oos_st = compute_stats(oos_t)\n    verdict = verdict_for(is_st, oos_st)\n    st.update({\n        \"id\": spec[\"id\"],\n        \"verdict\": verdict,\n        \"IS\": is_st,\n        \"OOS\": oos_st,\n        \"max_dd_pct\": max_drawdown_pct(trades),\n        \"oos_net_pct\": oos_st[\"mean\"],\n        \"cache_files_used\": cache_files_for(spec),\n        \"engine_script\": \"bond_etf_engine.py\",\n        \"params\": {k: spec[k] for k in (\"family\", \"id\", \"symbol\", \"side\", \"signal_type\",\n                                        \"entry\", \"exit\", \"stop\", \"max_hold\", \"cost_bps\") if k in spec},\n    })\n    return st\n\n\ndef main():\n    os.makedirs(OUT, exist_ok=True)\n    with open(os.path.join(OUT, \"bond_etf_specs.json\"), \"w\", encoding=\"utf-8\") as f:\n        json.dump({\"meta\": {\"panel_family\": \"bond_etf\", \"host\": \"eltonsgx10\",\n                            \"engine\": \"bond_etf_engine.py\",\n                            \"oos_cut\": \"2024-01-01 (entry date; IS 2019-01-01..2023-12-31)\",\n                            \"cost_bps\": COST_BPS,\n                            \"cost_note\": \"5 bps round-trip per closed trade (hub constant, charged once)\"},\n                   \"specs\": SPECS}, f, ensure_ascii=False, indent=2)\n    out = [run_spec(sp) for sp in SPECS]\n    payload = {\n        \"meta\": {\n            \"engine\": \"bond_etf_engine.py\",\n            \"host\": \"eltonsgx10\",\n            \"panel_family\": \"bond_etf\",\n            \"oos_cut\": \"2024-01-01 (entry date; IS 2019-01-01..2023-12-31)\",\n            \"cost_bps\": COST_BPS,\n            \"gate\": \"CANDIDATE iff IS AND OOS both pass n>=100, t>=2 (entry-date clustered), PF>=1.2, net>0 after cost\",\n            \"data_sources\": {\n                \"TLT\": CACHE_FILES[\"TLT\"] + \" (last 2026-12-04)\",\n                \"HYG\": CACHE_FILES[\"HYG\"] + \" (last 2026-12-04)\",\n                \"LQD\": CACHE_FILES[\"LQD\"] + \" (last 2026-12-04)\",\n                \"IEF\": CACHE_FILES[\"IEF\"] + \" (last 2026-12-04)\",\n                \"SPY\": CACHE_FILES[\"SPY\"] + \" (last 2026-12-04)\",\n                \"AGG\": CACHE_FILES[\"AGG\"] + \" (NOT FOUND -> F2 BLOCKED)\",\n            },\n            \"engine_script\": open(os.path.abspath(__file__), encoding=\"utf-8\").read(),\n        },\n        \"specs\": out,\n    }\n    with open(RESULTS, \"w\", encoding=\"utf-8\") as f:\n        json.dump(payload, f, ensure_ascii=False, indent=2)\n    print(f\"wrote {RESULTS}\")\n    hdr = f\"{'id':5s} {'fam':3s} {'sym':5s} {'side':5s} {'n':>5s} {'mean%':>8s} {'t_cl':>6s} {'pf':>6s} {'IS n':>5s} {'IS t':>6s} {'OOS n':>6s} {'OOS t':>6s} {'OOS m%':>8s} {'dd%':>8s} {'verdict':>12s}\"\n    print(hdr)\n    for r in out:\n        is_st = r[\"IS\"]\n        oos_st = r[\"OOS\"]\n        oos_m = f\"{oos_st['mean']:.3f}\" if oos_st.get(\"mean\") is not None else \"  -\"\n        is_t = f\"{is_st['t_cl']:.2f}\" if is_st.get(\"t_cl\") is not None else \"  -\"\n        oos_t = f\"{oos_st['t_cl']:.2f}\" if oos_st.get(\"t_cl\") is not None else \"  -\"\n        dd = f\"{r['max_dd_pct']:.1f}\" if r.get(\"max_dd_pct\") is not None else \"  -\"\n        mean = f\"{r['mean']:.3f}\" if r.get(\"mean\") is not None else \"  -\"\n        t = f\"{r['t_cl']:.2f}\" if r.get(\"t_cl\") is not None else \"  -\"\n        pf = f\"{r['pf']:.2f}\" if r.get(\"pf\") is not None else \"  -\"\n        sym = r.get(\"params\", {}).get(\"symbol\", \"-\")\n        side = r.get(\"params\", {}).get(\"side\", \"-\")\n        print(f\"{r['id']:5s} {r.get('params',{}).get('family','-'):3s} {sym:5s} {side:5s} \"\n              f\"{r['n']:5d} {mean:8s} {t:6s} {pf:6s} {is_st['n']:5d} {is_t:6s} \"\n              f\"{oos_st['n']:6d} {oos_t:6s} {oos_m:8s} {dd:8s} {r['verdict']:>12s}\")\n\n\nSPECS = [\n    # ---- F1 credit-spread proxy: HYG/LQD ratio -> TLT/SPY risk-on/off ----\n    {\"family\": \"F1\", \"id\": \"B1a\", \"symbol\": \"SPY\", \"side\": \"long\",\n     \"signal_type\": \"ratio_gt_sma20\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"HYG/LQD ratio > 20d SMA (spread tightening, risk-on) -> long SPY, hold 21\"},\n    {\"family\": \"F1\", \"id\": \"B1b\", \"symbol\": \"TLT\", \"side\": \"long\",\n     \"signal_type\": \"ratio_lt_sma20\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"HYG/LQD ratio < 20d SMA (spread widening, risk-off) -> long TLT, hold 21\"},\n    {\"family\": \"F1\", \"id\": \"B1c\", \"symbol\": \"SPY\", \"side\": \"long\",\n     \"signal_type\": \"ratio_chg5_gt\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 10, \"cost_bps\": COST_BPS,\n     \"desc\": \"HYG/LQD 5-session change > 0 (risk-on) -> long SPY, hold 10\"},\n    {\"family\": \"F1\", \"id\": \"B1d\", \"symbol\": \"TLT\", \"side\": \"long\",\n     \"signal_type\": \"ratio_chg5_lt\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 10, \"cost_bps\": COST_BPS,\n     \"desc\": \"HYG/LQD 5-session change < 0 (risk-off) -> long TLT, hold 10\"},\n    {\"family\": \"F1\", \"id\": \"B1e\", \"symbol\": \"SPY\", \"side\": \"long\",\n     \"signal_type\": \"ratio_chg21_gt\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"HYG/LQD 21-session change > 0 (risk-on) -> long SPY, hold 21\"},\n    {\"family\": \"F1\", \"id\": \"B1f\", \"symbol\": \"TLT\", \"side\": \"long\",\n     \"signal_type\": \"ratio_chg21_lt\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"HYG/LQD 21-session change < 0 (risk-off) -> long TLT, hold 21\"},\n    # ---- F2 duration momentum: TLT/AGG/IEF cross-sectional rank, long top / short bottom ----\n    {\"family\": \"F2\", \"id\": \"B2a\", \"signal_type\": \"rank21_long_top\",\n     \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\", \"stop\": None,\n     \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"Long top-ranked (21-session return) of TLT/AGG/IEF — BLOCKED (AGG cache missing)\"},\n    {\"family\": \"F2\", \"id\": \"B2b\", \"signal_type\": \"rank21_short_bottom\",\n     \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\", \"stop\": None,\n     \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"Short bottom-ranked (21-session return) of TLT/AGG/IEF — BLOCKED (AGG cache missing)\"},\n    # ---- F3 rate-hedged bond momentum: TLT vs 20d SMA ----\n    {\"family\": \"F3\", \"id\": \"B3a\", \"symbol\": \"TLT\", \"side\": \"long\",\n     \"signal_type\": \"tlt_gt_sma20\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"TLT close > 20d SMA -> long TLT, hold 21\"},\n    {\"family\": \"F3\", \"id\": \"B3b\", \"symbol\": \"TLT\", \"side\": \"short\",\n     \"signal_type\": \"tlt_lt_sma20\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"TLT close < 20d SMA -> short TLT, hold 21\"},\n    {\"family\": \"F3\", \"id\": \"B3c\", \"symbol\": \"TLT\", \"side\": \"long\",\n     \"signal_type\": \"tlt_gt_sma20\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 10, \"cost_bps\": COST_BPS,\n     \"desc\": \"TLT close > 20d SMA -> long TLT, hold 10\"},\n    {\"family\": \"F3\", \"id\": \"B3d\", \"symbol\": \"TLT\", \"side\": \"short\",\n     \"signal_type\": \"tlt_lt_sma20\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 10, \"cost_bps\": COST_BPS,\n     \"desc\": \"TLT close < 20d SMA -> short TLT, hold 10\"},\n    {\"family\": \"F3\", \"id\": \"B3e\", \"symbol\": \"TLT\", \"side\": \"long\",\n     \"signal_type\": \"tlt_ret21_gt\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"TLT 21-session return > 0 -> long TLT, hold 21\"},\n    {\"family\": \"F3\", \"id\": \"B3f\", \"symbol\": \"TLT\", \"side\": \"short\",\n     \"signal_type\": \"tlt_ret21_lt\", \"entry\": \"next_open\", \"exit\": \"close_after_max_hold\",\n     \"stop\": None, \"max_hold\": 21, \"cost_bps\": COST_BPS,\n     \"desc\": \"TLT 21-session return < 0 -> short TLT, hold 21\"},\n]\n\nif __name__ == \"__main__\":\n    main()\n"
+  },
+  "specs": [
+    {
+      "n": 188,
+      "mean": 0.7690930662104285,
+      "t_cl": 2.3014539415456783,
+      "pf": 1.600700108850063,
+      "win_rate": 0.6276595744680851,
+      "n_cl": 188,
+      "first_entry": "2007-05-09",
+      "last_entry": "2026-09-24",
+      "id": "B1a",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 48,
+        "mean": 1.0844817281531631,
+        "t_cl": 1.382443941043997,
+        "pf": 1.7919456830351987,
+        "win_rate": 0.6041666666666666,
+        "n_cl": 48,
+        "first_entry": "2019-01-07",
+        "last_entry": "2023-10-11"
+      },
+      "OOS": {
+        "n": 29,
+        "mean": 1.417474329381227,
+        "t_cl": 2.163253941946931,
+        "pf": 3.0260658136822185,
+        "win_rate": 0.6551724137931034,
+        "n_cl": 29,
+        "first_entry": "2024-01-05",
+        "last_entry": "2026-09-24"
+      },
+      "max_dd_pct": -40.33669938356782,
+      "oos_net_pct": 1.417474329381227,
+      "cache_files_used": [
+        "data/cache/hub_scan/HYG_1d.csv",
+        "data/cache/hub_scan/LQD_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F1",
+        "id": "B1a",
+        "symbol": "SPY",
+        "side": "long",
+        "signal_type": "ratio_gt_sma20",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 186,
+      "mean": -0.04997635527526944,
+      "t_cl": -0.1714206064624052,
+      "pf": 0.9672771815229388,
+      "win_rate": 0.478494623655914,
+      "n_cl": 186,
+      "first_entry": "2007-06-18",
+      "last_entry": "2026-10-09",
+      "id": "B1b",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 48,
+        "mean": -0.22095811831316944,
+        "t_cl": -0.35731677737948875,
+        "pf": 0.8737648095914562,
+        "win_rate": 0.3958333333333333,
+        "n_cl": 48,
+        "first_entry": "2019-01-30",
+        "last_entry": "2023-12-12"
+      },
+      "OOS": {
+        "n": 25,
+        "mean": -0.2763332242396965,
+        "t_cl": -0.46122737771479766,
+        "pf": 0.8030702299246975,
+        "win_rate": 0.4,
+        "n_cl": 25,
+        "first_entry": "2024-02-01",
+        "last_entry": "2026-10-09"
+      },
+      "max_dd_pct": -43.58043196477007,
+      "oos_net_pct": -0.2763332242396965,
+      "cache_files_used": [
+        "data/cache/hub_scan/HYG_1d.csv",
+        "data/cache/hub_scan/LQD_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F1",
+        "id": "B1b",
+        "symbol": "TLT",
+        "side": "long",
+        "signal_type": "ratio_lt_sma20",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 412,
+      "mean": 0.3151878829303789,
+      "t_cl": 2.283102839278025,
+      "pf": 1.3574405667655811,
+      "win_rate": 0.6140776699029126,
+      "n_cl": 412,
+      "first_entry": "2007-04-25",
+      "last_entry": "2026-11-13",
+      "id": "B1c",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 101,
+        "mean": 0.45400838877207084,
+        "t_cl": 1.433510646126012,
+        "pf": 1.476659655327605,
+        "win_rate": 0.6633663366336634,
+        "n_cl": 101,
+        "first_entry": "2019-01-14",
+        "last_entry": "2023-12-22"
+      },
+      "OOS": {
+        "n": 61,
+        "mean": 0.7166970525003336,
+        "t_cl": 2.571481981406225,
+        "pf": 2.2319415145343067,
+        "win_rate": 0.6721311475409836,
+        "n_cl": 61,
+        "first_entry": "2024-01-09",
+        "last_entry": "2026-11-13"
+      },
+      "max_dd_pct": -35.60043574800964,
+      "oos_net_pct": 0.7166970525003336,
+      "cache_files_used": [
+        "data/cache/hub_scan/HYG_1d.csv",
+        "data/cache/hub_scan/LQD_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F1",
+        "id": "B1c",
+        "symbol": "SPY",
+        "side": "long",
+        "signal_type": "ratio_chg5_gt",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 10,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 405,
+      "mean": -0.05747480977020097,
+      "t_cl": -0.4249580882428052,
+      "pf": 0.9452894967497811,
+      "win_rate": 0.4888888888888889,
+      "n_cl": 405,
+      "first_entry": "2007-04-19",
+      "last_entry": "2026-11-20",
+      "id": "B1d",
+      "verdict": "ELIMINATED",
+      "IS": {
+        "n": 100,
+        "mean": -0.1590183178702288,
+        "t_cl": -0.5327157379591341,
+        "pf": 0.8714430726907645,
+        "win_rate": 0.49,
+        "n_cl": 100,
+        "first_entry": "2019-01-18",
+        "last_entry": "2023-12-28"
+      },
+      "OOS": {
+        "n": 61,
+        "mean": -0.4322157046275569,
+        "t_cl": -1.3241781349711568,
+        "pf": 0.639705293876772,
+        "win_rate": 0.4262295081967213,
+        "n_cl": 61,
+        "first_entry": "2024-01-16",
+        "last_entry": "2026-11-20"
+      },
+      "max_dd_pct": -55.648117561592535,
+      "oos_net_pct": -0.4322157046275569,
+      "cache_files_used": [
+        "data/cache/hub_scan/HYG_1d.csv",
+        "data/cache/hub_scan/LQD_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F1",
+        "id": "B1d",
+        "symbol": "TLT",
+        "side": "long",
+        "signal_type": "ratio_chg5_lt",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 10,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 179,
+      "mean": 0.7762480158927333,
+      "t_cl": 2.3797412007138266,
+      "pf": 1.62899475366711,
+      "win_rate": 0.659217877094972,
+      "n_cl": 179,
+      "first_entry": "2007-05-11",
+      "last_entry": "2026-10-01",
+      "id": "B1e",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 46,
+        "mean": 1.2050810624627764,
+        "t_cl": 1.6381616174709537,
+        "pf": 1.8211435390674526,
+        "win_rate": 0.6086956521739131,
+        "n_cl": 46,
+        "first_entry": "2019-01-11",
+        "last_entry": "2023-11-10"
+      },
+      "OOS": {
+        "n": 27,
+        "mean": 1.9116500833987986,
+        "t_cl": 3.6998861923124555,
+        "pf": 9.189606544662782,
+        "win_rate": 0.7777777777777778,
+        "n_cl": 27,
+        "first_entry": "2024-01-08",
+        "last_entry": "2026-10-01"
+      },
+      "max_dd_pct": -47.90928712872825,
+      "oos_net_pct": 1.9116500833987986,
+      "cache_files_used": [
+        "data/cache/hub_scan/HYG_1d.csv",
+        "data/cache/hub_scan/LQD_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F1",
+        "id": "B1e",
+        "symbol": "SPY",
+        "side": "long",
+        "signal_type": "ratio_chg21_gt",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 171,
+      "mean": 0.18275057571772552,
+      "t_cl": 0.6338836058954015,
+      "pf": 1.1413496850097091,
+      "win_rate": 0.543859649122807,
+      "n_cl": 171,
+      "first_entry": "2007-06-20",
+      "last_entry": "2026-10-14",
+      "id": "B1f",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 42,
+        "mean": 0.40380845633432894,
+        "t_cl": 0.6150865696174193,
+        "pf": 1.2950077624173975,
+        "win_rate": 0.5476190476190477,
+        "n_cl": 42,
+        "first_entry": "2019-01-16",
+        "last_entry": "2023-12-11"
+      },
+      "OOS": {
+        "n": 24,
+        "mean": -0.8759041387762769,
+        "t_cl": -1.4094405767519447,
+        "pf": 0.49059803465857155,
+        "win_rate": 0.375,
+        "n_cl": 24,
+        "first_entry": "2024-01-11",
+        "last_entry": "2026-10-14"
+      },
+      "max_dd_pct": -38.470369544392256,
+      "oos_net_pct": -0.8759041387762769,
+      "cache_files_used": [
+        "data/cache/hub_scan/HYG_1d.csv",
+        "data/cache/hub_scan/LQD_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F1",
+        "id": "B1f",
+        "symbol": "TLT",
+        "side": "long",
+        "signal_type": "ratio_chg21_lt",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "id": "B2a",
+      "verdict": "BLOCKED",
+      "n": 0,
+      "mean": null,
+      "t_cl": null,
+      "pf": null,
+      "win_rate": null,
+      "max_dd_pct": null,
+      "blocked_reason": "AGG daily OHLCV not found in cache (no data/cache/hub_scan/AGG_1d.csv; searched data/, research/, combined_book/data, data_lake, data/cache/fred)",
+      "IS": {
+        "n": 0,
+        "mean": null,
+        "t_cl": null,
+        "pf": null,
+        "win_rate": null,
+        "n_cl": 0,
+        "first_entry": null,
+        "last_entry": null
+      },
+      "OOS": {
+        "n": 0,
+        "mean": null,
+        "t_cl": null,
+        "pf": null,
+        "win_rate": null,
+        "n_cl": 0,
+        "first_entry": null,
+        "last_entry": null
+      },
+      "params": {
+        "family": "F2",
+        "id": "B2a",
+        "signal_type": "rank21_long_top",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      },
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv",
+        "data/cache/hub_scan/AGG_1d.csv",
+        "data/cache/hub_scan/IEF_1d.csv"
+      ]
+    },
+    {
+      "id": "B2b",
+      "verdict": "BLOCKED",
+      "n": 0,
+      "mean": null,
+      "t_cl": null,
+      "pf": null,
+      "win_rate": null,
+      "max_dd_pct": null,
+      "blocked_reason": "AGG daily OHLCV not found in cache (no data/cache/hub_scan/AGG_1d.csv; searched data/, research/, combined_book/data, data_lake, data/cache/fred)",
+      "IS": {
+        "n": 0,
+        "mean": null,
+        "t_cl": null,
+        "pf": null,
+        "win_rate": null,
+        "n_cl": 0,
+        "first_entry": null,
+        "last_entry": null
+      },
+      "OOS": {
+        "n": 0,
+        "mean": null,
+        "t_cl": null,
+        "pf": null,
+        "win_rate": null,
+        "n_cl": 0,
+        "first_entry": null,
+        "last_entry": null
+      },
+      "params": {
+        "family": "F2",
+        "id": "B2b",
+        "signal_type": "rank21_short_bottom",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      },
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv",
+        "data/cache/hub_scan/AGG_1d.csv",
+        "data/cache/hub_scan/IEF_1d.csv"
+      ]
+    },
+    {
+      "n": 228,
+      "mean": 0.1650360341163268,
+      "t_cl": 0.6947084495473979,
+      "pf": 1.1332718399851354,
+      "win_rate": 0.5087719298245614,
+      "n_cl": 228,
+      "first_entry": "2002-08-27",
+      "last_entry": "2026-10-16",
+      "id": "B3a",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 45,
+        "mean": 0.021158594050436463,
+        "t_cl": 0.033902077302506675,
+        "pf": 1.013825381615555,
+        "win_rate": 0.4444444444444444,
+        "n_cl": 45,
+        "first_entry": "2019-01-30",
+        "last_entry": "2023-12-05"
+      },
+      "OOS": {
+        "n": 25,
+        "mean": -0.5259653742965519,
+        "t_cl": -1.0011770328032026,
+        "pf": 0.603694525152643,
+        "win_rate": 0.32,
+        "n_cl": 25,
+        "first_entry": "2024-01-31",
+        "last_entry": "2026-10-16"
+      },
+      "max_dd_pct": -33.50948225418938,
+      "oos_net_pct": -0.5259653742965519,
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F3",
+        "id": "B3a",
+        "symbol": "TLT",
+        "side": "long",
+        "signal_type": "tlt_gt_sma20",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 225,
+      "mean": 0.1666467867685416,
+      "t_cl": 0.6817665639244332,
+      "pf": 1.1258779244230366,
+      "win_rate": 0.5022222222222222,
+      "n_cl": 225,
+      "first_entry": "2002-10-11",
+      "last_entry": "2026-10-08",
+      "id": "B3b",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 45,
+        "mean": 1.3128490777113972,
+        "t_cl": 2.0962545380573476,
+        "pf": 2.275042775906342,
+        "win_rate": 0.6222222222222222,
+        "n_cl": 45,
+        "first_entry": "2019-01-11",
+        "last_entry": "2023-10-13"
+      },
+      "OOS": {
+        "n": 30,
+        "mean": 0.014087269958522016,
+        "t_cl": 0.02217873733420062,
+        "pf": 1.0095600249594994,
+        "win_rate": 0.5333333333333333,
+        "n_cl": 30,
+        "first_entry": "2024-01-05",
+        "last_entry": "2026-10-08"
+      },
+      "max_dd_pct": -42.88763423270658,
+      "oos_net_pct": 0.014087269958522016,
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F3",
+        "id": "B3b",
+        "symbol": "TLT",
+        "side": "short",
+        "signal_type": "tlt_lt_sma20",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 416,
+      "mean": 0.013566618476879165,
+      "t_cl": 0.10891486048156306,
+      "pf": 1.0140247106466758,
+      "win_rate": 0.5240384615384616,
+      "n_cl": 416,
+      "first_entry": "2002-08-27",
+      "last_entry": "2026-10-30",
+      "id": "B3c",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 83,
+        "mean": -0.023165039131377435,
+        "t_cl": -0.07410756608025036,
+        "pf": 0.9789210278143091,
+        "win_rate": 0.4578313253012048,
+        "n_cl": 83,
+        "first_entry": "2019-01-14",
+        "last_entry": "2023-12-18"
+      },
+      "OOS": {
+        "n": 45,
+        "mean": -0.4892736896714385,
+        "t_cl": -1.3522293969137442,
+        "pf": 0.5966525610931336,
+        "win_rate": 0.5111111111111111,
+        "n_cl": 45,
+        "first_entry": "2024-01-03",
+        "last_entry": "2026-10-30"
+      },
+      "max_dd_pct": -40.46520298976005,
+      "oos_net_pct": -0.4892736896714385,
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F3",
+        "id": "B3c",
+        "symbol": "TLT",
+        "side": "long",
+        "signal_type": "tlt_gt_sma20",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 10,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 417,
+      "mean": -0.05192091217361931,
+      "t_cl": -0.4470551902762315,
+      "pf": 0.9465818762563749,
+      "win_rate": 0.49640287769784175,
+      "n_cl": 417,
+      "first_entry": "2002-10-11",
+      "last_entry": "2026-11-11",
+      "id": "B3d",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 86,
+        "mean": 0.27981327695561625,
+        "t_cl": 0.9832804069474685,
+        "pf": 1.3033831424684323,
+        "win_rate": 0.5697674418604651,
+        "n_cl": 86,
+        "first_entry": "2019-01-11",
+        "last_entry": "2023-10-24"
+      },
+      "OOS": {
+        "n": 56,
+        "mean": -0.17253672601050726,
+        "t_cl": -0.5701260364706704,
+        "pf": 0.8298550193432974,
+        "win_rate": 0.375,
+        "n_cl": 56,
+        "first_entry": "2024-01-05",
+        "last_entry": "2026-11-11"
+      },
+      "max_dd_pct": -49.14022410256409,
+      "oos_net_pct": -0.17253672601050726,
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F3",
+        "id": "B3d",
+        "symbol": "TLT",
+        "side": "short",
+        "signal_type": "tlt_lt_sma20",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 10,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 211,
+      "mean": 0.1033883038226564,
+      "t_cl": 0.3637370978350727,
+      "pf": 1.069306569366775,
+      "win_rate": 0.4928909952606635,
+      "n_cl": 211,
+      "first_entry": "2002-08-29",
+      "last_entry": "2026-10-23",
+      "id": "B3e",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 39,
+        "mean": 0.24306810248970998,
+        "t_cl": 0.3202407127632027,
+        "pf": 1.138938671269087,
+        "win_rate": 0.46153846153846156,
+        "n_cl": 39,
+        "first_entry": "2019-01-25",
+        "last_entry": "2023-12-04"
+      },
+      "OOS": {
+        "n": 24,
+        "mean": -0.9815161631363626,
+        "t_cl": -1.3572877654470974,
+        "pf": 0.516868456158975,
+        "win_rate": 0.4166666666666667,
+        "n_cl": 24,
+        "first_entry": "2024-01-04",
+        "last_entry": "2026-10-23"
+      },
+      "max_dd_pct": -38.688734816296524,
+      "oos_net_pct": -0.9815161631363626,
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F3",
+        "id": "B3e",
+        "symbol": "TLT",
+        "side": "long",
+        "signal_type": "tlt_ret21_gt",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    },
+    {
+      "n": 203,
+      "mean": 0.03705877472247885,
+      "t_cl": 0.14142247802208477,
+      "pf": 1.0257982884879888,
+      "win_rate": 0.49261083743842365,
+      "n_cl": 203,
+      "first_entry": "2002-10-15",
+      "last_entry": "2026-10-12",
+      "id": "B3f",
+      "verdict": "ACCUMULATING",
+      "IS": {
+        "n": 45,
+        "mean": 0.49910376300854076,
+        "t_cl": 0.7221413840698756,
+        "pf": 1.3139921658891025,
+        "win_rate": 0.6,
+        "n_cl": 45,
+        "first_entry": "2019-01-22",
+        "last_entry": "2023-10-16"
+      },
+      "OOS": {
+        "n": 28,
+        "mean": 0.13343337304258496,
+        "t_cl": 0.24604501480974597,
+        "pf": 1.1272696924815457,
+        "win_rate": 0.6428571428571429,
+        "n_cl": 28,
+        "first_entry": "2024-01-17",
+        "last_entry": "2026-10-12"
+      },
+      "max_dd_pct": -44.78552538818409,
+      "oos_net_pct": 0.13343337304258496,
+      "cache_files_used": [
+        "data/cache/hub_scan/TLT_1d.csv"
+      ],
+      "engine_script": "bond_etf_engine.py",
+      "params": {
+        "family": "F3",
+        "id": "B3f",
+        "symbol": "TLT",
+        "side": "short",
+        "signal_type": "tlt_ret21_lt",
+        "entry": "next_open",
+        "exit": "close_after_max_hold",
+        "stop": null,
+        "max_hold": 21,
+        "cost_bps": 5.0
+      }
+    }
+  ]
+}
