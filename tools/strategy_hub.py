@@ -1803,6 +1803,149 @@ def audit3_gates_for_row(s: dict) -> dict:
     return {"gates": gates, "verdict": verdict, "notes": notes}
 
 
+def registry_coverage_panel(rows, registry_path=None):
+    """Registered hypotheses that carry no row on this board.
+
+    reports/hypothesis_registry.json is the append-only pre-registration record:
+    a rule is written down with its falsifier BEFORE it is measured. The board is
+    a different object - it only shows rules an agent submitted with evidence. So
+    a registered hypothesis nobody submitted was invisible here, and a reader
+    could not tell "nobody tried this" from "tried and never filed". This panel
+    names every registry entry with no row, and every row that matches no
+    registry entry (evidence produced before the rule was written down).
+
+    It promotes nothing. A registry entry has no track record; a board row's
+    status still comes only from its own closed-trade ledger.
+    """
+    p = registry_path or os.path.join(ROOT, "reports", "hypothesis_registry.json")
+    try:
+        with open(p, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return ""
+    hyp = doc.get("hypotheses") if isinstance(doc, dict) else doc
+    if isinstance(hyp, dict):
+        hyp = list(hyp.values())
+    if not isinstance(hyp, list) or not hyp:
+        return ""
+
+    def _keys(d):
+        """Identity fields only. `family` is deliberately NOT here: it is a coarse
+        grouping (H-310's duration_momentum is a BOND elimination; a board row with
+        the same family name is a different rule), so matching on it would report a
+        registered rule as boarded because someone else used the same label."""
+        out = set()
+        for k in ("id", "name", "strategy_name", "strategy_id"):
+            v = d.get(k)
+            if isinstance(v, str) and v.strip():
+                out.add(v.strip().lower())
+        return out
+
+    def _filed(x):
+        """The registration date, from whichever field this entry carries."""
+        for k in ("pre_reg_date", "pre_registered_utc", "registered_at",
+                  "registered_utc", "first_registered_at", "id_assigned_utc",
+                  "decided_at"):
+            v = x.get(k)
+            if isinstance(v, str) and len(v) >= 10:
+                return v[:10]
+        return ""
+
+    def _cls(x):
+        v = x.get("asset_class") or (x.get("tags") or [None])[0]
+        return str(v or "?").upper()
+
+    row_keys = set()
+    for s in rows:
+        row_keys |= _keys(s)
+    hyp_keys = set()
+    for x in hyp:
+        if isinstance(x, dict):
+            hyp_keys |= _keys(x)
+
+    off, on = [], []
+    for x in hyp:
+        if not isinstance(x, dict) or not x.get("id"):
+            continue
+        (on if (_keys(x) & row_keys) else off).append(x)
+    unregistered = [s for s in rows if not (_keys(s) & hyp_keys)]
+    if not off and not unregistered:
+        return ""
+
+    # Newest first, and the recent window is what the table shows. Sorting by class
+    # put a rule filed this morning behind forty older cells of the same class, so
+    # the cap hid exactly the work a reader came to see.
+    dated = sorted((x for x in off if _filed(x)), key=_filed, reverse=True)
+    undated = sorted((x for x in off if not _filed(x)), key=lambda x: str(x.get("id")))
+    ordered = dated + undated
+    recent_days = 7
+    cutoff = ""
+    if dated:
+        try:
+            cutoff = (_dt.date.fromisoformat(_filed(dated[0]))
+                      - _dt.timedelta(days=recent_days)).isoformat()
+        except ValueError:
+            cutoff = ""
+    recent = [x for x in ordered if cutoff and _filed(x) >= cutoff]
+    older = [x for x in off if x not in recent]
+    shown = recent[:80] if recent else ordered[:40]
+
+    trs = []
+    for x in shown:
+        post = ""
+        if str(x.get("m107_status") or "").upper().startswith("POST_HOC"):
+            post = " <span class='lag' title='filed after the result was known'>post-hoc</span>"
+        label = str(x.get("name") or x.get("strategy_name") or x.get("family") or "")
+        trs.append(
+            "<tr><td class='st'>%s</td><td>%s</td><td>%s%s</td><td>%s</td>"
+            "<td>%s</td><td class='num'>%s</td></tr>"
+            % (html.escape(str(x.get("id"))), html.escape(_cls(x)),
+               html.escape(label[:90]), post,
+               html.escape(str(x.get("status") or "?")),
+               html.escape(str(x.get("verdict") or "")[:26]),
+               html.escape(_filed(x) or "-")))
+
+    by_class = {}
+    for x in off:
+        by_class[_cls(x)] = by_class.get(_cls(x), 0) + 1
+    breakdown = ", ".join("%s %d" % (k, v) for k, v in sorted(by_class.items()))
+    head = ("<p class='meta'>reports/hypothesis_registry.json is append-only and is a "
+            "different object from this board: registration comes before measurement, a "
+            "row comes after. Off-board by class: %s. A registered rule has <b>no</b> "
+            "track record until it has closed trades, so nothing here is a candidate.</p>"
+            % html.escape(breakdown or "none"))
+    if recent:
+        scope = ("<p>%d rule(s) filed in the last %d days of registry activity (since %s); "
+                 "%d older date-less registration(s) stay in the file.</p>"
+                 % (len(recent), recent_days, html.escape(cutoff),
+                    len(undated))) if undated else (
+                 "<p>%d rule(s) filed in the last %d days of registry activity (since %s). "
+                 "%d older registered rule(s) are not listed here.</p>"
+                 % (len(recent), recent_days, html.escape(cutoff), len(older)))
+    else:
+        scope = "<p>Newest %d of %d registered rule(s) with no row.</p>" % (len(shown), len(off))
+    more = ("" if len(recent) <= len(shown) else
+            "<div class='meta'>showing newest %d of %d recent; the rest are in "
+            "<a href='/code/reports/hypothesis_registry.json'>the registry file</a>.</div>"
+            % (len(shown), len(recent)))
+    unreg = ""
+    if unregistered:
+        unreg = ("<p><b>%d board row(s) match no registry entry</b> &mdash; their evidence "
+                 "was produced before the rule was written down, so it is a post-hoc "
+                 "result even where the row reads like a prediction.</p>" % len(unregistered))
+    return (
+        "<div class='add' style='border-color:#58a6ff'>"
+        "<h3 style='margin:0 0 6px'>Hypothesis registry &mdash; %d registered rule(s), "
+        "%d with no row on this board</h3>%s%s"
+        "%s<table><thead><tr><th>id</th><th>class</th><th>registered rule</th>"
+        "<th>status</th><th>verdict</th><th>filed</th></tr></thead><tbody>%s</tbody></table>"
+        "%s%s</div>"
+        % (len(hyp), len(off), head, scope,
+           ("<p>%d of %d registered rule(s) do carry a board row.</p>" % (len(on), len(hyp)))
+           if on else "",
+           "".join(trs), more, unreg))
+
+
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
@@ -2481,6 +2624,7 @@ __MONEY__
 __SHAPE__
 __VARIATIONS__
 __PREREG__
+__REGCOV__
 __PROGRESS__
 <div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="/code/docs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>
 <div class="eli5"><b>ELI5 &mdash; what is this page?</b><br>
@@ -2679,6 +2823,7 @@ __BHLB__
                 .replace("__SHAPE__", trade_shape_panel(rows))
                 .replace("__VARIATIONS__", variation_panel())
                 .replace("__PREREG__", prereg_panel())
+                .replace("__REGCOV__", registry_coverage_panel(rows))
                 .replace("__PROGRESS__", forward_progress_panel())
                 # Counts are computed here, never typed into the prose. The
                 # static text said "14 with closed-trade evidence" while 39 rows

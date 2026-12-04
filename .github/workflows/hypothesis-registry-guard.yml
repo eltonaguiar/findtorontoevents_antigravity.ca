@@ -11,11 +11,13 @@ on:
       - "reports/hypothesis_registry.json"
       - "tests/test_hypothesis_registry_ids.py"
       - "tools/hypothesis_registry*.py"
+      - "tools/check_registry_append_only.py"
       - ".github/workflows/hypothesis-registry-guard.yml"
   pull_request:
     paths:
       - "reports/hypothesis_registry.json"
       - "tests/test_hypothesis_registry_ids.py"
+      - "tools/check_registry_append_only.py"
   workflow_dispatch:
 
 jobs:
@@ -31,3 +33,20 @@ jobs:
       - run: python3 -m pip install --quiet --disable-pip-version-check pytest
       - name: unique hypothesis ids
         run: python3 -m pytest tests/test_hypothesis_registry_ids.py -q
+      # Append-only. A duplicate id is loud; a DELETED id is silent, and this
+      # registry lost ten entries (H-306..H-315) 40 minutes after they landed when
+      # a bot push replayed a stale tree over main (37e9ca3, 2026-12-04). The push
+      # succeeded because nothing compared the file to the previous commit.
+      - name: registered ids may not disappear
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git fetch --quiet --depth=1 origin "$BEFORE" 2>/dev/null; then
+            echo "::warning::previous commit $BEFORE is unreachable; append-only check skipped"
+            exit 0
+          fi
+          git show "$BEFORE:reports/hypothesis_registry.json" > /tmp/registry_before.json || exit 0
+          python3 tools/check_registry_append_only.py /tmp/registry_before.json reports/hypothesis_registry.json
+      - name: append-only unit tests
+        run: python3 -m pytest tests/test_registry_append_only.py -q

@@ -204,6 +204,26 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         path = (unquote(raw_path).rstrip("/") or "/")
         query_string = parsed.query or ""
 
+        # Strategy Hub. docs/strategy_hub/strategies.html is the generated board, but
+        # this server 404'd it: the only way to read it locally was a second server
+        # (tools/serve_strategy_hub.py) on another port, so localhost showed the
+        # dashboard without the board it links to. Serve it here, same origin.
+        if path in ("/strategies.html", "/audit/strategies.html"):
+            hub_page = (_WORKSPACE_ROOT / "docs" / "strategy_hub" / "strategies.html").resolve()
+            if hub_page.is_file():
+                body = hub_page.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(404)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"docs/strategy_hub/strategies.html not built: run python3 tools/strategy_hub.py")
+            return
+
         # Proxy to live site so app retrieves from REAL MySQL (not mock)
         if API_PROXY and (path.startswith("/fc/api/") or path.startswith("/favcreators/api/")):
             _proxy_to_remote(self, "GET", path, query_string)

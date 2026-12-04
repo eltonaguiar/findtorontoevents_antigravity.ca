@@ -4,6 +4,14 @@ Monorepo for **findtorontoevents.ca**, including the **live signal audit** at [f
 
 ---
 
+**Public archive:** the published repo map, the rescue record and a byte-exact snapshot of the
+Strategy Hub board live at
+[archive/](https://eltonaguiar.github.io/antigravity_review_Nov192026/archive/) and
+[archive/strategies.html](https://eltonaguiar.github.io/antigravity_review_Nov192026/archive/strategies.html)
+(built from `docs/strategy_hub/strategies.html`, PAPER ONLY).
+
+---
+
 <table>
 <tr><td>
 
