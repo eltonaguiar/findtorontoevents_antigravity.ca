@@ -15,6 +15,13 @@ name: GHA Failure Digest
 # Cancelled runs are INCLUDED: in this repo a cancelled run is usually a job that
 # hung past its own timeout-minutes (normally an unbounded git push/pull in a
 # commit step), which loses real work. Excluding them hid that class entirely.
+#
+# SCOPE (2026-12-04): only LIVE failures are published to the issue. A workflow
+# that is disabled, or whose latest red run was a `push` on a non-default branch,
+# is excluded from the issue body and kept in the step summary + artifact instead.
+# The 415-record census behind issue #1389 found 9 reds, of which exactly ONE was
+# a live main-branch schedule; the rest were abandoned-branch pushes and disabled
+# tombstones, which made a two-hourly reporter look like a catastrophe.
 
 on:
   schedule:
@@ -67,6 +74,8 @@ jobs:
           python3 tools/gha_raw_logs.py \
             --latest-failing \
             --include-cancelled \
+            --exclude-disabled \
+            --exclude-branch-runs \
             --limit "${SCAN_LIMIT:-300}" \
             --out reports/gha_raw_logs_latest
 
@@ -106,7 +115,9 @@ jobs:
           # the count is read from the report the sweep just wrote.
           FAILING=$(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('latest_failing') or []))" "$REPORT")
           FAILING=${FAILING:-0}
-          echo "workflows whose latest completed run is failing or cancelled: $FAILING"
+          EXCLUDED=$(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('excluded') or []))" "$REPORT")
+          EXCLUDED=${EXCLUDED:-0}
+          echo "live failures: $FAILING (excluded non-live reds: $EXCLUDED)"
 
           OPEN_NUM=$(gh issue list --repo "$REPO" --state open --limit 100 --json number,title \
             | python3 -c "import json,sys; print(next((str(i['number']) for i in json.load(sys.stdin) if i.get('title')==sys.argv[1]), ''))" "$TITLE")
@@ -116,7 +127,15 @@ jobs:
             {
               echo "<!-- gha-failure-digest: edited in place by .github/workflows/gha-failure-digest.yml -->"
               echo
-              cat reports/gha_raw_logs_latest.md
+              # The issue lists LIVE failures only; the excluded disabled/branch-push
+              # reds stay in the step summary and the artifact. awk drops the marked
+              # block so nothing is silently lost, just moved.
+              awk '/<!-- excluded-reds:start -->/{skip=1} !skip{print} /<!-- excluded-reds:end -->/{skip=0}' \
+                reports/gha_raw_logs_latest.md
+              if [ "$EXCLUDED" -gt 0 ]; then
+                echo
+                echo "_${EXCLUDED} other latest-run red(s) excluded as not live failures (disabled workflows, or \`push\` runs on non-default branches). Names, reasons and run ids are in the run summary and the \`gha-failure-digest\` artifact._"
+              fi
               echo
               echo "---"
               echo
@@ -138,7 +157,7 @@ jobs:
           else
             if [ -n "$OPEN_NUM" ]; then
               gh issue close "$OPEN_NUM" --repo "$REPO" --comment \
-                "All green: the latest completed run of every workflow succeeded as of $(date -u +%FT%TZ). The next failure reopens a digest."
+                "No live failures: no active workflow's latest completed run is failing or cancelled as of $(date -u +%FT%TZ). Reds from disabled workflows or \`push\` runs on non-default branches are excluded from this issue by design (see the run summary) and do not reopen it. The next live failure reopens a digest."
               echo "closed digest issue #$OPEN_NUM — all green"
             else
               echo "no failures and no open digest issue — nothing to publish"

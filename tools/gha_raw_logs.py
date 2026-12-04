@@ -174,6 +174,65 @@ def api_raw(path: str) -> bytes:
         raise
 
 
+# Markers used by the digest workflow to strip the excluded-reds block out of the
+# issue body while keeping it in the step summary and the artifact.
+EXCLUDED_START = "<!-- excluded-reds:start -->"
+EXCLUDED_END = "<!-- excluded-reds:end -->"
+
+
+def workflow_state_map(repo: str) -> dict[str, str]:
+    """workflow name -> state ('active', 'disabled_manually', ...).
+
+    Returns {} when the lookup cannot be made (rate limit, missing permission).
+    The caller records that no state filtering happened rather than pretending
+    every workflow was checked — a silently-unfiltered digest is tolerable, a
+    digest that claims to have filtered and did not is not.
+    """
+    states: dict[str, str] = {}
+    try:
+        page, total = 1, None
+        while True:
+            data = api_json(f"/repos/{repo}/actions/workflows?per_page=100&page={page}")
+            wfs = data.get("workflows") or []
+            for wf in wfs:
+                if wf.get("name"):
+                    states[wf["name"]] = wf.get("state") or "unknown"
+            if total is None:
+                total = data.get("total_count")
+            if not wfs or not total or page * 100 >= int(total):
+                break
+            page += 1
+    except Exception as exc:  # noqa: BLE001 — degrade, never break the digest
+        print(f"::warning::workflow state lookup failed ({exc}); disabled-workflow "
+              f"filtering is SKIPPED for this run", file=sys.stderr)
+        return {}
+    return states
+
+
+def repo_default_branch(repo: str) -> str:
+    try:
+        return api_json(f"/repos/{repo}").get("default_branch") or "main"
+    except Exception:  # noqa: BLE001 — "main" is the right guess in this repo
+        return "main"
+
+
+def exclusion_reason(entry: dict, states: dict[str, str], default_branch: str,
+                     exclude_disabled: bool, exclude_branch_runs: bool) -> str | None:
+    """Why a latest-run red is not a live failure, or None if it is one.
+
+    Only two classes are excluded, deliberately: a workflow someone disabled, and
+    a `push` run on a branch other than the default one. Both are unattended work
+    nobody can act on. A `workflow_dispatch` one-off is NOT excluded — somebody
+    asked for that run and may still be waiting for its result.
+    """
+    if exclude_disabled and (states.get(entry["workflow"]) or "").startswith("disabled"):
+        return "disabled_workflow"
+    if (exclude_branch_runs and entry.get("event") == "push"
+            and entry.get("branch") and entry["branch"] != default_branch):
+        return "push_on_non_default_branch"
+    return None
+
+
 def parse_id(value: str, kind: str = "run") -> int:
     """Accept a bare id or any GitHub URL containing /runs/<n> or /job/<n>."""
     if value.isdigit():
@@ -292,10 +351,13 @@ def summarise_run(repo: str, run: dict, save: bool, workers: int) -> dict:
 
 
 def latest_failing(repo: str, limit: int, save: bool, workers: int,
-                   include_cancelled: bool) -> dict:
+                   include_cancelled: bool, exclude_disabled: bool = False,
+                   exclude_branch_runs: bool = False,
+                   default_branch_override: str | None = None) -> dict:
     runs = json.loads(sh([
         "gh", "run", "list", "--repo", repo, "--limit", str(limit),
-        "--json", "databaseId,name,workflowName,conclusion,createdAt,event,headBranch,headSha",
+        "--json", "databaseId,workflowDatabaseId,name,workflowName,"
+                  "conclusion,createdAt,event,headBranch,headSha",
     ]))
     # gh returns newest first. Keep every run per workflow so the latest run and the
     # latest COMPLETED run can differ: a workflow still running must not hide the
@@ -313,6 +375,7 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         latest[wf] = {
             "workflow": wf,
             "id": completed["databaseId"],
+            "workflow_id": completed.get("workflowDatabaseId"),
             "conclusion": completed.get("conclusion"),
             "created_at": completed.get("createdAt"),
             "event": completed.get("event"),
@@ -323,8 +386,35 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         }
 
     wanted = {"failure", "timed_out"} | ({"cancelled"} if include_cancelled else set())
-    targets = [v for v in latest.values() if v["conclusion"] in wanted]
-    targets.sort(key=lambda v: v["workflow"].lower())
+    candidates = [v for v in latest.values() if v["conclusion"] in wanted]
+    candidates.sort(key=lambda v: v["workflow"].lower())
+
+    # Split live failures from reds nobody can act on (issue #1389 round 3).
+    # Excluded entries never have their logs fetched: they are counted and named
+    # only, which is also what keeps the digest's API cost down.
+    states: dict[str, str] = {}
+    branch = default_branch_override or "main"
+    if exclude_disabled:
+        states = workflow_state_map(repo)
+    if exclude_branch_runs and not default_branch_override:
+        branch = repo_default_branch(repo)
+
+    targets: list[dict] = []
+    excluded: list[dict] = []
+    for v in candidates:
+        reason = exclusion_reason(v, states, branch, exclude_disabled, exclude_branch_runs)
+        if reason:
+            excluded.append({
+                "workflow": v["workflow"],
+                "id": v["id"],
+                "conclusion": v["conclusion"],
+                "event": v["event"],
+                "branch": v["branch"],
+                "created_at": v["created_at"],
+                "excluded_reason": reason,
+            })
+        else:
+            targets.append(v)
 
     detailed = []
     for t in targets:
@@ -344,6 +434,15 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         "workflows_seen": len(latest),
         "mix": mix,
         "latest_failing": detailed,
+        "excluded": excluded,
+        "filters": {
+            "exclude_disabled": exclude_disabled,
+            "exclude_branch_runs": exclude_branch_runs,
+            "default_branch": branch,
+            # False => the state lookup failed and disabled workflows could NOT
+            # be excluded; render_md says so out loud.
+            "workflow_states_known": (not exclude_disabled) or bool(states),
+        },
     }
 
 
@@ -359,9 +458,26 @@ def render_md(report: dict) -> str:
         "first diagnostic line extracted (specific `::error::` beats a bare exit code).",
         "",
     ]
+    flt = report.get("filters") or {}
+    notes = []
+    if flt.get("exclude_disabled"):
+        notes.append("disabled workflows excluded")
+        if flt.get("workflow_states_known") is False:
+            notes.append("**workflow-state lookup FAILED on this run, so disabled workflows "
+                         "could not be excluded**")
+    if flt.get("exclude_branch_runs"):
+        notes.append(f"`push` runs on branches other than `{flt.get('default_branch')}` excluded")
+    if notes:
+        out.append("Filters: " + "; ".join(notes) + ". Non-live reds are counted below, never silently dropped.")
+        out.append("")
+
     runs = report.get("latest_failing") or []
+    excluded = report.get("excluded") or []
     if not runs:
-        out.append("No failing workflows among the latest runs scanned.")
+        out.append("No live failures among the latest runs scanned.")
+        if excluded:
+            out.append("")
+            out.extend(_render_excluded(excluded))
         return "\n".join(out) + "\n"
 
     for r in runs:
@@ -387,7 +503,24 @@ def render_md(report: dict) -> str:
             if job.get("log_path"):
                 out.append(f"  - log: `{job['log_path']}`")
         out.append("")
+    if excluded:
+        out.extend(_render_excluded(excluded))
     return "\n".join(out) + "\n"
+
+
+def _render_excluded(excluded: list[dict]) -> list[str]:
+    """The excluded block, wrapped in markers the digest workflow strips for the issue."""
+    out = [
+        EXCLUDED_START,
+        f"<details><summary>Excluded: {len(excluded)} latest-run red(s) that are not live "
+        f"failures (disabled workflows / `push` runs on other branches)</summary>",
+        "",
+    ]
+    for e in excluded:
+        out.append(f"- **{e['workflow']}** — `{e.get('excluded_reason')}` — run `{e['id']}` "
+                   f"{e.get('conclusion')} · {e.get('event')} on `{e.get('branch')}` · {e.get('created_at')}")
+    out.extend(["", "</details>", EXCLUDED_END, ""])
+    return out
 
 
 def main() -> int:
@@ -399,6 +532,12 @@ def main() -> int:
                     help="latest run per workflow; fetch logs for the failing ones")
     ap.add_argument("--limit", type=int, default=250, help="runs to scan for latest-per-workflow")
     ap.add_argument("--include-cancelled", action="store_true")
+    ap.add_argument("--exclude-disabled", action="store_true",
+                    help="drop workflows whose state is disabled_* (issue #1389 round 3)")
+    ap.add_argument("--exclude-branch-runs", action="store_true",
+                    help="drop `push` runs whose branch is not the default branch")
+    ap.add_argument("--default-branch", default=None,
+                    help="override the default branch used by --exclude-branch-runs")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--no-save", action="store_true", help="do not write raw .log files")
     ap.add_argument("--out", default="reports/gha_raw_logs_latest")
@@ -423,7 +562,10 @@ def main() -> int:
                   "mix": {meta.get("conclusion") or "unknown": 1},
                   "latest_failing": [summarise_run(args.repo, run, save, args.workers)]}
     elif args.latest_failing:
-        report = latest_failing(args.repo, args.limit, save, args.workers, args.include_cancelled)
+        report = latest_failing(args.repo, args.limit, save, args.workers, args.include_cancelled,
+                                exclude_disabled=args.exclude_disabled,
+                                exclude_branch_runs=args.exclude_branch_runs,
+                                default_branch_override=args.default_branch)
     else:
         ap.print_help()
         return 2
