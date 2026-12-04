@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-04T14:10:00Z",
+ "generated_at": "2026-12-04T14:57:43Z",
  "panels": [
   {
    "subagent": "A",
@@ -533,9 +533,202 @@
    ],
    "n_gate_passers": 5,
    "verdict": "A panel of 10 independently proposed trend-family strategies (LLM-specified via the FreeLLMAPI router, engine-computed) reproduces the hub leaders' strength: 5 of 10 clear the CANDIDATE gate (n>=30, mean>0, clustered t>=2), with the strongest \u2014 20/50-day SMA state-long on NVDA/MSFT/AAPL (t=5.09), 200d-regime-gated Donchian-10 on mega-cap equities (t=4.69), and 200d-SMA multi-asset rotation over 15 assets (t=3.96) \u2014 landing in the same t\u22484-5 band as the hub leaders (keltner_up_h10 t=4.48; top3_mom126_skip21_hold42 t=5.61; sma200 t=3.34). Three mechanistically different independent designs each exceed t=3.9 on large samples (n=308-1630) and hold up out-of-sample (clustered t=2.4-2.8), so the trend family carries genuine, reproducible edge rather than a single lucky configuration, and the leaders look like strong members of a genuinely profitable family rather than cherry-picked zombies. The panel's failures are equally informative for calibration: every proposed spec whose ONLY exit is an ATR stop (Donchian 10/20/55, SMA 50/200 cross) produced degenerate results \u2014 essentially all closed trades are stop-outs (wr=0%, pf=0) because the spec omitted any time or signal exit, a structural design flaw rather than a market signal \u2014 and the FX vol-regime SMA cross lost money (t=-1.66). The gate ladder appears well-calibrated: the five passing variants are cleanly promoted to CANDIDATE while the structurally broken and negative variants are cleanly rejected."
+  },
+  {
+   "subagent": "D",
+   "family": "event-carry-term-structure (batch 1)",
+   "model_served": "deepseek-v4-1-flash-1017",
+   "strategies": [
+    {
+     "name": "VIX_Backwardation_Short_SPY",
+     "spec": "At close t short SPY at open t+1 when VIX/VIX3M >= 1.05 and prior day < 1.05 (backwardation onset); hold 5 sessions, stop 3% above entry (stop-first, intrabar), time-exit at close; cost 10bps RT",
+     "n": 52,
+     "mean": -1.182,
+     "t_iid": -2.62,
+     "t_clustered": -2.62,
+     "pf": 0.4,
+     "wr": 21.2,
+     "oos_n": 16,
+     "oos_mean": -1.932,
+     "oos_t": -2.92,
+     "t_2x_cost": -2.85,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "VIX_Contango_Long_SPY",
+     "spec": "At close t long SPY at open t+1 when VIX/VIX3M <= 0.90 and prior day > 0.90 (steep contango onset); hold 10 sessions, stop 3% below entry (stop-first, intrabar), time-exit at close; cost 10bps RT",
+     "n": 174,
+     "mean": 0.25,
+     "t_iid": 1.32,
+     "t_clustered": 1.32,
+     "pf": 1.27,
+     "wr": 56.3,
+     "oos_n": 75,
+     "oos_mean": 0.42,
+     "oos_t": 1.39,
+     "t_2x_cost": 0.79,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "BTC_Funding_Crowded_Short",
+     "spec": "At close t short BTC-USD at open t+1 when trailing-21d funding z-score crosses above +1.5 (crowded long/perp funding; adapted: proposed absolute 0.03%/8h threshold never occurred in 2026-06->12 funding cache, max |rate| 0.010%); hold 3 sessions, stop 5% above entry (stop-first), time-exit at close; cost 15bps RT",
+     "n": 6,
+     "mean": -3.269,
+     "t_iid": -2.74,
+     "t_clustered": -2.74,
+     "pf": 0.05,
+     "wr": 33.3,
+     "oos_n": 6,
+     "oos_mean": -3.269,
+     "oos_t": -2.74,
+     "t_2x_cost": -2.87,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "ETH_Funding_Negative_Long",
+     "spec": "At close t long ETH-USD at open t+1 when trailing-21d funding z-score crosses below -1.5 (negative funding carry; adapted: proposed absolute -0.02%/8h threshold never occurred in cache, min |rate| 0.019%); hold 3 sessions, stop 5% below entry (stop-first), time-exit at close; cost 15bps RT",
+     "n": 10,
+     "mean": 0.79,
+     "t_iid": 0.64,
+     "t_clustered": 0.64,
+     "pf": 1.85,
+     "wr": 60.0,
+     "oos_n": 10,
+     "oos_mean": 0.79,
+     "oos_t": 0.64,
+     "t_2x_cost": 0.52,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "SOL_Funding_Extreme_Short",
+     "spec": "At close t short SOL-USD at open t+1 when trailing-21d funding z-score crosses above +1.5 (crowded funding; adapted: proposed absolute 0.05%/8h threshold never occurred in 2026-06->12 cache, max |rate| 0.010%); hold 2 sessions, stop 6% above entry (stop-first), time-exit at close; cost 20bps RT",
+     "n": 5,
+     "mean": -0.567,
+     "t_iid": -0.29,
+     "t_clustered": -0.29,
+     "pf": 0.71,
+     "wr": 40.0,
+     "oos_n": 5,
+     "oos_mean": -0.567,
+     "oos_t": -0.29,
+     "t_2x_cost": -0.39,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "FX_Carry_DGS10DFF_Slope_Long_AUD",
+     "spec": "At close t long AUDUSD=X at open t+1 when (DGS10-DFF) slope crosses above +1.50pp (US rate curve steep carry proxy); hold 20 sessions, stop 3% below entry (stop-first), time-exit at close; cost 8bps RT",
+     "n": 22,
+     "mean": -0.357,
+     "t_iid": -0.72,
+     "t_clustered": -0.72,
+     "pf": 0.7,
+     "wr": 45.5,
+     "oos_n": 7,
+     "oos_mean": -0.763,
+     "oos_t": -1.09,
+     "t_2x_cost": -0.88,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "FX_Carry_Slope_Flat_Long_USDJPY",
+     "spec": "At close t long USDJPY=X at open t+1 when (DGS10-DFF) slope crosses below +0.25pp (flat/inverted curve carry proxy); hold 20 sessions, stop 3% below entry (stop-first), time-exit at close; cost 8bps RT",
+     "n": 35,
+     "mean": -0.271,
+     "t_iid": -0.56,
+     "t_clustered": -0.56,
+     "pf": 0.81,
+     "wr": 48.6,
+     "oos_n": 9,
+     "oos_mean": -0.119,
+     "oos_t": -0.19,
+     "t_2x_cost": -0.72,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "TurnOfMonth_Long_SPY",
+     "spec": "At close t long SPY at open t+1 when t is the last trading day of the month; hold 3 sessions, stop 2% below entry (stop-first), time-exit at close; cost 5bps RT",
+     "n": 406,
+     "mean": 0.316,
+     "t_iid": 3.54,
+     "t_clustered": 3.54,
+     "pf": 1.54,
+     "wr": 56.9,
+     "oos_n": 95,
+     "oos_mean": 0.434,
+     "oos_t": 2.21,
+     "t_2x_cost": 2.98,
+     "gate": "PROVEN"
+    },
+    {
+     "name": "QuadWitching_Short_QQQ",
+     "spec": "At close t short QQQ at open t+1 when t is the third Friday of Mar/Jun/Sep/Dec (option expiry quad week); hold 2 sessions, stop 2% above entry (stop-first), time-exit at close; cost 5bps RT",
+     "n": 109,
+     "mean": -0.273,
+     "t_iid": -1.35,
+     "t_clustered": -1.35,
+     "pf": 0.69,
+     "wr": 37.6,
+     "oos_n": 30,
+     "oos_mean": -0.825,
+     "oos_t": -3.91,
+     "t_2x_cost": -1.6,
+     "gate": "ELIMINATED"
+    },
+    {
+     "name": "GoldSilver_Ratio_Extreme_Long_SI",
+     "spec": "At close t long SI_F at open t+1 when 60d z-score of GC_F/SI_F ratio crosses above +2.0 (gold-silver ratio extreme reversion); hold 15 sessions, stop 5% below entry (stop-first), time-exit at close; cost 12bps RT",
+     "n": 88,
+     "mean": 0.546,
+     "t_iid": 0.86,
+     "t_clustered": 0.86,
+     "pf": 1.26,
+     "wr": 47.7,
+     "oos_n": 28,
+     "oos_mean": 0.1,
+     "oos_t": 0.1,
+     "t_2x_cost": 0.67,
+     "gate": "ACCUMULATING"
+    }
+   ],
+   "verdict": "The gates work for this family: of 10 mechanically-exact specs only one clears any rung (turn-of-month long SPY, PROVEN), and it is the family's textbook real edge - OOS-consistent (oos_t=2.21, oos_mean=0.43) and robust to 2x cost (t_2x=2.98) - while the losing quad-witching short is cleanly ELIMINATED (negative mean, OOS t=-3.91) and the borderline VIX-contango long is correctly held below CANDIDATE on clustered t (1.32<2). What breaks is data coverage: the Binance funding cache spans only 2026-06->12 (~167 days) and its absolute rates never reach the proposed 0.03%/-0.02% per-8h thresholds, so all three funding-carry specs run with n<=10 and are rejected by the n>=30 floor - they cannot be judged yet, not because the edge is absent but because the sample is. FX-carry slope events are sparse (n~22-35) and all negative, and gold-silver extreme reversion is positive but insignificant (t_cl=0.86); secondary nit: with n<100 a negative-mean spec falls to ACCUMULATING rather than ELIMINATED, which under-labels weak small-sample losers. Overall the ladder calibrates well here - no noise passed, the one passer is real - and the stated gaps (OOS-t screen, cost-robustness, min-cluster guard) remain the right additions."
+  },
+  {
+   "subagent": "D2",
+   "family": "funding-carry re-run (batch 2): 3 previously-unjudgeable specs (n<=10 on a 167-day cache) recomputed on 7+ years of real Binance USD-M funding (BTC 2019-09-10+, ETH 2019-11-27+, SOL 2020-09-13+; 22,514 rows, 0 gaps >24h, 9/9 spot-checks exact). Engine: data/cache/funding_history/backtest_funding_specs.py",
+   "model_served": "engine re-run, no new model proposals",
+   "strategies": [
+    {
+     "name": "BTC_Funding_Crowded_Short",
+     "n": 131,
+     "t_clustered": 0.02,
+     "pf": 1.01,
+     "oos_t": 0.02,
+     "t_2x_cost": null,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "ETH_Funding_Negative_Long",
+     "n": 153,
+     "t_clustered": 0.85,
+     "pf": 1.19,
+     "oos_t": 0.85,
+     "t_2x_cost": null,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "SOL_Funding_Extreme_Short",
+     "n": 81,
+     "t_clustered": -1.63,
+     "pf": 0.66,
+     "oos_t": -1.63,
+     "t_2x_cost": null,
+     "gate": "ACCUMULATING"
+    }
+   ],
+   "verdict": "Extended history does not rescue the family: none clears CANDIDATE; SOL short is negative at n=81. Absolute-threshold variant also fails (BTC t 0.03, ETH t 0.47 n=16, SOL t -3.16)."
   }
  ],
- "consensus": "Three independent models (deepseek-v4.1-flash-1017, agnes-3.0-flash, fusion) proposed 32 mechanically exact specs across 3 families; the hub engine backtested every one (no lookahead, stop-first, stated cost, entry-date clustered t, OOS split 2019-01-01). 9 of 32 cleared the gates. All three verdicts agree: the ladder is roughly calibrated - t>=2 is the binding filter, PF adds little discrimination, and the BACKTEST->CANDIDATE cap is conservatively correct. Passers reproduce known-real anchors (BTC trend t_cl 3.64 vs hub CRYPTO leader 4.48; multi-asset trend rotation t_cl 3.96, PF 3.91, OOS 2.44) and the failures are structurally explained (ATR-stop-only designs, FX reversion mass), not lucky rejects.",
+ "consensus": "Four panels, 45 specs, 10 passers. Batch 1 (A/B/C): three independent models (deepseek-v4.1-flash-1017, agnes-3.0-flash, fusion) proposed 32 mechanically exact specs; the engine backtested every one (no lookahead, stop-first, stated cost, entry-date clustered t, OOS split 2019-01-01); 9 cleared the gates and all three verdicts agree the ladder is roughly calibrated. Panel D (event-carry-term-structure): 1 of 10 passes (TOM-SPY, PROVEN - later submitted as HERMES-N07 and forward-tracked). Panel D2 (funding-carry re-run, batch 2): the 167-day funding cache was extended to 7+ years of real Binance USD-M history and the 3 formerly-unjudgeable specs recomputed - none clears CANDIDATE (BTC t 0.02 n=131, ETH t 0.85 n=153, SOL t -1.63 n=81); the carry family stays rejected.",
  "recommendations": [
   "ADD-1 OOS screen: no promotion above ACCUMULATING unless the row carries OOS (2019-01-01 split) clustered t >= 1.5 - today the gates ignore OOS entirely (panel A: SPY Monday t_cl 1.58 with OOS t 2.76 passes nothing yet looks stronger OOS).",
   "ADD-2 cost-robustness: recompute t at 2x stated cost; promotion above CANDIDATE requires t_2x >= 1.5 (panel A: SPY Monday edge collapses t2x 1.58 -> 0.11).",
