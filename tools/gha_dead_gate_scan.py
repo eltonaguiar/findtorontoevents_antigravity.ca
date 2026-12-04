@@ -144,19 +144,23 @@ def analyse(path: Path) -> dict:
             for m in re.finditer(r'echo\s+["\']?([\w_]+)=', run):
                 if sid:
                     step_outputs[sid].add(m.group(1))
-            # Detect python f.write(f"name={v}") patterns
-            for m in re.finditer(r'f\.write\(f?["\']([\w_]+)=', run):
+            # Detect python f.write(f"name={v}") or fh.write("name=value") patterns to GITHUB_OUTPUT
+            for m in re.finditer(r'(\w+)\.write\(f?["\']([\w_]+)=', run):
                 if sid:
-                    step_outputs[sid].add(m.group(1))
+                    step_outputs[sid].add(m.group(2))
 
         # 1. dead module gate (importlib.util.find_spec)
-        for m in re.finditer(r"find_spec\(\s*['\"]([\w\.]+)['\"]\s*\)", text):
-            mod = m.group(1)
-            if not module_exists(mod):
-                rec["candidates"].append({
-                    "kind": "dead_module_gate", "job": jname, "module": mod,
-                    "why": f"gates on {mod} which is not in the repo",
-                })
+        # Only flag if the workflow has an active schedule trigger —
+        # opt-in sidecars with only workflow_dispatch intentionally gate
+        # on missing modules to make manual runs fail gracefully.
+        if has_schedule:
+            for m in re.finditer(r"find_spec\(\s*['\"]([\w\.]+)['\"]\s*\)", text):
+                mod = m.group(1)
+                if not module_exists(mod):
+                    rec["candidates"].append({
+                        "kind": "dead_module_gate", "job": jname, "module": mod,
+                        "why": f"gates on {mod} which is not in the repo",
+                    })
 
         # 2. step gated on a missing file (if: hashFiles(...) / test -f)
         for i, st in enumerate(steps):
