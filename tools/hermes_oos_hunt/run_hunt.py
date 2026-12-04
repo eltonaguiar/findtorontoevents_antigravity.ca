@@ -26,7 +26,6 @@ CANDIDATES = [
     ("ETF", "R4_etf_mom_top2", lambda: C.r4_etf_mom_top1(2)),
     ("CRYPTO", "R5_crypto_rsi_rev", C.r5_crypto_rsi_rev),
     ("CRYPTO", "R6_crypto_rp_mom", C.r6_crypto_rp_mom),
-    ("CRYPTO", "R6_crypto_rp_mom_top3", C.r6_crypto_rp_mom_top3),
     ("FOREX", "R7_fx_month_end_rev", C.r7_fx_month_end_rev),
     ("FOREX", "R8_fx_sma200", C.r8_fx_sma200),
     ("COMMODITY", "R9_commodity_seasonal", C.r9_commodity_seasonal),
