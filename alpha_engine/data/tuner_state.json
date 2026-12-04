@@ -330,6 +330,15 @@
         "win_rate": 0,
         "closed_picks": 10
       }
+    },
+    "ig_contrarian_sentiment": {
+      "disabled_at": "2026-12-04T07:18:34.032322+00:00",
+      "reason": "Win rate 0.0% < 40.0% threshold (5+ picks). Consider: mutate params, invert signal, or rotate symbols before killing.",
+      "stats_at_disable": {
+        "win_rate": 0.0,
+        "sharpe": -205.664,
+        "closed_picks": 6
+      }
     }
   },
   "boosted_strategies": {
@@ -350,46 +359,14 @@
     "cyclic_momentum_adaptive": {
       "since": "2026-03-16T20:09:47.928437+00:00",
       "reason": "Win rate 0.0% below 42.0% warning level"
+    },
+    "cot_positioning": {
+      "since": "2026-12-04T07:18:34.032342+00:00",
+      "reason": "Sharpe decay: rolling_sharpe=-42.84 < -0.5 (33 trades). Strategy may be degrading."
     }
   },
   "last_ml_train_picks": 2505,
   "tuning_log": [
-    {
-      "timestamp": "2026-03-16T04:45:11.643892+00:00",
-      "type": "DISABLED",
-      "strategy": "coingecko_trending_volume",
-      "reason": "HARD DISABLED (confirmed net-negative by audit)"
-    },
-    {
-      "timestamp": "2026-03-16T04:45:11.643898+00:00",
-      "type": "DISABLED",
-      "strategy": "support_resistance_bounce",
-      "reason": "HARD DISABLED (confirmed net-negative by audit)"
-    },
-    {
-      "timestamp": "2026-03-16T04:45:11.643903+00:00",
-      "type": "DISABLED",
-      "strategy": "price_touch_recurrence",
-      "reason": "HARD DISABLED (confirmed net-negative by audit)"
-    },
-    {
-      "timestamp": "2026-03-16T04:45:11.643908+00:00",
-      "type": "DISABLED",
-      "strategy": "seasonal_factor_rotation",
-      "reason": "Win rate 0.0% < 40.0% threshold (5+ picks)"
-    },
-    {
-      "timestamp": "2026-03-16T04:45:11.643913+00:00",
-      "type": "DISABLED",
-      "strategy": "price_level_magnetism",
-      "reason": "HARD DISABLED (confirmed net-negative by audit)"
-    },
-    {
-      "timestamp": "2026-03-16T04:45:11.643919+00:00",
-      "type": "DISABLED",
-      "strategy": "altcoin_season_rotation",
-      "reason": "HARD DISABLED (confirmed net-negative by audit)"
-    },
     {
       "timestamp": "2026-03-16T04:45:11.643923+00:00",
       "type": "DISABLED",
@@ -2297,10 +2274,62 @@
         "current_drawdown_pct": 12.0501,
         "longest_losing_streak": 63
       }
+    },
+    {
+      "timestamp": "2026-12-04T07:18:33.787482+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "cot_positioning",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=33>=15",
+      "data": {
+        "current_drawdown_pct": 1.6571,
+        "longest_losing_streak": 33
+      }
+    },
+    {
+      "timestamp": "2026-12-04T07:18:33.787527+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "forex_zscore_200d_fade",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=23>=15",
+      "data": {
+        "current_drawdown_pct": 8.1553,
+        "longest_losing_streak": 23
+      }
+    },
+    {
+      "timestamp": "2026-12-04T07:18:33.787543+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "fx_cot_extremes",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=16>=15",
+      "data": {
+        "current_drawdown_pct": 0.0496,
+        "longest_losing_streak": 16
+      }
+    },
+    {
+      "timestamp": "2026-12-04T07:18:34.022908+00:00",
+      "type": "SHARPE_DECAY",
+      "strategy": "cot_positioning",
+      "reason": "Rolling Sharpe -42.84 below -0.5 threshold",
+      "data": {
+        "rolling_sharpe": -42.835,
+        "overall_sharpe": -48.031
+      }
+    },
+    {
+      "timestamp": "2026-12-04T07:18:34.032331+00:00",
+      "type": "DISABLED",
+      "strategy": "ig_contrarian_sentiment",
+      "reason": "Win rate 0.0% < 40.0% threshold (5+ picks). Consider: mutate params, invert signal, or rotate symbols before killing."
+    },
+    {
+      "timestamp": "2026-12-04T07:18:34.032345+00:00",
+      "type": "PROBATION",
+      "strategy": "cot_positioning",
+      "reason": "Sharpe decay: rolling_sharpe=-42.84 < -0.5 (33 trades). Strategy may be degrading."
     }
   ],
   "created_at": "2026-02-17T20:23:39.161869+00:00",
-  "last_updated": "2026-11-16T05:09:59.174642+00:00",
+  "last_updated": "2026-12-04T07:18:34.032869+00:00",
   "direction_restrictions": {
     "widened_tp_momentum_carry": {
       "allowed_direction": "BUY",
@@ -2310,6 +2339,9 @@
   },
   "drawdown_gated_strategies": [
     "bollinger_squeeze",
+    "cot_positioning",
+    "forex_zscore_200d_fade",
+    "fx_cot_extremes",
     "regime_mild_bear",
     "regime_mild_bull",
     "stochrsi_macd_combo",
