@@ -57,3 +57,26 @@ python3 tools/strategy_hub.py --check
 grep -cE "^def clustered_stats|^def falsifier_check|^def apply_falsifiers|^def bracket_audit|tie_break"
   -> 13
 ```
+
+## Second merge round: #1382 horizon declarations
+
+Main moved five more commits while this was running (#1382 `buffy/hub-horizon-declarations`
+plus a `f76c983d0bc4` merge). That round's only conflict was **my own**
+`docs/strategy_hub/submissions/buffy.json`: main's copy carried a `horizon` on all
+115 rows and refreshed `data_source`/`rule`/`evidence` on 14 of them, while this
+branch carried 6 buy-and-hold baselines (BH-SPY/QQQ/GLD/BTC/NVDA/MSFT) that main
+lacked. Resolved as a union: main's 115 refreshed rows kept verbatim, the 6 BH
+rows re-applied (they already declare `horizon: LONG_TERM`).
+
+Result: 121 rows, no conflict markers, status now
+`{ELIMINATED: 7, OBSERVE: 107, BLOCKED_ON_DATA: 17, ACCUMULATING: 18,
+CANDIDATE: 2, FORWARD: 2}` — the label shift from the first render is main's
+refreshed evidence, not a change of rule.
+
+Five rows still carry no `horizon`: PC-03, PC-12, MC-03, MC-04 (screen/reject
+rules that never take a position, `hold: n/a`) and
+LAB-MEMECOIN-oversold_rsi (`hold: see book`). `horizon_of()` already
+returns `{'code': None, 'label': 'undeclared', 'source': 'none'}` for exactly
+this case, and the page prints **undeclared**. That is left as-is on purpose:
+writing a horizon onto a filter rule that never holds a position would be a
+number nobody measured.

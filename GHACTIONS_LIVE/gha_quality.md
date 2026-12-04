@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 403 (parse errors: 0)
-- aggregate score: 95.4/100
-- blocking violations: 93
+- aggregate score: 95.3/100
+- blocking violations: 91
 - runtime signals merged: True
 
 ## Findings by rule
@@ -10,7 +10,7 @@
 | Rule | Name | Severity | Count |
 |---|---|---|---|
 | Q1 | cron-stampede | P2 | 60 |
-| Q2 | unpinned-action | P1 | 8 |
+| Q2 | unpinned-action | P1 | 6 |
 | Q3 | write-all-default | P1 | 26 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 21 |
@@ -31,8 +31,6 @@
 | Q2 | KIMI Goldmine Data Collection | third-party action not SHA-pinned: shivammathur/setup-php@v2 |
 | Q2 | Live Picks Tracker | third-party action not SHA-pinned: peaceiris/actions-gh-pages@v4 |
 | Q2 | ML Feedback Loop | third-party action not SHA-pinned: peter-evans/repository-dispatch@v4 |
-| Q2 | Sports Betting  Odds Refresh & Auto-Settle | third-party action not SHA-pinned: stefanzweifel/git-auto-commit-action@v7 |
-| Q2 | Weekly Real-Money Filter | third-party action not SHA-pinned: stefanzweifel/git-auto-commit-action@v7 |
 | Q3 | Backfill OHLCV Features | pushes to the repo but declares no `permissions:` |
 | Q3 | Backfill Missing Audit Trail Sources | pushes to the repo but declares no `permissions:` |
 | Q3 | Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
@@ -105,6 +103,8 @@
 | Q7 | Deploy FindCryptoPairs to FTP | gate-shaped step swallows failure: Verify URLs |
 | Q7 | Live Trading Monitor  Auto Refresh | gate-shaped step swallows failure: Check circuit breakers |
 | Q7 | Meme Coin Scanner v2  Fixed & Monitored | gate-shaped step swallows failure: Health Check |
+| Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Run autopoietic health check |
+| Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Update forward test matches (real price validation) |
 
 ## Lowest-scoring workflows
 
@@ -113,11 +113,11 @@
 | Deals & Freebies  Verify & Refresh | 0 |
 | Daily Picks Snapshot  Crypto, Forex & Stocks | 25 |
 | Meta-Strategy Permutation Engine | 40 |
-| Sports Betting  Odds Refresh & Auto-Settle | 45 |
 | Cross-System Signal Aggregator | 48 |
 | A/B Analysis + Zero-PnL Audit | 50 |
 | Audit Drift Telemetry | 50 |
 | Daily Stock Data Refresh | 50 |
+| Sports Betting  Odds Refresh & Auto-Settle | 50 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
 | Unified Audit Dashboard | 69 |
 | Verified pilot daily | 70 |
