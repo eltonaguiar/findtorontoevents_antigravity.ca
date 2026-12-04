@@ -39,11 +39,11 @@ jobs:
       - name: Install deps
         run: pip install pymysql yfinance requests
 
-      # Per-symbol price failures are soft (logged ::warning inside prices.py);
-      # continue-on-error guards against a single dead source aborting the book.
-      # Create the PF_* tables if they don't exist yet (idempotent
-      # CREATE TABLE IF NOT EXISTS). Without this the very first cron run
-      # fails — the migration was never applied out-of-band.
+      # Per-symbol price failures are soft (logged ::warning inside prices.py).
+      # Soft-mask honesty (2026-12-04 / #1389): do NOT continue-on-error the
+      # engine step — a hard crash (NameError: atexit on run 47222754193) was
+      # soft-greened while portfolios never updated. Create the PF_* tables if
+      # they don't exist yet (idempotent CREATE TABLE IF NOT EXISTS).
       - name: Initialize PF_* tables (idempotent)
         if: ${{ !inputs.dry_run }}
         env:
@@ -54,8 +54,8 @@ jobs:
         run: python tools/portfolios/init_db.py --apply
 
       - name: Run daily portfolio engine
+        id: engine
         if: ${{ !inputs.dry_run }}
-        continue-on-error: true
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS || 'mysql.50webs.com' }}
@@ -69,6 +69,7 @@ jobs:
         run: python tools/portfolios/run_daily.py --dry-run
 
       - name: Export PF JSON snapshots
+        id: export
         if: ${{ !inputs.dry_run }}
         continue-on-error: true
         env:
@@ -78,10 +79,17 @@ jobs:
           DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS || 'ejaguiar1_stocks' }}
         run: python tools/portfolios/export_json.py --write
 
+      - name: Surface export failure honestly
+        if: ${{ !inputs.dry_run && steps.export.outcome == 'failure' }}
+        run: |
+          echo "::error title=ai-model-portfolios::export_json.py failed — pf_*.json not refreshed this run"
+          exit 1
+
       # deploy_audit_files.py has no entry for pf_*.json yet, so FTP-upload the
       # new snapshots directly (the CLAUDE.md pattern for new audit/ files).
       # 50webs has no shell — git push alone does NOT update the live site.
       - name: FTP upload PF JSON to findtorontoevents.ca
+        id: ftp
         if: ${{ !inputs.dry_run }}
         continue-on-error: true
         env:
@@ -115,6 +123,12 @@ jobs:
               print("uploaded", remote)
           ftp.quit()
           PY
+
+      - name: Surface FTP failure honestly
+        if: ${{ !inputs.dry_run && steps.ftp.outcome == 'failure' }}
+        run: |
+          echo "::error title=ai-model-portfolios::FTP upload of pf_*.json failed — live audit/data stale until next success"
+          exit 1
 
       - name: Commit PF JSON snapshots
         if: ${{ !inputs.dry_run }}
