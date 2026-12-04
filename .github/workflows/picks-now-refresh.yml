@@ -15,8 +15,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Writer workflow: never cancel mid-commit (see safe_commit_push.sh header).
+  # Prior cancel-in-progress:true could kill a contended push retry loop when the
+  # next schedule/dispatch overlapped — leaving origin/main with stale picks_now.json
+  # while the run looked cancelled rather than failed.
+  group: auto-commit-main-${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   refresh:
@@ -43,7 +47,7 @@ jobs:
       - name: Build intrabar sym×dir overlay (picks-now pro gate)
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-        run: python3 tools/build_intrabar_sym_dir_stats.py || echo "[sym_dir] non-fatal (gate falls back to class-only)"
+        run: python3 tools/build_intrabar_sym_dir_stats.py || echo "::warning::[sym_dir] non-fatal (gate falls back to class-only)"
 
       - name: Generate picks
         env:
@@ -84,7 +88,7 @@ jobs:
       - name: Sync genome mega_mutation picks to at_raw_picks
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-        run: python3 tools/genome_to_raw_picks_sync.py || echo "[genome_sync] skipped (no open picks)"
+        run: python3 tools/genome_to_raw_picks_sync.py || echo "::warning::[genome_sync] skipped (no open picks)"
 
       - name: Save picks to MySQL tracking table
         env:
@@ -97,52 +101,40 @@ jobs:
       - name: Refresh OHLC coverage for tracker symbols
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-        run: python3 tools/refresh_stock_ohlcv.py --execute --period 30d --include-picks-now || echo "[ohlcv] non-fatal"
+        run: python3 tools/refresh_stock_ohlcv.py --execute --period 30d --include-picks-now || echo "::warning::[ohlcv] non-fatal"
 
       - name: Resolve matured picks-now outcomes
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-        run: python3 tools/resolve_picks_now.py --apply || echo "[resolve] non-fatal"
+        run: python3 tools/resolve_picks_now.py --apply || echo "::warning::[resolve] non-fatal"
 
-      - name: Commit + push picks_now.json (plumbing — reliable on contended main, working-tree-safe)
+      - name: Commit + push picks_now.json (safe_commit_push — contention-aware)
         # if: always() (2026-10-17): save_picks_to_db above has no non-fatal guard — if it
         # exits non-zero the run died AFTER the fresh JSON was written+asserted, and this
         # step would be skipped, leaving main stale while FTP ships fresh. Always push.
+        # 2026-12-04: replace hand-rolled plumbing (5 retries, no jitter/budget) with
+        # safe_commit_push.sh (#1400: 8 retries + jitter + 360s default). Raise budget to
+        # 480s under main storms. continue-on-error + ::warning keeps FTP deploy running
+        # (live page still refreshes) while surfacing repo-side push fails in the UI.
         if: always()
-        # WHY: the old rebase loop aborted on EVERY run — main is so contended that `git pull --rebase`
-        # always conflicted on OTHER agents' data files; resolving only picks_now.json left the rebase
-        # stuck -> abort -> nothing pushed. The committed picks_now.json sat 11 DAYS stale, and other
-        # uncoordinated audit-data deployers kept shipping that stale file to the live page (erasing
-        # TTWO/featured-trending within the hour). FIX: build the commit with git plumbing DIRECTLY on
-        # origin/main (only picks_now.json changed) using an ISOLATED temp index, so the working tree is
-        # untouched (the FTP step still ships the fresh local file) and a push race just retries. Worst
-        # case = push fails = status quo (no regression; FTP still deploys fresh).
         continue-on-error: true
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          MAX_TOTAL_SECONDS: "480"
         run: |
           pf=audit_dashboard/data/picks_now.json
           mf=audit_dashboard/data/picks_now_model_finpredict_v4.json
-          [ -f "$pf" ] || { echo "no picks_now.json to push"; exit 0; }
-          pushed=0
-          for i in 1 2 3 4 5; do
-            git fetch -q --depth=1 --no-tags --filter=blob:none origin main || { sleep 3; continue; }
-            base=$(git rev-parse FETCH_HEAD)
-            blob=$(git hash-object -w "$pf")
-            idx=$(mktemp)
-            GIT_INDEX_FILE="$idx" git read-tree "$base"
-            GIT_INDEX_FILE="$idx" git update-index --add --cacheinfo 100644,"$blob","$pf"
-            if [ -f "$mf" ]; then
-              mblob=$(git hash-object -w "$mf")
-              GIT_INDEX_FILE="$idx" git update-index --add --cacheinfo 100644,"$mblob","$mf"
-            fi
-            tree=$(GIT_INDEX_FILE="$idx" git write-tree)
-            rm -f "$idx"
-            if [ "$tree" = "$(git rev-parse "$base^{tree}")" ]; then echo "picks_now.json unchanged vs origin/main"; pushed=1; break; fi
-            commit=$(git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
-              commit-tree "$tree" -p "$base" -m "chore(picks-now): auto-refresh $(date -u +'%Y-%m-%d %H:%M UTC') [skip ci]")
-            if git push -q origin "$commit:refs/heads/main"; then echo "pushed picks_now.json on attempt $i"; pushed=1; break; fi
-            echo "push attempt $i lost the race — retrying"; sleep $(( (RANDOM % 6) + 2 ))
-          done
-          [ "$pushed" = 1 ] || echo "::warning::picks_now.json push failed after 5 retries (FTP still ships fresh; next run retries)"
+          if [ ! -f "$pf" ]; then
+            echo "::warning::no picks_now.json to push"
+            exit 0
+          fi
+          files=("$pf")
+          [ -f "$mf" ] && files+=("$mf")
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(picks-now): auto-refresh $(date -u +'%Y-%m-%d %H:%M UTC') [skip ci]" \
+            "${files[@]}" \
+            || echo "::warning::picks_now.json push failed after safe_commit_push retries (FTP still ships fresh; next run retries)"
 
       - name: FTP deploy picks-now assets to production
         if: always()
