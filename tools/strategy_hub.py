@@ -2269,7 +2269,7 @@ def hermes_forward_panel():
                 "<i>No open position right now &mdash; the next pick fires on the next "
                 "signal close.</i>")
     closed_tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>entry</th>"
-                  "<th>exit</th><th>net %</th><th>exit reason</th></tr>%s</table>"
+                  "<th>exit</th><th>net &percnt;</th><th>exit reason</th></tr>%s</table>"
                   % "".join(closed_rows)) if closed_rows else ""
     return (
         "<div class='fresh'><b>Forward book &mdash; hermes edge lab (live paper, started "
