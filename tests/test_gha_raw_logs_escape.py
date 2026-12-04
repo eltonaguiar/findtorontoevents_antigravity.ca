@@ -162,6 +162,25 @@ def test_specific_cause_still_beats_the_exit_code_annotation(gha_raw_logs):
     assert outcome == "##[error]Process completed with exit code 1."
 
 
+def test_a_passed_parametrized_test_is_never_the_cause(gha_raw_logs):
+    """A PASSED line can carry `fatal:` in its parametrized id; it is not a cause.
+
+    The live digest quoted
+    `tests/test_safe_commit_push.py::test_auth_failure_aborts_without_retry[1-fatal: HTTP 401] PASSED [ 79%]`
+    as the cause for CI Tests (issue #1389, 04:39Z run) because `\\bfatal: ` matched
+    inside the test id.
+    """
+    lines = [
+        "tests/test_safe_commit_push.py::test_auth_failure_aborts_without_retry[1-fatal: HTTP 401] PASSED [ 79%]",
+        "FAILED tests/test_safe_commit_push.py::test_retry_exhaustion_is_failure - assert 0 != 0",
+        "##[error]Process completed with exit code 1.",
+    ]
+    cause, _, outcome = gha_raw_logs.extract_cause(lines)
+    assert "PASSED" not in cause, cause
+    assert cause.startswith("FAILED tests/test_safe_commit_push.py::test_retry_exhaustion_is_failure")
+    assert outcome == "##[error]Process completed with exit code 1."
+
+
 def test_no_annotation_at_all_still_says_so(gha_raw_logs):
     cause, _, outcome = gha_raw_logs.extract_cause(["nothing to see here"])
     assert cause == "no error line found in log"
