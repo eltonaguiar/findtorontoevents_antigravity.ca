@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-04T14:57:43Z",
+ "generated_at": "2026-12-04T15:02:10Z",
  "panels": [
   {
    "subagent": "A",
@@ -726,9 +726,107 @@
     }
    ],
    "verdict": "Extended history does not rescue the family: none clears CANDIDATE; SOL short is negative at n=81. Absolute-threshold variant also fails (BTC t 0.03, ETH t 0.47 n=16, SOL t -3.16)."
+  },
+  {
+   "subagent": "E",
+   "family": "event-calendar / date-based signals on US equity ETFs (batch 2, pre-declared family, 10 specs proposed by 3 models: gemini-3.8-flash G1-G5, glm-5.3 L2-L5, deepseek-v4.1-flash DS2 filler; SPY/QQQ daily, 5 bps rt, hold <= 21 sessions)",
+   "model_served": "gemini-3.8-flash / glm-5.3 / deepseek-v4.1-flash",
+   "strategies": [
+    {
+     "name": "Turn_of_Month_SPY_Long",
+     "n": 406,
+     "t_clustered": 2.11,
+     "pf": 1.41,
+     "oos_t": 1.13,
+     "t_2x_cost": 1.65,
+     "gate": "FORWARD"
+    },
+    {
+     "name": "Late_September_Seasonal_Slump_SPY_Short",
+     "n": 146,
+     "t_clustered": 3.52,
+     "pf": 2.5,
+     "oos_t": 3.08,
+     "t_2x_cost": 3.32,
+     "gate": "FORWARD"
+    },
+    {
+     "name": "Santa_Claus_Rally_QQQ_Long",
+     "n": 135,
+     "t_clustered": 1.28,
+     "pf": 1.34,
+     "oos_t": -1.17,
+     "t_2x_cost": 1.1,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "CPI_Release_Relief_Drift_SPY_Long",
+     "n": 35,
+     "t_clustered": 0.5,
+     "pf": 1.41,
+     "oos_t": 0.5,
+     "t_2x_cost": 0.23,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "QQQ_September_Short",
+     "n": 28,
+     "t_clustered": 0.72,
+     "pf": 1.47,
+     "oos_t": 0.91,
+     "t_2x_cost": 0.69,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "SPY_SantaClausRally_Long",
+     "n": 165,
+     "t_clustered": 0.82,
+     "pf": 1.24,
+     "oos_t": 0.03,
+     "t_2x_cost": 0.55,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "SPY_PostFOMC_Long",
+     "n": 23,
+     "t_clustered": -1.14,
+     "pf": 0.57,
+     "oos_t": -1.14,
+     "t_2x_cost": -1.35,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "QQQ_PostHoliday_Long",
+     "n": 253,
+     "t_clustered": 0.66,
+     "pf": 1.27,
+     "oos_t": -0.59,
+     "t_2x_cost": -0.01,
+     "gate": "ACCUMULATING"
+    },
+    {
+     "name": "Quarterly_OpEx_Post_Unwind_QQQ_Short",
+     "n": 109,
+     "t_clustered": -1.18,
+     "pf": 0.76,
+     "oos_t": -3.67,
+     "t_2x_cost": -1.4,
+     "gate": "ELIMINATED"
+    },
+    {
+     "name": "QQQ_PostHoliday_Short",
+     "n": 252,
+     "t_clustered": -0.77,
+     "pf": 0.97,
+     "oos_t": -0.46,
+     "t_2x_cost": -1.38,
+     "gate": "ELIMINATED"
+    }
+   ],
+   "verdict": "2 of 10 reach FORWARD, 0 PROVEN. G5 (Sep 15-20 SPY short) submitted as HERMES-N08 (CANDIDATE, forward-tracked). G1 (turn-of-month SPY long, n=406) NOT submitted: near-duplicate of HERMES-N07 (TOM SPY long, PROVEN, already forward-tracked) with weaker OOS (t 1.13 vs 2.21) and no stop. G1's edge is concentrated pre-2019 (OOS mean +0.003%/trade). Post-hoc panel picks - screen, not verdict."
   }
  ],
- "consensus": "Four panels, 45 specs, 10 passers. Batch 1 (A/B/C): three independent models (deepseek-v4.1-flash-1017, agnes-3.0-flash, fusion) proposed 32 mechanically exact specs; the engine backtested every one (no lookahead, stop-first, stated cost, entry-date clustered t, OOS split 2019-01-01); 9 cleared the gates and all three verdicts agree the ladder is roughly calibrated. Panel D (event-carry-term-structure): 1 of 10 passes (TOM-SPY, PROVEN - later submitted as HERMES-N07 and forward-tracked). Panel D2 (funding-carry re-run, batch 2): the 167-day funding cache was extended to 7+ years of real Binance USD-M history and the 3 formerly-unjudgeable specs recomputed - none clears CANDIDATE (BTC t 0.02 n=131, ETH t 0.85 n=153, SOL t -1.63 n=81); the carry family stays rejected.",
+ "consensus": "Four panels, 45 specs, 10 passers. Batch 1 (A/B/C): three independent models (deepseek-v4.1-flash-1017, agnes-3.0-flash, fusion) proposed 32 mechanically exact specs; the engine backtested every one (no lookahead, stop-first, stated cost, entry-date clustered t, OOS split 2019-01-01); 9 cleared the gates and all three verdicts agree the ladder is roughly calibrated. Panel D (event-carry-term-structure): 1 of 10 passes (TOM-SPY, PROVEN - later submitted as HERMES-N07 and forward-tracked). Panel D2 (funding-carry re-run, batch 2): the 167-day funding cache was extended to 7+ years of real Binance USD-M history and the 3 formerly-unjudgeable specs recomputed - none clears CANDIDATE (BTC t 0.02 n=131, ETH t 0.85 n=153, SOL t -1.63 n=81); the carry family stays rejected. Panel E (event-calendar, batch 2): 10 pre-declared calendar specs on SPY/QQQ - 2 reach FORWARD (turn-of-month long, Sep-15-20 short), 2 ELIMINATED (post-triple-witching unwind, post-holiday short), 0 PROVEN; the Sep short was submitted as HERMES-N08 and forward-tracked, the turn-of-month long was declined as a near-duplicate of HERMES-N07. Total: 55 specs, 12 passers.",
  "recommendations": [
   "ADD-1 OOS screen: no promotion above ACCUMULATING unless the row carries OOS (2019-01-01 split) clustered t >= 1.5 - today the gates ignore OOS entirely (panel A: SPY Monday t_cl 1.58 with OOS t 2.76 passes nothing yet looks stronger OOS).",
   "ADD-2 cost-robustness: recompute t at 2x stated cost; promotion above CANDIDATE requires t_2x >= 1.5 (panel A: SPY Monday edge collapses t2x 1.58 -> 0.11).",

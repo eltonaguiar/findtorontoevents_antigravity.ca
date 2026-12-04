@@ -31,7 +31,7 @@ OUT = os.path.join(REPO, "research", "hermes_edge_lab")
 REPORT = os.path.join(REPO, "reports", "forward_tracker.log")
 STATE_PATH = os.path.join(OUT, "forward_state.json")
 HERMES_PATH = os.path.join(SUB, "hermes.json")
-KEYS = ["N01", "N02", "N03", "N04", "N05", "N06", "N07"]
+KEYS = ["N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08"]
 
 def load_daily(sym):
     df = pd.read_csv(os.path.join(HUB, f"{sym}_1d.csv"), parse_dates=["Date"]).set_index("Date").sort_index()
@@ -147,6 +147,15 @@ def build(k):
         sig = pd.Series(False, index=df.index)
         sig.loc[list(last)] = True
         return [replay(df, sig, "LONG", 5, 3, None, name="SPY", stop_pct=0.02)]
+    if k == "N08":
+        # event-calendar panel passer G5: short SPY, signal close of any session
+        # with calendar date Sep 15-20, entry next open, 10-session time exit
+        # (close of 10th session incl), 3.5% stop (stop-first), 5 bps rt.
+        df = load_daily("SPY")
+        idx = df.index
+        sig = pd.Series(False, index=idx)
+        sig.loc[(idx.month == 9) & (idx.day >= 15) & (idx.day <= 20)] = True
+        return [replay(df, sig, "SHORT", 5, 9, None, name="SPY", stop_pct=0.035)]
     raise ValueError(k)
 
 def clustered_t(trades):
@@ -205,7 +214,7 @@ def main():
                      "N02": ["BTC-USD", "ETH-USD", "SOL-USD"],
                      "N03": ["GC=F", "SI=F", "CL=F", "HG=F", "NG=F", "GLD"],
                      "N04": ["CL=F", "GC=F", "HG=F", "NG=F", "SI=F"],
-                     "N05": ["DOGE-USD"], "N06": ["VXX"], "N07": ["SPY"]}[k]
+                     "N05": ["DOGE-USD"], "N06": ["VXX"], "N07": ["SPY"], "N08": ["SPY"]}[k]
         for sym in meta_syms:
             d = sym.replace("=F", "_F")
             try:
