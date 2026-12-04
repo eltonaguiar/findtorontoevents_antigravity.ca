@@ -97,16 +97,21 @@ jobs:
           MODE=${{ github.event.inputs.mode || 'evolve' }}
           python quant_lab/strategy_genome.py --generations $GENS --population $POP --mode $MODE
 
-      - name: Get top strategy for commit message
-        id: top-strat
-        run: python3 -c "import json, glob, sys; files = sorted(glob.glob('quant_lab/genome_results/genome_results_*.json')); print('TOP_STRAT=' + (f\"{json.load(open(files[-1]))[0].get('name', '?')[:30]} fitness={json.load(open(files[-1]))[0].get('fitness_score', 0):.3f}\" if files and json.load(open(files[-1])) else 'no results') if files else 'no files')"
-
       - name: Commit results
-        env:
-          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
+          TOP_STRAT=$(python -c "
+          import json, glob
+          files = sorted(glob.glob('quant_lab/genome_results/genome_results_*.json'))
+          if files:
+              data = json.load(open(files[-1]))
+              if data:
+                  print(f\"{data[0].get('name','?')[:30]} fitness={data[0].get('fitness_score',0):.3f}\")
+              else: print('no results')
+          else: print('no files')
+          " 2>/dev/null || echo "no results")
+
           bash .github/scripts/safe_commit_push.sh \
-            "Genome evolution run [$(date -u +%Y-%m-%d)] top strategy: ${{ steps.top-strat.outputs.TOP_STRAT }} [skip ci]" \
+            "Genome evolution run [$(date -u +%Y-%m-%d)] top strategy: $TOP_STRAT [skip ci]" \
             quant_lab/genome_results/
 
       - name: Notify sandbox on failure
