@@ -51,8 +51,23 @@ jobs:
             set -e
             STDERR="$(cat /tmp/curl_index_stderr.txt 2>/dev/null || true)"
 
+            if [ "$RC" -eq 0 ] && [ "$HTTP_CODE" = "200" ] && [ ! -s "${OUTFILE}" ]; then
+              # HTTP 200 with a 0-byte body is NOT success: the endpoint answered and
+              # produced nothing (issue #1389). Retry, then fail - never print success.
+              echo "⚠ ${LABEL}: attempt ${attempt} answered HTTP 200 with a 0-byte body"
+              if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+                echo "::error title=Empty response body::${LABEL} answered HTTP 200 with a 0-byte body after ${MAX_ATTEMPTS} attempts. url=${URL}. The endpoint accepted the request and returned nothing, so nothing was indexed."
+                exit 1
+              fi
+              echo "Retrying in ${delay}s..."
+              sleep "${delay}"
+              delay=$((delay * 2))
+              attempt=$((attempt + 1))
+              continue
+            fi
+
             if [ "$RC" -eq 0 ] && [ "$HTTP_CODE" = "200" ]; then
-              echo "✓ ${LABEL}: HTTP 200 on attempt ${attempt}"
+              echo "✓ ${LABEL}: HTTP 200 on attempt ${attempt} ($(wc -c < "${OUTFILE}") bytes)"
               exit 0
             fi
 
@@ -64,7 +79,11 @@ jobs:
                 head -c 500 "${OUTFILE}" || true
                 echo
               fi
-              exit "${RC:-1}"
+              # curl exits 0 for a reachable server that answers 500, so
+              # `exit "${RC:-1}"` exited 0 and left the step GREEN while only
+              # printing an ::error annotation. A non-200 must fail the step.
+              if [ "$RC" -ne 0 ]; then exit "$RC"; fi
+              exit 1
             fi
             echo "Retrying in ${delay}s..."
             sleep "${delay}"
