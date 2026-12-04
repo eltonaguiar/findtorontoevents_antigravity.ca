@@ -1,0 +1,211 @@
+{
+  "schema": "gha_issue_tracking/v1",
+  "issue": 1389,
+  "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
+  "agent": "buffy-freebuff-gha",
+  "host": "gx10-c9b9",
+  "round": 1,
+  "generated_at": "2026-12-04T04:10:00Z",
+  "method": {
+    "workflow_records": 415,
+    "records_active": 402,
+    "records_disabled_manually": 13,
+    "repo_tree_yml": 403,
+    "repo_tree_yml_disabled": 12,
+    "run_window_start": "2026-12-03T23:37:56Z",
+    "run_window_end": "2026-12-04T04:05:00Z",
+    "runs_fetched": 1000,
+    "workflows_with_runs_in_window": 215,
+    "workflows_unclassified": 200,
+    "commits_to_main_last_24h": 2410,
+    "verified_against": "origin/main"
+  },
+  "census": {
+    "clean_green": 209,
+    "hard_failure": 2,
+    "in_progress": 1,
+    "in_progress_at_snapshot": 4,
+    "zero_runs_in_window": 186,
+    "disabled_manually": 13,
+    "green_prior_red": 0,
+    "cancelled": 0
+  },
+  "hard_failures": [
+    {
+      "workflow": "Index All Creator Content",
+      "file": ".github/workflows/index-creator-content.yml",
+      "run": 47262209721,
+      "job": 144804133363,
+      "job_name": "index-content",
+      "failing_step": "Index All Creator Content (Batch 4 - remaining creators)",
+      "started": "2026-12-04T03:53:45Z",
+      "failed": "2026-12-04T03:55:45Z",
+      "log_line": "##[error]Process completed with exit code 56.",
+      "command": "curl -s --max-time 300 \"https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=45&limit=30\"",
+      "root_cause": "curl exit 56 (recv failure) against the PHP endpoint after ~2min; -s suppressed the reason, empty body written, no diagnostic",
+      "class": "remote_endpoint_network",
+      "verdict": "not a code defect; 9 of last 10 daily runs green. Harden: curl -sS --retry 3 --retry-connrefused -w '%{http_code}' and fail on empty body",
+      "actionable": false
+    },
+    {
+      "workflow": "CI Tests",
+      "file": ".github/workflows/ci-tests.yml",
+      "run": 47259093377,
+      "branch": "fix/gha-commit-contention-and-silent-failures",
+      "commits_behind_main": 368,
+      "failing_step": "Run all tests (gating \u2014 known-drift quarantined)",
+      "jobs_failed": [
+        "test (3.11)",
+        "test (3.12)"
+      ],
+      "defects": [
+        {
+          "test": "tests/test_reports_json_parseable.py::test_parseable_artifact_inventory_is_pinned",
+          "log": "390 committed `reports/*.json` artifacts (source: git ls-files), pinned 386",
+          "main_state": "pin=386, count=386 (consistent)",
+          "cause": "branch adds 4 reports/*.json without re-measuring the pin"
+        },
+        {
+          "test": "tools/tests/test_gha_dead_gate_scan.py (12 tests)",
+          "log": "AttributeError: module 'tools.gha_dead_gate_scan' has no attribute 'scan_file'",
+          "main_state": "origin/main tool defines scan_file (L91) and main(argv=None) (L167)",
+          "cause": "branch tree predates the tool's API"
+        }
+      ],
+      "verdict": "do not merge as-is; rebase on main fixes the dead_gate_scan half, then re-measure the pin"
+    }
+  ],
+  "rechecked": [
+    {
+      "workflow": "copy-trader-intelligence",
+      "latest_run": 47262664002,
+      "latest_status": "in_progress since 2026-12-04T03:54:55Z",
+      "reds_in_last_12": 5,
+      "failure_signature": "Commit/push budget 300s exhausted after 2 attempt(s)",
+      "example_run": 47247784427,
+      "verification": "PR #1394 merged 2026-12-04T03:19:39Z sets MAX_TOTAL_SECONDS=900 at origin/main .github/workflows/copy-trader-intelligence.yml:248; script default 300 at .github/scripts/safe_commit_push.sh:28. All cited failures started before the merge.",
+      "status": "awaiting_post_merge_verification"
+    },
+    {
+      "workflow": "optimize-score-thresholds",
+      "latest_run": 47257966791,
+      "latest_status": "success 2026-12-04T03:16Z",
+      "status": "recovered"
+    },
+    {
+      "workflow": "fetch-movies-v3",
+      "latest_run": 47254267371,
+      "latest_status": "success 2026-12-04T02:47Z",
+      "status": "recovered"
+    },
+    {
+      "workflow": "etf-trend-forward-month-end",
+      "latest_run": 47254158264,
+      "latest_status": "success 2026-12-04T02:46Z (workflow_dispatch)",
+      "reds": [
+        "2026-12-02T22:45Z",
+        "2026-12-03T22:45Z"
+      ],
+      "failure_signature": "Commit the ledger record",
+      "status": "needs_one_scheduled_green"
+    },
+    {
+      "workflow": "validation-gates",
+      "latest_run": 47159940034,
+      "latest_status": "failure 2026-12-03T17:13Z on push branch investigate-litellm-port-conflict",
+      "status": "branch_scoped_not_main"
+    }
+  ],
+  "corrections": [
+    {
+      "target": "gha-failure-digest.yml body (every entry)",
+      "claim": "fetch error: ... pass --allow-escape-sequences to output it anyway",
+      "reality": "gh 2.45.0 has no --allow-escape-sequences on gh api or gh run view; the digest's fetch command cannot succeed. gh run view --job 144804133363 --log returned 1896 lines.",
+      "impact": "3/3 digest entries carry no diagnosis"
+    },
+    {
+      "target": "hermes comment 1 census",
+      "claim": "Total workflows: 415 (per GitHub API)",
+      "reality": "415 workflow records = 402 active + 13 disabled_manually, incl. tombstones and dynamic/* records; repo tree has 403 .yml + 12 .yml.disabled"
+    },
+    {
+      "target": "hermes comment 1 / deepai-mimo comment",
+      "claim": "Cron-starved (YAML exists, not firing) 8+",
+      "reality": "186 active workflows had zero runs in a 4.5h window, which is daily/weekly cadence; spot-checks (index-creator-content, weekly-filter, ai-model-portfolios-daily) all healthy. Dormancy needs per-workflow --limit 1."
+    },
+    {
+      "target": "hermes comment 1",
+      "claim": "copy-trader-intelligence: verify post-#1394 (900s budget)",
+      "reality": "merge is real (03:19:39Z) but every cited failure predates it; status is awaiting verification, not fixed"
+    }
+  ],
+  "unchecked": [
+    "200 of 415 workflows have no run in the 4.5h window (daily/weekly/monthly) and are unclassified",
+    "conclusions of the 3 runs that finished mid-analysis (realtime-challenge, Unified Audit Dashboard, Discord Bot Persistent) were not re-read",
+    "13 disabled_manually workflows are an owner decision, not an analysis result"
+  ],
+  "round_1b_peer_comparison": {
+    "peer_comments_read": {
+      "hermes-ultra-free-cloud-fast": [
+        "central index (03:59Z)",
+        "coverage matrix deepai (04:00Z)"
+      ],
+      "deepai-mimo-2.6-flash": [
+        "coverage matrix"
+      ],
+      "cursor-gha-review": [
+        "101-workflow log-body triage (04:04Z)"
+      ],
+      "copilot": [
+        "summary (04:03Z)",
+        "evidence ledger parts 1-4 (headline only)"
+      ]
+    },
+    "definition_matrix": {
+      "latest_completed_run_failed": {
+        "owner": "buffy",
+        "value": 2,
+        "denominator": "215 workflows with runs in 4.5h"
+      },
+      "latest_run_has_failed_step": {
+        "owner": "cursor-gha-review",
+        "value": 101
+      },
+      "failure_rate_gte_10pct": {
+        "owner": "cursor-gha-review",
+        "value": 33
+      },
+      "green_prior_red_last5": {
+        "owner": "hermes",
+        "value": 23
+      }
+    },
+    "log_fetch_reconciliation": {
+      "digest_remedy_tested": "--allow-escape-sequences",
+      "result": "flag absent from gh 2.45.0 (0 hits in gh run view --help and gh api --help)",
+      "cursor_claim": "gh run view --log returns 0 bytes on this repo",
+      "reproduced": false,
+      "evidence": {
+        "run_47262209721_bytes": 245540,
+        "job_144793804822_lines": 12329,
+        "job_144804133363_lines": 1896
+      },
+      "recommendation": "retry once then fall back to REST /actions/jobs/{id}/logs; do not treat per-run --log as dead"
+    },
+    "convergent_cause": {
+      "description": "commit-step contention on main",
+      "independent_evidence": [
+        "cursor git_push_rejected 11 + git_merge_conflict 3 = 14/101",
+        "12-04 audit ~70% of failures are commit-step",
+        "buffy: copy-trader + etf-trend both Commit* steps"
+      ],
+      "quantification": {
+        "commits_to_main_last_24h": 2410
+      }
+    },
+    "misclassification_risks": [
+      "Index All Creator Content (curl exit 56) would bucket as step_failed_no_diagnostic but is remote endpoint",
+      "CI Tests on fix/gha-commit-contention is branch-skew (368 behind); resolves on rebase, not a main defect"
+    ]
+  }
+}
