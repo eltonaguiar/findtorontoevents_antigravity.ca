@@ -256,9 +256,10 @@ def run_spec(spec):
     trades = []
     dates = df["Date"].tolist()
 
+    open_until = -1  # barrier index (close) through which a position is open; signals while <= skipped
     for i in range(n):
-        if not sig[i]:
-            continue
+        if not sig[i] or i <= open_until:
+            continue  # no re-entry while a position is open
         j = i + 1  # entry row (open of day t+1)
         if j + hold - 1 >= n:
             continue  # not enough bars for full hold
@@ -310,6 +311,7 @@ def run_spec(spec):
             "exit_reason": exit_reason,
             "oos": dates[j] >= OOS_DATE,
         })
+        open_until = exit_idx  # position open until exit close; block further signals
     return trades
 
 def stats_for(trades, cost_mult=1.0):
