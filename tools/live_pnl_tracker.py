@@ -99,8 +99,23 @@ def split_factor_after(symbol: str, entry_at, now: datetime | None = None) -> fl
         return None
 
 
+def _apply_split_adjustment(entry: float, tp: float | None, sl: float | None,
+                            split_factor: float | None):
+    """Restate entry/TP/SL in post-split terms. Percentages are unchanged."""
+    try:
+        f = float(split_factor)
+    except (TypeError, ValueError):
+        return entry, tp, sl
+    if abs(f - 1.0) <= 1e-9:
+        return entry, tp, sl
+    return (entry / f,
+            tp / f if tp is not None else None,
+            sl / f if sl is not None else None)
+
+
 def _should_quarantine(asset_class: str, pnl_pct: float,
-                       split_factor: float | None) -> bool:
+                       split_factor: float | None,
+                       split_adjusted: bool = False) -> bool:
     """True when a large non-crypto move lacks a legitimate split explanation."""
     ac = str(asset_class or "").upper()
     if ac in _NO_SPLIT_QUARANTINE_CLASSES:
@@ -110,6 +125,10 @@ def _should_quarantine(asset_class: str, pnl_pct: float,
         return False
     if move > HARD_QUARANTINE_MOVE_PCT:
         return True
+    if split_adjusted:
+        # The entry was restated; a residual move beyond 50% is a real move
+        # (up to the hard cap), not a split artefact.
+        return False
     # No history = do not trust the number. A known split (4.0, or 0.25 for a
     # reverse split) means the move is a corporate action, not a return.
     return split_factor is None or abs(float(split_factor) - 1.0) > 1e-9
@@ -329,39 +348,53 @@ def build(apply_db: bool = False) -> dict:
             })
             continue
 
-        entry = float(p["entry_price"])
-        pnl = round(compute_pnl(entry, price, p["direction"]), 2)
+        raw_entry = float(p["entry_price"])
+        entry = raw_entry
+        tp = float(p["suggested_tp"]) if p["suggested_tp"] else None
+        sl = float(p["suggested_sl"]) if p["suggested_sl"] else None
+        raw_pnl = round(compute_pnl(raw_entry, price, p["direction"]), 2)
+        pnl = raw_pnl
+        sf = None
+        split_adjusted = False
 
         # A >50% move on a non-crypto asset needs a split check. MTUM/QUAL (4:1
         # splits) printed -77.68% / -75.81% under the old BOND-only >100% guard;
-        # PANW +75.48% had no split and is a real move. Fetch history only for
-        # suspects, then quarantine a known split or a >200% collision.
-        sf = None
+        # PANW +75.48% had no split and is a real move. Restate the entry and
+        # TP/SL in post-split terms, then quarantine only an unexplained or
+        # still-implausible move.
         if (str(p["asset_class"]).upper() not in _NO_SPLIT_QUARANTINE_CLASSES
-                and abs(pnl) > MAX_PLAUSIBLE_MOVE_PCT):
+                and abs(raw_pnl) > MAX_PLAUSIBLE_MOVE_PCT):
             sf = split_factor_after(p["symbol"], p["generated_at"])
-        if _should_quarantine(p["asset_class"], pnl, sf):
+            if sf is not None and abs(float(sf) - 1.0) > 1e-9:
+                entry, tp, sl = _apply_split_adjustment(entry, tp, sl, sf)
+                pnl = round(compute_pnl(entry, price, p["direction"]), 2)
+                split_adjusted = True
+                log.info("[live_pnl] split-adjusted %s x%.4f: entry %.4f -> %.4f, "
+                         "pnl %+.1f%% -> %+.1f%%", p["symbol"], float(sf),
+                         raw_entry, entry, raw_pnl, pnl)
+        if _should_quarantine(p["asset_class"], pnl, sf,
+                              split_adjusted=split_adjusted):
             log.warning("[live_pnl] quarantined %s (%s): move %+.1f%% "
                         "(entry %.4f -> %.4f, split factor %s, threshold %.0f%%)",
-                        p["symbol"], p["asset_class"], pnl, entry, price,
+                        p["symbol"], p["asset_class"], pnl, raw_entry, price,
                         sf, MAX_PLAUSIBLE_MOVE_PCT)
             results.append({
                 "symbol": p["symbol"],
                 "asset_class": p["asset_class"],
                 "direction": p["direction"],
                 "entry_price": entry,
+                "entry_price_original": raw_entry if split_adjusted else None,
                 "generated_at": str(p["generated_at"]),
                 "current_price": None,
                 "pnl_pct": None,
-                "tp_pct": round((float(p["suggested_tp"]) / entry - 1) * 100, 1)
-                    if p["suggested_tp"] else None,
-                "sl_pct": round((float(p["suggested_sl"]) / entry - 1) * 100, 1)
-                    if p["suggested_sl"] else None,
+                "tp_pct": round((tp / entry - 1) * 100, 1) if tp else None,
+                "sl_pct": round((sl / entry - 1) * 100, 1) if sl else None,
                 "score": float(p["score"]) if p["score"] else None,
-                "price_source": ("quarantined:split_suspected"
-                                 if sf is not None and abs(sf - 1.0) > 1e-9
-                                 else "quarantined:implausible_move"),
-                "split_factor": round(sf, 4) if sf is not None else None,
+                "price_source": ("quarantined:implausible_move"
+                                 if sf is None or split_adjusted
+                                 else "quarantined:split_suspected"),
+                "split_factor": round(float(sf), 4) if sf is not None else None,
+                "split_adjusted": split_adjusted,
                 "quarantined": True,
             })
             continue
@@ -373,15 +406,17 @@ def build(apply_db: bool = False) -> dict:
             "asset_class": p["asset_class"],
             "direction": p["direction"],
             "entry_price": entry,
+            "entry_price_original": raw_entry if split_adjusted else None,
             "generated_at": str(p["generated_at"]),
             "current_price": round(price, 4),
             "pnl_pct": pnl,
-            "tp_pct": round((float(p["suggested_tp"]) / entry - 1) * 100, 1)
-                if p["suggested_tp"] else None,
-            "sl_pct": round((float(p["suggested_sl"]) / entry - 1) * 100, 1)
-                if p["suggested_sl"] else None,
+            "tp_pct": round((tp / entry - 1) * 100, 1) if tp else None,
+            "sl_pct": round((sl / entry - 1) * 100, 1) if sl else None,
             "score": float(p["score"]) if p["score"] else None,
-            "price_source": source,
+            "price_source": (f"{source} (split-adjusted x{sf:g})"
+                             if split_adjusted else source),
+            "split_factor": round(float(sf), 4) if sf is not None else None,
+            "split_adjusted": split_adjusted,
         })
 
         if apply_db:
