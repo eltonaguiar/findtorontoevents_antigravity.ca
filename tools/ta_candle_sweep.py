@@ -40,8 +40,13 @@ CLASS_UNIVERSE = {
     "COMMODITY": ["GC=F", "CL=F", "SI=F", "HG=F", "NG=F"],
     # The seven pairs the z-fade pre-registrations use (H-304 widened this from
     # the four majors; NZD/CAD/CHF had no panel file before 2026-12-04).
+    # Nineteen pairs: the seven the z-fade pre-registrations use (H-304) plus the
+    # EUR/GBP/CHF/JPY/CAD crosses and the NOK/SEK Scandies (H-305). Widening the
+    # basket tests whether H-304's loss is a USD-major artefact or the rule itself.
     "FOREX": ["EURUSD=X", "GBPUSD=X", "USDJPY=X", "AUDUSD=X",
-              "NZDUSD=X", "USDCAD=X", "USDCHF=X"],
+              "NZDUSD=X", "USDCAD=X", "USDCHF=X",
+              "EURCAD=X", "EURCHF=X", "EURJPY=X", "EURGBP=X", "CADCHF=X", "GBPJPY=X",
+              "USDNOK=X", "USDSEK=X", "EURNOK=X", "EURSEK=X", "NZDCAD=X", "NZDJPY=X"],
 }
 COST = {"CRYPTO": 20, "MEMECOIN": 60, "EQUITY": 10, "ETF": 8, "BOND": 6,
         "COMMODITY": 12, "FOREX": 4}
