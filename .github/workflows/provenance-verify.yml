@@ -16,10 +16,13 @@ name: provenance-verify
 # because the anchored value no longer matches.
 #
 # Design notes:
-#  * Runs hourly and on demand. Cheap (no network, no keys).
+#  * Runs hourly and on demand. Cheap (no network, no keys) except the resolve pass.
 #  * FAILS the job on a broken chain -- this one must be able to go red.
-#  * Commits status.json + the ledger with [skip ci]; own concurrency group; no push
-#    trigger (AGENTS.md 2026-05-19 precedent).
+#  * Commits status.json + the ledger with [skip ci]; own concurrency group.
+#  * Push-path filter only (not a broad push trigger) — ledger/tool edits only.
+#  * Commit/push goes through safe_push.sh (jitter + budget). The old hand-rolled
+#    deepen/rebase loop is retired; safe_push now respects GITHUB_REF_NAME so the
+#    historic "defaults to origin main" reason to bypass it is gone (2026-12-04).
 
 on:
   schedule:
@@ -41,13 +44,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: provenance-verify
+  # Per-workflow writer group (safe_commit_push / safe_push template). Do not
+  # invent a global git-writers-main serializer — that queues ~250 writers.
+  group: auto-commit-main-${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -81,8 +86,12 @@ jobs:
       - name: Resolve any new picks (never blocks)
         run: |
           # Resolving needs market data; a network hiccup must not fail the gate.
-          python3 tools/provenance_resolver.py --resolve \
-            || echo "::notice::resolver could not run this pass (no data / empty ledger)"
+          # Soft-mask honesty (2026-12-04): emit ::warning, not a notice that
+          # claims "no data / empty ledger" — that wording was a false-green
+          # signal when the real cause was a network/API failure with a full ledger.
+          if ! python3 tools/provenance_resolver.py --resolve; then
+            echo "::warning::resolver pass failed (network/API/empty); gate still runs"
+          fi
 
       - name: Resolution status
         if: always()
@@ -93,6 +102,7 @@ jobs:
       # resolution chain, pct_forward below 95% once judgeable, or a resolver that
       # has picks pending past MAX_DAYS + grace (the silent-no-op case).
       - name: Provenance gate (blocking)
+        id: gate
         if: always()
         run: python3 tools/provenance_resolver.py --gate
 
@@ -108,13 +118,20 @@ jobs:
           path: reports/provenance/
           retention-days: 90
 
+      # Anchor only when the pick-chain verify wrote status. A broken ledger must
+      # not get a green-looking [skip ci] anchor commit; artifacts above still
+      # capture forensics via if: always(). Gate may have failed (pct_forward /
+      # starvation) and we still want the status.json committed for the next pass.
       - name: Commit status + ANCHOR the head sha
-        if: always()
+        if: steps.verify.outcome == 'success'
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          SAFE_PUSH_BUDGET_SEC: '270'
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          HEAD_SHA=$(python3 -c "import json;print(json.load(open('reports/provenance/status.json')).get('head_sha256') or 'none')")
-          N=$(python3 -c "import json;print(json.load(open('reports/provenance/status.json')).get('n_records') or 0)")
+          HEAD_SHA=$(python3 -c "import json,os; p='reports/provenance/status.json'; print(json.load(open(p)).get('head_sha256') or 'none') if os.path.exists(p) else 'none'")
+          N=$(python3 -c "import json,os; p='reports/provenance/status.json'; print(json.load(open(p)).get('n_records') or 0) if os.path.exists(p) else 0")
           git add reports/provenance/ || true
           if git diff --cached --quiet; then
             echo "no change to provenance status"
@@ -122,22 +139,8 @@ jobs:
             # The head sha goes in the SUBJECT so a silent rewrite of history is
             # detectable by reading the log: the anchored value stops matching.
             git commit -m "chore(provenance): chain n=${N} head=${HEAD_SHA:0:16} [skip ci]"
-            # A bare `git push` from a fetch-depth:1 checkout races with every other
-            # run and with human pushes to the same branch. Verified in CI: run
-            # 45082447638 failed exactly here with "Updates were rejected because the
-            # remote contains work that you do not have locally". Deepen, rebase and
-            # retry instead. (Not using .github/scripts/safe_push.sh: it defaults to
-            # "origin main", which is the wrong ref for a feature branch.)
-            ok=0
-            for i in 1 2 3 4 5; do
-              if git push; then ok=1; echo "pushed on attempt $i"; break; fi
-              echo "::warning::push attempt $i rejected; fetching deeper and rebasing"
-              git fetch --deepen=50 origin "${GITHUB_REF_NAME}" || true
-              git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
-              sleep $((i * 3))
-            done
-            if [ "$ok" -ne 1 ]; then
-              echo "::error::could not push provenance status after 5 attempts"
-              exit 1
-            fi
+            # Was a hand-rolled deepen/rebase/sleep loop (5 attempts, no jitter).
+            # safe_push.sh now targets GITHUB_REF_NAME and carries shared budget
+            # + jitter (updates/2026-12-04-gha-commit-contention-core.md #7).
+            bash .github/scripts/safe_push.sh
           fi
