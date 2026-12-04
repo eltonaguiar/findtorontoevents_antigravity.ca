@@ -50,7 +50,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          git diff --quiet precursor_picks.json precursor_history.json active_picks.json 2>/dev/null && echo "changed=false" >> $GITHUB_OUTPUT || echo "changed=true" >> $GITHUB_OUTPUT
+          git diff --quiet alpha_engine/data/precursor_picks.json alpha_engine/data/precursor_history.json alpha_engine/data/active_picks.json 2>/dev/null && echo "changed=false" >> $GITHUB_OUTPUT || echo "changed=true" >> $GITHUB_OUTPUT
 
       - name: Commit results
         if: steps.changes.outputs.changed == 'true'
