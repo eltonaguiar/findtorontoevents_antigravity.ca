@@ -2421,6 +2421,52 @@ __BHLB__
     return payload
 
 
+def apply_measured_ledgers(rows):
+    """Attach already-measured trades to rows that still report n=0.
+
+    The theory-lab ledgers are merged inside `seed_self()`, which builds its rows
+    from research/theory_registry_*.py - a file that was never committed. When it
+    is absent the page loads rows from the committed submission instead, and every
+    measured rule stays at n=0 even though its ledger holds hundreds of trades.
+    Seven rows were frozen that way (CR-01 109 trades, FX-11 478, MC-01 41 ...).
+    Merging after ingest makes a measurement visible however the rows arrived, and
+    never touches a row that already has evidence of its own.
+    """
+    measured = {}
+    for fn in ("futures_ledger.json", "intraday_ledger.json", "observe_ledger.json"):
+        p = os.path.join(ROOT, "research", "theory_lab", fn)
+        if not os.path.exists(p):
+            continue
+        try:
+            with open(p) as fh:
+                rules = json.load(fh).get("rules", {})
+        except Exception:
+            continue
+        for key, v in rules.items():
+            if (v.get("trades") or []) and key not in measured:
+                measured[key] = (v, fn)
+    n = 0
+    for r in rows:
+        if ((r.get("evidence") or {}).get("n") or 0) > 0:
+            continue
+        hit = measured.get(r.get("name"))
+        if not hit:
+            continue
+        v, fn = hit
+        s = v.get("summary") or {}
+        r["evidence"] = {
+            "n": len(v["trades"]), "window": v.get("window"),
+            "universe": v.get("universe"), "trades": v["trades"],
+            "mean_net_pct": s.get("mean_net_pct"), "t": s.get("t"), "pf": s.get("pf"),
+            "measure_note": "measured by %s; merged from %s (row had n=0)"
+                            % (v.get("code_path"), fn),
+        }
+        n += 1
+    if n:
+        print("attached measured trades to %d row(s) that reported n=0" % n)
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -2436,6 +2482,7 @@ def main():
     if a.seed_self:
         seed_self()
     rows, errors, agents = ingest()
+    rows = apply_measured_ledgers(rows)
     n_bad_links = report_code_links(rows)
     if a.check:
         for e in errors:
