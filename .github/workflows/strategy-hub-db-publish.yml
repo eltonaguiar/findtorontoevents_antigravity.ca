@@ -79,26 +79,24 @@ jobs:
           fi
 
       - name: Commit the regenerated forward-progress page
+        # Replaced the hand-rolled 3-attempt `git push` loop (#1389 top-10 raw-push
+        # risk) with safe_commit_push.sh (desync jitter + budget + rebase/autostash).
+        # Push failure must NOT fail the job: DB publish already succeeded; next hour
+        # rebuilds the page. Surface as ::warning (no continue-on-error; masking-clean).
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: '480'
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/strategy_hub/forward_progress.json docs/strategy_hub/forward_progress.html
-          if git diff --cached --quiet; then
+          if ! git status --porcelain -- \
+              docs/strategy_hub/forward_progress.json \
+              docs/strategy_hub/forward_progress.html | grep -q .; then
             echo "forward-progress page unchanged; nothing to commit"
             exit 0
           fi
-          git commit -m "chore(hub): refresh the forward-progress page [skip ci]"
-          # Another workflow may have pushed while this job ran; rebase onto main and
-          # retry. The page is generated, so on a conflict ours is the newer build.
-          for i in 1 2 3; do
-            if git push origin HEAD:main; then
-              echo "pushed on attempt $i"
-              exit 0
-            fi
-            git pull --rebase --no-recurse-submodules origin main || {
-              echo "::warning title=forward-progress push blocked::the regenerated page is committed locally but main moved and the rebase conflicted; next hour's run rebuilds it"
-              exit 0
-            }
-          done
-          echo "::warning title=forward-progress push blocked::three push attempts failed; next hour's run rebuilds the page"
+          if ! bash .github/scripts/safe_commit_push.sh \
+            "chore(hub): refresh the forward-progress page [skip ci]" \
+            docs/strategy_hub/forward_progress.json \
+            docs/strategy_hub/forward_progress.html; then
+            echo "::warning title=forward-progress push blocked::safe_commit_push failed (contention/budget); DB publish above succeeded; next hour's run rebuilds the page"
+          fi
