@@ -48,7 +48,8 @@ WHAT THE TESTS PIN
     7. The checkability of every label, bucketed by WHY it cannot be verified.
        Test 2 can only police a label when both the artifact's observed series
        and the block's declared window are present. On 2026-12-01 that was 1 of
-       76. The remaining 75 were simply skipped -- correctly, but silently, so
+       76 (77 after the 2026-12-04 registry union). The rest were skipped,
+       correctly but silently, so
        nobody could tell a tolerated gap from an unnoticed one. This test names
        the split and distinguishes the labels a generator edit can close from
        the ones no artifact can ever close.
@@ -70,6 +71,10 @@ REPORTS = REPO / "reports"
 # --- The measured universe of `*_same_window` labels, as of 2026-12-01. -------
 # Regenerate by walking every reports/*.json for keys containing "same_window".
 # Counted 2026-12-01: 375 artifacts scanned, 76 keys across 5 artifacts.
+# Recounted 2026-12-04: 77 keys. The 77th is H-201's result.MEGA_10_same_window,
+# which arrived with the registry union merge of PR #1341 -- a bare float copied
+# from the h236 artifact, carrying no window of its own. It lands in the
+# no_artifact_window bucket for the same reason the other 75 do.
 # (An earlier hand survey reported 6 keys / 4 artifacts -- it sampled only the
 # first three list elements and missed the 72-entry ledger array. Use this
 # count, which is produced by the same walk the test runs.)
@@ -80,8 +85,9 @@ SAME_WINDOW_INVENTORY = {
     "fx_carry_20261122.json": 1,
     # mega10_same_window_mean_bps, a float
     "h236_h201_pit_universe_2026-11-23.json": 1,
-    # our own H-230 defect descriptor string, not a measurement label
-    "hypothesis_registry.json": 1,
+    # our own H-230 defect descriptor string, not a measurement label, plus
+    # H-201's result.MEGA_10_same_window added by the 2026-12-04 registry union
+    "hypothesis_registry.json": 2,
     # baselines_same_window_same_geometry, a dict of {n, wr_pct, pf, avg_net_pct}
     "strategy_bt_memecoin_2026-06-11.json": 1,
 }
@@ -136,8 +142,10 @@ LABEL_CHECKABILITY = {
     # artifact declares window{start,end}; the LABEL is a bare float. The next
     # regeneration of tools/h236_h201_pit_universe.py closes this bucket.
     "h236_h201_pit_universe_2026-11-23.json": {ARTIFACT_WINDOW_BUT_LABEL_SILENT: 1},
-    # an H-230 defect descriptor string, not a measurement label
-    "hypothesis_registry.json": {NO_ARTIFACT_WINDOW: 1},
+    # an H-230 defect descriptor string, not a measurement label, plus H-201's
+    # result.MEGA_10_same_window -- a bare float with no series behind it in this
+    # artifact, so it is unverifiable here exactly like the ledger's 72
+    "hypothesis_registry.json": {NO_ARTIFACT_WINDOW: 2},
     # baselines_same_window_same_geometry, a dict of {n, wr_pct, pf, avg_net_pct}
     "strategy_bt_memecoin_2026-06-11.json": {NO_ARTIFACT_WINDOW: 1},
 }
@@ -299,13 +307,13 @@ def _label_checkability(doc, block):
 def test_same_window_label_inventory_is_pinned():
     """A new `*_same_window` label must be a deliberate act, not a side effect.
 
-    The key name is an assertion about measurement geometry. 75 of the 76 keys
+    The key name is an assertion about measurement geometry. 76 of the 77 keys
     below are bare numbers, a defect-descriptor string, or a dict with no window
     recorded at all -- so the assertion is unverifiable: nobody can confirm or
     refute it. That is how the fx_carry defect survived. The label made the
     comparison look checked when nothing had checked it.
 
-    Adding a 77th should require someone to state what window it refers to.
+    Adding a 78th should require someone to state what window it refers to.
     """
     observed = {}
     for path, doc in _iter_json(REPORTS):
@@ -578,12 +586,13 @@ def test_every_same_window_label_is_classified_and_the_unseen_ones_are_named():
         window from (test 6). Its artifact records `window`; the label itself is
         a bare float, which is why test 2 skips it. Nothing is unknown here, the
         comparison just lives in a different test.
-      * 74 labels have no window recorded AND no series to reconcile against.
+      * 75 labels have no window recorded AND no series to reconcile against.
         These are the genuinely unverifiable ones. The label stays honest -- the
         ledger compounds the benchmark leg from each trade's own dates -- but no
-        test can confirm it from the artifact alone.
+        test can confirm it from the artifact alone. H-201's
+        result.MEGA_10_same_window is one of these.
 
-    Nothing here verifies the 74. What this test does is make the number visible
+    Nothing here verifies the 75. What this test does is make the number visible
     and require it to change deliberately: a label leaving an uncheckable bucket
     must be a generator writing its window down, and a label JOINING one must be
     someone asserting a same-window comparison with no geometry recorded. Pinned
@@ -613,7 +622,7 @@ def test_every_same_window_label_is_classified_and_the_unseen_ones_are_named():
     # No label may fall through the classifier. If these four do not partition
     # the inventory, a fifth case exists and test 2 is skipping something nobody
     # has counted.
-    assert sum(totals.values()) == sum(SAME_WINDOW_INVENTORY.values()) == 76, (
+    assert sum(totals.values()) == sum(SAME_WINDOW_INVENTORY.values()) == 77, (
         f"Classification does not partition the inventory: {totals} vs "
         f"{sum(SAME_WINDOW_INVENTORY.values())} pinned labels. A label is falling "
         "outside every bucket -- extend _label_checkability before trusting test 2."
@@ -630,9 +639,9 @@ def test_every_same_window_label_is_classified_and_the_unseen_ones_are_named():
     # The honest headline: how much of the corpus test 2 actually reaches. Stated
     # as "outside test 2" rather than "unverified", because h236 is covered by
     # reconciliation in test 6 and only the 74 no-window labels are unknowns.
-    outside_test_2 = 76 - totals[CHECKABLE]
-    assert outside_test_2 == 75, (
-        f"{outside_test_2} labels are outside test 2, not 75. Re-derive the "
+    outside_test_2 = 77 - totals[CHECKABLE]
+    assert outside_test_2 == 76, (
+        f"{outside_test_2} labels are outside test 2, not 76. Re-derive the "
         "breakdown in the module docstring before citing a coverage figure."
     )
 
