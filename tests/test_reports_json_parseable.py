@@ -114,7 +114,13 @@ REPORTS = REPO / "reports"
 # 373" while a clean checkout of the identical commit measured 373 -- an exact
 # count over a directory other tests can write into is order-dependent, so the
 # pin has to be over the committed inventory to mean anything.
-PARSED_ARTIFACT_COUNT = 385
+#
+# Re-measured 2026-12-04 on the hourly-edge-lab branch: 386. That branch adds
+# exactly one committed artifact -- reports/cross_book_compare_2026-12-02.json,
+# the lab's cross-book comparison output. Main had already moved this pin
+# 383 -> 385 in c6822e408a9d; 386 is that pin plus the one artifact only this
+# branch carries. Nothing was removed.
+PARSED_ARTIFACT_COUNT = 386
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
