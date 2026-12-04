@@ -110,42 +110,86 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
           # Add copy trader intel data
-          git add -f copy_trader_intel/data/active_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/okx_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/okx_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/qualified_traders.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/scan_metadata.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/bitget_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/bitget_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/bybit_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/bybit_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/bingx_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/bingx_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/dex_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/dex_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/gate_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/gate_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/polymarket_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/polymarket_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/copin_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/copin_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/dydx_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/dydx_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/gmx_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/gmx_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/gains_trader_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/gains_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/portfolio_tracker.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/strategy_profiles.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/extracted_strategies.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/unified_trader_research.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/dex_whale_picks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/closed_trades.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/trader_performance.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/trader_trust.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/high_water_marks.json 2>/dev/null || true
-          git add -f copy_trader_intel/data/technical_analysis.json 2>/dev/null || true
+          # 2026-12-04: this block used to be ~36 lines of
+          #   git add -f <file> 2>/dev/null || true
+          # which made "generator did not produce this file" indistinguishable from
+          # success, and silently staged files that are gitignored by design
+          # (.gitignore:326 **/data/active_picks.json). Replaced with a loop that
+          # stages each file if present and loudly reports any that are missing.
+          # Deliberately still non-fatal: a single scraper outage should not block
+          # the commit of every other exchange's output.
+          #
+          # NOTE on why this block can be non-fatal at all: `git reset HEAD` runs
+          # below and safe_commit_push.sh re-stages `copy_trader_intel/data/`
+          # itself (with plain `git add`, which skips gitignored paths). So what
+          # actually reaches the commit is decided there, not here. This block's
+          # real job is the `git diff --staged --quiet` gate a few lines down —
+          # its output is what tells the step whether the run produced anything
+          # at all. That is precisely why the "missing file" signal matters and
+          # the old `|| true` version was a liability.
+          _ct_data_files="
+          okx_trader_profiles.json
+          okx_picks.json
+          trader_profiles.json
+          qualified_traders.json
+          bitget_trader_profiles.json
+          bybit_trader_profiles.json
+          bybit_picks.json
+          bingx_trader_profiles.json
+          bingx_picks.json
+          dex_trader_profiles.json
+          dex_picks.json
+          gate_trader_profiles.json
+          gate_picks.json
+          polymarket_trader_profiles.json
+          polymarket_picks.json
+          copin_trader_profiles.json
+          copin_picks.json
+          dydx_trader_profiles.json
+          dydx_picks.json
+          gmx_trader_profiles.json
+          gmx_picks.json
+          gains_trader_profiles.json
+          gains_picks.json
+          portfolio_tracker.json
+          strategy_profiles.json
+          extracted_strategies.json
+          dex_whale_picks.json
+          closed_trades.json
+          trader_performance.json
+          trader_trust.json
+          high_water_marks.json
+          technical_analysis.json
+          "
+          _ct_missing=""
+          _ct_unstaged=""
+          for _f in $_ct_data_files; do
+            if [ -f "copy_trader_intel/data/$_f" ]; then
+              git add -f "copy_trader_intel/data/$_f" 2>/dev/null || _ct_unstaged="$_ct_unstaged $_f"
+            else
+              _ct_missing="$_ct_missing $_f"
+            fi
+          done
+          # Missing output and failed staging are reported but not fatal: one dead
+          # exchange scraper must not block committing every other exchange.
+          if [ -n "$_ct_missing" ]; then
+            echo "::warning::copy-trader produced no output for:$_ct_missing (not committed)"
+          fi
+          if [ -n "$_ct_unstaged" ]; then
+            echo "::warning::copy-trader could not stage:$_ct_unstaged"
+          fi
+
+          # Not committed by design, listed here so the next reader does not
+          # re-add them: active_picks.json and scan_metadata.json are written by
+          # main.py:411/425 but are gitignored (.gitignore:326). They are consumed
+          # in-run only.
+          #
+          # Also intentionally absent: unified_trader_research.json and
+          # aggregator_trader_database.json. No workflow invokes the script that
+          # writes either one (unified_trader_research.py exists but is never
+          # called; aggregator_trader_database.json has no writer in the repo).
+          # Staging them only ever re-added a frozen file. Wire the writer first,
+          # then add it back here.
 
           # Add alpha engine data files
           git add -f alpha_engine/data/active_picks.json 2>/dev/null || true
