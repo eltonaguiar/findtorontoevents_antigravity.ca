@@ -116,12 +116,14 @@ REPORTS = REPO / "reports"
 # pin has to be over the committed inventory to mean anything.
 #
 # Re-measured 2026-12-05 on the rebased tree that also adds the four
-# `reports/gha_*.json` audit artifacts: 469 committed reports/*.json. This pin
-# has drifted every time a generated artifact lands without a re-measure
-# (387 -> 397 -> 462 -> 464 on main, 386 -> 390 on the branch), so it is set
-# from the actual inventory of this tree rather than from either side's stale
-# number.
-PARSED_ARTIFACT_COUNT = 469
+# `reports/gha_*.json` audit artifacts and `reports/2026-12-05-strata-config-sweep.json`:
+# 470 committed reports/*.json. This pin has drifted every time a generated
+# artifact lands without a re-measure (387 -> 397 -> 462 -> 464 -> 469 -> 470), so
+# it is set from the actual inventory of this tree rather than from either
+# side's stale number. Adding any top-level `reports/*.json` requires bumping it
+# in the same commit — a generated artifact landing alone is exactly how this
+# went red four times.
+PARSED_ARTIFACT_COUNT = 470
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
