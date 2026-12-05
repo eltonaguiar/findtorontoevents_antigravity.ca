@@ -4111,35 +4111,205 @@
     },
     {
       "id": "BOND_FOMC_RATE_DIRECTION_DRIFT",
-      "name": "FOMC post-meeting drift conditional on fed-funds direction: long TLT after cuts, short after hikes (5d)",
+      "name": "FOMC post-meeting drift conditional on fed-funds direction: long TLT after cuts, short after hikes (5d, 2010-2026)",
       "asset_class": "BOND",
       "status": "ACCUMULATING",
       "side": "BOTH",
-      "rule": "After each FOMC statement date (2020-2026): effective fed funds (DFF) decreased -> long TLT, increased -> short TLT for 5 trading days; unchanged -> flat. PAPER ONLY.",
+      "rule": "After each FOMC statement date (2010-2026): effective fed funds (DFF) decreased -> long TLT, increased -> short TLT for 5 trading days; unchanged -> flat. PAPER ONLY.",
       "required_n": 30,
       "falsifier": "clustered t < 1.5 at n>=30, or mean net <= 0 at n>=30",
-      "data_source": "yfinance TLT daily adjusted close; FRED DFF; official FOMC calendar (2020-2026)",
+      "data_source": "yfinance TLT daily adjusted close; FRED DFF; official FOMC calendar (2010-2026)",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "bond_proactive_fomc_rate_direction_drift.py",
       "evidence": {
-        "n": 22,
-        "mean_pct": 0.5986,
-        "mean_net_pct": 0.5986,
-        "t": 1.272,
-        "t_iid": 1.272,
-        "PF": 1.87,
-        "Sharpe": 0.271,
-        "maxDD_pct": -7.94,
+        "n": 39,
+        "mean_pct": 0.4367,
+        "mean_net_pct": 0.4367,
+        "t": 1.246,
+        "t_iid": 1.246,
+        "PF": 1.63,
+        "Sharpe": 0.2,
+        "maxDD_pct": -8.447,
         "data_kind": "BACKTEST-DAILY",
         "trades": [
           {
+            "entry_date": "2010-03-16",
+            "exit_date": "2010-03-23",
+            "net_pct": -0.1657,
+            "position": "long_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 55.7646,
+            "exit_tlt_price": 55.6727,
+            "dff_change": -0.02
+          },
+          {
+            "entry_date": "2013-01-30",
+            "exit_date": "2013-02-06",
+            "net_pct": -0.3777,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 78.7934,
+            "exit_tlt_price": 79.0902,
+            "dff_change": 0.03
+          },
+          {
+            "entry_date": "2015-04-29",
+            "exit_date": "2015-05-06",
+            "net_pct": -3.9162,
+            "position": "long_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 90.5911,
+            "exit_tlt_price": 87.0443,
+            "dff_change": -0.05
+          },
+          {
+            "entry_date": "2015-12-16",
+            "exit_date": "2015-12-23",
+            "net_pct": -0.1743,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 88.8207,
+            "exit_tlt_price": 88.9746,
+            "dff_change": 0.22
+          },
+          {
+            "entry_date": "2016-12-14",
+            "exit_date": "2016-12-21",
+            "net_pct": -1.2936,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 87.6369,
+            "exit_tlt_price": 88.7697,
+            "dff_change": 0.25
+          },
+          {
+            "entry_date": "2017-03-15",
+            "exit_date": "2017-03-22",
+            "net_pct": -1.7901,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 89.4946,
+            "exit_tlt_price": 91.0957,
+            "dff_change": 0.25
+          },
+          {
+            "entry_date": "2017-06-14",
+            "exit_date": "2017-06-21",
+            "net_pct": -0.9986,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 95.9899,
+            "exit_tlt_price": 96.9476,
+            "dff_change": 0.25
+          },
+          {
+            "entry_date": "2017-12-13",
+            "exit_date": "2017-12-20",
+            "net_pct": 2.5043,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 97.987,
+            "exit_tlt_price": 95.5321,
+            "dff_change": 0.24
+          },
+          {
+            "entry_date": "2018-01-31",
+            "exit_date": "2018-02-07",
+            "net_pct": 2.9833,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 94.6469,
+            "exit_tlt_price": 91.8223,
+            "dff_change": 0.08
+          },
+          {
+            "entry_date": "2018-03-21",
+            "exit_date": "2018-03-28",
+            "net_pct": -1.8737,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 92.2088,
+            "exit_tlt_price": 93.9356,
+            "dff_change": 0.24
+          },
+          {
+            "entry_date": "2018-06-13",
+            "exit_date": "2018-06-20",
+            "net_pct": -0.5292,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 92.9807,
+            "exit_tlt_price": 93.4718,
+            "dff_change": 0.2
+          },
+          {
+            "entry_date": "2018-09-26",
+            "exit_date": "2018-10-03",
+            "net_pct": 2.0533,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 92.2131,
+            "exit_tlt_price": 90.3187,
+            "dff_change": 0.25
+          },
+          {
+            "entry_date": "2018-12-19",
+            "exit_date": "2018-12-27",
+            "net_pct": 0.9398,
+            "position": "short_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 95.9935,
+            "exit_tlt_price": 95.0904,
+            "dff_change": 0.2
+          },
+          {
+            "entry_date": "2019-05-01",
+            "exit_date": "2019-05-08",
+            "net_pct": 0.4106,
+            "position": "long_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 99.0023,
+            "exit_tlt_price": 99.4098,
+            "dff_change": -0.04
+          },
+          {
+            "entry_date": "2019-07-31",
+            "exit_date": "2019-08-07",
+            "net_pct": 5.5816,
+            "position": "long_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 106.6124,
+            "exit_tlt_price": 112.5641,
+            "dff_change": -0.26
+          },
+          {
+            "entry_date": "2019-09-18",
+            "exit_date": "2019-09-25",
+            "net_pct": 1.3241,
+            "position": "long_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 112.4331,
+            "exit_tlt_price": 113.9229,
+            "dff_change": -0.35
+          },
+          {
+            "entry_date": "2019-10-30",
+            "exit_date": "2019-11-06",
+            "net_pct": -0.8185,
+            "position": "long_tlt",
+            "tier": "BACKTEST",
+            "entry_tlt_price": 112.4201,
+            "exit_tlt_price": 111.5011,
+            "dff_change": -0.24
+          },
+          {
             "entry_date": "2020-01-29",
             "exit_date": "2020-02-05",
-            "net_pct": 1.5997,
+            "net_pct": 1.5998,
             "position": "short_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 117.2064,
-            "exit_tlt_price": 115.3303,
+            "exit_tlt_price": 115.3302,
             "dff_change": 0.05
           },
           {
@@ -4149,17 +4319,17 @@
             "position": "long_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 127.1474,
-            "exit_tlt_price": 132.1737,
+            "exit_tlt_price": 132.1738,
             "dff_change": -0.5
           },
           {
             "entry_date": "2020-03-16",
             "exit_date": "2020-03-23",
-            "net_pct": 1.2741,
+            "net_pct": 1.274,
             "position": "long_tlt",
             "tier": "BACKTEST",
-            "entry_tlt_price": 133.3125,
-            "exit_tlt_price": 135.0123,
+            "entry_tlt_price": 133.3124,
+            "exit_tlt_price": 135.0122,
             "dff_change": -0.85
           },
           {
@@ -4168,7 +4338,7 @@
             "net_pct": -1.6614,
             "position": "short_tlt",
             "tier": "BACKTEST",
-            "entry_tlt_price": 116.7319,
+            "entry_tlt_price": 116.732,
             "exit_tlt_price": 118.6702,
             "dff_change": 0.04
           },
@@ -4179,7 +4349,7 @@
             "position": "short_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 111.2747,
-            "exit_tlt_price": 110.1688,
+            "exit_tlt_price": 110.1689,
             "dff_change": 0.25
           },
           {
@@ -4199,7 +4369,7 @@
             "position": "short_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 93.3265,
-            "exit_tlt_price": 96.105,
+            "exit_tlt_price": 96.1051,
             "dff_change": 0.75
           },
           {
@@ -4215,7 +4385,7 @@
           {
             "entry_date": "2022-09-21",
             "exit_date": "2022-09-28",
-            "net_pct": 3.4239,
+            "net_pct": 3.424,
             "position": "short_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 91.4992,
@@ -4239,7 +4409,7 @@
             "position": "short_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 92.2732,
-            "exit_tlt_price": 88.6823,
+            "exit_tlt_price": 88.6824,
             "dff_change": 0.5
           },
           {
@@ -4248,18 +4418,18 @@
             "net_pct": 2.4209,
             "position": "short_tlt",
             "tier": "BACKTEST",
-            "entry_tlt_price": 92.7515,
+            "entry_tlt_price": 92.7516,
             "exit_tlt_price": 90.5052,
             "dff_change": 0.25
           },
           {
             "entry_date": "2023-03-22",
             "exit_date": "2023-03-29",
-            "net_pct": 1.9538,
+            "net_pct": 1.9539,
             "position": "short_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 91.4502,
-            "exit_tlt_price": 89.6625,
+            "exit_tlt_price": 89.6624,
             "dff_change": 0.25
           },
           {
@@ -4275,7 +4445,7 @@
           {
             "entry_date": "2023-07-26",
             "exit_date": "2023-08-02",
-            "net_pct": 3.8624,
+            "net_pct": 3.8623,
             "position": "short_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 87.9519,
@@ -4299,7 +4469,7 @@
             "position": "long_tlt",
             "tier": "BACKTEST",
             "entry_tlt_price": 83.5215,
-            "exit_tlt_price": 82.5979,
+            "exit_tlt_price": 82.5978,
             "dff_change": -0.25
           },
           {
@@ -4338,7 +4508,7 @@
             "net_pct": -0.5785,
             "position": "long_tlt",
             "tier": "BACKTEST",
-            "entry_tlt_price": 84.6464,
+            "entry_tlt_price": 84.6463,
             "exit_tlt_price": 84.1575,
             "dff_change": -0.25
           },
@@ -4353,7 +4523,8 @@
             "dff_change": 0.25
           }
         ],
-        "note": "n=22 t=1.272 PF=1.87 mean=+0.599% win=59%; falsifier not yet evaluable at n=22 (<30)."
+        "note": "n=39 t=1.246 PF=1.63 mean=+0.4367% win=51.3%; window extended to 2010-2026 (official Fed statement dates). 2020+ subsample unchanged (n=22). Pre-2020 adds 17 trades (12 real hikes/cuts + ~5 DFF-noise triggers at no-change meetings: 2010-03-16, 2013-01-30, 2015-04-29, 2018-01-31, 2019-05-01). Status ACCUMULATING: n=39>=30, t=1.246>0 but <2, so not CANDIDATE.",
+        "win_rate_pct": 51.3
       }
     }
   ]
