@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ai_menu.sh — interactive launcher for the AI-development CLI tools installed on this box.
+# ai_menu.sh — launcher for AI-development CLIs and repo-local model tools.
 # Detects which executables are actually present, shows a status table, and launches
 # the one you pick. Any extra args you type after the number are passed through to the tool.
 #
@@ -15,6 +15,10 @@
 #   tools/ai_menu.sh --yolo-info # show the auto-approve flag injected per tool
 #   tools/ai_menu.sh <name>      # launch a tool directly by its menu key (e.g. ./ai_menu.sh claude)
 #   tools/ai_menu.sh --safe <name>  # launch WITHOUT auto-approve (prompts restored)
+#   tools/ai_menu.sh strata [--port PORT] # select and serve an installed Strata model
+#   tools/ai_menu.sh strata-models         # list installed Strata models
+#   tools/ai_menu.sh strata-status [--url URL] # check Strata server status
+#   tools/ai_menu.sh strata-qwen4 [--plan] # plan or launch isolated Qwen4 Ultra
 
 set -uo pipefail
 
@@ -49,6 +53,10 @@ PROJECT_CMDS=(
   "litellm|tools/start_litellm_proxy.sh|bash|Start LiteLLM rotating proxy (:4000)"
   "swarm|tools/swarm/swarm_run.py|python3|Multi-engine swarm fan-out"
   "consult|tools/swarm/api_consult.py|python3|Single-provider API consult"
+  "strata|tools/strata_ai_menu.sh|bash|Select and launch a Strata local model"
+  "strata-models|tools/strata_ai_menu.sh|bash|List installed Strata models|models"
+  "strata-status|tools/strata_ai_menu.sh|bash|Check Strata server status|status"
+  "strata-qwen4|tools/strata_ai_menu.sh|bash|Plan or launch isolated Qwen4 Ultra|qwen4"
 )
 
 # --- Full-autonomy ("YOLO") flag injection -------------------------------------
@@ -79,7 +87,7 @@ print_list() {
   done
   echo "${C_DIM}-- repo commands --${C_RESET}"
   for entry in "${PROJECT_CMDS[@]}"; do
-    IFS='|' read -r key rel interp desc <<< "$entry"
+    IFS='|' read -r key rel interp desc default_cmd <<< "$entry"
     local full="$REPO_ROOT/$rel"
     if [[ -n "$REPO_ROOT" && -f "$full" ]]; then
       printf '%-3s %-12s %s%-9s%s %-40s %s%s%s\n' "$i" "$key" "$C_GREEN" "available" "$C_RESET" "$desc" "$C_DIM" "$rel" "$C_RESET"
@@ -103,13 +111,16 @@ print_yolo_info() {
 
 run_project_cmd() {
   local entry="$1"; shift
-  IFS='|' read -r key rel interp desc <<< "$entry"
+  IFS='|' read -r key rel interp desc default_cmd <<< "$entry"
   local full="$REPO_ROOT/$rel"
   if [[ -z "$REPO_ROOT" || ! -f "$full" ]]; then
     echo "${C_RED}'$rel' not found under repo root.${C_RESET}" >&2; return 1
   fi
-  echo "${C_CYAN}Launching ${C_BOLD}$desc${C_RESET}${C_CYAN} -> $interp $rel $*${C_RESET}"
-  exec "$interp" "$full" "$@"
+  local -a args=()
+  [[ -n "${default_cmd:-}" ]] && args+=("$default_cmd")
+  args+=("$@")
+  echo "${C_CYAN}Launching ${C_BOLD}$desc${C_RESET}${C_CYAN} -> $interp $rel ${args[*]}${C_RESET}"
+  exec "$interp" "$full" "${args[@]}"
 }
 
 launch_by_index() {
@@ -136,7 +147,7 @@ launch_by_key() {
     fi
   done
   for entry in "${PROJECT_CMDS[@]}"; do
-    IFS='|' read -r key rel interp desc <<< "$entry"
+    IFS='|' read -r key rel interp desc default_cmd <<< "$entry"
     if [[ "$key" == "$want" ]]; then
       run_project_cmd "$entry" "$@"; return $?
     fi
