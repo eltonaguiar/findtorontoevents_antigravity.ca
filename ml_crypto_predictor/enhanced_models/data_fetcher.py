@@ -140,8 +140,47 @@ _OKX_INTERVAL_MAP = {
 }
 
 
+# OKX row caps are per-endpoint and are the whole reason this needs pagination:
+# /market/candles serves up to 300 rows and ignores `after`, while
+# /market/history-candles serves 100 rows and takes `after=<ts>` to walk BACKWARD.
+OKX_CANDLES_URL = "https://www.okx.com/api/v5/market/candles"
+OKX_HISTORY_URL = "https://www.okx.com/api/v5/market/history-candles"
+OKX_MAX_ROW = 300
+OKX_PAGE_LIMIT = 100
+OKX_MAX_PAGES = 60  # 60 x 100 = 6000 candles; a hard stop, not a target
+
+
+def _okx_page(inst: str, bar: str, limit: int, after=None) -> list:
+    """One OKX candle page (newest first), or [] when OKX returns a non-zero code.
+
+    A non-zero `code` used to be indistinguishable from "no data": the caller
+    read `payload.get("data", [])`, got [], and returned an empty frame without a
+    word. Rate-limited or rejected requests now say so in the log.
+    """
+    params = {"instId": inst, "bar": bar, "limit": str(limit)}
+    url = OKX_CANDLES_URL if after is None else OKX_HISTORY_URL
+    if after is not None:
+        params["after"] = str(after)
+    resp = requests.get(url, params=params, timeout=15)
+    resp.raise_for_status()
+    payload = resp.json()
+    code = str(payload.get("code", ""))
+    if code != "0":
+        print(f"[WARN] OKX {url.rsplit('/', 1)[-1]} returned code={code} "
+              f"msg={payload.get('msg')!r} for {inst} {bar}")
+        return []
+    return payload.get("data") or []
+
+
 def _fetch_okx_klines(symbol: str, interval: str, limit: int) -> pd.DataFrame:
-    """Fallback: fetch klines from OKX when Binance is geo-blocked (451)."""
+    """Fallback: fetch klines from OKX when Binance is geo-blocked (451).
+
+    Pages backward until `limit` unique candles are collected. The single-request
+    version this replaces asked /market/candles for min(limit, 300) rows and
+    returned them as-is. On a GitHub runner — where Binance answers 451 and OKX is
+    the only source — that left the trainer with ~300 candles, every pair reported
+    "Only 0 samples, skipping" and enhanced-ml-crypto exited 1 on "trained 0
+    models" (runs 47520860716, 47527125095)."""
     # Convert BTCUSDT -> BTC-USDT for OKX
     if symbol.endswith("USDT"):
         okx_inst = symbol[:-4] + "-USDT"
@@ -151,35 +190,53 @@ def _fetch_okx_klines(symbol: str, interval: str, limit: int) -> pd.DataFrame:
         return pd.DataFrame()
 
     okx_interval = _OKX_INTERVAL_MAP.get(interval, interval)
-    url = "https://www.okx.com/api/v5/market/candles"
-    params = {"instId": okx_inst, "bar": okx_interval, "limit": str(min(limit, 300))}
+    want = max(1, min(int(limit or OKX_MAX_ROW), OKX_MAX_PAGES * OKX_PAGE_LIMIT))
 
+    # OKX returns: [ts, open, high, low, close, vol, volCcy, volCcyQuote, confirm]
+    # newest first, so pages walk backward and the result is re-sorted ascending.
+    rows, seen, after = [], set(), None
     try:
-        resp = requests.get(url, params=params, timeout=15)
-        resp.raise_for_status()
-        result = resp.json()
-        candles = result.get("data", [])
-        if not candles:
-            return pd.DataFrame()
-
-        # OKX returns: [ts, open, high, low, close, vol, volCcy, volCcyQuote, confirm]
-        # Reverse because OKX returns newest first
-        candles = list(reversed(candles))
-        rows = []
-        for c in candles:
-            rows.append([
-                int(c[0]),          # timestamp ms
-                float(c[1]),        # open
-                float(c[2]),        # high
-                float(c[3]),        # low
-                float(c[4]),        # close
-                float(c[5]),        # volume
-                0, 0, 0, 0, 0, 0   # pad to match Binance format
-            ])
-        return _parse_klines(rows)
+        for _ in range(OKX_MAX_PAGES):
+            if len(rows) >= want:
+                break
+            page_limit = OKX_MAX_ROW if after is None else min(want - len(rows),
+                                                              OKX_PAGE_LIMIT)
+            data = _okx_page(okx_inst, okx_interval, page_limit, after)
+            if not data:
+                break
+            fresh = 0
+            for c in data:
+                ts = int(c[0])
+                if ts in seen:
+                    continue
+                seen.add(ts)
+                fresh += 1
+                rows.append([
+                    ts,                 # timestamp ms
+                    float(c[1]),        # open
+                    float(c[2]),        # high
+                    float(c[3]),        # low
+                    float(c[4]),        # close
+                    float(c[5]),        # volume
+                    0, 0, 0, 0, 0, 0    # pad to match Binance format
+                ])
+            oldest = min(int(c[0]) for c in data)
+            # `after` is inclusive at the boundary; stop rather than re-request the
+            # same window forever if the page brought nothing new.
+            if fresh == 0 or (after is not None and oldest >= after):
+                break
+            after = oldest
+            if len(data) < page_limit:
+                break  # history exhausted
+            time.sleep(0.12)  # rate limiting between pages
     except Exception as e:
         print(f"[WARN] OKX fallback failed for {symbol} {interval}: {e}")
         return pd.DataFrame()
+
+    if not rows:
+        return pd.DataFrame()
+    rows.sort(key=lambda r: r[0])          # OKX gives newest first; charts want oldest first
+    return _parse_klines(rows[-want:])
 
 
 def _batch_fetch_klines(symbol: str, interval: str, total_candles: int) -> pd.DataFrame:
@@ -207,7 +264,9 @@ def _batch_fetch_klines(symbol: str, interval: str, total_candles: int) -> pd.Da
             if "451" in str(e) or "403" in str(e):
                 # Geo-blocked: fall back to OKX for what we can get (max 300)
                 print(f"[WARN] Binance geo-blocked, using OKX fallback for {symbol}")
-                df = _fetch_okx_klines(symbol, interval, min(total_candles, 300))
+                # Pass the full request: the OKX path paginates now, so capping it
+                # at 300 here would silently restore the 0-samples failure.
+                df = _fetch_okx_klines(symbol, interval, total_candles)
                 if not df.empty:
                     return df
                 # OKX also failed -- try shared multi-source failover
