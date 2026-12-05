@@ -50,6 +50,7 @@ from alpha_engine.audit3_selection_alpha import (  # noqa: E402
 # would double count — only the counterfactual pays it.
 DEFAULT_COST_PCT = 0.10
 DEFAULT_HORIZONS = (1.0, 3.0, 7.0)
+SKIP_ZERO_TIME_EXIT_HOLD = "zero_time_exit_hold"
 
 # Volatility-scaled horizon: hold until the instrument's own expected move reaches
 # the target, so a quiet ETF and a 6%-a-day crypto get different clocks instead of
@@ -91,18 +92,43 @@ def _sign(direction: str) -> int | None:
     return None
 
 
+def _time_exit(series: list[tuple[int, float]], entry_ms: int, horizon_days: float,
+               dir_sign: int, cost: float = DEFAULT_COST_PCT,
+               tol_ms: int = 3 * 3600_000) -> tuple[float | None, str | None]:
+    """Core time-exit: returns (pnl_pct|None, skip_reason|None).
+
+    E1: entry tolerance capped by the horizon, so the counterfactual entry fill
+    can never land after the exit target.
+    E2: exit bar index must be >= entry bar index; equal (adjacent-bar) holds are
+    skipped as zero-time holds, never counted as data.
+    """
+    tol_eff = min(tol_ms, int(horizon_days * 86400_000))
+    entry_px = _close_at(series, entry_ms, tol_eff)
+    if entry_px is None or entry_px <= 0:
+        return None, "no_entry_bar"
+    target = entry_ms + int(horizon_days * 86400_000)
+    keys = [k for k, _ in series]
+    entry_idx = bisect.bisect_left(keys, entry_ms)
+    exit_idx = bisect.bisect_right(keys, target) - 1
+    if exit_idx < entry_idx or exit_idx == entry_idx:
+        return None, SKIP_ZERO_TIME_EXIT_HOLD
+    px = _close_before(series, target)
+    if px is None or px <= 0:
+        return None, f"no_bar_within_{horizon_days:g}d"
+    return (px / entry_px - 1.0) * 100.0 * dir_sign - cost, None
+
+
 def time_exit_pnl(series: list[tuple[int, float]], entry_ms: int, horizon_days: float,
                   dir_sign: int, cost: float = DEFAULT_COST_PCT,
                   tol_ms: int = 3 * 3600_000) -> float | None:
-    """Percent return of a no-TP/no-SL time exit, net of the counterfactual cost."""
-    entry_px = _close_at(series, entry_ms, tol_ms)
-    if entry_px is None or entry_px <= 0:
-        return None
-    target = entry_ms + int(horizon_days * 86400_000)
-    px = _close_before(series, target)
-    if px is None or px <= 0:
-        return None
-    return (px / entry_px - 1.0) * 100.0 * dir_sign - cost
+    """Percent return of a no-TP/no-SL time exit, net of the counterfactual cost.
+
+    Thin wrapper over `_time_exit` preserving the historical float|None contract
+    (callers that need the skip reason use `_time_exit` directly).
+    """
+    pnl, _ = _time_exit(series, entry_ms, horizon_days, dir_sign,
+                         cost=cost, tol_ms=tol_ms)
+    return pnl
 
 
 def daily_vol_pct(series: list[tuple[int, float]], entry_ms: int,
@@ -121,6 +147,18 @@ def daily_vol_pct(series: list[tuple[int, float]], entry_ms: int,
     lo = bisect.bisect_left(idx, start)
     hi = bisect.bisect_left(idx, entry_ms)
     window = series[lo:hi]
+    # E3: for intraday entries on daily bars, drop the entry-date midnight-stamped
+    # bar (its close realises after the signal — a mild pre-entry lookahead).
+    # Keep crypto hourly 00:00 bars (inter-bar gap is 3600000, not 86400000).
+    if window:
+        k_last = window[-1][0]
+        if k_last % 86400_000 == 0 and len(window) >= 2:
+            prev_k = window[-2][0]
+            if k_last - prev_k == 86400_000:
+                last_date = datetime.fromtimestamp(k_last / 1000, tz=timezone.utc).date()
+                ent_date = datetime.fromtimestamp(entry_ms / 1000, tz=timezone.utc).date()
+                if last_date == ent_date:
+                    window = window[:-1]
     if len(window) < 8:
         return None
     rets = []
@@ -216,7 +254,10 @@ def ab_report(rows: list[dict], bars: dict[str, list[tuple[int, float]]],
         if d is None or actual is None or entry_ms is None:
             skipped["missing_direction_pnl_or_entry"] += 1
             continue
-        if closed_ms is not None and closed_ms - entry_ms <= 0:
+        if closed_ms is None:
+            skipped["missing_closed_at"] += 1
+            continue
+        if closed_ms - entry_ms <= 0:
             # Same-second entry/close: the recorded pnl is not a hold outcome.
             skipped["degenerate_zero_hold"] += 1
             continue
@@ -230,10 +271,10 @@ def ab_report(rows: list[dict], bars: dict[str, list[tuple[int, float]]],
             continue
         usable_rows += 1
         for h in horizons:
-            alt = time_exit_pnl(series, entry_ms, h, d, cost=cost,
-                                tol_ms=TOLERANCE_MS.get(klass, 5 * 86400_000))
+            alt, reason = _time_exit(series, entry_ms, h, d, cost=cost,
+                                     tol_ms=TOLERANCE_MS.get(klass, 5 * 86400_000))
             if alt is None:
-                skipped[f"no_bar_within_{h:g}d"] += 1
+                skipped[reason or f"no_bar_within_{h:g}d"] += 1
                 continue
             bucket = per_h[h][klass]
             bucket["delta"].append(alt - float(actual))
@@ -247,9 +288,13 @@ def ab_report(rows: list[dict], bars: dict[str, list[tuple[int, float]]],
                 skipped["no_pre_entry_bars"] += 1
                 continue
             hd = vol_scaled_days(vol, vol_target)
-            alt = time_exit_pnl(series, entry_ms, hd, d, cost=cost, tol_ms=tol)
+            if hd is None:
+                skipped["vol_horizon_undefined"] += 1
+                continue
+            alt, reason = _time_exit(series, entry_ms, hd, d, cost=cost,
+                                     tol_ms=tol)
             if alt is None:
-                skipped["no_bar_within_vol_horizon"] += 1
+                skipped[reason or "no_bar_within_vol_horizon"] += 1
                 continue
             vol_horizons.append(hd)
             vb = vol_buckets[klass]
