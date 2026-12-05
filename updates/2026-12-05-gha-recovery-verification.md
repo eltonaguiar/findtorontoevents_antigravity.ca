@@ -30,9 +30,14 @@ Result at 16:20Z: **one** workflow whose latest completed run was not green —
 superseded run, no failure). No workflow was red on its latest completed run.
 
 Everything from the earlier triage report is confirmed green: panel-filename-guard
-(47539984917 success, 16:05Z), CI Tests (47539984927 success), Enhanced ML Crypto
-(two consecutive successes after the OKX fix — 47531724282, 47531811110),
-Forward Benchmark Ledger (47535153630 success).
+(47539984917 success, 16:05Z), CI Tests (47539984927 success), Forward Benchmark
+Ledger (47535153630 success).
+
+**Enhanced ML Crypto is proven on the schedule, not just on dispatch.** After five
+consecutive failures (06:43, 08:40, 10:40, 12:39, 13:49Z) the OKX pagination fix
+turned it green twice in a row — 47531724282 and 47531811110 at 14:39/14:40Z — and
+then **47541864103 at 16:24Z, the first cron-scheduled run on the fixed code,
+completed/success**. The run that was failing for lack of candles now trains.
 
 ## 3. The 387-failure day decomposes into three causes, none of them ours
 
@@ -52,8 +57,9 @@ and the minute-0 cron is gone.
 
 Two workflows alternate between green and red for the same reason.
 
-**Copy Trader Intelligence** — 3 of 6 hourly runs failed today (10:54, 12:54,
-14:54Z), all in `Commit all data changes`. Measured from job log 145718135021:
+**Copy Trader Intelligence** — 4 of 7 hourly runs failed today (10:54, 12:54,
+14:54, 15:53Z), all in `Commit all data changes`. Measured from job log
+145718135021:
 
 ```
 15:29:28 === Push attempt 1/8 (budget 1500s) ===
@@ -65,20 +71,38 @@ Two workflows alternate between green and red for the same reason.
 15:55:36 ::error::Commit/push budget 1500s exhausted before backoff; aborting
 ```
 
+The next run (47538836818) reproduced it exactly — 16:32:40 rebase timeout,
+16:46:42 rejected after the merge fallback, budget gone. So this is deterministic
+under load, not a fluke.
+
 The rebase never completes inside its 240s cap, the merge fallback then takes
 ~14 minutes, and by the time it finishes origin/main has advanced again — so the
-push is rejected and the next attempt repeats the same 18-minute cycle. A larger
-budget cannot fix this; the fallback path itself is too slow for a moving main.
+push is rejected and the next attempt repeats the same 18-minute cycle. Two
+consequences worth stating plainly:
+
+- `MAX_RETRIES=8` is unreachable: each attempt costs ~18 minutes, so the 1500s
+  budget admits two attempts at most. Raising the budget only buys more of the
+  same 18-minute cycles.
+- origin/main takes a commit roughly every 14 seconds (~250 pushes/hour), so no
+  integrate-then-push cycle that takes minutes can ever win the race. The fix has
+  to make the cycle short, not the budget large.
+
+**ALPHA ENGINE FAST** recovered too, but only just: run 47540730045 succeeded after
+~57 minutes against a 60-minute job cap (its recent successful runs took 27–36
+minutes). The cap was already raised 40→60 on 2026-11-16 for runtime drift, so a
+near-cap run is a chronic-kill warning rather than a one-off.
 
 **crypto intraday sim** — 2 of 30 runs failed the same way (`Commit sim state +
 forward ledger`, 47513338370, 47534983522), with the 360s default budget aborting
 after attempt 2. Self-recovered on the following tick both times.
 
-Proposed (not applied here, deliberately — the helper is shared by dozens of
-workflows and needs its own tested change): fetch `origin/main` **once**, then
-per attempt `git rebase FETCH_HEAD` instead of a full `pull --rebase`, so the
-expensive pack transfer is paid once rather than in every attempt, and the
-merge fallback is never entered.
+Proposed (not applied here, deliberately — `.github/scripts/safe_commit_push.sh`
+is shared by dozens of workflows and a semantics change needs its own tested PR):
+skip the rebase attempt entirely and go straight to the `-X ours` merge, since the
+rebase provably never finishes inside its cap and each one costs 240s of the
+budget before the merge that actually works begins. That alone removes 480s and
+two dead attempts per failure. A larger structural fix — committing generated data
+to a side branch and landing it out-of-band — is out of scope for a sweep.
 
 ## 5. What is still unproven
 
