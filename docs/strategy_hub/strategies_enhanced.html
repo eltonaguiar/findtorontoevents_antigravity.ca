@@ -669,7 +669,8 @@ async function loadData() {
   // Load trades from hub if available
   if (tradesRes.ok) {
     const tradesData = await readJSON(tradesRes, 'all_trades.json');
-    allTrades = tradesData.trades || [];
+    // all_trades.json is a bare array of trades; older writers emitted {trades:[...]}.
+    allTrades = Array.isArray(tradesData) ? tradesData : (tradesData.trades || []);
   } else {
     // Fallback: extract from strategy evidence
     allTrades = [];
@@ -1554,7 +1555,9 @@ function buildRegimeStateMap(def) {
     else if (def === 'sma200') st = (b.sma200 != null && b.spy != null) ? (b.spy > b.sma200 ? 0 : 1) : null;
     else if (def === 'trend') st = (b.adx14 != null) ? (b.adx14 > 25 ? 1 : 0) : null;
     else if (def === 'vol') st = (b.rvol20 != null && medianRvol != null) ? (b.rvol20 > medianRvol ? 1 : 0) : null;
-    map.set(b.d, st);
+    // only map days with a definite state; null days (warm-up) stay absent so
+    // regimeStateFor falls back to the previous trading day instead of unmapping
+    if (st != null) map.set(b.d, st);
   });
   return { map, dates: series.map(b => b.d), medianRvol };
 }

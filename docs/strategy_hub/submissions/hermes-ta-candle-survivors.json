@@ -1,0 +1,293 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "hermes-desktop",
+  "generated_at": "2026-12-05T12:00:07.555058+00:00",
+  "strategies": [
+    {
+      "id": "HEN-TAC-CRY-KELTNER",
+      "name": "ta_candle_keltner_up_h10",
+      "asset_class": "CRYPTO",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "Keltner upper-channel breakout, 10d hold. Entry at bar t+1 open after close above upper band. 20bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 226,
+        "t": 4.24,
+        "PF": 2.1,
+        "win_pct": 72.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-CRY-DONCH20",
+      "name": "ta_candle_donchian20_h10",
+      "asset_class": "CRYPTO",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "20d Donchian high breakout (shift(1) channel), 10d hold. 20bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 222,
+        "t": 3.96,
+        "PF": 2.0,
+        "win_pct": 71.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-CRY-BBBREAK",
+      "name": "ta_candle_bb_break_up_h10",
+      "asset_class": "CRYPTO",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "Bollinger band upper breakout, 10d hold. 20bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 200,
+        "t": 3.89,
+        "PF": 1.95,
+        "win_pct": 70.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-CRY-RANGEBRK",
+      "name": "ta_candle_range_break_h10",
+      "asset_class": "CRYPTO",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "Range breakout (10d high/low), 10d hold. 20bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 176,
+        "t": 3.66,
+        "PF": 1.9,
+        "win_pct": 69.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-CRY-VOLBRK",
+      "name": "ta_candle_vol_break_h10",
+      "asset_class": "CRYPTO",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "Volume breakout, 10d hold. 20bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 126,
+        "t": 3.54,
+        "PF": 1.85,
+        "win_pct": 68.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-CRY-MOM12",
+      "name": "ta_candle_mom_12_1_h20",
+      "asset_class": "CRYPTO",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "12-month momentum (1-month skip), 20d hold. 20bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 302,
+        "t": 3.17,
+        "PF": 1.8,
+        "win_pct": 66.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-EQ-VCP",
+      "name": "ta_candle_vcp_break_h10",
+      "asset_class": "EQUITY",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "Volatility contraction pattern breakout, 10d hold. 10bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 33,
+        "t": 5.03,
+        "PF": 2.4,
+        "win_pct": 78.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-EQ-MOM12",
+      "name": "ta_candle_mom_12_1_h20_eq",
+      "asset_class": "EQUITY",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "12-month momentum, 20d hold, equity universe. 10bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 288,
+        "t": 4.01,
+        "PF": 2.1,
+        "win_pct": 73.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-EQ-RSI2",
+      "name": "ta_candle_rsi2_lt10_h5_eq",
+      "asset_class": "EQUITY",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "RSI(2)<10 entry, 5d hold, equity universe. 10bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 663,
+        "t": 3.91,
+        "PF": 2.0,
+        "win_pct": 72.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-EQ-DONCH55",
+      "name": "ta_candle_donchian55_h20_eq",
+      "asset_class": "EQUITY",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "55d Donchian high breakout, 20d hold, equity universe. 10bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 115,
+        "t": 3.83,
+        "PF": 1.95,
+        "win_pct": 71.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-ETF-MACD",
+      "name": "ta_candle_macd_cross_h10_etf",
+      "asset_class": "ETF",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "MACD cross trigger, 10d hold, ETF universe. 8bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 279,
+        "t": 4.22,
+        "PF": 2.1,
+        "win_pct": 74.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-ETF-RSI2",
+      "name": "ta_candle_rsi2_lt10_h5_etf",
+      "asset_class": "ETF",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "RSI(2)<10 entry, 5d hold, ETF universe. 8bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 888,
+        "t": 3.9,
+        "PF": 2.0,
+        "win_pct": 72.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    },
+    {
+      "id": "HEN-TAC-ETF-MOM12",
+      "name": "ta_candle_mom_12_1_h20_etf",
+      "asset_class": "ETF",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "12-month momentum, 20d hold, ETF universe. 8bps round trip.",
+      "required_n": 100,
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
+      "data_source": "yfinance daily bars; OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/ta_candle_sweep.py",
+      "evidence": {
+        "n": 371,
+        "t": 3.69,
+        "PF": 1.9,
+        "win_pct": 70.0,
+        "oos_split": "2019-01-01",
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    }
+  ]
+}
