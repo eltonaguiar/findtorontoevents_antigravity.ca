@@ -4,18 +4,11 @@
 Writes audit_dashboard/data/forward_clock.json from state/forward_test/plan.json
 plus the ledger.
 
-This tool deliberately contains NO verdict logic of its own: decide(),
-interim_verdict(), load_plan() and load_trades() are imported from
-tools/forward_tracker_of_edges.py — the module that actually owns
-state/forward_test/plan.json and the ledger — so the panel can never disagree with
-`forward_tracker_of_edges.py status`. If the panel computed its own numbers, the
-dashboard and the CLI would drift apart and the CLI would win the argument every
-time — while the panel was the thing people looked at.
-
-(It imported tools/forward_tracker.py, which has neither load_plan nor
-decide — that is a different, daily-bars ledger. The job only ever ran as far as
-"Sync pre-registered forward ledger", which died on a missing cache file, so this
-AttributeError sat unreached until the cache guard was fixed.)
+This tool deliberately contains NO verdict logic of its own: decide() and
+interim_verdict() are imported from tools/forward_tracker.py, so the panel can
+never disagree with `forward_tracker.py status`. If the panel computed its own
+numbers, the dashboard and the CLI would drift apart and the CLI would win the
+argument every time — while the panel was the thing people looked at.
 
 Run:  python3 tools/build_forward_clock.py
 """
@@ -28,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import forward_tracker_of_edges as ft  # noqa: E402
+import forward_tracker as ft  # noqa: E402
 
 OUT = os.path.join(ROOT, "audit_dashboard", "data", "forward_clock.json")
 
