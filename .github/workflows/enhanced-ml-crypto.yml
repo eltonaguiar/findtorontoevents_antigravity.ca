@@ -48,8 +48,14 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # yfinance is not optional here: the SPX/VIX external-feature fetch in
+          # the pipeline imports it, and without it every run logged
+          # "[external] SPX/VIX fetch failed: No module named 'yfinance'" and then
+          # exited 1 with "trained 0 models — failing critical train path"
+          # (runs 47520860716, 2026-12-05 and daily before it). It is already a
+          # requirements.txt dependency (yfinance>=0.2.50).
           pip install requests pandas numpy scikit-learn xgboost lightgbm \
-                    joblib scipy pyarrow pytz
+                    joblib scipy pyarrow pytz yfinance
 
       - name: Determine run mode (with stale-model detection)
         id: mode

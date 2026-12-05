@@ -23,6 +23,11 @@ on:
 jobs:
   ids:
     runs-on: ubuntu-latest
+    # Q8 in tools/gha_quality_framework.py requires a timeout on every job: a job
+    # with none can sit for the default 6 h, and this one is a two-minute pytest
+    # check. Added 2026-12-05 because the gate reported it as the single NEW
+    # blocking violation and failed the daily quality run on it.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
