@@ -302,10 +302,23 @@ def build_features(df: pd.DataFrame, btc_df: Optional[pd.DataFrame] = None,
         features["btc_return_1h"] = 0.0
         features["btc_return_24h"] = 0.0
     
-    # Fear & Greed (static for the batch, will be updated per scan)
-    features["fear_greed_index"] = fear_greed if fear_greed is not None else 50.0
-    # Funding rate
-    features["funding_rate"] = funding_rate if funding_rate is not None else 0.0
+    # Fear & Greed + funding rate (static for the batch, updated per scan).
+    #
+    # These are broadcast across every row, so a single non-finite input turns
+    # the whole column NaN -- and the trainer's `notna().all(axis=1)` mask then
+    # drops EVERY row. On 2026-12-05 that produced "Only 0 samples" for all 30
+    # pairs and failed run 47527125095 with "trained 0 models" while the data
+    # itself was fine. One unavailable macro input must degrade one feature, not
+    # erase the training set.
+    def _finite_or(value, default):
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return default
+        return v if np.isfinite(v) else default
+
+    features["fear_greed_index"] = _finite_or(fear_greed, 50.0)
+    features["funding_rate"] = _finite_or(funding_rate, 0.0)
     
     # Time encoding (cyclical)
     if hasattr(df.index, 'hour'):
