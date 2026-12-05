@@ -60,12 +60,14 @@ jobs:
 
       - name: Commit census
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/gha_workflow_census.json
-          if git diff --cached --quiet; then
+          # The helper does the add/commit/push AND retries the push, so do not
+          # pre-commit here: it used to commit first and then call the helper
+          # with no arguments, which died on `commit_msg="$1"` under `set -u`
+          # (`line 86: $1: unbound variable`) after the commit was already made.
+          if git diff --quiet -- reports/gha_workflow_census.json; then
             echo "census unchanged"
             exit 0
           fi
-          git commit -m "chore(gha): workflow census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
-          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh
+          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh \
+            "chore(gha): workflow census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" \
+            reports/gha_workflow_census.json

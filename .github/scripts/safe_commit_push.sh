@@ -83,6 +83,11 @@ _backoff_sleep() {
     sleep "$wait_time"
 }
 
+if [ $# -eq 0 ]; then
+    echo "ERROR: No commit message given. Usage: safe_commit_push.sh \"message\" <file> [file...]"
+    echo "       This helper commits and pushes; it is not a push-only tool."
+    exit 2
+fi
 commit_msg="$1"
 shift
 files_to_add=("$@")
