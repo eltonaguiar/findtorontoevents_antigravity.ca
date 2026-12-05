@@ -1478,6 +1478,30 @@ def _split_side_symbol(x):
     return x
 
 
+def _normalize_trade(x):
+    """Canonicalise one trade dict in place; idempotent.
+
+    Reuses _split_side_symbol() so the symbol/side convention is exactly the
+    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG) and
+    promotes date-only stamps (entry_date/exit_date) into the entry_ts/
+    exit_ts fields the hub reads, so every consumer sees a parseable timestamp.
+    """
+    if not isinstance(x, dict):
+        return x
+    x = _split_side_symbol(x)
+    if not x.get("entry_ts") and x.get("entry_date"):
+        x["entry_ts"] = x["entry_date"]
+    if not x.get("exit_ts") and x.get("exit_date"):
+        x["exit_ts"] = x["exit_date"]
+    return x
+
+
+def _normalize_trades(trs):
+    if isinstance(trs, list):
+        for t in trs:
+            _normalize_trade(t)
+    return trs
+
 def _norm_side(x):
     """Display side: replace underscore with space when a symbol is packed in."""
     s = str(x.get("side") or "")
@@ -1576,6 +1600,44 @@ def write_trade_log(recs):
         w.writeheader()
         w.writerows(recs)
     return path
+
+
+ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct"]
+
+
+def write_all_trades(rows, hub_dir=None):
+    """Consolidate every row's evidence.trades[] into one strict-JSON + CSV pair.
+
+    Each trade becomes {strategy_id, symbol, side, entry_ts, exit_ts, net_pct}.
+    Trades go through _normalize_trade() - the same canonicalisation the
+    rendered rows use - so symbols/sides here match the page, and the JSON is
+    written with allow_nan=False after _json_safe(), so it is strict JSON.
+    """
+    hub_dir = hub_dir or HUB
+    recs = []
+    for s in rows:
+        sid = s.get("id")
+        for x in ((s.get("evidence") or {}).get("trades") or []):
+            nx = _normalize_trade(x)
+            recs.append({
+                "strategy_id": sid,
+                "symbol": nx.get("symbol") or "n/a",
+                "side": nx.get("side"),
+                "entry_ts": nx.get("entry_ts") or nx.get("signal_ts") or nx.get("entry_date"),
+                "exit_ts": nx.get("exit_ts") or nx.get("exit_date"),
+                "net_pct": nx.get("net_pct"),
+            })
+    recs.sort(key=lambda r: (str(r["strategy_id"] or ""), str(r["entry_ts"] or ""),
+                             str(r["exit_ts"] or "")))
+    safe = _json_safe(recs)
+    jpath = os.path.join(hub_dir, "all_trades.json")
+    _write_atomic(jpath, json.dumps(safe, indent=2, allow_nan=False))
+    cpath = os.path.join(hub_dir, "all_trades.csv")
+    with open(cpath, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=ALL_TRADES_COLS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(safe)
+    return safe
 
 
 TRADE_TABLE = "strategy_hub_trades"
@@ -3056,6 +3118,7 @@ def render(rows, errors, agents):
     _write_atomic(os.path.join(HUB, "strategies_hub.json"),
                   json.dumps(_json_finite(payload), indent=2, allow_nan=False))
     write_trade_log(_recs)
+    write_all_trades(rows)
 
     # One yardstick per class, so the row badge and the class leaderboard cannot
     # disagree about the same row: the badge used to always say SPY, while the
