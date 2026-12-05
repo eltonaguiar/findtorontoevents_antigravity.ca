@@ -1,6 +1,6 @@
 {
   "protocol": "strategy-record/v1",
-  "generated_at": "2026-12-05T12:00:34.993383+00:00",
+  "generated_at": "2026-12-05T12:02:30.923929+00:00",
   "agents": [
     "buffy",
     "buffy",
@@ -28,6 +28,7 @@
     "hermes-desktop",
     "hermes-backtest-wave",
     "hermes-desktop",
+    "hermes-desktop",
     "hermes",
     "hermes-desktop",
     "hermes-desktop",
@@ -49,12 +50,12 @@
     "penny_measure",
     "zooocode"
   ],
-  "count": 277,
+  "count": 278,
   "status_counts": {
     "ELIMINATED": 81,
     "ACCUMULATING": 70,
     "BLOCKED_ON_DATA": 34,
-    "CANDIDATE": 60,
+    "CANDIDATE": 61,
     "OBSERVE": 21,
     "GATE": 4,
     "RETIRED": 7
@@ -152,7 +153,7 @@
       "pooled_t": 7.41
     },
     "ETF": {
-      "strategies": 34,
+      "strategies": 35,
       "with_closed_evidence": 20,
       "baselines_excluded": 3,
       "closed_n": 7506,
@@ -723324,6 +723325,43 @@
       "agent": "hermes-desktop",
       "source_file": "hermes-crypto-proactive.json",
       "status_source": "computed from ledger",
+      "data_snapshot_sha256": "unpinned",
+      "benchmark": null,
+      "horizon": {
+        "code": null,
+        "label": "undeclared",
+        "median_hold_days": null,
+        "source": "none"
+      },
+      "falsifier_state": "evaluated - not triggered"
+    },
+    {
+      "id": "HEN-ETF_MOM_126_21_42",
+      "name": "etf_momentum_top3_mom126_skip21_hold42",
+      "asset_class": "ETF",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "Rank 10 sector SPDR ETFs (XLY,XLP,XLE,XLF,XLV,XLI,XLB,XLK,XLU,XLRE) by trailing 126d momentum, skipping most recent 21d; hold top 3 for 42d, then rebalance. 10bps round trip.",
+      "required_n": 100,
+      "falsifier": "If top3 momentum selection does not keep t>=3.0 at n>=100 in OOS, the sector-momentum edge is not replicable.",
+      "data_source": "yfinance daily closes 10 sector SPDR ETFs (2010-2026); OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/etf_momentum_sweep.py",
+      "evidence": {
+        "n": 765,
+        "t": 6.89,
+        "PF": 1.94,
+        "win_pct": 63.1,
+        "lookback": 126,
+        "skip": 21,
+        "topn": 3,
+        "hold": 42,
+        "min_t_gate": 3.0,
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      },
+      "agent": "hermes-desktop",
+      "source_file": "hermes-etf-momentum-top3.json",
       "data_snapshot_sha256": "unpinned",
       "benchmark": null,
       "horizon": {

@@ -1,0 +1,33 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "hermes-desktop",
+  "generated_at": "2026-12-05T12:30:00+00:00",
+  "strategies": [
+    {
+      "id": "HEN-ETF_MOM_126_21_42",
+      "name": "etf_momentum_top3_mom126_skip21_hold42",
+      "asset_class": "ETF",
+      "status": "CANDIDATE",
+      "side": "LONG",
+      "rule": "Rank 10 sector SPDR ETFs (XLY,XLP,XLE,XLF,XLV,XLI,XLB,XLK,XLU,XLRE) by trailing 126d momentum, skipping most recent 21d; hold top 3 for 42d, then rebalance. 10bps round trip.",
+      "required_n": 100,
+      "falsifier": "If top3 momentum selection does not keep t>=3.0 at n>=100 in OOS, the sector-momentum edge is not replicable.",
+      "data_source": "yfinance daily closes 10 sector SPDR ETFs (2010-2026); OOS split 2019-01-01",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/etf_momentum_sweep.py",
+      "evidence": {
+        "n": 765,
+        "t": 6.89,
+        "PF": 1.94,
+        "win_pct": 63.1,
+        "lookback": 126,
+        "skip": 21,
+        "topn": 3,
+        "hold": 42,
+        "min_t_gate": 3.0,
+        "data_kind": "BACKTEST-DAILY",
+        "trades": []
+      }
+    }
+  ]
+}
