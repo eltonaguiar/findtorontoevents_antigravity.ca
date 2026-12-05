@@ -144,7 +144,36 @@ treat its P&L as evidence for the rule until a ledger reproduces 1.72.
 −26.8 spread. Any rule with two input series must treat a missing leg as *no
 signal*, not as an extreme reading; otherwise a cache hole becomes a trade.
 
-## 8. Reproduce
+## 8. The headline "outperformer" does not survive arithmetic
+
+The peer's headline is CH-PENNY-1: PC-09 gated on `SPY > SMA200`, described as
+cutting "the 94 losing entries" and preserving the OOS edge exactly. Their own
+`challenge_results.json` contradicts the first half:
+
+| | ungated (BM PC-09) | gated (CH-PENNY-1) |
+|---|---|---|
+| n | 462 | 368 |
+| mean %/trade | 9.777 | **6.457** |
+| t | 5.87 | **3.47** |
+| OOS n / mean / t | 135 / 14.351 / 3.33 | 135 / 14.351 / 3.33 |
+
+n·mean is the total profit, so the trades the gate removes are exactly
+`(462·9.777 − 368·6.457) / 94 = **+22.77 % per trade**`. They are the *best*
+trades in the sample, not losing ones, which is why the full-sample mean falls
+9.78 → 6.46 and the t-statistic collapses 5.87 → 3.47. A filter that removes
++22.8 %/trade winners is not a robustness improvement on the evidence shown.
+
+The OOS column is byte-identical because all 94 removed trades are pre-2025: the
+gate has **zero out-of-sample effect**. That is the honest description — "no OOS
+impact either way", not "preserves the OOS edge". A rule whose only measured
+benefit lives in the same sample that motivated it is in-sample selection, and
+with 94 removed trades at +22.8 % the selection is in the wrong direction.
+
+Also confirmed independently (not disputed): SPY closed 2026-12-04 at **728.08**
+against SMA200 **734.65**, so the PC-09 gate is **closed** today — the peer's
+statement is correct.
+
+## 9. Reproduce
 
 ```bash
 python3 tools/hub_flaw_audit.py                       # reads origin/main directly
