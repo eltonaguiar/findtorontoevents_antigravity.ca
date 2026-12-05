@@ -1,0 +1,208 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-05T00:00:00-05:00",
+  "horizon": {
+    "start": "2026-12-05",
+    "end": "2026-12-10",
+    "label": "5-day forward (T+5)"
+  },
+  "classes": [
+    {
+      "class": "CRYPTO",
+      "stance": "CANDIDATE",
+      "best_live_candidate": "R6_crypto_rp_mom_top3 (mom126_skip21_hold42 BTC/ETH/SOL risk-parity)",
+      "prediction": "Momentum drift; BTC-USD median +2-3% over 5d",
+      "falsifier": "BTC-USD closes 12/10 below 12/04 close; R6 signal flips short"
+    },
+    {
+      "class": "EQUITY",
+      "stance": "CANDIDATE",
+      "best_live_candidate": "HERMES-N01 (vol_squeeze_trend, magnitude-vol, n=841 t=5.4 mn=1.89%)",
+      "prediction": "SPY holds stop (734.94) and reaches within 50bp of tp (749.01) by 12/10",
+      "falsifier": "SPY below 734.94 or vol_squeeze fires no entry"
+    },
+    {
+      "class": "ETF",
+      "stance": "CANDIDATE",
+      "best_live_candidate": "ETF-SWEEP-1 (top3_mom126_skip21_hold42, n=765 t=5.61 mn=1.75%)",
+      "prediction": "Top-3 basket (SPY/QQQ/XLK proxy) +1-2% net 5d",
+      "falsifier": "Held ETF net negative 5d; rebalance skip fires"
+    },
+    {
+      "class": "BOND",
+      "stance": "NEUTRAL",
+      "best_live_candidate": "CH-C3 (credit_appetite_hyg_vs_ief, n=232 t=2.129 mn=0.32%)",
+      "prediction": "HYG rally persists vs IEF; 5d signal positive sub-breakeven",
+      "falsifier": "HYG 5d return negative; HYG-IEF spread narrows >0.5%"
+    },
+    {
+      "class": "FOREX",
+      "stance": "NEGATIVE",
+      "best_live_candidate": "HERMES-02 (zscore_200d_fade, n=86 t=2.74 mn=0.39%)",
+      "prediction": "EURUSD=X z-score within 1σ; fade net ~0",
+      "falsifier": "EURUSD=X or GBPUSD=X breaks >1.5σ z-score"
+    },
+    {
+      "class": "COMMODITY",
+      "stance": "CANDIDATE",
+      "best_live_candidate": "HERMES-N03 (sma200_trend_h60_3atr, n=637 t=3.59 mn=1.91%, open CL=F/NG=F)",
+      "prediction": "NG=F >3.30 (+3-5%); CL=F recovers toward 89",
+      "falsifier": "NG=F <3.00; CL=F <78.00"
+    },
+    {
+      "class": "FUTURES",
+      "stance": "CANDIDATE",
+      "best_live_candidate": "HERMES-N04 (donchian20_breakout_h40_2atr, n=625 t=2.94 mn=1.52%, open NG=F LONG)",
+      "prediction": "NG=F 20d donchian holds above 3.44 entry",
+      "falsifier": "NG=F <3.30 (donchian lower) or N04 due-days expire"
+    },
+    {
+      "class": "PENNY",
+      "stance": "WEAK CANDIDATE",
+      "best_live_candidate": "PC-11 (cheap oversold-uptrend pullback, n=293 t=3.2 mn=4.47%)",
+      "prediction": "0-2 signals; median net +0.5%/trade",
+      "falsifier": "PC-11 fires 0 entries or next trade net negative"
+    },
+    {
+      "class": "OPTIONS",
+      "stance": "NEUTRAL",
+      "best_live_candidate": "OPTIONS_VXX_CONTANGO_TREND (short VXX when contango, n=136 t=2.11 mn=1.72%)",
+      "prediction": "VXX drifts -3-5% in contango",
+      "falsifier": "VIX backwardation flips; VXX >21.50 2+ consecutive days"
+    },
+    {
+      "class": "MEMECOIN",
+      "stance": "FRAGILE",
+      "best_live_candidate": "HERMES-N05 (doge_btc_ratio_lb10, n=125 t=2.18 mn=8.11%, open DOGE-USD LONG)",
+      "prediction": "DOGE >0.0505 stop; ratio reverts toward 0.0577",
+      "falsifier": "DOGE <0.0505 stop hit; N05 TIME exit at loss"
+    }
+  ],
+  "signals": [
+    {
+      "symbol": "SPY",
+      "signal": "T-CONTROL-SPY sleeve LONG 739.63 tp 749.01 sl 734.94",
+      "trigger": "Bracket exp 12/10",
+      "action": "tp hit take; sl hit exit"
+    },
+    {
+      "symbol": "NG=F",
+      "signal": "Dual long N03+N04",
+      "trigger": "N03: 3.214/2.74; N04: 3.449/2.994",
+      "action": "<3.30 breach warning"
+    },
+    {
+      "symbol": "CL=F",
+      "signal": "N03 aging 40d",
+      "trigger": "Entry 89.00 last 83.19 sl 75.04",
+      "action": "<80 fail; >86 re-accel"
+    },
+    {
+      "symbol": "DOGE-USD",
+      "signal": "N05 on stop watch",
+      "trigger": "0.0577→0.0537 -7.01% sl 0.0505 due 4d",
+      "action": "Stop-hit risk elevated"
+    },
+    {
+      "symbol": "VXX",
+      "signal": "N06 contango short",
+      "trigger": "21.99→20.51 +6.51% due 6d",
+      "action": ">22 = stress; track contango"
+    },
+    {
+      "symbol": "EURUSD=X",
+      "signal": "FX monitor only (no edge)",
+      "trigger": "z-range bound",
+      "action": "Regime break only if >1.5σ"
+    },
+    {
+      "symbol": "BTC-USD",
+      "signal": "Crypto momentum",
+      "trigger": "R6 signal active if >SMA200",
+      "action": "<94K = mom risk"
+    },
+    {
+      "symbol": "TLT",
+      "signal": "Bond baseline; CH-C3 active",
+      "trigger": "HYG vs IEF spread",
+      "action": "HYG underperform = risk-off"
+    }
+  ],
+  "verification": {
+    "rubric": [
+      {
+        "class": "CRYPTO",
+        "check": "BTC-USD close",
+        "data_source": "yfinance BTC-USD daily close",
+        "comparison": "Compare 12/10 close vs 12/04 close. FALSIFIED if 12/10 close <= 12/04 close OR R6 signal flipped short"
+      },
+      {
+        "class": "EQUITY",
+        "check": "SPY level vs stop/tp bracket",
+        "data_source": "yfinance SPY daily close or intraday low",
+        "comparison": "FALSIFIED if SPY intraday < 734.94 any day 12/05-12/10, OR SPY 12/10 close <= 734.94"
+      },
+      {
+        "class": "ETF",
+        "check": "SPY/QQQ/XLK basket return",
+        "data_source": "yfinance SPY, QQQ, XLK close",
+        "comparison": "Compute 5d total return (12/10 close vs 12/05 close). FALSIFIED if net negative or rebalance skip fired"
+      },
+      {
+        "class": "BOND",
+        "check": "HYG 5d return & HYG-IEF spread",
+        "data_source": "yfinance HYG, IEF close",
+        "comparison": "FALSIFIED if HYG 12/10 close <= HYG 12/05 close, OR (HYG/IEF ratio at 12/10) >= (HYG/IEF ratio at 12/05) - 0.005"
+      },
+      {
+        "class": "FOREX",
+        "check": "EURUSD=X z-score deviation",
+        "data_source": "yfinance EURUSD=X daily close, 200d lookback",
+        "comparison": "FALSIFIED if EURUSD=X or GBPUSD=X deviates >1.5σ from 200d mean at any 12/10 close"
+      },
+      {
+        "class": "COMMODITY",
+        "check": "NG=F & CL=F levels",
+        "data_source": "yfinance NG=F, CL=F daily close",
+        "comparison": "FALSIFIED if NG=F 12/10 close < 3.00, OR CL=F 12/10 close < 78.00"
+      },
+      {
+        "class": "FUTURES",
+        "check": "NG=F donchian level",
+        "data_source": "yfinance NG=F daily close",
+        "comparison": "FALSIFIED if NG=F 12/10 close < 3.30, OR N04 position was closed due-to-days"
+      },
+      {
+        "class": "PENNY",
+        "check": "PC-11 signal count & trade P&L",
+        "data_source": "Strategy log (cannot verify from price-only; assumptions needed)",
+        "comparison": "FALSIFIED if PC-11 fired 0 entries 12/05-12/10, OR next closed trade net negative. NOTE: requires manual strategy-log cross-check"
+      },
+      {
+        "class": "OPTIONS",
+        "check": "VXX level & VIX structure",
+        "data_source": "yfinance VXX daily close; VIX term structure from CBOE data",
+        "comparison": "FALSIFIED if VIX backwardation (front > next) any day, OR VXX close > 21.50 for 2+ consecutive days 12/05-12/10"
+      },
+      {
+        "class": "MEMECOIN",
+        "check": "DOGE-USD stop & ratio",
+        "data_source": "yfinance DOGE-USD daily close",
+        "comparison": "FALSIFIED if DOGE-USD intraday < 0.0505 any day, OR N05 was TIME-exited at a loss"
+      }
+    ]
+  },
+  "baselines": {
+    "note": "Live yfinance fetches (2026-12-05) - genuine, cross-checked by parent probe. These differ from some levels quoted in the source outlook class_predictions.md (e.g. SPY 728.08 live vs 739.63 signal entry; BTC-USD 43.5K live vs ~94K mom-risk line; DOGE 0.0436 vs 0.0577). Verification rubric uses these LIVE baselines as T0; the md levels are reference only. Where a falsifier is already violated at T0 (e.g. SPY < 734.94 stop), that class is immediately FALSIFIED.",
+    "SPY": {"price": 728.08, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "NG=F": {"price": 3.584, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "CL=F": {"price": 83.15, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "DOGE-USD": {"price": 0.0436, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "VXX": {"price": 20.54, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "EURUSD=X": {"price": 1.0813, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "BTC-USD": {"price": 43484.69, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "TLT": {"price": 80.51, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "HYG": {"price": 76.35, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"},
+    "IEF": {"price": 90.88, "currency": "USD", "source": "yfinance", "fetched_at": "2026-12-05"}
+  }
+}
