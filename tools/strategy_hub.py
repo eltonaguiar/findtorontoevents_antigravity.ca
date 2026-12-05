@@ -49,7 +49,13 @@ MANDATORY = ["id", "name", "asset_class", "side", "status", "rule",
 CLASSES = ["CRYPTO", "EQUITY", "ETF", "FOREX", "COMMODITY", "BOND",
            "FUTURES", "PENNY", "MEMECOIN", "OPTIONS", "PREDICTION"]
 STATUSES = ["PROVEN", "FORWARD", "CANDIDATE", "ACCUMULATING", "OBSERVE",
-            "ELIMINATED", "BLOCKED_ON_DATA", "GATE"]
+            "ELIMINATED", "BLOCKED_ON_DATA", "GATE", "RETIRED"]
+# A submitter's own ELIMINATED/RETIRED is a WITHDRAWAL, not a datum for the ladder.
+# The ladder may never promote a withdrawn row back up from its old ledger: R13_meme_rev
+# shipped ELIMINATED ("Artifact: sub-tick quantized prices ... retired pending tick-data
+# re-run") and the hub re-laddered its 53 trades to CANDIDATE, which is the board claiming
+# a strategy its own author had already retracted.
+WITHDRAW_STATUSES = ("ELIMINATED", "RETIRED")
 COST = {"CRYPTO": 20, "EQUITY": 10, "ETF": 8, "FOREX": 4, "COMMODITY": 12,
         "BOND": 6, "MEMECOIN": 60, "PENNY": 30, "OPTIONS": 25, "FUTURES": 6,
         "PREDICTION": 0}
@@ -88,10 +94,22 @@ def clustered_stats(trades):
     (n / clusters) says how many trades one real episode was worth.
     """
     pairs = []
+    day_keys = []
     for t in trades:
         if not isinstance(t.get("net_pct"), (int, float)):
             continue
-        day = str(t.get("entry_ts") or t.get("signal_ts") or t.get("exit_ts") or "")[:10]
+        # entry_utc/exit_utc come last: some ledgers (R6, R18, R2, R13) are
+        # stamped only in UTC, and without these keys every trade collapsed
+        # into one empty-day cluster, so the hub displayed the iid t under a
+        # clustering label.
+        for _k in ("entry_ts", "signal_ts", "exit_ts", "entry_utc", "exit_utc"):
+            if t.get(_k):
+                day_keys.append(_k)
+                break
+        else:
+            day_keys.append(None)
+        day = str(t.get("entry_ts") or t.get("signal_ts") or t.get("exit_ts")
+                  or t.get("entry_utc") or t.get("exit_utc") or "")[:10]
         pairs.append((day, float(t["net_pct"])))
     if not pairs:
         return {}
@@ -108,8 +126,14 @@ def clustered_stats(trades):
         by_day.setdefault(day, []).append(v)
     day_means = [sum(v) / len(v) for v in by_day.values()]
     n, k = len(pairs), len(day_means)
+    # The dominant stamp kind is what the label reports: a ledger stamped in
+    # UTC is still entry-date clustered, but the reader deserves to know which
+    # key produced the dates.
+    _known = [x for x in day_keys if x]
+    day_source = max(set(_known), key=_known.count) if _known else None
     return {"n": n, "n_clusters": k,
             "t_iid": _t([v for _, v in pairs]), "t_clustered": _t(day_means),
+            "day_source": day_source,
             "design_effect": round(n / k, 2) if k else None}
 
 
@@ -144,10 +168,21 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
             return True, "t %.2f < %.2f at n=%d" % (t, thr, n), None
         if n < max(nmin, 30):
             return False, None, "t clause not yet evaluable (n=%d)" % n
-    m = re.search(r"pf\s*<=?\s*([0-9.]+)", low)
+    # The n qualifier only binds to the PF clause when no " or " sits between
+    # them: in "PF < 0.8 or mean net <= 0 at n>=100" the n>=100 belongs to the
+    # mean clause, and reading it as PF's would gate the PF kill at 100.
+    m = re.search(r"pf\s*<=?\s*([0-9.]+)(?:(?!\bor\b)[^.;])*?at\s*n\s*>=?\s*(\d+)", low)
+    if not m:
+        m = re.search(r"pf\s*<=?\s*([0-9.]+)", low)
     if m:
         thr = float(m.group(1))
-        if n >= 30 and isinstance(pf, (int, float)) and pf < thr:
+        nmin = int(m.group(2)) if m.lastindex and m.lastindex >= 2 else 30
+        # An explicit "at n>=N" in the PF clause is part of the rule: BD-05 was
+        # eliminated at n=48 against a falsifier that says PF<0.8 AT n>=100.
+        # Evaluating it early kills a row the author never armed.
+        if n < nmin:
+            return False, None, "PF clause not yet evaluable (n=%d < %d)" % (n, nmin)
+        if isinstance(pf, (int, float)) and pf < thr:
             return True, "PF %.2f < %.2f at n=%d" % (pf, thr, n), None
     if re.search(r"excess[^.;]*?<=?\s*0", low):
         if excess is None:
@@ -504,13 +539,15 @@ def reclassify_from_trades(rows, default_tier=None):
 
     The ladder must never read a headline a submitter shipped next to its own
     trades: the two can disagree, so the numbers are rebuilt from per-trade rows
-    and the status is derived from them. Called twice - on ingest, and again after
-    apply_measured_ledgers() attaches measured trades to rows that shipped n=0.
-    Without the second call a row that arrives with no evidence keeps the OBSERVE
-    the ladder gave it at n=0 and never sees the measurement it was given.
+    and the status is derived from them. This is called twice - once on ingest,
+    and again after apply_measured_ledgers() attaches measured trades to rows
+    that shipped n=0. The second call is the whole point: a row that arrives with
+    no evidence and receives 933 measured trades must be classified on those
+    trades, not stamped OBSERVE because the ladder ran before they existed.
 
-    default_tier stamps trades that carry no tier of their own: a measured ledger
-    is a bar replay, so callers pass BACKTEST and the FORWARD/PROVEN cap binds.
+    default_tier stamps trades that carry no tier of their own. A measured ledger
+    is a bar replay, so callers pass BACKTEST - otherwise a replay could reach
+    FORWARD/PROVEN, which are words reserved for validation ahead of the data.
     """
     # The ledger is the source of truth. If per-trade rows exist, recompute n / mean / t
     # from them and derive the status from the pre-registered ladder - never trust a
@@ -538,8 +575,13 @@ def reclassify_from_trades(rows, default_tier=None):
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
             ev["t"] = round(t, 2) if t is not None else None
             ev["t_iid"] = round(t_iid, 2) if t_iid is not None else None
-            ev["t_source"] = ("entry-date clustered" if _cs.get("t_clustered") is not None
-                              else "trade-level (one trade per date)")
+            ev["t_source"] = (
+                "entry-date clustered (%s)" % _cs["day_source"]
+                if _cs.get("t_clustered") is not None and _cs.get("day_source")
+                else "entry-date clustered" if _cs.get("t_clustered") is not None
+                else "trade-level (single cluster: all trades share one date)"
+                if _cs.get("n_clusters") == 1
+                else "trade-level (no trade carries a date)")
             ev["n_clusters"] = _cs.get("n_clusters")
             ev["design_effect"] = _cs.get("design_effect")
             # Always recompute PF from ledger sums (never trust a submitted PF, and
@@ -564,17 +606,15 @@ def reclassify_from_trades(rows, default_tier=None):
             s["status"] = ladder(n, mean, t, pf)
             # FORWARD and PROVEN mean "validated ahead of the data". A bar replay cannot
             # earn those words no matter how good the t-stat is; it caps at CANDIDATE.
-            if str(tier).upper() == "BACKTEST" and s["status"] in ("FORWARD", "PROVEN"):
+            # Only a forward tier may promote: the check used to fire on an exact
+            # "BACKTEST" match, so a row whose tiers were MIXED or unstated walked
+            # past the cap and the TL;DR's top pick claimed FORWARD on evidence it
+            # had never earned (S1_mega_rsi30_20d, 246 trades, tier MIXED).
+            if (s["status"] in ("FORWARD", "PROVEN")
+                    and str(tier).upper() not in ("PAPER_FORWARD", "LIVE_PAPER")):
                 s["status"] = "CANDIDATE"
-                s["status_note"] = "capped: BACKTEST evidence cannot be FORWARD/PROVEN"
-            # A clustered t can carry the opposite sign to the trade-level mean when
-            # days hold unequal numbers of trades (FX-05: mean -0.047%, clustered t
-            # +0.20). The ladder decides on the mean rule, so say which number decided
-            # instead of publishing a row that looks self-contradictory.
-            if t is not None and mean and t * mean < 0:
-                s["status_note"] = ("ladder read the trade-level mean (%+.3f%%); the "
-                                    "entry-clustered t (%+.2f) is opposite-signed because "
-                                    "days carry unequal trade counts" % (mean, t))
+                s["status_note"] = ("capped: %s evidence cannot be FORWARD/PROVEN"
+                                    % (str(tier).upper() if tier else "unstated"))
             # A family-proxy measurement is evidence about the FAMILY, not about the
             # row's own rule on its own symbols, so it may neither promote nor kill the
             # row. Without this cap the scanner silently eliminated 6 rows and promoted
@@ -584,6 +624,19 @@ def reclassify_from_trades(rows, default_tier=None):
                 s["status_source"] = "proxy measurement - ladder not applied"
             else:
                 s["status_source"] = "computed from ledger"
+            # A withdrawal outranks the ladder. The submitter retracted the row (it
+            # shipped ELIMINATED/RETIRED), so its old ledger is not a licence to
+            # promote it back: only NEW forward-tier evidence can reopen it, which
+            # is the same rule that lets a forward ledger outrank a backtest one.
+            _fwd = any(str(tr.get("tier") or "").upper() in ("PAPER_FORWARD", "LIVE_PAPER")
+                       for tr in tr)
+            if s.get("status_submitted") in WITHDRAW_STATUSES and not _fwd:
+                s["status_before_withdraw"] = s["status"]
+                s["status"] = s["status_submitted"]
+                s["status_source"] = "submission (withdrawn)"
+                s["status_note"] = ("withdrawn by %s: %s"
+                                    % (s.get("agent") or "submitter",
+                                       (s.get("submission_note") or "no reason given")[:240]))
 
 
 def ingest():
@@ -615,6 +668,13 @@ def ingest():
             s = dict(s)
             s["agent"] = d.get("agent")
             s["source_file"] = os.path.basename(p)
+            # A submitter may WITHDRAW its own row (ELIMINATED/RETIRED). Re-laddering
+            # the ledger later would quietly promote it back, so the submitted status
+            # is captured here, before reclassify_from_trades() overwrites `status`.
+            if s.get("status") in WITHDRAW_STATUSES:
+                s["status_submitted"] = s["status"]
+                s["submission_note"] = (s.get("status_note") or s.get("notes")
+                                        or (s.get("evidence") or {}).get("notes"))
             s["code_path"] = (s.get("code_path") or s.get("source_doc")
                               or (d.get("code_path") if isinstance(d.get("code_path"), str) else ""))
             rows.append(s)
@@ -792,7 +852,10 @@ def spy_series():
     """SPY daily closes, cached. The benchmark every row is judged against."""
     if _SPY:
         return _SPY
-    for rel in ("data/cache/live_daily/SPY.csv", "data/research_cache/SPY.csv"):
+    # 2026-12-04: prefer the full-history hub_scan cache (1993+). The research_cache
+    # copy held only 2021-12-06+ and deflated every benchmark (5y return annualized
+    # over a 45y window). Longest available series wins by position, not content.
+    for rel in ("data/cache/hub_scan/SPY_1d.csv", "data/cache/live_daily/SPY.csv", "data/research_cache/SPY.csv"):
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
@@ -879,6 +942,269 @@ def benchmark_vs_spy(s):
             "verdict": "IS_BENCHMARK" if is_bench else
                        ("LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK")}
 
+
+def last_closed_trade(s):
+    """Date of the most recent closed trade in a row's own ledger."""
+    best = None
+    for x in ((s.get("evidence") or {}).get("trades") or []):
+        if not isinstance(x.get("net_pct"), (int, float)):
+            continue
+        d = _dts(x.get("exit_ts") or x.get("entry_ts"))
+        if d is None:
+            continue
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=_dt.timezone.utc)
+        if best is None or d > best:
+            best = d
+    return best
+
+
+def staleness_days(s, ref=None):
+    """Days since the row's last closed trade, or None without a dated ledger.
+
+    A rule whose last closed trade is from 2021 has not been tested on the years
+    since. Sitting beside a row that closed yesterday implies a freshness its
+    evidence does not have, and a reader quoting both as "current" is wrong.
+    """
+    d = last_closed_trade(s)
+    if d is None:
+        return None
+    ref = ref or _dt.datetime.now(_dt.timezone.utc)
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=_dt.timezone.utc)
+    return max(0, (ref - d).days)
+
+
+def ladder_of(s):
+    """The published ladder re-applied to this row's own evidence.
+
+    Calls the SAME `ladder()` that ingest uses, then applies the two documented
+    caps, instead of re-implementing the thresholds. The first version of this
+    function reinvented them and reported 40 disagreements, 30 of which were its
+    own arithmetic: FORWARD is capped at CANDIDATE on BACKTEST evidence, and the
+    ladder never eliminates on t alone (a t of -3 on two trades is arithmetic,
+    not a verdict). A recompute that disagrees with the code it describes is
+    worse than no recompute.
+    """
+    ev = s.get("evidence") or {}
+    n = ev.get("n") or 0
+    m, t, pf = ev.get("mean_net_pct"), ev.get("t"), ev.get("pf")
+    # A forward ledger outranks the backtest one: it is the only evidence that
+    # cannot be fitted to the data it scores.
+    fw = ev.get("forward") or {}
+    if ((fw.get("n") or 0) >= 100 and (fw.get("mean_net_pct") or 0) > 0
+            and (fw.get("t") or 0) >= 2 and (fw.get("pf") or 0) >= 1.2):
+        return "FORWARD"
+    if not n:
+        return "OBSERVE"
+    if not isinstance(m, (int, float)):
+        return "ACCUMULATING"
+    st = ladder(n, m, t, pf)
+    if st in ("FORWARD", "PROVEN"):
+        _tier = str(s.get("tier") or "")
+        if _tier.upper() not in ("PAPER_FORWARD", "LIVE_PAPER"):
+            st = "CANDIDATE"
+    if str(ev.get("measure_note") or "").startswith("family-proxy"):
+        st = "OBSERVE"
+    if str(s.get("falsifier_state") or "") == "TRIGGERED":
+        st = "ELIMINATED"
+    return st
+
+
+# ---------------------------------------------------------------------------
+# Plain-English layer.
+#
+# An operator reads this page before the person who wrote the rule does, and a
+# bare label ("in-sample only", "t", "PF") is a dead end for them - they cannot
+# tell whether it is good news or bad news. So every technical word goes through
+# jarg(), which renders a dotted underline carrying a one-line definition, and
+# every section opens with slead(), which says what the section means before it
+# shows a single number.
+
+JARGON = {
+    "forward": "Trades recorded after the rule was written down and marked as they "
+               "happened. The only evidence that can ever promote a rule.",
+    "backtest": "A replay of the rule over past price bars. It is a history test, "
+                "not money and not a forecast.",
+    "in-sample": "Scored on the same history the rule was tuned on. The rule was "
+                 "chosen because it looked good there, so that score flatters it.",
+    "in-sample only": "Scored on the history it was tuned on and never re-tested on "
+                      "later data, so the number is the best case, not a forecast.",
+    "out-of-sample": "Scored on later bars that the tuning never saw. This is the "
+                     "first number that can be trusted.",
+    "OOS": "Out-of-sample: the slice of history hidden while the rule was tuned, "
+           "then used once as a check.",
+    "holdout": "A block of later data kept back and looked at once, after the rule "
+               "was frozen.",
+    "t": "How many standard errors the average sits away from zero. Under 2 it "
+         "cannot be told apart from luck.",
+    "clustered t": "Significance counted per entry date rather than per trade, "
+                   "because twenty symbols entering on the same day are one bet, "
+                   "not twenty.",
+    "PF": "Profit factor: total wins divided by total losses. 1.2 means 1.20 won "
+          "for every 1.00 lost.",
+    "DSR": "Deflated Sharpe ratio: a Sharpe ratio discounted for how many variants "
+           "were tried before the winner was picked.",
+    "deflated": "Adjusted downward for the number of variants tried, so a lucky "
+                "sweep does not read as a discovery.",
+    "lift": "Return above simply buying and holding the same asset.",
+    "excess": "Return above the thing you could have bought instead - usually "
+              "buy-and-hold.",
+    "n": "Closed round trips after cost. Not signals, not open positions.",
+}
+
+
+def jarg(label, term=None):
+    """A technical word that defines itself on hover."""
+    desc = JARGON.get(term or label)
+    if not desc:
+        return label
+    return "<abbr class='j' title='%s'>%s</abbr>" % (html.escape(desc, quote=True), label)
+
+
+def slead(tag, text, tone="info"):
+    """The 'what this section means' strip that sits under every heading."""
+    return ("<div class='slead %s'><span class='tag'>%s</span><div>%s</div></div>"
+            % (tone, html.escape(tag), text))
+
+
+def glossary_panel():
+    """One line per technical word, so no label on the page is a dead end."""
+    order = ["forward", "backtest", "in-sample", "out-of-sample", "holdout",
+             "OOS", "t", "clustered t", "PF", "DSR", "deflated", "lift",
+             "excess", "n"]
+    trs = ["<tr><td><code>%s</code></td><td>%s</td></tr>" % (html.escape(k), html.escape(JARGON[k]))
+           for k in order if JARGON.get(k)]
+    return ("<details class='zone' open><summary>Glossary &mdash; every technical word on "
+            "this page, in one line <small>%d terms</small></summary><div class='zonebody'>"
+            "<table class='legend'><tr><th>term</th><th>plain English</th></tr>%s</table>"
+            "</div></details>" % (len(trs), "".join(trs)))
+
+
+def misread_panel(rows):
+    """Units and staleness - the traps that turn this page into a wrong decision.
+
+    Written after an outside model read four live rows and reported a per-trade
+    mean as an annual edge, an 11-trade bucket as out-of-sample confirmation, and
+    a ledger that stops in 2021 as a current result. Every number below is read
+    from the same payload the table uses, so the examples cannot go stale.
+    """
+    def pct(v):
+        return ("%+.3f%%" % v) if isinstance(v, (int, float)) else "&mdash;"
+
+    def ann(v):
+        return ("%+.1f%%" % v) if isinstance(v, (int, float)) else "&mdash;"
+
+    live = [s for s in rows
+            if isinstance((s.get("evidence") or {}).get("mean_net_pct"), (int, float))]
+    # 1. per-trade mean vs the same row compounded per year
+    cand = [s for s in live
+            if s["evidence"]["mean_net_pct"] > 0
+            and isinstance((s.get("benchmark") or {}).get("strat_ann_pct"), (int, float))]
+    pt = max(cand, key=lambda s: s["evidence"].get("n") or 0) if cand else None
+    pt_html = ("<b>%s</b>: %s mean net <i>per closed trade</i> across %s trades is "
+               "%s <i>per year</i> compounded &mdash; the same row, two units, both "
+               "correct. A summary that prints one and labels it the other is wrong."
+               % (html.escape(pt["name"]), pct(pt["evidence"]["mean_net_pct"]),
+                  pt["evidence"].get("n"), ann(pt["benchmark"]["strat_ann_pct"])))
+
+    # 2. a compounded annual figure that can print -100% while the per-trade mean
+    #    is a small negative number
+    wiped = [s for s in live
+             if isinstance((s.get("benchmark") or {}).get("strat_ann_pct"), (int, float))
+             and s["benchmark"]["strat_ann_pct"] <= -50]
+    w = base = None
+    if wiped:
+        w = max(wiped, key=lambda s: s["evidence"].get("n") or 0)
+        base = w["benchmark"]
+    wipe_html = ("" if not w else
+                 "<b>%s</b> reads %s per trade &mdash; almost flat &mdash; and %s per year "
+                 "compounded, because %s round trips of a %s mean destroy the account. "
+                 "Quoting the second as slippage or the first as harmless is a misread of "
+                 "the same ledger."
+                 % (html.escape(w["name"]), pct(w["evidence"]["mean_net_pct"]),
+                    ann(base["strat_ann_pct"]), w["evidence"].get("n"),
+                    pct(w["evidence"]["mean_net_pct"])))
+
+    # 3. OOS buckets too small to confirm anything
+    thin = []
+    for s in live:
+        # A baseline row is the yardstick, not a strategy: quoting buyhold_btc as
+        # an example of a thin OOS bucket teaches the wrong lesson.
+        if str(s.get("id") or "").startswith("BH-") or str(s.get("name") or "").startswith("buyhold_"):
+            continue
+        _, det = row_split((s.get("evidence") or {}).get("trades") or [])
+        o = (det or {}).get("oos") or {}
+        if 5 <= (o.get("n") or 0) < 30 and isinstance(o.get("mean"), (int, float)) \
+                and o["mean"] > 0:
+            thin.append((o["mean"], s, o))
+    thin.sort(key=lambda x: -x[0])
+    thin = thin[:3]
+    thin_html = ("" if not thin else
+                 "Out-of-sample is <b>computed here</b> as the trades after %s, and a thin "
+                 "one is not a confirmation: %s. Read the OOS n before the OOS mean."
+                 % (OOS_START, "; ".join("%s %s on <b>%d</b> trades"
+                                          % (html.escape(s["name"]), pct(o["mean"]), o["n"])
+                                          for _, s, o in thin)))
+
+    # 4. windows that stop years ago
+    stale = []
+    for s in live:
+        d = staleness_days(s)
+        if d is not None and d > 365:
+            stale.append((d, s))
+    stale.sort(key=lambda x: -x[0])
+    stale_html = ("" if not stale else
+                  "<b>%d row(s) have not closed a trade in over a year</b> (%s). The rule is " "kept, not retired, but its ledger does not cover the period since &mdash; saying it " "works now from that window is a claim the evidence cannot make."
+                  % (len(stale),
+                     ", ".join("%s %dy" % (html.escape(s["name"]), d // 365)
+                               for d, s in stale[:4])))
+
+    # 5. n above the floor but status still ACCUMULATING
+    odd = [s for s in live
+           if (s["evidence"].get("n") or 0) >= 30 and s["status"] in ("ACCUMULATING", "OBSERVE")]
+    odd.sort(key=lambda s: -(s["evidence"].get("n") or 0))
+    odd_html = ("" if not odd else
+                "<b>%d row(s) carry n&ge;30 and still show ACCUMULATING/OBSERVE</b> (%s). "
+                "That label means \"not decided\", never \"too few trades\": read the t "
+                "and PF columns for the reason."
+                % (len(odd), ", ".join("%s n=%s t=%s" % (
+                    html.escape(s["name"]), s["evidence"].get("n"),
+                    s["evidence"].get("t")) for s in odd[:4])))
+
+    block = ("<h3 style='margin:16px 0 4px'>Before quoting any number from this page</h3>"
+             "<div class='meta'>Each line is generated from the rows below, so it describes "
+             "this render rather than a remembered one.</div>"
+             "<table class='lbtab'>"
+             "<tr><th>the trap</th><th>what the column actually means</th></tr>"
+             "<tr><td><b>mean net %</b></td><td>Average return of <b>one closed round trip</b> "
+             "after the row's stated cost. Not hourly, not annual, not a portfolio return. "
+             "A row can hold 6,000 of these.</td></tr>"
+             "<tr><td><b>ann. % / excess</b></td><td>The same trades <b>compounded over the "
+             "window</b>, annualised. This is the only figure comparable to \"beats the "
+             "index by X% a year\", and it depends entirely on the window.</td></tr>"
+             "<tr><td><b>IS / OOS</b></td><td>Computed split at __OOSSTART__, not a submitted holdout. "
+             "An OOS bucket under 30 trades is a direction, not a verdict.</td></tr>"
+             "<tr><td><b>n</b></td><td>Closed trades. Open picks contribute nothing.</td></tr>"
+             "<tr><td><b>t / PF</b></td><td>Distance from zero and gross-win / gross-loss. "
+             "Both are gates: t&ge;2 and PF&ge;1.2 at n&ge;100 before anything is FORWARD.</td></tr>"
+             "<tr><td><b>status</b></td><td>Declared by the submitter or computed from the "
+             "ledger. A large mean on a row that is not CANDIDATE or better is not a "
+             "recommendation &mdash; it is a row that failed a gate.</td></tr>"
+             "</table>"
+             "<div class='meta' style='margin-top:8px'>"
+             + " ".join(x for x in (pt_html, wipe_html, thin_html, stale_html, odd_html) if x)
+             + "</div>"
+             "<div class='fresh'><b>What this page does <i>not</i> contain:</b> a submitted "
+             "out-of-sample estimate, position sizing, a live fill, or a link to an external "
+             "repository. Every number here is recomputable from "
+             "<a href='/code/docs/strategy_hub/strategies_hub.json'>strategies_hub.json</a> and "
+             "the per-trade ledgers beside it. A summary citing an \"OOS\" figure, a "
+             "downloadable backtest, or an annual edge that is not in that file did not "
+             "come from this page. Machine summary with the unit of every field: "
+             "<a href='/code/docs/strategy_hub/strategies.json'>strategies.json</a>.</div>"
+             ).replace("__OOSSTART__", OOS_START)
+    return block
 
 
 HORIZONS = [("INTRADAY", "intraday", 0, 1), ("SHORT", "1-5d", 1, 5),
@@ -1012,17 +1338,26 @@ def _fmt_px(v, digits=2):
         return str(v)
 
 
-def _stamp(x):
+def _stamp(x, date_only=False):
     """(UTC, America/New_York) strings for one timestamp, or (None, None).
 
     Audit needs the clock, not just a date: entry and exit in both UTC and ET, with
     the zone abbreviation, so an 04:00 UTC fill is visibly 23:00 EST the day before.
+
+    A date-only (daily bar) stamp must NOT be run through that conversion. The bar
+    date is normalised to 00:00 UTC as a placeholder, and rendering it in ET moved
+    every such trade to 19:00 the previous evening - a 2026-12-04 bar displayed as
+    "2026-12-03 19:00 EST", which is a session that never happened. Date-only rows
+    now keep their date and say so.
     """
     d = _dts(x)
     if not d:
         return (None, None)
     if d.tzinfo is None:
         d = d.replace(tzinfo=_dt.timezone.utc)
+    if date_only or not (d.hour or d.minute or d.second):
+        day = d.astimezone(_dt.timezone.utc).strftime("%Y-%m-%d")
+        return (day, "%s (date only)" % day)
     utc = d.astimezone(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M")
     try:
         from zoneinfo import ZoneInfo
@@ -1052,10 +1387,32 @@ def _stamp_kind(*vals):
     return "intraday" if "intraday" in kinds else "date_only"
 
 
+def _bracket_ok(x):
+    """Can this exit be re-derived from the record alone?
+
+    None for a time/rule exit (no bracket to reconstruct). A stop-only design has
+    one barrier, so the stop price is sufficient - there is no ordering question.
+    A real bracket (stop AND target) needs both levels plus the policy that says
+    which one wins when a bar contains both, otherwise a target-first reading can
+    manufacture wins out of the same bars.
+    """
+    er = str(x.get("exit_reason") or "").upper()
+    if er not in ("STOP", "TARGET"):
+        return None
+    sl = x.get("sl") if x.get("sl") is not None else x.get("sl_px")
+    tp = x.get("tp") if x.get("tp") is not None else x.get("tp_px")
+    tb = x.get("tie_break")
+    if str(tb or "") == "stop_only":
+        return bool(sl is not None)
+    return bool(tp is not None and sl is not None and tb)
+
+
 def _trade_row(s, x, idx=0):
     """One closed trade, normalised for display and for trade_log.csv."""
-    eu, ee = _stamp(x.get("entry_ts") or x.get("signal_ts"))
-    xu, xe = _stamp(x.get("exit_ts"))
+    _kind = _stamp_kind(x.get("entry_ts") or x.get("signal_ts"), x.get("exit_ts"))
+    _date_only = (_kind == "date_only")
+    eu, ee = _stamp(x.get("entry_ts") or x.get("signal_ts"), _date_only)
+    xu, xe = _stamp(x.get("exit_ts"), _date_only)
     a = _dts(x.get("entry_ts") or x.get("signal_ts"))
     b = _dts(x.get("exit_ts"))
     return {
@@ -1066,13 +1423,24 @@ def _trade_row(s, x, idx=0):
         "hold_days": round((b - a).total_seconds() / 86400.0, 2) if (a and b) else None,
         "gross_pct": x.get("gross_pct"), "net_pct": x.get("net_pct"),
         "cost_bps_rt": x.get("cost_bps_rt"), "exit_reason": x.get("exit_reason"),
-        "tier": x.get("tier"), "tp": x.get("tp"), "sl": x.get("sl"),
+        "tier": x.get("tier"),
+        # The submission protocol names these tp_px/sl_px; older ledgers use tp/sl.
+        # Reading only one spelling silently blanked the levels on every row that
+        # used the other.
+        "tp": x.get("tp") if x.get("tp") is not None else x.get("tp_px"),
+        "sl": x.get("sl") if x.get("sl") is not None else x.get("sl_px"),
         # A bracket stop/target is only reconstructable if the levels and the
         # policy that ordered them are both recorded. 'unset' means the exit
         # reason is a label nobody can re-derive.
         "tie_break": x.get("tie_break"),
-        "stamp_kind": _stamp_kind(x.get("entry_ts") or x.get("signal_ts"),
-                                  x.get("exit_ts")),
+        "stamp_kind": _kind,
+        # Fill prices: present on 43,372 of 46,851 trades. Without them a trade can
+        # be counted but not re-derived.
+        "entry_px": x.get("entry_px"), "exit_px": x.get("exit_px"),
+        # A STOP/TARGET exit is only reconstructable when the levels AND the
+        # ordering policy are both on the record. All 688 bracket trades fail
+        # this, so say so per row instead of leaving a blank that reads as "n/a".
+        "bracket_ok": _bracket_ok(x),
     }
 
 
@@ -1113,7 +1481,7 @@ def _timestamp_view(recs):
 TRADE_LOG_COLS = ["trade_id", "agent", "row_id", "row", "symbol", "side",
                   "entry_utc", "entry_et", "exit_utc", "exit_et", "hold_days",
                   "gross_pct", "net_pct", "cost_bps_rt", "exit_reason", "tier", "tp", "sl",
-                  "tie_break", "stamp_kind"]
+                  "tie_break", "stamp_kind", "entry_px", "exit_px", "bracket_ok"]
 
 
 def write_trade_log(recs):
@@ -1397,8 +1765,9 @@ def prereg_panel():
     return (
         "<h3 style='margin:18px 0 4px'>Pre-registered forward tests &mdash; the clock "
         "started before the result</h3>"
-        "<div class='meta'>The variation lab above is in-sample: its shortlist was "
-        "picked on the bars it scored. These two rows are that shortlist filed "
+        "<div class='meta'>The variation lab above is <b>in-sample</b> &mdash; its shortlist "
+        "was picked on the same bars it was scored on, so those numbers are the best case, "
+        "not a forecast. These two rows are that shortlist filed "
         "<b>before</b> any forward bar existed, with the gate fixed in "
         "<code>docs/strategy_hub/preregistrations.json</code>. Only entries strictly "
         "after <code>forward_start</code> count, and the runner refuses a forward_start "
@@ -1483,9 +1852,14 @@ def variation_panel():
     def _vrow(r):
         keys = [k for k in ("lookback", "threshold", "entry_below", "sma", "vol_pct") if k in r]
         label = " ".join("%s %s" % (k, r[k]) for k in keys)
+        # "in-sample only" was a dead end for a non-quant reader. Say what it
+        # costs them: the score was earned on the same bars the variant was
+        # chosen on, so it is the best case and not a forecast.
         flag = ("<span class='beat'>passes trial-count gate</span>"
                 if r.get("promotable_in_sample") else
-                "<span class='lag'>in-sample only</span>")
+                "<span class='lag' title='Scored on the same history the variant was "
+                "chosen on. No later bars were tested, so this is the best case, not "
+                "a forecast.'>tuned on this data &mdash; never re-tested later</span>")
         return ("<tr><td>%s</td><td class='num'>%d</td><td class='num'>%s</td>"
                 "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
                 "<td class='num'>%s</td><td class='num'>%s</td><td>%s</td></tr>"
@@ -1609,9 +1983,17 @@ def class_leaderboard(rows):
                     "excess_pct": round(rs - bs, 1),
                     "horizon": (r.get("horizon") or {}).get("label"),
                     "status": r["status"],
+                    "n": (r.get("evidence") or {}).get("n") or 0,
+                    "t": (r.get("evidence") or {}).get("t"),
                     "flag": ("IMPLAUSIBLE" if rs > 200 else
                              "SHORT_WINDOW" if rs > 60 else "")})
-    out.sort(key=lambda x: -x["excess_pct"])
+    # Only rows with a sample and a signal may be annualised: compounding 15
+    # trades, or a row whose t is 0.29, produces a number nobody can act on.
+    # Those sort last and print as suppressed rather than as a headline.
+    def _annualisable(x):
+        return ((x.get("n") or 0) >= 100 and x.get("t") is not None
+                and abs(x["t"]) >= 2 and abs(x["excess_pct"]) < 200)
+    out.sort(key=lambda x: (not _annualisable(x), -x["excess_pct"]))
     return out
 
 
@@ -1803,148 +2185,381 @@ def audit3_gates_for_row(s: dict) -> dict:
     return {"gates": gates, "verdict": verdict, "notes": notes}
 
 
-def registry_coverage_panel(rows, registry_path=None):
-    """Registered hypotheses that carry no row on this board.
 
-    reports/hypothesis_registry.json is the append-only pre-registration record:
-    a rule is written down with its falsifier BEFORE it is measured. The board is
-    a different object - it only shows rules an agent submitted with evidence. So
-    a registered hypothesis nobody submitted was invisible here, and a reader
-    could not tell "nobody tried this" from "tried and never filed". This panel
-    names every registry entry with no row, and every row that matches no
-    registry entry (evidence produced before the rule was written down).
+# ---------------------------------------------------------------------------
+# Tab panels (owner-requested 2026-12-04 redesign). Every number in these
+# panels is computed from the rows themselves at render time; none is typed in.
+# ---------------------------------------------------------------------------
+FWD_TIERS = ("PAPER_FORWARD", "LIVE_PAPER")
 
-    It promotes nothing. A registry entry has no track record; a board row's
-    status still comes only from its own closed-trade ledger.
+
+def _tier_mix(trades):
+    fwd = sum(1 for t in trades if str(t.get("tier") or "").upper() in FWD_TIERS)
+    return {"fwd": fwd, "bt": len(trades) - fwd, "n": len(trades)}
+
+
+def data_trust_panel(rows):
+    markers = ("dummy", "synthetic", "mock", "fake", "simulated", "placeholder",
+               "test data", "sample data")
+    flagged = []
+    for s in rows:
+        blob = " ".join(str(s.get(k) or "") for k in ("data_source", "rule", "name", "id"))
+        blob += " " + " ".join(str(t.get(k) or "")
+                                for t in (s.get("evidence") or {}).get("trades") or []
+                                for k in ("symbol", "exit_reason"))
+        low = blob.lower()
+        low = re.sub(r"(no|not|zero|without|excluding)\s+(synthetic|dummy|mock|fake|simulated|placeholder)", "", low)
+        for m in markers:
+            if m in low:
+                flagged.append("%s (matched %r)" % (s["id"], m))
+    census = {}
+    for s in rows:
+        d = str(s.get("data_source") or "unspecified")
+        census[d] = census.get(d, 0) + 1
+    census_rows = "".join(
+        "<tr><td>%s</td><td class='num'>%d</td></tr>" % (html.escape(k), v)
+        for k, v in sorted(census.items(), key=lambda x: (-x[1], x[0])))
+    n_intra = n_date = 0
+    for s in rows:
+        for t in (s.get("evidence") or {}).get("trades") or []:
+            ts = str(t.get("entry_ts") or t.get("exit_ts") or "")
+            hms = ts.split("T", 1)[1] if "T" in ts else ""
+            if hms and hms[:8] not in ("", "00:00:00"):
+                n_intra += 1
+            else:
+                n_date += 1
+    total = n_intra + n_date
+    pct = 100.0 * n_intra / total if total else 0.0
+    if flagged:
+        flag_html = ("<div class='err'><b>SYNTHETIC/DUMMY DATA FLAG:</b> "
+                     + html.escape("; ".join(flagged)) + "</div>")
+    else:
+        flag_html = (
+            "<div class='fresh' style='border-color:#238636'><b>Dummy / synthetic data: "
+            "FORBIDDEN &mdash; and none found.</b> This scan checks all %d rows' declared "
+            "sources, rules, ledger symbols and exit reasons for dummy/synthetic/mock/fake/"
+            "placeholder markers and found none. A submission containing fabricated data is a "
+            "protocol violation, not a data gap: the hub recomputes every statistic from "
+            "per-trade ledgers, so a number that cannot be re-derived from real bars is not "
+            "a number.</div>" % len(rows))
+    return (
+        "<div class='fresh'><b>Data trust &mdash; where every bar comes from</b><br>"
+        "Every statistic on this page is recomputed by the hub from per-trade ledgers over "
+        "<b>real market bars</b> cached from public feeds (yfinance daily bars for equities/"
+        "ETFs/FX/futures, Binance for crypto and funding, FRED for rates, long roll files for "
+        "deep-history futures). No simulated, synthetic or dummy data is accepted into this "
+        "registry. "
+        "<br><span class='meta'>Timestamp resolution across all ledgers: %d of %d closed-trade "
+        "rows carry an intraday clock (%.1f%%); the remaining %d are stamped on daily bars. A "
+        "statistic measured on daily bars cannot claim intraday resolution &mdash; rows whose "
+        "horizon says INTRADAY but whose ledger is date-only are flagged SCORED ON DAILY BARS "
+        "in the library.</span>"
+        "<br><span class='meta'>Timezone convention: Daily-bar trades (equities, ETFs, FX, futures, bonds) are modeled at US market close (4:00 PM ET). Crypto trades use UTC. Intraday-clock trades carry their exchange-native timestamp. No timezone conversion is applied across asset classes.</span>"
+        "<br><span class='meta'>P/L convention: All trade-level P/L in evidence.trades[] is REALIZED (closed positions only). net_pct = (exit_px - entry_px) / entry_px * side_multiplier - cost_bps_rt/10000. Unrealized (open) positions are tracked separately in Live Signals, not in the trade ledger. gross_pct is the pre-cost return; net_pct is after round-trip cost.</span>"
+        "<br><span class='meta'>Declared data sources across %d rows:</span> "
+        "<table class='legend'><tr><th>data source</th><th>rows</th></tr>%s</table>%s</div>"
+        % (n_intra, total, pct, n_date, len(rows), census_rows, flag_html))
+
+
+def _fals_parsable(fals):
+    return bool(re.search(
+        r"(mean\s*net|t|pf|excess)\s*(<=|>=|<|>|==)\s*[-0-9.]+\s*(at\s*n\s*[><=]?\s*=?\s*\d+)?",
+        str(fals), re.I))
+
+
+def audit_issues_panel(rows):
+    missing_px, missing_tb, unparsed, no_impl = [], [], [], []
+    code_paths, trip = {}, {}
+    for s in rows:
+        ev = s.get("evidence") or {}
+        tr = ev.get("trades") or []
+        if any(not (t.get("entry_px") and t.get("exit_px")) for t in tr):
+            missing_px.append(s["id"])
+        if any(str(t.get("exit_reason") or "").upper() in ("STOP", "TARGET")
+               and not t.get("tie_break") for t in tr):
+            missing_tb.append(s["id"])
+        fals = str(s.get("falsifier") or "").strip()
+        if fals and (ev.get("n") or 0) >= 30 and not _fals_parsable(fals):
+            unparsed.append(s["id"])
+        cp = str(s.get("code_path") or "")
+        if cp:
+            code_paths[cp] = code_paths.get(cp, 0) + 1
+        else:
+            no_impl.append(s["id"])
+        for t in tr:
+            k = (str(t.get("symbol")), str(t.get("entry_ts")), str(t.get("exit_ts")))
+            trip.setdefault(k, set()).add(s["id"])
+    # Duplicate = one rows ledger is (largely) a copy of another rows. Not one shared
+    # trade: strategies that hold N bars and enter the same day legitimately share
+    # (symbol, entry, exit) triples by coincidence, so a single-triple overlap is
+    # flagged as a false positive.
+    triple_sets = []
+    for s in rows:
+        tr = (s.get("evidence") or {}).get("trades") or []
+        st = {(str(t.get("symbol")), str(t.get("entry_ts")), str(t.get("exit_ts"))) for t in tr}
+        if st:
+            triple_sets.append((s["id"], st))
+    triple_sets.sort(key=lambda x: len(x[1]))
+    dupes = set()
+    for i in range(len(triple_sets)):
+        a_id, a = triple_sets[i]
+        if len(a) < 10:
+            continue
+        for j in range(i + 1, len(triple_sets)):
+            b_id, b = triple_sets[j]
+            if len(b) < len(a) or len(a & b) >= 0.6 * len(a):
+                if len(b) >= len(a):
+                    dupes.add(frozenset((a_id, b_id)))
+    dupes = sorted(dupes)
+    shared = sorted(((k, v) for k, v in code_paths.items() if v > 1), key=lambda x: -x[1])
+
+    def ids(lst):
+        more = (" &hellip; +%d more" % (len(lst) - 12)) if len(lst) > 12 else ""
+        return html.escape(", ".join(lst[:12])) + more
+
+    def sect(title, items, body):
+        if not items:
+            return ("<div class='fresh' style='border-color:#238636'><b>%s</b> "
+                    "&mdash; none found.</div>" % title)
+        return ("<div class='err'><b>%s</b> (%d row(s)) &mdash; %s</div>"
+                % (title, len(items), body))
+
+    parts = ["<div class='fresh'><b>Audit issues &mdash; computed at render time from the "
+             "ledgers</b> (the page lists its own defects instead of hiding them):</div>"]
+    parts.append(sect("Ledger rows missing entry or exit prices", missing_px, ids(missing_px)))
+    parts.append(sect("STOP/TARGET exits with no tie_break declared", missing_tb, ids(missing_tb)))
+    parts.append(sect("Unparsable falsifier text at n&ge;30 (the machine cannot kill these rows)",
+                      unparsed, ids(unparsed)))
+    dupe_txt = "; ".join(" vs ".join(sorted(d)) for d in dupes[:8])
+    if len(dupes) > 8:
+        dupe_txt += " &hellip; +%d more" % (len(dupes) - 8)
+    parts.append(sect("Duplicate ledgers (identical symbol + entry + exit across different rows)",
+                      dupes, html.escape(dupe_txt)))
+    if shared:
+        cp_rows = "".join("<tr><td><code>%s</code></td><td class='num'>%d</td></tr>"
+                          % (html.escape(k), v) for k, v in shared[:12])
+        parts.append("<div class='err'><b>code_path concentration</b> (%d path(s) serve &gt;1 "
+                     "row &mdash; one file cannot be %d different strategies): "
+                     "<table class='legend'><tr><th>code path</th><th>rows</th></tr>%s</table>"
+                     "</div>" % (len(shared), sum(v for _, v in shared), cp_rows))
+    else:
+        parts.append("<div class='fresh' style='border-color:#238636'><b>code_path "
+                     "concentration</b> &mdash; every implementation file maps to exactly one "
+                     "row.</div>")
+    parts.append(sect("Rows with no implementation file (untraceable &mdash; the number "
+                      "cannot be re-derived from code)", no_impl, ids(no_impl)))
+    return "".join(parts)
+
+
+def hermes_forward_panel():
+    lab = os.path.join(ROOT, "research", "hermes_edge_lab")
+    path = os.path.join(lab, "forward_state.json")
+    if not os.path.exists(path):
+        cands = sorted(glob.glob(os.path.join(lab, "forward_picks_*.json")))
+        if not cands:
+            return ("<div class='fresh'><b>Forward book (hermes edge lab):</b> no forward "
+                    "state yet; the 2026-12-04 picks live in <code>research/hermes_edge_lab/"
+                    "</code>.</div>")
+        path = cands[-1]
+    try:
+        d = json.load(open(path))
+    except Exception as e:
+        return "<div class='err'>Forward book unreadable: %s</div>" % html.escape(str(e))
+    src_name = os.path.basename(path)
+    asof = d.get("as_of") or d.get("signal_date") or d.get("generated") or ""
+    entry = d.get("entry_date") or ""
+    book = d.get("state") or {}
+    open_rows, closed_rows = [], []
+    n_open = n_closed = 0
+    for key in sorted(book):
+        b = book[key]
+        for p in b.get("open_positions") or []:
+            n_open += 1
+            last = p.get("last")
+            if last is None:
+                last = p.get("last_close")
+            px = p.get("entry_px")
+            side = str(p.get("side") or "LONG").upper()
+            un = p.get("unrealized_pct_net")
+            if un is None and isinstance(px, (int, float)) and isinstance(last, (int, float)) and px:
+                un = (last / px - 1.0) * 100.0 * (1 if side == "LONG" else -1)
+            if isinstance(un, (int, float)):
+                un = "%+.2f%%" % un
+            else:
+                un = "<span class='ext'>pending first mark</span>"
+            stop = p.get("stop")
+            open_rows.append(
+                "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td></tr>"
+                % (html.escape(str(b.get("name") or key)), html.escape(str(p.get("symbol") or "")),
+                   side, html.escape(str(p.get("entry_date") or p.get("entry_ts") or "")),
+                   px, stop if stop is not None else "&mdash;",
+                   last if last is not None else "<span class='ext'>no mark yet</span>", un))
+        for t in b.get("closed_forward_trades") or []:
+            n_closed += 1
+            netp = t.get("net_pct")
+            closed_rows.append(
+                "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='num'>%s</td>"
+                "<td>%s</td></tr>"
+                % (html.escape(str(b.get("name") or key)), html.escape(str(t.get("symbol") or "")),
+                   html.escape(str(t.get("entry_ts") or "")), html.escape(str(t.get("exit_ts") or "")),
+                   ("%+.2f%%" % float(netp)) if isinstance(netp, (int, float)) else "&mdash;",
+                   html.escape(str(t.get("exit_reason") or ""))))
+    open_tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>side</th>"
+                "<th>entry (fill)</th><th>entry px</th><th>stop</th><th>last</th>"
+                "<th>unrealized</th></tr>%s</table>"
+                "<div class='meta'>Marks are authoritative on Live Signals; this table is the same book.</div>"
+                % "".join(open_rows)) if open_rows else (
+                "<i>No open position right now &mdash; the next pick fires on the next "
+                "signal close.</i>")
+    closed_tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>entry</th>"
+                  "<th>exit</th><th>net &percnt;</th><th>exit reason</th></tr>%s</table>"
+                  % "".join(closed_rows)) if closed_rows else ""
+    return (
+        "<div class='fresh'><b>Forward book &mdash; hermes edge lab (live paper, started "
+        "2026-12-04)</b><br> Picks were made at the <b>%s close</b> and filled at the <b>%s "
+        "open</b>; this is a FORWARD test, not a backtest &mdash; the rule existed before "
+        "these bars. Updated daily by <code>tools/hub_hermes_forward_daily.py</code>; closed "
+        "trades are appended to the rows' ledgers as tier PAPER_FORWARD, so the hub's own "
+        "ladder scores them. Source: <code>research/hermes_edge_lab/%s</code>. PAPER ONLY."
+        "<br>%d open position(s), %d closed forward trade(s)."
+        % (asof, entry, src_name, n_open, n_closed)
+        + open_tbl + closed_tbl + "</div>")
+
+
+def live_signals_panel():
+    lab = os.path.join(ROOT, "research", "hermes_edge_lab")
+    path = os.path.join(lab, "forward_state.json")
+    if not os.path.exists(path):
+        return "<div class='fresh'><b>Live Signals:</b> no forward_state.json yet.</div>"
+    try:
+        d = json.load(open(path))
+    except Exception as e:
+        return "<div class='err'>Live signals unreadable: %s</div>" % html.escape(str(e))
+    book = d.get("state") or {}
+    rows_html = []
+    n_open = 0
+    for key in sorted(book):
+        b = book[key]
+        name = b.get("name") or key
+        for p in b.get("open_positions") or []:
+            n_open += 1
+            side = str(p.get("side") or "LONG").upper()
+            px = p.get("entry_px"); last = p.get("last"); last = last if last is not None else p.get("last_close")
+            un = p.get("unrealized_pct_net")
+            if un is None and isinstance(px,(int,float)) and isinstance(last,(int,float)) and px:
+                un = (last/px-1)*100*(1 if side=="LONG" else -1)
+            un_s = ("%+.2f%%" % un) if isinstance(un,(int,float)) else "<span class='ext'>pending first mark</span>"
+            stop = p.get("stop")
+            entry_d = p.get("entry_date") or p.get("entry_ts") or ""
+            last_d = p.get("last_date") or ""
+            age = p.get("age_days"); due = p.get("exit_due_days")
+            age_s = ("%d" % age) if isinstance(age,int) else "&mdash;"
+            due_s = ("%d" % due) if isinstance(due,int) else "&mdash;"
+            rule = b.get("rule") or b.get("spec") or b.get("falsifier") or ""
+            rule_s = html.escape(rule)[:160]
+            rows_html.append(
+                "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td><td>%s</td></tr>"
+                % (html.escape(name), html.escape(str(p.get("symbol") or "")), side,
+                   html.escape(str(entry_d)), px, stop if stop is not None else "&mdash;",
+                   last if last is not None else "<span class='ext'>no mark yet</span>",
+                   un_s, age_s, due_s, last_d, rule_s))
+    tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>side</th><th>entry fill</th>"
+           "<th>entry px</th><th>stop</th><th>last close</th><th>unrealized net</th><th>days held</th>"
+           "<th>exit due (sessions)</th><th>as of</th><th>rule (first 160 chars)</th></tr>%s</table>"
+           % "".join(rows_html)) if rows_html else "<i>No open forward positions right now.</i>"
+    return (
+        "<div class='fresh'><b>Live Signals &mdash; confirmed paper fills (the coordinator's "
+        "SYMBOL|SIDE|PRICE|UTC|RULE rows, as of the latest close)</b><br>"
+        "Every open position here was entered at the next market open after its signal close; "
+        "marks come from the daily tracker (<code>tools/forward_tracker.py</code>), which replays "
+        "the shipped ledgers and records closures as tier PAPER_FORWARD in the rows' ledgers. "
+        "Source: <code>research/hermes_edge_lab/forward_state.json</code>. PAPER ONLY - no orders, "
+        "no capital, not investment advice.<br>%d open position(s), %d closed forward trade(s)."
+        % (n_open, sum(len(b.get("closed_forward_trades") or []) for b in book.values()))
+        + tbl + "</div>")
+
+def gate_audit_panel():
+    path = os.path.join(ROOT, "research", "hermes_edge_lab", "gate_audit.json")
+    if not os.path.exists(path):
+        return ("<div class='fresh'><b>Gate audit &mdash; do the gates need work?</b><br>"
+                "Multi-model backtest panel: independent models propose exact specs, the "
+                "engine computes every number, the hub ladder scores each. Results land in "
+                "<code>research/hermes_edge_lab/gate_audit.json</code> and this panel "
+                "renders them &mdash; pending.</div>")
+    try:
+        d = json.load(open(path))
+    except Exception as e:
+        return "<div class='err'>gate_audit.json unreadable: %s</div>" % html.escape(str(e))
+    panels = d.get("panels") or []
+
+    def passers(p):
+        return [s for s in (p.get("strategies") or [])
+                if str(s.get("gate") or "").upper() in ("CANDIDATE", "FORWARD", "PROVEN")]
+
+    n_spec = sum(len(p.get("strategies") or []) for p in panels)
+    n_pass = sum(len(passers(p)) for p in panels)
+    out = ["<div class='fresh'><b>Gate audit &mdash; are the strategies the real deal? "
+           "(multi-model panel, engine-computed, %s)</b><br> %d model(s) proposed %d "
+           "mechanically exact specs across %d families; the engine backtested every one "
+           "under the hub contract (signal close t / entry open t+1, stop-first, stated "
+           "cost, entry-date clustered t, IS/OOS split 2019-01-01). <b>%d cleared the "
+           "gates.</b> Click any panel below to expand its spec table and full verdict."
+           % (d.get("generated_at") or "?", len(panels), n_spec, len(panels),
+              n_pass)]
+    for p in panels:
+        pid = html.escape(str(p.get("subagent") or "?"))
+        fam = html.escape(str(p.get("family") or ""))
+        model = html.escape(str(p.get("model_served") or "n/a"))
+        verdict = html.escape(str(p.get("verdict") or ""))
+        verdict_short = (verdict[:220] + "…") if len(verdict) > 220 else verdict
+        ps = passers(p)
+        out.append("<details class='gatepanel'><summary>Panel %s &mdash; %s "
+                   "<span class='meta'>(model served: %s)</span>"
+                   " <span class='gverdict'>verdict:</span> <i>%s</i>"
+                   " <span class='gtoggle'>&#9656;</span></summary>"
+                   % (pid, fam, model, verdict_short))
+        out.append("<div class='body'>")
+        if ps:
+            tr = "".join(
+                "<tr><td>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
+                "<td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td>"
+                "<td>%s</td></tr>"
+                % (html.escape(str(s.get("name"))), s.get("n"), s.get("t_clustered"),
+                   s.get("pf"), s.get("oos_t"), s.get("t_2x_cost"),
+                   html.escape(str(s.get("gate"))))
+                for s in ps)
+            out.append("<table class='legend'><tr><th>spec (engine numbers)</th><th>n</th>"
+                       "<th>t clustered</th><th>PF</th><th>OOS t</th><th>t @ 2x cost</th>"
+                       "<th>gate</th></tr>%s</table>" % tr)
+        out.append("<div class='meta'>Full verdict: %s</div>" % verdict)
+        out.append("<div class='meta' style='margin-top:4px'><a href='/code/research/hermes_edge_lab/gate_audit.json' target='_blank'>open gate_audit.json source</a> &middot; panel %s</div>" % pid)
+        out.append("</div></details>")
+    if d.get("consensus"):
+        out.append("<div class='fresh' style='border-color:#58a6ff'><b>Consensus:</b> %s</div>"
+                   % html.escape(str(d["consensus"])))
+    if d.get("recommendations"):
+        recs = "".join("<li>%s</li>" % html.escape(str(r)) for r in d["recommendations"])
+        out.append("<div class='fresh'><b>Proposed gate changes</b> (proposal only &mdash; "
+                   "not implemented until the owner approves; the ladder is unchanged "
+                   "today): <ul style='margin:6px 0 0 18px'>%s</ul></div>" % recs)
+    out.append("</div>")
+    return "".join(out)
+
+
+def _load_qol_js():
+    """Load the QoL search + CSV-export JS block from its sidecar file.
+    Kept out of the page template so backslash-heavy JS never has to survive
+    Python string-literal escaping.
     """
-    p = registry_path or os.path.join(ROOT, "reports", "hypothesis_registry.json")
+    p = os.path.join(ROOT, "tools", "strategy_hub_qol_searchcsv.js")
     try:
         with open(p, encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, ValueError):
+            return fh.read()
+    except Exception:
         return ""
-    hyp = doc.get("hypotheses") if isinstance(doc, dict) else doc
-    if isinstance(hyp, dict):
-        hyp = list(hyp.values())
-    if not isinstance(hyp, list) or not hyp:
-        return ""
-
-    def _keys(d):
-        """Identity fields only. `family` is deliberately NOT here: it is a coarse
-        grouping (H-310's duration_momentum is a BOND elimination; a board row with
-        the same family name is a different rule), so matching on it would report a
-        registered rule as boarded because someone else used the same label."""
-        out = set()
-        for k in ("id", "name", "strategy_name", "strategy_id"):
-            v = d.get(k)
-            if isinstance(v, str) and v.strip():
-                out.add(v.strip().lower())
-        return out
-
-    def _filed(x):
-        """The registration date, from whichever field this entry carries."""
-        for k in ("pre_reg_date", "pre_registered_utc", "registered_at",
-                  "registered_utc", "first_registered_at", "id_assigned_utc",
-                  "decided_at"):
-            v = x.get(k)
-            if isinstance(v, str) and len(v) >= 10:
-                return v[:10]
-        return ""
-
-    def _cls(x):
-        v = x.get("asset_class") or (x.get("tags") or [None])[0]
-        return str(v or "?").upper()
-
-    row_keys = set()
-    for s in rows:
-        row_keys |= _keys(s)
-    hyp_keys = set()
-    for x in hyp:
-        if isinstance(x, dict):
-            hyp_keys |= _keys(x)
-
-    off, on = [], []
-    for x in hyp:
-        if not isinstance(x, dict) or not x.get("id"):
-            continue
-        (on if (_keys(x) & row_keys) else off).append(x)
-    unregistered = [s for s in rows if not (_keys(s) & hyp_keys)]
-    if not off and not unregistered:
-        return ""
-
-    # Newest first, and the recent window is what the table shows. Sorting by class
-    # put a rule filed this morning behind forty older cells of the same class, so
-    # the cap hid exactly the work a reader came to see.
-    dated = sorted((x for x in off if _filed(x)), key=_filed, reverse=True)
-    undated = sorted((x for x in off if not _filed(x)), key=lambda x: str(x.get("id")))
-    ordered = dated + undated
-    recent_days = 7
-    cutoff = ""
-    if dated:
-        try:
-            cutoff = (_dt.date.fromisoformat(_filed(dated[0]))
-                      - _dt.timedelta(days=recent_days)).isoformat()
-        except ValueError:
-            cutoff = ""
-    recent = [x for x in ordered if cutoff and _filed(x) >= cutoff]
-    older = [x for x in off if x not in recent]
-    shown = recent[:80] if recent else ordered[:40]
-
-    trs = []
-    for x in shown:
-        post = ""
-        if str(x.get("m107_status") or "").upper().startswith("POST_HOC"):
-            post = " <span class='lag' title='filed after the result was known'>post-hoc</span>"
-        label = str(x.get("name") or x.get("strategy_name") or x.get("family") or "")
-        trs.append(
-            "<tr><td class='st'>%s</td><td>%s</td><td>%s%s</td><td>%s</td>"
-            "<td>%s</td><td class='num'>%s</td></tr>"
-            % (html.escape(str(x.get("id"))), html.escape(_cls(x)),
-               html.escape(label[:90]), post,
-               html.escape(str(x.get("status") or "?")),
-               html.escape(str(x.get("verdict") or "")[:26]),
-               html.escape(_filed(x) or "-")))
-
-    by_class = {}
-    for x in off:
-        by_class[_cls(x)] = by_class.get(_cls(x), 0) + 1
-    breakdown = ", ".join("%s %d" % (k, v) for k, v in sorted(by_class.items()))
-    head = ("<p class='meta'>reports/hypothesis_registry.json is append-only and is a "
-            "different object from this board: registration comes before measurement, a "
-            "row comes after. Off-board by class: %s. A registered rule has <b>no</b> "
-            "track record until it has closed trades, so nothing here is a candidate.</p>"
-            % html.escape(breakdown or "none"))
-    if recent:
-        scope = ("<p>%d rule(s) filed in the last %d days of registry activity (since %s); "
-                 "%d older date-less registration(s) stay in the file.</p>"
-                 % (len(recent), recent_days, html.escape(cutoff),
-                    len(undated))) if undated else (
-                 "<p>%d rule(s) filed in the last %d days of registry activity (since %s). "
-                 "%d older registered rule(s) are not listed here.</p>"
-                 % (len(recent), recent_days, html.escape(cutoff), len(older)))
-    else:
-        scope = "<p>Newest %d of %d registered rule(s) with no row.</p>" % (len(shown), len(off))
-    more = ("" if len(recent) <= len(shown) else
-            "<div class='meta'>showing newest %d of %d recent; the rest are in "
-            "<a href='/code/reports/hypothesis_registry.json'>the registry file</a>.</div>"
-            % (len(shown), len(recent)))
-    unreg = ""
-    if unregistered:
-        unreg = ("<p><b>%d board row(s) match no registry entry</b> &mdash; their evidence "
-                 "was produced before the rule was written down, so it is a post-hoc "
-                 "result even where the row reads like a prediction.</p>" % len(unregistered))
-    return (
-        "<div class='add' style='border-color:#58a6ff'>"
-        "<h3 style='margin:0 0 6px'>Hypothesis registry &mdash; %d registered rule(s), "
-        "%d with no row on this board</h3>%s%s"
-        "%s<table><thead><tr><th>id</th><th>class</th><th>registered rule</th>"
-        "<th>status</th><th>verdict</th><th>filed</th></tr></thead><tbody>%s</tbody></table>"
-        "%s%s</div>"
-        % (len(hyp), len(off), head, scope,
-           ("<p>%d of %d registered rule(s) do carry a board row.</p>" % (len(on), len(hyp)))
-           if on else "",
-           "".join(trs), more, unreg))
-
 
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
@@ -2053,12 +2668,34 @@ def render(rows, errors, agents):
         if _tier and str(_tier).upper() in _valid:
             _label = str(_tier).upper()
         elif _tier:
-            _label = "tier unstated (%s)" % html.escape(str(_tier)[:14])
+            # An exit label or a mixed set is not a tier. Absence of evidence has
+            # to read as the weakest tier, not the strongest - the old "tier
+            # unstated (MIXED)" let a bar replay past the FORWARD cap.
+            _label = "UNKNOWN (%s) - treated as BACKTEST" % html.escape(str(_tier)[:14]).upper()
         else:
-            _label = "tier unstated"
+            _label = "UNKNOWN - treated as BACKTEST"
         s["tier"] = _label
+        # A ledger that stops years ago is not a current result. The chip carries
+        # the last trade date so the row says so where the row is, not in a
+        # tooltip a printed page never shows.
+        _last = last_closed_trade(s)
+        _stale_n = staleness_days(s)
+        _stalechip = ("" if (_stale_n is None or _stale_n <= 365) else
+                      "<br><span class='stale' title='last closed trade %s'>"
+                      "STALE %dy</span>" % (_last.date().isoformat(), _stale_n // 365))
         prov = ("LEDGER &middot; " + _label) if has_ledger(s) else (
-            "NOT TRACKABLE" if n else "&mdash;")
+            "<span class='tt tt-none' title='reports n > 0 but ships no per-trade rows, so the number cannot be checked'>NOT TRACKABLE</span>" if n else
+            "<span class='tt tt-none' title='no closed trades at all - declared evidence only, nothing to check or claim yet'>no closed trades</span>")
+        # Backtest vs forward: the status and the mean are only as forward as the trade
+        # tier says, so the test type renders right next to the evidence label.
+        _tm = _tier_mix((s.get("evidence") or {}).get("trades") or [])
+        if _tm["fwd"] and _tm["bt"]:
+            prov += ("<br><span class='tt tt-mix'>test: mixed &mdash; backtest %d / forward %d</span>"
+                     % (_tm["bt"], _tm["fwd"]))
+        elif _tm["fwd"]:
+            prov += ("<br><span class='tt tt-fwd'>test: FORWARD paper (%d)</span>" % _tm["fwd"])
+        elif _tm["bt"]:
+            prov += ("<br><span class='tt tt-bt'>test: BACKTEST (%d)</span>" % _tm["bt"])
         # A kill from a backtest is a weaker verdict than a kill from forward paper.
         # They must not render identically.
         st_disp = s["status"]
@@ -2075,6 +2712,24 @@ def render(rows, errors, agents):
         hzcell = ("<span class='hz'>%s</span><br><span class='hzsub'>%s</span>"
                   % (html.escape(_hz.get("label") or "undeclared"),
                      html.escape(_hz.get("source") or ""))) if _hz else "-"
+        # An INTRADAY label on an all-date-only ledger claims a horizon the trades
+        # never saw. Say which bar the number actually came from.
+        _bar_res = ("intraday" if _stamp_mix["intraday"] else
+                    "daily" if _stamp_mix["date_only"] else "unknown")
+        if _hz and (_hz.get("code") == "INTRADAY") and _bar_res == "daily":
+            hzcell += ("<br><span class='stale' title='every trade in this ledger is "
+                       "stamped on a daily bar, so the intraday label describes the "
+                       "rule and not the resolution it was measured at'>"
+                       "SCORED ON DAILY BARS</span>")
+        _ibc = (s.get("evidence") or {}).get("intrabar_check") or {}
+        if _ibc:
+            _ibs = _ibc.get("summary") or {}
+            hzcell += ("<br><span class='stale' title='re-run on 15-minute bars - "
+                       "the daily ledger cannot see whether the target was hit before "
+                       "the session reversed'>15m CHECK n=%s %s%% (%s)</span>"
+                       % (_ibs.get("n"),
+                          ("%+.2f" % _ibs["mean"]) if isinstance(_ibs.get("mean"), (int, float)) else "-",
+                          html.escape(str(_ibc.get("verdict") or "").replace("_", " ").lower())))
         _cel = _lb_by_id.get(s["id"])
         if _bench:
             _blabel = _bench["benchmark"].replace(" buy-and-hold", "")
@@ -2115,6 +2770,74 @@ def render(rows, errors, agents):
         # Compute audit3 gates for rows with trade evidence
         audit3_result = audit3_gates_for_row(s) if _tr else {"gates": {}, "verdict": "INSUFFICIENT_N", "notes": ["no trade-level evidence"]}
 
+        # Cost drag, split out of the net column. A row that loses money GROSS is not
+        # a slippage story, and while only the net figure was on the row the page
+        # invited that reading (three_black_crows_commodity is -0.431% gross against
+        # -0.551% net: it never had a gross edge to defend).
+        _gross = [x["gross_pct"] for x in _tr if isinstance(x.get("gross_pct"), (int, float))]
+        _netv = [x["net_pct"] for x in _tr if isinstance(x.get("net_pct"), (int, float))]
+        _gmean = round(sum(_gross) / len(_gross), 3) if _gross else None
+        _nmean = round(sum(_netv) / len(_netv), 3) if _netv else None
+        _drag = (round((_gmean - _nmean) * 100, 1)
+                 if (_gmean is not None and _nmean is not None) else None)
+        # Field-integrity flags. Each one is a way a row can look like evidence
+        # without being readable: a rule that is only its own id, a name that
+        # contradicts its side (death_spiral_short is LONG), and a clustered t
+        # that flipped sign against the unclustered one.
+        _rid = str(s.get("rule") or "").strip()
+        _rule_is_id = bool(_rid) and _rid in (str(s.get("name")), str(s.get("id")))
+        _side_u = str(s.get("side") or "").upper()
+        _name_l = str(s.get("name") or "").lower()
+        _side_conflict = (("short" in _name_l and _side_u == "LONG")
+                          or ("long" in _name_l and _side_u == "SHORT"))
+        _flip = (isinstance(evd.get("t_iid"), (int, float))
+                 and isinstance(evd.get("t"), (int, float))
+                 and evd["t_iid"] * evd["t"] < 0)
+        _flags = ""
+        if _rule_is_id:
+            _flags += ("<br><span class='stale' title='the rule field is just the id, "
+                       "so the rule cannot be read or falsified by inspection'>RULE = ID</span>")
+        if _side_conflict:
+            _flags += ("<br><span class='stale' title='the name says one direction, the "
+                       "side field says the other'>SIDE CONFLICT</span>")
+        if _flip:
+            _flags += ("<br><span class='stale' title='clustering on entry date flipped "
+                       "the sign of t; the ladder reads the clustered value'>CLUSTER FLIP</span>")
+        # A promising row that exists in no hypothesis record was found after its
+        # evidence, not before it. Only flagged where it matters: at CANDIDATE or
+        # better, where the label is doing work.
+        _pre = preregistered_names()
+        _posthoc = (s["status"] in ("CANDIDATE", "FORWARD", "PROVEN")
+                    and bool(_tr)
+                    and not ({str(s.get("name") or "").lower(),
+                              str(s.get("id") or "").lower()} & _pre))
+        if _posthoc:
+            _flags += ("<br><span class='stale' title='no matching entry in "
+                       "reports/hypothesis_registry.json: the rule was filed after "
+                       "the evidence that promoted it'>POST-HOC</span>")
+        _ooss = s.get("oos") or {}
+        if s.get("oos_contradicts"):
+            _flags += ("<br><span class='stale' title='%s'>REGIME FLIP</span>"
+                       % html.escape(s["oos_contradicts"]))
+        if _ooss.get("verdict") == "OOS_HOLDS":
+            _flags += ("<br><span class='ok' title='the last 40%% of trades, entered after "
+                       "%s, keep a positive mean at cluster t=%s on n=%s'>OOS HOLDS</span>"
+                       % (_ooss.get("cutoff"), _ooss.get("cluster_t"), _ooss.get("n")))
+        elif _ooss.get("verdict") == "OOS_FAILS":
+            _flags += ("<br><span class='stale' title='entered after %s the mean is "
+                                               "%+.3f%%/trade - the edge scored on the history it was tuned on did "
+                       "not survive the later holdout'>"
+                       "OOS FAILS</span>" % (_ooss.get("cutoff"), _ooss.get("mean_net_pct") or 0))
+        elif _ooss.get("verdict") == "OOS_WEAK":
+            _flags += ("<br><span class='stale' title='entered after %s the mean is "
+                       "%+.3f%%/trade but it does not reach the gate: %s'>OOS WEAK</span>"
+                       % (_ooss.get("cutoff"), _ooss.get("mean_net_pct") or 0,
+                          ", ".join(_ooss.get("fails") or [])))
+        if _gmean is None:
+            gcell = "<span class='ext'>&mdash;</span>"
+        else:
+            gcell = ("<span class='gross'>%+.3f</span><br><span class='hzsub'>%s</span>"
+                     % (_gmean, ("&minus;%gbps" % _drag) if _drag is not None else "cost n/a"))
         detail = {
             "id": s["id"], "name": s["name"], "agent": s["agent"],
             "class": s["asset_class"], "status": s["status"], "tier": _label,
@@ -2137,21 +2860,48 @@ def render(rows, errors, agents):
             "span": span_stats(evd.get("trades") or []),
             "stamp_mix": _stamp_mix,
             "split": _split_det,
+            "last_trade": _last.date().isoformat() if _last else None,
+            "staleness_days": _stale_n,
+            "gross_mean_pct": _gmean, "net_mean_pct": _nmean, "cost_drag_bps": _drag,
+            "bar_resolution": _bar_res,
+            "intrabar_check": _ibc or None,
+            "forward": (s.get("evidence") or {}).get("forward"),
+            "oos_split": s.get("oos") or None,
+            "oos_contradicts": s.get("oos_contradicts"),
+            "forward_blocked": s.get("forward_blocked"),
+            "rule_is_id": _rule_is_id, "side_conflict": _side_conflict,
+            "cluster_sign_flip": _flip, "post_hoc": _posthoc,
+            "ladder": ladder_of(s),
+            "notes": evd.get("notes"),
             "audit3": audit3_result,
         }
+        _dd_id = str(s.get("id") or s.get("name") or "")
+        _dd_cp = str(s.get("code_path") or "")
+        _dd_owner = html.escape(str(s.get("agent") or ""), quote=True)
+        _dd_base = html.escape(os.path.basename(_dd_cp)) if _dd_cp else ""
+        _q = " ".join([str(s.get("asset_class") or ""), str(s.get("agent") or ""),
+                       str(s.get("name") or ""), str(s.get("rule") or ""),
+                       str(s.get("id") or ""), str(s.get("data_source") or ""),
+                       _dd_cp, str(s.get("falsifier") or "")]).lower()
+        if linkable(_dd_cp):
+            dd_cell = ("<a class='ddlink' href='drilldown_v4.html#%s' title='drilldown v4 - code_path owner: %s'>v4 &#10548; %s &middot; %s</a>"
+                       % (html.escape(_dd_id, quote=True), _dd_owner, _dd_owner, _dd_base))
+        else:
+            dd_cell = ("<a class='ddlink' href='drilldown_v4.html#%s' title='drilldown v4 - code_path owner: %s (no local code_path)'>v4 &#10548; %s</a>"
+                       % (html.escape(_dd_id, quote=True), _dd_owner, _dd_owner))
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
             " data-hz='{hz}' data-stamp='{ds}'"
-            " data-n='{nv}' data-mean='{meanv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}'>"
+            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}</td><td class='prov {pcls}'>{prov}</td>"
-            "<td class='num'>{n}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
-            "<td class='why'>{why}</td></tr>".format(
+            "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
                 name=html.escape(s["name"]), dup=dup, rule=html.escape(s["rule"][:170]),
                 side=s["side"], prov=prov, pcls=pcls, stdisp=st_disp, lag=lag_html, hzcell=hzcell,
-                split=splitcell, hz=(_hz.get("code") or ""),
+                split=splitcell, stale=_stalechip, flags=_flags, hz=(_hz.get("code") or ""),
                 # Same vocabulary as a closed row's stamp_kind, plus 'mixed'/'none',
                 # so one chip value filters both tables instead of silently matching
                 # only one of them.
@@ -2160,12 +2910,14 @@ def render(rows, errors, agents):
                     "date_only" if _stamp_mix["date_only"] else
                     "unknown" if _stamp_mix["unknown"] else "none"),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
+                gross=gcell, gv=_gmean if _gmean is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "",
                 pfv=evd.get("pf") if isinstance(evd.get("pf"), (int, float)) else "",
                 rk=STATUSES.index(s["status"]),
                 namea=html.escape(s["name"], quote=True),
                 detail=html.escape(json.dumps(detail), quote=True),
+                q=html.escape(_q, quote=True), dd=dd_cell,
                 mean=f"{mean:+.3f}" if isinstance(mean, (int, float)) else "-",
                 # A t on 2 trades is arithmetic, not evidence: the two marks agree
                 # to 4 decimal places and the ratio prints t=-17.89. Anyone ranking
@@ -2189,8 +2941,15 @@ def render(rows, errors, agents):
         if x.get("row") is None:
             return ("<tr><td>%s</td><td colspan='8' class='meta'>%s</td></tr>"
                     % (html.escape(x["class"]), html.escape(x["state"])))
+        # "at the gate" read as a verdict. It is not one: it means every number
+        # the gate asks for is already met - by a backtest, which is a replay of
+        # past bars. Say both halves so nobody books it as progress.
         gaps = ("<br>".join(html.escape(g) for g in x["gaps"]) or
-                "<span class='beat'>at the gate</span>")
+                "<span class='beat' title='Every number the FORWARD gate asks for is "
+                "already met - but by a backtest, which replays past bars. There are "
+                "still 0 forward (live paper) trades.'>"
+                "&#10003; all 4 numbers pass &mdash; on backtest only &middot; 0 live trades"
+                "</span>")
         return ("<tr><td>%s</td><td>%s</td><td>%s</td><td class='st s-%s'>%s</td>"
                 "<td class='num'>%d</td><td class='num'>%s</td><td class='num'>%s</td>"
                 "<td class='num'>%s</td><td>%s</td></tr>"
@@ -2204,10 +2963,27 @@ def render(rows, errors, agents):
     money_html = (
         "<h3 style='margin:16px 0 4px'>Path to real money &mdash; the closest row in each class, "
         "and exactly what is missing</h3>"
-        "<div class='meta'>The ladder, not the best mean, decides readiness: <b>FORWARD</b> needs "
-        "n&gt;=100, net&gt;0 after cost, t&gt;=2 and PF&gt;=1.2. Each row is the closest in its class "
-        "(most closed trades, ties by t) with the gaps listed. \"N more closed trades\" cannot be "
-        "bought or argued away - it is forward time. __GATE__</div>"
+        + slead("ELI5",
+                "<b>The scoreboard decides, not the best-looking number.</b> To call a rule "
+                "&ldquo;ready&rdquo; it needs <b>100+ finished trades</b>, a <b>positive average "
+                "after fees</b>, a %s of at least <b>2</b> and a %s of at least <b>1.2</b> &mdash; "
+                "and those trades must be <b>%s</b>: recorded after the rule was written down, "
+                "not replayed over old bars. Each row below is the closest rule in its class "
+                "plus the exact distance left. &ldquo;N more closed trades&rdquo; cannot be "
+                "bought or argued down, because it is calendar time. <b>A rule that passes every "
+                "number on old data is a shortlist entry, not a result.</b>"
+                % (jarg("t", "t"), jarg("PF", "PF"), jarg("forward", "forward")),
+                "ok")
+        + "<div class='meta'>Last column: a green <b>&#10003; all 4 numbers pass</b> means the "
+          "backtest already meets every numeric gate &mdash; and the rule still cannot be "
+          "promoted, because it has no forward trades. An amber line is the literal distance "
+          "left, e.g. <code>t 0.81 -&gt; needs &gt;= 2</code>.</div>"
+        "<details class='howto'><summary>Show the exact gate and the full list (technical version "
+        "of the paragraph above)</summary><div class='meta'>The ladder, not the best mean, "
+        "decides readiness: <b>FORWARD</b> needs n&gt;=100, net&gt;0 after cost, t&gt;=2 and "
+        "PF&gt;=1.2. Each row is the closest in its class (most closed trades, ties by t) with "
+        "the gaps listed. \"N more closed trades\" cannot be bought or argued away - it is "
+        "forward time. __GATE__</div></details>"
         "<table class='lbtab'><tr><th>class</th><th>closest row</th><th>agent</th><th>status</th>"
         "<th>n</th><th>mean %</th><th>t</th><th>PF</th><th>what is missing</th></tr>"
         + "".join(_mrrow(x) for x in _mr) + "</table>")
@@ -2234,6 +3010,18 @@ def render(rows, errors, agents):
     lb = payload["class_baseline_leaderboard"]
     def _lbrow(x):
         tone = "beat" if x["excess_pct"] > 0 else "lag"
+        _n, _t = x.get("n") or 0, x.get("t")
+        annualisable = (_n >= 100 and _t is not None and abs(_t) >= 2
+                        and abs(x["excess_pct"]) < 200)
+        if not annualisable:
+            _why = ("n=%s" % _n) if _n < 100 else ("t=%s" % _t)
+            return ("<tr><td>%s</td><td>%s</td><td>%s</td>"
+                    "<td class='num'><span class='ext' title='annualising this sample manufactures a number nobody can act on'>&mdash; not annualisable</span></td>"
+                    "<td class='num'>%s</td><td class='num'>&mdash;</td><td>%s <span class='lbtab-flag'>%s TOO SMALL</span></td></tr>"
+                    % (html.escape(x["class"]), html.escape(x["name"][:34]),
+                       html.escape(x["baseline"]),
+                       ("%+.1f%%" % x["baseline_ann_pct"]),
+                       html.escape(str(x.get("horizon") or "-")), _why))
         return ("<tr><td>%s</td><td>%s</td><td>%s</td><td class='num'>%+.1f%%</td>"
                 "<td class='num'>%s</td><td class='num %s'>%+.1f%%</td><td>%s%s</td></tr>"
                 % (html.escape(x["class"]), html.escape(x["name"][:34]),
@@ -2245,7 +3033,11 @@ def render(rows, errors, agents):
                "<div class='meta'>SPY is the wrong yardstick for crypto and the wrong one for bonds. "
                "This compares each row with the class baseline a holder could actually buy "
                "(ETF/EQUITY&rarr;SPY, CRYPTO&rarr;BTC, COMMODITY&rarr;GLD); classes with no baseline "
-               "are omitted rather than guessed.</div>"
+               "are omitted rather than guessed. <b>Backtest performance only</b> &mdash; every "
+               "number in this table is a replay of past bars, not live performance. Rows tagged "
+               "SHORT_WINDOW (5&ndash;30d holds) are not comparable to month+ horizons. The 1993 "
+               "cache boundary and the 2026-12-04 deflation fix are documented in Overview &rarr; "
+               "Benchmark honesty.</div>"
                "<table class='lbtab'><tr><th>class</th><th>row</th><th>baseline</th>"
                "<th>row ann.</th><th>baseline ann.</th><th>excess</th><th>horizon</th></tr>"
                + "".join(_lbrow(x) for x in lb[:8])
@@ -2273,14 +3065,19 @@ def render(rows, errors, agents):
                    html.escape(s["agent"])))
     def _closedrow(r):
         _sk = str(r.get("stamp_kind") or "unknown")
-        return ("<tr data-stamp='%s'><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+        _b = r.get("bracket_ok")
+        _btag = ("" if _b is None else
+                 (" <span style='color:#3fb950'>br</span>" if _b else
+                  " <span style='color:#d29922' title='STOP/TARGET exit with no tp/sl/tie_break on the record, so the outcome cannot be re-derived'>unreproducible</span>"))
+        return ("<tr data-stamp='%s'><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
                 % (html.escape(_sk, quote=True),
                    html.escape(str(r.get("symbol"))), html.escape(str(r.get("side"))),
+                   html.escape(_fmt_px(r.get("entry_px"))), html.escape(_fmt_px(r.get("exit_px"))),
                    html.escape(str(r.get("entry_utc") or "-")), html.escape(str(r.get("entry_et") or "-")),
                    html.escape(str(r.get("exit_utc") or "-")), html.escape(str(r.get("exit_et") or "-")),
                    html.escape(str(r.get("hold_days"))),
                    html.escape("%.4f" % r["net_pct"] if isinstance(r.get("net_pct"), (int, float)) else str(r.get("net_pct"))),
-                   html.escape(_sk.replace("_", " ")),
+                   html.escape(_sk.replace("_", " ")) + _btag,
                    html.escape("%s / %s" % (r.get("agent"), r.get("row_id")))))
     _hdr_open = ("<table class='lbtab'><tr><th>symbol</th><th>side</th><th>entry px</th>"
                  "<th>entry (UTC)</th><th>entry (ET)</th><th>TP</th><th>SL</th><th>expires</th><th>agent / row</th></tr>")
@@ -2352,6 +3149,7 @@ def render(rows, errors, agents):
                    html.escape("%s / %s" % (s["agent"], s["id"])), _codelink(s)))
     audit_html = (
         "<div style='margin-top:14px'><b>PICK AUDIT &mdash; open date/time in ET, per asset class</b> "
+        "<a href='audit.html'>full pick audit</a> "
         "<span class='rule'>(%d open pick(s) in %d class(es). ET is America/New_York with the zone "
         "abbreviation, so a 23:00 EST fill opened the previous UTC day. Every class on the board is "
         "listed: %s)</span></div>"
@@ -2374,7 +3172,8 @@ def render(rows, errors, agents):
     closed_html = (("<div style='margin-top:8px'><b>LATEST CLOSED picks</b> "
                     "(newest 8 intraday-clock + newest 8 date-only rows, newest exit first, "
                     "%d previewed of %d; full log: <a href='trade_log.csv'>trade_log.csv</a>)</div>"
-                    "<table class='lbtab' id='closedtb'><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th>"
+                    "<table class='lbtab' id='closedtb'><tr><th>symbol</th><th>side</th><th>entry px</th><th>exit px</th>"
+                    "<th>entry (UTC)</th><th>entry (ET)</th>"
                     "<th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %%</th><th>stamp</th><th>agent / row</th></tr>"
                     % (len(_rc), len(_recs))) + "".join(_closedrow(r) for r in _rc)
                     + "</table><div id='closed_empty' style='display:none;color:#d29922;font-size:.78rem;margin-top:4px'>"
@@ -2405,7 +3204,9 @@ def render(rows, errors, agents):
         f"<span class='pill'>{k}: {v}</span>" for k, v in
         sorted(counts.items(), key=lambda kv: STATUSES.index(kv[0])))
     # ---- TL;DR: what is actually best, per the published ladder ----
-    tracked_all = [s for s in rows if has_ledger(s) and ((s.get("evidence") or {}).get("n") or 0) > 0]
+    tracked_all = [s for s in rows if has_ledger(s)
+                   and ((s.get("evidence") or {}).get("n") or 0) > 0
+                   and s["status"] != "RETIRED"]
     tracked = [s for s in tracked_all
                if (s.get("benchmark") or {}).get("verdict") != "LAGS_BENCHMARK"
                and (s.get("benchmark") or {}).get("strat_ann_pct", 0) > 0]
@@ -2496,7 +3297,7 @@ def render(rows, errors, agents):
                          if top_code and os.path.exists(os.path.join(ROOT, top_code))
                          else "not supplied")
         tldr = ("""<div class="tldr">
-<b>TL;DR &mdash; the top row by the published ladder</b> (status first, then t, then mean; never by a headline the hub did not recompute from trades):<br>
+<b>Headline pick &mdash; the top row by the published ladder</b> (status first, then t, then mean; never by a headline the hub did not recompute from trades):<br>
 <span class="tname">__TOPNAME__</span> &mdash; __TOPCLASS__ &middot; agent <b>__TOPAGENT__</b> &middot; status <span class="st s-__TOPSTATUS__">__TOPSTATUS__</span> &middot; evidence __TOPTIER__<br>
 closed picks <b>__TOPN__</b> &middot; mean net <b>__TOPMS__</b> &middot; t <b>__TOPT__</b> &middot; PF <b>__TOPPF__</b> &middot; window __TOPWIN__<br>
 symbols in that ledger: <b>__TOPSYMS__</b><br>
@@ -2506,7 +3307,7 @@ source: __TOPCODE__<br>
 </div>
 <div class="fresh"><b>Data freshness (this page cannot be fresher than its bars):</b> __FRESH__. Rows built on cached bars are tier BACKTEST; only rows whose own engine marks against live quotes are forward paper. Nothing on this page is a live order or a fill.</div>
 <div class="fresh"><b>Brackets (TP/SL):</b> __TPSL__</div>
-<div class="fresh"><b>Benchmark honesty:</b> __LAG__ of the __TRACKED__ rows with closed trades currently <b>LAG their class's buy-and-hold baseline</b> (__LAGNAMES__), so only __NOTLAG__ are measured and not lagging. A lagging row is marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
+<div class="fresh"><b>Benchmark honesty:</b> __LAG__ of the __TRACKED__ rows with closed trades currently <b>LAG their class's buy-and-hold baseline</b> (__LAGNAMES__), so only __NOTLAG__ are measured and not lagging. A lagging row is marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact. Baseline series: SPY from data/cache/hub_scan/SPY_1d.csv (1993-01-29 onward; a 2021-only cache copy previously deflated every benchmark &mdash; fixed 2026-12-04, commit f2b76fbc1da7). Windows starting before 1993 clip at 1993-01-29, so the oldest EQUITY windows remain mildly deflated. Per-class baselines (BTC for CRYPTO, GLD for COMMODITY, TLT for BOND, zero-baseline for FOREX) are proposed, not yet applied &mdash; owner decision.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
                     .replace("__TOPNAME__", html.escape(top["name"]))
                     .replace("__TOPCLASS__", top["asset_class"]).replace("__TOPAGENT__", html.escape(str(top["agent"])))
                     .replace("__TOPSTATUS__", top["status"]).replace("__TOPTIER__", top.get("tier") or "tier unstated")
@@ -2540,23 +3341,249 @@ source: __TOPCODE__<br>
     # above a table that marked two rows "at the gate". Derive the sentence from
     # the same numbers the ladder reads, so the summary cannot drift again.
     _gate_rows = [s for s in rows
-                  if ((s.get("evidence") or {}).get("n") or 0) >= 100
+                  if s["status"] not in ("RETIRED", "BLOCKED_ON_DATA")
+                  and ((s.get("evidence") or {}).get("n") or 0) >= 100
                   and isinstance((s.get("evidence") or {}).get("mean_net_pct"), (int, float))
                   and s["evidence"]["mean_net_pct"] > 0
                   and ((s.get("evidence") or {}).get("t") or 0) >= 2
                   and ((s.get("evidence") or {}).get("pf") or 0) >= 1.2]
+    # Counting rows overstates discovery: the same rule can be registered twice
+    # (gold_silver_ratio under ETF and COMMODITY with the identical n=170), and a
+    # parameter sweep contributes several cells of one idea. Dedupe by name and
+    # say so, so "N rows at the gate" is not read as N independent findings.
+    _gate_dedup = {}
+    for _r in _gate_rows:
+        _k = str(_r["name"]).lower()
+        _prev = _gate_dedup.get(_k)
+        if _prev is None or ((_r["evidence"].get("t") or 0)
+                             > (_prev["evidence"].get("t") or 0)):
+            _gate_dedup[_k] = _r
+    _gate_distinct = list(_gate_dedup.values())
+    _gate_dupes = len(_gate_rows) - len(_gate_distinct)
+    _gate_families = {family_key(r["name"]) for r in _gate_distinct}
     gate_html = (
         "<b>%d row(s) clear every numeric FORWARD gate on backtest evidence only</b> "
         "(%s), and none of them has a forward ledger &mdash; so none of this is a "
-        "real-money candidate."
-        % (len(_gate_rows),
+        "real-money candidate. Those %d rows are %d distinct families.%s"
+        % (len(_gate_distinct),
            ", ".join("%s n=%s t=%s PF=%s" % (
                html.escape(r["name"]), (r.get("evidence") or {}).get("n"),
                (r.get("evidence") or {}).get("t"),
-               (r.get("evidence") or {}).get("pf")) for r in _gate_rows))
-        if _gate_rows else
+               (r.get("evidence") or {}).get("pf")) for r in _gate_distinct),
+           len(_gate_distinct), len(_gate_families),
+           (" <b>%d duplicate name(s) counted once.</b> These are also not "
+            "independent: several are parameter cells of one indicator (keltner / "
+            "donchian / BB / vol-break share a family, as do the two momentum "
+            "lookbacks), so the raw t&ge;2 applied here is not corrected for the "
+            "number of cells tried. Treat this as a shortlist, not a count of "
+            "discoveries." % _gate_dupes) if _gate_dupes or len(_gate_distinct) > 6 else "")
+        if _gate_distinct else
         "No row on this board is at the gate, so none of this is a real-money "
         "candidate.")
+    readguide_html = misread_panel(rows)
+    # The one honest sentence belongs above the TL;DR, not buried under it: a
+    # headlined mean invites the reading that something here is ready, and the
+    # absence of any forward ledger is the actual result.
+    _perf_v = class_performance(rows)
+    _cv = [(c, d["mean_net_pct"]) for c, d in _perf_v.items()
+           if isinstance(d.get("mean_net_pct"), (int, float))]
+    if _cv:
+        _best = max(_cv, key=lambda x: x[1])
+        _worst = min(_cv, key=lambda x: x[1])
+        _strip = ("%s %+.2f%%/trade is the best class and %s %+.2f%%/trade the worst, "
+                  "over %d closed trades"
+                  % (_best[0], _best[1], _worst[0], _worst[1],
+                     sum(d.get("closed_n") or 0 for d in _perf_v.values())))
+    else:
+        _strip = "no class has closed trades"
+    _fwd_rows = [s for s in rows if s["status"] in ("FORWARD", "PROVEN")]
+    _fwd_trades_n = sum(1 for s in rows
+                        for t in ((s.get("evidence") or {}).get("trades") or [])
+                        if str(t.get("tier") or "").upper() in ("PAPER_FORWARD", "LIVE_PAPER"))
+    verdict_html = (
+        "<div class='tldr' style='border-left-color:#f85149;background:#1c1210'>"
+        "<b>The result, before the detail:</b> <b>%d row(s) hold FORWARD or PROVEN</b> "
+        "(%d forward-tier trade(s) in the whole registry of %d). <b>%d row(s) clear the "
+        "numeric gate on backtest evidence only, across %d distinct families</b> &mdash; "
+        "a shortlist, not a result. %s. The row headlined below is the top of a "
+        "backtest shortlist, not an edge claim.</div>"
+        % (len(_fwd_rows), _fwd_trades_n, len(rows),
+           len(_gate_distinct), len(_gate_families), _strip))
+
+    # ------------------------------------------------------------------
+    # TL;DR strip, one per tab.
+    #
+    # Every tab answers the same six questions in the same order, because a
+    # reader who lands on a single tab should not have to reconstruct the
+    # overall verdict from the tables above it. Every number below is read from
+    # the same payload the tables use, so the summary cannot drift from the
+    # detail: a hardcoded count here is a number waiting to contradict its table.
+    # ------------------------------------------------------------------
+    def _tier_of(s):
+        trs = ((s.get("evidence") or {}).get("trades") or [])
+        fwd = sum(1 for t in trs
+                  if str(t.get("tier") or "").upper() in ("PAPER_FORWARD", "LIVE_PAPER"))
+        return fwd, len(trs)
+
+    _lb_all = payload.get("class_baseline_leaderboard") or []
+    # "Beats its class baseline" has to mean beats it on admissible evidence. A
+    # raw excess>0 count pulls in HERMES-07 (+1512% excess at t=0.29, ELIMINATED)
+    # and HERMES-08 (+288.8%, t=1.47), so the summary would report a withdrawn
+    # artifact as a win and tell the reader the wrong thing about the board.
+    _lb_ok = [x for x in _lb_all
+              if x.get("status") not in WITHDRAW_STATUSES
+              and isinstance(x.get("excess_pct"), (int, float)) and x["excess_pct"] > 0
+              and isinstance(x.get("t"), (int, float)) and x["t"] >= 2]
+    _beat_n = len(_lb_ok)
+    _fwd_test_n = len(_fwd_rows)
+
+    # "Best" obeys the same rule as the ladder it sits above: status first.
+    # Ranking on t alone promoted "Memecoin RSI(14)<25 below 50d SMA" (t=5.94)
+    # to the headline on all seven tabs, while the same page marks that row
+    # ELIMINATED for an artifact - sub-tick prices, 55-77% duplicate re-entries.
+    # A summary that names a withdrawn row cannot sit above a table that retracts it.
+    _rank = [s for s in rows
+             if s["status"] not in ("RETIRED", "BLOCKED_ON_DATA", "GATE", "ELIMINATED")
+             and s.get("status_submitted") not in WITHDRAW_STATUSES
+             and ((s.get("evidence") or {}).get("n") or 0) >= 30
+             and isinstance((s.get("evidence") or {}).get("mean_net_pct"), (int, float))
+             and s["evidence"]["mean_net_pct"] > 0
+             and isinstance((s.get("evidence") or {}).get("t"), (int, float))]
+    _best = max(_rank, key=lambda s: s["evidence"]["t"]) if _rank else None
+
+    if _best:
+        _bf, _bt = _tier_of(_best)
+        _pf_v = _best["evidence"].get("pf")
+        _best_line = (
+            "<b>%s</b> &middot; %s &middot; %s &middot; status <b>%s</b> &mdash; <b>%s</b> "
+            "closed trades, <b>%+.3f%%</b> per trade after cost, t=<b>%.2f</b>, "
+            "PF <b>%s</b>.<br>"
+            "<span class='%s'>%s</span>"
+            % (html.escape(str(_best["name"])), _best["asset_class"],
+               html.escape(str(_best["agent"])), _best["status"],
+               _best["evidence"].get("n") if _best["evidence"].get("n") is not None else "?",
+               _best["evidence"]["mean_net_pct"], _best["evidence"]["t"],
+               ("%.2f" % _pf_v) if isinstance(_pf_v, (int, float)) else "&mdash;",
+               "beat" if _bf else "lag",
+               ("<b>%d of its %d trades are forward</b> (marked live) &mdash; a forward "
+                "result." % (_bf, _bt)) if _bf else
+               ("all <b>%d</b> of its trades are backtest &mdash; a replay of past bars, "
+                "not live evidence." % _bt)))
+    else:
+        _best_line = ("<b>None yet.</b> No row that is still live has 30+ closed trades "
+                      "with a positive net mean, so there is no best strategy to name. "
+                      "Rows the board has eliminated are excluded on purpose: a high t on "
+                      "a retracted row is not a candidate.")
+
+    _beat_line = (
+        "<b>On backtest, yes &mdash; on forward evidence, not yet.</b> %d of %d "
+        "baseline-tested rows beat their own class's buy-and-hold benchmark (SPY for "
+        "EQUITY/ETF, BTC for CRYPTO/MEMECOIN, GLD for COMMODITY) with a clustered t of "
+        "at least 2. %s"
+        % (_beat_n, len(_lb_all),
+           ("But no row holds FORWARD or PROVEN status, and the registry's <b>%d</b> "
+            "forward-tier trade(s) are too few to promote one &mdash; so none of it is "
+            "demonstrated: every one of those excesses comes from replayed bars."
+            % _fwd_trades_n
+            if not _fwd_test_n else
+            "%d row(s) hold forward trades, but none has independent replication."
+            % _fwd_test_n))
+        if _lb_all else
+        "<b>Not yet &mdash; still to be determined.</b> No class baseline has been "
+        "measured, so there is nothing to compare against.")
+
+    _fwd_line = (
+        "%d row(s) hold <b>FORWARD</b> or <b>PROVEN</b>; <b>%d</b> trade(s) in the whole "
+        "registry of %d are forward-tier, %s"
+        % (_fwd_test_n, _fwd_trades_n, len(rows),
+           "so not one row has been promoted on live evidence &mdash; everything else is "
+           "a backtest." if not _fwd_test_n else
+           "and those rows rest on them."))
+
+    _logs_line = (
+        "Click any row in <a href='#library'>Strategy Library</a> to open its full "
+        "per-trade ledger, or download <a href='trade_log.csv'>trade_log.csv</a> &mdash; "
+        "every closed trade, one line each. Confirmed live paper fills are listed on "
+        "<a href='#livesig'>Live Signals</a>.")
+
+    def _tl(name, tried, have):
+        return (
+            "<div class='tldrbox'><div class='tl-h'>TL;DR &mdash; %s</div><dl>"
+            "<dt>What this section tried to do</dt><dd>%s</dd>"
+            "<dt>What it actually has</dt><dd>%s</dd>"
+            "<dt>Does the evidence show a strategy that consistently beats the market?</dt>"
+            "<dd>%s</dd>"
+            "<dt>Best strategy so far</dt><dd>%s</dd>"
+            "<dt>Built on forward testing or backtesting?</dt><dd>%s</dd>"
+            "<dt>Where to read the exact trade logs</dt><dd>%s</dd>"
+            "</dl></div>"
+            % (name, tried, have, _beat_line, _best_line, _fwd_line, _logs_line))
+
+    _tl_ov = _tl(
+        "Overview",
+        "Put every registered rule's real record on one page, in the order a decision is "
+        "made: how much exists, how much has actually closed, and how far it is from real "
+        "money.",
+        "<b>%d</b> rules from <b>%d</b> agent(s); <b>%d</b> have a closed-trade record; "
+        "<b>%d</b> baseline-tested. <b>%d</b> rule(s) clear every numeric gate %s."
+        % (len(rows), len(agents), len(tracked_all), len(_lb_all), len(_gate_distinct),
+           ("&mdash; but with 0 forward trades in the registry, that is backtest evidence "
+            "only" if not _fwd_trades_n else
+            "&mdash; %d of them on forward trades" % _fwd_test_n)))
+
+    _tl_lib = _tl(
+        "Strategy Library",
+        "List every registered rule next to its closed-trade ledger, so any row can be "
+        "re-derived by someone who does not trust the author.",
+        "<b>%d</b> rows; <b>%d</b> carry a checkable per-trade ledger; <b>%d</b> report "
+        "trades with no per-trade rows and are kept out of every average."
+        % (len(rows), len(tracked_all), excluded))
+
+    _tl_fwd = _tl(
+        "Forward Lab",
+        "Freeze a rule's parameters before its forward bars exist, then count only trades "
+        "entered after that date &mdash; the one test that cannot be tuned after the fact.",
+        ("<b>0</b> forward-tier trades have closed anywhere in the registry, so nothing has "
+         "been tested yet. The pre-registered tests and their clocks are in the panels "
+         "below: that is the queue, not a result."
+         if not _fwd_trades_n else
+         "<b>%d</b> forward-tier trade(s) closed across the whole registry. The "
+         "pre-registered tests, their clocks and realised-vs-expected numbers are in the "
+         "panels below." % _fwd_trades_n))
+
+    _tl_live = _tl(
+        "Live Signals",
+        "Record confirmed forward paper fills and mark them daily against the latest close, "
+        "so a live paper position is visible <i>before</i> its outcome is known.",
+        ("No confirmed forward paper fill exists yet, so this tab is empty by fact and not "
+         "by filter. A row appears here only when a signal fired on a rule written down "
+         "before the bar."
+         if not _fwd_trades_n else
+         "<b>%d</b> forward-tier trade(s) registry-wide. Each is a real entry price, a real "
+         "exit rule and a daily mark &mdash; not a replay." % _fwd_trades_n))
+
+    _tl_gate = _tl(
+        "Gate-Panels",
+        "Check the gates themselves: independent models propose mechanically exact rules and "
+        "the engine backtests every one, so the bar is validated rather than assumed.",
+        "The audit panels below each carry the specs the model proposed, the engine numbers "
+        "and the model's own verdict on whether the gate is calibrated &mdash; so the gate "
+        "itself is audited rather than assumed.")
+
+    _tl_aud = _tl(
+        "Audit &amp; Data",
+        "Show where every number came from, how fresh it is, and which claims the data "
+        "cannot support.",
+        "Freshness, integrity and coverage panels, plus the known holes stated on the page "
+        "instead of omitted.")
+
+    _tl_meth = _tl(
+        "Methodology",
+        "Write down once what every label means, so a status is read as a measurement and "
+        "not as a promise.",
+        "The 9-state status ladder, the evidence rules, the column definitions and a glossary "
+        "of every technical word on the page.")
+
     page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
@@ -2575,7 +3602,7 @@ th{background:#21262d;position:sticky;top:0}
 .s-PROVEN{color:#3fb950}.s-FORWARD{color:#58a6ff}.s-CANDIDATE{color:#d2a8ff}
 .s-ACCUMULATING{color:#e3b341}.s-OBSERVE{color:#8b949e}.s-ELIMINATED{color:#f85149}
 .s-BLOCKED_ON_DATA{color:#db6d28}
-.s-GATE{color:#a371f7}
+.s-GATE{color:#a371f7}.s-RETIRED{color:#6e7681}
 .why{font-size:.72rem;color:#8b949e;max-width:260px}
 .whytext{color:#db6d28}
 .pill{display:inline-block;border:1px solid #30363d;border-radius:99px;padding:2px 9px;margin:2px;font-size:.78rem}
@@ -2591,6 +3618,8 @@ th{background:#21262d;position:sticky;top:0}
 .lbtab{border-collapse:collapse;font-size:.78rem;margin-top:6px}.lbtab td,.lbtab th{border:1px solid #30363d;padding:4px 8px}.lbtab .beat{color:#3fb950}.lbtab .lag{color:#d29922}.lbtab-flag{color:#f85149;font-size:.7rem}
 .hz{font-size:.76rem}.hzsub{color:#6e7681;font-size:.68rem}
 .lag{color:#d29922;font-size:.7rem}.beat{color:#3fb950;font-size:.7rem}
+.stale{color:#f85149;font-size:.68rem;font-weight:600}
+.gross{font-variant-numeric:tabular-nums}.gross.neg{color:#f85149}
 .csub{font-size:.76rem;color:#c9d1d9}.csub2{font-size:.7rem;color:#6e7681;margin-top:2px}
 .prov{white-space:nowrap;font-size:.74rem}
 .code{font-size:.74rem;max-width:150px;word-break:break-all}.code a{color:#58a6ff}.ext{color:#6e7681}
@@ -2614,19 +3643,143 @@ tr.drow td{background:#0d1117;border-top:2px solid #1f6feb}
 .dl{font-size:.8rem;line-height:1.55}.dl b{color:#e6edf3}.dl .k{color:#8b949e;display:inline-block;min-width:96px}
 .dtab{border-collapse:collapse;margin-top:6px;font-size:.76rem}.dtab td,.dtab th{border:1px solid #30363d;padding:3px 6px}
 .dclose{float:right;color:#8b949e;cursor:pointer}
+.tt{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.03em;padding:1px 6px;border-radius:4px;white-space:nowrap;margin-top:2px}
+.tt-bt{background:#10233a;color:#79c0ff;border:1px solid #1f6feb66}
+.tt-fwd{background:#0f2417;color:#3fb950;border:1px solid #3fb95066}
+.tt-mix{background:#2a1f33;color:#d2a8ff;border:1px solid #d2a8ff66}
+.tt-none{background:#161b22;color:#8b949e;border:1px solid #30363d88}
+nav#tabs{position:sticky;top:0;z-index:50;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#0d1117f2;padding:8px 0;margin:10px 0 2px;border-bottom:1px solid #30363d}
+nav#tabs button{background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:7px 13px;cursor:pointer;font-size:.84rem;font-weight:600}
+nav#tabs button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+nav#tabs button small{color:#8b949e;font-weight:400}
+nav#tabs button.on small{color:#dbe9ff}
+.tp{margin-top:4px}
+.tp h2{font-size:1.02rem;margin:12px 0 6px;color:#58a6ff;letter-spacing:.04em}
+.tabh{font-weight:700;color:#58a6ff;margin:10px 0 4px}
+#hubtoolbar{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+#hubsearch{background:#0d1117;border:1px solid #30363d;color:#e6edf3;border-radius:8px;padding:6px 12px;font-size:.84rem;width:min(420px,100%)}
+#hubsearch:focus{outline:none;border-color:#1f6feb}
+#csvexp{background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:.82rem;font-weight:600}
+#csvexp:hover{border-color:#1f6feb;background:#1f6feb;color:#fff}
+#hubcount{color:#8b949e;font-size:.78rem}
+td.dd{white-space:nowrap}
+a.ddlink{color:#58a6ff;text-decoration:none;font-weight:600;font-size:.78rem}
+a.ddlink:hover{text-decoration:underline}
+.gatepanel{background:#161b22;border:1px solid #30363d;border-radius:8px;margin:8px 0;padding:0}
+.gatepanel summary{cursor:pointer;padding:8px 12px;font-weight:700;color:#58a6ff;list-style:none;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.gatepanel summary::-webkit-details-marker{display:none}
+.gatepanel[open] summary{border-bottom:1px solid #30363d}
+.gatepanel .gtoggle{color:#8b949e;margin-left:auto;transition:transform .15s}
+.gatepanel[open] .gtoggle{transform:rotate(90deg)}
+.gatepanel .body{padding:8px 12px}
+/* --- plain-English layer: jargon tooltips, section leads, TOC, collapsible zones --- */
+.j{text-decoration:underline dotted #6e7681;text-underline-offset:2px;cursor:help}
+abbr.j{border:0}
+.slead{display:flex;gap:10px;align-items:flex-start;background:#0f1a26;border-left:4px solid #58a6ff;border-radius:6px;padding:9px 13px;margin:10px 0 12px;font-size:.86rem;line-height:1.55}
+.slead .tag{flex:0 0 auto;font-size:.66rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#0d1117;background:#58a6ff;border-radius:4px;padding:2px 7px;margin-top:2px;white-space:nowrap}
+.slead.ok{border-left-color:#3fb950}.slead.ok .tag{background:#3fb950}
+.slead.warnc{border-left-color:#d29922}.slead.warnc .tag{background:#d29922}
+.slead.bad{border-left-color:#f85149}.slead.bad .tag{background:#f85149}
+details.toc{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:0;margin:12px 0;font-size:.85rem}
+details.toc>summary{cursor:pointer;padding:9px 14px;font-weight:700;color:#58a6ff;list-style:none}
+details.toc>summary::-webkit-details-marker{display:none}
+details.toc>summary::before{content:"▸  ";color:#8b949e}
+details.toc[open]>summary::before{content:"▾  "}
+details.toc ol{margin:0 0 10px 34px;padding:0}
+details.toc li{margin:5px 0}
+details.toc a{color:#58a6ff;text-decoration:none;font-weight:600}
+details.toc a:hover{text-decoration:underline}
+details.toc .what{color:#8b949e;font-weight:400}
+.toc-sticky{position:sticky;top:0;z-index:50;background:#0d1117;padding:6px 0;border-bottom:1px solid #30363d}
+details.zone{background:#0d1117;border:1px solid #21262d;border-radius:8px;padding:0;margin:14px 0}
+details.zone>summary{cursor:pointer;padding:10px 14px;font-weight:700;color:#58a6ff;font-size:.94rem;list-style:none}
+details.zone>summary::-webkit-details-marker{display:none}
+details.zone>summary::before{content:"▸  ";color:#8b949e}
+details.zone[open]>summary::before{content:"▾  "}
+details.zone>summary small{color:#8b949e;font-weight:400;font-size:.78rem}
+details.zone>div.zonebody{padding:0 14px 12px}
+h2[id]{scroll-margin-top:64px}
+.tldrbox{background:#0f1a26;border:1px solid #1f6feb55;border-left:4px solid #58a6ff;border-radius:8px;padding:10px 14px;margin:10px 0 14px;font-size:.86rem;line-height:1.55}
+.tldrbox .tl-h{font-weight:700;color:#58a6ff;font-size:.95rem;margin-bottom:6px;letter-spacing:.03em}
+.tldrbox dl{margin:0}
+.tldrbox dt{font-weight:700;color:#e6edf3;margin-top:9px}
+.tldrbox dt:first-of-type{margin-top:0}
+.tldrbox dd{margin:3px 0 0 0;color:#c9d1d9}
+.tldrbox dd ul{margin:3px 0 0 18px;padding:0}
+.gverdict{color:#8b949e;font-weight:400;font-size:.78rem}
 </style></head><body>
 <h1>Strategy Hub</h1>
 <div class="meta">protocol strategy-record/v1 · __COUNT__ strategies from __NAGENTS__ agent(s) · generated __GEN__</div>
 <div class="warn"><b>PAPER ONLY.</b> No orders, no capital, not investment advice. A status is computed from submitted closed-trade evidence or copied from the submission — the hub never promotes anything.</div>
-<div class="warn" style="border-color:#3fb950"><b>Independent audit (hermes-newedge, 2026-12-04):</b> 47-cell preregistered out-of-sample sweep (lag1d, class costs, BH q≤0.10, 2000× permutation control) — <b>0 of 47 pass all gates.</b> Closest: <b>DUR</b> (bond duration-rotation) perm p=0.045, BH q=0.0826, fails only t&lt;2 (n=84). Full 6-tab audit page with per-class verdicts, gate cross-reference, live forward tracker and risk metrics: <a href="audit_redesign.html">audit_redesign.html</a> · data: <a href="audit_redesign_data.json">audit_redesign_data.json</a> · Forward picks are FORWARD/PAPER observations only, no dummy data.</div>
+<nav id="tabs">
+<button data-t="overview" class="on">Overview <small>the result, first</small></button>
+<button data-t="library">Strategy Library <small>__COUNT__ rows</small></button>
+<button data-t="forward">Forward Lab <small>pre-registered tests · gate progress</small></button>
+<button data-t="livesig">Live Signals <small>open paper fills · daily marks</small></button>
+<button data-t="gates">Gate-Panels <small>11 audit panels</small></button>
+<button data-t="audit">Audit &amp; Data <small>provenance, integrity</small></button>
+<button data-t="method">Methodology <small>ELI5, ladder, rules</small></button>
+</nav>
+<div class="toc-sticky">
+<details class="toc" open><summary>Contents &mdash; what each tab answers</summary><ol>
+<li><a href="#overview">Overview</a> <span class="what">&mdash; the result first: counts, the ladder to real money, per-class performance.</span></li>
+<li><a href="#library">Strategy Library</a> <span class="what">&mdash; every registered rule with its closed-trade record.</span></li>
+<li><a href="#forward">Forward Lab</a> <span class="what">&mdash; rules frozen before the result, and how far their clock has run.</span></li>
+<li><a href="#livesig">Live Signals</a> <span class="what">&mdash; confirmed paper fills, marked daily.</span></li>
+<li><a href="#gates">Gate-Panels</a> <span class="what">&mdash; audits of the gates themselves, not of the strategies.</span></li>
+<li><a href="#audit">Audit &amp; Data</a> <span class="what">&mdash; where every number comes from and what it cannot say.</span></li>
+<li><a href="#method">Methodology</a> <span class="what">&mdash; ELI5, status ladder, glossary of every technical word.</span></li>
+<li><span class="what">Sub-panels:</span> <a href="#overview">overview</a> · <a href="#forward">forward clock</a> · <a href="#forward2">forward picks</a> · <a href="#livesig">live signals</a> · <a href="#gates">gate panels</a> · <a href="#audit">audit/data</a> · <a href="#method">methodology</a> · <a href="#library">library</a></li>
+</ol></details>
+</div>
 __ERR__
+<div class="tp" id="tp-overview">
+<h2 id="overview">Overview &mdash; the result before the detail</h2>
+__TLDR_OV__
+__VERDICT__
 __TLDR__
+__READGUIDE__
 __MONEY__
+</div>
+<div class="tp" id="tp-audit" hidden>
+<h2 id="audit">Audit &amp; Data &mdash; where every number comes from, and what it cannot say</h2>
+__TLDR_AUD__
+<details class="zone" open><summary>Data provenance &amp; integrity <small>feeds, freshness, known holes</small></summary><div class="zonebody">
+<p><b>P/L semantics:</b> every number in the Strategy Library is REALIZED (closed-trade) P/L; open positions are listed separately (Forward Lab / Live Signals) and are marked unrealized.</p>
+<p><b>Timestamp convention:</b> rows stamped <code>date_only</code> are daily-bar trades modeled at the close of the signal bar &mdash; US market close 16:00 ET for equities/ETFs, and the corresponding bar close for futures/FX/crypto &mdash; they are NOT intraday fill times. Rows with a real clock are tagged <code>intraday</code>; ET is America/New_York (EST/EDT).</p>
+__DATABANK__
+__AUDITISSUES__
 __SHAPE__
-__VARIATIONS__
+</div></details>
+</div>
+<div class="tp" id="tp-forward" hidden>
+<h2 id="forward">Forward Lab &mdash; picks made before the result</h2>
+__TLDR_FWD__
+<div class="warn"><b>PAPER &mdash; simulated fills only: no live orders, no capital, not investment advice.</b> Open positions are marked against the latest close; <b>last</b>/<b>unrealized</b> read &ldquo;pending first mark&rdquo; until a close lands on them. Entries are at the next market open, so a pick dated today is unfilled until that open &mdash; an entry date can look &ldquo;future&rdquo; at render time without anything being wrong.</div>
+<div class="fresh"><b>Backtest &ne; forward.</b> Every row's mean / t / PF is computed from its closed-trade ledger, and the ledger's <b>tier</b> says whether those trades are <span class='tt tt-bt'>BACKTEST</span> (replayed over past bars) or <span class='tt tt-fwd'>FORWARD paper</span> (marked live, after the rule was written down). Each row in the library carries its test type; only forward-tier trades can ever promote a row, and the ladder says so out loud.</div>
+<details class="zone" open><summary>The forward clock <small>pre-registered tests, gate progress, realised vs expected</small></summary><div class="zonebody">
+__GATE2__
 __PREREG__
-__REGCOV__
 __PROGRESS__
+__HERMESBOOK__
+</div></details>
+</div>
+<div class="tp" id="tp-livesig" hidden>
+<h2 id="livesig">Live Signals &mdash; confirmed forward paper fills, marked daily</h2>
+__TLDR_LIVE__
+<div class="warn"><b>PAPER &mdash; simulated fills only: no live orders, no capital, not investment advice.</b> Rows are confirmed when a live signal fired (rule written before the bar), entered at the next open, and marked against the latest close by the daily tracker. This is the hub's forward test in progress.</div>
+__LIVESIG__
+</div>
+<div class="tp" id="tp-gates" hidden>
+<h2 id="gates">Gate-Panels &mdash; 11 multi-model audit panels (A&ndash;I, H1/H2), engine-computed; click a panel to open its specs and full verdict</h2>
+__TLDR_GATE__
+__GATEAUDIT__
+</div>
+<div class="tp" id="tp-method" hidden>
+<h2 id="method">Methodology &mdash; how to read this page</h2>
+__TLDR_METH__
+__GLOSSARY__
+__VARIATIONS__
 <div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="/code/docs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>
 <div class="eli5"><b>ELI5 &mdash; what is this page?</b><br>
 Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days in a row and the market is oversold&rdquo;. No real money is used anywhere here. Each hour we ask: would this rule open a position right now? If yes we record the entry, then we watch it until it hits its stop, its target, or its time limit. When it closes we write down what it made or lost <i>after fees</i>. This page is that notebook, grouped by asset class. A rule with three closed trades proves nothing, which is why the status says <span class="st s-ACCUMULATING">ACCUMULATING</span> and not &ldquo;working&rdquo;. A rule that loses money at n&ge;100 is marked <span class="st s-ELIMINATED">ELIMINATED</span> and stays on the page &mdash; deleting it would hide the fact that we tried.</div>
@@ -2657,12 +3810,13 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <tr><td class="st s-PROVEN">PROVEN</td><td>n ≥ 300, t ≥ 3, PF ≥ 1.3, positive in both halves of the sample.</td></tr>
 <tr><td class="st s-ELIMINATED">ELIMINATED</td><td>net ≤ 0 at n ≥ 100, or t ≤ −1, or PF &lt; 0.8 at n ≥ 100, or dead at 2× cost. Stays visible.</td></tr>
 <tr><td class="st s-BLOCKED_ON_DATA">BLOCKED_ON_DATA</td><td>The feed the rule needs does not exist in the panel yet (no option chain, no intraday futures series). Not a verdict on the idea.</td></tr>
-<tr><td class="st s-GATE">GATE</td><td>A condition, not a signal (a liquidity floor, a holder-concentration check). It never produces trades, so n=0 is the intended answer and not a backlog item.</td></tr></table>
+<tr><td class="st s-GATE">GATE</td><td>A condition, not a signal (a liquidity floor, a holder-concentration check). It never produces trades, so n=0 is the intended answer and not a backlog item.</td></tr>
+<tr><td class="st s-RETIRED">RETIRED</td><td>No closed trade in over two years. The rule and its record stay on the page, but the ledger is not evidence about the current period and the row is excluded from every ranking. Retirement is set automatically from the last trade date, never by hand.</td></tr></table>
 <h3>Evidence column</h3>
 <table class="legend"><tr><th>Label</th><th>Meaning</th></tr>
 <tr><td class="prov p-led">LEDGER</td><td>Per-trade rows were supplied (symbol, timestamps, prices, exit reason, cost, net, tier). The row can be reproduced by someone else.</td></tr>
-<tr><td class="prov p-not">NOT TRACKABLE</td><td>Reports n &gt; 0 but ships no per-trade rows, so the number cannot be checked. Listed, excluded from the per-class strip.</td></tr>
-<tr><td class="prov p-none">&mdash;</td><td>No closed trades at all.</td></tr></table>
+<tr><td class="prov p-not"><span class="tt tt-none">NOT TRACKABLE</span></td><td>Reports n &gt; 0 but ships no per-trade rows, so the number cannot be checked. Listed, excluded from the per-class strip.</td></tr>
+<tr><td class="prov p-none"><span class="tt tt-none">no closed trades</span></td><td>No closed trades at all. Declared evidence only &mdash; nothing to check yet, and nothing to claim.</td></tr></table>
 <h3>Column meanings</h3>
 <ul>
 <li><b>n</b> — closed trades, after cost. Not signals, not open positions.</li>
@@ -2672,14 +3826,22 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 </ul>
 <p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. __CLOSED__ closed trades sit across __WITHEV__ of the __NROWS__ strategies, and __FORW__ of those trades are on a forward tier - the rest are backtests, so the forward sample this page gates on is __FORW__. That is what the page is supposed to look like on day one.</p>
 </details>
+</div>
+<div class="tp" id="tp-forward2" hidden>
 <div class="fresh">__PICKS__</div>
+</div>
+<div class="tp" id="tp-library" hidden>
+<h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
+__TLDR_LIB__
 <div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
+<div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
 <div class="strip">__STRIP__</div>
 __BHLB__
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
 <div style="margin:6px 0">horizon: __HZPILLS__ <button class="h" data-h="all">ALL</button></div>
+<div id="hubtoolbar"><input id="hubsearch" type="text" placeholder="Search id / agent / rule / class / code_path..." autocomplete="off"> <button id="csvexp" type="button">&#11015; CSV export (filtered)</button> <span id="hubcount"></span></div>
 <table id="hub"><thead><tr>
 <th class="sort" data-k="cls" data-t="s">Class</th>
 <th class="sort" data-k="agent" data-t="s">Agent</th>
@@ -2689,25 +3851,35 @@ __BHLB__
 <th class="sort" data-k="rank" data-t="n">Status</th>
 <th>evidence</th>
 <th class="sort" data-k="n" data-t="n">n</th>
+<th class="sort" data-k="gross" data-t="n" title="mean gross return per closed trade, and the round-trip cost deducted to reach the net column">gross &rarr; net</th>
 <th class="sort" data-k="mean" data-t="n">mean net %</th>
 <th class="sort" data-k="t" data-t="n">t (per strategy)</th>
 <th class="sort" data-k="pf" data-t="n">PF</th>
-<th>data</th><th>code</th><th>falsifier</th><th>blocked / why</th></tr></thead>
+<th>data</th><th>code</th><th>falsifier</th><th>blocked / why</th><th>Drilldown v4</th></tr></thead>
 <tbody>__ROWS__</tbody></table>
+</div>
 <script>
 (function(){
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
-  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='rank';
-  let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1;
+  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='rank'||k==='gross';
+  let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1, q='';
 
   function show(r){
     const ok = (classFilter==='all' || r.dataset.cls===classFilter)
             && (hzFilter==='all' || r.dataset.hz===hzFilter)
-            && (stampFilter==='all' || r.dataset.stamp===stampFilter);
+            && (stampFilter==='all' || r.dataset.stamp===stampFilter)
+            && (q==='' || (r.dataset.q||'').indexOf(q)!==-1);
     r.style.display = ok ? '' : 'none';
     const d = r.nextElementSibling;
     if (d && d.classList.contains('drow') && !ok) { d.remove(); }
+    return ok;
+  }
+
+  function updCount(){
+    const el=document.getElementById('hubcount'); if(!el) return;
+    let n=0; rows().forEach(r=>{ if(r.style.display!=='none') n++; });
+    el.textContent = n + ' / ' + rows().length + ' rows shown';
   }
 
   function showClosed(){
@@ -2735,6 +3907,8 @@ __BHLB__
     stampFilter=b.dataset.s; rows().forEach(show); showClosed();
   });
 
+__SEARCHCSV_JS__
+
   // --- sorting (numeric vs text, click again to reverse) ---
   function key(r,k){
     const v=r.dataset[k];
@@ -2759,6 +3933,10 @@ __BHLB__
     const k=(label,val)=>'<div><span class="k">'+label+'</span>'+esc(val)+'</div>';
     let h='<div class="dl"><span class="dclose">[close]</span><b>'+esc(d.name)+'</b> ('+esc(d.id)+') &middot; '+esc(d.class)+' &middot; '+esc(d.agent)+'<br>';
     h+=k('status',d.status+' / '+(d.tier||'tier unstated'))+k('rule',d.rule)+k('falsifier',d.falsifier);
+    if(d.notes){h+=k('notes',d.notes);}
+    if(d.gross_mean_pct!=null){h+=k('gross vs net',d.gross_mean_pct+'% gross -> '+d.net_mean_pct+'% net per closed trade (cost '+d.cost_drag_bps+'bps)'+(d.gross_mean_pct<0?' - the rule already loses money GROSS, so slippage is not the cause of the loss':(d.net_mean_pct<0?' - positive gross, negative net: cost alone kills it':'')));}
+    if(d.ladder){h+=k('ladder (recomputed)',d.status==='RETIRED'?'ladder would say '+d.ladder+'; RETIRED overrides it because the ledger stopped over 2 years ago':(d.ladder===d.status?d.ladder+' - agrees with the status column':d.ladder+' - differs from the status column ('+d.status+')'));}
+    h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
@@ -2801,11 +3979,41 @@ __BHLB__
       if(next && next.classList.contains('drow')){ next.remove(); return; }
       let d={}; try{ d=JSON.parse(r.dataset.detail||'{}'); }catch(e){ d={name:r.dataset.name}; }
       const tr=document.createElement('tr'); tr.className='drow';
-      const td=document.createElement('td'); td.colSpan=13; td.innerHTML=panel(d);
+      const td=document.createElement('td'); td.colSpan=17; td.innerHTML=panel(d);
       tr.appendChild(td); r.after(tr);
       const c=tr.querySelector('.dclose'); if(c)c.onclick=()=>tr.remove();
     });
   });
+})();
+</script>
+<script>
+(function(){
+  var nav=document.getElementById('tabs'); if(!nav) return;
+  var map={overview:['tp-overview'],library:['tp-library'],forward:['tp-forward','tp-forward2'],livesig:['tp-livesig'],gates:['tp-gates'],audit:['tp-audit'],method:['tp-method']};
+  function show(id,push,scroll){
+    Object.keys(map).forEach(function(t){
+      var on=(t===id);
+      map[t].forEach(function(pid){var el=document.getElementById(pid); if(el) el.hidden=!on;});
+    });
+    Array.prototype.forEach.call(nav.querySelectorAll('button'),function(b){ b.classList.toggle('on', b.getAttribute('data-t')===id); });
+    try{ localStorage.setItem('hubtab',id); }catch(e){}
+    if(push){ try{ history.replaceState(null,'','#'+id); }catch(e){} }
+    // Land on the section heading. Each tab key is also its h2 id, so the button
+    // word and the heading word are literally the same string.
+    if(scroll){ var h=document.getElementById(id);
+      if(h){ try{ h.scrollIntoView({block:'start',behavior:'smooth'}); }catch(e){ h.scrollIntoView(); } } }
+  }
+  Array.prototype.forEach.call(nav.querySelectorAll('button'),function(b){ b.onclick=function(){ show(b.getAttribute('data-t'),true,true); }; });
+  window.addEventListener('hashchange',function(){
+    var hid=(location.hash||'').replace('#',''); if(map[hid]) show(hid,false,true);
+  });
+  var _hashTab=(location.hash||'').replace('#','');
+  var id=_hashTab;
+  if(!map[id]){ try{ id=localStorage.getItem('hubtab')||'overview'; }catch(e){ id='overview'; } }
+  if(!map[id]) id='overview';
+  // A shared link such as #library must land on that heading. At parse time the
+  // section sits inside a hidden tab, so the browser's own anchor jump is a no-op.
+  show(id,false,!!map[_hashTab]);
 })();
 </script></body></html>"""
     page = (page.replace("__COUNT__", str(len(rows)))
@@ -2813,18 +4021,28 @@ __BHLB__
                 .replace("__GEN__", payload["generated_at"])
                 .replace("__ERR__", err_html)
                 .replace("__SUMMARY__", summary)
+                .replace("__VERDICT__", verdict_html)
                 .replace("__TLDR__", tldr)
+                .replace("__TLDR_OV__", _tl_ov)
+                .replace("__TLDR_LIB__", _tl_lib)
+                .replace("__TLDR_FWD__", _tl_fwd)
+                .replace("__TLDR_LIVE__", _tl_live)
+                .replace("__TLDR_GATE__", _tl_gate)
+                .replace("__TLDR_AUD__", _tl_aud)
+                .replace("__TLDR_METH__", _tl_meth)
+                .replace("__READGUIDE__", readguide_html)
                 .replace("__PICKS__", picks_html)
                 .replace("__STRIP__", strip_html)
                 .replace("__EXCL__", excl_html)
                 .replace("__CLASSPILLS__", class_pills)
+                .replace("__SEARCHCSV_JS__", _load_qol_js())
                 .replace("__HZPILLS__", hz_pills)
                 .replace("__BHLB__", lb_html)
                 .replace("__MONEY__", money_html)
                 .replace("__SHAPE__", trade_shape_panel(rows))
                 .replace("__VARIATIONS__", variation_panel())
+                .replace("__GLOSSARY__", glossary_panel())
                 .replace("__PREREG__", prereg_panel())
-                .replace("__REGCOV__", registry_coverage_panel(rows))
                 .replace("__PROGRESS__", forward_progress_panel())
                 # Counts are computed here, never typed into the prose. The
                 # static text said "14 with closed-trade evidence" while 39 rows
@@ -2832,6 +4050,16 @@ __BHLB__
                 # against 6,608 closed trades, and "no row is at the gate" two
                 # lines above two rows marked "at the gate".
                 .replace("__GATE__", gate_html)
+                .replace("__GATE2__", "<div class='fresh'><b>The numeric gate &mdash; and "
+                       "its honesty cap.</b> " + gate_html + " Clearing the gate on backtest "
+                       "evidence is a shortlist, not a result: the BACKTEST tier can never be "
+                       "promoted past CANDIDATE, so every row above must still earn forward "
+                       "paper trades to move.</div>")
+                .replace("__DATABANK__", data_trust_panel(rows))
+                .replace("__AUDITISSUES__", audit_issues_panel(rows))
+                .replace("__HERMESBOOK__", hermes_forward_panel())
+                .replace("__LIVESIG__", live_signals_panel())
+                .replace("__GATEAUDIT__", gate_audit_panel())
                 .replace("__NT__", str(len(_recs)))
                 .replace("__CLOSED__", str(len(_recs)))
                 .replace("__WITHEV__", str(len([1 for s in rows if has_ledger(s)
@@ -2843,7 +4071,156 @@ __BHLB__
                 .replace("__NROWS__", str(len(rows)))
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
+    _write_drilldown_v4(rows)
+    write_units_summary(payload)
     return payload
+
+
+def _write_drilldown_v4(rows):
+    """Drilldown v4 page: one card per strategy linked from strategies.html's
+    Drilldown column. Presentation only — same rows, no data/verdict change."""
+    cards = []
+    for s in sorted(rows, key=lambda r: (CLASSES.index(r["asset_class"]), r["name"])):
+        sid = html.escape(str(s.get("id") or s.get("name") or ""), quote=True)
+        cp = str(s.get("code_path") or "")
+        owner = html.escape(str(s.get("agent") or ""))
+        if linkable(cp):
+            code_html = ("<a href='/code/%s' target='_blank'>%s</a>" % (
+                html.escape(cp), html.escape(os.path.basename(cp))))
+        elif cp:
+            code_html = "<span class='meta'>%s (not in this repo)</span>" % html.escape(cp)
+        else:
+            code_html = "<span class='meta'>none supplied</span>"
+        cards.append(
+            "<div class='card' id='%s'><h3>%s <span class='cls'>%s</span></h3>"
+            "<div class='kpis2'>"
+            "<div>id <b>%s</b></div><div>agent / code_path owner <b>%s</b></div>"
+            "<div>status <b>%s</b></div><div>side <b>%s</b></div>"
+            "<div>data <b>%s</b></div><div>asset class <b>%s</b></div>"
+            "</div><div class='meta' style='margin:6px 0'>code_path: %s</div>"
+            "<div class='meta'>rule: %s</div>"
+            "<div class='meta' style='margin-top:8px'>drilldown v4 &mdash; generated by tools/strategy_hub.py; same data as strategies.html, presentation only.</div>"
+            "</div>"
+            % (sid, html.escape(str(s.get("name") or "?")),
+               html.escape(str(s.get("asset_class") or "")),
+               sid, owner, html.escape(str(s.get("status") or "")),
+               html.escape(str(s.get("side") or "")),
+               html.escape(str(s.get("data_source") or "")),
+               html.escape(str(s.get("asset_class") or "")),
+               code_html, html.escape(str(s.get("rule") or ""))[:300]))
+    page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
+<title>Strategy Hub — Drilldown v4</title>
+<style>
+body{font-family:ui-sans-serif,system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:20px}
+.wrap{max-width:1200px;margin:0 auto}
+h1{font-size:1.3rem}h2{font-size:1rem;color:#8b949e;font-weight:400}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px}
+.card h3{margin:0 0 8px;font-size:.95rem}
+.cls{font-size:.68rem;color:#d2a8ff;border:1px solid #30363d;padding:1px 8px;border-radius:99px;margin-left:6px}
+.kpis2{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:.76rem;color:#8b949e}
+.kpis2 b{color:#e6edf3;font-variant-numeric:tabular-nums}
+.meta{font-size:.76rem;color:#8b949e;line-height:1.5}
+a{color:#58a6ff}
+</style></head><body><div class="wrap">
+<h1>Strategy Hub — Drilldown v4</h1>
+<h2>Per-strategy detail: code_path owner, status, rule. Linked from every row of strategies.html. Presentation only — same data as the hub page.</h2>
+<div class="cards">__CARDS__</div>
+</div></body></html>"""
+    page = page.replace("__CARDS__", "\n".join(cards))
+    _write_atomic(os.path.join(HUB, "drilldown_v4.html"), page)
+
+
+def write_units_summary(payload):
+    """A machine-readable summary that carries the unit of every field.
+
+    Outside summaries keep quoting a per-trade mean as an annual edge. Prose
+    cannot stop that; a payload that states the unit beside the value can, and it
+    gives anything consuming this board a field to read instead of a sentence to
+    interpret.
+    """
+    rows = []
+    for s in payload["strategies"]:
+        ev = s.get("evidence") or {}
+        b = s.get("benchmark") or {}
+        _, det = row_split(ev.get("trades") or [])
+        _last = last_closed_trade(s)
+        rows.append({
+            "id": s.get("id"), "name": s.get("name"),
+            "asset_class": s.get("asset_class"), "agent": s.get("agent"),
+            "status": s.get("status"), "status_source": s.get("status_source"),
+            "ladder_recomputed": ladder_of(s),
+            "n_closed_trades": ev.get("n") or 0,
+            "mean_net_pct_per_trade": ev.get("mean_net_pct"),
+            "t": ev.get("t"), "t_source": ev.get("t_source"),
+            "pf": ev.get("pf"),
+            "ann_pct_per_year": b.get("strat_ann_pct"),
+            "benchmark_ann_pct_per_year": b.get("bench_ann_pct"),
+            "excess_ann_pct_per_year": b.get("excess_ann_pct"),
+            "benchmark": b.get("benchmark"),
+            "window": ev.get("window"),
+            "last_closed_trade": _last.date().isoformat() if _last else None,
+            "staleness_days": staleness_days(s),
+            "is_n": ((det or {}).get("is") or {}).get("n"),
+            "is_mean_net_pct_per_trade": ((det or {}).get("is") or {}).get("mean"),
+            "oos_n": ((det or {}).get("oos") or {}).get("n"),
+            "oos_mean_net_pct_per_trade": ((det or {}).get("oos") or {}).get("mean"),
+            # The gated holdout: last 40% of trades by entry date, boundary trades
+            # dropped from the in-sample side, significance read on entry-date
+            # clusters. Distinct from the fixed-date is_/oos_ pair above.
+            "holdout_cutoff": (s.get("oos") or {}).get("cutoff"),
+            "holdout_n_trades": (s.get("oos") or {}).get("n"),
+            "holdout_mean_net_pct_per_trade": (s.get("oos") or {}).get("mean_net_pct"),
+            "holdout_cluster_t": (s.get("oos") or {}).get("cluster_t"),
+            "holdout_pf": (s.get("oos") or {}).get("pf"),
+            "holdout_verdict": (s.get("oos") or {}).get("verdict"),
+            "holdout_contradicts_insample": s.get("oos_contradicts"),
+            "cost_bps_round_trip": s.get("cost_bps_rt"),
+            "horizon": (s.get("horizon") or {}).get("label"),
+            "evidence_tier": s.get("tier"),
+        })
+    out = {
+        "protocol": "strategy-summary/v1",
+        "generated_at": payload["generated_at"],
+        "source_page": "strategies.html",
+        "source_payload": "strategies_hub.json",
+        "disclaimer": payload["disclaimer"],
+        "units": {
+            "n_closed_trades": {"unit": "count",
+                "meaning": "closed round-trip trades; open picks excluded"},
+            "mean_net_pct_per_trade": {"unit": "percent per closed trade",
+                "meaning": "average net return of ONE round trip after cost_bps_round_trip; NOT annual, NOT per hour, NOT a portfolio return"},
+            "t": {"unit": "t-statistic",
+                "meaning": "mean / standard error, entry-date clustered when trades share a date; below ~2 is indistinguishable from noise"},
+            "pf": {"unit": "ratio", "meaning": "gross winning percent / gross losing percent"},
+            "ann_pct_per_year": {"unit": "percent per year",
+                "meaning": "the row's per-trade returns compounded over window then annualised; the only figure comparable to an index return"},
+            "benchmark_ann_pct_per_year": {"unit": "percent per year",
+                "meaning": "the same compounding applied to the benchmark over the same window"},
+            "excess_ann_pct_per_year": {"unit": "percent per year",
+                "meaning": "ann_pct_per_year minus benchmark_ann_pct_per_year"},
+            "is_mean_net_pct_per_trade": {"unit": "percent per closed trade",
+                "meaning": "mean of trades entered on or before 2018-12-31"},
+            "oos_mean_net_pct_per_trade": {"unit": "percent per closed trade",
+                "meaning": "mean of trades entered on or after 2019-01-01; COMPUTED here, not a submitted holdout; an n under 30 is not confirmation"},
+            "holdout_verdict": {"unit": "enum",
+                "meaning": "OOS_HOLDS / OOS_WEAK / OOS_FAILS from the 60/40 chronological holdout with boundary embargo; OOS_HOLDS needs n>=100, mean>0, entry-date cluster t>=2, PF>=1.2 on the out-of-sample side"},
+            "holdout_mean_net_pct_per_trade": {"unit": "percent per closed trade",
+                "meaning": "out-of-sample mean only, on trades entered after holdout_cutoff; NOT the row's headline mean"},
+            "holdout_cluster_t": {"unit": "t-statistic",
+                "meaning": "the out-of-sample mean divided by its entry-date clustered standard error; the number that decides holdout_verdict"},
+            "staleness_days": {"unit": "days", "meaning": "days since the row's last closed trade"},
+            "cost_bps_round_trip": {"unit": "basis points",
+                "meaning": "round-trip cost already deducted from mean_net_pct_per_trade"},
+            "ladder_recomputed": {"unit": "status",
+                "meaning": "the published ladder re-applied to this row's own evidence"},
+        },
+        "counts": payload["status_counts"],
+        "class_performance": payload["class_performance"],
+        "rows": rows,
+    }
+    _write_atomic(os.path.join(HUB, "strategies.json"), json.dumps(out, indent=2))
+    return out
 
 
 IS_END = "2018-12-31"
@@ -2878,6 +4255,16 @@ def row_split(trades):
     no, mo, to = _half(oos)
     if ni < 2 and no < 2:
         return "", None
+    # "IS n=0 . OOS +0.39" is not a split: the whole ledger is post-2019, so there
+    # is nothing to compare it against. Print the fact instead of a decorative
+    # in-sample label (26 rows had this shape).
+    if ni == 0:
+        cell = ("<br><span class='rule' title='no trade entered on or before %s, so there "
+                "is no earlier history to compare against'>"
+                "no earlier history &middot; all %d trades entered after %s</span>"
+                % (IS_END, no, OOS_START))
+        return cell, {"is": {"n": 0, "mean": None, "t": None},
+                      "oos": {"n": no, "mean": mo, "t": to}}
 
     def f(n, m, t):
         return "n=%d" % n if m is None else "%+.2f (t%s, n%d)" % (
@@ -2957,19 +4344,444 @@ def apply_measured_ledgers(rows):
         n += 1
         attached.append(r)
     if n:
-        # Classify on the trades that were just attached. Ingest already ran the ladder,
-        # but it ran on the row's n=0 evidence, so without this second pass a rule with
-        # a measured, losing ledger keeps the OBSERVE it earned by having no evidence.
-        # The blocked-on-data pass ran first and stamped "no feed in this repo". A row
-        # that just received a measured ledger demonstrably has a feed, so that note is
-        # stale the moment the trades land. Clear it BEFORE classifying, or it would
-        # also wipe the note the ladder itself sets (opposite-signed clustered t).
-        for r in attached:
-            r.pop("status_note", None)
+        # Classify on the trades that were just attached. Ingest already ran the
+        # ladder, but it ran on the row's n=0 evidence, so without this second pass
+        # a rule with a measured, losing ledger keeps the OBSERVE it earned by
+        # having no evidence at all - the ladder never sees the measurement.
         reclassify_from_trades(attached, default_tier="BACKTEST")
         for r in attached:
             r["status_source"] = "computed from measured ledger (attached at n=0)"
         print("attached measured trades to %d row(s) that reported n=0" % n)
+    return rows
+
+
+def recompute_status_from_ledger(r):
+    """Re-apply the ladder to a row that gained its ledger AFTER ingest ran.
+
+    `apply_measured_ledgers` merges theory-lab ledgers after ingest has already
+    laddered every row. Thirteen rows were left holding a submission status the
+    new ledger contradicted: cot_extreme_fade sat at OBSERVE with 933 trades and
+    a negative mean, stablecoin_supply_expansion at OBSERVE with 488 trades and
+    t=2.64. The ladder has to be re-read whenever the evidence changes hands.
+    """
+    ev = r.get("evidence") or {}
+    tr = ev.get("trades") or []
+    nets = [float(x["net_pct"]) for x in tr if isinstance(x.get("net_pct"), (int, float))]
+    if not nets:
+        return
+    n = len(nets)
+    mean = sum(nets) / n
+    var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
+    t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
+    _cs = clustered_stats(tr)
+    if _cs.get("t_clustered") is not None:
+        t = _cs["t_clustered"]
+    _w = sum(v for v in nets if v > 0)
+    _l = abs(sum(v for v in nets if v <= 0))
+    ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
+    ev["t"] = round(t, 2) if t is not None else None
+    ev["pf"] = round(_w / _l, 2) if _l else None
+    r["evidence"] = ev
+    st = ladder(n, mean, t, ev["pf"])
+    _tiers = {x.get("tier") for x in tr if x.get("tier")}
+    tier = list(_tiers)[0] if len(_tiers) == 1 else None
+    if st in ("FORWARD", "PROVEN") and str(tier).upper() not in ("PAPER_FORWARD", "LIVE_PAPER"):
+        st = "CANDIDATE"
+        r["status_note"] = ("capped: %s evidence cannot be FORWARD/PROVEN"
+                            % (str(tier).upper() if tier else "unstated"))
+    r["status"] = st
+    r["status_source"] = "computed from ledger (attached after ingest)"
+
+
+STALE_FLAG_DAYS = 365      # chip on the row, still ranked
+STALE_RETIRE_DAYS = 730    # no closed trade in 2 years: not current evidence
+
+
+_PREREG_CACHE = {}
+
+
+def preregistered_names():
+    """Names and ids that exist in the hypothesis registry, lowercased.
+
+    A row whose evidence was produced by a 146-cell sweep and filed afterwards is
+    not pre-registered, however its row is labelled. This reads the registry so
+    the page can say which promising rows were found before the result and which
+    were found after it.
+    """
+    if _PREREG_CACHE:
+        return _PREREG_CACHE.get("names", set())
+    names = set()
+    p = os.path.join(ROOT, "reports", "hypothesis_registry.json")
+    try:
+        with open(p) as fh:
+            d = json.load(fh)
+    except Exception:
+        _PREREG_CACHE["names"] = names
+        return names
+    h = d.get("hypotheses") if isinstance(d, dict) else d
+    if isinstance(h, dict):
+        h = list(h.values())
+    for x in (h or []):
+        if not isinstance(x, dict):
+            continue
+        for k in ("id", "name", "strategy", "title", "row", "row_id"):
+            v = x.get(k)
+            if isinstance(v, str) and v.strip():
+                names.add(v.strip().lower())
+    _PREREG_CACHE["names"] = names
+    return names
+
+
+def family_key(name):
+    """Coarse family of a rule, so one indicator's parameter cells count once.
+
+    keltner_up_h10 / donchian20_h10 / bb_break_up_h10 / vol_break_h10 are four
+    cells of one sweep, not four discoveries; the same goes for the two top-N
+    momentum lookbacks. Counting rows overstates what was found.
+    """
+    n = str(name or "").lower()
+    if re.search(r"_h\d+$", n) or n.startswith(("keltner", "donchian", "bb_break", "vol_break")):
+        return "breakout-h10-sweep"
+    if "mom" in n and n.startswith("top"):
+        return "topn-momentum"
+    return re.sub(r"(_h\d+|_mut|_v\d+|\d+)$", "", n)
+
+
+def attach_intrabar_checks(rows):
+    """Attach a 15-minute re-measurement to the row it re-measures.
+
+    `gap_fill` is classed INTRADAY but every one of its trades came off a daily
+    bar, so the page was claiming a horizon it never observed. The 15m panel that
+    already exists for the futures rows is used to re-run the same rule intrabar;
+    the result rides beside the daily ledger instead of replacing it, because a
+    five-week panel cannot overturn a 26-year one.
+    """
+    p = os.path.join(ROOT, "research", "theory_lab", "gap_fill_intrabar.json")
+    if not os.path.exists(p):
+        return rows
+    try:
+        with open(p) as fh:
+            data = json.load(fh)
+    except Exception:
+        return rows
+    for r in rows:
+        if r.get("name") != "gap_fill":
+            continue
+        ev = r.get("evidence") or {}
+        ev["intrabar_check"] = {
+            "source": "research/theory_lab/gap_fill_intrabar.json",
+            "panel": data.get("panel"), "window": data.get("window"),
+            "summary": data.get("summary"), "verdict": data.get("verdict"),
+            "by_symbol": data.get("by_symbol"),
+            "note": data.get("note"),
+        }
+        r["evidence"] = ev
+        print("attached 15m intrabar check to gap_fill: n=%s mean=%s verdict=%s"
+              % ((data.get("summary") or {}).get("n"),
+                 (data.get("summary") or {}).get("mean"), data.get("verdict")))
+    return rows
+
+
+def apply_forward_evidence(rows):
+    """Attach reports/forward_observations.jsonl to rows with a DECLARED link.
+
+    The file is keyed by hypothesis_id and the hub by rule, so only a declared
+    link can join them: one registry entry out of 215 carries one, plus whatever
+    docs/strategy_hub/hypothesis_links.json states. Unlinked observations are
+    reported as unlinked rather than guessed onto the nearest-looking rule - a
+    forward ledger attached to the wrong rule invents a track record.
+    """
+    fp = os.path.join(ROOT, "reports", "forward_observations.jsonl")
+    if not os.path.exists(fp):
+        return rows
+    links = {}
+    lp = os.path.join(HUB, "hypothesis_links.json")
+    if os.path.exists(lp):
+        try:
+            with open(lp) as fh:
+                links.update({str(k): str(v) for k, v in
+                              ((json.load(fh).get("links") or {}).items())})
+        except Exception:
+            pass
+    try:
+        with open(os.path.join(ROOT, "reports", "hypothesis_registry.json")) as fh:
+            reg = json.load(fh)["hypotheses"]
+        if isinstance(reg, dict):
+            reg = list(reg.values())
+        for x in reg:
+            if isinstance(x, dict) and x.get("id"):
+                sn = x.get("strategy_name") or x.get("strategy_id")
+                if sn:
+                    links.setdefault(str(x["id"]), str(sn))
+    except Exception:
+        pass
+
+    groups = {}
+    with open(fp) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                o = json.loads(line)
+            except Exception:
+                continue
+            groups.setdefault(str(o.get("hypothesis_id")), []).append(o)
+
+    by_key = {}
+    for r in rows:
+        by_key[str(r.get("name") or "").lower()] = r
+        by_key[str(r.get("id") or "").lower()] = r
+
+    attached = 0
+    for hid, obs in groups.items():
+        tgt = links.get(hid)
+        if not tgt:
+            continue
+        row = by_key.get(tgt.lower())
+        if not row:
+            continue
+        nets = []
+        for o in obs:
+            try:
+                e = float(o["entry_px"]); x = float(o["exit_px"])
+            except Exception:
+                continue
+            g = (x / e - 1) * 100 * (1 if str(o.get("side")).upper() == "LONG" else -1)
+            cost = ((o.get("slippage_bps") or 0) / 100.0
+                    + (o.get("fees") or 0) + (o.get("funding") or 0))
+            nets.append(g - cost)
+        if len(nets) < 2:
+            continue
+        n = len(nets)
+        mean = sum(nets) / n
+        var = sum((v - mean) ** 2 for v in nets) / (n - 1)
+        t = mean / ((var / n) ** 0.5) if var > 0 else None
+        w = sum(v for v in nets if v > 0)
+        l = abs(sum(v for v in nets if v <= 0))
+        pf = round(w / l, 2) if l else None
+        dates = sorted(str(o.get("opened_at"))[:10] for o in obs if o.get("opened_at"))
+        ev = row.get("evidence") or {}
+        ev["forward"] = {
+            "hypothesis_id": hid, "n": n, "mean_net_pct": round(mean, 4),
+            "t": round(t, 2) if t is not None else None, "pf": pf,
+            "window": "%s..%s" % (dates[0], dates[-1]) if dates else None,
+            "source": "reports/forward_observations.jsonl",
+        }
+        row["evidence"] = ev
+        fails = []
+        if n < 100:
+            fails.append("n %d < 100" % n)
+        if mean <= 0:
+            fails.append("mean %.3f%% <= 0" % mean)
+        if t is None or t < 2:
+            fails.append("t %s < 2" % t)
+        if pf is None or pf < 1.2:
+            fails.append("PF %s < 1.2" % pf)
+        if not fails:
+            row["status"] = "FORWARD"
+            row["status_source"] = "forward ledger %s" % hid
+            row["status_note"] = "forward gate cleared on %d observations" % n
+        else:
+            row["forward_blocked"] = ", ".join(fails)
+        attached += 1
+        print("forward ledger %s -> %s: n=%d mean=%+.3f%% status=%s%s"
+              % (hid, row["name"], n, mean, row["status"],
+                 "" if not fails else " (blocked: %s)" % ", ".join(fails)))
+    if not attached:
+        print("forward ledger: %d observations across %d hypotheses, none with a "
+              "declared link to a row" % (sum(len(v) for v in groups.values()), len(groups)))
+    return rows
+
+
+def apply_evidence_hygiene(rows):
+    """Reject synthetic ledgers and normalise the tier field.
+
+    Two failure modes an outside audit found on this board:
+      * six rows ship ten identical trades (every net_pct the same value), so the
+        variance is zero and one of them printed t=2.2e16. A zero-variance ledger
+        carries no test statistic and must not render as if it did.
+      * 705 trades put an EXIT LABEL in the tier field ('pivot', 'loss'), which
+        made the tier ambiguous and let a bar replay past the FORWARD cap.
+    Both are hygiene, not verdicts: the first becomes BLOCKED_ON_DATA, the second
+    is marked and treated as the weakest tier it actually is.
+    """
+    EXIT_LABELS = {"pivot", "loss", "target", "stop", "time", "rebalance",
+                   "session_close", "sma200_exit", "monthly", "expiry"}
+    rejected, untiered = [], []
+    for r in rows:
+        ev = r.get("evidence") or {}
+        tr = ev.get("trades") or []
+        nets = [x["net_pct"] for x in tr if isinstance(x.get("net_pct"), (int, float))]
+        if len(nets) >= 3 and max(nets) == min(nets):
+            r["synthetic_ledger"] = True
+            ev["mean_net_pct"] = None
+            ev["t"] = None
+            ev["pf"] = None
+            ev["rejected_reason"] = ("placeholder ledger: %d identical trades, no "
+                                     "variance to test" % len(nets))
+            r["evidence"] = ev
+            r["status_before_hygiene"] = r.get("status")
+            r["status"] = "BLOCKED_ON_DATA"
+            r["status_source"] = "rejected: zero-variance ledger"
+            r["status_note"] = ev["rejected_reason"]
+            rejected.append(r["name"])
+            continue
+        if tr:
+            tiers = {str(x.get("tier") or "").strip().lower() for x in tr}
+            if not (tiers & {"backtest", "paper_forward", "live_paper"}):
+                r["tier_unknown"] = True
+                ev["tier_note"] = ("tier field missing or an exit label (%s); treated "
+                                   "as BACKTEST, the weakest tier"
+                                   % ", ".join(sorted(t for t in tiers if t)[:3]))
+                r["evidence"] = ev
+                untiered.append(r["name"])
+    if rejected:
+        print("rejected %d zero-variance ledger(s): %s"
+              % (len(rejected), ", ".join(rejected[:5])))
+    if untiered:
+        print("marked %d row(s) with a missing/exit-label tier as BACKTEST" % len(untiered))
+    return rows
+
+
+def _stat(nets):
+    n = len(nets)
+    if n < 2:
+        return None
+    mean = sum(nets) / n
+    var = sum((v - mean) ** 2 for v in nets) / (n - 1)
+    t = mean / ((var / n) ** 0.5) if var > 0 else None
+    w = sum(v for v in nets if v > 0)
+    l = abs(sum(v for v in nets if v <= 0))
+    return {"n": n, "mean": mean, "t": t,
+            "pf": round(w / l, 2) if l else None,
+            "win": round(100.0 * sum(1 for v in nets if v > 0) / n, 1)}
+
+
+def _cluster_t(trades):
+    """t of the mean of entry-date cluster means.
+
+    These ledgers enter many symbols on the same day; treating those as
+    independent trades understates the variance and invents significance.
+    """
+    by_day = {}
+    for t in trades:
+        by_day.setdefault(str(t.get("entry_ts"))[:10], []).append(t["net_pct"])
+    means = [sum(v) / len(v) for v in by_day.values() if v]
+    k = len(means)
+    if k < 3:
+        return None, k
+    mu = sum(means) / k
+    sd = (sum((v - mu) ** 2 for v in means) / (k - 1)) ** 0.5
+    return (mu / (sd / k ** 0.5) if sd > 0 else None), k
+
+
+def apply_oos_split(rows, frac=0.6):
+    """Chronological holdout for every rule that carries a trade list.
+
+    The rule was chosen after seeing the whole sample, so this cannot repair the
+    selection effect - but it does answer whether the edge has decayed, and it
+    is the strongest test available without re-running the rules on fresh bars.
+    A trade still open at the cutoff is dropped from the in-sample side so it
+    cannot leak its outcome across the boundary.
+    """
+    checked = 0
+    for r in rows:
+        trades = [t for t in ((r.get("evidence") or {}).get("trades") or [])
+                  if isinstance(t.get("net_pct"), (int, float)) and t.get("entry_ts")]
+        if len(trades) < 40:
+            continue
+        trades.sort(key=lambda t: str(t["entry_ts"]))
+        cut = int(len(trades) * frac)
+        cutoff = str(trades[cut]["entry_ts"])[:10]
+        ins = [t for t in trades[:cut] if str(t.get("exit_ts") or "")[:10] < cutoff]
+        oos = trades[cut:]
+        if len(oos) < 30 or len(ins) < 30:
+            continue
+        si, so = _stat([t["net_pct"] for t in ins]), _stat([t["net_pct"] for t in oos])
+        ct, k = _cluster_t(oos)
+        fails = []
+        if len(oos) < 100:
+            fails.append("OOS n %d < 100" % len(oos))
+        if so["mean"] <= 0:
+            fails.append("OOS mean %+.3f%% <= 0" % so["mean"])
+        if ct is None or ct < 2:
+            fails.append("OOS cluster t %s < 2" % (round(ct, 2) if ct else None))
+        if so["pf"] is None or so["pf"] < 1.2:
+            fails.append("OOS PF %s < 1.2" % so["pf"])
+        verdict = "OOS_HOLDS" if not fails else (
+            "OOS_WEAK" if so["mean"] > 0 else "OOS_FAILS")
+        r["oos"] = {
+            "cutoff": cutoff, "is_n": si["n"], "is_mean": round(si["mean"], 4),
+            "is_t": round(si["t"], 2) if si["t"] else None,
+            "n": so["n"], "mean_net_pct": round(so["mean"], 4),
+            "t": round(so["t"], 2) if so["t"] else None,
+            "cluster_t": round(ct, 2) if ct else None, "clusters": k,
+            "pf": so["pf"], "win_rate": so["win"],
+            "decay_pct": (round(100 * (so["mean"] / si["mean"] - 1), 1)
+                          if si["mean"] else None),
+            "verdict": verdict, "fails": fails,
+        }
+        # A verdict that disagrees with the full-sample sign is the most
+        # informative case on the board: the rule changed behaviour, which is
+        # neither an edge nor a rejection.
+        if si["mean"] <= 0 < so["mean"]:
+            r["oos_contradicts"] = ("regime flip: %+.3f%%/trade in-sample, %+.3f%% "
+                                    "out-of-sample (cluster t %s)"
+                                    % (si["mean"], so["mean"],
+                                       round(ct, 2) if ct else None))
+        elif si["mean"] > 0 >= so["mean"]:
+            r["oos_contradicts"] = ("edge decayed: %+.3f%%/trade in-sample, %+.3f%% "
+                                    "out-of-sample" % (si["mean"], so["mean"]))
+        if verdict == "OOS_FAILS":
+            r["status"] = "ELIMINATED"
+            r["status_source"] = "out-of-sample split"
+            r["status_note"] = ("in-sample %+.3f%%/trade became %+.3f%% after %s; "
+                                "the edge does not survive the holdout"
+                                % (si["mean"], so["mean"], cutoff))
+        checked += 1
+        print("oos %-34s is %+7.3f%% (n=%3d) -> oos %+7.3f%% (n=%3d, cluster t=%s) %s"
+              % (r["name"], si["mean"], si["n"], so["mean"], so["n"],
+                 round(ct, 2) if ct else None, verdict))
+    print("out-of-sample split: %d rules checked" % checked)
+    return rows
+
+
+def apply_staleness(rows):
+    """Retire ledgers that stopped, and flag the ones just drifting.
+
+    Re-measuring is tried first: registry_measure.py and unblock_rules.py were
+    re-run against today's cache before this rule fired. Where the rule's own
+    precondition has not occurred since, no re-run can add a trade - the 2s10s
+    spread has not been above 100bps since 2021-11-29, so carry_roll_down's
+    ledger cannot extend past 2021-12-23 no matter how often it runs. That is
+    not a verdict on the idea; it is the absence of current evidence, so the row
+    is RETIRED, its record is kept, and it drops out of every ranking.
+    """
+    retired, flagged = [], []
+    for r in rows:
+        if r.get("status") in ("BLOCKED_ON_DATA", "GATE"):
+            continue
+        d = staleness_days(r)
+        if d is None:
+            continue
+        r["stale_days"] = d
+        last = last_closed_trade(r)
+        if d >= STALE_RETIRE_DAYS:
+            r["status_before_retire"] = r.get("status")
+            r["status"] = "RETIRED"
+            r["status_source"] = ("retired (auto): last closed trade %s, %dy ago"
+                                  % (last.date().isoformat(), d // 365))
+            r["status_note"] = ("no closed trade in %d days; the rule is kept, but its "
+                                "ledger is not evidence about the current period" % d)
+            retired.append(r["name"])
+        elif d >= STALE_FLAG_DAYS:
+            flagged.append(r["name"])
+    if retired:
+        print("retired %d stale ledger(s): %s" % (len(retired), ", ".join(retired[:6])))
+    if flagged:
+        print("flagged %d ledger(s) over a year old: %s"
+              % (len(flagged), ", ".join(flagged[:6])))
     return rows
 
 
@@ -3061,6 +4873,35 @@ def main():
         seed_self()
     rows, errors, agents = ingest()
     rows = apply_measured_ledgers(rows)
+    # A row that arrives from a submission never went through ingest's ladder pass,
+    # so status_source is unset even after a ledger is merged onto it. Re-ladder
+    # exactly those; anything ingest already computed is left alone.
+    _reladdered = 0
+    for _r in rows:
+        if _r.get("status_source") is None and ((_r.get("evidence") or {}).get("trades")):
+            recompute_status_from_ledger(_r)
+            _reladdered += 1
+    if _reladdered:
+        print("reladdered %d row(s) whose ledger arrived after ingest" % _reladdered)
+    # ACCUMULATING is defined as "has closed trades, n<30". A row with n=0 cannot
+    # be accumulating; control_spy_index_sleeve shipped that label from its
+    # submission and would have sat there claiming a sample it never had.
+    _obs = 0
+    for _r in rows:
+        if (((_r.get("evidence") or {}).get("n") or 0) == 0
+                and _r.get("status") not in ("BLOCKED_ON_DATA", "GATE", "OBSERVE")
+                and _r.get("status_submitted") not in WITHDRAW_STATUSES):
+            _r["status_before_ladder"] = _r.get("status")
+            _r["status"] = "OBSERVE"
+            _r["status_source"] = "computed from ledger: n=0 -> OBSERVE"
+            _obs += 1
+    if _obs:
+        print("moved %d row(s) with n=0 to OBSERVE" % _obs)
+    rows = apply_evidence_hygiene(rows)
+    rows = apply_forward_evidence(rows)
+    rows = apply_oos_split(rows)
+    rows = attach_intrabar_checks(rows)
+    rows = apply_staleness(rows)
     rows = apply_code_links(rows)
     n_bad_links = report_code_links(rows)
     if a.check:
@@ -3073,7 +4914,29 @@ def main():
         if aliases:
             msg += f" (+{len(aliases)} alias declaration(s) excluded from count)"
         print(msg)
-        sys.exit(2 if (errors or (a.strict_links and n_bad_links)) else 0)
+        # A falsifier nobody can evaluate is decoration: the row can never be
+        # killed. Only counted where it matters - at n>=100 the row is making a
+        # claim the reader may act on, so an unparsable kill condition is an error.
+        # The pass has to run here: --check returns before render(), which is where
+        # falsifier_state is normally computed, so every state read as None and the
+        # test would have flagged all 64 rows for the wrong reason.
+        for _s in counted:
+            _s["benchmark"] = benchmark_vs_spy(_s)
+            _s["horizon"] = horizon_of(_s)
+        apply_falsifiers(counted)
+        unfalsifiable = [s for s in counted
+                         if ((s.get("evidence") or {}).get("n") or 0) >= 100
+                         and not str(s.get("falsifier_state") or "").startswith(
+                             ("evaluated", "TRIGGERED"))]
+        for s in unfalsifiable[:10]:
+            print("ERROR falsifier not machine-readable at n=%s: %s (%s)"
+                  % ((s.get("evidence") or {}).get("n"), s["name"],
+                     str(s.get("falsifier_state"))[:70]))
+        if unfalsifiable:
+            print("%d row(s) at n>=100 carry a falsifier this board cannot evaluate"
+                  % len(unfalsifiable))
+        sys.exit(2 if (errors or unfalsifiable
+                       or (a.strict_links and n_bad_links)) else 0)
     if a.publish_db:
         n_trades, n_picks = publish_from_rows(rows)
         print("published %d closed trade(s) -> %s, %d open pick(s) -> %s"
