@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""Continual strategy frontier: enumerate, test, and record new rules forever.
+
+Why this exists
+---------------
+The hub's 156 rows are a fixed menu. A better strategy will not appear because
+someone re-ran the same sweeps; it appears because thousands of well-specified
+candidates are tested the same way and the ones that survive are recorded. This
+loop does that on a schedule, and it is deliberately hostile to its own results:
+
+  * every spec is enumerated BEFORE it is tested (id = hash of the spec), so a
+    spec cannot be quietly rewritten after a bad result;
+  * fills are next-bar-open with the repo's cost model (registry_measure.COST);
+  * IS <= 2018-12-31 / OOS >= 2019-01-01, fixed forever in this file;
+  * the pass bar is corrected for how many specs have been tested so far - a
+    Bonferroni gate over the running count. Without it, testing 400 specs at
+    t>=2 guarantees ~20 "discoveries" made of noise;
+  * a survivor is a SEARCH_SURVIVOR, never an edge. It has to be forward-tested
+    under the formal hypothesis protocol (M-107) before it can be claimed.
+
+State lives in reports/frontier/:
+    queue.json      specs not yet tested (rebuilt lazily from the families)
+    tested.jsonl    one line per tested spec, append-only
+    survivors.json  specs that cleared the corrected gate
+    LATEST.md       human-readable digest of the last run
+
+    python3 tools/strategy_frontier_loop.py --batch 6
+    python3 tools/strategy_frontier_loop.py --report
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import random
+import statistics
+import sys
+
+import numpy as np
+import pandas as pd
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from tools.registry_measure import COST, frame, ind, mk, scan, stats  # noqa: E402
+
+OUT = os.path.join(ROOT, "reports", "frontier")
+QUEUE = os.path.join(OUT, "queue.json")
+TESTED = os.path.join(OUT, "tested.jsonl")
+SURVIVORS = os.path.join(OUT, "survivors.json")
+DIGEST = os.path.join(OUT, "LATEST.md")
+
+IS_END = "2018-12-31"
+OOS_START = "2019-01-01"
+
+EQUITIES = ["AAPL", "MSFT", "NVDA"]
+ETFS = ["SPY", "QQQ", "IWM", "GLD", "TLT"]
+CRYPTO = ["BTC-USD", "ETH-USD"]
+FUTURES = ["CL=F", "GC=F", "HG=F", "NG=F"]
+UNIVERSES = {
+    "etf_core": ETFS, "equity_us": EQUITIES, "crypto_majors": CRYPTO,
+    "futures_cmdty": FUTURES, "mixed": ["SPY", "QQQ", "GLD", "TLT"],
+    # Single-name universes: a rule that works on a basket and dies on each of its
+    # parts was a basket artefact, and the reverse is a per-symbol effect.
+    "single_spy": ["SPY"], "single_qqq": ["QQQ"], "single_gld": ["GLD"],
+    "single_tlt": ["TLT"], "single_btc": ["BTC-USD"], "single_eth": ["ETH-USD"],
+    "single_cl": ["CL=F"], "single_gc": ["GC=F"],
+}
+
+
+def sym_cost(sym):
+    """Round-trip bps for one symbol, so single-name universes are priced right."""
+    if sym.endswith("-USD"):
+        return COST["CRYPTO"]
+    if sym.endswith("=F"):
+        return COST["COMMODITY"]
+    if sym in ("AAPL", "MSFT", "NVDA"):
+        return COST["EQUITY"]
+    return COST["ETF"]
+
+
+# ------------------------------------------------------------------ families
+# Each builder returns a list of specs. A spec is a dict; its id is a hash of the
+# spec body, so identical specs can never be tested twice under two names.
+def fam_ts_momentum():
+    out = []
+    for u in ("etf_core", "equity_us", "crypto_majors", "futures_cmdty"):
+        for n in (50, 100, 200):
+            for hold_bars in (5, 21):
+                out.append({"family": "ts_momentum", "universe": u, "sma": n,
+                            "max_bars": hold_bars, "side": "LONG"})
+    return out
+
+
+def fam_rsi_reversion():
+    out = []
+    for u in ("etf_core", "equity_us", "crypto_majors"):
+        for k in (5, 10, 15):
+            for trend in (0, 200):
+                for hold_bars in (3, 10):
+                    out.append({"family": "rsi_reversion", "universe": u, "rsi2_below": k,
+                                "above_sma": trend, "max_bars": hold_bars, "side": "LONG"})
+    return out
+
+
+def fam_breakout():
+    out = []
+    for u in ("etf_core", "equity_us", "crypto_majors", "futures_cmdty"):
+        for n in (20, 55, 100):
+            for hold_bars in (10, 21):
+                out.append({"family": "breakout", "universe": u, "prior_high": n,
+                            "max_bars": hold_bars, "side": "LONG"})
+    return out
+
+
+def fam_vol_regime():
+    out = []
+    for u in ("etf_core", "equity_us", "crypto_majors"):
+        for pct in (40, 60, 80):
+            for hold_bars in (10, 21):
+                out.append({"family": "vol_regime", "universe": u, "vol_pctile_below": pct,
+                            "max_bars": hold_bars, "side": "LONG"})
+    return out
+
+
+def fam_gap_fade():
+    out = []
+    for u in ("etf_core", "equity_us", "futures_cmdty"):
+        for mult in (1.0, 1.5, 2.0):
+            for hold_bars in (1, 3):
+                out.append({"family": "gap_fade", "universe": u, "atr_mult": mult,
+                            "max_bars": hold_bars, "side": "FADE"})
+    return out
+
+
+def fam_zscore_fade():
+    out = []
+    for u in ("etf_core", "equity_us", "crypto_majors", "futures_cmdty"):
+        for z in (1.5, 2.0, 2.5):
+            for hold_bars in (3, 10):
+                out.append({"family": "zscore_fade", "universe": u, "z": z,
+                            "max_bars": hold_bars, "side": "FADE"})
+    return out
+
+
+def fam_dual_ma():
+    out = []
+    for u in ("etf_core", "equity_us", "crypto_majors", "futures_cmdty", "single_spy"):
+        for fast in (10, 20, 50):
+            for slow in (100, 200):
+                if fast >= slow:
+                    continue
+                for side in ("LONG", "SHORT"):
+                    for hold_bars in (10, 21):
+                        out.append({"family": "dual_ma", "universe": u, "fast": fast,
+                                    "slow": slow, "side": side, "max_bars": hold_bars})
+    return out
+
+
+def fam_drawdown_recovery():
+    out = []
+    for u in ("etf_core", "equity_us", "crypto_majors", "single_spy", "single_qqq"):
+        for dd in (5, 10, 20):
+            for hold_bars in (10, 21):
+                out.append({"family": "drawdown_recovery", "universe": u, "dd_pct": dd,
+                            "max_bars": hold_bars, "side": "LONG"})
+    return out
+
+
+def fam_turn_of_month():
+    out = []
+    for u in ("etf_core", "single_spy", "single_qqq", "crypto_majors"):
+        for hold_bars in (2, 4, 6):
+            out.append({"family": "turn_of_month", "universe": u,
+                        "max_bars": hold_bars, "side": "LONG"})
+    return out
+
+
+def fam_xs_momentum():
+    """Cross-sectional: long the strongest lookback name, hold H bars."""
+    out = []
+    for u in ("etf_core", "equity_us"):
+        for look in (21, 63, 126):
+            for top in (1, 2):
+                for hold_bars in (21, 63):
+                    out.append({"family": "xs_momentum", "universe": u, "lookback": look,
+                                "top_k": top, "max_bars": hold_bars, "side": "LONG"})
+    return out
+
+
+FAMILIES = {
+    "ts_momentum": fam_ts_momentum, "rsi_reversion": fam_rsi_reversion,
+    "breakout": fam_breakout, "vol_regime": fam_vol_regime,
+    "gap_fade": fam_gap_fade, "zscore_fade": fam_zscore_fade,
+    "xs_momentum": fam_xs_momentum, "dual_ma": fam_dual_ma,
+    "drawdown_recovery": fam_drawdown_recovery, "turn_of_month": fam_turn_of_month,
+}
+
+
+def spec_id(spec: dict) -> str:
+    body = json.dumps(spec, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha1(body.encode()).hexdigest()[:12]
+
+
+# ------------------------------------------------------------------ runners
+def _split(trades):
+    return ([t for t in trades if t["entry_ts"] <= IS_END],
+            [t for t in trades if t["entry_ts"] >= OOS_START])
+
+
+def _bootstrap_ci(vals, n=800, seed=11):
+    if len(vals) < 5:
+        return (None, None)
+    rnd = random.Random(seed)
+    means = sorted(sum(rnd.choice(vals) for _ in vals) / len(vals) for _ in range(n))
+    return (round(means[int(0.025 * n)], 4), round(means[int(0.975 * n) - 1], 4))
+
+
+def run_spec(spec):
+    """Return trades for a spec. Every family obeys: signal on bar i, fill i+1 open."""
+    syms = UNIVERSES[spec["universe"]]
+
+    if spec["family"] == "xs_momentum":
+        return _xs(spec, syms, max(sym_cost(x) for x in syms))
+
+    out = []
+    for s in syms:
+        df = frame(s)
+        if df is None or len(df) < 260:
+            continue
+        d = ind(df)
+        cls_cost = sym_cost(s)  # single-name universes must not be priced as ETFs
+        warm = 210
+        if spec["family"] == "ts_momentum":
+            # rolling() not ind[...]: the indicator cache only holds sma20/50/200.
+            sig = df["close"] > df["close"].rolling(spec["sma"]).mean()
+            # Only fire on the flip, so one hold is one trade rather than a re-entry
+            # every bar; `scan` then holds up to max_bars.
+            fire = sig & ~sig.shift(1).fillna(False).astype(bool)
+            out += scan(df, s, fire, None, cls_cost, max_bars=spec["max_bars"], warmup=warm)
+        elif spec["family"] == "rsi_reversion":
+            sig = d["rsi2"] < spec["rsi2_below"]
+            if spec["above_sma"]:
+                sig = sig & (df["close"] > d["sma%d" % spec["above_sma"]])
+            out += scan(df, s, sig, None, cls_cost, max_bars=spec["max_bars"], warmup=warm)
+        elif spec["family"] == "breakout":
+            n = spec["prior_high"]
+            sig = df["close"] > df["close"].rolling(n).max().shift(1)
+            out += scan(df, s, sig, None, cls_cost, max_bars=spec["max_bars"], warmup=max(warm, n + 5))
+        elif spec["family"] == "vol_regime":
+            rv = df["close"].pct_change().rolling(20).std()
+            calm = rv <= rv.rolling(252).quantile(spec["vol_pctile_below"] / 100.0)
+            fire = calm.fillna(False) & ~calm.shift(1).fillna(True).astype(bool)
+            out += scan(df, s, fire, None, cls_cost, max_bars=spec["max_bars"], warmup=260)
+        elif spec["family"] == "gap_fade":
+            gap = df["open"] / df["close"].shift(1) - 1.0
+            atr_frac = d["atr"] / df["close"]
+            m = spec["atr_mult"] * atr_frac
+            long_sig = gap < -m
+            short_sig = gap > m
+            out += scan(df, s, long_sig, short_sig, cls_cost, max_bars=spec["max_bars"], warmup=20)
+        elif spec["family"] == "zscore_fade":
+            z = (df["close"] - d["sma20"]) / (d["atr"].replace(0, np.nan))
+            out += scan(df, s, z < -spec["z"], z > spec["z"], cls_cost,
+                        max_bars=spec["max_bars"], warmup=60)
+        elif spec["family"] == "dual_ma":
+            fast = df["close"].rolling(spec["fast"]).mean()
+            slow = df["close"].rolling(spec["slow"]).mean()
+            up, dn = fast > slow, fast < slow
+            up_fire = up & ~up.shift(1).fillna(False).astype(bool)
+            dn_fire = dn & ~dn.shift(1).fillna(False).astype(bool)
+            if spec["side"] == "LONG":
+                out += scan(df, s, up_fire, None, cls_cost,
+                            max_bars=spec["max_bars"], warmup=spec["slow"] + 5)
+            else:
+                out += scan(df, s, None, dn_fire, cls_cost,
+                            max_bars=spec["max_bars"], warmup=spec["slow"] + 5)
+        elif spec["family"] == "drawdown_recovery":
+            hi = df["close"].rolling(20).max()
+            sig = (df["close"] <= hi * (1 - spec["dd_pct"] / 100.0)) & (df["close"] > d["sma200"])
+            out += scan(df, s, sig, None, cls_cost, max_bars=spec["max_bars"], warmup=210)
+        elif spec["family"] == "turn_of_month":
+            per = pd.Series(df.index.to_period("M"), index=df.index)
+            fwd = per.groupby(per).cumcount()
+            bwd = per.groupby(per).cumcount(ascending=False)
+            tom = (fwd <= 1) | (bwd <= 1)
+            fire = tom & ~tom.shift(1).fillna(False).astype(bool)
+            out += scan(df, s, fire, None, cls_cost, max_bars=spec["max_bars"], warmup=15)
+        else:
+            raise ValueError(spec["family"])
+    return out
+
+
+def _xs(spec, syms, cost):
+    """Cross-sectional momentum: monthly, long the top_k lookback performers."""
+    dfs = {s: frame(s) for s in syms}
+    dfs = {k: v for k, v in dfs.items() if v is not None and len(v) > 300}
+    if len(dfs) < 3:
+        return []
+    cal = max(dfs.values(), key=len)
+    ends = list(cal.groupby(cal.index.to_period("M")).tail(1).index)
+    out = []
+    for m in ends:
+        scored = []
+        for s, df in dfs.items():
+            pos = df.index.get_indexer([m], method="ffill")[0]
+            if pos < spec["lookback"] or pos + 2 >= len(df):
+                continue
+            ret = float(df["close"].iloc[pos] / df["close"].iloc[pos - spec["lookback"]] - 1.0)
+            scored.append((ret, s, pos, df))
+        if len(scored) < 3:
+            continue
+        scored.sort(reverse=True)
+        for _, s, pos, df in scored[: spec["top_k"]]:
+            i = pos + 1
+            j = min(i + spec["max_bars"], len(df) - 1)
+            if i >= len(df) - 1:
+                continue
+            out.append(mk(s, "LONG", i, float(df["open"].iloc[i]), j,
+                          float(df["close"].iloc[j]), "TIME", df, cost))
+    return out
+
+
+# ------------------------------------------------------------------ gate
+def gate_threshold(tests_done):
+    """Bonferroni over the running test count, via a normal approximation.
+
+    Two-sided alpha 0.05 spread over every spec ever tested. With 1 test that is
+    t=1.96; with 400 it is t=3.02; with 5,000 it is t=3.9. The bar rises as the
+    search widens, which is the only honest way to keep claiming discoveries.
+    """
+    m = max(1, tests_done)
+    p = 0.05 / (2.0 * m)
+    # inverse normal CDF by bisection (stdlib-only, deterministic)
+    lo, hi = 0.5, 8.0
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if statistics.NormalDist().cdf(mid) < 1 - p:
+            lo = mid
+        else:
+            hi = mid
+    return round((lo + hi) / 2, 3)
+
+
+def evaluate(spec, trades, tests_done):
+    is_, oos = _split(trades)
+    all_v = [t["net_pct"] for t in trades]
+    si, so, sa = stats(is_), stats(oos), stats(trades)
+    ci = _bootstrap_ci(all_v)
+    thr = gate_threshold(tests_done)
+    mean_oos, t_oos = so.get("mean_net_pct"), so.get("t")
+    passed = bool(
+        sa["n"] >= 30 and si["n"] >= 15 and so["n"] >= 15
+        and (si.get("mean_net_pct") or -1) > 0 and (mean_oos or -1) > 0
+        and t_oos is not None and t_oos >= thr
+        and ci[0] is not None and ci[0] > 0
+    )
+    return {"id": spec_id(spec), "spec": spec, "n": sa["n"],
+            "is": si, "oos": so, "all": sa, "ci95": ci,
+            "t_threshold": thr, "passed": passed,
+            "tested_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+
+
+# ------------------------------------------------------------------ state
+def load_tested_ids():
+    ids = set()
+    if os.path.exists(TESTED):
+        with open(TESTED) as fh:
+            for line in fh:
+                try:
+                    ids.add(json.loads(line)["id"])
+                except Exception:
+                    continue
+    return ids
+
+
+def _base_specs():
+    specs = []
+    for fn in FAMILIES.values():
+        specs += fn()
+    return specs
+
+
+_BASE_SPECS = _base_specs()
+
+
+def build_queue():
+    specs = list(_BASE_SPECS)
+    for i in range(1, current_wave() + 1):
+        specs += add_wave(i)
+    seen, uniq = set(), []
+    for s in specs:
+        i = spec_id(s)
+        if i in seen:
+            continue
+        seen.add(i)
+        uniq.append(s)
+    return uniq
+
+
+def next_batch(n, rng_seed=0):
+    """Deterministically take the next n untested specs, walking families in turn
+    so one family cannot monopolise the search."""
+    tested = load_tested_ids()
+    pool = [s for s in build_queue() if spec_id(s) not in tested]
+    by_fam = {}
+    for s in pool:
+        by_fam.setdefault(s["family"], []).append(s)
+    batch, fams = [], sorted(by_fam)
+    while len(batch) < n and any(by_fam.get(f) for f in fams):
+        for f in fams:
+            if by_fam.get(f) and len(batch) < n:
+                batch.append(by_fam[f].pop(0))
+    return batch
+
+
+WAVE_FILE = os.path.join(OUT, "wave.json")
+
+
+def add_wave(wave):
+    """Generate the next deterministic wave of specs so the queue never runs dry.
+
+    Waves are seeded by their index, so a wave is reproducible: anyone can
+    regenerate wave 7 byte-for-byte. Waves are exploratory by construction - the
+    engine never claims an edge from them; every survivor still has to be
+    forward-tested under M-107, and the corrected gate keeps rising as the tested
+    count grows, so a later wave must clear a strictly higher bar.
+    """
+    rnd = random.Random(9000 + wave)
+    specs = []
+    for u in UNIVERSES:
+        for _ in range(4):
+            specs.append({"family": "ts_momentum", "universe": u, "side": "LONG",
+                          "sma": rnd.choice([30, 40, 60, 80, 120, 150, 180, 220, 250]),
+                          "max_bars": rnd.choice([3, 7, 14, 30, 45])})
+            specs.append({"family": "breakout", "universe": u, "side": "LONG",
+                          "prior_high": rnd.choice([10, 15, 30, 40, 65, 80, 120, 150]),
+                          "max_bars": rnd.choice([5, 14, 25, 40])})
+            specs.append({"family": "zscore_fade", "universe": u, "side": "FADE",
+                          "z": round(rnd.uniform(1.0, 3.0), 2),
+                          "max_bars": rnd.choice([2, 5, 7, 14])})
+            specs.append({"family": "rsi_reversion", "universe": u, "side": "LONG",
+                          "rsi2_below": rnd.choice([3, 5, 8, 12, 18]),
+                          "above_sma": rnd.choice([0, 200]),
+                          "max_bars": rnd.choice([2, 5, 8, 15])})
+            specs.append({"family": "vol_regime", "universe": u, "side": "LONG",
+                          "vol_pctile_below": rnd.choice([30, 50, 70, 85]),
+                          "max_bars": rnd.choice([5, 14, 25])})
+            specs.append({"family": "drawdown_recovery", "universe": u, "side": "LONG",
+                          "dd_pct": rnd.choice([3, 7, 12, 18, 25]),
+                          "max_bars": rnd.choice([5, 14, 25])})
+    return specs
+
+
+def current_wave():
+    if os.path.exists(WAVE_FILE):
+        try:
+            return int(json.load(open(WAVE_FILE)).get("wave", 0))
+        except Exception:
+            return 0
+    return 0
+
+
+def write_digest(rows):
+    os.makedirs(OUT, exist_ok=True)
+    tested = sum(1 for _ in open(TESTED)) if os.path.exists(TESTED) else 0
+    sur = json.load(open(SURVIVORS)) if os.path.exists(SURVIVORS) else []
+    thr_now = gate_threshold(tested)
+    for s in sur:  # a survivor found at a lower bar is not a survivor now
+        t = (s.get("oos") or {}).get("t")
+        s["stale"] = bool(t is None or t < thr_now)
+    lines = ["# Strategy frontier — latest run", "",
+             "Run at %s UTC · %d specs tested all-time · gate t>=%.2f"
+             % (dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M"), tested,
+                gate_threshold(tested)), ""]
+    if rows:
+        lines += ["## This run", "", "| spec | n | IS mean | OOS mean | OOS t | gate | verdict |",
+                  "|---|---|---|---|---|---|---|"]
+        for r in rows:
+            lines.append("| %s | %d | %s | %s | %s | %.2f | %s |" % (
+                r["spec"]["family"] + "/" + r["spec"]["universe"],
+                r["n"], r["is"].get("mean_net_pct"), r["oos"].get("mean_net_pct"),
+                r["oos"].get("t"), r["t_threshold"],
+                "SURVIVOR" if r["passed"] else "pass"))
+    else:
+        lines.append("_Queue is empty: every enumerated spec has been tested._")
+    if sur:
+        live = [s for s in sur if not s.get("stale")]
+        lines += ["", "## Survivors (forward-test required, NOT edges)", "",
+                  "%d of %d survivors still clear the CURRENT gate t>=%.2f; the rest are "
+                  "recorded as stale, kept for the audit trail, and not claimed."
+                  % (len(live), len(sur), thr_now), ""]
+        for s in live[-10:]:
+            lines.append("- `%s` %s n=%d OOS mean=%s t=%s"
+                         % (s["id"], s["spec"]["family"], s["n"],
+                            s["oos"].get("mean_net_pct"), s["oos"].get("t")))
+    with open(DIGEST, "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--batch", type=int, default=6)
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--list-families", action="store_true")
+    a = ap.parse_args()
+    os.makedirs(OUT, exist_ok=True)
+
+    if a.list_families:
+        total = len(build_queue())
+        for f, fn in sorted(FAMILIES.items()):
+            print(f"  {f:<15} {len(fn()):>4} specs")
+        print(f"  {'TOTAL':<15} {total:>4} unique specs")
+        return 0
+
+    if a.report:
+        write_digest([])
+        print(open(DIGEST).read())
+        return 0
+
+    batch = next_batch(a.batch)
+    if len(batch) < a.batch:
+        # Queue drained: open the next reproducible wave instead of idling.
+        wave = current_wave() + 1
+        os.makedirs(OUT, exist_ok=True)
+        with open(WAVE_FILE, "w") as fh:
+            json.dump({"wave": wave,
+                       "opened_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}, fh)
+        print("queue drained: opened wave %d (%d new specs)" % (wave, len(add_wave(wave))))
+        batch = next_batch(a.batch)  # build_queue() now includes the new wave
+    if not batch:
+        print("no spec to test this tick")
+        write_digest([])
+        return 0
+
+    tested_before = len(load_tested_ids())
+    rows = []
+    for spec in batch:
+        try:
+            trades = run_spec(spec)
+        except Exception as e:
+            print("spec %s failed: %s: %s" % (spec_id(spec), type(e).__name__, e))
+            continue
+        r = evaluate(spec, trades, tested_before + len(rows) + 1)
+        rows.append(r)
+        with open(TESTED, "a") as fh:
+            fh.write(json.dumps({k: r[k] for k in
+                                 ("id", "spec", "n", "is", "oos", "all", "ci95",
+                                  "t_threshold", "passed", "tested_at")}) + "\n")
+        print("%-34s n=%-4d OOS mean=%8s t=%6s gate=%.2f %s" % (
+            spec["family"] + "/" + spec["universe"], r["n"],
+            r["oos"].get("mean_net_pct"), r["oos"].get("t"), r["t_threshold"],
+            "SURVIVOR" if r["passed"] else ""))
+
+    survivors = json.load(open(SURVIVORS)) if os.path.exists(SURVIVORS) else []
+    survivors += [r for r in rows if r["passed"]]
+    with open(SURVIVORS, "w") as fh:
+        json.dump(survivors, fh, indent=1)
+
+    write_digest(rows)
+    npass = sum(1 for r in rows if r["passed"])
+    print("\ntested %d, survivors %d, queue remaining %d"
+          % (len(rows), npass, len(next_batch(1_000_000))))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

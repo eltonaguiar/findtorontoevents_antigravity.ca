@@ -1,0 +1,52 @@
+name: hypothesis-registry-guard
+
+# An id is the handle a report, ledger or verdict points at. Two entries sharing
+# one id makes every id lookup silently return whichever comes first, so the
+# second entry's measurement and verdict vanish while the JSON still looks
+# complete. On 2026-12-04 an FX preregistration was written as H-303, an id
+# already owned by another agent's equity entry, and the FX entry never landed.
+on:
+  push:
+    paths:
+      - "reports/hypothesis_registry.json"
+      - "tests/test_hypothesis_registry_ids.py"
+      - "tools/hypothesis_registry*.py"
+      - "tools/check_registry_append_only.py"
+      - ".github/workflows/hypothesis-registry-guard.yml"
+  pull_request:
+    paths:
+      - "reports/hypothesis_registry.json"
+      - "tests/test_hypothesis_registry_ids.py"
+      - "tools/check_registry_append_only.py"
+  workflow_dispatch:
+
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # The runner image has no pytest by default; without this the job fails on
+      # "No module named pytest" instead of on the registry.
+      - run: python3 -m pip install --quiet --disable-pip-version-check pytest
+      - name: unique hypothesis ids
+        run: python3 -m pytest tests/test_hypothesis_registry_ids.py -q
+      # Append-only. A duplicate id is loud; a DELETED id is silent, and this
+      # registry lost ten entries (H-306..H-315) 40 minutes after they landed when
+      # a bot push replayed a stale tree over main (37e9ca3, 2026-12-04). The push
+      # succeeded because nothing compared the file to the previous commit.
+      - name: registered ids may not disappear
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git fetch --quiet --depth=1 origin "$BEFORE" 2>/dev/null; then
+            echo "::warning::previous commit $BEFORE is unreachable; append-only check skipped"
+            exit 0
+          fi
+          git show "$BEFORE:reports/hypothesis_registry.json" > /tmp/registry_before.json || exit 0
+          python3 tools/check_registry_append_only.py /tmp/registry_before.json reports/hypothesis_registry.json
+      - name: append-only unit tests
+        run: python3 -m pytest tests/test_registry_append_only.py -q

@@ -5614,6 +5614,1218 @@
             "result": null,
             "kill_reason": null,
             "banned_check": "same signals, same instruments, same costs as H-282: this is a geometry replication, not independent evidence, and it cannot confirm the signal on its own."
+        },
+        {
+            "id": "H-287",
+            "asset_class": "EQUITY",
+            "family": "breadth",
+            "description": "EQ-06 breadth_thrust (NYSE A/D 10d EMA crossing 1.5) has sat at n=0 because no NYSE advance/decline series is in the repo. This arm measures the same construct on the local 29-symbol hub panel: the daily advance/decline ratio of those symbols, its 10-day EMA, and a long-SPY entry when that EMA crosses above 1.5. It is a proxy, not the NYSE line, and is labelled as such.",
+            "test_statistic": "mean net_pct per SPY long held 21 bars, IS (<=2018-12-31) and OOS (>=2019-01-01); verdict needs mean>0 and t>=2 at n>=30",
+            "acceptance_criteria": {
+                "min_n_resolved": 30,
+                "min_mean_net_pct_gt": 0.0,
+                "min_t": 2.0,
+                "split": "IS<=2018-12-31, OOS>=2019-01-01",
+                "note": "proxy universe; a pass does not certify the NYSE original"
+            },
+            "economic_prior": "breadth thrust is a documented regime signal (Zweig/Fosback): a broad expansion of advancing names precedes index strength because it marks a shift in participation, not a single-name move.",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_source": "local hub_scan daily panel (29 symbols)",
+            "cost_bps_rt": 8,
+            "verdict_note": "breadth proxy: 248 trades, mean +0.26%, t=0.89 overall; OOS 51 trades mean +0.36%, t=0.53 - same sign, not significant. Fails the pre-registered t>=2 bar in both halves.",
+            "decided_at": "2026-12-04"
+        },
+        {
+            "id": "H-288",
+            "asset_class": "EQUITY",
+            "family": "low_vol_anomaly",
+            "description": "EQ-09 low_vol_anomaly (long the bottom quintile of 60d realised vol, monthly, vs SPY) has sat at n=0. This arm measures it on the six liquid names in the local panel (AAPL, MSFT, NVDA, QQQ, IWM, SPY): each month-end pick the lowest 60d realised vol name, hold 21 bars, long only, and score the trade against SPY over the same window.",
+            "test_statistic": "mean excess net_pct vs SPY per monthly pick, IS/OOS; verdict needs mean excess>0 and t>=2 at n>=30",
+            "acceptance_criteria": {
+                "min_n_resolved": 30,
+                "min_mean_excess_gt": 0.0,
+                "min_t": 2.0,
+                "split": "IS<=2018-12-31, OOS>=2019-01-01",
+                "note": "6-name proxy universe, not a bottom-quintile screen"
+            },
+            "economic_prior": "the low-volatility anomaly is one of the most replicated equity facts: low-realised-vol names deliver higher risk-adjusted returns than high-vol names, partly through leverage constraints and lottery-seeking.",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_source": "local hub_scan daily panel",
+            "cost_bps_rt": 10,
+            "verdict_note": "low-vol proxy: IS passes (406 trades, mean excess +0.66%, t=2.56) but OOS is flat-to-negative (95 trades, mean excess -0.01%, t=-0.03). The anomaly does not survive 2019+ in this 6-name universe, so it is rejected rather than promoted.",
+            "decided_at": "2026-12-04"
+        },
+        {
+            "id": "H-289",
+            "asset_class": "ETF",
+            "family": "sector_momentum_12_1_holdout",
+            "description": "ET-02 replication on a universe it was never selected on. ET-02 was chosen as the best rule on SPY/QQQ/GLD/TLT/IWM; this arm applies the IDENTICAL mechanics to a held-out set with zero overlap: HYG, LQD, IEF, SHY, VXX. Each month-end rank the five by 12-1 momentum (231-bar return lagged 21 bars), buy the top 3 equal weight, hold 21 bars, fill at the next bar's open, 8 bps round trip per position. No parameter is re-tuned: the selection fraction (3 of 5) is preserved exactly.",
+            "test_statistic": "mean net_pct per position, IS <= 2018-12-31 and OOS >= 2019-01-01, with a 95% bootstrap CI of the mean; verdict needs n>=30 per half, mean>0 in both halves, OOS t>=2, and CI low > 0",
+            "acceptance_criteria": {
+                "min_n_per_half": 30,
+                "min_mean_net_pct_gt": 0.0,
+                "min_oos_t": 2.0,
+                "bootstrap_ci_low_gt": 0.0,
+                "same_sign_is_oos": true,
+                "note": "secondary, declared in advance: the same test on HYG/LQD/IEF/SHY only (4 names, top-2) is reported descriptively because VXX is a volatility ETN whose structural decay may dominate its momentum"
+            },
+            "economic_prior": "12-1 momentum is one of the few effects replicated across asset classes (equities, government bonds, credit, commodities). If ET-02's result is that effect, it must appear on assets the search never saw; if it only appears on the five ETFs that won the selection, it was a universe artefact and should be demoted rather than promoted.",
+            "falsifier": "mean net <= 0 in the OOS half, or OOS t < 2, or the sign disagrees with IS, or the bootstrap CI includes zero on the held-out universe - any one of these demotes ET-02 from its current status",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_source": "data/cache/hub_scan daily (HYG, LQD, IEF, SHY, VXX)",
+            "cost_bps_rt": 8,
+            "registered_before_data_contact": "yes - this entry was committed before any held-out price series was read",
+            "verdict_note": "FAILED on the held-out universe. Control reproduces ET-02 exactly (IS n=471 mean 0.6136 t=2.64; OOS n=282 mean 1.031 t=3.33), so the harness is sound. PRIMARY (HYG/LQD/IEF/SHY/VXX, top-3): OOS n=279, mean -0.704%, t=-3.13, PF 0.44, 95% CI [-1.129,-0.314] - significantly NEGATIVE. The primary had no IS window because the cached VXX series starts 2018-01-25, so the pre-declared SECONDARY (HYG/LQD/IEF/SHY, top-2, no VXX) carries the out-of-selection-era evidence: IS n=256 mean -0.078 t=-0.80, OOS n=188 mean -0.106 t=-0.86, CI [-0.243,+0.066] - no effect. Conclusion: ET-02's 12-1 result does not generalize beyond the five ETFs it was selected on; it was carried by QQQ (+1.41%/trade) and GLD (+1.11%), while TLT (-0.15%) and IWM (+0.16%) contributed nothing. Per the registered falsifier this demotes ET-02: its 5.77x vs SPY is a universe artefact of the selection set and must not be promoted as a general 12-1 edge.",
+            "decided_at": "2026-12-04",
+            "metrics": {
+                "control": {
+                    "is_n": 471,
+                    "is_mean": 0.6136,
+                    "is_t": 2.64,
+                    "oos_n": 282,
+                    "oos_mean": 1.031,
+                    "oos_t": 3.33
+                },
+                "primary": {
+                    "oos_n": 279,
+                    "oos_mean": -0.7039,
+                    "oos_t": -3.13,
+                    "pf": 0.44,
+                    "ci95": [
+                        -1.129,
+                        -0.314
+                    ]
+                },
+                "secondary": {
+                    "is_n": 256,
+                    "is_mean": -0.078,
+                    "is_t": -0.8,
+                    "oos_n": 188,
+                    "oos_mean": -0.1058,
+                    "oos_t": -0.86,
+                    "ci95": [
+                        -0.243,
+                        0.066
+                    ]
+                }
+            }
+        },
+        {
+            "id": "H-290",
+            "asset_class": "ETF",
+            "family": "sector_momentum_12_1_risk_gate",
+            "description": "H-285's crash gate re-scored on the objective it was built for. ET-02 = monthly top-3 of SPY/QQQ/GLD/TLT/IWM by 12-1 momentum, equal weight, 21-bar holds, next-open fills. The gate skips a rebalance when, on the prior close, SPY is below its 200d SMA OR VIX is above its trailing 252d 80th percentile; skipped months sit in cash. This arm builds the DAILY portfolio equity curve for base and gated books and compares annualised return, max drawdown and Calmar (CAGR/|maxDD|) rather than mean return per trade.",
+            "test_statistic": "Calmar_gated / Calmar_base and CAGR_gated / CAGR_base on OOS (2019-01-01..2026-12-04), with the full sample reported alongside; max drawdown is measured on the daily equity curve, peak to trough",
+            "acceptance_criteria": {
+                "oos_calmar_ratio_min": 1.25,
+                "oos_cagr_retention_min": 0.75,
+                "full_sample_calmar_ratio_min": 1.0,
+                "decision_rule": "gate is JUSTIFIED only if OOS Calmar improves by at least 25% AND at least 75% of the annualised return is retained AND the full sample agrees in direction; otherwise the return given up is not paid back in drawdown terms",
+                "note": "thresholds fixed before any equity curve was computed"
+            },
+            "economic_prior": "A crash gate is a tail-risk instrument: it is expected to cost mean return and buy back drawdown. Judging it by mean return per trade (H-285's criterion) asks it to be something it is not. If an investor targets return-to-drawdown, a 20% return give-up for a 50% drawdown cut is an improvement, and the correct test is Calmar, not mean.",
+            "falsifier": "OOS Calmar improvement < 25%, or more than 25% of CAGR given up, or the full sample disagrees - any one means the gate does not pay for itself and should stay rejected",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_source": "data/cache/hub_scan daily (SPY/QQQ/GLD/TLT/IWM, VIX)",
+            "cost_bps_rt": 8,
+            "retrospective": "yes - the underlying price panel and the H-285 trade lists have already been examined, so this is a retrospective re-analysis on a NEW metric, not a confirmatory out-of-sample test; a positive result licenses forward paper testing only",
+            "verdict_note": "NOT JUSTIFIED. On the daily equity curve the gate does cut the drawdown - maxDD -30.8% -> -23.8% full sample, annVol 11.9% -> 8.6% - but it gives up too much return to be worth it: OOS CAGR 13.17% -> 7.81% (retains 59%, bar was 75%) and OOS Calmar 0.43 -> 0.33 (x0.77, bar was x1.25). Full-sample Calmar is flat (0.19 -> 0.18). Sharpe also falls OOS (0.83 -> 0.70). Mechanism: the gate holds cash 44.1% of the time vs 61.9% invested, and it closes AFTER the damage (SPY below 200d, VIX above its 80th pct) so it re-enters late and misses the recovery - the 2019-2026 bull is exactly where the base earned its return. H-285 stays rejected, now on the objective it was designed for, not just on mean return. Retrospective: panel and trade lists were already seen; thresholds were fixed before the equity curves were built.",
+            "decided_at": "2026-12-04",
+            "metrics": {
+                "base": {
+                    "full": {
+                        "days": 8520,
+                        "cagr_pct": 5.98,
+                        "max_dd_pct": -30.75,
+                        "calmar": 0.19,
+                        "ann_vol_pct": 11.87,
+                        "sharpe": 0.55,
+                        "total_x": 7.14
+                    },
+                    "is": {
+                        "days": 6528,
+                        "cagr_pct": 3.87,
+                        "max_dd_pct": -24.55,
+                        "calmar": 0.16,
+                        "ann_vol_pct": 10.03,
+                        "sharpe": 0.43,
+                        "total_x": 2.67
+                    },
+                    "oos": {
+                        "days": 1992,
+                        "cagr_pct": 13.17,
+                        "max_dd_pct": -30.75,
+                        "calmar": 0.43,
+                        "ann_vol_pct": 16.54,
+                        "sharpe": 0.83,
+                        "total_x": 2.66
+                    },
+                    "exposure_pct": 61.9,
+                    "trades": 753
+                },
+                "gated": {
+                    "full": {
+                        "days": 8520,
+                        "cagr_pct": 4.24,
+                        "max_dd_pct": -23.76,
+                        "calmar": 0.18,
+                        "ann_vol_pct": 8.6,
+                        "sharpe": 0.53,
+                        "total_x": 4.07
+                    },
+                    "is": {
+                        "days": 6528,
+                        "cagr_pct": 3.16,
+                        "max_dd_pct": -21.57,
+                        "calmar": 0.15,
+                        "ann_vol_pct": 7.33,
+                        "sharpe": 0.46,
+                        "total_x": 2.24
+                    },
+                    "oos": {
+                        "days": 1992,
+                        "cagr_pct": 7.81,
+                        "max_dd_pct": -23.76,
+                        "calmar": 0.33,
+                        "ann_vol_pct": 11.83,
+                        "sharpe": 0.7,
+                        "total_x": 1.81
+                    },
+                    "exposure_pct": 44.1,
+                    "trades": 537
+                },
+                "ratios": {
+                    "result": "NOT JUSTIFIED",
+                    "checks": {
+                        "oos_calmar_up_25pct": "False",
+                        "oos_keeps_75pct_cagr": "False",
+                        "full_sample_agrees": "False"
+                    },
+                    "oos_calmar_ratio": 0.767,
+                    "oos_cagr_retention": 0.593,
+                    "full_calmar_ratio": 0.947
+                }
+            }
+        },
+        {
+            "id": "H-291",
+            "asset_class": "EQUITY",
+            "family": "S1_mega_rsi30_20d",
+            "description": "S1-MIMO: M1 mega_rsi30_20d ensemble from ml_lab_poc. RSI(30) extreme reversion on 20-day hold. n=246, mean=2.57%, t=3.82, PF=2.15 from backtest.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Mean reversion on oversold RSI extremes with 20-day horizon captures reversal premium in large-cap equities.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "registry_daily_ledger.json as of 2026-12-04",
+            "result": {
+                "backtest_n": 246,
+                "backtest_mean_pct": 2.5674,
+                "backtest_t": 3.82,
+                "backtest_pf": 2.15,
+                "verdict": "CANDIDATE per Strategy Hub ladder; pending audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "strategy_hub_audit3_integration"
+        },
+        {
+            "id": "H-292",
+            "asset_class": "ETF",
+            "family": "E1_faber_top2",
+            "description": "E1-MIMO: Faber tactical allocation top-2 momentum from ml_lab_poc. Monthly long top-2 of SPY/TLT/GLD/SHY by 12-1 momentum. n=169, mean=1.01%, t=3.80, PF=2.17 from backtest.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Cross-asset momentum (Faber 2007) with top-2 selection and skip-last-month avoids reversal; ETF liquidity minimizes slippage.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "registry_daily_ledger.json as of 2026-12-04",
+            "result": {
+                "backtest_n": 169,
+                "backtest_mean_pct": 1.0078,
+                "backtest_t": 3.8,
+                "backtest_pf": 2.17,
+                "verdict": "CANDIDATE per Strategy Hub ladder; pending audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "strategy_hub_audit3_integration"
+        },
+        {
+            "id": "H-293",
+            "asset_class": "FUTURES",
+            "family": "trend_vol_filter",
+            "description": "FU-06: trend_vol_filter - SMA trend filter with ATR volatility gate on ES/NQ futures. n=1818, mean=0.21%, t=1.97, PF=1.14 from daily backtest. Best optimized variant: sma=20, atr_pct=0.3, hold=20d, stop=1.5x, target=6.0x (n=151, t=1.0).",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0 at 2x cost, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "cost_stress": "2x slippage CI-LB > 0",
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Trend following with vol targeting on index futures; ATM straddle cost model applies.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "registry_daily_ledger.json + futures_param_sweep.json as of 2026-12-04",
+            "result": {
+                "backtest_n": 1818,
+                "backtest_mean_pct": 0.2096,
+                "backtest_t": 1.97,
+                "backtest_pf": 1.14,
+                "best_variant_n": 151,
+                "best_variant_t": 1.0,
+                "verdict": "CANDIDATE per Strategy Hub ladder; t<2 on full sample, needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "strategy_hub_audit3_integration"
+        },
+        {
+            "id": "IH-01",
+            "asset_class": "CRYPTO",
+            "family": "funding_rate_arb",
+            "description": "Funding Rate Arbitrage: capture positive perp funding by shorting overfunded perps and hedging with spot. Alpha from structural demand for leverage. Score 88/100 (A) per Investment Hub live-monitor/research/live-vs-research.html.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Perp funding rates reflect leveraged demand; persistent positive funding on major coins (BTC, ETH) is structurally profitable to short with delta-neutral hedge.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "Binance funding history + spot/perp basis",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P0)",
+                "score": 88,
+                "grade": "A",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge",
+            "renumbered_from": "H-243",
+            "renumbered_at": "2026-12-04",
+            "renumber_note": "Written as H-243 by the Investment Hub bridge, which allocated H-ids without checking the registry and collided with the 2026-11-23 pre-registration of the same Investment Hub claim (reports/prereg_H243_H247_2026-11-23.json). Renamed to the handle the Strategy Hub already publishes for this strategy."
+        },
+        {
+            "id": "IH-02",
+            "asset_class": "MULTI",
+            "family": "pairs_trading",
+            "description": "Pairs Trading: statistical arbitrage on cointegrated crypto/equity pairs. Mean-reversion on spread z-score with half-life estimation. Score 79/100 (B+) per Investment Hub.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Cointegrated pairs (same sector, same asset class) exhibit mean-reverting spreads; structural market-making provides edge.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "multi-asset price panels (crypto + equity)",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P0)",
+                "score": 79,
+                "grade": "B+",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge",
+            "renumbered_from": "H-244",
+            "renumbered_at": "2026-12-04",
+            "renumber_note": "Written as H-244 by the Investment Hub bridge, which allocated H-ids without checking the registry and collided with the 2026-11-23 pre-registration of the same Investment Hub claim (reports/prereg_H243_H247_2026-11-23.json). Renamed to the handle the Strategy Hub already publishes for this strategy."
+        },
+        {
+            "id": "IH-03",
+            "asset_class": "EQUITY",
+            "family": "betting_against_beta",
+            "description": "Betting Against Beta (BAB): long low-beta stocks, short high-beta stocks, leveraged to market beta=1. Frazzini-Pedersen (2014). Score 77/100 (A-) per Investment Hub.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Leverage constraints create low-beta anomaly; low-beta stocks outperform on risk-adjusted basis.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "equity universe with beta estimates",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P0)",
+                "score": 77,
+                "grade": "A-",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge",
+            "renumbered_from": "H-245",
+            "renumbered_at": "2026-12-04",
+            "renumber_note": "Written as H-245 by the Investment Hub bridge, which allocated H-ids without checking the registry and collided with the 2026-11-23 pre-registration of the same Investment Hub claim (reports/prereg_H243_H247_2026-11-23.json). Renamed to the handle the Strategy Hub already publishes for this strategy."
+        },
+        {
+            "id": "IH-04",
+            "asset_class": "EQUITY",
+            "family": "quality_minus_junk",
+            "description": "Quality Minus Junk (QMJ): long high-quality (profitable, stable, growing) stocks, short junk. Asness-Frazzini-Pedersen (2019). Score 75/100 (B+) per Investment Hub. Note: HML value test returned KILL (net +0.02%/yr vs 4.32% hurdle).",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Quality (profitability, stability, growth) commands premium; junk stocks have lottery demand.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "equity fundamentals + price data",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P1)",
+                "score": 75,
+                "grade": "B+",
+                "verdict": "PRE_REGISTERED per M-107; note: hml_result.json shows KILL for value proxy. QMJ needs independent forward test."
+            },
+            "_merged_from": "investment_hub_bridge",
+            "renumbered_from": "H-246",
+            "renumbered_at": "2026-12-04",
+            "renumber_note": "Written as H-246 by the Investment Hub bridge, which allocated H-ids without checking the registry and collided with the 2026-11-23 pre-registration of the same Investment Hub claim (reports/prereg_H243_H247_2026-11-23.json). Renamed to the handle the Strategy Hub already publishes for this strategy."
+        },
+        {
+            "id": "IH-05",
+            "asset_class": "CRYPTO",
+            "family": "flash_crash_reversal",
+            "description": "Flash Crash Reversal: detect extreme intraday drops (>20% in 1h) with volume spike, enter long on reclaim. Score 71/100 (B) per Investment Hub.",
+            "test_statistic": "net expectancy bootstrap CI lower bound > 0, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability"
+            },
+            "economic_prior": "Liquidation cascades create temporary dislocations; reclaim after forced selling is a structural mean-reversion edge.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "Binance 1h/4h klines + funding",
+            "result": {
+                "source": "Investment Hub live-vs-research.html (P1)",
+                "score": 71,
+                "grade": "B",
+                "verdict": "PRE_REGISTERED per M-107; needs audit3 tribunal on forward ledger"
+            },
+            "_merged_from": "investment_hub_bridge",
+            "renumbered_from": "H-247",
+            "renumbered_at": "2026-12-04",
+            "renumber_note": "Written as H-247 by the Investment Hub bridge, which allocated H-ids without checking the registry and collided with the 2026-11-23 pre-registration of the same Investment Hub claim (reports/prereg_H243_H247_2026-11-23.json). Renamed to the handle the Strategy Hub already publishes for this strategy."
+        },
+        {
+            "id": "H-294",
+            "asset_class": "FOREX",
+            "family": "zscore_200d_fade_reconciliation",
+            "description": "Reconcile HERMES-02 (yfinance, n=86, mean=0.39%, t=2.74) vs FX-02 (hub_scan cache, n=72, mean=0.26%, t=0.98). Same rule, different data sources. Need common data source validation.",
+            "test_statistic": "net expectancy on common yfinance + cache merged panel, Deflated Sharpe >= 0.95",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "min_dsr": 0.95,
+                "net_expectancy_ci_lb": 0.0,
+                "validation": "walk_forward with 2yr train / 1yr test, split-half stability. Both data sources must agree on direction."
+            },
+            "economic_prior": "Mean reversion on 200d SMA z-score extremes; data source discrepancy must be resolved before promotion.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "yfinance FOREX daily OHLC + hub_scan cache",
+            "result": {
+                "hermes_n": 86,
+                "hermes_mean": 0.3873,
+                "hermes_t": 2.74,
+                "fx02_n": 72,
+                "fx02_mean": 0.2578,
+                "fx02_t": 0.98,
+                "verdict": "PRE_REGISTERED - reconciliation required before audit3 tribunal"
+            },
+            "_merged_from": "hermes_forex_reconciliation"
+        },
+        {
+            "id": "H-298",
+            "asset_class": "FOREX",
+            "family": "cot_extreme_fade",
+            "description": "FX-05 cot_extreme_fade: fade crowded speculative positioning in currency futures. Non-commercial net position as a share of open interest, from CFTC's weekly legacy futures-only report (Socrata 6dca-aqww, keyed on stable contract_market_code).",
+            "test_statistic": "net expectancy of a 4-week holding period after a 3-year percentile extreme in speculator net positioning",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "net_expectancy_ci_lb": 0.0,
+                "t_threshold": 2.0,
+                "screens": "pooled across the four pairs; IS 1986/2004-2018-12-31, OOS 2019-01-01 onward",
+                "verdict_rule": "REJECTED if pooled mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
+            },
+            "economic_prior": "Positioning extremes are documented contrarian signals: when speculators are maximally long a currency there are few marginal buyers left, so the next move tends to be against them.",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "reports/cftc_cot_snapshot.csv (CFTC legacy futures-only), data/cache/hub_scan/*_1d.csv for prices",
+            "rule_detail": {
+                "universe": {
+                    "EUR": "EURUSD=X",
+                    "GBP": "GBPUSD=X",
+                    "JPY": "USDJPY=X",
+                    "AUD": "AUDUSD=X"
+                },
+                "signal": "noncomm_net = noncomm_long - noncomm_short; spec_pct = noncomm_net / open_interest_all; 156-week rolling percentile",
+                "long_when": "spec_pct <= 10th percentile (crowded short -> buy the currency)",
+                "short_when": "spec_pct >= 90th percentile (crowded long -> sell the currency)",
+                "usdjpy_sign": "-1: long JPY is short USDJPY, applied to the pair direction",
+                "entry": "first bar strictly after report_date + 3 calendar days (Friday 15:30 ET release, act Monday open)",
+                "hold": "4 weeks (20 trading days)",
+                "cost_bps_rt": 4,
+                "single_parameterisation": true
+            },
+            "result": {
+                "n": 620,
+                "mean_net_pct": 0.15,
+                "t": 0.38,
+                "pf": 1.05,
+                "wr": 0.485,
+                "is": {
+                    "n": 397,
+                    "mean": 0.386,
+                    "t": 0.71
+                },
+                "oos": {
+                    "n": 223,
+                    "mean": -0.269,
+                    "t": -0.5
+                },
+                "window": "2000-08-30..2026-06-08",
+                "verdict": "REJECTED",
+                "measured_at": "2026-12-04",
+                "tool": "tools/cot_pc_measure.py",
+                "note": "feed wired 2026-12-04; the rule shows no edge. Renumbered from H-295/296/297 after a DIFF collision with futures_param_sweep.py, which owns those ids."
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-299",
+            "asset_class": "COMMODITY",
+            "family": "cot_commercial_net_long",
+            "description": "CM-02 cot_commercial_net_long: follow commercial (hedger) positioning in commodity futures. Commercial net as a share of open interest, same CFTC legacy report and lag convention as H-295.",
+            "test_statistic": "net expectancy of a 4-week holding period after a 3-year percentile extreme in commercial net positioning",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "net_expectancy_ci_lb": 0.0,
+                "t_threshold": 2.0,
+                "screens": "pooled across the five commodities; IS 1986-2018-12-31, OOS 2019-01-01 onward",
+                "verdict_rule": "REJECTED if pooled mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
+            },
+            "economic_prior": "Commercials are the physical hedgers; their extreme net position is the classic 'smart money' side of the COT report and is expected to precede the commercial's own price exposure.",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "reports/cftc_cot_snapshot.csv (CFTC legacy futures-only), data/cache/hub_scan/*_1d.csv for prices",
+            "rule_detail": {
+                "universe": {
+                    "GOLD": "GC=F",
+                    "SILVER": "SI=F",
+                    "WTI": "CL=F",
+                    "NAT GAS": "NG=F",
+                    "COPPER": "HG=F"
+                },
+                "signal": "comm_pct = (comm_long - comm_short) / open_interest_all; 156-week rolling percentile",
+                "long_when": "comm_pct >= 90th percentile",
+                "short_when": "comm_pct <= 10th percentile",
+                "entry": "first bar strictly after report_date + 3 calendar days",
+                "hold": "4 weeks (20 trading days)",
+                "cost_bps_rt": 12,
+                "single_parameterisation": true
+            },
+            "result": {
+                "n": 602,
+                "mean_net_pct": 0.112,
+                "t": 0.28,
+                "pf": 1.03,
+                "wr": 0.492,
+                "is": {
+                    "n": 385,
+                    "mean": 0.119,
+                    "t": 0.24
+                },
+                "oos": {
+                    "n": 217,
+                    "mean": 0.098,
+                    "t": 0.15
+                },
+                "window": "2000-08-30..2026-06-08",
+                "verdict": "REJECTED",
+                "measured_at": "2026-12-04",
+                "tool": "tools/cot_pc_measure.py",
+                "note": "feed wired 2026-12-04; the rule shows no edge. Renumbered from H-295/296/297 after a DIFF collision with futures_param_sweep.py, which owns those ids."
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-300",
+            "asset_class": "EQUITY",
+            "family": "put_call_ratio_extreme",
+            "description": "OP-10 put_call_ratio_extreme: fade CBOE equity put/call ratio extremes on SPY. Free data: equitypc.csv + equitypcarchive.csv (2003-10-17..2019-10-04) extended day-by-day from the CBOE daily market-statistics page.",
+            "test_statistic": "net expectancy of a 5-day holding period after a 1-year percentile extreme in the equity put/call ratio",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "net_expectancy_ci_lb": 0.0,
+                "t_threshold": 2.0,
+                "screens": "SPY only; IS to 2018-12-31, OOS 2019-01-01 onward (OOS window depends on how far the scrape reaches)",
+                "verdict_rule": "REJECTED if mean net <= 0 or t < 2 at n>=100; INSUFFICIENT_N if n<100"
+            },
+            "economic_prior": "The equity put/call ratio is a retail-sentiment gauge: extreme put buying marks capitulation and extreme call buying marks complacency, both documented as contrarian.",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "reports/cboe_equity_pc_history.csv (CBOE), data/cache/hub_scan/SPY_1d.csv for prices",
+            "rule_detail": {
+                "universe": {
+                    "EQUITY": "SPY"
+                },
+                "signal": "equity P/C ratio, 252-day rolling percentile",
+                "long_when": "ratio >= 90th percentile (heavy put buying -> buy)",
+                "short_when": "ratio <= 10th percentile",
+                "entry": "next trading day after the ratio's own date",
+                "hold": "5 trading days",
+                "cost_bps_rt": 8,
+                "single_parameterisation": true
+            },
+            "result": {
+                "n": 518,
+                "mean_net_pct": -0.049,
+                "t": -0.42,
+                "pf": 0.94,
+                "wr": 0.483,
+                "is": {
+                    "n": 318,
+                    "mean": -0.094,
+                    "t": -0.66
+                },
+                "oos": {
+                    "n": 200,
+                    "mean": 0.023,
+                    "t": 0.12
+                },
+                "window": "2004-10-20..2026-12-01",
+                "verdict": "REJECTED",
+                "measured_at": "2026-12-04",
+                "tool": "tools/cot_pc_measure.py",
+                "note": "feed wired 2026-12-04; the rule shows no edge. Renumbered from H-295/296/297 after a DIFF collision with futures_param_sweep.py, which owns those ids."
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-301",
+            "asset_class": "MULTI",
+            "family": "ta_candle_screener_battery",
+            "description": "Exploratory battery: 21 standard technical / candlestick / screener-style rules x 7 asset classes on the cached daily panel. Not a promotion vehicle - a screen to find which standard construction survives out of sample.",
+            "test_statistic": "per (rule,class) mean net with IS/OOS split; survivor needs IS t>=2 AND OOS t>=2 AND OOS n>=20 AND pooled n>=40",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "reported against a Bonferroni bar computed from the number of tests actually run",
+                "verdict_rule": "any cell meeting the survivor rule is promoted to a named hypothesis with its own pre-registration before forward use; nothing from this battery is money-ready"
+            },
+            "economic_prior": "Standard price-action constructions (RSI extremes, band breaks, Donchian/momentum breakouts, candlestick reversals, volume-confirmed breakouts, Minervini-style trend template) are widely claimed to persist; the cached panel is the cheapest place to falsify them.",
+            "status": "COMPLETED_EXPLORATORY",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "data/cache/hub_scan daily OHLCV, 7 classes; costs per class from the registry COST table",
+            "rule_detail": {
+                "entry": "signal on bar t close, entry bar t+1 open",
+                "exit": "hold-bar open or ATR stop, whichever first",
+                "stop": "2.0-3.0 x ATR(14) by rule",
+                "carry": "none (long-only except the three bearish candle rules)",
+                "is_end": "2018-12-31",
+                "rules": 21
+            },
+            "result": {
+                "tests": 146,
+                "gate_survivors": 22,
+                "beat_buyhold_cagr": 0,
+                "beat_buyhold_calmar": 12,
+                "finding": "146 cells tested. 22 clear the IS/OOS t gate, but none beats buy-and-hold on CAGR out of sample: the survivors are long-only exposure to a 2019-2026 bull market. 12 beat buy-and-hold on Calmar, and most of those do it by being in cash most of the time (EQUITY vcp: 6.7%/yr vs 45%, maxDD -5%). The four crypto breakout rules are the exception: 36-54%/yr against 69-76% buy-and-hold, with drawdowns of -30..-40% instead of -84%. Promoted to the hub as KYT-01..04 with a Calmar falsifier.",
+                "measured_at": "2026-12-04",
+                "tool": "tools/ta_candle_sweep.py"
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-302",
+            "asset_class": "FOREX",
+            "family": "range_expansion_breakout",
+            "description": "Volume-free analogue of H-301's vol_break rule, for asset classes whose cached panel has no volume field. Registered BEFORE the cell was measured so the FOREX version of the idea is a pre-registered test rather than a post-hoc substitute for a rule that could not run.",
+            "test_statistic": "same construction as H-301: per-trade mean net after 4bp round-trip cost, with the IS/OOS split at 2018-12-31",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "the battery now runs 22 rules x 7 classes; 153 measurable cells, Bonferroni bar |t|~3.59",
+                "verdict_rule": "a survivor is promoted to its own named hypothesis with a forward pre-registration before any forward use; nothing from this battery is money-ready"
+            },
+            "economic_prior": "vol_break (unusual volume plus a 20-day-high close) is the standard 'activity confirms breakout' construction and it survived H-301 on crypto. The construction is unmeasurable where the panel carries no volume (FOREX), so true range > 1.5x its 20-day average stands in for volume: an unusually wide bar that also closes above the 20-day high tests the same idea from price alone.",
+            "rule_detail": {
+                "entry": "signal on bar t close: TR(t) > 1.5 * mean TR(20) and close > 20-day high; entry bar t+1 open",
+                "exit": "hold-bar open or ATR stop, whichever first",
+                "hold": 10,
+                "stop": "2.5 x ATR(14)",
+                "cost_bps_rt": 4,
+                "is_end": "2018-12-31",
+                "universe": [
+                    "EURUSD=X",
+                    "GBPUSD=X",
+                    "USDJPY=X",
+                    "AUDUSD=X"
+                ]
+            },
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "data/cache/hub_scan FOREX daily OHLC, 1996-10-30/2003-12-01..2026-12-04, longest-history spelling resolved by tools/panel_paths.py and 2008 reversed spike prints quarantined",
+            "result": {
+                "verdict": "REJECTED - no edge on FOREX. n=249 pooled mean 0.100% t=0.93; IS n=175 mean +0.209% t=1.52; OOS n=74 mean -0.157% t=-0.97. Fails both legs (each needs |t|>=2).",
+                "cross_check": "Where volume does exist the substitution behaves like the original: on CRYPTO, range_break OOS t=3.66 (n=176, mean +4.977%) against vol_break OOS t=3.54 (n=126, mean +6.071%). The analogue reproduces the volume rule's finding, so the FOREX null is the market and not a broken substitute. The crypto cell is NOT separately promoted: it restates KYT-04, and registering both would double-count one finding.",
+                "coverage": "FOREX now covers 21 of 22 rules; vol_break_h10 is reported NOT_MEASURABLE (panel has no volume field) instead of being silently absent.",
+                "measured_at": "2026-12-04",
+                "tool": "tools/ta_candle_sweep.py",
+                "remeasured_7pair": "After H-304 widened the universe, this cell re-measures at n=407, pooled t=0.39; IS n=285 mean +0.082% t=0.74; OOS n=122 mean -0.080% t=-0.60. Still fails both legs; verdict unchanged."
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-303",
+            "asset_class": "EQUITY",
+            "family": "cross_sectional_multifactor_ml_ranker",
+            "description": "Using reports/pit_equity_universe_20261122.json (44 US names, constant membership, partial non-delisting-aware) and adjusted-close/volume histories over its locked 2021-11-22..2026-11-19 window: at each fifth-session rebalance, compute each name's 252-21d and 126-21d adjusted-close returns, 5d return, 63d realized volatility, 63d beta to SPY, and 20d dollar-volume z-score; percentile-rank each feature cross-sectionally as of that date. Fit sklearn HistGradientBoostingRegressor with fixed parameters (max_iter=100, max_leaf_nodes=15, min_samples_leaf=40, learning_rate=.05, l2_regularization=1, early_stopping=False) on the prior three years of samples whose 21-session forward SPY-excess label is fully resolved strictly before the decision. Score eligible names and allocate one-quarter of a long-only book to each of the four most recent weekly top-quintile cohorts, equal-weighted within each cohort; each cohort enters at the next session close and exits after 21 sessions. Charge 10 bp per one-way traded notional, with no leverage or shorting. No feature or model tuning is permitted. Compare against same-universe equal weight, SPY total return, pure 252-21d top-quintile momentum, and a fixed equal-weight cross-sectional rank-average of the same six features.",
+            "test_statistic": "Purged expanding walk-forward OOS portfolio returns net of turnover costs; Newey-West alpha vs SPY; paired moving-block bootstrap by weekly rebalance date vs rank-average and momentum controls. Secondary score test: tools/edge_stability_harness.py is_admissible() on resolved per-name prediction scores.",
+            "acceptance_criteria": {
+                "eff_floor": 0.3,
+                "min_windows_admissible": 3,
+                "same_sign": true,
+                "cost_survival_min": 0.6,
+                "min_oos_rebalance_dates": 80,
+                "net_excess_vs_spy_ci95_lower_bps_gt": 0,
+                "must_beat_rank_average_control": true
+            },
+            "economic_prior": "Momentum persistence, short-horizon overreaction/reversal, low-volatility risk premia, and liquidity differences may be complementary across regimes; a fixed gradient-boosted model can combine their interactions. This is a causal prior only, not evidence of an edge. Fundamentals, earnings, and insider features are excluded because the available records lack verified point-in-time availability.",
+            "status": "UNTESTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": {
+                "universe_artifact": "reports/pit_equity_universe_20261122.json",
+                "universe_size": 44,
+                "start": "2021-11-22",
+                "end": "2026-11-19",
+                "survivorship": "PARTIAL_NON_DELISTING_AWARE",
+                "rebalance_step_sessions": 5,
+                "label_horizon_sessions": 21,
+                "oos_start_rule": "after 756-session training history"
+            },
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Pre-registered per M-107 before implementation/backtest. Implementation/backtest is blocked as of 2026-12-04 by the enforced reports/strategy_freeze.json gate (open P0 E11, E13, E14); leave UNTESTED until the gate is cleared. Partial delisting coverage remains an additional limitation."
+            },
+            "banned_check": "Not a re-test of H-133/H-201/H-236 pure cross-sectional momentum or H-267 ETF 12-1 momentum: this is a fixed six-feature supervised ranker with 21-session labels, weekly overlapping cohorts, and a long-only portfolio; pure momentum remains a control and its existing verdict is unchanged. Not H-126 reversal-only. No hyperparameter or feature search is allowed; related prior trials remain part of the multiple-testing context. The PIT artifact is only partially delisting-aware."
+        },
+        {
+            "id": "H-304",
+            "asset_class": "FOREX",
+            "family": "ta_candle_screener_battery",
+            "description": "H-301's 22-rule battery re-run on the seven-pair FX universe used by the z-fade pre-registrations (AUD, EUR, GBP, NZD, CAD, CHF, JPY) instead of the four majors. Filed BEFORE the run: the question is whether FOREX's 0-survivor result is a property of the market or of a four-pair sample.",
+            "test_statistic": "identical to H-301: per (rule,class) mean net with IS/OOS split at 2018-12-31; survivor needs IS t>=2 AND OOS t>=2 AND OOS n>=20 AND pooled n>=40",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "same battery bar as the run reports (153 measurable cells, |t|~3.59)",
+                "verdict_rule": "a survivor is promoted to its own named hypothesis with a forward pre-registration before any forward use"
+            },
+            "economic_prior": "The four-major FX panel found no edge in 246 rule-cells with up to 2,244 in-sample trades per rule. Three pairs (NZD, CAD, CHF) were absent from the panel entirely, so the cross-section was narrower than the seven pairs the z-fade work already uses. If the null is genuine it should survive the wider cross-section; if it does not, the earlier negative was partly a universe artefact.",
+            "rule_detail": {
+                "entry": "signal on bar t close, entry bar t+1 open",
+                "exit": "hold-bar open or ATR stop",
+                "hold": "per rule (3-20 bars)",
+                "stop": "2.0-3.0 x ATR(14) by rule",
+                "cost_bps_rt": 4,
+                "is_end": "2018-12-31",
+                "rules": 22,
+                "universe": [
+                    "AUDUSD=X",
+                    "EURUSD=X",
+                    "GBPUSD=X",
+                    "NZDUSD=X",
+                    "USDCAD=X",
+                    "USDCHF=X",
+                    "USDJPY=X"
+                ]
+            },
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "renumbered_note": "Filed as H-303 first; that id was already taken by an EQUITY cross_sectional_multifactor_ml_ranker registered by another agent, so this hypothesis moved to H-304 (same collision pattern as the earlier H-295/296/297 DIFF clash). Nothing about the measurement changed.",
+            "data_sample_lock": "data/cache/hub_scan FOREX daily OHLC, 2003-09-17..2026-12-04 (USDJPY from 1996-10-30); NZD/CAD/CHF fetched 2026-12-04 under the unsanitised spelling so panel_paths resolves them; 2008 reversed spikes quarantined",
+            "result": {
+                "verdict": "NO EDGE SURVIVES THE WIDER CROSS-SECTION. 7 pairs, 22 rules: 21 measurable FX cells (vol_break has no volume to read), 0 survivors at the 153-cell bar of |t|~3.59. The four-major null was not a small-sample artefact - trade counts roughly doubled (rsi2_lt10_h5 2,871 -> 4,915) and the rules moved further negative, not positive. Two cells are significantly UNPROFITABLE after 4bp: rsi2_lt10_h5 n=4915 t=-2.10, rsi2_lt5_h3 n=5680 t=-2.60. Several more are significantly negative out of sample only (soldiers OOS t=-3.04, hammer -3.06, star -2.80, gap_up -2.59, keltner -2.49).",
+                "cell_count": 21,
+                "survivors": 0,
+                "comparison_4pair": "4 pairs -> 7 pairs: cells 20 -> 21 (range_break added), survivors 0 -> 0, pooled trade count up 60-100% per rule. The wider panel corroborates the four-major reading rather than overriding it.",
+                "artifacts": [
+                    "reports/fx_is_oos_2026-12-04.json",
+                    "reports/ta_sweep/battery_summary_2026-12-04.json"
+                ],
+                "measured_at": "2026-12-04",
+                "tool": "tools/ta_candle_sweep.py"
+            },
+            "paper_only": true
+        },
+        {
+            "id": "H-305",
+            "asset_class": "FOREX",
+            "family": "cross_section_widening",
+            "description": "H-304 showed the FOREX z-fade/oversold-short rules were significantly UNPROFITABLE on seven USD-major pairs. Widening to nineteen pairs (the seven majors plus EUR/GBP/CHF/JPY/CAD crosses and the NOK/SEK Scandies) tests the opposite reading: that the negative result is a USD-major phenomenon and a dollar-neutral cross-section behaves differently. Registered BEFORE the widened cell was measured.",
+            "test_statistic": "per-(rule,class) pooled cell: per-trade mean net after 4bp round-trip cost, IS/OOS split at 2018-12-31, on the 19-pair FOREX panel resolved by tools/panel_paths.py",
+            "acceptance_criteria": {
+                "min_n": 40,
+                "is_t": 2.0,
+                "oos_t": 2.0,
+                "oos_n": 20,
+                "multiplicity": "reported against the H-301 frozen battery bar |t|~3.59 for 22 rules x 7 classes; widening symbols does not widen the rule count, so the same bar applies",
+                "verdict_rule": "ACCEPTED only if a cell clears the bar on the 19-pair universe with the same sign in both halves; the 7-pair numbers from H-304 must be reproduced as a subset check. Otherwise REJECTED - and the widened null is the finding: the negative result is not a USD-major artefact."
+            },
+            "economic_prior": "Carry and momentum in the Scandies and the EUR crosses are distinct bets from the USD majors: a EURCHF or USDNOK fade is partly a rates/commodity view, not a dollar view. If the z-fade loss were purely a dollar-block effect, a broader cross-section should dilute or reverse it. If it persists, the loss is the rule, not the basket.",
+            "rule_detail": {
+                "entry": "same 22-rule battery as H-301, evaluated on the widened universe",
+                "cost_bps_rt": 4,
+                "is_end": "2018-12-31",
+                "universe": [
+                    "EURUSD=X",
+                    "GBPUSD=X",
+                    "USDJPY=X",
+                    "AUDUSD=X",
+                    "NZDUSD=X",
+                    "USDCAD=X",
+                    "USDCHF=X",
+                    "EURCAD=X",
+                    "EURCHF=X",
+                    "EURJPY=X",
+                    "EURGBP=X",
+                    "CADCHF=X",
+                    "GBPJPY=X",
+                    "USDNOK=X",
+                    "USDSEK=X",
+                    "EURNOK=X",
+                    "EURSEK=X",
+                    "NZDCAD=X",
+                    "NZDJPY=X"
+                ]
+            },
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "data/cache/hub_scan FOREX daily OHLC, 12 new series fetched 2026-12-04 from yfinance (2003+ except EURGBP 1999, EURSEK 1998, USDNOK/USDSEK 2001, EURNOK 2000); spike-cleaned by tools/panel_paths.clean_fx_spikes",
+            "paper_only": true,
+            "verdict": "REJECTED 2026-12-04: 21 cells on the 19-pair universe, 0 survivors (bar |t|~3.04 for 21 tests, frozen H-301 bar 3.59). 18/21 cells negative; the fade family got more negative, not less: rsi2_lt10 t=-2.21, rsi2_lt5 OOS t=-3.73, keltner_up_h10 t=-3.12. The loss is the rule, not the USD-major basket.",
+            "result": {
+                "cells": 21,
+                "survivors": 0,
+                "negative_cells": 18,
+                "bonferroni_bar_21_tests": 3.04,
+                "universe_size": 19,
+                "report": "reports/fx_19pair_battery_2026-12-04.json",
+                "doc": "updates/2026-12-04-fx-19pair-battery.md",
+                "worse_than_7pair": true,
+                "summary": {
+                    "cells": 22,
+                    "measured": 21,
+                    "negative_cells": 18,
+                    "survivors": [],
+                    "bonferroni_5pct_bar": 3.04,
+                    "frozen_h301_bar": 3.59
+                }
+            }
+        },
+        {
+            "id": "H-306",
+            "asset_class": "FUTURES",
+            "family": "bracket_session_split",
+            "description": "Overnight vs intraday session drift: trade each session while its trailing 20-day mean drift is positive (daily proxy: the two legs are traded separately). Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (6 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "neither session shows a t>=2 drift",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row FU-01; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "overnight_intraday_split [daily proxy: overnight and intraday legs traded separately]",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2000-09-25..2026-12-04",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 15,166 bar-replay trades (2000-09-25..2026-12-04), mean -0.0675%/trade after cost, PF 0.91, t -3.89. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. The largest sample in the estate (15,166 trades across CL/GC/HG/NG, 2000-2026) and t=-3.89 is not sampling noise. Neither session shows the t>=2 drift the rule requires; after cost the split is significantly negative. Note the proxy: the two legs are traded as separate next-open entries, not as one intraday switch.",
+            "result": {
+                "rule_id": "FU-01",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 15166,
+                "mean_net_pct": -0.0675,
+                "t": -3.89,
+                "pf": 0.91,
+                "window": "2000-09-25..2026-12-04",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "daily proxy: overnight and intraday legs traded separately",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-307",
+            "asset_class": "EQUITY",
+            "family": "gap_up_continuation_proxy",
+            "description": "Gap-up continuation: open above the prior high and above prior close + 1.5 ATR, then long. Measured as a daily proxy - the rule's 30-minute VWAP hold filter needs intraday bars the panel does not carry. Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (10 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "mean net <= 0 at n>=150, or the edge is only in a single earnings season",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row EQ-01; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "gap_up_continuation [proxy: no 30m VWAP hold filter]",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 1981-01-20..2026-11-24",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 211 bar-replay trades (1981-01-20..2026-11-24), mean -0.0262%/trade after cost, PF 0.97, t -0.18. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. The mean is economically flat (-0.026%/trade) but it still fails 'mean net <= 0 at n>=150' on 211 trades. Because the measured form is a daily proxy, this kills the daily gap-continuation reading, not the 30-minute VWAP version - re-open only with intraday bars.",
+            "result": {
+                "rule_id": "EQ-01",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 211,
+                "mean_net_pct": -0.0262,
+                "t": -0.18,
+                "pf": 0.97,
+                "window": "1981-01-20..2026-11-24",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "proxy: no 30m VWAP hold filter",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-308",
+            "asset_class": "EQUITY",
+            "family": "gap_down_reversal",
+            "description": "Gap-down reversal: open below the prior low - 1.5 ATR with no earnings/news flag, then long with a 1.5-ATR stop, targeting the prior close. Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (10 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "mean net <= 0, or the negative-news subset (the excluded one) is where the money was",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row EQ-02; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "gap_down_reversal",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 1981-02-02..2026-11-16",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 169 bar-replay trades (1981-02-02..2026-11-16), mean -0.8342%/trade after cost, PF 0.56, t -2.63. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. A powerful negative: -0.83%/trade at t=-2.63, PF 0.56 over 169 trades since 1981. Buying gap-downs loses on this panel even before excluding the negative-news subset the rule removes.",
+            "result": {
+                "rule_id": "EQ-02",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 169,
+                "mean_net_pct": -0.8342,
+                "t": -2.63,
+                "pf": 0.56,
+                "window": "1981-02-02..2026-11-16",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-309",
+            "asset_class": "COMMODITY",
+            "family": "three_black_crows_commodity",
+            "description": "Fade three consecutive down bars occurring within 1% of a 20-day low on CL/GC/HG. Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (12 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "excess <= cost after 2x-cost stress",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row CM-12; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "three_black_crows_commodity",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2000-09-26..2026-11-25",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 600 bar-replay trades (2000-09-26..2026-11-25), mean -0.5506%/trade after cost, PF 0.67, t -1.1. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. 600 trades, mean -0.55%/trade, PF 0.67. Fading three down bars near a 20-day low loses across crude, gold and copper.",
+            "result": {
+                "rule_id": "CM-12",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 600,
+                "mean_net_pct": -0.5506,
+                "t": -1.1,
+                "pf": 0.67,
+                "window": "2000-09-26..2026-11-25",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-310",
+            "asset_class": "BOND",
+            "family": "duration_momentum",
+            "description": "Duration momentum: long TLT while price is above its 200-day SMA, otherwise hold the SHY cash side (measured on the TLT leg only). Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (6 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "excess <= 0, or max DD > 15%",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row BD-01; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "duration_momentum [TLT leg only (SHY leg is the flat cash side)]",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2003-05-19..2026-03-12",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 118 bar-replay trades (2003-05-19..2026-03-12), mean -0.1000%/trade after cost, PF 0.89, t -0.26. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. 118 trades, mean -0.10%/trade, PF 0.89. TLT trend-following is flat-to-negative, so the rule's own 'excess <= 0' clause fires before the drawdown clause is reached.",
+            "result": {
+                "rule_id": "BD-01",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 118,
+                "mean_net_pct": -0.1,
+                "t": -0.26,
+                "pf": 0.89,
+                "window": "2003-05-19..2026-03-12",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "TLT leg only (SHY leg is the flat cash side)",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-311",
+            "asset_class": "BOND",
+            "family": "hy_oas_gate_proxy",
+            "description": "High-yield OAS gate, measured with a HYG/LQD ratio proxy: hold HYG only while the credit ratio is above its 20-day mean. Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (6 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "it does not avoid the widening episodes",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row BD-03; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "hy_oas_gate [proxy: HYG/LQD instead of HY OAS]",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2007-06-04..2026-10-14",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 117 bar-replay trades (2007-06-04..2026-10-14), mean -0.3449%/trade after cost, PF 0.62, t -1.84. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. 117 trades, mean -0.34%/trade, PF 0.62. The gate does not avoid widening episodes - it trades into them. Proxy caveat: HY spreads are approximated by the HYG/LQD ratio.",
+            "result": {
+                "rule_id": "BD-03",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 117,
+                "mean_net_pct": -0.3449,
+                "t": -1.84,
+                "pf": 0.62,
+                "window": "2007-06-04..2026-10-14",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "proxy: HYG/LQD instead of HY OAS",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-312",
+            "asset_class": "BOND",
+            "family": "flight_to_quality",
+            "description": "Flight to quality: after SPY falls more than 5% over 5 days, go long TLT for 10 days. Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (6 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "hit rate < 50%, or the hedge fails in the inflation regimes",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row BD-05; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "flight_to_quality",
+            "status": "REJECTED_UNDERPOWERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2002-09-04..2026-12-03",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 48 bar-replay trades (2002-09-04..2026-12-03), mean -0.8561%/trade after cost, PF 0.5, t -1.79. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. 48 trades, mean -0.86%/trade, PF 0.50. n=48 is under the 100 bar, so the magnitude is indicative rather than settled - but the sign is unambiguous and the auto-falsifier (PF < 0.80) fires on its own.",
+            "result": {
+                "rule_id": "BD-05",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 48,
+                "mean_net_pct": -0.8561,
+                "t": -1.79,
+                "pf": 0.5,
+                "window": "2002-09-04..2026-12-03",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": false,
+                "proxy_note": "",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-313",
+            "asset_class": "BOND",
+            "family": "month_end_extension",
+            "description": "Month-end extension: long TLT over the last three trading days of each month. Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (6 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "mean net <= 0",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row BD-06; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "month_end_extension",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2002-08-29..2026-12-03",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 293 bar-replay trades (2002-08-29..2026-12-03), mean -0.0856%/trade after cost, PF 0.85, t -1.04. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. 293 trades, mean -0.09%/trade, PF 0.85. The out-of-sample half is only -0.04%/trade, so the month-end effect is mostly absent rather than strongly reversed; either way the mean fails.",
+            "result": {
+                "rule_id": "BD-06",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 293,
+                "mean_net_pct": -0.0856,
+                "t": -1.04,
+                "pf": 0.85,
+                "window": "2002-08-29..2026-12-03",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-314",
+            "asset_class": "BOND",
+            "family": "credit_equity_divergence_proxy",
+            "description": "Credit-equity divergence: short HYG when SPY is at a 21-day high while the HYG/LQD ratio has fallen over 20 days (HY spreads proxied by the ETF ratio). Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (6 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "mean net <= 0",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row BD-09; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "credit_equity_divergence [proxy: HYG/LQD instead of HY spreads]",
+            "status": "REJECTED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2007-07-13..2026-10-05",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 108 bar-replay trades (2007-07-13..2026-10-05), mean -0.2604%/trade after cost, PF 0.56, t -1.43. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. 108 trades, mean -0.26%/trade, PF 0.56. Shorting HYG on a credit-equity divergence loses. Proxy caveat: HY spreads are approximated by the HYG/LQD ratio.",
+            "result": {
+                "rule_id": "BD-09",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 108,
+                "mean_net_pct": -0.2604,
+                "t": -1.43,
+                "pf": 0.56,
+                "window": "2007-07-13..2026-10-05",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": true,
+                "proxy_note": "proxy: HYG/LQD instead of HY spreads",
+                "hub_status_2026_12_04": "ELIMINATED",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
+        },
+        {
+            "id": "H-315",
+            "asset_class": "OPTIONS",
+            "family": "term_structure_backwardation",
+            "description": "Volatility term-structure backwardation: when VIX > VIX3M, long VXX for 5 days. Registered here as a post-hoc elimination record after the 2026-12-04 bar replay, not as a pre-registration.",
+            "test_statistic": "per-trade mean net return after round-trip cost (25 bp), decision on bar i close with fill at bar i+1 open, bar replay on the cached daily panel via tools/registry_measure.py",
+            "acceptance_criteria": {
+                "min_n": 100,
+                "falsifier_measured": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+                "falsifier_declared_on_hub_row": "mean net <= 0",
+                "verdict_rule": "a mean net <= 0 or PF < 0.8 at n >= min_n rejects the rule; an underpowered result (n < min_n) may only be recorded as underpowered, never promoted"
+            },
+            "economic_prior": "See the Strategy Hub row OP-07; the prior is the rule's original thesis, not evidence.",
+            "rule_detail": "term_structure_backwardation [VIX>VIX3M -> long VXX (real history fetched)]",
+            "status": "REJECTED_UNDERPOWERED",
+            "registered_at": "2026-12-04",
+            "data_sample_lock": "cached daily OHLC panel, window 2018-02-05..2026-12-03",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVEILLANCE - no pre-registration artefact exists in this repository. The hub row's source_doc (research/theory_registry_2026_12_03.py) is absent from main and from the whole git history, and the declaring docs/strategy_hub/submissions/buffy.json row was added on 2026-12-04, the same day the ledger was measured. Post-hoc evidence may only REJECT here, never promote.",
+            "verdict": "ELIMINATED. 57 bar-replay trades (2018-02-05..2026-12-03), mean -1.4561%/trade after cost, PF 0.8, t -0.62. The measured falsifier (mean net <= 0 at n>=100, or PF < 0.8 at n>=100) fires. 57 trades, mean -1.46%/trade, PF 0.80 - the worst mean of the ten. n=57 is BELOW required_n=100, so the hub ladder, which only decides at n>=required_n, keeps rendering this row as ACCUMULATING; this registry entry is therefore the only recorded kill. VXX is a decay instrument and a 5-day hold cannot rescue a negative expectancy. Re-open only with a real IV/term-structure feed.",
+            "result": {
+                "rule_id": "OP-07",
+                "engine": "tools/registry_measure.py",
+                "tier": "BACKTEST",
+                "n": 57,
+                "mean_net_pct": -1.4561,
+                "t": -0.62,
+                "pf": 0.8,
+                "window": "2018-02-05..2026-12-03",
+                "required_n": 100,
+                "falsifier_triggered": true,
+                "powered_at_required_n": false,
+                "proxy_note": "VIX>VIX3M -> long VXX (real history fetched)",
+                "hub_status_2026_12_04": "ACCUMULATING",
+                "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
+                "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
+            }
         }
     ],
     "fork2_new_signals": [

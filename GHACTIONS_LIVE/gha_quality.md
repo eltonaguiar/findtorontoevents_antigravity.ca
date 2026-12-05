@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 406 (parse errors: 0)
-- aggregate score: 95.4/100
+- aggregate score: 95.3/100
 - blocking violations: 90
 - runtime signals merged: True
 

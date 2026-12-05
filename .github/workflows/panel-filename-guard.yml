@@ -1,0 +1,48 @@
+name: panel-filename-guard
+
+# Fails when a tool builds `"%s_1d.csv" % sym.replace("=", "_")` instead of
+# resolving the panel file. That pattern read EURUSD_X_1d.csv (1,300 rows, 2021+)
+# instead of EURUSD=X_1d.csv (5,971 rows, 2003+) and silently gave FOREX no
+# in-sample period - see updates/2026-12-04-fx-long-history-is-oos.md.
+# Cheap and read-only: no artifacts, nothing committed, so no cascade risk.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/**"
+      - "alpha_engine/**"
+      - "audit_trail/**"
+      - "audit_dashboard/**"
+      - ".github/workflows/panel-filename-guard.yml"
+  pull_request:
+    paths:
+      - "tools/**"
+      - "alpha_engine/**"
+      - "audit_trail/**"
+      - "audit_dashboard/**"
+      - ".github/workflows/panel-filename-guard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: panel-filename-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check no tool builds a sanitised panel filename
+        run: python3 tools/check_panel_filename_resolution.py
+      - name: Install pytest
+        run: python3 -m pip install --quiet --disable-pip-version-check pytest
+      - name: Self-test the guard
+        run: python3 -m pytest tests/test_panel_filename_guard.py -q

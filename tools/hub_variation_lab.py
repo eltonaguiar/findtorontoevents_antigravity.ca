@@ -38,16 +38,19 @@ FORWARD_AFTER = "2026-10-20"  # day after the last trade in the 86-trade HERMES-
 COST_BPS = 3.0
 
 
-def fetch(sym, start, cache):
+def fetch(sym, start, cache, volume=False):
+    """Daily bars. volume=True keeps Volume and uses its own cache namespace, so a
+    volume-less cache file can never be silently reused by a rule that needs volume."""
     os.makedirs(cache, exist_ok=True)
-    path = os.path.join(cache, sym.replace("=", "_") + ".csv")
+    path = os.path.join(cache, ("v_" if volume else "") + sym.replace("=", "_") + ".csv")
     if os.path.exists(path) and os.path.getsize(path) > 2000:
         df = pd.read_csv(path, index_col=0, parse_dates=True)
     else:
         df = yf.download(sym, start=start, auto_adjust=False, progress=False)
         if getattr(df.columns, "nlevels", 1) > 1:
             df.columns = [c[0] for c in df.columns]
-        df = df[["Open", "High", "Low", "Close"]].dropna()
+        cols = ["Open", "High", "Low", "Close"] + (["Volume"] if volume else [])
+        df = df[cols].dropna()
         df.to_csv(path)
     idx = pd.to_datetime(df.index)
     if getattr(idx, "tz", None) is not None:
