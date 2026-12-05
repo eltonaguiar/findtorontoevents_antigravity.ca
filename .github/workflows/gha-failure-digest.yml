@@ -132,8 +132,15 @@ jobs:
           EXCLUDED=${EXCLUDED:-0}
           echo "live failures: $FAILING (excluded non-live reds: $EXCLUDED)"
 
-          OPEN_NUM=$(gh issue list --repo "$REPO" --state open --limit 100 --json number,title \
-            | python3 -c "import json,sys; print(next((str(i['number']) for i in json.load(sys.stdin) if i.get('title')==sys.argv[1]), ''))" "$TITLE")
+          # 2026-12-05: a failed list used to read as "no open digest", so the step
+          # opened a SECOND digest (#1439) while #1389 was still open and being
+          # edited. Under `set -uo pipefail` the pipeline's failure is visible; a
+          # transient API or rate-limit error must skip this post, not duplicate it.
+          if ! OPEN_NUM=$(gh issue list --repo "$REPO" --state open --limit 100 --json number,title \
+            | python3 -c "import json,sys; print(next((str(i['number']) for i in json.load(sys.stdin) if i.get('title')==sys.argv[1]), ''))" "$TITLE"); then
+            echo "::warning::could not list open issues; skipping the digest post so a duplicate issue is not created"
+            exit 0
+          fi
           echo "open digest issue: ${OPEN_NUM:-<none>}"
 
           if [ "$FAILING" -gt 0 ]; then

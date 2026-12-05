@@ -761,3 +761,19 @@ readcred.ps1
 get_gh_token.ps1
 .netrc
 .pgpass
+# A git worktree of THIS repo lives here (see .git/worktrees/harvest-merge).
+# It was committed by accident as a gitlink (mode 160000) with no .gitmodules,
+# so every submodule-aware git command failed with "no submodule mapping found
+# in .gitmodules for path '.kb/harvest-merge'" — git stash in safe_commit_push,
+# actions/checkout, and any `git submodule` call.
+.kb/harvest-merge/
+
+# The other four gitlinks (mode 160000) with no .gitmodules. Each is a full clone
+# of a DIFFERENT repo checked out inside this tree (`git remote -v` in each one
+# names it); as gitlinks they are pointers no clone can resolve, and they made
+# `git submodule`/`git stash` fail repo-wide. If one is ever meant to be a real
+# submodule it needs a .gitmodules entry AND a commit that exists in that remote.
+GTA5TORONTOTRACKER/
+ml_predict/priorart/edge-ml-research/
+ml_predict/priorart/edge-ml-research_gx10/
+scratch/repo_clone/
