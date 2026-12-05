@@ -1,0 +1,34 @@
+{
+  "class_scans": [
+    {
+      "asset_class": "FOREX",
+      "market_state": "CLOSED (Sat 2026-12-05; FX closed Fri 17:00 ET -> Sun 17:00 ET; next open Sun 2026-12-06 17:00 ET / Mon)",
+      "cache_last_bar": "2026-12-04",
+      "entries": [],
+      "gate_fail_checks": [
+        {
+          "strategy": "R7_fx_month_end_rev",
+          "reason": "NOSIGNAL: 2026-12-04 is not a month-end (last-3-days) bar, so no r20<-1% reversal trigger at last close; gates would also fail: net_edge mean_net=-0.194<0.375, tail=-0.354<=0"
+        },
+        {
+          "strategy": "R8_fx_sma200",
+          "reason": "NOSIGNAL: no SMA200 flip at last close (EURUSD/GBPUSD/AUDUSD flat; USDJPY long since flip 2026-11-11, not new); gates fail: net_edge -0.190<0.375, tail=-0.766<=0, WR=28.4 skew=5.33 (|skew|>=2 and WR<50)"
+        },
+        {
+          "strategy": "R14_fx_monthly_momentum",
+          "reason": "NOSIGNAL: last monthly signal bar 2026-11-30, entry already modeled 2026-12-01; no new month-end signal at 2026-12-04; gates fail: net_edge=-0.424<0.375, tail=-0.721<=0"
+        },
+        {
+          "strategy": "R23_fx_dual_momentum",
+          "reason": "NOSIGNAL: last monthly signal bar 2026-11-30, entry already modeled 2026-12-01; no new signal at 2026-12-04; gates fail: net_edge=-0.407<0.375, tail=-0.709<=0"
+        },
+        {
+          "strategy": "FOREX-F3",
+          "reason": "DUP: already OPEN in forward_book.json (entry_bar_date 2026-12-04, side LONG-USD-vs-G10, basket ref recorded) - not duplicated"
+        }
+      ]
+    }
+  ],
+  "notes": "FOREX live-picks scan 2026-12-05 (Sat; FX closed Fri 17:00 ET -> Sun 17:00 ET; next open Sun 2026-12-06 17:00 ET / Mon). Last full closed bar across all 11 G10 spot caches: 2026-12-04 (complete cross-section; no partial 2026-12-05 row). Candidates R7/R8/R14/R23 have NO row in strategies_hub.json (0 hits for these ids/names in the 252-row hub; none reference the candidates.py R-series) - statuses could not be looked up; evaluated directly from engine signal code (candidates.py). Result: 0 enterable entries.\nNOSIGNAL|R7_fx_month_end_rev|no month-end (last-3-days) signal at 2026-12-04 close; gates fail net_edge -0.194<0.375, tail -0.354<=0\nNOSIGNAL|R8_fx_sma200|no SMA200 flip at last close (EUR/GBP/AUD flat; USDJPY long entered 2026-11-11); gates fail net_edge -0.190<0.375, tail -0.766<=0, WR 28.4 skew 5.33\nNOSIGNAL|R14_fx_monthly_momentum|last monthly signal bar 2026-11-30 -> entry already modeled 2026-12-01, not pending; gates fail net_edge -0.424<0.375, tail -0.721<=0\nNOSIGNAL|R23_fx_dual_momentum|last monthly signal bar 2026-11-30 -> entry already modeled 2026-12-01, not pending; gates fail net_edge -0.407<0.375, tail -0.709<=0\nDUP|FOREX-F3|USD basket (EUR GBP AUD NZD JPY CHF CAD SEK NOK) - already OPEN in forward_book.json entry_bar_date 2026-12-04; not duplicated",
+  "output_file": "C:/Users/zerou/AppData/Local/hermes/cache/scratch/oos_fanout_20261205/scan_out_forex.json"
+}

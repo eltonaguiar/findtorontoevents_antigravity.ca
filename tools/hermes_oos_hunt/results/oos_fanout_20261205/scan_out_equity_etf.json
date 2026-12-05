@@ -1,0 +1,77 @@
+{
+  "class_scans": [
+    {
+      "asset_class": "EQUITY",
+      "cache_last_bar": "2026-12-03",
+      "market_state": "CLOSED (Sat 2026-12-05); next open Mon 2026-12-07 09:30 ET",
+      "entries": [],
+      "gate_fail_checks": [
+        {
+          "strategy": "R1_turn_of_month",
+          "reason": "GATEFAIL",
+          "detail": "rule FIRES at last closed bar 2026-12-03 (cache-truncation artifact: 2026-12-03 is the cache's final December bar, so the engine treats it as Dec's last trading day -> pos=1, LONG pending next open). NOT entered: accept_candidate FAILS - net_edge mean_net=-0.246% < 0.45% floor (30bps x1.5); tail after dropping top-5% = -0.44% <= 0. Other gates pass: WR 54.1% (>=50), |skew| 0.84<2, IS n=321>=30, OOS n=285>=30."
+        },
+        {
+          "strategy": "R2_best_six_months",
+          "reason": "DUP",
+          "detail": "SPY LONG already OPEN in forward_book.json (entry 2026-11-02, ref 759.45, exit scheduled first session May 2027). Signals Nov-Apr window active at 2026-12-03. Not duplicated."
+        },
+        {
+          "strategy": "R2_best_six_months",
+          "reason": "DUP",
+          "detail": "QQQ LONG already OPEN in forward_book.json (entry 2026-11-02, ref 695.32, exit scheduled first session May 2027). Not duplicated."
+        },
+        {
+          "strategy": "R2_best_six_months",
+          "reason": "DUP",
+          "detail": "DIA LONG already OPEN in forward_book.json (entry 2026-11-02, ref 520.89, exit scheduled first session May 2027). Not duplicated."
+        },
+        {
+          "strategy": "R2_best_six_months",
+          "reason": "DUP",
+          "detail": "IWM LONG already OPEN in forward_book.json (entry 2026-11-02, ref 281.64, exit scheduled first session May 2027). Not duplicated."
+        },
+        {
+          "strategy": "R2_best_six_months",
+          "reason": "DUP",
+          "detail": "EFA LONG already OPEN in forward_book.json (entry 2026-11-02, ref 103.69, exit scheduled first session May 2027). Not duplicated."
+        },
+        {
+          "strategy": "R2_best_six_months",
+          "reason": "DUP",
+          "detail": "EEM LONG already OPEN in forward_book.json (entry 2026-11-02, ref 62.07, exit scheduled first session May 2027). Not duplicated."
+        },
+        {
+          "strategy": "R19_equity_seasonal_trend",
+          "reason": "GATEFAIL",
+          "detail": "SPY: rule FIRES LONG at 2026-12-03 close (Dec inside Nov-Apr season window -> pos=1; ref close 739.18). NOT entered: accept_candidate FAILS - IS coverage n=27 < 30 (UNVERIFIABLE_IS) and OOS n=9 < 30. Passing gates: net_edge mean_net=12.07% >= 0.45% floor; tail after drop top5% = 8.17% > 0; WR 58.3% >= 50."
+        },
+        {
+          "strategy": "R19_equity_seasonal_trend",
+          "reason": "GATEFAIL",
+          "detail": "QQQ: rule FIRES LONG at 2026-12-03 close (Dec inside Nov-Apr season window -> pos=1; ref close 672.16). NOT entered: accept_candidate FAILS - IS coverage n=27 < 30 (UNVERIFIABLE_IS) and OOS n=9 < 30. Passing gates: net_edge mean_net=12.07% >= 0.45% floor; tail after drop top5% = 8.17% > 0; WR 58.3% >= 50."
+        }
+      ]
+    },
+    {
+      "asset_class": "ETF",
+      "cache_last_bar": "2026-12-03",
+      "market_state": "CLOSED (Sat 2026-12-05); next open Mon 2026-12-07 09:30 ET",
+      "entries": [],
+      "gate_fail_checks": [
+        {
+          "strategy": "R4_etf_mom_top1",
+          "reason": "NOSIGNAL",
+          "detail": "Weekly Friday-signal strategy: no pending Monday-entry signal computable from cache. Cache last bar is 2026-12-03 (Wed); the Friday 2026-12-04 bar (signal bar for Mon 12-07 entry) is MISSING (cache not refreshed per instruction). Last cached Friday 2026-11-27 signal already consumed at Mon 11-30 open (engine also excludes the final Friday for lookahead). Backtest additionally fails gates: mean_net=-0.038% < 0.45% floor, tail -0.73% <= 0."
+        },
+        {
+          "strategy": "R4_etf_mom_top2",
+          "reason": "NOSIGNAL",
+          "detail": "Weekly Friday-signal strategy: no pending Monday-entry signal computable from cache. Cache last bar is 2026-12-03 (Wed); the Friday 2026-12-04 bar (signal bar for Mon 12-07 entry) is MISSING (cache not refreshed per instruction). Last cached Friday 2026-11-27 signal already consumed at Mon 11-30 open (engine also excludes the final Friday for lookahead). Backtest additionally fails gates: mean_net=-0.083% < 0.45% floor, tail -0.69% <= 0."
+        }
+      ]
+    }
+  ],
+  "notes": "EQUITY+ETF live-picks scan @ Sat 2026-12-05 (markets CLOSED). Signal bar = last FULL closed bar in local ooshunt cache = 2026-12-03 (Wed; within 3-day freshness window; NOT refreshed per instruction). Entries would fill Mon 2026-12-07 09:30 ET open (PENDING_OPEN only, never claimed live). Engine signal code only (engine.py + candidates.py), accept_candidate battery per oos-hunt-gates.md.\nSummary lines:\nGATEFAIL|R1_turn_of_month|net_edge+tail (fires only via cache-truncation artifact: 12-03=last cached Dec bar)\nDUP|R2_best_six_months|SPY (already open 2026-11-02)\nDUP|R2_best_six_months|QQQ (already open 2026-11-02)\nDUP|R2_best_six_months|DIA (already open 2026-11-02)\nDUP|R2_best_six_months|IWM (already open 2026-11-02)\nDUP|R2_best_six_months|EFA (already open 2026-11-02)\nDUP|R2_best_six_months|EEM (already open 2026-11-02)\nNOSIGNAL|R4_etf_mom_top1|missing Fri 2026-12-04 bar; weekly Mon-entry signal not computable\nNOSIGNAL|R4_etf_mom_top2|missing Fri 2026-12-04 bar; weekly Mon-entry signal not computable\nGATEFAIL|R19_equity_seasonal_trend|IS coverage (n=27<30)+OOS n (9<30) [SPY]\nGATEFAIL|R19_equity_seasonal_trend|IS coverage (n=27<30)+OOS n (9<30) [QQQ]\nENTRY lines: NONE (no candidate passed signal+accept_candidate). R2 hub status CANDIDATE (passes accept_candidate) but already open -> DUP, never duplicated.",
+  "output_file": "C:/Users/zerou/AppData/Local/hermes/cache/scratch/oos_fanout_20261205\\scan_out_equity_etf.json"
+}

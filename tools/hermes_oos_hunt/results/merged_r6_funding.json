@@ -1,0 +1,90 @@
+{
+  "generated_at": "2026-12-05T12:18:45Z",
+  "strategy": "merged_R6_funding_overlay",
+  "paper_only": true,
+  "universe": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "BNBUSDT"
+  ],
+  "look": 90,
+  "cost_rt": 0.004,
+  "trail_settlements": 1095,
+  "gate_pct": 90.0,
+  "tilt_k": 1000.0,
+  "BASE": {
+    "n": 925,
+    "mean_net_pct": 1.4165,
+    "t_stat": 4.223,
+    "pf": 1.53,
+    "win_pct": 52.5,
+    "max_dd_pct": -189.145,
+    "weekly_wmean_pct": 1.4165
+  },
+  "CARRY": {
+    "n": 798,
+    "mean_net_pct": 1.2275,
+    "t_stat": 3.528,
+    "pf": 1.475,
+    "win_pct": 51.3,
+    "max_dd_pct": -163.181,
+    "weekly_wmean_pct": 1.2275,
+    "skipped_no_funding": 127,
+    "total_funding_paid_pct": 0.1982
+  },
+  "GATE90": {
+    "n": 712,
+    "mean_net_pct": 1.0707,
+    "t_stat": 2.97,
+    "pf": 1.422,
+    "win_pct": 51.1,
+    "max_dd_pct": -170.554,
+    "weekly_wmean_pct": 1.0707,
+    "dropped_crowded": 86
+  },
+  "TILT": {
+    "n": 798,
+    "mean_net_pct": 1.2275,
+    "t_stat": 3.528,
+    "pf": 1.475,
+    "win_pct": 51.3,
+    "max_dd_pct": -179.807,
+    "weekly_wmean_pct": 1.0801
+  },
+  "REGIME": {
+    "n": 710,
+    "mean_net_pct": 0.8774,
+    "t_stat": 2.83,
+    "pf": 1.362,
+    "win_pct": 51.3,
+    "max_dd_pct": -163.181,
+    "weekly_wmean_pct": 0.8774,
+    "skipped_weeks": 26,
+    "median_gate_p90": 0.000368
+  },
+  "CLUSTERED_T": {
+    "note": "weekly portfolio (equal-weight mean of picks per eval-week), 258 weeks",
+    "weekly_mean_pct": 1.1992,
+    "t_clustered_by_week": 2.48,
+    "t_iid_per_trade": 3.528,
+    "weekly_lag1_autocorr": 0.036,
+    "yearly_weekly_mean_pct": {
+      "2020": 1.931,
+      "2021": 3.944,
+      "2022": -1.787,
+      "2023": 1.013,
+      "2024": 0.781,
+      "2025": 0.418,
+      "2026": -2.081
+    },
+    "per_symbol_mean_pct": {
+      "BNBUSDT": 1.09,
+      "BTCUSDT": 0.389,
+      "ETHUSDT": 1.109,
+      "SOLUSDT": 2.577
+    },
+    "recompute_check": "all CARRY metrics re-derived independently from trades CSV: exact match (n, mean, t, pf, win%)"
+  },
+  "conclusion": "All funding overlays (gate/tilt/regime) reduce in-sample edge vs plain carry-netting; the only defensible change is netting funding carry. Clustered t by week = 2.48 (still >2). Yearly means decay 2021->2026 (3.94 -> -2.08), so headline t=3.53 overstates the current edge; treat as decaying/regime-dependent, paper-only."
+}

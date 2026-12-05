@@ -1,0 +1,103 @@
+{
+ "class_scans": [
+  {
+   "asset_class": "COMMODITY",
+   "market_state": "CLOSED (Saturday 2026-12-05; next session Mon 2026-12-07)",
+   "cache_last_bar": "2026-12-04 (NG=F,GC=F,CL=F,SI=F,HG=F,ZC=F,PL=F,PA=F,ZS=F)",
+   "entries": [],
+   "gate_fail_checks": [
+    {
+     "strategy": "R9_commodity_seasonal",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "Signal did not fire at last close: all seasonal windows already entered at window start (NG=F winter_ramp in-season since 2026-09-15; GC=F/SI=F winter entered 2026-12-01); no window START falls on the next open (2026-12-07). Gates also fail anyway (tail: top-5% drop => mean -1.605% <= 0; n=99, IS=54, OOS=45, mean_net +0.934% < 0.45% threshold? no, net_edge passes; tail is the failing gate). Not entered."
+    },
+    {
+     "strategy": "R17_commodity_monthly_momentum",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "Monthly signal only updates at month-end; last month-end (Nov) entry was 2026-12-01, next signal 2026-12-31 -> no entry at next open. Gates fail: net_edge (mean_net +0.316% < 0.45%) and tail (top-5% drop => -1.010%) (n=392, IS=202, OOS=190, t=0.61, PF=1.18). Not entered."
+    },
+    {
+     "strategy": "R21_commodity_vol_mom",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "Monthly signal (month-end); no entry at next open. Gates fail: tail (top-5% drop => -0.637% <= 0) (n=355, IS=170, OOS=185, mean_net +0.774%, t=1.38, PF=1.32). Not entered."
+    }
+   ]
+  },
+  {
+   "asset_class": "BOND",
+   "market_state": "CLOSED (Saturday 2026-12-05; next session Mon 2026-12-07)",
+   "cache_last_bar": "2026-12-03 (TLT,IEF,HYG,LQD); DGS10 2026-12-02",
+   "entries": [
+    {
+     "strategy": "BOND-B1c",
+     "symbol": "SPY",
+     "side": "LONG",
+     "signal_bar_date": "2026-12-04",
+     "entry_ref_price": 728.08,
+     "fill_status": "DUP",
+     "entry_fill_est": "already OPEN in tools/hermes_oos_hunt/forward_book.json (entry 2026-12-04, entry_px 728.08); never duplicate",
+     "quote_source": "tools/hermes_oos_hunt/forward_book.json (live bars as of 2026-12-04)",
+     "gates_verdict": "DUP - already open; not re-entered",
+     "timestamp": "2026-12-05T08:16:14"
+    }
+   ],
+   "gate_fail_checks": [
+    {
+     "strategy": "R10_bond_duration_rot",
+     "reason": "GATEFAIL: net_edge + tail",
+     "detail": "Signal FIRES at last close (2026-12-03): 20d momentum IEF -1.39% > TLT -2.31% -> LONG IEF, entry pending next open (Mon 2026-12-07). Gates fail: net_edge (mean_net -0.286% < 0.45%) and tail (top-5% drop => -0.482% <= 0) (n=847, IS=450, OOS=397, t=-5.26, PF=1.03, WR=51.4%). Quote basis: BOND cache TLT/IEF last bar 2026-12-03 (close IEF $90.39). Never entered."
+    },
+    {
+     "strategy": "R11_credit_rot",
+     "reason": "GATEFAIL: net_edge + tail",
+     "detail": "Signal FIRES at last close (2026-12-03): 20d momentum LQD -1.46% > HYG -1.54% -> LONG LQD, entry pending next open (Mon 2026-12-07). Gates fail: net_edge (mean_net -0.322% < 0.45%) and tail (top-5% drop => -0.434% <= 0) (n=847, IS=450, OOS=397, t=-8.97, PF=0.93, WR=52.8%). Quote basis: BOND cache HYG/LQD last bar 2026-12-03 (close LQD $102.97). Never entered."
+    },
+    {
+     "strategy": "R15_bond_yield_switch",
+     "reason": "GATEFAIL: net_edge + tail",
+     "detail": "Signal FIRES at last close (2026-12-03): DGS10 5.07 > 100d avg 4.91 -> LONG IEF, entry pending next open (Mon 2026-12-07). Gates fail: net_edge (mean_net -0.295% < 0.45%) and tail (top-5% drop => -0.506% <= 0) (n=841, IS=444, OOS=397, t=-5.25, PF=1.01, WR=50.2%). Quote basis: BOND cache IEF last bar 2026-12-03 (close $90.39); DGS10 last obs 2026-12-02 = 5.07. Never entered."
+    },
+    {
+     "strategy": "R22_bond_yield_monthly",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "Monthly signal only updates at month-end (last entry 2026-03-02 cycle; Nov month-end entry was 2026-12-01); next signal 2026-12-31 -> no entry at next open. Gates fail: net_edge (mean_net -0.017% < 0.45%) and tail (top-5% drop => -0.588%) (n=93, IS=56, OOS=37, t=-0.04, PF=1.21). Not entered."
+    }
+   ]
+  },
+  {
+   "asset_class": "FUTURES",
+   "market_state": "CLOSED (Saturday 2026-12-05; next session Mon 2026-12-07)",
+   "cache_last_bar": "2026-12-04 (CL=F,NG=F,GC=F,HG=F,SI=F,PL=F,PA=F,ES=F,NQ=F)",
+   "entries": [],
+   "gate_fail_checks": [
+    {
+     "strategy": "R12_futures_donchian",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "No breakout at last close (2026-12-04): for CL=F,NG=F,GC=F,HG=F,SI=F, close < 120d high (shift(1)) and close > 20d low (shift(1)) -> FLAT; no entry at next open. Gates fail: net_edge (mean_net -0.393% < 0.45%), tail (top-5% drop => -2.341%), wr_skew (WR 32.2% < 50 and |skew| 2.50 >= 2) (n=388, IS=206, OOS=182, t=-0.60, PF=0.98). Not entered."
+    },
+    {
+     "strategy": "R16_futures_turtle",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "No breakout at last close (2026-12-04): for CL=F,NG=F,GC=F,HG=F,SI=F,PL=F,PA=F, close < 55d high (shift(1)) and close > 20d low (shift(1)) -> FLAT; no entry at next open. Gates fail: net_edge (mean_net -1.444% < 0.45%) and tail (top-5% drop => -3.147%) (n=729, IS=389, OOS=340, t=-2.76, PF=0.78). Not entered."
+    },
+    {
+     "strategy": "R16_futures_turtle_longonly",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "No LONG breakout at last close (2026-12-04): all universe symbols below 55d high -> no entry at next open. Gates fail: net_edge (mean_net -0.479% < 0.45%), tail (top-5% drop => -2.152%), wr_skew (WR 40.1% < 50 and |skew| 2.28 >= 2) (n=319, IS=165, OOS=154, t=-0.72, PF=0.96). Not entered."
+    },
+    {
+     "strategy": "R20_futures_monthly_momentum",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "Monthly signal only updates at month-end (last entry 2026-12-01); next signal 2026-12-31 -> no entry at next open. Gates fail: tail (top-5% drop => -0.643% <= 0) (n=392, IS=202, OOS=190, mean_net +0.624%, t=1.27, PF=1.30, WR=54.1%). Not entered."
+    },
+    {
+     "strategy": "R24_futures_3m_momentum",
+     "reason": "NO_SIGNAL_at_last_close",
+     "detail": "Monthly signal only updates at month-end (last entry 2026-12-01); next signal 2026-12-31 -> no entry at next open. Gates fail: tail (top-5% drop => -0.765% <= 0) (n=398, IS=208, OOS=190, mean_net +0.601%, t=1.15, PF=1.27, WR=55.3%). Not entered."
+    }
+   ]
+  }
+ ],
+ "notes": "Scan of COMMODITY + BOND + FUTURES classes on Saturday 2026-12-05 (all CLOSED). Candidates evaluated with the engine's own signal code (candidates.py via engine.get_series) at the last full closed bar; entries would be pending next open (Mon 2026-12-07) but NONE are enterable. Findings: (1) NONE of the 12 candidate strategies (R9,R17,R21,R10,R11,R15,R22,R12,R16,R16_longonly,R20,R24) have a row in docs/strategy_hub/strategies_hub.json (252 rows) or in submissions/ - they are unregistered engine candidates, so no ELIMINATED/RETIRED status applies. (2) ALL 12 fail the accept_candidate battery (30 bps cost floor, 0.45% net-edge threshold): dominant failing gate is tail (mean net after dropping top-5% trades <= 0 for all 12); net_edge also fails for R17,R10,R11,R15,R22,R12,R16,R16_longonly; wr_skew fails for R12 and R16_longonly. (3) Signals that currently fire at last close (GATEFAIL, never entered): R10 (IEF), R11 (LQD), R15 (IEF) - all BOND weekly rotations, evaluated at BOND last bar 2026-12-03. (4) No signals fire for R9 (seasonal windows already entered), R17/R20/R21/R22/R24 (monthly, next signal 2026-12-31), R12/R16/R16_longonly (no breakout at 2026-12-04 close). (5) BOND-B1c SPY already OPEN in forward_book.json (entry 2026-12-04) - recorded DUP, never duplicated. Cache freshness: COMMODITY/FUTURES last bar 2026-12-04 (fresh); BOND TLT/IEF/HYG/LQD last bar 2026-12-03, DGS10 2026-12-02 (all within 3 days). No fetch performed; no shared repo files edited.",
+ "output_file": "C:/Users/zerou/AppData/Local/hermes/cache/scratch/oos_fanout_20261205\\scan_out_commodity_bond_futures.json"
+}
