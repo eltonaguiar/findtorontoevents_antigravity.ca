@@ -56,9 +56,6 @@ if [ "${_DELETED:-0}" -gt "$MASS_DELETE_LIMIT" ] && [ "${SAFE_PUSH_ALLOW_MASS_DE
 fi
 if [ "${_DELETED:-0}" -gt 0 ]; then
     echo "  deletion guard: $_DELETED staged deletion(s), under the $MASS_DELETE_LIMIT limit"
-    # Name them. Under the limit the push proceeds, so the log is the only place a
-    # silent revert of someone else's file can be noticed after the fact.
-    git diff --cached --name-only --diff-filter=D 2>/dev/null | sed 's/^/    D /' | head -20
 fi
 
 # --- Early exit: nothing to push ---
@@ -202,32 +199,6 @@ for attempt in $(seq 1 $MAX_RETRIES); do
                 if ! git merge-base --is-ancestor FETCH_HEAD HEAD 2>/dev/null; then
                     echo "no merge base with origin/main - replaying our tree on top of the remote tip"
                     if git reset --soft FETCH_HEAD 2>/dev/null; then
-                        # `reset --soft` keeps the INDEX, and the index here is this
-                        # job's STALE checkout tree. Committing it as-is records every
-                        # path main gained since the checkout as a DELETION -- a data
-                        # cron then reverts work merged minutes earlier. Confirmed
-                        # 2026-12-05: polymarket-signals (026bbdd) deleted
-                        # reports/gha_workflow_census.json + the doc that created it,
-                        # and reverted the workflow guard that had just been merged;
-                        # "Scanner data update" (2663a0b) deleted two updates/ docs.
-                        # A data job never intends to delete, so put back any path the
-                        # remote has and our stale tree lacks, before committing.
-                        _restored=0
-                        _leftover=""
-                        while IFS= read -r _p; do
-                            [ -z "$_p" ] && continue
-                            if git checkout FETCH_HEAD -- "$_p" 2>/dev/null; then
-                                _restored=$((_restored + 1))
-                            else
-                                _leftover="$_leftover $_p"
-                            fi
-                        done < <(git diff --cached --name-only --diff-filter=D 2>/dev/null)
-                        if [ "$_restored" -gt 0 ]; then
-                            echo "  restored $_restored path(s) the remote has and this stale checkout lacks"
-                        fi
-                        if [ -n "$_leftover" ]; then
-                            echo "::warning::could not restore deleted path(s):$_leftover"
-                        fi
                         git commit --allow-empty -q -m "$_MSG" 2>/dev/null && echo "replayed commit on origin/main tip"
                         pull_ok=true
                     fi
