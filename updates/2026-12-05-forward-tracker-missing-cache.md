@@ -40,7 +40,7 @@ $ /usr/bin/python3 -m pytest tests/test_forward_tracker_cache.py -q
 ```
 
 Covered: missing cache → `None` + warning; present cache loads with the five expected
-columns; `GC=F` → `GC_F_1d.csv`; `ensure_cache(fetch=False)` reports survivors without
+columns; `GC=F` resolves by history length (the panel holds both `GC=F_1d.csv` and the sanitised `GC_F_1d.csv`; downloads are written to the ticker-as-is spelling); `ensure_cache(fetch=False)` reports survivors without
 touching the network; fetch downloads only missing symbols and its output is readable by
 `load_daily()`; a failed download is reported and other symbols still proceed; absent
 yfinance degrades with a warning; `build("N01")` with a 2-of-5 cache returns 2 replays;

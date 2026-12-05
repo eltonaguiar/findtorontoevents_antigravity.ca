@@ -52,9 +52,21 @@ def test_load_daily_reads_a_present_cache(hub):
     assert df.index.is_monotonic_increasing
 
 
-def test_symbol_to_filename_mapping_handles_futures(hub):
-    assert ft._cache_path("GC=F").endswith("GC_F_1d.csv")
-    assert ft._cache_path("BTC-USD").endswith("BTC-USD_1d.csv")
+def test_write_target_uses_the_ticker_as_is_spelling(hub):
+    assert ft._write_target("GC=F").endswith("GC=F_1d.csv")
+    assert ft._write_target("BTC-USD").endswith("BTC-USD_1d.csv")
+
+
+def test_reader_prefers_the_spelling_with_more_history(hub):
+    """The reason panel_paths exists: `GC_F_1d.csv` can start years later."""
+    write_csv(hub / "GC_F_1d.csv", rows=40)      # sanitised spelling, short
+    write_csv(hub / "GC=F_1d.csv", rows=300)     # cron spelling, long
+    assert ft.load_daily("GC=F").shape[0] == 300
+
+
+def test_reader_still_resolves_the_sanitised_spelling_when_it_is_the_only_one(hub):
+    write_csv(hub / "GC_F_1d.csv", rows=40)
+    assert ft.load_daily("GC=F").shape[0] == 40
 
 
 def test_ensure_cache_no_fetch_reports_missing(hub):

@@ -22,9 +22,21 @@ Cron (this host): 14:15 UTC pre-open (state refresh) and 21:30 UTC post-close
 """
 from __future__ import annotations
 import json, math, os, subprocess, datetime
+import sys
 import pandas as pd
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO not in sys.path:
+    sys.path.insert(0, REPO)
+
+# The panel stores two spellings per instrument (`EURUSD=X_1d.csv` from the data
+# cron, `EURUSD_X_1d.csv` from tools that sanitised `=`), and the short one can
+# start years later. Resolving by history length is not cosmetic here: this file
+# used to build `GC_F_1d.csv` by hand, which is the exact silent-short-read bug
+# panel_paths was written to end.
+from tools.panel_paths import candidates as panel_candidates  # noqa: E402
+from tools.panel_paths import panel_file  # noqa: E402
+
 HUB = os.path.join(REPO, "data", "cache", "hub_scan")
 SUB = os.path.join(REPO, "docs", "strategy_hub", "submissions")
 OUT = os.path.join(REPO, "research", "hermes_edge_lab")
@@ -44,20 +56,31 @@ CACHE_SYMBOLS = ["NVDA", "MSFT", "AAPL", "SPY", "QQQ",
                  "GLD", "VIX", "VIX3M", "VXX"]
 
 
-def _cache_path(sym):
-    return os.path.join(HUB, f"{sym.replace('=', '_')}_1d.csv")
+def _write_target(sym):
+    """Where a freshly downloaded series belongs: the ticker-as-is spelling.
+
+    Writing is the one place a filename must be chosen rather than resolved —
+    panel_file() is for reading. The data cron writes the unsanitised name, so
+    matching it keeps both paths looking at one file.
+    """
+    return panel_candidates(sym, HUB)[0]  # panel-filename-ok: download target, ticker as-is
+
+
+def _present(sym):
+    """True when any spelling of this symbol exists (no resolver cache involved)."""
+    return any(os.path.isfile(p) for p in panel_candidates(sym, HUB))
 
 
 def load_daily(sym):
-    """Cached daily bars, or None when this symbol has no cache.
+    """Cached daily bars from the spelling that holds the most history, else None.
 
     Returning None instead of raising keeps one missing file from failing the
     whole ledger sync: a symbol with no data simply cannot contribute trades, and
     every builder skips it. `ensure_cache()` is what normally prevents that.
     """
-    path = _cache_path(sym)
-    if not os.path.exists(path):
-        print(f"[WARN] no cached daily bars for {sym} ({path}) — symbol skipped")
+    path = panel_file(sym, HUB)
+    if not path:
+        print(f"[WARN] no cached daily bars for {sym} in {HUB} — symbol skipped")
         return None
     df = pd.read_csv(path, parse_dates=["Date"]).set_index("Date").sort_index()
     return df[["open", "high", "low", "close", "volume"]].astype(float)
@@ -70,7 +93,7 @@ def ensure_cache(fetch=True):
     rather than crashing, because a partially-populated cache still syncs the
     symbols it does have.
     """
-    missing = [s for s in CACHE_SYMBOLS if not os.path.exists(_cache_path(s))]
+    missing = [s for s in CACHE_SYMBOLS if not _present(s)]
     if not missing or not fetch:
         return missing
     try:
@@ -99,9 +122,9 @@ def ensure_cache(fetch=True):
             continue
         out = out[["open", "high", "low", "close", "volume"]]
         out.index.name = "Date"
-        out.to_csv(_cache_path(sym))
+        out.to_csv(_write_target(sym))
         print(f"  cached {sym}: {len(out)} daily bars")
-    still = [s for s in CACHE_SYMBOLS if not os.path.exists(_cache_path(s))]
+    still = [s for s in CACHE_SYMBOLS if not _present(s)]
     if still:
         print(f"[WARN] still missing after fetch: {', '.join(still)}")
     return still
@@ -190,7 +213,7 @@ def build(k):
     if k == "N03":
         out = []
         for sym in ["GC=F", "SI=F", "CL=F", "HG=F", "NG=F"]:
-            df = load_daily(sym.replace("=F", "_F"))
+            df = load_daily(sym)
             if df is None:
                 continue
             sig = df["close"] > sma(df["close"], 200)
@@ -204,7 +227,7 @@ def build(k):
     if k == "N04":
         out = []
         for sym in ["CL=F", "GC=F", "HG=F", "NG=F", "SI=F"]:
-            df = load_daily(sym.replace("=F", "_F"))
+            df = load_daily(sym)
             if df is None:
                 continue
             sig = df["close"] > df["high"].rolling(20).max().shift(1)
