@@ -22,6 +22,7 @@ import html
 import csv
 import datetime as _dt
 import json
+import math
 import os
 import re
 import sys
@@ -318,6 +319,24 @@ def lab_rows():
             "source_doc": "paper_trading/theory_lab/README.md",
         })
     return rows
+
+
+def _json_finite(obj):
+    """Drop non-finite floats to null so the published artifact is strict JSON.
+
+    json.dumps writes bare `Infinity` / `NaN` for inf and nan by default. Python's
+    json.load accepts them, so the hub builder never noticed, but JSON.parse in a
+    browser throws on the first one - a single sub-1-trade row whose profit factor
+    divides by a zero loss total took the whole strategies_enhanced.html page down
+    (found 2026-12-05: 7 `"pf": Infinity` in strategies_hub.json).
+    """
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _json_finite(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_finite(v) for v in obj]
+    return obj
 
 
 def _write_atomic(path, text):
@@ -1104,15 +1123,11 @@ def misread_panel(rows):
             if s["evidence"]["mean_net_pct"] > 0
             and isinstance((s.get("benchmark") or {}).get("strat_ann_pct"), (int, float))]
     pt = max(cand, key=lambda s: s["evidence"].get("n") or 0) if cand else None
-    if pt is None:
-        pt_html = ("No live row currently carries both a per-trade mean and a compounded "
-                   "annual benchmark, so the units example is unavailable.")
-    else:
-        pt_html = ("<b>%s</b>: %s mean net <i>per closed trade</i> across %s trades is "
-                   "%s <i>per year</i> compounded &mdash; the same row, two units, both "
-                   "correct. A summary that prints one and labels it the other is wrong."
-                   % (html.escape(pt["name"]), pct(pt["evidence"]["mean_net_pct"]),
-                      pt["evidence"].get("n"), ann(pt["benchmark"]["strat_ann_pct"])))
+    pt_html = ("<b>%s</b>: %s mean net <i>per closed trade</i> across %s trades is "
+               "%s <i>per year</i> compounded &mdash; the same row, two units, both "
+               "correct. A summary that prints one and labels it the other is wrong."
+               % (html.escape(pt["name"]), pct(pt["evidence"]["mean_net_pct"]),
+                  pt["evidence"].get("n"), ann(pt["benchmark"]["strat_ann_pct"])))
 
     # 2. a compounded annual figure that can print -100% while the per-trade mean
     #    is a small negative number
@@ -3018,7 +3033,8 @@ def render(rows, errors, agents):
         "strategies": rows,
         "audit3_summary": audit3_summary,
     }
-    _write_atomic(os.path.join(HUB, "strategies_hub.json"), json.dumps(payload, indent=2))
+    _write_atomic(os.path.join(HUB, "strategies_hub.json"),
+                  json.dumps(_json_finite(payload), indent=2, allow_nan=False))
     write_trade_log(_recs)
 
     # One yardstick per class, so the row badge and the class leaderboard cannot
