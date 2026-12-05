@@ -1530,18 +1530,155 @@ function computeOOSBreakdown(splitDate = '2019-01-01') {
 // ===========================
 // REGIME ANALYSIS TAB
 // ===========================
+const REGIME_LABELS = {
+  vix:    ['VIX <= 20 (calm)',  'VIX > 20 (fear)'],
+  sma200: ['SPY > SMA200 (bull)', 'SPY < SMA200 (bear)'],
+  trend:  ['ADX14 <= 25 (ranging)', 'ADX14 > 25 (trending)'],
+  vol:    ['RVOL20 low half', 'RVOL20 high half'],
+};
+
+function buildRegimeStateMap(def) {
+  // returns {map: Map(date -> 0|1|null), dates: sorted day strings, medianRvol}
+  const series = window.regimeSeries || [];
+  if (!series.length) return null;
+  let medianRvol = null;
+  if (def === 'vol') {
+    const rvs = series.map(b => b.rvol20).filter(v => v != null).sort((a, b) => a - b);
+    if (!rvs.length) return null;
+    medianRvol = rvs[Math.floor(rvs.length / 2)];
+  }
+  const map = new Map();
+  series.forEach(b => {
+    let st = null;
+    if (def === 'vix') st = (b.vix != null) ? (b.vix > 20 ? 1 : 0) : null;
+    else if (def === 'sma200') st = (b.sma200 != null && b.spy != null) ? (b.spy > b.sma200 ? 0 : 1) : null;
+    else if (def === 'trend') st = (b.adx14 != null) ? (b.adx14 > 25 ? 1 : 0) : null;
+    else if (def === 'vol') st = (b.rvol20 != null && medianRvol != null) ? (b.rvol20 > medianRvol ? 1 : 0) : null;
+    map.set(b.d, st);
+  });
+  return { map, dates: series.map(b => b.d), medianRvol };
+}
+
+function regimeStateFor(day, rsm) {
+  // exact date, else state of nearest PREVIOUS trading day (weekends/holidays)
+  if (rsm.map.has(day)) return rsm.map.get(day);
+  const ds = rsm.dates;
+  let lo = 0, hi = ds.length - 1, best = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (ds[mid] <= day) { best = ds[mid]; lo = mid + 1; } else { hi = mid - 1; }
+  }
+  return best != null ? rsm.map.get(best) : null;
+}
+
+function meanOf(a) {
+  return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+}
+
+function normCdf(z) {
+  // Abramowitz-Stegun 26.2.17 normal CDF approximation (z >= 0)
+  const t = 1 / (1 + 0.2316419 * z);
+  const d = 0.3989422804014327 * Math.exp(-z * z / 2);
+  const poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return 1 - d * poly;
+}
+
+function welchTtest(a, b) {
+  // two-sample Welch t on trade net_pct buckets; p via normal approximation
+  const n1 = a.length, n2 = b.length;
+  if (n1 < 2 || n2 < 2) return { t: null, p: null };
+  const m1 = meanOf(a), m2 = meanOf(b);
+  const v1 = a.reduce((s, x) => s + (x - m1) ** 2, 0) / (n1 - 1);
+  const v2 = b.reduce((s, x) => s + (x - m2) ** 2, 0) / (n2 - 1);
+  const se = Math.sqrt(v1 / n1 + v2 / n2);
+  if (!se) return { t: null, p: null };
+  const t = (m1 - m2) / se;
+  return { t: t, p: 2 * (1 - normCdf(Math.abs(t))) };
+}
+
+function preferredRegime(b0, b1, labels) {
+  const m0 = meanOf(b0), m1 = meanOf(b1);
+  if (m0 == null && m1 == null) return '—';
+  if (m1 == null) return labels[0];
+  if (m0 == null) return labels[1];
+  return m0 >= m1 ? labels[0] : labels[1];
+}
+
 function renderRegime() {
   const def = document.getElementById('regime-def').value;
   const bench = document.getElementById('regime-bench').value;
-  
-  // Placeholder - would need regime computation
   const tbody = document.getElementById('regime-body');
-  tbody.innerHTML = `
-    <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">
-      Regime analysis requires market regime data (VIX, SMA200, ADX, etc.)<br>
-      <button class="btn secondary" onclick="alert('Implement regime computation')">Compute Regimes</button>
-    </td></tr>
-  `;
+  if (!window.regimeSeries || !window.regimeSeries.length) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">regime_series.json not loaded (SPY/^VIX sidecar) — rebuild it with the sidecar builder (tools/strategy_hub.py / scratch script) and re-serve.</td></tr>`;
+    return;
+  }
+  const rows = computeRegimeAnalysis();
+  const labels = REGIME_LABELS[def] || ['regime 1', 'regime 2'];
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">No strategies with dated trades in the current filter to split.</td></tr>`;
+    return;
+  }
+  const legend = `<tr class="detail-row"><td colspan="8">Regime 1 = ${escapeHtml(labels[0])} · Regime 2 = ${escapeHtml(labels[1])}${def === 'vol' ? ' (median split)' : ''} · p = Welch t (normal approx) · benchmark: ${bench === 'class' ? 'class benchmark (SPY fallback offline)' : 'SPY'} · series ${window.regimeSeries[0].d} → ${window.regimeAsOf}</td></tr>`;
+  tbody.innerHTML = legend + rows.map(r => `
+    <tr class="row">
+      <td>${escapeHtml(r.strategy_id)}</td>
+      <td class="num">${r.regime1_n}</td>
+      <td class="num">${r.regime1_mean != null ? fmtPct(Math.round(r.regime1_mean * 100) / 100) : '—'}</td>
+      <td class="num">${r.regime2_n}</td>
+      <td class="num">${r.regime2_mean != null ? fmtPct(Math.round(r.regime2_mean * 100) / 100) : '—'}</td>
+      <td class="num">${r.diff != null ? fmtPct(Math.round(r.diff * 100) / 100) : '—'}</td>
+      <td class="num">${r.p_value != null ? r.p_value.toFixed(4) : '—'}</td>
+      <td>${escapeHtml(r.preferred)}</td>
+    </tr>`).join('');
+  updateRegimeChart(def);
+}
+
+function updateRegimeChart(def) {
+  const series = window.regimeSeries || [];
+  if (!series.length || typeof Chart === 'undefined') return;
+  const rsm = buildRegimeStateMap(def);
+  const canvas = document.getElementById('regime-chart');
+  if (!canvas) return;
+  if (regimeChart) { regimeChart.destroy(); regimeChart = null; }
+  const bandPlugin = {
+    id: 'regimeBands',
+    beforeDatasetsDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      if (!scales.x) return;
+      series.forEach(b => {
+        const st = rsm ? rsm.map.get(b.d) : null;
+        if (st == null) return;
+        const xi = scales.x.getPixelForValue(b.d);
+        if (!Number.isFinite(xi)) return;
+        ctx.save();
+        ctx.fillStyle = st === 1 ? 'rgba(248,81,73,.10)' : 'rgba(63,195,80,.10)';
+        ctx.fillRect(xi - 1.5, chartArea.top, 3, chartArea.bottom - chartArea.top);
+        ctx.restore();
+      });
+    }
+  };
+  regimeChart = new Chart(canvas.getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: series.map(b => b.d),
+      datasets: [
+        { label: 'SPY close', data: series.map(b => b.spy), yAxisID: 'y', borderColor: '#58a6ff', pointRadius: 0, borderWidth: 1.5, tension: 0 },
+        { label: 'SMA200', data: series.map(b => b.sma200), yAxisID: 'y', borderColor: '#a371f7', borderDash: [6, 3], pointRadius: 0, borderWidth: 1 },
+        { label: 'VIX', data: series.map(b => b.vix), yAxisID: 'y2', borderColor: '#d29922', pointRadius: 0, borderWidth: 1, tension: 0 },
+      ],
+    },
+    options: {
+      animation: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { ticks: { maxTicksLimit: 12, maxRotation: 0 }, grid: { display: false } },
+        y: { position: 'left', title: { display: true, text: 'SPY' } },
+        y2: { position: 'right', title: { display: true, text: 'VIX' }, grid: { drawOnChartArea: false } },
+      },
+      plugins: { legend: { labels: { color: '#e6edf3' } } },
+    },
+    plugins: [bandPlugin],
+  });
 }
 
 // ===========================
@@ -1672,6 +1809,13 @@ function exportFiltered(type) {
     case 'falsifiers': data = extractFalsifiers(); break;
     case 'oos': data = computeOOSBreakdown(); break;
     case 'regime': data = computeRegimeAnalysis(); break;
+    case 'open': data = (window.hubOpenPicks || []).map(p => {
+      const cur = (window.regimeLastClose || {})[p.symbol];
+      const dir = String(p.side || 'LONG').toUpperCase() === 'SHORT' ? -1 : 1;
+      const last_px = (cur != null) ? cur : null;
+      const unrealized_pct = (cur != null && p.entry_px != null) ? Math.round(dir * (cur / p.entry_px - 1) * 10000) / 100 : null;
+      return Object.assign({}, p, { last_px, unrealized_pct, px_asof: window.regimeAsOf || null });
+    }); break;
     case 'code': data = filteredStrategies.map(flattenStrategy); break;
   }
   downloadCSV(`${type}_${Date.now()}.csv`, data);
@@ -1718,8 +1862,46 @@ function generateReport() {
 }
 
 function computeRegimeAnalysis() {
-  // Placeholder
-  return [];
+  // Per-strategy split of trade net_pct by market regime (VIX / SMA200 /
+  // ADX / RVOL) from the regime_series.json sidecar. Trade days not in the
+  // series fall back to the nearest previous trading day; undateable trades
+  // are excluded (counted per row in unmapped). Feeds both the Regime tab
+  // table and exportFiltered('regime').
+  const defSel = document.getElementById('regime-def');
+  const def = defSel ? defSel.value : 'vix';
+  const rsm = buildRegimeStateMap(def);
+  if (!rsm) return [];
+  const rows = [];
+  filteredStrategies.forEach(s => {
+    const trades = (allTrades || []).filter(t => t.strategy_id === s.id && t.net_pct != null && t.entry_ts);
+    const buckets = [[], []];
+    let unmapped = 0;
+    trades.forEach(t => {
+      const st = regimeStateFor(String(t.entry_ts).slice(0, 10), rsm);
+      if (st == null) unmapped++;
+      else buckets[st].push(t.net_pct);
+    });
+    if (!buckets[0].length && !buckets[1].length) return;
+    const w = welchTtest(buckets[0], buckets[1]);
+    const m0 = meanOf(buckets[0]), m1 = meanOf(buckets[1]);
+    const labels = REGIME_LABELS[def] || ['regime 1', 'regime 2'];
+    rows.push({
+      strategy_id: s.id,
+      regime_def: def,
+      regime1_label: labels[0],
+      regime1_n: buckets[0].length,
+      regime1_mean: m0,
+      regime2_label: labels[1],
+      regime2_n: buckets[1].length,
+      regime2_mean: m1,
+      diff: (m0 != null && m1 != null) ? m0 - m1 : null,
+      t_stat: w.t,
+      p_value: w.p,
+      unmapped,
+      preferred: preferredRegime(buckets[0], buckets[1], labels),
+    });
+  });
+  return rows;
 }
 
 // ===========================

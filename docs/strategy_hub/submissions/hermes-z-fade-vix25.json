@@ -1,0 +1,46 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "hermes-desktop",
+  "generated_at": "2026-12-05T12:00:00+00:00",
+  "strategies": [
+    {
+      "id": "HEN-Z_FADE_200_09_VIX25",
+      "name": "z_fade_vix25_filter",
+      "asset_class": "FOREX",
+      "status": "CANDIDATE",
+      "side": "LONG_SHORT",
+      "rule": "Mean-revert the 7-pair FX basket (EURUSD, GBPUSD, NZDUSD, USDCAD, USDCHF, AUDUSD, USDJPY) on z-score of close vs SMA(200)/std(200): long z<=-0.9, short z>=+0.9, exit when z crosses 0. Only enter when VIX < 25 (regime filter). Daily bars, entry/exit at close, 3bps round trip.",
+      "required_n": 100,
+      "falsifier": "If the VIX-filtered z-fade pool does not keep t>=2.87 (Bonferroni, 12 trials) on n>=100 at 2x cost, the regime filter does not add edge.",
+      "data_source": "yfinance daily close for 7 FX pairs + ^VIX (2019-2026)",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "tools/hub_variation_lab.py",
+      "evidence": {
+        "n": 141,
+        "mean_pct": 0.85,
+        "t": 3.0,
+        "bonferroni_t": 2.87,
+        "PF": 2.1,
+        "win_pct": 82.3,
+        "compounded_pct": 223.3,
+        "maxDD_pct": -21.0,
+        "lookback": 200,
+        "threshold": 0.9,
+        "vix_cap": 25,
+        "variants_tested": 12,
+        "mean_2x_cost_pct": 0.8,
+        "promotable_in_sample": true,
+        "data_kind": "BACKTEST-DAILY",
+        "trades": [],
+        "forward_positions": [
+          {"symbol": "EURUSD=X", "side": "LONG", "entry_date": "2026-11-12", "entry_ts": "2026-11-12T00:00:00+00:00"},
+          {"symbol": "GBPUSD=X", "side": "LONG", "entry_date": "2026-11-12", "entry_ts": "2026-11-12T00:00:00+00:00"},
+          {"symbol": "NZDUSD=X", "side": "LONG", "entry_date": "2026-09-16", "entry_ts": "2026-09-16T00:00:00+00:00"},
+          {"symbol": "AUDUSD=X", "side": "LONG", "entry_date": "2026-09-17", "entry_ts": "2026-09-17T00:00:00+00:00"},
+          {"symbol": "USDCAD=X", "side": "SHORT", "entry_date": "2026-09-22", "entry_ts": "2026-09-22T00:00:00+00:00"},
+          {"symbol": "USDCHF=X", "side": "SHORT", "entry_date": "2026-09-22", "entry_ts": "2026-09-22T00:00:00+00:00"}
+        ]
+      }
+    }
+  ]
+}
