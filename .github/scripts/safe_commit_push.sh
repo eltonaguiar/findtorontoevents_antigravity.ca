@@ -175,11 +175,23 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         fi
         echo "=== Index-only push attempt $_attempt/$MAX_RETRIES (budget ${MAX_TOTAL_SECONDS}s) ==="
 
-        if ! timeout "${GIT_NET_TIMEOUT}" git fetch -q --no-tags --no-recurse-submodules origin main 2>&1 | _sanitize; then
-            echo "::warning::fetch of origin/main failed on index-only attempt $_attempt"
+        # Report the fetch's rc and duration: a killed fetch (rc 124) produces no
+        # git output at all, so without this the log read as a race loss when the
+        # real problem was GIT_NET_TIMEOUT=120 on a network fetch that needs
+        # longer (run 47546956701: attempts 1-8 each died at exactly 120s).
+        _fetch_start=$(date +%s)
+        _fetch_rc=0
+        _fetch_out=$(timeout "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
+        _fetch_took=$(( $(date +%s) - _fetch_start ))
+        if [ -n "$_fetch_out" ]; then
+            printf '%s\n' "$_fetch_out" | _sanitize
+        fi
+        if [ "$_fetch_rc" -ne 0 ]; then
+            echo "::warning::fetch of origin/main failed rc=${_fetch_rc} after ${_fetch_took}s (GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
             _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
             continue
         fi
+        echo "fetched origin/main (${_base:-pending}) in ${_fetch_took}s"
         _base=$(git rev-parse --verify -q FETCH_HEAD || true)
         if [ -z "$_base" ]; then
             echo "::warning::no FETCH_HEAD after fetch on index-only attempt $_attempt"

@@ -326,6 +326,14 @@ jobs:
           # index rewrite, so MAX_TOTAL_SECONDS is a genuine retry allowance.
           SAFE_COMMIT_INDEX_ONLY: "1"
           MAX_TOTAL_SECONDS: "1500"
+          # Measured 2026-12-05 (run 47546956701, index-only): every attempt was
+          # killed by the default 120s GIT_NET_TIMEOUT while fetching origin/main
+          # — attempt 1 spent exactly 120s, attempt 2 123s, ... 8/8 — and a killed
+          # fetch prints nothing, so it looked like a lost race. The download is
+          # the irreducible cost of integrating (it is also why the old 240s
+          # rebase never finished); the index-only commit and push after it cost
+          # seconds. 420s lets one fetch finish with room for a single retry.
+          GIT_NET_TIMEOUT: "420"
           # Desync from the :53 hourly pack so attempt-1 is less likely to
           # collide with other [skip ci] writers (#1400 jitter defaults are 12s).
           SAFE_COMMIT_INITIAL_JITTER_MAX: "90"

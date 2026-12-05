@@ -105,10 +105,42 @@ The four new tests use the existing disposable-local-remote fixtures:
 `test_shallow_checkout_forty_commits_behind_preserves_changes` (existing) still
 passes, so the default path is unchanged.
 
-## 4. Not yet verified
+## 4. First end-to-end attempt (run 47546956701) — the fetch cap, not the race
 
-A dispatched `copy-trader-intelligence` run on this branch is the end-to-end
-proof, and it takes ~35 minutes before it reaches the commit step. Until that
-run's commit step reports `Pushed <sha> on index-only attempt 1` (or retries and
-succeeds after a real rejection), this fix is unit-verified only — the timeline
-numbers above come from production logs, the mode itself from a temporary remote.
+Dispatched on the branch, the new path failed all 8 attempts, and the log said
+why only after the rc/elapsed logging above was added:
+
+```
+=== Index-only push attempt 1/8 (budget 1500s) ===
+##[warning]fetch of origin/main failed or timed out after 120s (GIT_NET_TIMEOUT=120s)
+```
+
+Eight attempts, each exactly 120 s, no git output at all: `timeout` had killed
+every `git fetch`. `MAX_TOTAL_SECONDS` was never the constraint (1380 s of budget
+was still unspent at attempt 1). So the step's real cost had two parts, and only
+the second one was the race:
+
+| Cost | Old path | Index-only, first attempt |
+|---|---|---|
+| Download origin/main's new objects | inside a 240 s rebase that was killed mid-transfer, then re-downloaded by the merge fallback | inside a 120 s `timeout` → killed, every attempt |
+| Move the working tree / integrate | ~245 s merge fallback | **~0.6 s** (`read-tree` 231 ms + `add` 162 ms + `write-tree` 195 ms on 52,053 files, measured locally) |
+
+That reframes the original failure: the 240 s rebase was timing out on the
+download, not on conflict resolution, which is why raising it to 240 s and the
+budget to 1500 s never helped. The merge fallback then re-downloaded the same
+pack and by the time it finished, main had moved — the actual race.
+
+Fix applied in this branch: `GIT_NET_TIMEOUT: "420"` for the workflow (one fetch
+plus a retry fits the 1500 s budget), and the helper now prints the fetch's rc and
+elapsed time so a killed fetch can never again be mistaken for a lost race.
+
+## 5. Not yet verified
+
+A re-dispatched run on this branch is still the end-to-end proof: it must reach
+the commit step (~35 min) and print `fetched origin/main (...) in <n>s` followed
+by `Pushed <sha> on index-only attempt N`. Until then this fix is verified by
+unit tests, a real-repo local probe (52,053-file tree, concurrent writer landing
+a commit per second: three attempts, two genuine rejections, final push landed
+with a single parent and the other writer's commit intact, whole step 169 s
+including backoff sleeps), and the production logs quoted above — not by a green
+scheduled run.
