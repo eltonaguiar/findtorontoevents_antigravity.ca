@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def _load_module():
-    path = ROOT / "tools" / "forward_tracker.py"
+    path = ROOT / "tools" / "forward_tracker_of_edges.py"
     spec = importlib.util.spec_from_file_location("ft_under_test", path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["ft_under_test"] = mod

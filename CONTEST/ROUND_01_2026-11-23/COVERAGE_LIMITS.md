@@ -77,15 +77,38 @@ for freshness guidance see the `## Observation log`.
   "generated": "2026-11-23",
   "source_report": "CONTEST/ROUND_01_2026-11-23/COVERAGE_BIAS.md",
   "snapshot": {
-    "captured_at_ref": "ce214306b5caf6e52d231f13930cc99f0b7349d2",
+    "captured_at_ref": "d653a3ced2db6aaa3d5b8b82d6f606cd2b4f3916",
     "ledger_generated_at": "2026-11-23T18:31:33.087120+00:00",
     "note": "Point-in-time. The ledger refreshes hourly; these integers are not live. Use tools/check_excluded_summary.py for live state."
   },
-  "coverage": {"covered": 3190, "universe": 3500, "scored_rows": 8886, "total_closed_picks": 14997},
-  "rates": {"covered_of_universe": 0.9114, "scored_of_closed": 0.5925, "covered_of_scored": 0.3590, "covered_of_closed": 0.2127},
+  "coverage": {
+    "covered": 3028,
+    "universe": 3500,
+    "scored_rows": 8886,
+    "total_closed_picks": 14997
+  },
+  "rates": {
+    "covered_of_universe": 0.8651,
+    "scored_of_closed": 0.5925,
+    "covered_of_scored": 0.3408,
+    "covered_of_closed": 0.2019
+  },
   "label": "COVERAGE-LIMITED",
-  "applies_to": ["classes[]", "selection_alpha.by_class", "selection_alpha.by_slice", "selection_alpha.by_strategy", "selection_alpha.overall", "selection_alpha.gate", "segments", "cells"],
-  "class_gate_uncovered": ["CRYPTO", "FOREX", "FUTURES"],
+  "applies_to": [
+    "classes[]",
+    "selection_alpha.by_class",
+    "selection_alpha.by_slice",
+    "selection_alpha.by_strategy",
+    "selection_alpha.overall",
+    "selection_alpha.gate",
+    "segments",
+    "cells"
+  ],
+  "class_gate_uncovered": [
+    "CRYPTO",
+    "FOREX",
+    "FUTURES"
+  ],
   "unmeasured": [
     "class composition of the 6,111 unscoreable rows: INSTRUMENTED - awaiting first live build after 2026-11-24 (coverage.excluded_summary in dashboard_data.json)",
     "strategy mix of the 6,111 unscoreable rows",
