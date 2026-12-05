@@ -315,12 +315,17 @@ jobs:
 
       - name: Commit all data changes
         env:
-          # Job timeout is 65m. 900s/90s still died under main push storms
-          # (47243053829; 47262664002 exhausted after 3 attempts — each
-          # `git pull --rebase` hit the 90s timeout on the large CT JSON set,
-          # then merge burned more wall clock before the next reject).
+          # Index-only mode: the commit is built on a freshly fetched origin/main
+          # tip instead of rebasing/merging the working tree. Measured cost of the
+          # old path (run 47533161762, job 145795355397-class failures on
+          # 2026-12-05): every attempt spent 240s in a `git pull --rebase` that
+          # timed out, then ~250s in the `-X ours` merge fallback, and the push
+          # that followed was already stale — "! [rejected] main -> main (fetch
+          # first)" — because those ~490s are ~35 commits on main. Two attempts
+          # exhausted the 1500s budget. A lost race now costs a fetch plus an
+          # index rewrite, so MAX_TOTAL_SECONDS is a genuine retry allowance.
+          SAFE_COMMIT_INDEX_ONLY: "1"
           MAX_TOTAL_SECONDS: "1500"
-          GIT_PULL_TIMEOUT: "240"
           # Desync from the :53 hourly pack so attempt-1 is less likely to
           # collide with other [skip ci] writers (#1400 jitter defaults are 12s).
           SAFE_COMMIT_INITIAL_JITTER_MAX: "90"
