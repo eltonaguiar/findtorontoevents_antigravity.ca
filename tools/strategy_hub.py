@@ -957,8 +957,14 @@ def benchmark_vs_spy(s):
           if isinstance(x.get("net_pct"), (int, float))]
     rows = []
     for x in tr:
-        e = _dts(x.get("entry_ts"))
-        x_ = _dts(x.get("exit_ts"))
+        e = None
+        x_ = None
+        for ek, nk in (("exit_ts", "entry_ts"), ("exit_date", "entry_date"),
+                       ("exit_utc", "entry_utc")):
+            e = _dts(x.get(nk))
+            x_ = _dts(x.get(ek))
+            if e is not None or x_ is not None:
+                break
         d = x_ or e
         if d is None:
             continue
@@ -1014,7 +1020,12 @@ def last_closed_trade(s):
     for x in ((s.get("evidence") or {}).get("trades") or []):
         if not isinstance(x.get("net_pct"), (int, float)):
             continue
-        d = _dts(x.get("exit_ts") or x.get("entry_ts"))
+        d = None
+        for ek, nk in (("exit_ts", "entry_ts"), ("exit_date", "entry_date"),
+                       ("exit_utc", "entry_utc")):
+            d = _dts(x.get(ek) or x.get(nk))
+            if d:
+                break
         if d is None:
             continue
         if d.tzinfo is None:
