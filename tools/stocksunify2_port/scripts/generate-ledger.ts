@@ -11,7 +11,7 @@ import { generateScientificPicks } from './lib/v2-engine';
 // Ported copy (see tools/stocksunify2_port/README.md). Output paths are resolved
 // relative to the repository root — this folder lives at tools/stocksunify2_port/scripts,
 // so the ledger lands in the main repo's root data/ directory (data/v2/ + data/daily-stocks.json).
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 
 // tsx supplies Node globals at runtime; declaration keeps editors/type-checkers quiet.
 declare const __dirname: string;
