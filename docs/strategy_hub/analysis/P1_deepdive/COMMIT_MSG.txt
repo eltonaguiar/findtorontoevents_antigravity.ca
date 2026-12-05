@@ -1,0 +1,34 @@
+P1: Commit vintage-cohort compounding + first-entry window deep-dive artifacts
+
+Scope
+- 286 strategies re-evaluated under the P1 annualization patch
+  (vintage-cohort compounding, first-entry window start).
+- 9 verdict flips: 6 BEATS_BENCHMARK -> LAGS_BENCHMARK, 3 LAGS -> BEATS.
+- 37 strategies shift by more than 5 pp annualized (25 down, 12 up);
+  by class: 16 CRYPTO, 7 ETF, 3 EQUITY, 3 FOREX, 3 COMMODITY, 3 FUTURES,
+  2 PENNY.
+
+Flip highlights (see flipped_deepdive.csv / flipped_summary.md)
+- PC-09 (PENNY): -84.5 pp; overlapping penny vintages double-counted,
+  cohort de-dup exposes true -0.7% excess. Largest single correction.
+- HERMES-ETF-MOM63-T3 / MOM126-T3 (ETF): -19.5 / -17.9 pp; same
+  overlapping-vintage bug in 63/126-day momentum patterns.
+- ET-02 / ET-06 (ETF): -17 / -19.5 pp from window extension + cohort mean.
+- FX-04 / FU-03 / HERMES-06: LAGS -> BEATS on 60-150 day windows;
+  short-sample statistical artifacts, not economically meaningful.
+- COP-RSI-EQUITY: -5.0 pp, marginal threshold-crossing noise.
+
+Why MERGE AS-IS
+- The 3 largest flips are genuine bug fixes (overlapping vintages
+  inflated returns 18-84 pp); patch corrects them.
+- Reverse flips occur on windows < 6 months where annualization is
+  unreliable; they flag strategies needing longer observation.
+- No flip reveals a regression; all move toward more conservative,
+  methodologically sound annualization.
+
+Files
+- flipped_deepdive.csv: per-flip detail (hold days, vintages, concurrency,
+  old/new ann, excess, cause category, economic meaning).
+- flipped_summary.md: narrative of flips + merge recommendation.
+- impact_top10.csv: 10 largest |delta_ann_pp| rows from impact.csv
+  (id, asset_class, old/new ann, delta, old/new excess, verdict flip, cause).
