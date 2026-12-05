@@ -499,6 +499,28 @@ def test_no_sidecars_flag_writes_nothing_to_the_ledger_dir(tmp_path, monkeypatch
     assert not os.path.exists(os.path.join(str(tmp_path), "ledgers"))
 
 
+def test_sidecars_are_left_alone_without_refresh_and_rewritten_with_it(
+        tmp_path, monkeypatch, capsys):
+    """A non-empty ledgers dir is never half-replaced by accident, and is
+    rewritten on purpose. A sidecar whose row_id has left the log is reported
+    as stale but NOT deleted: deleting audited artefacts silently is worse."""
+    patch(tmp_path, monkeypatch, clustered_trades(), [hub_row(n=6)])
+    side = os.path.join(str(tmp_path), "ledgers")
+    assert X.main([]) == 0
+    written = sorted(f for f in os.listdir(side) if f.endswith(".csv"))
+    stale = os.path.join(side, "GONE-ROW.csv")
+    with open(stale, "w") as fh:
+        fh.write("trade_id\n")
+    assert X.main([]) == 0                      # refuses: dir not empty
+    assert "already exists and is not empty" in capsys.readouterr().out
+    assert os.path.exists(stale)
+    assert X.main(["--refresh-sidecars"]) == 0  # explicit overwrite
+    out = capsys.readouterr().out
+    assert "GONE-ROW.csv" in out                # and it says the file is stale
+    assert sorted(f for f in os.listdir(side) if f.endswith(".csv")) == \
+        sorted(written + ["GONE-ROW.csv"])
+
+
 # --------------------------------------------------------------------------
 # the --check canary
 # --------------------------------------------------------------------------
