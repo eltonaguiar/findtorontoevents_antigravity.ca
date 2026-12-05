@@ -351,6 +351,25 @@ def _write_atomic(path, text):
     os.replace(tmp, path)
 
 
+def _json_safe(obj):
+    """Recursively strip non-finite floats (Infinity/NaN) so the artifact is
+    strict JSON.
+
+    json.dumps(..., allow_nan=False) refuses bare Infinity/NaN tokens, which
+    browsers reject and which poison the whole file. A zero-loss ledger has an
+    infinite profit factor by construction, and some ledgers ship Infinity
+    vol_ratio / PF values; the machine-readable artifact must represent those
+    as null rather than emit an invalid token.
+    """
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_json_safe(v) for v in obj]
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return None
+    return obj
+
+
 def _seed_lock(path):
     """Exclusive lock so only one --seed-self writes buffy.json at a time."""
     lock = path + ".lock"
@@ -1457,6 +1476,7 @@ def _split_side_symbol(x):
         out["symbol"] = "%s/%s (pair %s %s)" % (pm.group(2), pm.group(4), pm.group(1), pm.group(3))
         return out
     return x
+
 
 def _norm_side(x):
     """Display side: replace underscore with space when a symbol is packed in."""
@@ -4696,7 +4716,8 @@ def write_units_summary(payload):
         "class_performance": payload["class_performance"],
         "rows": rows,
     }
-    _write_atomic(os.path.join(HUB, "strategies.json"), json.dumps(out, indent=2))
+    _write_atomic(os.path.join(HUB, "strategies.json"),
+                  json.dumps(_json_safe(out), indent=2, allow_nan=False))
     return out
 
 
