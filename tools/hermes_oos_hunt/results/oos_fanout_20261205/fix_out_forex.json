@@ -1,0 +1,202 @@
+{
+ "triage": [
+  {
+   "id": "FX-01",
+   "old_status": "BLOCKED_ON_DATA",
+   "diagnosis": "Blocked on 'needs rate differentials by pair'. Unblocked with FRED monthly 10y yields + 3M interbank rates (fredgraph.csv endpoint, no API key). Monthly top-2 carry re-measured @25bps: n=404, mean_net -0.307% (10y carry) / -0.296% (3M carry), IS=214/OOS=190, OOS t about -1.5, PF 0.95. Fails net_edge (need >=0.375%) and tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FX-02",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Falsifier TRIGGERED: mean net -0.061% <=0 at n=502 (@4bps hub). Re-run @25bps same rule (engine r_fx02 logic): n=342, mean -0.098%, IS=167/OOS=175 (OOS +0.121%, t 0.83). Fails net_edge & tail. Variants: trend-gate(n=294), 2-close confirm(n=278), EURUSD-only(n=92), |z|>1.5(n=648) all fail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FX-03",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Hub measured a daily family-proxy (breakout fam, hold 10d): n=111, OOS(2024-11 cut) n=45<30, OOS mean -0.219%, cluster t -1.38, PF 0.63. True rule trades an intraday Asian-session range (00:00-07:00 UTC) broken in London; daily bars cannot express it.",
+   "verdict": "UNFIXABLE_NOW",
+   "near_miss": false,
+   "fixable_free_data": false
+  },
+  {
+   "id": "FX-04",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Measured on yfinance 15m bars (last 60d only): n=75, mean -0.049%, t -3.44, PF 0.24, WR 25%. Negative in IS and OOS; no full-history intraday data to run the required IS/OOS battery.",
+   "verdict": "UNFIXABLE_NOW",
+   "near_miss": false,
+   "fixable_free_data": false
+  },
+  {
+   "id": "FX-05",
+   "old_status": "ELIMINATED",
+   "diagnosis": "CFTC spec-extreme fade (repo snapshot). Full-cohort (commodities+currencies) failed OOS: mean -0.106%, cluster t -0.53. Structural currency-futures-only re-measure @25bps: n=241, mean -0.417%, IS=143/OOS=98 (OOS -0.231%, t -0.94); p95(n=167) and hold10(n=360) variants also fail net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FX-06",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Registered proxy dropped the VIX condition. Added real VIX (FRED VIXCLS, free): VIX>20 n=98 mean -0.382%, VIX>25 n=65 mean -0.431%; no-VIX proxy n=106 mean -0.379%. Short-USDJPY-on-risk-off loses after 25bps regardless of VIX regime filter.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FX-08",
+   "old_status": "BLOCKED_ON_DATA",
+   "diagnosis": "Blocked on 'needs synchronized EURGBP/EURUSD/GBPUSD ticks'. Daily re-measure (all three pairs cached): the 0.5% deviation threshold fires only n=5 times across 2010-2026 (IS=0, OOS=5), so IS n>=30 and OOS n>=30 cannot be met at the defined threshold. Intraday synchronized data required.",
+   "verdict": "UNFIXABLE_NOW",
+   "near_miss": false,
+   "fixable_free_data": false
+  },
+  {
+   "id": "FX-09",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Falsifier TRIGGERED: mean net -0.023% <=0 at n=1104 (@4bps). Re-run @25bps: n=812, mean -0.275%, IS=430/OOS=382 (OOS -0.226%, t -8.8). 2-day holds cannot amortize 25bps; fails net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FX-10",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Falsifier TRIGGERED: mean net -0.036% <=0 at n=1644 (@4bps). Re-run @25bps: n=1479, mean -0.249%, IS=766/OOS=713 (OOS -0.277%), PF 1.00. Fails net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FX-11",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Hub row was measured as a daily SMA200 trend family-proxy (hub_observe_scan family='trend'), not the CB-pricing rule; n=478, OOS mean -0.020%, cluster t -0.57. The true rule requires central-bank hike/cut expectations pricing.",
+   "verdict": "UNFIXABLE_NOW",
+   "near_miss": false,
+   "fixable_free_data": false
+  },
+  {
+   "id": "FX-12",
+   "old_status": "BLOCKED_ON_DATA",
+   "diagnosis": "Requires 15m/30m bars around CPI/NFP release windows; not available in any local cache (daily bars only).",
+   "verdict": "UNFIXABLE_NOW",
+   "near_miss": false,
+   "fixable_free_data": false
+  },
+  {
+   "id": "FX_CARRY_LONG_HIGH_YIELD",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Duplicate of FX-01 (hermes-desktop). Same FRED-unblocked carry measurement @25bps: n=404, mean -0.296% (3M interbank carry), IS=214/OOS=190, OOS t -1.54. Fails net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "HERMES-01",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Falsifier TRIGGERED: t 0.25<2 at n=465. Re-run @25bps RSI(2)<10 long, exit >90/flip, 7 pairs: n=1100, mean -0.240%, IS=576/OOS=524 (OOS t -2.90), PF 1.01. Strict RSI<5 variant n=742 mean -0.233%. Fails net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "HERMES-02-RULE",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Prior rule re-measurement eliminated (full-history t 0.66 @3bps). Structurally different zscore-fade variants tested @25bps: trend-gate, 2-close confirm, pair restriction, wider |z| trigger (n 278-648, mean -0.094%..-0.192%) - all fail net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FX-02-FULLHIST",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Full-history re-run reproduces engine r_fx02 numbers (n=502, mean -0.060% @4bps). Same family as FX-02/HERMES-02-RULE; structural variants all fail @25bps.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FOREX_EURUSD_TREND",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Falsifier TRIGGERED: t 0.19<1.5 at n=64. Re-run @25bps SMA50/200 long EURUSD: n=110, mean -0.308%, WR 40%, skew 2.31; fails net_edge/tail/wr_skew.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "FOREX_CONNORS_RSI2",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Falsifier TRIGGERED: t 0.97<1.5 at n=987. Re-run @25bps Connors RSI(2)<5/>95, 2d hold: n=1760, mean -0.213% (t -15.2), PF 1.19. Fails net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "HERMES-FX-RSI2",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Falsifier TRIGGERED: t 0.50<2 at n=4306. Re-run @25bps same rule: n=1760, mean -0.213%, OOS cluster t weak; fails net_edge/tail.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "CH-A3",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Board ladder: net -0.025% <=0 at n=1995 (@4bps). Re-run @25bps month-end long 7 pairs: n=1421, mean -0.229%, IS=749/OOS=672 (OOS t -9.6). Gross \u2248 +0.02% cannot cover 25bps.",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "CH-B3",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Board ladder: net -0.109% <=0 at n=1897 (@4bps). Re-run @25bps TSMOM 12-1 on 7 pairs: n=1322, mean -0.305%, IS=658/OOS=664 (OOS -0.266%, t -2.8).",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  },
+  {
+   "id": "CH-B5",
+   "old_status": "ELIMINATED",
+   "diagnosis": "Board ladder: net -0.042% <=0 at n=1410 (@4bps). Re-run @25bps currency-space cross-sectional momentum top3/bottom3: n=1134, mean -0.334%, IS=564/OOS=570 (OOS -0.330%, t -3.3).",
+   "verdict": "ELIMINATED_CONFIRMED",
+   "near_miss": false,
+   "fixable_free_data": true
+  }
+ ],
+ "fixes_proven": [],
+ "unfixable": [
+  {
+   "id": "FX-03",
+   "why": "True rule is an intraday Asian-session range breakout; daily bars cannot express the 00:00-07:00 UTC range. Hub's daily proxy is negative OOS (n=45<30, mean -0.219%).",
+   "data_needed": "Intraday session bars (00:00-07:00 UTC range, London-session break) per FX pair."
+  },
+  {
+   "id": "FX-04",
+   "why": "Measured negative on yfinance 15m (n=75, mean -0.049%, PF 0.24); only last-60d minute data available so no full-history IS/OOS battery is possible.",
+   "data_needed": "Historical intraday 15m FX bars (multi-year) for EURUSD/GBPUSD/USDJPY/AUDUSD."
+  },
+  {
+   "id": "FX-08",
+   "why": "At the defined 0.5% deviation threshold, daily closes fire only n=5 signals over 2010-2026 (IS=0, OOS=5) - insufficient for IS/OOS n>=30; threshold lowering is disallowed.",
+   "data_needed": "Synchronized intraday/tick EURGBP vs EURUSD/GBPUSD quotes."
+  },
+  {
+   "id": "FX-11",
+   "why": "True rule needs central-bank hike/cut expectations (the hub row measured a daily SMA200 proxy instead). No free local source for CB expectations pricing.",
+   "data_needed": "Central-bank policy expectations per currency (OIS / policy-rate futures curves)."
+  },
+  {
+   "id": "FX-12",
+   "why": "Event-driven intraday fade around CPI/NFP; requires minute bars around release times that are not cached.",
+   "data_needed": "15m/30m FX bars around scheduled CPI/NFP release windows (with release calendar)."
+  }
+ ],
+ "output_file": "C:/Users/zerou/AppData/Local/hermes/cache/scratch/oos_fanout_20261205\\fix_out_forex.json",
+ "notes": "FOREX fix-pass (2026-12-05): all 21 ELIMINATED/BLOCKED_ON_DATA FOREX rows investigated. Free-data unblocks executed: FX-01/FX_CARRY carry via FRED monthly 10y+3M rates (fredgraph.csv, no key); FX-06 VIX via FRED VIXCLS; FX-05 currency-futures-only COT (repo CFTC snapshot). Every structural fix attempt was re-run through the full accept_candidate battery on the engine (cost floor FOREX 25bps RT, IS<2019/OOS>=2019, net_edge>=0.375%, tail>0, IS n>=30, WR>=50% or |skew|<2, OOS n>=30). RESULT: zero passes - every strategy fails net_edge/tail (per-trade gross edge < 25bps in all cases). No gate thresholds were lowered; no repo files edited. Evidence JSONL per measured variant in this output dir (evidence_*.jsonl). Unfixable rows require intraday/session data or CB-expectations pricing: FX-03, FX-04, FX-08, FX-11, FX-12. Verdicts: ELIMINATED_CONFIRMED or UNFIXABLE_NOW."
+}
