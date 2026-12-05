@@ -64,7 +64,10 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests pandas -q
+        # yfinance is not optional: data/cache/hub_scan/ is a local artifact (only 10
+        # unrelated CSVs are tracked; NVDA_1d.csv has never been in git), so the
+        # tracker fetches what the clone lacks before syncing the ledger.
+        run: pip install requests pandas yfinance -q
 
       - name: Build benchmark price series (SPY / BTC-USD)
         # Self-contained (Yahoo). FAIL-LOUD — if this breaks, the excess column

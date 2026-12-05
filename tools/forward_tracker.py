@@ -33,9 +33,78 @@ STATE_PATH = os.path.join(OUT, "forward_state.json")
 HERMES_PATH = os.path.join(SUB, "hermes.json")
 KEYS = ["N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08"]
 
+# Every symbol build() replays. The cache is a local artifact: of the 18 needed
+# files only 10 unrelated ones are tracked, and NVDA_1d.csv has never existed in
+# git — which is why the daily CI job died with FileNotFoundError on NVDA during
+# the "Sync pre-registered forward ledger" step (run 47501318303's successor,
+# 47501316366, was the first to be red).
+CACHE_SYMBOLS = ["NVDA", "MSFT", "AAPL", "SPY", "QQQ",
+                 "BTC-USD", "ETH-USD", "SOL-USD", "DOGE-USD",
+                 "GC=F", "SI=F", "CL=F", "HG=F", "NG=F",
+                 "GLD", "VIX", "VIX3M", "VXX"]
+
+
+def _cache_path(sym):
+    return os.path.join(HUB, f"{sym.replace('=', '_')}_1d.csv")
+
+
 def load_daily(sym):
-    df = pd.read_csv(os.path.join(HUB, f"{sym}_1d.csv"), parse_dates=["Date"]).set_index("Date").sort_index()
+    """Cached daily bars, or None when this symbol has no cache.
+
+    Returning None instead of raising keeps one missing file from failing the
+    whole ledger sync: a symbol with no data simply cannot contribute trades, and
+    every builder skips it. `ensure_cache()` is what normally prevents that.
+    """
+    path = _cache_path(sym)
+    if not os.path.exists(path):
+        print(f"[WARN] no cached daily bars for {sym} ({path}) — symbol skipped")
+        return None
+    df = pd.read_csv(path, parse_dates=["Date"]).set_index("Date").sort_index()
     return df[["open", "high", "low", "close", "volume"]].astype(float)
+
+
+def ensure_cache(fetch=True):
+    """Download any missing daily bars so the ledger can actually be synced.
+
+    yfinance is optional: without it the missing symbols are named and skipped
+    rather than crashing, because a partially-populated cache still syncs the
+    symbols it does have.
+    """
+    missing = [s for s in CACHE_SYMBOLS if not os.path.exists(_cache_path(s))]
+    if not missing or not fetch:
+        return missing
+    try:
+        import yfinance as yf
+    except ImportError:
+        print(f"[WARN] {len(missing)} symbols have no cache and yfinance is not "
+              f"installed: {', '.join(missing)}")
+        return missing
+
+    os.makedirs(HUB, exist_ok=True)
+    for sym in missing:
+        try:
+            raw = yf.download(sym, period="max", interval="1d",
+                              auto_adjust=False, progress=False)
+        except Exception as exc:
+            print(f"[WARN] yfinance download failed for {sym}: {exc}")
+            continue
+        if raw is None or raw.empty:
+            print(f"[WARN] yfinance returned no rows for {sym}")
+            continue
+        if isinstance(raw.columns, pd.MultiIndex):
+            raw.columns = raw.columns.get_level_values(0)
+        out = raw.rename(columns=str.lower)
+        if not {"open", "high", "low", "close", "volume"} <= set(out.columns):
+            print(f"[WARN] yfinance frame for {sym} is missing OHLCV columns")
+            continue
+        out = out[["open", "high", "low", "close", "volume"]]
+        out.index.name = "Date"
+        out.to_csv(_cache_path(sym))
+        print(f"  cached {sym}: {len(out)} daily bars")
+    still = [s for s in CACHE_SYMBOLS if not os.path.exists(_cache_path(s))]
+    if still:
+        print(f"[WARN] still missing after fetch: {', '.join(still)}")
+    return still
 
 def atr(df, n=14):
     h, l, c = df["high"], df["low"], df["close"]
@@ -102,6 +171,8 @@ def build(k):
         out = []
         for sym in ["NVDA", "MSFT", "AAPL", "SPY", "QQQ"]:
             df = load_daily(sym)
+            if df is None:
+                continue
             rv = rvolf(df, 20)
             thr = rv.rolling(252).quantile(0.30)
             sig = (rv < thr) & (df["close"] > sma(df["close"], 100)) & (df["close"] > df["close"].shift(1))
@@ -111,6 +182,8 @@ def build(k):
         out = []
         for sym in ["BTC-USD", "ETH-USD", "SOL-USD"]:
             df = load_daily(sym)
+            if df is None:
+                continue
             sig = df["close"] > sma(df["close"], 50)
             out.append(replay(df, sig, "LONG", 20, 20, 2.0, name=sym))
         return out
@@ -118,9 +191,13 @@ def build(k):
         out = []
         for sym in ["GC=F", "SI=F", "CL=F", "HG=F", "NG=F"]:
             df = load_daily(sym.replace("=F", "_F"))
+            if df is None:
+                continue
             sig = df["close"] > sma(df["close"], 200)
             out.append(replay(df, sig, "LONG", 10, 60, 3.0, name=sym))
         df = load_daily("GLD")
+        if df is None:
+            return out
         sig = df["close"] > sma(df["close"], 200)
         out.append(replay(df, sig, "LONG", 10, 60, 3.0, name="GLD"))
         return out
@@ -128,21 +205,29 @@ def build(k):
         out = []
         for sym in ["CL=F", "GC=F", "HG=F", "NG=F", "SI=F"]:
             df = load_daily(sym.replace("=F", "_F"))
+            if df is None:
+                continue
             sig = df["close"] > df["high"].rolling(20).max().shift(1)
             out.append(replay(df, sig, "LONG", 10, 40, 2.0, name=sym))
         return out
     if k == "N05":
         doge = load_daily("DOGE-USD"); btc = load_daily("BTC-USD")
+        if doge is None or btc is None:
+            return []
         ratio = doge["close"] / btc["close"].reindex(doge.index).ffill()
         sig = ratio > ratio.rolling(10).max().shift(1)
         return [replay(doge, sig, "LONG", 20, 10, 2.0, name="DOGE-USD")]
     if k == "N06":
         vix, vix3m, vxx = load_daily("VIX"), load_daily("VIX3M"), load_daily("VXX")
+        if vix is None or vix3m is None or vxx is None:
+            return []
         va = vix["close"].reindex(vxx.index).ffill()
         v3a = vix3m["close"].reindex(vxx.index).ffill()
         return [replay(vxx, va < v3a, "SHORT", 20, 10, None, name="VXX")]
     if k == "N07":
         df = load_daily("SPY")
+        if df is None:
+            return []
         last = df.groupby(df.index.to_period("M")).apply(lambda x: x.index[-1])
         sig = pd.Series(False, index=df.index)
         sig.loc[list(last)] = True
@@ -152,6 +237,8 @@ def build(k):
         # with calendar date Sep 15-20, entry next open, 10-session time exit
         # (close of 10th session incl), 3.5% stop (stop-first), 5 bps rt.
         df = load_daily("SPY")
+        if df is None:
+            return []
         idx = df.index
         sig = pd.Series(False, index=idx)
         sig.loc[(idx.month == 9) & (idx.day >= 15) & (idx.day <= 20)] = True
@@ -190,6 +277,9 @@ def round_or_none(x):
 def main():
     now = datetime.datetime.now(datetime.timezone.utc)
     stamp = now.strftime("%Y-%m-%d %H:%M UTC")
+    # The cache is not in git, so a fresh clone/runner starts with almost none of
+    # it. Populate first, then let any still-missing symbol skip itself.
+    ensure_cache()
     with open(STATE_PATH) as f:
         state = json.load(f)
     with open(HERMES_PATH) as f:
