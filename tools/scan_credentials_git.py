@@ -65,7 +65,10 @@ SECRET_PATTERNS = [
     (r"\bxox[baprs]-[A-Za-z0-9\-]{10,}", "Slack token"),
     (r"(?i)\b(postgres|postgresql|mysql|mongodb(?:\+srv)?)://[^\s:@/]+:[^\s:@/]{6,}@",
      "database URL with inline password"),
-    (r"(?i)\b(password|passwd|pwd)\s*[=:]\s*['\"]?[^\s'\"]{8,}", "password assignment"),
+    # A literal on the right-hand side only. `const password =
+    # form.querySelector(".pw").value` is a DOM read, not a credential.
+    (r"(?i)(password|passwd|pwd)\s*[=:]\s*(?:\x27[^\x27]{8,}\x27|\x22[^\x22]{8,}\x22|[A-Za-z0-9_\-!@#$%^&*]{8,}\s*$)",
+     "password assignment"),
 ]
 SECRET_RES = [(re.compile(p), label) for p, label in SECRET_PATTERNS]
 

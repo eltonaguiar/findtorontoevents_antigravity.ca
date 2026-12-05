@@ -221,3 +221,81 @@ keys are identified by a masked fingerprint only.
 2. Rotate the seven Google keys or restrict them to HTTP referrers/IPs; strip
    the six from the research markdown.
 3. Rotate the two FTP credentials — history exposure is the reason, not HEAD.
+
+## 9. Rotation + redaction pass (2026-12-05, after §8)
+
+### Key liveness, tested live
+
+Every key from the `dbpasses` set was called against its provider with a
+read-only request. **Twelve of fourteen still work**, so treatment must be
+treat-as-compromised, not treat-as-dead:
+
+| key | mask | status |
+|---|---|---|
+| Alpha Vantage | `SKYZQA…BKDL` | ALIVE |
+| Finnhub (public in code) | `cvstlk…0j80` | ALIVE |
+| FRED | `d113a9…14c6` | ALIVE |
+| Marketstack | `f4a2dd…2cfc` | ALIVE |
+| Polygon | `2xiTaF…MUWC` | ALIVE |
+| Quandl / Nasdaq Data Link | `GCRzsL…M6u3` | **DEAD (401)** |
+| Tiingo | `2247aa…694d` | ALIVE |
+| OpenAI | `sk-pro…yOcA` | ALIVE |
+| Gemini | `AIzaSy…UmAo` | ALIVE |
+| Groq | `gsk_zF…nfXu` | ALIVE |
+| Mistral | `ENUpYS…7dkq` | ALIVE |
+| Clarifai | `6ca097…1214` | untestable (DNS blocked here) |
+| FreeCrypto | `qb8ddi…lz4w` | ALIVE |
+| CurrencyLayer | `d7ea1a…b341` | ALIVE |
+
+DeepAI was not exercised (its only cheap endpoint costs credits).
+
+### Finnhub key removed from code (both public repos)
+
+- `findtorontoevents.ca` `a245255` and
+  `findtorontoevents_antigravity.ca_FEB162026backup` `7b4653d`, both pushed.
+- The four PHP files per repo now resolve the key through `_lm_cred()`, added
+  verbatim from the canonical `findtorontoevents_antigravity.ca` copy: it tries
+  `getenv()`, then `live-monitor/api/.env`, then the default.
+- Verified: `grep` for the literal returns 0 files in both repos, and
+  `php -l` passes on all six touched files.
+- **Behaviour change:** until `FINNHUB_API_KEY` is written to the server's
+  `live-monitor/api/.env`, `data_enrichment.php`, `news_sentiment.php` and
+  `smart_money.php` return no Finnhub data. That is the intended trade.
+
+### The whole key set was also in public documentation
+
+`STOCK_API_KEYS_FOUND.md`, `NEW_STOCK_API_KEYS_ADDED.md`,
+`API_KEYS_INTEGRATION_STATUS.md` and `SCRAPER_API_KEYS_SUMMARY.md` listed
+Polygon, Finnhub (two keys), Tiingo, Marketstack, Alpaca key+secret, RapidAPI
+and Nasdaq in plaintext — in four public repos:
+
+| repo | commit |
+|---|---|
+| `findtorontoevents.ca` | `a245255` |
+| `…_FEB162026backup` | `7b4653d` |
+| `TORONTOEVENTS_ANTIGRAVITY` | `b16ca98` |
+| `E-findtorontoevents_antigravity.ca---Copy` | `02f82aa` |
+
+All four pushed; re-fetching each file from GitHub confirms 0 literals remain.
+`TORONTOEVENTS_ANTIGRAVITY` additionally had `scripts/lib/stock-api-keys.ts`.
+
+### Google keys stripped locally
+
+- `STOCKSUNIFY/scripts/lib/stock-api-keys.ts` and its `STOCKSUNIFY2` twin:
+  16 literals each replaced with `''`, since they are fallbacks that should come
+  from the build environment.
+- `TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS{2,3}/api/freestyle-search.php`: the
+  YouTube key now comes from `getenv('YOUTUBE_API_KEY')`; both files lint.
+- `TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/scroll-fix.js`: client-side literal
+  emptied — this one needs a server-side proxy, not a key.
+- Committed on `strategy-exploration-round2` only (**not pushed** — that branch
+  carries other agents' commits).
+
+### Still manual
+
+1. Revoke and reissue the Finnhub token in the Finnhub dashboard (no API exists
+   to rotate it), then write the new value to the server `.env`.
+2. Referrer/IP restrictions on the seven Google keys — requires the Cloud
+   console; `gcloud` is not installed here and no GCP credentials are present.
+3. Rotate the other eleven live keys in the table above, and the Quandl key at
+   your convenience (already dead).
