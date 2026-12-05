@@ -32,6 +32,9 @@ def load(cls, symbol):
             df = pd.read_csv(p)
             break
     if df is None:
+        # panel-filename-ok: verbatim snapshot of a Windows-local analysis run
+        # (every path above is C:/Users/zerou/...); it is preserved evidence, not
+        # an importable tool, so resolving through panel_paths is not possible here.
         p = os.path.join(REPO_HUB, symbol.replace("=", "_") + "_1d.csv")
         if os.path.exists(p):
             df = pd.read_csv(p)
