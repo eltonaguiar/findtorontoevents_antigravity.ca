@@ -118,7 +118,14 @@ REPORTS = REPO / "reports"
 # Re-measured 2026-12-05: 397. Main grew by 10 reports (health snapshots,
 # HFPA_phase3 panel, MANUAL_SPORTS verification JSONs, POC_TACTICAL, TODO_LEDGER)
 # after the 2026-12-04 pin of 387; bump so CI stops failing every PR.
-PARSED_ARTIFACT_COUNT = 462
+#
+# Re-measured again 2026-12-05 (later the same day): 462 -> 464. Two forward
+# ledger artifacts landed on main after the 462 pin without a re-measure:
+# reports/fu_es_trend_extended_ledger.json and
+# reports/fu_nq_trend_extended_ledger.json. Both are legitimate generated
+# output from the futures extended-trend forward run, not scratch files, so the
+# pin moves with them.
+PARSED_ARTIFACT_COUNT = 464
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 

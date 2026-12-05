@@ -2,7 +2,7 @@ name: Strategy Exploration (Scheduled)
 
 on:
   schedule:
-    - cron: '0 */6 * * *'   # every 6 hours
+    - cron: '12 */6 * * *'   # every 6 hours
   workflow_dispatch:        # manual trigger
 
 permissions:
@@ -28,9 +28,11 @@ jobs:
           pip install -q yfinance pandas numpy requests
 
       - name: Run exploration
-        env:
-          # FRED is public, no key needed
-          # Binance is public, no key needed
+        # No secrets needed: FRED and Binance are public endpoints. An `env:`
+        # key with only comments under it is not a mapping, which makes the
+        # whole workflow file invalid — GitHub then rejects every push with a
+        # phantom `<path> => failure` run and actionlint fails on it. If a key
+        # becomes necessary, add it as a real `KEY: value` entry.
         run: |
           python3 tools/cron_explore_strategies.py
 
