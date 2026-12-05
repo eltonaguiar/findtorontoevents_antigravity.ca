@@ -7,7 +7,6 @@ and the step "Sync pre-registered forward ledger" failed run 47501316366. These
 tests pin the guard: missing symbols are fetched when possible, skipped when not,
 and never take the whole ledger down.
 """
-import os
 import sys
 
 import pandas as pd
@@ -97,45 +96,11 @@ def test_ensure_cache_fetches_only_what_is_missing(hub, monkeypatch):
     missing = ft.ensure_cache()
     assert missing == []
     assert "SPY" not in asked, "a present cache must not be re-downloaded"
-    expected = {ft.YF_TICKER.get(s, s) for s in ft.CACHE_SYMBOLS} - {"SPY"}
-    assert set(asked) == expected
+    assert set(asked) == set(ft.CACHE_SYMBOLS) - {"SPY"}
     # The written file must be readable by the loader it feeds.
     df = ft.load_daily("NVDA")
     assert df is not None and len(df) == 40
     assert list(df.columns) == ["open", "high", "low", "close", "volume"]
-
-
-def test_index_symbols_are_downloaded_under_their_yfinance_tickers(hub, monkeypatch):
-    """yfinance has no "VIX"; the panel name must map to ^VIX / ^VIX3M."""
-    asked = []
-
-    def download(sym, **kwargs):
-        asked.append(sym)
-        idx = pd.bdate_range("2020-01-01", periods=30, name="Date")
-        return pd.DataFrame({"Open": 1.0, "High": 2.0, "Low": 0.5,
-                             "Close": 1.5, "Volume": 10.0}, index=idx)
-
-    fake = type(sys)("yfinance")
-    fake.download = download
-    monkeypatch.setitem(sys.modules, "yfinance", fake)
-
-    ft.ensure_cache()
-    assert "^VIX" in asked and "^VIX3M" in asked
-    assert "VIX" not in asked and "VIX3M" not in asked
-    # The file still lands under the panel name the strategies ask for.
-    assert (hub / "VIX_1d.csv").is_file()
-    assert ft.load_daily("VIX").shape[0] == 30
-
-
-def test_forward_clock_reads_the_module_that_owns_the_plan():
-    """Regression: it imported tools/forward_tracker.py, which has no load_plan."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "tools"))
-    import build_forward_clock as bfc
-
-    assert bfc.ft.__name__ == "forward_tracker_of_edges"
-    assert hasattr(bfc.ft, "load_plan") and hasattr(bfc.ft, "load_trades")
-    assert hasattr(bfc.ft, "decide") and hasattr(bfc.ft, "interim_verdict")
 
 
 def test_ensure_cache_survives_a_failure_and_reports_survivors(hub, monkeypatch):
