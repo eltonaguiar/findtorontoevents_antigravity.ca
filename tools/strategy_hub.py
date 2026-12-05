@@ -1104,11 +1104,15 @@ def misread_panel(rows):
             if s["evidence"]["mean_net_pct"] > 0
             and isinstance((s.get("benchmark") or {}).get("strat_ann_pct"), (int, float))]
     pt = max(cand, key=lambda s: s["evidence"].get("n") or 0) if cand else None
-    pt_html = ("<b>%s</b>: %s mean net <i>per closed trade</i> across %s trades is "
-               "%s <i>per year</i> compounded &mdash; the same row, two units, both "
-               "correct. A summary that prints one and labels it the other is wrong."
-               % (html.escape(pt["name"]), pct(pt["evidence"]["mean_net_pct"]),
-                  pt["evidence"].get("n"), ann(pt["benchmark"]["strat_ann_pct"])))
+    if pt is None:
+        pt_html = ("No live row currently carries both a per-trade mean and a compounded "
+                   "annual benchmark, so the units example is unavailable.")
+    else:
+        pt_html = ("<b>%s</b>: %s mean net <i>per closed trade</i> across %s trades is "
+                   "%s <i>per year</i> compounded &mdash; the same row, two units, both "
+                   "correct. A summary that prints one and labels it the other is wrong."
+                   % (html.escape(pt["name"]), pct(pt["evidence"]["mean_net_pct"]),
+                      pt["evidence"].get("n"), ann(pt["benchmark"]["strat_ann_pct"])))
 
     # 2. a compounded annual figure that can print -100% while the per-trade mean
     #    is a small negative number
@@ -2520,6 +2524,193 @@ def live_signals_panel():
         % (n_open, sum(len(b.get("closed_forward_trades") or []) for b in book.values()))
         + tbl + "</div>")
 
+def _capital_books():
+    """Forward + live numbers, computed by tools/forward_capital_sim.py.
+
+    Imported, never re-implemented here: one copy of the arithmetic means the
+    page and the CLI artifact cannot disagree, and the page cannot show a stale
+    hand-copied total.
+    """
+    tp = os.path.join(ROOT, "tools")
+    if tp not in sys.path:
+        sys.path.insert(0, tp)
+    try:
+        import forward_capital_sim as sim
+        return sim.forward_book(), sim.live_book()
+    except Exception as e:  # a broken import must not take the page down
+        return {"error": str(e)}, {"error": str(e)}
+
+
+def _usd(x):
+    """Signed money, grouped. Python's %-format has no ',' flag, so format()."""
+    return format(float(x or 0.0), "+,.2f")
+
+
+def _loss_causes(fwd, live):
+    """Reasons the forward book loses money, each backed by a number computed
+    in this render - no sentence here is a general claim."""
+    causes = []
+    bs = fwd.get("by_side") or {}
+    lo, sh = bs.get("LONG") or {}, bs.get("SHORT") or {}
+    if lo.get("n") and sh.get("n"):
+        tie = ("The book's whole net gain is short-side; the longs are the loss engine."
+               if lo["sum_pnl"] < 0 < sh["sum_pnl"] else "Neither side carries the book alone.")
+        causes.append(
+            "<b>Direction, not signal quality.</b> Longs: %d trades, %.1f%% win, "
+            "%+.2f%% each, %s USD. Shorts: %d trades, %.1f%% win, %+.2f%% each, %s USD. %s"
+            % (lo["n"], lo["win_pct"], lo["mean_pct"], _usd(lo["sum_pnl"]),
+               sh["n"], sh["win_pct"], sh["mean_pct"], _usd(sh["sum_pnl"]), tie))
+    g, c = fwd.get("gross_sum_pnl") or 0.0, abs(fwd.get("cost_sum_pnl") or 0.0)
+    los = fwd.get("losers") or {}
+    if g and los.get("net_pct"):
+        causes.append(
+            "<b>Friction eats winners rather than creating losers.</b> Modelled costs remove "
+            "%s USD of %s USD gross (%.0f%%). The average losing trade is %+.2f%% net, "
+            "of which %.2f pp is cost (%.0f%%) &mdash; the losers lose on price, not on fees."
+            % (_usd(-c), _usd(g), 100 * c / g, los["net_pct"], abs(los.get("cost_pct") or 0),
+               100 * abs(los.get("cost_pct") or 0) / abs(los["net_pct"])))
+    groups = fwd.get("groups") or {}
+    if len(groups) > 1:
+        ranked = sorted(groups.items(), key=lambda kv: kv[1]["summary"]["sum_pnl"])
+        worst_h, best_h = ranked[0], ranked[-1]
+        causes.append(
+            "<b>Concentration.</b> %d of %d hypotheses are net-negative; the worst, <code>%s</code>, "
+            "is %s USD over %d trades and the best, <code>%s</code>, is %s USD over %d. "
+            "Dropping the worst one alone would move the book from %s to %s USD."
+            % (sum(1 for _, gv in groups.items() if gv["summary"]["sum_pnl"] < 0), len(groups),
+               html.escape(str(worst_h[0])), _usd(worst_h[1]["summary"]["sum_pnl"]),
+               worst_h[1]["summary"]["n"], html.escape(str(best_h[0])),
+               _usd(best_h[1]["summary"]["sum_pnl"]), best_h[1]["summary"]["n"],
+               _usd(fwd["all"]["sum_pnl"]),
+               _usd(fwd["all"]["sum_pnl"] - worst_h[1]["summary"]["sum_pnl"])))
+    pos = live.get("positions") or []
+    nostop = [p for p in pos if p.get("stop") is None]
+    if nostop:
+        causes.append(
+            "<b>Unbounded position(s).</b> %s open with no stop. The tracker now logs this "
+            "instead of letting it pass, because a loss limit the rule never declared cannot "
+            "be invented for it."
+            % ", ".join("<code>%s %s</code>" % (html.escape(str(p.get("strategy"))),
+                                                 html.escape(str(p.get("symbol")))) for p in nostop))
+    overdue = [p for p in pos if isinstance(p.get("exit_due_days"), int) and p["exit_due_days"] < 0]
+    if overdue:
+        causes.append(
+            "<b>%d position(s) past their exit date.</b> %s &mdash; the time exit has not been "
+            "applied, so these are held by inaction rather than by rule."
+            % (len(overdue), ", ".join("<code>%s</code>" % html.escape(str(p.get("symbol")))
+                                       for p in overdue)))
+    return "<ol>%s</ol>" % "".join("<li>%s</li>" % c for c in causes)
+
+
+def capital_sim_panel(where="forward"):
+    """$1,000 per trade, honestly labelled: realised forward book vs open marks."""
+    fwd, live = _capital_books()
+    if "error" in fwd:
+        return ("<div class='err'>Capital simulation unavailable: %s. Run "
+                "<code>python3 tools/forward_capital_sim.py</code>.</div>"
+                % html.escape(str(fwd["error"])))
+    a, flat = fwd["all"], fwd["flat"]
+    rows = [
+        ("closed forward trades", "%d" % a["n"]),
+        ("win rate", "%.1f%%" % a["win_pct"]),
+        ("mean net per trade", "%+.2f%%" % a["mean_pct"]),
+        ("gross P&amp;L", "%s USD" % _usd(fwd["gross_sum_pnl"])),
+        ("modelled costs", "%s USD" % _usd(-fwd["cost_sum_pnl"])),
+        ("<b>net P&amp;L</b>", "<b>%s USD</b>" % _usd(a["sum_pnl"])),
+        ("10,000 USD account, flat 1,000/trade", "<b>%s USD (%+.2f%%)</b>"
+         % (format(flat["end"], ",.2f"), flat["ret_pct"])),
+        ("max drawdown on that curve", "%.2f%%" % flat["max_dd_pct"]),
+    ]
+    tbl = "<table class='legend'>%s</table>" % "".join(
+        "<tr><td>%s</td><td class='num'>%s</td></tr>" % r for r in rows)
+    head = ("<b>What $1,000 per closed trade would have done</b> &mdash; forward book, "
+            "resolved from real bars. This is realised paper P&amp;L, not a projection, and "
+            "it is the only out-of-sample record on the page. PAPER ONLY.")
+    if where == "livesig":
+        pos = live.get("positions") or []
+        live_rows = "".join(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td class='num'>%+.2f%%</td>"
+            "<td class='num'>%s USD</td><td class='num'>%s</td></tr>"
+            % (html.escape(str(p.get("strategy")))[:34], html.escape(str(p.get("symbol"))),
+               html.escape(str(p.get("side"))), p.get("net_pct") or 0.0, _usd(p.get("pnl")),
+               "&mdash;" if p.get("stop") is None else "set")
+            for p in sorted(pos, key=lambda x: (x.get("pnl") or 0.0)))
+        live_tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>side</th>"
+                    "<th>unrealized net</th><th>at 1,000 USD</th><th>stop</th></tr>%s</table>"
+                    % live_rows) if pos else "<i>No open position to size.</i>"
+        closed = live.get("closed") or []
+        body = ("<b>%d open position(s) &times; $1,000 = $%s deployed; unrealised %s USD "
+                "(%+.2f%%), still able to reverse.</b> %d closed forward trade(s) are realised "
+                "and sit in the book above, not in this line."
+                % (live.get("n_open") or 0, format(1000 * (live.get("n_open") or 0), ","),
+                   _usd(live.get("open_pnl")), live.get("summary", {}).get("mean_pct") or 0.0,
+                   live.get("n_closed") or 0)
+                + live_tbl)
+    else:
+        by = fwd.get("by_side") or {}
+        side_rows = "".join(
+            "<tr><td>%s</td><td class='num'>%d</td><td class='num'>%.1f%%</td>"
+            "<td class='num'>%+.2f%%</td><td class='num'>%s USD</td></tr>"
+            % (html.escape(k), v["n"], v["win_pct"], v["mean_pct"], _usd(v["sum_pnl"]))
+            for k, v in sorted(by.items()))
+        body = ("<table class='legend'><tr><th>side</th><th>trades</th><th>win</th>"
+                "<th>mean net</th><th>at 1,000/trade</th></tr>%s</table>" % side_rows)
+    return ("<div class='add' style='border-color:#58a6ff'>%s%s%s"
+            "<div style='margin-top:10px'><b>What causes the losing trades</b></div>%s"
+            "<div class='meta'>Source: <code>tools/forward_capital_sim.py</code> "
+            "(<code>reports/forward_capital_sim_*.json</code>), computed on this render from "
+            "<code>reports/forward_observations.jsonl</code> and "
+            "<code>research/hermes_edge_lab/forward_state.json</code>. Costs are the "
+            "observation's own slippage_bps; no fee is invented.</div></div>"
+            % (head, tbl, body, _loss_causes(fwd, live)))
+
+
+def audit_kpi_strip():
+    """One-line census from docs/strategy_hub/audit_summary.json (zoo's recipe).
+
+    Reads the audit artifact rather than recomputing in the hub: the audit is the
+    thing that hashes the CSV, so the page quotes it and shows its timestamp.
+    """
+    p = os.path.join(HUB, "audit_summary.json")
+    if not os.path.exists(p):
+        return ""
+    try:
+        with open(p, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return ""
+    ladder = d.get("ladder") or {}
+
+    def pill(label, val, title=""):
+        return "<span class='pill'%s>%s: <b>%s</b></span>" % (
+            (" title='%s'" % html.escape(title, quote=True)) if title else "",
+            html.escape(str(label)), html.escape(str(val)))
+    bits = [
+        pill("csv trades", "%s" % format(d.get("csv_trades") or 0, ","),
+             "closed trade rows in trade_log.csv"),
+        pill("csv sha", str(d.get("csv_sha256") or "?")[:8], "sha256 prefix of the CSV audited"),
+        pill("duplicate trades", "%s" % format(d.get("duplicate_trades") or 0, ","),
+             "rows repeated on (agent,row,symbol,entry,exit)"),
+        pill("rows with ledger", "%d/%d" % (d.get("rows_with_trades") or 0, d.get("hub_rows") or 0)),
+        pill("no code", d.get("rows_no_code") or 0, "rows without a resolving code_path"),
+        pill("missing spec", d.get("rows_missing_source_doc") or 0,
+             "rows whose source document is absent"),
+        pill("status conflicts", len(ladder.get("conflicts") or []),
+             "published status differs from the recomputed one"),
+        pill("baseline beat", "%d/%d" % (d.get("baseline_beat") or 0,
+                                          d.get("baseline_board_rows") or 0)),
+        pill("open picks", d.get("open_picks") or 0),
+    ]
+    return ("<div class='add' style='border-color:#3fb950'>"
+            "<b>Pick audit &mdash; what the board's own CSV says</b> "
+            "<span class='rule'>(independent re-read by <code>hub_pick_audit</code>; the "
+            "hub does not compute these)</span><br>%s"
+            "<div class='meta'>as of %s &mdash; <a href='audit.html'>full pick audit</a>. "
+            "A conflict is a row whose published status the recomputed evidence does not "
+            "support; it is listed, never silently corrected.</div></div>"
+            % (" ".join(bits), html.escape(str(d.get("generated_at") or "unknown"))))
+
+
 def gate_audit_panel():
     path = os.path.join(ROOT, "research", "hermes_edge_lab", "gate_audit.json")
     if not os.path.exists(path):
@@ -2570,9 +2761,12 @@ def gate_audit_panel():
                    s.get("pf"), s.get("oos_t"), s.get("t_2x_cost"),
                    html.escape(str(s.get("gate"))))
                 for s in ps)
-            out.append("<table class='legend'><tr><th>spec (engine numbers)</th><th>n</th>"
-                       "<th>t clustered</th><th>PF</th><th>OOS t</th><th>t @ 2x cost</th>"
-                       "<th>gate</th></tr>%s</table>" % tr)
+            out.append("<table class='legend'><tr><th>spec (engine numbers)</th><th title='closed round trips after cost'>n</th>"
+                       "<th title='significance counted per entry date, so same-day entries count as one bet'>t clustered</th>"
+                       "<th title='profit factor: total wins / total losses'>PF</th>"
+                       "<th title='out-of-sample t on the slice of history hidden during tuning'>OOS t</th>"
+                       "<th title='t when every trade is charged double the stated cost'>t @ 2x cost</th>"
+                       "<th title='which readiness gate this row clears'>gate</th></tr>%s</table>" % tr)
         out.append("<div class='meta'>Full verdict: %s</div>" % verdict)
         out.append("<div class='meta' style='margin-top:4px'><a href='/code/research/hermes_edge_lab/gate_audit.json' target='_blank'>open gate_audit.json source</a> &middot; panel %s</div>" % pid)
         out.append("</div></details>")
@@ -3384,7 +3578,7 @@ def render(rows, errors, agents):
                     "%d previewed of %d; full log: <a href='trade_log.csv'>trade_log.csv</a>)</div>"
                     "<table class='lbtab' id='closedtb'><tr><th>symbol</th><th>side</th><th>entry px</th><th>exit px</th>"
                     "<th>entry (UTC)</th><th>entry (ET)</th>"
-                    "<th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %%</th><th>stamp</th><th>agent / row</th></tr>"
+                    "<th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %%</th><th title='how the timestamp was recorded: intraday clock vs daily close bar'>stamp</th><th>agent / row</th></tr>"
                     % (len(_rc), len(_recs))) + "".join(_closedrow(r) for r in _rc)
                     + "</table><div id='closed_empty' style='display:none;color:#d29922;font-size:.78rem;margin-top:4px'>"
                     "No preview row has this stamp (the preview is 8 intraday + 8 date-only). "
@@ -3939,6 +4133,7 @@ h2[id]{scroll-margin-top:64px}
 __ERR__
 <div class="tp" id="tp-overview">
 <h2 id="overview">Overview &mdash; the result before the detail</h2>
+__AUDITKPI__
     <span class="audit-kpi" data-audit-summary="/docs/strategy_hub/audit_summary.json">AUDITKPI: summary loaded</span>
 <details class="toc" open><summary>Contents &mdash; what each tab answers</summary><ol>
 <li><a href="#overview">Overview</a> <span class="what">&mdash; the result first: counts, the ladder to real money, per-class performance.</span></li>
@@ -3971,6 +4166,7 @@ __TLDR_FWD__
 <div class="warn"><b>PAPER &mdash; simulated fills only: no live orders, no capital, not investment advice.</b> Open positions are marked against the latest close; <b>last</b>/<b>unrealized</b> read &ldquo;pending first mark&rdquo; until a close lands on them. Entries are at the next market open, so a pick dated today is unfilled until that open &mdash; an entry date can look &ldquo;future&rdquo; at render time without anything being wrong.</div>
 <div class="fresh"><b>Backtest &ne; forward.</b> Every row's mean / t / PF is computed from its closed-trade ledger, and the ledger's <b>tier</b> says whether those trades are <span class='tt tt-bt'>BACKTEST</span> (replayed over past bars) or <span class='tt tt-fwd'>FORWARD paper</span> (marked live, after the rule was written down). Each row in the library carries its test type; only forward-tier trades can ever promote a row, and the ladder says so out loud.</div>
 <details class="zone" open><summary>The forward clock <small>pre-registered tests, gate progress, realised vs expected</small></summary><div class="zonebody">
+__CAPSIM_FWD__
 __GATE2__
 __PREREG__
 __PROGRESS__
@@ -3982,6 +4178,7 @@ __HERMESBOOK__
 __TLDR_LIVE__
 <div class="warn"><b>PAPER &mdash; simulated fills only: no live orders, no capital, not investment advice.</b> Rows are confirmed when a live signal fired (rule written before the bar), entered at the next open, and marked against the latest close by the daily tracker. This is the hub's forward test in progress.</div>
 __LIVESIG__
+__CAPSIM_LIVE__
 </div>
 <div class="tp" id="tp-gates" hidden>
 <h2 id="gates">Gate-Panels &mdash; 11 multi-model audit panels (A&ndash;I, H1/H2), engine-computed; click a panel to open its specs and full verdict</h2>
@@ -4045,6 +4242,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 </div>
 <div class="tp" id="tp-library" hidden>
 <h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
+<div class="eli5"><b>What this page tells you:</b> every registered rule is one row, scored only on its closed trades after fees. The status column says how much proof a rule has earned, and clicking any row shows the math underneath. If a number looks surprising, the tooltips and the glossary explain what it means.</div>
 __TLDR_LIB__
 <div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
@@ -4054,21 +4252,37 @@ __TLDR_LIB__
 __BHLB__
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
 <div style="margin:6px 0">horizon: __HZPILLS__ <button class="h" data-h="all">ALL</button></div>
-<div id="hubtoolbar"><input id="hubsearch" type="text" placeholder="Search id / agent / rule / class / code_path..." autocomplete="off"> <button id="csvexp" type="button">&#11015; CSV export (filtered)</button> <span id="hubcount"></span></div>
+<div id="hubtoolbar"><input id="hubsearch" type="text" placeholder="Search id / agent / rule / class / code_path..." autocomplete="off"> <button id="csvexp" type="button">&#11015; CSV export (filtered)</button> <button id="exptoggle" type="button" title="Hide/show technical columns (evidence, fees, falsifier, data, code, blocked, v4 link)">Expert mode</button> <span id="hubcount"></span></div>
+<details class="zone"><summary>Status ladder &mdash; what each status means in plain English</summary><div class="zonebody">
+<table class="legend"><tr><th>Status</th><th>Plain English</th></tr>
+<tr><td class="st s-OBSERVE">OBSERVE</td><td>Registered but no closed trades yet; nothing measured.</td></tr>
+<tr><td class="st s-ACCUMULATING">ACCUMULATING</td><td>Has a few closed trades &mdash; too few to judge either way.</td></tr>
+<tr><td class="st s-CANDIDATE">CANDIDATE</td><td>Enough trades and a positive edge after cost to take seriously.</td></tr>
+<tr><td class="st s-FORWARD">FORWARD</td><td>Cleared the numeric gate on a large sample; being tested forward.</td></tr>
+<tr><td class="st s-PROVEN">PROVEN</td><td>Large sample, strong edge, positive across both halves of the sample.</td></tr>
+<tr><td class="st s-ELIMINATED">ELIMINATED</td><td>The rule's own falsifier fired; it failed and stays visible.</td></tr>
+<tr><td class="st s-BLOCKED_ON_DATA">BLOCKED_ON_DATA</td><td>Needs data the hub does not have yet; no verdict either way.</td></tr>
+<tr><td class="st s-GATE">GATE</td><td>A filter, not a trading rule &mdash; it never makes trades by design.</td></tr>
+<tr><td class="st s-RETIRED">RETIRED</td><td>No closed trade in over two years; excluded from rankings.</td></tr>
+</table></div></details>
 <table id="hub"><thead><tr>
 <th class="sort" data-k="cls" data-t="s">Class</th>
 <th class="sort" data-k="agent" data-t="s">Agent</th>
 <th class="sort" data-k="name" data-t="s">Strategy</th>
-<th>Side</th>
+<th title="direction of the rule: LONG (bet on rise) or SHORT (bet on fall)">Side</th>
 <th class="sort" data-k="hz" data-t="s">Horizon</th>
 <th class="sort" data-k="rank" data-t="n">Status</th>
-<th>evidence</th>
-<th class="sort" data-k="n" data-t="n">n</th>
-<th class="sort" data-k="gross" data-t="n" title="mean gross return per closed trade, and the round-trip cost deducted to reach the net column">gross &rarr; net</th>
-<th class="sort" data-k="mean" data-t="n">mean net %</th>
-<th class="sort" data-k="t" data-t="n">t (per strategy)</th>
-<th class="sort" data-k="pf" data-t="n">PF</th>
-<th>data</th><th>code</th><th>falsifier</th><th>blocked / why</th><th>Drilldown v4</th></tr></thead>
+<th data-adv="1" title="What record backs this row: a checkable per-trade ledger, or a claimed number">evidence</th>
+<th class="sort" data-k="n" data-t="n"><abbr class="j" title="Closed round trips after cost. Not signals, not open positions.">n</abbr></th>
+<th class="sort" data-k="gross" data-t="n" data-adv="1"><abbr class="j" title="Mean gross return per closed trade before fees, and the round-trip cost deducted to reach the net column.">gross &rarr; net</abbr></th>
+<th class="sort" data-k="mean" data-t="n"><abbr class="j" title="Average return per closed trade, round-trip cost deducted. +3.900 means +3.9% per trade.">mean net %</abbr></th>
+<th class="sort" data-k="t" data-t="n"><abbr class="j" title="How many standard errors the mean sits from zero. Below ~2 it is indistinguishable from noise.">t</abbr> (per strategy)</th>
+<th class="sort" data-k="pf" data-t="n"><abbr class="j" title="Profit factor: total wins divided by total losses. 1.2 = 1.20 won per 1.00 lost.">PF</abbr></th>
+<th data-adv="1" title="The feed the rule reads">data</th>
+<th data-adv="1" title="Repo-relative source file implementing this rule">code</th>
+<th data-adv="1"><abbr class="j" title="The pre-written condition that kills the strategy. Set at registration, never edited afterwards.">falsifier</abbr></th>
+<th data-adv="1" title="Why a row is blocked on data or flagged">blocked / why</th>
+<th data-adv="1" title="Link to the deeper drilldown page for this row">Drilldown v4</th></tr></thead>
 <tbody>__ROWS__</tbody></table>
 </div>
 <script>
@@ -4174,14 +4388,27 @@ __NAV_JS__
     const bs=d.by_symbol||[];
     if(bs.length){
       h+='<div style="margin-top:6px"><b>per-symbol breakdown</b> (the pooled mean is not spread evenly)</div>';
-      h+='<table class="dtab"><tr><th>symbol</th><th>n</th><th>mean %</th><th>t</th><th>win %</th><th>median hold d</th><th>L/S</th><th>first</th><th>last</th></tr>';
-      bs.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.n)+'</td><td>'+esc(x.mean_pct)+'</td><td>'+esc(x.t)+'</td><td>'+esc(x.win_pct)+'</td><td>'+esc(x.med_hold_d)+'</td><td>'+esc(x.long+'/'+x.short)+'</td><td>'+esc(x.first)+'</td><td>'+esc(x.last)+'</td></tr>';});
+      h+='<table class="dtab"><tr><th>symbol</th><th title="closed round trips after cost">n</th><th title="average return per closed trade after cost">mean %</th><th title="mean / standard error; below ~2 is noise">t</th><th>win %</th><th>median hold d</th><th>L/S</th><th>first</th><th>last</th></tr>';
+      bs.forEach(x=>{
+        const sy=x.symbol||'';
+        const sycell=(sy==='n/a')?'<td title="symbol not recorded for this trade">n/a</td>':'<td>'+esc(sy)+'</td>';
+        h+='<tr>'+sycell+'<td>'+esc(x.n)+'</td><td>'+esc(x.mean_pct)+'</td><td>'+esc(x.t)+'</td><td>'+esc(x.win_pct)+'</td><td>'+esc(x.med_hold_d)+'</td><td>'+esc(x.long+'/'+x.short)+'</td><td>'+esc(x.first)+'</td><td>'+esc(x.last)+'</td></tr>';
+      });
       h+='</table>';
     }
     const tr=d.last_trades||[];
     if(tr.length){
-      h+='<table class="dtab"><tr><th>symbol</th><th>side</th><th>entry (UTC)</th><th>entry (ET)</th><th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %</th><th>stamp</th><th>reason</th></tr>';
-      tr.forEach(x=>{h+='<tr><td>'+esc(x.symbol)+'</td><td>'+esc(x.side)+'</td><td>'+esc(x.entry_utc)+'</td><td>'+esc(x.entry_et)+'</td><td>'+esc(x.exit_utc)+'</td><td>'+esc(x.exit_et)+'</td><td>'+esc(x.hold_days)+'</td><td>'+esc(x.net_pct)+'</td><td>'+esc(x.stamp_kind)+'</td><td>'+esc(x.exit_reason)+'</td></tr>';});
+      h+='<table class="dtab"><tr><th>symbol</th><th title="direction + symbol, e.g. LONG ETH">side</th><th>entry (UTC)</th><th>entry (ET)</th><th>exit (UTC)</th><th>exit (ET)</th><th>hold d</th><th>net %</th><th title="how the timestamp was recorded: intraday clock vs daily close bar">stamp</th><th>reason</th></tr>';
+      tr.forEach(x=>{
+        const sym=x.symbol||'';
+        const symcell=(sym==='n/a')?'<td title="symbol not recorded for this trade">n/a</td>':'<td>'+esc(sym)+'</td>';
+        let sd=String(x.side||'').trim().replace(/_/g,' ');
+        if(sym && sd.toUpperCase().indexOf(String(sym).toUpperCase())===-1){ sd += ' '+sym; }
+        const st=x.stamp_kind||'';
+        const stt=st==='intraday'?'stamped on a real intraday clock':st==='date_only'?'stamped on the daily close bar':'stamp kind not recorded';
+        const stlab=st==='intraday'?'intraday clock':st==='date_only'?'daily close bar':st;
+        h+='<tr>'+symcell+'<td>'+esc(sd)+'</td><td>'+esc(x.entry_utc)+'</td><td>'+esc(x.entry_et)+'</td><td>'+esc(x.exit_utc)+'</td><td>'+esc(x.exit_et)+'</td><td>'+esc(x.hold_days)+'</td><td>'+esc(x.net_pct)+'</td><td title="'+stt+'">'+esc(stlab)+'</td><td>'+esc(x.exit_reason)+'</td></tr>';
+      });
       h+='</table><div style="color:#8b949e;font-size:.74rem;margin-top:4px">last '+(tr.length)+' of this row&#39;s closed trades; the bucket holds all of them.</div>';
     } else { h+='<div style="color:#8b949e;margin-top:6px">No per-trade rows for this strategy.</div>'; }
     return h+'</div>';
@@ -4229,6 +4456,21 @@ __NAV_JS__
   // section sits inside a hidden tab, so the browser's own anchor jump is a no-op.
   show(id,false,!!map[_hashTab]);
 })();
+(function(){
+  var btn=document.getElementById('exptoggle'), tb=document.getElementById('hub');
+  if(!btn || !tb) return;
+  var adv=[].slice.call(tb.querySelectorAll('thead th[data-adv]'));
+  var idx=adv.map(function(th){ return [].slice.call(th.parentNode.children).indexOf(th); });
+  function apply(){
+    var on=btn.classList.contains('on');
+    adv.forEach(function(th){ th.style.display = on ? '' : 'none'; });
+    tb.querySelectorAll('tbody tr.row').forEach(function(r){
+      idx.forEach(function(i){ var c=r.children[i]; if(c) c.style.display = on ? '' : 'none'; });
+    });
+  }
+  btn.onclick=function(){ btn.classList.toggle('on'); apply(); };
+  apply();
+})();
 </script></body></html>"""
     page = (page.replace("__COUNT__", str(len(rows)))
                 .replace("__NAGENTS__", str(len(agents)))
@@ -4237,6 +4479,7 @@ __NAV_JS__
                 .replace("__SUMMARY__", summary)
                 .replace("__VERDICT__", verdict_html)
                 .replace("__TLDR__", tldr)
+                .replace("__AUDITKPI__", audit_kpi_strip())
                 .replace("__TLDR_OV__", _tl_ov)
                 .replace("__TLDR_LIB__", _tl_lib)
                 .replace("__TLDR_FWD__", _tl_fwd)
@@ -4275,6 +4518,8 @@ __NAV_JS__
                 .replace("__AUDITISSUES__", audit_issues_panel(rows))
                 .replace("__HERMESBOOK__", hermes_forward_panel())
                 .replace("__LIVESIG__", live_signals_panel())
+                .replace("__CAPSIM_FWD__", capital_sim_panel("forward"))
+                .replace("__CAPSIM_LIVE__", capital_sim_panel("livesig"))
                 .replace("__GATEAUDIT__", gate_audit_panel())
                 .replace("__NT__", str(len(_recs)))
                 .replace("__CLOSED__", str(len(_recs)))
