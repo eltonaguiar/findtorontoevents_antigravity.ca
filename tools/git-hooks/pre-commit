@@ -1,0 +1,8 @@
+#!/bin/sh
+# Refuse to commit credentials. Installed by:
+#   git config core.hooksPath tools/git-hooks
+# The rules live in tools/scan_credentials_git.py so the hook and the scanner
+# cannot drift apart.
+set -e
+root=$(git rev-parse --show-toplevel 2>/dev/null || echo .)
+exec python3 "$root/tools/scan_credentials_git.py" --staged
