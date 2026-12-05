@@ -326,6 +326,14 @@ jobs:
           # index rewrite, so MAX_TOTAL_SECONDS is a genuine retry allowance.
           SAFE_COMMIT_INDEX_ONLY: "1"
           MAX_TOTAL_SECONDS: "1500"
+          # Fetch cost, measured twice on 2026-12-05: a full fetch of origin/main
+          # exceeded 420s (run 47546956701 died at the 120s default, 8 attempts;
+          # run 47555293590 died at rc=124 on four 420s attempts). The download is
+          # the whole problem — the commit and push after it cost ~0.6s. The helper
+          # now asks for a BLOBLESS fetch first (trees+commits only: 0.54s / 1.8MB
+          # for this repo's 52k files, versus >420s with blobs) and falls back to a
+          # full fetch only if that is refused. 600s covers one full-fetch fallback.
+          GIT_NET_TIMEOUT: "600"
           # Desync from the :53 hourly pack so attempt-1 is less likely to
           # collide with other [skip ci] writers (#1400 jitter defaults are 12s).
           SAFE_COMMIT_INITIAL_JITTER_MAX: "90"

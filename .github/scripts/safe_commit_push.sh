@@ -175,11 +175,44 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         fi
         echo "=== Index-only push attempt $_attempt/$MAX_RETRIES (budget ${MAX_TOTAL_SECONDS}s) ==="
 
-        if ! timeout "${GIT_NET_TIMEOUT}" git fetch -q --no-tags --no-recurse-submodules origin main 2>&1 | _sanitize; then
-            echo "::warning::fetch of origin/main failed on index-only attempt $_attempt"
+        # Report the fetch's rc and duration: a killed fetch (rc 124) produces no
+        # git output at all, so without this the log read as a race loss when the
+        # real problem was GIT_NET_TIMEOUT=120 on a network fetch that needs
+        # longer (run 47546956701: attempts 1-8 each died at exactly 120s).
+        _fetch_start=$(date +%s)
+        _fetch_rc=0
+        _fetch_out=""
+        _fetch_mode="full"
+        # A blobless fetch moves only commits and trees. The difference here is
+        # not marginal: a blobless clone of this repo's whole 52,062-file tree
+        # takes 0.54s / 1.8MB, while a FULL fetch of the same repo exceeded
+        # 420s on a hosted runner (run 47555293590: rc=124 four times in a row,
+        # 4 x 420s = the entire 1500s budget spent on nothing). This mode never
+        # needs origin's blob contents — the tree is assembled from origin's
+        # tree objects plus files already in our working tree — so ask for the
+        # cheap half first and fall back to a full fetch if the server or the
+        # local git refuses the filter.
+        if [ "${SAFE_COMMIT_BLOBLESS_FETCH:-1}" = "1" ]; then
+            _fetch_out=$(timeout "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
+            if [ "$_fetch_rc" -eq 0 ]; then
+                _fetch_mode="blobless"
+            fi
+        fi
+        if [ "$_fetch_rc" -ne 0 ]; then
+            _fetch_rc=0
+            _fetch_out=$(timeout "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
+            _fetch_mode="full (blobless refused)"
+        fi
+        _fetch_took=$(( $(date +%s) - _fetch_start ))
+        if [ -n "$_fetch_out" ]; then
+            printf '%s\n' "$_fetch_out" | _sanitize
+        fi
+        if [ "$_fetch_rc" -ne 0 ]; then
+            echo "::warning::fetch of origin/main failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
             _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
             continue
         fi
+        echo "fetched origin/main in ${_fetch_took}s (${_fetch_mode})"
         _base=$(git rev-parse --verify -q FETCH_HEAD || true)
         if [ -z "$_base" ]; then
             echo "::warning::no FETCH_HEAD after fetch on index-only attempt $_attempt"
