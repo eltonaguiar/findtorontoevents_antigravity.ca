@@ -40,6 +40,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 CACHE = ROOT / "data" / "cache" / "hub_scan"
+try:
+    from panel_paths import panel_file
+except ImportError:  # direct-run fallback
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+    from panel_paths import panel_file
 OUT = ROOT / "research" / "theory_lab" / "market_neutral_ledger.json"
 
 from alpha_engine.audit3_tribunal import (  # noqa: E402
@@ -67,13 +73,15 @@ BASKETS = {
 }
 COST_BPS = {"CRYPTO": 15, "EQUITY": 10, "ETF": 8, "FOREX": 5,
             "COMMODITY": 12, "BOND": 8, "FUTURES": 10}
-VIX = CACHE / "VIX_1d.csv"
+def _vix_path():
+    p = panel_file("VIX")
+    return p if p else str(CACHE / "VIX_1d.csv")
 
 
 def load(sym):
-    safe = sym.replace("=", "_").replace("^", "").replace("/", "_")
-    path = CACHE / ("%s_1d.csv" % safe)
-    if not path.exists():
+    p = panel_file(sym)
+    path = __import__("pathlib").Path(p) if p else None
+    if path is None or not path.exists():
         return None
     rows = []
     with open(path) as fh:
