@@ -1001,6 +1001,7 @@ def benchmark_vs_spy(s):
     # of inventing an excess for it.
     is_bench = str(s.get("id") or "").upper() == "BH-SPY"
     return {"benchmark": "SPY buy-and-hold", "window": "%s to %s" % (a, b),
+            "ann_method": "vintage-portfolio-compounded (cohort mean, entry-date vintages)",
             "strat_ann_pct": round(strat, 1), "bench_ann_pct": round(bench, 1),
             "excess_ann_pct": 0.0 if is_bench else round(strat - bench, 1),
             "verdict": "IS_BENCHMARK" if is_bench else
