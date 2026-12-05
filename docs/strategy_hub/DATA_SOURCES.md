@@ -10,6 +10,20 @@
 - **Free & cached** = already available offline (data/cache/*). **Needs acquisition** = blocked until a subscription/API is provisioned.
 - Cost figures are for planning; verify pricing with the vendor before committing.
 
+## Grounding & Data-Kind Labels (self-check standard)
+
+Every hub row MUST be readable as one of these data kinds — no unlabeled numbers:
+
+| Label | Meaning | How to verify on the row |
+|---|---|---|
+| **BACKTEST** | Stats computed from historical trades (real downloaded data) | `evidence.trades` non-empty; `data_source` names the real feed (e.g. "yfinance (W1 verified backtest…)"); status is ladder-derived (CANDIDATE / ACCUMULATING / ELIMINATED / OBSERVE) |
+| **FORWARD / PAPER** | Stats from forward paper-trading after a registered forward_start | `paper_book` present; `evidence.window` or `status_note` mentions forward/paper; forward_start in pre-registration |
+| **PROVISIONAL** | n<100 but strong validation | status ACCUMULATING + status_note states the n gap explicitly |
+| **BLOCKED_ON_DATA** | No trades yet — data missing | `evidence` empty or n=0; `data_source` states what is MISSING/needed (NOT a measured result). A data_source recommendation on a BLOCKED row is a *plan*, not evidence. |
+| **ELIMINATED / RETIRED / GATE** | Failed / deprecated / safety gate | ladder verdict from real trades (or designated safety gate) |
+
+Self-check rule: never quote `mean/t/PF/Sharpe` for a BLOCKED row (n=0). Never call a backtest result "forward". If a row has no trades, its `data_source` field must say what's missing (or what feed would unblock it) — not present a result.
+
 ---
 
 ## Per-Asset-Class Data-Source Inventory
