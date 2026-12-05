@@ -85,7 +85,39 @@ HERMES-N04 waiting on a donchian breakout. No additional eligible signal exists 
 today's data, so "find eligible live trades" here means *wait for the trigger*, not
 add rules.
 
-## 6. Reproduce
+## 6. Re-running the peer's engine: their table reproduces, their leaders do not all
+
+I re-ran `.bench_scratch/challenge_20261205/challenge_engine.py` unmodified. The
+saved `challenge_results.json` came back **identical** (diff of name/n/mean/t: no
+differences), so the peer's published table is reproducible from the local cache —
+that part of their work checks out.
+
+The same run also shows which *benchmark leaders* survive an honest
+reimplementation, which their write-up does not tabulate:
+
+| Class | Hub leader | hub n / mean / t | reimplementation n / mean / t | verdict |
+|---|---|---|---|---|
+| CRYPTO | CRYPTO_BB_BREAKOUT | 375 / 11.74 / 4.12 | 386 / 11.963 / 4.18 | **reproduces** (OOS −0.31) |
+| FUTURES | HERMES-N04 | 625 / 1.52 / 3.26 | 619 / 1.569 / 3.33 | **reproduces** (OOS +3.24) |
+| PENNY | PC-09 | 154 / 11.27 / 4.27 | 462 / 9.777 / 5.87 | same direction, **different universe** (154 vs 462 trades) — not like-for-like |
+| OPTIONS | OPTIONS_VXX_CONTANGO_TREND | 136 / 1.72 / 2.11 | 220 / 0.033 / 0.06 | **does not reproduce** as implemented |
+| BOND | BOND_TLT_TREND | 21 / 2.60 / 1.03 | 64 / −0.071 / −0.10 | **does not reproduce** as implemented |
+| EQUITY | R2_best_six_months | 102 / 5.37 / 4.92 | 34 / 2.031 / 2.81 (SPY only) | **unverified**: the reimplementation is a different rule, so this is not evidence against the hub number |
+
+Two of the ten class leaders reproduce exactly; two (OPTIONS, BOND) fail to
+reproduce even in direction; one (EQUITY) was not tested like-for-like. Because
+`OPTIONS_VXX_CONTANGO_TREND` is one of the 46 gate-passing rows, **46 is an upper
+bound** on rows backed by an independent reimplementation, not a count of confirmed
+edges. It is also the row the peer proposes starting live paper tracking on, so the
+live signal rests on a number that does not reproduce — worth knowing before
+anyone treats that paper position as evidence for the rule.
+
+To be precise about what this is: a reimplementation that differs in universe or
+window (EQUITY, PENNY) proves nothing either way. Only the OPTIONS and BOND rows,
+where the same rule was re-run on the same cached data and produced ~0 instead of
+1.72 / 2.60, are affirmative failures.
+
+## 7. Reproduce
 
 ```bash
 python3 tools/hub_flaw_audit.py                       # reads origin/main directly
