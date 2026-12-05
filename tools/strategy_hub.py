@@ -1281,7 +1281,8 @@ def symbol_stats(trades):
     """
     by = {}
     for t_ in trades:
-        s = t_.get("symbol") or "?"
+        t_ = _split_side_symbol(t_)
+        s = t_.get("symbol") or "n/a"
         b = by.setdefault(s, {"symbol": s, "nets": [], "holds": [], "first": None,
                               "last": None, "long": 0, "short": 0})
         if isinstance(t_.get("net_pct"), (int, float)):
@@ -1291,7 +1292,7 @@ def symbol_stats(trades):
             b["holds"].append((c - a).total_seconds() / 86400.0)
             b["first"] = b["first"] or a
             b["last"] = c
-        b["long" if str(t_.get("side")).upper() == "LONG" else "short"] += 1
+        b["long" if str(t_.get("side")).upper() in ("LONG", "BUY") else "short"] += 1
     out = []
     for s, b in by.items():
         nets = b["nets"]
@@ -1409,6 +1410,47 @@ def _bracket_ok(x):
     return bool(tp is not None and sl is not None and tb)
 
 
+
+
+_SIDE_SYMBOL_RE = re.compile(r"^(LONG|SHORT|BUY|SELL)[_ ]([A-Za-z0-9.=^:\-]+)$")
+_PAIR_SIDE_RE = re.compile(r"^(LONG|BUY)[_ ]([A-Za-z0-9.=^:\-]+)[_ ](SHORT|SELL)[_ ]([A-Za-z0-9.=^:\-]+)$")
+
+def _split_side_symbol(x):
+    """Recover symbol+side when a submission packed both into 'side'.
+
+    Some ledgers record side as 'LONG_ETH' / 'SHORT_USDCHF=X' with no separate
+    symbol field. Split it so the symbol column shows the instrument and the
+    side column shows LONG/SHORT; leave already-clean trades untouched."""
+    side = x.get("side")
+    sym = x.get("symbol") or x.get("ticker") or x.get("proxy")
+    if side is None:
+        return x
+    m = _SIDE_SYMBOL_RE.match(str(side).strip())
+    if m and not sym:
+        out = dict(x)
+        out["side"] = m.group(1)
+        out["symbol"] = m.group(2)
+        return out
+    pm = _PAIR_SIDE_RE.match(str(side).strip())
+    if pm and not sym:
+        out = dict(x)
+        out["side"] = "LONG"
+        out["symbol"] = "%s/%s (pair %s %s)" % (pm.group(2), pm.group(4), pm.group(1), pm.group(3))
+        return out
+    return x
+
+def _norm_side(x):
+    """Display side: replace underscore with space when a symbol is packed in."""
+    s = str(x.get("side") or "")
+    pm = _PAIR_SIDE_RE.match(s.strip())
+    if pm:
+        return "%s %s %s %s" % (pm.group(1), pm.group(2), pm.group(3), pm.group(4))
+    m = _SIDE_SYMBOL_RE.match(s.strip())
+    if m:
+        return "%s %s" % (m.group(1), m.group(2))
+    return s
+
+
 def _trade_row(s, x, idx=0):
     """One closed trade, normalised for display and for trade_log.csv."""
     _kind = _stamp_kind(x.get("entry_ts") or x.get("signal_ts"), x.get("exit_ts"))
@@ -1417,10 +1459,11 @@ def _trade_row(s, x, idx=0):
     xu, xe = _stamp(x.get("exit_ts"), _date_only)
     a = _dts(x.get("entry_ts") or x.get("signal_ts"))
     b = _dts(x.get("exit_ts"))
+    _x = _split_side_symbol(x)
     return {
         "trade_id": "%s:%s:%d" % (s.get("agent"), s.get("id"), idx),
         "agent": s.get("agent"), "row_id": s.get("id"), "row": s.get("name"),
-        "symbol": x.get("symbol"), "side": x.get("side"),
+        "symbol": _x.get("symbol"), "side": _x.get("side"),
         "entry_utc": eu, "entry_et": ee, "exit_utc": xu, "exit_et": xe,
         "hold_days": round((b - a).total_seconds() / 86400.0, 2) if (a and b) else None,
         "gross_pct": x.get("gross_pct"), "net_pct": x.get("net_pct"),
@@ -2564,6 +2607,170 @@ def _load_qol_searchcsv_js():
 def _load_qol_navigator_js():
     return _load_qol_js("strategy_hub_qol_navigator.js")
 
+def registry_coverage_stats(rows, registry_path=None):
+    """Coverage numbers behind registry_coverage_panel().
+
+    Shared with the overview TL;DR so the two places that quote the caveat can
+    never drift apart - the panel and the prose must name the same counts.
+    Returns None when the registry file cannot be read.
+    """
+    p = registry_path or os.path.join(ROOT, "reports", "hypothesis_registry.json")
+    try:
+        with open(p, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    hyp = doc.get("hypotheses") if isinstance(doc, dict) else doc
+    if isinstance(hyp, dict):
+        hyp = list(hyp.values())
+    if not isinstance(hyp, list) or not hyp:
+        return None
+
+    def _keys(d):
+        """Identity fields only. `family` is deliberately NOT here: it is a coarse
+        grouping (H-310's duration_momentum is a BOND elimination; a board row with
+        the same family name is a different rule), so matching on it would report a
+        registered rule as boarded because someone else used the same label."""
+        out = set()
+        for k in ("id", "name", "strategy_name", "strategy_id"):
+            v = d.get(k)
+            if isinstance(v, str) and v.strip():
+                out.add(v.strip().lower())
+        return out
+
+    def _filed(x):
+        """The registration date, from whichever field this entry carries."""
+        for k in ("pre_reg_date", "pre_registered_utc", "registered_at",
+                  "registered_utc", "first_registered_at", "id_assigned_utc",
+                  "decided_at"):
+            v = x.get(k)
+            if isinstance(v, str) and len(v) >= 10:
+                return v[:10]
+        return ""
+
+    def _cls(x):
+        v = x.get("asset_class") or (x.get("tags") or [None])[0]
+        return str(v or "?").upper()
+
+    row_keys = set()
+    for s in rows:
+        row_keys |= _keys(s)
+    hyp_keys = set()
+    for x in hyp:
+        if isinstance(x, dict):
+            hyp_keys |= _keys(x)
+
+    off, on = [], []
+    for x in hyp:
+        if not isinstance(x, dict) or not x.get("id"):
+            continue
+        (on if (_keys(x) & row_keys) else off).append(x)
+    unregistered = [s for s in rows if not (_keys(s) & hyp_keys)]
+
+    # Newest first, and the recent window is what the table shows. Sorting by class
+    # put a rule filed this morning behind forty older cells of the same class, so
+    # the cap hid exactly the work a reader came to see.
+    dated = sorted((x for x in off if _filed(x)), key=_filed, reverse=True)
+    undated = sorted((x for x in off if not _filed(x)), key=lambda x: str(x.get("id")))
+    ordered = dated + undated
+    recent_days = 7
+    cutoff = ""
+    if dated:
+        try:
+            cutoff = (_dt.date.fromisoformat(_filed(dated[0]))
+                      - _dt.timedelta(days=recent_days)).isoformat()
+        except ValueError:
+            cutoff = ""
+    recent = [x for x in ordered if cutoff and _filed(x) >= cutoff]
+    older = [x for x in off if x not in recent]
+    return {"hyp": hyp, "off": off, "on": on, "unregistered": unregistered,
+            "undated": undated, "ordered": ordered, "recent": recent,
+            "older": older, "cutoff": cutoff, "recent_days": recent_days,
+            "_cls": _cls, "_filed": _filed}
+
+
+def registry_coverage_panel(rows, registry_path=None):
+    """Registered hypotheses that carry no row on this board.
+
+    reports/hypothesis_registry.json is the append-only pre-registration record:
+    a rule is written down with its falsifier BEFORE it is measured. The board is
+    a different object - it only shows rules an agent submitted with evidence. So
+    a registered hypothesis nobody submitted was invisible here, and a reader
+    could not tell "nobody tried this" from "tried and never filed". This panel
+    names every registry entry with no row, and every row that matches no
+    registry entry (evidence produced before the rule was written down).
+
+    It promotes nothing. A registry entry has no track record; a board row's
+    status still comes only from its own closed-trade ledger.
+    """
+    _st = registry_coverage_stats(rows, registry_path)
+    if not _st:
+        return ""
+    hyp, off, on = _st["hyp"], _st["off"], _st["on"]
+    unregistered, undated = _st["unregistered"], _st["undated"]
+    recent, older, cutoff = _st["recent"], _st["older"], _st["cutoff"]
+    recent_days, ordered = _st["recent_days"], _st["ordered"]
+    _filed, _cls = _st["_filed"], _st["_cls"]
+    if not off and not unregistered:
+        return ""
+    shown = recent[:80] if recent else ordered[:40]
+
+    trs = []
+    for x in shown:
+        post = ""
+        if str(x.get("m107_status") or "").upper().startswith("POST_HOC"):
+            post = " <span class='lag' title='filed after the result was known'>post-hoc</span>"
+        label = str(x.get("name") or x.get("strategy_name") or x.get("family") or "")
+        trs.append(
+            "<tr><td class='st'>%s</td><td>%s</td><td>%s%s</td><td>%s</td>"
+            "<td>%s</td><td class='num'>%s</td></tr>"
+            % (html.escape(str(x.get("id"))), html.escape(_cls(x)),
+               html.escape(label[:90]), post,
+               html.escape(str(x.get("status") or "?")),
+               html.escape(str(x.get("verdict") or "")[:26]),
+               html.escape(_filed(x) or "-")))
+
+    by_class = {}
+    for x in off:
+        by_class[_cls(x)] = by_class.get(_cls(x), 0) + 1
+    breakdown = ", ".join("%s %d" % (k, v) for k, v in sorted(by_class.items()))
+    head = ("<p class='meta'>reports/hypothesis_registry.json is append-only and is a "
+            "different object from this board: registration comes before measurement, a "
+            "row comes after. Off-board by class: %s. A registered rule has <b>no</b> "
+            "track record until it has closed trades, so nothing here is a candidate.</p>"
+            % html.escape(breakdown or "none"))
+    if recent:
+        scope = ("<p>%d rule(s) filed in the last %d days of registry activity (since %s); "
+                 "%d older date-less registration(s) stay in the file.</p>"
+                 % (len(recent), recent_days, html.escape(cutoff),
+                    len(undated))) if undated else (
+                 "<p>%d rule(s) filed in the last %d days of registry activity (since %s). "
+                 "%d older registered rule(s) are not listed here.</p>"
+                 % (len(recent), recent_days, html.escape(cutoff), len(older)))
+    else:
+        scope = "<p>Newest %d of %d registered rule(s) with no row.</p>" % (len(shown), len(off))
+    more = ("" if len(recent) <= len(shown) else
+            "<div class='meta'>showing newest %d of %d recent; the rest are in "
+            "<a href='/code/reports/hypothesis_registry.json'>the registry file</a>.</div>"
+            % (len(shown), len(recent)))
+    unreg = ""
+    if unregistered:
+        unreg = ("<p><b>%d board row(s) match no registry entry</b> &mdash; their evidence "
+                 "was produced before the rule was written down, so it is a post-hoc "
+                 "result even where the row reads like a prediction.</p>" % len(unregistered))
+    return (
+        "<div class='add' style='border-color:#58a6ff'>"
+        "<h3 style='margin:0 0 6px'>Hypothesis registry &mdash; %d registered rule(s), "
+        "%d with no row on this board</h3>%s%s"
+        "%s<table><thead><tr><th>id</th><th>class</th><th>registered rule</th>"
+        "<th>status</th><th>verdict</th><th>filed</th></tr></thead><tbody>%s</tbody></table>"
+        "%s%s</div>"
+        % (len(hyp), len(off), head, scope,
+           ("<p>%d of %d registered rule(s) do carry a board row.</p>" % (len(on), len(hyp)))
+           if on else "",
+           "".join(trs), more, unreg))
+
+
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
@@ -3522,17 +3729,24 @@ source: __TOPCODE__<br>
             "</dl></div>"
             % (name, tried, have, _beat_line, _best_line, _fwd_line, _logs_line))
 
+    _st = registry_coverage_stats(rows) or {}
+    _cov_line = ("" if not _st.get("off") else
+                 " One caveat on the count: <b>%d</b> of the <b>%d</b> rules in the "
+                 "pre-registration file have no row here, and <b>%d</b> of these rows "
+                 "match no registry entry &mdash; those results were produced before the "
+                 "rule was written down (panel at the foot of this tab)."
+                 % (len(_st["off"]), len(_st["hyp"]), len(_st["unregistered"])))
     _tl_ov = _tl(
         "Overview",
         "Put every registered rule's real record on one page, in the order a decision is "
         "made: how much exists, how much has actually closed, and how far it is from real "
         "money.",
         "<b>%d</b> rules from <b>%d</b> agent(s); <b>%d</b> have a closed-trade record; "
-        "<b>%d</b> baseline-tested. <b>%d</b> rule(s) clear every numeric gate %s."
+        "<b>%d</b> baseline-tested. <b>%d</b> rule(s) clear every numeric gate %s.%s"
         % (len(rows), len(agents), len(tracked_all), len(_lb_all), len(_gate_distinct),
            ("&mdash; but with 0 forward trades in the registry, that is backtest evidence "
             "only" if not _fwd_trades_n else
-            "&mdash; %d of them on forward trades" % _fwd_test_n)))
+            "&mdash; %d of them on forward trades" % _fwd_test_n), _cov_line))
 
     _tl_lib = _tl(
         "Strategy Library",
@@ -3725,6 +3939,7 @@ h2[id]{scroll-margin-top:64px}
 __ERR__
 <div class="tp" id="tp-overview">
 <h2 id="overview">Overview &mdash; the result before the detail</h2>
+    <span class="audit-kpi" data-audit-summary="/docs/strategy_hub/audit_summary.json">AUDITKPI: summary loaded</span>
 <details class="toc" open><summary>Contents &mdash; what each tab answers</summary><ol>
 <li><a href="#overview">Overview</a> <span class="what">&mdash; the result first: counts, the ladder to real money, per-class performance.</span></li>
 <li><a href="#library">Strategy Library</a> <span class="what">&mdash; every registered rule with its closed-trade record.</span></li>
@@ -3739,6 +3954,7 @@ __VERDICT__
 __TLDR__
 __READGUIDE__
 __MONEY__
+__REGCOV__
 </div>
 <div class="tp" id="tp-audit" hidden>
 <h2 id="audit">Audit &amp; Data &mdash; where every number comes from, and what it cannot say</h2>
@@ -4038,6 +4254,7 @@ __NAV_JS__
                 .replace("__HZPILLS__", hz_pills)
                 .replace("__BHLB__", lb_html)
                 .replace("__MONEY__", money_html)
+                .replace("__REGCOV__", registry_coverage_panel(rows))
                 .replace("__SHAPE__", trade_shape_panel(rows))
                 .replace("__VARIATIONS__", variation_panel())
                 .replace("__GLOSSARY__", glossary_panel())
