@@ -8,7 +8,12 @@
       "name": "Cross-sectional funding-rate carry (MARKET_NEUTRAL)",
       "asset_class": "CRYPTO",
       "side": "MARKET_NEUTRAL",
-      "universe": ["BTC-USD", "ETH-USD", "SOL-USD", "BNB-USD"],
+      "universe": [
+        "BTC-USD",
+        "ETH-USD",
+        "SOL-USD",
+        "BNB-USD"
+      ],
       "data_source": "funding_*.csv (all 4 pairs cached)",
       "signal": "Rank 4 majors by 8h funding rate. Long the cheapest-funding, short the most-expensive-funding. Rebalance weekly or when funding spread inverts.",
       "entry": "Next open after signal publish",
@@ -19,14 +24,21 @@
       "required_n": 100,
       "falsifier": "Mean net <= 0 at n>=100, OR the spread between long and short leg's funding does not predict the next 7d return gap.",
       "b_and_h_excess": "Automatic for market-neutral book (long + short leg cancel the level). Benchmark: equal-weight basket of the 4 majors.",
-      "dependencies": ["funding_*.csv freshness check to at least 2019-01"]
+      "dependencies": [
+        "funding_*.csv freshness check to at least 2019-01"
+      ]
     },
     {
       "id": "CRYPTO-MOM-LS-01",
       "name": "Momentum-vol break long/short (SHORT laggard, LONG leader)",
       "asset_class": "CRYPTO",
       "side": "BOTH",
-      "universe": ["BTC-USD", "ETH-USD", "SOL-USD", "BNB-USD"],
+      "universe": [
+        "BTC-USD",
+        "ETH-USD",
+        "SOL-USD",
+        "BNB-USD"
+      ],
       "data_source": "yfinance daily OHLC (all 4 pairs cached)",
       "signal": "Rank the 4 majors by 30d momentum. Long the top-1, short the bottom-1 equal-weight.",
       "entry": "Next open after signal publish",
@@ -36,7 +48,9 @@
       "required_n": 100,
       "falsifier": "Mean net <= 0 at n>=100, OR the short leg alone is net-negative (if the short leg loses money, the alpha is just long exposure).",
       "b_and_h_excess": "Relative-value book reduces B&H drag vs R18's directional long-only. Benchmark: equal-weight basket of the 4 majors.",
-      "dependencies": ["Shares R18's cached universe; no new data needed."]
+      "dependencies": [
+        "Shares R18's cached universe; no new data needed."
+      ]
     },
     {
       "id": "CRYPTO-ETHBTC-GATE-01",
@@ -44,7 +58,12 @@
       "asset_class": "CRYPTO",
       "side": "LONG",
       "parent": "R18_crypto_monthly_rp_mom",
-      "universe": ["BTC-USD", "ETH-USD", "SOL-USD", "BNB-USD"],
+      "universe": [
+        "BTC-USD",
+        "ETH-USD",
+        "SOL-USD",
+        "BNB-USD"
+      ],
       "data_source": "yfinance daily OHLC (ETH/BTC both cached)",
       "signal": "R18 base signal (monthly risk-parity momentum on 4 majors) gated: only enter R18 long when ETH/BTC 30d z-score > 0 (ETH outperforming -> risk-on). Flat when z<0.",
       "entry": "Next open after R18 signal publish, conditional on gate pass",
@@ -54,7 +73,9 @@
       "required_n": 100,
       "falsifier": "Gated version's t must be >= R18's clustered t (1.44) at n>=100; if the gate filters out too many months, n drops below 100.",
       "b_and_h_excess": "Same benchmark as R18 (B&H of the 4-major universe). Gate should cut R18's worst months.",
-      "dependencies": ["ETH/BTC daily bars (both cached). No new data needed."]
+      "dependencies": [
+        "ETH/BTC daily bars (both cached). No new data needed."
+      ]
     },
     {
       "id": "EQUITY-R2-BREADTH-01",
@@ -62,7 +83,18 @@
       "asset_class": "EQUITY",
       "side": "LONG",
       "parent": "R2_best_six_months",
-      "universe": ["SPY", "QQQ", "DIA", "IWM", "EFA", "EEM", "SMH", "GLD", "HYG", "EWJ"],
+      "universe": [
+        "SPY",
+        "QQQ",
+        "DIA",
+        "IWM",
+        "EFA",
+        "EEM",
+        "SMH",
+        "GLD",
+        "HYG",
+        "EWJ"
+      ],
       "data_source": "yfinance (all 10 symbols cached in data/cache/ooshunt/EQUITY/)",
       "signal": "R2 base signal (Nov-Apr seasonality) expanded to 10 ETFs. Enter all 10 at first trading day of November, exit at first trading day of May.",
       "entry": "Open of first session in November",
@@ -72,7 +104,9 @@
       "required_n": 200,
       "falsifier": "Mean net <= 0 at n>=200, OR the added ETFs (SMH/GLD/HYG/EWJ) contribute negative Nov-Apr excess.",
       "b_and_h_excess": "Benchmark: equal-weight buy-and-hold of the 10-ETF universe, Nov-Apr only.",
-      "dependencies": ["Verify SMH/GLD/HYG/EWJ data start dates are sufficient."]
+      "dependencies": [
+        "Verify SMH/GLD/HYG/EWJ data start dates are sufficient."
+      ]
     },
     {
       "id": "EQUITY-R2-MOM-OVERLAY-01",
@@ -80,7 +114,14 @@
       "asset_class": "EQUITY",
       "side": "LONG",
       "parent": "R2_best_six_months",
-      "universe": ["SPY", "QQQ", "DIA", "IWM", "EFA", "EEM"],
+      "universe": [
+        "SPY",
+        "QQQ",
+        "DIA",
+        "IWM",
+        "EFA",
+        "EEM"
+      ],
       "data_source": "yfinance (all 6 symbols cached)",
       "signal": "R2 base Nov-Apr entry at Nov open. At start of January and start of March, re-rank the 6 ETFs by 30d momentum and keep only the top-4 (drop the weakest 2). Hold remaining till May.",
       "entry": "Nov open (initial), Jan open (1st rebalance), Mar open (2nd rebalance)",
@@ -90,7 +131,9 @@
       "required_n": 300,
       "falsifier": "t at n>=300 < 2.0, OR the Jan/Mar rebalances add more P&L drag than they remove (full-hold version outperforms the rebalanced version).",
       "b_and_h_excess": "Benchmark: buy-and-hold of the 6-ETF universe, Nov-Apr (unchanged).",
-      "dependencies": ["No new data. Logic change only (add rebalance rules)."]
+      "dependencies": [
+        "No new data. Logic change only (add rebalance rules)."
+      ]
     },
     {
       "id": "MEMECOIN-SWEEP-01",
@@ -98,7 +141,13 @@
       "asset_class": "MEMECOIN",
       "side": "LONG",
       "parent": "R13_meme_rev",
-      "universe": ["DOGE-USD", "SHIB-USD", "PEPE-USD", "BONK-USD", "FLOKI-USD"],
+      "universe": [
+        "DOGE-USD",
+        "SHIB-USD",
+        "PEPE-USD",
+        "BONK-USD",
+        "FLOKI-USD"
+      ],
       "data_source": "binance (all 5 symbols cached in data/cache/ooshunt/MEMECOIN/)",
       "signal": "RSI(14) < 30 AND close < 50d SMA AND 2+ consecutive down closes. Entry at next open. One position per symbol (dedup: skip if already in position). Exit: 5-bar time stop OR +8% TP / -5% SL.",
       "entry": "Next open (avoid frozen-close quantization artifact)",
@@ -108,7 +157,9 @@
       "required_n": 30,
       "falsifier": "Mean net <= 0 at n>=30, OR n < 30 after deduplication (signal too rare on 5-symbol universe).",
       "b_and_h_excess": "Benchmark: equal-weight buy-and-hold of the 5 memecoins over the same window.",
-      "dependencies": ["Verify PEPE/SHIB close precision (1e-6 quantization) — if still quantized, flag as data blocker."]
+      "dependencies": [
+        "Verify PEPE/SHIB close precision (1e-6 quantization) \u2014 if still quantized, flag as data blocker."
+      ]
     },
     {
       "id": "PENNY-SEASONALITY-SWEEP-01",
@@ -126,7 +177,9 @@
       "required_n": 30,
       "falsifier": "No other month shows mean net > 0 at n>=30 (effect is truly January-specific).",
       "b_and_h_excess": "Benchmark: equal-weight buy-and-hold of the 59-symbol penny universe over each month.",
-      "dependencies": ["Same 59-symbol universe as PC-09; no new data."]
+      "dependencies": [
+        "Same 59-symbol universe as PC-09; no new data."
+      ]
     },
     {
       "id": "PENNY-SUB1-BAND-01",
@@ -144,7 +197,9 @@
       "required_n": 100,
       "falsifier": "Mean net <= 0 at n>=100 after spread gate, OR spread gate rejects >50% of signals.",
       "b_and_h_excess": "Benchmark: equal-weight buy-and-hold of the $0.5-1 sub-universe over the same window.",
-      "dependencies": ["PC-12 spread gate implementation."]
+      "dependencies": [
+        "PC-12 spread gate implementation."
+      ]
     },
     {
       "id": "ETF-LONG-SHORT-MOM-01",
@@ -161,7 +216,35 @@
       "required_n": 100,
       "falsifier": "Mean net <= 0 at n>=100, OR the short leg alone (isolated) has mean net <= 0 at n>=100.",
       "b_and_h_excess": "Market-neutral; benchmark is the 11-SPDR equal-weight basket. Lower bar than beating SPY.",
-      "dependencies": ["All 11 SPDRs cached. No new data."]
+      "dependencies": [
+        "All 11 SPDRs cached. No new data."
+      ]
+    },
+    {
+      "id": "MEMECOIN-CROSSASSET-01",
+      "name": "MEMECOIN cross-asset regime filter (DOGE 4h lead-lag vs BTC)",
+      "candidate": 4,
+      "asset_class": "MEMECOIN",
+      "side": "BOTH",
+      "universe": [
+        "DOGE-USD",
+        "SHIB-USD",
+        "PEPE-USD",
+        "BTC-USD"
+      ],
+      "data_source": "binance spot 4h klines (cached data/cache/ooshunt/CRYPTO/4h/, fetched 2026-12-05)",
+      "signal": "At 4h bar close: sig = 1 if DOGE 4h return > +50 bps, else 0 (hypothesis: DOGE 4h returns lead BTC 4h returns; R13-adjacent meme universe).",
+      "entry": "Flat -> sig: enter at next 4h open. Long EW meme basket (DOGE/SHIB/PEPE, 1/3 each) + short BTC 0.5x.",
+      "exit": "Close of first bar with sig=0 (signal flip) or after 24h (6 x 4h bars), whichever first",
+      "hold": "<= 24h",
+      "cost_bps_rt": 40,
+      "cost_note": "Hub floor for CRYPTO. Applies per leg (1.0 long + 0.5 short = 1.5x notional -> 60 bps RT per trade).",
+      "required_n": 30,
+      "falsifier": "Mean net <= 0 at n>=30, OR DOGE 4h return does not predict BTC 4h forward return in the pre-trade overlap (corr ~ 0 and forward-return diff by signal state not positive).",
+      "b_and_h_excess": "Benchmark: equal-weight buy-and-hold of the 3 memecoins over the same window.",
+      "dependencies": [
+        "4h kline cache for all 4 symbols (fetched 2026-12-05, fetch script + report cached alongside)"
+      ]
     }
   ],
   "prerequisites": [
