@@ -64,7 +64,13 @@ jobs:
           # pre-commit here: it used to commit first and then call the helper
           # with no arguments, which died on `commit_msg="$1"` under `set -u`
           # (`line 86: $1: unbound variable`) after the commit was already made.
-          if git diff --quiet -- reports/gha_workflow_census.json; then
+          # `git diff` does NOT see untracked files. While this artifact was
+          # still uncommitted, the guard below therefore reported "census
+          # unchanged" and exited 0 on every 6-hourly run: a green job that
+          # published nothing, which is why reports/gha_workflow_census.json was
+          # absent from main until 2026-12-05. `git status --porcelain` reports
+          # untracked and modified alike, so the first publish actually lands.
+          if [ -z "$(git status --porcelain -- reports/gha_workflow_census.json)" ]; then
             echo "census unchanged"
             exit 0
           fi
