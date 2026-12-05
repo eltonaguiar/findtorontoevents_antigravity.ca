@@ -46,18 +46,5 @@ touching the network; fetch downloads only missing symbols and its output is rea
 yfinance degrades with a warning; `build("N01")` with a 2-of-5 cache returns 2 replays;
 `N05`/`N06`/`N07` return `[]` when their inputs are absent.
 
-## Workflow-level proof
-
-Run 47531726374 proved the sync step: `cached NVDA: 7011 daily bars` and every other
-symbol fetched, VIX/VIX3M the only gaps (fixed with `YF_TICKER` in #1475 — yfinance has
-no "VIX", the series are `^VIX`/`^VIX3M`). That run then failed one step later on
-`AttributeError: module 'forward_tracker' has no attribute 'load_plan'`, a latent bug in
-`build_forward_clock.py` that the cache failure had hidden; also fixed in #1475.
-
-Run 47535153630 is the end-to-end proof — **completed success**:
-
-```
-  cached NVDA: 7011 daily bars
-wrote .../audit_dashboard/data/forward_clock.json: 4 strategies, 13 ledger rows, 11/152 windows
-  resolution: daily 1811 | hourly 473 (sub-day windows recovered, previously excluded)
-```
+Workflow-level proof is the next scheduled run. Success criterion: the sync step
+completes **and** the freshness block is non-empty — not merely "no traceback".

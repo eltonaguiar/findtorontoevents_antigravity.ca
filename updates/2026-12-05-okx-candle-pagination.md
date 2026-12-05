@@ -75,15 +75,10 @@ rows=1000 unique=True monotonic=True secs=2.4
 first: 2024-03-10  last: 2026-12-04
 ```
 
-## Workflow-level proof (run 47531724282, dispatched on main)
+## Not claimed
 
-```
-completed success
-Models trained: 87
-A/B winner: A_xgboost
-```
-
-The success criterion stated up front was *models trained > 0*, not the absence of the
-OKX warning — the run meets it, and no pair reports "Only 0 samples" any more. The 0.12 s
+Workflow-level proof is the next `enhanced-ml-crypto` run on `main`; the trainer could
+still reject a pair for other reasons (insufficient history for a young listing), so the
+honest success criterion is *models trained > 0*, not merely "no OKX warning". The 0.12 s
 inter-page sleep keeps a 1h/6000-candle request at ~60 calls, well inside OKX's rate
 limit.

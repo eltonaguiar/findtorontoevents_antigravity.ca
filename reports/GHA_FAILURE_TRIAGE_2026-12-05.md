@@ -42,14 +42,7 @@ workspace) the job turned red, and it will keep doing that.
   and every builder skips it — one absent symbol can no longer fail the whole ledger.
 - `yfinance` added to the workflow's install line (it was `requests pandas` only).
 
-**Outcome.** Run 47535153630, dispatched on `main` after the fix: **completed success**,
-with `cached NVDA: 7011 daily bars` and
-`wrote .../forward_clock.json: 4 strategies, 13 ledger rows, 11/152 windows`. Getting there
-surfaced two further defects, both now fixed: `build_forward_clock.py` imported the wrong
-module (`forward_tracker` instead of `forward_tracker_of_edges`, so `load_plan` did not
-exist) and yfinance has no `VIX`/`VIX3M` ticker (they are `^VIX`/`^VIX3M`). See #1475.
-
-**Verification.** `tests/test_forward_tracker_cache.py` — 13 tests: missing cache returns
+**Verification.** `tests/test_forward_tracker_cache.py` — 9 tests: missing cache returns
 None, present cache loads, futures `GC=F` → `GC_F_1d.csv` mapping, `ensure_cache(
 fetch=False)` reports survivors, fetch writes only the missing symbols and the result is
 readable by the loader, a download failure is reported rather than thrown, absent
@@ -104,8 +97,7 @@ Every failure sits in **07:0x–07:2x UTC** (02:00–02:30 EST); every success i
 it. That is the shape of a nightly MySQL maintenance/backup window on the shared host
 during which connections are refused, not of a rotated password.
 
-**Fix.** Cron moved out of that window: `3 7 * * *` → `3 9 * * *` (04:00 EST) — merged
-as 82d2326; the next scheduled run at 09:03Z is the check. This is a
+**Fix.** Cron moved out of that window: `3 7 * * *` → `3 9 * * *` (04:00 EST). This is a
 one-field change; the workflow's own oracle still fails the run on any host error, so a
 recurrence outside the window will be caught the same way.
 
