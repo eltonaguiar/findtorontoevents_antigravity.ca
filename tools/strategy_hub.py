@@ -943,30 +943,54 @@ def benchmark_vs_spy(s):
     """Annualised excess over SPY buy-and-hold on the row's OWN trade window.
 
     Per-trade means hide the question a user actually asks: would holding the index
-    have beaten this? Both sides are compounded over the same first-to-last-trade
-    dates, so a long-running strategy cannot be flattered by a short index window.
-    Rows with fewer than 5 dated trades or under ~6 weeks get no verdict rather
-    than a noisy one.
+    have beaten this? Both sides are compounded over the same first-entry-to-last-
+    exit dates, so a long-running strategy cannot be flattered by a short index
+    window. Rows with fewer than 5 dated trades or under ~6 weeks get no verdict
+    rather than a noisy one.
+
+    Compounding is vintage-cohort: legs are grouped by their entry (rebalance)
+    vintage and the cohorts' equal-weight mean returns are compounded, so
+    overlapping-hold rules (6 legs open at once) are not double-counted. For
+    non-overlapping ledgers this equals the plain sequential product.
     """
     tr = [x for x in ((s.get("evidence") or {}).get("trades") or [])
           if isinstance(x.get("net_pct"), (int, float))]
-    dated = [(_dts(x.get("exit_ts") or x.get("entry_ts")), x["net_pct"]) for x in tr]
-    dated = [x for x in dated if x[0]]
-    if len(dated) < 5:
+    rows = []
+    for x in tr:
+        e = _dts(x.get("entry_ts"))
+        x_ = _dts(x.get("exit_ts"))
+        d = x_ or e
+        if d is None:
+            continue
+        rows.append((e or d, x_ or e, x["net_pct"]))
+    if len(rows) < 5:
         return None
-    dated.sort(key=lambda x: x[0])
+    rows.sort(key=lambda r: (r[0], r[1]))
     spy = spy_series()
     if not spy:
         return None
-    a, b = dated[0][0].date().isoformat(), dated[-1][0].date().isoformat()
+    # Window: first ENTRY to last EXIT (was first exit, which silently shifted the
+    # start later than the strategy actually committed capital).
+    a = rows[0][0].date().isoformat()
+    b = rows[-1][1].date().isoformat()
     ks = [k for k in spy if a <= k <= b]
-    yrs = (dated[-1][0] - dated[0][0]).days / 365.25
+    yrs = (rows[-1][1] - rows[0][0]).days / 365.25
     if len(ks) < 2 or yrs <= 0.12:
         return None
+    # Vintage-cohort compounding: group legs by rebalance vintage (entry date).
+    # Overlapping-hold rows (e.g. ETF-SWEEP-1: hold 42d over 21d steps => 6 legs
+    # open at once) were previously compounded sequentially, double-counting the
+    # capital each period. Equal-weight mean per vintage cohort, then compound the
+    # cohorts. For non-overlapping ledgers each cohort is one trade, so this is
+    # identical to the old product.
+    cohorts = {}
+    for e, ex, pct in rows:
+        cohorts.setdefault(e.date().isoformat(), []).append(pct)
     eq = 1.0
-    for _, pct in dated:
-        eq *= (1 + pct / 100.0)
-    # A ledger with a sub -100% trade drives compounded equity to zero or below;
+    for key in sorted(cohorts):
+        pcts = cohorts[key]
+        eq *= (1 + (sum(pcts) / len(pcts)) / 100.0)
+    # A ledger with a sub -100% cohort drives compounded equity to zero or below;
     # a fractional power of a negative base is complex, so clamp to a total loss.
     strat = -100.0 if eq <= 0 else (eq ** (1 / yrs) - 1) * 100
     bench = ((spy[ks[-1]] / spy[ks[0]]) ** (1 / yrs) - 1) * 100

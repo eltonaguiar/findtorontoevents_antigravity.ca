@@ -1245,24 +1245,33 @@ function computeDrawdown(s) {
   const trades = allTrades.filter(t => t.strategy_id === s.id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
   if (trades.length < 2) return null;
   
-  let peak = 0;
-  let equity = 0;
+  // NAV-compounded drawdown: NAV_t = NAV_{t-1} * (1 + net_pct_t/100), NAV_0=1.
+  // dd_t = (peak - NAV_t)/peak * 100 in NAV-%. The old code summed net_pct
+  // points, which double-counted overlapping legs and made max_dd a points
+  // figure rather than a % drawdown on the equity curve.
+  let nav = 1.0;
+  let peak = 1.0;
   let maxDD = 0;
   let ddStart = null, ddEnd = null;
   let ddDuration = 0, maxDDDuration = 0;
   let inDD = false;
   let ddPeakDate = null;
+  let sumSqDD = 0;
+  let sumDD = 0, ddCount = 0;
   
   trades.forEach(t => {
-    equity += t.net_pct;
-    if (equity > peak) {
-      peak = equity;
+    const pct = typeof t.net_pct === 'number' ? t.net_pct : 0;
+    nav *= (1 + pct / 100);
+    if (nav > peak) {
+      peak = nav;
       if (inDD) {
         inDD = false;
         ddDuration = 0;
       }
     } else {
-      const dd = peak - equity;
+      const dd = (peak - nav) / peak * 100;
+      sumSqDD += dd * dd;
+      sumDD += dd; ddCount++;
       if (dd > maxDD) {
         maxDD = dd;
         ddStart = ddPeakDate;
@@ -1279,25 +1288,15 @@ function computeDrawdown(s) {
     }
   });
   
-  // Ulcer Index
-  let sumSqDD = 0;
-  equity = 0; peak = 0;
-  trades.forEach(t => {
-    equity += t.net_pct;
-    if (equity > peak) peak = equity;
-    const dd = peak - equity;
-    sumSqDD += dd * dd;
-  });
-  const ulcer = Math.sqrt(sumSqDD / trades.length);
+  // Ulcer Index over NAV drawdown percentages.
+  const ulcer = trades.length ? Math.sqrt(sumSqDD / trades.length) : 0;
+  const avgDd = ddCount ? sumDD / ddCount : 0;
   
   return {
     strategy_id: s.id,
     strategy_name: s.name,
     max_dd: maxDD,
-    avg_dd: trades.reduce((sum, t, i) => {
-      // Simplified avg DD
-      return sum + (trades.slice(0,i+1).reduce((s,tr) => s + tr.net_pct, 0) - Math.max(...trades.slice(0,i+1).map(tr => tr.net_pct))) / trades.length;
-    }, 0),
+    avg_dd: avgDd,
     recovery_days: maxDDDuration,
     ulcer: ulcer,
     worst_dd_start: ddStart,
