@@ -6,6 +6,17 @@ scheduled runs are the most likely to be delayed or dropped. This repo had 22
 workflows firing at minute 0, several of them hourly, so they all competed for
 the same dispatch slot.
 
+POLICY (2026-12-05): the sweep covers EVERY cron entry, daily and weekly pins
+included — there is no minute-0 exemption. An earlier revision moved only crons
+that fire hourly or faster (`--high-frequency`), on the argument that a daily pin
+"has the rest of the hour to itself". It does not: minute 0 is the busiest slot
+of *every* hour, and 25 of this repo's dailies sat at :00 of hours that also
+carry hourly work and the repo's own ~250 runs/hour. The cost of widening is one
+minute field per entry — a daily 06:00 job becomes 06:23, which is immaterial for
+day-granularity work and keeps the delay/drop risk off the worst slot. The gate
+in .github/workflows/workflow-lint.yml therefore runs plain `--verify`, so a new
+`0 6 * * *` fails the build exactly like a new `0 * * * *`.
+
 Two minute-field shapes are rewritten, and only those:
 
     '0 ...'      -> '<m> ...'            (a pinned minute)
@@ -78,12 +89,11 @@ def scheduled(path):
 def is_high_frequency(rest):
     """True when a cron fires hourly or faster (hour field `*` or `*/N`).
 
-    Minute-0 contention is the reason this tool exists: GitHub documents minute 0
-    as the busiest slot, where scheduled runs are the most likely to be dropped.
-    That only bites when the slot recurs within the hour. 29 of this repo's 38
-    minute-0 crons are daily or weekly pins (`0 14 * * 0`, `0 6 * * *`) which
-    have the rest of the hour to themselves, so moving them is a scheduling
-    change with no matching risk. This separates the two.
+    Diagnostic scope only. This used to decide the sweep, on the theory that a
+    daily pin "has the rest of the hour to itself" — see the module docstring for
+    why that was wrong and why the default run now moves every entry. Kept so
+    `--high-frequency --verify` can still answer "is anything hourly still on :00"
+    while reviewing this change.
     """
     parts = (rest or "").split()
     if not parts:
