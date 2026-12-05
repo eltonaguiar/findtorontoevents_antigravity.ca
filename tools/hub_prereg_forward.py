@@ -47,6 +47,47 @@ IMPLEMENTED_FAMILIES = {"z_fade", "kyt_breakout"}
 DEFS = os.path.join(ROOT, "docs", "strategy_hub", "preregistrations.json")
 OUT = os.path.join(ROOT, "docs", "strategy_hub", "prereg_forward.json")
 CACHE = "/tmp/hub_prereg_cache"
+HUB = os.path.join(ROOT, "docs", "strategy_hub", "strategies_hub.json")
+BANNED = os.path.join(ROOT, "docs", "strategy_hub", "strategy_health", "data",
+                      "banned_strategies.json")
+
+ELIMINATED_STATUSES = {"ELIMINATED"}
+
+
+def _hub_status_ladder():
+    """Load the hub status ladder (id -> status). Refuses to run without it."""
+    if not os.path.exists(HUB):
+        raise SystemExit("hub status ladder missing: %s" % HUB)
+    with open(HUB) as fh:
+        hub = json.load(fh)
+    ladder = {}
+    for s in hub.get("strategies") or []:
+        sid = s.get("id")
+        if sid:
+            ladder[sid] = s.get("status")
+    banned = set()
+    if os.path.exists(BANNED):
+        with open(BANNED) as fh:
+            bd = json.load(fh)
+        for b in bd.get("strategies") or bd.get("ids") or (bd if isinstance(bd, list) else []):
+            if isinstance(b, str):
+                banned.add(b)
+            elif isinstance(b, dict) and b.get("id"):
+                banned.add(b["id"])
+    return ladder, banned
+
+
+def _canonical_def_hash(test):
+    """sha256 over the canonical definition fields — two tests with the same
+    rule/params/universe are the same strategy regardless of numeric id."""
+    import hashlib
+    canon = {
+        "family": test.get("family"),
+        "params": test.get("params"),
+        "universe": test.get("universe"),
+        "asset_class": test.get("asset_class"),
+    }
+    return hashlib.sha256(json.dumps(canon, sort_keys=True).encode()).hexdigest()
 
 
 def load_defs(path=DEFS):
@@ -57,6 +98,8 @@ def load_defs(path=DEFS):
     if not tests:
         raise SystemExit("no registered tests in %s" % path)
     seen = set()
+    seen_hash = set()
+    ladder, banned = _hub_status_ladder()
     for t in tests:
         for k in ("id", "family", "params", "universe", "forward_start",
                   "registered_at", "gate"):
@@ -65,6 +108,27 @@ def load_defs(path=DEFS):
         if t["id"] in seen:
             raise SystemExit("duplicate test id %s" % t["id"])
         seen.add(t["id"])
+        # E2: canonical definition-hash — reject two distinct rows that are the
+        # same rule under different numeric ids.
+        dh = _canonical_def_hash(t)
+        if dh in seen_hash:
+            raise SystemExit("test %s duplicates another registered definition "
+                             "(same rule/params/universe under a different id)"
+                             % t["id"])
+        seen_hash.add(dh)
+        # E1: hub status guard — refuse forward-testing an ELIMINATED/banned id.
+        sid = t.get("strategy_id") or t["id"]
+        status = ladder.get(sid)
+        if status in ELIMINATED_STATUSES or sid in banned:
+            raise SystemExit(
+                "test %s targets %s (hub status %s) — refusing to forward-test "
+                "an ELIMINATED/banned strategy" % (t["id"], sid, status or "banned"))
+        # gate_status must be a real ladder value, not a manifest-only invention.
+        gs = str(t.get("gate_status") or "").strip().upper()
+        if gs and gs not in ("CANDIDATE", "ACCUMULATING", "OBSERVE",
+                             "BLOCKED_ON_DATA", "GATE", "RETIRED", "ELIMINATED"):
+            raise SystemExit("test %s: gate_status %r is not a hub ladder status"
+                             % (t["id"], gs))
         if t["family"] not in IMPLEMENTED_FAMILIES:
             raise SystemExit("test %s: family %s is not implemented here"
                              % (t["id"], t["family"]))
