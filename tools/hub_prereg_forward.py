@@ -22,6 +22,10 @@ import os
 import sys
 from datetime import datetime, timezone
 
+# Per-class round-trip cost (bps) — matches T4.4 spec (T4.4 flagged forex 4->0.2, options ~0.1->15)
+# Sources: registry_measure.py, strategy_hub.py, hub_variation_lab.py cross-validated
+COST = {"EQUITY": 10, "ETF": 8, "FOREX": 0.2, "OPTIONS": 15, "CRYPTO": 20}
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
@@ -33,7 +37,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 import ta_candle_sweep as sweep  # noqa: E402
-from hub_variation_lab import bonferroni_t, fetch, metrics, z_fade  # noqa: E402
+from hub_variation_lab import COST, bonferroni_t, fetch, metrics, z_fade  # noqa: E402
 
 #: Families this runner can measure. An unknown family is REFUSED rather than skipped:
 #: a pre-registered test nobody measures reads on the page as "no trades yet", which
@@ -162,11 +166,16 @@ def kyt_open_positions(d, x, sig, direction, hold, stop_atr, start_i):
         if stopped or j + hold < len(cal):
             leg = None
         else:
+            mark = float(d["close"].values[-1])
+            sign = 1.0 if direction > 0 else -1.0
             leg = {"side": "LONG" if direction > 0 else "SHORT",
                    "signal_ts": str(cal[i].date()), "entry_ts": str(cal[j].date()),
                    "entry_px": round(float(o[j]), 6),
                    "stop_px": round(float(stop), 6),
-                   "bars_held": int(len(cal) - 1 - j)}
+                   "bars_held": int(len(cal) - 1 - j),
+                   "mark": round(mark, 6),
+                   "mark_date": str(cal[-1].date()),
+                   "unrealized_pct": round((mark / float(o[j]) - 1.0) * 100.0 * sign, 4)}
     return [leg] if leg else []
 
 
@@ -193,11 +202,31 @@ def forward_state(df, lookback, thresh, after):
         elif (pos == 1 and zi >= 0) or (pos == -1 and zi <= 0):
             pos = 0
     if pos:
+        mark = float(close.iloc[-1])
+        entry_px = float(close.iloc[entry_i])
         return {"side": "LONG" if pos > 0 else "SHORT",
                 "entry_ts": str(df.index[entry_i].date()),
-                "entry_px": round(float(close.iloc[entry_i]), 6),
-                "z_last": round(float(z.iloc[-1]), 2)}
+                "entry_px": round(entry_px, 6),
+                "z_last": round(float(z.iloc[-1]), 2),
+                "mark": round(mark, 6),
+                "mark_date": str(df.index[-1].date()),
+                "unrealized_pct": round((mark / entry_px - 1.0) * 100.0 * pos, 4)}
     return None
+
+
+def _cost_bps(test, default):
+    """Round-trip cost for a test: explicit registry cost wins, else the per-class
+    table, else the family default. Fixes the gaps found in T4.4 (FOREX z_fade
+    defaulted to 3.0, no OPTIONS key): a FOREX test now prices at 0.2 bps, an
+    OPTIONS one at 15, unless it declares its own cost."""
+    for k in ("cost_bps_rt", "cost_bps"):
+        x = test.get(k)
+        if x is not None:
+            return float(x)
+    cls = (test.get("asset_class") or "").upper()
+    if cls in COST:
+        return float(COST[cls])
+    return float(default)
 
 
 def measure(test, cache, trials):
@@ -205,7 +234,7 @@ def measure(test, cache, trials):
         return measure_kyt(test, cache, trials)
     lb = int(test["params"]["lookback"])
     th = float(test["params"]["threshold"])
-    cost = float(test.get("cost_bps_rt") or 3.0)
+    cost = _cost_bps(test, 3.0)
     start = pd.Timestamp(str(test["forward_start"])[:10])
     # z needs lookback bars to exist before the first forward bar is eligible.
     fetch_start = (start - pd.Timedelta(days=int(lb * 1.6) + 30)).strftime("%Y-%m-%d")
@@ -247,7 +276,7 @@ def measure_kyt(test, cache, trials):
     ta_candle_sweep, restricted to signal bars strictly after forward_start."""
     p = test["params"]
     rule, hold, stop_atr = str(p["rule"]), int(p["hold"]), float(p["stop_atr"])
-    cost = float(test.get("cost_bps_rt") or 20.0)
+    cost = _cost_bps(test, 20.0)
     start = pd.Timestamp(str(test["forward_start"])[:10])
     # 520 days of warm-up covers ATR14 / BB20 / DC55 / volume20 with room to spare.
     fetch_start = (start - pd.Timedelta(days=520)).strftime("%Y-%m-%d")
@@ -362,6 +391,7 @@ def main():
         "The t gate is Bonferroni-corrected within each family (%s), not across the page: a FOREX z-fade test and a crypto breakout test are not competing variants of one idea." % ", ".join("%s %.2f" % kv for kv in fam_bar),
         "Families: %s. Round-trip cost per test: %s bps. z_fade is a re-implementation of the lab variant; kyt_breakout runs the same indicator and entry/stop code (ta_candle_sweep) that produced its evidence." % (", ".join(fams), ", ".join("%g" % c for c in costs)),
         "Only closed trades are counted, and they are re-derived from bars on every pass, so a vendor bar revision can rewrite a forward trade.",
+        "Open positions are marked to market at the last fetched close: each leg carries mark, mark_date and unrealized_pct (gross of exit cost). An open leg contributes nothing to the closed-trade numbers.",
     ]
     tmp = args.out + ".tmp"
     with open(tmp, "w") as fh:

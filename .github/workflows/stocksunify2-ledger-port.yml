@@ -1,0 +1,61 @@
+# In-repo port of STOCKSUNIFY2's daily scientific-audit pipeline
+# (upstream: eltonaguiar/STOCKSUNIFY2 .github/workflows/daily-audit.yml, id 227749227).
+# Generates the Scientific Ledger into this repo's root data/ paths
+# (data/v2/ + data/daily-stocks.json) so STOCKSUNIFY2 no longer needs to push
+# cross-repo into this repository. See tools/stocksunify2_port/README.md.
+
+name: STOCKSUNIFY2 Ledger Port (in-repo)
+
+on:
+  schedule:
+    - cron: '0 21 * * 1-5'  # Mon–Fri 21:00 UTC (matches upstream daily-audit.yml)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+      ALPHA_VANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
+      POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+      TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+      TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        working-directory: tools/stocksunify2_port
+        run: npm install
+
+      - name: Generate Scientific Ledger (data/v2 + data/daily-stocks.json)
+        working-directory: tools/stocksunify2_port
+        run: npm run generate
+
+      - name: Commit and push ledger
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+        run: |
+          git config user.name "antigravity-bot"
+          git config user.email "bot@findtorontoevents.ca"
+          git add data/v2/ data/daily-stocks.json
+          if git diff --staged --quiet; then
+            echo "No ledger changes to commit"
+          else
+            git commit -m "auto: STOCKSUNIFY2 scientific ledger $(date -u '+%Y-%m-%d') [skip ci]"
+            bash .github/scripts/safe_push.sh
+          fi

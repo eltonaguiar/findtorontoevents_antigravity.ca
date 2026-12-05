@@ -49,6 +49,13 @@ jobs:
           if not all([host, user, pw]):
               sys.exit('Missing FTP credentials')
 
+          # Hard guard: 50webs docroot is the domain folder, NOT /public_html.
+          # Deploying under /public_html plants a stub scaffold on the wrong path
+          # (README.md, fetch_new_content.php stub, fetch_output.txt, log/).
+          REMOTE_TARGET = '/findtorontoevents.ca/movieshows2/api'
+          if 'public_html' in REMOTE_TARGET.lower():
+              sys.exit('REFUSED: remote target must not contain public_html (50webs docroot is /findtorontoevents.ca/, not /public_html)')
+
           files = [
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/api/movies.php',     'movies.php'),
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/api/get-movies.php', 'get-movies.php'),
@@ -57,7 +64,7 @@ jobs:
 
           ftp = ftplib.FTP(host, timeout=60)
           ftp.login(user, pw)
-          ftp.cwd('/findtorontoevents.ca/movieshows2/api')
+          ftp.cwd(REMOTE_TARGET)
           changed = 0
           for local, name in files:
               with open(local, 'rb') as f:
