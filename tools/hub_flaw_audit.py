@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import argparse
 import collections
+import csv
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -57,6 +59,10 @@ def main() -> int:
     ap.add_argument("--hub", type=Path)
     ap.add_argument("--trades", type=Path)
     ap.add_argument("--json-out", type=Path)
+    ap.add_argument("--trade-log", type=Path,
+                    help="docs/strategy_hub/trade_log.csv, for the second ledger")
+    ap.add_argument("--remediation-out", type=Path,
+                    help="write the per-row remediation lists (stamp, universe, ledger)")
     args = ap.parse_args()
 
     hub = json.loads(load_text(args.hub, HUB))
@@ -121,6 +127,44 @@ def main() -> int:
     print(f"  ...of which backtest-only:             {len(bt_only_passers)}")
     print(f"  falsifier TRIGGERED (board ELIMINATED): {len(eliminated)}")
     print(f"  ...of which still pass all four gates:  {len(eliminated_passers)}")
+
+    if args.remediation_out:
+        # Gaps the owning seats list as open TODOs, measured per row so they can be
+        # fixed rather than re-surveyed. Each is a decision, not a sweep.
+        ledger_csv = collections.Counter()
+        stamp = collections.defaultdict(set)
+        if args.trade_log:
+            for t in csv.DictReader(args.trade_log.read_text(encoding="utf-8").splitlines()):
+                ledger_csv[t["row_id"]] += 1
+                stamp[t["row_id"]].add(
+                    "intraday" if re.search(r"\d:\d\d", t.get("entry_utc") or "") else "dateonly"
+                )
+        claims = [r for r in rows if (num(ev(r, "n")) or 0) > 0]
+        no_both = [r["id"] for r in claims
+                   if ledger.get(r["id"], 0) == 0 and ledger_csv.get(r["id"], 0) == 0]
+        csv_only = [r["id"] for r in claims
+                    if ledger.get(r["id"], 0) > 0 and ledger_csv.get(r["id"], 0) == 0]
+        one_cluster = [r["id"] for r in rows if num(ev(r, "n_clusters")) == 1]
+        t_unreproducible = [r["id"] for r in rows
+                            if (num(ev(r, "t")) or 0) != 0 and num(ev(r, "n_clusters")) == 1]
+        no_universe = [r["id"] for r in rows
+                       if not (ev(r, "universe") or r.get("universe"))]
+        args.remediation_out.write_text(json.dumps({
+            "generated_at": hub.get("generated_at"),
+            "rows": len(rows),
+            "ledger_ids": {"all_trades": len(ledger), "trade_log_csv": len(ledger_csv)},
+            "no_ledger_in_either": sorted(no_both),
+            "in_all_trades_but_not_trade_log": sorted(csv_only),
+            "n_clusters_one": sorted(one_cluster),
+            "t_unreproducible_one_cluster": sorted(t_unreproducible),
+            "date_only_ledger_rows": sorted(k for k, v in stamp.items() if v == {"dateonly"}),
+            "no_universe": sorted(no_universe),
+            "status_counts": dict(collections.Counter(str(r.get("status")) for r in rows)),
+        }, indent=1) + "\n", encoding="utf-8")
+        print(f"\nremediation: no-ledger(either)={len(no_both)} "
+              f"all_trades-only={len(csv_only)} one-cluster={len(one_cluster)} "
+              f"t-unreproducible={len(t_unreproducible)} no-universe={len(no_universe)}")
+        print(f"wrote {args.remediation_out}")
 
     if args.json_out:
         args.json_out.write_text(json.dumps({
