@@ -1,6 +1,6 @@
 {
   "protocol": "strategy-record/v1",
-  "generated_at": "2026-12-05T02:43:32.218647+00:00",
+  "generated_at": "2026-12-05T02:49:36.520817+00:00",
   "agents": [
     "buffy",
     "buffy",
@@ -17,6 +17,7 @@
     "hermes",
     "hermes",
     "hermes",
+    "hermes-desktop",
     "hermes",
     "hermes",
     "hermes",
@@ -43,9 +44,9 @@
   ],
   "count": 252,
   "status_counts": {
-    "ELIMINATED": 72,
+    "ELIMINATED": 73,
     "ACCUMULATING": 66,
-    "BLOCKED_ON_DATA": 37,
+    "BLOCKED_ON_DATA": 36,
     "CANDIDATE": 45,
     "OBSERVE": 21,
     "GATE": 4,
@@ -103,6 +104,8 @@
     "buffy: duplicate id BD-08 - kept the copy with n=143",
     "buffy: duplicate id BD-10 - kept the copy with n=122",
     "buffy: duplicate id CM-04 - kept the copy with n=97",
+    "hermes: duplicate id MEMECOIN_RSI_REVERSAL - kept the copy with n=71",
+    "hermes: duplicate id OPTIONS_PC_CONTRARIAN - kept the copy with n=40",
     "hermes-backtest-wave: duplicate id CR-10 - kept the copy with n=0",
     "hermes: duplicate id CRYPTO_BB_BREAKOUT - kept the copy with n=55",
     "hermes: duplicate id CRYPTO_MACD_CROSS - kept the copy with n=87",
@@ -197,11 +200,11 @@
     },
     "OPTIONS": {
       "strategies": 14,
-      "with_closed_evidence": 5,
+      "with_closed_evidence": 6,
       "baselines_excluded": 0,
-      "closed_n": 922,
-      "mean_net_pct": -0.0823,
-      "pooled_t": -0.25
+      "closed_n": 962,
+      "mean_net_pct": -0.0836,
+      "pooled_t": -0.27
     }
   },
   "class_baseline_leaderboard": [
@@ -2532,11 +2535,11 @@
       "bracket_ok": null
     }
   ],
-  "closed_trade_count": 66395,
+  "closed_trade_count": 66435,
   "timestamp_view": {
     "intraday_trades": 2579,
     "date_only_trades": 60423,
-    "unknown_trades": 3393,
+    "unknown_trades": 3433,
     "strategies_with_intraday": 14,
     "by_strategy": [
       {
@@ -680110,6 +680113,1229 @@
       "status_before_falsifier": "ACCUMULATING"
     },
     {
+      "id": "MEMECOIN_RSI_REVERSAL",
+      "name": "Memecoin RSI reversal (DOGE+SHIB)",
+      "asset_class": "MEMECOIN",
+      "side": "long",
+      "rule": "RSI14>80 short, RSI14<25 long, 5d hold",
+      "data_source": "yfinance DOGE-USD + SHIB-USD daily",
+      "code_path": "alpha_engine/backtest_batch7.py",
+      "data_kind": "BACKTEST",
+      "required_n": 30,
+      "falsifier": "t < 1 at n >= 20",
+      "evidence": {
+        "n": 71,
+        "mean_net_pct": -0.0646,
+        "t_stat": -1.316,
+        "pf": 0.44,
+        "sharpe": -2.48,
+        "win_rate": 0.451,
+        "trades": [
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2020-02-08",
+            "exit_ts": "2020-02-13",
+            "entry_px": 0.003159,
+            "exit_px": 0.003026,
+            "net_pct": 0.041602,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2020-03-12",
+            "exit_ts": "2020-03-17",
+            "entry_px": 0.001537,
+            "exit_px": 0.001587,
+            "net_pct": 0.032031,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2020-07-07",
+            "exit_ts": "2020-07-12",
+            "entry_px": 0.00309,
+            "exit_px": 0.00363,
+            "net_pct": -0.175257,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2020-11-21",
+            "exit_ts": "2020-11-26",
+            "entry_px": 0.003507,
+            "exit_px": 0.00325,
+            "net_pct": 0.072782,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2020-12-21",
+            "exit_ts": "2020-12-26",
+            "entry_px": 0.004787,
+            "exit_px": 0.004494,
+            "net_pct": 0.060707,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2021-01-02",
+            "exit_ts": "2021-01-07",
+            "entry_px": 0.010615,
+            "exit_px": 0.009742,
+            "net_pct": 0.081742,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2021-01-28",
+            "exit_ts": "2021-02-02",
+            "entry_px": 0.034084,
+            "exit_px": 0.03152,
+            "net_pct": 0.074726,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2021-04-14",
+            "exit_ts": "2021-04-19",
+            "entry_px": 0.121517,
+            "exit_px": 0.407318,
+            "net_pct": -2.352442,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2021-05-05",
+            "exit_ts": "2021-05-10",
+            "entry_px": 0.657633,
+            "exit_px": 0.449964,
+            "net_pct": 0.315283,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2021-08-15",
+            "exit_ts": "2021-08-20",
+            "entry_px": 0.341441,
+            "exit_px": 0.327491,
+            "net_pct": 0.040356,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2022-06-13",
+            "exit_ts": "2022-06-18",
+            "entry_px": 0.053921,
+            "exit_px": 0.053012,
+            "net_pct": -0.017358,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2022-10-28",
+            "exit_ts": "2022-11-02",
+            "entry_px": 0.083897,
+            "exit_px": 0.12783,
+            "net_pct": -0.524154,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2023-03-09",
+            "exit_ts": "2023-03-14",
+            "entry_px": 0.065987,
+            "exit_px": 0.074787,
+            "net_pct": 0.13286,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2024-02-28",
+            "exit_ts": "2024-03-04",
+            "entry_px": 0.116582,
+            "exit_px": 0.18291,
+            "net_pct": -0.569439,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2024-11-10",
+            "exit_ts": "2024-11-15",
+            "entry_px": 0.279095,
+            "exit_px": 0.379189,
+            "net_pct": -0.359138,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2025-05-10",
+            "exit_ts": "2025-05-15",
+            "entry_px": 0.248689,
+            "exit_px": 0.219189,
+            "net_pct": 0.118122,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2025-07-20",
+            "exit_ts": "2025-07-25",
+            "entry_px": 0.272929,
+            "exit_px": 0.236812,
+            "net_pct": 0.131831,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2026-02-05",
+            "exit_ts": "2026-02-10",
+            "entry_px": 0.088286,
+            "exit_px": 0.092699,
+            "net_pct": 0.049485,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2026-06-04",
+            "exit_ts": "2026-06-09",
+            "entry_px": 0.08838,
+            "exit_px": 0.084787,
+            "net_pct": -0.041154,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2026-06-24",
+            "exit_ts": "2026-06-29",
+            "entry_px": 0.076011,
+            "exit_px": 0.073285,
+            "net_pct": -0.036363,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2026-06-30",
+            "exit_ts": "2026-07-05",
+            "entry_px": 0.071994,
+            "exit_px": 0.077734,
+            "net_pct": 0.079229,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "short",
+            "entry_ts": "2026-08-21",
+            "exit_ts": "2026-08-26",
+            "entry_px": 0.091627,
+            "exit_px": 0.087741,
+            "net_pct": 0.041911,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2026-11-14",
+            "exit_ts": "2026-11-19",
+            "entry_px": 0.057252,
+            "exit_px": 0.058119,
+            "net_pct": 0.014644,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "DOGE-USD",
+            "side": "long",
+            "entry_ts": "2026-11-20",
+            "exit_ts": "2026-11-25",
+            "entry_px": 0.054284,
+            "exit_px": 0.055968,
+            "net_pct": 0.030522,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2021-05-08",
+            "exit_ts": "2021-05-13",
+            "entry_px": 1.6e-05,
+            "exit_px": 2.1e-05,
+            "net_pct": -0.313,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2021-10-04",
+            "exit_ts": "2021-10-09",
+            "entry_px": 1.3e-05,
+            "exit_px": 2.7e-05,
+            "net_pct": -1.077423,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2021-10-11",
+            "exit_ts": "2021-10-16",
+            "entry_px": 3.1e-05,
+            "exit_px": 2.6e-05,
+            "net_pct": 0.16079,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2021-10-26",
+            "exit_ts": "2021-10-31",
+            "entry_px": 4.8e-05,
+            "exit_px": 6.7e-05,
+            "net_pct": -0.396333,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2022-05-09",
+            "exit_ts": "2022-05-14",
+            "entry_px": 1.4e-05,
+            "exit_px": 1.3e-05,
+            "net_pct": -0.071929,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2022-06-13",
+            "exit_ts": "2022-06-18",
+            "entry_px": 8e-06,
+            "exit_px": 8e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2022-08-14",
+            "exit_ts": "2022-08-19",
+            "entry_px": 1.7e-05,
+            "exit_px": 1.3e-05,
+            "net_pct": 0.234794,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2022-10-29",
+            "exit_ts": "2022-11-03",
+            "entry_px": 1.3e-05,
+            "exit_px": 1.2e-05,
+            "net_pct": 0.076423,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2022-12-16",
+            "exit_ts": "2022-12-21",
+            "entry_px": 8e-06,
+            "exit_px": 8e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2023-01-13",
+            "exit_ts": "2023-01-18",
+            "entry_px": 1e-05,
+            "exit_px": 1.1e-05,
+            "net_pct": -0.1005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2023-01-19",
+            "exit_ts": "2023-01-24",
+            "entry_px": 1.2e-05,
+            "exit_px": 1.1e-05,
+            "net_pct": 0.082833,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2023-02-03",
+            "exit_ts": "2023-02-08",
+            "entry_px": 1.3e-05,
+            "exit_px": 1.4e-05,
+            "net_pct": -0.077423,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2023-05-06",
+            "exit_ts": "2023-05-11",
+            "entry_px": 9e-06,
+            "exit_px": 9e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2023-05-12",
+            "exit_ts": "2023-05-17",
+            "entry_px": 9e-06,
+            "exit_px": 9e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2023-05-18",
+            "exit_ts": "2023-05-23",
+            "entry_px": 9e-06,
+            "exit_px": 9e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2023-05-24",
+            "exit_ts": "2023-05-29",
+            "entry_px": 9e-06,
+            "exit_px": 9e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2023-05-30",
+            "exit_ts": "2023-06-04",
+            "entry_px": 9e-06,
+            "exit_px": 9e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2023-06-10",
+            "exit_ts": "2023-06-15",
+            "entry_px": 7e-06,
+            "exit_px": 7e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2023-06-16",
+            "exit_ts": "2023-06-21",
+            "entry_px": 7e-06,
+            "exit_px": 8e-06,
+            "net_pct": 0.142357,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2023-07-29",
+            "exit_ts": "2023-08-03",
+            "entry_px": 9e-06,
+            "exit_px": 8e-06,
+            "net_pct": 0.110611,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2023-11-10",
+            "exit_ts": "2023-11-15",
+            "entry_px": 9e-06,
+            "exit_px": 9e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2023-12-16",
+            "exit_ts": "2023-12-21",
+            "entry_px": 1.2e-05,
+            "exit_px": 1e-05,
+            "net_pct": 0.166167,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2024-02-28",
+            "exit_ts": "2024-03-04",
+            "entry_px": 1.2e-05,
+            "exit_px": 3.6e-05,
+            "net_pct": -2.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2024-03-05",
+            "exit_ts": "2024-03-10",
+            "entry_px": 3.6e-05,
+            "exit_px": 3.3e-05,
+            "net_pct": 0.082833,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2024-06-24",
+            "exit_ts": "2024-06-29",
+            "entry_px": 1.7e-05,
+            "exit_px": 1.7e-05,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2024-11-10",
+            "exit_ts": "2024-11-15",
+            "entry_px": 2.6e-05,
+            "exit_px": 2.5e-05,
+            "net_pct": 0.037962,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2025-05-10",
+            "exit_ts": "2025-05-15",
+            "entry_px": 1.7e-05,
+            "exit_px": 1.5e-05,
+            "net_pct": 0.117147,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2025-07-20",
+            "exit_ts": "2025-07-25",
+            "entry_px": 1.6e-05,
+            "exit_px": 1.4e-05,
+            "net_pct": 0.1245,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2025-11-20",
+            "exit_ts": "2025-11-25",
+            "entry_px": 8e-06,
+            "exit_px": 9e-06,
+            "net_pct": 0.1245,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-02-05",
+            "exit_ts": "2026-02-10",
+            "entry_px": 6e-06,
+            "exit_px": 6e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-02-11",
+            "exit_ts": "2026-02-16",
+            "entry_px": 6e-06,
+            "exit_px": 7e-06,
+            "net_pct": 0.166167,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-03-03",
+            "exit_ts": "2026-03-08",
+            "entry_px": 5e-06,
+            "exit_px": 5e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2026-05-10",
+            "exit_ts": "2026-05-15",
+            "entry_px": 7e-06,
+            "exit_px": 6e-06,
+            "net_pct": 0.142357,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-05-27",
+            "exit_ts": "2026-06-01",
+            "entry_px": 5e-06,
+            "exit_px": 6e-06,
+            "net_pct": 0.1995,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-06-24",
+            "exit_ts": "2026-06-29",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-06-30",
+            "exit_ts": "2026-07-05",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-07-06",
+            "exit_ts": "2026-07-11",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-07-12",
+            "exit_ts": "2026-07-17",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-07-18",
+            "exit_ts": "2026-07-23",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-07-24",
+            "exit_ts": "2026-07-29",
+            "entry_px": 4e-06,
+            "exit_px": 5e-06,
+            "net_pct": 0.2495,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2026-07-30",
+            "exit_ts": "2026-08-04",
+            "entry_px": 5e-06,
+            "exit_px": 5e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "short",
+            "entry_ts": "2026-08-05",
+            "exit_ts": "2026-08-10",
+            "entry_px": 5e-06,
+            "exit_px": 5e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-08-11",
+            "exit_ts": "2026-08-16",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-11-07",
+            "exit_ts": "2026-11-12",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-11-13",
+            "exit_ts": "2026-11-18",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-11-19",
+            "exit_ts": "2026-11-24",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          },
+          {
+            "symbol": "SHIB-USD",
+            "side": "long",
+            "entry_ts": "2026-11-25",
+            "exit_ts": "2026-11-30",
+            "entry_px": 4e-06,
+            "exit_px": 4e-06,
+            "net_pct": -0.0005,
+            "cost_bps_rt": 5.0
+          }
+        ],
+        "t": -1.12,
+        "t_iid": -1.32,
+        "t_source": "entry-date clustered (entry_ts)",
+        "n_clusters": 63,
+        "design_effect": 1.13,
+        "headline": {
+          "n": 71,
+          "mean_net_pct": -0.064622,
+          "t": null,
+          "pf": 0.435
+        },
+        "ledger_vs_headline_pf": 0.005,
+        "tier_note": "tier field missing or an exit label (); treated as BACKTEST, the weakest tier"
+      },
+      "status": "ELIMINATED",
+      "agent": "hermes",
+      "notes": "Real yfinance data backtest.",
+      "source_file": "hermes-batch7.json",
+      "status_source": "falsifier triggered (auto): t -1.12 < 1.00 at n=71",
+      "tier_unknown": true,
+      "stale_days": 5,
+      "benchmark": {
+        "benchmark": "SPY buy-and-hold",
+        "window": "2020-02-13 to 2026-11-30",
+        "strat_ann_pct": -0.7,
+        "bench_ann_pct": 12.1,
+        "excess_ann_pct": -12.8,
+        "verdict": "LAGS_BENCHMARK"
+      },
+      "horizon": {
+        "code": "SWING",
+        "label": "5-30d",
+        "median_hold_days": 5.0,
+        "source": "trades"
+      },
+      "falsifier_state": "TRIGGERED",
+      "falsifier_reason": "t -1.12 < 1.00 at n=71",
+      "status_before_falsifier": "ACCUMULATING"
+    },
+    {
+      "id": "OPTIONS_PC_CONTRARIAN",
+      "name": "Put/call ratio contrarian (SPY proxy): P/C>1.3 long 5d, P/C<0.7 short 5d",
+      "asset_class": "OPTIONS",
+      "status": "ELIMINATED",
+      "side": "BOTH",
+      "rule": "TOTAL P/C ratio > 1.3 -> LONG SPY 5d; < 0.7 -> SHORT SPY 5d. PAPER ONLY.",
+      "required_n": 100,
+      "falsifier": "If extreme P/C readings do not reverse SPY (n>=100, t<1.5), the contrarian edge is false.",
+      "data_source": "CBOE P/C unavailable; SPY options-volume P/C proxy via yfinance (2020-2026)",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "backtest_options_pc_contrarian.py",
+      "evidence": {
+        "n": 40,
+        "mean_pct": -0.1583,
+        "t": -0.21,
+        "PF": 0.737,
+        "Sharpe": null,
+        "maxDD_pct": null,
+        "data_kind": "BACKTEST-DAILY",
+        "trades": [
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2020-02-24",
+            "exit_date": "2020-03-02",
+            "entry_price": 293.1641,
+            "exit_price": 281.0436,
+            "gross_return_pct": -4.1344,
+            "net_pct": -4.1744
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2020-03-03",
+            "exit_date": "2020-03-10",
+            "entry_price": 272.9967,
+            "exit_price": 262.2492,
+            "gross_return_pct": -3.9369,
+            "net_pct": -3.9769
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2020-03-11",
+            "exit_date": "2020-03-18",
+            "entry_price": 249.465,
+            "exit_price": 218.2228,
+            "gross_return_pct": -12.5237,
+            "net_pct": -12.5637
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2020-03-19",
+            "exit_date": "2020-03-26",
+            "entry_price": 218.6865,
+            "exit_price": 238.8957,
+            "gross_return_pct": 9.2412,
+            "net_pct": 9.2012
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2020-04-01",
+            "exit_date": "2020-04-08",
+            "entry_price": 225.1308,
+            "exit_price": 250.6301,
+            "gross_return_pct": 11.3264,
+            "net_pct": 11.2864
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2022-01-21",
+            "exit_date": "2022-01-28",
+            "entry_price": 411.083,
+            "exit_price": 414.8092,
+            "gross_return_pct": 0.9064,
+            "net_pct": 0.8664
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2022-04-26",
+            "exit_date": "2022-05-03",
+            "entry_price": 391.7599,
+            "exit_price": 392.0236,
+            "gross_return_pct": 0.0673,
+            "net_pct": 0.0273
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2022-05-09",
+            "exit_date": "2022-05-16",
+            "entry_price": 374.8788,
+            "exit_price": 376.6864,
+            "gross_return_pct": 0.4822,
+            "net_pct": 0.4422
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2022-09-23",
+            "exit_date": "2022-09-30",
+            "entry_price": 349.3522,
+            "exit_price": 339.1265,
+            "gross_return_pct": -2.927,
+            "net_pct": -2.967
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2022-12-14",
+            "exit_date": "2022-12-21",
+            "entry_price": 379.2126,
+            "exit_price": 368.3922,
+            "gross_return_pct": -2.8534,
+            "net_pct": -2.8934
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2022-12-28",
+            "exit_date": "2023-01-05",
+            "entry_price": 359.2641,
+            "exit_price": 361.8585,
+            "gross_return_pct": 0.7221,
+            "net_pct": 0.6821
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2023-07-11",
+            "exit_date": "2023-07-18",
+            "entry_price": 425.2094,
+            "exit_price": 436.4821,
+            "gross_return_pct": -2.5826,
+            "net_pct": -2.6226
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2023-08-16",
+            "exit_date": "2023-08-23",
+            "entry_price": 422.4995,
+            "exit_price": 425.7572,
+            "gross_return_pct": 0.7711,
+            "net_pct": 0.7311
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2023-09-13",
+            "exit_date": "2023-09-20",
+            "entry_price": 429.1016,
+            "exit_price": 423.0254,
+            "gross_return_pct": -1.416,
+            "net_pct": -1.456
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2023-09-27",
+            "exit_date": "2023-10-04",
+            "entry_price": 410.8835,
+            "exit_price": 409.543,
+            "gross_return_pct": -0.3263,
+            "net_pct": -0.3663
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2023-10-05",
+            "exit_date": "2023-10-12",
+            "entry_price": 409.3887,
+            "exit_price": 418.2226,
+            "gross_return_pct": 2.1578,
+            "net_pct": 2.1178
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2023-10-25",
+            "exit_date": "2023-11-01",
+            "entry_price": 402.6861,
+            "exit_price": 407.6142,
+            "gross_return_pct": 1.2238,
+            "net_pct": 1.1838
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2024-04-17",
+            "exit_date": "2024-04-24",
+            "entry_price": 486.1946,
+            "exit_price": 490.9152,
+            "gross_return_pct": 0.9709,
+            "net_pct": 0.9309
+          },
+          {
+            "symbol": "SPY",
+            "position": "LONG",
+            "entry_date": "2024-05-06",
+            "exit_date": "2024-05-13",
+            "entry_price": 501.7551,
+            "exit_price": 505.9706,
+            "gross_return_pct": 0.8402,
+            "net_pct": 0.8002
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2024-06-26",
+            "exit_date": "2024-07-03",
+            "entry_price": 531.5746,
+            "exit_price": 537.3726,
+            "gross_return_pct": -1.0789,
+            "net_pct": -1.1189
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-05-14",
+            "exit_date": "2025-05-21",
+            "entry_price": 578.0024,
+            "exit_price": 573.3496,
+            "gross_return_pct": 0.8115,
+            "net_pct": 0.7715
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-05-29",
+            "exit_date": "2025-06-05",
+            "entry_price": 580.4223,
+            "exit_price": 583.3733,
+            "gross_return_pct": -0.5058,
+            "net_pct": -0.5458
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-06-11",
+            "exit_date": "2025-06-18",
+            "entry_price": 591.5477,
+            "exit_price": 587.6917,
+            "gross_return_pct": 0.6561,
+            "net_pct": 0.6161
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-06-26",
+            "exit_date": "2025-07-03",
+            "entry_price": 603.6656,
+            "exit_price": 616.955,
+            "gross_return_pct": -2.154,
+            "net_pct": -2.194
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-07-10",
+            "exit_date": "2025-07-17",
+            "entry_price": 617.4286,
+            "exit_price": 619.6187,
+            "gross_return_pct": -0.3535,
+            "net_pct": -0.3935
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-08-27",
+            "exit_date": "2025-09-04",
+            "entry_price": 637.9595,
+            "exit_price": 640.4161,
+            "gross_return_pct": -0.3836,
+            "net_pct": -0.4236
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-10-06",
+            "exit_date": "2025-10-14",
+            "entry_price": 664.4415,
+            "exit_price": 655.1617,
+            "gross_return_pct": 1.4164,
+            "net_pct": 1.3764
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-10-15",
+            "exit_date": "2025-10-22",
+            "entry_price": 658.0703,
+            "exit_price": 660.6722,
+            "gross_return_pct": -0.3938,
+            "net_pct": -0.4338
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-10-28",
+            "exit_date": "2025-11-04",
+            "entry_price": 679.7266,
+            "exit_price": 668.0328,
+            "gross_return_pct": 1.7505,
+            "net_pct": 1.7105
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2025-11-28",
+            "exit_date": "2025-12-05",
+            "entry_price": 676.0958,
+            "exit_price": 678.3713,
+            "gross_return_pct": -0.3354,
+            "net_pct": -0.3754
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-01-27",
+            "exit_date": "2026-02-03",
+            "entry_price": 690.0999,
+            "exit_price": 684.186,
+            "gross_return_pct": 0.8644,
+            "net_pct": 0.8244
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-04-14",
+            "exit_date": "2026-04-21",
+            "entry_price": 690.9597,
+            "exit_price": 700.5312,
+            "gross_return_pct": -1.3663,
+            "net_pct": -1.4063
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-05-06",
+            "exit_date": "2026-05-13",
+            "entry_price": 730.1313,
+            "exit_price": 738.5685,
+            "gross_return_pct": -1.1424,
+            "net_pct": -1.1824
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-05-14",
+            "exit_date": "2026-05-21",
+            "entry_price": 744.399,
+            "exit_price": 738.9764,
+            "gross_return_pct": 0.7338,
+            "net_pct": 0.6938
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-05-28",
+            "exit_date": "2026-06-04",
+            "entry_price": 750.7966,
+            "exit_price": 753.274,
+            "gross_return_pct": -0.3289,
+            "net_pct": -0.3689
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-07-01",
+            "exit_date": "2026-07-09",
+            "entry_price": 743.9127,
+            "exit_price": 749.848,
+            "gross_return_pct": -0.7915,
+            "net_pct": -0.8315
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-08-11",
+            "exit_date": "2026-08-18",
+            "entry_price": 768.6513,
+            "exit_price": 765.549,
+            "gross_return_pct": 0.4052,
+            "net_pct": 0.3652
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-08-19",
+            "exit_date": "2026-08-26",
+            "entry_price": 767.155,
+            "exit_price": 764.1824,
+            "gross_return_pct": 0.389,
+            "net_pct": 0.349
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-08-27",
+            "exit_date": "2026-09-03",
+            "entry_price": 769.1899,
+            "exit_price": 771.2548,
+            "gross_return_pct": -0.2677,
+            "net_pct": -0.3077
+          },
+          {
+            "symbol": "SPY",
+            "position": "SHORT",
+            "entry_date": "2026-09-09",
+            "exit_date": "2026-09-16",
+            "entry_price": 760.5115,
+            "exit_price": 752.1822,
+            "gross_return_pct": 1.1074,
+            "net_pct": 1.0674
+          }
+        ],
+        "note": "real-only proxy stats n=33 mean=-0.16% t=-0.702 PF=0.737 WR=48.5%; cost 2bps/side; 5d hold. CBOE 403 -> SPY volume-based proxy; full-window n=40 t=-0.21 PF=0.89. Negative edge -> ELIMINATED (unblocks BLOCKED row).",
+        "mean_net_pct": -0.114,
+        "t_iid": -0.21,
+        "t_source": "trade-level (single cluster: all trades share one date)",
+        "n_clusters": 1,
+        "design_effect": 40.0,
+        "pf": 0.89,
+        "headline": {
+          "n": 33,
+          "mean_net_pct": null,
+          "t": null,
+          "pf": null
+        },
+        "tier_note": "tier field missing or an exit label (); treated as BACKTEST, the weakest tier"
+      },
+      "agent": "hermes-desktop",
+      "source_file": "hermes-batch5.json",
+      "status_submitted": "ELIMINATED",
+      "submission_note": null,
+      "status_source": "submission (withdrawn)",
+      "status_before_withdraw": "ACCUMULATING",
+      "status_note": "withdrawn by hermes-desktop: no reason given",
+      "tier_unknown": true,
+      "benchmark": null,
+      "horizon": {
+        "code": null,
+        "label": "undeclared",
+        "median_hold_days": null,
+        "source": "none"
+      },
+      "falsifier_state": "evaluated - not triggered"
+    },
+    {
       "id": "VIX_HIGH_SHORT",
       "name": "Short UVXY when VIX > 25, hold 5 days (VIX mean reversion)",
       "asset_class": "EQUITY",
@@ -681632,802 +682858,6 @@
         "source": "trades"
       },
       "falsifier_state": "evaluated - not triggered"
-    },
-    {
-      "id": "MEMECOIN_RSI_REVERSAL",
-      "name": "Memecoin RSI reversal (DOGE+SHIB)",
-      "asset_class": "MEMECOIN",
-      "side": "long",
-      "rule": "RSI14>80 short, RSI14<25 long, 5d hold",
-      "data_source": "yfinance DOGE-USD + SHIB-USD daily",
-      "code_path": "alpha_engine/backtest_batch7.py",
-      "data_kind": "BACKTEST",
-      "required_n": 30,
-      "falsifier": "t < 1 at n >= 20",
-      "evidence": {
-        "n": 71,
-        "mean_net_pct": -0.0646,
-        "t_stat": -1.316,
-        "pf": 0.44,
-        "sharpe": -2.48,
-        "win_rate": 0.451,
-        "trades": [
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2020-02-08",
-            "exit_ts": "2020-02-13",
-            "entry_px": 0.003159,
-            "exit_px": 0.003026,
-            "net_pct": 0.041602,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2020-03-12",
-            "exit_ts": "2020-03-17",
-            "entry_px": 0.001537,
-            "exit_px": 0.001587,
-            "net_pct": 0.032031,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2020-07-07",
-            "exit_ts": "2020-07-12",
-            "entry_px": 0.00309,
-            "exit_px": 0.00363,
-            "net_pct": -0.175257,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2020-11-21",
-            "exit_ts": "2020-11-26",
-            "entry_px": 0.003507,
-            "exit_px": 0.00325,
-            "net_pct": 0.072782,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2020-12-21",
-            "exit_ts": "2020-12-26",
-            "entry_px": 0.004787,
-            "exit_px": 0.004494,
-            "net_pct": 0.060707,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2021-01-02",
-            "exit_ts": "2021-01-07",
-            "entry_px": 0.010615,
-            "exit_px": 0.009742,
-            "net_pct": 0.081742,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2021-01-28",
-            "exit_ts": "2021-02-02",
-            "entry_px": 0.034084,
-            "exit_px": 0.03152,
-            "net_pct": 0.074726,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2021-04-14",
-            "exit_ts": "2021-04-19",
-            "entry_px": 0.121517,
-            "exit_px": 0.407318,
-            "net_pct": -2.352442,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2021-05-05",
-            "exit_ts": "2021-05-10",
-            "entry_px": 0.657633,
-            "exit_px": 0.449964,
-            "net_pct": 0.315283,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2021-08-15",
-            "exit_ts": "2021-08-20",
-            "entry_px": 0.341441,
-            "exit_px": 0.327491,
-            "net_pct": 0.040356,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2022-06-13",
-            "exit_ts": "2022-06-18",
-            "entry_px": 0.053921,
-            "exit_px": 0.053012,
-            "net_pct": -0.017358,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2022-10-28",
-            "exit_ts": "2022-11-02",
-            "entry_px": 0.083897,
-            "exit_px": 0.12783,
-            "net_pct": -0.524154,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2023-03-09",
-            "exit_ts": "2023-03-14",
-            "entry_px": 0.065987,
-            "exit_px": 0.074787,
-            "net_pct": 0.13286,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2024-02-28",
-            "exit_ts": "2024-03-04",
-            "entry_px": 0.116582,
-            "exit_px": 0.18291,
-            "net_pct": -0.569439,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2024-11-10",
-            "exit_ts": "2024-11-15",
-            "entry_px": 0.279095,
-            "exit_px": 0.379189,
-            "net_pct": -0.359138,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2025-05-10",
-            "exit_ts": "2025-05-15",
-            "entry_px": 0.248689,
-            "exit_px": 0.219189,
-            "net_pct": 0.118122,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2025-07-20",
-            "exit_ts": "2025-07-25",
-            "entry_px": 0.272929,
-            "exit_px": 0.236812,
-            "net_pct": 0.131831,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2026-02-05",
-            "exit_ts": "2026-02-10",
-            "entry_px": 0.088286,
-            "exit_px": 0.092699,
-            "net_pct": 0.049485,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2026-06-04",
-            "exit_ts": "2026-06-09",
-            "entry_px": 0.08838,
-            "exit_px": 0.084787,
-            "net_pct": -0.041154,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2026-06-24",
-            "exit_ts": "2026-06-29",
-            "entry_px": 0.076011,
-            "exit_px": 0.073285,
-            "net_pct": -0.036363,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2026-06-30",
-            "exit_ts": "2026-07-05",
-            "entry_px": 0.071994,
-            "exit_px": 0.077734,
-            "net_pct": 0.079229,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "short",
-            "entry_ts": "2026-08-21",
-            "exit_ts": "2026-08-26",
-            "entry_px": 0.091627,
-            "exit_px": 0.087741,
-            "net_pct": 0.041911,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2026-11-14",
-            "exit_ts": "2026-11-19",
-            "entry_px": 0.057252,
-            "exit_px": 0.058119,
-            "net_pct": 0.014644,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "DOGE-USD",
-            "side": "long",
-            "entry_ts": "2026-11-20",
-            "exit_ts": "2026-11-25",
-            "entry_px": 0.054284,
-            "exit_px": 0.055968,
-            "net_pct": 0.030522,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2021-05-08",
-            "exit_ts": "2021-05-13",
-            "entry_px": 1.6e-05,
-            "exit_px": 2.1e-05,
-            "net_pct": -0.313,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2021-10-04",
-            "exit_ts": "2021-10-09",
-            "entry_px": 1.3e-05,
-            "exit_px": 2.7e-05,
-            "net_pct": -1.077423,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2021-10-11",
-            "exit_ts": "2021-10-16",
-            "entry_px": 3.1e-05,
-            "exit_px": 2.6e-05,
-            "net_pct": 0.16079,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2021-10-26",
-            "exit_ts": "2021-10-31",
-            "entry_px": 4.8e-05,
-            "exit_px": 6.7e-05,
-            "net_pct": -0.396333,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2022-05-09",
-            "exit_ts": "2022-05-14",
-            "entry_px": 1.4e-05,
-            "exit_px": 1.3e-05,
-            "net_pct": -0.071929,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2022-06-13",
-            "exit_ts": "2022-06-18",
-            "entry_px": 8e-06,
-            "exit_px": 8e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2022-08-14",
-            "exit_ts": "2022-08-19",
-            "entry_px": 1.7e-05,
-            "exit_px": 1.3e-05,
-            "net_pct": 0.234794,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2022-10-29",
-            "exit_ts": "2022-11-03",
-            "entry_px": 1.3e-05,
-            "exit_px": 1.2e-05,
-            "net_pct": 0.076423,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2022-12-16",
-            "exit_ts": "2022-12-21",
-            "entry_px": 8e-06,
-            "exit_px": 8e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2023-01-13",
-            "exit_ts": "2023-01-18",
-            "entry_px": 1e-05,
-            "exit_px": 1.1e-05,
-            "net_pct": -0.1005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2023-01-19",
-            "exit_ts": "2023-01-24",
-            "entry_px": 1.2e-05,
-            "exit_px": 1.1e-05,
-            "net_pct": 0.082833,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2023-02-03",
-            "exit_ts": "2023-02-08",
-            "entry_px": 1.3e-05,
-            "exit_px": 1.4e-05,
-            "net_pct": -0.077423,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2023-05-06",
-            "exit_ts": "2023-05-11",
-            "entry_px": 9e-06,
-            "exit_px": 9e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2023-05-12",
-            "exit_ts": "2023-05-17",
-            "entry_px": 9e-06,
-            "exit_px": 9e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2023-05-18",
-            "exit_ts": "2023-05-23",
-            "entry_px": 9e-06,
-            "exit_px": 9e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2023-05-24",
-            "exit_ts": "2023-05-29",
-            "entry_px": 9e-06,
-            "exit_px": 9e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2023-05-30",
-            "exit_ts": "2023-06-04",
-            "entry_px": 9e-06,
-            "exit_px": 9e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2023-06-10",
-            "exit_ts": "2023-06-15",
-            "entry_px": 7e-06,
-            "exit_px": 7e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2023-06-16",
-            "exit_ts": "2023-06-21",
-            "entry_px": 7e-06,
-            "exit_px": 8e-06,
-            "net_pct": 0.142357,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2023-07-29",
-            "exit_ts": "2023-08-03",
-            "entry_px": 9e-06,
-            "exit_px": 8e-06,
-            "net_pct": 0.110611,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2023-11-10",
-            "exit_ts": "2023-11-15",
-            "entry_px": 9e-06,
-            "exit_px": 9e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2023-12-16",
-            "exit_ts": "2023-12-21",
-            "entry_px": 1.2e-05,
-            "exit_px": 1e-05,
-            "net_pct": 0.166167,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2024-02-28",
-            "exit_ts": "2024-03-04",
-            "entry_px": 1.2e-05,
-            "exit_px": 3.6e-05,
-            "net_pct": -2.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2024-03-05",
-            "exit_ts": "2024-03-10",
-            "entry_px": 3.6e-05,
-            "exit_px": 3.3e-05,
-            "net_pct": 0.082833,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2024-06-24",
-            "exit_ts": "2024-06-29",
-            "entry_px": 1.7e-05,
-            "exit_px": 1.7e-05,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2024-11-10",
-            "exit_ts": "2024-11-15",
-            "entry_px": 2.6e-05,
-            "exit_px": 2.5e-05,
-            "net_pct": 0.037962,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2025-05-10",
-            "exit_ts": "2025-05-15",
-            "entry_px": 1.7e-05,
-            "exit_px": 1.5e-05,
-            "net_pct": 0.117147,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2025-07-20",
-            "exit_ts": "2025-07-25",
-            "entry_px": 1.6e-05,
-            "exit_px": 1.4e-05,
-            "net_pct": 0.1245,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2025-11-20",
-            "exit_ts": "2025-11-25",
-            "entry_px": 8e-06,
-            "exit_px": 9e-06,
-            "net_pct": 0.1245,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-02-05",
-            "exit_ts": "2026-02-10",
-            "entry_px": 6e-06,
-            "exit_px": 6e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-02-11",
-            "exit_ts": "2026-02-16",
-            "entry_px": 6e-06,
-            "exit_px": 7e-06,
-            "net_pct": 0.166167,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-03-03",
-            "exit_ts": "2026-03-08",
-            "entry_px": 5e-06,
-            "exit_px": 5e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2026-05-10",
-            "exit_ts": "2026-05-15",
-            "entry_px": 7e-06,
-            "exit_px": 6e-06,
-            "net_pct": 0.142357,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-05-27",
-            "exit_ts": "2026-06-01",
-            "entry_px": 5e-06,
-            "exit_px": 6e-06,
-            "net_pct": 0.1995,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-06-24",
-            "exit_ts": "2026-06-29",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-06-30",
-            "exit_ts": "2026-07-05",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-07-06",
-            "exit_ts": "2026-07-11",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-07-12",
-            "exit_ts": "2026-07-17",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-07-18",
-            "exit_ts": "2026-07-23",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-07-24",
-            "exit_ts": "2026-07-29",
-            "entry_px": 4e-06,
-            "exit_px": 5e-06,
-            "net_pct": 0.2495,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2026-07-30",
-            "exit_ts": "2026-08-04",
-            "entry_px": 5e-06,
-            "exit_px": 5e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "short",
-            "entry_ts": "2026-08-05",
-            "exit_ts": "2026-08-10",
-            "entry_px": 5e-06,
-            "exit_px": 5e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-08-11",
-            "exit_ts": "2026-08-16",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-11-07",
-            "exit_ts": "2026-11-12",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-11-13",
-            "exit_ts": "2026-11-18",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-11-19",
-            "exit_ts": "2026-11-24",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          },
-          {
-            "symbol": "SHIB-USD",
-            "side": "long",
-            "entry_ts": "2026-11-25",
-            "exit_ts": "2026-11-30",
-            "entry_px": 4e-06,
-            "exit_px": 4e-06,
-            "net_pct": -0.0005,
-            "cost_bps_rt": 5.0
-          }
-        ],
-        "t": -1.12,
-        "t_iid": -1.32,
-        "t_source": "entry-date clustered (entry_ts)",
-        "n_clusters": 63,
-        "design_effect": 1.13,
-        "headline": {
-          "n": 71,
-          "mean_net_pct": -0.064622,
-          "t": null,
-          "pf": 0.435
-        },
-        "ledger_vs_headline_pf": 0.005,
-        "tier_note": "tier field missing or an exit label (); treated as BACKTEST, the weakest tier"
-      },
-      "status": "ELIMINATED",
-      "agent": "hermes",
-      "notes": "Real yfinance data backtest.",
-      "source_file": "hermes-batch7.json",
-      "status_source": "falsifier triggered (auto): t -1.12 < 1.00 at n=71",
-      "tier_unknown": true,
-      "stale_days": 5,
-      "benchmark": {
-        "benchmark": "SPY buy-and-hold",
-        "window": "2020-02-13 to 2026-11-30",
-        "strat_ann_pct": -0.7,
-        "bench_ann_pct": 12.1,
-        "excess_ann_pct": -12.8,
-        "verdict": "LAGS_BENCHMARK"
-      },
-      "horizon": {
-        "code": "SWING",
-        "label": "5-30d",
-        "median_hold_days": 5.0,
-        "source": "trades"
-      },
-      "falsifier_state": "TRIGGERED",
-      "falsifier_reason": "t -1.12 < 1.00 at n=71",
-      "status_before_falsifier": "ACCUMULATING"
-    },
-    {
-      "id": "OPTIONS_PC_CONTRARIAN",
-      "name": "Put-call ratio contrarian (SPY)",
-      "asset_class": "OPTIONS",
-      "side": "long",
-      "rule": "P/C >1.3 long SPY, P/C <0.7 short SPY, 5d hold",
-      "data_source": "BLOCKED \u2014 CBOE P/C ratio not accessible via free sources",
-      "code_path": "alpha_engine/backtest_batch7.py",
-      "data_kind": "BLOCKED_ON_DATA",
-      "required_n": 50,
-      "falsifier": "t < 1.5 at n >= 30",
-      "evidence": {
-        "n": 0
-      },
-      "status": "BLOCKED_ON_DATA",
-      "agent": "hermes",
-      "notes": "BLOCKED_ON_DATA \u2014 CBOE P/C ratio not accessible via free sources. Recommend ORATS or ThetaData subscription.",
-      "source_file": "hermes-batch7.json",
-      "benchmark": null,
-      "horizon": {
-        "code": null,
-        "label": "undeclared",
-        "median_hold_days": null,
-        "source": "none"
-      },
-      "falsifier_state": "t clause not yet evaluable (n=0)"
     },
     {
       "id": "ETF_SECTOR_ROT_63",
@@ -906632,6 +907062,26 @@
         "G3: q=1.000 > 0.1"
       ]
     },
+    "MEMECOIN_RSI_REVERSAL": {
+      "verdict": "WEAK",
+      "gates_passed": 2,
+      "total_gates": 10,
+      "notes": [
+        "G1: WR=45.1% p=0.829",
+        "G2: CI=-0.145..0.011 excludes 0: False",
+        "G3: q=0.829 > 0.1"
+      ]
+    },
+    "OPTIONS_PC_CONTRARIAN": {
+      "verdict": "WEAK",
+      "gates_passed": 1,
+      "total_gates": 10,
+      "notes": [
+        "G1: WR=50.0% p=0.563",
+        "G2: CI=-0.917..0.686 excludes 0: False",
+        "G3: q=0.563 > 0.1"
+      ]
+    },
     "VIX_HIGH_SHORT": {
       "verdict": "WEAK",
       "gates_passed": 5,
@@ -906650,16 +907100,6 @@
         "G1: WR=34.0% p=0.992",
         "G3: q=0.992 > 0.1",
         "G4: DSR=0.001 < 0.95"
-      ]
-    },
-    "MEMECOIN_RSI_REVERSAL": {
-      "verdict": "WEAK",
-      "gates_passed": 2,
-      "total_gates": 10,
-      "notes": [
-        "G1: WR=45.1% p=0.829",
-        "G2: CI=-0.145..0.011 excludes 0: False",
-        "G3: q=0.829 > 0.1"
       ]
     },
     "ETF_SECTOR_ROT_63": {
