@@ -642,14 +642,29 @@ async function readJSON(res, name) {
 }
 
 async function loadData() {
-  const [strategiesRes, tradesRes, ledgerRes] = await Promise.all([
+  const [strategiesRes, tradesRes, ledgerRes, regimeRes] = await Promise.all([
     fetchDataFile('strategies_hub.json', '/code/docs/strategy_hub/strategies_hub.json'),
     fetchDataFile('all_trades.json', '/code/docs/strategy_hub/all_trades.json').catch(() => ({ok:false})),
-    fetchDataFile('explore_ledger.json', '/code/research/theory_lab/explore_ledger.json').catch(() => ({ok:false}))
+    fetchDataFile('explore_ledger.json', '/code/research/theory_lab/explore_ledger.json').catch(() => ({ok:false})),
+    fetchDataFile('regime_series.json', '/code/docs/strategy_hub/regime_series.json').catch(() => ({ok:false}))
   ]);
   
   const hub = await readJSON(strategiesRes, 'strategies_hub.json');
   allStrategies = hub.strategies || [];
+  window.hubOpenPicks = hub.open_picks || [];
+  
+  // Regime series sidecar (SPY OHLC + ^VIX closes, keyless Yahoo fetch).
+  // powers the Regime Analysis tab and the "current px" column of Open Picks.
+  window.regimeSeries = [];
+  if (regimeRes.ok) {
+    try {
+      const regimeData = await readJSON(regimeRes, 'regime_series.json');
+      window.regimeSeries = (regimeData && Array.isArray(regimeData.series)) ? regimeData.series : [];
+    } catch (e) { window.regimeSeries = []; }
+  }
+  const lastBar = (window.regimeSeries || []).filter(b => b.spy != null).pop();
+  window.regimeLastClose = lastBar ? { SPY: lastBar.spy } : {};
+  window.regimeAsOf = lastBar ? lastBar.d : null;
   
   // Load trades from hub if available
   if (tradesRes.ok) {
@@ -1319,15 +1334,52 @@ function renderDrawdownTable(data) {
 // OPEN PICKS TAB
 // ===========================
 function renderOpenPicks() {
-  // In a real implementation, this would fetch from live engine
-  // For now, show placeholder
+  // Real data: the hub's open_picks (paper sleeve), published by the engine in
+  // strategies_hub.json. "Current px" is the last SPY close from the
+  // regime_series.json sidecar (as of window.regimeAsOf) when the pick's
+  // symbol matches; other symbols show em-dash (no live feed in this build).
+  const view = document.getElementById('open-view').value;
+  const picks = window.hubOpenPicks || [];
+  const lastClose = window.regimeLastClose || {};
+  const now = Date.now();
+  const filtered = picks.filter(p => {
+    const hasBracket = p.tp != null && p.sl != null;
+    if (view === 'with-brackets') return hasBracket;
+    if (view === 'no-brackets') return !hasBracket;
+    if (view === 'stale') return p.entry_ts != null && (now - new Date(p.entry_ts).getTime()) > 24 * 3600 * 1000;
+    return true;
+  });
   const tbody = document.getElementById('open-body');
-  tbody.innerHTML = `
-    <tr><td colspan="12" style="text-align:center;padding:40px;color:var(--muted);">
-      Live open picks require connection to the trading engine.<br>
-      <button class="btn secondary" onclick="alert('Connect to trading engine to fetch live picks')">Connect Engine</button>
-    </td></tr>
-  `;
+  if (!picks.length) {
+    tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:40px;color:var(--muted);">No open picks in the hub (strategies_hub.json open_picks is empty) — sleeve is flat or picks were closed out.</td></tr>`;
+    return;
+  }
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:40px;color:var(--muted);">No open picks match this filter (${picks.length} open in hub).</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filtered.map(p => {
+    const cur = lastClose[p.symbol];
+    const dir = String(p.side || 'LONG').toUpperCase() === 'SHORT' ? -1 : 1;
+    const unrel = (cur != null && p.entry_px != null) ? dir * (cur / p.entry_px - 1) * 100 : null;
+    const holdD = p.entry_ts != null ? (now - new Date(p.entry_ts).getTime()) / 86400000 : null;
+    const expired = p.expires_ts ? new Date(p.expires_ts).getTime() < now : false;
+    return `
+    <tr class="row">
+      <td>${escapeHtml(p.row_id || '—')} <span style="color:var(--muted);">${escapeHtml(p.agent || '')}</span></td>
+      <td>${escapeHtml(p.symbol || '—')}</td>
+      <td>${escapeHtml(p.side || '—')}</td>
+      <td class="num">${fmtPrice(p.entry_px)}</td>
+      <td class="num">${cur != null ? fmtPrice(cur) : '—'}</td>
+      <td class="num">${unrel != null ? fmtPct(Math.round(unrel * 100) / 100) : '—'}</td>
+      <td>${escapeHtml(p.entry_et || '—')}</td>
+      <td class="num">${holdD != null ? holdD.toFixed(1) : '—'}</td>
+      <td class="num">${fmtPrice(p.tp)}</td>
+      <td class="num">${fmtPrice(p.sl)}</td>
+      <td>${p.expires_ts ? escapeHtml(p.expires_ts.slice(0, 10)) : '—'}${window.regimeAsOf ? ` <span style="color:var(--muted);font-size:.75em;">px as of ${window.regimeAsOf}</span>` : ''}</td>
+      <td><span class="status ${expired ? 's-ELIMINATED' : 's-CANDIDATE'}">${expired ? 'EXPIRED' : 'OPEN'}</span></td>
+    </tr>`;
+  }).join('');
 }
 
 // ===========================
