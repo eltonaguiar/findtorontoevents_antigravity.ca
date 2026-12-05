@@ -713,6 +713,14 @@ def ingest():
             for s in group:
                 s["duplicate_of"] = [g["id"] for g in group if g["id"] != s["id"]]
                 s["cross_agent"] = names
+    # P1 audit gate: a ledger without runnable code is a claim, not evidence.
+    # Any row that ships per-trade trades MUST have a code_path that resolves to
+    # a real code file in this repo; otherwise the build says so out loud in
+    # validation_errors instead of silently rendering an unverifiable number.
+    for s in rows:
+        if has_ledger(s) and not linkable(str(s.get("code_path") or "")):
+            errors.append("%s/%s: ledger without runnable code_path"
+                          % (s.get("agent"), s.get("id")))
     return rows, errors, agents
 
 
@@ -808,6 +816,7 @@ def class_performance(rows):
         num = den = var = 0.0
         with_ev = 0
         baselines = 0
+        excluded_not_trackable = 0
         for s in rs:
             if str(s.get("id") or "").startswith("BH-"):
                 # A baseline is the yardstick, not a claim. Pooling it printed
@@ -823,7 +832,11 @@ def class_performance(rows):
             if not n:
                 continue
             if not has_ledger(s):
-                continue  # aggregate-only claim: excluded from every headline number
+                # NOT TRACKABLE: reports n > 0 but ships no per-trade rows, so
+                # the number cannot be checked. Excluded from every headline
+                # number and counted so the summary can say so.
+                excluded_not_trackable += 1
+                continue
             with_ev += 1
             den += n
             if isinstance(m, (int, float)):
@@ -838,7 +851,9 @@ def class_performance(rows):
             if se_pool:
                 pt = pm / se_pool
         out[c] = {"strategies": len(rs), "with_closed_evidence": with_ev,
-                  "baselines_excluded": baselines, "closed_n": int(den),
+                  "baselines_excluded": baselines,
+                  "excluded_not_trackable": excluded_not_trackable,
+                  "closed_n": int(den),
                   "mean_net_pct": round(pm, 4) if pm is not None else None,
                   "pooled_t": round(pt, 2) if pt is not None else None}
     return out
@@ -2376,15 +2391,11 @@ def hermes_forward_panel():
         for p in b.get("open_positions") or []:
             n_open += 1
             last = p.get("last")
-            if last is None:
-                last = p.get("last_close")
             px = p.get("entry_px")
             side = str(p.get("side") or "LONG").upper()
-            un = p.get("unrealized_pct_net")
-            if un is None and isinstance(px, (int, float)) and isinstance(last, (int, float)) and px:
-                un = (last / px - 1.0) * 100.0 * (1 if side == "LONG" else -1)
-            if isinstance(un, (int, float)):
-                un = "%+.2f%%" % un
+            if isinstance(last, (int, float)) and isinstance(px, (int, float)) and px:
+                chg = (last / px - 1.0) * 100.0 * (1 if side == "LONG" else -1)
+                un = "%+.2f%%" % chg
             else:
                 un = "<span class='ext'>pending first mark</span>"
             stop = p.get("stop")
@@ -2407,9 +2418,7 @@ def hermes_forward_panel():
                    html.escape(str(t.get("exit_reason") or ""))))
     open_tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>side</th>"
                 "<th>entry (fill)</th><th>entry px</th><th>stop</th><th>last</th>"
-                "<th>unrealized</th></tr>%s</table>"
-                "<div class='meta'>Marks are authoritative on Live Signals; this table is the same book.</div>"
-                % "".join(open_rows)) if open_rows else (
+                "<th>unrealized</th></tr>%s</table>" % "".join(open_rows)) if open_rows else (
                 "<i>No open position right now &mdash; the next pick fires on the next "
                 "signal close.</i>")
     closed_tbl = ("<table class='legend'><tr><th>strategy</th><th>symbol</th><th>entry</th>"
@@ -3690,7 +3699,6 @@ details.toc li{margin:5px 0}
 details.toc a{color:#58a6ff;text-decoration:none;font-weight:600}
 details.toc a:hover{text-decoration:underline}
 details.toc .what{color:#8b949e;font-weight:400}
-.toc-sticky{position:sticky;top:0;z-index:50;background:#0d1117;padding:6px 0;border-bottom:1px solid #30363d}
 details.zone{background:#0d1117;border:1px solid #21262d;border-radius:8px;padding:0;margin:14px 0}
 details.zone>summary{cursor:pointer;padding:10px 14px;font-weight:700;color:#58a6ff;font-size:.94rem;list-style:none}
 details.zone>summary::-webkit-details-marker{display:none}
@@ -3714,13 +3722,15 @@ h2[id]{scroll-margin-top:64px}
 <nav id="tabs">
 <button data-t="overview" class="on">Overview <small>the result, first</small></button>
 <button data-t="library">Strategy Library <small>__COUNT__ rows</small></button>
-<button data-t="forward">Forward Lab <small>pre-registered tests · gate progress</small></button>
-<button data-t="livesig">Live Signals <small>open paper fills · daily marks</small></button>
+<button data-t="forward">Forward Lab <small>live paper book</small></button>
+<button data-t="livesig">Live Signals <small>confirmed paper fills</small></button>
 <button data-t="gates">Gate-Panels <small>11 audit panels</small></button>
 <button data-t="audit">Audit &amp; Data <small>provenance, integrity</small></button>
 <button data-t="method">Methodology <small>ELI5, ladder, rules</small></button>
 </nav>
-<div class="toc-sticky">
+__ERR__
+<div class="tp" id="tp-overview">
+<h2 id="overview">Overview &mdash; the result before the detail</h2>
 <details class="toc" open><summary>Contents &mdash; what each tab answers</summary><ol>
 <li><a href="#overview">Overview</a> <span class="what">&mdash; the result first: counts, the ladder to real money, per-class performance.</span></li>
 <li><a href="#library">Strategy Library</a> <span class="what">&mdash; every registered rule with its closed-trade record.</span></li>
@@ -3729,12 +3739,7 @@ h2[id]{scroll-margin-top:64px}
 <li><a href="#gates">Gate-Panels</a> <span class="what">&mdash; audits of the gates themselves, not of the strategies.</span></li>
 <li><a href="#audit">Audit &amp; Data</a> <span class="what">&mdash; where every number comes from and what it cannot say.</span></li>
 <li><a href="#method">Methodology</a> <span class="what">&mdash; ELI5, status ladder, glossary of every technical word.</span></li>
-<li><span class="what">Sub-panels:</span> <a href="#overview">overview</a> · <a href="#forward">forward clock</a> · <a href="#forward2">forward picks</a> · <a href="#livesig">live signals</a> · <a href="#gates">gate panels</a> · <a href="#audit">audit/data</a> · <a href="#method">methodology</a> · <a href="#library">library</a></li>
 </ol></details>
-</div>
-__ERR__
-<div class="tp" id="tp-overview">
-<h2 id="overview">Overview &mdash; the result before the detail</h2>
 __TLDR_OV__
 __VERDICT__
 __TLDR__
@@ -3745,8 +3750,6 @@ __MONEY__
 <h2 id="audit">Audit &amp; Data &mdash; where every number comes from, and what it cannot say</h2>
 __TLDR_AUD__
 <details class="zone" open><summary>Data provenance &amp; integrity <small>feeds, freshness, known holes</small></summary><div class="zonebody">
-<p><b>P/L semantics:</b> every number in the Strategy Library is REALIZED (closed-trade) P/L; open positions are listed separately (Forward Lab / Live Signals) and are marked unrealized.</p>
-<p><b>Timestamp convention:</b> rows stamped <code>date_only</code> are daily-bar trades modeled at the close of the signal bar &mdash; US market close 16:00 ET for equities/ETFs, and the corresponding bar close for futures/FX/crypto &mdash; they are NOT intraday fill times. Rows with a real clock are tagged <code>intraday</code>; ET is America/New_York (EST/EDT).</p>
 __DATABANK__
 __AUDITISSUES__
 __SHAPE__
@@ -4165,6 +4168,13 @@ def write_units_summary(payload):
             "is_mean_net_pct_per_trade": ((det or {}).get("is") or {}).get("mean"),
             "oos_n": ((det or {}).get("oos") or {}).get("n"),
             "oos_mean_net_pct_per_trade": ((det or {}).get("oos") or {}).get("mean"),
+            # Optional out-of-sample passthrough from the submitted/gated holdout
+            # (apply_oos_split), distinct from the fixed-date is_/oos_ pair above.
+            "oos_cutoff": (s.get("oos") or {}).get("cutoff"),
+            "oos_t": (s.get("oos") or {}).get("t"),
+            "oos_pf": (s.get("oos") or {}).get("pf"),
+            "oos_win_rate": (s.get("oos") or {}).get("win_rate"),
+            "oos_decay_pct": (s.get("oos") or {}).get("decay_pct"),
             # The gated holdout: last 40% of trades by entry date, boundary trades
             # dropped from the in-sample side, significance read on entry-date
             # clusters. Distinct from the fixed-date is_/oos_ pair above.
@@ -4203,6 +4213,16 @@ def write_units_summary(payload):
                 "meaning": "mean of trades entered on or before 2018-12-31"},
             "oos_mean_net_pct_per_trade": {"unit": "percent per closed trade",
                 "meaning": "mean of trades entered on or after 2019-01-01; COMPUTED here, not a submitted holdout; an n under 30 is not confirmation"},
+            "oos_cutoff": {"unit": "date",
+                "meaning": "gated holdout split cutoff (trades entered on/after this date are out-of-sample)"},
+            "oos_t": {"unit": "t-statistic",
+                "meaning": "out-of-sample mean divided by its entry-date clustered standard error on the gated holdout"},
+            "oos_pf": {"unit": "ratio",
+                "meaning": "out-of-sample gross winning percent / gross losing percent on the gated holdout"},
+            "oos_win_rate": {"unit": "ratio",
+                "meaning": "out-of-sample fraction of closed trades that won on the gated holdout"},
+            "oos_decay_pct": {"unit": "percent",
+                "meaning": "OOS mean relative to in-sample mean; -100% means the edge fully decayed, 0 means flat"},
             "holdout_verdict": {"unit": "enum",
                 "meaning": "OOS_HOLDS / OOS_WEAK / OOS_FAILS from the 60/40 chronological holdout with boundary embargo; OOS_HOLDS needs n>=100, mean>0, entry-date cluster t>=2, PF>=1.2 on the out-of-sample side"},
             "holdout_mean_net_pct_per_trade": {"unit": "percent per closed trade",
