@@ -33,6 +33,15 @@ if _env_file.exists():
 
 REMOTE_BASE = "findtorontoevents.ca/movieshows2"
 
+# Hard guard: this account's docroot is the domain folder, NOT /public_html.
+# Deploying under /public_html previously planted a stub scaffold (README.md,
+# fetch_new_content.php stub, fetch_output.txt, log/) on the wrong path.
+if "public_html" in REMOTE_BASE.lower():
+    raise SystemExit(
+        "REFUSED: REMOTE_BASE must not contain 'public_html' "
+        "(50webs docroot is /findtorontoevents.ca/, not /public_html). "
+        f"got: {REMOTE_BASE!r}")
+
 # Files to deploy (relative to TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/)
 FILES_TO_DEPLOY = [
     "fetch_new_content.php",
