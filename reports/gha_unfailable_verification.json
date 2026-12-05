@@ -1,0 +1,1539 @@
+{
+ "scanned": 410,
+ "flagged_workflows": 70,
+ "flagged_steps": 101,
+ "uncompensated_steps": 98,
+ "compensated_steps": 3,
+ "results": [
+  {
+   "path": ".github/workflows/ab_analysis.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "ab-analysis",
+     "step": "Verify all Tier-2 winners DB vs dashboard PF/WR/n",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 133,
+     "compensated_by": []
+    },
+    {
+     "job": "ab-analysis",
+     "step": "Run CT=F friction-adjusted ROR MC + DSR gate",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 113,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/ai-leaderboard-freshness.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "refresh-and-deploy",
+     "step": "Build audit surface truth panel",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 41,
+     "compensated_by": [
+      "Freshness tripwire (fail if leaderboard >36h or MA >48h old)"
+     ]
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/ai-tournament-pipeline.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "pipeline",
+     "step": "Check existing picks state (advisory, non-fatal pre-flight inventory)",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 765,
+     "compensated_by": [
+      "Run kill gate (auto-prune failing strategies)"
+     ]
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/ai-tournament-price-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "track-prices",
+     "step": "Restore full dataset from DB (anti-clobber guard)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 317,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/alpha-engine-live.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "alpha-engine",
+     "step": "Full cycle (validate + generate + tweak)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 673,
+     "compensated_by": []
+    },
+    {
+     "job": "alpha-engine",
+     "step": "PM accrual + freshness check (loud, non-blocking)",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 40,
+     "compensated_by": []
+    },
+    {
+     "job": "alpha-engine",
+     "step": "Check top picks outcomes",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 92,
+     "compensated_by": []
+    },
+    {
+     "job": "alpha-engine",
+     "step": "Walk-Forward Validation",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 109,
+     "compensated_by": []
+    },
+    {
+     "job": "alpha-engine",
+     "step": "Verify audit sources staleness",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 65,
+     "compensated_by": []
+    },
+    {
+     "job": "alpha-engine",
+     "step": "Pipeline Health Monitor",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 111,
+     "compensated_by": []
+    },
+    {
+     "job": "alpha-engine",
+     "step": "Push Alpha Engine picks to Audit Trail",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 84,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/audit-dashboard.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "generate-and-deploy",
+     "step": "Run DB health check (PnL integrity, ghost rows, OPEN bloat \u2192 audit_dashboard/data/db_health.json) \u2014 non-fatal",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 125,
+     "compensated_by": []
+    },
+    {
+     "job": "generate-and-deploy",
+     "step": "Run anti-overfit audit sidecar (DSR per strategy \u2014 SUPREME EDGE P1)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 398,
+     "compensated_by": []
+    },
+    {
+     "job": "generate-and-deploy",
+     "step": "Run Hyro QuanBridge (refresh regime + ensemble + risk gate)",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 229,
+     "compensated_by": []
+    },
+    {
+     "job": "generate-and-deploy",
+     "step": "Enhance non-crypto picks with TA + whale validation",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 113,
+     "compensated_by": []
+    },
+    {
+     "job": "generate-and-deploy",
+     "step": "Run walk-forward validation (post-payload \u2014 INCIDENT",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 205,
+     "compensated_by": []
+    },
+    {
+     "job": "generate-and-deploy",
+     "step": "Reconcile canonical PF registry vs /audit verdict",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 128,
+     "compensated_by": []
+    },
+    {
+     "job": "generate-and-deploy",
+     "step": "Non-crypto pick class audit (counts + mirror diff)",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 77,
+     "compensated_by": []
+    },
+    {
+     "job": "generate-and-deploy",
+     "step": "Verify URLs",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1672,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/audit-drift-telemetry.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "drift",
+     "step": "Pending SPA governance check",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 67,
+     "compensated_by": []
+    },
+    {
+     "job": "drift",
+     "step": "Data source health check (C-008)",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 656,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/breakout-arena.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "scan-all",
+     "step": "Push to Audit Trail (SQLite + MySQL)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 131,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/claude-gainer-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "predict-and-track",
+     "step": "Step 1: Check TP/SL on active picks (ML feedback)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 159,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/coinglass-scanner.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "scan",
+     "step": "Push picks to audit trail",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 41,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/copytrader-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "track-copytrader",
+     "step": "Check for portfolio changes",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 156,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/cross-aggregator.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "aggregate",
+     "step": "Push signal aggregator picks to audit trail",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 38,
+     "compensated_by": []
+    },
+    {
+     "job": "aggregate",
+     "step": "DNA Master Picks check exits",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 143,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/daily-miracle-scan.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "miracle-scan",
+     "step": "Verify miracle dashboard",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 289,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/daily-picks-snapshot.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "daily-snapshot",
+     "step": "Verify crypto picks",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 631,
+     "compensated_by": []
+    },
+    {
+     "job": "daily-snapshot",
+     "step": "Verify momentum picks",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 815,
+     "compensated_by": []
+    },
+    {
+     "job": "daily-snapshot",
+     "step": "Verify recent wins",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 503,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/daily-scrutiny-engine.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "scrutiny",
+     "step": "One-sided resolution check (FINDING#12, non-blocking)",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 209,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/darwin-evolution.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "evolve",
+     "step": "Run Audit Ensemble DNA Evolution (NEXUS)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 166,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/dashboard-pick-trader.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "trade-dashboard-picks",
+     "step": "Check for portfolio changes",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 229,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/db-freshness-guardian.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "freshness-check",
+     "step": "Run DB freshness check",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 34,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deals-refresh.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "verify-deals",
+     "step": "Verify deals API health",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 702,
+     "compensated_by": []
+    },
+    {
+     "job": "verify-deals",
+     "step": "Verify birthday freebies",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 896,
+     "compensated_by": []
+    },
+    {
+     "job": "verify-deals",
+     "step": "Verify free today",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 665,
+     "compensated_by": []
+    },
+    {
+     "job": "verify-deals",
+     "step": "Verify Canadian deals",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1184,
+     "compensated_by": []
+    },
+    {
+     "job": "verify-deals",
+     "step": "Verify deals page loads",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 264,
+     "compensated_by": []
+    },
+    {
+     "job": "verify-deals",
+     "step": "Verify search functionality",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 512,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-battleground-ftp.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify URLs",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 599,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-fc-api-hotfix.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify endpoints",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1082,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-fc-frontend.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 218,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-findcryptopairs-ftp.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify URLs",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 314,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-friendtracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 359,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-fte-events-json.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify deployment",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1674,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-movieshows2.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify on the live host",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 466,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/deploy-movieshows3-hotfix.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify both sites respond",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 220,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/edge-stability-refresh.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "refresh",
+     "step": "FTP-deploy refreshed JSONs to live /audit",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 865,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/fix-ghost-cards.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "patch",
+     "step": "Verify fixes are live",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 997,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/gha-queue-audit.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "audit",
+     "step": "Run queue & duration audit",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 127,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/goldmine-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "track-and-maintain",
+     "step": "Archive new picks & check outcomes",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1686,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/kimi-feb172026-live.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "kimi-trading",
+     "step": "Forward Test with Audit Trail",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 956,
+     "compensated_by": []
+    },
+    {
+     "job": "kimi-trading",
+     "step": "Validate signal outcomes",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 507,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/live-monitor-refresh.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "live-refresh",
+     "step": "Check circuit breakers",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 620,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/live_spike_trading.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "spike-trading",
+     "step": "Export spike picks to audit-readable JSON",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 1354,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/mega-mutation-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "track",
+     "step": "Sync to MySQL (audit page)",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 428,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/meme-scanner-v2.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "meme-scan",
+     "step": "Health Check",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 107,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/meme-scanner.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "meme-scan",
+     "step": "Export meme picks to audit-readable JSON",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 1642,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/mercury2-scan.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "scan",
+     "step": "Push Mercury2 picks to Audit Trail",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 83,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/meta-strategy.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "meta-strategy",
+     "step": "Run autopoietic health check",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 52,
+     "compensated_by": []
+    },
+    {
+     "job": "meta-strategy",
+     "step": "Update forward test matches (real price validation)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 128,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/mirror-site.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "mirror",
+     "step": "Verify mirrors are live",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 345,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/ml-battleground-f.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "sync",
+     "step": "Push Battleground F picks to Audit Trail",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 434,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/ml-forward-test.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "forward-test",
+     "step": "Verify models exist",
+     "continue_on_error": false,
+     "maskers": [
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 320,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/ml-model-autotraining.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "check-and-train",
+     "step": "Model regression gate (A3.1)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 452,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/multi-asset-scanner.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "multi-asset-scan",
+     "step": "Step 5: Quality monitor  validate non-crypto pick quality",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 48,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/pick-data-quality-gate.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "data-quality",
+     "step": "Run pick-data-quality gate",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 96,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/picks-now-refresh.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "refresh",
+     "step": "Build intrabar sym\u00d7dir overlay (picks-now pro gate)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 118,
+     "compensated_by": [
+      "Freshness assert (fail-LOUD if picks_now.json was NOT regenerated)"
+     ]
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/prune-strategy-performance.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "prune",
+     "step": "Check for changes",
+     "continue_on_error": false,
+     "maskers": [
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 273,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/quan-engine-live.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "quan-engine",
+     "step": "Push picks to audit trail",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 32,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/rapid-validation-CLAUDECODE_Feb152026.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "rapid-validation",
+     "step": "Deploy PHP validation script to server",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 757,
+     "compensated_by": []
+    },
+    {
+     "job": "rapid-validation",
+     "step": "Trigger validation on server",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 752,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/refresh-top-movies.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "refresh",
+     "step": "Check for changes",
+     "continue_on_error": false,
+     "maskers": [
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 176,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/sec-edgar-fetch.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "sec-fetch",
+     "step": "Check conviction picks (multi-fund overlap)",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 494,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/signal-engine.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "signal-engine",
+     "step": "Push Signal Engine picks to Audit Trail",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 100,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/smart-money-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "finnhub-data",
+     "step": "Ensure schema",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 339,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/social-prediction-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "track-predictions",
+     "step": "Push predictions to audit trail",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 32,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/specialized-scanners.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "run-scanners",
+     "step": "Check outputs",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 352,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/sports-betting-refresh.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "odds-refresh",
+     "step": "Check active sports",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 603,
+     "compensated_by": []
+    },
+    {
+     "job": "odds-refresh",
+     "step": "TheSportsDB schedule-coverage gate (verification only)",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 239,
+     "compensated_by": []
+    },
+    {
+     "job": "odds-refresh",
+     "step": "OLG line comparison check (preview, no DB writes)",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 184,
+     "compensated_by": []
+    },
+    {
+     "job": "odds-refresh",
+     "step": "Credit usage check",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 587,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/swing_screener_daily.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "run-swing-screener",
+     "step": "Check for runner module (opt-in sidecar guard)",
+     "continue_on_error": false,
+     "maskers": [
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 404,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/system-health-check.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "health-check",
+     "step": "Commit health reports",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 361,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/torontoevent-deploy-live-monitor.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Verify endpoints on torontoevent.net",
+     "continue_on_error": false,
+     "maskers": [
+      "|| true",
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1034,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/torontoevent-deploy-riseoftheclaw.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "deploy",
+     "step": "Run Signal Tracker (validate TP/SL outcomes)",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 241,
+     "compensated_by": []
+    },
+    {
+     "job": "deploy",
+     "step": "Verify deployment",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1425,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/torontoevent-goldmine-tracker.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "track-and-maintain",
+     "step": "Archive new picks & check outcomes",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 1416,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/torontoevent-rapid-validation.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "rapid-validation",
+     "step": "Deploy PHP validation scripts to torontoevent.net",
+     "continue_on_error": true,
+     "maskers": [
+      "|| true"
+     ],
+     "proof_of_failure": [],
+     "body_len": 853,
+     "compensated_by": []
+    },
+    {
+     "job": "rapid-validation",
+     "step": "Trigger validation on torontoevent.net server",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 810,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/tv-paper-tpsl-watchdog.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "audit",
+     "step": "Run TP/SL audit",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 338,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/ueps-pick-runner.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "run-ueps-pickers",
+     "step": "Module-existence guard (opt-in sidecar)",
+     "continue_on_error": false,
+     "maskers": [
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 303,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/validation-gates.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "validation-gates",
+     "step": "Run anti-overfit audit (informational on push/cron)",
+     "continue_on_error": true,
+     "maskers": [
+      "set +e"
+     ],
+     "proof_of_failure": [],
+     "body_len": 613,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/value_resolver_quarterly.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "run-value-resolver",
+     "step": "Check for runner module (opt-in sidecar guard)",
+     "continue_on_error": false,
+     "maskers": [
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 404,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/value_screener_weekly.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "run-value-screener",
+     "step": "Check for runner module (opt-in sidecar guard)",
+     "continue_on_error": false,
+     "maskers": [
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 440,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/walkforward-gate.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "gate",
+     "step": "Run gate (informational on push/cron)",
+     "continue_on_error": true,
+     "maskers": [],
+     "proof_of_failure": [],
+     "body_len": 102,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/winner-pattern-scanner.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "winner-pattern-scan",
+     "step": "Check for changes",
+     "continue_on_error": false,
+     "maskers": [
+      "|| echo",
+      "2>/dev/null"
+     ],
+     "proof_of_failure": [],
+     "body_len": 228,
+     "compensated_by": []
+    }
+   ]
+  },
+  {
+   "path": ".github/workflows/worldclass-intelligence.yml",
+   "error": null,
+   "steps": [
+    {
+     "job": "worldclass-intelligence",
+     "step": "Purged Walk-Forward Validation",
+     "continue_on_error": true,
+     "maskers": [
+      "|| echo"
+     ],
+     "proof_of_failure": [],
+     "body_len": 126,
+     "compensated_by": []
+    }
+   ]
+  }
+ ]
+}
