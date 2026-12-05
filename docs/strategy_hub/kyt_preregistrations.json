@@ -1,0 +1,274 @@
+{
+  "schema": "strategy-hub-prereg/v1",
+  "note": "M-107: a variation is filed here BEFORE its forward data exists. Each test is a lead shortlisted by tools/hub_variation_lab.py (in-sample), with the forward gate fixed now: n>=100 closed forward trades, net>0 after cost, PF>=1.2, and t>=2.24 because the two z_fade tests are one family (alpha 0.05/2, two-sided). tools/hub_prereg_forward.py refuses a forward_start earlier than registered_at: a registration that post-dates its data is the shortlist again, not pre-registration. Added 2026-12-04: KYT-01..04, a family of four crypto breakout rules that survived the H-301 battery (146 cells, gate fixed before the run). Forward gate uses the battery's 146-cell Bonferroni bar (|t|>=3.02), which is stricter than the hub's own FORWARD ladder. Added 2026-12-05 (R8): KYT-05, the FOREX z_fade test from docs/strategy_hub/forward_tests/KYT-FX-01.json (HEN-Z_FADE_200_10), the only remaining KYT manifest test the prereg engine can measure. KYT-06 (OPTIONS_VXX_CONTANGO_TREND) and KYT-07 (CRYPTO_BB_BREAKOUT) are NOT registered: the engine implements only {z_fade, kyt_breakout}, and a short-side VXX contango rule or a non-candle Bollinger breakout have no conformant family/params in ta_candle_sweep.rule_specs() — registering them would be a lookalike the guard exists to refuse.",
+  "registered_at": "2026-12-03T20:30:00Z",
+  "source": "tools/hub_variation_lab.py shortlist (keep rule fixed before the run: n>=100, positive at 2x cost, best t, max 2 per family)",
+  "cost_bps_rt": 3.0,
+  "promotion_rule": "At most ONE of the two z_fade tests may be promoted, and only after it clears the gate on forward data alone. Registering two variants and promoting the better one is the selection trap this file exists to prevent.",
+  "tests": [
+    {
+      "id": "PR-2026-12-03-01",
+      "family": "z_fade",
+      "asset_class": "FOREX",
+      "params": {
+        "lookback": 200,
+        "threshold": 1.0
+      },
+      "universe": [
+        "AUDUSD=X",
+        "EURUSD=X",
+        "GBPUSD=X",
+        "NZDUSD=X",
+        "USDCAD=X",
+        "USDCHF=X",
+        "USDJPY=X"
+      ],
+      "rule": "Daily bars: z=(close-SMA200)/std200. Long when z<=-1.0, short when z>=1.0, exit when z crosses 0.",
+      "registered_at": "2026-12-03T20:30:00Z",
+      "forward_start": "2026-12-03",
+      "cost_bps_rt": 3.0,
+      "in_sample": {
+        "n": 145,
+        "mean_net_pct": 0.8042,
+        "t": 2.66,
+        "pf": 1.91,
+        "win_pct": 80.0,
+        "max_dd_pct": -26.5,
+        "first": "2019-10-16",
+        "last": "2026-11-04"
+      },
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.2,
+        "min_t": 2.24,
+        "t_min_reason": "two tests in one family: alpha 0.05/2 two-sided"
+      },
+      "status": "PRE_REGISTERED"
+    },
+    {
+      "id": "PR-2026-12-03-02",
+      "family": "z_fade",
+      "asset_class": "FOREX",
+      "params": {
+        "lookback": 200,
+        "threshold": 0.75
+      },
+      "universe": [
+        "AUDUSD=X",
+        "EURUSD=X",
+        "GBPUSD=X",
+        "NZDUSD=X",
+        "USDCAD=X",
+        "USDCHF=X",
+        "USDJPY=X"
+      ],
+      "rule": "Same rule as PR-2026-12-03-01 with the entry threshold at 0.75 instead of 1.0.",
+      "registered_at": "2026-12-03T20:30:00Z",
+      "forward_start": "2026-12-03",
+      "cost_bps_rt": 3.0,
+      "in_sample": {
+        "n": 178,
+        "mean_net_pct": 0.6406,
+        "t": 2.58,
+        "pf": 1.8,
+        "win_pct": 80.9,
+        "max_dd_pct": -26.5,
+        "first": "2019-10-16",
+        "last": "2026-11-11"
+      },
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.2,
+        "min_t": 2.24,
+        "t_min_reason": "two tests in one family: alpha 0.05/2 two-sided"
+      },
+      "status": "PRE_REGISTERED"
+    },
+    {
+      "id": "KYT-01",
+      "hub_row": "KYT-01",
+      "family": "kyt_breakout",
+      "asset_class": "CRYPTO",
+      "params": {
+        "rule": "keltner_up_h10",
+        "hold": 10,
+        "stop_atr": 2.5
+      },
+      "universe": [
+        "BTC-USD",
+        "ETH-USD",
+        "SOL-USD"
+      ],
+      "rule": "keltner up h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+      "registered_at": "2026-12-04T12:00:00Z",
+      "forward_start": "2026-12-04",
+      "cost_bps_rt": 20,
+      "in_sample": {
+        "n": 289,
+        "mean_net_pct": 4.832,
+        "t": 4.84,
+        "pf": 2.31,
+        "window": "2014-11-13..2026-09-29",
+        "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+      },
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.2,
+        "min_t": 3.02,
+        "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+        "trials": 4,
+        "selection_trials": 146
+      },
+      "forward_note": "Clock starts 2026-12-04; only entries strictly after that date count. A live book cannot reach n=100 on these rules in under ~2 years at the measured signal rate."
+    },
+    {
+      "id": "KYT-02",
+      "hub_row": "KYT-02",
+      "family": "kyt_breakout",
+      "asset_class": "CRYPTO",
+      "params": {
+        "rule": "donchian20_h10",
+        "hold": 10,
+        "stop_atr": 2.5
+      },
+      "universe": [
+        "BTC-USD",
+        "ETH-USD",
+        "SOL-USD"
+      ],
+      "rule": "donchian20 h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+      "registered_at": "2026-12-04T12:00:00Z",
+      "forward_start": "2026-12-04",
+      "cost_bps_rt": 20,
+      "in_sample": {
+        "n": 273,
+        "mean_net_pct": 4.949,
+        "t": 4.66,
+        "pf": 2.4,
+        "window": "2014-11-13..2026-09-29",
+        "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+      },
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.2,
+        "min_t": 3.02,
+        "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+        "trials": 4,
+        "selection_trials": 146
+      },
+      "forward_note": "Clock starts 2026-12-04; only entries strictly after that date count. A live book cannot reach n=100 on these rules in under ~2 years at the measured signal rate."
+    },
+    {
+      "id": "KYT-03",
+      "hub_row": "KYT-03",
+      "family": "kyt_breakout",
+      "asset_class": "CRYPTO",
+      "params": {
+        "rule": "bb_break_up_h10",
+        "hold": 10,
+        "stop_atr": 2.5
+      },
+      "universe": [
+        "BTC-USD",
+        "ETH-USD",
+        "SOL-USD"
+      ],
+      "rule": "bb break up h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+      "registered_at": "2026-12-04T12:00:00Z",
+      "forward_start": "2026-12-04",
+      "cost_bps_rt": 20,
+      "in_sample": {
+        "n": 246,
+        "mean_net_pct": 5.019,
+        "t": 4.7,
+        "pf": 2.48,
+        "window": "2014-11-13..2026-09-29",
+        "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+      },
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.2,
+        "min_t": 3.02,
+        "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+        "trials": 4,
+        "selection_trials": 146
+      },
+      "forward_note": "Clock starts 2026-12-04; only entries strictly after that date count. A live book cannot reach n=100 on these rules in under ~2 years at the measured signal rate."
+    },
+    {
+      "id": "KYT-04",
+      "hub_row": "KYT-04",
+      "family": "kyt_breakout",
+      "asset_class": "CRYPTO",
+      "params": {
+        "rule": "vol_break_h10",
+        "hold": 10,
+        "stop_atr": 2.5
+      },
+      "universe": [
+        "BTC-USD",
+        "ETH-USD",
+        "SOL-USD"
+      ],
+      "rule": "vol break h10 on BTC/ETH/SOL: signal on the close, enter next open, hold 10 bars, stop at 2.5x ATR(14).",
+      "registered_at": "2026-12-04T12:00:00Z",
+      "forward_start": "2026-12-04",
+      "cost_bps_rt": 20,
+      "in_sample": {
+        "n": 157,
+        "mean_net_pct": 6.071,
+        "t": 4.12,
+        "pf": 2.77,
+        "window": "2014-11-13..2026-09-29",
+        "basis": "H-301 battery, full-history per-symbol trades. Used for SELECTION only - it is not evidence, and the forward gate below does not read it."
+      },
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.2,
+        "min_t": 3.02,
+        "t_min_reason": "H-301 evaluated 146 (rule, class) cells; |t|>=3.02 is the battery's own Bonferroni bar at alpha 0.05 two-sided. The 4-test family bar (2.50) is weaker and is deliberately not used.",
+        "trials": 4,
+        "selection_trials": 146
+      },
+      "forward_note": "Clock starts 2026-12-04; only entries strictly after that date count. A live book cannot reach n=100 on these rules in under ~2 years at the measured signal rate."
+    },
+    {
+      "id": "KYT-05",
+      "strategy_id": "HEN-Z_FADE_200_10",
+      "family": "z_fade",
+      "asset_class": "FOREX",
+      "params": {
+        "lookback": 200,
+        "threshold": 1.0
+      },
+      "universe": [
+        "EURUSD",
+        "GBPUSD",
+        "NZDUSD",
+        "AUDUSD",
+        "USDCAD",
+        "USDCHF"
+      ],
+      "rule": "Daily bars: z=(close-SMA200)/std200. Long when z<=-1.0, short when z>=1.0, exit when z crosses 0. Forward test filed as docs/strategy_hub/forward_tests/KYT-FX-01.json (HEN-Z_FADE_200_10).",
+      "registered_at": "2026-06-19T12:00:00Z",
+      "forward_start": "2026-06-19",
+      "cost_bps_rt": 0.2,
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.5,
+        "min_t": 2.5
+      },
+      "in_sample": {
+        "basis": "manifest docs/strategy_hub/forward_tests/KYT-FX-01.json carries no in-sample block; the forward gate (min_n 100, t_min 2.5, pf_min 1.5, cost 0.2) is filed as in the manifest."
+      },
+      "forward_note": "registered_at is the manifest's forward_start day (same-day filing per the forward-book convention); the manifest carries no earlier registration stamp. Clock starts 2026-06-19; only entries strictly after that date count."
+    }
+  ]
+}
