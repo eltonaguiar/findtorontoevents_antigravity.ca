@@ -219,10 +219,10 @@ UPLOADS = [
     # 2026-12-04: hermes-newedge redesigned unified audit page (47-cell OOS
     # sweep + live forward tracker + risk metrics). Mirrored to /audit2/ and
     # /audit/ so either path stays fresh.
-    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign.html", "/findtorontoevents.ca/audit2/audit_redesign.html", "audit_redesign"),
-    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign.html", "/findtorontoevents.ca/audit/audit_redesign.html", "audit_redesign"),
-    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign_data.json", "/findtorontoevents.ca/audit2/data/audit_redesign_data.json", "audit_redesign"),
-    ("audit_dashboard/../hub_backtest_2026_12_04/audit_redesign_data.json", "/findtorontoevents.ca/audit/data/audit_redesign_data.json", "audit_redesign"),
+    ("docs/strategy_hub/audit_redesign.html", "/findtorontoevents.ca/audit2/audit_redesign.html", "audit_redesign"),
+    ("docs/strategy_hub/audit_redesign.html", "/findtorontoevents.ca/audit/audit_redesign.html", "audit_redesign"),
+    ("docs/strategy_hub/audit_redesign_data.json", "/findtorontoevents.ca/audit2/data/audit_redesign_data.json", "audit_redesign"),
+    ("docs/strategy_hub/audit_redesign_data.json", "/findtorontoevents.ca/audit/data/audit_redesign_data.json", "audit_redesign"),
 ]
 
 
