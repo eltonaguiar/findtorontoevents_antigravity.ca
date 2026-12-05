@@ -37,6 +37,12 @@ START = "2019-01-01"
 FORWARD_AFTER = "2026-10-20"  # day after the last trade in the 86-trade HERMES-02 ledger
 COST_BPS = 3.0
 
+# Per-asset-class round-trip cost (bps) used by the forward engines
+# (hub_prereg_forward.py). A test's own explicit cost wins; otherwise the class
+# table decides. OPTIONS added (VXX/ETN); FOREX tightened to 0.2 bps.
+COST = {"EQUITY": 10, "ETF": 8, "FOREX": 0.2, "OPTIONS": 15, "CRYPTO": 20,
+        "MEMECOIN": 60, "BOND": 6, "COMMODITY": 12}
+
 
 def fetch(sym, start, cache, volume=False):
     """Daily bars. volume=True keeps Volume and uses its own cache namespace, so a

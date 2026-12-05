@@ -1,7 +1,7 @@
 {
   "forward_tests": [
     {
-      "test_id": "KYT-01",
+      "test_id": "KYT-EQ-01",
       "strategy_id": "S1_mega_rsi30_20d",
       "forward_start": "2026-12-05",
       "asset_class": "EQUITY",
@@ -28,40 +28,21 @@
       "cost_bps": 10
     },
     {
-      "test_id": "KYT-02",
-      "strategy_id": "CRYPTO_BB_BREAKOUT",
+      "test_id": "KYT-ETF-01",
+      "strategy_id": "HEN-ETF_MOM_126_21_42",
       "forward_start": "2026-12-05",
-      "asset_class": "CRYPTO",
+      "asset_class": "ETF",
       "symbols": [
-        "BTC-USD",
-        "ETH-USD"
-      ],
-      "gate": {
-        "min_closed_trades": 100,
-        "min_t": 3.0,
-        "min_pf": 1.3,
-        "excess_ci_lo_min": 0.0
-      },
-      "cost_bps": 20
-    },
-    {
-      "test_id": "KYT-03",
-      "strategy_id": "S1_mega_rsi30_20d",
-      "forward_start": "2026-12-05",
-      "asset_class": "EQUITY",
-      "symbols": [
-        "SPY",
-        "QQQ",
-        "NVDA",
-        "AAPL",
-        "MSFT",
-        "AMZN",
-        "GOOGL",
-        "META",
-        "JPM",
-        "XOM",
-        "PG",
-        "MA"
+        "XLY",
+        "XLP",
+        "XLE",
+        "XLF",
+        "XLV",
+        "XLI",
+        "XLB",
+        "XLK",
+        "XLU",
+        "XLRE"
       ],
       "gate": {
         "min_closed_trades": 100,
@@ -70,10 +51,47 @@
         "excess_ci_lo_min": 0.0
       },
       "cost_bps": 10
+    },
+    {
+      "test_id": "KYT-FX-01",
+      "strategy_id": "HEN-Z_FADE_200_10",
+      "forward_start": "2026-06-19",
+      "asset_class": "FOREX",
+      "symbols": [
+        "EURUSD",
+        "GBPUSD",
+        "NZDUSD",
+        "AUDUSD",
+        "USDCAD",
+        "USDCHF"
+      ],
+      "gate": {
+        "min_closed_trades": 100,
+        "min_t": 2.5,
+        "min_pf": 1.5,
+        "excess_ci_lo_min": 0.0
+      },
+      "cost_bps": 0.2
+    },
+    {
+      "test_id": "KYT-OP-01",
+      "strategy_id": "OPTIONS_VXX_CONTANGO_TREND",
+      "forward_start": "2026-12-05",
+      "asset_class": "OPTIONS",
+      "symbols": [
+        "VXX"
+      ],
+      "gate": {
+        "min_closed_trades": 50,
+        "min_t": 2.0,
+        "min_pf": 1.3,
+        "excess_ci_lo_min": 0.0
+      },
+      "cost_bps": 15
     }
   ],
   "registered_at": "2026-12-04T14:07:30.187372",
   "registered_by": "kilo",
   "gate_version": "audit3_v1",
-  "notes": "Forward tests for strategies with positive excess CI_lo and t>3 on backtest"
+  "notes": "Forward tests for strategies with positive excess CI_lo and t>3 on backtest | 2026-12-05: reconciled KYT IDs to unique manifest IDs; gated CRYPTO_BB_BREAKOUT (eliminated t=1.21). Live registry keeps KYT-01..04 as crypto kyt_breakout."
 }

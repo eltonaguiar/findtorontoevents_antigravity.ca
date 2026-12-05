@@ -44,7 +44,7 @@ def atr_series(df, period=14):
     return tr.rolling(period).mean()
 
 def z_fade(df, lookback, thresh, cost_bps, vix=None, vix_cap=None,
-           vol_target=False, atr=None):
+           vix_floor=None, vol_target=False, atr=None):
     close = df["Close"].astype(float)
     z = (close - close.rolling(lookback).mean()) / close.rolling(lookback).std()
     # align VIX to this frame's index (forward-fill)
@@ -59,6 +59,10 @@ def z_fade(df, lookback, thresh, cost_bps, vix=None, vix_cap=None,
         if vix_cap is not None and vix_a is not None:
             vi = vix_a.iloc[i]
             if pd.isna(vi) or vi >= vix_cap:
+                continue
+        if vix_floor is not None and vix_a is not None:
+            vi = vix_a.iloc[i]
+            if pd.isna(vi) or vi < vix_floor:
                 continue
         if pos == 0:
             if zi <= -thresh:
@@ -97,12 +101,18 @@ def metrics(trades):
         peak = max(peak, eq)
         mdd = min(mdd, eq / peak - 1)
     dates = sorted(t["exit_ts"] for t in trades)
+    wt = min(trades, key=lambda t: t["net_pct"]) if trades else None
+    worst = None
+    if wt is not None:
+        worst = {"entry_ts": wt["entry_ts"], "exit_ts": wt["exit_ts"],
+                 "side": wt["side"], "net_pct": round(wt["net_pct"], 4)}
     return {"n": n, "mean_net_pct": round(mean, 4),
             "t": round(t, 2) if t is not None else None,
             "win_pct": round(100.0 * sum(1 for x in nets if x > 0) / n, 1),
             "pf": round(gains / losses, 2) if losses else None,
             "compounded_pct": round((eq - 1) * 100, 1),
             "max_dd_pct": round(mdd * 100, 1),
+            "worst_trade": worst,
             "first": dates[0] if dates else None, "last": dates[-1] if dates else None}
 
 def bonferroni_t(trials, alpha=0.05):
@@ -168,6 +178,28 @@ def main():
                       "lookback": 200, "threshold": th, "vix_cap": 25,
                       "vol_target": TARGET_VOL, "universe": sorted(frames)})
             variants.append(m)
+
+    # 5. DIAGNOSTIC: VIX >= 25 regime (inverse of the VIX<25 filter).
+    # Same entries as the winning variant but ONLY when VIX >= 25 — tests whether the
+    # z_fade edge is regime-conditional (present only in calm VIX regimes).
+    diagnostic_vix_over25 = None
+    if vix is not None:
+        dtrades = []
+        for s, df in frames.items():
+            dtrades += z_fade(df, 200, 0.9, COST_BPS, vix=vix,
+                              vix_floor=25)
+        dm = metrics(dtrades)
+        dm.update({"diagnostic": "vix_over25", "variant": "vix_over25_thresh_0.9",
+                   "family": "z_fade_vol", "lookback": 200, "threshold": 0.9,
+                   "vix_floor": 25, "universe": sorted(frames)})
+        base = next((r for r in variants if r["variant"] == "vix25_thresh_0.9"), None)
+        if base is not None:
+            dm["vs_vix_under25"] = {
+                "baseline_n": base["n"], "baseline_t": base["t"],
+                "baseline_mean_net_pct": base["mean_net_pct"],
+                "baseline_max_dd_pct": base["max_dd_pct"],
+                "n_ratio": round(dm["n"] / base["n"], 3) if base.get("n") else None}
+        diagnostic_vix_over25 = dm
 
     thr = bonferroni_t(BONF_TRIALS)
     for r in variants:

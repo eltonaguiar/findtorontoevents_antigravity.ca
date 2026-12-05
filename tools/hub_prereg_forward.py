@@ -33,7 +33,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 import ta_candle_sweep as sweep  # noqa: E402
-from hub_variation_lab import bonferroni_t, fetch, metrics, z_fade  # noqa: E402
+from hub_variation_lab import COST, bonferroni_t, fetch, metrics, z_fade  # noqa: E402
 
 #: Families this runner can measure. An unknown family is REFUSED rather than skipped:
 #: a pre-registered test nobody measures reads on the page as "no trades yet", which
