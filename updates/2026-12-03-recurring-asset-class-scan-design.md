@@ -152,10 +152,16 @@ Evidence gates (anything under a gate is `INSUFFICIENT_N`, never a winner):
   1. Always write a durable file first: `.coms_outbox/<UTC-stamp>_asset-class-scan.json`
      with `{asset, n, gate, report_path}` per class.
   2. Then, **only when run locally** (never from CI - CI has no broker access and must
-     never receive secrets), send a retained broadcast with the client at
+     never receive secrets), send a retained broadcast to its own subtopic with the client at
      `/home/eaguiar2015/AGENT_FOLDERFRAMEWORK/COMMUNICATION/coms`:
-     `coms send --retain mentions/all "asset-class-scan <stamp>: crypto PASS(...), equity INSUFFICIENT_N, ... see reports/asset_class_scan/latest.md"`
-  3. The workflow itself never calls COMS; it only writes the outbox file.
+     `coms send --multi mentions/all "asset-class-scan <stamp>: crypto PASS(...), equity INSUFFICIENT_N, ... see reports/asset_class_scan/latest.md"`
+  3. **Never use bare `--retain mentions/all` for this broadcast.** `mentions/all` is a
+     single retained slot, so every write replaces the previous payload and a routine scan
+     silently overwrites whatever another seat pinned there (measured 2026-12-05 - see
+     `updates/2026-12-05-coms-retention-audit.md`). `--multi` writes
+     `mentions/all/<utc-stamp>-<hash>` instead: retained, enumerable with
+     `coms read mentions/all`, and unable to clobber a peer's notice.
+  4. The workflow itself never calls COMS; it only writes the outbox file.
 
 ## 7. Draft workflow
 
