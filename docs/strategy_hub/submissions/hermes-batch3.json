@@ -1,0 +1,2782 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "hermes",
+  "generated_at": "2026-12-05T21:30:00Z",
+  "strategies": [
+    {
+      "id": "TLT_OVERSOLD_BOUNCE",
+      "name": "Long TLT when RSI<30 and above SMA200, 5d hold",
+      "asset_class": "BOND",
+      "side": "long",
+      "rule": "Long TLT when RSI<30 and above SMA200, 5d hold",
+      "data_source": "yfinance TLT daily OHLCV",
+      "code_path": "alpha_engine/backtest_batch3.py",
+      "data_kind": "BACKTEST",
+      "required_n": 100,
+      "falsifier": "t < 1.5 at n >= 30",
+      "evidence": {
+        "n": 1,
+        "mean_net_pct": 0.001809,
+        "t_stat": 0.0,
+        "pf": Infinity,
+        "sharpe": 0.0,
+        "win_rate": 1.0,
+        "trades": [
+          {
+            "symbol": "TLT",
+            "side": "long",
+            "entry_ts": "2024-10-11",
+            "exit_ts": "2024-10-18",
+            "entry_px": 85.400627,
+            "exit_px": 85.555565,
+            "net_pct": 0.001809,
+            "cost_bps_rt": 0.05
+          }
+        ]
+      },
+      "status": "BLOCKED_ON_DATA",
+      "agent": "hermes",
+      "notes": "Real yfinance data backtest."
+    },
+    {
+      "id": "SPY_GAP_FADE",
+      "name": "Fade SPY gaps >1% at open, exit at close same day",
+      "asset_class": "EQUITY",
+      "side": "long",
+      "rule": "Fade SPY gaps >1% at open, exit at close same day",
+      "data_source": "yfinance SPY daily OHLCV",
+      "code_path": "alpha_engine/backtest_batch3.py",
+      "data_kind": "BACKTEST",
+      "required_n": 100,
+      "falsifier": "t < 1.5 at n >= 50",
+      "evidence": {
+        "n": 209,
+        "mean_net_pct": -0.000291,
+        "t_stat": -0.289,
+        "pf": 0.947,
+        "sharpe": -0.317,
+        "win_rate": 0.45,
+        "trades": [
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-01-03",
+            "exit_ts": "2020-01-03",
+            "entry_px": 292.018361,
+            "exit_px": 293.154938,
+            "net_pct": 0.003887,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-01-27",
+            "exit_ts": "2020-01-27",
+            "entry_px": 293.718764,
+            "exit_px": 294.146118,
+            "net_pct": 0.00145,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-02-04",
+            "exit_ts": "2020-02-04",
+            "entry_px": 298.30147,
+            "exit_px": 299.20163,
+            "net_pct": -0.003023,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-02-24",
+            "exit_ts": "2020-02-24",
+            "entry_px": 293.818732,
+            "exit_px": 293.164062,
+            "net_pct": -0.002233,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-02-27",
+            "exit_ts": "2020-02-27",
+            "entry_px": 277.743048,
+            "exit_px": 270.514435,
+            "net_pct": -0.026031,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-02-28",
+            "exit_ts": "2020-02-28",
+            "entry_px": 262.503853,
+            "exit_px": 269.377869,
+            "net_pct": 0.026181,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-03-04",
+            "exit_ts": "2020-03-04",
+            "entry_px": 278.343084,
+            "exit_px": 284.471497,
+            "net_pct": -0.022022,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-05",
+            "exit_ts": "2020-03-05",
+            "entry_px": 277.306616,
+            "exit_px": 275.015259,
+            "net_pct": -0.008268,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-06",
+            "exit_ts": "2020-03-06",
+            "entry_px": 266.549928,
+            "exit_px": 270.468842,
+            "net_pct": 0.014697,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-09",
+            "exit_ts": "2020-03-09",
+            "entry_px": 250.319645,
+            "exit_px": 249.346756,
+            "net_pct": -0.003892,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-03-10",
+            "exit_ts": "2020-03-10",
+            "entry_px": 258.81226,
+            "exit_px": 262.249268,
+            "net_pct": -0.013285,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-11",
+            "exit_ts": "2020-03-11",
+            "entry_px": 255.229739,
+            "exit_px": 249.464996,
+            "net_pct": -0.022591,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-12",
+            "exit_ts": "2020-03-12",
+            "entry_px": 232.770951,
+            "exit_px": 225.596878,
+            "net_pct": -0.030825,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-03-13",
+            "exit_ts": "2020-03-13",
+            "entry_px": 239.217615,
+            "exit_px": 244.882324,
+            "net_pct": -0.023685,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-16",
+            "exit_ts": "2020-03-16",
+            "entry_px": 219.295686,
+            "exit_px": 218.08638,
+            "net_pct": -0.005519,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-03-17",
+            "exit_ts": "2020-03-17",
+            "entry_px": 222.805375,
+            "exit_px": 229.861252,
+            "net_pct": -0.031673,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-18",
+            "exit_ts": "2020-03-18",
+            "entry_px": 214.813017,
+            "exit_px": 218.222748,
+            "net_pct": 0.015868,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-03-20",
+            "exit_ts": "2020-03-20",
+            "entry_px": 221.819926,
+            "exit_px": 209.26236,
+            "net_pct": 0.056607,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-03-24",
+            "exit_ts": "2020-03-24",
+            "entry_px": 214.402438,
+            "exit_px": 222.386963,
+            "net_pct": -0.037246,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-03-26",
+            "exit_ts": "2020-03-26",
+            "entry_px": 228.21303,
+            "exit_px": 238.89566,
+            "net_pct": -0.046815,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-03-27",
+            "exit_ts": "2020-03-27",
+            "entry_px": 231.642813,
+            "exit_px": 231.779999,
+            "net_pct": 0.000587,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-04-01",
+            "exit_ts": "2020-04-01",
+            "entry_px": 226.804502,
+            "exit_px": 225.130768,
+            "net_pct": -0.007385,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-06",
+            "exit_ts": "2020-04-06",
+            "entry_px": 235.822534,
+            "exit_px": 242.243073,
+            "net_pct": -0.027231,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-07",
+            "exit_ts": "2020-04-07",
+            "entry_px": 250.794633,
+            "exit_px": 242.490005,
+            "net_pct": 0.033108,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-08",
+            "exit_ts": "2020-04-08",
+            "entry_px": 245.078462,
+            "exit_px": 250.630142,
+            "net_pct": -0.022658,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-09",
+            "exit_ts": "2020-04-09",
+            "entry_px": 253.876935,
+            "exit_px": 254.444016,
+            "net_pct": -0.002239,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-14",
+            "exit_ts": "2020-04-14",
+            "entry_px": 256.986624,
+            "exit_px": 259.556671,
+            "net_pct": -0.010006,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-04-15",
+            "exit_ts": "2020-04-15",
+            "entry_px": 253.867833,
+            "exit_px": 254.041611,
+            "net_pct": 0.00068,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-17",
+            "exit_ts": "2020-04-17",
+            "entry_px": 261.010915,
+            "exit_px": 262.16333,
+            "net_pct": -0.00442,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-04-20",
+            "exit_ts": "2020-04-20",
+            "entry_px": 258.477415,
+            "exit_px": 257.544525,
+            "net_pct": -0.003614,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-04-21",
+            "exit_ts": "2020-04-21",
+            "entry_px": 253.099485,
+            "exit_px": 249.724579,
+            "net_pct": -0.013339,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-22",
+            "exit_ts": "2020-04-22",
+            "entry_px": 254.58118,
+            "exit_px": 255.267136,
+            "net_pct": -0.002699,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-28",
+            "exit_ts": "2020-04-28",
+            "entry_px": 266.169282,
+            "exit_px": 261.331024,
+            "net_pct": 0.018172,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-04-29",
+            "exit_ts": "2020-04-29",
+            "entry_px": 266.635767,
+            "exit_px": 268.172302,
+            "net_pct": -0.005768,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-05-01",
+            "exit_ts": "2020-05-01",
+            "entry_px": 260.946831,
+            "exit_px": 258.642029,
+            "net_pct": -0.008837,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-05-05",
+            "exit_ts": "2020-05-05",
+            "entry_px": 262.163233,
+            "exit_px": 261.751648,
+            "net_pct": 0.001565,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-05-07",
+            "exit_ts": "2020-05-07",
+            "entry_px": 263.178501,
+            "exit_px": 263.114471,
+            "net_pct": 0.000238,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-05-08",
+            "exit_ts": "2020-05-08",
+            "entry_px": 266.233321,
+            "exit_px": 267.468048,
+            "net_pct": -0.004643,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-05-18",
+            "exit_ts": "2020-05-18",
+            "entry_px": 268.02589,
+            "exit_px": 269.809387,
+            "net_pct": -0.006659,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-05-20",
+            "exit_ts": "2020-05-20",
+            "entry_px": 270.559444,
+            "exit_px": 271.574646,
+            "net_pct": -0.003757,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-05-26",
+            "exit_ts": "2020-05-26",
+            "entry_px": 276.147593,
+            "exit_px": 273.540955,
+            "net_pct": 0.009434,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-05-27",
+            "exit_ts": "2020-05-27",
+            "entry_px": 276.321452,
+            "exit_px": 277.611053,
+            "net_pct": -0.004672,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-06-05",
+            "exit_ts": "2020-06-05",
+            "entry_px": 290.141204,
+            "exit_px": 292.071014,
+            "net_pct": -0.006656,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-06-11",
+            "exit_ts": "2020-06-11",
+            "entry_px": 284.86381,
+            "exit_px": 274.940308,
+            "net_pct": -0.034841,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-06-12",
+            "exit_ts": "2020-06-12",
+            "entry_px": 281.91881,
+            "exit_px": 278.232941,
+            "net_pct": 0.013069,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-06-15",
+            "exit_ts": "2020-06-15",
+            "entry_px": 272.571533,
+            "exit_px": 280.830444,
+            "net_pct": 0.030295,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-06-16",
+            "exit_ts": "2020-06-16",
+            "entry_px": 288.540609,
+            "exit_px": 286.235779,
+            "net_pct": 0.007983,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-06-19",
+            "exit_ts": "2020-06-19",
+            "entry_px": 288.606956,
+            "exit_px": 283.526917,
+            "net_pct": 0.017597,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-07-02",
+            "exit_ts": "2020-07-02",
+            "entry_px": 288.671263,
+            "exit_px": 286.824829,
+            "net_pct": 0.006391,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-07-06",
+            "exit_ts": "2020-07-06",
+            "entry_px": 290.6279,
+            "exit_px": 291.252563,
+            "net_pct": -0.002154,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-07-15",
+            "exit_ts": "2020-07-15",
+            "entry_px": 296.17645,
+            "exit_px": 295.662018,
+            "net_pct": 0.001732,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-09-08",
+            "exit_ts": "2020-09-08",
+            "entry_px": 309.312933,
+            "exit_px": 306.097717,
+            "net_pct": -0.0104,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-09-09",
+            "exit_ts": "2020-09-09",
+            "entry_px": 310.084547,
+            "exit_px": 312.142303,
+            "net_pct": -0.006641,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-09-14",
+            "exit_ts": "2020-09-14",
+            "entry_px": 310.029366,
+            "exit_px": 310.920441,
+            "net_pct": -0.002879,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-09-17",
+            "exit_ts": "2020-09-17",
+            "entry_px": 306.41922,
+            "exit_px": 308.513702,
+            "net_pct": 0.00683,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-09-21",
+            "exit_ts": "2020-09-21",
+            "entry_px": 300.396425,
+            "exit_px": 301.567749,
+            "net_pct": 0.003894,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-09-28",
+            "exit_ts": "2020-09-28",
+            "entry_px": 307.332195,
+            "exit_px": 308.226837,
+            "net_pct": -0.002916,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-10-02",
+            "exit_ts": "2020-10-02",
+            "entry_px": 305.930354,
+            "exit_px": 307.904083,
+            "net_pct": 0.006447,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-10-15",
+            "exit_ts": "2020-10-15",
+            "entry_px": 317.007304,
+            "exit_px": 320.502869,
+            "net_pct": 0.011022,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-10-26",
+            "exit_ts": "2020-10-26",
+            "entry_px": 315.55004,
+            "exit_px": 313.022919,
+            "net_pct": -0.008014,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-10-28",
+            "exit_ts": "2020-10-28",
+            "entry_px": 306.29923,
+            "exit_px": 301.28186,
+            "net_pct": -0.016386,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-11-02",
+            "exit_ts": "2020-11-02",
+            "entry_px": 304.546875,
+            "exit_px": 304.546875,
+            "net_pct": -5e-06,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-11-03",
+            "exit_ts": "2020-11-03",
+            "entry_px": 307.765596,
+            "exit_px": 309.923798,
+            "net_pct": -0.007017,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-11-04",
+            "exit_ts": "2020-11-04",
+            "entry_px": 314.378742,
+            "exit_px": 316.850555,
+            "net_pct": -0.007868,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-11-05",
+            "exit_ts": "2020-11-05",
+            "entry_px": 322.107627,
+            "exit_px": 323.029938,
+            "net_pct": -0.002868,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2020-11-09",
+            "exit_ts": "2020-11-09",
+            "entry_px": 335.693224,
+            "exit_px": 327.014282,
+            "net_pct": 0.025849,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2020-12-21",
+            "exit_ts": "2020-12-21",
+            "entry_px": 338.050501,
+            "exit_px": 340.727325,
+            "net_pct": 0.007913,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2021-03-01",
+            "exit_ts": "2021-03-01",
+            "entry_px": 357.149671,
+            "exit_px": 360.845367,
+            "net_pct": -0.010353,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2021-03-09",
+            "exit_ts": "2021-03-09",
+            "entry_px": 357.39033,
+            "exit_px": 358.612976,
+            "net_pct": -0.003426,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2021-05-11",
+            "exit_ts": "2021-05-11",
+            "entry_px": 383.883649,
+            "exit_px": 384.915131,
+            "net_pct": 0.002682,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2021-05-19",
+            "exit_ts": "2021-05-19",
+            "entry_px": 378.140714,
+            "exit_px": 381.802032,
+            "net_pct": 0.009677,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2021-07-08",
+            "exit_ts": "2021-07-08",
+            "entry_px": 399.75834,
+            "exit_px": 401.75351,
+            "net_pct": 0.004986,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2021-07-19",
+            "exit_ts": "2021-07-19",
+            "entry_px": 397.343572,
+            "exit_px": 396.206146,
+            "net_pct": -0.002868,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2021-09-20",
+            "exit_ts": "2021-09-20",
+            "entry_px": 406.744299,
+            "exit_px": 405.958649,
+            "net_pct": -0.001937,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2021-11-26",
+            "exit_ts": "2021-11-26",
+            "entry_px": 432.427691,
+            "exit_px": 429.275726,
+            "net_pct": -0.007294,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2021-11-29",
+            "exit_ts": "2021-11-29",
+            "entry_px": 434.045856,
+            "exit_px": 434.541565,
+            "net_pct": -0.001147,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2021-12-01",
+            "exit_ts": "2021-12-01",
+            "entry_px": 431.773012,
+            "exit_px": 421.353729,
+            "net_pct": 0.024126,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2021-12-07",
+            "exit_ts": "2021-12-07",
+            "entry_px": 434.363843,
+            "exit_px": 437.983459,
+            "net_pct": -0.008338,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2021-12-20",
+            "exit_ts": "2021-12-20",
+            "entry_px": 426.569707,
+            "exit_px": 427.039001,
+            "net_pct": 0.001095,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-01-18",
+            "exit_ts": "2022-01-18",
+            "entry_px": 431.50662,
+            "exit_px": 428.456207,
+            "net_pct": -0.007074,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-01-24",
+            "exit_ts": "2022-01-24",
+            "entry_px": 405.498242,
+            "exit_px": 412.828613,
+            "net_pct": 0.018072,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-01-25",
+            "exit_ts": "2022-01-25",
+            "entry_px": 406.4651,
+            "exit_px": 407.788513,
+            "net_pct": 0.003251,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-01-26",
+            "exit_ts": "2022-01-26",
+            "entry_px": 413.654677,
+            "exit_px": 406.765442,
+            "net_pct": 0.01665,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-01-27",
+            "exit_ts": "2022-01-27",
+            "entry_px": 411.345745,
+            "exit_px": 404.756836,
+            "net_pct": 0.016013,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-02-03",
+            "exit_ts": "2022-02-03",
+            "entry_px": 423.256388,
+            "exit_px": 419.173523,
+            "net_pct": -0.009651,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-02-10",
+            "exit_ts": "2022-02-10",
+            "entry_px": 423.622531,
+            "exit_px": 421.726593,
+            "net_pct": -0.004481,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-02-15",
+            "exit_ts": "2022-02-15",
+            "entry_px": 416.479865,
+            "exit_px": 418.704315,
+            "net_pct": -0.005346,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-02-24",
+            "exit_ts": "2022-02-24",
+            "entry_px": 385.77857,
+            "exit_px": 401.997375,
+            "net_pct": 0.042037,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-02-28",
+            "exit_ts": "2022-02-28",
+            "entry_px": 405.498345,
+            "exit_px": 409.815857,
+            "net_pct": 0.010642,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-03-09",
+            "exit_ts": "2022-03-09",
+            "entry_px": 399.031463,
+            "exit_px": 401.162048,
+            "net_pct": -0.005344,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-03-10",
+            "exit_ts": "2022-03-10",
+            "entry_px": 396.572344,
+            "exit_px": 399.350586,
+            "net_pct": 0.007001,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-04-28",
+            "exit_ts": "2022-04-28",
+            "entry_px": 397.587849,
+            "exit_px": 402.784943,
+            "net_pct": -0.013077,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-05-05",
+            "exit_ts": "2022-05-05",
+            "entry_px": 399.715566,
+            "exit_px": 389.603821,
+            "net_pct": -0.025302,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-05-09",
+            "exit_ts": "2022-05-09",
+            "entry_px": 381.40334,
+            "exit_px": 374.878723,
+            "net_pct": -0.017112,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-05-10",
+            "exit_ts": "2022-05-10",
+            "entry_px": 380.829051,
+            "exit_px": 375.744934,
+            "net_pct": 0.013345,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-05-13",
+            "exit_ts": "2022-05-13",
+            "entry_px": 373.504154,
+            "exit_px": 378.2211,
+            "net_pct": -0.012634,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-05-17",
+            "exit_ts": "2022-05-17",
+            "entry_px": 382.749697,
+            "exit_px": 384.434998,
+            "net_pct": -0.004408,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-05-18",
+            "exit_ts": "2022-05-18",
+            "entry_px": 379.89699,
+            "exit_px": 368.937866,
+            "net_pct": -0.028853,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-05-24",
+            "exit_ts": "2022-05-24",
+            "entry_px": 369.596935,
+            "exit_px": 370.849152,
+            "net_pct": 0.003383,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-06-03",
+            "exit_ts": "2022-06-03",
+            "entry_px": 388.276361,
+            "exit_px": 386.525177,
+            "net_pct": -0.004515,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-06-06",
+            "exit_ts": "2022-06-06",
+            "entry_px": 390.517084,
+            "exit_px": 387.701996,
+            "net_pct": 0.007204,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-06-10",
+            "exit_ts": "2022-06-10",
+            "entry_px": 371.781241,
+            "exit_px": 366.998383,
+            "net_pct": -0.01287,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-06-13",
+            "exit_ts": "2022-06-13",
+            "entry_px": 357.630419,
+            "exit_px": 353.064117,
+            "net_pct": -0.012773,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-06-16",
+            "exit_ts": "2022-06-16",
+            "entry_px": 348.836705,
+            "exit_px": 345.202484,
+            "net_pct": -0.010423,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-06-21",
+            "exit_ts": "2022-06-21",
+            "entry_px": 351.648456,
+            "exit_px": 354.655365,
+            "net_pct": -0.008556,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-06-22",
+            "exit_ts": "2022-06-22",
+            "entry_px": 350.447599,
+            "exit_px": 354.012421,
+            "net_pct": 0.010167,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-06-30",
+            "exit_ts": "2022-06-30",
+            "entry_px": 355.76173,
+            "exit_px": 356.716766,
+            "net_pct": 0.002679,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-07-05",
+            "exit_ts": "2022-07-05",
+            "entry_px": 355.421289,
+            "exit_px": 361.170349,
+            "net_pct": 0.01617,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-07-13",
+            "exit_ts": "2022-07-13",
+            "entry_px": 354.683762,
+            "exit_px": 358.210724,
+            "net_pct": 0.009939,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-07-14",
+            "exit_ts": "2022-07-14",
+            "entry_px": 353.274877,
+            "exit_px": 357.340851,
+            "net_pct": 0.011504,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-07-15",
+            "exit_ts": "2022-07-15",
+            "entry_px": 361.728226,
+            "exit_px": 364.167816,
+            "net_pct": -0.006749,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-07-19",
+            "exit_ts": "2022-07-19",
+            "entry_px": 365.066162,
+            "exit_px": 370.91925,
+            "net_pct": -0.016038,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-08-05",
+            "exit_ts": "2022-08-05",
+            "entry_px": 387.362708,
+            "exit_px": 390.965332,
+            "net_pct": 0.009295,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-08-10",
+            "exit_ts": "2022-08-10",
+            "entry_px": 395.986269,
+            "exit_px": 397.130402,
+            "net_pct": -0.002894,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-08-22",
+            "exit_ts": "2022-08-22",
+            "entry_px": 394.350495,
+            "exit_px": 390.851898,
+            "net_pct": -0.008877,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-09-13",
+            "exit_ts": "2022-09-13",
+            "entry_px": 379.95889,
+            "exit_px": 371.704071,
+            "net_pct": -0.021731,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-09-16",
+            "exit_ts": "2022-09-16",
+            "entry_px": 364.723841,
+            "exit_px": 366.072052,
+            "net_pct": 0.003692,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-09-27",
+            "exit_ts": "2022-09-27",
+            "entry_px": 349.418643,
+            "exit_px": 345.013184,
+            "net_pct": 0.012603,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-09-29",
+            "exit_ts": "2022-09-29",
+            "entry_px": 348.269742,
+            "exit_px": 344.452942,
+            "net_pct": -0.010964,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-10-03",
+            "exit_ts": "2022-10-03",
+            "entry_px": 342.829407,
+            "exit_px": 348.079895,
+            "net_pct": -0.01532,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-10-04",
+            "exit_ts": "2022-10-04",
+            "entry_px": 353.577218,
+            "exit_px": 358.865692,
+            "net_pct": -0.014962,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-10-05",
+            "exit_ts": "2022-10-05",
+            "entry_px": 354.517244,
+            "exit_px": 358.030212,
+            "net_pct": 0.009904,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-10-07",
+            "exit_ts": "2022-10-07",
+            "entry_px": 350.320569,
+            "exit_px": 344.452942,
+            "net_pct": -0.016754,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-10-13",
+            "exit_ts": "2022-10-13",
+            "entry_px": 331.559317,
+            "exit_px": 347.472198,
+            "net_pct": 0.047989,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-10-17",
+            "exit_ts": "2022-10-17",
+            "entry_px": 345.611299,
+            "exit_px": 348.279266,
+            "net_pct": -0.007725,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-10-18",
+            "exit_ts": "2022-10-18",
+            "entry_px": 356.169221,
+            "exit_px": 352.371399,
+            "net_pct": 0.010658,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-11-01",
+            "exit_ts": "2022-11-01",
+            "entry_px": 370.420559,
+            "exit_px": 365.084595,
+            "net_pct": 0.0144,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-11-04",
+            "exit_ts": "2022-11-04",
+            "entry_px": 357.944747,
+            "exit_px": 357.327606,
+            "net_pct": 0.001719,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-11-10",
+            "exit_ts": "2022-11-10",
+            "entry_px": 368.436142,
+            "exit_px": 374.74054,
+            "net_pct": -0.017116,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-11-15",
+            "exit_ts": "2022-11-15",
+            "entry_px": 380.874066,
+            "exit_px": 378.348511,
+            "net_pct": 0.006626,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-11-17",
+            "exit_ts": "2022-11-17",
+            "entry_px": 370.724383,
+            "exit_px": 374.313324,
+            "net_pct": 0.009676,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-12-02",
+            "exit_ts": "2022-12-02",
+            "entry_px": 381.91843,
+            "exit_px": 386.342896,
+            "net_pct": 0.01158,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2022-12-13",
+            "exit_ts": "2022-12-13",
+            "entry_px": 389.485595,
+            "exit_px": 381.652588,
+            "net_pct": 0.020106,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2022-12-15",
+            "exit_ts": "2022-12-15",
+            "entry_px": 374.370374,
+            "exit_px": 369.936432,
+            "net_pct": -0.011849,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2023-01-25",
+            "exit_ts": "2023-01-25",
+            "entry_px": 377.663173,
+            "exit_px": 381.859955,
+            "net_pct": 0.011107,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2023-02-03",
+            "exit_ts": "2023-02-03",
+            "entry_px": 392.580816,
+            "exit_px": 393.305725,
+            "net_pct": 0.001842,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2023-02-16",
+            "exit_ts": "2023-02-16",
+            "entry_px": 389.910192,
+            "exit_px": 389.423737,
+            "net_pct": -0.001253,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2023-02-21",
+            "exit_ts": "2023-02-21",
+            "entry_px": 384.444852,
+            "exit_px": 380.658203,
+            "net_pct": -0.009855,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2023-02-24",
+            "exit_ts": "2023-02-24",
+            "entry_px": 377.15771,
+            "exit_px": 378.073364,
+            "net_pct": 0.002423,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2023-03-13",
+            "exit_ts": "2023-03-13",
+            "entry_px": 364.176253,
+            "exit_px": 367.562286,
+            "net_pct": 0.009293,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2023-03-14",
+            "exit_ts": "2023-03-14",
+            "entry_px": 372.46495,
+            "exit_px": 373.638153,
+            "net_pct": -0.003155,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2023-03-15",
+            "exit_ts": "2023-03-15",
+            "entry_px": 368.06785,
+            "exit_px": 371.30127,
+            "net_pct": 0.00878,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2023-03-29",
+            "exit_ts": "2023-03-29",
+            "entry_px": 382.91512,
+            "exit_px": 384.274719,
+            "net_pct": -0.003556,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2023-11-14",
+            "exit_ts": "2023-11-14",
+            "entry_px": 430.431952,
+            "exit_px": 432.756165,
+            "net_pct": -0.005405,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2024-02-13",
+            "exit_ts": "2024-02-13",
+            "entry_px": 478.859397,
+            "exit_px": 478.423645,
+            "net_pct": -0.000915,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-02-22",
+            "exit_ts": "2024-02-22",
+            "entry_px": 488.039057,
+            "exit_px": 491.418457,
+            "net_pct": -0.006929,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2024-04-10",
+            "exit_ts": "2024-04-10",
+            "entry_px": 498.753737,
+            "exit_px": 499.375397,
+            "net_pct": 0.001241,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2024-04-25",
+            "exit_ts": "2024-04-25",
+            "entry_px": 484.863842,
+            "exit_px": 489.050232,
+            "net_pct": 0.008629,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-05-03",
+            "exit_ts": "2024-05-03",
+            "entry_px": 496.50028,
+            "exit_px": 496.626556,
+            "net_pct": -0.000259,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2024-07-17",
+            "exit_ts": "2024-07-17",
+            "entry_px": 544.524995,
+            "exit_px": 542.712524,
+            "net_pct": -0.003334,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-07-31",
+            "exit_ts": "2024-07-31",
+            "entry_px": 534.955929,
+            "exit_px": 536.739197,
+            "net_pct": -0.003338,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2024-08-02",
+            "exit_ts": "2024-08-02",
+            "entry_px": 522.063914,
+            "exit_px": 519.286743,
+            "net_pct": -0.005325,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2024-08-05",
+            "exit_ts": "2024-08-05",
+            "entry_px": 498.56988,
+            "exit_px": 504.163239,
+            "net_pct": 0.011214,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-08-07",
+            "exit_ts": "2024-08-07",
+            "entry_px": 514.969825,
+            "exit_px": 505.410431,
+            "net_pct": 0.018558,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-08-08",
+            "exit_ts": "2024-08-08",
+            "entry_px": 510.526306,
+            "exit_px": 517.094177,
+            "net_pct": -0.01287,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-08-15",
+            "exit_ts": "2024-08-15",
+            "entry_px": 535.462658,
+            "exit_px": 538.941467,
+            "net_pct": -0.006502,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-09-19",
+            "exit_ts": "2024-09-19",
+            "entry_px": 556.423122,
+            "exit_px": 556.39386,
+            "net_pct": 4.8e-05,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2024-11-06",
+            "exit_ts": "2024-11-06",
+            "entry_px": 575.909546,
+            "exit_px": 577.708008,
+            "net_pct": -0.003128,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2024-12-30",
+            "exit_ts": "2024-12-30",
+            "entry_px": 576.56312,
+            "exit_px": 576.886719,
+            "net_pct": 0.000556,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-01-15",
+            "exit_ts": "2025-01-15",
+            "entry_px": 578.95614,
+            "exit_px": 581.358948,
+            "net_pct": -0.004155,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-01-27",
+            "exit_ts": "2025-01-27",
+            "entry_px": 583.34982,
+            "exit_px": 587.82196,
+            "net_pct": 0.007661,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-02-03",
+            "exit_ts": "2025-02-03",
+            "entry_px": 581.250912,
+            "exit_px": 586.252686,
+            "net_pct": 0.0086,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-02-12",
+            "exit_ts": "2025-02-12",
+            "entry_px": 587.655223,
+            "exit_px": 591.735046,
+            "net_pct": 0.006938,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-03-06",
+            "exit_ts": "2025-03-06",
+            "entry_px": 564.392249,
+            "exit_px": 561.675659,
+            "net_pct": -0.004818,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-03-10",
+            "exit_ts": "2025-03-10",
+            "entry_px": 556.654183,
+            "exit_px": 549.779236,
+            "net_pct": -0.012355,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-03-12",
+            "exit_ts": "2025-03-12",
+            "entry_px": 551.338702,
+            "exit_px": 548.102295,
+            "net_pct": 0.005865,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-03-24",
+            "exit_ts": "2025-03-24",
+            "entry_px": 561.486381,
+            "exit_px": 564.712891,
+            "net_pct": -0.005751,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-03-31",
+            "exit_ts": "2025-03-31",
+            "entry_px": 540.858624,
+            "exit_px": 550.262634,
+            "net_pct": 0.017382,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-04-02",
+            "exit_ts": "2025-04-02",
+            "entry_px": 545.993447,
+            "exit_px": 555.30896,
+            "net_pct": 0.017057,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-04-03",
+            "exit_ts": "2025-04-03",
+            "entry_px": 536.21556,
+            "exit_px": 527.94281,
+            "net_pct": -0.015433,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-04-04",
+            "exit_ts": "2025-04-04",
+            "entry_px": 515.125349,
+            "exit_px": 497.035431,
+            "net_pct": -0.035123,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-04-07",
+            "exit_ts": "2025-04-07",
+            "entry_px": 481.207996,
+            "exit_px": 496.150146,
+            "net_pct": 0.031046,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-04-08",
+            "exit_ts": "2025-04-08",
+            "entry_px": 513.344914,
+            "exit_px": 488.379059,
+            "net_pct": 0.048629,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-04-10",
+            "exit_ts": "2025-04-10",
+            "entry_px": 523.486691,
+            "exit_px": 516.020569,
+            "net_pct": -0.014267,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-04-14",
+            "exit_ts": "2025-04-14",
+            "entry_px": 535.172854,
+            "exit_px": 530.323303,
+            "net_pct": 0.009057,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-04-16",
+            "exit_ts": "2025-04-16",
+            "entry_px": 523.004678,
+            "exit_px": 517.082886,
+            "net_pct": -0.011328,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-04-22",
+            "exit_ts": "2025-04-22",
+            "entry_px": 511.652999,
+            "exit_px": 518.646973,
+            "net_pct": -0.013674,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-04-23",
+            "exit_ts": "2025-04-23",
+            "entry_px": 531.611979,
+            "exit_px": 526.683716,
+            "net_pct": 0.009265,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-04-30",
+            "exit_ts": "2025-04-30",
+            "entry_px": 538.635516,
+            "exit_px": 545.49176,
+            "net_pct": 0.012724,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-05-01",
+            "exit_ts": "2025-05-01",
+            "entry_px": 551.226505,
+            "exit_px": 549.357483,
+            "net_pct": 0.003386,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-05-02",
+            "exit_ts": "2025-05-02",
+            "entry_px": 555.515423,
+            "exit_px": 557.512329,
+            "net_pct": -0.0036,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-05-12",
+            "exit_ts": "2025-05-12",
+            "entry_px": 571.982199,
+            "exit_px": 573.477417,
+            "net_pct": -0.002619,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-05-19",
+            "exit_ts": "2025-05-19",
+            "entry_px": 578.50412,
+            "exit_px": 585.143982,
+            "net_pct": 0.011473,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-05-23",
+            "exit_ts": "2025-05-23",
+            "entry_px": 566.581894,
+            "exit_px": 569.660828,
+            "net_pct": 0.005429,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-05-27",
+            "exit_ts": "2025-05-27",
+            "entry_px": 576.507267,
+            "exit_px": 581.504395,
+            "net_pct": -0.008673,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-09-02",
+            "exit_ts": "2025-09-02",
+            "entry_px": 628.951877,
+            "exit_px": 631.684753,
+            "net_pct": 0.00434,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-10-13",
+            "exit_ts": "2025-10-13",
+            "entry_px": 653.598568,
+            "exit_px": 655.963013,
+            "net_pct": -0.003623,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2025-11-04",
+            "exit_ts": "2025-11-04",
+            "entry_px": 668.893485,
+            "exit_px": 668.032776,
+            "net_pct": -0.001292,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2025-11-20",
+            "exit_ts": "2025-11-20",
+            "entry_px": 665.727665,
+            "exit_px": 645.565247,
+            "net_pct": 0.030281,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-01-20",
+            "exit_ts": "2026-01-20",
+            "entry_px": 676.208345,
+            "exit_px": 672.328674,
+            "net_pct": -0.005742,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-03-02",
+            "exit_ts": "2026-03-02",
+            "entry_px": 673.440014,
+            "exit_px": 681.060486,
+            "net_pct": 0.011311,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-03-03",
+            "exit_ts": "2026-03-03",
+            "entry_px": 669.828197,
+            "exit_px": 675.057373,
+            "net_pct": 0.007802,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-03-06",
+            "exit_ts": "2026-03-06",
+            "entry_px": 668.190992,
+            "exit_px": 667.169006,
+            "net_pct": -0.001534,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-03-23",
+            "exit_ts": "2026-03-23",
+            "entry_px": 654.753104,
+            "exit_px": 652.07666,
+            "net_pct": 0.004083,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-03-31",
+            "exit_ts": "2026-03-31",
+            "entry_px": 635.719569,
+            "exit_px": 647.062134,
+            "net_pct": -0.017847,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-04-02",
+            "exit_ts": "2026-04-02",
+            "entry_px": 643.16187,
+            "exit_px": 652.524475,
+            "net_pct": 0.014552,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-04-08",
+            "exit_ts": "2026-04-08",
+            "entry_px": 672.980812,
+            "exit_px": 672.602722,
+            "net_pct": 0.000557,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-06-15",
+            "exit_ts": "2026-06-15",
+            "entry_px": 748.06043,
+            "exit_px": 751.025452,
+            "net_pct": -0.003969,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-06-18",
+            "exit_ts": "2026-06-18",
+            "entry_px": 745.907752,
+            "exit_px": 744.890259,
+            "net_pct": 0.001359,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-06-23",
+            "exit_ts": "2026-06-23",
+            "entry_px": 731.992289,
+            "exit_px": 731.762878,
+            "net_pct": -0.000318,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-06-29",
+            "exit_ts": "2026-06-29",
+            "entry_px": 734.705591,
+            "exit_px": 739.16449,
+            "net_pct": -0.006074,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-07-17",
+            "exit_ts": "2026-07-17",
+            "entry_px": 740.241828,
+            "exit_px": 741.448792,
+            "net_pct": 0.001625,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-07-23",
+            "exit_ts": "2026-07-23",
+            "entry_px": 737.538556,
+            "exit_px": 736.351501,
+            "net_pct": -0.001614,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-09-17",
+            "exit_ts": "2026-09-17",
+            "entry_px": 761.259685,
+            "exit_px": 760.710999,
+            "net_pct": 0.000716,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-10-30",
+            "exit_ts": "2026-10-30",
+            "entry_px": 761.380005,
+            "exit_px": 755.719971,
+            "net_pct": -0.007439,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-11-04",
+            "exit_ts": "2026-11-04",
+            "entry_px": 762.98999,
+            "exit_px": 766.809998,
+            "net_pct": -0.005012,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-11-23",
+            "exit_ts": "2026-11-23",
+            "entry_px": 724.330017,
+            "exit_px": 722.289978,
+            "net_pct": 0.002811,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "long",
+            "entry_ts": "2026-11-25",
+            "exit_ts": "2026-11-25",
+            "entry_px": 703.200012,
+            "exit_px": 716.700012,
+            "net_pct": 0.019193,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "SPY",
+            "side": "short",
+            "entry_ts": "2026-11-27",
+            "exit_ts": "2026-11-27",
+            "entry_px": 725.859985,
+            "exit_px": 728.320007,
+            "net_pct": -0.003394,
+            "cost_bps_rt": 0.05
+          }
+        ]
+      },
+      "status": "BLOCKED_ON_DATA",
+      "agent": "hermes",
+      "notes": "Real yfinance data backtest."
+    },
+    {
+      "id": "GOLD_SILVER_RATIO_MR",
+      "name": "Gold/Silver ratio z-score mean reversion, z>1.5 short gold, z<-1.5 long gold, 30d hold",
+      "asset_class": "COMMODITY",
+      "side": "long",
+      "rule": "Gold/Silver ratio z-score mean reversion, z>1.5 short gold, z<-1.5 long gold, 30d hold",
+      "data_source": "yfinance GC=F + SI=F daily OHLCV",
+      "code_path": "alpha_engine/backtest_batch3.py",
+      "data_kind": "BACKTEST",
+      "required_n": 50,
+      "falsifier": "t < 1.5 at n >= 30",
+      "evidence": {
+        "n": 60,
+        "mean_net_pct": -0.006393,
+        "t_stat": -1.026,
+        "pf": 0.713,
+        "sharpe": -2.102,
+        "win_rate": 0.433,
+        "trades": [
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2015-04-20",
+            "exit_ts": "2015-06-02",
+            "entry_px": 1193.5,
+            "exit_px": 1194.099976,
+            "net_pct": -0.000508,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2015-07-07",
+            "exit_ts": "2015-08-18",
+            "entry_px": 1152.400024,
+            "exit_px": 1117.099976,
+            "net_pct": 0.030627,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2015-08-24",
+            "exit_ts": "2015-10-06",
+            "entry_px": 1153.400024,
+            "exit_px": 1146.800049,
+            "net_pct": 0.005717,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2015-10-07",
+            "exit_ts": "2015-11-18",
+            "entry_px": 1149.0,
+            "exit_px": 1068.800049,
+            "net_pct": -0.069805,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2015-12-11",
+            "exit_ts": "2016-01-27",
+            "entry_px": 1076.900024,
+            "exit_px": 1116.099976,
+            "net_pct": -0.036406,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2016-02-01",
+            "exit_ts": "2016-03-15",
+            "entry_px": 1127.900024,
+            "exit_px": 1230.400024,
+            "net_pct": -0.090882,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2016-04-13",
+            "exit_ts": "2016-05-25",
+            "entry_px": 1246.800049,
+            "exit_px": 1223.5,
+            "net_pct": -0.018693,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2016-06-30",
+            "exit_ts": "2016-08-12",
+            "entry_px": 1318.400024,
+            "exit_px": 1335.800049,
+            "net_pct": 0.013193,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2016-10-04",
+            "exit_ts": "2016-11-17",
+            "entry_px": 1266.300049,
+            "exit_px": 1216.5,
+            "net_pct": 0.039322,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2016-11-21",
+            "exit_ts": "2017-01-05",
+            "entry_px": 1209.599976,
+            "exit_px": 1179.699951,
+            "net_pct": 0.024714,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2017-02-14",
+            "exit_ts": "2017-03-29",
+            "entry_px": 1223.900024,
+            "exit_px": 1253.400024,
+            "net_pct": 0.024098,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2017-04-20",
+            "exit_ts": "2017-06-02",
+            "entry_px": 1281.900024,
+            "exit_px": 1276.800049,
+            "net_pct": 0.003973,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2017-07-05",
+            "exit_ts": "2017-08-16",
+            "entry_px": 1220.400024,
+            "exit_px": 1276.900024,
+            "net_pct": -0.046301,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2017-09-13",
+            "exit_ts": "2017-10-25",
+            "entry_px": 1323.400024,
+            "exit_px": 1275.400024,
+            "net_pct": -0.036275,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2017-11-01",
+            "exit_ts": "2017-12-14",
+            "entry_px": 1274.099976,
+            "exit_px": 1253.800049,
+            "net_pct": -0.015938,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2018-02-02",
+            "exit_ts": "2018-03-19",
+            "entry_px": 1333.699951,
+            "exit_px": 1316.800049,
+            "net_pct": 0.012666,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2018-04-04",
+            "exit_ts": "2018-05-16",
+            "entry_px": 1335.800049,
+            "exit_px": 1290.199951,
+            "net_pct": 0.034132,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2018-05-17",
+            "exit_ts": "2018-06-29",
+            "entry_px": 1288.199951,
+            "exit_px": 1251.300049,
+            "net_pct": -0.02865,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2018-08-15",
+            "exit_ts": "2018-09-27",
+            "entry_px": 1177.5,
+            "exit_px": 1182.300049,
+            "net_pct": -0.004081,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2018-11-12",
+            "exit_ts": "2018-12-27",
+            "entry_px": 1201.300049,
+            "exit_px": 1277.300049,
+            "net_pct": -0.06327,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2018-12-31",
+            "exit_ts": "2019-02-13",
+            "entry_px": 1278.300049,
+            "exit_px": 1310.800049,
+            "net_pct": 0.025419,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2019-03-06",
+            "exit_ts": "2019-04-17",
+            "entry_px": 1284.900024,
+            "exit_px": 1272.199951,
+            "net_pct": 0.009879,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2019-05-01",
+            "exit_ts": "2019-06-13",
+            "entry_px": 1281.400024,
+            "exit_px": 1339.199951,
+            "net_pct": -0.045112,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2019-06-14",
+            "exit_ts": "2019-07-29",
+            "entry_px": 1340.099976,
+            "exit_px": 1419.599976,
+            "net_pct": -0.059329,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2019-08-27",
+            "exit_ts": "2019-10-09",
+            "entry_px": 1541.0,
+            "exit_px": 1506.099976,
+            "net_pct": -0.022653,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2019-12-04",
+            "exit_ts": "2020-01-17",
+            "entry_px": 1474.0,
+            "exit_px": 1558.800049,
+            "net_pct": -0.057536,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2020-01-23",
+            "exit_ts": "2020-03-06",
+            "entry_px": 1564.599976,
+            "exit_px": 1670.800049,
+            "net_pct": -0.067882,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2020-03-09",
+            "exit_ts": "2020-04-21",
+            "entry_px": 1674.5,
+            "exit_px": 1678.199951,
+            "net_pct": -0.002215,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2020-05-26",
+            "exit_ts": "2020-07-08",
+            "entry_px": 1704.800049,
+            "exit_px": 1820.599976,
+            "net_pct": 0.067921,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2020-07-21",
+            "exit_ts": "2020-09-01",
+            "entry_px": 1843.900024,
+            "exit_px": 1978.900024,
+            "net_pct": 0.073209,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2020-12-15",
+            "exit_ts": "2021-01-29",
+            "entry_px": 1855.300049,
+            "exit_px": 1847.300049,
+            "net_pct": -0.004317,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2021-02-01",
+            "exit_ts": "2021-03-16",
+            "entry_px": 1863.900024,
+            "exit_px": 1730.900024,
+            "net_pct": -0.071361,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2021-07-07",
+            "exit_ts": "2021-08-18",
+            "entry_px": 1802.099976,
+            "exit_px": 1784.400024,
+            "net_pct": 0.009817,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2021-08-19",
+            "exit_ts": "2021-10-01",
+            "entry_px": 1783.099976,
+            "exit_px": 1758.400024,
+            "net_pct": 0.013847,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2021-12-01",
+            "exit_ts": "2022-01-13",
+            "entry_px": 1784.300049,
+            "exit_px": 1821.400024,
+            "net_pct": -0.020797,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2022-03-01",
+            "exit_ts": "2022-04-12",
+            "entry_px": 1943.800049,
+            "exit_px": 1976.099976,
+            "net_pct": 0.016612,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2022-04-25",
+            "exit_ts": "2022-06-07",
+            "entry_px": 1896.0,
+            "exit_px": 1852.099976,
+            "net_pct": 0.023149,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2022-06-30",
+            "exit_ts": "2022-08-12",
+            "entry_px": 1807.300049,
+            "exit_px": 1815.5,
+            "net_pct": -0.004542,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2022-08-29",
+            "exit_ts": "2022-10-11",
+            "entry_px": 1749.699951,
+            "exit_px": 1686.0,
+            "net_pct": 0.036401,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2022-11-04",
+            "exit_ts": "2022-12-19",
+            "entry_px": 1676.599976,
+            "exit_px": 1797.699951,
+            "net_pct": 0.072224,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2022-12-20",
+            "exit_ts": "2023-02-03",
+            "entry_px": 1825.400024,
+            "exit_px": 1876.599976,
+            "net_pct": 0.028044,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2023-02-06",
+            "exit_ts": "2023-03-21",
+            "entry_px": 1879.5,
+            "exit_px": 1941.099976,
+            "net_pct": -0.03278,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2023-04-12",
+            "exit_ts": "2023-05-24",
+            "entry_px": 2024.900024,
+            "exit_px": 1964.599976,
+            "net_pct": -0.029784,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2023-06-21",
+            "exit_ts": "2023-08-03",
+            "entry_px": 1944.900024,
+            "exit_px": 1968.800049,
+            "net_pct": -0.012294,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2023-08-08",
+            "exit_ts": "2023-09-20",
+            "entry_px": 1959.900024,
+            "exit_px": 1967.099976,
+            "net_pct": -0.003679,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2023-10-02",
+            "exit_ts": "2023-11-13",
+            "entry_px": 1847.199951,
+            "exit_px": 1950.199951,
+            "net_pct": -0.055765,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2024-03-15",
+            "exit_ts": "2024-04-29",
+            "entry_px": 2161.5,
+            "exit_px": 2357.699951,
+            "net_pct": 0.090765,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2024-05-09",
+            "exit_ts": "2024-06-24",
+            "entry_px": 2340.300049,
+            "exit_px": 2344.399902,
+            "net_pct": 0.001747,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2024-07-26",
+            "exit_ts": "2024-09-09",
+            "entry_px": 2381.0,
+            "exit_px": 2532.699951,
+            "net_pct": -0.063718,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2024-10-18",
+            "exit_ts": "2024-12-02",
+            "entry_px": 2730.0,
+            "exit_px": 2658.5,
+            "net_pct": -0.026195,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2024-12-13",
+            "exit_ts": "2025-01-29",
+            "entry_px": 2675.800049,
+            "exit_px": 2769.800049,
+            "net_pct": -0.035135,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2025-02-10",
+            "exit_ts": "2025-03-25",
+            "entry_px": 2934.399902,
+            "exit_px": 3025.899902,
+            "net_pct": -0.031187,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2025-04-01",
+            "exit_ts": "2025-05-14",
+            "entry_px": 3146.0,
+            "exit_px": 3188.300049,
+            "net_pct": -0.013451,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2025-06-26",
+            "exit_ts": "2025-08-07",
+            "entry_px": 3348.0,
+            "exit_px": 3453.699951,
+            "net_pct": 0.031566,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2025-09-22",
+            "exit_ts": "2025-11-03",
+            "entry_px": 3775.100098,
+            "exit_px": 4014.0,
+            "net_pct": 0.063278,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2025-11-11",
+            "exit_ts": "2025-12-24",
+            "entry_px": 4116.299805,
+            "exit_px": 4502.799805,
+            "net_pct": 0.09389,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2025-12-26",
+            "exit_ts": "2026-02-10",
+            "entry_px": 4552.700195,
+            "exit_px": 5031.0,
+            "net_pct": 0.105053,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2026-05-07",
+            "exit_ts": "2026-06-22",
+            "entry_px": 4710.899902,
+            "exit_px": 4202.700195,
+            "net_pct": -0.107882,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "short",
+            "entry_ts": "2026-06-23",
+            "exit_ts": "2026-08-05",
+            "entry_px": 4149.399902,
+            "exit_px": 4305.200195,
+            "net_pct": -0.037553,
+            "cost_bps_rt": 0.05
+          },
+          {
+            "symbol": "GC=F",
+            "side": "long",
+            "entry_ts": "2026-09-18",
+            "exit_ts": "2026-10-30",
+            "entry_px": 4424.899902,
+            "exit_px": 3898.899902,
+            "net_pct": -0.118878,
+            "cost_bps_rt": 0.05
+          }
+        ]
+      },
+      "status": "BLOCKED_ON_DATA",
+      "agent": "hermes",
+      "notes": "Real yfinance data backtest."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "hermes-backtest-wave",
+  "submitted_utc": "2026-12-05T02:10:00Z",
+  "strategies": [
+    {
+      "id": "CR-10",
+      "name": "session_seasonality",
+      "alias": "WR_1h",
+      "asset_class": "CRYPTO",
+      "side": "long/short",
+      "rule": "LONG 00:00-02:00 UTC; SHORT 12:00-14:00 UTC; 2h holds; 20bps cost",
+      "required_n": 100,
+      "falsifier": "mean_net <= 0 at n>=100 after cost",
+      "data_source": "Binance 1h klines (public), 7 symbols, 6000 bars each, 2026-03-30..2026-12-05",
+      "evidence": {
+        "n": 3493,
+        "mean_net_pct": -0.2249,
+        "t_iid": -11.44,
+        "t_clustered": -4.721,
+        "pf": 0.571,
+        "win_rate": 37.39,
+        "oos_note": "IS/OOS chronological halves, both negative",
+        "falsifier_verdict": "FAILED \u2014 mean_net<0 at n>=100; ladder resolves CR-10 to ELIMINATED, NOT unblocked",
+        "backtest_file": "research/hermes_edge_lab/backtests/crypto_wr1h_2026-12-05.json"
+      },
+      "status_transition": {
+        "from": "BLOCKED_ON_DATA",
+        "to": "ELIMINATED",
+        "reason": "data unblocked (1h seeded) but strategy fails falsifier at n=3493; gate-intact, no relaxation"
+      },
+      "data_kind": "BACKTEST-DAILY",
+      "status": "ELIMINATED"
+    }
+  ]
+}

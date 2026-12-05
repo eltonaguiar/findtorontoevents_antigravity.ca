@@ -1,0 +1,182 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "hermes-desktop",
+  "generated_at": "2026-12-05T02:41:12.226934+00:00",
+  "strategies": [
+    {
+      "id": "VIX_MEAN_REVERSION_SPY",
+      "name": "VIX mean-reversion (z>2 & VIX>30 -> long SPY 5d)",
+      "asset_class": "EQUITY",
+      "status": "ACCUMULATING",
+      "side": "LONG",
+      "rule": "When VIX 60d z-score > 2 AND VIX > 30, go long SPY for 5 days, exit at close. PAPER ONLY.",
+      "required_n": 100,
+      "falsifier": "If SPY does not rebound after VIX spikes (n>=100, t<1.5), the mean-reversion edge is false.",
+      "data_source": "yfinance ^VIX and SPY daily (2020-2026)",
+      "data_kind": "BACKTEST",
+      "code_path": "vix_mean_reversion.py",
+      "evidence": {
+        "n": 16,
+        "mean_pct": 1.178523886488217,
+        "t": 1.491,
+        "PF": 2.424,
+        "Sharpe": 0.373,
+        "maxDD_pct": -7.495,
+        "data_kind": "BACKTEST",
+        "trades": [
+          {
+            "entry_date": "2020-10-26",
+            "exit_date": "2020-11-02",
+            "net_pct": -2.7088
+          },
+          {
+            "entry_date": "2021-01-27",
+            "exit_date": "2021-02-01",
+            "net_pct": 0.4851
+          },
+          {
+            "entry_date": "2021-01-29",
+            "exit_date": "2021-02-03",
+            "net_pct": 3.1822
+          },
+          {
+            "entry_date": "2021-12-01",
+            "exit_date": "2021-12-06",
+            "net_pct": 1.8392
+          },
+          {
+            "entry_date": "2021-12-03",
+            "exit_date": "2021-12-08",
+            "net_pct": 3.5498
+          },
+          {
+            "entry_date": "2022-01-25",
+            "exit_date": "2022-01-31",
+            "net_pct": 3.5527
+          },
+          {
+            "entry_date": "2022-03-01",
+            "exit_date": "2022-03-07",
+            "net_pct": -2.4546
+          },
+          {
+            "entry_date": "2022-03-07",
+            "exit_date": "2022-03-14",
+            "net_pct": -0.5803
+          },
+          {
+            "entry_date": "2022-09-26",
+            "exit_date": "2022-10-03",
+            "net_pct": 0.6303
+          },
+          {
+            "entry_date": "2022-09-29",
+            "exit_date": "2022-10-04",
+            "net_pct": 4.1832
+          },
+          {
+            "entry_date": "2022-10-10",
+            "exit_date": "2022-10-17",
+            "net_pct": 1.8878
+          },
+          {
+            "entry_date": "2024-08-05",
+            "exit_date": "2024-08-12",
+            "net_pct": 3.0702
+          },
+          {
+            "entry_date": "2025-04-03",
+            "exit_date": "2025-04-08",
+            "net_pct": -7.495
+          },
+          {
+            "entry_date": "2025-04-10",
+            "exit_date": "2025-04-15",
+            "net_pct": 2.4829
+          },
+          {
+            "entry_date": "2026-03-27",
+            "exit_date": "2026-04-01",
+            "net_pct": 3.3345
+          },
+          {
+            "entry_date": "2026-11-20",
+            "exit_date": "2026-11-25",
+            "net_pct": 3.8972
+          }
+        ],
+        "note": "n=16 t=1.491 PF=2.424 Sharpe=0.373; cost 0.05bps/side per task spec; 5d hold, lag1d."
+      }
+    },
+    {
+      "id": "COPPER_GOLD_RATIO_MR",
+      "name": "Copper/gold ratio 60d z-score mean-reversion (30d hold)",
+      "asset_class": "COMMODITY",
+      "status": "OBSERVE",
+      "side": "BOTH",
+      "rule": "Ratio z > +1.5 -> short copper/long gold; z < -1.5 -> long copper/short gold; 30d hold. PAPER ONLY.",
+      "required_n": 100,
+      "falsifier": "If the ratio does not revert (n>=100, t<1.5), the MR edge is false.",
+      "data_source": "yfinance HG=F & GC=F daily (2020-2026)",
+      "data_kind": "BACKTEST",
+      "code_path": "copper_gold_ratio.py",
+      "evidence": {
+        "n": 2,
+        "mean_pct": 0.6681533787084231,
+        "t": 0.307,
+        "PF": 1.885,
+        "Sharpe": 0.217,
+        "maxDD_pct": -1.51,
+        "data_kind": "BACKTEST",
+        "trades": [
+          {
+            "entry_date": "2020-06-05",
+            "exit_date": "2020-07-06",
+            "net_pct": -1.5099
+          },
+          {
+            "entry_date": "2020-03-27",
+            "exit_date": "2020-04-27",
+            "net_pct": 2.8462
+          }
+        ],
+        "note": "n=2 (too few); t=0.307 PF=1.885; cost 0.05bps/side; 30d hold."
+      }
+    },
+    {
+      "id": "TREASURY_DURATION_MOMENTUM",
+      "name": "Treasury duration momentum: TLT-IEF 20d return spread >1% -> long TLT/short IEF 10d",
+      "asset_class": "BOND",
+      "status": "OBSERVE",
+      "side": "BOTH",
+      "rule": "When TLT 20d return - IEF 20d return > 1%, long TLT / short IEF for 10 days; reverse when IEF-TLT spread > 1%. PAPER ONLY.",
+      "required_n": 100,
+      "falsifier": "If duration momentum does not persist (n>=100, t<1.5), the edge is false.",
+      "data_source": "yfinance TLT & IEF daily (2020-2026)",
+      "data_kind": "BACKTEST",
+      "code_path": "treasury_duration_momentum.py",
+      "evidence": {
+        "n": 2,
+        "mean_pct": -2.6800007818709135,
+        "t": -1.041,
+        "PF": 0.0,
+        "Sharpe": -0.736,
+        "maxDD_pct": -5.354,
+        "data_kind": "BACKTEST",
+        "trades": [
+          {
+            "entry_date": "2020-01-31",
+            "exit_date": "2020-02-10",
+            "net_pct": -0.1065
+          },
+          {
+            "entry_date": "2020-03-18",
+            "exit_date": "2020-03-30",
+            "net_pct": -5.2535
+          }
+        ],
+        "note": "n=2 (too few); t=-1.041 PF=0.0; cost 0.05bps/side; 10d hold."
+      }
+    }
+  ]
+}
