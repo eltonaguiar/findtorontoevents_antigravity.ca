@@ -1,0 +1,55 @@
+name: Strategy Exploration (Scheduled)
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # every 6 hours
+  workflow_dispatch:        # manual trigger
+
+permissions:
+  contents: write
+
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        run: |
+          pip install -q yfinance pandas numpy requests
+
+      - name: Run exploration
+        env:
+          # FRED is public, no key needed
+          # Binance is public, no key needed
+        run: |
+          python3 tools/cron_explore_strategies.py
+
+      - name: Commit updates
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # Only commit the generated artifacts
+          git add \
+            research/theory_lab/*.json \
+            docs/strategy_hub/submissions/buffy_*.json \
+            docs/strategy_hub/strategies.html \
+            docs/strategy_hub/strategies_hub.json \
+            updates/strategy_exploration_*.md \
+            2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: strategy exploration $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
+            git push
+          else
+            echo "No changes to commit"
+          fi

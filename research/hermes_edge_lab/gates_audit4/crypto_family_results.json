@@ -1,0 +1,263 @@
+{
+  "meta": {
+    "engine": "crypto_family_engine.py",
+    "host": "eltonsgx10",
+    "panel_family": "crypto",
+    "last_data_date": "2026-12-04",
+    "oos_cut": "2024-01-01 (entry date)",
+    "is_range": "2019-01-01..2023-12-31",
+    "oos_range": "2024-01-01..2026-12-04",
+    "cost_bps_per_side": 5,
+    "cost_bps_per_leg_rt": 10,
+    "gate": "CANDIDATE iff IS AND OOS both pass n>=100, t_cl>=2, PF>=1.2, mean net>0 after cost; IS mean net<=0 @ n>=30 -> ELIMINATED; else ACCUMULATING; BLOCKED on missing data"
+  },
+  "cache_files": {
+    "crypto_daily": [
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BTC-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ETH-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/SOL-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/DOGE-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/XRP-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ADA-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AVAX-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LINK-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LTC-USD_1d.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BNB-USD_1d.csv"
+    ],
+    "crypto_daily_alt": [
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/funding_history/ohlc_BTCUSDT.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/funding_history/ohlc_ETHUSDT.csv",
+      "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/funding_history/ohlc_SOLUSDT.csv"
+    ]
+  },
+  "specs": [
+    {
+      "id": "CRYPTO-K1",
+      "verdict": "ACCUMULATING",
+      "n": 912,
+      "t": 2.397627842451405,
+      "pf": 1.7831643033593498,
+      "oos_net_pct": -0.8434613149578974,
+      "max_dd_pct": 99.93304142264002,
+      "cache_files_used": [
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BTC-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ETH-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/SOL-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/DOGE-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/XRP-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ADA-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AVAX-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LINK-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LTC-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BNB-USD_1d.csv"
+      ],
+      "engine_script": "research/hermes_edge_lab/gates_audit4/crypto_family_engine.py",
+      "note": "vol-parity top-10 by inverse realized vol; monthly-rebalanced; 7-session holds; universe = cached daily OHLCV BTC/ETH/SOL/DOGE (token-10 cap = universe size = 10); signal at close of month-end session t, entry at open of t+1, exit close of 7th session, long-only, one position per leg, no stop; cost 5 bps/side/leg (10 bps RT); realized vol = std(log ret, trailing 20d, min 15d); momentum = 0.5*ret7 + 0.5*ret30.",
+      "method": "K1 monthly rank of cached crypto universe; all ranked coins selected (top-10 cap = universe 4); per-leg unit-notional PnL reported.",
+      "IS": {
+        "n": 562,
+        "mean": 4.818337933627176,
+        "t_cl": 3.162115525670344,
+        "pf": 2.747955479385596,
+        "win_rate": 0.5747330960854092,
+        "n_cl": 60,
+        "max_dd_pct": 97.52949844332319,
+        "first_entry": "2019-01-01",
+        "last_entry": "2023-12-01"
+      },
+      "OOS": {
+        "n": 350,
+        "mean": -0.8434613149578974,
+        "t_cl": -0.5481090453748154,
+        "pf": 0.8072422669144409,
+        "win_rate": 0.5085714285714286,
+        "n_cl": 35,
+        "max_dd_pct": 99.87845420721332,
+        "first_entry": "2024-01-01",
+        "last_entry": "2026-11-01"
+      },
+      "trades_sample": [
+        {
+          "symbol": "BTC",
+          "kind": "K1",
+          "entry_date": "2019-01-01",
+          "exit_date": "2019-01-07",
+          "entry_px": 3746.71337890625,
+          "exit_px": 4025.248291015625,
+          "pnl": 7.334113153077271,
+          "side": "LONG",
+          "sig_date": "2018-12-31"
+        },
+        {
+          "symbol": "BTC",
+          "kind": "K1",
+          "entry_date": "2019-02-01",
+          "exit_date": "2019-02-07",
+          "entry_px": 3460.547119140625,
+          "exit_px": 3399.4716796875,
+          "pnl": -1.8649070320502448,
+          "side": "LONG",
+          "sig_date": "2019-01-31"
+        },
+        {
+          "symbol": "BTC",
+          "kind": "K1",
+          "entry_date": "2019-03-01",
+          "exit_date": "2019-03-07",
+          "entry_px": 3853.757080078125,
+          "exit_px": 3911.484375,
+          "pnl": 1.3979484623017568,
+          "side": "LONG",
+          "sig_date": "2019-02-28"
+        },
+        {
+          "symbol": "BNB",
+          "kind": "K1",
+          "entry_date": "2026-09-01",
+          "exit_date": "2026-09-07",
+          "entry_px": 691.02978515625,
+          "exit_px": 740.0272827148438,
+          "pnl": 6.990504434264711,
+          "side": "LONG",
+          "sig_date": "2026-08-31"
+        },
+        {
+          "symbol": "BNB",
+          "kind": "K1",
+          "entry_date": "2026-10-01",
+          "exit_date": "2026-10-07",
+          "entry_px": 768.1856079101562,
+          "exit_px": 772.30126953125,
+          "pnl": 0.43576395843841775,
+          "side": "LONG",
+          "sig_date": "2026-09-30"
+        },
+        {
+          "symbol": "BNB",
+          "kind": "K1",
+          "entry_date": "2026-11-01",
+          "exit_date": "2026-11-07",
+          "entry_px": 702.6133422851562,
+          "exit_px": 695.2442016601562,
+          "pnl": -1.1488187715070763,
+          "side": "LONG",
+          "sig_date": "2026-10-31"
+        }
+      ]
+    },
+    {
+      "id": "CRYPTO-K2",
+      "verdict": "ACCUMULATING",
+      "n": 911,
+      "t": 2.413398403447103,
+      "pf": 1.7897855564539344,
+      "oos_net_pct": -0.8434613149578974,
+      "max_dd_pct": 99.93304142264002,
+      "cache_files_used": [
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BTC-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ETH-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/SOL-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/DOGE-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/XRP-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/ADA-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/AVAX-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LINK-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/LTC-USD_1d.csv",
+        "/home/eaguiar2015/findtorontoevents_antigravity.ca/data/cache/hub_scan/BNB-USD_1d.csv"
+      ],
+      "engine_script": "research/hermes_edge_lab/gates_audit4/crypto_family_engine.py",
+      "note": "7d/30d momentum cross-sectional rank of top-10; vol-targeted; monthly-rebalanced; 7-session holds; universe = cached daily OHLCV BTC/ETH/SOL/DOGE (token-10 cap = universe size = 10); signal at close of month-end session t, entry at open of t+1, exit close of 7th session, long-only, one position per leg, no stop; cost 5 bps/side/leg (10 bps RT); realized vol = std(log ret, trailing 20d, min 15d); momentum = 0.5*ret7 + 0.5*ret30.",
+      "method": "K2 monthly rank of cached crypto universe; all ranked coins selected (top-10 cap = universe 4); per-leg unit-notional PnL reported.",
+      "IS": {
+        "n": 561,
+        "mean": 4.847242189704983,
+        "t_cl": 3.1820167081222994,
+        "pf": 2.768321300383363,
+        "win_rate": 0.5757575757575758,
+        "n_cl": 60,
+        "max_dd_pct": 97.52949844332319,
+        "first_entry": "2019-01-01",
+        "last_entry": "2023-12-01"
+      },
+      "OOS": {
+        "n": 350,
+        "mean": -0.8434613149578974,
+        "t_cl": -0.5481090453748154,
+        "pf": 0.8072422669144409,
+        "win_rate": 0.5085714285714286,
+        "n_cl": 35,
+        "max_dd_pct": 99.87845420721332,
+        "first_entry": "2024-01-01",
+        "last_entry": "2026-11-01"
+      },
+      "trades_sample": [
+        {
+          "symbol": "BTC",
+          "kind": "K2",
+          "entry_date": "2019-01-01",
+          "exit_date": "2019-01-07",
+          "entry_px": 3746.71337890625,
+          "exit_px": 4025.248291015625,
+          "pnl": 7.334113153077271,
+          "side": "LONG",
+          "sig_date": "2018-12-31"
+        },
+        {
+          "symbol": "BTC",
+          "kind": "K2",
+          "entry_date": "2019-02-01",
+          "exit_date": "2019-02-07",
+          "entry_px": 3460.547119140625,
+          "exit_px": 3399.4716796875,
+          "pnl": -1.8649070320502448,
+          "side": "LONG",
+          "sig_date": "2019-01-31"
+        },
+        {
+          "symbol": "BTC",
+          "kind": "K2",
+          "entry_date": "2019-03-01",
+          "exit_date": "2019-03-07",
+          "entry_px": 3853.757080078125,
+          "exit_px": 3911.484375,
+          "pnl": 1.3979484623017568,
+          "side": "LONG",
+          "sig_date": "2019-02-28"
+        },
+        {
+          "symbol": "BNB",
+          "kind": "K2",
+          "entry_date": "2026-09-01",
+          "exit_date": "2026-09-07",
+          "entry_px": 691.02978515625,
+          "exit_px": 740.0272827148438,
+          "pnl": 6.990504434264711,
+          "side": "LONG",
+          "sig_date": "2026-08-31"
+        },
+        {
+          "symbol": "BNB",
+          "kind": "K2",
+          "entry_date": "2026-10-01",
+          "exit_date": "2026-10-07",
+          "entry_px": 768.1856079101562,
+          "exit_px": 772.30126953125,
+          "pnl": 0.43576395843841775,
+          "side": "LONG",
+          "sig_date": "2026-09-30"
+        },
+        {
+          "symbol": "BNB",
+          "kind": "K2",
+          "entry_date": "2026-11-01",
+          "exit_date": "2026-11-07",
+          "entry_px": 702.6133422851562,
+          "exit_px": 695.2442016601562,
+          "pnl": -1.1488187715070763,
+          "side": "LONG",
+          "sig_date": "2026-10-31"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Strategy Hub — Enhanced Audit View</title>
+<style>
+:root {
+  --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e;
+  --card:#161b22; --border:#30363d; --accent:#58a6ff;
+  --green:#3fb950; --red:#f85149; --yellow:#d29922;
+  --purple:#a371f7; --orange:#db6d28;
+}
+* { box-sizing: border-box; }
+body { font-family: ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 24px; line-height: 1.5; }
+h1 { font-size: 1.5rem; margin: 0 0 4px; }
+.meta { color: var(--muted); font-size: .88rem; margin-bottom: 10px; }
+h2 { font-size: 1.1rem; margin: 24px 0 8px; }
+h3 { font-size: .95rem; margin: 16px 0 6px; color: var(--muted); }
+
+/* Tabs */
+.tab-strip { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.tab { background: var(--card); border: 1px solid var(--border); border-bottom: none; border-radius: 6px 6px 0 0; padding: 8px 16px; cursor: pointer; font-size: .85rem; color: var(--muted); transition: all .15s; }
+.tab:hover { color: var(--fg); }
+.tab.active { background: var(--bg); color: var(--accent); border-color: var(--accent); border-bottom: 1px solid var(--bg); margin-bottom: -1px; z-index: 1; }
+.tab-panel { display: none; animation: fadeIn .2s; }
+.tab-panel.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Tables */
+table { border-collapse: collapse; width: 100%; background: var(--card); font-size: .84rem; border: 1px solid var(--border); }
+th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { background: #21262d; position: sticky; top: 0; z-index: 10; }
+th.sort { cursor: pointer; user-select: none; }
+th.sort:hover { color: var(--accent); }
+tr.row { cursor: pointer; }
+tr.row:hover td { background: #1c2128; }
+tr.detail-row td { background: #0d1117; border-top: 2px solid var(--accent); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; border: 1px solid var(--border); border-radius: 99px; padding: 2px 8px; margin: 2px; font-size: .75rem; }
+.status { display: inline-block; font-weight: 600; white-space: nowrap; font-size: .8rem; padding: 2px 8px; border-radius: 4px; }
+.s-PROVEN { background: rgba(63,185,80,.15); color: #3fb950; border: 1px solid #3fb950; }
+.s-FORWARD { background: rgba(88,166,255,.15); color: #58a6ff; border: 1px solid #58a6ff; }
+.s-CANDIDATE { background: rgba(210,168,255,.15); color: #d2a8ff; border: 1px solid #d2a8ff; }
+.s-ACCUMULATING { background: rgba(227,179,65,.15); color: #e3b341; border: 1px solid #e3b341; }
+.s-OBSERVE { background: rgba(139,148,158,.15); color: #8b949e; border: 1px solid #8b949e; }
+.s-ELIMINATED { background: rgba(248,81,73,.15); color: #f85149; border: 1px solid #f85149; }
+.s-BLOCKED_ON_DATA { background: rgba(219,109,40,.15); color: #db6d28; border: 1px solid #db6d28; }
+.s-GATE { background: rgba(163,113,247,.15); color: #a371f7; border: 1px solid #a371f7; }
+.s-RETIRED { background: rgba(110,118,129,.15); color: #6e7681; border: 1px solid #6e7681; }
+.s-BETA_DOMINANT { background: rgba(88,166,255,.15); color: #58a6ff; border: 1px solid #58a6ff; }
+.s-WEAK { background: rgba(139,148,158,.15); color: #8b949e; border: 1px solid #8b949e; }
+.s-INSUFFICIENT_N { background: rgba(110,118,129,.15); color: #6e7681; border: 1px solid #6e7681; }
+
+/* Filters */
+.filter-bar { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.filter-group { display: flex; align-items: center; gap: 6px; }
+.filter-group label { font-size: .8rem; color: var(--muted); }
+.filter-group select, .filter-group input { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; font-size: .8rem; }
+.filter-group input[type="date"] { width: 140px; }
+.filter-group input[type="text"] { width: 200px; }
+.btn { background: var(--accent); color: #0d1117; border: none; border-radius: 4px; padding: 6px 12px; font-size: .8rem; cursor: pointer; font-weight: 600; }
+.btn:hover { filter: brightness(1.1); }
+.btn.secondary { background: var(--card); color: var(--fg); border: 1px solid var(--border); }
+.btn.danger { background: #f85149; color: #fff; }
+
+/* Cards */
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 16px 0; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; transition: transform .15s, box-shadow .15s; }
+.card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.card h4 { margin: 0 0 8px; font-size: .95rem; }
+.card .metric { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: .85rem; }
+.card .metric:last-child { border-bottom: none; }
+.card .metric .label { color: var(--muted); }
+.card .metric .value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.card .metric .value.pos { color: #3fb950; }
+.card .metric .value.neg { color: #f85149; }
+.card .metric .value.warn { color: #d29922; }
+
+/* Charts */
+.chart-container { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 16px 0; height: 300px; position: relative; }
+.chart-container canvas { width: 100% !important; height: 100% !important; }
+.chart-tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+.chart-tab { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: .78rem; color: var(--muted); }
+.chart-tab.active { background: var(--accent); color: #0d1117; border-color: var(--accent); }
+
+/* Detail drawer */
+.detail-drawer { position: fixed; right: 0; top: 0; bottom: 0; width: 480px; max-width: 100vw; background: var(--card); border-left: 1px solid var(--border); box-shadow: -4px 0 20px rgba(0,0,0,.5); z-index: 1000; transform: translateX(100%); transition: transform .3s ease; overflow-y: auto; padding: 20px; }
+.detail-drawer.open { transform: translateX(0); }
+.detail-drawer header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.detail-drawer .close-btn { background: none; border: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; line-height: 1; }
+.detail-drawer .close-btn:hover { color: var(--fg); }
+.detail-section { margin-bottom: 20px; }
+.detail-section h4 { margin: 0 0 8px; font-size: .9rem; color: var(--accent); }
+.detail-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: .85rem; }
+.detail-row .label { color: var(--muted); }
+.detail-row .value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.detail-row .value.pos { color: #3fb950; }
+.detail-row .value.neg { color: #f85149; }
+
+/* Pagination */
+.pagination { display: flex; justify-content: center; gap: 8px; margin: 16px 0; }
+.pagination button { background: var(--card); border: 1px solid var(--border); color: var(--fg); padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+.pagination button.active { background: var(--accent); color: #0d1117; border-color: var(--accent); }
+.pagination button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Export buttons */
+.export-group { display: flex; gap: 8px; margin: 16px 0; }
+
+/* Legend */
+.legend { font-size: .75rem; color: var(--muted); margin: 8px 0; display: flex; gap: 16px; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: 6px; }
+.legend-color { width: 12px; height: 12px; border-radius: 3px; }
+
+/* Progress bar */
+.progress { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin: 8px 0; }
+.progress-bar { height: 100%; background: var(--accent); transition: width .3s; }
+
+/* Loading */
+.loading { text-align: center; padding: 40px; color: var(--muted); }
+.spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin-right: 10px; vertical-align: middle; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Tooltip */
+.tooltip { position: relative; cursor: help; }
+.tooltip::after { content: attr(data-tip); position: absolute; bottom: 120%; left: 50%; transform: translateX(-50%); background: #1c1c1c; color: var(--fg); padding: 8px 12px; border-radius: 6px; font-size: .75rem; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .2s; border: 1px solid var(--border); z-index: 100; }
+.tooltip:hover::after { opacity: 1; }
+.tooltip::before { content: ''; position: absolute; bottom: 110%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #1c1c1c; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 100; }
+.tooltip:hover::before { opacity: 1; }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .tab { padding: 6px 10px; font-size: .78rem; }
+  .filter-group input[type="text"] { width: 140px; }
+  .detail-drawer { width: 100vw; }
+}
+</style>
+</head>
+<body>
+<h1>Strategy Hub — Enhanced Audit View</h1>
+<div class="meta">protocol strategy-record/v1 · <span id="total-strategies">0</span> strategies from <span id="total-agents">0</span> agents · generated <span id="generated-at">—</span></div>
+
+<!-- Alert banner -->
+<div class="warn" id="alert-banner" style="display:none;"></div>
+
+<!-- Summary cards -->
+<div class="card-grid" id="summary-cards"></div>
+
+<!-- Tab strip -->
+<div class="tab-strip" id="tab-strip">
+  <button class="tab active" data-tab="overview">Overview</button>
+  <button class="tab" data-tab="trades">Trade Ledger</button>
+  <button class="tab" data-tab="equity">Equity Curves</button>
+  <button class="tab" data-tab="drawdown">Drawdown Analysis</button>
+  <button class="tab" data-tab="open">Open Picks</button>
+  <button class="tab" data-tab="falsifiers">Falsifier Audit</button>
+  <button class="tab" data-tab="oos">OOS Breakdown</button>
+  <button class="tab" data-tab="regime">Regime Analysis</button>
+  <button class="tab" data-tab="code">Code & Config</button>
+  <button class="tab" data-tab="export">Export / API</button>
+</div>
+
+<!-- Filter bar -->
+<div class="filter-bar" id="filter-bar">
+  <div class="filter-group">
+    <label>Asset Class:</label>
+    <select id="filter-class"><option value="">All</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Status:</label>
+    <select id="filter-status"><option value="">All</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Agent:</label>
+    <select id="filter-agent"><option value="">All</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Family:</label>
+    <select id="filter-family"><option value="">All</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Date Range:</label>
+    <input type="date" id="filter-date-from" placeholder="From">
+    <input type="date" id="filter-date-to" placeholder="To">
+  </div>
+  <div class="filter-group">
+    <label>Min n:</label>
+    <input type="number" id="filter-min-n" min="0" value="0" style="width:80px;">
+  </div>
+  <div class="filter-group">
+    <label>Search:</label>
+    <input type="text" id="filter-search" placeholder="Strategy ID or name...">
+  </div>
+  <button class="btn secondary" id="clear-filters">Clear</button>
+  <button class="btn secondary" id="export-filtered">Export Filtered</button>
+</div>
+
+<!-- Overview Tab -->
+<div class="tab-panel active" id="panel-overview">
+  <table id="overview-table">
+    <thead>
+      <tr>
+        <th class="sort" data-col="asset_class">Class</th>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="sort" data-col="agent">Agent</th>
+        <th class="sort" data-col="status">Status</th>
+        <th class="num sort" data-col="n">n</th>
+        <th class="num sort" data-col="mean_net_pct">Mean %</th>
+        <th class="num sort" data-col="t">t</th>
+        <th class="num sort" data-col="pf">PF</th>
+        <th class="num sort" data-col="wr">WR %</th>
+        <th class="num sort" data-col="excess_ci_lo">Excess CI</th>
+        <th class="num sort" data-col="dsr">DSR</th>
+        <th class="sort" data-col="verdict">Verdict</th>
+        <th class="sort" data-col="family">Family</th>
+        <th class="sort" data-col="asset_class">Class</th>
+        <th>Code</th>
+        <th>Detail</th>
+      </tr>
+    </thead>
+    <tbody id="overview-body"></tbody>
+  </table>
+  <div class="pagination" id="overview-pagination"></div>
+</div>
+
+<!-- Trade Ledger Tab -->
+<div class="tab-panel" id="panel-trades">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Show:</label>
+      <select id="trades-view"><option value="all">All Trades</option><option value="wins">Wins Only</option><option value="losses">Losses Only</option><option value="stops">Stop Exits</option><option value="targets">Target Exits</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Group by:</label>
+      <select id="trades-group"><option value="symbol">Symbol</option><option value="strategy">Strategy</option><option value="none">None</option></select>
+    </div>
+    <button class="btn secondary" id="trades-expand-all">Expand All</button>
+    <button class="btn secondary" id="trades-collapse-all">Collapse All</button>
+    <button class="btn" id="export-trades">Export CSV</button>
+  </div>
+  <table id="trades-table">
+    <thead>
+      <tr>
+        <th></th>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="sort" data-col="symbol">Symbol</th>
+        <th class="sort" data-col="side">Side</th>
+        <th class="num sort" data-col="entry_px">Entry</th>
+        <th class="num sort" data-col="exit_px">Exit</th>
+        <th class="num sort" data-col="net_pct">Net %</th>
+        <th class="sort" data-col="exit_reason">Exit</th>
+        <th class="sort" data-col="entry_ts">Entry (EST)</th>
+        <th class="sort" data-col="exit_ts">Exit (EST)</th>
+        <th class="num sort" data-col="hold_days">Hold (d)</th>
+        <th class="num sort" data-col="gross_pct">Gross %</th>
+        <th class="num sort" data-col="cost_bps_rt">Cost (bps)</th>
+        <th class="sort" data-col="tier">Tier</th>
+      </thead>
+      <tbody id="trades-body"></tbody>
+    </table>
+    <div class="pagination" id="trades-pagination"></div>
+  </div>
+
+<!-- Equity Curves Tab -->
+<div class="tab-panel" id="panel-equity">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Chart Type:</label>
+      <select id="equity-chart-type"><option value="equity">Equity Curve</option><option value="log">Log Equity</option><option value="drawdown">Drawdown</option><option value="rolling">Rolling Sharpe</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Benchmark:</label>
+      <select id="equity-benchmark"><option value="spy">SPY</option><option value="class">Class Benchmark</option><option value="cash">Cash (0%)</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Scale:</label>
+      <select id="equity-scale"><option value="linear">Linear</option><option value="log">Logarithmic</option></select>
+    </div>
+    <button class="btn secondary" id="equity-show-all">Show All</button>
+    <button class="btn secondary" id="equity-compare">Compare Selected</button>
+    <button class="btn" id="export-equity">Export Data</button>
+  </div>
+  <div class="chart-container">
+    <div class="chart-tabs">
+      <button class="chart-tab active" data-chart="main">Main</button>
+      <button class="chart-tab" data-chart="overlay">Overlay</button>
+      <button class="chart-tab" data-chart="returns">Returns Dist.</button>
+    </div>
+    <canvas id="equity-chart"></canvas>
+  </div>
+  <div style="margin-top:12px;">
+    <label style="font-size:.8rem;color:var(--muted);">Select strategies to chart:</label>
+    <div id="equity-strategy-selector" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"></div>
+  </div>
+</div>
+
+<!-- Drawdown Analysis Tab -->
+<div class="tab-panel" id="panel-drawdown">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Metric:</label>
+      <select id="dd-metric"><option value="max">Max Drawdown</option><option value="avg">Avg Drawdown</option><option value="recovery">Recovery Time</option><option value="ulcer">Ulcer Index</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Period:</label>
+      <select id="dd-period"><option value="all">All Time</option><option value="yearly">Yearly</option><option value="quarterly">Quarterly</option></select>
+    </div>
+    <button class="btn" id="export-drawdown">Export CSV</button>
+  </div>
+  <div class="chart-container">
+    <canvas id="drawdown-chart"></canvas>
+  </div>
+  <table id="drawdown-table">
+    <thead>
+      <tr>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="num sort" data-col="max_dd">Max DD %</th>
+        <th class="num sort" data-col="avg_dd">Avg DD %</th>
+        <th class="num sort" data-col="recovery_days">Recov. (d)</th>
+        <th class="num sort" data-col="ulcer">Ulcer Index</th>
+        <th class="num sort" data-col="worst_dd_start">Worst Start</th>
+        <th class="num sort" data-col="worst_dd_end">Worst End</th>
+        <th class="num sort" data-col="dd_duration">DD Dur. (d)</th>
+        <th class="num sort" data-col="max_dd_pct_nav">Max DD % NAV</th>
+      </thead>
+      <tbody id="drawdown-body"></tbody>
+    </table>
+  </div>
+
+<!-- Open Picks Tab -->
+<div class="tab-panel" id="panel-open">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Show:</label>
+      <select id="open-view"><option value="all">All Open</option><option value="with-brackets">With Brackets</option><option value="no-brackets">No Brackets</option><option value="stale">Stale (>24h)</option></select>
+    </div>
+    <button class="btn" id="refresh-open">Refresh</button>
+    <button class="btn secondary" id="export-open">Export CSV</button>
+  </div>
+  <table id="open-table">
+    <thead>
+      <tr>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="sort" data-col="symbol">Symbol</th>
+        <th class="sort" data-col="side">Side</th>
+        <th class="num sort" data-col="entry_px">Entry</th>
+        <th class="num sort" data-col="current_px">Current</th>
+        <th class="num sort" data-col="unrealized_pct">Unreal. %</th>
+        <th class="num sort" data-col="entry_ts">Entry (EST)</th>
+        <th class="num sort" data-col="hold_days">Hold (d)</th>
+        <th class="num sort" data-col="tp_px">TP</th>
+        <th class="num sort" data-col="sl_px">SL</th>
+        <th class="sort" data-col="tie_break">Tie-Break</th>
+        <th class="sort" data-col="status">Status</th>
+      </thead>
+      <tbody id="open-body"></tbody>
+    </table>
+  </div>
+
+<!-- Falsifier Audit Tab -->
+<div class="tab-panel" id="panel-falsifiers">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Filter:</label>
+      <select id="falsifier-filter"><option value="all">All</option><option value="fired">Fired</option><option value="held">Held</option><option value="unreadable">Unreadable</option></select>
+    </div>
+    <button class="btn" id="export-falsifiers">Export CSV</button>
+  </div>
+  <table id="falsifier-table">
+    <thead>
+      <tr>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="sort" data-col="falsifier">Falsifier</th>
+        <th class="sort" data-col="fired">Fired</th>
+        <th class="sort" data-col="n_at_fire">n at Fire</th>
+        <th class="sort" data-col="mean_at_fire">Mean at Fire</th>
+        <th class="sort" data-col="t_at_fire">t at Fire</th>
+        <th class="sort" data-col="type">Type</th>
+        <th class="sort" data-col="eval_status">Eval Status</th>
+      </thead>
+      <tbody id="falsifier-body"></tbody>
+    </table>
+  </div>
+
+<!-- OOS Breakdown Tab -->
+<div class="tab-panel" id="panel-oos">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Split Date:</label>
+      <input type="date" id="oos-split-date" value="2019-01-01">
+    </div>
+    <button class="btn" id="oos-recalc">Recalculate</button>
+    <button class="btn secondary" id="export-oos">Export CSV</button>
+  </div>
+  <table id="oos-table">
+    <thead>
+      <tr>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="num sort" data-col="is_n">IS n</th>
+        <th class="num sort" data-col="is_mean">IS Mean %</th>
+        <th class="num sort" data-col="is_t">IS t</th>
+        <th class="num sort" data-col="is_pf">IS PF</th>
+        <th class="num sort" data-col="oos_n">OOS n</th>
+        <th class="num sort" data-col="oos_mean">OOS Mean %</th>
+        <th class="num sort" data-col="oos_t">OOS t</th>
+        <th class="num sort" data-col="oos_pf">OOS PF</th>
+        <th class="num sort" data-col="decay">Decay %</th>
+        <th class="sort" data-col="verdict">Verdict</th>
+      </thead>
+      <tbody id="oos-body"></tbody>
+    </table>
+  </div>
+
+<!-- Regime Analysis Tab -->
+<div class="tab-panel" id="panel-regime">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Regime Definition:</label>
+      <select id="regime-def"><option value="vix">VIX (>20/&lt;20)</option><option value="sma200">SMA200 (above/below)</option><option value="trend">ADX Trend</option><option value="vol">Realized Vol</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Benchmark:</label>
+      <select id="regime-bench"><option value="spy">SPY</option><option value="class">Class Benchmark</option></select>
+    </div>
+    <button class="btn" id="export-regime">Export CSV</button>
+  </div>
+  <div class="chart-container">
+    <canvas id="regime-chart"></canvas>
+  </div>
+  <table id="regime-table">
+    <thead>
+      <tr>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="num sort" data-col="regime1_n">Regime 1 n</th>
+        <th class="num sort" data-col="regime1_mean">Regime 1 Mean</th>
+        <th class="num sort" data-col="regime2_n">Regime 2 n</th>
+        <th class="num sort" data-col="regime2_mean">Regime 2 Mean</th>
+        <th class="num sort" data-col="diff">Diff</th>
+        <th class="num sort" data-col="p_value">p-value</th>
+        <th class="sort" data-col="preferred">Preferred Regime</th>
+      </thead>
+      <tbody id="regime-body"></tbody>
+    </table>
+  </div>
+
+<!-- Code & Config Tab -->
+<div class="tab-panel" id="panel-code">
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Filter:</label>
+      <input type="text" id="code-search" placeholder="Search code paths...">
+    </div>
+    <button class="btn secondary" id="validate-code-links">Validate Links</button>
+    <button class="btn secondary" id="export-code">Export CSV</button>
+  </div>
+  <table id="code-table">
+    <thead>
+      <tr>
+        <th class="sort" data-col="strategy_id">Strategy</th>
+        <th class="sort" data-col="code_path">Code Path</th>
+        <th class="sort" data-col="code_link">Code Link</th>
+        <th class="sort" data-col="resolves">Resolves</th>
+        <th class="sort" data-col="falsifier">Falsifier</th>
+        <th class="sort" data-col="data_source">Data Source</th>
+        <th class="sort" data-col="rule">Rule</th>
+      </thead>
+      <tbody id="code-body"></tbody>
+    </table>
+  </div>
+
+<!-- Export / API Tab -->
+<div class="tab-panel" id="panel-export">
+  <div class="card-grid" style="margin-bottom:24px;">
+    <div class="card">
+      <h4>Quick Export</h4>
+      <div class="metric"><span class="label">Strategies</span><span class="value" id="export-count">0</span></div>
+      <div class="metric"><span class="label">Total Trades</span><span class="value" id="export-trades">0</span></div>
+      <div class="metric"><span class="label">Agents</span><span class="value" id="export-agents">0</span></div>
+    </div>
+    <div class="card">
+      <h4>Data Freshness</h4>
+      <div class="metric"><span class="label">Latest Bar</span><span class="value" id="fresh-latest">—</span></div>
+      <div class="metric"><span class="label">Oldest Cache</span><span class="value" id="fresh-oldest">—</span></div>
+    </div>
+  </div>
+
+  <h3>Download</h3>
+  <div class="export-group">
+    <button class="btn" id="dl-strategies-json">strategies_hub.json</button>
+    <button class="btn" id="dl-strategies-csv">strategies.csv</button>
+    <button class="btn" id="dl-trades-json">all_trades.json</button>
+    <button class="btn" id="dl-trades-csv">all_trades.csv</button>
+    <button class="btn" id="dl-ledger-json">explore_ledger.json</button>
+    <button class="btn" id="dl-falsifiers-csv">falsifiers.csv</button>
+    <button class="btn" id="dl-oos-csv">oos_breakdown.csv</button>
+    <button class="btn" id="dl-regime-csv">regime_analysis.csv</button>
+  </div>
+
+  <h3 style="margin-top:24px;">API Endpoints</h3>
+  <pre class="add" style="background:#0d1117;border:1px solid #21262d;padding:12px;overflow:auto;font-size:.78rem;">
+# All strategies (JSON)
+GET /api/strategies?class=EQUITY&status=CANDIDATE&min_n=30
+
+# Single strategy with trades
+GET /api/strategies/S1_mega_rsi30_20d?include=trades,equity_curve,drawdown,regime
+
+# Trade ledger with filters
+GET /api/trades?strategy=S1_mega_rsi30_20d&from=2024-01-01&to=2024-12-31&side=LONG
+
+# Equity curve data
+GET /api/equity/S1_mega_rsi30_20d?benchmark=SPY&scale=log
+
+# Drawdown data
+GET /api/drawdown/S1_mega_rsi30_20d
+
+# Falsifier audit
+GET /api/falsifiers/S1_mega_rsi30_20d
+
+# OOS breakdown
+GET /api/oos/S1_mega_rsi30_20d?split=2019-01-01
+
+# Regime analysis
+GET /api/regime/S1_mega_rsi30_20d?def=vix
+
+# Open picks
+GET /api/open-picks?status=active&has_brackets=true
+
+# Health / freshness
+GET /api/health
+
+# WebSocket for live updates
+WS /ws/strategies
+  </pre>
+
+  <h3 style="margin-top:24px;">Generate Custom Report</h3>
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Format:</label>
+      <select id="report-format"><option value="html">HTML</option><option value="pdf">PDF</option><option value="xlsx">Excel</option><option value="json">JSON</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Include:</label>
+      <select id="report-sections" multiple size="6" style="height:auto;">
+        <option value="overview" selected>Overview Table</option>
+        <option value="trades" selected>Trade Ledger</option>
+        <option value="equity">Equity Curves</option>
+        <option value="drawdown" selected>Drawdown Analysis</option>
+        <option value="open" selected>Open Picks</option>
+        <option value="falsifiers" selected>Falsifier Audit</option>
+        <option value="oos" selected>OOS Breakdown</option>
+        <option value="regime">Regime Analysis</option>
+        <option value="code" selected>Code Links</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Filters:</label>
+      <input type="text" id="report-filter" placeholder="Same as current view filters">
+    </div>
+    <button class="btn" id="generate-report">Generate Report</button>
+  </div>
+</div>
+
+<!-- Detail Drawer -->
+<div class="detail-drawer" id="detail-drawer">
+  <header>
+    <h3 id="detail-title">Strategy Details</h3>
+    <button class="close-btn" id="close-drawer">×</button>
+  </header>
+  <div id="detail-content"></div>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container" style="position:fixed;bottom:24px;right:24px;z-index:2000;display:flex;flex-direction:column;gap:8px;"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+// ===========================
+// DATA LOADING & STATE
+// ===========================
+let allStrategies = [];
+let allTrades = [];
+let filteredStrategies = [];
+let selectedStrategies = new Set();
+let tradesPage = 1, tradesPerPage = 50;
+let overviewPage = 1, overviewPerPage = 50;
+let tradesPageNum = 1;
+let detailStrategy = null;
+let equityChart = null, drawdownChart = null, regimeChart = null;
+
+// ===========================
+// INIT
+// ===========================
+async function init() {
+  try {
+    showLoading(true);
+    await loadData();
+    renderSummaryCards();
+    populateFilters();
+    renderOverview();
+    setupTabs();
+    setupEventListeners();
+    showLoading(false);
+  } catch (e) {
+    console.error('Init error:', e);
+    showAlert('Failed to load data: ' + e.message, 'error');
+    showLoading(false);
+  }
+}
+
+async function loadData() {
+  const [strategiesRes, tradesRes, ledgerRes] = await Promise.all([
+    fetch('/code/docs/strategy_hub/strategies_hub.json'),
+    fetch('/code/docs/strategy_hub/all_trades.json').catch(() => ({ok:false})),
+    fetch('/code/research/theory_lab/explore_ledger.json').catch(() => ({ok:false}))
+  ]);
+  
+  const hub = await strategiesRes.json();
+  allStrategies = hub.strategies || [];
+  
+  // Load trades from hub if available
+  if (tradesRes.ok) {
+    const tradesData = await tradesRes.json();
+    allTrades = tradesData.trades || [];
+  } else {
+    // Fallback: extract from strategy evidence
+    allTrades = [];
+    allStrategies.forEach(s => {
+      if (s.evidence?.trades) {
+        s.evidence.trades.forEach(t => allTrades.push({...t, strategy_id: s.id, strategy_name: s.name, asset_class: s.asset_class}));
+      }
+    });
+  }
+  
+  // Load explore ledger for additional data
+  if (ledgerRes.ok) {
+    const ledger = await ledgerRes.json();
+    window.exploreLedger = ledger.cells || {};
+  }
+  
+  filteredStrategies = [...allStrategies];
+}
+
+function showLoading(show) {
+  const existing = document.getElementById('loading-overlay');
+  if (show) {
+    if (!existing) {
+      const div = document.createElement('div');
+      div.id = 'loading-overlay';
+      div.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(13,17,23,.9);display:flex;align-items:center;justify-content:center;z-index:3000;';
+      div.innerHTML = '<div style="text-align:center;"><div class="spinner"></div> Loading strategy hub...</div>';
+      document.body.appendChild(div);
+    }
+  } else if (existing) {
+    existing.remove();
+  }
+}
+
+function showAlert(msg, type='info') {
+  const banner = document.getElementById('alert-banner');
+  banner.textContent = msg;
+  banner.style.display = 'block';
+  banner.className = 'warn';
+  if (type === 'error') banner.style.borderLeftColor = '#f85149';
+  if (type === 'success') banner.style.borderLeftColor = '#3fb950';
+  setTimeout(() => banner.style.display = 'none', 8000);
+}
+
+function toast(msg, type='info') {
+  const container = document.getElementById('toast-container');
+  const div = document.createElement('div');
+  div.style.cssText = 'background:var(--card);border:1px solid var(--border);border-radius:6px;padding:12px 16px;min-width:240px;max-width:400px;box-shadow:0 4px 12px rgba(0,0,0,.3);animation:slideIn .3s;';
+  div.textContent = msg;
+  if (type === 'error') div.style.borderLeft = '3px solid #f85149';
+  if (type === 'success') div.style.borderLeft = '3px solid #3fb950';
+  if (type === 'warning') div.style.borderLeft = '3px solid #d29922';
+  container.appendChild(div);
+  setTimeout(() => { div.style.animation = 'slideOut .3s'; setTimeout(() => div.remove(), 300); }, 5000);
+}
+
+// ===========================
+// RENDER SUMMARY CARDS
+// ===========================
+function renderSummaryCards() {
+  const container = document.getElementById('summary-cards');
+  const total = allStrategies.length;
+  const withTrades = allStrategies.filter(s => s.evidence?.trades?.length > 0).length;
+  const withCode = allStrategies.filter(s => s.code_path).length;
+  const totalTrades = allTrades.length;
+  const byStatus = {};
+  allStrategies.forEach(s => { byStatus[s.status] = (byStatus[s.status] || 0) + 1; });
+  
+  const cards = [
+    { title: 'Total Strategies', value: total, icon: '📊' },
+    { title: 'With Trades', value: withTrades, icon: '📈', sub: `${total - withTrades} empty` },
+    { title: 'Total Trades', value: totalTrades.toLocaleString(), icon: '📋' },
+    { title: 'With Code Path', value: withCode, icon: '🔗', sub: `${total - withCode} missing` },
+    { title: 'Agents', value: new Set(allStrategies.map(s => s.agent)).size, icon: '🤖' },
+    { title: 'Data Freshness', value: getLatestBarDate(), icon: '📅' },
+  ];
+  
+  document.getElementById('summary-cards').innerHTML = cards.map(c => `
+    <div class="card">
+      <h4>${c.icon} ${c.title}</h4>
+      <div class="metric"><span class="label"></span><span class="value" style="font-size:1.5rem;">${c.value}</span></div>
+      ${c.sub ? `<div class="metric" style="border:none;padding-top:0;margin-top:-8px;"><span class="label">${c.sub}</span><span class="value"></span></div>` : ''}
+    </div>
+  `).join('');
+  
+  document.getElementById('total-strategies').textContent = total;
+  document.getElementById('total-agents').textContent = new Set(allStrategies.map(s => s.agent)).size;
+  document.getElementById('generated-at').textContent = new Date().toISOString().split('T')[0];
+}
+
+function getLatestBarDate() {
+  // Extract from strategies data
+  let latest = '—';
+  allStrategies.forEach(s => {
+    if (s.evidence?.trades) {
+      s.evidence.trades.forEach(t => {
+        if (t.exit_ts && t.exit_ts > latest) latest = t.exit_ts.split('T')[0];
+      });
+    });
+  return latest || '—';
+}
+
+function populateFilters() {
+  const classes = [...new Set(allStrategies.map(s => s.asset_class).filter(Boolean))].sort();
+  const statuses = [...new Set(allStrategies.map(s => s.status).filter(Boolean))].sort();
+  const agents = [...new Set(allStrategies.map(s => s.agent).filter(Boolean))].sort();
+  const families = [...new Set(allStrategies.map(s => s.family || s.family_id).filter(Boolean))].sort();
+  
+  populateSelect('filter-class', classes);
+  populateSelect('filter-status', statuses);
+  populateSelect('filter-agent', agents);
+  populateSelect('filter-family', families);
+  
+  // Populate equity strategy selector
+  const selector = document.getElementById('equity-strategy-selector');
+  const topStrategies = allStrategies.filter(s => s.evidence?.trades?.length > 0).sort((a,b) => (b.evidence.trades.length - a.evidence.trades.length)).slice(0, 30);
+  selector.innerHTML = topStrategies.map(s => `
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+      <input type="checkbox" value="${s.id}" onchange="updateEquitySelection()"> ${s.id} (${s.asset_class})
+    </label>
+  `).join('');
+}
+
+function populateSelect(id, options) {
+  const sel = document.getElementById(id);
+  const current = sel.value;
+  sel.innerHTML = '<option value="">All</option>' + options.map(o => `<option value="${o}">${o}</option>`).join('');
+  sel.value = current;
+}
+
+// ===========================
+// TAB MANAGEMENT
+// ===========================
+function setupTabs() {
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+  });
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabId));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tabId));
+  
+  // Lazy render tab content
+  if (tabId === 'trades') renderTrades();
+  else if (tabId === 'equity') renderEquityCurves();
+  else if (tabId === 'drawdown') renderDrawdown();
+  else if (tabId === 'open') renderOpenPicks();
+  else if (tabId === 'falsifiers') renderFalsifiers();
+  else if (tabId === 'oos') renderOOS();
+  else if (tabId === 'regime') renderRegime();
+  else if (tabId === 'code') renderCodeTab();
+  else if (tabId === 'overview') renderOverview();
+}
+
+function setupEventListeners() {
+  // Filters
+  ['filter-class','filter-status','filter-agent','filter-family','filter-min-n','filter-search'].forEach(id => {
+    document.getElementById(id).addEventListener('input', debounce(() => { filterStrategies(); renderOverview(); }, 300));
+  });
+  document.getElementById('filter-date-from').addEventListener('change', () => { filterStrategies(); renderOverview(); });
+  document.getElementById('filter-date-to').addEventListener('change', () => { filterStrategies(); renderOverview(); });
+  document.getElementById('clear-filters').addEventListener('click', clearFilters);
+  document.getElementById('export-filtered').addEventListener('click', () => exportFiltered('csv'));
+  
+  // Trade tab
+  document.getElementById('trades-view').addEventListener('change', renderTrades);
+  document.getElementById('trades-group').addEventListener('change', renderTrades);
+  document.getElementById('trades-expand-all').addEventListener('click', () => toggleAllTradeDetails(true));
+  document.getElementById('trades-collapse-all').addEventListener('click', () => toggleAllTradeDetails(false));
+  document.getElementById('export-trades').addEventListener('click', () => exportFiltered('trades'));
+  
+  // Equity tab
+  document.getElementById('equity-chart-type').addEventListener('change', renderEquityCurves);
+  document.getElementById('equity-benchmark').addEventListener('change', renderEquityCurves);
+  document.getElementById('equity-scale').addEventListener('change', renderEquityCurves);
+  document.getElementById('equity-show-all').addEventListener('click', () => { selectedStrategies = new Set(filteredStrategies.map(s=>s.id)); renderEquityStrategySelector(); renderEquityCurves(); });
+  document.getElementById('equity-compare').addEventListener('click', () => { /* compare logic */ });
+  document.getElementById('export-equity').addEventListener('click', () => exportEquityData());
+  
+  // Drawdown tab
+  document.getElementById('dd-metric').addEventListener('change', renderDrawdown);
+  document.getElementById('dd-period').addEventListener('change', renderDrawdown);
+  document.getElementById('export-drawdown').addEventListener('click', () => exportFiltered('drawdown'));
+  
+  // Open picks
+  document.getElementById('open-view').addEventListener('change', renderOpenPicks);
+  document.getElementById('refresh-open').addEventListener('click', renderOpenPicks);
+  document.getElementById('export-open').addEventListener('click', () => exportFiltered('open'));
+  
+  // Falsifiers
+  document.getElementById('falsifier-filter').addEventListener('change', renderFalsifiers);
+  document.getElementById('export-falsifiers').addEventListener('click', () => exportFiltered('falsifiers'));
+  
+  // OOS
+  document.getElementById('oos-split-date').addEventListener('change', renderOOS);
+  document.getElementById('oos-recalc').addEventListener('click', renderOOS);
+  document.getElementById('export-oos').addEventListener('click', () => exportFiltered('oos'));
+  
+  // Regime
+  document.getElementById('regime-def').addEventListener('change', renderRegime);
+  document.getElementById('regime-bench').addEventListener('change', renderRegime);
+  document.getElementById('export-regime').addEventListener('click', () => exportFiltered('regime'));
+  
+  // Code tab
+  document.getElementById('code-search').addEventListener('input', debounce(renderCodeTab, 300));
+  document.getElementById('validate-code-links').addEventListener('click', validateCodeLinks);
+  document.getElementById('export-code').addEventListener('click', () => exportFiltered('code'));
+  
+  // Export tab
+  document.getElementById('dl-strategies-json').addEventListener('click', () => downloadJSON('strategies_hub.json', {strategies: allStrategies}));
+  document.getElementById('dl-strategies-csv').addEventListener('click', () => downloadCSV('strategies.csv', allStrategies.map(flattenStrategy)));
+  document.getElementById('dl-trades-json').addEventListener('click', () => downloadJSON('all_trades.json', allTrades));
+  document.getElementById('dl-trades-csv').addEventListener('click', () => downloadCSV('all_trades.csv', allTrades.map(flattenTrade)));
+  document.getElementById('dl-ledger-json').addEventListener('click', () => downloadJSON('explore_ledger.json', window.exploreLedger || {}));
+  document.getElementById('dl-falsifiers-csv').addEventListener('click', () => downloadCSV('falsifiers.csv', extractFalsifiers()));
+  document.getElementById('dl-oos-csv').addEventListener('click', () => downloadCSV('oos_breakdown.csv', computeOOSBreakdown()));
+  document.getElementById('dl-regime-csv').addEventListener('click', () => downloadCSV('regime_analysis.csv', computeRegimeAnalysis()));
+  document.getElementById('generate-report').addEventListener('click', generateReport);
+  
+  // Detail drawer
+  document.getElementById('close-drawer').addEventListener('click', closeDetailDrawer);
+  
+  // Table sorting
+  document.querySelectorAll('th.sort').forEach(th => {
+    th.addEventListener('click', () => sortTable(th));
+  });
+  
+  // Chart tabs
+  document.querySelectorAll('.chart-tab').forEach(tab => {
+    tab.addEventListener('click', () => switchChartTab(tab.dataset.chart));
+  });
+}
+
+function debounce(fn, ms) {
+  let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function clearFilters() {
+  ['filter-class','filter-status','filter-agent','filter-family','filter-min-n','filter-search','filter-date-from','filter-date-to'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el.tagName === 'SELECT') el.value = '';
+    else el.value = '';
+  });
+  filterStrategies();
+  renderOverview();
+}
+
+// ===========================
+// OVERVIEW TAB
+// ===========================
+function filterStrategies() {
+  const cls = document.getElementById('filter-class').value;
+  const status = document.getElementById('filter-status').value;
+  const agent = document.getElementById('filter-agent').value;
+  const family = document.getElementById('filter-family').value;
+  const minN = parseInt(document.getElementById('filter-min-n').value) || 0;
+  const search = document.getElementById('filter-search').value.toLowerCase();
+  const dateFrom = document.getElementById('filter-date-from').value;
+  const dateTo = document.getElementById('filter-date-to').value;
+  
+  filteredStrategies = allStrategies.filter(s => {
+    if (cls && s.asset_class !== cls) return false;
+    if (status && s.status !== status) return false;
+    if (agent && s.agent !== agent) return false;
+    if (family && (s.family || s.family_id) !== family) return false;
+    if (minN && (s.evidence?.n || 0) < minN) return false;
+    if (search && !s.id.toLowerCase().includes(search) && !s.name?.toLowerCase().includes(search)) return false;
+    if (dateFrom || dateTo) {
+      const lastTrade = getLastTradeDate(s);
+      if (!lastTrade) return false;
+      if (dateFrom && lastTrade < dateFrom) return false;
+      if (dateTo && lastTrade > dateTo) return false;
+    }
+    return true;
+  });
+  
+  overviewPage = 1;
+}
+
+function getLastTradeDate(s) {
+  if (!s.evidence?.trades) return null;
+  const dates = s.evidence.trades.map(t => t.exit_ts).filter(Boolean).sort();
+  return dates[dates.length - 1]?.split('T')[0] || null;
+}
+
+function renderOverview() {
+  const start = (overviewPage - 1) * overviewPerPage;
+  const pageItems = filteredStrategies.slice(start, start + overviewPerPage);
+  const tbody = document.getElementById('overview-body');
+  
+  tbody.innerHTML = pageItems.map(s => `
+    <tr class="row" data-id="${s.id}" onclick="openDetail('${s.id}')">
+      <td>${escapeHtml(s.asset_class || '—')}</td>
+      <td><strong>${escapeHtml(s.id)}</strong><br><span class="meta">${escapeHtml(s.name || '—')}</span></td>
+      <td>${escapeHtml(s.agent || '—')}</td>
+      <td><span class="status s-${s.status?.replace('_','-') || 'OBSERVE'}">${escapeHtml(s.status || 'OBSERVE')}</span></td>
+      <td class="num">${s.evidence?.n || 0}</td>
+      <td class="num ${(s.evidence?.mean_net_pct || 0) > 0 ? 'pos' : ((s.evidence?.mean_net_pct || 0) < 0 ? 'neg' : '')}">${fmtPct(s.evidence?.mean_net_pct)}</td>
+      <td class="num">${fmtNum(s.evidence?.t)}</td>
+      <td class="num">${fmtNum(s.evidence?.pf)}</td>
+      <td class="num">${s.evidence?.wr ? (s.evidence.wr * 100).toFixed(1) + '%' : '—'}</td>
+      <td class="num ${(s.excess_ci_lo || 0) > 0 ? 'pos' : 'neg'}">${fmtPct(s.excess_ci_lo)}</td>
+      <td class="num">${fmtNum(s.dsr)}</td>
+      <td><span class="status s-${(s.verdict || 'WEAK').replace('_','-')}">${escapeHtml(s.verdict || 'WEAK')}</span></td>
+      <td>${escapeHtml(s.family || s.family_id || '—')}</td>
+      <td>${escapeHtml(s.asset_class || '—')}</td>
+      <td><a class="code" href="/code/${s.code_path}" target="_blank">${escapeHtml(s.code_path || '—')}</a></td>
+      <td><button class="btn secondary" style="padding:2px 8px;font-size:.7rem;" onclick="event.stopPropagation();openDetail('${s.id}')">View</button></td>
+    </tr>
+  `).join('');
+  
+  renderPagination('overview-pagination', filteredStrategies.length, overviewPage, overviewPerPage, (p) => { overviewPage = p; renderOverview(); });
+}
+
+function getStatusClass(status) {
+  return 's-' + (status || 'OBSERVE').replace('_', '-').toLowerCase();
+}
+
+// ===========================
+// TRADES TAB
+// ===========================
+function renderTrades() {
+  const view = document.getElementById('trades-view').value;
+  const group = document.getElementById('trades-group').value;
+  
+  let trades = [...allTrades];
+  
+  // Filter by view
+  if (view === 'wins') trades = trades.filter(t => t.net_pct > 0);
+  else if (view === 'losses') trades = trades.filter(t => t.net_pct <= 0);
+  else if (view === 'stops') trades = trades.filter(t => t.exit_reason === 'STOP');
+  else if (view === 'targets') trades = trades.filter(t => t.exit_reason === 'TARGET');
+  
+  // Filter by current strategy filters
+  const strategyIds = new Set(filteredStrategies.map(s => s.id));
+  trades = trades.filter(t => strategyIds.has(t.strategy_id));
+  
+  // Group trades
+  if (group === 'symbol') {
+    trades.sort((a,b) => a.symbol.localeCompare(b.symbol));
+  } else if (group === 'strategy') {
+    trades.sort((a,b) => a.strategy_id.localeCompare(b.strategy_id));
+  }
+  
+  const start = (tradesPageNum - 1) * tradesPerPage;
+  const pageTrades = trades.slice(start, start + tradesPerPage);
+  
+  const tbody = document.getElementById('trades-body');
+  tbody.innerHTML = pageTrades.map((t, idx) => `
+    <tr class="row" data-index="${start + idx}" onclick="toggleTradeDetail(${start + idx})">
+      <td><button class="btn secondary" style="padding:1px 6px;font-size:.7rem;" onclick="event.stopPropagation();toggleTradeDetail(${start + idx})">+</button></td>
+      <td>${escapeHtml(t.strategy_id)}</td>
+      <td>${escapeHtml(t.symbol)}</td>
+      <td>${escapeHtml(t.side)}</td>
+      <td class="num">${fmtPrice(t.entry_px)}</td>
+      <td class="num">${fmtPrice(t.exit_px)}</td>
+      <td class="num ${t.net_pct > 0 ? 'pos' : 'neg'}">${fmtPct(t.net_pct)}</td>
+      <td>${escapeHtml(t.exit_reason || '—')}</td>
+      <td>${fmtDateEST(t.entry_ts)}</td>
+      <td>${fmtDateEST(t.exit_ts)}</td>
+      <td class="num">${t.hold_days || Math.round((new Date(t.exit_ts) - new Date(t.entry_ts)) / 86400000) || '—'}</td>
+      <td class="num">${fmtPct(t.gross_pct)}</td>
+      <td class="num">${t.cost_bps_rt || '—'}</td>
+      <td>${escapeHtml(t.tier || '—')}</td>
+    </tr>
+    <tr class="detail-row" id="trade-detail-${start + idx}" style="display:none;">
+      <td colspan="14">
+        <div style="padding:12px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          <div class="detail-row"><span class="label">Strategy</span><span class="value">${escapeHtml(allTrades[start + idx]?.strategy_id || '—')}</span></div>
+          <div class="detail-row"><span class="label">Symbol</span><span class="value">${escapeHtml(allTrades[start + idx]?.symbol || '—')}</span></div>
+          <div class="detail-row"><span class="label">Side</span><span class="value">${escapeHtml(allTrades[start + idx]?.side || '—')}</span></div>
+          <div class="detail-row"><span class="label">Entry Price</span><span class="value">${fmtPrice(allTrades[start + idx]?.entry_px)}</span></div>
+          <div class="detail-row"><span class="label">Exit Price</span><span class="value">${fmtPrice(allTrades[start + idx]?.exit_px)}</span></div>
+          <div class="detail-row"><span class="label">Net P&L</span><span class="value ${(allTrades[start + idx]?.net_pct || 0) > 0 ? 'pos' : 'neg'}">${fmtPct(allTrades[start + idx]?.net_pct)}%</span></div>
+          <div class="detail-row"><span class="label">Gross P&L</span><span class="value">${fmtPct(allTrades[start + idx]?.gross_pct)}%</span></div>
+          <div class="detail-row"><span class="label">Cost</span><span class="value">${allTrades[start + idx]?.cost_bps_rt || '—'} bps</span></div>
+          <div class="detail-row"><span class="label">Entry Time (EST)</span><span class="value">${fmtDateEST(allTrades[start + idx]?.entry_ts)}</span></div>
+          <div class="detail-row"><span class="label">Exit Time (EST)</span><span class="value">${fmtDateEST(allTrades[start + idx]?.exit_ts)}</span></div>
+          <div class="detail-row"><span class="label">Hold Days</span><span class="value">${allTrades[start + idx]?.hold_days || '—'}</span></div>
+          <div class="detail-row"><span class="label">Exit Reason</span><span class="value">${escapeHtml(allTrades[start + idx]?.exit_reason || '—')}</span></div>
+          <div class="detail-row"><span class="label">TP / SL</span><span class="value">${allTrades[start + idx]?.tp_px ? fmtPrice(allTrades[start + idx].tp_px) : '—'} / ${allTrades[start + idx]?.sl_px ? fmtPrice(allTrades[start + idx].sl_px) : '—'}</span></div>
+          <div class="detail-row"><span class="label">Tie-Break</span><span class="value">${escapeHtml(allTrades[start + idx]?.tie_break || '—')}</span></div>
+          <div class="detail-row"><span class="label">Tier</span><span class="value">${escapeHtml(allTrades[start + idx]?.tier || '—')}</span></div>
+          <div class="detail-row"><span class="label">Signal Time (EST)</span><span class="value">${fmtDateEST(allTrades[start + idx]?.signal_ts)}</span></div>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+  
+  renderPagination('trades-pagination', Math.ceil(allTrades.length / tradesPerPage), tradesPageNum, 1, (p) => { tradesPageNum = p; renderTrades(); });
+}
+
+function toggleTradeDetail(idx) {
+  const row = document.getElementById(`trade-detail-${idx}`);
+  if (row) row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
+}
+
+function toggleAllTradeDetails(expand) {
+  document.querySelectorAll('[id^="trade-detail-"]').forEach(row => {
+    row.style.display = expand ? 'table-row' : 'none';
+  });
+  document.getElementById('trades-expand-all').textContent = expand ? 'Expand All' : 'Collapse All';
+  document.getElementById('trades-collapse-all').textContent = expand ? 'Expand All' : 'Collapse All';
+}
+
+// ===========================
+// EQUITY CURVES TAB
+// ===========================
+function renderEquityCurves() {
+  renderEquityStrategySelector();
+  updateEquityChart();
+}
+
+function renderEquityStrategySelector() {
+  const container = document.getElementById('equity-strategy-selector');
+  const topStrategies = filteredStrategies.filter(s => s.evidence?.trades?.length > 0)
+    .sort((a,b) => (b.evidence.trades?.length || 0) - (a.evidence.trades?.length || 0))
+    .slice(0, 30);
+  
+  container.innerHTML = topStrategies.map(s => `
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+      <input type="checkbox" value="${s.id}" ${selectedStrategies.has(s.id) ? 'checked' : ''} onchange="toggleEquityStrategy('${s.id}')"> 
+      ${s.id} (${s.asset_class}, n=${s.evidence?.n || 0})
+    </label>
+  `).join('');
+}
+
+function toggleEquityStrategy(id) {
+  if (selectedStrategies.has(id)) selectedStrategies.delete(id);
+  else selectedStrategies.add(id);
+  updateEquityChart();
+}
+
+function updateEquityChart() {
+  const ctx = document.getElementById('equity-chart').getContext('2d');
+  const type = document.getElementById('equity-chart-type').value;
+  const benchmark = document.getElementById('equity-benchmark').value;
+  const scale = document.getElementById('equity-scale').value;
+  
+  if (equityChart) equityChart.destroy();
+  
+  const datasets = [];
+  const strategiesToPlot = Array.from(selectedStrategies).slice(0, 10);
+  
+  if (strategiesToPlot.length === 0) {
+    // Show message
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '14px ui-sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Select strategies from the list below to chart', ctx.canvas.width/2, ctx.canvas.height/2);
+    return;
+  }
+  
+  strategiesToPlot.forEach((id, idx) => {
+    const trades = allTrades.filter(t => t.strategy_id === id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
+    if (trades.length === 0) return;
+    
+    const data = trades.map(t => ({
+      x: new Date(t.exit_ts),
+      y: trades.slice(0, trades.indexOf(t)+1).reduce((sum, t) => sum + t.net_pct, 0)
+    }));
+    
+    const colors = ['#58a6ff','#3fb950','#d2a8ff','#f85149','#d29922','#a371f7','#79c0ff','#ffa657'];
+    datasets.push({
+      label: id,
+      data: data,
+      borderColor: colors[idx % colors.length],
+      backgroundColor: colors[idx % colors.length] + '20',
+      fill: false,
+      tension: 0.1,
+      pointRadius: 2,
+      borderWidth: 2
+    });
+  });
+  
+  // Add benchmark if requested
+  if (benchmark !== 'none' && benchmark !== 'cash') {
+    // Add SPY benchmark line
+    // This would require SPY data - placeholder for now
+  }
+  
+  equityChart = new Chart(ctx, {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'top', labels: { color: '#e6edf3', font: { size: 11 } } },
+        tooltip: { mode: 'index', intersect: false }
+      },
+      scales: {
+        x: { type: 'time', time: { unit: 'month' }, grid: { color: '#30363d' }, ticks: { color: '#8b949e' } },
+        y: { type: scale === 'log' ? 'logarithmic' : 'linear', grid: { color: '#30363d' }, ticks: { color: '#8b949e', callback: v => v + '%' } }
+      }
+    }
+  });
+}
+
+function renderEquityStrategySelector() {
+  const container = document.getElementById('equity-strategy-selector');
+  const topStrategies = filteredStrategies.filter(s => s.evidence?.trades?.length > 0)
+    .sort((a,b) => (b.evidence.trades?.length || 0) - (a.evidence.trades?.length || 0))
+    .slice(0, 30);
+  
+  container.innerHTML = topStrategies.map(s => `
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+      <input type="checkbox" value="${s.id}" ${selectedStrategies.has(s.id) ? 'checked' : ''} onchange="toggleEquityStrategy('${s.id}')"> 
+      ${s.id} (${s.asset_class}, n=${s.evidence?.n || 0})
+    </label>
+  `).join('');
+}
+
+function toggleEquityStrategy(id) {
+  if (selectedStrategies.has(id)) selectedStrategies.delete(id);
+  else selectedStrategies.add(id);
+  updateEquityChart();
+}
+
+function switchChartTab(chartId) {
+  document.querySelectorAll('.chart-tab').forEach(t => t.classList.toggle('active', t.dataset.chart === chartId));
+  // Switch chart content based on tab
+}
+
+function toggleEquityStrategy(id) {
+  if (selectedStrategies.has(id)) selectedStrategies.delete(id);
+  else selectedStrategies.add(id);
+  updateEquityChart();
+}
+
+// ===========================
+// DRAWDOWN TAB
+// ===========================
+function renderDrawdown() {
+  const metric = document.getElementById('dd-metric').value;
+  const period = document.getElementById('dd-period').value;
+  
+  // Compute drawdown data for filtered strategies
+  const ddData = filteredStrategies.map(s => computeDrawdown(s)).filter(d => d);
+  
+  renderDrawdownChart(ddData, metric);
+  renderDrawdownTable(ddData);
+}
+
+function computeDrawdown(s) {
+  const trades = allTrades.filter(t => t.strategy_id === s.id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
+  if (trades.length < 2) return null;
+  
+  let peak = 0;
+  let equity = 0;
+  let maxDD = 0;
+  let ddStart = null, ddEnd = null;
+  let ddDuration = 0, maxDDDuration = 0;
+  let inDD = false;
+  let ddPeakDate = null;
+  
+  trades.forEach(t => {
+    equity += t.net_pct;
+    if (equity > peak) {
+      peak = equity;
+      if (inDD) {
+        inDD = false;
+        ddDuration = 0;
+      }
+    } else {
+      const dd = peak - equity;
+      if (dd > maxDD) {
+        maxDD = dd;
+        ddStart = ddPeakDate;
+        ddEnd = t.exit_ts;
+      }
+      if (!inDD) {
+        inDD = true;
+        ddPeakDate = t.exit_ts;
+      }
+      if (inDD) {
+        ddDuration++;
+        maxDDDuration = Math.max(maxDDDuration, ddDuration);
+      }
+    }
+  });
+  
+  // Ulcer Index
+  let sumSqDD = 0;
+  equity = 0; peak = 0;
+  trades.forEach(t => {
+    equity += t.net_pct;
+    if (equity > peak) peak = equity;
+    const dd = peak - equity;
+    sumSqDD += dd * dd;
+  });
+  const ulcer = Math.sqrt(sumSqDD / trades.length);
+  
+  return {
+    strategy_id: s.id,
+    strategy_name: s.name,
+    max_dd: maxDD,
+    avg_dd: trades.reduce((sum, t, i) => {
+      // Simplified avg DD
+      return sum + (trades.slice(0,i+1).reduce((s,tr) => s + tr.net_pct, 0) - Math.max(...trades.slice(0,i+1).map(tr => tr.net_pct))) / trades.length;
+    }, 0),
+    recovery_days: maxDDDuration,
+    ulcer: ulcer,
+    worst_dd_start: ddStart,
+    worst_dd_end: ddEnd,
+    dd_duration: maxDDDuration,
+    max_dd_pct_nav: maxDD
+  };
+}
+
+function renderDrawdownChart(data, metric) {
+  const ctx = document.getElementById('drawdown-chart').getContext('2d');
+  if (drawdownChart) drawdownChart.destroy();
+  
+  const sorted = [...data].sort((a,b) => b[metric] - a[metric]).slice(0, 20);
+  
+  drawdownChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.strategy_id),
+      datasets: [{
+        label: metric === 'max' ? 'Max Drawdown %' : metric === 'avg' ? 'Avg Drawdown %' : metric === 'recovery' ? 'Recovery Days' : 'Ulcer Index',
+        data: data.map(d => d[metric]),
+        backgroundColor: data.map(d => d[metric] > 0 ? '#f85149' : '#3fb950'),
+        borderColor: data.map(d => d[metric] > 0 ? '#f85149' : '#3fb950'),
+        borderWidth: 1
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: '#30363d' }, ticks: { color: '#8b949e' } }, y: { grid: { color: '#30363d' }, ticks: { color: '#8b949e' } } }
+    }
+  });
+}
+
+function renderDrawdownTable(data) {
+  const tbody = document.getElementById('drawdown-body');
+  tbody.innerHTML = data.map(d => `
+    <tr class="row">
+      <td>${escapeHtml(d.strategy_id)}</td>
+      <td class="num neg">${d.max_dd.toFixed(2)}%</td>
+      <td class="num neg">${d.avg_dd.toFixed(2)}%</td>
+      <td class="num">${d.recovery_days}</td>
+      <td class="num">${d.ulcer.toFixed(4)}</td>
+      <td>${d.worst_dd_start ? fmtDateEST(d.worst_dd_start) : '—'}</td>
+      <td>${d.worst_dd_end ? fmtDateEST(d.worst_dd_end) : '—'}</td>
+      <td class="num">${d.dd_duration}</td>
+      <td class="num neg">${d.max_dd_pct_nav.toFixed(2)}%</td>
+    </tr>
+  `).join('');
+}
+
+// ===========================
+// OPEN PICKS TAB
+// ===========================
+function renderOpenPicks() {
+  // In a real implementation, this would fetch from live engine
+  // For now, show placeholder
+  const tbody = document.getElementById('open-body');
+  tbody.innerHTML = `
+    <tr><td colspan="12" style="text-align:center;padding:40px;color:var(--muted);">
+      Live open picks require connection to the trading engine.<br>
+      <button class="btn secondary" onclick="alert('Connect to trading engine to fetch live picks')">Connect Engine</button>
+    </td></tr>
+  `;
+}
+
+// ===========================
+// FALSIFIER AUDIT TAB
+// ===========================
+function renderFalsifiers() {
+  const filter = document.getElementById('falsifier-filter').value;
+  const falsifiers = extractFalsifiers().filter(f => {
+    if (filter === 'fired') return f.fired;
+    if (filter === 'held') return !f.fired;
+    if (filter === 'unreadable') return f.unreadable;
+    return true;
+  });
+  
+  const tbody = document.getElementById('falsifier-body');
+  tbody.innerHTML = falsifiers.map(f => `
+    <tr class="row">
+      <td>${escapeHtml(f.strategy_id)}</td>
+      <td>${escapeHtml(f.falsifier)}</td>
+      <td><span class="status s-${f.fired ? 'ELIMINATED' : 'CANDIDATE'}">${f.fired ? 'FIRED' : 'HELD'}</span></td>
+      <td class="num">${f.n_at_fire || '—'}</td>
+      <td class="num">${f.mean_at_fire ? fmtPct(f.mean_at_fire) : '—'}</td>
+      <td class="num">${f.t_at_fire ? fmtNum(f.t_at_fire) : '—'}</td>
+      <td>${escapeHtml(f.type)}</td>
+      <td>${escapeHtml(f.eval_status || (f.fired ? 'EVALUATED' : 'PENDING'))}</td>
+    </tr>
+  `).join('');
+}
+
+function extractFalsifiers() {
+  const falsifiers = [];
+  allStrategies.forEach(s => {
+    if (s.falsifier) {
+      falsifiers.push({
+        strategy_id: s.id,
+        falsifier: s.falsifier,
+        fired: false, // Would need actual evaluation
+        n_at_fire: null,
+        mean_at_fire: null,
+        t_at_fire: null,
+        type: classifyFalsifier(s.falsifier),
+        eval_status: 'UNEVALUATED'
+      });
+    }
+  });
+  return falsifiers;
+}
+
+function classifyFalsifier(f) {
+  if (f.includes('mean net')) return 'mean_net';
+  if (f.includes('t <')) return 't_stat';
+  if (f.includes('PF') || f.includes('pf')) return 'profit_factor';
+  if (f.includes('excess')) return 'excess';
+  return 'other';
+}
+
+// ===========================
+// OOS BREAKDOWN TAB
+// ===========================
+function renderOOS() {
+  const splitDate = document.getElementById('oos-split-date').value;
+  const oosData = computeOOSBreakdown(splitDate);
+  
+  const tbody = document.getElementById('oos-body');
+  tbody.innerHTML = oosData.map(d => `
+    <tr class="row">
+      <td>${escapeHtml(d.strategy_id)}</td>
+      <td class="num">${d.is_n}</td>
+      <td class="num ${d.is_mean > 0 ? 'pos' : 'neg'}">${fmtPct(d.is_mean)}</td>
+      <td class="num">${fmtNum(d.is_t)}</td>
+      <td class="num">${fmtNum(d.is_pf)}</td>
+      <td class="num">${d.oos_n}</td>
+      <td class="num ${d.oos_mean > 0 ? 'pos' : 'neg'}">${fmtPct(d.oos_mean)}</td>
+      <td class="num">${fmtNum(d.oos_t)}</td>
+      <td class="num">${fmtNum(d.oos_pf)}</td>
+      <td class="num ${d.decay > 0 ? 'neg' : 'pos'}">${fmtPct(d.decay)}</td>
+      <td><span class="status s-${d.verdict?.replace('_','-') || 'WEAK'}">${escapeHtml(d.verdict || 'WEAK')}</span></td>
+    </tr>
+  `).join('');
+}
+
+function computeOOSBreakdown(splitDate = '2019-01-01') {
+  const results = [];
+  filteredStrategies.forEach(s => {
+    const trades = allTrades.filter(t => t.strategy_id === s.id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
+    if (trades.length < 10) return;
+    
+    const isTrades = trades.filter(t => t.exit_ts < splitDate);
+    const oosTrades = trades.filter(t => t.exit_ts >= splitDate);
+    if (isTrades.length < 5 || oosTrades.length < 5) return;
+    
+    const isMean = isTrades.reduce((s,t) => s + t.net_pct, 0) / isTrades.length;
+    const isT = isMean / (Math.sqrt(isTrades.reduce((s,t) => s + Math.pow(t.net_pct - isMean, 2), 0) / (isTrades.length - 1)) / Math.sqrt(isTrades.length));
+    const isPF = isTrades.filter(t => t.net_pct > 0).reduce((s,t) => s + t.net_pct, 0) / Math.abs(isTrades.filter(t => t.net_pct <= 0).reduce((s,t) => s + t.net_pct, 0));
+    
+    const oosMean = oosTrades.reduce((s,t) => s + t.net_pct, 0) / oosTrades.length;
+    const oosT = oosMean / (Math.sqrt(oosTrades.reduce((s,t) => s + Math.pow(t.net_pct - oosMean, 2), 0) / (oosTrades.length - 1)) / Math.sqrt(oosTrades.length));
+    const oosPF = oosTrades.filter(t => t.net_pct > 0).reduce((s,t) => s + t.net_pct, 0) / Math.abs(oosTrades.filter(t => t.net_pct <= 0).reduce((s,t) => s + t.net_pct, 0));
+    
+    const decay = isMean - oosMean;
+    let verdict = 'WEAK';
+    if (isMean > 0 && oosMean > 0 && oosT > 2) verdict = 'OOS_CONFIRMED';
+    else if (isMean > 0 && oosMean <= 0) verdict = 'OOS_FAILED';
+    else if (oosMean > 0 && isMean <= 0) verdict = 'OOS_ONLY';
+    
+    return {
+      strategy_id: s.id,
+      is_n: isTrades.length,
+      is_mean: isMean,
+      is_t: isT,
+      is_pf: isPF,
+      oos_n: oosTrades.length,
+      oos_mean: oosMean,
+      oos_t: oosT,
+      oos_pf: oosPF,
+      decay: decay,
+      verdict: verdict
+    };
+  }).filter(Boolean);
+}
+
+// ===========================
+// REGIME ANALYSIS TAB
+// ===========================
+function renderRegime() {
+  const def = document.getElementById('regime-def').value;
+  const bench = document.getElementById('regime-bench').value;
+  
+  // Placeholder - would need regime computation
+  const tbody = document.getElementById('regime-body');
+  tbody.innerHTML = `
+    <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">
+      Regime analysis requires market regime data (VIX, SMA200, ADX, etc.)<br>
+      <button class="btn secondary" onclick="alert('Implement regime computation')">Compute Regimes</button>
+    </td></tr>
+  `;
+}
+
+// ===========================
+// CODE & CONFIG TAB
+// ===========================
+function renderCodeTab() {
+  const search = document.getElementById('code-search').value.toLowerCase();
+  const filtered = allStrategies.filter(s => 
+    !search || s.code_path?.toLowerCase().includes(search) || s.id.toLowerCase().includes(search)
+  );
+  
+  const tbody = document.getElementById('code-body');
+  tbody.innerHTML = filtered.map(s => `
+    <tr class="row">
+      <td>${escapeHtml(s.id)}</td>
+      <td><code class="code" style="max-width:200px;">${escapeHtml(s.code_path || '—')}</code></td>
+      <td>${s.code_link ? `<a class="code" href="${s.code_link}" target="_blank">link</a>` : '—'}</td>
+      <td>${s.code_path ? '<span class="pill p-led">✓</span>' : '<span class="pill p-not">✗</span>'}</td>
+      <td>${escapeHtml(s.falsifier || '—')}</td>
+      <td>${escapeHtml(s.data_source || '—')}</td>
+      <td class="rule">${escapeHtml(s.rule || '—')}</td>
+    </tr>
+  `).join('');
+}
+
+async function validateCodeLinks() {
+  showAlert('Validating code links...', 'info');
+  let ok = 0, fail = 0;
+  for (const s of allStrategies) {
+    if (s.code_path) {
+      try {
+        const res = await fetch('/code/' + s.code_path, { method: 'HEAD' });
+        if (res.ok) ok++; else fail++;
+      } catch { fail++; }
+    }
+  }
+  showAlert(`Code link validation: ${ok} OK, ${fail} failed`, fail ? 'warning' : 'success');
+}
+
+// ===========================
+// EXPORT / DOWNLOAD
+// ===========================
+function downloadJSON(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  downloadBlob(blob, filename);
+}
+
+function downloadCSV(filename, data) {
+  if (!data.length) return;
+  const headers = Object.keys(data[0]);
+  const rows = data.map(row => headers.map(h => {
+    const v = row[h];
+    return typeof v === 'string' && v.includes(',') ? `"${v}"` : v;
+  }).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  downloadBlob(blob, filename);
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast(`Downloaded ${filename}`, 'success');
+}
+
+function flattenStrategy(s) {
+  return {
+    id: s.id,
+    name: s.name,
+    asset_class: s.asset_class,
+    side: s.side,
+    status: s.status,
+    rule: s.rule,
+    data_source: s.data_source,
+    cost_bps_rt: s.cost_bps_rt,
+    hold: s.hold,
+    required_n: s.required_n,
+    code_path: s.code_path,
+    code_link: s.code_link,
+    falsifier: s.falsifier,
+    agent: s.agent,
+    n: s.evidence?.n || 0,
+    mean_net_pct: s.evidence?.mean_net_pct,
+    t: s.evidence?.t,
+    pf: s.evidence?.pf,
+    wr: s.evidence?.wr,
+    excess_ci_lo: s.excess_ci_lo,
+    dsr: s.dsr,
+    verdict: s.verdict,
+    family: s.family,
+    generated_at: s.generated_at
+  };
+}
+
+function flattenTrade(t) {
+  return {
+    strategy_id: t.strategy_id,
+    strategy_name: t.strategy_name,
+    asset_class: t.asset_class,
+    symbol: t.symbol,
+    side: t.side,
+    entry_ts: t.entry_ts,
+    exit_ts: t.exit_ts,
+    entry_px: t.entry_px,
+    exit_px: t.exit_px,
+    net_pct: t.net_pct,
+    gross_pct: t.gross_pct,
+    cost_bps_rt: t.cost_bps_rt,
+    exit_reason: t.exit_reason,
+    hold_days: t.hold_days,
+    tp_px: t.tp_px,
+    sl_px: t.sl_px,
+    tie_break: t.tie_break,
+    tier: t.tier
+  };
+}
+
+function exportFiltered(type) {
+  let data = [];
+  switch (type) {
+    case 'csv': data = filteredStrategies.map(flattenStrategy); break;
+    case 'trades': data = allTrades.filter(t => filteredStrategies.some(s => s.id === t.strategy_id)).map(flattenTrade); break;
+    case 'drawdown': data = filteredStrategies.map(computeDrawdown).filter(Boolean); break;
+    case 'falsifiers': data = extractFalsifiers(); break;
+    case 'oos': data = computeOOSBreakdown(); break;
+    case 'regime': data = computeRegimeAnalysis(); break;
+    case 'code': data = filteredStrategies.map(flattenStrategy); break;
+  }
+  downloadCSV(`${type}_${Date.now()}.csv`, data);
+}
+
+function exportEquityData() {
+  // Export equity curve data for selected strategies
+  const data = [];
+  selectedStrategies.forEach(id => {
+    const trades = allTrades.filter(t => t.strategy_id === id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
+    let equity = 0;
+    trades.forEach(t => {
+      equity += t.net_pct;
+      data.push({ strategy_id: id, date: t.exit_ts, equity, trade_net_pct: t.net_pct });
+    });
+  });
+  downloadCSV('equity_curves.csv', data);
+}
+
+// ===========================
+// REPORT GENERATION
+// ===========================
+function generateReport() {
+  const format = document.getElementById('report-format').value;
+  const sections = Array.from(document.getElementById('report-sections').selectedOptions).map(o => o.value);
+  const filter = document.getElementById('report-filter').value;
+  
+  toast(`Generating ${format.toUpperCase()} report with ${sections.length} sections...`, 'info');
+  
+  // In a real implementation, this would generate the report
+  // For now, just download the filtered data as CSV
+  if (format === 'csv') {
+    downloadCSV('report.csv', filteredStrategies.map(flattenStrategy));
+  } else if (format === 'json') {
+    downloadJSON('report.json', {
+      generated_at: new Date().toISOString(),
+      filters: { sections, filter },
+      strategies: filteredStrategies.map(flattenStrategy)
+    });
+  } else {
+    toast(`${format} generation not yet implemented - downloading CSV`, 'warning');
+    downloadCSV('report.csv', filteredStrategies.map(flattenStrategy));
+  }
+}
+
+function computeRegimeAnalysis() {
+  // Placeholder
+  return [];
+}
+
+// ===========================
+// DETAIL DRAWER
+// ===========================
+function openDetail(strategyId) {
+  const s = allStrategies.find(x => x.id === strategyId);
+  if (!s) return;
+  
+  detailStrategy = s;
+  document.getElementById('detail-title').textContent = `${s.id} — ${s.name || 'Unnamed'}`;
+  
+  const trades = allTrades.filter(t => t.strategy_id === s.id);
+  const wins = trades.filter(t => t.net_pct > 0).length;
+  const losses = trades.filter(t => t.net_pct <= 0).length;
+  
+  document.getElementById('detail-content').innerHTML = `
+    <div class="detail-section">
+      <h4>Basic Info</h4>
+      <div class="detail-row"><span class="label">ID</span><span class="value">${escapeHtml(s.id)}</span></div>
+      <div class="detail-row"><span class="label">Name</span><span class="value">${escapeHtml(s.name || '—')}</span></div>
+      <div class="detail-row"><span class="label">Agent</span><span class="value">${escapeHtml(s.agent || '—')}</span></div>
+      <div class="detail-row"><span class="label">Asset Class</span><span class="value">${escapeHtml(s.asset_class || '—')}</span></div>
+      <div class="detail-row"><span class="label">Side</span><span class="value">${escapeHtml(s.side || '—')}</span></div>
+      <div class="detail-row"><span class="label">Status</span><span class="value"><span class="status s-${getStatusClass(s.status)}">${escapeHtml(s.status)}</span></span></div>
+      <div class="detail-row"><span class="label">Verdict</span><span class="value"><span class="status s-${(s.verdict || 'WEAK').replace('_','-')}">${escapeHtml(s.verdict || 'WEAK')}</span></span></div>
+      <div class="detail-row"><span class="label">Family</span><span class="value">${escapeHtml(s.family || s.family_id || '—')}</span></div>
+      <div class="detail-row"><span class="label">Rule</span><span class="value" style="max-width:300px;word-break:break-word;">${escapeHtml(s.rule || '—')}</span></div>
+      <div class="detail-row"><span class="label">Falsifier</span><span class="value" style="max-width:300px;word-break:break-word;">${escapeHtml(s.falsifier || '—')}</span></div>
+      <div class="detail-row"><span class="label">Data Source</span><span class="value">${escapeHtml(s.data_source || '—')}</span></div>
+      <div class="detail-row"><span class="label">Cost</span><span class="value">${s.cost_bps_rt || '—'} bps</span></div>
+      <div class="detail-row"><span class="label">Hold</span><span class="value">${s.hold || '—'}</span></div>
+      <div class="detail-row"><span class="label">Required N</span><span class="value">${s.required_n || '—'}</span></div>
+    </div>
+    
+    <div class="detail-section">
+      <h4>Performance</h4>
+      <div class="detail-row"><span class="label">Closed Trades (n)</span><span class="value">${s.evidence?.n || 0}</span></div>
+      <div class="detail-row"><span class="label">Mean Net %/Trade</span><span class="value ${(s.evidence?.mean_net_pct || 0) > 0 ? 'pos' : 'neg'}">${fmtPct(s.evidence?.mean_net_pct)}</span></div>
+      <div class="detail-row"><span class="label">t-stat</span><span class="value">${fmtNum(s.evidence?.t)}</span></div>
+      <div class="detail-row"><span class="label">Profit Factor</span><span class="value">${fmtNum(s.evidence?.pf)}</span></div>
+      <div class="detail-row"><span class="label">Win Rate</span><span class="value">${s.evidence?.wr ? (s.evidence.wr * 100).toFixed(1) + '%' : '—'}</span></div>
+      <div class="detail-row"><span class="label">Excess CI Lo</span><span class="value ${(s.excess_ci_lo || 0) > 0 ? 'pos' : 'neg'}">${fmtPct(s.excess_ci_lo)}</span></div>
+      <div class="detail-row"><span class="label">DSR</span><span class="value">${fmtNum(s.dsr)}</span></div>
+      <div class="detail-row"><span class="label">Wins / Losses</span><span class="value">${wins} / ${losses}</span></div>
+    </div>
+    
+    <div class="detail-section">
+      <h4>Code & Links</h4>
+      <div class="detail-row"><span class="label">Code Path</span><span class="value"><a class="code" href="/code/${s.code_path}" target="_blank">${escapeHtml(s.code_path || '—')}</a></span></div>
+      <div class="detail-row"><span class="label">Code Link</span><span class="value">${s.code_link ? `<a class="code" href="${s.code_link}" target="_blank">link</a>` : '—'}</span></div>
+      <div class="detail-row"><span class="label">Resolves</span><span class="value">${s.code_path ? '✓' : '✗'}</span></div>
+    </div>
+    
+    <div class="detail-section">
+      <h4>Trades (${trades.length})</h4>
+      <div style="max-height:300px;overflow:auto;">
+        <table style="width:100%;font-size:.75rem;">
+          <thead><tr><th>Symbol</th><th>Side</th><th>Entry</th><th>Exit</th><th class="num">Net%</th><th>Exit</th><th>Entry (EST)</th><th>Exit (EST)</th><th class="num">Hold</th></tr></thead>
+          <tbody>
+            ${trades.slice(0, 20).map(t => `
+              <tr>
+                <td>${escapeHtml(t.symbol)}</td>
+                <td>${escapeHtml(t.side)}</td>
+                <td class="num">${fmtPrice(t.entry_px)}</td>
+                <td class="num">${fmtPrice(t.exit_px)}</td>
+                <td class="num ${t.net_pct > 0 ? 'pos' : 'neg'}">${fmtPct(t.net_pct)}</td>
+                <td>${escapeHtml(t.exit_reason || '—')}</td>
+                <td>${fmtDateEST(t.entry_ts)}</td>
+                <td>${fmtDateEST(t.exit_ts)}</td>
+                <td class="num">${t.hold_days || '—'}</td>
+              </tr>
+            `).join('')}
+            ${trades.length > 20 ? `<tr><td colspan="9" style="text-align:center;color:var(--muted);">... and ${trades.length - 20} more trades</td></tr>` : ''}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  
+  document.getElementById('detail-drawer').classList.add('open');
+}
+
+function closeDetailDrawer() {
+  document.getElementById('detail-drawer').classList.remove('open');
+  detailStrategy = null;
+}
+
+// ===========================
+// UTILITIES
+// ===========================
+function escapeHtml(text) {
+  if (!text) return '—';
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+function fmtPct(val) {
+  if (val === null || val === undefined) return '—';
+  return (typeof val === 'number' ? val.toFixed(3) : val) + '%';
+}
+
+function fmtNum(val) {
+  if (val === null || val === undefined) return '—';
+  return typeof val === 'number' ? val.toFixed(2) : val;
+}
+
+function fmtPrice(val) {
+  if (val === null || val === undefined) return '—';
+  return typeof val === 'number' ? val.toFixed(2) : val;
+}
+
+function fmtDateEST(iso) {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  } catch { return iso.split('T')[0]; }
+}
+
+function renderPagination(containerId, totalItems, currentPage, perPage, onPageChange) {
+  const container = document.getElementById(containerId);
+  const totalPages = Math.ceil(totalItems / perPage);
+  if (totalPages <= 1) { container.innerHTML = ''; return; }
+  
+  let html = '';
+  html += `<button ${currentPage === 1 ? 'disabled' : ''} onclick="${containerId.replace('-','_')}_pageChange(${currentPage - 1})">← Prev</button>`;
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= currentPage - 2 && i <= currentPage + 2)) {
+      html += `<button class="${i === currentPage ? 'active' : ''}" onclick="${containerId.replace('-','_')}_pageChange(${i})">${i}</button>`;
+    } else if (i === currentPage - 3 || i === currentPage + 3) {
+      html += `<span style="padding:0 8px;color:var(--muted);">…</span>`;
+    }
+  }
+  html += `<button ${currentPage === totalPages ? 'disabled' : ''} onclick="${containerId.replace('-','_')}_pageChange(${currentPage + 1})">Next →</button>`;
+  container.innerHTML = html;
+  
+  // Add page change function to window
+  window[containerId.replace('-','_') + '_pageChange'] = onPageChange;
+}
+
+function toggleAllTradeDetails(expand) {
+  document.querySelectorAll('[id^="trade-detail-"]').forEach(row => {
+    row.style.display = expand ? 'table-row' : 'none';
+  });
+}
+
+function toggleEquityStrategy(id) {
+  if (selectedStrategies.has(id)) selectedStrategies.delete(id);
+  else selectedStrategies.add(id);
+  updateEquityChart();
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', init);
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeDetailDrawer();
+  if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+    e.preventDefault();
+    document.getElementById('filter-search').focus();
+  }
+});
+
+// Add slideOut animation
+const style = document.createElement('style');
+style.textContent = `
+@keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+@keyframes slideOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(20px); } }
+`;
+document.head.appendChild(style);
+</script>
+</body>
+</html>

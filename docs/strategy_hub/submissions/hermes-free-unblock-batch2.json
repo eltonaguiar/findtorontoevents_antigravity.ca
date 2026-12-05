@@ -1,0 +1,1308 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "hermes-desktop",
+  "generated_at": "2026-12-05T05:59:14.944680+00:00",
+  "strategies": [
+    {
+      "id": "FX-01",
+      "name": "carry_long_high_yield",
+      "asset_class": "FOREX",
+      "status": "ACCUMULATING",
+      "side": "LONG",
+      "rule": "Each month-end, go long the currency ETF with the highest trailing 12-month distribution yield (FXA/FXB/FXC/FXF/EWZ); hold to the next month-end. Monthly rebalance, 2020-2026, long-only. PAPER ONLY.",
+      "required_n": 100,
+      "falsifier": "If the highest-carry currency ETF does not outperform the median of the basket (n>=100, t<1.5), the carry edge is false.",
+      "data_source": "yfinance FXA/FXB/FXC/FXF/EWZ daily close + dividends (2020-2026); BZF delisted on Yahoo -> EWZ used as Brazil proxy",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "fx01_carry.py",
+      "evidence": {
+        "n": 83,
+        "mean_pct": 0.0104,
+        "t": 0.03,
+        "PF": 1.01,
+        "Sharpe": 0.003,
+        "maxDD_pct": -20.21,
+        "data_kind": "BACKTEST-DAILY",
+        "trades": [
+          {
+            "entry_date": "2020-01-31",
+            "exit_date": "2020-02-28",
+            "entry_ts": "2020-01-31T00:00:00-05:00",
+            "exit_ts": "2020-02-28T00:00:00-05:00",
+            "net_pct": -2.6896,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-02-28",
+            "exit_date": "2020-03-31",
+            "entry_ts": "2020-02-28T00:00:00-05:00",
+            "exit_ts": "2020-03-31T00:00:00-04:00",
+            "net_pct": -5.8337,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-03-31",
+            "exit_date": "2020-04-30",
+            "entry_ts": "2020-03-31T00:00:00-04:00",
+            "exit_ts": "2020-04-30T00:00:00-04:00",
+            "net_pct": 6.1278,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-04-30",
+            "exit_date": "2020-05-29",
+            "entry_ts": "2020-04-30T00:00:00-04:00",
+            "exit_ts": "2020-05-29T00:00:00-04:00",
+            "net_pct": 2.2567,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-05-29",
+            "exit_date": "2020-06-30",
+            "entry_ts": "2020-05-29T00:00:00-04:00",
+            "exit_ts": "2020-06-30T00:00:00-04:00",
+            "net_pct": 3.4835,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-06-30",
+            "exit_date": "2020-07-31",
+            "entry_ts": "2020-06-30T00:00:00-04:00",
+            "exit_ts": "2020-07-31T00:00:00-04:00",
+            "net_pct": 3.5259,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-07-31",
+            "exit_date": "2020-08-31",
+            "entry_ts": "2020-07-31T00:00:00-04:00",
+            "exit_ts": "2020-08-31T00:00:00-04:00",
+            "net_pct": 3.1674,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-08-31",
+            "exit_date": "2020-09-30",
+            "entry_ts": "2020-08-31T00:00:00-04:00",
+            "exit_ts": "2020-09-30T00:00:00-04:00",
+            "net_pct": -3.0041,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-09-30",
+            "exit_date": "2020-10-30",
+            "entry_ts": "2020-09-30T00:00:00-04:00",
+            "exit_ts": "2020-10-30T00:00:00-04:00",
+            "net_pct": -1.8643,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-10-30",
+            "exit_date": "2020-11-30",
+            "entry_ts": "2020-10-30T00:00:00-04:00",
+            "exit_ts": "2020-11-30T00:00:00-05:00",
+            "net_pct": 4.4101,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-11-30",
+            "exit_date": "2020-12-31",
+            "entry_ts": "2020-11-30T00:00:00-05:00",
+            "exit_ts": "2020-12-31T00:00:00-05:00",
+            "net_pct": 5.0441,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-12-31",
+            "exit_date": "2021-01-29",
+            "entry_ts": "2020-12-31T00:00:00-05:00",
+            "exit_ts": "2021-01-29T00:00:00-05:00",
+            "net_pct": -0.9512,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-01-29",
+            "exit_date": "2021-02-26",
+            "entry_ts": "2021-01-29T00:00:00-05:00",
+            "exit_ts": "2021-02-26T00:00:00-05:00",
+            "net_pct": 0.7217,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-02-26",
+            "exit_date": "2021-03-31",
+            "entry_ts": "2021-02-26T00:00:00-05:00",
+            "exit_ts": "2021-03-31T00:00:00-04:00",
+            "net_pct": -1.3578,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-03-31",
+            "exit_date": "2021-04-30",
+            "entry_ts": "2021-03-31T00:00:00-04:00",
+            "exit_ts": "2021-04-30T00:00:00-04:00",
+            "net_pct": 1.3877,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-04-30",
+            "exit_date": "2021-05-28",
+            "entry_ts": "2021-04-30T00:00:00-04:00",
+            "exit_ts": "2021-05-28T00:00:00-04:00",
+            "net_pct": -0.0271,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-05-28",
+            "exit_date": "2021-06-30",
+            "entry_ts": "2021-05-28T00:00:00-04:00",
+            "exit_ts": "2021-06-30T00:00:00-04:00",
+            "net_pct": -2.7672,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-06-30",
+            "exit_date": "2021-07-30",
+            "entry_ts": "2021-06-30T00:00:00-04:00",
+            "exit_ts": "2021-07-30T00:00:00-04:00",
+            "net_pct": -2.1212,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-07-30",
+            "exit_date": "2021-08-31",
+            "entry_ts": "2021-07-30T00:00:00-04:00",
+            "exit_ts": "2021-08-31T00:00:00-04:00",
+            "net_pct": -0.4123,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-08-31",
+            "exit_date": "2021-09-30",
+            "entry_ts": "2021-08-31T00:00:00-04:00",
+            "exit_ts": "2021-09-30T00:00:00-04:00",
+            "net_pct": -1.1712,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-09-30",
+            "exit_date": "2021-10-29",
+            "entry_ts": "2021-09-30T00:00:00-04:00",
+            "exit_ts": "2021-10-29T00:00:00-04:00",
+            "net_pct": 4.0107,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-10-29",
+            "exit_date": "2021-11-30",
+            "entry_ts": "2021-10-29T00:00:00-04:00",
+            "exit_ts": "2021-11-30T00:00:00-05:00",
+            "net_pct": -5.2909,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-11-30",
+            "exit_date": "2021-12-31",
+            "entry_ts": "2021-11-30T00:00:00-05:00",
+            "exit_ts": "2021-12-31T00:00:00-05:00",
+            "net_pct": 1.9362,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-12-31",
+            "exit_date": "2022-01-31",
+            "entry_ts": "2021-12-31T00:00:00-05:00",
+            "exit_ts": "2022-01-31T00:00:00-05:00",
+            "net_pct": -2.803,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-01-31",
+            "exit_date": "2022-02-28",
+            "entry_ts": "2022-01-31T00:00:00-05:00",
+            "exit_ts": "2022-02-28T00:00:00-05:00",
+            "net_pct": 2.7962,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-02-28",
+            "exit_date": "2022-03-31",
+            "entry_ts": "2022-02-28T00:00:00-05:00",
+            "exit_ts": "2022-03-31T00:00:00-04:00",
+            "net_pct": 3.0116,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-03-31",
+            "exit_date": "2022-04-29",
+            "entry_ts": "2022-03-31T00:00:00-04:00",
+            "exit_ts": "2022-04-29T00:00:00-04:00",
+            "net_pct": -5.6075,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-04-29",
+            "exit_date": "2022-05-31",
+            "entry_ts": "2022-04-29T00:00:00-04:00",
+            "exit_ts": "2022-05-31T00:00:00-04:00",
+            "net_pct": 1.4839,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-05-31",
+            "exit_date": "2022-06-30",
+            "entry_ts": "2022-05-31T00:00:00-04:00",
+            "exit_ts": "2022-06-30T00:00:00-04:00",
+            "net_pct": -3.884,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-06-30",
+            "exit_date": "2022-07-29",
+            "entry_ts": "2022-06-30T00:00:00-04:00",
+            "exit_ts": "2022-07-29T00:00:00-04:00",
+            "net_pct": 1.2285,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-07-29",
+            "exit_date": "2022-08-31",
+            "entry_ts": "2022-07-29T00:00:00-04:00",
+            "exit_ts": "2022-08-31T00:00:00-04:00",
+            "net_pct": -2.0253,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-08-31",
+            "exit_date": "2022-09-30",
+            "entry_ts": "2022-08-31T00:00:00-04:00",
+            "exit_ts": "2022-09-30T00:00:00-04:00",
+            "net_pct": -6.5831,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-09-30",
+            "exit_date": "2022-10-31",
+            "entry_ts": "2022-09-30T00:00:00-04:00",
+            "exit_ts": "2022-10-31T00:00:00-04:00",
+            "net_pct": 0.0148,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-10-31",
+            "exit_date": "2022-11-30",
+            "entry_ts": "2022-10-31T00:00:00-04:00",
+            "exit_ts": "2022-11-30T00:00:00-05:00",
+            "net_pct": 6.1592,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-11-30",
+            "exit_date": "2022-12-30",
+            "entry_ts": "2022-11-30T00:00:00-05:00",
+            "exit_ts": "2022-12-30T00:00:00-05:00",
+            "net_pct": 0.2817,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-12-30",
+            "exit_date": "2023-01-31",
+            "entry_ts": "2022-12-30T00:00:00-05:00",
+            "exit_ts": "2023-01-31T00:00:00-05:00",
+            "net_pct": 3.7082,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-01-31",
+            "exit_date": "2023-02-28",
+            "entry_ts": "2023-01-31T00:00:00-05:00",
+            "exit_ts": "2023-02-28T00:00:00-05:00",
+            "net_pct": -4.7506,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-02-28",
+            "exit_date": "2023-03-31",
+            "entry_ts": "2023-02-28T00:00:00-05:00",
+            "exit_ts": "2023-03-31T00:00:00-04:00",
+            "net_pct": -0.5417,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-03-31",
+            "exit_date": "2023-04-28",
+            "entry_ts": "2023-03-31T00:00:00-04:00",
+            "exit_ts": "2023-04-28T00:00:00-04:00",
+            "net_pct": -1.0732,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-04-28",
+            "exit_date": "2023-05-31",
+            "entry_ts": "2023-04-28T00:00:00-04:00",
+            "exit_ts": "2023-05-31T00:00:00-04:00",
+            "net_pct": -1.6191,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-05-31",
+            "exit_date": "2023-06-30",
+            "entry_ts": "2023-05-31T00:00:00-04:00",
+            "exit_ts": "2023-06-30T00:00:00-04:00",
+            "net_pct": 2.3885,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-06-30",
+            "exit_date": "2023-07-31",
+            "entry_ts": "2023-06-30T00:00:00-04:00",
+            "exit_ts": "2023-07-31T00:00:00-04:00",
+            "net_pct": 0.8325,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-07-31",
+            "exit_date": "2023-08-31",
+            "entry_ts": "2023-07-31T00:00:00-04:00",
+            "exit_ts": "2023-08-31T00:00:00-04:00",
+            "net_pct": -3.5027,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-08-31",
+            "exit_date": "2023-09-29",
+            "entry_ts": "2023-08-31T00:00:00-04:00",
+            "exit_ts": "2023-09-29T00:00:00-04:00",
+            "net_pct": -0.7953,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-09-29",
+            "exit_date": "2023-10-31",
+            "entry_ts": "2023-09-29T00:00:00-04:00",
+            "exit_ts": "2023-10-31T00:00:00-04:00",
+            "net_pct": -1.3197,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-10-31",
+            "exit_date": "2023-11-30",
+            "entry_ts": "2023-10-31T00:00:00-04:00",
+            "exit_ts": "2023-11-30T00:00:00-05:00",
+            "net_pct": 4.167,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-11-30",
+            "exit_date": "2023-12-29",
+            "entry_ts": "2023-11-30T00:00:00-05:00",
+            "exit_ts": "2023-12-29T00:00:00-05:00",
+            "net_pct": 3.1144,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-12-29",
+            "exit_date": "2024-01-31",
+            "entry_ts": "2023-12-29T00:00:00-05:00",
+            "exit_ts": "2024-01-31T00:00:00-05:00",
+            "net_pct": -3.6592,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-01-31",
+            "exit_date": "2024-02-29",
+            "entry_ts": "2024-01-31T00:00:00-05:00",
+            "exit_ts": "2024-02-29T00:00:00-05:00",
+            "net_pct": -0.9695,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-02-29",
+            "exit_date": "2024-03-28",
+            "entry_ts": "2024-02-29T00:00:00-05:00",
+            "exit_ts": "2024-03-28T00:00:00-04:00",
+            "net_pct": 0.2318,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-03-28",
+            "exit_date": "2024-04-30",
+            "entry_ts": "2024-03-28T00:00:00-04:00",
+            "exit_ts": "2024-04-30T00:00:00-04:00",
+            "net_pct": -0.574,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-04-30",
+            "exit_date": "2024-05-31",
+            "entry_ts": "2024-04-30T00:00:00-04:00",
+            "exit_ts": "2024-05-31T00:00:00-04:00",
+            "net_pct": 2.6626,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-05-31",
+            "exit_date": "2024-06-28",
+            "entry_ts": "2024-05-31T00:00:00-04:00",
+            "exit_ts": "2024-06-28T00:00:00-04:00",
+            "net_pct": 0.2721,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-06-28",
+            "exit_date": "2024-07-31",
+            "entry_ts": "2024-06-28T00:00:00-04:00",
+            "exit_ts": "2024-07-31T00:00:00-04:00",
+            "net_pct": -1.9831,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-07-31",
+            "exit_date": "2024-08-30",
+            "entry_ts": "2024-07-31T00:00:00-04:00",
+            "exit_ts": "2024-08-30T00:00:00-04:00",
+            "net_pct": 3.5804,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-08-30",
+            "exit_date": "2024-09-30",
+            "entry_ts": "2024-08-30T00:00:00-04:00",
+            "exit_ts": "2024-09-30T00:00:00-04:00",
+            "net_pct": 2.0854,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-09-30",
+            "exit_date": "2024-10-31",
+            "entry_ts": "2024-09-30T00:00:00-04:00",
+            "exit_ts": "2024-10-31T00:00:00-04:00",
+            "net_pct": -4.7893,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-10-31",
+            "exit_date": "2024-11-29",
+            "entry_ts": "2024-10-31T00:00:00-04:00",
+            "exit_ts": "2024-11-29T00:00:00-05:00",
+            "net_pct": -0.9516,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-11-29",
+            "exit_date": "2024-12-31",
+            "entry_ts": "2024-11-29T00:00:00-05:00",
+            "exit_ts": "2024-12-31T00:00:00-05:00",
+            "net_pct": -5.0629,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-12-31",
+            "exit_date": "2025-01-31",
+            "entry_ts": "2024-12-31T00:00:00-05:00",
+            "exit_ts": "2025-01-31T00:00:00-05:00",
+            "net_pct": 0.4229,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-01-31",
+            "exit_date": "2025-02-28",
+            "entry_ts": "2025-01-31T00:00:00-05:00",
+            "exit_ts": "2025-02-28T00:00:00-05:00",
+            "net_pct": -0.1309,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-02-28",
+            "exit_date": "2025-03-31",
+            "entry_ts": "2025-02-28T00:00:00-05:00",
+            "exit_ts": "2025-03-31T00:00:00-04:00",
+            "net_pct": 0.6656,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-03-31",
+            "exit_date": "2025-04-30",
+            "entry_ts": "2025-03-31T00:00:00-04:00",
+            "exit_ts": "2025-04-30T00:00:00-04:00",
+            "net_pct": 2.5022,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-04-30",
+            "exit_date": "2025-05-30",
+            "entry_ts": "2025-04-30T00:00:00-04:00",
+            "exit_ts": "2025-05-30T00:00:00-04:00",
+            "net_pct": 0.645,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-05-30",
+            "exit_date": "2025-06-30",
+            "entry_ts": "2025-05-30T00:00:00-04:00",
+            "exit_ts": "2025-06-30T00:00:00-04:00",
+            "net_pct": 2.081,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-06-30",
+            "exit_date": "2025-07-31",
+            "entry_ts": "2025-06-30T00:00:00-04:00",
+            "exit_ts": "2025-07-31T00:00:00-04:00",
+            "net_pct": -2.4086,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-07-31",
+            "exit_date": "2025-08-29",
+            "entry_ts": "2025-07-31T00:00:00-04:00",
+            "exit_ts": "2025-08-29T00:00:00-04:00",
+            "net_pct": 1.8689,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-08-29",
+            "exit_date": "2025-09-30",
+            "entry_ts": "2025-08-29T00:00:00-04:00",
+            "exit_ts": "2025-09-30T00:00:00-04:00",
+            "net_pct": 1.0633,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-09-30",
+            "exit_date": "2025-10-31",
+            "entry_ts": "2025-09-30T00:00:00-04:00",
+            "exit_ts": "2025-10-31T00:00:00-04:00",
+            "net_pct": -1.0846,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-10-31",
+            "exit_date": "2025-11-28",
+            "entry_ts": "2025-10-31T00:00:00-04:00",
+            "exit_ts": "2025-11-28T00:00:00-05:00",
+            "net_pct": 0.107,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-11-28",
+            "exit_date": "2025-12-31",
+            "entry_ts": "2025-11-28T00:00:00-05:00",
+            "exit_ts": "2025-12-31T00:00:00-05:00",
+            "net_pct": 1.8794,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-12-31",
+            "exit_date": "2026-01-30",
+            "entry_ts": "2025-12-31T00:00:00-05:00",
+            "exit_ts": "2026-01-30T00:00:00-05:00",
+            "net_pct": 4.3863,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-01-30",
+            "exit_date": "2026-02-27",
+            "entry_ts": "2026-01-30T00:00:00-05:00",
+            "exit_ts": "2026-02-27T00:00:00-05:00",
+            "net_pct": 2.2164,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-02-27",
+            "exit_date": "2026-03-31",
+            "entry_ts": "2026-02-27T00:00:00-05:00",
+            "exit_ts": "2026-03-31T00:00:00-04:00",
+            "net_pct": -3.0635,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-03-31",
+            "exit_date": "2026-04-30",
+            "entry_ts": "2026-03-31T00:00:00-04:00",
+            "exit_ts": "2026-04-30T00:00:00-04:00",
+            "net_pct": 4.3576,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-04-30",
+            "exit_date": "2026-05-29",
+            "entry_ts": "2026-04-30T00:00:00-04:00",
+            "exit_ts": "2026-05-29T00:00:00-04:00",
+            "net_pct": -0.1972,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-05-29",
+            "exit_date": "2026-06-30",
+            "entry_ts": "2026-05-29T00:00:00-04:00",
+            "exit_ts": "2026-06-30T00:00:00-04:00",
+            "net_pct": -3.6943,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-06-30",
+            "exit_date": "2026-07-31",
+            "entry_ts": "2026-06-30T00:00:00-04:00",
+            "exit_ts": "2026-07-31T00:00:00-04:00",
+            "net_pct": 1.6759,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-07-31",
+            "exit_date": "2026-08-31",
+            "entry_ts": "2026-07-31T00:00:00-04:00",
+            "exit_ts": "2026-08-31T00:00:00-04:00",
+            "net_pct": 1.806,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-08-31",
+            "exit_date": "2026-09-30",
+            "entry_ts": "2026-08-31T00:00:00-04:00",
+            "exit_ts": "2026-09-30T00:00:00-04:00",
+            "net_pct": -3.0859,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-09-30",
+            "exit_date": "2026-10-30",
+            "entry_ts": "2026-09-30T00:00:00-04:00",
+            "exit_ts": "2026-10-30T00:00:00-04:00",
+            "net_pct": 1.3071,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-10-30",
+            "exit_date": "2026-11-30",
+            "entry_ts": "2026-10-30T00:00:00-04:00",
+            "exit_ts": "2026-11-30T00:00:00-05:00",
+            "net_pct": -5.9694,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-11-30",
+            "exit_date": "2026-12-04",
+            "entry_ts": "2026-11-30T00:00:00-05:00",
+            "exit_ts": "2026-12-04T00:00:00-05:00",
+            "net_pct": -0.5961,
+            "position": "FXA",
+            "tier": "BACKTEST"
+          }
+        ],
+        "note": "n=83 t=0.03 PF=1.01 Sharpe=0.003 maxDD=-20.2%; carry proxied by trailing 12m distribution yield of each currency ETF (distributions = foreign-vs-USD short-rate differential); 0.05bps/side long-only; EWZ for delisted BZF."
+      }
+    },
+    {
+      "id": "FU-08",
+      "name": "event_drift",
+      "asset_class": "FUTURES",
+      "status": "ACCUMULATING",
+      "side": "LONG",
+      "rule": "Long ES=F from the close of the trading day before each FOMC decision date to the close of the 3rd trading day after it (4 trading days total), 2020-2026. PAPER ONLY.",
+      "required_n": 100,
+      "falsifier": "If ES does not drift up after FOMC decisions (n>=100, t<1.5), the event-drift edge is false.",
+      "data_source": "yfinance ES=F daily (2020-2026)",
+      "data_kind": "BACKTEST-DAILY",
+      "code_path": "fu08_event_drift.py",
+      "evidence": {
+        "n": 56,
+        "mean_pct": 0.0456,
+        "t": 0.12,
+        "PF": 1.04,
+        "Sharpe": 0.016,
+        "maxDD_pct": -20.95,
+        "data_kind": "BACKTEST-DAILY",
+        "trades": [
+          {
+            "entry_date": "2020-01-28",
+            "exit_date": "2020-02-03",
+            "entry_ts": "2020-01-28T00:00:00",
+            "exit_ts": "2020-02-03T00:00:00",
+            "net_pct": -1.0,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-03-02",
+            "exit_date": "2020-03-06",
+            "entry_ts": "2020-03-02T00:00:00",
+            "exit_ts": "2020-03-06T00:00:00",
+            "net_pct": -3.2963,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-03-13",
+            "exit_date": "2020-03-19",
+            "entry_ts": "2020-03-13T00:00:00",
+            "exit_ts": "2020-03-19T00:00:00",
+            "net_pct": -10.8597,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-04-28",
+            "exit_date": "2020-05-04",
+            "entry_ts": "2020-04-28T00:00:00",
+            "exit_ts": "2020-05-04T00:00:00",
+            "net_pct": -1.4658,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-06-09",
+            "exit_date": "2020-06-15",
+            "entry_ts": "2020-06-09T00:00:00",
+            "exit_ts": "2020-06-15T00:00:00",
+            "net_pct": -4.1345,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-07-28",
+            "exit_date": "2020-08-03",
+            "entry_ts": "2020-07-28T00:00:00",
+            "exit_ts": "2020-08-03T00:00:00",
+            "net_pct": 2.3488,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-09-15",
+            "exit_date": "2020-09-21",
+            "entry_ts": "2020-09-15T00:00:00",
+            "exit_ts": "2020-09-21T00:00:00",
+            "net_pct": -3.826,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-11-04",
+            "exit_date": "2020-11-10",
+            "entry_ts": "2020-11-04T00:00:00",
+            "exit_ts": "2020-11-10T00:00:00",
+            "net_pct": 3.0849,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2020-12-15",
+            "exit_date": "2020-12-21",
+            "entry_ts": "2020-12-15T00:00:00",
+            "exit_ts": "2020-12-21T00:00:00",
+            "net_pct": -0.2378,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-01-26",
+            "exit_date": "2021-02-01",
+            "entry_ts": "2021-01-26T00:00:00",
+            "exit_ts": "2021-02-01T00:00:00",
+            "net_pct": -1.9984,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-03-16",
+            "exit_date": "2021-03-22",
+            "entry_ts": "2021-03-16T00:00:00",
+            "exit_ts": "2021-03-22T00:00:00",
+            "net_pct": -0.8212,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-04-27",
+            "exit_date": "2021-05-03",
+            "entry_ts": "2021-04-27T00:00:00",
+            "exit_ts": "2021-05-03T00:00:00",
+            "net_pct": 0.1605,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-06-15",
+            "exit_date": "2021-06-21",
+            "entry_ts": "2021-06-15T00:00:00",
+            "exit_ts": "2021-06-21T00:00:00",
+            "net_pct": -0.7722,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-07-27",
+            "exit_date": "2021-08-02",
+            "entry_ts": "2021-07-27T00:00:00",
+            "exit_ts": "2021-08-02T00:00:00",
+            "net_pct": -0.3366,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-09-21",
+            "exit_date": "2021-09-27",
+            "entry_ts": "2021-09-21T00:00:00",
+            "exit_ts": "2021-09-27T00:00:00",
+            "net_pct": 2.0654,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-11-02",
+            "exit_date": "2021-11-08",
+            "entry_ts": "2021-11-02T00:00:00",
+            "exit_ts": "2021-11-08T00:00:00",
+            "net_pct": 1.5238,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2021-12-14",
+            "exit_date": "2021-12-20",
+            "entry_ts": "2021-12-14T00:00:00",
+            "exit_ts": "2021-12-20T00:00:00",
+            "net_pct": -1.6939,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-01-25",
+            "exit_date": "2022-01-31",
+            "entry_ts": "2022-01-25T00:00:00",
+            "exit_ts": "2022-01-31T00:00:00",
+            "net_pct": 3.5688,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-03-15",
+            "exit_date": "2022-03-21",
+            "entry_ts": "2022-03-15T00:00:00",
+            "exit_ts": "2022-03-21T00:00:00",
+            "net_pct": 4.4629,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-05-03",
+            "exit_date": "2022-05-09",
+            "entry_ts": "2022-05-03T00:00:00",
+            "exit_ts": "2022-05-09T00:00:00",
+            "net_pct": -4.3603,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-06-14",
+            "exit_date": "2022-06-21",
+            "entry_ts": "2022-06-14T00:00:00",
+            "exit_ts": "2022-06-21T00:00:00",
+            "net_pct": 0.8286,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-07-26",
+            "exit_date": "2022-08-01",
+            "entry_ts": "2022-07-26T00:00:00",
+            "exit_ts": "2022-08-01T00:00:00",
+            "net_pct": 5.0267,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-09-20",
+            "exit_date": "2022-09-26",
+            "entry_ts": "2022-09-20T00:00:00",
+            "exit_ts": "2022-09-26T00:00:00",
+            "net_pct": -5.2363,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-11-01",
+            "exit_date": "2022-11-07",
+            "entry_ts": "2022-11-01T00:00:00",
+            "exit_ts": "2022-11-07T00:00:00",
+            "net_pct": -1.3137,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2022-12-13",
+            "exit_date": "2022-12-19",
+            "entry_ts": "2022-12-13T00:00:00",
+            "exit_ts": "2022-12-19T00:00:00",
+            "net_pct": -4.3953,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-01-31",
+            "exit_date": "2023-02-06",
+            "entry_ts": "2023-01-31T00:00:00",
+            "exit_ts": "2023-02-06T00:00:00",
+            "net_pct": 0.8181,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-03-21",
+            "exit_date": "2023-03-27",
+            "entry_ts": "2023-03-21T00:00:00",
+            "exit_ts": "2023-03-27T00:00:00",
+            "net_pct": -0.7072,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-05-02",
+            "exit_date": "2023-05-08",
+            "entry_ts": "2023-05-02T00:00:00",
+            "exit_ts": "2023-05-08T00:00:00",
+            "net_pct": 0.3858,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-06-13",
+            "exit_date": "2023-06-20",
+            "entry_ts": "2023-06-13T00:00:00",
+            "exit_ts": "2023-06-20T00:00:00",
+            "net_pct": 1.4401,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-07-25",
+            "exit_date": "2023-07-31",
+            "entry_ts": "2023-07-25T00:00:00",
+            "exit_ts": "2023-07-31T00:00:00",
+            "net_pct": 0.4015,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-09-19",
+            "exit_date": "2023-09-25",
+            "entry_ts": "2023-09-19T00:00:00",
+            "exit_ts": "2023-09-25T00:00:00",
+            "net_pct": -2.4787,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-10-31",
+            "exit_date": "2023-11-06",
+            "entry_ts": "2023-10-31T00:00:00",
+            "exit_ts": "2023-11-06T00:00:00",
+            "net_pct": 4.0823,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2023-12-12",
+            "exit_date": "2023-12-18",
+            "entry_ts": "2023-12-12T00:00:00",
+            "exit_ts": "2023-12-18T00:00:00",
+            "net_pct": 3.1686,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-01-30",
+            "exit_date": "2024-02-05",
+            "entry_ts": "2024-01-30T00:00:00",
+            "exit_ts": "2024-02-05T00:00:00",
+            "net_pct": 0.2212,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-03-19",
+            "exit_date": "2024-03-25",
+            "entry_ts": "2024-03-19T00:00:00",
+            "exit_ts": "2024-03-25T00:00:00",
+            "net_pct": 0.6953,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-04-30",
+            "exit_date": "2024-05-06",
+            "entry_ts": "2024-04-30T00:00:00",
+            "exit_ts": "2024-05-06T00:00:00",
+            "net_pct": 2.7521,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-06-11",
+            "exit_date": "2024-06-17",
+            "entry_ts": "2024-06-11T00:00:00",
+            "exit_ts": "2024-06-17T00:00:00",
+            "net_pct": 1.7542,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-07-30",
+            "exit_date": "2024-08-05",
+            "entry_ts": "2024-07-30T00:00:00",
+            "exit_ts": "2024-08-05T00:00:00",
+            "net_pct": -4.6607,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-09-17",
+            "exit_date": "2024-09-23",
+            "entry_ts": "2024-09-17T00:00:00",
+            "exit_ts": "2024-09-23T00:00:00",
+            "net_pct": 2.4418,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-11-06",
+            "exit_date": "2024-11-12",
+            "entry_ts": "2024-11-06T00:00:00",
+            "exit_ts": "2024-11-12T00:00:00",
+            "net_pct": 0.9179,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2024-12-17",
+            "exit_date": "2024-12-23",
+            "entry_ts": "2024-12-17T00:00:00",
+            "exit_ts": "2024-12-23T00:00:00",
+            "net_pct": -0.2942,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-01-28",
+            "exit_date": "2025-02-03",
+            "entry_ts": "2025-01-28T00:00:00",
+            "exit_ts": "2025-02-03T00:00:00",
+            "net_pct": -1.227,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-03-18",
+            "exit_date": "2025-03-24",
+            "entry_ts": "2025-03-18T00:00:00",
+            "exit_ts": "2025-03-24T00:00:00",
+            "net_pct": 3.5145,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-05-06",
+            "exit_date": "2025-05-12",
+            "entry_ts": "2025-05-06T00:00:00",
+            "exit_ts": "2025-05-12T00:00:00",
+            "net_pct": 4.2518,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-06-17",
+            "exit_date": "2025-06-24",
+            "entry_ts": "2025-06-17T00:00:00",
+            "exit_ts": "2025-06-24T00:00:00",
+            "net_pct": 2.6932,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-07-29",
+            "exit_date": "2025-08-04",
+            "entry_ts": "2025-07-29T00:00:00",
+            "exit_ts": "2025-08-04T00:00:00",
+            "net_pct": -0.7815,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-09-16",
+            "exit_date": "2025-09-22",
+            "entry_ts": "2025-09-16T00:00:00",
+            "exit_ts": "2025-09-22T00:00:00",
+            "net_pct": 2.1432,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-10-28",
+            "exit_date": "2025-11-03",
+            "entry_ts": "2025-10-28T00:00:00",
+            "exit_ts": "2025-11-03T00:00:00",
+            "net_pct": -0.6219,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2025-12-09",
+            "exit_date": "2025-12-15",
+            "entry_ts": "2025-12-09T00:00:00",
+            "exit_ts": "2025-12-15T00:00:00",
+            "net_pct": -0.3697,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-01-27",
+            "exit_date": "2026-02-02",
+            "entry_ts": "2026-01-27T00:00:00",
+            "exit_ts": "2026-02-02T00:00:00",
+            "net_pct": -0.0866,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-03-17",
+            "exit_date": "2026-03-23",
+            "entry_ts": "2026-03-17T00:00:00",
+            "exit_ts": "2026-03-23T00:00:00",
+            "net_pct": -1.2953,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-05-05",
+            "exit_date": "2026-05-11",
+            "entry_ts": "2026-05-05T00:00:00",
+            "exit_ts": "2026-05-11T00:00:00",
+            "net_pct": 2.0505,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-06-16",
+            "exit_date": "2026-06-23",
+            "entry_ts": "2026-06-16T00:00:00",
+            "exit_ts": "2026-06-23T00:00:00",
+            "net_pct": -1.0783,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-07-28",
+            "exit_date": "2026-08-03",
+            "entry_ts": "2026-07-28T00:00:00",
+            "exit_ts": "2026-08-03T00:00:00",
+            "net_pct": 2.1824,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-09-15",
+            "exit_date": "2026-09-21",
+            "entry_ts": "2026-09-15T00:00:00",
+            "exit_ts": "2026-09-21T00:00:00",
+            "net_pct": 3.2174,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          },
+          {
+            "entry_date": "2026-11-03",
+            "exit_date": "2026-11-09",
+            "entry_ts": "2026-11-03T00:00:00",
+            "exit_ts": "2026-11-09T00:00:00",
+            "net_pct": -0.2972,
+            "position": "LONG ES=F",
+            "tier": "BACKTEST"
+          }
+        ],
+        "note": "n=56 t=0.12 PF=1.04 Sharpe=0.016 maxDD=-20.9%; FOMC decision dates hardcoded 2020-2026; 2026-12-09 skipped (beyond data end 2026-12-04); 0.05bps/side."
+      }
+    }
+  ]
+}

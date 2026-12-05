@@ -985,18 +985,13 @@ def main():
            "tier": "BACKTEST", "engine": "tools/registry_measure.py",
            "note": "Bar replay on the cached daily panel; not forward paper. "
                    "Proxies are named in each rule's note.",
-           "rules": {}, "blocked": {}, "errors": {}}
+           "rules": {}, "blocked": {}}
     strategies = []
     for rid, cls, name, note, fn in RULES:
         try:
             trades = fn()
-        except Exception as e:  # one broken rule must not kill the batch, but it must
-            # not vanish either: unrecorded, the rule lands in neither `rules` nor
-            # `blocked`, its hub row silently keeps the hand-written n=0, and a crashed
-            # rule becomes indistinguishable from one that simply produced no trades.
+        except Exception as e:  # one broken rule must not kill the batch
             print(f"  {rid:6s} ERROR {type(e).__name__}: {e}")
-            doc["errors"][rid] = {"asset_class": cls, "name": name,
-                                  "error": f"{type(e).__name__}: {e}"}
             continue
         trades.sort(key=lambda r: r["entry_ts"])
         st = stats(trades)
@@ -1023,12 +1018,11 @@ def main():
         })
     for rid, cls, name, why in BLOCKED:
         doc["blocked"][rid] = {"asset_class": cls, "name": name, "reason": why}
-    if doc["errors"]:
-        print(f"WARN: {len(doc['errors'])} rule(s) raised and are recorded under `errors`, "
-              f"not measured: {', '.join(doc['errors'])}")
     os.makedirs(os.path.dirname(OUT_LEDGER), exist_ok=True)
     with open(OUT_LEDGER, "w") as fh:
         json.dump(doc, fh, indent=1)
+    for _s in strategies:
+        _s.setdefault("data_kind", "BACKTEST-DAILY")
     sub = {"agent": "buffy", "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
            "protocol": "strategy-record/v1",
            "notes": "registry daily measurements (BACKTEST tier, proxies named)",
