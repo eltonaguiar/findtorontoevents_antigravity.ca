@@ -117,7 +117,34 @@ window (EQUITY, PENNY) proves nothing either way. Only the OPTIONS and BOND rows
 where the same rule was re-run on the same cached data and produced ~0 instead of
 1.72 / 2.60, are affirmative failures.
 
-## 7. Reproduce
+## 7. The one live signal, checked independently
+
+The peer recommends starting live paper tracking "immediately" on
+`OPTIONS_VXX_CONTANGO_TREND`. I recomputed its entry condition from
+`data/cache/hub_scan` rather than trusting the write-up:
+
+| Input | Value (2026-12-04 close) | Source |
+|---|---|---|
+| VIX | 21.67 | `VIX_1d.csv` |
+| VIX3M | 22.54 | `VIX3M_1d.csv` |
+| VXX | 20.54 | `VXX_1d.csv` |
+| VXX 20-day SMA | 21.16 | computed |
+
+- contango (`VIX < VIX3M`) → **true** (spread +0.87)
+- `VXX < SMA20` → **true** (20.54 < 21.16)
+- **entry condition: true**
+
+So "signal live now" is factually correct as a *state*. It is not correct as an
+*edge*: the same rule reimplements to 0.033 %/trade (t 0.06) against the published
+1.72 (t 2.11) — see §6. Track the paper position as data collection, and do not
+treat its P&L as evidence for the rule until a ledger reproduces 1.72.
+
+**Data gap found while checking:** `VIX3M_1d.csv` has no bar for 2026-11-26 while
+`VIX_1d.csv` does, so a naive `VIX < VIX3M` comparison reads the missing leg as a
+−26.8 spread. Any rule with two input series must treat a missing leg as *no
+signal*, not as an extreme reading; otherwise a cache hole becomes a trade.
+
+## 8. Reproduce
 
 ```bash
 python3 tools/hub_flaw_audit.py                       # reads origin/main directly
