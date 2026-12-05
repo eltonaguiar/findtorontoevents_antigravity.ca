@@ -1,0 +1,138 @@
+{
+  "snapshot_timestamp": "2026-12-05T18:37:29.892112+00:00",
+  "audit_cutoff": "2026-03-13T11:30:00+00:00",
+  "description": "Baseline snapshot for 7 critical fixes applied 2026-03-13",
+  "fixes_applied": [
+    "1. SL placement fix (ATR-based instead of fixed %)",
+    "2. ML AUC threshold gate (>0.55 required)",
+    "3. Forward-validation minimum trades increased (15 -> 30)",
+    "4. DSR gate for incubator promotion (Sharpe >= 1.0)",
+    "5. Consensus minimum agreement count raised (2 -> 3)",
+    "6. Exit-reason tracking added to all systems",
+    "7. Walk-forward confirmation required before production"
+  ],
+  "systems": {
+    "alpha_engine": {
+      "system": "alpha_engine",
+      "aggregate": {
+        "total_strategies": 0,
+        "total_closed": 0,
+        "total_wins": 0,
+        "overall_wr": 0.0,
+        "total_sl_hits": 0,
+        "sl_hit_rate": 0.0
+      },
+      "before_audit": {
+        "total_closed": 137,
+        "wins": 50,
+        "losses": 87,
+        "win_rate": 36.5,
+        "avg_pnl_pct": -0.1204,
+        "total_pnl_pct": -16.4985,
+        "sharpe": -7.144,
+        "sl_hit_count": 65,
+        "sl_hit_rate": 47.45
+      },
+      "after_audit": {
+        "total_closed": 327,
+        "wins": 117,
+        "losses": 210,
+        "win_rate": 35.78,
+        "avg_pnl_pct": 0.001,
+        "total_pnl_pct": 0.3428,
+        "sharpe": 0.322,
+        "sl_hit_count": 15,
+        "sl_hit_rate": 4.59
+      }
+    },
+    "kimi_scanner": {
+      "system": "kimi_scanner",
+      "aggregate": {
+        "total_signals": 2670,
+        "wins": 674,
+        "losses": 1840,
+        "open": 156,
+        "win_rate": 26.8,
+        "avg_pnl": -0.52,
+        "total_pnl": -1309.62
+      },
+      "ml": {
+        "cv_auc_mean": 0.5923,
+        "cv_auc_std": 0.02,
+        "n_samples": 3514,
+        "mode": "random_forest",
+        "trained_at": "2026-12-05T18:15:58.345310+00:00"
+      },
+      "before_audit": {
+        "total": 0,
+        "wins": 0,
+        "losses": 0,
+        "wr": 0.0,
+        "avg_pnl": 0.0
+      },
+      "after_audit": {
+        "total": 0,
+        "wins": 0,
+        "losses": 0,
+        "wr": 0.0,
+        "avg_pnl": 0.0
+      }
+    },
+    "cross_aggregator": {
+      "system": "cross_aggregator",
+      "aggregate": {
+        "active_count": 9,
+        "closed_count": 200,
+        "total": 200,
+        "wins": 31,
+        "losses": 169,
+        "wr": 15.5,
+        "avg_pnl": -1.8534
+      },
+      "before_audit": {
+        "total": 0,
+        "wins": 0,
+        "losses": 0,
+        "wr": 0.0,
+        "avg_pnl": 0.0
+      },
+      "after_audit": {
+        "total": 200,
+        "wins": 31,
+        "losses": 169,
+        "wr": 15.5,
+        "avg_pnl": -1.8534
+      }
+    },
+    "incubator": {
+      "system": "incubator",
+      "aggregate": {
+        "active_strategies": 0,
+        "closed_count": 1470
+      },
+      "before_audit": {
+        "total_closed": 0,
+        "wins": 0,
+        "losses": 0,
+        "win_rate": 0.0,
+        "avg_pnl_pct": 0.0,
+        "total_pnl_pct": 0.0,
+        "sharpe": 0.0,
+        "sl_hit_count": 0,
+        "sl_hit_rate": 0.0
+      },
+      "after_audit": {
+        "total_closed": 0,
+        "wins": 0,
+        "losses": 0,
+        "win_rate": 0.0,
+        "avg_pnl_pct": 0.0,
+        "total_pnl_pct": 0.0,
+        "sharpe": 0.0,
+        "sl_hit_count": 0,
+        "sl_hit_rate": 0.0
+      }
+    }
+  },
+  "strategy_detail": {}
+}
