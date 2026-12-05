@@ -57,17 +57,17 @@ jobs:
       - name: Install PyYAML
         run: pip install --quiet pyyaml
 
-      # HARD failure, scoped to hourly-or-faster crons. Minute 0 is the slot
-      # GitHub documents as the busiest, so a scheduled run there is the most
-      # likely to be dropped — but that only bites when the slot recurs within the
-      # hour. The unscoped check found 38 minute-0 crons, 29 of them daily/weekly
-      # pins (`0 14 * * 0`) that have the rest of the hour to themselves; moving
-      # those is a scheduling change with no matching risk. `--high-frequency`
-      # scopes the rule to the 14 that actually compete, and those are now
-      # staggered, so this can fail hard rather than advise. A new `0 * * * *` or
-      # `0 */N * * *` fails the build; a `0 6 * * *` does not.
-      - name: No hourly-or-faster cron fires at minute 0
-        run: python3 tools/gha_stagger_minute_zero.py --verify --high-frequency
+      # HARD failure, unscoped. Minute 0 is the slot GitHub documents as the
+      # busiest, so a scheduled run there is the most likely to be dropped or
+      # delayed. This used to be scoped with `--high-frequency` because an earlier
+      # reading assumed a daily pin "has the rest of the hour to itself"; it does
+      # not — minute 0 is the busiest slot of every hour, and the 25 remaining
+      # daily/weekly pins sat at :00 alongside hourly work and ~250 runs/hour.
+      # Policy as of 2026-12-05: every cron entry is staggered, so the rule can be
+      # unscoped and fail hard. A new `0 * * * *`, `0 */N * * *` or `0 6 * * *`
+      # all fail the build.
+      - name: No cron fires at minute 0
+        run: python3 tools/gha_stagger_minute_zero.py --verify
 
       # Warning only, deliberately. Cancelling a superseded run is correct for a
       # pure CI job; it is only wrong for a scheduled writer. This repo's own
