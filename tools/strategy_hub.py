@@ -695,6 +695,8 @@ def ingest():
             continue
         keep, drop = (s, prev) if len(((s.get("evidence") or {}).get("trades") or [])) > \
             len(((prev.get("evidence") or {}).get("trades") or [])) else (prev, s)
+        if not keep.get("data_kind") and drop.get("data_kind"):
+            keep["data_kind"] = drop["data_kind"]
         NOTES.append("%s: duplicate id %s - kept the copy with n=%s"
                      % (s.get("agent"), s["id"], (keep.get("evidence") or {}).get("n")))
         if keep is s:
@@ -2543,17 +2545,24 @@ def gate_audit_panel():
     return "".join(out)
 
 
-def _load_qol_js():
-    """Load the QoL search + CSV-export JS block from its sidecar file.
-    Kept out of the page template so backslash-heavy JS never has to survive
-    Python string-literal escaping.
+def _load_qol_js(name):
+    """Load a QoL JS block from its sidecar file.
+    Kept out of the page template so regex-heavy JS never has to survive
+    Python string-literal escaping. A missing file yields an empty string: the
+    token simply disappears and the page still works.
     """
-    p = os.path.join(ROOT, "tools", "strategy_hub_qol_searchcsv.js")
+    p = os.path.join(ROOT, "tools", name)
     try:
         with open(p, encoding="utf-8") as fh:
             return fh.read()
     except Exception:
         return ""
+
+def _load_qol_searchcsv_js():
+    return _load_qol_js("strategy_hub_qol_searchcsv.js")
+
+def _load_qol_navigator_js():
+    return _load_qol_js("strategy_hub_qol_navigator.js")
 
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
@@ -3475,8 +3484,10 @@ source: __TOPCODE__<br>
         "EQUITY/ETF, BTC for CRYPTO/MEMECOIN, GLD for COMMODITY) with a clustered t of "
         "at least 2. %s"
         % (_beat_n, len(_lb_all),
-           ("But the whole registry holds <b>0</b> forward trades, so none of it is "
-            "demonstrated: every one of those numbers comes from replayed bars."
+           ("But no row holds FORWARD or PROVEN status, and the registry's <b>%d</b> "
+            "forward-tier trade(s) are too few to promote one &mdash; so none of it is "
+            "demonstrated: every one of those excesses comes from replayed bars."
+            % _fwd_trades_n
             if not _fwd_test_n else
             "%d row(s) hold forward trades, but none has independent replication."
             % _fwd_test_n))
@@ -3486,8 +3497,11 @@ source: __TOPCODE__<br>
 
     _fwd_line = (
         "%d row(s) hold <b>FORWARD</b> or <b>PROVEN</b>; <b>%d</b> trade(s) in the whole "
-        "registry of %d are forward-tier. <b>Everything else is a backtest.</b>"
-        % (_fwd_test_n, _fwd_trades_n, len(rows)))
+        "registry of %d are forward-tier, %s"
+        % (_fwd_test_n, _fwd_trades_n, len(rows),
+           "so not one row has been promoted on live evidence &mdash; everything else is "
+           "a backtest." if not _fwd_test_n else
+           "and those rows rest on them."))
 
     _logs_line = (
         "Click any row in <a href='#library'>Strategy Library</a> to open its full "
@@ -3891,6 +3905,7 @@ __BHLB__
   });
 
 __SEARCHCSV_JS__
+__NAV_JS__
 
   // --- sorting (numeric vs text, click again to reverse) ---
   function key(r,k){
@@ -4018,7 +4033,8 @@ __SEARCHCSV_JS__
                 .replace("__STRIP__", strip_html)
                 .replace("__EXCL__", excl_html)
                 .replace("__CLASSPILLS__", class_pills)
-                .replace("__SEARCHCSV_JS__", _load_qol_js())
+                .replace("__SEARCHCSV_JS__", _load_qol_searchcsv_js())
+                .replace("__NAV_JS__", _load_qol_navigator_js())
                 .replace("__HZPILLS__", hz_pills)
                 .replace("__BHLB__", lb_html)
                 .replace("__MONEY__", money_html)
@@ -4577,6 +4593,75 @@ def apply_forward_evidence(rows):
     return rows
 
 
+_BT_TIER_CANON = {"backtest": "BACKTEST",
+                  "paper_forward": "PAPER_FORWARD",
+                  "live_paper": "LIVE_PAPER"}
+_BT_TIER_SYNONYMS = {"backtest", "bt", "bar replay", "replay"}
+
+
+def pin_data_snapshots(rows):
+    """Pin the data snapshot that backs each row.
+
+    Every statistic on the board is recomputed from cached bars (yfinance daily
+    bars for equities/ETFs/FX/futures, Binance for crypto, FRED for rates, long
+    roll files for deep-history futures). To make the exact dataset auditable,
+    each row records a SHA-256 of the bar/cache artifact it was generated from.
+    The generator does not currently own a canonical cache digest, so rows carry
+    the literal marker 'unpinned' until the code path that builds bars supplies
+    one.
+
+    Where to compute the real hash: hash the bytes of the exact source artifact
+    the row consumed, e.g.
+
+        import hashlib
+        h = hashlib.sha256()
+        with open(cache_path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                h.update(chunk)
+        r["data_snapshot_sha256"] = h.hexdigest()
+
+    Use the same artifact version the trade ledger was derived from; if the
+    pipeline partially refreshes caches, pin per-artifact digests instead of a
+    single blob.
+    """
+    for r in rows:
+        if not str(r.get("data_source") or "").strip():
+            continue
+        # TODO: replace with a real digest over the exact bar/cache artifact this
+        # row consumed (see docstring). Until the pipeline exposes one, stamp the
+        # placeholder marker so consumers know a pin is expected but absent.
+        r["data_snapshot_sha256"] = "unpinned"
+    return rows
+
+
+def _normalize_trade_tier(t):
+    """Return (canonical_tier, warn) for one trade.
+
+    Backtest-origin tiers collapse to 'BACKTEST' regardless of case; the forward
+    tiers keep their canonical uppercase spellings. None tiers get a
+    assignment: 'BACKTEST' when the trade has the shape of a measured bar
+    replay (numeric entry/exit prices plus net pct), otherwise left null with
+    `warn` True so the caller can log it.
+    """
+    raw = t.get("tier")
+    if raw is None:
+        # Forward trades are explicitly tiered upstream, so an untiered trade that
+        # carries the full set of measured replay fields is a bar replay.
+        if (isinstance(t.get("net_pct"), (int, float))
+                and isinstance(t.get("entry_px"), (int, float))
+                and isinstance(t.get("exit_px"), (int, float))):
+            return "BACKTEST", False
+        return None, True
+    norm = str(raw).strip().lower()
+    if norm in _BT_TIER_CANON:
+        return _BT_TIER_CANON[norm], False
+    if norm in _BT_TIER_SYNONYMS:
+        return "BACKTEST", False
+    # Unknown / exit-label tiers stay untouched; row-level hygiene below already
+    # treats them as weakest-tier (BACKTEST-equivalent) evidence.
+    return raw, False
+
+
 def apply_evidence_hygiene(rows):
     """Reject synthetic ledgers and normalise the tier field.
 
@@ -4591,10 +4676,20 @@ def apply_evidence_hygiene(rows):
     """
     EXIT_LABELS = {"pivot", "loss", "target", "stop", "time", "rebalance",
                    "session_close", "sma200_exit", "monthly", "expiry"}
-    rejected, untiered = [], []
+    rejected, untiered, warned = [], [], []
     for r in rows:
         ev = r.get("evidence") or {}
         tr = ev.get("trades") or []
+        # Normalise per-trade tier labels deterministically BEFORE any row-level
+        # reading of them: backtest-origin tiers collapse to 'BACKTEST'; None
+        # tiers are assigned 'BACKTEST' when the trade has backtest shape, else
+        # stay null and raise a warning (aggregated below).
+        for t in tr:
+            nt, warn = _normalize_trade_tier(t)
+            if warn:
+                warned.append((r.get("name"), t.get("symbol")))
+            elif nt is not None:
+                t["tier"] = nt
         nets = [x["net_pct"] for x in tr if isinstance(x.get("net_pct"), (int, float))]
         if len(nets) >= 3 and max(nets) == min(nets):
             r["synthetic_ledger"] = True
@@ -4624,6 +4719,11 @@ def apply_evidence_hygiene(rows):
               % (len(rejected), ", ".join(rejected[:5])))
     if untiered:
         print("marked %d row(s) with a missing/exit-label tier as BACKTEST" % len(untiered))
+    if warned:
+        print("WARNING: %d trade(s) carry no tier and no backtest shape; left null "
+              "(examples: %s)"
+              % (len(warned), ", ".join(
+                  "%s/%s" % (n or "?", s or "?") for n, s in warned[:5])))
     return rows
 
 
@@ -4855,6 +4955,7 @@ def main():
     if a.seed_self:
         seed_self()
     rows, errors, agents = ingest()
+    rows = pin_data_snapshots(rows)
     rows = apply_measured_ledgers(rows)
     # A row that arrives from a submission never went through ingest's ladder pass,
     # so status_source is unset even after a ledger is merged onto it. Re-ladder

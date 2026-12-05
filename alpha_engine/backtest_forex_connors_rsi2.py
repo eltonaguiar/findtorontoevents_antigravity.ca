@@ -98,7 +98,7 @@ def main():
               "data_source": "yfinance EURUSD/GBPUSD/USDJPY/AUDUSD daily",
               "code_path": "alpha_engine/backtest_forex_connors_rsi2.py",
               "data_kind": "BACKTEST", "required_n": 50, "falsifier": "t < 1.5 at n >= 30"}
-    path = os.path.join(REPORT_DIR, "forex_connors_rsi2_ledger.json")
+    path = os.path.join(REPORT_DIR, "forex_connors_rsi2_multicurrency_ledger.json")  # renamed: canonical tracker owns forex_connors_rsi2_forward; do not resurrect retired duplicate
     with open(path, "w") as f: json.dump(ledger, f, indent=2)
 
     # Write submission
