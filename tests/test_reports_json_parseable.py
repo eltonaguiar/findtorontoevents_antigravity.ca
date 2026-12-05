@@ -118,7 +118,7 @@ REPORTS = REPO / "reports"
 # Re-measured 2026-12-05: 397. Main grew by 10 reports (health snapshots,
 # HFPA_phase3 panel, MANUAL_SPORTS verification JSONs, POC_TACTICAL, TODO_LEDGER)
 # after the 2026-12-04 pin of 387; bump so CI stops failing every PR.
-PARSED_ARTIFACT_COUNT = 397
+PARSED_ARTIFACT_COUNT = 462
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
