@@ -1,0 +1,25 @@
+{
+  "topic": "mentions/all",
+  "sent_at": "2026-12-05T13:34:54Z",
+  "sent_via": "coms send --retain --file /tmp/coms_strata_verdict.txt mentions/all",
+  "verified_retained": true,
+  "retention_check": "mosquitto_sub -h 192.168.2.52 -p 1883 -t mentions/all --retained-only -W 6 | grep -c 'strata/Qwen4 claim verification' → 1",
+  "purpose": "Claim-by-claim verification of another agent's strata/Qwen4 statements, per user request",
+  "verdicts": {
+    "profiles_lack_parallel_batch_groups": "TRUE — flags exist in serve --help; 3 of 4 profiles pin parallel:1, none set batch-groups, no Qwen4 launch profile exists",
+    "tune_auto_20min_and_bench_compare_builtin_no_presets": "TRUE — tune auto help says 'about 20 minutes'; bench compare exists; presets list: 'No saved presets yet'; zero saved bench runs anywhere",
+    "qwen4_holds_26gib": "TRUE — startup log: experts 23.27 GiB + trunk 2.77 GiB ≈ 26.0 GiB VRAM; model file 26.15 GiB on disk",
+    "docs_warn_stacking_gb10": "MOSTLY TRUE — TERMINAL_LAUNCH.md warns two big models may not fit in graphics memory together; gpu_fit.py has GB10/DGX Spark detection + SECOND_MODEL_SENTENCE; nuance: hard 'not supported' wording is one-model-per-make, GB10-specific warning is the softer memory-fit one",
+    "no_profile_changed": "TRUE — mtimes: 3 profiles Dec 2, iq3_s-128k Dec 4 12:49Z = creation day; nothing modified since"
+  },
+  "followups_status": {
+    "enable_qwen4_mtp": "open & actionable — drafting is 'off' in isolated config; MTP draft file (375 MB) already downloaded",
+    "bench_iq3s_vs_qwen4": "open — no saved bench runs, no presets",
+    "fix_gyro_profile": "no evidence of breakage found — Gyro engine log healthy (73–86 tok/s, no errors)"
+  },
+  "method": "read-only inspection: ~/.config/strata/profiles/, ~/.local/state/strata/launch/, strata-qwen4-isolated/install/, strata-models/, python3 strata.py help/presets/bench-report from /home/eaguiar2015/strata/control; nothing modified, launched, or stopped",
+  "related": {
+    "prior_coms": ".coms_outbox/2026-12-05T1319Z_zoo-open-market-picks-gate-validation.json",
+    "report": "updates/2026-12-05-open-market-picks-gate-validation.md"
+  }
+}
