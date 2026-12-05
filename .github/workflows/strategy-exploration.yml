@@ -8,6 +8,14 @@ on:
 permissions:
   contents: write
 
+# Serialise this workflow against itself only: the run is scheduled every 6h
+# with a 120m job cap, so an overrunning run can overlap the next fire and both
+# would push the same generated artifacts. Do NOT widen this to a global
+# main-writer group — that would queue ~250 auto-committing workflows.
+concurrency:
+  group: auto-commit-main-${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   explore:
     runs-on: ubuntu-latest
@@ -36,22 +44,34 @@ jobs:
         run: |
           python3 tools/cron_explore_strategies.py
 
+      # Commit via the shared helper, NOT a bare `git commit && git push`.
+      # Bare push lost the whole exploration on run 47548872059 (2026-12-05):
+      # the exploration step succeeded and wrote 10 artifacts, then main had
+      # moved and the push was rejected
+      #   ! [rejected]  main -> main (fetch first)
+      #   ##[error]Process completed with exit code 1
+      # The helper pulls --rebase --autostash, retries with jittered backoff and
+      # proves HEAD reached origin before exiting 0. Same pattern as the other
+      # 31 auto-committing workflows on this repo.
       - name: Commit updates
         if: always()
+        env:
+          # Organically slow on this tree; well inside the 120m job timeout.
+          MAX_TOTAL_SECONDS: "480"
+          TOKEN_FOR_PUSH: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          # Only commit the generated artifacts
-          git add \
-            research/theory_lab/*.json \
-            docs/strategy_hub/submissions/buffy_*.json \
-            docs/strategy_hub/strategies.html \
-            docs/strategy_hub/strategies_hub.json \
-            updates/strategy_exploration_*.md \
-            2>/dev/null || true
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: strategy exploration $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
-            git push
-          else
-            echo "No changes to commit"
+          shopt -s nullglob
+          files=(
+            research/theory_lab/*.json
+            docs/strategy_hub/submissions/buffy_*.json
+            docs/strategy_hub/strategies.html
+            docs/strategy_hub/strategies_hub.json
+            updates/strategy_exploration_*.md
+          )
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No exploration artifacts present - nothing to commit"
+            exit 0
           fi
+          bash .github/scripts/safe_commit_push.sh \
+            "chore: strategy exploration $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]" \
+            "${files[@]}"
