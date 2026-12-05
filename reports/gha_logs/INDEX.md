@@ -33,6 +33,9 @@ exist. That is itself the finding (see the entry below), not a fetch failure.
 
 | Run | Workflow / job | Verdict | What the log proves |
 |---|---|---|---|
+| 47556651958 | `strategy-exploration.yml` / explore | success | **#1490 proof.** `=== Push attempt 1/8 (budget 480s) ===` → `Pushed successfully on attempt 1`, commit `f22c7fad2cb` (10 files, 523,575 insertions) confirmed on `origin/main`. The bare-`git push` rejection of 47548872059 does not recur. **Caveat:** 4 of those artifacts were deleted 54s later by unrelated commit `50fafa8eb274` (stale tree — see the queue section below) and restored by run 47559080393 at 20:07Z. Push durability is proven; commit *survival* is a different class. |
+| 47561970593 | `actions-failure-guardian.yml` | success | **Guardian budget fix (`473782759800` + `50fafa8eb274`) verified.** Log shows `GIT_PULL_TIMEOUT: 180` then `=== Push attempt 1/8 (budget 1500s) ===` → `Pushed successfully on attempt 1`. The pre-fix run 47556195392 failed with `Commit/push budget 360s exhausted before backoff`. |
+| 47555293590 | `copy-trader-intelligence.yml` / copy-trader-scan | failure | Copy-trader index-only mode could not complete its fetch (killed at the `GIT_NET_TIMEOUT` cap; #1499 measured rc=124 after 420s against a 120s default). 47550492484 at 17:53Z **did** succeed, so this workflow is intermittent, not stably fixed — do not cite the 17:53 run alone as proof. Addressed by #1499 (blobless fetch + `GIT_NET_TIMEOUT: 600`); its own `test (3.11)`/`(3.12)` were still `in_progress` when it merged, so the gate had not reported yet. |
 | 47537079420 | `ci-tests.yml` / `test (3.11)` on PR #1391 | failure | **The PR's own cron removals are what break CI.** Four failures, all in `tests/test_ueps_workflow_yaml.py`: `test_runtime_workflow_has_valid_cron[swing_screener_daily.yml]` and `[value_resolver_quarterly.yml]` both `AssertionError: ... `on:` block missing `schedule:` trigger`, plus the two cron-semantic pins (`14 * * * 1-5`, `7 1 */3 *`) that die with `KeyError: 'schedule'`. The suite is a gate on the schedule trigger itself, so the removals cannot merge without either restoring the crons or updating the tests. |
 | 47550492484 | `copy-trader-intelligence.yml` / `copy-trader-scan` | success | **The index-only commit fix (PR #1488) works under real contention.** `index-only attempt 1 lost the race to main — retrying from a fresh base` then `Pushed 673f3fdc on index-only attempt 2`; `673f3fdc` is on `origin/main` as "Copy trader intelligence scan 2026-12-05 18:48 UTC". This is the first *valid* proof: the 17:17Z dispatch started before the 17:27Z merge and the 16:54Z run was cancelled. |
 | 47548872059 | `strategy-exploration.yml` / `explore` | failure | **The YAML is valid now (job runs end to end) but the run still loses everything to push contention.** Steps 1-5 SUCCESS, `Run exploration` wrote `research/theory_lab/{etf_momentum_sweep,registry_daily_ledger,unblocked_ledger}.json` and `updates/strategy_exploration_2026-12-05.md`, then the bare `git commit && git push` was rejected `! [rejected] main -> main (fetch first)` and the 10 artifacts died with the runner. Fixed by PR #1490 (route through `safe_commit_push.sh`); re-check the next run. |
@@ -49,6 +52,31 @@ exist. That is itself the finding (see the entry below), not a fetch failure.
 | 47247784427 | copy-trader-scan | earlier copy-trader push-race failure |
 | 47259093377 | test-3.12 / test-3.11 | CI test failures before the pin/test fixes |
 | 47262209721 | index-content | index-content gate failure |
+
+## Runner-queue delay — not a hang (measured 2026-12-05 evening)
+
+The hosted-runner queue on this repo ran ~60 minutes deep between 18:45Z and 20:10Z:
+
+| Run | Queued | Actually started |
+|---|---|---|
+| 47556162516 (`gha-summary-report.yml`) | 18:51:20 | 19:52:04 |
+| 47556418098 (`copy-trader-intelligence.yml`) | 18:54:01 | 19:45:04 |
+
+A run sitting in `in_progress` with no step progress is usually still **queued** —
+check `.jobs[].startedAt` and the step list before calling it hung or stuck. A
+workflow-level `timeout-minutes` (360 for summary-report) covers queue + run, so a
+long queue silently eats the job's own budget.
+
+## Stale-tree deletion queued behind the push fixes (2026-12-05 19:32Z)
+
+`50fafa8eb274` deleted exactly the four paths `f22c7fad2cb` had added 54 seconds
+earlier (`research/theory_lab/{etf_momentum_sweep,registry_daily_ledger,unblocked_ledger}.json`
+and `updates/strategy_exploration_2026-12-05.md`). They are present in its parent
+`499bf54e9dc4` (`registry_daily_ledger.json` = 11,789,037 bytes there), so the tree was
+stale, not the intent. `safe_push.sh`'s `MASS_DELETE_LIMIT=15` cannot catch a 4-path
+deletion, and a direct agent commit never passes through the helper at all. Run
+47559080393 self-healed it at 20:07Z (commit `37ca4f4c2b47`), so the loss was a
+~35-minute window, not data. Guard shape is still open — see issue #1389.
 
 ## Rule of thumb
 
