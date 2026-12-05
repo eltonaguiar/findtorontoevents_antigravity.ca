@@ -299,3 +299,56 @@ All four pushed; re-fetching each file from GitHub confirms 0 literals remain.
    console; `gcloud` is not installed here and no GCP credentials are present.
 3. Rotate the other eleven live keys in the table above, and the Quandl key at
    your convenience (already dead).
+
+## 10. HEAD-level triage across all owned repos (second pass, same day)
+
+Code search for `AIzaSy`, `ghp_`, `gsk_`, `sk-proj-`, `sk-or-v1-` over every
+owned repo, then a per-file content fetch, token extraction and a
+real-format-vs-placeholder / public-vs-private classification.
+
+### The important correction
+
+My earlier local commits (`55dfc68`, `cede269`) were **never pushed**, so this
+repo's `main` HEAD still served five live Google keys. Replayed onto a clean
+branch off `origin/main` and opened as **PR #1451**
+(`fix/credential-keys-20261205`). Files at HEAD now clean:
+
+| File | Before |
+|---|---|
+| `STOCKSUNIFY/scripts/lib/stock-api-keys.ts` | 1 line, 16 literals |
+| `STOCKSUNIFY/STOCKSUNIFY2/scripts/lib/stock-api-keys.ts` | 1 line, 16 literals |
+| `TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/api/freestyle-search.php` | 1 |
+| `TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/freestyle-search.php` | 1 |
+| `TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/scroll-fix.js` | 1 |
+| `.env.example` | 1 real Gemini key **inside a comment** |
+
+That `.env.example` line is why alerts kept firing after the endpoint fixes:
+a commented-out example carried a working key.
+
+### Also cleaned this pass
+
+- `findtorontoevents_antigravity.ca-archive-2026-05-23` `.env.example` — same
+  commented key, replaced with a placeholder via a direct contents-API commit
+  (`b620e63`).
+- `feca`, `feca_backup`, `e_copy` (the clones left mid-loop in the previous
+  session) — re-ran the strip and pushed: `343ab95`, `f1b97c1`, `f613c17`.
+
+### Left alone on purpose
+
+Real tokens still sit at HEAD in **private** repos that are other agents'
+working copies. I did not rewrite them; they need an owner decision because
+they are live config, not dead code:
+
+- `stock_quickpicks_april152025` — `.env` and `Untitled-1.ipynb` hold the
+  Gemini, Groq and OpenAI keys (all three verified live).
+- `hermesbackup` — `.env` (OpenRouter) and `auth.json`.
+- `findtorontoevents_antigravity.ca_CLONED`, `..._copy`, `..._mirror` — the
+  same Google keys already being rotated.
+- `eltonsvideogentest` — `test.py` holds an OpenAI project key.
+
+### Alert state after these pushes
+
+50 open `google_api_key` alerts across 8 repos (was 58): main repo 4, `findtorontoevents.ca` 9, `TORONTOEVENTS_ANTIGRAVITY` 7, archive 11, `..._FEB162026backup` 10, `...---Copy` 7, `MOVIESHOWS2_CURSORNOSCROLLINGBUG` 1, `STOCKSUNIFY2` 1.
+
+Removing a key from HEAD does not close these — GitHub keeps the alert until
+the **secret itself** is revoked, and the old commits still contain it.
