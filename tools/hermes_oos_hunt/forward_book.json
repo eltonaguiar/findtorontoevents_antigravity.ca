@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T13:5Z",
+  "generated_at": "2026-12-05T00:38Z",
   "kind": "FORWARD",
   "note": "Live picks from real cached bars (last bars 2026-12-03/04). No synthetic/dummy data. Backtest evidence labelled separately.",
   "picks": [
@@ -128,6 +128,45 @@
       "exit_scheduled": "TP +8% / SL -5% / 5-bar time stop",
       "signal": "RSI14=33.2; 3-red-day=True; below50dSMA=True",
       "source": "live bars as of 2026-12-04"
+    },
+    {
+      "strategy": "BOND-B1c",
+      "asset_class": "BOND",
+      "symbol": "SPY",
+      "side": "LONG",
+      "status": "OPEN",
+      "kind": "FORWARD",
+      "entry_bar_date": "2026-12-04",
+      "entry_fill_est": "2026-12-05 09:30 ET (modeled US open, pending bar)",
+      "entry_px": 728.08,
+      "exit_scheduled": "next_open after up to 10 sessions",
+      "signal": "B1c F1 ratio_chg5_gt: HYG/LQD ratio +5d chg > 0 (live)",
+      "source": "live bars as of 2026-12-04 (HYG/LQD/SPY caches)"
+    },
+    {
+      "strategy": "FOREX-F3",
+      "asset_class": "FOREX",
+      "symbol": "USD basket (EUR GBP AUD NZD JPY CHF CAD SEK NOK)",
+      "side": "LONG-USD-vs-G10",
+      "status": "OPEN",
+      "kind": "FORWARD",
+      "entry_bar_date": "2026-12-04",
+      "entry_fill_est": "2026-12-05 09:30 ET (modeled FX open, pending bar)",
+      "entry_px": null,
+      "entry_basket_ref": {
+        "EUR": 1.0813,
+        "GBP": 1.2966,
+        "AUD": 0.662,
+        "NZD": 0.5374,
+        "JPY": 0.0062,
+        "CHF": 1.1718,
+        "CAD": 0.7004,
+        "SEK": 0.0965,
+        "NOK": 0.1008
+      },
+      "exit_scheduled": "next_open after 21 sessions",
+      "signal": "F3 regime-gated: DFF 3.89 > 252d median 3.63 (high-carry) @ 2026-12-03; vol-scaled 0.08/rv21d",
+      "source": "live bars as of 2026-12-04 (G10 spot caches + FRED DFF)"
     }
   ],
   "marks_log": [
