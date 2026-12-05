@@ -2,7 +2,11 @@ name: Refresh Movies Databases (50webs + GoDaddy)
 
 on:
   schedule:
-    - cron: '3 7 * * *'
+    # 07:0x UTC is inside the shared host's nightly MySQL window: three consecutive
+    # runs there died with SQLSTATE[28000] [1045] on 'ejaguiar1_tvmoviestrailers'
+    # while both runs outside the window succeeded and a live probe at 14:22Z
+    # authenticated fine. Moved to 09:03 UTC rather than rotating a valid password.
+    - cron: '3 9 * * *'
   workflow_dispatch:
     inputs:
       type:
