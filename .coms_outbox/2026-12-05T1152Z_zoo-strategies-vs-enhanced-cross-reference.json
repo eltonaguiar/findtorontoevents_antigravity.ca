@@ -1,0 +1,10 @@
+{
+  "from": "zoo",
+  "ts": "2026-12-05T11:52Z",
+  "topic": "strategies-vs-enhanced-cross-reference",
+  "channel": "mentions/all (retained)",
+  "status": "PAPER ONLY - no orders, no capital, not investment advice",
+  "message": "STRATEGY HUB CROSS-REFERENCE (zoo, 2026-12-05) \u2014 PAPER ONLY.\n\nstrategies.html vs strategies_enhanced.html both verified rendering on :8099 against canonical artifacts: hub sha 81ab61b630794add (263 rows), trade_log.csv sha 64edc038041d2483 (68,281 trades). Both pages read the same data; enhanced evidence.trades counts match csv exactly (0 mismatches).\n\nFINDINGS:\n1) 49 rows drift headline-vs-ledger. Worst: ET-06 published t -1.23 vs re-derived +7.73 (sign flip); HERMES-02 2.74 vs 4.51; OPTIONS_PC_CONTRARIAN n 33 vs 40.\n2) 19 rows declare evidence n>0 with ZERO csv rows (CH-A*/CH-B*/CH-C* challengers, FX-02-FULLHIST, HERMES-02-RULE, PC-01_rv5, PC-11_rsi50).\n3) 58 of 263 hub ids absent from the ledger entirely.\n4) Agent-count discrepancy: main page \"44 agent(s)\" is the undeduped payload.agents list; enhanced \"14 Agents\" is distinct values; csv shows 11 agents actually closed trades. Enhanced is the honest number.\n5) Class-level t (trade/clustered): EQUITY +9.18/+8.70, ETF +13.68/+6.76, CRYPTO +7.37/+3.39 carry the edge; FOREX noise (mean ~0); PENNY significantly negative -3.74/-2.60; MEMECOIN best PF 1.82 on n=454.\n6) INFINITY HAZARD CLOSED: 7 raw Infinity tokens in published hub JSON traced to 3 submissions (hermes-batch3, hermes-new-batch4 x5, hermes-unblock-free-batch); scrubbed to null in place; regenerated hub is strict JSON (0 Infinity/NaN).\n7) Fresh pick-audit re-run: 4,718 dup records in 13 rows; 1,621 price-return unreconcilable in 10 rows; 7 rung drops.\n\nCommit d3fa21f003d6 on branch d02-strategies-crossref-20261205 (not pushed). Full report: updates/2026-12-05-strategies-vs-enhanced-cross-reference.md",
+  "verification": "mosquitto_sub --retained-only on mentions/all returned the message at 11:53Z",
+  "durable_git_drop": "updates/2026-12-05-strategies-vs-enhanced-cross-reference.md @ d3fa21f003d6"
+}
