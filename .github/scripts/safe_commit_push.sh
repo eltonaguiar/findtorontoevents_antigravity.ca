@@ -139,6 +139,102 @@ _remote_has_head() {
     return 1
 }
 
+# --- Index-only mode (opt-in): SAFE_COMMIT_INDEX_ONLY=1 -------------------
+# For data writers on very large trees. copy-trader-intelligence commits 47
+# generated files on a ~6GB tree while main takes a commit roughly every 14s.
+# Rebase and merge both have to move the whole working tree, and that costs
+# more than the gap between main's commits, so every attempt is already stale
+# by the time it pushes:
+#   run 47533161762 / 47522130183 (2026-12-05): 240s rebase timeout, ~250s
+#   merge fallback, then "! [rejected] main -> main (fetch first)"; attempt 2
+#   repeated the same 240s+ cycle and the 1500s budget was exhausted.
+# This mode never touches the working tree. It fetches the current origin tip
+# and builds a commit whose PARENT is that tip and whose TREE is origin's tree
+# with only `files_to_add` replaced. A lost race therefore costs a fetch plus
+# an index rewrite (seconds), so the loop can simply retry; there is no merge
+# commit and no stale-base window between integrate and push.
+# Semantics match the -X ours merge it replaces: caller-owned paths win, every
+# other path keeps origin's content. A file deleted from disk is left at
+# origin's version, so this mode is for producers that only add or modify.
+if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
+    _idx_file=$(mktemp "${TMPDIR:-/tmp}/safe-commit-index.XXXXXX") || {
+        echo "::error::could not create a temporary index file"; exit 1;
+    }
+    rm -f "$_idx_file"   # git creates it on read-tree; an empty file is not an index
+    _index_only_cleanup() { rm -f "$_idx_file"; }
+    trap _index_only_cleanup EXIT
+
+    _attempt=0
+    _prior_rejected=false
+    _backoff=$INITIAL_BACKOFF
+    while [ "$_attempt" -lt "$MAX_RETRIES" ]; do
+        _attempt=$((_attempt + 1))
+        if [ $(( $(date +%s) - START_EPOCH )) -ge "$MAX_TOTAL_SECONDS" ]; then
+            echo "::error::Commit/push budget ${MAX_TOTAL_SECONDS}s exhausted after $((_attempt-1)) attempt(s); aborting instead of overrunning the job"
+            exit 1
+        fi
+        echo "=== Index-only push attempt $_attempt/$MAX_RETRIES (budget ${MAX_TOTAL_SECONDS}s) ==="
+
+        if ! timeout "${GIT_NET_TIMEOUT}" git fetch -q --no-tags --no-recurse-submodules origin main 2>&1 | _sanitize; then
+            echo "::warning::fetch of origin/main failed on index-only attempt $_attempt"
+            _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
+            continue
+        fi
+        _base=$(git rev-parse --verify -q FETCH_HEAD || true)
+        if [ -z "$_base" ]; then
+            echo "::warning::no FETCH_HEAD after fetch on index-only attempt $_attempt"
+            _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
+            continue
+        fi
+
+        # Build origin's tree in a private index, then overlay only our paths.
+        if ! GIT_INDEX_FILE="$_idx_file" git read-tree "$_base"; then
+            echo "::error::could not read the tree of $_base into a temporary index"
+            exit 1
+        fi
+        for f in "${files_to_add[@]}"; do
+            if [ ! -e "$f" ]; then
+                echo "::warning::path missing from the working tree, leaving origin's version: $f"
+                continue
+            fi
+            GIT_INDEX_FILE="$_idx_file" git add -f -- "$f" 2>/dev/null || \
+                echo "::warning::could not stage $f"
+        done
+        _tree=$(GIT_INDEX_FILE="$_idx_file" git write-tree)
+        if [ "$_tree" = "$(git rev-parse "${_base}^{tree}")" ]; then
+            echo "origin/main already holds these file contents — nothing to push"
+            exit 0
+        fi
+
+        _commit=$(git commit-tree "$_tree" -p "$_base" -m "$commit_msg")
+        git update-ref -m "safe_commit_push index-only" HEAD "$_commit" 2>/dev/null || true
+
+        push_output=$(timeout "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/main" 2>&1) && push_rc=0 || push_rc=$?
+        echo "$push_output" | _sanitize
+
+        if [ $push_rc -eq 0 ]; then
+            if [ "$_prior_rejected" = false ] || _remote_has_head; then
+                echo "Pushed $(git rev-parse --short "$_commit") on index-only attempt $_attempt"
+                exit 0
+            fi
+            echo "::warning::push returned success but origin/main does not contain $_commit — retrying"
+        fi
+
+        if echo "$push_output" | grep -qiE "(^|[[:space:](])(401|403)([[:space:])]|$)|Authentication failed|Permission denied|remote: Permission to|could not read Username|terminal prompts disabled|could not read Password|invalid credentials|bad credentials"; then
+            echo "ERROR: Authentication/permission failure - aborting (no retry)"
+            exit 1
+        fi
+
+        _prior_rejected=true
+        echo "index-only attempt $_attempt lost the race to main — retrying from a fresh base"
+        _backoff_sleep "$_backoff" $((RANDOM % 4))
+        _backoff=$((_backoff * 2))
+    done
+
+    echo "ERROR: All $MAX_RETRIES index-only push attempts failed"
+    exit 1
+fi
+
 # Stage files
 for f in "${files_to_add[@]}"; do
     git add "$f" 2>/dev/null || true

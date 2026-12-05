@@ -200,3 +200,80 @@ def test_shallow_checkout_forty_commits_behind_preserves_changes(repositories, r
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
     assert git(remote, "show", "main:shared.txt") == "base"
     assert (worker / "shared.txt").read_text() == "local unowned edit\n"
+
+
+# --- SAFE_COMMIT_INDEX_ONLY: re-parent onto the current tip, never merge ---
+#
+# copy-trader-intelligence lost every push race because integrating a ~6GB tree
+# (240s rebase timeout + ~250s merge) outlasts the gap between main's commits.
+# Index-only mode builds the commit directly on the fetched tip instead, so a
+# lost race costs one cheap retry. These tests pin that behaviour: no pull, no
+# rebase, no merge commit, and origin's copy of unowned files is preserved.
+
+
+def _index_only(monkeypatch):
+    monkeypatch.setenv("SAFE_COMMIT_INDEX_ONLY", "1")
+    # The runner stubs sleep, but keep the intent explicit: no jitter.
+    monkeypatch.setenv("SAFE_COMMIT_INITIAL_JITTER_MAX", "0")
+
+
+def test_index_only_mode_reparents_onto_current_tip(repositories, runner, monkeypatch):
+    remote, seed, worker = repositories
+    _index_only(monkeypatch)
+    for index in range(40):
+        (seed / "remote-only.txt").write_text(f"remote update {index}\n")
+        git(seed, "add", "remote-only.txt")
+        git(seed, "commit", "-m", f"remote update {index}")
+    git(seed, "push", "origin", "main")
+    tip = git(remote, "rev-parse", "main")
+
+    result, pushes, calls = runner(worker)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1, "a fresh base on attempt 1 must need exactly one push"
+    log = calls.read_text().splitlines()
+    assert not [line for line in log if line.startswith(("pull", "rebase", "stash"))], log
+    assert "index-only attempt" in result.stdout
+
+    # Our paths win, origin keeps everything else, and no merge commit exists.
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+    assert git(remote, "show", "main:shared.txt") == "base"
+    assert git(remote, "show", "main:remote-only.txt") == "remote update 39"
+    assert git(remote, "rev-list", "--count", "main") == "42"
+    assert git(remote, "rev-parse", "main^") == tip
+    # The unowned local edit is reported, not published.
+    assert (worker / "shared.txt").read_text() == "local unowned edit\n"
+
+
+def test_index_only_mode_recovers_from_a_lost_race(repositories, runner, monkeypatch):
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+
+    result, pushes, _ = runner(
+        worker, "! [rejected] main -> main (fetch first)", rejects=1,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 2, "the retry must rebuild on a fresh base, not reuse the rejected one"
+    assert "lost the race to main" in result.stdout
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+
+
+def test_index_only_mode_skips_push_when_contents_already_match(repositories, runner, monkeypatch):
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+    (worker / "generated.json").write_text('{"value": "base"}\n')
+
+    result, pushes, _ = runner(worker)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 0
+    assert "nothing to push" in result.stdout
+
+
+def test_index_only_mode_is_off_by_default(repositories, runner):
+    _, _, worker = repositories
+    result, _, calls = runner(worker)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Index-only" not in result.stdout
+    assert [line for line in calls.read_text().splitlines() if line.startswith("pull")]
