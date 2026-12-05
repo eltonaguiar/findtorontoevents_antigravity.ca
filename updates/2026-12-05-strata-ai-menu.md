@@ -61,9 +61,12 @@ scripts do not depend on this repo's working tree.
 
 ## Known gaps
 
-- Qwen4 Ultra has still never been generation-tested on this box. The menu
-  says so out loud before launching, and `--plan` exists to inspect the launch
-  without spending RAM/GPU.
+- ~~Qwen4 Ultra has never been generation-tested.~~ **Superseded 2026-12-05:**
+  Qwen4 Ultra was launched through `strata-qwen4` and generated for real —
+  `qwen4-35b-a3b-ultra`, 131072 context, ~52 tok/s, OpenAI endpoint on
+  `http://127.0.0.1:8082/v1`, multi-turn tool calling intact. The menu still
+  warns that the shared server may be using the same RAM/GPU before starting.
+  `--plan` remains the way to inspect a launch without spending memory.
 - `strata-status` only finds servers started as `strata serve` or via the
   installed `control/serve/server.py`; a server started under a different
   wrapper will not be discovered and the menu falls back to

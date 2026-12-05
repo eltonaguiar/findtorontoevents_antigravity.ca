@@ -207,7 +207,7 @@ except (ValueError, KeyError, TypeError, AssertionError):
     echo "Qwen4 port $port is occupied; choose a different --port." >&2
     return 1
   fi
-  echo "Qwen4 has not been generation-tested. The shared server may be using the same RAM/GPU."
+  echo "Qwen4 Ultra is generation-tested here (~52 tok/s, 131072 ctx on :8082). The shared server may still be using the same RAM/GPU."
   confirm_start "Have resources and any impact on the existing server been coordinated?" || {
     echo "Launch cancelled."
     return 0
