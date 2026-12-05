@@ -134,9 +134,45 @@ Fix applied in this branch: `GIT_NET_TIMEOUT: "420"` for the workflow (one fetch
 plus a retry fits the 1500 s budget), and the helper now prints the fetch's rc and
 elapsed time so a killed fetch can never again be mistaken for a lost race.
 
-## 5. Not yet verified
+## 5. Second attempt (run 47555293590): the fetch was the entire cost
 
-A re-dispatched run on this branch is still the end-to-end proof: it must reach
+With `GIT_NET_TIMEOUT=420` and the rc/elapsed logging in place, the answer was
+unambiguous — four attempts, every one killed by the timeout:
+
+```
+=== Index-only push attempt 1/8 (budget 1500s) ===
+##[warning]fetch of origin/main failed rc=124 after 420s (GIT_NET_TIMEOUT=420s)
+... attempt 2: rc=124 after 420s ... attempt 3: rc=124 after 420s ...
+##[error]Commit/push budget 1500s exhausted before backoff; aborting
+```
+
+**A full `git fetch origin main` of this repository takes longer than seven
+minutes on the hosted runner.** Not the merge, not the rebase, not the conflict
+resolution — the download. That also explains the original 240 s rebase timeout
+and the "merge fallback" that never seemed to integrate anything: the fallback's
+`git pull --no-rebase ... || true` was hitting the same wall and being ignored, so
+the push was always against an unchanged base.
+
+The download is not necessary. This mode builds the tree from origin's **tree**
+objects plus files already on disk; it never reads origin's blob contents. So it
+now asks for a blobless fetch first:
+
+```
+$ git clone --filter=blob:none --depth=1 --no-checkout <repo>
+real 0m0.540s        # 52,062 files, 1.8 MB of objects
+$ git fetch --filter=blob:none ... (incremental)   real 0m0.291s
+```
+
+against >420 s for the same repository fetched with blobs. `read-tree`, `add`,
+`write-tree` and `commit-tree` all work in under 0.3 s on that blobless clone.
+`SAFE_COMMIT_BLOBLESS_FETCH` defaults to `1`; if the server or the local git
+refuses the filter, the helper falls back to a full fetch in the same attempt, so
+the failure mode is the old behaviour rather than a new one. `GIT_NET_TIMEOUT`
+rises to 600 s to cover that fallback.
+
+## 6. Not yet verified
+
+A run dispatched after the blobless change is still the end-to-end proof: it must reach
 the commit step (~35 min) and print `fetched origin/main (...) in <n>s` followed
 by `Pushed <sha> on index-only attempt N`. Until then this fix is verified by
 unit tests, a real-repo local probe (52,053-file tree, concurrent writer landing
