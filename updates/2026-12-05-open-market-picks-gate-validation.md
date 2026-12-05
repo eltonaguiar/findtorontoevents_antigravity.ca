@@ -160,9 +160,16 @@ a paper pick; until then the correct action is NO TRADE.
 
 ## 6. COMS update
 
-Retained broadcast to `mentions/all` sent after this file was committed
-(see `.coms_outbox/` mirror). Content: market-open set, regime verdict, gate
-findings, the three cards, and the checkpoint schedule.
+Retained broadcast to `mentions/all` sent at 2026-12-05T13:19Z and **verified
+retained on the broker** via `mosquitto_sub --retained-only` (see
+`.coms_outbox/2026-12-05T1319Z_zoo-open-market-picks-gate-validation.json`
+mirror). Content: market-open set, regime verdict, gate findings, the three
+cards, and the checkpoint schedule.
+
+Process note: the first attempt (~13:12Z, inline argv) printed "sent" but never
+reached the broker — the retained snapshot did not contain it. Resent via
+`--file` and verified. Lesson recorded in the outbox mirror: for long COMS
+payloads use `--file`, and always verify retention before claiming delivery.
 
 ## 7. Reproduce
 
