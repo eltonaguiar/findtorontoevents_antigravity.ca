@@ -374,8 +374,11 @@ FAMILIES = [
 
 # ----------------------------------------------------------------------- data
 def bars(sym):
-    safe = sym.replace("=", "_").replace("^", "").replace("/", "_")
-    path = CACHE / ("%s_1d.csv" % safe)
+    from panel_paths import panel_file
+    p = panel_file(sym)
+    if p is None:
+        raise FileNotFoundError(sym)
+    path = __import__("pathlib").Path(p)
     if not path.exists():
         raise FileNotFoundError(sym)
     out = []
