@@ -4250,11 +4250,11 @@ JSON_PICK_SOURCES.append((
     None,  # no separate closed-pick file; resolved via universal resolver
 ))
 
-# STOCKSUNIFY2 sibling-repo equity picks (top-7 swarm #1 2026-05-08).
-# Pulled daily by .github/workflows/stocksunify2-pull.yml from
-# https://github.com/eltonaguiar/STOCKSUNIFY2 main branch and transformed
-# by tools/sync_stocksunify2.py into the standard active-picks schema.
-# Source repo's `data/daily-stocks.json` schema:
+# STOCKSUNIFY2 equity picks (top-7 swarm #1 2026-05-08). The ledger is now
+# generated IN-REPO by .github/workflows/stocksunify2-ledger-port.yml into
+# `data/daily-stocks.json`; .github/workflows/stocksunify2-pull.yml runs
+# tools/sync_stocksunify2.py daily to transform it into the standard active-picks
+# schema. In-repo `data/daily-stocks.json` schema:
 #   { lastUpdated, totalPicks, stocks: [{symbol, rating, algorithm, score,
 #     entryPrice, stopLoss, ...}] }
 # Sync writes audit_dashboard/data/stocksunify2_active_picks.json with

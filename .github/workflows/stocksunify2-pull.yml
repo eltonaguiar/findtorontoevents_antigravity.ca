@@ -1,9 +1,9 @@
-name: STOCKSUNIFY2 daily-stocks pull
+name: STOCKSUNIFY2 daily-stocks sync (in-repo ledger)
 run-name: "${{ github.workflow }} · ${{ github.event_name }} · ${{ github.sha }}"
 
 on:
   schedule:
-    - cron: '14 13 * * *'  # 13:05 UTC — runs after STOCKSUNIFY2 generates (~13:00 UTC)
+    - cron: '14 13 * * *'  # 13:05 UTC — consumes the in-repo ledger (data/daily-stocks.json) committed by stocksunify2-ledger-port.yml
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Sync STOCKSUNIFY2 picks
+      - name: Sync stocksunify2 active picks from in-repo ledger
         run: python tools/sync_stocksunify2.py
 
       - name: Show diff
