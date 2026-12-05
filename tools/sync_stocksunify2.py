@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Pull STOCKSUNIFY2 daily-stocks.json and emit the standard active-picks schema.
+"""Sync in-repo daily-stocks.json and emit the standard active-picks schema.
 
-STOCKSUNIFY2 is the sibling repo `eltonaguiar/STOCKSUNIFY2` that runs
-multiple equity algorithms (Volatility-Adjusted Momentum, Adversarial Trend,
-Replicator, etc.) and writes a daily picks file to `data/daily-stocks.json`.
+The STOCKSUNIFY2 scientific-ledger pipeline now runs IN-REPO via
+.github/workflows/stocksunify2-ledger-port.yml, which generates
+`data/daily-stocks.json` (and `data/v2/`) in this repository
+(tools/stocksunify2_port/scripts/generate-ledger.ts). The sibling repo
+`eltonaguiar/STOCKSUNIFY2` is no longer fetched cross-repo.
 
 This script:
-1. Fetches `data/daily-stocks.json` from STOCKSUNIFY2 main.
+1. Reads the repo-local `data/daily-stocks.json` produced by the ledger port.
 2. Normalizes each pick to our active-picks schema:
      symbol, direction, strategy, source, asset_class, entry_price,
      stop_loss, score, confidence, generated_at, pick_type, holding_horizon,
@@ -25,13 +27,12 @@ import json
 import os
 import re
 import sys
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+IN_PATH = REPO_ROOT / "data" / "daily-stocks.json"
 OUT_PATH = REPO_ROOT / "audit_dashboard" / "data" / "stocksunify2_active_picks.json"
-SOURCE_URL = "https://raw.githubusercontent.com/eltonaguiar/STOCKSUNIFY2/main/data/daily-stocks.json"
 
 # Alias short-form algorithm slugs so leaderboard rows for STOCKSUNIFY2
 # don't mix with the SAME algorithm name on a different exchange.
@@ -85,10 +86,15 @@ def _normalize(pick: dict) -> dict | None:
     }
 
 
-def _fetch() -> dict:
-    req = urllib.request.Request(SOURCE_URL, headers={"User-Agent": "stocksunify2-sync"})
-    with urllib.request.urlopen(req, timeout=30) as fh:
-        return json.loads(fh.read().decode("utf-8"))
+def _load() -> dict:
+    try:
+        return json.loads(IN_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        print(f"[stocksunify2_sync] input not found: {IN_PATH}", file=sys.stderr)
+        raise
+    except Exception as exc:
+        print(f"[stocksunify2_sync] read failed: {exc}", file=sys.stderr)
+        raise
 
 
 def main() -> int:
@@ -96,15 +102,14 @@ def main() -> int:
         print("[stocksunify2_sync] disabled via STOCKSUNIFY2_SYNC_DISABLED=1")
         return 0
     try:
-        raw = _fetch()
-    except Exception as exc:
-        print(f"[stocksunify2_sync] fetch failed: {exc}", file=sys.stderr)
+        raw = _load()
+    except Exception:
         return 1
     stocks = raw.get("stocks") or raw.get("picks") or []
     picks = [p for p in (_normalize(s) for s in stocks) if p]
     out = {
         "scanner": "stocksunify2",
-        "source_repo": "eltonaguiar/STOCKSUNIFY2",
+        "source_repo": "findtorontoevents_antigravity.ca (in-repo ledger data/daily-stocks.json)",
         "generated_at": raw.get("lastUpdated") or datetime.now(timezone.utc).isoformat(),
         "synced_at": datetime.now(timezone.utc).isoformat(),
         "total_picks": len(picks),

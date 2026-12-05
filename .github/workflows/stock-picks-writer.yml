@@ -3,9 +3,10 @@ name: stock_picks writer (legacy table backfill)
 # WHY: `ejaguiar1_stocks.stock_picks` is read by 11 PHP files (several served
 # live) but had NO writer in this tree or the Windows source tree, so the live
 # surfaces served data frozen at ~5,047 hours. The equity pick pipeline did not
-# break, it moved to eltonaguiar/STOCKSUNIFY2 -> tools/sync_stocksunify2.py ->
-# audit_dashboard/data/stocksunify2_active_picks.json. This workflow feeds that
-# canonical file back into the legacy table via tools/stock_picks_writer.py.
+# break, it now runs in-repo (stocksunify2-ledger-port.yml -> data/daily-stocks.json
+# -> tools/sync_stocksunify2.py -> audit_dashboard/data/stocksunify2_active_picks.json).
+# This workflow feeds that canonical file back into the legacy table via
+# tools/stock_picks_writer.py.
 #
 # SAFE BY DEFAULT: the dry run below always executes; the write step only runs
 # when the repo variable STOCK_PICKS_WRITER_ENABLED is 'true' (or a manual
