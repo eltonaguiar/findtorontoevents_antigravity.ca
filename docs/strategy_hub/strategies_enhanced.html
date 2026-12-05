@@ -607,6 +607,14 @@ async function init() {
   }
 }
 
+function parseHubJSON(text) {
+  // Python's json.dumps emits bare Infinity / NaN for non-finite floats, and
+  // JSON.parse rejects those tokens. One `"pf": Infinity` in strategies_hub.json
+  // used to abort the whole page with "Unexpected token 'I'" - so neutralise the
+  // tokens only where they sit in value position, leaving any string content alone.
+  return JSON.parse(text.replace(/([:\[,])\s*(-?Infinity|NaN)\s*(?=[,}\]])/g, '$1 null'));
+}
+
 async function loadData() {
   const [strategiesRes, tradesRes, ledgerRes] = await Promise.all([
     fetch('/code/docs/strategy_hub/strategies_hub.json'),
@@ -614,12 +622,12 @@ async function loadData() {
     fetch('/code/research/theory_lab/explore_ledger.json').catch(() => ({ok:false}))
   ]);
   
-  const hub = await strategiesRes.json();
+  const hub = parseHubJSON(await strategiesRes.text());
   allStrategies = hub.strategies || [];
   
   // Load trades from hub if available
   if (tradesRes.ok) {
-    const tradesData = await tradesRes.json();
+    const tradesData = parseHubJSON(await tradesRes.text());
     allTrades = tradesData.trades || [];
   } else {
     // Fallback: extract from strategy evidence
@@ -961,10 +969,12 @@ function renderTrades() {
   trades = trades.filter(t => strategyIds.has(t.strategy_id));
   
   // Group trades
+  // 7,173 of the hub's trades carry no symbol (FX rows are keyed by pair), so the
+  // sort has to tolerate a missing key instead of throwing on localeCompare.
   if (group === 'symbol') {
-    trades.sort((a,b) => a.symbol.localeCompare(b.symbol));
+    trades.sort((a,b) => String(a.symbol || '').localeCompare(String(b.symbol || '')));
   } else if (group === 'strategy') {
-    trades.sort((a,b) => a.strategy_id.localeCompare(b.strategy_id));
+    trades.sort((a,b) => String(a.strategy_id || '').localeCompare(String(b.strategy_id || '')));
   }
   
   const start = (tradesPageNum - 1) * tradesPerPage;
@@ -975,7 +985,7 @@ function renderTrades() {
     <tr class="row" data-index="${start + idx}" onclick="toggleTradeDetail(${start + idx})">
       <td><button class="btn secondary" style="padding:1px 6px;font-size:.7rem;" onclick="event.stopPropagation();toggleTradeDetail(${start + idx})">+</button></td>
       <td>${escapeHtml(t.strategy_id)}</td>
-      <td>${escapeHtml(t.symbol)}</td>
+      <td>${escapeHtml(t.symbol || '—')}</td>
       <td>${escapeHtml(t.side)}</td>
       <td class="num">${fmtPrice(t.entry_px)}</td>
       <td class="num">${fmtPrice(t.exit_px)}</td>
@@ -1301,41 +1311,56 @@ function renderFalsifiers() {
   const filter = document.getElementById('falsifier-filter').value;
   const falsifiers = extractFalsifiers().filter(f => {
     if (filter === 'fired') return f.fired;
-    if (filter === 'held') return !f.fired;
+    if (filter === 'held') return f.held;
     if (filter === 'unreadable') return f.unreadable;
     return true;
   });
   
   const tbody = document.getElementById('falsifier-body');
-  tbody.innerHTML = falsifiers.map(f => `
+  tbody.innerHTML = falsifiers.map(f => {
+    const cls = f.fired ? 'ELIMINATED' : f.held ? 'CANDIDATE' : 'OBSERVE';
+    const label = f.fired ? 'FIRED' : f.held ? 'HELD' : f.unreadable ? 'UNREADABLE' : 'NOT EVALUATED';
+    return `
     <tr class="row">
       <td>${escapeHtml(f.strategy_id)}</td>
       <td>${escapeHtml(f.falsifier)}</td>
-      <td><span class="status s-${f.fired ? 'ELIMINATED' : 'CANDIDATE'}">${f.fired ? 'FIRED' : 'HELD'}</span></td>
-      <td class="num">${f.n_at_fire || '—'}</td>
-      <td class="num">${f.mean_at_fire ? fmtPct(f.mean_at_fire) : '—'}</td>
-      <td class="num">${f.t_at_fire ? fmtNum(f.t_at_fire) : '—'}</td>
+      <td><span class="status s-${cls}">${label}</span></td>
+      <td class="num">${f.n_at_fire ?? '—'}</td>
+      <td class="num">${f.mean_at_fire != null ? fmtPct(f.mean_at_fire) : '—'}</td>
+      <td class="num">${f.t_at_fire != null ? fmtNum(f.t_at_fire) : '—'}</td>
       <td>${escapeHtml(f.type)}</td>
-      <td>${escapeHtml(f.eval_status || (f.fired ? 'EVALUATED' : 'PENDING'))}</td>
-    </tr>
-  `).join('');
+      <td>${escapeHtml(f.eval_status)}</td>
+    </tr>`;
+  }).join('');
 }
 
 function extractFalsifiers() {
+  // falsifier_state / falsifier_reason are computed upstream (strategy_hub builder).
+  // Earlier this tab hardcoded fired:false, so all 263 rows read "UNEVALUATED"
+  // even though 63 had actually triggered and 103 had been checked and held.
   const falsifiers = [];
   allStrategies.forEach(s => {
-    if (s.falsifier) {
-      falsifiers.push({
-        strategy_id: s.id,
-        falsifier: s.falsifier,
-        fired: false, // Would need actual evaluation
-        n_at_fire: null,
-        mean_at_fire: null,
-        t_at_fire: null,
-        type: classifyFalsifier(s.falsifier),
-        eval_status: 'UNEVALUATED'
-      });
-    }
+    if (!s.falsifier) return;
+    const state = (s.falsifier_state || '').trim();
+    const lower = state.toLowerCase();
+    const fired = lower.startsWith('triggered');
+    const held = lower.includes('not triggered');
+    const unreadable = !fired && !held && (lower.includes('unparsed') ||
+      lower.includes('not evaluable') || lower.includes('not applicable'));
+    falsifiers.push({
+      strategy_id: s.id,
+      falsifier: s.falsifier,
+      fired,
+      held,
+      unreadable,
+      n_at_fire: fired ? (s.evidence?.n ?? null) : null,
+      mean_at_fire: fired ? (s.evidence?.mean_net_pct ?? null) : null,
+      t_at_fire: fired ? (s.evidence?.t ?? null) : null,
+      type: classifyFalsifier(s.falsifier),
+      eval_status: state
+        ? (s.falsifier_reason ? `${state} — ${s.falsifier_reason}` : state)
+        : 'NOT EVALUATED (no falsifier_state on this row)'
+    });
   });
   return falsifiers;
 }
@@ -1374,8 +1399,14 @@ function renderOOS() {
 }
 
 function computeOOSBreakdown(splitDate = '2019-01-01') {
-  const results = [];
-  filteredStrategies.forEach(s => {
+  // Was filteredStrategies.forEach(...).filter(Boolean), i.e. .filter on forEach's
+  // undefined return - the tab threw before rendering a single row.
+  const pfOf = (arr) => {
+    const win = arr.filter(t => t.net_pct > 0).reduce((s,t) => s + t.net_pct, 0);
+    const loss = Math.abs(arr.filter(t => t.net_pct <= 0).reduce((s,t) => s + t.net_pct, 0));
+    return loss > 0 ? win / loss : null;   // 0 losses is undefined PF, not Infinity
+  };
+  return filteredStrategies.map(s => {
     const trades = allTrades.filter(t => t.strategy_id === s.id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
     if (trades.length < 10) return;
     
@@ -1383,13 +1414,18 @@ function computeOOSBreakdown(splitDate = '2019-01-01') {
     const oosTrades = trades.filter(t => t.exit_ts >= splitDate);
     if (isTrades.length < 5 || oosTrades.length < 5) return;
     
+    const tOf = (arr, mean) => {
+      const sd = Math.sqrt(arr.reduce((s,t) => s + Math.pow(t.net_pct - mean, 2), 0) / (arr.length - 1));
+      const t = mean / (sd / Math.sqrt(arr.length));
+      return Number.isFinite(t) ? t : null;   // zero-variance sample has no t
+    };
     const isMean = isTrades.reduce((s,t) => s + t.net_pct, 0) / isTrades.length;
-    const isT = isMean / (Math.sqrt(isTrades.reduce((s,t) => s + Math.pow(t.net_pct - isMean, 2), 0) / (isTrades.length - 1)) / Math.sqrt(isTrades.length));
-    const isPF = isTrades.filter(t => t.net_pct > 0).reduce((s,t) => s + t.net_pct, 0) / Math.abs(isTrades.filter(t => t.net_pct <= 0).reduce((s,t) => s + t.net_pct, 0));
+    const isT = tOf(isTrades, isMean);
+    const isPF = pfOf(isTrades);
     
     const oosMean = oosTrades.reduce((s,t) => s + t.net_pct, 0) / oosTrades.length;
-    const oosT = oosMean / (Math.sqrt(oosTrades.reduce((s,t) => s + Math.pow(t.net_pct - oosMean, 2), 0) / (oosTrades.length - 1)) / Math.sqrt(oosTrades.length));
-    const oosPF = oosTrades.filter(t => t.net_pct > 0).reduce((s,t) => s + t.net_pct, 0) / Math.abs(oosTrades.filter(t => t.net_pct <= 0).reduce((s,t) => s + t.net_pct, 0));
+    const oosT = tOf(oosTrades, oosMean);
+    const oosPF = pfOf(oosTrades);
     
     const decay = isMean - oosMean;
     let verdict = 'WEAK';
