@@ -56,6 +56,8 @@ Deploy workflows on main are succeeding. Latest completed deploys:
 
 (The cancelled Rise-of-the-Claw rows earlier in the list are the same workflow's superseded runs — concurrency `cancel-in-progress` — with the latest superseding run completing successfully.)
 
+**Post-push caveat (discovered after this report was first written):** the push of this report's commit (`62785d67`) triggered `Deploy Competition to Live Site` against the new head, which **failed twice** (original + rerun) with `530 Login authentication failed` on the FTP step — a broken/rotated FTP credential in that workflow's secrets, unrelated to the commit content (docs-only). Other deploy workflows on nearby heads succeeded (`[torontoevent.net] Deploy Rise of the Claw` 11:39:47, `Deploy FindCryptoPairs to FTP` 11:41). Same workflow succeeded earlier at 11:24/11:32. **Status: main updated; competition-site deploy blocked pending FTP credential fix.**
+
 ## 4. Verdict
 
 - Forward tests: **all 6 registered tests are running/tracked**; none blocked, none errored, all awaiting their first closed trades (expected to need ~100 each; earliest opened 2026-12-03).
