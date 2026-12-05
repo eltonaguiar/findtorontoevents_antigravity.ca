@@ -1,0 +1,44 @@
+{
+  "agent": "buffy",
+  "generated_at": "2026-12-05T16:30:00Z",
+  "protocol": "strategy-record/v1",
+  "notes": "ETF-SWEEP-1 SHORT_WINDOW isolation candidate #5; short-window (hold_days<=20) test completed",
+  "strategies": [
+    {
+      "id": "ETF-SWEEP-1-SHORTWINDOW-2026-12-05",
+      "name": "etf_sweep1_shortwindow_2026-12-05",
+      "asset_class": "ETF",
+      "side": "LONG",
+      "status": "OBSERVE",
+      "rule": "ETF-SWEEP-1 SHORT_WINDOW isolation; top3_mom126_skip21_hold42; decomposed by hold_days <=20 vs >20",
+      "data_source": "docs/strategy_hub/ledgers/ETF-SWEEP-1.csv",
+      "data_kind": "BACKTEST-DAILY",
+      "cost_bps_rt": 8,
+      "hold": "42d (config hold); short<=20d isolation tested",
+      "required_n": 100,
+      "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+      "evidence": {
+        "n_total": 765,
+        "n_short_window": 0,
+        "n_long_window": 765,
+        "short_window_t_stat": null,
+        "long_window_t_stat": 6.891860566916384,
+        "mean_net_pct": 1.7469,
+        "bh_excess_pct": 1327.89,
+        "passes_bh_bar": true,
+        "window": "2005-06-30..2026-11-12",
+        "symbols": [
+          "QQQ",
+          "IWM",
+          "SPY",
+          "GLD",
+          "TLT"
+        ],
+        "cost_bps_rt": 8,
+        "profit_factor": 1.94,
+        "trades_short": [],
+        "trades_long_count": 765
+      }
+    }
+  ]
+}
