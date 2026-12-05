@@ -590,7 +590,7 @@ def write_sidecars(by_row, res, side_dir=None):
                               "sha256_16": sha256_16(path)}
     with open(os.path.join(side_dir, "manifest.json"), "w") as fh:
         json.dump(man, fh, indent=2, sort_keys=True)
-    return len(man["row_id"])
+    return len(man["row_id"]), {v["file"] for v in man["row_id"].values()}
 
 
 # --------------------------------------------------------------------------
@@ -604,6 +604,11 @@ def main(argv=None):
                     help="how many offenders to print (default 10)")
     ap.add_argument("--no-sidecars", action="store_true",
                     help="skip the per-row CSV sidecars (cheaper run)")
+    ap.add_argument("--refresh-sidecars", action="store_true",
+                    help="overwrite the per-row CSV sidecars even when the "
+                         "directory already exists (the ledgers are this tool's "
+                         "own output; without this flag a non-empty directory is "
+                         "left untouched so a stale set is never half-replaced)")
     ap.add_argument("--check", action="store_true",
                     help="canary: exit 2 if any row is DRIFT or publishes a "
                          "claim with no ledger behind it")
@@ -640,12 +645,20 @@ def main(argv=None):
     print("\nwrote %s and %s" % (dated, alias))
 
     if not a.no_sidecars:
-        if os.path.isdir(SIDE_DIR) and os.listdir(SIDE_DIR):
-            print("sidecars NOT written: %s already exists and is not empty"
-                  % SIDE_DIR)
+        if (os.path.isdir(SIDE_DIR) and os.listdir(SIDE_DIR)
+                and not a.refresh_sidecars):
+            print("sidecars NOT written: %s already exists and is not empty "
+                  "(pass --refresh-sidecars to overwrite)" % SIDE_DIR)
         else:
-            k = write_sidecars(ledger[0], res)
+            k, written = write_sidecars(ledger[0], res)
             print("wrote %d per-row ledgers + manifest.json under %s" % (k, SIDE_DIR))
+            stale = sorted(f for f in os.listdir(SIDE_DIR)
+                           if f.endswith(".csv") and f not in written)
+            if stale:
+                print("stale sidecars left in place (their row_id is no longer "
+                      "in the log; delete by hand): %s%s"
+                      % (", ".join(stale[:10]),
+                         "" if len(stale) <= 10 else " ... (%d total)" % len(stale)))
     else:
         print("--no-sidecars: per-row CSV sidecars skipped")
     return 0
