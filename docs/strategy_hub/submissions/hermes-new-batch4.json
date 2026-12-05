@@ -11,7 +11,7 @@
       "name": "ES overnight gap reversal (gap>+0.5% short / gap<-0.5% long, 1d hold)",
       "asset_class": "FUTURES",
       "side": "BOTH",
-      "status": "ELIMINATED",
+      "status": "RETIRED",
       "status_source": "board ladder on backtest aggregate",
       "status_note": "net -0.0646% <= 0 at n=234; board ladder: ELIMINATED needs net<=0 at n>=100",
       "rule": "Daily ES=F: gap = open/prev_close - 1. gap > +0.5% -> SHORT at open, exit at close same day. gap < -0.5% -> LONG at open, exit at close same day. Cost 2 bps/side.",
@@ -3307,7 +3307,8 @@
             "rule": "HNB4-FUT-GAP-REV",
             "gap_pct": 1.2689
           }
-        ]
+        ],
+        "note": "RETIRED duplicate of FU_GAP_REVERSAL. Same strategy tested twice (this subagent partial output + canonical direct-execution backtest). Keeping canonical row FU_GAP_REVERSAL. "
       },
       "source_file": "reports/hermes_new_batch4_futures_gap_ledger.json",
       "code_path": "tools/hermes_new_batch4_backtest.py",
@@ -3320,7 +3321,7 @@
       "name": "Penny volume-weighted dip-buy (vol>5x avg & RSI14<30, 3d hold, -7% stop)",
       "asset_class": "EQUITY",
       "side": "LONG",
-      "status": "ELIMINATED",
+      "status": "RETIRED",
       "status_source": "board ladder on backtest aggregate",
       "status_note": "net -0.4962% <= 0 at n=347; board ladder: ELIMINATED needs net<=0 at n>=100",
       "rule": "Universe data/penny_universe_expanded.json (129 symbols). Signal: volume > 5x prior-20-session avg volume AND RSI(14) < 30. LONG at close, hold 3 sessions, exit at close; -7% intraday stop. Cost 30 bps/side.",
@@ -8892,7 +8893,8 @@
             "entry_rsi": 26.498,
             "vol_ratio": 5.822
           }
-        ]
+        ],
+        "note": "RETIRED duplicate of PC_VOL_DIP_BUY. Same strategy tested twice (this subagent partial output + canonical direct-execution backtest). Keeping canonical row PC_VOL_DIP_BUY. "
       },
       "source_file": "reports/hermes_new_batch4_penny_dipbuy_ledger.json",
       "code_path": "tools/hermes_new_batch4_backtest.py",
