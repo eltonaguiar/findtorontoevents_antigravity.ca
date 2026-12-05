@@ -391,6 +391,7 @@ def seed_self():
         key = r["name"] if r["name"] in led else slug(r["name"])
         if key in led:
             v = led[key]
+            _normalize_trades(v["trades"])
             r["evidence"] = {"n": len(v["trades"]), "window": v["window"],
                              "universe": v["universe"], "trades": v["trades"]}
             r["status"] = "OBSERVE"
@@ -414,6 +415,7 @@ def seed_self():
                 trs = v.get("trades") or []
                 if not trs:
                     continue
+                _normalize_trades(trs)
                 r["evidence"] = {"n": len(trs), "window": v.get("window"),
                                  "universe": v.get("universe"), "trades": trs}
                 # A family proxy on a representative basket is measurable but is NOT the
@@ -454,6 +456,7 @@ def seed_self():
             base = dict(v.get("row") or {})
             if not trs or not base:
                 continue
+            _normalize_trades(trs)
             ev = {"n": len(trs), "window": v.get("window"), "universe": v.get("universe"),
                   "trades": trs,
                   "measure_note": "buy-and-hold baseline: one trade per calendar year, vendor closes, no dividends"}
@@ -484,6 +487,7 @@ def seed_self():
         for name in sorted(ebrules):
             v = ebrules[name]
             trs = v.get("trades") or []
+            _normalize_trades(trs)
             vals = [float(t["net_pct"]) for t in trs]
             n = len(vals)
             if not n:
@@ -665,6 +669,7 @@ def ingest():
                 errors.append(f"{d.get('agent')}/{s['id']}: bad status {s['status']}")
                 continue
             ev = s.get("evidence") or {}
+            _normalize_trades(ev.get("trades"))
             s = dict(s)
             s["agent"] = d.get("agent")
             s["source_file"] = os.path.basename(p)
@@ -911,7 +916,51 @@ def _dts(x):
         try:
             return _dt.datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S")
         except ValueError:
-            return None
+            try:
+                return _dt.datetime.strptime(s[:10], "%Y-%m-%d")
+            except ValueError:
+                return None
+
+
+# Some ledgers pack the instrument into the side token ('LONG_ETH',
+# 'SHORT_USDCHF=X', 'BUY ES=F') with no separate symbol/ticker/proxy field,
+# and stamp trades with dates only (entry_date/exit_date, or an entry_ts with
+# no clock). Normalising here, once, means every consumer - the ladder, the
+# per-symbol breakdown, the closed-trades table, trade_log.csv and the DB -
+# sees a recovered symbol, a bare direction side and a parseable timestamp.
+_SIDE_TOKEN_RE = re.compile(r"^(?P<dir>LONG|SHORT|BUY|SELL)(?:_|\s|-)+(?P<sym>.+)$", re.I)
+
+
+def _normalize_trade(x):
+    """Canonicalise one trade dict in place; idempotent.
+
+    (1) If the trade has no symbol/ticker/proxy but its side carries the
+    instrument ('LONG_ETH', 'SHORT_USDCHF=X', 'BUY ES=F'), split side into a
+    bare direction + the recovered symbol.
+    (2) Promote date-only stamps (entry_date/exit_date) into the entry_ts/
+    exit_ts fields the rest of the hub reads, so the stamp is classified
+    'date_only' and rendered as a date with a '(date)' qualifier.
+    """
+    if not isinstance(x, dict):
+        return x
+    if not (x.get("symbol") or x.get("ticker") or x.get("proxy")):
+        side = str(x.get("side") or "").strip()
+        m = _SIDE_TOKEN_RE.match(side)
+        if m:
+            x["side"] = m.group("dir").upper()
+            x["symbol"] = m.group("sym").strip()
+    if not x.get("entry_ts") and x.get("entry_date"):
+        x["entry_ts"] = x["entry_date"]
+    if not x.get("exit_ts") and x.get("exit_date"):
+        x["exit_ts"] = x["exit_date"]
+    return x
+
+
+def _normalize_trades(trs):
+    if isinstance(trs, list):
+        for t in trs:
+            _normalize_trade(t)
+    return trs
 
 
 def benchmark_vs_spy(s):
@@ -1298,7 +1347,8 @@ def symbol_stats(trades):
     """
     by = {}
     for t_ in trades:
-        s = t_.get("symbol") or "?"
+        t_ = _normalize_trade(t_)
+        s = t_.get("symbol") or "n/a"
         b = by.setdefault(s, {"symbol": s, "nets": [], "holds": [], "first": None,
                               "last": None, "long": 0, "short": 0})
         if isinstance(t_.get("net_pct"), (int, float)):
@@ -1330,6 +1380,7 @@ def symbol_stats(trades):
 
 def span_stats(trades):
     """Calendar span and trade rate: what the return % is actually per."""
+    trades = [_normalize_trade(x) for x in trades]
     ds = [( _dts(x.get("entry_ts") or x.get("signal_ts")), _dts(x.get("exit_ts") or x.get("entry_ts")))
           for x in trades]
     ds = [(a, b) for a, b in ds if a]
@@ -1428,6 +1479,7 @@ def _bracket_ok(x):
 
 def _trade_row(s, x, idx=0):
     """One closed trade, normalised for display and for trade_log.csv."""
+    x = _normalize_trade(x)
     _kind = _stamp_kind(x.get("entry_ts") or x.get("signal_ts"), x.get("exit_ts"))
     _date_only = (_kind == "date_only")
     eu, ee = _stamp(x.get("entry_ts") or x.get("signal_ts"), _date_only)
@@ -1437,7 +1489,7 @@ def _trade_row(s, x, idx=0):
     return {
         "trade_id": "%s:%s:%d" % (s.get("agent"), s.get("id"), idx),
         "agent": s.get("agent"), "row_id": s.get("id"), "row": s.get("name"),
-        "symbol": x.get("symbol"), "side": x.get("side"),
+        "symbol": x.get("symbol") or "n/a", "side": x.get("side"),
         "entry_utc": eu, "entry_et": ee, "exit_utc": xu, "exit_et": xe,
         "hold_days": round((b - a).total_seconds() / 86400.0, 2) if (a and b) else None,
         "gross_pct": x.get("gross_pct"), "net_pct": x.get("net_pct"),
@@ -4358,6 +4410,7 @@ def apply_measured_ledgers(rows):
             continue
         v, fn = hit
         s = v.get("summary") or {}
+        _normalize_trades(v["trades"])
         r["evidence"] = {
             "n": len(v["trades"]), "window": v.get("window"),
             "universe": v.get("universe"), "trades": v["trades"],
