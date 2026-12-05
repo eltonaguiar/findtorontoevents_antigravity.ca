@@ -56,12 +56,6 @@ CACHE_SYMBOLS = ["NVDA", "MSFT", "AAPL", "SPY", "QQQ",
                  "GLD", "VIX", "VIX3M", "VXX"]
 
 
-# Panel name -> yfinance ticker, where they differ. yfinance has no "VIX"; the
-# index series are ^VIX and ^VIX3M, and without this the fetch silently returned
-# no rows and the vol-regime strategies were skipped (run 47531726374).
-YF_TICKER = {"VIX": "^VIX", "VIX3M": "^VIX3M"}
-
-
 def _write_target(sym):
     """Where a freshly downloaded series belongs: the ticker-as-is spelling.
 
@@ -112,7 +106,7 @@ def ensure_cache(fetch=True):
     os.makedirs(HUB, exist_ok=True)
     for sym in missing:
         try:
-            raw = yf.download(YF_TICKER.get(sym, sym), period="max", interval="1d",
+            raw = yf.download(sym, period="max", interval="1d",
                               auto_adjust=False, progress=False)
         except Exception as exc:
             print(f"[WARN] yfinance download failed for {sym}: {exc}")

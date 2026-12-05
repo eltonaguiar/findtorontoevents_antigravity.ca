@@ -29,21 +29,7 @@ on:
     # :53 past each hour, clear of :10 :17 :23 :35 :41 and the etf 05/35 marks.
     - cron: '53 * * * *'
   # Run on pushes that touch the ledger so a bad emit is caught immediately.
-  #
-  # MAIN ONLY, and that is load-bearing. This job COMMITS a `[skip ci]`
-  # provenance commit and pushes it to whichever ref it runs on (safe_push.sh
-  # targets GITHUB_REF_NAME). A `paths:` filter alone does not keep it off PR
-  # branches: a `git rebase origin/main` publishes main's provenance commits as
-  # part of the branch's push range, so the filter matches and the job runs on
-  # the branch. The `[skip ci]` commit then lands on the PR head, which
-  # suppresses every registered workflow for that push -- the PR flips to "no
-  # checks reported" and its merge state stops computing. Observed 2026-12-05
-  # on four branches in one afternoon (fix/gha-ml-okx-history-and-silent-fails,
-  # copilot/hub-audit-d3cc, hermes/restore-missing-hub-harnesses,
-  # oos-fanout-2026-12-05). The anchor belongs on main; branches are not
-  # anchored.
   push:
-    branches: [main]
     paths:
       - 'reports/provenance/**'
       - 'tools/provenance_ledger.py'
