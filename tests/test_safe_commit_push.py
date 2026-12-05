@@ -234,6 +234,9 @@ def test_index_only_mode_reparents_onto_current_tip(repositories, runner, monkey
     log = calls.read_text().splitlines()
     assert not [line for line in log if line.startswith(("pull", "rebase", "stash"))], log
     assert "index-only attempt" in result.stdout
+    # The fetch must ask for trees+commits only: on the real repo a full fetch
+    # exceeds 420s on a hosted runner while a blobless one takes under a second.
+    assert [line for line in log if line.startswith("fetch") and "--filter=blob:none" in line], log
 
     # Our paths win, origin keeps everything else, and no merge commit exists.
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
