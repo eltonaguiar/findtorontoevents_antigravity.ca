@@ -16,7 +16,8 @@
 || 9 | 2026-12-06T04:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (FU_MULTI_TREND, ETF_MOM_126_3_42_21, ETF_SECTOR_ROT_63, MA_CROSS_RIBBON_QQQ, CRYPTO_BTC_TREND) — commit f16329ce30e |
 || 10 | 2026-12-06T04:30:00 | COMPLETED | regime filter v3 data population — sixty_three_low/sixty_three_hi added for all 66 CANDIDATE rows (commit eccb46448c2); COMS re-arm published |
 ||| 11 | 2026-12-06T05:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (ET-02, ET-03, ET-04, ET-05, ET-07); commits 9542b56852d (findtorontoevents_repo) + c9541944 (antigravity.ca.clone) |
-|| 12 | 2026-12-06T05:30:00 | RUNNING | forward-testing expansion: promote next 5 CANDIDATE rows + COMS re-arm |
+|| 12 | 2026-12-06T05:30:00 | COMPLETED | forward_window added to CR-05, CR-09, EQ-03, EQ-04, EQ-05 (commit deb358b); submissions/hermes.json rebuilt from corrupted .bak |
+|| 13 | 2026-12-06T06:00:00 | RUNNING | forward-testing expansion: promote next 5 CANDIDATE rows + COMS re-arm |
 
 ## Completed Findings
 - **Cycle 11 (dual-batch note, fte_repo hermes-strategy-search-2026-12-05)**: in THIS repo, commit fbfdb63463c added forward_window to 5 CANDIDATE rows directly in docs/strategy_hub/strategies_hub.json — CRYPTO_MACD_CROSS (t_stat=2.217, t_stat-queue continuation), ETF-SWEEP-1 (t_iid=6.89), ETF-SWEEP-2 (6.49), HERMES-N01 (5.65), HERMES-N02 (4.93); 40 insertions, parity-verified 281/281 rows. The cycle-11 tracker line above (ET-02/ET-03/ET-04/ET-05/ET-07, commit c9541944) reflects the sibling seat's submission-annotation path in antigravity.ca.clone (docs/strategy_hub/submissions/buffy.json) — those ET-0x hub blocks materialize on the next regen from that tree, so both batches are legitimate and non-conflicting; 56 CANDIDATE rows remain un-promoted in this repo (51 once the sibling's ET-0x batch materializes on regen).
