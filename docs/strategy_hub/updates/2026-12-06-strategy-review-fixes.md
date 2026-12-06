@@ -1097,3 +1097,113 @@ mean under either measure.
 
 All figures recomputed from `evidence.trades` in this hub; the COMMODITY/FUTURES/MEMECOIN/OPTIONS changes vs cycle 25
 are the HRV ledgers landing. Nothing here is forward evidence - every block is BACKTEST tier.
+
+---
+
+# Cycle 27 — FOREX ledgers recovered; per-class benchmarks corrected
+
+## 1. Declared-only rows: 4 → 2
+
+`HERMES-02-RULE` (n=1631) and `FX-02-FULLHIST` (n=502) carried n/t/PF with **zero per-trade
+ledger rows anywhere**. Both rules are fully specified in their own row text, so both were
+re-run from the written rule by the new `tools/hermes02_fx_rule.py` against the cached daily
+panel, and the resulting ledger attached as `evidence.trades`
+(`reports/hermes02_fx02_ledgers.json`). Neither row was tuned to match: the constants come
+from the row text.
+
+| row | n | mean net % | clustered t | PF | win % | clusters | window |
+|---|---|---|---|---|---|---|---|
+| FX-02-FULLHIST | 503 | -0.0608 | -1.29 | 0.93 | 50.1 | 470 | 1997-12-05..2026-12-06 |
+| HERMES-02-RULE | 1631 | -0.0090 | -0.45 | 0.98 | 63.6 | 1344 | 1997-11-10..2026-12-06 |
+
+**Parity vs the declared blocks (now frozen under `evidence.declared_20261206`):**
+
+- FX-02: declared n=502 / -0.0603 / t -1.28 / PF 0.93 / 469 clusters → reproduced to **one
+  trade and 0.0005pp**. The difference is one bar added to the panel since the declaration.
+  Parity confirmed: r_fx02 is the row's real generator.
+- HERMES-02: declared n=1631 / +0.0492 / t 0.66 / PF 1.11 / 1345 clusters → reproduced
+  **n=1631 exactly and 1344 vs 1345 clusters**, but the declared mean/t/PF do **not**
+  reproduce (-0.0090 / -0.45 / 0.98). The declared aggregate is therefore `<uncertain>`.
+  Reading the row's `hold: 1-99d` as a time cap gives n=1669 / mean -0.0052 / t_cl -0.42;
+  no cap is what reproduces the declared n, so no cap is reported.
+
+Both bases fail the falsifier (`t < 2` at n>=100), so the `ELIMINATED` verdict is unchanged —
+it now rests on an attached ledger instead of an assertion. FOREX pooled evidence after the
+change: 19,481 trades, mean -0.016%, PF 0.97, naive t -0.88.
+
+Remaining declared-only: `PC-01_rv5`, `PC-11_rsi50`. Both cite a 5-year fixed-N measurement
+(69 / 3,431 trades) that no committed engine reproduces; the surviving engine runs a 10-year
+stop/TP protocol and produces 27 / 239 trades. Subset-basis substitution stays rejected —
+the rows remain declared-only with the measurement recorded `<uncertain>`.
+
+## 2. Per-class benchmark correction (137 rows of the page were benchmarking against SPY)
+
+The panel cache was repaired at `2026-12-06 23:00Z` (the class baselines TLT/GLD/BTC/EURUSD
+were absent before, so `benchmark_vs_spy` silently fell back to SPY for **every** class).
+With the panels present, each row now benchmarks against its own class buy-and-hold, as the
+page's own methodology text already claims.
+
+Independent hand-checks over each row's own window (vendor closes, computed in the parent):
+
+| row | class baseline | stored bench ann % | hand-recomputed |
+|---|---|---|---|
+| BOND_TLT_TREND | TLT | -0.10 | -0.09 |
+| CR-01 | BTC | +4.90 | +4.94 |
+| FX-01 | EUR/USD | -0.30 | -0.29 |
+
+Effect on the hub: 117 rows' `bench_ann_pct` corrected, 30 verdict flips (26 LAGS→BEATS,
+4 BEATS→LAGS), 1 status flip (`FX-07`, whose falsifier is benchmark-excess based).
+
+**Gate implication (stated plainly):** `tools/ci_anchor_gate.py` had
+`BOND_TLT_TREND: 8.7 LAGS` — 8.7 is SPY's own return over the row's window, i.e. the constant
+encoded the fallback bug. It is now `-0.1 BEATS` with the evidence in-comment. This is not a
+loosening: a regression back to the SPY fallback stores ~8.7 and now **fails** the gate. The
+other three anchors are unchanged and still verify (8.6 / 11.9 / 9.0).
+
+## 3. Gates run
+
+- fte: `python3 tools/strategy_hub.py` → 296 strategies, 52 agents, 0 validation errors;
+  `tools/ci_anchor_gate.py` → 4/4 OK.
+- `strategy_hub.py --check` → rc 2 on **both** the patched and the pre-existing hub
+  (31 rows at n>=100 with a non-machine-readable falsifier) — a pre-existing condition,
+  recorded so it is not attributed to this change.
+- review repo: `js_lint` PASS; `check_code_links` 69 staged / 0 missing (new
+  `docs/code/tools/hermes02_fx_rule.py`); `check_ledger_integrity` CRITICAL 0;
+  `publish_gate` PASSED (105,579 rows, null_exit_price_share 8.62%); anchor gate 4/4.
+
+## 4. Deploy and live verification
+
+- fte `f9a6d7473a2f` (pushed to main), review `1e45458`, Pages run `47714856170` → **success**.
+- Live `strategies_hub.json`: `generated_at` 2026-12-06T23:09:35Z, 296 rows,
+  declared-only 2 (`PC-01_rv5`, `PC-11_rsi50`), both FOREX rows `measured_ledger` with
+  1631 / 503 embedded trades, `BOND_TLT_TREND` bench -0.1 BEATS.
+- Live artifacts 200: `strategies.html`, `strategies.json`, `drilldown_v4.html`,
+  `trade_log.csv`, `all_trades.json`, `code/tools/hermes02_fx_rule.py`.
+
+## 5. Proof per asset class (recomputed from this hub's attached ledgers; naive per-trade t)
+
+| class | rows | trades | mean net % | median % | PF | win % | t_iid |
+|---|---|---|---|---|---|---|---|
+| BOND | 36 | 6,025 | +0.061 | -0.026 | 1.07 | 48.7 | 1.57 |
+| COMMODITY | 24 | 4,240 | +0.610 | -0.041 | 1.24 | 47.7 | 3.54 |
+| CRYPTO | 50 | 17,511 | +3.894 | +0.008 | 2.05 | 50.1 | 22.55 |
+| EQUITY | 49 | 13,202 | +1.384 | +0.463 | 1.69 | 55.5 | 18.21 |
+| ETF | 37 | 16,311 | +0.715 | +0.244 | 1.60 | 56.7 | 18.46 |
+| FOREX | 31 | 19,481 | -0.016 | +0.002 | 0.97 | 50.7 | -0.88 |
+| FUTURES | 22 | 26,264 | +0.089 | -0.060 | 1.10 | 46.8 | 3.37 |
+| MEMECOIN | 15 | 618 | +4.091 | +0.042 | 2.00 | 50.8 | 3.54 |
+| OPTIONS | 16 | 1,234 | +0.298 | +0.256 | 1.11 | 52.3 | 1.08 |
+| PENNY | 16 | 693 | +2.560 | -0.300 | 1.43 | 46.0 | 2.61 |
+
+105,579 ledger rows total (matches the review repo's publish-gate row count exactly).
+All blocks are BACKTEST tier; nothing here is forward evidence.
+
+## 6. Open items
+
+- `PC-01_rv5` / `PC-11_rsi50`: the declared 5y fixed-N measurement has no surviving engine.
+  Either the original measurement script is recovered or the rows are re-declared on the
+  surviving 10y protocol (which would change n materially) — an owner decision, not a stub.
+- The 23:00Z cache repair changed benchmark inputs for every non-SPY class. Any environment
+  that still lacks those panels (e.g. a cache-less CI regen) will now fail the anchor gate on
+  `BOND_TLT_TREND` instead of silently publishing SPY-benchmarked numbers — intended.
+- `strategy_hub.py --check` rc 2 (31 rows) predates this cycle and is still open.
