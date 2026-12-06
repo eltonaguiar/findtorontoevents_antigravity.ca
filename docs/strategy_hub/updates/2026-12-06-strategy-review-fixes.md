@@ -1041,3 +1041,59 @@ mean under either measure.
 | MEMECOIN | 15 (7) | 454 | +2.895 | +0.079 | 1.82 | 52.9 | 2.61 |
 | OPTIONS | 16 (7) | 1,098 | +0.140 | +0.082 | 1.05 | 50.8 | 0.48 |
 | PENNY | 16 (6) | 693 | +2.560 | -0.300 | 1.43 | 46.0 | 2.61 |
+
+### Cycle 26 (2026-12-06) - HRV ledger recovery: declared-only 10 -> 4, and the harvest's OOS-selection bias exposed
+
+- Finding: the six HRV-* rows (HERMES harvest pass 2026-12-05) carried headline stats with no ledger, and their
+  code_path `tools/harvest_results_repro.py` only reprints the captured evidence blocks. The harvest runner was
+  never committed. This cycle recovered the ledgers by re-running each row's WRITTEN rule from its own submission
+  text - every rule was fully specified (universe, ATR multiple, hold, cost), so no guessing was required.
+- Fix: new exact runner `tools/hrv_ledger_recovery.py` (yfinance daily, entry next open, ATR(14) stop-first, time
+  exit at close, declared round-trip bps). Writes `research/theory_lab/hrv_ledgers.json` (1,457 trades) and the
+  submission file now carries `evidence.trades` for all six rows; code_path -> the runner, source_doc -> the ledger.
+  The original 2019+ block is frozen under `evidence.declared_harvest_20261205` and the reproduced OOS block under
+  `evidence.oos_reproduced`.
+- Reproduction (OOS 2019-01-01..2026-12-04, declared -> reproduced):
+  - HRV-EQU-1 vol_squeeze q0.20 h30: n 133 -> 133, mean 4.898 -> 4.819, t 5.84 -> 5.72, PF 5.10 -> 4.94
+  - HRV-COM-1 sma200 h90 2.5atr: n 163 -> 163, mean 3.419 -> 3.419, t 2.17 -> 2.17, PF 1.79 -> 1.79
+  - HRV-FUT-1 donchian40 h40 2.5atr: n 123 -> 123, mean 3.267 -> 3.267, t 2.27 -> 2.27, PF 1.92 -> 1.92
+  - HRV-MEM-1 doge_sma50 h10 2atr: n 148 -> 148, mean 7.775 -> 7.775, t 2.40 -> 2.40, PF 2.56 -> 2.56
+  - HRV-OPT-1 short VXX contango+vixfall10 h10: n 122 -> 122, mean 1.873 -> 1.873, t 2.16 -> 2.16, PF 1.67 -> 1.67
+  - HRV-ETF-1 top3 mom126 skip21 hold84 + SPY>200dSMA: n 237 -> 219, mean 5.185 -> 5.509, t 8.16 -> 8.24, PF 3.58 -> 4.05
+    (row text did not name the ETF universe; reproduced on SPY/QQQ/GLD/TLT/IWM. Divergence kept as <uncertain>.)
+- The material finding is not the parity, it is the basis: the harvest selected these variants ON the 2019+ window
+  and published that same window as its evidence. Re-run over full history (the ledger actually attached), the
+  generator's non-overlapping effective t is HRV-ETF-1 3.35, HRV-EQU-1 3.85, HRV-COM-1 0.90, HRV-FUT-1 0.92,
+  HRV-MEM-1 2.40, HRV-OPT-1 1.88. Three rows (COM/FUT/OPT) therefore drop CANDIDATE -> ACCUMULATING: their
+  headline t of 2.2-2.3 was a selection statistic, not out-of-sample evidence. The other three keep CANDIDATE.
+- Gates: fte `tools/ci_anchor_gate.py` rc 0 (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND 8.7 LAGS, ETF-SWEEP-1
+  9.0 BEATS); review `PLAN/tools/js_lint.py` PASS, `check_code_links.py` 68 staged / 0 missing,
+  `check_ledger_integrity.py` CRITICAL 0, `tools/publish_gate.py` PASSED (103,445 rows, null_exit_price_share 8.80%,
+  down from 8.93%). Regen: 296 rows, 0 validation errors, exactly 3 status flips vs origin/main.
+- Deploy: fte a795bf0207fe (rebased over 1 cron commit); review 944d308 -> Pages run 47710741484 SUCCESS.
+  Live hub 2026-12-06T22:30:54Z / 296 rows / declared_only 4; all six HRV rows serve full ledgers
+  (417/233/289/218/164/136 trades); drilldown_v4.html, trade_log.csv, all_trades.json and
+  docs/code/tools/hrv_ledger_recovery.py all 200.
+- Pre-existing (peer-owned, NOT this change): the review repo's "hardening gates" workflow fails at
+  "Render-time gate (fail closed)" on every commit since ~20:30 (also 63b27ae, 84dbd19e, be9b82d7). Pages deploy is
+  a separate workflow and succeeded.
+- Remaining declared-only 4: PC-01_rv5, PC-11_rsi50 (declared generator never committed; surviving engine runs a
+  different exit protocol), HERMES-02-RULE, FX-02-FULLHIST.
+
+**Proof per asset class (recomputed from this hub's attached ledgers; naive per-trade t, not the ladder's clustered t).**
+
+| class | trades | mean net % | median % | PF | win % | t_iid |
+|---|---|---|---|---|---|---|
+| BOND | 6,025 | +0.061 | -0.026 | 1.07 | 48.7 | 1.57 |
+| COMMODITY | 4,240 | +0.610 | -0.042 | 1.24 | 47.7 | 3.54 |
+| CRYPTO | 17,511 | +3.894 | +0.008 | 2.05 | 50.1 | 22.55 |
+| EQUITY | 13,202 | +1.384 | +0.463 | 1.69 | 55.5 | 18.21 |
+| ETF | 16,311 | +0.715 | +0.244 | 1.60 | 56.7 | 18.46 |
+| FOREX | 17,347 | -0.015 | -0.001 | 0.98 | 49.4 | -0.79 |
+| FUTURES | 26,264 | +0.089 | -0.060 | 1.10 | 46.8 | 3.37 |
+| MEMECOIN | 618 | +4.091 | +0.041 | 2.00 | 50.8 | 3.54 |
+| OPTIONS | 1,234 | +0.298 | +0.256 | 1.11 | 52.3 | 1.09 |
+| PENNY | 693 | +2.560 | -0.300 | 1.43 | 46.0 | 2.61 |
+
+All figures recomputed from `evidence.trades` in this hub; the COMMODITY/FUTURES/MEMECOIN/OPTIONS changes vs cycle 25
+are the HRV ledgers landing. Nothing here is forward evidence - every block is BACKTEST tier.
