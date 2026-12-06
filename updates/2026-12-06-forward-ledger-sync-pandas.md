@@ -56,9 +56,57 @@ Install the dependency in the step that needs it, with a comment explaining why:
   need pandas, and both run after the install in the same job.
 * Post-merge: dispatched the workflow manually and confirmed a green run.
 
+## Second failure, uncovered once pandas was installed: a silent revert of #1475
+
+With the sync step passing, the job reached *Build dashboard clock panel data*
+and died on the **exact error #1475 fixed on 2026-12-05**:
+
+```
+File ".../tools/build_forward_clock.py", line 31, in <module>
+    import forward_tracker as ft
+AttributeError: module 'forward_tracker' has no attribute 'load_plan'
+```
+
+`tools/build_forward_clock.py` is supposed to import
+`tools/forward_tracker_of_edges.py` — the module that actually owns
+`state/forward_test/plan.json` and defines `load_plan`, `load_trades`, `decide`
+and `interim_verdict`. `tools/forward_tracker.py` is the HERMES daily-bars
+tracker and has none of them.
+
+Why it came back: three automated **data** commits on 2026-12-05 reverted the
+file, flip-flopping it twice in seven minutes and taking its regression test
+with it:
+
+| commit | message | effect |
+|---|---|---|
+| `026bbdd934dc` | Prediction market signals … `[skip ci]` | reverts `import forward_tracker_of_edges` → `import forward_tracker` |
+| `b2dce5808ccd` | Signal Engine scan … `[skip ci]` | restores it |
+| `17e8f8d0c89b` | Gainer scan … `[skip ci]` | reverts it again |
+
+The same three commits also wiped the `YF_TICKER = {"VIX": "^VIX", "VIX3M": "^VIX3M"}`
+mapping out of `tools/forward_tracker.py`, and deleted the guard test
+(`test_forward_tracker_cache.py` lost its `forward_tracker_of_edges` import
+assertion — 13 tests became 11). These commits claim `[skip ci]` yet touch
+`.github/workflows/`, `.github/scripts/safe_push.sh` and `tools/*.py`, i.e. they
+are whole-tree commits from a stale checkout, not data refreshes. That is the
+documented silent-file-revert pattern and it is *not* fixed here — see the
+follow-ups.
+
+Restored the last-good state of all three files from `d2b6fd81f68d`:
+`tools/build_forward_clock.py`, `tools/forward_tracker.py`,
+`tests/test_forward_tracker_cache.py`.
+
 ## Note
 
 This is a different failure from the *workflow_dispatch* failures on the
 dashboard link — those are almost all one-off manual runs from 2026-11-26 on
 workflows that have not run since (see the census in issue #1389), not live
 breakage.
+
+## Follow-up (not done here)
+
+The 2026-12-05 data commits reverted unrelated source. Whoever owns the
+`Prediction market signals` / `Signal Engine scan` / `Gainer scan` commit steps
+should stop committing a whole tree from a possibly-stale checkout — commit
+only the paths the job wrote, or `git pull --rebase` immediately before the
+commit and assert `git diff --cached --stat` contains no `.py`/`.yml` paths.
