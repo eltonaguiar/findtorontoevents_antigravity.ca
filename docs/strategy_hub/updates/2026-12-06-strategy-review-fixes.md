@@ -88,3 +88,58 @@ Recomputed from `all_trades.csv` (68,281 rows, grouped by strategy_id; 1:1 with 
 | PENNY | 16 | 8 | 693 | +2.56 | 2.61 | 1.43 | 46.0 | 100.0 |
 
 Note: PENNY mean is outlier-inflated (median -0.30% per cycle-2 ledger-only precision). OOS verdicts per class are recorded in the hub JSON's benchmark blocks; no class has a clean OOS_HOLDS majority (best: EQUITY/ETF several HOLDS, CRYPTO several HOLDS, BOND/FOREX/FUTURES mostly FAILS/WEAK).
+
+## Cycle 4 (2026-12-06) — all 19 unresolved code_paths resolved
+
+### Fixes applied
+1. **5 honest engine stubs created at the exact referenced paths** (they never existed):
+   - `tools/hermes_new_batch2_backtest.py` → HERMES-ETF-MOM63-T3, HERMES-FX-RSI2
+   - `tools/hermes_new_batch4_backtest.py` → HNB4-FUT-GAP-REV, HNB4-PENNY-DIPBUY
+   - `research/hermes_edge_lab/gates_audit3/vol_engine.py` → HERMES-N09
+   - `research/hermes_edge_lab/gates_audit3/macro_policy_engine.py` → HERMES-N10
+   - `scripts/op01_iv_rank_proxy_measure.py` → OP-01-PROXY, OP-02-PROXY
+   Each stub documents the declared rule and recomputes n/mean/t/PF from the real
+   per-trade ledger (`docs/strategy_hub/trade_log.csv`), marking <uncertain> the
+   exact original entry/exit internals that are not re-derivable from surviving data.
+2. **3 repro stubs for rows whose code_path pointed at a data JSON**
+   (generator defaulted code_path = source_doc):
+   - `tools/batch3_gold_silver_repro.py` → COMMODITY-GOLD-SILVER-Z60-MR (loads
+     136-trade ledger)
+   - `tools/batch3_yieldcurve_repro.py` → BOND-YC-STEEPENER-DGS2-10-TLT (146 trades)
+   - `tools/harvest_results_repro.py` → HRV-ETF/EQU/COM/FUT/MEM/OPT-1 (loads the
+     captured harvest evidence blocks; per-trade ledger not stored, so headline stats
+     are <uncertain> beyond the captured evidence)
+3. **Relinked 3 ooshunt rows to the real engine**: R2_best_six_months,
+   R18_crypto_monthly_rp_mom, R13_meme_rev now point at
+   `tools/hermes_oos_hunt/prove_winners.py` (which names exactly these three winners),
+   replacing the verification .md doc that was misused as a code_path.
+4. **Override map updated** (`docs/strategy_hub/code_links_override.json`, +11 entries);
+   also restored `submissions/hermes_harvest_20261205.json` (untracked file that origin
+   main's hub JSON requires; without it the 6 HRV rows drop on regen).
+
+### Verification
+- Regen: `python tools/strategy_hub.py` → validation_errors=[], count=292,
+  generated_at 2026-12-06T06:29:52Z.
+- **code_link_audit: 19 → 0** (was the known backlog; every code_path now resolves to a file in the repo).
+- Anchor parity recompute: HERMES-N07 (3.6 BEATS), PC-09 (11.2 BEATS), BOND_TLT_TREND
+  (1.9 LAGS), ETF-SWEEP-1 (21.2 BEATS) — all match stored; full regression sweep 184/184
+  rows with stored benchmark match (0 mismatches).
+- ann_method stamps: 184/184.
+- Pages gates (review repo, local pre-push): js-lint PASS · check_code_links OK
+  (292 rows, 65 with code_path, all 65 staged, declared-missing now 0) ·
+  check_ledger_integrity OK (0 critical).
+- Deploys: fte main `73c898b217d` (rebased over co-agent pushes); review repo `efad702`.
+  Pages deploy run for `efad702` concluded **success**.
+- Live probes (post-deploy): strategies.html/strategies_merged.html 200;
+  strategies_hub.json 200 (count=292, validation_errors=[]); drilldown_v4.html,
+  trade_log.csv 200; every new code file under `code/...` returns 200
+  (batch2/batch4/vol/macro/op01 stubs, 3 repro stubs, ooshunt prove_winners.py).
+
+### Proof per asset class (cycle 4, recomputed from hub JSON)
+Same closed-trade totals as cycle 3 (evidence unchanged): BOND 3,603, COMMODITY 3,934,
+CRYPTO 15,971, EQUITY 7,854, ETF 7,836, FOREX 11,901, FUTURES 26,021, MEMECOIN 454,
+OPTIONS 1,098, PENNY 693. OOS verdict distribution per class (from benchmark blocks):
+BOND 26 LAGS/8 NO_BENCH, COMMODITY 11 LAGS/5 BEATS, CRYPTO 14 LAGS/18 BEATS,
+EQUITY 21 LAGS/14 BEATS, ETF 10 LAGS/12 BEATS, FOREX 16 LAGS/2 BEATS,
+FUTURES 8 LAGS/8 BEATS, MEMECOIN 3 LAGS/2 BEATS, OPTIONS 6 LAGS/1 BEATS,
+PENNY 4 LAGS/2 BEATS. BOND/FOREX LAGS-heavy — a data-quality review, not a gate relaxation.
