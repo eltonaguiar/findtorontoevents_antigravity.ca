@@ -495,3 +495,30 @@ declaration becomes evidence.
   window — none of these rows has forward paper trades yet (evidence.forward none).
   The standing follow-up remains wiring a forward-paper engine (tools/forward_tracker.py
   currently only replays HERMES-N01..N08) so declarations become evidence.
+
+## Cycle 14 (2026-12-06) — restore forward_window flags dropped by stale exploration regen; gate now asserts fwd ids
+- Finding: origin/main hub (gen_at 13:04:28Z) silently lost all 10 forward_window flags
+  (CR-05/09, EQ-03/04/05, ET-02/03/04/05/07) while the submissions still carried them.
+  Root cause: the scheduled exploration workflow checked out a pre-cycle-13 tree, ran
+  ~85 min, then committed its regen over the post-cycle-13 main — the generator's
+  dedupe union was absent in that checkout, so the flags were dropped. The anchor gate
+  passed because anchors and ann_method were still canonical; it did not check fwd flags.
+- Fix:
+  - Regenerated the hub on a clean origin/main checkout with the full SPY cache:
+    292 rows, val_err [], anchors canonical (N07 8.6 LAGS / PC-09 11.9 / BOND_TLT_TREND
+    8.7 / ETF-SWEEP-1 9.0 BEATS), ann_method 184/184, 0 status/n diffs vs origin/main,
+    0 verdict flips, forward_window restored on exactly the 10 ids.
+  - Hardened tools/ci_anchor_gate.py: new --check-fwd-window asserts all 10 declared
+    fwd ids are present in the hub; wired into the exploration workflow gate step (both
+    the pass and restore-verify branches). Verified both ways: PASS on corrected hub
+    (0 missing), FAIL on the stale hub (10 missing, exit 1). A stale-checkout regen can
+    no longer silently drop the flags.
+  - fte main 8205d06f40a9 (cycle 14). Review mirror 21f29a8, Pages run 47655145374
+    SUCCESS. Live verified: hub gen_at 13:24:34Z, 10 fwd ids, val_err [], anchors
+    canonical; fp generated_at 12:33:16Z (also re-synced — mirror had 11:28:50Z).
+- Proof per class saved diag/proof_per_class_cycle14.json (10 classes; forward_window rows:
+  CRYPTO 2 / EQUITY 3 / ETF 5 — matches the 10 declared ids; stats unchanged from cycle 13).
+- Standing candidates (unchanged): BOND/FOREX OOS data-quality lane (honest fails 6/5,
+  data acquisition is the unblocking path); the 5 ET rows still declare a forward window
+  with zero forward paper trades — tools/forward_tracker.py replays only HERMES-N01..N08,
+  so wiring an ETF forward-paper tracker for the ET rows remains the honest follow-up.
