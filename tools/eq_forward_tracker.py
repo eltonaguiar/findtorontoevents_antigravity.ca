@@ -392,10 +392,19 @@ def main():
             print("[error] %s: replay produced no trades" % rid)
             ok_all = False
             continue
+        # Regression gate must judge the BACKTEST slice only. Judging the full
+        # replay makes the first post-forward_start trade raise the count above
+        # the frozen hub n, so the gate refuses to emit the very trade that is
+        # the forward evidence.
+        bt = [t for t in trades if t["entry_ts"] <= forward_start]
+        if not bt:
+            print("[error] %s: no backtest trades at or before forward_start" % rid)
+            ok_all = False
+            continue
         hub_n = ev.get("n") or 0
-        replay_end = sorted(t["exit_ts"] for t in trades)[-1]
-        rs = stats(trades)
-        n_ok = len(trades) == hub_n
+        replay_end = sorted(t["exit_ts"] for t in bt)[-1]
+        rs = stats(bt)
+        n_ok = len(bt) == hub_n
         end_ok = days_between(replay_end, bt_end) <= 3
         # Statistic gate: count and window alone can match while the rule is
         # mis-reconstructed (wrong lookback/exit). Require the replay's mean and
