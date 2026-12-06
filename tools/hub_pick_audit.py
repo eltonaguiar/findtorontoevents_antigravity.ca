@@ -1041,7 +1041,7 @@ function statBox(r){
   <div class="kv">${rows.map(x=>`<div>${esc(x[0])}</div><div>${esc(x[1]==null?"—":x[1])}</div>`).join("")}</div>
   <hr><div class="kv"><div>rule</div><div>${esc(r.rule||"—")}</div>
   <div>falsifier</div><div>${esc(r.falsifier||"—")}</div>
-  <div>engine</div><div>${r.code_resolves?`<a href="/code/${esc(r.code_path)}">${esc(r.code_path)}</a>`:`<span class="bad">no code file (${esc(r.code_path||"none")})</span>`}</div>
+  <div>engine</div><div>${r.code_resolves?`<a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/${esc(r.code_path)}">${esc(r.code_path)}</a>`:`<span class="bad">no code file (${esc(r.code_path||"none")})</span>`}</div>
   <div>spec</div><div>${esc(r.source_doc||"—")}</div>
   <div>data</div><div>${esc(r.data_source||"—")}</div>
   <div>blocked</div><div>${esc(r.blocked_reason||"—")}</div>
@@ -1169,7 +1169,7 @@ $("#dSel").onchange=e=>openDrill(e.target.value);
 $("#pFiles").innerHTML=`<table class="wrap"><tbody>
 <tr><td class="l">trade log</td><td class="l mono">docs/strategy_hub/trade_log.csv</td><td>${SUMM.csv_trades.toLocaleString()} records</td><td class="l mono small">sha256 ${SUMM.csv_sha256}</td></tr>
 <tr><td class="l">hub payload</td><td class="l mono">docs/strategy_hub/strategies_hub.json</td><td>${SUMM.hub_rows} rows</td><td class="l mono small">sha256 ${SUMM.hub_json_sha256}</td></tr>
-<tr><td class="l">generator</td><td class="l mono"><a href="/code/tools/hub_pick_audit.py">tools/hub_pick_audit.py</a></td><td>this page</td><td class="l small">re-run: <span class="mono">python3 tools/hub_pick_audit.py</span></td></tr>
+<tr><td class="l">generator</td><td class="l mono"><a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/tools/hub_pick_audit.py">tools/hub_pick_audit.py</a></td><td>this page</td><td class="l small">re-run: <span class="mono">python3 tools/hub_pick_audit.py</span></td></tr>
 <tr><td class="l">machine findings</td><td class="l mono"><a href="audit_summary.json">audit_summary.json</a></td><td>counts for CI</td><td class="l small">gate: <span class="mono">--check</span></td></tr>
 <tr><td class="l">main hub</td><td class="l mono"><a href="strategies.html">strategies.html</a></td><td>the page this audits</td><td class="l small">hub generated_at ${esc(SUMM.generated_at)}</td></tr>
 </tbody></table>`;
