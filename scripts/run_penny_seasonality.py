@@ -382,6 +382,17 @@ def assemble_verdict(records: list[dict], calendar: dict[int, dict]) -> dict:
     else:
         verdict = "REJECTED"
 
+    # Cost-sensitivity analysis: REJECT/PASS verdict at 10/30/50 bps
+    gross_mean_ret_val = ne["gross_mean_ret"] if ne["gross_mean_ret"] is not None else 0.0
+    cost_sensitivity = {}
+    for test_bps in [10, 30, 50]:
+        mean_net_pct_at_bps = gross_mean_ret_val * 100.0 - test_bps / 100.0
+        pass_at_bps = mean_net_pct_at_bps > 0.0
+        cost_sensitivity[test_bps] = {
+            "mean_net_pct": round(mean_net_pct_at_bps, 4),
+            "verdict": "PASS" if pass_at_bps else "REJECT",
+        }
+
     monthly = monthly_stats(records)
 
     return {
@@ -400,6 +411,7 @@ def assemble_verdict(records: list[dict], calendar: dict[int, dict]) -> dict:
         "cost_survival": cs,
         "cost_survival_pct": cs * 100.0,   # Fix 5-style pct field
         "cost_survival_pass": cost_pass,
+        "cost_sensitivity": cost_sensitivity,
         "cost_gate": {
             "rule": "auto-REJECT if mean_net_pct - cost_per_rt_pct <= 0",
             "cost_per_rt_pct": cost_per_rt_pct,
@@ -643,6 +655,20 @@ def build_submission(res: dict, universe: list[str], cut: str) -> dict:
             "cost_survival_pct": v["cost_survival_pct"],
             "gate": COST_SURVIVAL_MIN,
             "pass": v["cost_survival_pass"],
+        },
+        "cost_sensitivity": {
+            "10bps": {
+                "mean_net_pct": v["cost_sensitivity"][10]["mean_net_pct"],
+                "verdict": v["cost_sensitivity"][10]["verdict"],
+            },
+            "30bps": {
+                "mean_net_pct": v["cost_sensitivity"][30]["mean_net_pct"],
+                "verdict": v["cost_sensitivity"][30]["verdict"],
+            },
+            "50bps": {
+                "mean_net_pct": v["cost_sensitivity"][50]["mean_net_pct"],
+                "verdict": v["cost_sensitivity"][50]["verdict"],
+            },
         },
         "cost_gate": {
             "rule": "auto-REJECT if mean_net_pct - cost_per_rt_pct <= 0",
