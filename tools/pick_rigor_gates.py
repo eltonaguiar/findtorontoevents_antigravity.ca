@@ -360,6 +360,40 @@ def main(argv):
     print("## gate failure counts\n")
     for k, v in why.most_common():
         print("| %-28s | %4d |" % (k, v))
+    # ---- per asset class: the unit a decision is actually made in -------------
+    by_class = collections.defaultdict(list)
+    for r in results.values():
+        by_class[r["asset_class"]].append(r)
+    print("\n## Per asset class\n")
+    print("| class | rows | hardened | no ledger | top blocker | best PSR |")
+    print("|---|---|---|---|---|---|")
+    class_rows = {}
+    for cls in sorted(by_class, key=lambda c: -len(by_class[c])):
+        rs = by_class[cls]
+        hard_c = sum(1 for r in rs if r["verdict"] == "HARDENED")
+        noled = sum(1 for r in rs if not r["gates"]["HAS_LEDGER"]["pass"])
+        why_c = collections.Counter(f for r in rs for f in r["failed"]
+                                    if f != "HAS_LEDGER")
+        top = why_c.most_common(1)[0][0] if why_c else "-"
+        psrs = []
+        for r in rs:
+            d = r["gates"].get("PSR_GT_HURDLE", {}).get("detail", "")
+            if d.startswith("PSR="):
+                try:
+                    psrs.append((float(d.split()[0][4:]), r["row_id"]))
+                except ValueError:
+                    pass
+        best = max(psrs) if psrs else (None, "-")
+        print("| %s | %d | %d | %d | %s | %s |"
+              % (cls, len(rs), hard_c, noled, top,
+                 "%s (%.3f)" % (best[1], best[0]) if best[0] is not None else "-"))
+        class_rows[cls] = {
+            "rows": len(rs), "hardened": hard_c, "no_ledger": noled,
+            "blockers": dict(why_c), "best_psr": {
+                "row": best[1], "psr": best[0]},
+        }
+    out["by_class"] = class_rows
+
     print("\n## HARDENED rows\n")
     print("Passing every computable gate. Every row here still has live-signal "
           "parity, look-ahead and capacity unverified — those need a decision "

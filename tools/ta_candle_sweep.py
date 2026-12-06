@@ -285,9 +285,12 @@ def main():
                "tests": tests, "survivors": [r for r in results if r["survivor"]],
                "not_measurable": skipped, "results": results}, open(a.json, "w"), indent=1)
     surv = [r for r in results if r["survivor"]]
+    # stdlib normal quantile: scipy was imported here only for -ppf(alpha/N), so a
+    # machine without scipy crashed on the last line after the whole battery ran.
+    from statistics import NormalDist
+    bonf = abs(round(NormalDist().inv_cdf(0.025 / max(tests, 1)), 2))
     print("\n%d test(s); %d survivor(s); Bonferroni bar for %d tests at 5%% is |t| ~ %.2f"
-          % (tests, len(surv), max(tests, 1),
-             float(abs(np.round(-__import__("scipy.stats").stats.norm.ppf(0.025 / max(tests, 1)), 2)))))
+          % (tests, len(surv), max(tests, 1), bonf))
     for r in surv:
         print("  %-9s %-26s OOS t=%s n=%s mean=%s" % (r["class"], r["rule"], r["oos"]["t"],
                                                      r["oos"]["n"], r["oos"]["mean"]))
