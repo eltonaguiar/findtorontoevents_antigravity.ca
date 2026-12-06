@@ -26,6 +26,12 @@ permissions:
   # empty list and the step dies with 'No artifacts named "github-pages" were found' - even though
   # upload-pages-artifact had just uploaded 47 MB successfully.
   actions: read
+  # `write` (added 2026-12-06) is used only to delete a duplicate `github-pages`
+  # artifact left behind by an earlier attempt of the same run (see the dedupe
+  # block in the 'Wait for the pages artifact' step). Without it a re-run is
+  # permanently undeployable: deploy-pages refuses any run holding >1 artifact
+  # with that name.
+  actions: write
 
 # One concurrent deployment.
 #
@@ -679,6 +685,23 @@ jobs:
           # and failing this step even though the artifact uploaded fine.
           GH_TOKEN: ${{ github.token }}
         run: |
+          # 2026-12-06: a RE-RUN keeps the same run id and GitHub keeps the
+          # `github-pages` artifact from every earlier attempt. deploy-pages then
+          # aborts the deploy with 'Multiple artifacts named "github-pages" were
+          # unexpectedly found ... Artifact count is 2' — run 47684041863 sat at
+          # attempt 3 holding artifacts from 18:18 and 18:28 and could not deploy
+          # again no matter how often it was retried. Delete every same-name
+          # artifact except the newest (this attempt's upload, just completed)
+          # so a retried deploy is deployable instead of permanently wedged.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '[.artifacts[] | select(.name=="github-pages")] | sort_by(.created_at) | .[0:-1] | .[].id' 2>/dev/null |
+          while read -r _old; do
+            [ -n "$_old" ] || continue
+            echo "deleting stale 'github-pages' artifact $_old from an earlier attempt"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$_old" >/dev/null 2>&1 \
+              || echo "::warning::could not delete artifact $_old"
+          done
+
           for i in $(seq 1 15); do
             n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
                   --jq '[.artifacts[] | select(.name=="github-pages")] | length' 2>/dev/null)
