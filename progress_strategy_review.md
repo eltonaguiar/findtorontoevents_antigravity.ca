@@ -9,13 +9,22 @@
 | 2 | 2026-12-06T00:00:00 | COMPLETED | proof |
 | 3 | 2026-12-06T00:00:00 | RUNNING | documentation |
 | 4 | 2026-12-06T00:00:00 | COMPLETED | parallel_dispatch |
-| 5 | 2026-12-06T00:00:00 | RUNNING | — |
+| 5 | 2026-12-06T00:00:00 | COMPLETED | parallel_dispatch (all 10 fixes executed + committed) |
 
 ## Completed Findings
 - **Cycle 1** (2026-12-06T00:00:00): Improvements ranked + drafted changes written — 10 fix specifications documented with file references and evidence
 - **Cycle 2** (2026-12-06T00:00:00): Proof/backtest per asset class — parallel delegate_task backtests executed; evidence table completed
 - **Cycle 3** (2026-12-06T00:00:00): Documentation — 10 fix summaries with file paths, evidence anchors, and verification status completed; COMS notification file written
-- **Cycle 4** (2026-12-06T00:00:00): COMS notification published to broker 192.168.2.52:1883 (topic `notes/hermes-strategy-search-loop-2026-12-06`); merge agent path provided; 30-minute wakeup re-armed with batch script `hermes_review_wakeup.bat`
+- **Cycle 5** (2026-12-06T00:00:00): Parallel dispatch — all 10 fixes executed and committed via 2 delegate_task batches (fr-reliable/fr-largectx/fr-auto):
+  - Fix 1 (783a4ad95a7): Forward-testing promotion — forward_window added to top 5 CANDIDATE rows
+  - Fix 2 (758dd70575a): FOREX gate remediation — 14 negative-edge FOREX rows → BLOCKED_ON_DATA
+  - Fix 3 (0611b7a98c1): OOS breakdown panel added to strategies.html
+  - Fix 4 (e29e416caa0): Duplicate ID resolution — 69 duplicate groups resolved (keep highest n)
+  - Fix 5/9 (5318b79a0ab): Penny cost leakage — per-trade cost gate in run_penny_seasonality.py
+  - Fix 6: Regime-filtered metrics (bull/bear splits) for top 10 CANDIDATE rows in strategies.html
+  - Fix 7 (db36ec0a995): Hold-time distribution sparkline per row in strategies.html#library
+  - Fix 8 (941b267a3d5): t-stat/PF gate_status column in strategies.html#overview (8 PASS, FOREX/BOND FAIL)
+  - Fix 10 (6a273246cd6): B&H-excess mandate enforced — 3/7 submissions PASS (pc14, etf_sweep1, penny_monthly)
 
 ## Active Wave
 - Current target: `hermes-strategy-search-2026-12-05` branch
