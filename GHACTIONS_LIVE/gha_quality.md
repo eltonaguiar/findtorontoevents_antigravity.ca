@@ -1,6 +1,6 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 412 (parse errors: 0)
+- workflows scanned: 414 (parse errors: 0)
 - aggregate score: 95.6/100
 - blocking violations: 84
 - runtime signals merged: True
@@ -119,10 +119,10 @@
 | Daily Stock Data Refresh | 50 |
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
+| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 62 |
 | Unified Audit Dashboard | 69 |
 | Verified pilot daily | 70 |
 | Meme Coin Scanner v2  Fixed & Monitored | 72 |
-| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
 
@@ -166,5 +166,5 @@
 - Q1 (repo): 3 workflows share cron minute :40,10
 - Q1 (repo): 18 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42
-- Q1 (repo): 10 workflows share cron minute :43
+- Q1 (repo): 11 workflows share cron minute :43
 - Q1 (repo): 4 workflows share cron minute :44
