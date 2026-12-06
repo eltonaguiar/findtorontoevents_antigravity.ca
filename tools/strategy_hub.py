@@ -76,11 +76,40 @@ def slug(s):
 NOTES = []
 
 
-def ladder(n, mean, t, pf):
+#: How many rows are being tested in this render. Set by reclassify_from_trades()
+#: before the ladder runs, so the PROVEN rung is a multiple-testing threshold and
+#: not a constant that ignores how many variants the board has accumulated.
+TRIAL_COUNT = 0
+
+
+def trial_hurdle(n_trials):
+    """Expected maximum of N independent standard-normal draws, sqrt(2 ln N).
+
+    This is a threshold on a **t-statistic**, not on an annualised Sharpe ratio.
+    An external audit of this page wrote it down as "your hurdle Sharpe Ratio
+    must be 3.37" - that conflates the two: a Sharpe of 3.37 is a t of about
+    3.37*sqrt(years), i.e. ~6.7 over a four-year record. Applying it to a Sharpe
+    would either reject everything or admit almost anything depending on the
+    window, while applying it to t is exactly the Bonferroni-style correction the
+    audit was asking for.
+
+    At 300 trials this is 3.37, which is STRICTER than the 3.0 the ladder used,
+    so wiring it in demotes every row sitting at 3.0 <= t < 3.37.
+    """
+    n = max(1, int(n_trials or 1))
+    return math.sqrt(2.0 * math.log(n)) if n > 1 else 0.0
+
+
+def ladder(n, mean, t, pf, hurdle=None):
     """Only ever called with real closed-trade evidence."""
     if mean is not None and mean <= 0 and n >= 100:
         return "ELIMINATED"
-    if n >= 300 and mean > 0 and t is not None and t >= 3 and (pf or 0) >= 1.3:
+    # PROVEN is the only rung that claims a discovery, so it is the only one that
+    # has to clear the multiplicity hurdle: with ~300 rows on the board, a t of 3
+    # is inside the range the best of 300 coin flips reaches by chance.
+    _h = trial_hurdle(TRIAL_COUNT) if hurdle is None else hurdle
+    _h = max(3.0, _h)
+    if n >= 300 and mean > 0 and t is not None and t >= _h and (pf or 0) >= 1.3:
         return "PROVEN"
     if n >= 100 and mean > 0 and t is not None and t >= 2 and (pf or 0) >= 1.2:
         return "FORWARD"
@@ -953,6 +982,13 @@ def reclassify_from_trades(rows, default_tier=None):
     # The ledger is the source of truth. If per-trade rows exist, recompute n / mean / t
     # from them and derive the status from the pre-registered ladder - never trust a
     # headline that shipped alongside its own trades, because the two can disagree.
+    #
+    # The multiplicity correction needs to know HOW MANY hypotheses this board is
+    # actually testing, so count the rows that will reach the ladder. A hard-coded 300
+    # would silently stop being the right number as the board grows.
+    global TRIAL_COUNT
+    TRIAL_COUNT = sum(1 for s in rows
+                      if ((s.get("evidence") or {}).get("trades") or []))
     for s in rows:
         ev = dict(s.get("evidence") or {})
         tr = ev.get("trades")
@@ -1080,6 +1116,41 @@ def reclassify_from_trades(rows, default_tier=None):
                 s["status"] = "CANDIDATE"
                 s["status_note"] = ("capped: %s evidence cannot be FORWARD/PROVEN"
                                     % (str(tier).upper() if tier else "unstated"))
+            # A t that cannot be computed is not a rung cleared. When the dates are
+            # lost (n_clusters == 1) the hub publishes t = null, the ladder falls
+            # through every t gate, and falsifier_check() can only say "not
+            # evaluable" - so a row whose dates vanished ranked ABOVE a row whose t
+            # was measured and failed. BOND_TIPS_BREAKEVEN_MOMENTUM (n 195),
+            # BOND_FOMC_RATE_DIRECTION_DRIFT (n 39) and FOREX_ZSCORE_REVERSION
+            # (n 244) all escaped their own t<2 falsifier that way. ACCUMULATING is
+            # a rung above OBSERVE, so cap it: losing dates must not make a row
+            # safer. A negative mean still eliminates (that test needs no t).
+            if t is None and s["status"] == "ACCUMULATING":
+                s["status"] = "OBSERVE"
+                s["status_note"] = ("capped: no admissible t (%s) - a row whose "
+                                    "significance cannot be measured does not rank"
+                                    % (ev.get("t_source") or "no date stamp"))
+            # Deflated Sharpe as a GATE, not a badge. The audit is right that a
+            # row cannot be catalogued as a candidate when its Sharpe does not
+            # survive the number of variants tried. deflated_sharpe() already
+            # returns the number (it is imported from audit3_tribunal and was
+            # only being reported); this makes it bind.
+            _dsr = deflated_sharpe(nets, max(2, TRIAL_COUNT)) if len(nets) >= 10 else None
+            if _dsr:
+                ev["dsr"] = round(_dsr["dsr"], 4)
+                ev["dsr_sr0"] = round(_dsr["sr0"], 5)
+                ev["dsr_trials"] = _dsr["n_trials"]
+                if (_dsr["dsr"] < DSR_THRESHOLD
+                        and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
+                    s["status_before_dsr"] = s["status"]
+                    s["status"] = "OBSERVE"
+                    s["status_source"] = ("deflated Sharpe %.3f < %.2f over %d trials"
+                                          % (_dsr["dsr"], DSR_THRESHOLD, _dsr["n_trials"]))
+                    s["status_note"] = (
+                        "deflated Sharpe %.3f does not survive the %d variants this "
+                        "board has tested (threshold %.2f), so the row is not ranked"
+                        % (_dsr["dsr"], _dsr["n_trials"], DSR_THRESHOLD))
+            s["evidence"] = ev
             # A family-proxy measurement is evidence about the FAMILY, not about the
             # row's own rule on its own symbols, so it may neither promote nor kill the
             # row. Without this cap the scanner silently eliminated 6 rows and promoted
@@ -4374,6 +4445,18 @@ def render(rows, errors, agents):
     _tgt = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "TARGET")
     _stp = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "STOP")
     _ba = bracket_audit(rows)
+    # Rows whose ladder rung is PROVEN at the old fixed 3.0 but FORWARD at the live
+    # multiplicity hurdle. Recomputed here rather than counted from status, because
+    # every one of them is backtest-tier and therefore already capped at CANDIDATE:
+    # the rung moved, the published label did not, and saying otherwise would
+    # overstate today's effect.
+    _hurdle = max(3.0, trial_hurdle(TRIAL_COUNT))
+    _hurdle_moved = sum(
+        1 for _s in rows
+        if (_s.get("evidence") or {}).get("n", 0) >= 300
+        and ((_s.get("evidence") or {}).get("mean_net_pct") or 0) > 0
+        and 3.0 <= ((_s.get("evidence") or {}).get("t") or 0) < _hurdle
+        and ((_s.get("evidence") or {}).get("pf") or 0) >= 1.3)
     _pol = ", ".join("%s=%d" % (k, v) for k, v in sorted(_ba["tie_break"].items())) or "none"
     _fals_trig = [s for s in rows if (s.get("falsifier_state") or "") == "TRIGGERED"]
     _fals_unp = [s for s in rows
@@ -4397,12 +4480,23 @@ def render(rows, errors, agents):
                  "Falsifiers: %d row(s) fired their own written falsifier and were "
                  "ELIMINATED this render; %d were evaluated and held; %d state an "
                  "excess clause this board cannot evaluate because their class has no "
-                 "baseline; %d are prose the page cannot read."
+                 "baseline; %d are prose the page cannot read. "
+                 "<b>Multiple-testing gates.</b> PROVEN requires t &ge; %s, the expected "
+                 "maximum of %d independent null draws (sqrt(2&middot;ln&nbsp;N)); the "
+                 "ladder's fixed 3.0 was below it, so %d row(s) that used to compute as "
+                 "PROVEN now compute as FORWARD. That is a <i>t</i> threshold, not a "
+                 "Sharpe - a 3.37 Sharpe is roughly a t of 6.7 over four years, and "
+                 "quoting it as a Sharpe hurdle is a category error. Separately, "
+                 "deflated Sharpe is now a GATE rather than a badge: %d row(s) carried "
+                 "DSR &lt; %.2f against %d trials and were demoted out of the ranking."
                  % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
                     _ba["targets"], _ba["stops"], _ba["with_levels"], _pol,
                     _ba["rerunnable"], _ba["target_share"],
                     _ba["driftless_target_share"], len(_fals_trig), len(_fals_clean),
-                    len(_fals_noeval), len(_fals_unp)))
+                    len(_fals_noeval), len(_fals_unp),
+                    "%.2f" % _hurdle, TRIAL_COUNT, _hurdle_moved,
+                    sum(1 for _s in rows if _s.get("status_before_dsr")),
+                    DSR_THRESHOLD, TRIAL_COUNT))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
     no_closed = len(rows) - len(tracked)
     def _last_bar(rel):
