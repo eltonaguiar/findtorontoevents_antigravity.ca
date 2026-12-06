@@ -157,3 +157,24 @@ Conclusion: rank the panel by useful throughput, but **force at least one cross-
 member**. Efficiency alone selected two siblings, which is what produced the shared blind
 spot; the 15-point efficiency gap to `gpt-oss:20b` bought the only reviewer that saw the
 unfalsifiable bucket at all.
+
+---
+
+## 8. Depth ladder closed (2026-12-06 21:10Z)
+
+The two slots left open on the fleet page are now measured. Single needle at 50 %,
+plus a two-needle 10 % / 90 % pass at the model's own maximum context.
+
+| Model | Max ctx | 32k | 131k | 258k | Two-needle at max | Prefill @max |
+|---|---|---:|---:|---:|---|---:|
+| `qwen3.5:35b-a3b` | 262,144 | pass | pass | pass (258,258 tok) | both recovered | 1,615 tok/s |
+| `qwen3-coder:30b` | 262,144 | pass | pass | pass (258,254 tok) | not run (single-needle only) | 567 tok/s |
+| `gpt-oss:20b` | 131,072 | pass | pass (129,191 tok) | n/a | both recovered | 2,680 tok/s |
+
+Prefill decay across depth for qwen3.5: 2,992 → 2,204 → 1,615 tok/s (46 % retained at 262k).
+The earlier qwen3-coder 262k "failure" was the 600 s foreground tool bound, not the model:
+the same slot passes in 464 s when run in the background, which is what the fleet page now says.
+
+Consequence for the earlier verdict: depth is not a differentiator between these three — all
+three retrieve at their ceiling. The differentiator remains the 21-task smoking score
+(19 strata / 16 gpt-oss+inkling / 14 coder+qwen3.5) and prefill throughput.
