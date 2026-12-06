@@ -115,3 +115,45 @@ they are not yet a substitute for one reviewer who knows what "deflated" means.
 
 Raw model output: `/tmp/picks_review/reviews.json` (regenerate with
 `/tmp/picks_review_runner.py 1` then `... 2`).
+
+---
+
+## 7. Efficiency re-ranking (after the clarification "most efficient, not fastest")
+
+Useful throughput = (smartness ÷ 21) × decode TPS. Re-ranked on that basis:
+
+| Model | Smart | TPS | Useful | Reachable? |
+|---|---:|---:|---:|---|
+| `lin_strata_iq3s_128k` | 19/21 | 91.8 | **83.1** | no — Strata is `generate --pack` only, no chat API |
+| `lin_strata_qwen4_mtp` | 19/21 | 81.7 | 73.9 | no — same |
+| `qwen3-coder:30b` | 14/21 | 88.6 | **59.1** | yes |
+| `qwen3.5:35b-a3b` | 14/21 | 77.6 | **51.7** | yes |
+| `gpt-oss:20b` | 16/21 | 58.1 | 44.3 | yes |
+| `inkling-2-mini` | 16/21 | 52.6 | 40.1 | yes (separate daemon) |
+
+So the panel used was already the top two by efficiency among models that can actually be
+queried. The #1 by this metric, Strata, is a token-in/token-out engine (`strata generate
+--pack ... --tokens`), not an HTTP chat endpoint, and launching it would take ~83 GB and
+evict the ~49 GB of other agents' models currently resident on the box. Excluded on those
+grounds, not because it scored badly.
+
+### Does the efficiency ordering pick a good panel? Partly — a diversity test
+
+The two efficiency winners are both Qwen and both 14/21, and they shared a blind spot
+(section 2). A third reviewer from a different family, `gpt-oss:20b` (44.3 useful), was run
+on the same brief:
+
+- It **explicitly surfaced the "52 unparsable prose" bucket** — the hole both Qwen models
+  missed — though it misjudged it as a *good* control ("actively filters out untestable
+  strategies") rather than 17.6 % of hypotheses the hub cannot falsify.
+- It invented a number: claimed the comparator fix would "raise the evaluated count from 123
+  to 146". 123 + 23 = 146, but those 23 sit outside the 296-row kill-condition audit; the
+  arithmetic is neat and the premise is wrong.
+- Its critique-of-both-reviews task returned **0 chars at budgets 400, 700 and 1,600** — the
+  documented empty-output defect, here at task level. Per the retry rule, three empty
+  attempts is a capability failure on that task, recorded rather than retried forever.
+
+Conclusion: rank the panel by useful throughput, but **force at least one cross-family
+member**. Efficiency alone selected two siblings, which is what produced the shared blind
+spot; the 15-point efficiency gap to `gpt-oss:20b` bought the only reviewer that saw the
+unfalsifiable bucket at all.
