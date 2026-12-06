@@ -1207,3 +1207,34 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
   that still lacks those panels (e.g. a cache-less CI regen) will now fail the anchor gate on
   `BOND_TLT_TREND` instead of silently publishing SPY-benchmarked numbers — intended.
 - `strategy_hub.py --check` rc 2 (31 rows) predates this cycle and is still open.
+
+### Cycle 28 (2026-12-06) — PC-01_rv5 / PC-11_rsi50 ledgers recovered; declared-only lane closed (2 -> 0)
+
+- Finding: two rows still shipped declared aggregates with no per-trade evidence — PC-01_rv5 (ACCUMULATING, n=69)
+  and PC-11_rsi50 (ELIMINATED, n=3431). Both cited `scripts/pc01_pc11_measure.py`, which was a placeholder: the
+  measurement body was never committed.
+- Fix: rebuilt that engine (replacing the placeholder) as an explicit, parameterised re-implementation of the
+  conditions written in the rows — 58/59-symbol seed universe, last 5y daily yfinance bars, close<$5 + $100k
+  252-bar dollar-volume gate, entry at the next bar's open, fixed-N exit at the Nth bar's close (N=1 / N=5),
+  30 bps round trip. Ledger: `reports/pc01_pc11_relaxed_ledger.json` (3,498 trades).
+- Parity, PC-01_rv5: n 71 vs declared 69; mean -2.0947% vs -2.0796%; PF 0.551 vs 0.527; win 36.62% vs 36.2%;
+  clusters 67 vs 66; design effect 1.50 vs 1.48; entry-date clustered t -1.53 vs -1.58 — reproduced within the
+  five extra bars of data since the declaration. Status ACCUMULATING unchanged.
+- Parity, PC-11_rsi50: the SAMPLE reproduces (n 3427 vs 3431, win 47.18% vs 47.1%, clusters 1051 vs 1015) but only
+  with a SIMPLE 14-bar RSI (Cutler); Wilder smoothing at the same thresholds yields n=2144, so the lost script used
+  the simple form. RETURNS do not reproduce at the row's stated 30 bps: reproduced mean +0.1155% (trade-level
+  t +0.45, entry-date clustered t +0.66, overlap-adjusted t +1.31 at n_eff=249) vs declared -0.1958% (t -0.78,
+  PF 0.94); the declared mean is matched by a 60 bps round-trip convention (mean -0.183%, PF 0.95). Under every
+  convention the edge fails t>=2 at n>=100, so ELIMINATED is unchanged.
+- Provenance: reproduced aggregates live in `evidence`; the declared aggregates are frozen under
+  `evidence.declared_20261206` and both notes carry the parity text. Nothing was deleted.
+- Regen side-effect: the per-class baseline caches (TLT / GLD / BTC-USD / EURUSD=X in `data/cache/hub_scan/`) were
+  missing in this checkout, so the first regen fell back to SPY for every class and the BOND anchor failed the
+  gate (8.7 LAGS vs expected -0.1 BEATS) — the gate did its job. After restoring the four series (yfinance,
+  period=max), the regen produced: 296 rows, 0 validation errors, 0 status flips vs origin/main, anchors 4/4
+  (8.6 / 11.9 / -0.1 / 9.0). `tools/strategy_hub.py --check` rc2 on 31 rows is the pre-existing condition.
+- Deploy: fte 0ac7d04721cf; review 97c56ff -> Pages run 47719368205 SUCCESS. Live hub 23:56:18Z / 296 rows /
+  declared-only 0; PC-01_rv5 71 trades, PC-11_rsi50 3,427 trades; strategies/strategies.json/drilldown_v4/
+  trade_log/all_trades/code file all 200.
+- Lanes left: no declared-only rows remain. The honest open work is data acquisition (BOND/FOREX forward windows)
+  and the 5 ET rows that still declare a forward window with zero forward trades.
