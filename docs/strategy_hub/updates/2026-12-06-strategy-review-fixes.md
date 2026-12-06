@@ -832,3 +832,55 @@ trackable — HERMES-TAC/HEN (14), CH-* (16, zooocode bond/forex challenge aggre
 (6, harvest sweep aggregates with no trades key), plus PC-01/PC-11, HERMES-02-RULE,
 FX-02-FULLHIST and HEN-ETF_MOM. Their submissions carry aggregates only, so the only honest
 path is a re-measure (or withdrawal), not an annotation.
+
+## Cycle 23 (2026-12-06) — 13 declared-only TA rows re-measured: real ledgers + pooled headlines
+
+**Finding.** The 13 `HEN-TAC-*` rows (agent hermes-desktop, submission
+`docs/strategy_hub/submissions/hermes-ta-candle-survivors.json`) carried `proof_status =
+declared_only_no_ledger`: claimed n/t with zero per-trade ledger. Re-running their cited engine,
+`tools/ta_candle_sweep.py`, reproduced every declared figure EXACTLY as the **out-of-sample subset
+only** (declared n and t == the engine's `oos.n` and `oos.t` on all 13 rows). The pooled sample the
+rules were actually measured on is 1.3-11x larger, and none of it was attached, so the hub could
+compute no benchmark and no holdout for these rows.
+
+**Fix.** Re-measured 2026-12-06 on the full panel (yfinance max history per symbol, cached under
+`data/cache/hub_scan`), then:
+- attached the pooled per-trade ledger (`entry_ts`/`exit_ts` schema) as `evidence.trades` on each row;
+- replaced the headline with the pooled stats from the re-run (clustered t is recomputed by the
+  generator from the attached ledger, which is why it differs slightly from the engine's iid t);
+- kept the pre-existing IS/OOS blocks in `evidence.oos_split` and recorded the withdrawn declaration
+  in `evidence.prev_declared_stats` (basis: OOS subset only, no ledger attached);
+- `proof_status` -> `ledger_verified`, with a `proof_note` naming the engine, the date and PAPER-ONLY
+  BACKTEST tier.
+
+| row | declared n | pooled n | declared t | pooled t | generator verdict |
+|---|---|---|---|---|---|
+| HEN-TAC-CRY-KELTNER | 226 | 289 | 4.24 | 4.48 | BEATS |
+| HEN-TAC-CRY-DONCH20 | 222 | 273 | 3.96 | 4.50 | BEATS |
+| HEN-TAC-CRY-BBBREAK | 200 | 246 | 3.89 | 4.62 | BEATS |
+| HEN-TAC-CRY-RANGEBRK | 176 | 214 | 3.66 | 4.48 | BEATS |
+| HEN-TAC-CRY-VOLBRK | 126 | 157 | 3.54 | 4.10 | BEATS |
+| HEN-TAC-CRY-MOM12 | 302 | 361 | 3.17 | 3.68 | BEATS |
+| HEN-TAC-EQ-VCP | 33 | 110 | 5.03 | 4.15 | LAGS |
+| HEN-TAC-EQ-MOM12 | 288 | 1191 | 4.01 | 6.56 | BEATS |
+| HEN-TAC-EQ-RSI2 | 663 | 3331 | 3.91 | 4.87 | BEATS |
+| HEN-TAC-EQ-DONCH55 | 115 | 483 | 3.83 | 5.26 | BEATS |
+| HEN-TAC-ETF-MACD | 279 | 1658 | 4.22 | 4.06 | BEATS |
+| HEN-TAC-ETF-RSI2 | 888 | 5447 | 3.90 | 4.70 | BEATS |
+| HEN-TAC-ETF-MOM12 | 371 | 2008 | 3.69 | 5.76 | BEATS |
+
+**Regen result.** 296 rows -> 296 rows, 0 rows added/removed, **0 status changes**, exactly 13 verdict
+additions and 13 proof_status changes — no collateral drift. `declared_only_no_ledger` 40 -> 27.
+Validation errors 0. Benchmarked rows 187 -> 200 (9 overlapping-hold rows, all on the chain method).
+
+**Gates (all PASS).** `tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json
+--check-ann-method --check-bench-method --check-fwd-window --check-oos-rows` ->
+anchors 8.6 LAGS / 11.9 LAGS / 8.7 LAGS / 9.0 BEATS; fwd 10/10; OOS 151 rows with a holdout and 0
+missing on rows with >= 75 dated trades; 200 benchmarked rows all stamped and method-clean.
+
+**Remaining declared-only rows (27):** CH-* (15, zooocode bond/forex/ETF challenger aggregates from
+`research/bond_forex_challenge/run_challenge.py`), HRV-* (6, harvest aggregates — the runner was never
+preserved, so only withdrawal or a fresh harvest can resolve them), PC-01_rv5 / PC-11_rsi50
+(`alpha_engine/run_pc01_pc11_yf_backtest.py` is the real runner), HERMES-02-RULE / FX-02-FULLHIST,
+and HEN-ETF_MOM_126_21_42. Each needs the same treatment: run the cited engine, attach the ledger, or
+withdraw the claim. No gate was relaxed to make any row pass.
