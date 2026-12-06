@@ -610,3 +610,52 @@ declaration becomes evidence.
   frozen-rule trackers; only the ETF five were byte-for-byte replayable from the daily
   OHLC panel. (2) BOND/FOREX OOS data-quality lane stands (honest fails 6/5; data
   acquisition is the unblocking path, no gate relaxation).
+
+### Cycle 17 (2026-12-06) — COMPLETED (EQ-04/EQ-05 forward-paper tracker wired + CI-verified)
+
+- Finding: of the hub's 11 declared forward windows, only 6 rules could accumulate
+  forward evidence (ET-02/03/04/05/07 via tools/etf_forward_tracker.py, CR-RSI5070-US).
+  EQ-04 (52w_high_breakout) and EQ-05 (sector_relative_strength) declare a forward
+  window but had NO tracker, so their windows could never produce forward n even
+  though both rules are fully determined by the daily OHLC panel. CR-05, CR-09 and
+  EQ-03 genuinely need inputs that are not in the price panel (stablecoin supply,
+  memecoin flow, EPS surprises), so they stay declared-with-zero-evidence by design.
+- Fix (origin/main b2cef0ed1cc5): new `tools/eq_forward_tracker.py` — stdlib-only
+  replay of the two frozen rules copied from `tools/registry_measure.py` (52w high +
+  1.5x volume, 2 ATR stop, 15 bars; monthly QQQ-vs-SPY 3m-return pick, 21-bar hold),
+  10 bps round trip, entry at next bar's open. Regression gate compares the replay to
+  the row's OWN hub ledger on four axes — trade count exact, window end <=3 days,
+  mean <=0.05 pp, profit factor <=0.05 — and REFUSES to emit otherwise. Only entries
+  strictly after the frozen forward_start (2026-12-06) become PAPER_FORWARD
+  observations, appended deduped to `reports/forward_observations.jsonl`.
+  Added H-EQ04/H-EQ05 to `docs/strategy_hub/hypothesis_links.json` and a daily
+  workflow `.github/workflows/eq-forward-tracker.yml` (cron 47 5 * * *, dispatch,
+  concurrency, commits only on material change).
+- Proof (independent of my local panel): workflow run 47672448052 SUCCESS on
+  runner-fetched yfinance bars — EQ-04 replay n=218 == hub 218, window end 2026-11-25
+  == hub; EQ-05 replay n=405 == hub 405, end 2026-11-12; plus mean/PF equality
+  (EQ-04 1.3945 / 1.58, EQ-05 0.9789 / 1.65, identical to hub evidence). Forward
+  segment is 0 today by construction (forward_start is today, last bar 2026-12-04);
+  the state file is committed at `research/theory_lab/eq_forward_state.json`
+  (commit cdb3a1c7 on main) and freezes forward_start for every later run.
+- Hub unchanged by design: adding links with zero forward observations cannot alter
+  any row; origin/main hub re-verified canonical (count 296, validation_errors [],
+  forward_window exactly 11 ids, anchors HERMES-N07 8.6 LAGS / PC-09 11.9 LAGS /
+  BOND_TLT_TREND 8.7 LAGS / ETF-SWEEP-1 9.0 BEATS), so no regen was forced (and the
+  exploration cron keeps rewriting the hub; a no-op regen would only race it).
+- Proof per class -> diag/proof_per_class_cycle17.json. Method corrected this cycle:
+  per-ROW stats from embedded evidence.trades, then class aggregation (trade-weighted
+  mean of row means, median row mean, share of rows with positive mean). No pooled
+  NAV/drawdown is published — strategies overlap in time on one capital base, so a
+  pooled compounded curve is meaningless (the naive per-trade compounding produced
+  900%+ "drawdowns", which is exactly the unit error the maintenance notes warn about).
+  BOND 31 rows/3653 trades weighted mean 0.037 (median row t 0.11, 0/31 rows t>=2);
+  FOREX 19 rows/11901 trades weighted mean -0.006 (median row t -0.18, 1/19 t>=2);
+  CRYPTO 32 rows weighted mean 3.775 (17/32 t>=2); EQUITY 36 rows 1.449 (19/36);
+  ETF 24 rows 0.827 (19/24); FUTURES 17 rows 0.076 (5/17); COMMODITY 18 rows 0.501
+  (3/18); MEMECOIN 7 rows 2.895 (2/7); OPTIONS 7 rows 0.140 (1/7); PENNY 6 rows 2.560 (2/6).
+  BOND and FOREX remain the honest failing classes (no gate relaxation).
+- Next candidates: (1) EQ-03/CR-05/CR-09 need real-input trackers (EPS-surprise feed,
+  stablecoin supply API, memecoin flow) — not a price replay; (2) BOND/FOREX OOS
+  data-quality lane stands (honest fails); (3) first real EQ forward observations land
+  after the 2026-12-07 open, so the next cycle should confirm the append path fires.
