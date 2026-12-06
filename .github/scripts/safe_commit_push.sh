@@ -41,6 +41,11 @@ export GIT_ASKPASS=/bin/true
 export GIT_HTTP_LOW_SPEED_LIMIT=0
 export GIT_HTTP_LOW_SPEED_TIME=999999
 
+# `timeout -k 10` everywhere: a bare `timeout N` only sends TERM, and git can
+# ignore/take many seconds to die while its children hold the pipe. On
+# crypto-intraday-sim (run 47690005808) a 75s-capped merge pull ran ~190s, ate
+# the 360s budget, and the step failed with the push still unintegrated — the
+# cap has to be a real cap. After the grace period TERM becomes KILL.
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
 START_EPOCH=$(date +%s)
@@ -128,12 +133,12 @@ _remote_has_head() {
     local local_head remote_tip
     local_head=$(git rev-parse HEAD 2>/dev/null || echo "")
     [ -n "$local_head" ] || return 1
-    remote_tip=$(timeout "${GIT_NET_TIMEOUT}" git ls-remote origin refs/heads/main 2>/dev/null | awk 'NR==1{print $1}')
+    remote_tip=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git ls-remote origin refs/heads/main 2>/dev/null | awk 'NR==1{print $1}')
     [ -n "$remote_tip" ] || return 1
     if [ "$local_head" = "$remote_tip" ]; then
         return 0
     fi
-    if timeout "${GIT_NET_TIMEOUT}" git fetch -q --no-recurse-submodules origin main 2>/dev/null; then
+    if timeout -k 10 "${GIT_NET_TIMEOUT}" git fetch -q --no-recurse-submodules origin main 2>/dev/null; then
         git merge-base --is-ancestor "$local_head" FETCH_HEAD 2>/dev/null && return 0
     fi
     return 1
@@ -193,14 +198,14 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         # cheap half first and fall back to a full fetch if the server or the
         # local git refuses the filter.
         if [ "${SAFE_COMMIT_BLOBLESS_FETCH:-1}" = "1" ]; then
-            _fetch_out=$(timeout "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
+            _fetch_out=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
             if [ "$_fetch_rc" -eq 0 ]; then
                 _fetch_mode="blobless"
             fi
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
             _fetch_rc=0
-            _fetch_out=$(timeout "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
+            _fetch_out=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
             _fetch_mode="full (blobless refused)"
         fi
         _fetch_took=$(( $(date +%s) - _fetch_start ))
@@ -242,7 +247,7 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         _commit=$(git commit-tree "$_tree" -p "$_base" -m "$commit_msg")
         git update-ref -m "safe_commit_push index-only" HEAD "$_commit" 2>/dev/null || true
 
-        push_output=$(timeout "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/main" 2>&1) && push_rc=0 || push_rc=$?
+        push_output=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/main" 2>&1) && push_rc=0 || push_rc=$?
         echo "$push_output" | _sanitize
 
         if [ $push_rc -eq 0 ]; then
@@ -310,10 +315,10 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # changes", the remote tip is never integrated, and every retry push is rejected
     # "fetch first" → all MAX_RETRIES fail (copy-trader run 46856040081, 2026-12-02).
     # autostash stashes those unstaged files, rebases, and restores them.
-    timeout "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+    timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
         echo "Rebase failed or timed out, trying merge strategy..."
         git rebase --abort 2>/dev/null || true
-        timeout "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+        timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
     }
 
     # Restore our stashed changes
@@ -374,10 +379,10 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             # between the loop-top pull and this push; pushing a stale base is the
             # #1 cause of "! [rejected] main -> main (fetch first)" rejections.
             # Rebasing here closes that window.
-            timeout "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+            timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
                 echo "Pre-push rebase failed or timed out, trying merge strategy..."
                 git rebase --abort 2>/dev/null || true
-                timeout "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+                timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
             }
         else
             echo "No changes after pull — already up to date"
@@ -414,7 +419,7 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     git diff --cached --quiet || git commit -m "$commit_msg" 2>/dev/null || true
 
     # Push — capture exit code for retry logic (bounded so hangs don't burn job time)
-    push_output=$(timeout "${GIT_NET_TIMEOUT}" git push origin main 2>&1) && push_rc=0 || push_rc=$?
+    push_output=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git push origin main 2>&1) && push_rc=0 || push_rc=$?
     echo "$push_output" | _sanitize
 
     if [ $push_rc -eq 0 ]; then
