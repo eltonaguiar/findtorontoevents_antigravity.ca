@@ -110,3 +110,34 @@ Forward ledger has 3 asset classes only: CRYPTO 456 rows, ETF 19, COMMODITY 2.
 No class is promotable. The single honest conclusion available today is that the
 forward book does not clear its own promotion gates, and the gate now says so
 per class on a page instead of in a terminal.
+
+
+--------------------------------------------------------------------------------
+ADDENDUM — session 2, 18:40Z: the scanner's exit 128 and a bigger find
+--------------------------------------------------------------------------------
+#1532 MERGED (16:19Z squash). #1530 MERGED at 18:07Z *before* the blocking
+review landed, so its chip deletion is live on main — PR #1533 restores it.
+
+NEW PR #1533  branch scanner-exit128   (pushed; PR-level checks had not
+              registered at 18:50Z — `gh pr checks 1533` showed "no checks
+              reported", only the push-triggered Audit Frontend Manifest,
+              actionlint and Audit Drift Telemetry ran, all green)
+  1. exit 128 root-caused: `git pull ... || { git rebase --abort ...; }` under
+     `bash -e` — errexit stays ON inside the `||` group, `git rebase --abort`
+     exits 128 when no rebase is in progress, stderr was discarded. So the step
+     died ~65ms after committing, every ~25 min, and the commit was discarded.
+     Reproduced locally (exit 128, no output); fixed in the only 3 unguarded
+     sites (multi-asset-scanner, luxalgo ×2) + guard rule + 5 tests.
+  2. WHY #1532 vanished: bot commit fd2ad6a5d086 reverted 535 lines inside a
+     "QuanEngine ... forward tracker [skip ci]" data commit, because
+     safe_push.sh's last-resort replay did `git reset --soft FETCH_HEAD`, i.e.
+     committed the STALE checkout index. Its guard repaired deletions only, so
+     modified-file reverts shipped green. Now it replays only the paths its own
+     commit touched. Simulated old (reverts a file + deletes a new one) vs new
+     (one owned path).
+  3. Restores #1532's footprint from a330111839b6 + the hub chips.
+
+Scanner still red on main as of 18:46Z (47687297343, 47684393051, 47681148060),
+so #1533 is the fix for a live, recurring failure.
+Tests: 29 guard + 49 gate passing · guard exit 0 · bash -n + YAML clean.
+Doc: updates/2026-12-06-scanner-exit128-silent-revert-and-hub-chips.md
