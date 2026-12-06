@@ -1,0 +1,159 @@
+{
+ "name": "strata_linux_gyro_s_tq1_0",
+ "port": 8101,
+ "model": "qwen3.8-flash-next-gyro-gyro-s",
+ "battery": "SMART3",
+ "tasks": [
+  {
+   "id": "py_regex_match",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 33.45,
+   "tokens": 2597,
+   "answer_head": "```python | def is_match(s, p): |     n = len(s) |     m = len(p) |  |     dp = [[False] * (m + 1) for _ in range(n + 1)] |     dp[0][0] = True |  |     for j in range(1, m + 1): |         if p[j - 1] == '*' and j >= 2 and dp[0][j - 2]: |  "
+  },
+  {
+   "id": "py_csv_quotes",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 35.16,
+   "tokens": 2636,
+   "answer_head": "```python | def parse_csv(text): |     if text == \"\": |         return [] |  |     if text.endswith(\"\\n\"): |         text = text[:-1] |  |     rows = [] |     row = [] |     field = [] |     in_quotes = False |  |     i = 0 |     n = len(text) |  |    "
+  },
+  {
+   "id": "py_median_bugfix",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 32.84,
+   "tokens": 2444,
+   "answer_head": "```python | def median(nums): |     if not nums: |         raise ValueError(\"empty\") |  |     sorted_nums = sorted(nums) |     n = len(sorted_nums) |     mid = n // 2 |  |     if n % 2 == 1: |         return sorted_nums[mid] |  |     lower = so"
+  },
+  {
+   "id": "py_roman_strict",
+   "kind": "python",
+   "passed": false,
+   "reason": "AssertionError",
+   "wall_s": 35.34,
+   "tokens": 2606,
+   "answer_head": "```python | import re |  | def roman_to_int(s): |     if not isinstance(s, str) or not s: |         raise ValueError(\"Invalid Roman numeral\") |  |     pattern = re.compile( |         r\"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0",
+   "answer": "```python\nimport re\n\ndef roman_to_int(s):\n    if not isinstance(s, str) or not s:\n        raise ValueError(\"Invalid Roman numeral\")\n\n    pattern = re.compile(\n        r\"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$\"\n    )\n\n    if not pattern.fullmatch(s):\n        raise ValueError(\"Invalid Roman numeral\")\n\n    values = {\n        \"I\": 1,\n        \"V\": 5,\n        \"X\": 10,\n        \"L\": 50,\n        \"C\": 100,\n        \"D\": 500,\n        \"M\": 1000,\n    }\n\n    total = 0\n    prev = 0\n\n    for ch in s:\n        if ch not in values:\n            raise ValueError(\"Invalid Roman numeral\")\n\n        curr = values[ch]\n\n        if curr < prev:\n            total -= prev\n        else:\n            total += curr\n\n        prev = curr\n\n    if total > 3999:\n        raise ValueError(\"Roman numeral value exceeds 3999\")\n\n    return total\n```"
+  },
+  {
+   "id": "py_word_ladder",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 18.64,
+   "tokens": 1425,
+   "answer_head": "```python | from collections import deque |  | def ladder_length(begin, end, words): |     if begin == end: |         return 1 |  |     word_set = set(words) |     if end not in word_set: |         return 0 |  |     buckets = {} |     for word "
+  },
+  {
+   "id": "py_flatten",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 30.86,
+   "tokens": 2525,
+   "answer_head": "```python | def flatten(obj): |     if not isinstance(obj, dict): |         raise ValueError(\"obj must be a dict\") |  |     result = {} |  |     def walk(path, value): |         if isinstance(value, dict): |             if not value: |     "
+  },
+  {
+   "id": "mm_sequence_alt",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.05,
+   "tokens": 315,
+   "answer_head": "```mermaid | sequenceDiagram |     participant U as User |     participant A as API |     U->>A: POST /orders |     alt 200 OK |         A-->>U: receipt |     else 500 |         A-->>U: error |     end | ```"
+  },
+  {
+   "id": "mm_state_note",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 17.28,
+   "tokens": 1092,
+   "answer_head": "```mermaid | stateDiagram-v2 |     [*] --> Idle |     Idle --> Running: start |     note right of Running |       \"consumes queue (main)\" |     end note |     Running --> [*]: done | ```"
+  },
+  {
+   "id": "mm_paren_label",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.2,
+   "tokens": 521,
+   "answer_head": "```mermaid | flowchart LR |     A[\"Process (v2)\"] --> B[\"Queue (main)\"] |     B --> C[\"Report & sign-off\"] |     C -.-> A | ```"
+  },
+  {
+   "id": "date_business_days",
+   "kind": "int_answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 17.46,
+   "tokens": 1577,
+   "answer_head": "From 2026-12-24 through 2027-01-07 inclusive, there are 15 calendar days. Excluding weekends (Dec 28, Dec 29, Jan 4, Jan 5) and the holidays Dec 25 and Jan 1 leaves 9 business days. |  | ANSWER: 9"
+  },
+  {
+   "id": "arith_tiered",
+   "kind": "floats_answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 14.14,
+   "tokens": 1157,
+   "answer_head": "ANSWER: total=3396.45 units_at_top_tier=62"
+  },
+  {
+   "id": "logic_puzzle4",
+   "kind": "csv4",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.98,
+   "tokens": 475,
+   "answer_head": "Dev,A1,Go,mate | Hana,D4,Python,water | Luca,B2,Swift,coffee | Rae,C3,Rust,tea"
+  },
+  {
+   "id": "bigint_digits",
+   "kind": "two_ints",
+   "passed": true,
+   "reason": "",
+   "wall_s": 25.38,
+   "tokens": 2465,
+   "answer_head": "The exact decimal value of \\(2^{200}\\) is: |  | \\[ | 1606938044258990275541923183027490244044953092176499644141474035404514649557216 | \\] |  | Counting its digits gives 61 decimal digits. |  | Counting the digit \\(7\\) in that exact deci"
+  },
+  {
+   "id": "transform_strict",
+   "kind": "exact_line",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.46,
+   "tokens": 180,
+   "answer_head": "[4]alpha|bravo|delta|charlie"
+  },
+  {
+   "id": "json_nested",
+   "kind": "nested_json",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.13,
+   "tokens": 401,
+   "answer_head": "{ |   \"refund_id\": \"RF-90210\", |   \"date\": \"2026-11-30\", |   \"customer\": { |     \"name\": \"Imani Park\", |     \"email\": \"imani@example.com\" |   }, |   \"amount\": -42.75, |   \"fee\": 7.25, |   \"status\": \"pending\", |   \"note\": null, |   \"contact_pr"
+  },
+  {
+   "id": "longctx_keys",
+   "kind": "key",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.37,
+   "tokens": 115,
+   "answer_head": "QN9-7721"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 32768,
+ "load_s": 30.1,
+ "passed": 15,
+ "total": 16,
+ "score": 93.8
+}

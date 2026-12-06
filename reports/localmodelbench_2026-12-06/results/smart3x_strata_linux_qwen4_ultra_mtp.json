@@ -1,0 +1,59 @@
+{
+ "name": "strata_linux_qwen4_ultra_mtp",
+ "port": 8082,
+ "model": "qwen4-35b-a3b-ultra",
+ "battery": "SMART3",
+ "tasks": [
+  {
+   "id": "py_atoi_strict",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.67,
+   "tokens": 790,
+   "answer_head": "```python | def my_atoi(s): |     # Convert the leading integer in s, following these rules exactly: |     #   1. skip leading spaces (only the space character) |     #   2. read an optional single '+' or '-' |     #   3. read dig"
+  },
+  {
+   "id": "py_version_cmp",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 7.01,
+   "tokens": 550,
+   "answer_head": "```python | def version_cmp(a, b): |     # Compare two dotted numeric version strings and return -1, 0 or 1. |     # Rules: split on \".\"; compare segment by segment as INTEGERS, so \"1.0.10\" |     # is greater than \"1.0.9\" and \"0"
+  },
+  {
+   "id": "py_expr_eval",
+   "kind": "python",
+   "passed": false,
+   "reason": "SyntaxError: invalid syntax",
+   "wall_s": 42.56,
+   "tokens": 3072,
+   "answer_head": "```python | def expr_eval(text): |     # Evaluate an arithmetic expression with: |     #   non-negative integer literals, + - * / ^, parentheses, unary minus and |     #   spaces anywhere. |     # '^' is exponentiation and is RIGH",
+   "answer": "```python\ndef expr_eval(text):\n    # Evaluate an arithmetic expression with:\n    #   non-negative integer literals, + - * / ^, parentheses, unary minus and\n    #   spaces anywhere.\n    # '^' is exponentiation and is RIGHT associative: 2^3^2 is 2^(3^2) = 512.\n    # Precedence, loosest first: + and - (left associative), then * and /\n    # (left associative), then unary minus, then ^ (right associative), so\n    # -2^2 is -4 and 2*3^2 is 18.\n    # Division is true division, so \"10 / 4\" is 2.5. Return an int when the\n    # mathematical result is integral, otherwise a float.\n\n    def tokenize(s):\n        toks = []\n        i = 0\n        n = len(s)\n        while i < n:\n            c = s[i]\n            if c in ' \\t\\n\\r\\v\\f':\n                i += 1\n                continue\n            if '0' <= c <= '9':\n                j = i\n                while j < n and '0' <= s[j] <= '9':\n                    j += 1\n                toks.append(int(s[i:j]))\n                i = j\n                continue\n            if c in '+-*/^()':\n                toks.append(c)\n                i += 1\n                continue\n            raise ValueError(\n                \"invalid character %r at position %d\" % (c, i))\n        return toks\n\n    def div(a, b):\n        if b == 0:\n            raise ZeroDivisionError(\"division by zero\")\n        if isinstance(a, int) and isinstance(b, int) and a % b == 0:\n            return a // b\n        return a / b\n\n    def finalize(v):\n        if isinstance(v, float) and v.is_integer():\n            return int(v)\n        return v\n\n    tokens = tokenize(text)\n    ntok = len(tokens)\n    pos = 0\n\n    def peek():\n        return tokens[pos] if pos < ntok else None\n\n    def parse_expr():\n        nonlocal pos\n        value = parse_term()\n        while True:\n            t = peek()\n            if t == '+':\n                pos += 1\n                value = finalize(value + parse_term())\n            elif t == '-':\n                pos += 1\n                value = finalize(value - parse_term())\n            else:\n                return value\n\n    def parse_term():\n        nonlocal pos\n        value = parse_unary()\n        while True:\n            t = peek()\n            if t == '*':\n                pos += 1\n                value = finalize(value * parse_unary())\n            elif t == '/':\n                pos += 1\n                value = finalize(div(value, parse_unary()))\n            else:\n                return value\n\n    def parse_unary():\n        nonlocal pos\n        if peek() == '-':\n            pos += 1\n            return finalize(-parse_unary())\n        return parse_power()\n\n    def parse_power():\n        nonlocal pos\n        base = parse_atom()\n        if peek() == '^':\n            pos += 1\n            return finalize(base ** parse_unary())\n        return base\n\n    def parse_atom():\n        nonlocal pos\n        t ="
+  },
+  {
+   "id": "prob_fraction",
+   "kind": "fraction",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.14,
+   "tokens": 349,
+   "answer_head": "## Setting Up |  | Total marbles: 5 red + 7 blue = 12, drawing 4 without replacement. |  | **Total ways to choose 4 marbles:** | $$\\binom{12}{4} = 495$$ |  | **Favorable ways (exactly 1 red, 3 blue):** | $$\\binom{5}{1}\\binom{7}{3} = 5 \\"
+  },
+  {
+   "id": "longctx_sum",
+   "kind": "dollar_sum",
+   "passed": true,
+   "reason": "",
+   "wall_s": 10.04,
+   "tokens": 103,
+   "answer_head": "$4,854.50"
+  }
+ ],
+ "engine": "q4_lite 0.1.74",
+ "ctx": 131072,
+ "passed": 4,
+ "total": 5,
+ "score": 80.0
+}

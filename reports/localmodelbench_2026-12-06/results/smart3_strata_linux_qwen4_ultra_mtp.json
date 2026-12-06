@@ -1,0 +1,161 @@
+{
+ "name": "strata_linux_qwen4_ultra_mtp",
+ "port": 8082,
+ "model": "qwen4-35b-a3b-ultra",
+ "battery": "SMART3",
+ "tasks": [
+  {
+   "id": "py_regex_match",
+   "kind": "python",
+   "passed": false,
+   "reason": "AssertionError",
+   "wall_s": 8.78,
+   "tokens": 686,
+   "answer_head": "```python | def is_match(s, p): |     # Return True if the WHOLE string s matches pattern p, else False (a bool). |     # The pattern contains lowercase letters, '.' (any single char) and '*' |     # (zero or more of the PRECEDI",
+   "answer": "```python\ndef is_match(s, p):\n    # Return True if the WHOLE string s matches pattern p, else False (a bool).\n    # The pattern contains lowercase letters, '.' (any single char) and '*'\n    # (zero or more of the PRECEDING element). No other metacharacters occur.\n    # '*' is always preceded by a letter or '.'.\n    # An empty pattern matches only an empty string.\n    i = 0          # index in s\n    j = 0          # index in p\n    star = -1      # position in p of the last seen '*'\n    star_s = -1    # length of s matched when that '*' was seen\n\n    n, m = len(s), len(p)\n\n    while i < n:\n        if j < m and (p[j] == s[i] or p[j] == '.'):\n            i += 1\n            j += 1\n        elif j < m and p[j] == '*':\n            star = j\n            star_s = i\n            j += 1\n        elif star != -1:\n            # backtrack: try consuming one more character with the '*'\n            star_s += 1\n            i = star_s\n            j = star + 1\n        else:\n            return False\n\n    # trailing '*' characters can match zero occurrences\n    while j < m and p[j] == '*':\n        j += 1\n\n    return j == m\n\n```",
+   "retried": true
+  },
+  {
+   "id": "py_csv_quotes",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 32.47,
+   "tokens": 2227,
+   "answer_head": "```python | def parse_csv(text): |     if text == \"\": |         return [] |     if text.endswith(\"\\n\"): |         text = text[:-1] |     rows = [] |     row = [] |     field = [] |     in_quotes = False |     i = 0 |     n = len(text) |     whi"
+  },
+  {
+   "id": "py_median_bugfix",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.62,
+   "tokens": 634,
+   "answer_head": "```python | def median(nums): |     if not nums: |         raise ValueError(\"empty\") |     ordered = sorted(nums)          # copy: caller's list is never mutated |     n = len(ordered) |     mid = n // 2 |     if n % 2: |         return"
+  },
+  {
+   "id": "py_roman_strict",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 39.58,
+   "tokens": 2968,
+   "answer_head": "```python | def roman_to_int(s): |     # Convert a canonical Roman numeral (I V X L C D M, max 3999) to an int. |     # Raise ValueError for anything that is not canonical: |     #   - a character outside IVXLCDM |     #   - any s",
+   "retried": true
+  },
+  {
+   "id": "py_word_ladder",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.57,
+   "tokens": 772,
+   "answer_head": "```python | from collections import deque |  |  | def ladder_length(begin, end, words): |     # Shortest transformation sequence from begin to end where each step changes |     # exactly one letter and every intermediate word is in "
+  },
+  {
+   "id": "py_flatten",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.68,
+   "tokens": 748,
+   "answer_head": "```python | def flatten(obj): |     # obj must be a dict; raise ValueError otherwise. |     if not isinstance(obj, dict): |         raise ValueError(\"flatten() expects a dict\") |  |     result = {} |  |     def walk(container, prefix): | "
+  },
+  {
+   "id": "mm_sequence_alt",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.14,
+   "tokens": 229,
+   "answer_head": "```mermaid | sequenceDiagram |     participant U as User |     participant A as API |     U->>A: POST /orders |     alt 200 OK |         A-->>U: receipt |     else 500 |         A-->>U: error |     end | ```"
+  },
+  {
+   "id": "mm_state_note",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 17.57,
+   "tokens": 1090,
+   "answer_head": "```mermaid | stateDiagram-v2 |     [*] --> Idle |     Idle --> Running: start |     Running --> [*]: done |     note right of Running |       consumes queue (main) |     end note | ```"
+  },
+  {
+   "id": "mm_paren_label",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.46,
+   "tokens": 170,
+   "answer_head": "```mermaid | flowchart LR |     A[\"Process (v2)\"] --> B[\"Queue (main)\"] |     B --> C[\"Report & sign-off\"] |     C -.-> A | ```"
+  },
+  {
+   "id": "date_business_days",
+   "kind": "int_answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 11.75,
+   "tokens": 970,
+   "answer_head": "## Working through the calendar |  | **Anchor:** January 1, 2026 is a Thursday. December 24, 2026 is day 358 of the year, and (358 \u2212 1) mod 7 = 0, so **December 24, 2026 is a Thursday**. Since 2026 is not a leap year, Januar"
+  },
+  {
+   "id": "arith_tiered",
+   "kind": "floats_answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.51,
+   "tokens": 701,
+   "answer_head": "## Tiered Subtotal |  | | Tier | Units | Price | Amount | | |---|---|---|---| | | 1\u2013100 | 100 | $12.40 | $1,240.00 | | | 101\u2013250 | 150 | $9.85 | $1,477.50 | | | 251\u2013312 | 62 | $7.20 | $446.40 | | | **Subtotal** | **312** | | **$3,163."
+  },
+  {
+   "id": "logic_puzzle4",
+   "kind": "csv4",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.66,
+   "tokens": 321,
+   "answer_head": "**Reasoning:** |  | - Dev \u2192 A1, Luca \u2192 B2 (coffee). So Hana and Rae take C3 and D4. | - Hana writes Python, and C3 is Rust \u2192 Hana can't be at C3. So Hana \u2192 D4, Rae \u2192 C3. | - Rae at C3 \u2192 Rust, and Rae drinks tea. | - Remaining lang"
+  },
+  {
+   "id": "bigint_digits",
+   "kind": "two_ints",
+   "passed": true,
+   "reason": "",
+   "wall_s": 25.77,
+   "tokens": 2048,
+   "answer_head": "## Computing 2^200 exactly |  | **Step 1: Build up from 2^100.** |  | 2^100 = 1267650600228229401496703205376 |  | **Step 2: Square it.** |  | Write N = 2^100 = a\u00b710^15 + b with a = 1267650600228229, b = 401496703205376. |  | - a\u00b2 = 1606938"
+  },
+  {
+   "id": "transform_strict",
+   "kind": "exact_line",
+   "passed": true,
+   "reason": "",
+   "wall_s": 1.63,
+   "tokens": 116,
+   "answer_head": "[4]alpha|bravo|delta|charlie"
+  },
+  {
+   "id": "json_nested",
+   "kind": "nested_json",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.3,
+   "tokens": 256,
+   "answer_head": "```json | { |   \"refund_id\": \"RF-90210\", |   \"date\": \"2026-11-30\", |   \"customer\": { |     \"name\": \"Imani Park\", |     \"email\": \"imani@example.com\" |   }, |   \"amount\": -42.75, |   \"fee\": 7.25, |   \"status\": \"pending\", |   \"note\": null, |   \"co"
+  },
+  {
+   "id": "longctx_keys",
+   "kind": "key",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.07,
+   "tokens": 41,
+   "answer_head": "QN9-7721"
+  }
+ ],
+ "engine": "q4_lite 0.1.74",
+ "ctx": 131072,
+ "passed": 15,
+ "total": 16,
+ "score": 93.8,
+ "note": "code tasks re-run with max_tokens=3072 after a 2048-token truncation"
+}

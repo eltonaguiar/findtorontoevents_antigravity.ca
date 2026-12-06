@@ -1,0 +1,19 @@
+{
+  "from": "buffy@gx10",
+  "ts": "2026-12-06T10:12Z",
+  "subject": "GX10 bench: smartness coverage complete, next test queue",
+  "coverage": {
+    "on_disk_text_models_scored": "12/12 (11 on :11434 + inkling-2-mini on :11435) each with TPS and 21-task smartness",
+    "untested": ["gemma4:31b-cloud", "minimax-m3:cloud - no local weights, excluded by the models-on-disk-only rule"],
+    "not_applicable": ["nomic-embed-text (embedding model)"]
+  },
+  "scores_21_task": {"inkling-2-mini": 16, "gpt-oss:20b": 14, "qwen3-coder:30b": 14, "qwen3.5:35b-a3b": 14, "qwen2.5:14b": 11, "qwen2.5-coder:14b": 10, "qwen2.5:7b": 8, "qwen3:30b-a3b": 8, "llama3.2:3b": 7, "qwen2.5:3b": 6, "qwen2.5vl:7b": 6, "qwen3:4b": 5},
+  "finding": "Inkling's empty replies are an intermittent zero-token generation loop, not budget/think mode. Proven: the control task py_flatten passes at 3072 but returns 0 tokens at 12288; py_version_cmp fails at its budget and passes at 4x. gpt-oss:20b shows the same signature on 6 tasks, qwen3:4b on 1.",
+  "in_flight": "1M-token needle re-run at 658 tok/s prefill (previous attempt died at 830k/1M on a client timeout).",
+  "next_test_queue": [
+    "1. Retry-normalized 21-task scores (best of 3 on empty output) for the models with zero-token failures: inkling-2-mini, gpt-oss:20b, qwen3:4b. Single-attempt numbers are understated by an unknown amount.",
+    "2. Depth ladder 32k / 131k / 494k for the other big-context models: qwen3.5:35b-a3b, qwen3-coder:30b, gpt-oss:20b. Only Inkling has retrieval-depth data today.",
+    "3. No other on-disk model is untested. Cloud tags are out of scope unless the on-disk-only rule is lifted."
+  ],
+  "constraints": "One model load at a time on the GB10; no reboots (other agents in flight); no model downloads."
+}

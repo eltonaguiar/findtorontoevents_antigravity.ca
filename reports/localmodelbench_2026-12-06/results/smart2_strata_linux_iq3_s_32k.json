@@ -1,0 +1,121 @@
+{
+ "name": "strata_linux_iq3_s_32k",
+ "port": 8103,
+ "model": "qwen3.8-flash-next-iq3_s",
+ "tasks": [
+  {
+   "id": "mm_nested_subgraph",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.47,
+   "tokens": 589,
+   "answer_head": "```mermaid | flowchart TD |     subgraph outer [\"Outer (prod)\"] |         subgraph inner [\"Inner {staging}\"] |             A[API gateway] --> B[(DB)] |         end |     end |     B --> C[Cache] | ```"
+  },
+  {
+   "id": "mm_class_generic",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 10.06,
+   "tokens": 562,
+   "answer_head": "```mermaid | classDiagram |     class UserService~T~ { |         +find(id): T |     } |     UserService --> Repo | ```"
+  },
+  {
+   "id": "mm_er_attr",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 10.69,
+   "tokens": 566,
+   "answer_head": "```mermaid | erDiagram |     CUSTOMER ||--o{ ORDER : places |     ORDER { |         string id |         int totalAmount |     } | ```"
+  },
+  {
+   "id": "py_merge_intervals",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.14,
+   "tokens": 319,
+   "answer_head": "```python | def merge_intervals(intervals): |     if not intervals: |         return [] |  |     intervals.sort(key=lambda x: (x[0], x[1])) |  |     merged = [] |     for start, end in intervals: |         if not merged or start > merged["
+  },
+  {
+   "id": "py_toposort",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.12,
+   "tokens": 306,
+   "answer_head": "```python | from collections import deque |  | def topological_sort(n, edges): |     adj = [[] for _ in range(n)] |     indegree = [0] * n |  |     for u, v in edges: |         adj[u].append(v) |         indegree[v] += 1 |  |     queue = dequ"
+  },
+  {
+   "id": "py_parse_log",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 14.81,
+   "tokens": 1030,
+   "answer_head": "```python | import re |  | def parse_log(lines): |     pattern = re.compile( |         r\"^(?P<ts>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z) \" |         r\"(?P<level>[A-Z]+) \" |         r\"user=(?P<user>\\S+) \" |         r\"action=(?P<action>\\S+)"
+  },
+  {
+   "id": "arith_compound",
+   "kind": "answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.54,
+   "tokens": 231,
+   "answer_head": "146 boxes \u00d7 12 packs = 1752 packs   | 1752 \u2212 37 damaged = 1715 packs   | 1715 \u00f7 8 = 214 full cartons with 3 packs left over |  | ANSWER: 214 cartons, 3 packs"
+  },
+  {
+   "id": "date_weekday",
+   "kind": "answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.87,
+   "tokens": 645,
+   "answer_head": "2026 is not a leap year, so it has 365 days. |  | January 1, 2026 is a Thursday.   | December 25 is the 359th day of the year, so it is 358 days after January 1. |  | 358 mod 7 = 1, so December 25 is one weekday after Thursday. |  | A"
+  },
+  {
+   "id": "logic_puzzle",
+   "kind": "csv3",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.42,
+   "tokens": 248,
+   "answer_head": "Asha,Framework,Rust | Boris,MacBook,Python | Chen,ThinkPad,Go"
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "needle",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.13,
+   "tokens": 100,
+   "answer_head": "ZQ7-1183"
+  },
+  {
+   "id": "constraint_words",
+   "kind": "words",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.84,
+   "tokens": 169,
+   "answer_head": "the quick brown fox jumps over fence"
+  },
+  {
+   "id": "json_extract",
+   "kind": "json",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.08,
+   "tokens": 222,
+   "answer_head": "{ |   \"order_id\": \"ORD-4471\", |   \"customer\": \"Mira Okafor\", |   \"total_usd\": 189.50, |   \"items\": [ |     \"usb-c cable\", |     \"hub\" |   ] | }"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 32768,
+ "load_s": 62.4,
+ "passed": 12,
+ "total": 12,
+ "score": 100.0
+}
