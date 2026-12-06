@@ -905,3 +905,86 @@ percentages but no fill prices, and 10,907 new ledger rows with blank `exit_px` 
 share. Fixed in the engine (not by exempting the rows): `backtest()` now records `entry_px`, `exit_px`, `side` and
 `exit_reason` on every fill. After the re-run and regen, `trade_log.csv` has 90,347 rows with
 `null_exit_price_share = 8.31%` (below the 9.45% baseline) and 0 of the 10,907 HEN-TAC rows are missing prices.
+
+
+## Cycle 24 (2026-12-06) — 15 CH-* challenger rows now carry per-trade ledgers (declared-only 27 -> 12)
+
+**Finding.** The whole `CH-*` family (15 rows, `zooocode_bond_forex.json`) shipped an aggregate
+`n / mean / clustered-t` triple with `evidence.trades: []` and the note "results.json carries no
+per-trade rows, so this row is NOT TRACKABLE by the board". The repo already contained
+`research/bond_forex_challenge/export_ledgers.py`, written for exactly this repair, but it had
+never been run: the challenger panel needs OHLC CSVs for 19 symbols while `data/cache/hub_scan/`
+held only 10 files (and its `SPY_1d.csv` is `date,close`, not OHLC).
+
+**Fix (verified, not assumed).**
+1. Staged the full-history OHLC panel for the export run only (yfinance `period=max`): QQQ, IWM,
+   TLT, IEF, SHY, LQD, HYG, GLD, VXX, ^VIX, ^VIX3M, EURUSD/GBPUSD/USDJPY/AUDUSD/USDCHF/USDCAD/NZDUSD.
+   Series archived outside the repo (`scratch/hub_scan_cycle24_downloads`); none committed.
+2. `export_ledgers.py --check` re-ran `challengers.run_all()` on that panel and reproduced every
+   declared aggregate **exactly** — 15/15 reconcilable, 0 mismatched, 0 empty (e.g. CH-A1 n=408
+   mean=+0.1817 t_cl=2.008; CH-B4 n=22 mean=+17.6916 t_cl=2.444). That is the evidence the old
+   numbers were real, not fabricated.
+3. Ran it for real: 11,125 per-trade rows attached with `entry_ts/exit_ts/net_pct/entry_px/exit_px/
+   side/exit_reason`, `proof_status: measured_ledger` (prior label retained in `proof_status_prior`).
+4. Regen on the canonical `date,close` SPY cache so the anchor stamps reproduce.
+
+**Result (hub 296 rows, 0 validation errors).**
+
+| metric | before | after |
+|---|---|---|
+| declared_only_no_ledger | 27 | 12 |
+| rows with a benchmark | 200 | 215 |
+| rows with an OOS block | 138 | 163 |
+| benchmarked rows missing `ann_method` | 0 | 0 |
+| anchors N07 / PC-09 / BOND_TLT_TREND / ETF-SWEEP-1 | 8.6 / 11.9 / 8.7 / 9.0 | unchanged |
+
+Eight CH rows laddered to ELIMINATED on their own numbers (all honest consequences of the ladder,
+not gate changes): CH-A1 (+0.18%/trade, t 2.01, but 2.1%/yr vs SPY 8.7%/yr), CH-B1, CH-B4 (n=22),
+CH-B6, CH-C1 (n=17), CH-C2, CH-C3, CH-C6. CH-B2 (BEATS its class baseline) and CH-B5 stayed
+ACCUMULATING; CH-A2/A3, CH-C4, CH-C5 were already ELIMINATED. No non-CH row changed status or
+benchmark (diff vs origin/main: 15 benchmark additions, 8 status flips, 0 other changes).
+
+**Cache caveat that matters for the next cycle.** When the full OHLC panel is left in
+`data/cache/hub_scan/`, `CLASS_BENCH` resolves BOND rows to TLT buy-and-hold and FOREX rows to
+EUR/USD buy-and-hold instead of SPY. That is arguably the *correct* baseline (same-asset), and it
+changes 77 rows' `bench_ann_pct`/`verdict` (e.g. BD-01 9.0 LAGS -> -0.3 LAGS, FX-07 11.7 LAGS ->
+-0.6 BEATS) and moves the BOND_TLT_TREND anchor to -0.1 BEATS, which the CI anchor gate
+(tools/ci_anchor_gate.py, canonical 8.7 LAGS) refuses. It is therefore NOT part of this cycle:
+switching baselines needs its own review plus an anchor-constant update in both gates. Recorded as
+the top item for cycle 25; the panel downloads are preserved so it can be reproduced.
+
+**Gates.** fte `ci_anchor_gate` (ann/bench/fwd/oos) rc 0 — anchors 8.6/11.9/8.7/9.0, 215 benchmarked
+rows / 9 overlapping-hold rows / 0 unstamped, OOS 163 rows "every row with enough dated trades has
+a holdout", forward_window 10/10. Review repo locally: `js_lint` PASS, `check_code_links` OK
+(67 staged / 0 missing), `check_ledger_integrity` CRITICAL 0, `publish_gate` PASS
+(rows 101,472; null_exit_price_share 8.97%, baseline ~9.45%).
+
+**Deploy.** fte `07a08730`; review `84dbd19`; Pages run `47702351949` success. Live probes:
+hub `generated_at 2026-12-06T21:09:33Z`, 296 rows, declared-only 12, measured_ledger 15,
+benchmarked 215; `strategies.html` UNCERTAIN chip count 54 -> 24 and the CH-A1 row renders
+`data-status='ELIMINATED' data-trackable='1'`; trade_log.csv (22.37 MB), drilldown_v4.html,
+all_trades.csv all HTTP 200.
+
+**Pre-existing failure (not caused by this cycle).** The review repo's `hardening gates` workflow
+still fails at `Render-time gate (fail closed)` — the peer DSR/PBO gate whose report
+(`docs/dsr_pbo_gate_report.json`, generated 18:15Z, before this change) lists KYT-* / HERMES-N0*
+CANDIDATE rows as non-DSR-survivors. No CH row appears in it. Owner: peer DSR/PBO lane.
+
+**Proof per asset class (from this hub's ledgers; naive per-trade t, not the ladder's clustered t).**
+
+| class | rows (ledger) | trades | mean net % | median % | PF | win % | t_iid |
+|---|---|---|---|---|---|---|---|
+| BOND | 36 (36) | 6,025 | +0.061 | -0.026 | 1.07 | 48.7 | 1.57 |
+| COMMODITY | 24 (19) | 3,951 | +0.538 | -0.007 | 1.23 | 49.2 | 3.14 |
+| CRYPTO | 50 (38) | 17,511 | +3.894 | +0.008 | 2.05 | 50.1 | 22.55 |
+| EQUITY | 49 (40) | 12,969 | +1.343 | +0.438 | 1.67 | 55.4 | 17.54 |
+| ETF | 37 (33) | 15,522 | +0.593 | +0.194 | 1.51 | 56.1 | 15.70 |
+| FOREX | 31 (22) | 17,203 | -0.022 | -0.002 | 0.96 | 49.2 | -1.17 |
+| FUTURES | 22 (17) | 26,046 | +0.076 | -0.060 | 1.09 | 46.8 | 2.97 |
+| MEMECOIN | 15 (7) | 454 | +2.895 | +0.079 | 1.82 | 52.9 | 2.61 |
+| OPTIONS | 16 (7) | 1,098 | +0.140 | +0.063 | 1.05 | 50.8 | 0.48 |
+| PENNY | 16 (6) | 693 | +2.560 | -0.300 | 1.43 | 46.0 | 2.61 |
+
+The naive t overstates significance wherever entries overlap (CRYPTO daily entries, FUTURES index
+legs); the ladder reads the entry-date-clustered t. FOREX is the only class with a negative pooled
+mean under either measure.
