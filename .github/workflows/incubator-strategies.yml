@@ -30,8 +30,8 @@ jobs:
           update-environment: true
           python-version: '3.11'
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Syntax check
+        run: python -m py_compile alpha_engine/incubator_strategies.py
 
       - name: Run incubator strategies
         env:
@@ -39,9 +39,13 @@ jobs:
         run: python alpha_engine/incubator_strategies.py
 
       - name: Commit results
-        env:
-          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
-          bash .github/scripts/safe_commit_push.sh \
-            "data: incubator strategy picks $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]" \
-            alpha_engine/data/incubator_picks.json
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add alpha_engine/data/incubator_picks.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "data: incubator strategy picks $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
+            bash .github/scripts/safe_push.sh
+          fi

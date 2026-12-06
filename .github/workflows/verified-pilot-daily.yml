@@ -69,18 +69,32 @@ jobs:
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
-          bash .github/scripts/safe_commit_push.sh \
-            "chore(verified-pilot): refresh paper pilots $(date -u +%Y-%m-%d) faber_closed_n=$(python -c 'import json;d=json.load(open(\"verified_strategies/paper_pilot/faber_taa_positions.json\"));print(d.get(\"n_closed\",0))' 2>/dev/null || echo \"?\") [skip ci]" \
-            verified_strategies/paper_pilot/faber_taa_paper_log.jsonl \
-            verified_strategies/paper_pilot/faber_taa_positions.json \
-            verified_strategies/paper_pilot/forex_carry_g10_state.json \
-            verified_strategies/paper_pilot/forex_carry_g10_paper_log.jsonl \
-            verified_strategies/paper_pilot/etf_dual_momentum_state.json \
-            verified_strategies/paper_pilot/crypto_wf_hyro_state.json \
-            reports/faber_forward_stats_latest.json \
-            reports/pilot_forward_dashboard.json \
-            reports/pilot_forward_summary.json \
-            reports/verified_pilots_daily_latest.json \
-            reports/etf_forward_stats_latest.json \
-            audit_dashboard/data/verified_edge_status.json \
-            audit_dashboard/data/strategy_admissibility.json
+          git config user.name "verified-pilot-bot"
+          git config user.email "bot@antigravity.ca"
+          # Narrow, explicit list of SMALL proof files (never the 17MB dashboard).
+          git add -f verified_strategies/paper_pilot/faber_taa_paper_log.jsonl || true
+          git add verified_strategies/paper_pilot/faber_taa_positions.json || true
+          git add verified_strategies/paper_pilot/forex_carry_g10_state.json || true
+          git add -f verified_strategies/paper_pilot/forex_carry_g10_paper_log.jsonl || true
+          git add verified_strategies/paper_pilot/etf_dual_momentum_state.json || true
+          git add verified_strategies/paper_pilot/crypto_wf_hyro_state.json || true
+          git add reports/faber_forward_stats_latest.json || true
+          git add reports/pilot_forward_dashboard.json || true
+          git add reports/pilot_forward_summary.json || true
+          git add reports/verified_pilots_daily_latest.json || true
+          git add reports/etf_forward_stats_latest.json || true
+          git add audit_dashboard/data/verified_edge_status.json || true
+          git add audit_dashboard/data/strategy_admissibility.json || true
+          bash .github/scripts/assert_no_conflict_markers.sh || exit 1
+          if git diff --cached --quiet; then
+            echo "No pilot changes to commit (unchanged from previous run)"
+            echo "::notice title=verified-pilot no-op::nothing advanced today"
+            exit 0
+          fi
+          DATE_UTC=$(date -u +%Y-%m-%d)
+          FABER_N=$(python -c 'import json;d=json.load(open("verified_strategies/paper_pilot/faber_taa_positions.json"));print(d.get("n_closed",0))' 2>/dev/null || echo "?")
+          git commit -m "chore(verified-pilot): refresh paper pilots ${DATE_UTC} faber_closed_n=${FABER_N} [skip ci]"
+          # safe_push.sh performs pull --rebase + retry with GIT_NET_TIMEOUT so a
+          # hung network push cannot block the job for 10+ minutes (observed
+          # 2026-11-15: run stuck in this step for 12+ min with updated_at frozen).
+          bash .github/scripts/safe_push.sh

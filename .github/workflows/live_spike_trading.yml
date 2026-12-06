@@ -137,9 +137,14 @@ jobs:
       env:
         TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
       run: |
-        bash .github/scripts/safe_commit_push.sh \
-          "Live spike trading update - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]" \
-          spike_trading_results.json \
-          LIVE_TRADING_RESULTS.md \
-          data/spike_trader_active.json
+        git config --local user.email "trader@spike.ai"
+        git config --local user.name "Live Spike Trader"
+
+        git add spike_trading_results.json || true
+        git add LIVE_TRADING_RESULTS.md || true
+        git add data/spike_trader_active.json || true
+
+        git diff --cached --quiet || git commit -m "Live spike trading update - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]" || echo "No changes"
+
+        bash .github/scripts/safe_push.sh
 

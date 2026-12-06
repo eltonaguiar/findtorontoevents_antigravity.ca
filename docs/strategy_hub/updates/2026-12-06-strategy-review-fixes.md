@@ -88,3 +88,92 @@ Recomputed from `all_trades.csv` (68,281 rows, grouped by strategy_id; 1:1 with 
 | PENNY | 16 | 8 | 693 | +2.56 | 2.61 | 1.43 | 46.0 | 100.0 |
 
 Note: PENNY mean is outlier-inflated (median -0.30% per cycle-2 ledger-only precision). OOS verdicts per class are recorded in the hub JSON's benchmark blocks; no class has a clean OOS_HOLDS majority (best: EQUITY/ETF several HOLDS, CRYPTO several HOLDS, BOND/FOREX/FUTURES mostly FAILS/WEAK).
+
+## Cycle 4 (2026-12-06) — all 19 unresolved code_paths resolved
+
+### Fixes applied
+1. **5 honest engine stubs created at the exact referenced paths** (they never existed):
+   - `tools/hermes_new_batch2_backtest.py` → HERMES-ETF-MOM63-T3, HERMES-FX-RSI2
+   - `tools/hermes_new_batch4_backtest.py` → HNB4-FUT-GAP-REV, HNB4-PENNY-DIPBUY
+   - `research/hermes_edge_lab/gates_audit3/vol_engine.py` → HERMES-N09
+   - `research/hermes_edge_lab/gates_audit3/macro_policy_engine.py` → HERMES-N10
+   - `scripts/op01_iv_rank_proxy_measure.py` → OP-01-PROXY, OP-02-PROXY
+   Each stub documents the declared rule and recomputes n/mean/t/PF from the real
+   per-trade ledger (`docs/strategy_hub/trade_log.csv`), marking <uncertain> the
+   exact original entry/exit internals that are not re-derivable from surviving data.
+2. **3 repro stubs for rows whose code_path pointed at a data JSON**
+   (generator defaulted code_path = source_doc):
+   - `tools/batch3_gold_silver_repro.py` → COMMODITY-GOLD-SILVER-Z60-MR (loads
+     136-trade ledger)
+   - `tools/batch3_yieldcurve_repro.py` → BOND-YC-STEEPENER-DGS2-10-TLT (146 trades)
+   - `tools/harvest_results_repro.py` → HRV-ETF/EQU/COM/FUT/MEM/OPT-1 (loads the
+     captured harvest evidence blocks; per-trade ledger not stored, so headline stats
+     are <uncertain> beyond the captured evidence)
+3. **Relinked 3 ooshunt rows to the real engine**: R2_best_six_months,
+   R18_crypto_monthly_rp_mom, R13_meme_rev now point at
+   `tools/hermes_oos_hunt/prove_winners.py` (which names exactly these three winners),
+   replacing the verification .md doc that was misused as a code_path.
+4. **Override map updated** (`docs/strategy_hub/code_links_override.json`, +11 entries);
+   also restored `submissions/hermes_harvest_20261205.json` (untracked file that origin
+   main's hub JSON requires; without it the 6 HRV rows drop on regen).
+
+### Verification
+- Regen: `python tools/strategy_hub.py` → validation_errors=[], count=292,
+  generated_at 2026-12-06T06:29:52Z.
+- **code_link_audit: 19 → 0** (was the known backlog; every code_path now resolves to a file in the repo).
+- Anchor parity recompute: HERMES-N07 (3.6 BEATS), PC-09 (11.2 BEATS), BOND_TLT_TREND
+  (1.9 LAGS), ETF-SWEEP-1 (21.2 BEATS) — all match stored; full regression sweep 184/184
+  rows with stored benchmark match (0 mismatches).
+- ann_method stamps: 184/184.
+- Pages gates (review repo, local pre-push): js-lint PASS · check_code_links OK
+  (292 rows, 65 with code_path, all 65 staged, declared-missing now 0) ·
+  check_ledger_integrity OK (0 critical).
+- Deploys: fte main `73c898b217d` (rebased over co-agent pushes); review repo `efad702`.
+  Pages deploy run for `efad702` concluded **success**.
+- Live probes (post-deploy): strategies.html/strategies_merged.html 200;
+  strategies_hub.json 200 (count=292, validation_errors=[]); drilldown_v4.html,
+  trade_log.csv 200; every new code file under `code/...` returns 200
+  (batch2/batch4/vol/macro/op01 stubs, 3 repro stubs, ooshunt prove_winners.py).
+
+### Proof per asset class (cycle 4, recomputed from hub JSON)
+Same closed-trade totals as cycle 3 (evidence unchanged): BOND 3,603, COMMODITY 3,934,
+CRYPTO 15,971, EQUITY 7,854, ETF 7,836, FOREX 11,901, FUTURES 26,021, MEMECOIN 454,
+OPTIONS 1,098, PENNY 693. OOS verdict distribution per class (from benchmark blocks):
+BOND 26 LAGS/8 NO_BENCH, COMMODITY 11 LAGS/5 BEATS, CRYPTO 14 LAGS/18 BEATS,
+EQUITY 21 LAGS/14 BEATS, ETF 10 LAGS/12 BEATS, FOREX 16 LAGS/2 BEATS,
+FUTURES 8 LAGS/8 BEATS, MEMECOIN 3 LAGS/2 BEATS, OPTIONS 6 LAGS/1 BEATS,
+PENNY 4 LAGS/2 BEATS. BOND/FOREX LAGS-heavy — a data-quality review, not a gate relaxation.
+
+## Cycle 5 (2026-12-06) — ledger-integrity reconciliation: 40 declared-without-ledger rows annotated
+
+**Finding:** 40 hub rows declare evidence n>0 (sum **27,406 declared trades**) but carry zero
+per-trade ledger rows: their `evidence.trades` is empty, and neither `trade_log.csv` nor
+`all_trades.csv` contains any row keyed to these ids (trade_log row_id / all_trades strategy_id).
+Every one originates from a submission file; the claims live only as headline stats in the submission.
+
+**Sibling-id cross-check (name-similar ledger ids do NOT reconcile):**
+- FX-02-FULLHIST: declared n=502; FX-02 ledger n=503 -> no match, no derivable ledger evidence.
+- PC-11_rsi50: declared n=3431; PC-11 ledger n=293 -> no match, no derivable ledger evidence.
+- PC-01_rv5: declared n=69; PC-01 ledger n=43 -> no match, no derivable ledger evidence.
+- HERMES-02-RULE: declared n=1631; HERMES-02 ledger n=86 -> no match, no derivable ledger evidence.
+
+**Fix applied:** annotated all 40 submission rows with `proof_status: declared_only_no_ledger` + `proof_note`
+(machine-readable, survives regen via generator row merge). No fabricated numbers; claimed stats are now
+explicitly labelled <uncertain> in the source of record.
+
+Per submission file (source_file -> ids):
+- `hermes-etf-momentum-top3.json` (1 rows, 765 declared trades): HEN-ETF_MOM_126_21_42
+- `hermes-ta-candle-survivors.json` (13 rows, 3889 declared trades): HEN-TAC-CRY-BBBREAK, HEN-TAC-CRY-DONCH20, HEN-TAC-CRY-KELTNER, HEN-TAC-CRY-MOM12, HEN-TAC-CRY-RANGEBRK, HEN-TAC-CRY-VOLBRK, HEN-TAC-EQ-DONCH55, HEN-TAC-EQ-MOM12, HEN-TAC-EQ-RSI2, HEN-TAC-EQ-VCP, HEN-TAC-ETF-MACD, HEN-TAC-ETF-MOM12, HEN-TAC-ETF-RSI2
+- `hermes-z-fade-vix25.json` (1 rows, 141 declared trades): HEN-Z_FADE_200_09_VIX25
+- `hermes02_fx_extended.json` (2 rows, 2133 declared trades): FX-02-FULLHIST, HERMES-02-RULE
+- `hermes_harvest_20261205.json` (6 rows, 926 declared trades): HRV-COM-1, HRV-EQU-1, HRV-ETF-1, HRV-FUT-1, HRV-MEM-1, HRV-OPT-1
+- `pc01_pc11_measured.json` (2 rows, 3500 declared trades): PC-01_rv5, PC-11_rsi50
+- `zooocode_bond_forex.json` (15 rows, 11125 declared trades): CH-A1, CH-A2, CH-A3, CH-B1, CH-B2, CH-B3, CH-B4, CH-B5, CH-B6, CH-C1, CH-C2, CH-C3, CH-C4, CH-C5, CH-C6
+
+**Regen verification:** validation_errors=[], count=292, closed_trade_count=79365 unchanged;
+ann_method stamps 184/184; anchor parity unchanged (HERMES-N07 3.6 BEATS, PC-09 11.2 BEATS,
+BOND_TLT_TREND 1.9 LAGS, ETF-SWEEP-1 21.2 BEATS). proof_status present on exactly 40 rows.
+
+**Next-cycle candidates:** (a) BOND/FOREX/FUTURES OOS LAGS cohort deep-dive (data-quality review);
+(b) 52 blank-code_path rows (33 BLOCKED_ON_DATA by design) — linkable to repro stubs later;
+(c) render `proof_status` on the page (needs generator/render patch) so <uncertain> labels surface live.

@@ -32,7 +32,6 @@ def load(cls, symbol):
             df = pd.read_csv(p)
             break
     if df is None:
-        # panel-filename-ok: frozen 2026-12-05 OOS repro; reads the same short-history file that run did, so switching to panel_file would change a published result
         p = os.path.join(REPO_HUB, symbol.replace("=", "_") + "_1d.csv")
         if os.path.exists(p):
             df = pd.read_csv(p)
