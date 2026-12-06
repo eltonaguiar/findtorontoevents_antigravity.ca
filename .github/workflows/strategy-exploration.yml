@@ -44,19 +44,29 @@ jobs:
         run: |
           python3 tools/cron_explore_strategies.py
 
-      - name: Anchor gate — refuse stale-hub commits
+      - id: gate
+        name: Anchor gate — refuse stale-hub commits
+        if: always()
         # A cache-less regen silently falls back to a 10y yfinance series and
         # deflates the canonical anchors (N07 8.6 LAGS -> 3.6 BEATS etc).
-        # If the regenerated hub fails the gate, restore the canonical hub
-        # artifacts from HEAD so this run cannot commit a stale hub; other
-        # exploration artifacts still commit below.
+        # Runs even when exploration fails (the hub may be partial/stale); if
+        # the regenerated hub fails the gate, restore the canonical hub from
+        # HEAD so this run cannot commit a stale hub.
         run: |
-          set -o pipefail
+          set -euo pipefail
           if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method; then
             echo "Anchor gate PASS — hub is canonical"
+            echo "hub_canonical=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning title=stale-hub blocked::anchor gate failed — restoring canonical hub artifacts from HEAD; regen was cache-less or pre-P1"
             git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json
+            if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method; then
+              echo "Restore verified — hub canonical again; stale hub excluded from this run's commit"
+              echo "hub_canonical=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error title=stale-hub restore failed::could not restore canonical hub from HEAD; refusing to proceed"
+              exit 1
+            fi
           fi
 
       # Commit via the shared helper, NOT a bare `git commit && git push`.
@@ -76,11 +86,16 @@ jobs:
           TOKEN_FOR_PUSH: ${{ secrets.GITHUB_TOKEN }}
         run: |
           shopt -s nullglob
+          hub_files=()
+          if [[ "${{ steps.gate.outputs.hub_canonical }}" == "true" ]]; then
+            hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json)
+          else
+            echo "Stale hub blocked from this commit (anchor gate did not pass)"
+          fi
           files=(
             research/theory_lab/*.json
             docs/strategy_hub/submissions/buffy_*.json
-            docs/strategy_hub/strategies.html
-            docs/strategy_hub/strategies_hub.json
+            "${hub_files[@]}"
             updates/strategy_exploration_*.md
           )
           if [ ${#files[@]} -eq 0 ]; then
