@@ -56,6 +56,10 @@ generation budget and returns **0 characters** with `done_reason=length`. Findin
   because that is what one honest run produces.
 - Other models affected: `gpt-oss:20b` 6 zero-token tasks, `qwen3:4b` 1 (`bigint_digits`).
   All qwen2.5 / llama models: 0.
+- **Retry-normalised rescore (2026-12-06 18:17 UTC):** `gpt-oss:20b` **14/21 → 16/21**
+  (`py_regex_match` and `mm_state_note` passed on attempt 2; 11/13 retry attempts still empty).
+  `qwen3:4b` recovered **0/8** — its retried tasks return 6,000-14,800 chars of prose that fails the
+  structural graders and `bigint_digits` stayed empty 3/3 — so **5/21 stands**. Published on both pages.
 
 ## 4. Model coverage (all on-disk text models tested)
 
