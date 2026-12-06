@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Validation Gate — per asset class</title>
+<style>
+  :root { --bg:#050510; --surface:#0c0c20; --surface2:#12122e; --border:#1c1c3c;
+          --text:#e4e4f4; --dim:#8888aa; --green:#22c55e; --red:#ef4444; --amber:#f59e0b; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+         background:var(--bg); color:var(--text); min-height:100vh; padding:24px; }
+  a { color:#7dd3fc; }
+  h1 { font-size:22px; margin-bottom:4px; }
+  h2 { font-size:15px; margin:24px 0 8px; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:14px; }
+  .banner { background:var(--surface2); border:1px solid var(--border); border-left:4px solid var(--amber);
+            border-radius:10px; padding:10px 14px; font-size:13px; color:var(--dim); margin-bottom:18px; line-height:1.6; }
+  .cards { display:flex; flex-wrap:wrap; gap:12px; margin:14px 0; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px;
+          padding:12px 16px; min-width:170px; }
+  .card .v { font-size:20px; font-weight:700; }
+  .card .k { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin-top:2px; }
+  .card .m { font-size:12px; color:var(--dim); margin-top:6px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; margin-top:6px; }
+  th, td { border-bottom:1px solid var(--border); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .pass { color:var(--green); } .reject { color:var(--red); } .insufficient_data { color:var(--amber); }
+  .chip { display:inline-block; padding:1px 8px; border-radius:8px; font-size:10px; font-weight:700;
+          letter-spacing:.04em; border:1px solid currentColor; }
+  code { background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:1px 6px; font-size:12px; }
+  .err { color:var(--red); padding:30px 0; }
+  ul.reasons { margin:2px 0 0 16px; color:#fca5a5; font-size:12px; }
+  .conventions { background:var(--surface); border:1px solid var(--border); border-radius:10px;
+                 padding:12px 16px; font-size:13px; color:var(--dim); line-height:1.7; }
+</style>
+</head>
+<body>
+<h1>Validation Gate — per asset class</h1>
+<div class="sub">One verdict per asset class from the forward ledger, using the same gates a real-money review applies.</div>
+
+<div class="banner">
+  <strong>What this is.</strong> <code>tools/copy_trading_validation_gate.py --by-asset-class</code> reads the
+  forward-observation ledger, groups it by <code>asset_class</code>, and runs the promotion gates on each class
+  separately: sample size, profit factor, Deflated Sharpe Ratio (multiple-testing haircut), probability of
+  backtest overfitting (PBO, only when a real peer matrix exists), peak-to-trough drawdown, annualised Sharpe,
+  and a stationary-bootstrap probability of ruin. A class with six trades cannot hide behind a class with four
+  hundred &mdash; the board verdict is the <em>worst</em> class verdict.
+  <br><strong>Read-only.</strong> No picks, no entries, no sizing. A passing class here is not a money-ready
+  verdict; blocklists, kill switches and the money-ready gate still apply.
+  <br><strong>Multiple testing.</strong> A ledger that has collapsed to one hypothesis key understates how many
+  variants were tried during selection, which inflates DSR. When that happens the gate uses the per-class
+  distinct-variant estimate (shown as <code>trials</code>) rather than the observed key count; pass
+  <code>--trials-policy observed</code> to see the flattering number instead.
+</div>
+
+<div class="cards" id="cards"></div>
+<div id="classes"></div>
+<div id="flagged"></div>
+<div id="err" class="err"></div>
+
+<h2>Gate thresholds</h2>
+<div class="conventions" id="thresholds"></div>
+
+<script>
+(function(){
+  function esc(v){ return String(v == null ? '' : v)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function pct(v){ return v == null ? '&mdash;' : (Number(v) * 100).toFixed(1) + '%'; }
+  function num(v, d){ return v == null ? '&mdash;' : Number(v).toFixed(d == null ? 2 : d); }
+
+  fetch('data/validation_gate_by_class.json?' + Date.now(), { cache: 'no-store' })
+    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function(b){
+      var verdictClass = function(v){ return 'chip ' + String(v || 'insufficient_data'); };
+
+      document.getElementById('cards').innerHTML = [
+        ['Board verdict', esc(String(b.overall_verdict || '?').toUpperCase())],
+        ['Asset classes', esc(b.n_classes)],
+        ['Flagged strategies', esc((b.flagged_strategies || []).length)],
+        ['Trials policy', esc(b.trials_policy)],
+        ['Generated', esc(String(b.generated_utc || '').replace('T',' '))]
+      ].map(function(c){
+        return '<div class="card"><div class="v">' + c[1] + '</div><div class="k">' + c[0] + '</div></div>';
+      }).join('');
+
+      var classRows = (b.classes || []).map(function(c){
+        return '<tr>'
+          + '<td><strong>' + esc(c.asset_class) + '</strong></td>'
+          + '<td class="num">' + esc(c.ledger_rows) + '</td>'
+          + '<td class="num">' + esc((c.strategies || []).length) + '</td>'
+          + '<td class="num">' + num(c.pbo) + '</td>'
+          + '<td class="num">' + esc(c.n_trials) + '</td>'
+          + '<td><span class="' + verdictClass(c.overall_verdict) + '">'
+          + esc(String(c.overall_verdict || '').toUpperCase()) + '</span></td>'
+          + '</tr>';
+      }).join('');
+      document.getElementById('classes').innerHTML =
+        '<h2>Classes in the forward ledger</h2>'
+        + '<table><thead><tr><th>Asset class</th><th class="num">Ledger rows</th><th class="num">Strategies</th>'
+        + '<th class="num">PBO</th><th class="num">Trials</th><th>Class verdict</th></tr></thead>'
+        + '<tbody>' + classRows + '</tbody></table>';
+
+      var stratRows = [];
+      (b.classes || []).forEach(function(c){
+        (c.strategies || []).forEach(function(s){
+          var reasons = (s.reasons || []).length
+            ? '<ul class="reasons">' + s.reasons.map(function(r){ return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>'
+            : '<span class="pass">&mdash;</span>';
+          stratRows.push('<tr>'
+            + '<td><strong>' + esc(c.asset_class) + '</strong></td>'
+            + '<td>' + esc(s.strategy) + '</td>'
+            + '<td class="num">' + esc(s.n) + '</td>'
+            + '<td class="num">' + pct(s.win_rate) + '</td>'
+            + '<td class="num">' + num(s.profit_factor) + '</td>'
+            + '<td class="num">' + num(s.dsr, 3) + '</td>'
+            + '<td class="num">' + num(s.annual_sharpe) + '</td>'
+            + '<td class="num">' + pct(s.max_drawdown_sum) + '</td>'
+            + '<td class="num">' + num(s.ruin_p, 3) + '</td>'
+            + '<td><span class="' + verdictClass(s.verdict) + '">'
+            + esc(String(s.verdict || '').toUpperCase()) + '</span></td>'
+            + '<td>' + reasons + '</td>'
+            + '</tr>');
+        });
+      });
+      document.getElementById('flagged').innerHTML =
+        '<h2>Every strategy the gate saw (failing reasons spelled out)</h2>'
+        + '<table><thead><tr><th>Class</th><th>Strategy</th><th class="num">n</th><th class="num">WR</th>'
+        + '<th class="num">PF</th><th class="num">DSR</th><th class="num">aSR</th><th class="num">MaxDD</th>'
+        + '<th class="num">P(ruin)</th><th>Verdict</th><th>Reasons</th></tr></thead>'
+        + '<tbody>' + stratRows.join('') + '</tbody></table>';
+
+      var th = null;
+      (b.classes || []).some(function(c){ if (c.thresholds) { th = c.thresholds; return true; } return false; });
+      if (th) {
+        document.getElementById('thresholds').innerHTML =
+          Object.keys(th).map(function(k){
+            return '<div><code>' + esc(k) + '</code> = <strong>' + esc(th[k]) + '</strong></div>';
+          }).join('')
+          + '<div style="margin-top:8px">Drawdown is peak-to-trough of the cumulative sum of trade returns '
+          + '(equal weight, 1R per trade), not a compounding equity curve. PBO is portfolio-level and shows '
+          + '&mdash; when a class has fewer than two alignable variants; the gate reports <code>null</code> '
+          + 'rather than fabricating peer columns.</div>'
+          + '<div style="margin-top:8px">Source: <code>' + esc((b.ledger || {}).path || 'forward ledger')
+          + '</code> &middot; re-run: <code>python3 tools/copy_trading_validation_gate.py --ledger '
+          + esc((b.ledger || {}).path || 'reports/forward_observations.jsonl')
+          + ' --by-asset-class --out-board audit_dashboard/data/validation_gate_by_class.json</code></div>';
+      } else {
+        document.getElementById('thresholds').textContent = 'No thresholds reported in the board.';
+      }
+    })
+    .catch(function(e){
+      document.getElementById('err').textContent =
+        'Could not load the verdict board (data/validation_gate_by_class.json): ' + e.message;
+    });
+})();
+</script>
+</body>
+</html>
