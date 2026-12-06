@@ -988,3 +988,56 @@ CANDIDATE rows as non-DSR-survivors. No CH row appears in it. Owner: peer DSR/PB
 The naive t overstates significance wherever entries overlap (CRYPTO daily entries, FUTURES index
 legs); the ladder reads the entry-date-clustered t. FOREX is the only class with a negative pooled
 mean under either measure.
+
+### Cycle 25 (2026-12-06) — HEN-Z_FADE + HEN-ETF_MOM re-measured with real ledgers (declared-only 12 -> 10)
+
+- Finding 1 (provenance): both rows cited a `code_path` that cannot produce their published parameters.
+  `HEN-Z_FADE_200_09_VIX25` cited `tools/hub_variation_lab.py`, which sweeps lookbacks 100/200/300 x
+  thresholds 0.75/1.0/1.25/1.5 and contains no VIX filter at all; the row's threshold 0.9 and vix_cap 25
+  are outside that grid. `HEN-ETF_MOM_126_21_42` cited `tools/etf_momentum_sweep.py`, whose default ETF
+  universe is SPY,QQQ,GLD,TLT,IWM (not the 10 sector SPDRs) and which writes only aggregate top-20 output.
+- Fix: added two exact runners - `tools/hermes_z_fade_vix25.py` (7-pair z-fade, lookback 200, threshold 0.9,
+  entries gated on VIX<25, exit when z crosses zero, 3 bps RT) and `tools/hermes_etf_mom_126_21_42.py`
+  (10 sector SPDRs ranked by 126d momentum skipping 21d, top 3 held 42 bars, rebalance every 21 bars, 8 bps RT,
+  SPY used only as the trading calendar because the hub_scan SPY_1d.csv is date,close with no OHLC).
+  Each runner writes a per-trade ledger (`research/theory_lab/hermes_*_ledger.json`) and the row's
+  `code_path` now points at it.
+- Z-fade reproduction vs declared: n 144 vs 141, mean +0.852% vs +0.85%, iid t 2.88 vs 3.00, PF 2.03 vs 2.10,
+  win 81.2% vs 82.3% - the rule and universe reproduce. The declared maxDD -21.0% does NOT reproduce
+  (-51.3% under sequential compounding, which ignores the 7 pairs' concurrency) and is recorded as
+  <uncertain> in `prev_declared_stats`.
+- ETF momentum reproduction vs declared: PF 1.95 vs 1.94 and win 61.6% vs 63.1% match; n 372 vs 765 and
+  t 4.94 vs 6.89 differ because the measured sample starts 2016-06-07 (XLRE history starts 2015-10), so the
+  declared n=765 cannot come from this universe. Declared basis kept in `prev_declared_stats` as <uncertain>.
+- Honest consequence (the point of the exercise): the ladder recomputes an ENTRY-DATE-CLUSTERED t from the
+  attached ledgers, not the iid t. Z-fade: clustered t 0.45 (was declared 3.0). ETF momentum: clustered
+  t 1.90 (was declared 6.89). Both rows move CANDIDATE -> ACCUMULATING. The declared significance was an
+  artifact of treating same-day entries across correlated instruments as independent observations.
+- Regen: 296 rows, 0 validation errors, declared_only_no_ledger 12 -> 10; only these two rows changed
+  (status, proof_status, n) - verified by id-set and field diff against origin/main.
+- Gates: fte `ci_anchor_gate.py` rc 0 (HERMES-N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND 8.7 LAGS,
+  ETF-SWEEP-1 9.0 BEATS); generator reports "every code_path resolves to a file in this repo".
+- Finding 2 (not fixed, documented): PC-01_rv5 / PC-11_rsi50 cite `scripts/pc01_pc11_measure.py`, which is a
+  placeholder pointing at `alpha_engine/run_pc01_pc11_yf_backtest.py`. That surviving engine runs a DIFFERENT
+  protocol (10y, -5% stop / +10% take-profit exits) and produced 27 / 239 trades, against declared 69 / 3,431
+  on a 5y fixed-N close-exit basis. Attaching it would be a subset-basis substitution (the exact defect the
+  review lane exists to catch), so the rows stay `declared_only_no_ledger` with this measurement recorded as
+  <uncertain>: the declared generator was never committed.
+  (Runner output: scratch/cycle25/pc01_pc11_ledger.json, 27 pc01 / 239 pc11 trades, pc11 mean -0.271% t -0.67.)
+- Remaining declared-only 10: HRV-* 6 (harvest runner never preserved - `tools/harvest_results_repro.py` only
+  reprints captured evidence), PC-01_rv5, PC-11_rsi50, HERMES-02-RULE, FX-02-FULLHIST.
+
+**Proof per asset class (from this hub's ledgers; naive per-trade t, not the ladder's clustered t).**
+
+| class | rows (ledger) | trades | mean net % | median % | PF | win % | t_iid |
+|---|---|---|---|---|---|---|---|
+| BOND | 36 (36) | 6,025 | +0.061 | -0.026 | 1.07 | 48.7 | 1.57 |
+| COMMODITY | 24 (19) | 3,951 | +0.538 | -0.007 | 1.22 | 49.2 | 3.14 |
+| CRYPTO | 50 (38) | 17,511 | +3.894 | +0.008 | 2.05 | 50.1 | 22.55 |
+| EQUITY | 49 (40) | 12,969 | +1.343 | +0.438 | 1.67 | 55.4 | 17.53 |
+| ETF | 37 (34) | 15,894 | +0.619 | +0.210 | 1.53 | 56.3 | 16.39 |
+| FOREX | 31 (23) | 17,347 | -0.015 | -0.001 | 0.98 | 49.4 | -0.79 |
+| FUTURES | 22 (17) | 26,046 | +0.076 | -0.060 | 1.09 | 46.8 | 2.97 |
+| MEMECOIN | 15 (7) | 454 | +2.895 | +0.079 | 1.82 | 52.9 | 2.61 |
+| OPTIONS | 16 (7) | 1,098 | +0.140 | +0.082 | 1.05 | 50.8 | 0.48 |
+| PENNY | 16 (6) | 693 | +2.560 | -0.300 | 1.43 | 46.0 | 2.61 |
