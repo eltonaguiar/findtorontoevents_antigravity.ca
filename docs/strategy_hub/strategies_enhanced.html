@@ -15,6 +15,7 @@
 body { font-family: ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 24px; line-height: 1.5; }
 h1 { font-size: 1.5rem; margin: 0 0 4px; }
 .meta { color: var(--muted); font-size: .88rem; margin-bottom: 10px; }
+.confnote { color: #d29922; font-size: .72rem; font-style: italic; white-space: normal; }
 h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 h3 { font-size: .95rem; margin: 16px 0 6px; color: var(--muted); }
 
@@ -989,7 +990,7 @@ function renderOverview() {
       <td>${escapeHtml(s.asset_class || '—')}</td>
       <td><strong>${escapeHtml(s.id)}</strong><br><span class="meta">${escapeHtml(s.name || '—')}</span></td>
       <td>${escapeHtml(s.agent || '—')}</td>
-      <td><span class="status s-${s.status?.replace('_','-') || 'OBSERVE'}">${escapeHtml(s.status || 'OBSERVE')}</span></td>
+      <td><span class="status s-${s.status?.replace('_','-') || 'OBSERVE'}">${escapeHtml(s.status || 'OBSERVE')}</span>${s.confirmation_note ? `<br><span class="meta confnote" title="${escapeHtml(s.confirmation_note)}">${escapeHtml(s.confirmation_note)}</span>` : ''}</td>
       <td class="num">${s.evidence?.n || 0}</td>
       <td class="num ${(s.evidence?.mean_net_pct || 0) > 0 ? 'pos' : ((s.evidence?.mean_net_pct || 0) < 0 ? 'neg' : '')}">${fmtPct(s.evidence?.mean_net_pct)}</td>
       <td class="num">${fmtNum(s.evidence?.t)}</td>

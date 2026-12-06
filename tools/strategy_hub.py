@@ -3245,6 +3245,14 @@ def render(rows, errors, agents):
         _proof_status = str(s.get("proof_status") or "")
         _is_declared_only = (_proof_status == "declared_only_no_ledger")
         _uncertain_chip = ("<span class='uncertain' title='declared_only_no_ledger: claimed stats with zero per-trade ledger'>UNCERTAIN</span>" if _is_declared_only else "")
+        # A confirmation_note is a submitter/auditor statement about the row's
+        # evidence (e.g. "NOT CONFIRMED as of ..."). It was invisible everywhere;
+        # render it on the row so a reader never mistakes an unconfirmed row for
+        # a live one. The note text is escaped wholesale; it is a string, not HTML.
+        _conf_note = str(s.get("confirmation_note") or "").strip()
+        _conf_chip = ("<br><span class='stale' title='%s'>CONFIRMATION: %s</span>"
+                      % (html.escape(_conf_note, quote=True),
+                         html.escape(_conf_note))) if _conf_note else ""
         prov = ("LEDGER &middot; " + _label) if has_ledger(s) else (
             "<span class='tt tt-none' title='reports n > 0 but ships no per-trade rows, so the number cannot be checked'>NOT TRACKABLE</span>" + _uncertain_chip if n else
             "<span class='tt tt-none' title='no closed trades at all - declared evidence only, nothing to check or claim yet'>no closed trades</span>")
@@ -3465,7 +3473,7 @@ def render(rows, errors, agents):
             " data-hz='{hz}' data-stamp='{ds}'"
             " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}{conf}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
             "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
@@ -3481,7 +3489,7 @@ def render(rows, errors, agents):
                     "date_only" if _stamp_mix["date_only"] else
                     "unknown" if _stamp_mix["unknown"] else "none"),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
-                uncertain=_uncertain_chip,
+                uncertain=_uncertain_chip, conf=_conf_chip,
                 gross=gcell, gv=_gmean if _gmean is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "",
