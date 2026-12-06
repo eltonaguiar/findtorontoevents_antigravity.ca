@@ -537,6 +537,10 @@ def rearm(state: dict, note: str) -> dict:
               (state.get("guardrails") or {}).items()}
     guards = {slot: slot_guardrails(slot, closed, today) for slot in SLOTS}
     state["guardrails"] = guards
+    # Also at the top level, so a reader does not have to infer the basis from a
+    # per-slot field: an old HALTED record and a new one are otherwise identical.
+    state["halt_basis"] = "r"
+    state["risk_pct_per_r"] = RISK_PCT_PER_R
     state.setdefault("rearms", []).append({
         "at": _now().isoformat(),
         "note": note,

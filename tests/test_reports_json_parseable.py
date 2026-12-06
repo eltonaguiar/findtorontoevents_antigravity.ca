@@ -123,7 +123,11 @@ REPORTS = REPO / "reports"
 # side's stale number. Adding any top-level `reports/*.json` requires bumping it
 # in the same commit — a generated artifact landing alone is exactly how this
 # went red four times.
-PARSED_ARTIFACT_COUNT = 470
+# Re-measured 2026-12-06: 471 (cbc2d7d35e8c added
+# `reports/sign_coherence_2026-12-06.json` without bumping this pin, which is the
+# exact failure mode described above - the pin is bumped here rather than in that
+# commit because that commit had already landed.
+PARSED_ARTIFACT_COUNT = 471
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 

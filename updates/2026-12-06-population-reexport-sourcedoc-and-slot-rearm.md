@@ -161,7 +161,7 @@ is documented in both cron drivers.
 | check | command | result |
 |---|---|---|
 | sim tests | `pytest tests/test_crypto_intraday_sim.py -q` | **21 passed** (5 rewritten/added for the R basis) |
-| gate + ledger tests | `pytest tests/test_hub_flaw_audit_invariants.py tests/test_hub_ledger_export.py -q` | **49 passed** |
+| gate + ledger + reports tests | `pytest tests/test_hub_flaw_audit_invariants.py tests/test_hub_ledger_export.py tests/test_reports_json_parseable.py -q` | **77 passed** (all four files together) |
 | population identity | `hub_flaw_audit.py … --check` | invariant 4 clean: 79,365/79,365, all three stamp splits equal; rc 2 only for invariants 1 and 3 |
 | live gate | `hub_ledger_export.py --no-sidecars --check` | 16 DRIFT + 34 NO_LEDGER, rc 2 |
 | `source_doc` | same predicate as `hub_pick_audit.py:374-376` over `strategies_hub.json` | **0 rows / 0 distinct** |
@@ -173,5 +173,22 @@ is documented in both cron drivers.
 Not verified: a full `strategy_hub.py` render (network + 79k trades) — the payload was
 deliberately not regenerated, only its two derived exports, to avoid a new lineage. The next
 scheduled render will rewrite all three from the corrected submissions.
+
+## 8. Two CI failures inherited from main
+
+The first CI run on this branch was red for reasons that were not in its diff:
+
+1. **Protected-path guard** reported `updates/2026-12-06-active-picks-single-owner.md`
+   deleted. That file was added to `main` *after* this branch's merge-base, so the guard's
+   `base..head` range saw it as a deletion. Resolved by merging current `main` into the
+   branch; the guard now reports clean against the same base the runner used
+   (`10543c8d6e..HEAD`).
+2. **`test_reports_json_parseable`** failed at 471 artifacts against a pinned 470. This is
+   **pre-existing on `main`**: `cbc2d7d35e8c` ("audit: sign-coherence nightly snapshot")
+   added `reports/sign_coherence_2026-12-06.json` without bumping the pin — the exact failure
+   mode the test's own comment describes. The pin is bumped to 471 here, with the reason
+   recorded next to it, because that commit had already landed.
+
+Neither was caused by this change, but both had to be cleared to land it.
 
 PAPER ONLY. No orders, no capital, not investment advice.
