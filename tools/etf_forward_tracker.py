@@ -424,14 +424,21 @@ def main():  # noqa: D103
             print(f"[error] {rid}: replay produced no trades")
             ok_all = False
             continue
-        # Regression gate: replay must reproduce the hub's backtest (n + window end).
+        # Regression gate: replay must reproduce the hub's BACKTEST (n + window
+        # end). Judge the backtest slice only - judging the full replay makes the
+        # first post-forward_start trade raise the count and block its own emit.
+        bt = [t for t in trades if t["entry_ts"] <= forward_start]
+        if not bt:
+            print(f"[error] {rid}: no backtest trades at or before forward_start")
+            ok_all = False
+            continue
         hub_n = ev.get("n") or 0
-        replay_ends = sorted(t["exit_ts"] for t in trades)
+        replay_ends = sorted(t["exit_ts"] for t in bt)
         replay_end = replay_ends[-1]
-        n_ok = len(trades) == hub_n
+        n_ok = len(bt) == hub_n
         end_ok = abs((pd.Timestamp(replay_end) - pd.Timestamp(bt_end)).days) <= 3
         if not (n_ok and end_ok):
-            print(f"[REGRESSION-FAIL] {rid}: replay n={len(trades)} vs hub n={hub_n}; "
+            print(f"[REGRESSION-FAIL] {rid}: replay n={len(bt)} vs hub n={hub_n}; "
                   f"replay end={replay_end} vs hub end={bt_end}. Refusing forward emit.")
             ok_all = False
             continue
@@ -463,8 +470,8 @@ def main():  # noqa: D103
             "rule": ROWS[rid]["rule"],
             "hypothesis_id": ROWS[rid]["hid"],
             "backtest_window_end": bt_end,
-            "backtest_n": len(trades),
-            "backtest_stats": stats(trades),
+            "backtest_n": len(bt),
+            "backtest_stats": stats(bt),
             "forward_start": forward_start,
             "forward_trades": len(fwd),
             "forward_closed": len(closed),
@@ -472,7 +479,7 @@ def main():  # noqa: D103
             "closed_forward_trades": closed,
             "open_positions": open_pos,
         }
-        print(f"{rid}: replay n={len(trades)} (hub {hub_n}) end={replay_end} "
+        print(f"{rid}: replay n={len(bt)} (hub {hub_n}) end={replay_end} "
               f"(hub {bt_end}) OK | fwd_raw={len(fwd)} closed={len(closed)} "
               f"open={len(open_pos)}")
 
