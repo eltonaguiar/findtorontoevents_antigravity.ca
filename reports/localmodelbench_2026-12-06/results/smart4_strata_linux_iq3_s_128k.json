@@ -1,0 +1,68 @@
+{
+ "name": "strata_linux_iq3_s_128k",
+ "port": 8081,
+ "model": "qwen3.8-flash-next-iq3_s",
+ "battery": "SMART4",
+ "tasks": [
+  {
+   "id": "expr_prec_basic",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 44.27,
+   "tokens": 2905,
+   "answer_head": "```python | from fractions import Fraction |  | def expr_eval(text): |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         c = text[i] |         if c.isspace(): |             i += 1 |         elif c.isdigit(): |       "
+  },
+  {
+   "id": "expr_pow_assoc",
+   "kind": "python",
+   "passed": false,
+   "reason": "UnboundLocalError: cannot access local variable 'i' where it is not associated with a value",
+   "wall_s": 45.83,
+   "tokens": 2915,
+   "answer_head": "```python | def expr_eval(text): |     from fractions import Fraction |  |     s = text |     n = len(s) |     i = 0 |  |     def skip_spaces(): |         nonlocal i |         while i < n and s[i].isspace(): |             i += 1 |  |     def pars",
+   "answer": "```python\ndef expr_eval(text):\n    from fractions import Fraction\n\n    s = text\n    n = len(s)\n    i = 0\n\n    def skip_spaces():\n        nonlocal i\n        while i < n and s[i].isspace():\n            i += 1\n\n    def parse_expr():\n        value = parse_term()\n        while True:\n            skip_spaces()\n            if i < n and s[i] in \"+-\":\n                op = s[i]\n                i += 1\n                rhs = parse_term()\n                if op == \"+\":\n                    value = value + rhs\n                else:\n                    value = value - rhs\n            else:\n                break\n        return value\n\n    def parse_term():\n        value = parse_unary()\n        while True:\n            skip_spaces()\n            if i < n and s[i] in \"*/\":\n                op = s[i]\n                i += 1\n                rhs = parse_unary()\n                if op == \"*\":\n                    value = value * rhs\n                else:\n                    value = value / rhs\n            else:\n                break\n        return value\n\n    def parse_unary():\n        skip_spaces()\n        if i < n and s[i] == \"-\":\n            i += 1\n            return -parse_unary()\n        return parse_power()\n\n    def parse_power():\n        base = parse_primary()\n        skip_spaces()\n        if i < n and s[i] == \"^\":\n            i += 1\n            exponent = parse_unary()\n            return base ** exponent\n        return base\n\n    def parse_primary():\n        skip_spaces()\n        if i < n and s[i] == \"(\":\n            i += 1\n            value = parse_expr()\n            skip_spaces()\n            if i >= n or s[i] != \")\":\n                raise ValueError(\"missing closing parenthesis\")\n            i += 1\n            return value\n\n        if i < n and s[i].isdigit():\n            start = i\n            while i < n and s[i].isdigit():\n                i += 1\n            return int(s[start:i])\n\n        raise ValueError(\"unexpected character\")\n\n    def normalize(value):\n        if isinstance(value, int):\n            return value\n        if isinstance(value, Fraction):\n            if value.denominator == 1:\n                return int(value)\n            return float(value)\n        if isinstance(value, float):\n            if value.is_integer():\n                return int(value)\n            return value\n        return value\n\n    skip_spaces()\n    result = parse_expr()\n    skip_spaces()\n    if i != n:\n        raise ValueError(\"unexpected trailing characters\")\n\n    return normalize(result)\n```"
+  },
+  {
+   "id": "expr_paren_space",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 47.66,
+   "tokens": 2924,
+   "answer_head": "```python | def expr_eval(text): |     import math |  |     class Parser: |         def __init__(self, s): |             self.s = s |             self.i = 0 |  |         def skip_ws(self): |             while self.i < len(self.s) and self.s"
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "token",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.99,
+   "tokens": 212,
+   "answer_head": "CUTOVER-7F3Q"
+  },
+  {
+   "id": "longctx_count_void",
+   "kind": "count",
+   "passed": true,
+   "reason": "",
+   "wall_s": 11.51,
+   "tokens": 875,
+   "answer_head": "VOID_COUNT: 5"
+  },
+  {
+   "id": "longctx_supersede",
+   "kind": "dollar",
+   "passed": true,
+   "reason": "",
+   "wall_s": 11.82,
+   "tokens": 541,
+   "answer_head": "TOTAL: $2031.80"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 131072,
+ "passed": 5,
+ "total": 6,
+ "score": 83.3
+}

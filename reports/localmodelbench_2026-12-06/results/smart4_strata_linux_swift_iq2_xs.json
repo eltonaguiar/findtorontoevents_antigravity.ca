@@ -1,0 +1,69 @@
+{
+ "name": "strata_linux_swift_iq2_xs",
+ "port": 8102,
+ "model": "swift-1.5-iq2_xs",
+ "battery": "SMART4",
+ "tasks": [
+  {
+   "id": "expr_prec_basic",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 37.28,
+   "tokens": 2776,
+   "answer_head": "```python | from fractions import Fraction |  | def expr_eval(text): |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         c = text[i] |         if c.isspace(): |             i += 1 |         elif c.isdigit(): |       "
+  },
+  {
+   "id": "expr_pow_assoc",
+   "kind": "python",
+   "passed": false,
+   "reason": "UnboundLocalError: cannot access local variable 'pos' where it is not associated with a value",
+   "wall_s": 67.08,
+   "tokens": 2995,
+   "answer_head": "```python | import math |  | def expr_eval(text): |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         c = text[i] |         if c.isspace(): |             i += 1 |         elif c.isdigit(): |             j = i |        ",
+   "answer": "```python\nimport math\n\ndef expr_eval(text):\n    tokens = []\n    i = 0\n    n = len(text)\n\n    while i < n:\n        c = text[i]\n        if c.isspace():\n            i += 1\n        elif c.isdigit():\n            j = i\n            while j < n and text[j].isdigit():\n                j += 1\n            tokens.append(int(text[i:j]))\n            i = j\n        elif c in \"+-*/^()\":\n            tokens.append(c)\n            i += 1\n        else:\n            raise ValueError(\"Invalid character\")\n\n    pos = 0\n\n    def peek():\n        return tokens[pos] if pos < len(tokens) else None\n\n    def consume(expected=None):\n        tok = tokens[pos]\n        pos += 1\n        if expected is not None and tok != expected:\n            raise ValueError(\"Expected \" + str(expected))\n        return tok\n\n    def normalize(value):\n        if isinstance(value, int):\n            return value\n        if isinstance(value, float):\n            if math.isfinite(value) and value.is_integer():\n                return int(value)\n        return value\n\n    def parse_expr():\n        value = parse_term()\n        while peek() in (\"+\", \"-\"):\n            op = consume()\n            rhs = parse_term()\n            if op == \"+\":\n                value = value + rhs\n            else:\n                value = value - rhs\n        return normalize(value)\n\n    def parse_term():\n        value = parse_factor()\n        while peek() in (\"*\", \"/\"):\n            op = consume()\n            rhs = parse_factor()\n            if op == \"*\":\n                value = value * rhs\n            else:\n                if isinstance(value, int) and isinstance(rhs, int):\n                    if rhs == 0:\n                        raise ZeroDivisionError(\"division by zero\")\n                    if value % rhs == 0:\n                        value = value // rhs\n                    else:\n                        value = float(value) / float(rhs)\n                else:\n                    value = value / rhs\n        return normalize(value)\n\n    def parse_factor():\n        return parse_unary()\n\n    def parse_unary():\n        if peek() == \"-\":\n            consume(\"-\")\n            return normalize(-parse_unary())\n        return parse_power()\n\n    def parse_power():\n        base = parse_atom()\n        if peek() == \"^\":\n            consume(\"^\")\n            exp = parse_unary()\n            value = base ** exp\n            return normalize(value)\n        return normalize(base)\n\n    def parse_atom():\n        tok = peek()\n        if tok is None:\n            raise ValueError(\"Unexpected end of expression\")\n\n        if isinstance(tok, int):\n            consume()\n            return tok\n\n        if tok == \"(\":\n            consume(\"(\")\n            value = parse_expr()\n            consume(\")\")\n            return value\n\n        raise ValueError(\"Unexpected token\")\n\n    result = parse_expr()\n    if pos != len(tokens):\n        raise ValueError(\"Unexpected trailing tokens\")\n    return normalize(result)\n```"
+  },
+  {
+   "id": "expr_paren_space",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 63.59,
+   "tokens": 2891,
+   "answer_head": "```python | from fractions import Fraction |  | def expr_eval(text): |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         c = text[i] |         if c.isspace(): |             i += 1 |         elif c.isdigit(): |       "
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "token",
+   "passed": true,
+   "reason": "",
+   "wall_s": 11.92,
+   "tokens": 283,
+   "answer_head": "CUTOVER-7F3Q"
+  },
+  {
+   "id": "longctx_count_void",
+   "kind": "count",
+   "passed": true,
+   "reason": "",
+   "wall_s": 20.66,
+   "tokens": 623,
+   "answer_head": "VOID_COUNT: 5"
+  },
+  {
+   "id": "longctx_supersede",
+   "kind": "dollar",
+   "passed": true,
+   "reason": "",
+   "wall_s": 16.95,
+   "tokens": 541,
+   "answer_head": "TOTAL: $2031.80"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 32768,
+ "load_s": 26.1,
+ "passed": 5,
+ "total": 6,
+ "score": 83.3
+}

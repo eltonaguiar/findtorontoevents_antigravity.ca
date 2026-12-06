@@ -171,26 +171,75 @@ content**, no `thinking` field, `eval_count` pinned to the task cap:
 
 A direct re-run of `mm_state_note` reproduced it exactly — `message` keys `['content','role']`,
 `content` length **0**, `thinking` length 0, `eval_count` 1536 — so this is a generation loop, not a
-harness capture bug. It is the same degeneration documented on SMART4 (two expression probes emitting
-zero tokens even at an 8192-token budget), so the score is an honest 16/21: those five tasks are
-zero-attempts, not near-misses.
+harness capture bug. **16/21 is therefore the single-attempt score**; the follow-up probe below shows
+the loop is intermittent rather than task-specific, so this number carries roughly ±1-2 tasks of
+noise.
 
-## The 1M needle did not finish — 518k stays the verified depth
+## Probing the zero-token replies (2026-12-06 09:30-10:06 UTC)
 
-The 1M-depth needle was started at 06:33 UTC and **timed out client-side at 5400 s** without answering:
+Question: is the empty reply a think-mode artefact, a budget artefact, or genuine degeneration?
+Twelve runs on `mm_state_note`, `py_expr_eval`, `py_version_cmp` and the passing control
+`py_flatten` (`think=false`, `num_ctx=32768`, temp 0 unless stated):
 
-| step | result |
-|---|---|
-| `alloc_1m` (`num_ctx=1048576`, 15 tok) | ok, 3.5 s, `/api/ps` `context_length=1048576`, 8.59 GB resident |
-| `needle_524288` | **PASS** — `ZEPHYR-9142`, 518,460 prompt tokens, 2328 s |
-| `needle_1048576` | **timeout** — prompt eval reached **829,952 / 1,048,576 tokens (80 %)** in 5400 s, then the server cancelled the task (`srv stop: cancel task, id_task = 1784`) |
+| run | task | budget | think | done | eval | content | verdict |
+|---|---|---|---|---|---|---|---|
+| A baseline | `mm_state_note` | 1536 | false | length | 1536 | **0** | reproduces the failure |
+| B | `mm_state_note` | 1536 | true | length | 1536 | **0** (5764 thinking chars) | thinking is not the fix |
+| C | `mm_state_note` | 1536 | omitted | length | 1536 | **0** (5587 thinking chars) | same as B |
+| D | `mm_state_note` | 6144 | false | **stop** | 2829 | 168 | answers, but drops the `(main)` label → still FAIL on grading |
+| D2 | `mm_state_note` | 16384 | true | length | 16384 | **0** (63678 thinking chars) | 5 min, still nothing |
+| E brevity nudge | `mm_state_note` | 1536 | false | **stop** | 997 | 151 | **would PASS** (correct one-line `note ... :` form) |
+| F system prompt | `mm_state_note` | 1536 | false | length | 1536 | **0** | no effect |
+| G | `py_expr_eval` | 6144 | false | length | 6144 | **0** | 2x budget does not help |
+| H | `py_expr_eval` | 3072 | true | length | 3072 | **0** (8812 thinking) | no help |
+| G | `py_version_cmp` | 6144 | false | **stop** | 6120 | 274 | **PASS** |
+| H | `py_version_cmp` | 3072 | true | **stop** | 903 | 712 | stop, but budget-capped mid-answer |
+| I control | `py_flatten` | 3072 | false | length | 3072 | **0** | **the task the battery records as PASS also loops** |
 
-Prompt-eval throughput by depth: **987.9 tok/s at 32k → 646 at 131k → 237 at 494k → ~156 at 830k**.
-So the limit is time, not allocation: at that rate a full 1M prefill needs ≈110 min, more than the
-90-minute cap the probe used. **518k remains the deepest verified retrieval depth**; "1M depth" is
-still a capacity claim (accepted, resident, and it does retrieve at 518k), not a verified 1M retrieval.
-If this needs settling, re-run `/tmp/inkling_1m.py`'s needle step with the client timeout raised to
-≥ 7200 s and nothing else on the GPU.
+Then a 4x-budget rescore of the five failures plus the `py_flatten` control:
+
+| task | 4x budget | done | eval | result |
+|---|---|---|---|---|
+| `longctx_sum` | 4096 | stop | 797 | **PASS** — `$4,854.50` |
+| `mm_state_note` | 6144 | stop | 2104 | FAIL — content emitted, `(main)` parentheses dropped |
+| `py_csv_quotes` | 12288 | length | 12288 | FAIL — 0 chars |
+| `py_expr_eval` | 12288 | — | — | HTTP 500 from the daemon (retry needed) |
+| `py_version_cmp` | 12288 | stop | 6120 | **PASS** |
+| `py_flatten` (control) | 12288 | length | 12288 | FAIL — 0 chars, at a budget 4x larger than the one that passes |
+
+**Conclusion: it is neither think-mode nor budget. It is an intermittent empty-generation loop.**
+Evidence: the same task flips between a correct answer and 0 tokens across runs (D, E, and the
+control I vs. the published PASS); output is **non-monotone in budget** (py_flatten passes at 3072 and
+returns 0 at 12288); and one variant recovers only by accident. The model card's own family name is
+`inkling2_loop`, which is consistent.
+
+What this does **not** mean: the harness is fine (message keys, eval counts and grading are correct),
+and 16/21 does not need correcting downward. What it does mean: a single-attempt score for this model
+is noisy, and any fair comparison needs a retry-on-empty rule. `/tmp/rescore_inkling_retry.py` runs
+each flaky task up to 3 attempts and records the flake rate, so the retry-adjusted number can be
+published alongside the single-attempt one.
+
+## The 1M needle is settled — full-depth retrieval verified (2026-12-06 12:29 UTC)
+
+Three runs, in order:
+
+| run (UTC) | config | result |
+|---|---|---|
+| 06:33 | 90-min client timeout | **timed out** — prefilled 829,952 / 1,048,576 tokens (80 %) in 5400 s, server cancelled the task |
+| 10:06 | 9600 s timeout, `num_predict=64` | prefill **completed**: 1,036,885 prompt tokens in **8,346 s (124.2 tok/s)**; reply was **0 characters** after 64 tokens (`done_reason=length`) — the empty-output loop, not a retrieval failure |
+| 12:29 | same prompt, `num_predict=2048` | **PASS — `ZEPHYR-9142`**, 280 eval tokens, `done_reason=stop`, 63.6 s wall with **0.6 s prompt eval** (the resident 1M-context runner reused its prefix cache, which also proves the prompt was byte-identical) |
+
+Prompt-eval throughput by depth: **987.9 tok/s at 32k → 646 at 131k → 237 at 494k → ~156 at 830k →
+124 average over the full 1.04M prefill**. The limit was always time (the first attempt's 90-minute
+cap), never allocation or the window itself.
+
+**So 1M-context retrieval is now verified**, not merely declared: 1,036,885 tokens ingested and the
+passphrase planted at mid-document returned correctly. The earlier 518,460-token pass stays valid as a
+cheaper data point.
+
+The methodological lesson is the same as the 21-task battery: **never give this model a 64-token
+reply budget.** Its first ~280 output tokens can be invisible, so a tight cap reads as "no answer"
+when the model was about to answer. The retry cost almost nothing because Ollama caches the prefix.
 
 ## Published
 

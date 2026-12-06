@@ -1,0 +1,158 @@
+{
+ "name": "strata_linux_swift_iq2_xs",
+ "port": 8102,
+ "model": "swift-1.5-iq2_xs",
+ "battery": "SMART3",
+ "tasks": [
+  {
+   "id": "py_regex_match",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 14.31,
+   "tokens": 1198,
+   "answer_head": "```python | def is_match(s, p): |     n, m = len(s), len(p) |     dp = [[False] * (m + 1) for _ in range(n + 1)] |     dp[0][0] = True |  |     for j in range(1, m + 1): |         if p[j - 1] == '*': |             dp[0][j] = dp[0][j - 2"
+  },
+  {
+   "id": "py_csv_quotes",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 34.37,
+   "tokens": 2691,
+   "answer_head": "```python | def parse_csv(text): |     if text == \"\": |         return [] |  |     if text.endswith(\"\\n\"): |         text = text[:-1] |  |     rows = [] |     i = 0 |     n = len(text) |  |     while i <= n: |         fields = [] |  |         while T"
+  },
+  {
+   "id": "py_median_bugfix",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 11.19,
+   "tokens": 813,
+   "answer_head": "```python | def median(nums): |     sorted_nums = sorted(nums) |     n = len(sorted_nums) |  |     if n == 0: |         raise ValueError(\"empty\") |  |     mid = n // 2 |  |     if n % 2 == 1: |         return sorted_nums[mid] |  |     mean = (sor"
+  },
+  {
+   "id": "py_roman_strict",
+   "kind": "python",
+   "passed": false,
+   "reason": "AssertionError",
+   "wall_s": 29.65,
+   "tokens": 2580,
+   "answer_head": "```python | import re |  | def roman_to_int(s): |     if not isinstance(s, str): |         raise ValueError(\"not a canonical Roman numeral\") |  |     if not re.fullmatch( |         r\"M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3}",
+   "answer": "```python\nimport re\n\ndef roman_to_int(s):\n    if not isinstance(s, str):\n        raise ValueError(\"not a canonical Roman numeral\")\n\n    if not re.fullmatch(\n        r\"M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})\",\n        s\n    ):\n        raise ValueError(\"not a canonical Roman numeral\")\n\n    values = {\n        \"I\": 1,\n        \"V\": 5,\n        \"X\": 10,\n        \"L\": 50,\n        \"C\": 100,\n        \"D\": 500,\n        \"M\": 1000,\n    }\n\n    total = 0\n    prev = 0\n\n    for ch in s:\n        val = values[ch]\n        if val < prev:\n            total -= val\n        else:\n            total += val\n        prev = val\n\n    if total > 3999:\n        raise ValueError(\"value above 3999\")\n\n    return total\n```"
+  },
+  {
+   "id": "py_word_ladder",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 32.36,
+   "tokens": 2513,
+   "answer_head": "```python | from collections import deque |  | def ladder_length(begin, end, words): |     if begin == end: |         return 1 |  |     word_set = set(words) |     if end not in word_set: |         return 0 |  |     visited = {begin} |     queu"
+  },
+  {
+   "id": "py_flatten",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 33.0,
+   "tokens": 2496,
+   "answer_head": "```python | def flatten(obj): |     if not isinstance(obj, dict): |         raise ValueError(\"obj must be a dict\") |  |     result = {} |  |     def walk(prefix, value): |         if isinstance(value, dict): |             if not value: |   "
+  },
+  {
+   "id": "mm_sequence_alt",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.99,
+   "tokens": 314,
+   "answer_head": "```mermaid | sequenceDiagram |     participant U as User |     participant A as API |     U->>A: POST /orders |     alt 200 OK |         A-->>U: receipt |     else 500 |         A-->>U: error |     end | ```"
+  },
+  {
+   "id": "mm_state_note",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 14.99,
+   "tokens": 1092,
+   "answer_head": "```mermaid | stateDiagram-v2 |     [*] --> Idle |     Idle --> Running: start |     note right of Running |       \"consumes queue (main)\" |     end note |     Running --> [*]: done | ```"
+  },
+  {
+   "id": "mm_paren_label",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.83,
+   "tokens": 682,
+   "answer_head": "```mermaid | flowchart LR |     A[\"Process (v2)\"] --> B[\"Queue (main)\"] |     B --> C[\"Report & sign-off\"] |     C -.-> A | ```"
+  },
+  {
+   "id": "date_business_days",
+   "kind": "int_answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.24,
+   "tokens": 808,
+   "answer_head": "ANSWER: 9"
+  },
+  {
+   "id": "arith_tiered",
+   "kind": "floats_answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 13.75,
+   "tokens": 1227,
+   "answer_head": "Subtotal: 100 \u00d7 $12.40 + 150 \u00d7 $9.85 + 62 \u00d7 $7.20 = $3163.90   | Discounted subtotal: $3163.90 \u00d7 0.95 = $3005.705 \u2192 $3005.71   | Tax: $3005.71 \u00d7 0.13 = $390.7423 \u2192 $390.74   | Total: $3005.71 + $390.74 = $3396.45   |  | ANSWER: to"
+  },
+  {
+   "id": "logic_puzzle4",
+   "kind": "csv4",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.51,
+   "tokens": 489,
+   "answer_head": "Dev,A1,Go,mate | Hana,D4,Python,water | Luca,B2,Swift,coffee | Rae,C3,Rust,tea"
+  },
+  {
+   "id": "bigint_digits",
+   "kind": "two_ints",
+   "passed": true,
+   "reason": "",
+   "wall_s": 20.93,
+   "tokens": 2001,
+   "answer_head": "ANSWER: digits=61 sevens=4"
+  },
+  {
+   "id": "transform_strict",
+   "kind": "exact_line",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.5,
+   "tokens": 193,
+   "answer_head": "[4]alpha|bravo|delta|charlie"
+  },
+  {
+   "id": "json_nested",
+   "kind": "nested_json",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.41,
+   "tokens": 401,
+   "answer_head": "{ |   \"refund_id\": \"RF-90210\", |   \"date\": \"2026-11-30\", |   \"customer\": { |     \"name\": \"Imani Park\", |     \"email\": \"imani@example.com\" |   }, |   \"amount\": -42.75, |   \"fee\": 7.25, |   \"status\": \"pending\", |   \"note\": null, |   \"contact_pr"
+  },
+  {
+   "id": "longctx_keys",
+   "kind": "key",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.12,
+   "tokens": 192,
+   "answer_head": "QN9-7721"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 32768,
+ "passed": 15,
+ "total": 16,
+ "score": 93.8
+}

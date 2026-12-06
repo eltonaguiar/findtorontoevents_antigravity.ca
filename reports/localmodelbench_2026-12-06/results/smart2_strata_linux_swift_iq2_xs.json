@@ -1,0 +1,121 @@
+{
+ "name": "strata_linux_swift_iq2_xs",
+ "port": 8102,
+ "model": "swift-1.5-iq2_xs",
+ "tasks": [
+  {
+   "id": "mm_nested_subgraph",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 7.6,
+   "tokens": 589,
+   "answer_head": "```mermaid | flowchart TD |     subgraph outer [\"Outer (prod)\"] |         subgraph inner [\"Inner {staging}\"] |             A[API gateway] --> B[(DB)] |         end |     end |     B --> C[Cache] | ```"
+  },
+  {
+   "id": "mm_class_generic",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.37,
+   "tokens": 565,
+   "answer_head": "```mermaid | classDiagram |     class UserService~T~ { |         +find(id): T |     } |     UserService~T~ --> Repo | ```"
+  },
+  {
+   "id": "mm_er_attr",
+   "kind": "mermaid",
+   "passed": false,
+   "reason": "parse error: Parse error on line 5:\n...ring id        int \"total amount\"    }\n----------------------^\nE",
+   "wall_s": 8.02,
+   "tokens": 568,
+   "answer_head": "```mermaid | erDiagram |     CUSTOMER ||--o{ ORDER : places |     ORDER { |         string id |         int \"total amount\" |     } | ```"
+  },
+  {
+   "id": "py_merge_intervals",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.43,
+   "tokens": 166,
+   "answer_head": "```python | def merge_intervals(intervals): |     if not intervals: |         return [] |  |     intervals.sort(key=lambda x: x[0]) |     merged = [intervals[0][:]] |  |     for start, end in intervals[1:]: |         if start <= merged[-1"
+  },
+  {
+   "id": "py_toposort",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.64,
+   "tokens": 410,
+   "answer_head": "```python | from collections import deque |  | def topological_sort(n, edges): |     adj = [[] for _ in range(n)] |     indegree = [0] * n |  |     for u, v in edges: |         adj[u].append(v) |         indegree[v] += 1 |  |     queue = dequ"
+  },
+  {
+   "id": "py_parse_log",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 13.59,
+   "tokens": 1125,
+   "answer_head": "```python | import re |  | def parse_log(lines): |     pattern = re.compile( |         r'^(?P<ts>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z) ' |         r'(?P<level>[A-Z]+) ' |         r'user=(?P<user>\\S+) ' |         r'action=(?P<action>\\S+)"
+  },
+  {
+   "id": "arith_compound",
+   "kind": "answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.09,
+   "tokens": 237,
+   "answer_head": "146 boxes \u00d7 12 packs = 1752 packs   | 1752 \u2212 37 damaged = 1715 packs   | 1715 \u00f7 8 = 214 full cartons, remainder 3 packs   |  | ANSWER: 214 cartons, 3 packs"
+  },
+  {
+   "id": "date_weekday",
+   "kind": "answer",
+   "passed": false,
+   "reason": "got 'Wednesday' want Friday",
+   "wall_s": 13.66,
+   "tokens": 1143,
+   "answer_head": "Work it out using known anchors: |  | - 2024-12-25 was Monday. | - 2025 is a common year, so the weekday shifts by 1 day: 2025-12-25 is Tuesday. | - 2026 is also a common year, so the weekday shifts by 1 day again: 2026-12-25 is"
+  },
+  {
+   "id": "logic_puzzle",
+   "kind": "csv3",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.31,
+   "tokens": 307,
+   "answer_head": "Asha,Framework,Rust | Boris,MacBook,Python | Chen,ThinkPad,Go"
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "needle",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.44,
+   "tokens": 81,
+   "answer_head": "ZQ7-1183"
+  },
+  {
+   "id": "constraint_words",
+   "kind": "words",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.83,
+   "tokens": 259,
+   "answer_head": "the quick fox jumps over the dog"
+  },
+  {
+   "id": "json_extract",
+   "kind": "json",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.7,
+   "tokens": 186,
+   "answer_head": "{ |   \"order_id\": \"ORD-4471\", |   \"customer\": \"Mira Okafor\", |   \"total_usd\": 189.50, |   \"items\": [ |     \"usb-c cable\", |     \"hub\" |   ] | }"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 32768,
+ "load_s": 36.1,
+ "passed": 10,
+ "total": 12,
+ "score": 83.3
+}

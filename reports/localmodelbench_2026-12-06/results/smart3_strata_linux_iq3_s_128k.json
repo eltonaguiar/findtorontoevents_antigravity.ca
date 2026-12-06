@@ -1,0 +1,159 @@
+{
+ "name": "strata_linux_iq3_s_128k",
+ "port": 8104,
+ "model": "qwen3.8-flash-next-iq3_s",
+ "battery": "SMART3",
+ "tasks": [
+  {
+   "id": "py_regex_match",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 15.41,
+   "tokens": 818,
+   "answer_head": "```python | def is_match(s, p): |     m, n = len(s), len(p) |     dp = [[False] * (n + 1) for _ in range(m + 1)] |     dp[0][0] = True |  |     for j in range(1, n + 1): |         if p[j - 1] == '*': |             dp[0][j] = dp[0][j - 2"
+  },
+  {
+   "id": "py_csv_quotes",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 44.95,
+   "tokens": 2703,
+   "answer_head": "```python | def parse_csv(text): |     if text == \"\": |         return [] |  |     if text.endswith(\"\\n\"): |         text = text[:-1] |  |     if text == \"\": |         return [] |  |     rows = [] |     pos = 0 |     n = len(text) |  |     while pos "
+  },
+  {
+   "id": "py_median_bugfix",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 25.94,
+   "tokens": 2407,
+   "answer_head": "```python | def median(nums): |     if not nums: |         raise ValueError(\"empty\") |  |     sorted_nums = sorted(nums) |     n = len(sorted_nums) |  |     if n % 2 == 1: |         return sorted_nums[n // 2] |  |     return (sorted_nums[n //"
+  },
+  {
+   "id": "py_roman_strict",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 44.37,
+   "tokens": 2596,
+   "answer_head": "```python | import re |  | def roman_to_int(s): |     if not isinstance(s, str) or not s: |         raise ValueError(\"Roman numeral must be a non-empty string\") |  |     pattern = r\"M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3"
+  },
+  {
+   "id": "py_word_ladder",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 40.97,
+   "tokens": 2579,
+   "answer_head": "```python | from collections import deque |  | def ladder_length(begin, end, words): |     if begin == end: |         return 1 |  |     if len(begin) != len(end): |         return 0 |  |     word_set = set(words) |     if end not in word_set:"
+  },
+  {
+   "id": "py_flatten",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 41.89,
+   "tokens": 2588,
+   "answer_head": "```python | def flatten(obj): |     if not isinstance(obj, dict): |         raise ValueError(\"obj must be a dict\") |  |     result = {} |     no_prefix = object() |  |     def walk(prefix, value): |         if isinstance(value, dict): |    "
+  },
+  {
+   "id": "mm_sequence_alt",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.36,
+   "tokens": 324,
+   "answer_head": "```mermaid | sequenceDiagram |     participant U as User |     participant A as API |     U->>A: POST /orders |     alt 200 OK |         A-->>U: receipt |     else 500 |         A-->>U: error |     end | ```"
+  },
+  {
+   "id": "mm_state_note",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 20.95,
+   "tokens": 1090,
+   "answer_head": "```mermaid | stateDiagram-v2 |     [*] --> Idle |     Idle --> Running: start |     note right of Running |       consumes queue (main) |     end note |     Running --> [*]: done | ```"
+  },
+  {
+   "id": "mm_paren_label",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 13.08,
+   "tokens": 694,
+   "answer_head": "```mermaid | flowchart LR |     A[\"Process (v2)\"] --> B[\"Queue (main)\"] |     B --> C[\"Report & sign-off\"] |     C -.-> A | ```"
+  },
+  {
+   "id": "date_business_days",
+   "kind": "int_answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 10.0,
+   "tokens": 691,
+   "answer_head": "ANSWER: 9"
+  },
+  {
+   "id": "arith_tiered",
+   "kind": "floats_answer",
+   "passed": false,
+   "reason": "top-tier units 62 absent from [3396.45, 100.0]",
+   "wall_s": 37.78,
+   "tokens": 2344,
+   "answer_head": "ANSWER: total=3396.45 units_at_top_tier=100",
+   "answer": "ANSWER: total=3396.45 units_at_top_tier=100"
+  },
+  {
+   "id": "logic_puzzle4",
+   "kind": "csv4",
+   "passed": true,
+   "reason": "",
+   "wall_s": 7.77,
+   "tokens": 472,
+   "answer_head": "Dev,A1,Go,mate | Hana,D4,Python,water | Luca,B2,Swift,coffee | Rae,C3,Rust,tea"
+  },
+  {
+   "id": "bigint_digits",
+   "kind": "two_ints",
+   "passed": true,
+   "reason": "",
+   "wall_s": 28.69,
+   "tokens": 2334,
+   "answer_head": "ANSWER: digits=61 sevens=4"
+  },
+  {
+   "id": "transform_strict",
+   "kind": "exact_line",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.97,
+   "tokens": 184,
+   "answer_head": "[4]alpha|bravo|delta|charlie"
+  },
+  {
+   "id": "json_nested",
+   "kind": "nested_json",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.64,
+   "tokens": 506,
+   "answer_head": "{ |   \"refund_id\": \"RF-90210\", |   \"date\": \"2026-11-30\", |   \"customer\": { |     \"name\": \"Imani Park\", |     \"email\": \"imani@example.com\" |   }, |   \"amount\": -42.75, |   \"fee\": 7.25, |   \"status\": \"pending\", |   \"note\": null, |   \"contact_pr"
+  },
+  {
+   "id": "longctx_keys",
+   "kind": "key",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.94,
+   "tokens": 210,
+   "answer_head": "QN9-7721"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 131072,
+ "load_s": 86.5,
+ "passed": 15,
+ "total": 16,
+ "score": 93.8
+}

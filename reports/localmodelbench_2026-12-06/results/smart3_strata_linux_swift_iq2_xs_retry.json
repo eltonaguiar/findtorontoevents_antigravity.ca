@@ -1,0 +1,60 @@
+{
+ "name": "strata_linux_swift_iq2_xs",
+ "port": 8102,
+ "model": "swift-1.5-iq2_xs",
+ "battery": "SMART3",
+ "tasks": [
+  {
+   "id": "py_atoi_strict",
+   "kind": "python",
+   "passed": false,
+   "reason": "no python block",
+   "wall_s": 5.09,
+   "tokens": 431,
+   "answer_head": "",
+   "answer": ""
+  },
+  {
+   "id": "py_version_cmp",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.23,
+   "tokens": 505,
+   "answer_head": "```python | def version_cmp(a, b): |     parts_a = [int(part) if part else 0 for part in a.split(\".\")] |     parts_b = [int(part) if part else 0 for part in b.split(\".\")] |  |     max_len = max(len(parts_a), len(parts_b)) |  |     for"
+  },
+  {
+   "id": "py_expr_eval",
+   "kind": "python",
+   "passed": false,
+   "reason": "UnboundLocalError: cannot access local variable 'pos' where it is not associated with a value",
+   "wall_s": 39.09,
+   "tokens": 2962,
+   "answer_head": "```python | from fractions import Fraction |  | def expr_eval(text): |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         c = text[i] |         if c.isspace(): |             i += 1 |         elif c.isdigit(): |       ",
+   "answer": "```python\nfrom fractions import Fraction\n\ndef expr_eval(text):\n    tokens = []\n    i = 0\n    n = len(text)\n\n    while i < n:\n        c = text[i]\n        if c.isspace():\n            i += 1\n        elif c.isdigit():\n            j = i\n            while j < n and text[j].isdigit():\n                j += 1\n            tokens.append(int(text[i:j]))\n            i = j\n        elif c in \"+-*/^()\":\n            tokens.append(c)\n            i += 1\n        else:\n            raise ValueError(\"Invalid character\")\n\n    pos = 0\n\n    def peek():\n        return tokens[pos] if pos < len(tokens) else None\n\n    def consume(expected=None):\n        tok = tokens[pos]\n        if expected is not None and tok != expected:\n            raise ValueError(\"Unexpected token\")\n        pos += 1\n        return tok\n\n    def parse_expr():\n        value = parse_term()\n        while peek() in (\"+\", \"-\"):\n            op = consume()\n            rhs = parse_term()\n            if op == \"+\":\n                value += rhs\n            else:\n                value -= rhs\n        return value\n\n    def parse_term():\n        value = parse_factor()\n        while peek() in (\"*\", \"/\"):\n            op = consume()\n            rhs = parse_factor()\n            if op == \"*\":\n                value *= rhs\n            else:\n                value /= rhs\n        return value\n\n    def parse_factor():\n        if peek() == \"-\":\n            consume(\"-\")\n            return -parse_factor()\n        return parse_power()\n\n    def parse_power():\n        base = parse_atom()\n        if peek() == \"^\":\n            consume(\"^\")\n            exp = parse_factor()\n            if isinstance(exp, Fraction):\n                if exp.denominator == 1:\n                    exp = exp.numerator\n                else:\n                    base = float(base)\n                    exp = float(exp)\n            result = base ** exp\n            if isinstance(result, Fraction):\n                return result\n            if isinstance(result, int):\n                return Fraction(result, 1)\n            return Fraction(0, 1) if result == 0 else Fraction(str(result))\n        return base\n\n    def parse_atom():\n        tok = peek()\n        if tok == \"(\":\n            consume(\"(\")\n            value = parse_expr()\n            consume(\")\")\n            return value\n        if isinstance(tok, int):\n            consume()\n            return Fraction(tok, 1)\n        raise ValueError(\"Expected number or parenthesis\")\n\n    result = parse_expr()\n\n    if isinstance(result, Fraction):\n        if result.denominator == 1:\n            return int(result.numerator)\n        return float(result)\n\n    if isinstance(result, int):\n        return result\n\n    if result == int(result):\n        return int(result)\n\n    return float(result)\n```"
+  },
+  {
+   "id": "prob_fraction",
+   "kind": "fraction",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.58,
+   "tokens": 289,
+   "answer_head": "The number of ways to choose exactly 1 red marble from 5 red marbles and 3 blue marbles from 7 blue marbles is: |  | \\[ | \\binom{5}{1}\\binom{7}{3} = 5 \\cdot 35 = 175 | \\] |  | The total number of ways to choose 4 marbles from 12 is:"
+  },
+  {
+   "id": "longctx_sum",
+   "kind": "dollar_sum",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.94,
+   "tokens": 432,
+   "answer_head": "$4854.50"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 32768,
+ "passed": 3,
+ "total": 5,
+ "score": 60.0
+}

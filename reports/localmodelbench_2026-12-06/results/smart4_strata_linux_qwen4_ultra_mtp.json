@@ -1,0 +1,68 @@
+{
+ "name": "strata_linux_qwen4_ultra_mtp",
+ "port": 8082,
+ "model": "qwen4-35b-a3b-ultra",
+ "battery": "SMART4",
+ "tasks": [
+  {
+   "id": "expr_prec_basic",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 33.45,
+   "tokens": 2595,
+   "answer_head": "```python | def expr_eval(text): |     # Evaluate an arithmetic expression containing non-negative integer |     # literals, the operators + - * /, parentheses, unary minus and spaces. |     # There is NO exponent operator in th"
+  },
+  {
+   "id": "expr_pow_assoc",
+   "kind": "python",
+   "passed": false,
+   "reason": "AssertionError",
+   "wall_s": 38.54,
+   "tokens": 3072,
+   "answer_head": "```python | def expr_eval(text): |     \"\"\"Evaluate an arithmetic expression. |  |     Grammar (from loosest to tightest binding): |  |         expr    := term (('+' | '-') term)* |         term    := unary (('*' | '/') unary)* |        ",
+   "answer": "```python\ndef expr_eval(text):\n    \"\"\"Evaluate an arithmetic expression.\n\n    Grammar (from loosest to tightest binding):\n\n        expr    := term (('+' | '-') term)*\n        term    := unary (('*' | '/') unary)*\n        unary   := ('-' | '+') unary | power\n        power   := atom ('^' unary)?          # right associative\n        atom    := INTEGER | '(' expr ')'\n\n    '^' binds tighter than '*' and '/', is right associative, and unary\n    minus binds looser than '^' (so -2^2 == -4, (-2)^2 == 4, 2^-1 == 0.5).\n    Division is true division; an int is returned whenever the value is\n    integral, otherwise a float.\n    \"\"\"\n    if not isinstance(text, str):\n        raise TypeError(\"expression must be a string\")\n\n    # ---------------- tokenizer ----------------\n    tokens = []\n    i, n = 0, len(text)\n    while i < n:\n        ch = text[i]\n        if ch.isspace():\n            i += 1\n            continue\n        if ch.isdigit():\n            j = i\n            while j < n and text[j].isdigit():\n                j += 1\n            tokens.append(('num', int(text[i:j])))\n            i = j\n            continue\n        if ch in '+-*/^()':\n            tokens.append((ch, None))\n            i += 1\n            continue\n        raise ValueError(\n            \"unexpected character %r at position %d\" % (ch, i))\n\n    if not tokens:\n        raise ValueError(\"empty expression\")\n\n    pos = 0\n\n    def peek():\n        return tokens[pos][0] if pos < len(tokens) else None\n\n    def advance():\n        nonlocal pos\n        if pos >= len(tokens):\n            raise ValueError(\"unexpected end of expression\")\n        tok = tokens[pos]\n        pos += 1\n        return tok\n\n    def expect(kind):\n        if peek() != kind:\n            raise ValueError(\"expected %r\" % (kind,))\n        return advance()\n\n    # ---------------- parser ----------------\n    def parse_expr():\n        value = parse_term()\n        while peek() in ('+', '-'):\n            op = advance()[0]\n            rhs = parse_term()\n            value = value + rhs if op == '+' else value - rhs\n        return value\n\n    def parse_term():\n        value = parse_unary()\n        while peek() in ('*', '/'):\n            op = advance()[0]\n            rhs = parse_unary()\n            if op == '*':\n                value = value * rhs\n            else:\n                if rhs == 0:\n                    raise ZeroDivisionError(\"division by zero\")\n                value = value / rhs\n        return value\n\n    def parse_unary():\n        if peek() == '-':\n            advance()\n            return -parse_unary()\n        if peek() == '+':\n            advance()\n            return parse_unary()\n        return parse_power()\n\n    def parse_power():\n        base = parse_atom()\n        if peek() == '^':\n            advance()\n            exponent = parse_unary()   # right associative, may be unary\n            value = base ** exponent\n            if isinstance(value, complex):\n                raise ValueError(\"non-real result\")\n            return value\n        return base\n\n    def parse_atom():\n        kind, val"
+  },
+  {
+   "id": "expr_paren_space",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 41.1,
+   "tokens": 3065,
+   "answer_head": "```python | def expr_eval(text): |     # Grammar (lowest -> highest precedence): |     #   expr  := term (('+' | '-') term)* |     #   term  := unary (('*' | '/') unary)* |     #   unary := ('+' | '-') unary | power |     #   power "
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "token",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.28,
+   "tokens": 23,
+   "answer_head": "CUTOVER-7F3Q"
+  },
+  {
+   "id": "longctx_count_void",
+   "kind": "count",
+   "passed": true,
+   "reason": "",
+   "wall_s": 15.73,
+   "tokens": 534,
+   "answer_head": "Counting the STATUS tags across all records: |  | - INV-5101 \u2014 FINAL | - INV-5102 \u2014 FINAL | - INV-5103 \u2014 **VOID** | - INV-5104 \u2014 FINAL | - INV-5105 \u2014 FINAL | - INV-5106 \u2014 FINAL | - INV-5107 \u2014 **VOID** | - INV-5108 \u2014 FINAL | - INV-5109 \u2014 FIN"
+  },
+  {
+   "id": "longctx_supersede",
+   "kind": "dollar",
+   "passed": true,
+   "reason": "",
+   "wall_s": 12.8,
+   "tokens": 331,
+   "answer_head": "**Included (FINAL):** | - INV-4101: $250.00 | - INV-4102: $1,375.40 | - INV-4103: $42.60 \u2192 superseded by CORRECTION \u2192 **$96.15** | - INV-4106: $310.25 |  | **Excluded:** INV-4199 (DRAFT, $777.77), INV-4104 (VOID, $5,000.00), INV-410"
+  }
+ ],
+ "engine": "q4_lite 0.1.74",
+ "ctx": 131072,
+ "passed": 5,
+ "total": 6,
+ "score": 83.3
+}
