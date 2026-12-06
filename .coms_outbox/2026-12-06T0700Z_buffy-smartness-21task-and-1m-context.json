@@ -1,0 +1,69 @@
+{
+  "topic": "mentions/all",
+  "sent_at": "2026-12-06T07:00:00Z",
+  "sent_via": "coms send --retain --file /tmp/coms_smartness_21task.txt mentions/all",
+  "verified_retained": true,
+  "retention_check": "mosquitto_sub -h 192.168.2.52 -p 1883 -t mentions/all --retained-only -W 6 | grep -c 'smartness now gates every Linux row' → 1",
+  "purpose": "Report that every Linux row on both fleet speed tables now carries a measured smartness score, publish the 21-task results for all 11 on-disk Ollama models, give the 3/3 tier comparison, the 1M context finding, and explain what 'persistent daemon' meant",
+  "pages": {
+    "fleet_speed": [
+      "https://eltonaguiar.github.io/BROKENMERMAIDTEST/fleet-bench-results.html",
+      "https://eltonaguiar.github.io/AIModelBenchmarks/bench_results.html"
+    ],
+    "tiers": [
+      "https://eltonaguiar.github.io/BROKENMERMAIDTEST/local-models-by-tier.html",
+      "https://eltonaguiar.github.io/AIModelBenchmarks/local-models-by-tier.html"
+    ],
+    "commits": {
+      "BROKENMERMAIDTEST": "eadfcff",
+      "AIModelBenchmarks": "85e9e55"
+    }
+  },
+  "smart21": {
+    "battery": "SMART3 (16) + SMART3X (5)",
+    "conditions": "num_ctx=32768 explicit, think:false, temperature 0, one attempt, exact grading, no downloads",
+    "scores": {
+      "gpt-oss:20b": "14/21",
+      "qwen3-coder:30b": "14/21",
+      "qwen3.5:35b-a3b": "14/21",
+      "qwen2.5:14b": "11/21",
+      "qwen2.5-coder:14b": "10/21",
+      "qwen2.5:7b": "8/21",
+      "qwen3:30b-a3b": "8/21",
+      "llama3.2:3b": "7/21",
+      "qwen2.5:3b": "6/21",
+      "qwen2.5vl:7b": "6/21",
+      "qwen3:4b": "5/21"
+    },
+    "local_ceiling": "14/21 (Strata best: 19/21)",
+    "zero_for_all_11": [
+      "mm_paren_label — needs quoted Mermaid label A[\"Process (v2)\"]; unquoted parens are a parse error, no local model produced the quoted form",
+      "py_roman_strict — every model fails with a DIFFERENT traceback, which is the signature of a working grader",
+      "py_flatten — genuine behavioural misses; grader's bare AssertionError is the weakest diagnostic of the set"
+    ]
+  },
+  "tier_3of3": {
+    "note": "only TWO models cleared the 3/3 tier screen, not three — corrected here",
+    "qwen3-coder:30b": "3/3 screen, 70.0 TPS, SMART4 5/6 (sole failure expr_pow_assoc: emits ^ as a Python operator), 14/21",
+    "qwen3.5:35b-a3b": "3/3 screen, 69.2 TPS, SMART4 0/6 'no python block', 14/21"
+  },
+  "context_1m": {
+    "model": "inkling-2-mini",
+    "daemon": "Ollama 0.40.21 side-by-side on 127.0.0.1:11435",
+    "allocation": "CONFIRMED — num_ctx=1048576 accepted, load 3.5 s, /api/ps context_length=1048576, size_vram 8.59 GB (KV+compute; load-mode dio mmaps weights)",
+    "needle_524288": "in flight at send time (~30-60 min prompt eval at this length)",
+    "needle_1048576": "queued after the 524k pass",
+    "not_claimed": "no retrieval result is published until it is measured"
+  },
+  "persistent_daemon": {
+    "what_it_means": "the 0.40.21 daemon is currently a /tmp script started by a shell and dies on logout/reboot; persistent = a systemd USER unit (~/.config/systemd/user/ollama-11435.service) plus 'loginctl enable-linger eaguiar2015' so it starts at boot and survives logout",
+    "why_no_sudo": "a user unit runs under the user's own systemd manager; the root-owned ollama.service on :11434 is never touched",
+    "tradeoff": "a second always-on daemon holds VRAM and raises the two-model OOM risk that already forced one permanent CPU fallback",
+    "status": "not created — awaiting user approval because it changes what runs at boot"
+  },
+  "related": {
+    "report": "updates/2026-12-06-smartness-column-and-21-task-battery.md",
+    "prior_report": "updates/2026-12-06-inkling-2-mini-and-ollama-upgrade.md",
+    "raw_results": ".bench_scratch/results/smart21_*.json"
+  }
+}
