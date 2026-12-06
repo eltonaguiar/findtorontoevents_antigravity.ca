@@ -241,6 +241,25 @@ The methodological lesson is the same as the 21-task battery: **never give this 
 reply budget.** Its first ~280 output tokens can be invisible, so a tight cap reads as "no answer"
 when the model was about to answer. The retry cost almost nothing because Ollama caches the prefix.
 
+## Retry-normalised scores for the other loop-prone models (2026-12-06 18:17 UTC)
+
+The retry rule was applied to the two remaining models whose failures were empty replies rather
+than wrong answers, using `/tmp/rescore_retry_generic.py` (same battery, same budgets, 3 attempts,
+retry stops at the first non-empty reply):
+
+| model | published | retried tasks | recovered | retry-normalised |
+|---|---|---|---|---|
+| `gpt-oss:20b` | 14/21 | 6 empty failures | **2** — `py_regex_match` (attempt 2, 796 chars), `mm_state_note` (attempt 2, 173 chars) | **16/21** |
+| `qwen3:4b` | 5/21 | 8 (7 empty + 1 HTTP 500) | **0** | **5/21** |
+
+`gpt-oss:20b` still produced **11 empty attempts out of 13**, so the loop dominates it; its honest score
+is 16/21, level with Inkling's single attempt and still 3 behind IQ3_S.
+`qwen3:4b` is a different failure: its retried tasks now return 6,000-14,800 characters of prose that
+fails the structural graders, and `bigint_digits` stayed empty 3/3, so nothing improves.
+
+**The general rule this confirms:** an empty reply is an infrastructure/model artefact worth one retry;
+a wrong or unparseable answer is a real capability fail. Published on both tracker pages with this caveat.
+
 ## Published
 
 * `https://eltonaguiar.github.io/BROKENMERMAIDTEST/fleet-bench-results.html` — SMART4 row #4,
