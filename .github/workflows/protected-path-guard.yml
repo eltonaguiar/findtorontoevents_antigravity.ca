@@ -1,0 +1,80 @@
+name: Protected Path Guard
+
+# Why this runs on push and not as a local hook:
+#   2026-12-05, commit 50fafa8eb274 deleted four files that f22c7fad2cb had added
+#   54 seconds earlier (three research/theory_lab ledgers + an updates/ note).
+#   Present in its parent 499bf54e9dc4, so the deletion was a stale tree, not intent.
+#   Neither helper covered it: safe_push.sh counts deletions (MASS_DELETE_LIMIT=15,
+#   so 4 slip under) and a direct `git commit` + `git push` calls neither helper.
+#   A .git/hooks pre-commit hook cannot carry the rule either -- hooks are not
+#   versioned and any agent can commit with --no-verify. CI is the only layer every
+#   direct agent commit must pass, so that is where the check lives.
+#
+# Tool: tools/protected_path_guard.py   Tests: tests/test_protected_path_guard.py
+#
+# This never blocks a push retroactively -- the bad commit already landed. It
+# turns a silent deletion into a red check that names the paths and the commit.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: protected-path-guard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (shallow -- this repo has 371k commits)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Resolve the range this push or PR introduced
+        id: rng
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+          else
+            base="${{ github.event.before }}"
+            head="${{ github.event.after }}"
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "range: ${base:-<none>}..${head:-<none>}"
+
+      - name: Fetch base commit (single shallow fetch, not a full clone)
+        if: ${{ steps.rng.outputs.base != '' }}
+        run: |
+          set -euo pipefail
+          base="${{ steps.rng.outputs.base }}"
+          if [ -z "${base//0/}" ]; then
+            echo "Base is the all-zero sha (first push on this ref) -- nothing to compare."
+            exit 0
+          fi
+          # A force-push or deleted ref can leave the base unreachable; that is not
+          # a data-loss finding, so warn and let the guard treat the range as
+          # undecidable rather than inventing a failure.
+          git fetch --no-tags --depth=1 origin "$base" \
+            || echo "::warning::base commit $base is not fetchable; guard will skip this range"
+
+      - name: Unit tests (stdlib only, no install)
+        run: python3 tests/test_protected_path_guard.py
+
+      - name: Reject unexplained deletions under protected roots
+        if: ${{ steps.rng.outputs.base != '' }}
+        run: |
+          set -euo pipefail
+          python3 tools/protected_path_guard.py \
+            --base "${{ steps.rng.outputs.base }}" \
+            --head "${{ steps.rng.outputs.head }}"

@@ -483,6 +483,8 @@ Before sending any response, you MUST check for these patterns:
 | `claims/verification_claims.json` | The 16-claim manifest with per-check polarity. |
 | `.github/workflows/peer-claim-verification.yml` | Weekly cron `18 6 * * 1`; commits `updates/peer-claim-verification-latest.md` + `reports/peer_claim_verification_latest.json` with `[skip ci]`. |
 | `tests/test_verify_peer_claims.py` | 33 tests covering the peer-claim checker. |
+| `tools/protected_path_guard.py` | Path-based deletion guard (added 2026-12-06): fails when a commit range deletes a file under `updates/`, `research/theory_lab/`, `docs/strategy_hub/` that existed in the parent. Covers direct agent commits, which bypass `safe_push.sh`/`safe_commit_push.sh`. Intent is declared with a `Protected-Delete:` commit trailer. 16 stdlib tests. See `updates/2026-12-06-protected-path-deletion-guard.md`. |
+| `.github/workflows/protected-path-guard.yml` | Runs the guard on every push to `main` and every PR (shallow checkout + single base fetch, because this repo has ~371k commits). The only layer a direct `git commit` + `git push` must pass. |
 
 > **Note:** All workflow-invoked scripts and downstream consumers are now listed above. The `push:` trigger was removed 2026-05-19; this table documents the dependency graph. Changes are picked up by the 3-hourly cron.
 >
