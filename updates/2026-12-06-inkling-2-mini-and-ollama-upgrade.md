@@ -161,8 +161,10 @@ is still unmeasured.)
 ## How to reproduce / operate
 
 ```bash
-# start the 0.40.21 daemon (port 11435)
+# start the 0.40.21 daemon (port 11435) — ad-hoc, does not survive reboot
 setsid /tmp/start_ollama_new.sh > /tmp/ollama_new.log 2>&1 &
+# or, the persistent way (see below)
+systemctl --user start ollama-11435.service
 # use it
 OLLAMA_HOST=127.0.0.1:11435 ollama run inkling-2-mini
 ```
@@ -170,7 +172,74 @@ OLLAMA_HOST=127.0.0.1:11435 ollama run inkling-2-mini
 Rollback is deletion only — the system service was never touched:
 
 ```bash
-kill $(ss -lptn 'sport = :11435' | grep -o 'pid=[0-9]*' | cut -d= -f2)
+systemctl --user disable --now ollama-11435.service   # first, if the unit was installed
+kill $(ss -lptn 'sport = :11435' | grep -o 'pid=[0-9]*' | cut -d= -f2)   # ad-hoc daemon instead
 rm -rf ~/.local/ollama-0.40.21
 ollama rm inkling-2-mini:latest   # if the 19 GB is not wanted
 ```
+
+## Persistence — `ollama-11435.service` (user unit, added 2026-12-06)
+
+The 0.40.21 daemon originally ran as `setsid /tmp/start_ollama_new.sh &`, which dies with the
+machine (and anything in `/tmp` can be wiped). It is now a **systemd user unit** so it comes back on
+boot without root:
+
+`~/.config/systemd/user/ollama-11435.service`
+
+```ini
+[Unit]
+Description=Ollama 0.40.21 side-by-side daemon (127.0.0.1:11435)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=OLLAMA_HOST=127.0.0.1:11435
+Environment=OLLAMA_MODELS=/home/eaguiar2015/.ollama/models
+Environment=OLLAMA_FLASH_ATTENTION=1
+Environment=OLLAMA_KV_CACHE_TYPE=q8_0
+Environment=OLLAMA_CONTEXT_LENGTH=16384
+Environment=OLLAMA_LLM_LIBRARY=cuda_v13
+Environment=LD_LIBRARY_PATH=/home/eaguiar2015/.local/ollama-0.40.21/lib/ollama
+ExecStart=/home/eaguiar2015/.local/ollama-0.40.21/bin/ollama serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
+```
+
+The env block is a copy of `/tmp/start_ollama_new.sh`, so the unit no longer depends on that script
+existing. The system 0.40.13 service on `:11434` is untouched — no sudo, no port change.
+
+Installed with:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable ollama-11435.service     # symlink into default.target.wants
+loginctl show-user eaguiar2015 -p Linger        # already Linger=yes
+```
+
+`Linger=yes` matters: without it a user unit only starts when the user logs in. It was already
+enabled on this box, so no change was needed.
+
+**State right now:** `enabled`, `inactive`. It was deliberately *not* started, because the ad-hoc
+daemon already holds `:11435` and a bench run was in flight — starting the unit now would fight for
+the port. Switch over once nothing is running:
+
+```bash
+kill $(ss -lptn 'sport = :11435' | grep -o 'pid=[0-9]*' | cut -d= -f2)
+systemctl --user start ollama-11435.service
+systemctl --user status ollama-11435.service --no-pager | head -5
+curl -s http://127.0.0.1:11435/api/version    # expect {"version":"0.40.21"}
+```
+
+**Verified:** `systemctl --user is-enabled` → `enabled`; `is-active` → `inactive`; `systemd-analyze
+--user verify` exits 0; `loginctl show-user … -p Linger` → `Linger=yes`.
+
+**Caveat — GPU**: the unit inherits no display/GPU env beyond what the env block sets. The ad-hoc
+daemon's CUDA discovery worked with exactly these variables, so they are kept verbatim; if a
+post-reboot start ever falls back to CPU, compare `journalctl --user -u ollama-11435 -n 50` against
+`/tmp/ollama_new.log` for the `CUDA error: out of memory` line (a second model load during discovery
+is the known trigger).
