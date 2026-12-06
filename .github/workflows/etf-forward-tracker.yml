@@ -1,0 +1,89 @@
+name: ETF forward tracker (ET-02/03/04/05/07)
+
+# Paper-forward tracking for the five ETF hub rows that declared a forward
+# window (forward_window:true). tools/etf_forward_tracker.py replays each row's
+# frozen rule on the daily OHLC panel, refuses to emit when the replay cannot
+# reproduce the row's embedded backtest ledger (regression gate), and appends
+# ONLY trades entered after the frozen forward_start to
+# reports/forward_observations.jsonl (joined to the hub rows through
+# docs/strategy_hub/hypothesis_links.json -> H-ET02..H-ET07).
+#
+# Why a workflow: the tracker existed but was never scheduled, so the declared
+# forward windows could never accumulate forward n. A bar replay can only ever
+# produce PAPER_FORWARD observations; promotion still requires n>=100 closed
+# forward trades at t>=2 / PF>=1.2 (the hub's own gate).
+#
+# The state file is committed only when its content changes (generated_at
+# ignored), so a quiet day writes no commit.
+
+on:
+  schedule:
+    - cron: "43 5 * * *"   # 05:43 UTC daily, after the prior US session bar settles
+  workflow_dispatch:
+    inputs:
+      forward_start:
+        description: "Override frozen forward-start date (YYYY-MM-DD); empty = state file / 2026-12-06"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: etf-forward-tracker
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install --quiet pandas numpy yfinance
+
+      - name: Replay rules, fill panel, emit forward observations
+        env:
+          ETF_FORWARD_START: ${{ inputs.forward_start }}
+        run: python tools/etf_forward_tracker.py --fetch --write
+
+      - name: Commit state + observations when materially changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATE=research/theory_lab/etf_forward_state.json
+          OBS=reports/forward_observations.jsonl
+          cat > /tmp/state_changed.py <<'PY'
+          import json, subprocess, sys
+          p = sys.argv[1]
+          cur = json.load(open(p, encoding="utf-8"))
+          try:
+              old = json.loads(subprocess.run(["git", "show", "HEAD:" + p],
+                                              capture_output=True, text=True,
+                                              check=True).stdout)
+          except subprocess.CalledProcessError:
+              old = {}
+          cur.pop("generated_at", None)
+          old.pop("generated_at", None)
+          print("1" if cur != old else "0")
+          PY
+          CHANGED=$(python /tmp/state_changed.py "$STATE")
+          if git diff --quiet -- "$OBS"; then OBS_CHANGED=0; else OBS_CHANGED=1; fi
+          if [ "$CHANGED" = "0" ] && [ "$OBS_CHANGED" = "0" ]; then
+            echo "no material change - nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$STATE" "$OBS"
+          git commit -m "chore(forward): ETF paper tracker refresh [skip ci]"
+          git push

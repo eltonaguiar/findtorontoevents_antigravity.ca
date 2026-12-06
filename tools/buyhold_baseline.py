@@ -37,13 +37,32 @@ ROWS = [
     ("BH-MSFT", "buyhold_msft", "MSFT", "EQUITY", "the second buy-and-hold mega-cap asked about"),
     ("BH-GLD", "buyhold_gld", "GLD", "ETF", "gold, a non-equity long hold"),
     ("BH-BTC", "buyhold_btc", "BTC-USD", "CRYPTO", "a long crypto hold, same accounting"),
+    ("BH-TLT", "buyhold_tlt", "TLT", "BOND", "long-duration Treasuries - the bond class yardstick"),
+    ("BH-IEF", "buyhold_ief", "IEF", "BOND", "intermediate Treasuries, second bond yardstick"),
+    ("BH-ES", "buyhold_es", "ES=F", "FUTURES", "S&P 500 e-mini futures - the futures class yardstick"),
 ]
+
+
+def _local_cache(sym):
+    fname = "%s_1d.csv" % sym.replace("=", "_").replace("-", "_")
+    for cand in (CACHE, ROOT / "data" / "cache" / "hub_scan",
+                 ROOT / "data" / "cache" / "etf_fwd",
+                 ROOT / "data" / "cache" / "live_daily",
+                 ROOT / "data" / "research_cache"):
+        p = cand / fname
+        if p.exists():
+            return p
+    return None
 
 
 def closes(sym):
     CACHE.mkdir(parents=True, exist_ok=True)
-    p = CACHE / ("%s_1d.csv" % sym.replace("=", "_").replace("-", "_"))
+    # Local price cache first (hub_scan / etf_fwd / buyhold snapshots); only fall
+    # back to a network fetch when this machine has no copy at all.
+    p = _local_cache(sym)
     fresh = False
+    if p is None:
+        p = CACHE / ("%s_1d.csv" % sym.replace("=", "_").replace("-", "_"))
     if p.exists() and not os.environ.get("REFRESH"):
         age = (dt.datetime.now() - dt.datetime.fromtimestamp(p.stat().st_mtime)).days
         fresh = age <= 2

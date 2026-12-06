@@ -548,3 +548,65 @@ declaration becomes evidence.
   still declare a forward window with zero forward paper trades; tools/forward_tracker.py
   replays only HERMES-N01..N08, so an ETF/CR/EQ forward-paper engine (needs per-strategy
   signal logic) remains the honest follow-up — not feasible as a cron-sized edit.
+
+### Cycle 16 (2026-12-06) — COMPLETED (cron: ETF forward-paper tracker committed + scheduled; forward windows now accumulate)
+
+- Finding: the ETF forward tracker for the declared ET forward windows existed ONLY as
+  untracked local files (`git status`: `?? tools/etf_forward_tracker.py`,
+  `?? research/theory_lab/etf_forward_state.json`; both 404 on origin/main). Nothing
+  scheduled it, so the five declared ETF forward windows could never accumulate forward
+  n. Two latent defects in the tool itself: (a) the observation write path appended every
+  closed forward trade on every run — a daily schedule would have duplicated the ledger;
+  (b) the default panel `data/cache/etf_fwd` is untracked, so CI had no prices to replay.
+- Fix (commit a8d25ee2508dc23a6bde5b88bd0d8132b3ae2455 on main, pushed via the Git Data
+  API because this Windows checkout cannot rebase — see the case-duplicate note below):
+  - committed `tools/etf_forward_tracker.py` + its first state file;
+  - added observation dedupe on (hypothesis_id, opened_at, closed_at) — re-runs append
+    nothing already recorded;
+  - added `--fetch`: yfinance, full history, `auto_adjust=False` (the existing panel's
+    SPY close 2026-12-04 = 728.080017 is identical to hub_scan's, so the replay sees the
+    same series that produced the row ledgers; adjusted prices would shift every rule);
+  - froze `forward_start` (CLI > env ETF_FORWARD_START > state file > 2026-12-06) so the
+    registration date cannot drift between runs;
+  - new workflow `.github/workflows/etf-forward-tracker.yml`, cron `43 5 * * *` +
+    workflow_dispatch, concurrency `etf-forward-tracker`, commits state/observations only
+    when content changes (generated_at ignored) so quiet days write no commit.
+- Proof (real run, not a claim): workflow run 47668754821 = SUCCESS. Log lines:
+    ET-02 replay n=753 (hub 753) end=2026-11-12 (hub 2026-11-12) OK | fwd_raw=0 closed=0
+    ET-03 replay n=113 (hub 113) end=2026-12-04 (hub 2026-12-04) OK | fwd_raw=0
+    ET-04 replay n=273 (hub 273) end=2026-11-23 (hub 2026-11-23) OK | fwd_raw=0
+    ET-05 replay n=406 (hub 406) end=2026-11-30 (hub 2026-11-30) OK | fwd_raw=0
+    ET-07 replay n=405 (hub 405) end=2026-11-12 (hub 2026-11-12) OK | fwd_raw=0
+  i.e. all five rules reproduce the hub's embedded ledgers exactly on freshly fetched
+  data (the regression gate would have failed the job otherwise), and 0 forward trades is
+  the correct answer today: the frozen forward start is 2026-12-06 (Sunday) and the panel
+  ends 2026-12-04. "no material change - nothing to commit" confirms the no-churn path.
+- Join verified (parent-side, from origin/main): hypothesis_links.json maps H-ET02 ->
+  sector_momentum_12_1, H-ET03 -> trend_filter_200d, H-ET04 -> three_down_days, H-ET05 ->
+  vol_targeting, H-ET07 -> rsp_spy_rotation, and each target resolves to the matching ET
+  row by name — so appended observations will attach as `evidence.forward` via
+  apply_forward_evidence. Promotion still needs n>=100 closed forward trades at t>=2 /
+  PF>=1.2; nothing here shortcuts that.
+- Hub state now (origin/main, generated_at 2026-12-06T15:13:48Z): 296 rows (was 292),
+  validation_errors [], forward_window = 11 declared ids (the ten plus CR-RSI5070-US,
+  which has its own scheduled tracker `crypto_rsi5070_forward_tracker.py` +
+  rsi5070-forward-snapshot.yml).
+- Proof per class saved diag/proof_per_class_cycle16.json (from origin/main embedded
+  evidence.trades; movement vs cycle 15 is new trades in the 296-row hub, not a method
+  change): BOND 3653 mean 0.037 t 0.68 PF 1.04; COMMODITY 3934 mean 0.501 t 2.99 PF 1.21;
+  CRYPTO 15971 mean 3.775 t 20.63 PF 2.02; EQUITY 7854 mean 1.449 t 14.24 PF 1.81;
+  ETF 7836 mean 0.827 t 14.24 PF 1.68; FOREX 11901 mean -0.006 t -0.25 PF 0.99;
+  FUTURES 26046 mean 0.076 t 2.97 PF 1.09; MEMECOIN 454 mean 2.895 t 2.61 PF 1.82;
+  OPTIONS 1098 mean 0.140 t 0.48 PF 1.05; PENNY 693 mean 2.560 t 2.61 PF 1.43.
+  FOREX and BOND remain the honest failing classes (n>=100, mean<=0 / t<2).
+- Repo defect to know about (not introduced here): origin/main tracks THREE files that
+  collide on case-insensitive filesystems — .claude/skills/thingstocheck-{June2026,
+  june2026,_June2026}/SKILL.md (plus two command files). Windows checkouts therefore show
+  one of them permanently "modified" and `git rebase` refuses; that is why this cycle's
+  commit went through the Git Data API. On Linux/CI the files are distinct, so this is a
+  Windows-checkout limitation, not a broken build.
+- Next candidates: (1) the same wiring question for the CR/EQ declared windows — CR-05
+  (stablecoin supply expansion), CR-09 (memecoin lead-lag), EQ-03/04/05 need their own
+  frozen-rule trackers; only the ETF five were byte-for-byte replayable from the daily
+  OHLC panel. (2) BOND/FOREX OOS data-quality lane stands (honest fails 6/5; data
+  acquisition is the unblocking path, no gate relaxation).

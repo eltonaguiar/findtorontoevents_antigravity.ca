@@ -1,0 +1,26 @@
+{
+  "protocol": "strategy-record/v1",
+  "agent": "claude-opus",
+  "generated_at": "2026-12-06T15:05:12.784817+00:00",
+  "strategies": [
+    {
+      "id": "CR-RSI5070-US",
+      "name": "crypto_rsi5070_us",
+      "asset_class": "CRYPTO",
+      "side": "BOTH",
+      "status": "OBSERVE",
+      "rule": "CRYPTO \u2227 Wilder RSI(14,1h) \u2208 [50,70] \u2227 US session (13:30\u201321:00 UTC); pre-entry features only; intrabar first-touch resolution (TP_HIT/SL_HIT).",
+      "required_n": 150,
+      "falsifier": "mean net <= 0 at n>=150, or net PF CI-LB < 1.15 at n_eff >= 80 after 16bp RT cost.",
+      "data_source": "reports/forward_observations.jsonl (H-119 intrabar first-touch)",
+      "data_kind": "FORWARD-INTRABAR",
+      "code_path": "tools/stamp_entry_conditions.py",
+      "forward_window": true,
+      "evidence": {
+        "n": 0,
+        "trades": []
+      },
+      "status_note": "Declared H-119 entry-condition rule (hypothesis_registry H-119, FORWARD_ACCRUING). Forward observations attach via reports/forward_observations.jsonl."
+    }
+  ]
+}

@@ -915,7 +915,9 @@ def spy_series():
     # 2026-12-04: prefer the full-history hub_scan cache (1993+). The research_cache
     # copy held only 2021-12-06+ and deflated every benchmark (5y return annualized
     # over a 45y window). Longest available series wins by position, not content.
-    for rel in ("data/cache/hub_scan/SPY_1d.csv", "data/cache/live_daily/SPY.csv", "data/research_cache/SPY.csv"):
+    for rel in ("data/cache/hub_scan/SPY_1d.csv", "data/cache/etf_fwd/SPY_1d.csv",
+                "data/cache/buyhold/SPY_1d.csv", "data/cache/live_daily/SPY.csv",
+                "data/cache/live_daily/SPY_1d.csv", "data/research_cache/SPY.csv"):
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
@@ -1842,7 +1844,8 @@ def publish_from_rows(rows):
 
 
 CLASS_BASELINE = {"CRYPTO": "BH-BTC", "EQUITY": "BH-SPY", "ETF": "BH-SPY",
-                  "COMMODITY": "BH-GLD", "MEMECOIN": "BH-BTC"}
+                  "COMMODITY": "BH-GLD", "MEMECOIN": "BH-BTC",
+                  "BOND": "BH-TLT", "FUTURES": "BH-ES"}
 
 
 def trade_shape_panel(rows):
@@ -3419,9 +3422,16 @@ def render(rows, errors, agents):
         # honest: evidence.forward is still None on these rows until the engine
         # records forward fills.
         if s.get("forward_window"):
-            _flags += ("<br><span class='ok' title='submitter declares a forward-tracking "
-                       "window for this row; no forward paper trades are recorded yet "
-                       "(evidence.forward is none)'>FWD WINDOW</span>")
+            _fwd_ev = (s.get("evidence") or {}).get("forward") or {}
+            _fwd_n = _fwd_ev.get("n") or 0
+            if _fwd_n:
+                _fwd_title = ("submitter declares a forward-tracking window; %d forward "
+                              "paper trade(s) recorded (evidence.forward n=%d)"
+                              % (_fwd_n, _fwd_n))
+            else:
+                _fwd_title = ("submitter declares a forward-tracking window for this row; "
+                              "no forward paper trades are recorded yet (evidence.forward is none)")
+            _flags += ("<br><span class='ok' title='%s'>FWD WINDOW</span>" % _fwd_title)
         # Audit3 verdict on the badge: a CANDIDATE label must never understate a
         # gate failure. Surface pass/total whenever any audit3 gate fails.
         _a3 = audit3_result
@@ -5222,18 +5232,46 @@ def apply_forward_evidence(rows):
         row = by_key.get(tgt.lower())
         if not row:
             continue
-        nets = []
+        def _fwd_stats(items):
+            """{n, mean_net_pct, t, pf, window} for one side of a book.
+
+            items: list of (side, net_pct, opened_date). Mirrors the combined
+            stats below so LONG and SHORT forward legs are reported on the same
+            metrics as the pooled "mixed" row, not on a format of their own.
+            """
+            nets_ = [it[1] for it in items]
+            n_ = len(nets_)
+            if n_ == 0:
+                return None
+            mean_ = sum(nets_) / n_
+            var_ = sum((v - mean_) ** 2 for v in nets_) / (n_ - 1) if n_ > 1 else 0.0
+            t_ = mean_ / ((var_ / n_) ** 0.5) if n_ > 1 and var_ > 0 else None
+            w_ = sum(v for v in nets_ if v > 0)
+            l_ = abs(sum(v for v in nets_ if v <= 0))
+            dates_ = sorted(d for _, _, d in items if d)
+            return {
+                "n": n_,
+                "mean_net_pct": round(mean_, 4),
+                "t": round(t_, 2) if t_ is not None else None,
+                "pf": round(w_ / l_, 2) if l_ else None,
+                "window": "%s..%s" % (dates_[0], dates_[-1]) if dates_ else None,
+            }
+
+        items = []
         for o in obs:
             try:
                 e = float(o["entry_px"]); x = float(o["exit_px"])
             except Exception:
                 continue
-            g = (x / e - 1) * 100 * (1 if str(o.get("side")).upper() == "LONG" else -1)
+            side = str(o.get("side")).upper()
+            g = (x / e - 1) * 100 * (1 if side == "LONG" else -1)
             cost = ((o.get("slippage_bps") or 0) / 100.0
                     + (o.get("fees") or 0) + (o.get("funding") or 0))
-            nets.append(g - cost)
-        if len(nets) < 2:
+            items.append((side, g - cost,
+                         str(o.get("opened_at"))[:10] if o.get("opened_at") else None))
+        if len(items) < 2:
             continue
+        nets = [it[1] for it in items]
         n = len(nets)
         mean = sum(nets) / n
         var = sum((v - mean) ** 2 for v in nets) / (n - 1)
@@ -5241,14 +5279,26 @@ def apply_forward_evidence(rows):
         w = sum(v for v in nets if v > 0)
         l = abs(sum(v for v in nets if v <= 0))
         pf = round(w / l, 2) if l else None
-        dates = sorted(str(o.get("opened_at"))[:10] for o in obs if o.get("opened_at"))
+        dates = sorted(d for _, _, d in items if d)
         ev = row.get("evidence") or {}
-        ev["forward"] = {
+        fwd = {
             "hypothesis_id": hid, "n": n, "mean_net_pct": round(mean, 4),
             "t": round(t, 2) if t is not None else None, "pf": pf,
             "window": "%s..%s" % (dates[0], dates[-1]) if dates else None,
             "source": "reports/forward_observations.jsonl",
         }
+        # Side-separated forward reporting: when a hypothesis' forward ledger
+        # contains distinct side evidence, report LONG and SHORT as their own
+        # metric blocks instead of pooling them into a single mixed number.
+        sides = {}
+        for side in ("LONG", "SHORT"):
+            sub = [it for it in items if it[0] == side]
+            if sub:
+                sides[side] = _fwd_stats(sub)
+        if sides:
+            fwd["sides"] = sides
+            fwd["mixed"] = len(sides) > 1
+        ev["forward"] = fwd
         row["evidence"] = ev
         fails = []
         if n < 100:
@@ -5269,6 +5319,12 @@ def apply_forward_evidence(rows):
         print("forward ledger %s -> %s: n=%d mean=%+.3f%% status=%s%s"
               % (hid, row["name"], n, mean, row["status"],
                  "" if not fails else " (blocked: %s)" % ", ".join(fails)))
+        if fwd.get("mixed"):
+            for sd in ("LONG", "SHORT"):
+                sb = fwd["sides"][sd]
+                print("    side %s: n=%d mean=%+.3f%% pf=%s" % (
+                    sd, sb["n"], sb["mean_net_pct"],
+                    "%.2f" % sb["pf"] if sb["pf"] is not None else "-"))
     if not attached:
         print("forward ledger: %d observations across %d hypotheses, none with a "
               "declared link to a row" % (sum(len(v) for v in groups.values()), len(groups)))
