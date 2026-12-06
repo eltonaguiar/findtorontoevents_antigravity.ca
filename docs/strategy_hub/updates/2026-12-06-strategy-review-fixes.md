@@ -898,3 +898,10 @@ MOM12 n 2008 -> 948 (t 5.76 -> 1.86, CANDIDATE -> ACCUMULATING, still BEATS 10.7
 The earlier table lines for those three rows are superseded by this paragraph; the CRYPTO/EQUITY rows are
 unchanged. Final regen: 296 rows, 0 validation errors, 27 declared-only, 2 status flips (both justified above),
 gates re-run green (anchors 8.6/11.9/8.7/9.0, 200 benchmarked rows, 0 missing OOS).
+
+**Publication-gate repair (same cycle).** The first mirror push failed the review deploy's evidence gate:
+`null_exit_price_share regressed: 20.3781 > 9.9184 (baseline 9.4461)`, because the engine's trade rows carried
+percentages but no fill prices, and 10,907 new ledger rows with blank `exit_px` nearly doubled the site-wide null
+share. Fixed in the engine (not by exempting the rows): `backtest()` now records `entry_px`, `exit_px`, `side` and
+`exit_reason` on every fill. After the re-run and regen, `trade_log.csv` has 90,347 rows with
+`null_exit_price_share = 8.31%` (below the 9.45% baseline) and 0 of the 10,907 HEN-TAC rows are missing prices.

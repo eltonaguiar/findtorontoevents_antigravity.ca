@@ -191,7 +191,9 @@ def backtest(d, x, sig, direction, hold, stop_mult, cost, sym, start=None):
         gross = direction * (exit_px / entry - 1.0) * 100.0
         out.append({"symbol": sym, "entry_ts": str(cal[j].date()),
                     "exit_ts": str(cal[exit_i].date()), "direction": direction,
-                    "exit": how, "gross_pct": round(gross, 4),
+                    "side": "LONG" if direction > 0 else "SHORT",
+                    "entry_px": round(float(entry), 6), "exit_px": round(float(exit_px), 6),
+                    "exit": how, "exit_reason": how, "gross_pct": round(gross, 4),
                     "net_pct": round(gross - cost / 100.0, 4)})
         busy_until = exit_i
     return out
