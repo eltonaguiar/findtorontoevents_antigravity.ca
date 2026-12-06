@@ -1,0 +1,22 @@
+{
+  "_note": "Copy-trader sources that can no longer produce picks. Listed here so an empty or absent picks file is read as 'retired, expected', not as a mystery outage. A source goes back in service only with a live probe recorded below.",
+  "retired": {
+    "bingx": {
+      "retired_on": "2026-12-06",
+      "picks_file": "copy_trader_intel/data/bingx_picks.json",
+      "profiles_file": "copy_trader_intel/data/bingx_trader_profiles.json",
+      "scraper": "copy_trader_intel/bingx_scraper.py",
+      "symptom": "bingx_picks.json has been a 2-byte [] since commit 34463f11ab70 (2026-05-23, 'main-only stripped reset: remove heavy data artifacts'). It has never been repopulated since.",
+      "root_cause": "The public copy-trading endpoints the scraper targets are gone. Probed 2026-12-06 from gx10: POST https://bingx.com/copy-trading/api/v1/trader/rank -> 405 Not Allowed (nginx); GET same path -> 404 (HTML error page). The authenticated path (/api/v1/... with X-BX-APIKEY) is also unavailable: BINGX_API_KEY is not configured in CI. So scan_bingx_traders() finds 0 traders and save_bingx_results() faithfully writes the empty list.",
+      "probe_evidence": {
+        "date": "2026-12-06",
+        "POST /copy-trading/api/v1/trader/rank": 405,
+        "GET /copy-trading/api/v1/trader/rank": 404,
+        "BINGX_API_KEY_present_in_ci": false
+      },
+      "decision": "retire",
+      "rationale": "Cannot fix without a vendor API contract and credentials we do not have. Retiring is honest; leaving a scraper that silently writes [] every hour is not.",
+      "re_enable_when": "A probe of the copy-trading rank endpoint returns 200 with a non-empty trader list, or BINGX_API_KEY plus a documented endpoint is configured."
+    }
+  }
+}
