@@ -3441,8 +3441,24 @@ def render(rows, errors, agents):
         _stalechip = ("" if (_stale_n is None or _stale_n <= 365) else
                       "<br><span class='stale' title='last closed trade %s'>"
                       "STALE %dy</span>" % (_last.date().isoformat(), _stale_n // 365))
+        # 2026-12-06: restored. #1530 deleted these four lines while fixing the
+        # headline overlap. Without them a strategy whose claimed stats have no
+        # per-trade ledger behind it renders identically to one with a real
+        # ledger — the exact regression that got #1517 rejected (#1529). The
+        # disclosure is the only thing keeping unbacked numbers distinguishable.
+        _proof_status = str(s.get("proof_status") or "")
+        _is_declared_only = (_proof_status == "declared_only_no_ledger")
+        _uncertain_chip = ("<span class='uncertain' title='declared_only_no_ledger: claimed stats with zero per-trade ledger'>UNCERTAIN</span>" if _is_declared_only else "")
+        # A confirmation_note is a submitter/auditor statement about the row's
+        # evidence (e.g. "NOT CONFIRMED as of ..."). It was invisible everywhere;
+        # render it on the row so a reader never mistakes an unconfirmed row for
+        # a live one. The note text is escaped wholesale; it is a string, not HTML.
+        _conf_note = str(s.get("confirmation_note") or "").strip()
+        _conf_chip = ("<br><span class='stale' title='%s'>CONFIRMATION: %s</span>"
+                      % (html.escape(_conf_note, quote=True),
+                         html.escape(_conf_note))) if _conf_note else ""
         prov = ("LEDGER &middot; " + _label) if has_ledger(s) else (
-            "<span class='tt tt-none' title='reports n > 0 but ships no per-trade rows, so the number cannot be checked'>NOT TRACKABLE</span>" if n else
+            "<span class='tt tt-none' title='reports n > 0 but ships no per-trade rows, so the number cannot be checked'>NOT TRACKABLE</span>" + _uncertain_chip if n else
             "<span class='tt tt-none' title='no closed trades at all - declared evidence only, nothing to check or claim yet'>no closed trades</span>")
         # Backtest vs forward: the status and the mean are only as forward as the trade
         # tier says, so the test type renders right next to the evidence label.
@@ -3652,6 +3668,10 @@ def render(rows, errors, agents):
             "oos_split": s.get("oos") or None,
             "oos_contradicts": s.get("oos_contradicts"),
             "forward_blocked": s.get("forward_blocked"),
+            # 2026-12-06: restored (also dropped by #1530). The row renders from
+            # this payload, so losing the key silently disabled the forward_window
+            # declaration on every row while the dedupe union at ~L847 kept it.
+            "forward_window": s.get("forward_window"),
             "rule_is_id": _rule_is_id, "side_conflict": _side_conflict,
             "cluster_sign_flip": _flip, "post_hoc": _posthoc,
             "ladder": ladder_of(s),
@@ -3677,7 +3697,7 @@ def render(rows, errors, agents):
             " data-hz='{hz}' data-stamp='{ds}'"
             " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}{conf}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
             "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
@@ -3693,6 +3713,7 @@ def render(rows, errors, agents):
                     "date_only" if _stamp_mix["date_only"] else
                     "unknown" if _stamp_mix["unknown"] else "none"),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
+                uncertain=_uncertain_chip, conf=_conf_chip,
                 gross=gcell, gv=_gmean if _gmean is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "",

@@ -134,6 +134,99 @@ class RepoScanTests(unittest.TestCase):
             self.assertEqual({x["file"] for x in v}, {".github/workflows/bad.yml", ".github/scripts/bad.sh"})
 
 
+class BlanketTheirsCheckoutTests(unittest.TestCase):
+    """A directory-wide `git checkout --theirs` stages an upstream directory."""
+
+    def test_flags_trailing_slash_directory_checkout(self):
+        text = """
+        run: |
+          git checkout --theirs -- alpha_engine/data/ 2>/dev/null || true
+          git add alpha_engine/data/ 2>/dev/null || true
+        """
+        hits = scan_text(text, "w.yml")
+        self.assertEqual(len(hits), 1)
+        self.assertIn("--theirs", hits[0]["reason"])
+
+    def test_flags_ours_variant(self):
+        hits = scan_text("git checkout --ours -- reports/\n", "w.yml")
+        self.assertEqual(len(hits), 1)
+
+    def test_allows_per_file_recovery(self):
+        text = 'git checkout --ours -- "$f" 2>/dev/null || true\n'
+        self.assertEqual(scan_text(text, "w.yml"), [])
+
+    def test_allows_scoped_directory_list(self):
+        # The sanctioned pattern: name the directories this job owns, no
+        # blanket trailing-slash recovery.
+        text = "git checkout --theirs -- alpha_engine/data copy_trader_intel/data 2>/dev/null\n"
+        self.assertEqual(scan_text(text, "w.yml"), [])
+
+    def test_plain_merge_is_not_flagged(self):
+        text = "git pull --no-rebase -X theirs origin main 2>/dev/null || true\n"
+        self.assertEqual(scan_text(text, "w.yml"), [])
+
+    def test_marker_allows_it(self):
+        text = (
+            "# guard-bare-git-add: allow deployment branch mirrors the whole tree\n"
+            "git checkout --theirs -- battleground/\n"
+        )
+        self.assertEqual(scan_text(text, "w.yml"), [])
+
+
+class RebaseAbortTests(unittest.TestCase):
+    """An unguarded `git rebase --abort` kills the step with exit 128.
+
+    Shape of .github/workflows/multi-asset-scanner.yml before the 2026-12-06 fix:
+    under `bash -e`, a `|| { ... }` group still runs with errexit on, so the
+    group's first command decides the step's fate. Reproduced: the step exited
+    128 with no output and the commit was never pushed.
+    """
+
+    BUGGY = """
+          for i in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin main 2>/dev/null || {
+              git rebase --abort 2>/dev/null
+              git pull --no-rebase -X theirs origin main 2>/dev/null || true
+            }
+            bash .github/scripts/safe_push.sh && break
+          done
+    """
+
+    FIXED = """
+          for i in 1 2 3 4 5; do
+            if ! git pull --rebase -X theirs origin main; then
+              git rebase --abort 2>/dev/null || true
+              git pull --no-rebase -X theirs origin main 2>/dev/null || true
+            fi
+            bash .github/scripts/safe_push.sh && break
+          done
+    """
+
+    def test_flags_unguarded_abort(self):
+        hits = scan_text(self.BUGGY, "w.yml")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["line"], 4)
+        self.assertIn("rebase --abort", hits[0]["reason"])
+
+    def test_allows_guarded_abort(self):
+        self.assertEqual(scan_text(self.FIXED, "w.yml"), [])
+
+    def test_allows_colon_guard(self):
+        self.assertEqual(
+            scan_text("git rebase --abort 2>/dev/null || :\n", "w.yml"), []
+        )
+
+    def test_comment_mention_is_not_flagged(self):
+        text = "# never write git rebase --abort 2>/dev/null here\n"
+        self.assertEqual(scan_text(text, "w.yml"), [])
+
+    def test_shipped_workflows_are_clean(self):
+        violations = scan_repo(REPO_ROOT)
+        self.assertEqual(
+            [v for v in violations if "rebase --abort" in v["reason"]], []
+        )
+
+
 class MainTests(unittest.TestCase):
     def test_exit_codes(self):
         self.assertEqual(main(["--root", str(REPO_ROOT)]), 0)

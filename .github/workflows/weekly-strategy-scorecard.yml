@@ -49,7 +49,15 @@ jobs:
         run: |
           git config user.name "Strategy Prover Bot"
           git config user.email "prover@bot"
-          git add tools/data/ updates/ || true
+          # 2026-12-06: stage only the four artefacts this job writes. The old
+          # `git add tools/data/ updates/` also staged every doc edit another
+          # agent made in the checkout window (updates/ has no other writer in
+          # this job) and could publish files this workflow never generated.
+          DATE_F=$(date -u +%Y-%m-%d)
+          git add tools/data/strategy_prover_results.json 2>/dev/null || true
+          git add tools/data/prover_log.txt 2>/dev/null || true
+          git add tools/data/drift_report.txt 2>/dev/null || true
+          git add "updates/${DATE_F}-strategy-scorecard.md" 2>/dev/null || true
           git diff --cached --quiet && echo "No changes" && exit 0
           git commit -m "Weekly strategy scorecard $(date -u +%Y-%m-%d) [skip ci]"
           bash .github/scripts/safe_push.sh || echo "Push failed (non-fatal)"
