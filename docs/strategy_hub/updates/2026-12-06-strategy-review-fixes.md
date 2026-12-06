@@ -394,3 +394,44 @@ reasons:
 **Proof per asset class (aggregated from hub JSON, this cycle).** Unchanged from
 cycle 8 (hub rows/trades identical); forward_window promotion does not alter any
 statistic. Saved `diag/proof_per_class_cycle10.json`.
+
+### Cycle 11 (2026-12-06) — render forward_window state on the hub page (FWD WINDOW chip + drilldown badge)
+**Finding.** Cycle 10 left `forward_window` present in the hub JSON (ET-02/03/04/05/07)
+but invisible: the generator had zero references to the field, so no rendered page
+showed it. The flags existed only as raw JSON keys.
+
+**Fix (fte generator `tools/strategy_hub.py`).**
+- Row status cell: when `s.get("forward_window")` is truthy, render a green
+  `FWD WINDOW` chip with a tooltip that is explicitly honest — the submitter
+  declares a forward-tracking window; no forward paper trades are recorded yet
+  (`evidence.forward` is none on all five rows).
+- Drilldown v4 cards: same field rendered as a `.fw` badge line on the card
+  (new CSS class added to the page style block).
+- Regen from the canonical generator + full SPY cache: 292 strategies,
+  `validation_errors=[]`, anchors unchanged canonical (N07 8.6 LAGS / PC-09 11.9 /
+  BOND_TLT_TREND 8.7 / ETF-SWEEP-1 9.0 BEATS), ann_method 184/184, proof_status 40/40.
+  Hub JSON diff vs committed = only `generated_at` (statistical identity preserved).
+
+**Verification (real execution).**
+- Regen exit 0; `ci_anchor_gate.py` PASS (4/4 OK, 0.00 pp).
+- strategies.html contains 5 `FWD WINDOW` chips; drilldown_v4.html contains 5 cards +
+  the `.fw` style; ET-02 card shows the badge.
+- Commit fte `5ad586e7eb8` (chip) on top of `051aa96dd6e`; review mirror synced
+  (root hub/strategies.html/json + drilldown + staging copies); review repo commit
+  `8d19c68` used `[skip ci]` by mistake → Pages deploy was skipped; corrected with a
+  non-skip commit `f26b5b8` and a `workflow_dispatch` (the Pages workflow's
+  `paths: docs/**` filter does not match empty commits). Deploy run **325 SUCCESS**.
+- Live probed: hub gen_at 11:09:41Z, count 292, val_err [], anchors canonical,
+  ann_method 184, forward_window rows ET-02/03/04/05/07; strategies.html 200 with
+  5 FWD chips; drilldown_v4.html 200 with 5 FWD cards.
+
+**Proof per asset class (this cycle).** Saved `diag/proof_per_class_cycle11.json`
+(identical numbers to cycle 8/10 — hub trades unchanged; the only delta is the new
+render). ETF now carries `forward_window_rows=5` in the per-class summary; all other
+classes 0.
+
+**Next candidates.** BOND/FOREX OOS data-quality lane stands (honest fails 6/5 at
+n>=100, no gate relaxation — data acquisition remains the unblocking path). The 5
+ET rows now visibly declare a forward window with zero forward trades yet: the honest
+next step is for the owner to wire a forward paper engine that records fills, so the
+declaration becomes evidence.
