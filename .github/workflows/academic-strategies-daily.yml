@@ -61,12 +61,10 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install numpy pandas pymysql requests
+          pip install -r requirements.txt
           # The academic strategies use various data fetchers (yfinance,
-          # ccxt-style binance public, etc.). Keep installs minimal; each
-          # strategy module is wrapped in try/except in the emitter so
-          # missing deps degrade gracefully (logger.debug "not available").
-          pip install yfinance ccxt || echo "::warning::pip install failed — later steps may misbehave"
+          # ccxt-style binance public, etc.). requirements.txt now includes
+          # all common deps. Keep the warning for any edge cases.
 
       - name: Run priority_picks_emitter (writes priority_picks.json)
         id: emit
