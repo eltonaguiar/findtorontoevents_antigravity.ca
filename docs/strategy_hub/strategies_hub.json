@@ -1,6 +1,6 @@
 {
   "protocol": "strategy-record/v1",
-  "generated_at": "2026-12-06T15:13:48.063562+00:00",
+  "generated_at": "2026-12-06T17:00:16.689275+00:00",
   "agents": [
     "buffy",
     "buffy",
@@ -57,8 +57,8 @@
   ],
   "count": 296,
   "status_counts": {
-    "ELIMINATED": 81,
-    "ACCUMULATING": 68,
+    "ELIMINATED": 84,
+    "ACCUMULATING": 65,
     "BLOCKED_ON_DATA": 34,
     "CANDIDATE": 79,
     "OBSERVE": 22,
@@ -1092,7 +1092,7 @@
       "baseline_ann_pct": 0.2,
       "excess_pct": 2.5,
       "horizon": "undeclared",
-      "status": "ACCUMULATING",
+      "status": "ELIMINATED",
       "n": 92,
       "t": 1.23,
       "flag": ""
@@ -1122,7 +1122,7 @@
       "baseline_ann_pct": 0.2,
       "excess_pct": 1.8,
       "horizon": "undeclared",
-      "status": "ACCUMULATING",
+      "status": "ELIMINATED",
       "n": 254,
       "t": 0.89,
       "flag": ""
@@ -1182,7 +1182,7 @@
       "baseline_ann_pct": 0.2,
       "excess_pct": 1.3,
       "horizon": "undeclared",
-      "status": "ACCUMULATING",
+      "status": "ELIMINATED",
       "n": 125,
       "t": 1.3,
       "flag": ""
@@ -618761,7 +618761,7 @@
       "source_file": "buffy.json",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
-      "stale_days": 2,
+      "stale_days": 3,
       "benchmark": null,
       "horizon": {
         "code": null,
@@ -632920,19 +632920,22 @@
       "falsifier_state": "evaluated - not triggered"
     },
     {
-      "agent": "buffy",
       "id": "BH-TLT",
-      "name": "buyhold_tlt",
+      "agent": "buffy",
       "asset_class": "BOND",
-      "side": "LONG",
-      "status": "ACCUMULATING",
+      "name": "buyhold_tlt",
       "rule": "Buy and hold: enter at the first close of each calendar year, exit at the last",
-      "data_source": "data/cache/etf_fwd/TLT_1d.csv (vendor closes, no dividends)",
-      "cost_bps_rt": 2.0,
+      "side": "LONG",
       "hold": "1 year+ (baseline)",
-      "required_n": 10,
-      "falsifier": "not applicable - this is the benchmark, not a claim",
-      "source_doc": "tools/buyhold_baseline.py",
+      "horizon": {
+        "code": "LONG_TERM",
+        "label": ">4mo",
+        "median_hold_days": 363.0,
+        "source": "trades"
+      },
+      "cost_bps_rt": 2.0,
+      "data_kind": "BACKTEST-DAILY",
+      "data_source": "data/cache/etf_fwd/TLT_1d.csv (vendor closes, no dividends)",
       "evidence": {
         "n": 25,
         "window": "2002-07-30 to 2026-12-04",
@@ -633301,23 +633304,21 @@
         "pf": 1.25,
         "headline": {
           "n": 25,
-          "mean_net_pct": null,
-          "t": null,
-          "pf": null
-        }
+          "mean_net_pct": 1.1097,
+          "t": 0.4,
+          "pf": 1.25
+        },
+        "ledger_vs_headline": -0.0
       },
-      "horizon": {
-        "code": "LONG_TERM",
-        "label": ">4mo",
-        "median_hold_days": 363.0,
-        "source": "trades"
-      },
+      "falsifier": "not applicable - this is the benchmark, not a claim",
+      "required_n": 10,
       "code_path": "tools/buyhold_baseline.py",
+      "code_link": "tools/buyhold_baseline.py",
+      "source_doc": "tools/buyhold_baseline.py",
+      "status": "ACCUMULATING",
+      "status_note": "p3-bench-backfill: bond class baseline (BH-TLT) added from local TLT cache",
       "paper_book": null,
       "last_marked_at": null,
-      "code_link": "tools/buyhold_baseline.py",
-      "data_kind": "BACKTEST-DAILY",
-      "status_note": "p3-bench-backfill: bond class baseline (BH-TLT) added from local TLT cache",
       "source_file": "buffy.json",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
@@ -633334,19 +633335,22 @@
       "falsifier_state": "not applicable (benchmark row)"
     },
     {
-      "agent": "buffy",
       "id": "BH-ES",
-      "name": "buyhold_es",
+      "agent": "buffy",
       "asset_class": "FUTURES",
-      "side": "LONG",
-      "status": "ACCUMULATING",
+      "name": "buyhold_es",
       "rule": "Buy and hold: enter at the first close of each calendar year, exit at the last",
-      "data_source": "yfinance",
-      "cost_bps_rt": 2.0,
+      "side": "LONG",
       "hold": "1 year+ (baseline)",
-      "required_n": 10,
-      "falsifier": "not applicable - this is the benchmark, not a claim",
-      "source_doc": "tools/buyhold_baseline.py",
+      "horizon": {
+        "code": "LONG_TERM",
+        "label": ">4mo",
+        "median_hold_days": 363.0,
+        "source": "trades"
+      },
+      "cost_bps_rt": 2.0,
+      "data_kind": "BACKTEST-DAILY",
+      "data_source": "yfinance",
       "evidence": {
         "n": 25,
         "window": "2002-01-02 to 2026-12-04",
@@ -633715,16 +633719,20 @@
         "pf": 3.41,
         "headline": {
           "n": 25,
-          "mean_net_pct": null,
-          "t": null,
-          "pf": null
-        }
+          "mean_net_pct": 8.6752,
+          "t": 2.59,
+          "pf": 3.41
+        },
+        "ledger_vs_headline": 0.0
       },
+      "falsifier": "not applicable - this is the benchmark, not a claim",
+      "required_n": 10,
+      "code_path": "tools/buyhold_baseline.py",
       "code_link": "tools/buyhold_baseline.py",
-      "data_kind": "BACKTEST-DAILY",
+      "source_doc": "tools/buyhold_baseline.py",
+      "status": "ACCUMULATING",
       "status_note": "p3-bench-backfill: class baseline added from Yahoo Finance daily closes",
       "source_file": "buffy.json",
-      "code_path": "tools/buyhold_baseline.py",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
       "stale_days": 2,
@@ -633737,28 +633745,25 @@
         "excess_ann_pct": -0.4,
         "verdict": "LAGS_BENCHMARK"
       },
+      "falsifier_state": "not applicable (benchmark row)"
+    },
+    {
+      "id": "BH-IEF",
+      "agent": "buffy",
+      "asset_class": "BOND",
+      "name": "buyhold_ief",
+      "rule": "Buy and hold: enter at the first close of each calendar year, exit at the last",
+      "side": "LONG",
+      "hold": "1 year+ (baseline)",
       "horizon": {
         "code": "LONG_TERM",
         "label": ">4mo",
         "median_hold_days": 363.0,
         "source": "trades"
       },
-      "falsifier_state": "not applicable (benchmark row)"
-    },
-    {
-      "agent": "buffy",
-      "id": "BH-IEF",
-      "name": "buyhold_ief",
-      "asset_class": "BOND",
-      "side": "LONG",
-      "status": "ACCUMULATING",
-      "rule": "Buy and hold: enter at the first close of each calendar year, exit at the last",
-      "data_source": "yfinance",
       "cost_bps_rt": 2.0,
-      "hold": "1 year+ (baseline)",
-      "required_n": 10,
-      "falsifier": "not applicable - this is the benchmark, not a claim",
-      "source_doc": "tools/buyhold_baseline.py",
+      "data_kind": "BACKTEST-DAILY",
+      "data_source": "yfinance",
       "evidence": {
         "n": 25,
         "window": "2002-07-30 to 2026-12-04",
@@ -634127,16 +634132,20 @@
         "pf": 1.35,
         "headline": {
           "n": 25,
-          "mean_net_pct": null,
-          "t": null,
-          "pf": null
-        }
+          "mean_net_pct": 0.7174,
+          "t": 0.55,
+          "pf": 1.35
+        },
+        "ledger_vs_headline": -0.0
       },
+      "falsifier": "not applicable - this is the benchmark, not a claim",
+      "required_n": 10,
+      "code_path": "tools/buyhold_baseline.py",
       "code_link": "tools/buyhold_baseline.py",
-      "data_kind": "BACKTEST-DAILY",
+      "source_doc": "tools/buyhold_baseline.py",
+      "status": "ACCUMULATING",
       "status_note": "p3-bench-backfill: class baseline added from Yahoo Finance daily closes",
       "source_file": "buffy.json",
-      "code_path": "tools/buyhold_baseline.py",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
       "stale_days": 2,
@@ -634148,12 +634157,6 @@
         "bench_ann_pct": 8.9,
         "excess_ann_pct": -8.4,
         "verdict": "LAGS_BENCHMARK"
-      },
-      "horizon": {
-        "code": "LONG_TERM",
-        "label": ">4mo",
-        "median_hold_days": 363.0,
-        "source": "trades"
       },
       "falsifier_state": "not applicable (benchmark row)"
     },
@@ -721874,11 +721877,33 @@
       "source_file": "hermes-bond-new-batch.json",
       "status_submitted": "ELIMINATED",
       "submission_note": null,
-      "status_source": "submission (withdrawn)",
+      "status_source": "out-of-sample split",
       "status_before_withdraw": "ELIMINATED",
-      "status_note": "withdrawn by hermes-desktop: no reason given",
+      "status_note": "in-sample +0.140%/trade became -0.621% after 2021-11-09; the edge does not survive the holdout",
       "data_snapshot_sha256": "unpinned",
       "tier_unknown": true,
+      "oos": {
+        "cutoff": "2021-11-09",
+        "is_n": 92,
+        "is_mean": 0.1404,
+        "is_t": 0.26,
+        "n": 63,
+        "mean_net_pct": -0.6208,
+        "t": -1.3,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.5,
+        "win_rate": 23.8,
+        "decay_pct": -542.2,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS n 63 < 100",
+          "OOS mean -0.621% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.5 < 1.2"
+        ]
+      },
+      "oos_contradicts": "edge decayed: +0.140%/trade in-sample, -0.621% out-of-sample",
       "stale_days": 2,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -721901,7 +721926,7 @@
       "id": "BOND_CREDIT_MOMENTUM",
       "name": "BOND_CREDIT_MOMENTUM",
       "asset_class": "BOND",
-      "status": "ACCUMULATING",
+      "status": "ELIMINATED",
       "side": "LONG/SHORT",
       "rule": "Bond rotation across TLT/HYG/IEF/SHY based on momentum/rate positioning",
       "required_n": 50,
@@ -723458,12 +723483,33 @@
         },
         "tier_note": "tier field missing or an exit label (); treated as BACKTEST, the weakest tier"
       },
-      "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_entry_ts; missing_exit_ts; missing_raw; missing_signal_ts",
+      "status_note": "in-sample +0.523%/trade became -0.366% after 2021-09-30; the edge does not survive the holdout",
       "agent": "hermes-desktop",
       "source_file": "hermes-bond-new-batch.json",
-      "status_source": "computed from ledger",
+      "status_source": "out-of-sample split",
       "data_snapshot_sha256": "unpinned",
       "tier_unknown": true,
+      "oos": {
+        "cutoff": "2021-09-30",
+        "is_n": 151,
+        "is_mean": 0.5227,
+        "is_t": 1.78,
+        "n": 102,
+        "mean_net_pct": -0.3657,
+        "t": -1.93,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.53,
+        "win_rate": 42.2,
+        "decay_pct": -170.0,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS mean -0.366% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.53 < 1.2"
+        ]
+      },
+      "oos_contradicts": "edge decayed: +0.523%/trade in-sample, -0.366% out-of-sample",
       "stale_days": 2,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -723486,7 +723532,7 @@
       "id": "BOND_DUAL_MOM_ABS",
       "name": "BOND_DUAL_MOM_ABS",
       "asset_class": "BOND",
-      "status": "ACCUMULATING",
+      "status": "ELIMINATED",
       "side": "LONG/SHORT",
       "rule": "Bond rotation across TLT/HYG/IEF/SHY based on momentum/rate positioning",
       "required_n": 50,
@@ -724071,12 +724117,34 @@
         },
         "tier_note": "tier field missing or an exit label (); treated as BACKTEST, the weakest tier"
       },
-      "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_entry_ts; missing_exit_ts; missing_raw; missing_signal_ts",
+      "status_note": "in-sample +1.262%/trade became -0.492% after 2020-02-11; the edge does not survive the holdout",
       "agent": "hermes-desktop",
       "source_file": "hermes-bond-new-batch.json",
-      "status_source": "computed from ledger",
+      "status_source": "out-of-sample split",
       "data_snapshot_sha256": "unpinned",
       "tier_unknown": true,
+      "oos": {
+        "cutoff": "2020-02-11",
+        "is_n": 54,
+        "is_mean": 1.2617,
+        "is_t": 1.9,
+        "n": 37,
+        "mean_net_pct": -0.4925,
+        "t": -0.79,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.71,
+        "win_rate": 40.5,
+        "decay_pct": -139.0,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS n 37 < 100",
+          "OOS mean -0.492% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.71 < 1.2"
+        ]
+      },
+      "oos_contradicts": "edge decayed: +1.262%/trade in-sample, -0.492% out-of-sample",
       "stale_days": 2,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -724099,7 +724167,7 @@
       "id": "BOND_AGGREGATE_CREDIT_MOMENTUM",
       "name": "Aggregate credit duration momentum: LQD-HYG 20d return spread >1% -> long LQD/short HYG, reverse at <-1%",
       "asset_class": "BOND",
-      "status": "ACCUMULATING",
+      "status": "ELIMINATED",
       "side": "BOTH",
       "rule": "LQD 20d return - HYG 20d return > 1% -> long LQD / short HYG for up to 10 trading days; HYG - LQD > 1% -> long HYG / short LQD; reverse early when the opposite threshold trips. PAPER ONLY.",
       "required_n": 100,
@@ -725507,11 +725575,33 @@
         },
         "ledger_vs_headline": -0.0
       },
-      "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_entry_ts; missing_exit_ts; missing_raw; missing_signal_ts",
+      "status_note": "in-sample +0.199%/trade became -0.070% after 2023-11-17; the edge does not survive the holdout",
       "agent": "hermes-desktop",
       "source_file": "hermes-bond-proactive.json",
-      "status_source": "computed from ledger",
+      "status_source": "out-of-sample split",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2023-11-17",
+        "is_n": 74,
+        "is_mean": 0.1994,
+        "is_t": 1.99,
+        "n": 50,
+        "mean_net_pct": -0.0695,
+        "t": -1.12,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.63,
+        "win_rate": 36.0,
+        "decay_pct": -134.9,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS n 50 < 100",
+          "OOS mean -0.070% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.63 < 1.2"
+        ]
+      },
+      "oos_contradicts": "edge decayed: +0.199%/trade in-sample, -0.070% out-of-sample",
       "stale_days": 11,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -727714,8 +727804,31 @@
       },
       "agent": "hermes-desktop",
       "source_file": "hermes-bond-proactive.json",
-      "status_source": "falsifier triggered (auto): t 0.42 < 1.00 at n=195",
+      "status_source": "out-of-sample split",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-02-26",
+        "is_n": 116,
+        "is_mean": 0.1463,
+        "is_t": 1.32,
+        "n": 78,
+        "mean_net_pct": -0.1297,
+        "t": -1.63,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.65,
+        "win_rate": 37.2,
+        "decay_pct": -188.7,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS n 78 < 100",
+          "OOS mean -0.130% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.65 < 1.2"
+        ]
+      },
+      "oos_contradicts": "edge decayed: +0.146%/trade in-sample, -0.130% out-of-sample",
+      "status_note": "in-sample +0.146%/trade became -0.130% after 2024-02-26; the edge does not survive the holdout",
       "stale_days": 11,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -727733,8 +727846,7 @@
         "source": "none"
       },
       "falsifier_state": "TRIGGERED",
-      "falsifier_reason": "t 0.42 < 1.00 at n=195",
-      "status_before_falsifier": "ACCUMULATING"
+      "falsifier_reason": "t 0.42 < 1.00 at n=195"
     },
     {
       "id": "BOND_FOMC_POSTMEETING_DRIFT",
@@ -729903,6 +730015,27 @@
       "status_before_withdraw": "ACCUMULATING",
       "status_note": "withdrawn by hermes-desktop: no reason given",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-03-06",
+        "is_n": 46,
+        "is_mean": -0.7909,
+        "is_t": -0.37,
+        "n": 32,
+        "mean_net_pct": 0.2259,
+        "t": 0.12,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.07,
+        "win_rate": 34.4,
+        "decay_pct": -128.6,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS n 32 < 100",
+          "OOS cluster t None < 2",
+          "OOS PF 1.07 < 1.2"
+        ]
+      },
+      "oos_contradicts": "regime flip: -0.791%/trade in-sample, +0.226% out-of-sample (cluster t None)",
       "stale_days": 27,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -733264,10 +733397,30 @@
       "source_file": "hermes-commodity-proactive.json",
       "status_submitted": "ELIMINATED",
       "submission_note": null,
-      "status_source": "submission (withdrawn)",
+      "status_source": "out-of-sample split",
       "status_before_withdraw": "ELIMINATED",
-      "status_note": "withdrawn by hermes-desktop: no reason given",
+      "status_note": "in-sample -0.065%/trade became -0.045% after 2024-03-05; the edge does not survive the holdout",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-03-05",
+        "is_n": 152,
+        "is_mean": -0.0646,
+        "is_t": -0.13,
+        "n": 102,
+        "mean_net_pct": -0.0448,
+        "t": -0.08,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.98,
+        "win_rate": 54.9,
+        "decay_pct": -30.6,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS mean -0.045% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.98 < 1.2"
+        ]
+      },
       "stale_days": 3,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -734378,10 +734531,31 @@
       "source_file": "hermes-crypto-proactive.json",
       "status_submitted": "ELIMINATED",
       "submission_note": null,
-      "status_source": "submission (withdrawn)",
+      "status_source": "out-of-sample split",
       "status_before_withdraw": "ACCUMULATING",
-      "status_note": "withdrawn by hermes-desktop: no reason given",
+      "status_note": "in-sample -2.798%/trade became -0.180% after 2024-02-21; the edge does not survive the holdout",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-02-21",
+        "is_n": 45,
+        "is_mean": -2.7985,
+        "is_t": -1.66,
+        "n": 30,
+        "mean_net_pct": -0.1799,
+        "t": -0.11,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.95,
+        "win_rate": 50.0,
+        "decay_pct": -93.6,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS n 30 < 100",
+          "OOS mean -0.180% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.95 < 1.2"
+        ]
+      },
       "stale_days": 14,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -740218,6 +740392,24 @@
       "source_file": "hermes-crypto-proactive.json",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-02-22",
+        "is_n": 216,
+        "is_mean": 1.8831,
+        "is_t": 1.16,
+        "n": 145,
+        "mean_net_pct": 1.5866,
+        "t": 1.74,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.69,
+        "win_rate": 51.0,
+        "decay_pct": -15.7,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS cluster t None < 2"
+        ]
+      },
       "stale_days": 4,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -834280,6 +834472,27 @@
       "submission_note": "net -0.0646% <= 0 at n=234; board ladder: ELIMINATED needs net<=0 at n>=100",
       "status_before_withdraw": "ELIMINATED",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2020-06-22",
+        "is_n": 140,
+        "is_mean": -0.1298,
+        "is_t": -0.61,
+        "n": 94,
+        "mean_net_pct": 0.0327,
+        "t": 0.23,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.06,
+        "win_rate": 52.1,
+        "decay_pct": -125.2,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS n 94 < 100",
+          "OOS cluster t None < 2",
+          "OOS PF 1.06 < 1.2"
+        ]
+      },
+      "oos_contradicts": "regime flip: -0.130%/trade in-sample, +0.033% out-of-sample (cluster t None)",
       "stale_days": 13,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -834307,8 +834520,8 @@
       "asset_class": "EQUITY",
       "side": "LONG",
       "status": "ELIMINATED",
-      "status_source": "falsifier triggered (auto): excess -39.8%/yr <= 0",
-      "status_note": "withdrawn by hermes-new-batch4: net -0.4962% <= 0 at n=347; board ladder: ELIMINATED needs net<=0 at n>=100",
+      "status_source": "out-of-sample split",
+      "status_note": "in-sample -0.236%/trade became -0.886% after 2024-03-14; the edge does not survive the holdout",
       "rule": "Universe data/penny_universe_expanded.json (129 symbols). Signal: volume > 5x prior-20-session avg volume AND RSI(14) < 30. LONG at close, hold 3 sessions, exit at close; -7% intraday stop. Cost 30 bps/side.",
       "data_source": "yfinance daily (cache data/research_cache/penny_yf_daily)",
       "cost_bps_rt": 30,
@@ -840248,6 +840461,26 @@
       "submission_note": "net -0.4962% <= 0 at n=347; board ladder: ELIMINATED needs net<=0 at n>=100",
       "status_before_withdraw": "ELIMINATED",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-03-14",
+        "is_n": 208,
+        "is_mean": -0.2359,
+        "is_t": -0.36,
+        "n": 139,
+        "mean_net_pct": -0.8856,
+        "t": -1.06,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.79,
+        "win_rate": 36.7,
+        "decay_pct": 275.4,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS mean -0.886% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.79 < 1.2"
+        ]
+      },
       "stale_days": 9,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -840265,8 +840498,7 @@
         "source": "none"
       },
       "falsifier_state": "TRIGGERED",
-      "falsifier_reason": "excess -39.8%/yr <= 0",
-      "status_before_falsifier": "RETIRED"
+      "falsifier_reason": "excess -39.8%/yr <= 0"
     },
     {
       "id": "HERMES-ETF-MOM126-T3",
@@ -1021559,6 +1021791,25 @@
       "source_file": "hermes-ooshunt.json",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2019-11-04",
+        "is_n": 60,
+        "is_mean": 6.0588,
+        "is_t": 7.24,
+        "n": 41,
+        "mean_net_pct": 4.7087,
+        "t": 1.95,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 2.05,
+        "win_rate": 63.4,
+        "decay_pct": -22.3,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS n 41 < 100",
+          "OOS cluster t None < 2"
+        ]
+      },
       "stale_days": 216,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -1024604,6 +1024855,25 @@
       "source_file": "hermes-ooshunt.json",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2023-12-01",
+        "is_n": 127,
+        "is_mean": 9.3513,
+        "is_t": 1.85,
+        "n": 86,
+        "mean_net_pct": 2.7381,
+        "t": 1.3,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.45,
+        "win_rate": 51.2,
+        "decay_pct": -70.7,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS n 86 < 100",
+          "OOS cluster t None < 2"
+        ]
+      },
       "stale_days": 14,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -1036721,6 +1036991,24 @@
       "code_path": "tools/repro_stubs/ledger_backed_blank_codepath.py",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2023-07-08",
+        "is_n": 479,
+        "is_mean": 2.2498,
+        "is_t": 3.93,
+        "n": 322,
+        "mean_net_pct": 0.566,
+        "t": 1.49,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.25,
+        "win_rate": 50.3,
+        "decay_pct": -74.8,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS cluster t None < 2"
+        ]
+      },
       "stale_days": 17,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -1038593,10 +1038881,31 @@
       "source_file": "hermes-proactive-nextbatch.json",
       "status_submitted": "ELIMINATED",
       "submission_note": null,
-      "status_source": "submission (withdrawn)",
+      "status_source": "out-of-sample split",
       "status_before_withdraw": "ELIMINATED",
-      "status_note": "withdrawn by hermes-desktop: no reason given",
+      "status_note": "in-sample -0.135%/trade became -0.021% after 2024-06-28; the edge does not survive the holdout",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-06-28",
+        "is_n": 83,
+        "is_mean": -0.1354,
+        "is_t": -0.68,
+        "n": 56,
+        "mean_net_pct": -0.0209,
+        "t": -0.09,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.97,
+        "win_rate": 37.5,
+        "decay_pct": -84.6,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS n 56 < 100",
+          "OOS mean -0.021% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.97 < 1.2"
+        ]
+      },
       "stale_days": 4,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -1041826,8 +1042135,31 @@
       },
       "agent": "hermes-desktop",
       "source_file": "hermes-proactive-nextbatch.json",
-      "status_source": "falsifier triggered (auto): t 0.16 < 2.00 at n=244",
+      "status_source": "out-of-sample split",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-01-17",
+        "is_n": 145,
+        "is_mean": 0.037,
+        "is_t": 0.32,
+        "n": 98,
+        "mean_net_pct": -0.0339,
+        "t": -0.3,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 0.93,
+        "win_rate": 50.0,
+        "decay_pct": -191.6,
+        "verdict": "OOS_FAILS",
+        "fails": [
+          "OOS n 98 < 100",
+          "OOS mean -0.034% <= 0",
+          "OOS cluster t None < 2",
+          "OOS PF 0.93 < 1.2"
+        ]
+      },
+      "oos_contradicts": "edge decayed: +0.037%/trade in-sample, -0.034% out-of-sample",
+      "status_note": "in-sample +0.037%/trade became -0.034% after 2024-01-17; the edge does not survive the holdout",
       "stale_days": 10,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -1041845,8 +1042177,7 @@
         "source": "none"
       },
       "falsifier_state": "TRIGGERED",
-      "falsifier_reason": "t 0.16 < 2.00 at n=244",
-      "status_before_falsifier": "ACCUMULATING"
+      "falsifier_reason": "t 0.16 < 2.00 at n=244"
     },
     {
       "id": "OPTIONS_VXX_CONTANGO_TREND",
@@ -1043521,6 +1043852,26 @@
       "source_file": "hermes-proactive-nextbatch.json",
       "status_source": "computed from ledger",
       "data_snapshot_sha256": "unpinned",
+      "oos": {
+        "cutoff": "2024-02-06",
+        "is_n": 81,
+        "is_mean": 2.5328,
+        "is_t": 2.3,
+        "n": 55,
+        "mean_net_pct": 0.5304,
+        "t": 0.45,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.16,
+        "win_rate": 58.2,
+        "decay_pct": -79.1,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS n 55 < 100",
+          "OOS cluster t None < 2",
+          "OOS PF 1.16 < 1.2"
+        ]
+      },
       "stale_days": 2,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -1047331,6 +1047682,26 @@
       "cross_agent": "hermes-desktop",
       "data_snapshot_sha256": "unpinned",
       "tier_unknown": true,
+      "oos": {
+        "cutoff": "2022-03-18",
+        "is_n": 246,
+        "is_mean": -0.091,
+        "is_t": -0.78,
+        "n": 166,
+        "mean_net_pct": 0.0533,
+        "t": 0.31,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.06,
+        "win_rate": 55.4,
+        "decay_pct": -158.5,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS cluster t None < 2",
+          "OOS PF 1.06 < 1.2"
+        ]
+      },
+      "oos_contradicts": "regime flip: -0.091%/trade in-sample, +0.053% out-of-sample (cluster t None)",
       "stale_days": 2,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -1049636,6 +1050007,24 @@
       "cross_agent": "buffy, hermes-desktop",
       "data_snapshot_sha256": "unpinned",
       "tier_unknown": true,
+      "oos": {
+        "cutoff": "2023-04-19",
+        "is_n": 201,
+        "is_mean": 1.1532,
+        "is_t": 1.91,
+        "n": 134,
+        "mean_net_pct": 0.4759,
+        "t": 1.07,
+        "cluster_t": null,
+        "clusters": 1,
+        "pf": 1.31,
+        "win_rate": 50.0,
+        "decay_pct": -58.7,
+        "verdict": "OOS_WEAK",
+        "fails": [
+          "OOS cluster t None < 2"
+        ]
+      },
       "stale_days": 44,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
