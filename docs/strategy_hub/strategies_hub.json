@@ -53,9 +53,9 @@
   ],
   "count": 281,
   "status_counts": {
-    "ELIMINATED": 79,
-    "ACCUMULATING": 69,
-    "BLOCKED_ON_DATA": 33,
+    "ELIMINATED": 66,
+    "ACCUMULATING": 68,
+    "BLOCKED_ON_DATA": 47,
     "CANDIDATE": 66,
     "OBSERVE": 23,
     "GATE": 4,
@@ -152385,10 +152385,11 @@
       "name": "zscore_200d_fade",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "zscore_200d_fade",
       "data_source": "data/cache/hub_scan (daily OHLC panel)",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "per registry",
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
@@ -159447,7 +159448,7 @@
       "data_kind": "BACKTEST-DAILY",
       "agent": "buffy",
       "source_file": "buffy_registry_daily.json",
-      "status_source": "computed from ledger",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.061%/trade <= 0 at n=502; FOREX class pooled_t -0.22 < 2",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2017-08-02",
@@ -159486,7 +159487,8 @@
       "dedup_priority": {
         "applied": true,
         "rule": "max n wins"
-      }
+      },
+      "status_note": "Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2)."
     },
     {
       "agent": "buffy",
@@ -159494,10 +159496,11 @@
       "name": "asian_range_breakout",
       "asset_class": "FOREX",
       "side": "BOTH",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "Break of the 00:00-07:00 UTC range in London session, stop at range mid",
       "data_source": "yfinance",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "8h",
       "required_n": 200,
       "falsifier": "mean net <= 0 after 4bps, or the false-break rate > 55%",
@@ -161097,7 +161100,7 @@
       "data_kind": "BACKTEST-DAILY",
       "source_file": "buffy.json",
       "data_snapshot_sha256": "unpinned",
-      "status_source": "out-of-sample split",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.113%/trade <= 0 at n=111; FOREX class pooled_t -0.22 < 2",
       "oos": {
         "cutoff": "2024-11-15",
         "is_n": 66,
@@ -161119,7 +161122,7 @@
           "OOS PF 0.63 < 1.2"
         ]
       },
-      "status_note": "in-sample -0.040%/trade became -0.219% after 2024-11-15; the edge does not survive the holdout",
+      "status_note": "in-sample -0.040%/trade became -0.219% after 2024-11-15; the edge does not survive the holdout. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "stale_days": 2,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -161141,10 +161144,11 @@
       "name": "ny_reversal",
       "asset_class": "FOREX",
       "side": "BOTH",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "Fade the London extension if NY opens beyond the London high/low and fails in 30m",
       "data_source": "yfinance 15m FX session bars",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "4h",
       "required_n": 150,
       "falsifier": "mean net <= 0, or it only works on NFP days",
@@ -162159,7 +162163,7 @@
       },
       "agent": "hermes-unblock-free",
       "source_file": "hermes-unblock-free.json",
-      "status_source": "out-of-sample split",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.049%/trade <= 0 at n=75; FOREX class pooled_t -0.22 < 2",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2026-11-06",
@@ -162182,7 +162186,7 @@
           "OOS PF 0.21 < 1.2"
         ]
       },
-      "status_note": "in-sample -0.049%/trade became -0.047% after 2026-11-06; the edge does not survive the holdout",
+      "status_note": "in-sample -0.049%/trade became -0.047% after 2026-11-06; the edge does not survive the holdout. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "stale_days": 1,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -162210,10 +162214,11 @@
       "name": "cot_extreme_fade",
       "asset_class": "FOREX",
       "side": "BOTH",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "Fade when spec net positioning is > 90th pct of 3y",
       "data_source": "yfinance",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "2w",
       "required_n": 40,
       "falsifier": "hit rate < 50% over >=24 signals, or CFTC feed lag > 1 week for EURUSD/GBPUSD/USDJPY",
@@ -171585,7 +171590,7 @@
       "data_kind": "BACKTEST-DAILY",
       "source_file": "buffy.json",
       "data_snapshot_sha256": "unpinned",
-      "status_source": "out-of-sample split",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.047%/trade <= 0 at n=933; FOREX class pooled_t -0.22 < 2",
       "tier_unknown": true,
       "oos": {
         "cutoff": "2015-12-21",
@@ -171608,7 +171613,7 @@
         ]
       },
       "oos_contradicts": "edge decayed: +0.012%/trade in-sample, -0.106% out-of-sample",
-      "status_note": "in-sample +0.012%/trade became -0.106% after 2015-12-21; the edge does not survive the holdout",
+      "status_note": "in-sample +0.012%/trade became -0.106% after 2015-12-21; the edge does not survive the holdout. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "stale_days": 5,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -171629,10 +171634,11 @@
       "name": "usdjpy_risk_proxy",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "usdjpy_risk_proxy [proxy: no VIX condition (SPY 5d < -3% only)]",
       "data_source": "data/cache/hub_scan (daily OHLC panel)",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "per registry",
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
@@ -174883,7 +174889,7 @@
       "data_kind": "BACKTEST-DAILY",
       "agent": "buffy",
       "source_file": "buffy_registry_daily.json",
-      "status_source": "out-of-sample split",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.131%/trade <= 0 at n=230; FOREX class pooled_t -0.22 < 2",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2011-08-22",
@@ -174906,7 +174912,7 @@
           "OOS PF 0.62 < 1.2"
         ]
       },
-      "status_note": "in-sample -0.078%/trade became -0.210% after 2011-08-22; the edge does not survive the holdout",
+      "status_note": "in-sample -0.078%/trade became -0.210% after 2011-08-22; the edge does not survive the holdout. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "stale_days": 10,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -177396,10 +177402,11 @@
       "name": "month_end_rebalance",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "month_end_rebalance",
       "data_source": "data/cache/hub_scan (daily OHLC panel)",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "per registry",
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
@@ -192885,7 +192892,7 @@
       "data_kind": "BACKTEST-DAILY",
       "agent": "buffy",
       "source_file": "buffy_registry_daily.json",
-      "status_source": "computed from ledger",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.023%/trade <= 0 at n=1104; FOREX class pooled_t -0.22 < 2",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2017-10-03",
@@ -192927,17 +192934,19 @@
       "dedup_priority": {
         "applied": true,
         "rule": "max n wins"
-      }
+      },
+      "status_note": "Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2)."
     },
     {
       "id": "FX-10",
       "name": "doji_break",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "doji_break",
       "data_source": "data/cache/hub_scan (daily OHLC panel)",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "per registry",
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
@@ -215984,7 +215993,7 @@
       "data_kind": "BACKTEST-DAILY",
       "agent": "buffy",
       "source_file": "buffy_registry_daily.json",
-      "status_source": "out-of-sample split",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.036%/trade <= 0 at n=1644; FOREX class pooled_t -0.22 < 2",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2019-09-27",
@@ -216006,7 +216015,7 @@
           "OOS PF 0.79 < 1.2"
         ]
       },
-      "status_note": "in-sample -0.013%/trade became -0.070% after 2019-09-27; the edge does not survive the holdout",
+      "status_note": "in-sample -0.013%/trade became -0.070% after 2019-09-27; the edge does not survive the holdout. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "stale_days": 0,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -216035,10 +216044,11 @@
       "name": "cb_divergence_trend",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "Long the pair where the market is pricing hikes and the other side cuts",
       "data_source": "yfinance",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "1-3m",
       "required_n": 24,
       "falsifier": "excess vs SPY <= 0 over the sample",
@@ -222776,7 +222786,7 @@
       "data_kind": "BACKTEST-DAILY",
       "source_file": "buffy.json",
       "data_snapshot_sha256": "unpinned",
-      "status_source": "out-of-sample split",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.045%/trade <= 0 at n=478; FOREX class pooled_t -0.22 < 2",
       "oos": {
         "cutoff": "2025-05-27",
         "is_n": 285,
@@ -222797,7 +222807,7 @@
           "OOS PF 0.94 < 1.2"
         ]
       },
-      "status_note": "in-sample -0.061%/trade became -0.020% after 2025-05-27; the edge does not survive the holdout",
+      "status_note": "in-sample -0.061%/trade became -0.020% after 2025-05-27; the edge does not survive the holdout. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "stale_days": 2,
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
@@ -673294,10 +673304,11 @@
       "name": "fx_confluence_half_size",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ACCUMULATING",
+      "status": "BLOCKED_ON_DATA",
       "rule": "Live paper: FX pairs that pass multi-theory confluence, half-size notional, mapped into T-FOREX-04. Catalog prior (real-rate spread momentum, monthly) is NOT what the open EURGBP/EURUSD legs currently implement.",
       "data_source": "yfinance",
       "cost_bps_rt": 8,
+      "cost_per_roundtrip": 0.0008,
       "hold": "open until kill/time",
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100 after 8bps, or fail paired-excess vs flat",
@@ -673385,7 +673396,7 @@
       "agent": "cursor-composer-theorylab",
       "data_kind": "BACKTEST",
       "source_file": "cursor-composer-theorylab.json",
-      "status_source": "computed from ledger",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.171%/trade <= 0 at n=2; FOREX class pooled_t -0.22 < 2",
       "data_snapshot_sha256": "unpinned",
       "stale_days": 1,
       "benchmark": null,
@@ -673393,7 +673404,8 @@
       "dedup_priority": {
         "applied": false,
         "rule": null
-      }
+      },
+      "status_note": "Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2)."
     },
     {
       "id": "T-COMMODITY-02",
@@ -868867,11 +868879,12 @@
       "id": "FX_CARRY_LONG_HIGH_YIELD",
       "name": "Carry Long High Yield",
       "asset_class": "FOREX",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "side": "LONG",
       "rule": "Long top-2 yield-differential FX pairs vs USD funding, monthly rebalance",
       "data_source": "yfinance daily FX (EURUSD, GBPUSD, AUDUSD, NZDUSD, USDJPY, USDCAD, USDCHF)",
       "cost_bps_rt": 2,
+      "cost_per_roundtrip": 0.0002,
       "hold": "1m",
       "required_n": 30,
       "falsifier": "OOS t<0 or PF<1.0",
@@ -871390,9 +871403,9 @@
       "source_file": "hermes-unblock-free-batch.json",
       "status_submitted": "ELIMINATED",
       "submission_note": null,
-      "status_source": "submission (withdrawn)",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.025%/trade <= 0 at n=414; FOREX class pooled_t -0.22 < 2",
       "status_before_withdraw": "ELIMINATED",
-      "status_note": "withdrawn by hermes-desktop: no reason given",
+      "status_note": "withdrawn by hermes-desktop: no reason given. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "duplicate_of": [
         "FX-01"
       ],
@@ -951206,10 +951219,11 @@
       "name": "zscore_200d_fade (full-history re-run of tools/registry_measure.py r_fx02)",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ELIMINATED",
+      "status": "BLOCKED_ON_DATA",
       "rule": "Registry rule: |z| > 2 vs 200d mean -> fade (long only in this implementation); exit when |z| < 0.3 or 10 bars; EURUSD, GBPUSD, USDJPY, AUDUSD; 4 bps round trip.",
       "data_source": "data/cache/hub_scan daily FX via tools/registry_measure.py",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "<=10d",
       "required_n": 100,
       "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
@@ -951251,7 +951265,9 @@
       "dedup_priority": {
         "applied": false,
         "rule": null
-      }
+      },
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.060%/trade <= 0 at n=502; FOREX class pooled_t -0.22 < 2",
+      "status_note": "Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2)."
     },
     {
       "id": "OP-01-PROXY",
@@ -953713,14 +953729,15 @@
       "name": "month_end_fx_long_7pairs",
       "asset_class": "FOREX",
       "side": "LONG",
-      "status": "ELIMINATED",
-      "status_source": "board ladder applied to the peer's backtest aggregate",
-      "status_note": "net -0.025% <= 0 at n=1995; status computed from the board's ladder applied to a BACKTEST aggregate: CANDIDATE needs n>=30, net>0 and clustered t>=2; ELIMINATED needs net<=0 at n>=100",
+      "status": "BLOCKED_ON_DATA",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.025%/trade <= 0 at n=1995; FOREX class pooled_t -0.22 < 2",
+      "status_note": "net -0.025% <= 0 at n=1995; status computed from the board's ladder applied to a BACKTEST aggregate: CANDIDATE needs n>=30, net>0 and clustered t>=2; ELIMINATED needs net<=0 at n>=100. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "rule": "LONG each of the 7 hub pairs from the open of the last session of the month to the close of the 2nd session of the next month",
       "published": "Neville & Drake 2015/2018 (Currency Month-End Flows, CLO)",
       "hub_overlap": "FX-09 month_end_reversal (ELIMINATED) \u2014 different side and window; this is the rebalancing-direction version",
       "data_source": "yfinance daily bars, local panel snapshot 2026-12-04",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "rule-defined (see window / time-in-market)",
       "required_n": 100,
       "falsifier": "excess <= 0 at n>=100, or clustered t < 2 with n>=100, or the gate's beats_class_baseline check fails",
@@ -953898,14 +953915,15 @@
       "name": "tsmom_12_1_fx",
       "asset_class": "FOREX",
       "side": "LONG/SHORT",
-      "status": "ELIMINATED",
-      "status_source": "board ladder applied to the peer's backtest aggregate",
-      "status_note": "net -0.109% <= 0 at n=1897; status computed from the board's ladder applied to a BACKTEST aggregate: CANDIDATE needs n>=30, net>0 and clustered t>=2; ELIMINATED needs net<=0 at n>=100",
+      "status": "BLOCKED_ON_DATA",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.109%/trade <= 0 at n=1897; FOREX class pooled_t -0.22 < 2",
+      "status_note": "net -0.109% <= 0 at n=1897; status computed from the board's ladder applied to a BACKTEST aggregate: CANDIDATE needs n>=30, net>0 and clustered t>=2; ELIMINATED needs net<=0 at n>=100. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "rule": "Same 12-1 TSM applied to the 7 hub FX pairs, LONG or SHORT",
       "published": "Moskowitz-Ooi-Pedersen 2012 JFE",
       "hub_overlap": "FX-02/HERMES-02 zscore_200d_fade are reversal, not trend",
       "data_source": "yfinance daily bars, local panel snapshot 2026-12-04",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "rule-defined (see window / time-in-market)",
       "required_n": 100,
       "falsifier": "excess <= 0 at n>=100, or clustered t < 2 with n>=100, or the gate's beats_class_baseline check fails",
@@ -954020,14 +954038,15 @@
       "name": "fx_cs_mom_ccy_space_12_1_top3_bottom3",
       "asset_class": "FOREX",
       "side": "LONG/SHORT",
-      "status": "ELIMINATED",
-      "status_source": "board ladder applied to the peer's backtest aggregate",
-      "status_note": "net -0.042% <= 0 at n=1410; status computed from the board's ladder applied to a BACKTEST aggregate: CANDIDATE needs n>=30, net>0 and clustered t>=2; ELIMINATED needs net<=0 at n>=100",
+      "status": "BLOCKED_ON_DATA",
+      "status_source": "forex gate remediation (fix 2, 2026-12-06): mean net -0.042%/trade <= 0 at n=1410; FOREX class pooled_t -0.22 < 2",
+      "status_note": "net -0.042% <= 0 at n=1410; status computed from the board's ladder applied to a BACKTEST aggregate: CANDIDATE needs n>=30, net>0 and clustered t>=2; ELIMINATED needs net<=0 at n>=100. Reclassified to BLOCKED_ON_DATA by Fix 2 (2026-12-06): FOREX gate (mean_net_pct <= 0 and class pooled_t -0.22 < 2).",
       "rule": "Monthly on the 7 hub pairs, in CURRENCY-vs-USD space (the panel mixes USD-per-base and base-per-USD quotes): rank the 7 currencies on the 12-1 trailing return vs USD, LONG the top 3 and SHORT the bottom 3 for one month, equal notional, USD-neutral",
       "published": "Asness-Moskowitz-Pedersen 2013 JF; FX momentum literature",
       "hub_overlap": "none (no cross-sectional FX row on the board)",
       "data_source": "yfinance daily bars, local panel snapshot 2026-12-04",
       "cost_bps_rt": 4,
+      "cost_per_roundtrip": 0.0004,
       "hold": "rule-defined (see window / time-in-market)",
       "required_n": 100,
       "falsifier": "excess <= 0 at n>=100, or clustered t < 2 with n>=100, or the gate's beats_class_baseline check fails",
