@@ -93,26 +93,78 @@ def _post_json(url: str, payload: dict) -> Optional[Any]:
 # Data loading
 # ---------------------------------------------------------------------------
 
-def load_hyperliquid_traders() -> List[Dict[str, Any]]:
-    """Load Hyperliquid trader database and filter to quality traders."""
-    if not HL_DB_FILE.exists():
-        logger.warning(f"Hyperliquid DB not found: {HL_DB_FILE}")
+def _live_hl_roster() -> List[Dict[str, Any]]:
+    """Wallet roster from the hourly Hyperliquid scan.
+
+    ``hyperliquid_scraper.run_full_scan`` rewrites ``trader_profiles.json``
+    every hour (186 profiles as of 2026-12-06). The static database below is a
+    snapshot generated 2026-03-21 -- reading only it meant this pass profiled a
+    nine-month-old roster while a fresh one sat next to it.
+    """
+    live_file = DATA_DIR / "trader_profiles.json"
+    if not live_file.exists():
+        return []
+    try:
+        with open(live_file, encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError) as exc:
+        logger.warning(f"unreadable {live_file}: {exc}")
         return []
 
-    with open(HL_DB_FILE, encoding="utf-8") as f:
-        data = json.load(f)
+    out: List[Dict[str, Any]] = []
+    for p in data.get("profiles", []) or []:
+        if not isinstance(p, dict) or not p.get("address"):
+            continue
+        out.append({
+            "address": p["address"],
+            "label": p.get("label"),
+            "win_rate": p.get("win_rate"),
+            "closed_trades_with_pnl": p.get(
+                "total_trades", p.get("closed_trades_with_pnl", 0)
+            ),
+            "total_closed_pnl_recent": p.get(
+                "total_realized_pnl", p.get("total_closed_pnl_recent", 0)
+            ),
+            "account_value_usd": p.get("account_value"),
+            "source": "live_scan",
+        })
+    return out
 
-    traders = data.get("traders", [])
+
+def load_hyperliquid_traders() -> List[Dict[str, Any]]:
+    """Load the Hyperliquid trader roster and filter to quality traders.
+
+    Precedence: the hourly live scan first, then the static database for any
+    address the live scan has not covered. Deduplicated by address.
+    """
+    live = _live_hl_roster()
+
+    static: List[Dict[str, Any]] = []
+    if HL_DB_FILE.exists():
+        with open(HL_DB_FILE, encoding="utf-8") as f:
+            static = json.load(f).get("traders", []) or []
+    else:
+        logger.warning(f"Hyperliquid DB not found: {HL_DB_FILE}")
+
+    seen = {str(t.get("address") or "").lower() for t in live}
+    traders = list(live) + [
+        t for t in static
+        if str(t.get("address") or "").lower() not in seen
+    ]
+
     quality = []
     for t in traders:
         wr = t.get("win_rate")
-        trades = t.get("closed_trades_with_pnl", 0)
-        pnl = t.get("total_closed_pnl_recent", 0)
+        trades = t.get("closed_trades_with_pnl", 0) or 0
+        pnl = t.get("total_closed_pnl_recent", 0) or 0
         if wr is not None and wr >= MIN_WIN_RATE and trades >= MIN_CLOSED_TRADES and pnl >= MIN_CLOSED_PNL:
             quality.append(t)
 
-    quality.sort(key=lambda x: x.get("total_closed_pnl_recent", 0), reverse=True)
-    logger.info(f"Loaded {len(quality)}/{len(traders)} quality Hyperliquid traders")
+    quality.sort(key=lambda x: x.get("total_closed_pnl_recent", 0) or 0, reverse=True)
+    logger.info(
+        f"Loaded {len(quality)}/{len(traders)} quality Hyperliquid traders "
+        f"({len(live)} live + {len(traders) - len(live)} static)"
+    )
     return quality
 
 

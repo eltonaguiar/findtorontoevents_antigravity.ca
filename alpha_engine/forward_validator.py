@@ -811,6 +811,27 @@ def save_active_picks(picks: list[dict]):
     except Exception:
         pass  # fail-open: never let a missing import crash the save
 
+    # -- Ownership split (2026-12-06) --
+    # `picks` also contains rows that other producers merged in (copy_trader,
+    # multi_asset, prediction_market, ...). Caps are a statement about the book
+    # this save is writing, so they must not run over someone else's rows -- and
+    # the write below must not replace them. active_picks_store preserves them.
+    try:
+        from alpha_engine.active_picks_store import (
+            DEFAULT_OWNER as _AP_OWNER,
+            infer_owner as _AP_INFER_OWNER,
+            merge_write as _AP_MERGE_WRITE,
+        )
+        _AP_STORE = True
+    except ImportError:  # pragma: no cover - keep the legacy path
+        _AP_STORE = False
+
+    if _AP_STORE:
+        _foreign = [p for p in picks if _AP_INFER_OWNER(p) != _AP_OWNER]
+        if _foreign:
+            print(f"  [OWNERSHIP] {len(_foreign)} rows owned by other producers left to the store")
+            picks = [p for p in picks if _AP_INFER_OWNER(p) == _AP_OWNER]
+
     # -- Per-symbol caps & conflict resolution --
     # Max 2 picks per symbol. If LONG+SHORT conflict, keep the majority direction.
     # Added 2026-03-12: NIO had 6 picks, WIF had 7 (4 LONG + 1 SHORT), AUDJPY had 6.
@@ -872,8 +893,18 @@ def save_active_picks(picks: list[dict]):
         picks = proven + others[:max(0, remaining_slots)]
         print(f"  [PORTFOLIO CAP] Trimmed from {before} to {len(picks)} (kept {len(proven)} proven, {len(picks)-len(proven)} others)")
 
-    with open(ACTIVE_PICKS_PATH, "w") as f:
-        json.dump(_sanitize_for_json(picks), f, indent=2)
+    if _AP_STORE:
+        # Single-owner write: replaces only alpha_engine's rows, preserves every
+        # other producer's rows, prunes only expired foreign rows, one lock.
+        _stats = _AP_MERGE_WRITE(owner=_AP_OWNER, incoming=_sanitize_for_json(picks))
+        print(
+            f"  [STORE] wrote {_stats['written']} owned rows, preserved "
+            f"{_stats['foreign_preserved']} foreign rows "
+            f"({_stats['total_rows']} total)"
+        )
+    else:  # pragma: no cover
+        with open(ACTIVE_PICKS_PATH, "w") as f:
+            json.dump(_sanitize_for_json(picks), f, indent=2)
 
 
 def load_closed_picks() -> list[dict]:
