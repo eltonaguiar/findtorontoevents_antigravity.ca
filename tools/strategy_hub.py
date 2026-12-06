@@ -739,6 +739,16 @@ def ingest():
             len(((prev.get("evidence") or {}).get("trades") or [])) else (prev, s)
         if not keep.get("data_kind") and drop.get("data_kind"):
             keep["data_kind"] = drop["data_kind"]
+        # A forward_window declaration on ANY copy of an id is a submitter intent
+        # to track that row forward. Union it across duplicates so the flag is
+        # never lost just because the copy with the most trades did not carry it.
+        if not keep.get("forward_window") and drop.get("forward_window"):
+            keep["forward_window"] = True
+        # A forward_window declaration on ANY copy of an id is a submitter intent
+        # to track that row forward. Union it across duplicates so the flag is
+        # never lost just because the copy with the most trades did not carry it.
+        if not keep.get("forward_window") and drop.get("forward_window"):
+            keep["forward_window"] = True
         NOTES.append("%s: duplicate id %s - kept the copy with n=%s"
                      % (s.get("agent"), s["id"], (keep.get("evidence") or {}).get("n")))
         if keep is s:

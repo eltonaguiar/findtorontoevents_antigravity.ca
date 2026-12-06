@@ -457,3 +457,41 @@ declaration becomes evidence.
   declare a forward window with zero forward trades — wiring a forward-paper tracker
   for them (they are not covered by tools/forward_tracker.py, which only replays
   HERMES-N01..N08) remains the honest follow-up.
+
+## Cycle 13 (2026-12-06) — restore lost CR/EQ forward_window promotion; make forward_window propagation loss-proof
+
+- Finding: a co-agent commit (HEAD e8b05fc4e929, message "Cycle 12: forward-testing
+  expansion - promote CR-05/CR-09/EQ-03/EQ-04/EQ-05 to forward_window") existed only
+  on the local branch — origin/main never received it (a concurrent reset dropped it).
+  Result: origin/main's submissions carried forward_window ONLY on ET-02/03/04/05/07;
+  the CR/EQ promotion intent (9 row-copies across buffy.json / buffy_registry_daily.json /
+  hermes-unblock-free.json) was absent from origin/main and therefore from the deployed hub.
+- Fix (two parts):
+  1. Restored the promotion faithfully: flagged forward_window:true on EVERY copy of
+     CR-05 / CR-09 / EQ-03 / EQ-04 / EQ-05 in the three submission files (buffy.json x5,
+     buffy_registry_daily.json x3, hermes-unblock-free.json x1) — 9 copies total,
+     matching the lost commit exactly. Winners per id: CR-05→buffy.json (n=488 after
+     measured-ledger attach), CR-09/EQ-04/EQ-05→buffy_registry_daily.json (147/218/405),
+     EQ-03→hermes-unblock-free.json (211).
+  2. Generator robustness (tools/strategy_hub.py): the dedupe merge now unions
+     forward_window across duplicate copies (any copy declaring a tracking window keeps
+     it on the surviving row), so a declared forward window can never be lost again
+     just because the copy with the most trades did not carry it.
+- Regen (canonical, full SPY cache 1993-01-29..2026-12-04): 292 rows, val_err [],
+  status_counts unchanged (ELIMINATED 81 / ACCUMULATING 65 / BLOCKED_ON_DATA 34 /
+  CANDIDATE 79 / OBSERVE 21 / GATE 4 / RETIRED 8). forward_window rows now 10:
+  ET-02/03/04/05/07 + CR-05/09 + EQ-03/04/05. Anchors canonical (N07 8.6 LAGS,
+  PC-09 11.9 LAGS, BOND_TLT_TREND 8.7 LAGS, ETF-SWEEP-1 9.0 BEATS); ann_method
+  184/184; proof_status 40/40; every code_path resolves; ci_anchor_gate PASS (exit 0).
+- Deploys: fte main 0b538dafd980 (rebased over co-agent pushes); review 524b710.
+  Pages run 47649654113 SUCCESS. Live verified: strategies_hub.json gen_at
+  12:28:47.594554Z, count 292, val_err [], forward_window ids exactly the 10, anchors
+  canonical (polled until flipped).
+- Independent subagent verification (deleg_6bceb703, 3 routes: qwen3.8-27b /
+  auto:giant context / auto:reliable): live==mirror==source PASS; all 9 submission
+  copies flagged PASS (buffy.json CR/EQ copies are n=0 OBSERVE registry placeholders by
+  design); anchor parity 184/184 PASS. Zero mismatches.
+- Honest caveat (unchanged from ET rows): the FWD WINDOW chip is a *declared* tracking
+  window — none of these rows has forward paper trades yet (evidence.forward none).
+  The standing follow-up remains wiring a forward-paper engine (tools/forward_tracker.py
+  currently only replays HERMES-N01..N08) so declarations become evidence.
