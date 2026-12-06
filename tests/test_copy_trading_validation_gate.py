@@ -15,12 +15,15 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tools.copy_trading_validation_gate import (  # noqa: E402
+    CLASS_TRIAL_ESTIMATES,
     build_series,
+    format_board,
     format_table,
     load_records,
     main,
     max_drawdown,
     run_gate,
+    run_gate_by_class,
     trade_return,
     bootstrap_ruin,
 )
@@ -307,3 +310,133 @@ class TestCLI:
         data = json.loads(out.read_text(encoding="utf-8"))
         assert data["overall_verdict"] in ("pass", "reject")
         assert data["ledger"]["load"]["used"] == 300
+
+
+# ---------------------------------------------------------------------------
+# Per-asset-class board
+# ---------------------------------------------------------------------------
+def _mixed_records(n_crypto=300, n_equity=5, mean=0.008, seed=3):
+    rows = []
+    rng = np.random.default_rng(seed)
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    for i in range(n_crypto):
+        rows.append({
+            "hypothesis_id": "H-CRYPTO",
+            "asset_class": "CRYPTO",
+            "side": "long",
+            "entry_px": 100.0,
+            "exit_px": 100.0 * (1 + float(rng.normal(mean, 0.02))),
+            "closed_at": (start + timedelta(days=i)).isoformat(),
+        })
+    for i in range(n_equity):
+        rows.append({
+            "hypothesis_id": "H-EQUITY",
+            "asset_class": "EQUITY",
+            "side": "long",
+            "entry_px": 50.0,
+            "exit_px": 50.0 * (1 + float(rng.normal(mean, 0.02))),
+            "closed_at": (start + timedelta(days=i)).isoformat(),
+        })
+    return rows
+
+
+class TestGateByClass:
+    def test_splits_the_ledger_by_asset_class(self):
+        board = run_gate_by_class(_mixed_records())
+        classes = {c["asset_class"]: c for c in board["classes"]}
+        assert set(classes) == {"CRYPTO", "EQUITY"}
+        assert classes["CRYPTO"]["ledger_rows"] == 300
+        assert classes["EQUITY"]["ledger_rows"] == 5
+        assert board["n_classes"] == 2
+
+    def test_board_verdict_is_the_worst_class(self):
+        # CRYPTO passes its own gates, EQUITY is far below min_trades: the board
+        # must not let the well-sampled class carry the thin one.
+        board = run_gate_by_class(_mixed_records())
+        classes = {c["asset_class"]: c for c in board["classes"]}
+        assert classes["CRYPTO"]["overall_verdict"] == "pass"
+        assert classes["EQUITY"]["overall_verdict"] == "insufficient_data"
+        assert board["overall_verdict"] == "insufficient_data"
+
+    def test_reject_dominates_the_board(self):
+        rows = _mixed_records(mean=-0.02)
+        board = run_gate_by_class(rows)
+        assert board["overall_verdict"] == "reject"
+
+    def test_flagged_strategies_name_the_failures(self):
+        board = run_gate_by_class(_mixed_records(mean=-0.02))
+        flagged = {(f["asset_class"], f["strategy"]) for f in board["flagged_strategies"]}
+        assert ("CRYPTO", "H-CRYPTO") in flagged
+        for f in board["flagged_strategies"]:
+            assert f["verdict"] in ("reject", "insufficient_data")
+        # A failing class always carries at least one written reason.
+        assert all(f["reasons"] for f in board["flagged_strategies"]
+                   if f["verdict"] == "reject")
+
+    def test_estimate_policy_raises_trials_above_observed(self):
+        # One hypothesis key understates the search; the class estimate is the
+        # conservative multiple-testing count and must win.
+        rows = [r for r in _mixed_records() if r["asset_class"] == "CRYPTO"]
+        board = run_gate_by_class(rows, trials_policy="estimate")
+        cls = board["classes"][0]
+        assert cls["n_trials"] == CLASS_TRIAL_ESTIMATES["CRYPTO"]
+        assert "estimate" in cls["n_trials_source"]
+
+    def test_observed_policy_uses_the_ledger_key_count(self):
+        rows = [r for r in _mixed_records() if r["asset_class"] == "CRYPTO"]
+        board = run_gate_by_class(rows, trials_policy="observed")
+        assert board["classes"][0]["n_trials"] == 1
+
+    def test_explicit_n_trials_overrides_both_policies(self):
+        rows = [r for r in _mixed_records() if r["asset_class"] == "CRYPTO"]
+        for policy in ("estimate", "observed"):
+            board = run_gate_by_class(rows, n_trials=7, trials_policy=policy)
+            assert board["classes"][0]["n_trials"] == 7
+            assert board["classes"][0]["n_trials_source"] == "explicit"
+
+    def test_unknown_asset_class_is_kept_not_dropped(self):
+        rows = [{
+            "hypothesis_id": "H-X", "side": "long", "entry_px": 10.0,
+            "exit_px": 11.0, "closed_at": "2026-01-01T00:00:00+00:00",
+        }]
+        board = run_gate_by_class(rows)
+        assert board["classes"][0]["asset_class"] == "UNKNOWN"
+
+    def test_empty_ledger_is_insufficient_not_pass(self):
+        board = run_gate_by_class([])
+        assert board["overall_verdict"] == "insufficient_data"
+        assert board["n_classes"] == 0
+        assert board["classes"] == []
+
+    def test_format_board_renders_verdicts(self):
+        text = format_board(run_gate_by_class(_mixed_records(mean=-0.02)))
+        assert "BOARD VERDICT: REJECT" in text
+        assert "CRYPTO" in text
+        assert "FLAGGED STRATEGIES" in text
+
+
+class TestBoardCli:
+    def _ledger(self, tmp_path):
+        p = tmp_path / "mixed.jsonl"
+        p.write_text("\n".join(json.dumps(r) for r in _mixed_records()) + "\n",
+                     encoding="utf-8")
+        return p
+
+    def test_out_board_implies_by_class_and_writes_board(self, tmp_path):
+        p = self._ledger(tmp_path)
+        out = tmp_path / "data" / "board.json"
+        code = main(["--ledger", str(p), "--out-board", str(out)])
+        board = json.loads(out.read_text(encoding="utf-8"))
+        assert board["n_classes"] == 2
+        assert code == 2          # EQUITY is under-sampled
+        assert board["ledger"]["rows"] == 305
+
+    def test_by_class_and_asset_class_are_exclusive(self, tmp_path):
+        p = self._ledger(tmp_path)
+        assert main(["--ledger", str(p), "--by-asset-class", "--asset-class", "CRYPTO"]) == 3
+
+    def test_exit_0_when_every_class_passes(self, tmp_path):
+        rows = [r for r in _mixed_records() if r["asset_class"] == "CRYPTO"]
+        p = tmp_path / "crypto.jsonl"
+        p.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        assert main(["--ledger", str(p), "--by-asset-class", "--min-trades", "200"]) == 0
