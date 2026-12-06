@@ -39,6 +39,12 @@ Records are fed through tools/edge_stability_harness.evaluate() UNMODIFIED.
 ADMISSIBLE iff |eff| >= 0.30, same sign, >= 3 of 5 walk-forward 14-day windows.
 A 30bps post-cost gate is applied.
 
+PER-TRADE COST GATE (Fix 9 — penny cost leakage): the mean per-trade net
+pct after the round-trip cost is computed as gross_mean_pct - 0.30% (30bps
+expressed in percent). If mean_net_pct <= 0 the strategy is AUTO-REJECTED
+before the harness/verdict gates are consulted — no window-level pass can
+rescue a book whose average trade loses money after cost.
+
     python scripts/run_penny_seasonality.py [--json] [--out <path>]
 """
 
@@ -343,7 +349,33 @@ def assemble_verdict(records: list[dict], calendar: dict[int, dict]) -> dict:
     harness_pass = h.get("admissible", False)
     cost_pass = cs >= COST_SURVIVAL_MIN
 
-    if scored < harness.MIN_STABLE_WINDOWS:
+    # Per-trade cost gate (Fix 9 — penny cost leakage):
+    # mean_net_pct = gross mean pct - per-round-trip cost pct (30bps = 0.30%).
+    # If mean_net_pct <= 0 the strategy has no positive per-trade edge after
+    # cost — auto-REJECT BEFORE any harness/gate check regardless of how the
+    # window-level harness scored. The cost model is applied in pct:
+    # POST_COST_BPS / 100.0 = bps -> percent (30bps -> 0.30%), so mean_net_pct
+    # is directly comparable to the gross mean expressed in percent.
+    cost_per_rt_pct = POST_COST_BPS / 100.0
+    gross_mean_pct = (ne["gross_mean_ret"] if ne["gross_mean_ret"] is not None
+                      else None)
+    if ne["net_mean_ret"] is None:
+        cost_gate_pass = None        # no records — cannot evaluate
+        cost_gate_reason = "no records"
+    else:
+        mean_net_pct = ne["net_mean_ret"] * 100.0
+        cost_gate_pass = mean_net_pct > 0.0
+        cost_gate_reason = (
+            f"mean_net_pct ({mean_net_pct:+.4f}%) > 0 after "
+            f"{POST_COST_BPS}bps RT cost" if cost_gate_pass else
+            f"AUTO-REJECT: mean_net_pct ({mean_net_pct:+.4f}%) <= 0 after "
+            f"{POST_COST_BPS}bps RT cost (gross "
+            f"{(ne['gross_mean_ret'] or 0.0) * 100:+.4f}% - cost "
+            f"{cost_per_rt_pct:.2f}%) — no per-trade edge survives cost")
+
+    if cost_gate_pass is False:
+        verdict = "REJECTED"          # per-trade cost gate auto-REJECT first
+    elif scored < harness.MIN_STABLE_WINDOWS:
         verdict = "UNTESTED"
     elif harness_pass and cost_pass:
         verdict = "ADMISSIBLE"
@@ -366,7 +398,20 @@ def assemble_verdict(records: list[dict], calendar: dict[int, dict]) -> dict:
         "gross_mean_ret": ne["gross_mean_ret"],
         "net_mean_ret": ne["net_mean_ret"],
         "cost_survival": cs,
+        "cost_survival_pct": cs * 100.0,   # Fix 5-style pct field
         "cost_survival_pass": cost_pass,
+        "cost_gate": {
+            "rule": "auto-REJECT if mean_net_pct - cost_per_rt_pct <= 0",
+            "cost_per_rt_pct": cost_per_rt_pct,
+            "cost_per_rt_bps": POST_COST_BPS,
+            "gross_mean_pct": (round(gross_mean_pct * 100.0, 4)
+                               if gross_mean_pct is not None else None),
+            "mean_net_pct": (round(ne["net_mean_ret"] * 100.0, 4)
+                             if ne["net_mean_ret"] is not None else None),
+            "pass": cost_gate_pass,
+            "auto_reject": cost_gate_pass is False,
+            "reason": cost_gate_reason,
+        },
         "monthly_stats": monthly,
         "calendar": calendar,
     }
@@ -463,6 +508,17 @@ def render_report(res: dict, universe: list[str], cut: str) -> str:
         f"- cost-survival (|gross| > {POST_COST_BPS}bps): {v['cost_survival']*100:.1f}%  "
         f"(gate >= {COST_SURVIVAL_MIN*100:.0f}%: "
         f"{'PASS' if v['cost_survival_pass'] else 'FAIL'})",
+    ]
+    cg = v["cost_gate"]
+    if cg["mean_net_pct"] is not None:
+        out.append(
+            f"- per-trade cost gate: mean_net_pct {cg['mean_net_pct']:+.4f}% vs cost "
+            f"{cg['cost_per_rt_pct']:.2f}%/RT — "
+            f"{'PASS' if cg['pass'] else '**AUTO-REJECT**'}"
+            + (f" ({cg['reason']})" if cg["auto_reject"] else ""))
+    else:
+        out.append("- per-trade cost gate: n/a (no records)")
+    out += [
         "",
         "## Monthly breakdown (OOS test years)",
         "",
@@ -584,8 +640,19 @@ def build_submission(res: dict, universe: list[str], cut: str) -> dict:
         },
         "cost_survival": {
             "pct": v["cost_survival"],
+            "cost_survival_pct": v["cost_survival_pct"],
             "gate": COST_SURVIVAL_MIN,
             "pass": v["cost_survival_pass"],
+        },
+        "cost_gate": {
+            "rule": "auto-REJECT if mean_net_pct - cost_per_rt_pct <= 0",
+            "cost_per_rt_bps": v["cost_gate"]["cost_per_rt_bps"],
+            "cost_per_rt_pct": v["cost_gate"]["cost_per_rt_pct"],
+            "gross_mean_pct": v["cost_gate"]["gross_mean_pct"],
+            "mean_net_pct": v["cost_gate"]["mean_net_pct"],
+            "pass": v["cost_gate"]["pass"],
+            "auto_reject": v["cost_gate"]["auto_reject"],
+            "reason": v["cost_gate"]["reason"],
         },
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
