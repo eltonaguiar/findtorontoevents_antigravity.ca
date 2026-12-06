@@ -653,3 +653,42 @@ declaration becomes evidence.
 - Next: CR-05 / CR-09 / EQ-03 need real-input feeds (stablecoin supply, memecoin flow, EPS
   surprise) rather than a price replay; BOND/FOREX data-acquisition lane stands; confirm the
   first EQ/ETF forward observations after the 2026-12-07 open.
+
+## Cycle 19 — OOS coverage is now a CI gate (gate hardening, no hub change)
+
+Same failure mode as cycle 14's forward_window loss: cycle 18 fixed
+`apply_oos_split()` to resolve trade dates across `entry_ts` / `entry_date` / `entry_utc`
+(30 date-keyed rows had been silently skipped, rendered as "no data"), but nothing in CI
+asserted that invariant. A scheduled exploration run from a pre-cycle-18 checkout would
+regenerate the hub and silently drop those 19 holdouts again while anchors, ann_method and
+the forward_window check all stayed green.
+
+- `tools/ci_anchor_gate.py`: new `--check-oos-rows` walks `evidence.trades` with the same
+  key fallback and fails when any row with >= 75 dated trades (the 60/40 split needs >= 40
+  trades and >= 30 per side) has no `oos` block. It also reports how many date-keyed rows
+  carry enough trades, so a key-family regression names itself in the log. Side cleanup:
+  removed a duplicated `FWD_IDS` / `check_fwd_window` block and made the failure banner say
+  which section failed instead of always "ANCHOR STAMP FAILURES (0/4)".
+- `.github/workflows/strategy-exploration.yml`: both gate invocations (pre- and post-restore)
+  now pass `--check-oos-rows`.
+- Verified both ways before the push: PASS (exit 0) on the origin/main hub — 138 rows carry
+  an OOS block, 19 date-keyed rows have >= 75 dated trades, 0 missing; FAIL (exit 1) on a
+  synthetic hub with the date-keyed `oos` blocks stripped — 19 rows listed as missing.
+  Without the flag the gate still passes the same stale hub, which is why the workflow had
+  to be updated in the same commit.
+- fte main 11c6ffef205f262f14043602274977002d1e56da (gate + workflow only; no hub or
+  generator change). Dispatched run 47680285243 on that head to prove the wired gate runs
+  end-to-end on the runner; the gate step is near the end of the job, so its log is verified
+  in the next cycle.
+- Live state at cycle start: deployed hub == origin/main (generated_at 17:00:16Z, 296 rows,
+  validation_errors 0, 138 OOS rows, 11 forward_window ids, anchors 8.6/11.9/8.7/9.0) — no
+  drift from the exploration cron, so no regen/deploy was needed this cycle.
+- Proof per class -> `diag/proof_per_class_cycle19.json` (per-row stats then class
+  aggregation, no pooled NAV): BOND 31 rows / 3,653 trades, median row mean 0.002, median
+  row t 0.11, 0/29 rows t>=2; FOREX 19 / 11,901, median row mean -0.023, median t -0.18,
+  1/19 t>=2; CRYPTO 32 / 15,971 median t 2.16; EQUITY 36 / 7,854 median t 2.09;
+  ETF 24 / 7,836 median t 2.82. BOND/FOREX remain honest fails; no gate relaxation.
+- Next: confirm run 47680285243's gate step logs the OOS check green and that its regen
+  (if it commits) keeps 138 OOS rows; otherwise the standing candidates are unchanged
+  (CR-05/CR-09/EQ-03 need real-input feeds; BOND/FOREX data acquisition).
+
