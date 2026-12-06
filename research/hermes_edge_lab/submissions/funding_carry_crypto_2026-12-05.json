@@ -1,0 +1,125 @@
+{
+ "protocol": "strategy-submission/v1",
+ "generated_at": "2026-12-05",
+ "agent": "hermes",
+ "id": "CRYPTO-CARRY-SPREAD-01",
+ "name": "Cross-sectional funding-rate carry (long shortest funding / short longest funding)",
+ "asset_class": "CRYPTO",
+ "side": "MARKET_NEUTRAL",
+ "status": "SUBMITTED",
+ "prereg_id": "CRYPTO-CARRY-SPREAD-01",
+ "prereg_file": "research/hermes_edge_lab/prereg_nextgen_2026-12-05.json",
+ "spec_source": "research/hermes_edge_lab/new_strategy_directions_2026-12-05.md#CRYPTO",
+ "data_source": "binance (cached data/cache/ooshunt/CRYPTO/)",
+ "data_window": {
+  "funding_start": {
+   "BTCUSDT": "2019-09-10",
+   "ETHUSDT": "2019-11-27",
+   "BNBUSDT": "2020-02-10",
+   "SOLUSDT": "2020-09-13"
+  },
+  "funding_end": "2026-12-04 16:00 UTC (all 4)",
+  "common_window_start": "2020-09-19",
+  "common_window_end": "2026-12-04",
+  "note": "DOGE excluded: no funding_DOGEUSDT cached. 4 majors = prereg universe."
+ },
+ "universe": [
+  "BTCUSDT",
+  "ETHUSDT",
+  "SOLUSDT",
+  "BNBUSDT"
+ ],
+ "cost_bps_rt": 20.0,
+ "hold": "1 week (weekly rebalance, spread inversion or 7d time stop)",
+ "required_n": 100,
+ "falsifier": "Mean net <= 0 at n>=100, funding spread doesn't predict next-7d return gap",
+ "engine": {
+  "funding_metric": "trailing 14-print (7d) mean of 8h funding_rate_pct, prints <= 16:00 of signal day",
+  "rank": "ascending by metric: long=cheapest, short=most expensive",
+  "entry": "open of day after signal day",
+  "exit": "weekly 7d time stop or spread inversion, executed at next open",
+  "is_oos_split": "2019-01-01 (hub convention); IS empty by data availability, all trades OOS",
+  "portfolio": "50/50 legs, daily mark, 24/7, Sharpe x sqrt(365)",
+  "cost": "20 bps RT per leg charged half at entry / half at exit (40bps total per pair)",
+  "deterministic": true
+ },
+ "evidence": {
+  "tier": "BACKTEST",
+  "window": "2020-09-19 to 2026-12-04",
+  "universe": [
+   "BTCUSDT",
+   "ETHUSDT",
+   "SOLUSDT",
+   "BNBUSDT"
+  ],
+  "is": {
+   "n": 0,
+   "note": "No IS sample: 4-major funding overlap starts 2020-09 (SOL); all trades OOS"
+  },
+  "oos": {
+   "n": 714,
+   "win_rate_pct": 48.6,
+   "mean_net_pct": 0.5427,
+   "t": 1.1663,
+   "pf": 1.154,
+   "n_pairs": 357,
+   "t_pair": 1.5343,
+   "sharpe_daily_ann": 0.6081,
+   "max_dd_pct": 59.2054,
+   "total_net_pct": 172.848,
+   "exit_reasons": {
+    "SPREAD_INVERSION": 174,
+    "WEEKLY_REBALANCE": 540
+   },
+   "mean_hold_days": 6.34
+  },
+  "legs": {
+   "long": {
+    "n": 357,
+    "win_rate_pct": 49.3,
+    "mean_net_pct": 1.6703,
+    "t": 2.546,
+    "pf": 1.4662
+   },
+   "short": {
+    "n": 357,
+    "win_rate_pct": 47.9,
+    "mean_net_pct": -0.585,
+    "t": -1.1977,
+    "pf": 0.8086
+   }
+  },
+  "falsifier_check": {
+   "spread_vs_next7d_gap_pearson_r": -0.0845,
+   "n_pairs": 357,
+   "mean_funding_spread_pct": 0.01825,
+   "mean_next7d_return_gap_pct": -0.3674
+  },
+  "trades": []
+ },
+ "benchmark": {
+  "name": "B&H long BTCUSDT only (identical window)",
+  "entry": {
+   "ts": "2020-09-19",
+   "px": 10933.4
+  },
+  "exit": {
+   "ts": "2026-12-02",
+   "px": 59696.32
+  },
+  "btc_hold_pct_gross": 445.9996,
+  "btc_hold_pct_net_one_rt": 445.5996,
+  "strategy_total_net_pct": 172.848,
+  "excess_vs_bh_pct": -273.1516,
+  "excess_vs_bh_net_one_rt_pct": -273.5516,
+  "passes_bh_excess_bar": false
+ },
+ "verdict_input": {
+  "n_pass": true,
+  "mean_net_pass": true,
+  "spread_predicts_7d_gap": false,
+  "bh_excess_pass": false,
+  "all_pass": false,
+  "note": "Backtest tier caps verdict at CANDIDATE. Pipeline: 3-model FreeLLMAPI review -> deterministic engine -> verdict -> forward tracker."
+ }
+}
