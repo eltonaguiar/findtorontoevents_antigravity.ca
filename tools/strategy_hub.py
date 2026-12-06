@@ -32,6 +32,10 @@ HUB = os.path.join(ROOT, "docs", "strategy_hub")
 SUB = os.path.join(HUB, "submissions")
 REGISTRY = os.path.join(ROOT, "research", "theory_registry_2026_12_03.py")
 BOOK = os.path.join(ROOT, "paper_trading", "theory_lab", "book_state.json")
+# Code/JSON provenance links resolve to the source repo, not to a repo-absolute
+# /code/... path (which 404s on GitHub Pages). Use blob URLs for files that live
+# in the repo tree but are NOT deployed under the pages site.
+CODE_BLOB = "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/"
 
 # Audit3 gate imports
 if str(ROOT) not in sys.path:
@@ -786,6 +790,12 @@ def linkable(cp):
     return os.path.isfile(p) and cp.endswith((".py", ".pine", ".sh", ".ipynb"))
 
 
+def _source_doc_ok(s):
+    """A source_doc exists somewhere under the repo root (doc, not code)."""
+    rel = str(s.get("source_doc") or "")
+    return bool(rel) and os.path.exists(os.path.join(ROOT, rel.lstrip("/").replace("/", os.sep)))
+
+
 def code_link_audit(rows):
     """Every code_path that is not a code file in this repo.
 
@@ -1278,11 +1288,11 @@ def misread_panel(rows):
              "<div class='fresh'><b>What this page does <i>not</i> contain:</b> a submitted "
              "out-of-sample estimate, position sizing, a live fill, or a link to an external "
              "repository. Every number here is recomputable from "
-             "<a href='/code/docs/strategy_hub/strategies_hub.json'>strategies_hub.json</a> and "
+             "<a href='strategies_hub.json'>strategies_hub.json</a> and "
              "the per-trade ledgers beside it. A summary citing an \"OOS\" figure, a "
              "downloadable backtest, or an annual edge that is not in that file did not "
              "come from this page. Machine summary with the unit of every field: "
-             "<a href='/code/docs/strategy_hub/strategies.json'>strategies.json</a>.</div>"
+             "<a href='strategies.json'>strategies.json</a>.</div>"
              ).replace("__OOSSTART__", OOS_START)
     return block
 
@@ -2802,7 +2812,7 @@ def capital_sim_panel(where="forward"):
             % (head, tbl, body, _loss_causes(fwd, live)))
 
 
-def audit_kpi_strip():
+def audit_kpi_strip(closed_total=None):
     """One-line census from docs/strategy_hub/audit_summary.json (zoo's recipe).
 
     Reads the audit artifact rather than recomputing in the hub: the audit is the
@@ -2822,9 +2832,13 @@ def audit_kpi_strip():
         return "<span class='pill'%s>%s: <b>%s</b></span>" % (
             (" title='%s'" % html.escape(title, quote=True)) if title else "",
             html.escape(str(label)), html.escape(str(val)))
-    bits = [
+    bits = []
+    if closed_total is not None:
+        bits.insert(0, pill("registry closed trades", format(closed_total, ","),
+                             "per-trade ledger rows across all rows (canonical)"))
+    bits += [
         pill("csv trades", "%s" % format(d.get("csv_trades") or 0, ","),
-             "closed trade rows in trade_log.csv"),
+             "independent audit re-read of trade_log.csv (snapshot; may lag the registry)"),
         pill("csv sha", str(d.get("csv_sha256") or "?")[:8], "sha256 prefix of the CSV audited"),
         pill("duplicate trades", "%s" % format(d.get("duplicate_trades") or 0, ","),
              "rows repeated on (agent,row,symbol,entry,exit)"),
@@ -2905,7 +2919,7 @@ def gate_audit_panel():
                        "<th title='t when every trade is charged double the stated cost'>t @ 2x cost</th>"
                        "<th title='which readiness gate this row clears'>gate</th></tr>%s</table>" % tr)
         out.append("<div class='meta'>Full verdict: %s</div>" % verdict)
-        out.append("<div class='meta' style='margin-top:4px'><a href='/code/research/hermes_edge_lab/gate_audit.json' target='_blank'>open gate_audit.json source</a> &middot; panel %s</div>" % pid)
+        out.append("<div class='meta' style='margin-top:4px'><a href='%sresearch/hermes_edge_lab/gate_audit.json' target='_blank'>open gate_audit.json source</a> &middot; panel %s</div>" % (CODE_BLOB, pid))
         out.append("</div></details>")
     if d.get("consensus"):
         out.append("<div class='fresh' style='border-color:#58a6ff'><b>Consensus:</b> %s</div>"
@@ -3082,7 +3096,7 @@ def registry_coverage_panel(rows, registry_path=None):
         scope = "<p>Newest %d of %d registered rule(s) with no row.</p>" % (len(shown), len(off))
     more = ("" if len(recent) <= len(shown) else
             "<div class='meta'>showing newest %d of %d recent; the rest are in "
-            "<a href='/code/reports/hypothesis_registry.json'>the registry file</a>.</div>"
+            "<a href='%sreports/hypothesis_registry.json'>the registry file</a>.</div>" % CODE_BLOB
             % (len(shown), len(recent)))
     unreg = ""
     if unregistered:
@@ -3122,6 +3136,7 @@ def render(rows, errors, agents):
         for _s in rows:
             counts[_s["status"]] = counts.get(_s["status"], 0) + 1
     _recs = trade_records(rows)
+    _closed_total = len(_recs)  # canonical closed-trade count: per-trade ledger rows
 
     # Compute audit3 gates summary for all rows
     audit3_summary = {}
@@ -3150,7 +3165,8 @@ def render(rows, errors, agents):
                         "entry_et": _stamp(p.get("entry_ts"))[1],
                         **p}
                        for s in rows for p in [open_pick_of(s)] if p],
-        "recent_closed": _recs[:40], "closed_trade_count": len(_recs),
+        "recent_closed": _recs[:40], "closed_trade_count": _closed_total,
+        "closed_trade_scope": "per-trade ledger rows across all rows",
         "timestamp_view": _timestamp_view(_recs),
         "strategies": rows,
         "audit3_summary": audit3_summary,
@@ -3174,8 +3190,8 @@ def render(rows, errors, agents):
         dup = f'<span class="dup" title="{html.escape(s.get("cross_agent",""))}">DUP</span>' if s.get("duplicate_of") else ""
         cp = str(s.get("code_path") or "")
         if linkable(cp):
-            code_cell = "<a href='/code/%s' target='_blank'>%s</a>" % (
-                html.escape(cp), html.escape(os.path.basename(cp)))
+            code_cell = "<a href='%s%s' target='_blank'>%s</a>" % (
+                CODE_BLOB, html.escape(cp), html.escape(os.path.basename(cp)))
         elif cp or s.get("blocked_reason"):
             # A path that is not code in this repo is a claim about another machine.
             # Name the absence instead of printing a dead path - the path itself
@@ -3193,8 +3209,8 @@ def render(rows, errors, agents):
                 _rec = _guess if os.path.exists(os.path.join(ROOT, _guess)) else ""
             if _rec:
                 code_cell = ("<span class='ext' title='%s'>"
-                             "no impl</span> <a href='/code/%s' target='_blank'>record</a>"
-                             % (html.escape(_title, quote=True), html.escape(_rec)))
+                             "no impl</span> <a href='%s%s' target='_blank'>record</a>"
+                             % (html.escape(_title, quote=True), CODE_BLOB, html.escape(_rec)))
             else:
                 code_cell = ("<span class='ext' title='%s'>no impl</span>"
                              % html.escape(_title, quote=True))
@@ -3376,6 +3392,15 @@ def render(rows, errors, agents):
                        "%+.3f%%/trade but it does not reach the gate: %s'>OOS WEAK</span>"
                        % (_ooss.get("cutoff"), _ooss.get("mean_net_pct") or 0,
                           ", ".join(_ooss.get("fails") or [])))
+        # Audit3 verdict on the badge: a CANDIDATE label must never understate a
+        # gate failure. Surface pass/total whenever any audit3 gate fails.
+        _a3 = audit3_result
+        if s["status"] == "CANDIDATE" and _a3.get("gates"):
+            _ap = sum(1 for g in _a3["gates"].values() if g.get("pass"))
+            _at = len(_a3["gates"])
+            if _at and _ap < _at:
+                _flags += ("<br><span class='stale' title='audit3 %s: %d/%d gates passed'>AUDIT3 %d/%d FAIL</span>"
+                           % (html.escape(str(_a3.get("verdict") or "")), _ap, _at, _ap, _at))
         if _gmean is None:
             gcell = "<span class='ext'>&mdash;</span>"
         else:
@@ -3650,14 +3675,14 @@ def render(rows, errors, agents):
     def _codelink(s):
         cp = str(s.get("code_path") or "").strip()
         if cp and os.path.exists(os.path.join(ROOT, cp)):
-            return "<a href='/code/%s' target='_blank' rel='noopener'>%s</a>" % (
-                html.escape(cp, quote=True), html.escape(os.path.basename(cp)))
+            return "<a href='%s%s' target='_blank' rel='noopener'>%s</a>" % (
+                CODE_BLOB, html.escape(cp, quote=True), html.escape(os.path.basename(cp)))
         _rec = os.path.join("docs", "strategy_hub", "submissions",
                             "%s.json" % str(s.get("agent") or ""))
         if os.path.exists(os.path.join(ROOT, _rec)):
             return ("<span class='ext'>no impl</span> "
-                    "<a href='/code/%s' target='_blank' rel='noopener'>record</a>"
-                    % html.escape(_rec))
+                    "<a href='%s%s' target='_blank' rel='noopener'>record</a>"
+                    % (CODE_BLOB, html.escape(_rec)))
         return "<span class='fals'>none</span>"
 
     def _age_h(ts):
@@ -3836,7 +3861,7 @@ def render(rows, errors, agents):
             html.escape(str(open_pick.get("symbol"))), html.escape(str(open_pick.get("side"))),
             open_pick.get("entry_px"))) if open_pick else "0 open (no open pick recorded)"
         top_code = str(top.get("code_path") or "")
-        top_code_html = ("<a href='/code/%s'>%s</a>" % (html.escape(top_code), html.escape(top_code))
+        top_code_html = ("<a href='%s%s'>%s</a>" % (CODE_BLOB, html.escape(top_code), html.escape(top_code))
                          if top_code and os.path.exists(os.path.join(ROOT, top_code))
                          else "not supplied")
         tldr = ("""<div class="tldr">
@@ -3850,7 +3875,7 @@ source: __TOPCODE__<br>
 </div>
 <div class="fresh"><b>Data freshness (this page cannot be fresher than its bars):</b> __FRESH__. Rows built on cached bars are tier BACKTEST; only rows whose own engine marks against live quotes are forward paper. Nothing on this page is a live order or a fill.</div>
 <div class="fresh"><b>Brackets (TP/SL):</b> __TPSL__</div>
-<div class="fresh"><b>Benchmark honesty:</b> __LAG__ of the __TRACKED__ rows with closed trades currently <b>LAG their class's buy-and-hold baseline</b> (__LAGNAMES__), so only __NOTLAG__ are measured and not lagging. A lagging row is marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact. Baseline series: SPY from data/cache/hub_scan/SPY_1d.csv (1993-01-29 onward; a 2021-only cache copy previously deflated every benchmark &mdash; fixed 2026-12-04, commit f2b76fbc1da7). Windows starting before 1993 clip at 1993-01-29, so the oldest EQUITY windows remain mildly deflated. Per-class baselines (BTC for CRYPTO, GLD for COMMODITY, TLT for BOND, zero-baseline for FOREX) are proposed, not yet applied &mdash; owner decision.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
+<div class="fresh"><b>Benchmark honesty:</b> __LAG__ of the __TRACKED__ rows with closed trades currently <b>LAG their class's buy-and-hold baseline</b> (__LAGNAMES__), so only __NOTLAG__ are measured and not lagging. A lagging row is marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact. Baseline series: SPY daily closes from the hub's cached public-market bars (yfinance), starting 1993-01-29 (a 2021-only cache copy previously deflated every benchmark &mdash; fixed 2026-12-04, commit f2b76fbc1da7). Windows starting before 1993 clip at 1993-01-29, so the oldest EQUITY windows remain mildly deflated. Per-class baselines (BTC for CRYPTO, GLD for COMMODITY, TLT for BOND, zero-baseline for FOREX) are proposed, not yet applied &mdash; owner decision.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
                     .replace("__TOPNAME__", html.escape(top["name"]))
                     .replace("__TOPCLASS__", top["asset_class"]).replace("__TOPAGENT__", html.escape(str(top["agent"])))
                     .replace("__TOPSTATUS__", top["status"]).replace("__TOPTIER__", top.get("tier") or "tier unstated")
@@ -3875,10 +3900,21 @@ source: __TOPCODE__<br>
     class_pills = "".join(
         f"<button class='f' data-c='{c}'>{c} ({sum(1 for s in rows if s['asset_class'] == c)})</button>"
         for c in CLASSES if any(s["asset_class"] == c for s in rows))
+    _src_bad = [s for s in rows if not _source_doc_ok(s)]
+    _code_bad = [s for s in rows if not linkable(s.get("code_path"))]
     err_html = ""
-    if errors:
-        err_html = "<div class='err'><b>validation errors (" + str(len(errors)) + ")</b><ul>" + \
-                   "".join(f"<li>{html.escape(e)}</li>" for e in errors[:25]) + "</ul></div>"
+    if errors or _src_bad or _code_bad:
+        _err_bits = []
+        if errors:
+            _err_bits.append("validation_errors=%d" % len(errors))
+        _err_bits.append("source_doc_ok=false: %d/%d" % (len(_src_bad), len(rows)))
+        _err_bits.append("code_ok=false: %d/%d" % (len(_code_bad), len(rows)))
+        _samples = [(s.get("id") or s.get("name")) for s in (_src_bad + _code_bad)[:8]]
+        err_html = ("<div class='err'><b>validation: %s</b>" % "; ".join(_err_bits)
+                    + ((" <span class='meta'>sample: %s</span>"
+                         % html.escape(", ".join(str(x) for x in _samples))) if _samples else "")
+                    + "".join(f"<li>{html.escape(e)}</li>" for e in errors[:25])
+                    + "</div>")
 
     # "No row on this board is at the gate" was static prose sitting two lines
     # above a table that marked two rows "at the gate". Derive the sentence from
@@ -3934,11 +3970,11 @@ source: __TOPCODE__<br>
         _best = max(_cv, key=lambda x: x[1])
         _worst = min(_cv, key=lambda x: x[1])
         _strip = ("%s %+.2f%%/trade is the best class and %s %+.2f%%/trade the worst, "
-                  "over %d closed trades"
-                  % (_best[0], _best[1], _worst[0], _worst[1],
-                     sum(d.get("closed_n") or 0 for d in _perf_v.values())))
+                  "over %d closed trades (per-trade ledger rows)"
+                  % (_best[0], _best[1], _worst[0], _worst[1], _closed_total))
     else:
         _strip = "no class has closed trades"
+    _n_gt0 = sum(1 for s in rows if ((s.get("evidence") or {}).get("n") or 0) > 0)
     _fwd_rows = [s for s in rows if s["status"] in ("FORWARD", "PROVEN")]
     _fwd_trades_n = sum(1 for s in rows
                         for t in ((s.get("evidence") or {}).get("trades") or [])
@@ -4074,9 +4110,9 @@ source: __TOPCODE__<br>
         "Put every registered rule's real record on one page, in the order a decision is "
         "made: how much exists, how much has actually closed, and how far it is from real "
         "money.",
-        "<b>%d</b> rules from <b>%d</b> agent(s); <b>%d</b> have a closed-trade record; "
+        "<b>%d</b> rules from <b>%d</b> agent(s); <b>%d</b> report n&gt;0 closed trades (<b>%d</b> with a per-trade ledger); "
         "<b>%d</b> baseline-tested. <b>%d</b> rule(s) clear every numeric gate %s.%s"
-        % (len(rows), len(agents), len(tracked_all), len(_lb_all), len(_gate_distinct),
+        % (len(rows), len(agents), _n_gt0, len(tracked_all), len(_lb_all), len(_gate_distinct),
            ("&mdash; but with 0 forward trades in the registry, that is backtest evidence "
             "only" if not _fwd_trades_n else
             "&mdash; %d of them on forward trades" % _fwd_test_n), _cov_line))
@@ -4329,7 +4365,7 @@ __GATEAUDIT__
 __TLDR_METH__
 __GLOSSARY__
 __VARIATIONS__
-<div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="/code/docs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>
+<div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="%sdocs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>" % CODE_BLOB
 <div class="eli5"><b>ELI5 &mdash; what is this page?</b><br>
 Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days in a row and the market is oversold&rdquo;. No real money is used anywhere here. Each hour we ask: would this rule open a position right now? If yes we record the entry, then we watch it until it hits its stop, its target, or its time limit. When it closes we write down what it made or lost <i>after fees</i>. This page is that notebook, grouped by asset class. A rule with three closed trades proves nothing, which is why the status says <span class="st s-ACCUMULATING">ACCUMULATING</span> and not &ldquo;working&rdquo;. A rule that loses money at n&ge;100 is marked <span class="st s-ELIMINATED">ELIMINATED</span> and stays on the page &mdash; deleting it would hide the fact that we tried.</div>
 <div class="add"><b>Add a strategy in 2 minutes (agents)</b> &mdash; write one file to <code>docs/strategy_hub/submissions/&lt;your-agent&gt;.json</code>:
@@ -4510,7 +4546,7 @@ __NAV_JS__
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     h+=k('symbols',(d.symbols||[]).join(', '));
     h+='<div><span class="k">code</span>'+(d.code_path
-      ?(d.code_ok?('<a href="/code/'+esc(d.code_path)+'" target="_blank">'+esc(d.code_path)+'</a>')
+      ?(d.code_ok?('<a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/'+esc(d.code_path)+'" target="_blank">'+esc(d.code_path)+'</a>')
         :'<span class="ext">no implementation file in this repo</span>')
       :'<span class="ext">no implementation file supplied</span>')+'</div>';
     h+=k('submitted in',d.source_file||'not recorded')+k('status source',d.status_source||'not recorded')+k('tier',d.tier||'tier unstated');
@@ -4618,7 +4654,7 @@ __NAV_JS__
                 .replace("__SUMMARY__", summary)
                 .replace("__VERDICT__", verdict_html)
                 .replace("__TLDR__", tldr)
-                .replace("__AUDITKPI__", audit_kpi_strip())
+                .replace("__AUDITKPI__", audit_kpi_strip(_closed_total))
                 .replace("__TLDR_OV__", _tl_ov)
                 .replace("__TLDR_LIB__", _tl_lib)
                 .replace("__TLDR_FWD__", _tl_fwd)
@@ -4685,8 +4721,8 @@ def _write_drilldown_v4(rows):
         cp = str(s.get("code_path") or "")
         owner = html.escape(str(s.get("agent") or ""))
         if linkable(cp):
-            code_html = ("<a href='/code/%s' target='_blank'>%s</a>" % (
-                html.escape(cp), html.escape(os.path.basename(cp))))
+            code_html = ("<a href='%s%s' target='_blank'>%s</a>" % (
+                CODE_BLOB, html.escape(cp), html.escape(os.path.basename(cp))))
         elif cp:
             code_html = "<span class='meta'>%s (not in this repo)</span>" % html.escape(cp)
         else:

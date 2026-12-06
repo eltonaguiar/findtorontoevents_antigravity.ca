@@ -1809,7 +1809,11 @@ function flattenStrategy(s) {
     hold: s.hold,
     required_n: s.required_n,
     code_path: s.code_path,
-    code_link: s.code_link,
+    code_link: (s.code_link && /^https?:/.test(s.code_link))
+      ? s.code_link
+      : (s.code_path
+        ? 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/' + s.code_path
+        : s.code_link),
     falsifier: s.falsifier,
     agent: s.agent,
     n: s.evidence?.n || 0,
