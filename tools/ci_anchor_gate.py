@@ -99,24 +99,6 @@ def check_ann_method(hub):
     return missing
 
 
-FWD_IDS = [
-    "CR-05", "CR-09", "EQ-03", "EQ-04", "EQ-05",
-    "ET-02", "ET-03", "ET-04", "ET-05", "ET-07",
-]
-
-
-def check_fwd_window(hub):
-    """Fail if any canonical forward_window declaration is missing from the hub.
-
-    The forward_window flags are submitter intent to track a row forward.  A
-    regen from a stale checkout (or one that loses the dedupe union) silently
-    drops them while leaving anchors valid — this gate closes that gap.
-    """
-    strategies = hub.get("strategies", hub.get("rows", []))
-    present = {s.get("id") for s in strategies if s.get("forward_window")}
-    missing = [i for i in FWD_IDS if i not in present]
-    return missing
-
 
 FWD_IDS = [
     "CR-05", "CR-09", "EQ-03", "EQ-04", "EQ-05",
@@ -135,6 +117,49 @@ def check_fwd_window(hub):
     present = {s.get("id") for s in strategies if s.get("forward_window")}
     missing = [i for i in FWD_IDS if i not in present]
     return missing
+
+
+OOS_MIN_DATED_TRADES = 75  # 60/40 split with >=30 per side needs >=75 trades
+
+
+def _trade_entry_key(trade):
+    """Resolve a trade's entry date across the key families the ledgers use."""
+    if not isinstance(trade, dict):
+        return None
+    for key in ("entry_ts", "entry_date", "entry_utc"):
+        if trade.get(key):
+            return key
+    return None
+
+
+def check_oos_rows(hub):
+    """Fail if a row with enough dated trades has no out-of-sample split block.
+
+    apply_oos_split() needs >=40 trades, a 60/40 cut and >=30 per side, i.e.
+    >=75 dated trades.  The split used to key on entry_ts/exit_ts only, so every
+    ledger stamped entry_date/entry_utc was silently skipped and rendered as
+    "no data" instead of "untested".  A regen from a stale checkout reintroduces
+    that silently, so this gate asserts the invariant structurally.
+    """
+    strategies = hub.get("strategies", hub.get("rows", []))
+    missing = []
+    date_keyed = 0
+    for s in strategies:
+        trades = (s.get("evidence") or {}).get("trades") or []
+        dated = [t for t in trades if _trade_entry_key(t)]
+        if len(dated) < OOS_MIN_DATED_TRADES:
+            continue
+        keys = {_trade_entry_key(t) for t in dated}
+        is_date_keyed = bool(keys & {"entry_date", "entry_utc"})
+        if is_date_keyed:
+            date_keyed += 1
+        if not s.get("oos"):
+            missing.append({
+                "id": s.get("id", "<no-id>"),
+                "n": len(dated),
+                "key_family": "date" if is_date_keyed else "ts",
+            })
+    return missing, date_keyed
 
 
 def print_table(failures):
@@ -179,6 +204,22 @@ def main():
         else:
             print("forward_window declaration check: OK (all 10 declared ids present)")
 
+    check_oos = "--check-oos-rows" in sys.argv[1:]
+    if check_oos:
+        missing_oos, date_keyed = check_oos_rows(hub)
+        total_oos = sum(1 for s in hub.get("strategies", hub.get("rows", [])) if s.get("oos"))
+        print(f"oos split check: {total_oos} row(s) carry an OOS block; "
+              f"{date_keyed} date-keyed row(s) have >= {OOS_MIN_DATED_TRADES} dated trades")
+        if missing_oos:
+            print(f"  MISSING OOS on {len(missing_oos)} row(s) with >= {OOS_MIN_DATED_TRADES} dated trades:")
+            for m in missing_oos[:20]:
+                print(f"    {m['id']} (n={m['n']}, {m['key_family']}-keyed)")
+            if len(missing_oos) > 20:
+                print(f"    ... and {len(missing_oos) - 20} more")
+            ok = False
+        else:
+            print("oos split check: OK (every row with enough dated trades has a holdout)")
+
     if check_am:
         missing = check_ann_method(hub)
         print(f"ann_method stamp check: {len(missing)} row(s) with a benchmark but no ann_method")
@@ -191,7 +232,8 @@ def main():
             print("ann_method stamp check: OK (all benchmarked rows stamped)")
 
     if not ok:
-        print(f"ANCHOR STAMP FAILURES DETECTED ({len(failures)}/{len(CANONICAL)})")
+        print(f"GATE FAILURES DETECTED (anchor mismatches {len(failures)}/{len(CANONICAL)}; "
+              "see the check lines above for the failing section)")
         sys.exit(1)
     print("All anchor stamps verified: OK")
     sys.exit(0)
