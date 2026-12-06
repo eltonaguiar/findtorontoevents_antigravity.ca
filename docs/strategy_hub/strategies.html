@@ -436,12 +436,17 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
     h+=cell('bear (close &lt; 200d SMA)',rv.bear);
     h+=cell('low-vol (20d vol &le; 252d avg)',rv.low);
     h+=cell('high-vol (20d vol &gt; 252d avg)',rv.hi);
+    // regime v3: 63-day rolling vol H/L
+    h+=cell('63d vol &le; 252d avg (H)', rv.sixty_three_low);
+    h+=cell('63d vol &gt; 252d avg (L)', rv.sixty_three_hi);
     h+='</table><div class="meta">4-cell: ';
     for(const k of ['bull_low','bull_high','bear_low','bear_high']){
       const c=rv.cells[k];
       h+=k+' n='+c.n+(c.mean_pct!=null?' '+f3(c.mean_pct)+'%':'')+' · ';
     }
     if(rv.best_cell) h+='best: '+rv.best_cell+' · worst: '+rv.worst_cell;
+    // regime v3 extra line
+    h+='<div>63d vol H/L: '+(rv.sixty_three_hi?'L':'H')+' · ';
     h+='</div></div>';
     return h;
   }
