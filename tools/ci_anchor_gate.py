@@ -162,6 +162,48 @@ def check_oos_rows(hub):
     return missing, date_keyed
 
 
+BENCH_SANITY_CAP = 5000.0  # |strat_ann_pct| above this is the additive-compound bug class
+
+
+def check_bench_method(hub):
+    """Fail if the per-row benchmark method regressed to capital-double-counting.
+
+    benchmark_vs_spy() now stamps per-row ann_method and an overlapping_holds
+    flag, and for rules whose hold spans overlap near-daily entries it chains
+    only non-overlapping legs.  A regen from a pre-fix checkout keeps every
+    anchor valid while restoring the additive compounded figure (observed:
+    HERMES-CRYPTO-MTF20-50 205,978 %/yr instead of 36.8), so this gate asserts
+    the method structurally: every benchmarked row must carry overlapping_holds,
+    overlapping rows must name the chain method, and no annualised figure may
+    exceed the sanity cap.
+    """
+    strategies = hub.get("strategies", hub.get("rows", []))
+    failures = []
+    n_overlap = 0
+    n_bench = 0
+    for s in strategies:
+        b = s.get("benchmark")
+        if not isinstance(b, dict):
+            continue
+        n_bench += 1
+        sid = s.get("id", "<no-id>")
+        if "overlapping_holds" not in b:
+            failures.append(sid + ": missing overlapping_holds")
+            continue
+        if b.get("overlapping_holds") is True:
+            n_overlap += 1
+            method = str(b.get("ann_method") or "")
+            if not method.startswith("non-overlapping chain"):
+                failures.append(sid + ": overlapping_holds=True but ann_method is not the chain method")
+        try:
+            ann = abs(float(b.get("strat_ann_pct")))
+        except (TypeError, ValueError):
+            ann = None
+        if ann is not None and ann > BENCH_SANITY_CAP:
+            failures.append("{0}: |strat_ann_pct|={1:.0f} exceeds sanity cap {2:.0f}".format(sid, ann, BENCH_SANITY_CAP))
+    return failures, n_bench, n_overlap
+
+
 def print_table(failures):
     headers = ["Anchor", "Status", "Stored Bench", "Stored Verdict", "Expected Bench", "Expected Verdict"]
     widths = [16, 20, 14, 18, 15, 18]
@@ -188,6 +230,7 @@ def print_table(failures):
 def main():
     hub_path = sys.argv[1] if len(sys.argv) > 1 else "docs/strategy_hub/strategies_hub.json"
     check_am = "--check-ann-method" in sys.argv[1:]
+    check_bm = "--check-bench-method" in sys.argv[1:]
 
     hub = load_hub(hub_path)
     failures = check_anchors(hub)
@@ -219,6 +262,19 @@ def main():
             ok = False
         else:
             print("oos split check: OK (every row with enough dated trades has a holdout)")
+
+    if check_bm:
+        bm_failures, n_bench, n_overlap = check_bench_method(hub)
+        print("benchmark method check: {0} benchmarked row(s), {1} overlapping-hold row(s)".format(n_bench, n_overlap))
+        if bm_failures:
+            print("  METHOD REGRESSIONS on {0} row(s):".format(len(bm_failures)))
+            for f in bm_failures[:20]:
+                print("    " + f)
+            if len(bm_failures) > 20:
+                print("    ... and {0} more".format(len(bm_failures) - 20))
+            ok = False
+        else:
+            print("benchmark method check: OK (every benchmarked row carries overlapping_holds; overlapping rows use the non-overlapping chain)")
 
     if check_am:
         missing = check_ann_method(hub)
