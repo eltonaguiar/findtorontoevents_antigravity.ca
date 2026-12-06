@@ -3403,6 +3403,15 @@ def render(rows, errors, agents):
                        "%+.3f%%/trade but it does not reach the gate: %s'>OOS WEAK</span>"
                        % (_ooss.get("cutoff"), _ooss.get("mean_net_pct") or 0,
                           ", ".join(_ooss.get("fails") or [])))
+        # A forward_window flag declares the submitter is tracking this row forward
+        # (a monitoring window), not that forward paper trades exist yet. Render it
+        # as a distinct chip so the declaration is visible, but keep the tooltip
+        # honest: evidence.forward is still None on these rows until the engine
+        # records forward fills.
+        if s.get("forward_window"):
+            _flags += ("<br><span class='ok' title='submitter declares a forward-tracking "
+                       "window for this row; no forward paper trades are recorded yet "
+                       "(evidence.forward is none)'>FWD WINDOW</span>")
         # Audit3 verdict on the badge: a CANDIDATE label must never understate a
         # gate failure. Surface pass/total whenever any audit3 gate fails.
         _a3 = audit3_result
@@ -3448,6 +3457,7 @@ def render(rows, errors, agents):
             "oos_split": s.get("oos") or None,
             "oos_contradicts": s.get("oos_contradicts"),
             "forward_blocked": s.get("forward_blocked"),
+            "forward_window": s.get("forward_window"),
             "rule_is_id": _rule_is_id, "side_conflict": _side_conflict,
             "cluster_sign_flip": _flip, "post_hoc": _posthoc,
             "ladder": ladder_of(s),
