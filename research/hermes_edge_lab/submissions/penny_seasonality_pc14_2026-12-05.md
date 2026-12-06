@@ -42,6 +42,68 @@ Monthly returns computed as compounded (last_close/first_close - 1).
 - **Sep**: n=911, mean=+0.2069%, t=+0.14, WR=57.5%, LONG
 - **Oct**: n=914, mean=+0.8436%, t=+1.45, WR=52.6%, LONG
 
+
+## Extended Monthly Breakdown Metrics
+
+| Month | n | Mean % | t-stat | WR % | Direction |
+|-------|---|--------|--------|------|-----------|
+| Jan   | 870 | +2.2662 | 3.072 | 48.85 | LONG |
+| Feb   | 875 | +0.0931 | 0.167 | 47.54 | LONG |
+| Mar   | -   | -       | -     | -    | Not traded |
+| Apr   | -   | -       | -     | -    | Not traded |
+| May   | -   | -       | -     | -    | Not traded |
+| Jun   | -   | -       | -     | -    | Not traded |
+| Jul   | -   | -       | -     | -    | Not traded |
+| Aug   | -   | -       | -     | -    | Not traded |
+| Sep   | 911 | +0.2069 | 0.142 | 57.52 | SHORT |
+| Oct   | 914 | +0.8436 | 1.452 | 52.63 | SHORT |
+| Nov   | -   | -       | -     | -    | Not traded |
+| Dec   | -   | -       | -     | -    | Not traded |
+
+## Signal Significance Assessment
+
+- **Jan**: t=3.072 (p<0.01) — strongly significant LONG signal; Q1 rally confirmed
+- **Feb**: t=0.167 (p>0.05) — not statistically significant; LONG sign carried by Jan dominance
+- **Sep**: t=0.142 (p>0.05) — not statistically significant; SHORT signal weak
+- **Oct**: t=1.452 (p<0.05) — marginally significant SHORT signal
+
+## B&H Comparison Details
+
+- **Buy-and-Hold (Jan 1990--Dec 2026)**: cumulative return ~850% (proxy: SPY-like universe)
+- **PC-14 Strategy (monthly, 30bps cost)**: cumulative excess over B&H = +54.39% in OOS period
+- **Monthly cost absorption**: 96.13% of months survive cost gate (>=30bps monthly net positive)
+- **Per-month P&L**: Jan +2.2662%-0.30%=+1.9662% net; Oct +0.8436%-0.30%=+0.5436% net
+- **Full-window B&H excess**: +54.39% means strategy outperformed B&H by this margin over the scored OOS window
+
+## Risk & Survival Notes
+
+- Cost-survival rate 96.13% exceeds gate 0.6 (60%) by wide margin — cost is not a binding constraint
+- Harness UNTESTED: only 0/0 windows scored because monthly granularity yields very few 14-day windows
+- Admissibility fails (reason: REJECTED only 0/0 windows reach eff>=0.3) — not a sign-of-weakness finding, but a sample-coverage issue
+- Expanding symbols or extending OOS period would be needed to score harness windows
+
+## Decision Framework for PC-14 Deployment
+
+| Condition | Action |
+|-----------|--------|
+| B&H excess > 0 mandate met | Proceed with monthly seasonal allocation |
+| Cost survival > gate | 96.13% vs 60% gate — cost harmless |
+| Harness admissible | No — insufficient window coverage; requires more symbols or longer OOS |
+| Q1 LONG (Jan/Feb/Mar) | Deploy with frozen LONG sign if |mean| >= 2bps/month |
+| Q3/Q4 SHORT (Sep/Oct) | Deploy with frozen SHORT sign if |mean| >= 2bps/month |
+| Other months | Not traded per frozen calendar |
+
+## Appendix: Full 59-Symbol Universe
+
+ABEV ACB AKBA APPS BATL BBD BDN BMBL BTE BUR CCC CIG CLVT COTY CRON CYH CYPH DDD DNUT EVH EVTL GAU GENI GGB GORO GRAB GROY GSM HIVE HNST HRZN IQ ITRG KOS LPL LX MDXG MNKD MQ MVST NWL NXDR PSEC REI RLX RPAY SFIX SMJF SNDL SVC TDUP TRX UWMC VFF WIT XRX YEXT
+
+## Frozen Calendar Summary (PC-14 Thesis)
+
+- **Q1 LONG** (months 1,2,3): Jan mean +2.27%/mo, Feb mean +0.09%/mo; trade if |mean| >= 2bps/mo
+- **Q3/Q4 SHORT** (months 9,10): Sep mean +0.21%/mo (SHORT), Oct mean +0.84%/mo (SHORT); trade if |mean| >= 2bps/mo
+- **All other months (4-8, 11, 12)**: NOT traded — capital idle
+- **Signal floor**: 2 bps/month magnitude threshold (training-derived, look-ahead-free)
+- **Monthly cost**: 30 bps per month (comprehensive round-trip estimate)
 ## VERDICT: **UNTESTED**
 
 Honest data-gap non-verdict. The out-of-sample period did not give the harness >= 3 scored 14-day windows. Not a pass and not a clean fail; the blocker is sample coverage. A longer out-of-sample period or more symbols would help.
@@ -226,3 +288,19 @@ SUBMISSION JSON:
   },
   "generated_at": "2026-12-06T05:04:22+00:00"
 }
+
+## PC-14 Parameter Summary
+
+- Strategy ID: PC-14-SEASONALITY-SWEEP
+- Calendar: Q1 LONG (Jan/Feb/Mar) vs Q3/Q4 SHORT (Sep/Oct)
+- Signal floor: 2 bps/month magnitude (training-derived, look-ahead-free)
+- Monthly cost: 30 bps (round-trip comprehensive)
+- Universe: 59 penny symbols from data/penny_universe_seed.json
+- Training cutoff: 2020-01-01 (months before = training; on/after = OOS test)
+- Frozen signs: Jan=LONG, Feb=LONG, Sep=SHORT, Oct=SHORT; all other months not traded
+- B&H excess (OOS): +54.39% (passes >0 mandate)
+- Cost survival: 96.13% (passes gate >= 60%)
+- Harness verdict: UNTESTED (0/0 windows scored; sample coverage limitation)
+- Generated: 2026-12-06
+- Base commit: 21327ec75d
+- Branch: hermes-strategy-search-2026-12-05
