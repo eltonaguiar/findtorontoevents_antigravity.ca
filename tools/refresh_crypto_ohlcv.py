@@ -345,6 +345,9 @@ def main() -> int:
     parser.add_argument("--include-unresolved", type=int, default=0, metavar="N",
                         help="Also refresh up to N symbols that at_signal_outcomes still "
                              "has no intrabar resolution for (fixes long-tail starvation)")
+    parser.add_argument("--symbols", default="",
+                        help="Comma-separated symbol override instead of the picked universe "
+                             "(for one-off backfills of symbols absent from crypto_ohlcv)")
     args = parser.parse_args()
 
     dry_run = not args.execute
@@ -361,7 +364,11 @@ def main() -> int:
     create_table_if_missing(conn)
 
     top_n = args.top_symbols if args.top_symbols > 0 else None
-    raw_symbols = get_crypto_symbols(conn, top_n=top_n)
+    if args.symbols.strip():
+        raw_symbols = [s.strip() for s in args.symbols.split(",") if s.strip()]
+        logger.info("Using explicit symbol override (%d symbols)", len(raw_symbols))
+    else:
+        raw_symbols = get_crypto_symbols(conn, top_n=top_n)
     logger.info("Found %d symbols to refresh", len(raw_symbols))
     if args.include_unresolved > 0:
         pending = get_unresolved_symbols(conn, limit=args.include_unresolved)

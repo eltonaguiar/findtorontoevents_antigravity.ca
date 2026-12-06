@@ -56,6 +56,33 @@ except Exception:  # defensive: keep mirror functional if config import fails
 
 _UNKNOWN_TOKENS = {"", "UNKNOWN", "NONE", "NULL"}
 
+# 2026-12-06: the canonical symbol classifier — the single source of truth for
+# "what asset is this ticker". Used to veto an upstream CRYPTO tag that the
+# symbol itself disproves. Defensive import: keep the mirror functional if the
+# package cannot be imported (e.g. a partial checkout).
+try:
+    from alpha_engine.asset_class import asset_class_from_symbol as _symbol_class
+except Exception:  # pragma: no cover - defensive for partial checkouts
+    _symbol_class = None  # type: ignore[assignment]
+
+# Classes the canonical classifier may return that this table can hold. Anything
+# else (notably mutual_fund, which is not in the canonical enum) is treated as
+# "no opinion" so the legacy heuristics below still get a chance.
+_SYMBOL_CLASS_ACCEPTED = frozenset(
+    {"CRYPTO", "EQUITY", "ETF", "BOND", "FOREX", "FUTURES", "COMMODITY"}
+)
+
+
+def _canonical_symbol_class(s):
+    """Symbol-proven asset class (uppercase), or "" when the classifier has no opinion."""
+    if _symbol_class is None or not s:
+        return ""
+    try:
+        got = str(_symbol_class(s) or "").strip().upper()
+    except Exception:
+        return ""
+    return got if got in _SYMBOL_CLASS_ACCEPTED else ""
+
 
 def derive_asset_class(s, row_asset_class=None):
     """Derive asset class for a pick.
@@ -67,11 +94,41 @@ def derive_asset_class(s, row_asset_class=None):
     `alpha_engine.config.EQUITY_SYMBOLS` (+ LARGE_CAP_EQUITY_SYMBOLS),
     replacing the 13-symbol hard-coded set that mis-classified AMZN/GOOGL/
     META/AMD/NFLX as UNKNOWN.
+
+    2026-12-06 — the one exception to "honor the upstream label": a bare
+    CRYPTO tag on a symbol the canonical classifier proves is NOT crypto.
+    Honoring it verbatim was the producer-side root of 156 rows in
+    at_signal_outcomes whose asset_class='CRYPTO' but whose symbol is an ETF
+    (GLD, VTI, SMH, ARKK), a bond ETF (IEF, TLT, AGG, JNK), a futures contract
+    (ES=F, NQ=F, ZW=F) or a forex pair (NZDUSD=X, CADJPY=X) — every one of
+    which landed in the CRYPTO book and corrupted its win-rate. A symbol that
+    ends in =F/=X, carries a stablecoin suffix, is 6-char fiat pair, or is a
+    known ETF/BOND ticker cannot be crypto, so the symbol wins.
+
+    Non-CRYPTO upstream labels are still honored unchanged: a strategy that
+    tags IEF as "bond" and one that tags it "etf" are both describing a real
+    non-crypto asset, and re-deriving would only churn the buckets.
     """
+    rac = ""
     if row_asset_class is not None:
         rac = str(row_asset_class).strip().upper()
-        if rac not in _UNKNOWN_TOKENS:
-            return rac
+        if rac in _UNKNOWN_TOKENS:
+            rac = ""
+
+    sym_class = _canonical_symbol_class(s)
+
+    if rac:
+        if rac == "CRYPTO" and sym_class and sym_class != "CRYPTO":
+            print(
+                "[backfill_local_sources] asset_class CRYPTO mistag corrected: "
+                f"symbol={s!r} upstream=CRYPTO -> {sym_class} "
+                "(symbol disproves crypto; see updates/2026-12-06-asset-class-crypto-mistag.md)"
+            )
+            return sym_class
+        return rac
+
+    if sym_class:
+        return sym_class
 
     s_raw = s.upper()
     s = s_raw.replace("-", "")

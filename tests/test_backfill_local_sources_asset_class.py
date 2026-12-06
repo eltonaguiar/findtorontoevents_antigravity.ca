@@ -72,3 +72,61 @@ def test_row_asset_class_overrides_symbol_derivation():
     # otherwise resolve to CRYPTO, the row wins. This is the central
     # behavior change of this P0 fix.
     assert derive_asset_class("BTCUSDT", row_asset_class="BOND") == "BOND"
+
+
+# ── 2026-12-06: a stray CRYPTO tag must never out-vote the symbol ───────────
+# 156 rows in at_signal_outcomes carried asset_class='CRYPTO' on an ETF / bond
+# ETF / futures / forex symbol because the upstream label was honored verbatim.
+# Every one of them inflated the CRYPTO book's win-rate.
+
+
+def test_crypto_tag_on_etf_symbol_is_corrected():
+    assert derive_asset_class("GLD", row_asset_class="CRYPTO") == "ETF"
+    assert derive_asset_class("VTI", row_asset_class="CRYPTO") == "ETF"
+    assert derive_asset_class("SMH", row_asset_class="CRYPTO") == "ETF"
+    assert derive_asset_class("ARKK", row_asset_class="CRYPTO") == "ETF"
+    assert derive_asset_class("XLV", row_asset_class="CRYPTO") == "ETF"
+
+
+def test_crypto_tag_on_bond_etf_symbol_is_corrected():
+    assert derive_asset_class("IEF", row_asset_class="CRYPTO") == "BOND"
+    assert derive_asset_class("TLT", row_asset_class="CRYPTO") == "BOND"
+    assert derive_asset_class("AGG", row_asset_class="CRYPTO") == "BOND"
+    assert derive_asset_class("JNK", row_asset_class="CRYPTO") == "BOND"
+
+
+def test_crypto_tag_on_futures_symbol_is_corrected():
+    assert derive_asset_class("ES=F", row_asset_class="CRYPTO") == "FUTURES"
+    assert derive_asset_class("NQ=F", row_asset_class="CRYPTO") == "FUTURES"
+    assert derive_asset_class("ZW=F", row_asset_class="CRYPTO") == "FUTURES"
+
+
+def test_crypto_tag_on_forex_symbol_is_corrected():
+    assert derive_asset_class("NZDUSD=X", row_asset_class="CRYPTO") == "FOREX"
+    assert derive_asset_class("CADJPY=X", row_asset_class="CRYPTO") == "FOREX"
+
+
+def test_crypto_tag_on_equity_symbol_is_corrected():
+    assert derive_asset_class("META", row_asset_class="CRYPTO") == "EQUITY"
+    assert derive_asset_class("GOOGL", row_asset_class="CRYPTO") == "EQUITY"
+
+
+def test_genuine_crypto_keeps_its_crypto_label():
+    # The correction must not touch real crypto: labelled and unlabelled.
+    assert derive_asset_class("BTCUSDT", row_asset_class="CRYPTO") == "CRYPTO"
+    assert derive_asset_class("ETH-USD", row_asset_class="CRYPTO") == "CRYPTO"
+    assert derive_asset_class("ADA-USD", row_asset_class="CRYPTO") == "CRYPTO"
+
+
+def test_bare_crypto_code_with_crypto_label_unchanged():
+    # Bare codes (ADA/SOL) are "unknown" to the canonical symbol classifier,
+    # so a CRYPTO label on them is still the best evidence available.
+    assert derive_asset_class("ADA", row_asset_class="CRYPTO") == "CRYPTO"
+    assert derive_asset_class("SOL", row_asset_class="CRYPTO") == "CRYPTO"
+
+
+def test_non_crypto_label_still_honored_unchanged():
+    # The fix is a CRYPTO-only veto; other upstream labels keep their existing
+    # precedence (even when the symbol suggests a different non-crypto class).
+    assert derive_asset_class("IEF", row_asset_class="ETF") == "ETF"
+    assert derive_asset_class("BTCUSDT", row_asset_class="BOND") == "BOND"
