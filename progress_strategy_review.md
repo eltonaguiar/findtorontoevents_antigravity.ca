@@ -15,7 +15,7 @@
 - **Cycle 1** (2026-12-06T00:00:00): Improvements ranked + drafted changes written — 10 fix specifications documented with file references and evidence
 - **Cycle 2** (2026-12-06T00:00:00): Proof/backtest per asset class — parallel delegate_task backtests executed; evidence table completed
 - **Cycle 3** (2026-12-06T00:00:00): Documentation — 10 fix summaries with file paths, evidence anchors, and verification status completed; COMS notification file written
-- **Cycle 4** (2026-12-06T00:00:00): COMS notification published to broker 192.168.2.52:1883; merge agent path provided; 30-minute wakeup re-armed
+- **Cycle 4** (2026-12-06T00:00:00): COMS notification published to broker 192.168.2.52:1883 (topic `notes/hermes-strategy-search-loop-2026-12-06`); merge agent path provided; 30-minute wakeup re-armed with batch script `hermes_review_wakeup.bat`
 
 ## Active Wave
 - Current target: `hermes-strategy-search-2026-12-05` branch
