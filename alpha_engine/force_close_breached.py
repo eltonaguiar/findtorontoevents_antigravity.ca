@@ -764,10 +764,18 @@ def _check_stale(pick: dict, now: datetime,
     if is_old and has_no_price:
         pick["exit_reason"] = "STALE_NO_DATA"
         pick["exit_date"] = now.isoformat()
-        pick["exit_price"] = pick.get("entry_price", 0)
+        # No price was ever observed, so the trade has no measurable return.
+        # Stamping exit_price=entry / pnl_pct=0.0 recorded it as a breakeven
+        # trade and let it into win-rate and profit-factor denominators (the
+        # "P/L=0.0%" cohort the 2026-12-06 sweep flagged). Unmeasurable closes
+        # persist NULL, which is the same contract tests/test_resolver_pnl_null
+        # already enforces for tools/resolve_stale_open_picks.py.
+        pick["exit_price"] = None
         pick["status"] = "CLOSED"
         pick["closed_at"] = now.isoformat()
-        pick["pnl_pct"] = 0.0
+        pick["pnl_pct"] = None
+        pick["pnl_dollar"] = None
+        pick["excluded_from_stats"] = True
         newly_closed.append(pick)
         sym = pick.get("symbol", "?")
         strat = pick.get("strategy", "?")

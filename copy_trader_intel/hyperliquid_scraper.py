@@ -325,9 +325,22 @@ def analyze_trader(address: str, label: str = "") -> dict:
     win_rate = wins / total_closed if total_closed > 0 else 0
 
     # Profit factor
+    #
+    # `99.99` used to be the blanket `else` branch, so a wallet with ZERO closed
+    # trades scored the full PF bonus (>= 3.0 -> +25 edge) and rendered as
+    # "PF:100.0". Observed in run 47605579234: `whale_440M_acct` and
+    # `whale_94M_monthly` both printed `WR:0% PnL:$0 PF:100.0 Trades:0`.
+    # PF is undefined without closed trades; it is only a censored sentinel when
+    # there ARE closed trades and none of them lost.
     gross_profit = sum(p for p in pnl_values if p > 0)
     gross_loss = abs(sum(p for p in pnl_values if p < 0))
-    profit_factor = gross_profit / gross_loss if gross_loss > 0 else 99.99
+    if total_closed == 0:
+        profit_factor = None
+    elif gross_loss > 0:
+        profit_factor = gross_profit / gross_loss
+    else:
+        profit_factor = 99.99  # real closes, no losers: unbounded upside
+
 
     # Max drawdown
     cum = 0
@@ -369,10 +382,12 @@ def analyze_trader(address: str, label: str = "") -> dict:
     elif win_rate >= 0.60: edge += 18
     elif win_rate >= 0.55: edge += 12
     elif win_rate >= 0.52: edge += 5
-    if profit_factor >= 3.0: edge += 25
-    elif profit_factor >= 2.0: edge += 18
-    elif profit_factor >= 1.5: edge += 12
-    elif profit_factor >= 1.2: edge += 5
+    # No PF points when PF is undefined (0 closed trades).
+    if profit_factor is not None:
+        if profit_factor >= 3.0: edge += 25
+        elif profit_factor >= 2.0: edge += 18
+        elif profit_factor >= 1.5: edge += 12
+        elif profit_factor >= 1.2: edge += 5
     if total_closed >= 200: edge += 15
     elif total_closed >= 100: edge += 10
     elif total_closed >= 50: edge += 7
@@ -404,6 +419,7 @@ def analyze_trader(address: str, label: str = "") -> dict:
     # Qualify based on edge metrics -- don't require open positions
     # (traders may be temporarily flat but still have a proven edge worth tracking)
     qualified = (
+        total_closed > 0 and  # a dormant wallet is not a proven edge
         total_closed >= MIN_TRADES and
         win_rate >= MIN_WIN_RATE and
         max_dd_pct < MAX_DRAWDOWN_PCT and
@@ -412,7 +428,9 @@ def analyze_trader(address: str, label: str = "") -> dict:
     )
     has_positions = len(open_positions) > 0
 
-    if is_market_maker:
+    if total_closed == 0:
+        status_icon = "[DEAD]"
+    elif is_market_maker:
         status_icon = "[MM-REJECT]"
     elif qualified and has_positions:
         status_icon = "[OK+POS]"
@@ -422,7 +440,8 @@ def analyze_trader(address: str, label: str = "") -> dict:
         status_icon = "[SKIP]"
     pos_note = f"Pos:{len(open_positions)}" if has_positions else "FLAT"
     mm_note = f" MM:{'; '.join(mm_reasons)}" if mm_reasons else ""
-    print(f"{status_icon} WR:{win_rate*100:.0f}% PnL:${total_pnl:,.0f} PF:{profit_factor:.1f} "
+    pf_txt = "n/a" if profit_factor is None else f"{profit_factor:.1f}"
+    print(f"{status_icon} WR:{win_rate*100:.0f}% PnL:${total_pnl:,.0f} PF:{pf_txt} "
           f"Trades:{total_closed} {pos_note} Edge:{edge}{mm_note}")
 
     return {
@@ -434,7 +453,9 @@ def analyze_trader(address: str, label: str = "") -> dict:
         "total_trades": total_closed,
         "wins": wins,
         "losses": losses,
-        "profit_factor": round(min(profit_factor, 99.99), 2),
+        "profit_factor": (
+            None if profit_factor is None else round(min(profit_factor, 99.99), 2)
+        ),
         "avg_win": round(avg_win, 2),
         "avg_loss": round(avg_loss, 2),
         "max_drawdown_pct": round(max_dd_pct, 2),
@@ -458,7 +479,11 @@ def generate_picks(profile: dict) -> list:
     label = profile.get("label", addr[:8])
     edge = profile.get("edge_score", 50)
     wr = profile.get("win_rate", 0.5)
-    pf = profile.get("profit_factor", 1.0)
+    pf = profile.get("profit_factor")
+    # PF is None when the wallet has no closed trades. Never render it as a
+    # number: score neutrally, display "n/a".
+    pf_txt = "n/a" if pf is None else f"{pf:.1f}"
+    pf = 1.0 if pf is None else pf
     now = datetime.now(timezone.utc)
 
     for pos in profile.get("open_positions", []):
@@ -563,7 +588,7 @@ def generate_picks(profile: dict) -> list:
             "forward_validated": wr >= MIN_WIN_RATE and profile.get("total_trades", 0) >= MIN_TRADES,
             "elite_score": edge,
             "elite_grade": "A" if edge >= 70 else "B" if edge >= 50 else "C",
-            "reason": (f"Copy HL trader {label} | WR:{wr*100:.0f}% PF:{pf:.1f} "
+            "reason": (f"Copy HL trader {label} | WR:{wr*100:.0f}% PF:{pf_txt} "
                        f"PnL:${profile.get('total_realized_pnl',0):,.0f} Edge:{edge}"),
             "source_system": "copy_trader_intel",
             "trader_address": addr,

@@ -1575,8 +1575,12 @@ def close_stale_picks(picks: list[dict]) -> tuple[list[dict], list[dict]]:
             pick["exit_reason"] = "STALE_NO_DATA"
             pick["exit_date"] = now.isoformat()
             pick["status"] = "CLOSED"
-            pick["pnl_pct"] = 0.0
-            pick["pnl_dollar"] = 0.0
+            # Never price-checked = no measurable return. 0.0 is not "flat",
+            # it is "unknown", and counting it as a breakeven trade corrupts
+            # win rate / profit factor (2026-12-06 P/L=0.0% sweep finding).
+            pick["pnl_pct"] = None
+            pick["pnl_dollar"] = None
+            pick["excluded_from_stats"] = True
             closed_stale.append(pick)
             print(
                 f"  [STALE] Closing {pick.get('symbol')} ({pick.get('strategy', '')}): "

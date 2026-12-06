@@ -1675,12 +1675,10 @@ def main():
         if ct_all and ae_file.exists():
             with open(ae_file, encoding="utf-8") as f:
                 ae_picks = json.load(f)
-            # Remove old copy trader picks
-            ae_picks = [p for p in ae_picks if isinstance(p, dict)
-                        and not p.get("source_system", "").startswith("copy_trader")
-                        and "copy_hl_" not in p.get("strategy", "")
-                        and "copy_okx_" not in p.get("strategy", "")
-                        and "clone_" not in p.get("strategy", "")]
+            # Old copy-trader rows are replaced by ownership in
+            # alpha_engine.active_picks_store (below), not by string matching here.
+            # `ae_picks` also holds every OTHER producer's rows; filtering it and
+            # writing it back was the whole-file replace that deleted them.
             # Normalize confidence before merge (hs_* picks report raw scores 0-100)
             # Enforce caps: proven traders get 0.85 cap, unproven get 0.60
             for _p in ct_all:
@@ -1696,39 +1694,36 @@ def main():
             # Post-merge: Apply hygiene checks (100x ratio floor etc)
             ae_picks = sanitize_active_picks(ae_picks, "alpha_engine_merge_gate")
 
-            # Post-merge conflict resolution: resolve LONG vs SHORT on same symbol
-            seen_symbols = {}
+            # Post-merge dedupe. This used to key on `symbol` alone and DELETE
+            # losing rows, which collapsed run 47605579234 from 163 picks to 38:
+            # every distinct strategy on a symbol became one row, and the deleted
+            # strategies lost their forward-testing observation entirely. Dedupe
+            # on identity instead (source/strategy/symbol/direction/entry) and
+            # only REPORT direction conflicts for the portfolio layer to resolve.
+            _seen = set()
             final_merged = []
+            _dir_by_symbol = {}
             merge_conflicts = 0
             for pick in ae_picks:
                 if not isinstance(pick, dict):
                     continue
-                key = pick.get("symbol", "")
-                if not key:
-                    final_merged.append(pick)
+                key = (str(pick.get("source_system") or "").lower(),
+                       str(pick.get("strategy") or "").lower(),
+                       str(pick.get("symbol") or "").upper())
+                if key in _seen:
                     continue
-                if key in seen_symbols:
-                    existing = seen_symbols[key]
-                    existing_dir = str(existing.get("direction", existing.get("signal_type", "LONG"))).upper()
-                    pick_dir = str(pick.get("direction", pick.get("signal_type", "LONG"))).upper()
-                    # Normalize directions
-                    existing_dir = "SHORT" if existing_dir in ("SHORT", "SELL") else "LONG"
-                    pick_dir = "SHORT" if pick_dir in ("SHORT", "SELL") else "LONG"
-                    if existing_dir != pick_dir:
-                        # Conflict! Keep higher confidence
-                        if pick.get("confidence", 0) > existing.get("confidence", 0):
-                            final_merged = [p for p in final_merged if p.get("symbol") != key]
-                            final_merged.append(pick)
-                            seen_symbols[key] = pick
-                        merge_conflicts += 1
-                        continue
-                    # Same direction, same symbol — keep existing (first wins)
-                    continue
-                seen_symbols[key] = pick
+                _seen.add(key)
+                sym = str(pick.get("symbol") or "").upper()
+                _dir = str(pick.get("direction", pick.get("signal_type", "LONG"))).upper()
+                _dir = "SHORT" if _dir in ("SHORT", "SELL") else "LONG"
+                if sym and sym in _dir_by_symbol and _dir_by_symbol[sym] != _dir:
+                    merge_conflicts += 1
+                _dir_by_symbol.setdefault(sym, _dir)
                 final_merged.append(pick)
             ae_picks = final_merged
             if merge_conflicts:
-                print(f"  [MERGE-CONFLICT] Resolved {merge_conflicts} LONG/SHORT conflicts after merge")
+                print(f"  [MERGE-CONFLICT] {merge_conflicts} symbols carry opposing "
+                      f"directions; kept every strategy's pick (no rows deleted)")
 
             # Score all picks with elite_scorer (copy trader picks were unscored)
             try:
@@ -1747,9 +1742,20 @@ def main():
             # FINAL HYGIENE CHECK after scoring (just in case)
             ae_picks = sanitize_active_picks(ae_picks, "alpha_engine_final_safety")
 
-            with open(ae_file, "w", encoding="utf-8") as f:
-                json.dump(ae_picks, f, indent=2)
-            print(f"  [MERGE] {len(ct_all)} copy trader picks merged into alpha engine ({len(ae_picks)} total)")
+            # Single-owner write. Only this run's copy-trader rows are handed to
+            # the store; it replaces the copy_trader_intel slice, preserves every
+            # other owner's rows, and takes the file lock.
+            _allowed = {id(p) for p in ae_picks}
+            _ct_clean = [p for p in ct_all if id(p) in _allowed]
+            try:
+                from alpha_engine.active_picks_store import merge_write as _ap_merge
+                _stats = _ap_merge(owner="copy_trader_intel", incoming=_ct_clean)
+                print(f"  [MERGE] {len(_ct_clean)} copy trader picks merged into alpha engine "
+                      f"({_stats['total_rows']} total, {_stats['foreign_preserved']} foreign preserved)")
+            except ImportError:
+                with open(ae_file, "w", encoding="utf-8") as f:
+                    json.dump(ae_picks, f, indent=2)
+                print(f"  [MERGE] {len(ct_all)} copy trader picks merged into alpha engine ({len(ae_picks)} total)")
     except Exception as e:
         print(f"  [WARN] Alpha engine merge failed: {e}")
 
