@@ -4292,7 +4292,14 @@ h2[id]{scroll-margin-top:64px}
 .tldrbox dd{margin:3px 0 0 0;color:#c9d1d9}
 .tldrbox dd ul{margin:3px 0 0 18px;padding:0}
 .gverdict{color:#8b949e;font-weight:400;font-size:.78rem}
-</style></head><body>
+</style>
+<noscript><style>
+#tabs{display:none}
+.tp[hidden]{display:block !important}
+p.noscript-warn{background:#161b22;border:1px solid #d29922;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:.82rem}
+</style></noscript>
+</head><body>
+<noscript><p class="noscript-warn"><b>JavaScript is off.</b> Showing every section stacked (the tab bar is cosmetic); the data below is fully readable without JS.</p></noscript>
 <h1>Strategy Hub</h1>
 <div class="meta">protocol strategy-record/v1 · __COUNT__ strategies from __NAGENTS__ agent(s) · generated __GEN__</div>
 <div class="warn"><b>PAPER ONLY.</b> No orders, no capital, not investment advice. A status is computed from submitted closed-trade evidence or copied from the submission — the hub never promotes anything.</div>
