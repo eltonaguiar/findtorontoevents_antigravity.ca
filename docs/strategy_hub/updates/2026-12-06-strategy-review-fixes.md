@@ -435,3 +435,25 @@ n>=100, no gate relaxation — data acquisition remains the unblocking path). Th
 ET rows now visibly declare a forward window with zero forward trades yet: the honest
 next step is for the owner to wire a forward paper engine that records fills, so the
 declaration becomes evidence.
+
+### Cycle 12 (2026-12-06) — COMPLETED (cron: review mirror forward_progress sync)
+- Finding: the deployed review mirror served a STALE forward_progress panel. fte
+  origin/main's docs/strategy_hub/forward_progress.{html,json} had advanced to
+  generated_at 2026-12-06T11:28:50Z (co-agent/cron regen after cycle 11) while the
+  review mirror (HEAD f26b5b8, cycle 11) still carried 05:28:52Z — live probe
+  confirmed the public site served the old 05:28Z panel. Same tests (7), only the
+  generation timestamp newer; trade_log.csv verified identical (79,366 rows) after
+  line-ending normalization (parity, no action).
+- Fix: copied fte origin/main forward_progress.{html,json} blobs byte-for-byte into
+  the review mirror docs/ (flat). Review commit 936a517, Pages run 47646019691
+  SUCCESS. Live probed: forward_progress.json generated_at now 11:28:50Z, html
+  contains 11:28 stamp. No hub regen; hub remains canonical (count 292, gen_at
+  11:09:41Z, val_err [], anchors 8.6/11.9/8.7/9.0, forward_window ET-02/03/04/05/07).
+- Gates: none touched (data-only sync). Per-class proof saved
+  diag/proof_per_class_cycle12.json (row-level aggregates identical across classes;
+  ETF forward_window_rows=5).
+- Next candidates: BOND/FOREX OOS data-quality lane remains standing (honest fails
+  6/5 at n>=100; data acquisition is the unblocking path). The 5 ET rows still
+  declare a forward window with zero forward trades — wiring a forward-paper tracker
+  for them (they are not covered by tools/forward_tracker.py, which only replays
+  HERMES-N01..N08) remains the honest follow-up.
