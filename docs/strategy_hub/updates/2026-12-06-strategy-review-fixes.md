@@ -865,9 +865,9 @@ compute no benchmark and no holdout for these rows.
 | HEN-TAC-EQ-MOM12 | 288 | 1191 | 4.01 | 6.56 | BEATS |
 | HEN-TAC-EQ-RSI2 | 663 | 3331 | 3.91 | 4.87 | BEATS |
 | HEN-TAC-EQ-DONCH55 | 115 | 483 | 3.83 | 5.26 | BEATS |
-| HEN-TAC-ETF-MACD | 279 | 1658 | 4.22 | 4.06 | BEATS |
-| HEN-TAC-ETF-RSI2 | 888 | 5447 | 3.90 | 4.70 | BEATS |
-| HEN-TAC-ETF-MOM12 | 371 | 2008 | 3.69 | 5.76 | BEATS |
+| HEN-TAC-ETF-MACD | 279 | 800 | 4.22 | 1.62 | LAGS |
+| HEN-TAC-ETF-RSI2 | 888 | 2504 | 3.90 | 2.35 | LAGS |
+| HEN-TAC-ETF-MOM12 | 371 | 948 | 3.69 | 1.86 | BEATS |
 
 **Regen result.** 296 rows -> 296 rows, 0 rows added/removed, **0 status changes**, exactly 13 verdict
 additions and 13 proof_status changes — no collateral drift. `declared_only_no_ledger` 40 -> 27.
@@ -884,3 +884,17 @@ preserved, so only withdrawal or a fresh harvest can resolve them), PC-01_rv5 / 
 (`alpha_engine/run_pc01_pc11_yf_backtest.py` is the real runner), HERMES-02-RULE / FX-02-FULLHIST,
 and HEN-ETF_MOM_126_21_42. Each needs the same treatment: run the cited engine, attach the ledger, or
 withdraw the claim. No gate was relaxed to make any row pass.
+
+**Correction inside cycle 23 (same commit trail): the ETF universe double-counted one underlying.**
+The engine's ETF universe was `SPY, QQQ, IWM, SPX`; SPX is an index (not tradable) and colinear with SPY,
+so HEN-TAC-ETF-MACD produced two identical fills (SPX and SPY, 1994-05-18..1994-06-02) and the review repo's
+ledger-integrity gate correctly refused the deploy ("2 identical trades across symbols"). Fixed at source:
+`tools/ta_candle_sweep.py` ETF universe is now `SPY, QQQ, IWM`, ETF rows re-run and re-attached. The three
+ETF rows therefore got SMALLER pooled samples and lower **clustered** t (the generator clusters by entry
+date, which removes the cross-symbol overlap inflation the engine's iid t ignores):
+MACD n 1658 -> 800 (t 4.06 -> 1.62, CANDIDATE -> ACCUMULATING, now LAGS the benchmark at 3.2% vs 8.7%/yr),
+RSI2 n 5447 -> 2504 (t 4.70 -> 2.35, stays CANDIDATE, LAGS 6.6% vs 8.7%),
+MOM12 n 2008 -> 948 (t 5.76 -> 1.86, CANDIDATE -> ACCUMULATING, still BEATS 10.7% vs 8.7%).
+The earlier table lines for those three rows are superseded by this paragraph; the CRYPTO/EQUITY rows are
+unchanged. Final regen: 296 rows, 0 validation errors, 27 declared-only, 2 status flips (both justified above),
+gates re-run green (anchors 8.6/11.9/8.7/9.0, 200 benchmarked rows, 0 missing OOS).

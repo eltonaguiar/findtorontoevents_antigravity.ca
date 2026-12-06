@@ -35,7 +35,7 @@ CLASS_UNIVERSE = {
     "CRYPTO": ["BTC-USD", "ETH-USD", "SOL-USD"],
     "MEMECOIN": ["DOGE-USD"],
     "EQUITY": ["AAPL", "MSFT", "NVDA"],
-    "ETF": ["SPY", "QQQ", "IWM", "SPX"],
+    "ETF": ["SPY", "QQQ", "IWM"],  # SPX dropped: index, not tradable, and colinear with SPY (cross-symbol duplicate fills)
     "BOND": ["TLT", "IEF", "SHY", "HYG", "LQD"],
     "COMMODITY": ["GC=F", "CL=F", "SI=F", "HG=F", "NG=F"],
     # The seven pairs the z-fade pre-registrations use (H-304 widened this from
