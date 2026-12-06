@@ -485,6 +485,8 @@ Before sending any response, you MUST check for these patterns:
 | `tests/test_verify_peer_claims.py` | 33 tests covering the peer-claim checker. |
 | `tools/protected_path_guard.py` | Path-based deletion guard (added 2026-12-06): fails when a commit range deletes a file under `updates/`, `research/theory_lab/`, `docs/strategy_hub/` that existed in the parent. Covers direct agent commits, which bypass `safe_push.sh`/`safe_commit_push.sh`. Intent is declared with a `Protected-Delete:` commit trailer. 16 stdlib tests. See `updates/2026-12-06-protected-path-deletion-guard.md`. |
 | `.github/workflows/protected-path-guard.yml` | Runs the guard on every push to `main` and every PR (shallow checkout + single base fetch, because this repo has ~371k commits). The only layer a direct `git commit` + `git push` must pass. |
+| `alpha_engine/pick_freshness.py` | Stamps picks with their own `created_at`/`expires_at` before they enter `active_picks.json` (added 2026-12-06). Needed because re-published historical signals (copy-trader clones) carry the SOURCE entry time in `timestamp`, which `prune_active_picks` read as the pick's age — it archived all 48 fresh picks in `635d89feaa28`. 14 tests. See `updates/2026-12-06-copy-trader-expiry-stale-timestamp.md`. |
+| `alpha_engine/prune_active_picks.py` | Expiry now prefers `created_at` over `timestamp`, so a pick's own creation time wins over an inherited source time. Hold windows (`MAX_HOLD_HOURS`) live here and `pick_freshness` imports them. |
 
 > **Note:** All workflow-invoked scripts and downstream consumers are now listed above. The `push:` trigger was removed 2026-05-19; this table documents the dependency graph. Changes are picked up by the 3-hourly cron.
 >

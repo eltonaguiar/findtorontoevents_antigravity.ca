@@ -55,7 +55,18 @@ def is_expired(pick: dict, now: datetime) -> bool:
     exp = _parse_dt(pick.get("expires_at"))
     if exp is not None:
         return exp < now
-    ts = _parse_dt(pick.get("timestamp") or pick.get("created_at") or pick.get("entry_time"))
+    # `created_at` wins over `timestamp`. For re-published historical signals the
+    # `timestamp` is the SOURCE's entry time, not when the pick entered our book:
+    # copy_trader clone picks carry e.g. 2026-03-19, which made every one of them
+    # look 8 months old and get archived on the next prune run (635d89feaa28,
+    # 2026-12-06). alpha_engine/pick_freshness.py stamps created_at for exactly
+    # this case; prefer it when present.
+    ts = _parse_dt(
+        pick.get("created_at")
+        or pick.get("discovered_at")
+        or pick.get("timestamp")
+        or pick.get("entry_time")
+    )
     if ts is None:
         return False
     asset_class = (pick.get("asset_class") or "").upper()
