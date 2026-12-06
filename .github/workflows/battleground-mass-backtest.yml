@@ -123,9 +123,12 @@ jobs:
             # If rebase fails due to conflicts, abort and use merge with ours strategy
             git rebase --abort 2>/dev/null || true
 
-            # Reset to our commit and force-include our changes
+            # Reset to our commit and force-include our changes.
+            # NOTE: this block used to run `git add -A` here, which staged the
+            # whole tree from a stale index and reverted upstream files. The
+            # targeted `git add incubator/... battleground/data/...` below is
+            # the only staging this retry needs.
             git checkout --ours . 2>/dev/null || true
-            git add -A 2>/dev/null || true
 
             # Try merge approach instead
             git reset --soft HEAD~1 2>/dev/null || true
