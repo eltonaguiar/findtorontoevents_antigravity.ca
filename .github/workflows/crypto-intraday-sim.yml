@@ -32,9 +32,11 @@ concurrency:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    # 10→15: room for sim+bridge (~1–3m) plus safe_commit_push budget (≤360s)
-    # under main commit contention without killing an in-flight push.
-    timeout-minutes: 15
+    # 10→15→25: sim+bridge is ~1–3m, and the safe_commit_push budget below is
+    # now 600s (2026-12-06). The job timeout must exceed the step budget or a
+    # budget that is still retrying gets killed by the runner mid-push — which is
+    # a red run, not a retry (run 47690005808 lost two attempts that way).
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -112,7 +114,13 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
-          MAX_TOTAL_SECONDS: '360'
+          # 2026-12-06: 360s only bought two attempts against main's ~2400
+          # commits/day, and one 75s-capped pull actually ran ~190s (see the
+          # -k 10 note in safe_commit_push.sh), so the budget died before a
+          # single successful push. 600s buys ~4 bounded attempts; these three
+          # paths are single small JSON/JSONL files, so the push itself is cheap.
+          MAX_TOTAL_SECONDS: '600'
+          GIT_PULL_TIMEOUT: '150'
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "chore(sim): crypto intraday paper tick + forward bridge [skip ci]" \
