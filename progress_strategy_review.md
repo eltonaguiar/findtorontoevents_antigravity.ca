@@ -15,7 +15,8 @@
 || 8 | 2026-12-06T02:56:00 | COMPLETED | regime filter v3 committed (32dea1c6f31 — 63-day vol H/L column + cost_sensitivity 10/30/50 bps already in run_penny_seasonality.py) |
 || 9 | 2026-12-06T04:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (FU_MULTI_TREND, ETF_MOM_126_3_42_21, ETF_SECTOR_ROT_63, MA_CROSS_RIBBON_QQQ, CRYPTO_BTC_TREND) — commit f16329ce30e |
 || 10 | 2026-12-06T04:30:00 | COMPLETED | regime filter v3 data population — sixty_three_low/sixty_three_hi added for all 66 CANDIDATE rows (commit eccb46448c2); COMS re-arm published |
-|| 11 | 2026-12-06T05:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (CRYPTO_MACD_CROSS, ETF-SWEEP-1, ETF-SWEEP-2, HERMES-N01, HERMES-N02) — commit fbfdb63463c; t_stat queue exhausted (60/61 un-promoted rows t=N/A), fill slots via gate-passers ranked by t_iid |
+||| 11 | 2026-12-06T05:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (ET-02, ET-03, ET-04, ET-05, ET-07); commits 9542b56852d (findtorontoevents_repo) + c9541944 (antigravity.ca.clone) |
+|| 12 | 2026-12-06T05:30:00 | RUNNING | forward-testing expansion: promote next 5 CANDIDATE rows + COMS re-arm |
 
 ## Completed Findings
 - **Cycle 1** (2026-12-06T00:00:00): Improvements ranked + drafted changes written — 10 fix specifications documented with file references and evidence
