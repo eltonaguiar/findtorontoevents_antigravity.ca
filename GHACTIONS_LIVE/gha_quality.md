@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 410 (parse errors: 0)
-- aggregate score: 95.4/100
-- blocking violations: 90
+- workflows scanned: 412 (parse errors: 0)
+- aggregate score: 95.6/100
+- blocking violations: 84
 - runtime signals merged: True
 
 ## Findings by rule
@@ -10,7 +10,7 @@
 | Rule | Name | Severity | Count |
 |---|---|---|---|
 | Q1 | cron-stampede | P2 | 59 |
-| Q2 | unpinned-action | P1 | 6 |
+| Q2 | unpinned-action | P1 | 0 |
 | Q3 | write-all-default | P1 | 25 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 21 |
@@ -25,12 +25,6 @@
 
 | Rule | Workflow | Detail |
 |---|---|---|
-| Q2 | FINDTORONTOEVENTS.CA Database Backups | third-party action not SHA-pinned: dawidd6/action-send-mail@v24 |
-| Q2 | DNA Genome Daily Pipeline | third-party action not SHA-pinned: SamKirkland/FTP-Deploy-Action@4.3.0 |
-| Q2 | DNA Genome Daily Pipeline | third-party action not SHA-pinned: SamKirkland/FTP-Deploy-Action@4.3.0 |
-| Q2 | KIMI Goldmine Data Collection | third-party action not SHA-pinned: shivammathur/setup-php@v2 |
-| Q2 | Live Picks Tracker | third-party action not SHA-pinned: peaceiris/actions-gh-pages@v4 |
-| Q2 | ML Feedback Loop | third-party action not SHA-pinned: peter-evans/repository-dispatch@v4 |
 | Q3 | Backfill OHLCV Features | pushes to the repo but declares no `permissions:` |
 | Q3 | Backfill Missing Audit Trail Sources | pushes to the repo but declares no `permissions:` |
 | Q3 | Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
@@ -105,6 +99,12 @@
 | Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Run autopoietic health check |
 | Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Update forward test matches (real price validation) |
 | Q7 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | gate-shaped step swallows failure: Step 5: Quality monitor  validate non-crypto pick quality |
+| Q7 | Pick Data Quality Gate | gate-shaped step swallows failure: Run pick-data-quality gate |
+| Q7 | SEC EDGAR  Insider Trades & 13F Holdings | gate-shaped step swallows failure: Check conviction picks (multi-fund overlap) |
+| Q7 | Sports Betting  Odds Refresh & Auto-Settle | gate-shaped step swallows failure: Check active sports |
+| Q7 | Sports Betting  Odds Refresh & Auto-Settle | gate-shaped step swallows failure: Credit usage check |
+| Q7 | [torontoevent.net] Deploy Live Monitor APIs | gate-shaped step swallows failure: Verify endpoints on torontoevent.net |
+| Q7 | [torontoevent.net] Deploy Rise of the Claw | gate-shaped step swallows failure: Verify deployment |
 
 ## Lowest-scoring workflows
 
@@ -136,7 +136,7 @@
 - Q1 (repo): 12 workflows share cron minute :14
 - Q1 (repo): 10 workflows share cron minute :15
 - Q1 (repo): 4 workflows share cron minute :16
-- Q1 (repo): 5 workflows share cron minute :17
+- Q1 (repo): 6 workflows share cron minute :17
 - Q1 (repo): 5 workflows share cron minute :18
 - Q1 (repo): 6 workflows share cron minute :19
 - Q1 (repo): 6 workflows share cron minute :2
