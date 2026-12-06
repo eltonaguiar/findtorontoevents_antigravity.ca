@@ -180,9 +180,11 @@ def _identify_asset_class(symbol: str) -> str:
         return "FUTURES"
     if s in ("GC=F", "SI=F", "CL=F", "NG=F", "ZC=F", "ZW=F", "ZS=F", "HG=F", "PL=F"):
         return "COMMODITY"
-    # Stocks: typically 3-5 characters, no special suffix
+    # Stocks: typically 3-5 characters, no special suffix.
+    # 2026-12-06: emit the canonical label. "STOCKS" split one asset class into
+    # two half-samples next to "EQUITY" in the pick books.
     if 1 <= len(s) <= 5 and s.isalpha():
-        return "STOCKS"
+        return "EQUITY"
     return "UNKNOWN"
 
 
@@ -195,8 +197,10 @@ def _map_db_asset_class_field(raw: Any) -> str | None:
         return None
     if x == "crypto":
         return "CRYPTO"
-    if x in ("equity", "etf", "stock", "stocks"):
-        return "STOCKS"
+    if x in ("equity", "stock", "stocks", "equities"):
+        return "EQUITY"
+    if x == "etf":
+        return "ETF"
     if x == "forex":
         return "FOREX"
     if x in ("futures", "future"):
