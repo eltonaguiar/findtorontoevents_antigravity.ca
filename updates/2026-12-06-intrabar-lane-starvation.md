@@ -96,6 +96,16 @@ Two compounding silences:
 - **No production writes were made during this investigation** — every diagnostic was read-only and
   the tool was not run with `--apply`; the hourly job will apply the new behaviour after merge.
 
+## Also fixed here: the pre-commit scanner crashed on non-UTF-8 blobs
+
+Found while verifying this change. `tools/scan_credentials_git.py::run()` called
+`subprocess.run(..., text=True)` with no error handler, so `git show :<path>` on a staged
+non-UTF-8 artefact raised `UnicodeDecodeError` and the pre-commit hook died — **no commit in the
+repository could be made** until the hook was bypassed. Reproduced on 2026-12-06 while merging
+`origin/main` into the asset-class normalization branch. Fix: `errors="replace"` (replacement
+characters cannot spell a secret, so nothing is widened; the scan only stops aborting). Pinned by
+`tests/test_scan_credentials_utf8.py`.
+
 ## Expected effect
 
 - The 17 mislabelled rows resolve on the next run.
