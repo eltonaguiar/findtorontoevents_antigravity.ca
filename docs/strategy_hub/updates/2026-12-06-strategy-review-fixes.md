@@ -271,3 +271,58 @@ record, not only at deploy.
   both findings fixed in follow-up commit `9c5bb0077be` and re-pushed.
 - Deploys: fte main `9c5bb0077be` (gate + hardening commits; hub artifacts
   untouched by this cycle).
+
+---
+
+## Cycle 8 (2026-12-06) — confirmation_note rendered; peer-note lane reviewed
+
+**Finding (peer-note lane, verified against code).** RECONCILE 2026-12-05 added
+`confirmation_note: "NOT CONFIRMED as of 2026-12-05"` to 11 COP (copilot-gpt-6-luna-ml)
+rows, but the field rendered nowhere: `strategies.html` (generator) and
+`strategies_enhanced.html` (static JS) never referenced it, so the merged view hid the
+unconfirmed state entirely. Also checked the other claims in the cycle-7 candidate note:
+`paper_backtest` does not exist anywhere in `strategies_hub.json` (0 occurrences — the
+futures paper note proposed it as an option, never applied; no data to render);
+futures paper reports ARE live at `/reports/futures_paper_2026-12-05/*` (200) — the
+"missing" claim was stale; RECONCILE's `reports/hub_ledger_reconcile/latest.json`
+citation resolves (repo-root `reports/`, 420 KB) and is now mirrored to the deployed
+site (was 404 there).
+
+**Fix applied.**
+- `tools/strategy_hub.py`: render `confirmation_note` as a `CONFIRMATION: …` chip in
+  the row's status cell (escaped, tooltip carries the full note). Regen produces 11
+  chips (one per annotated row).
+- `docs/strategy_hub/strategies_enhanced.html`: `.confnote` CSS + badge under the
+  status cell when `s.confirmation_note` is present.
+- Mirrored `reports/futures_paper_2026-12-05/{futures_gap_fill.json,futures_trend_vol_filter.json,futures_unblock_summary.md}`
+  and `reports/hub_ledger_reconcile/{latest.json,ungrounded_NO_LEDGER_2026-12-05.md}`
+  into the deployed review repo, so every citation resolves on the live site.
+
+**Verification (real execution).**
+- Regen (`python tools/strategy_hub.py`, full SPY cache present): count 292,
+  validation_errors=[], anchors unchanged canonical (N07 8.6 LAGS, PC-09 11.9 LAGS,
+  BOND_TLT_TREND 8.7 LAGS, ETF-SWEEP-1 9.0 BEATS), ann_method 184/184.
+- `tools/ci_anchor_gate.py`: PASS (exit 0, all four anchors OK).
+- `strategies.html` contains 11 `CONFIRMATION:` chips and `NOT CONFIRMED`; enhanced view
+  contains `.confnote` CSS + the `confirmation_note` JS badge.
+- Review-repo gates local: js-lint PASS both pages, code-links OK (staged 66 / declared
+  missing 0), ledger integrity OK (0 critical), harvest feed present.
+- Deploys: fte main `05300075e6c` (rebased over origin/main), review `4f35f6b`;
+  Pages deploy run 47631498815 SUCCESS.
+- Live probed: strategies.html 200 w/ chips, enhanced 200 w/ badge, futures summary +
+  reconcile latest.json 200, drilldown_v4 + trade_log.csv 200, hub count 292,
+  generated_at 09:07:00Z, validation [], anchors canonical.
+
+**Proof per asset class (aggregated from hub JSON, this cycle).** Saved
+`diag/proof_per_class_cycle8.json`. Headlines (closed trades / mean net % / t_iid /
+winrate / honest OOS fails at n>=100): FOREX 11901 / -0.006 / -0.25 / 49.7% / 5;
+BOND 3603 / 0.025 / 0.49 / 45.7% / 6; FUTURES 26021 / 0.067 / 2.67 / 46.8% / 2;
+CRYPTO 15971 / 3.78 / 20.63 / 49.7% / 5 (mean inflated by extreme outliers — median
+-0.016); EQUITY 7854 / 1.45 / 14.24 / 56.5% / 4; ETF 7836 / 0.83 / 14.24 / 57.9% /
+0; PENNY 693 / 2.56 / 2.61 / 46.0% / 1 (median -0.30); COMMODITY 3934 / 0.50 /
+2.99 / 49.2% / 2; OPTIONS 1098 / 0.14 / 0.48 / 50.8% / 1; MEMECOIN 454 / 2.89 /
+2.61 / 52.9% / 0. Pooled t/mean are dominated by outlier rows (worst per-row trade
+drawdown spans -25% to -287%); the median is the honest center. BOND/FOREX remain the
+LAGS-heavy data-quality lanes (honest failures at n>=100: 6 BOND, 5 FOREX, 5 CRYPTO,
+4 EQUITY, 2 COMMODITY/FUTURES, 1 PENNY/OPTIONS); the rest of OOS FAILS/WEAK are
+underpowered (cluster t<2) or coverage gaps (rows missing an OOS block).
