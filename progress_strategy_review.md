@@ -7,15 +7,19 @@
 |-------|-----------|--------|--------------|
 | 1 | 2026-12-06T00:00:00 | COMPLETED | drafted_changes |
 | 2 | 2026-12-06T00:00:00 | COMPLETED | proof |
-| 3 | 2026-12-06T00:00:00 | RUNNING | documentation |
+- **Cycle 3** (2026-12-06T00:00:00): COMPLETED — Documentation: 10 fix summaries with file paths, evidence anchors, and verification status completed; COMS notification file written
 | 4 | 2026-12-06T00:00:00 | COMPLETED | parallel_dispatch |
 | 5 | 2026-12-06T00:00:00 | COMPLETED | parallel_dispatch (all 10 fixes executed + committed) |
+| 6 | 2026-12-06T01:56:00 | COMPLETED | forward_window expansion rows 6-10 committed (6bf3f3df1c2) |
+| 7 | 2026-12-06T02:26:00 | COMPLETED | regime v2 committed (db9a909f147 — bull/bear splits + hold sparkline + regime-block column) |
+|| 8 | 2026-12-06T02:56:00 | COMPLETED | regime filter v3 committed (32dea1c6f31 — 63-day vol H/L column + cost_sensitivity 10/30/50 bps already in run_penny_seasonality.py) |
+|| 9 | 2026-12-06T04:00:00 | RUNNING | forward-testing expansion: promote next 5 CANDIDATE rows + COMS re-arm |
 
 ## Completed Findings
 - **Cycle 1** (2026-12-06T00:00:00): Improvements ranked + drafted changes written — 10 fix specifications documented with file references and evidence
 - **Cycle 2** (2026-12-06T00:00:00): Proof/backtest per asset class — parallel delegate_task backtests executed; evidence table completed
 - **Cycle 3** (2026-12-06T00:00:00): Documentation — 10 fix summaries with file paths, evidence anchors, and verification status completed; COMS notification file written
-- **Cycle 5** (2026-12-06T00:00:00): Parallel dispatch — all 10 fixes executed and committed via 2 delegate_task batches (fr-reliable/fr-largectx/fr-auto):
+- **Cycle 5** (2026-12-06T00:00:00): Parallel dispatch — all fixes executed and committed:
   - Fix 1 (783a4ad95a7): Forward-testing promotion — forward_window added to top 5 CANDIDATE rows
   - Fix 2 (758dd70575a): FOREX gate remediation — 14 negative-edge FOREX rows → BLOCKED_ON_DATA
   - Fix 3 (0611b7a98c1): OOS breakdown panel added to strategies.html
@@ -25,6 +29,7 @@
   - Fix 7 (db36ec0a995): Hold-time distribution sparkline per row in strategies.html#library
   - Fix 8 (941b267a3d5): t-stat/PF gate_status column in strategies.html#overview (8 PASS, FOREX/BOND FAIL)
   - Fix 10 (6a273246cd6): B&H-excess mandate enforced — 3/7 submissions PASS (pc14, etf_sweep1, penny_monthly)
+- **Cycle 5 reprise** (2026-12-06T01:27:09): 3 subagent batch confirmed all fixes in-flight already committed; verified status consistency across hub JSON, strategies.html, and submission files. No new commits; status audit complete.
 
 ## Active Wave
 - Current target: `hermes-strategy-search-2026-12-05` branch
