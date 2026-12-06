@@ -6941,7 +6941,7 @@ _NC_ASSET_CLASSES = frozenset(
 _NC_ALIAS_MAP = {
     "FX": "FOREX",
     "EQUITIES": "EQUITY",
-    "STOCKS": "STOCK",
+    "STOCKS": "EQUITY",
     "COMMODITIES": "COMMODITY",
     "FUTURE": "FUTURES",
     "BONDS": "BOND",
