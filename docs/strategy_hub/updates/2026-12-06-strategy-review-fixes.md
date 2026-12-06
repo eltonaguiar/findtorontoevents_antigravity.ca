@@ -786,3 +786,49 @@ the forward_window check all stayed green.
   CRYPTO 18, EQUITY 13, ETF 13, FOREX 12, FUTURES 5, MEMECOIN 8, OPTIONS 9, PENNY 10); the
   standing data lanes (BOND/FOREX acquisition, CR-05/CR-09/EQ-03 real-input feeds, first EQ/ETF
   forward observations after the 2026-12-07 open) are unchanged.
+
+## Cycle 22 (2026-12-06) — the deployed hub page lost three row disclosures (rendered, verified live)
+
+Finding: `docs/strategy_hub/strategies_hub.json` at origin/main carried `proof_status =
+declared_only_no_ledger` on 40 rows, `forward_window: true` on 10 rows and
+`confirmation_note` on 11 rows, but the committed/deployed `strategies.html` rendered
+**none** of them (live probe: UNCERTAIN 0, `declared_only_no_ledger` 0, CONFIRMATION 0).
+The page was generated before the render code that reads those fields. Effect: 25 CANDIDATE
++ 7 ACCUMULATING + 8 ELIMINATED rows published mean/t/PF as if measured while carrying
+22,479 declared trades and **zero** per-trade ledger rows anywhere (trade_log.csv 79,440
+rows cover 197 different ids; all_trades.json is built from the same embedded ledgers), with
+no on-page marker saying so; the 10 forward-tracked rows were indistinguishable from
+untracked ones; and 11 rows' "NOT CONFIRMED as of ..." notes were invisible.
+
+Fix: clean depth-1 clone of origin/main + the full-history SPY cache, then
+`python tools/strategy_hub.py`. Same inputs, so the regen is numerically identical to the
+committed hub: 296 rows, 0 ids added/lost, 0 status changes (ELIMINATED 84 / ACCUMULATING 70
+/ BLOCKED_ON_DATA 34 / CANDIDATE 74 / OBSERVE 22 / GATE 4 / RETIRED 8), 0 benchmark changes,
+187 `ann_method` + 187 `overlapping_holds` stamps, 138 OOS blocks, 0 validation errors,
+closed_trade_count 79,440. The only HTML delta is the disclosure layer (40 UNCERTAIN chips,
+10 forward_window flags, 11 confirmation chips) plus the generated_at stamps.
+
+Gates: `tools/ci_anchor_gate.py` with `--check-ann-method --check-bench-method
+--check-fwd-window --check-oos-rows` = PASS on the regenerated hub (anchors N07 8.6 LAGS,
+PC-09 11.9 LAGS, BOND_TLT_TREND 8.7 LAGS, ETF-SWEEP-1 9.0 BEATS; fwd 10/10; OOS 138; bench
+method 187 rows / 9 overlapping). Review mirror: js_lint PASS, code-links OK (67 staged, 0
+missing), ledger integrity OK (0 critical).
+
+Deploy: fte `be8d8700` (hub artifacts only) -> review `c90b41e` -> Deploy GitHub Pages run
+47692711086 SUCCESS -> live `strategies.html` re-probed at 3,128,353 B: UNCERTAIN 40 rows,
+NOT TRACKABLE 42, CONFIRMATION 11, 296 `forward_window` detail keys.
+
+Proof per class -> `diag/proof_per_class_cycle22.json` (per-row from the embedded ledger only;
+declared-only rows are reported separately and stay out of every class statistic):
+CRYPTO 50 rows/32 ledger/6 declared-only/15,971 trades/14 rows t>=2 (median row mean +1.334%);
+EQUITY 49/36/5/7,854/18 (+0.813%); ETF 37/24/11/7,836/15 (+0.886%, 5,974 declared-only trades);
+FOREX 31/19/6/11,901/1 (median -0.023%, 7,576 declared-only trades); BOND 36/31/5/3,653/0;
+FUTURES 22/17/1/26,046/5; COMMODITY 24/18/2/3,934/2; OPTIONS 16/7/1/1,098/1; PENNY 16/6/2/693/2;
+MEMECOIN 15/7/1/454/2. No gate relaxation; every number is derived, nothing is quoted from a
+stored claim.
+
+Follow-up (not fixed here): the 40 declared-only rows still need real ledgers to become
+trackable — HERMES-TAC/HEN (14), CH-* (16, zooocode bond/forex challenge aggregates), HRV-*
+(6, harvest sweep aggregates with no trades key), plus PC-01/PC-11, HERMES-02-RULE,
+FX-02-FULLHIST and HEN-ETF_MOM. Their submissions carry aggregates only, so the only honest
+path is a re-measure (or withdrawal), not an annotation.
