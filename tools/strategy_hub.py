@@ -1078,16 +1078,28 @@ CLASS_BENCH = {"CRYPTO": ("BTC-USD", "BTC buy-and-hold"),
 
 
 def close_series(sym):
-    """Daily closes for one cached symbol, or {} when the cache is absent."""
+    """Daily closes for one cached symbol, or {} when the cache is absent.
+
+    Resolve through panel_paths.panel_file(), never by building the filename: the
+    panel stores two spellings of the same instrument (EURUSD=X_1d.csv holds 5,971
+    rows from 2003; EURUSD_X_1d.csv holds 1,300 from 2021), so a hand-built name can
+    silently measure a FOREX rule against a series with no in-sample period.
+    """
     if sym in _SERIES:
         return _SERIES[sym]
     out = {}
-    for rel in ("data/cache/hub_scan/%s_1d.csv" % sym,
-                "data/cache/hub_scan/%s_1d.csv" % sym.replace("=", "_"),
-                "data/cache/live_daily/%s.csv" % sym):
-        p = os.path.join(ROOT, rel)
-        if not os.path.exists(p):
-            continue
+    paths = []
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from tools.panel_paths import panel_file
+        got = panel_file(sym)
+        if got:
+            paths.append(got)
+    except Exception:
+        pass
+    paths.append(os.path.join(ROOT, "data", "cache", "live_daily", "%s.csv" % sym))
+    for p in paths:
         try:
             rr = list(csv.reader(open(p)))
             hdr = [h.strip().lower() for h in rr[0]]
