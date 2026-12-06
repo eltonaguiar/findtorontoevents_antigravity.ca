@@ -274,19 +274,28 @@ loginctl show-user eaguiar2015 -p Linger        # already Linger=yes
 `Linger=yes` matters: without it a user unit only starts when the user logs in. It was already
 enabled on this box, so no change was needed.
 
-**State right now:** `enabled`, `inactive`. It was deliberately *not* started, because the ad-hoc
-daemon already holds `:11435` and a bench run was in flight — starting the unit now would fight for
-the port. Switch over once nothing is running:
+**State right now:** `enabled` **and `active (running)`**. It was enabled first and left inactive while
+a bench run held `:11435`, then switched over once the GPU was idle:
 
 ```bash
-kill $(ss -lptn 'sport = :11435' | grep -o 'pid=[0-9]*' | cut -d= -f2)
+kill $(ss -lptn 'sport = :11435' | grep -o 'pid=[0-9]*' | cut -d= -f2)   # stop the ad-hoc daemon
 systemctl --user start ollama-11435.service
-systemctl --user status ollama-11435.service --no-pager | head -5
-curl -s http://127.0.0.1:11435/api/version    # expect {"version":"0.40.21"}
 ```
 
-**Verified:** `systemctl --user is-enabled` → `enabled`; `is-active` → `inactive`; `systemd-analyze
---user verify` exits 0; `loginctl show-user … -p Linger` → `Linger=yes`.
+**Verified after the switch-over** (2026-12-06 08:49 UTC):
+
+| check | result |
+|---|---|
+| `systemctl --user is-enabled` | `enabled` (symlink in `default.target.wants`) |
+| `systemctl --user is-active` | `active` — `active (running) since Sun 2026-12-06 08:49:04 UTC`, Main PID 862771 |
+| `curl :11435/api/version` | `{"version":"0.40.21"}` |
+| `curl :11435/api/tags` | serves `inkling-2-mini:latest` (same model list as the ad-hoc daemon) |
+| `curl :11434/api/version` | `{"version":"0.40.13"}` — system service unchanged |
+| `systemd-analyze --user verify` | exits 0 |
+| `loginctl show-user … -p Linger` | `Linger=yes` |
+
+So the unit is not just enabled: it has been started from systemd itself and confirmed to answer on the
+port, which is the part a reboot would otherwise test for the first time.
 
 **Caveat — GPU**: the unit inherits no display/GPU env beyond what the env block sets. The ad-hoc
 daemon's CUDA discovery worked with exactly these variables, so they are kept verbatim; if a
