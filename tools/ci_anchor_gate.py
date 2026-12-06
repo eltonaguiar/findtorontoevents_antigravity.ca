@@ -10,7 +10,12 @@ stored values against fixed constants within a 0.10 pp tolerance.
 Canonical values (from origin/main's fixed generator, full-history SPY cache):
   HERMES-N07: 8.6 LAGS_BENCHMARK
   PC-09:      11.9 LAGS_BENCHMARK
-  BOND_TLT_TREND: 8.7 LAGS_BENCHMARK
+  BOND_TLT_TREND: -0.1 BEATS_BENCHMARK  (TLT price baseline over 2004-01-23..2026-05-07)
+      Until 2026-12-06 this read 8.7 LAGS: the TLT panel was missing from the cache, so the
+      benchmark silently fell back to SPY. The panel cache was repaired at 2026-12-06 23:00Z and
+      the four class baselines (TLT/GLD/BTC/EURUSD) now resolve; hand-recomputed TLT buy-and-hold
+      over the row's own window is -0.09%/yr, matching the stored -0.1. A regression back to the
+      SPY fallback now FAILS this gate (stored would be ~8.7, expected -0.1).
   ETF-SWEEP-1: 9.0 BEATS_BENCHMARK
 
 A cache-less regen silently falls back to a 10y yfinance series and deflates
@@ -24,7 +29,10 @@ import sys
 CANONICAL = {
     "HERMES-N07": {"bench": 8.6, "verdict": "LAGS_BENCHMARK"},
     "PC-09": {"bench": 11.9, "verdict": "LAGS_BENCHMARK"},
-    "BOND_TLT_TREND": {"bench": 8.7, "verdict": "LAGS_BENCHMARK"},
+    # 2026-12-06: -0.1 BEATS, not 8.7 LAGS. 8.7 was the SPY fallback mistakenly used for the
+    # TLT baseline while the TLT panel was absent; with the panel restored the row benchmarks
+    # against TLT itself (hand-checked -0.09%/yr over its own 2004-2026 window).
+    "BOND_TLT_TREND": {"bench": -0.1, "verdict": "BEATS_BENCHMARK"},
     "ETF-SWEEP-1": {"bench": 9.0, "verdict": "BEATS_BENCHMARK"},
 }
 
