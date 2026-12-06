@@ -3242,8 +3242,11 @@ def render(rows, errors, agents):
         _stalechip = ("" if (_stale_n is None or _stale_n <= 365) else
                       "<br><span class='stale' title='last closed trade %s'>"
                       "STALE %dy</span>" % (_last.date().isoformat(), _stale_n // 365))
+        _proof_status = str(s.get("proof_status") or "")
+        _is_declared_only = (_proof_status == "declared_only_no_ledger")
+        _uncertain_chip = ("<span class='uncertain' title='declared_only_no_ledger: claimed stats with zero per-trade ledger'>UNCERTAIN</span>" if _is_declared_only else "")
         prov = ("LEDGER &middot; " + _label) if has_ledger(s) else (
-            "<span class='tt tt-none' title='reports n > 0 but ships no per-trade rows, so the number cannot be checked'>NOT TRACKABLE</span>" if n else
+            "<span class='tt tt-none' title='reports n > 0 but ships no per-trade rows, so the number cannot be checked'>NOT TRACKABLE</span>" + _uncertain_chip if n else
             "<span class='tt tt-none' title='no closed trades at all - declared evidence only, nothing to check or claim yet'>no closed trades</span>")
         # Backtest vs forward: the status and the mean are only as forward as the trade
         # tier says, so the test type renders right next to the evidence label.
@@ -3462,7 +3465,7 @@ def render(rows, errors, agents):
             " data-hz='{hz}' data-stamp='{ds}'"
             " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
-            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
             "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
@@ -3478,6 +3481,7 @@ def render(rows, errors, agents):
                     "date_only" if _stamp_mix["date_only"] else
                     "unknown" if _stamp_mix["unknown"] else "none"),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
+                uncertain=_uncertain_chip,
                 gross=gcell, gv=_gmean if _gmean is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "",
@@ -3902,14 +3906,16 @@ source: __TOPCODE__<br>
         for c in CLASSES if any(s["asset_class"] == c for s in rows))
     _src_bad = [s for s in rows if not _source_doc_ok(s)]
     _code_bad = [s for s in rows if not linkable(s.get("code_path"))]
+    _declared_only = [s for s in rows if str(s.get("proof_status") or "") == "declared_only_no_ledger"]
     err_html = ""
-    if errors or _src_bad or _code_bad:
+    if errors or _src_bad or _code_bad or _declared_only:
         _err_bits = []
         if errors:
             _err_bits.append("validation_errors=%d" % len(errors))
         _err_bits.append("source_doc_ok=false: %d/%d" % (len(_src_bad), len(rows)))
         _err_bits.append("code_ok=false: %d/%d" % (len(_code_bad), len(rows)))
-        _samples = [(s.get("id") or s.get("name")) for s in (_src_bad + _code_bad)[:8]]
+        _err_bits.append("declared_only_no_ledger: %d rows (uncertain)" % len(_declared_only))
+        _samples = [(s.get("id") or s.get("name")) for s in (_src_bad + _code_bad + _declared_only)[:8]]
         err_html = ("<div class='err'><b>validation: %s</b>" % "; ".join(_err_bits)
                     + ((" <span class='meta'>sample: %s</span>"
                          % html.escape(", ".join(str(x) for x in _samples))) if _samples else "")
@@ -4209,7 +4215,7 @@ th{background:#21262d;position:sticky;top:0}
 .csub{font-size:.76rem;color:#c9d1d9}.csub2{font-size:.7rem;color:#6e7681;margin-top:2px}
 .prov{white-space:nowrap;font-size:.74rem}
 .code{font-size:.74rem;max-width:150px;word-break:break-all}.code a{color:#58a6ff}.ext{color:#6e7681}
-.p-led{color:#3fb950}.p-not{color:#f85149;font-weight:600}.p-none{color:#484f58}
+.p-led{color:#3fb950}.p-not{color:#f85149;font-weight:600}.p-none{color:#484f58}.uncertain{display:inline-block;background:#f85149;color:#fff;border-radius:4px;padding:1px 6px;font-size:.6rem;font-weight:700;letter-spacing:.03em;vertical-align:middle;margin-left:4px}
 .eli5{border-left:3px solid #58a6ff;background:#0f1a26;padding:10px 14px;margin:12px 0;font-size:.87rem;border-radius:6px}
 .add{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:.82rem}
 .add pre{background:#0d1117;border:1px solid #21262d;padding:8px;overflow:auto;font-size:.74rem;border-radius:6px;white-space:pre}
