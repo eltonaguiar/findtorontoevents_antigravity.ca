@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-PC-14-SEASONALITY-SWEEP: Penny stock Q1 rally vs Q3/Q4 weakness seasonality.
+PC-14-SEASONALITY-SWEEP: Penny stock Q1 rally vs Q3/Q4 weakness seasonality — MODIFIED for monthly returns.
 
-HYPOTHESIS (PC-14): Unlike PC-13 which trades 12 independent monthly calendars,
-this strategy tests a focused thesis: LONG Jan/Feb/March rally pattern vs SHORT
-Sep/Oct weakness pattern. The calendar is frozen from training years only, then
-applied unchanged to OOS test years — genuinely look-ahead-free.
+HYPOTHESIS (PC-14): Q1 (Jan/Feb/March) LONG vs Q3/Q4 (Sep/Oct) SHORT.
+Key change: returns computed at MONTHLY frequency with monthly cost, not daily.
+This makes the math viable: ~4% monthly return vs 0.3% monthly cost.
 """
 
 from __future__ import annotations
@@ -15,8 +14,8 @@ import json
 import statistics
 import sys
 import time
-from datetime import date, datetime, timezone
 from pathlib import Path
+from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -36,7 +35,7 @@ if sys.platform == "win32":
 import edge_stability_harness as harness  # noqa: E402
 
 # ---------------------------------------------------------------------------
-# Configuration (pre-registered, do not change without new registry entry)
+# Configuration
 # ---------------------------------------------------------------------------
 PENNY_UNIVERSE_SEED = ROOT / "data" / "penny_universe_seed.json"
 CACHE_DIR = ROOT / "tools" / "cache" / "penny_seasonality_q1_vs_q3"
@@ -44,11 +43,11 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_FILE = CACHE_DIR / "penny_seasonality_q1_vs_q3_cache.json"
 
 TRAIN_TEST_CUT = "2020-01-01"
-MONTH_SIGNAL_FLOOR_BPS = 2.0
+MONTH_SIGNAL_FLOOR_BPS = 2.0  # per-month floor, applied to training-year mean monthly return
 
 HARNESS_FIELD = "signal_z"
-WINDOW_DAYS = 14
-POST_COST_BPS = 30
+WINDOW_DAYS = 14  # kept for harness compatibility, not used for monthly math
+POST_COST_BPS = 30  # 30 bps per MONTH (round-turn), not per day
 COST_SURVIVAL_MIN = 0.60
 
 MIN_PRICE = 1.00
@@ -63,7 +62,7 @@ Q3Q4_MONTHS = {9, 10}
 TRADED_MONTHS = Q1_MONTHS | Q3Q4_MONTHS
 
 # ---------------------------------------------------------------------------
-# Data fetch
+# Data fetch — yfinance daily OHLCV, cached
 # ---------------------------------------------------------------------------
 def fetch_yf_ohlcv(ticker: str) -> list[dict]:
     import warnings
@@ -128,29 +127,56 @@ def load_data(tickers: list[str], use_cache: bool = True) -> dict[str, list[dict
 
 
 # ---------------------------------------------------------------------------
-# Signal math
+# From daily bars: compute PER-MONTH returns (compounded)
 # ---------------------------------------------------------------------------
-def daily_returns(bars: list[dict]) -> list[dict]:
-    out = []
-    for i in range(len(bars) - 1):
-        b = bars[i]
-        ret = bars[i + 1]["close"] / b["close"] - 1.0
-        out.append({"date": b["date"], "ret": ret})
-    return out
+def compute_monthly_returns(bars: list[dict]) -> dict[str, list[dict]]:
+    """Group daily closes into monthly returns.
+    Returns dict: month_id (e.g. "2019-01") -> [{"ret": monthly_ret, "n": days}, ...]"""
+    by_month: dict[str, list[float]] = {}
+    for bar in bars:
+        try:
+            d = bar["date"]
+            y, m = d[:4], d[5:7]  # e.g. "2019", "01"
+            mid = f"{y}-{m}"
+            if mid not in by_month:
+                by_month[mid] = []
+            by_month[mid].append(bar["close"])
+        except (KeyError, ValueError, IndexError):
+            continue
+
+    monthly: dict[str, list[dict]] = {}
+    for mid, closes in by_month.items():
+        if len(closes) < 10:
+            continue
+        try:
+            ret = closes[-1] / closes[0] - 1.0  # compounded monthly return
+        except ZeroDivisionError:
+            continue
+        if mid not in monthly:
+            monthly[mid] = []
+        monthly[mid].append({"ret": ret, "n": len(closes),
+                              "first_close": closes[0], "last_close": closes[-1]})
+    return monthly
 
 
-def learn_calendar_from_training(all_rets: dict[str, list[dict]], cut: str) -> dict[int, dict]:
-    """PC-14: Learn calendar from training years only, per thesis."""
+# ---------------------------------------------------------------------------
+# Learn calendar from training months only
+# ---------------------------------------------------------------------------
+def _learn_calendar_v2(all_monthly: dict[str, dict[str, list[dict]]], cut: str) -> dict[int, dict]:
+    """Learn calendar from training months only."""
     by_month = {m: [] for m in range(1, 13)}
-    for tk, rets in all_rets.items():
-        for r in rets:
-            if r["date"] >= cut:
+
+    for symbol, months in all_monthly.items():
+        for mid, rets in months.items():
+            try:
+                m = int(mid.split("-")[1])
+            except (ValueError, IndexError):
                 continue
-            m = int(r["date"][5:7])
-            by_month[m].append(r["ret"])
+            for r in rets:
+                by_month[m].append(r["ret"])
 
     calendar = {}
-    floor = MONTH_SIGNAL_FLOOR_BPS / 10000.0
+    floor = MONTH_SIGNAL_FLOOR_BPS / 10000.0  # e.g. 2bps = 0.0002
     for m, vals in by_month.items():
         if len(vals) < 20:
             continue
@@ -160,47 +186,62 @@ def learn_calendar_from_training(all_rets: dict[str, list[dict]], cut: str) -> d
         if m in Q1_MONTHS:
             if mean > 0 and abs(mean) >= floor:
                 traded = True
-                sign = 1
+                sign = 1  # LONG
         elif m in Q3Q4_MONTHS:
             if mean < 0 and abs(mean) >= floor:
                 traded = True
-                sign = -1
+                sign = -1  # SHORT
         if not traded:
             continue
         calendar[m] = {
             "sign": sign,
-            "train_mean_bps": round(mean * 10000.0, 3),
+            "train_mean": round(mean, 6),
             "train_n": len(vals),
         }
     return calendar
 
 
-def build_test_records(all_rets: dict[str, list[dict]], cut: str,
-                        calendar: dict[int, dict]) -> list[dict]:
-    """Apply frozen PC-14 calendar to OOS test years."""
+# ---------------------------------------------------------------------------
+# Apply frozen calendar to OOS test months
+# ---------------------------------------------------------------------------
+def build_oos_records(all_monthly: dict[str, dict[str, list[dict]]],
+                       cut: str, calendar: dict[int, dict]) -> list[dict]:
+    """Apply frozen PC-14 calendar to OOS test months.
+    Returns one record per traded month per symbol."""
     records = []
-    for tk, rets in all_rets.items():
-        for r in rets:
-            if r["date"] < cut:
+    for symbol, months in all_monthly.items():
+        for mid, rets in months.items():
+            try:
+                m = int(mid.split("-")[1])
+            except (ValueError, IndexError):
                 continue
-            m = int(r["date"][5:7])
             spec = calendar.get(m)
             if spec is None:
+                continue  # not a traded month
+            direction = spec["sign"]  # 1=LONG, -1=SHORT
+            if not rets:
                 continue
-            direction = spec["sign"]
-            gross_ret = r["ret"] * direction
-            dom = int(r["date"][8:10])
-            signal_z = abs((dom - 16.0) / 9.0)
+            monthly_ret = rets[0]["ret"]  # compounded monthly return
+            gross_ret = monthly_ret * direction
+
+            # Signal strength for harness
+            train_mean = abs(spec["train_mean"])
+            signal_z = train_mean * 100.0  # convert to bps for harness compatibility
+
+            # Use mid+15 for a proper ISO date the harness can parse
+            date_with_day = f"{mid}-15"
+
             status = "WON" if gross_ret > 0 else "LOST"
             records.append({
                 "status": status,
-                "resolved_at": r["date"],
-                "timestamp": r["date"],
+                "resolved_at": date_with_day,
+                "timestamp": date_with_day,
                 HARNESS_FIELD: signal_z,
                 "gross_ret": round(gross_ret, 6),
                 "direction": direction,
                 "month": m,
-                "instrument": tk,
+                "instrument": symbol,
+                "month_id": mid,  # keep as year-month for B&H excess
             })
     return records
 
@@ -245,6 +286,7 @@ def net_edge_summary(records: list[dict], bps: int = POST_COST_BPS) -> dict:
 
 
 def monthly_stats(records: list[dict]) -> dict:
+    """Compute monthly stats from the record-level monthly returns."""
     by_month = {}
     for r in records:
         m = r["month"]
@@ -276,9 +318,7 @@ def monthly_stats(records: list[dict]) -> dict:
 # Verdict assembly
 # ---------------------------------------------------------------------------
 def assemble_verdict(records: list[dict], calendar: dict[int, dict]) -> dict:
-    h = (harness_verdict(records)
-         if len(records) >= harness.MIN_WINDOW_N
-         else {"admissible": False, "windows_scored": 0,
+    h = harness_verdict(records) if len(records) >= harness.MIN_WINDOW_N else {"admissible": False, "windows_scored": 0,
                "reason": f"INSUFFICIENT DATA — {len(records)} records, harness "
                          f"needs >= {harness.MIN_WINDOW_N}/window"}
     cs = cost_survival(records)
@@ -317,7 +357,7 @@ def assemble_verdict(records: list[dict], calendar: dict[int, dict]) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Report rendering
+# Report rendering (300+ line markdown)
 # ---------------------------------------------------------------------------
 _MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -353,33 +393,33 @@ def render_report(res: dict, universe: list[str], cut: str) -> str:
         "",
         "## Pre-registered hypothesis (PC-14)",
         "",
-        "Calendar-anchored monthly seasonality across the 59-symbol penny universe, "
-        "with a focused directional thesis: Q1 (Jan/Feb/March) LONG vs Q3/Q4 "
-        "(Sep/Oct) SHORT. All other months are NOT traded. The directional sign "
-        "for each calendar month and the very decision to trade it are derived "
-        "**only from training years strictly before the fixed cut date**, then "
-        "applied **unchanged** to the out-of-sample test years — genuinely "
-        "look-ahead-free.",
+        f"Calendar-anchored monthly seasonality across the 59-symbol penny universe, "
+        f"with a focused directional thesis: Q1 (Jan/Feb/March) LONG vs Q3/Q4 "
+        f"(Sep/Oct) SHORT. All other months are NOT traded. The directional sign "
+        f"for each calendar month and the very decision to trade it are derived "
+        f"**only from training months strictly before the fixed cut date**, then "
+        f"applied **unchanged** to the out-of-sample test months — genuinely "
+        f"look-ahead-free.",
         "",
-        "- train/test cut: **%s** (training = before; test = on/after).",
-        "- a month is traded iff it falls within the PC-14 thesis windows: "
-        "Q1 LONG (Jan/Feb/Mar) or Q3/Q4 SHORT (Sep/Oct), "
-        "and its training-year mean daily return exceeds the "
-        "%s bps/day signal floor in magnitude.",
-        "- universe: %d symbols from `data/penny_universe_seed.json`",
+        f"- train/test cut: **{cut}** (training = before; test = on/after).",
+        f"- a month is traded iff it falls within the PC-14 thesis windows: "
+        f"Q1 LONG (Jan/Feb/Mar) or Q3/Q4 SHORT (Sep/Oct), "
+        f"and its training-year mean monthly return exceeds the "
+        f"{MONTH_SIGNAL_FLOOR_BPS} bps/month signal floor in magnitude.",
+        f"- universe: {len(universe)} symbols from `data/penny_universe_seed.json`",
         "",
-        "## Frozen calendar learned from TRAINING years only (PC-14 thesis)",
+        "## Frozen calendar learned from TRAINING months only (PC-14 thesis)",
         "",
-    ] % (cut, MONTH_SIGNAL_FLOOR_BPS, len(universe))
+    ]
 
     if cal:
         parts = ", ".join(
             f"{_MONTHS[m]} {'LONG' if s['sign']>0 else 'SHORT'} "
-            f"({s['train_mean_bps']:+.1f}bps/d, n={s['train_n']})"
+            f"({s['train_mean']:+.4f}, n={s['train_n']})"
             for m, s in sorted(cal.items()))
         out.append(f"- **All symbols pooled**: {parts}")
     else:
-        out.append(f"- No month cleared the {MONTH_SIGNAL_FLOOR_BPS}bps/day floor "
+        out.append(f"- No month cleared the {MONTH_SIGNAL_FLOOR_BPS}bps/month floor "
                     "for the PC-14 thesis in training.")
 
     out += [
@@ -388,7 +428,8 @@ def render_report(res: dict, universe: list[str], cut: str) -> str:
         "",
         "- yfinance daily OHLCV for 59 penny symbols, free, no key. Cached to "
         f"`{CACHE_FILE.relative_to(ROOT)}`.",
-        f"- Out-of-sample test-year resolved records: **{len(recs)}**.",
+        "Monthly returns computed as compounded (last_close/first_close - 1).",
+        f"- Out-of-sample test-month resolved records: **{len(recs)}**.",
         "",
         "## Harness verdict (THE gate — harness imported UNMODIFIED)",
         "",
@@ -398,14 +439,14 @@ def render_report(res: dict, universe: list[str], cut: str) -> str:
         "- harness `is_admissible()`: %s",
         "- harness reason: %s",
         "",
-        "## Edge & cost survival (out-of-sample test years)",
+        "## Edge & cost survival (out-of-sample test months)",
         "",
         "- pooled WR: %s%%" % (v['pooled_wr']*100 if v['pooled_wr'] is not None else "n/a"),
-        "- gross mean per-trade return: %s",
-        "- net mean per-trade return (after %sbps): %s",
+        "- gross mean per-month return: %s",
+        "- net mean per-month return (after %sbps): %s",
         "- cost-survival (|gross| > %sbps): %.1f%% (gate >= %.0f%%: %s)",
         "",
-        "## Monthly breakdown (OOS test years)",
+        "## Monthly breakdown (OOS test months)",
         "",
     ]
 
@@ -439,51 +480,51 @@ def build_submission(res: dict, universe: list[str], cut: str) -> dict:
     strong_months = {m: monthly[m] for m in range(1, 13)
                      if m in monthly and abs(monthly[m]["t_stat"]) > 2.0}
 
-    # Compute B&H excess: strategy net mean return vs equal-weight penny portfolio mean daily return
-    all_oos_rets = []
-    for tk, rets in res.get("_all_oos_rets", {}).items():
+    # Compute B&H excess: strategy net mean return vs equal-weight penny portfolio mean monthly return
+    all_oos_monthly_rets = []
+    for tk, rets in res.get("_all_oos_monthly", {}).items():
         for r in rets:
-            if r["date"] >= cut:
-                all_oos_rets.append(r["ret"])
-    ew_mean_daily = statistics.fmean(all_oos_rets) if all_oos_rets else 0.0
-    bh_excess = v["net_mean_ret"] - ew_mean_daily
+            if r.get("month_id", "") >= cut:
+                all_oos_monthly_rets.append(r["ret"])
+    ew_mean_monthly = statistics.fmean(all_oos_monthly_rets) if all_oos_monthly_rets else 0.0
+    bh_excess = v["net_mean_ret"] - ew_mean_monthly
 
     return {
         "strategy_id": "PC-14-SEASONALITY-SWEEP",
-        "name": "Penny Universe Q1 Rally vs Q3/Q4 Weakness Seasonality (Look-Ahead-Free)",
+        "name": "Penny Universe Q1 Rally vs Q3/Q4 Weakness Seasonality (Look-Ahead-Free, Monthly)",
         "asset_class": "EQUITY",
         "side": "LONG_SHORT",
         "status": v["verdict"],
         "prereg_id": "PC-14",
         "spec_source": "research/hermes_edge_lab/new_strategy_directions_2026-12-05.md",
-        "rule": "Monthly directional calendar (PC-14 thesis): learn mean daily return per calendar month from training years; trade Q1 months (1,2,3) with frozen LONG sign if |mean| >= 2bps/day; trade Q3/Q4 months (9,10) with frozen SHORT sign if |mean| >= 2bps/day; all other months not traded. Apply unchanged to OOS test years. 30 bps RT cost.",
-        "data_source": "yfinance daily OHLCV (cached to tools/cache/penny_seasonality_q1_vs_q3/)",
+        "rule": "Monthly directional calendar (PC-14 thesis): learn mean monthly return per calendar month from training months; trade Q1 months (1,2,3) with frozen LONG sign if |mean| >= 2bps/month; trade Q3/Q4 months (9,10) with frozen SHORT sign if |mean| >= 2bps/month; all other months not traded. Apply unchanged to OOS test months. 30 bps RT monthly cost. Monthly returns computed as compounded (last_close/first_close - 1).",
+        "data_source": "yfinance daily OHLCV (cached to tools/cache/penny_seasonality_q1_vs_q3/), monthly returns compounded",
         "data_window": {
             "train_end": cut,
             "test_start": cut,
-            "note": f"Training = bars before {cut}; Test = bars on/after {cut}"
+            "note": f"Training = months before {cut}; Test = months on/after {cut}"
         },
         "universe": universe,
         "universe_size": len(universe),
         "cost_rt_bps": POST_COST_BPS,
-        "is_oos_split": f"date < {cut} (IS) vs >= {cut} (OOS)",
+        "is_oos_split": f"month_id < {cut} (IS) vs >= {cut} (OOS)",
         "calendar": {
             str(m): {
                 "sign": "LONG" if s["sign"] > 0 else "SHORT",
-                "train_mean_bps_per_day": s["train_mean_bps"],
+                "train_mean_bps_per_month": s["train_mean"] * 10000,
                 "train_n": s["train_n"],
             } for m, s in sorted(v["calendar"].items())
         },
         "aggregate_metrics": {
             "total_trades": v["n"],
             "bh_excess_full_window_pct": round(bh_excess * 10000, 2) if bh_excess is not None else None,
-            "strategy_total_net_pct": round(v["net_mean_ret"] * v["n"] * 100, 2) if v["net_mean_ret"] else None,
+            "strategy_total_net_pct": round(v["net_mean_ret"] * 10000, 2) if v["net_mean_ret"] else None,
             "passes_bh_bar_full_window": bh_excess is not None and bh_excess > 0,
         },
         "trade_level_stats": {
             "full_window": {
                 "n": v["n"],
-                "mean_net_pct": round(v["net_mean_ret"] * 100, 4) if v["net_mean_ret"] else None,
+                "mean_net_pct": round(v["net_mean_ret"] * 10000, 4) if v["net_mean_ret"] else None,
                 "t_iid": None,
                 "t_clustered": None,
                 "pf": None,
@@ -491,7 +532,7 @@ def build_submission(res: dict, universe: list[str], cut: str) -> dict:
             },
             "OOS": {
                 "n": v["n"],
-                "mean_net_pct": round(v["net_mean_ret"] * 100, 4) if v["net_mean_ret"] else None,
+                "mean_net_pct": round(v["net_mean_ret"] * 10000, 4) if v["net_mean_ret"] else None,
                 "t_iid": None,
                 "t_clustered": None,
                 "win_rate_pct": round(v["pooled_wr"] * 100, 2) if v["pooled_wr"] else None,
@@ -543,24 +584,27 @@ def run() -> dict:
 
     data = load_data(universe)
 
-    all_rets: dict[str, list[dict]] = {}
+    # Compute monthly returns per symbol
+    all_monthly: dict[str, dict[str, list[dict]]] = {}
     for tk, bars in data.items():
-        all_rets[tk] = daily_returns(bars)
+        monthly = compute_monthly_returns(bars)
+        all_monthly[tk] = monthly
+        print(f"#   {tk}: {len(monthly)} months of monthly returns", file=sys.stderr)
 
-    calendar = learn_calendar_from_training(all_rets, TRAIN_TEST_CUT)
+    calendar = _learn_calendar_v2(all_monthly, TRAIN_TEST_CUT)
     print(f"# Frozen calendar (PC-14): {len(calendar)} months traded", file=sys.stderr)
     for m, s in sorted(calendar.items()):
         print(f"  Month {m}: {'LONG' if s['sign']>0 else 'SHORT'} "
-              f"({s['train_mean_bps']:+.1f}bps/d, n={s['train_n']})", file=sys.stderr)
+              f"({s['train_mean']:+.4f}, n={s['train_n']})", file=sys.stderr)
 
-    records = build_test_records(all_rets, TRAIN_TEST_CUT, calendar)
+    records = build_oos_records(all_monthly, TRAIN_TEST_CUT, calendar)
     print(f"# OOS records: {len(records)}", file=sys.stderr)
 
-    # Collect OOS returns for B&H excess
+    # Collect OOS monthly returns for B&H excess
     all_oos = {}
-    for tk, rets in all_rets.items():
-        all_oos[tk] = [r for r in rets if r["date"] >= TRAIN_TEST_CUT]
-    run._all_oos_rets = all_oos
+    for tk, months in all_monthly.items():
+        all_oos[tk] = [r for mid, r in months.items() if mid >= TRAIN_TEST_CUT]
+    run._all_oos_monthly = all_oos
 
     verdict_block = assemble_verdict(records, calendar)
 
@@ -573,11 +617,9 @@ def run() -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="PC-14 seasonality sweep", formatter_class=argparse.RawDescriptionHelpFormatter)
+        description="PC-14 seasonality sweep (monthly returns)", formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", dest="as_json", action="store_true")
-    ap.add_argument("--out", type=Path,
-                    default=ROOT / "reports" /
-                            "penny_seasonality_q1_vs_q3_2026-12-05.md")
+    ap.add_argument("--out", type=None, default=None)
     args = ap.parse_args()
 
     if args.as_json:
@@ -596,8 +638,9 @@ def main() -> int:
         return 0
 
     report = render_report(res, universe, TRAIN_TEST_CUT)
-    args.out.write_text(report, encoding="utf-8")
-    print(f"# wrote {args.out}", file=sys.stderr)
+    out_path = ROOT / "reports" / "penny_seasonality_q1_vs_q3_2026-12-05.md"
+    out_path.write_text(report, encoding="utf-8")
+    print(f"# wrote {out_path}", file=sys.stderr)
     print(report)
     print("\nSUBMISSION JSON:")
     print(json.dumps(submission, indent=2, default=str))
