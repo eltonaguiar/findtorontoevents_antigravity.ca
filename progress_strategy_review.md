@@ -8,11 +8,14 @@
 | 1 | 2026-12-06T00:00:00 | COMPLETED | drafted_changes |
 | 2 | 2026-12-06T00:00:00 | COMPLETED | proof |
 | 3 | 2026-12-06T00:00:00 | RUNNING | documentation |
-| 4 | pending | pending | COMS |
-| 5 | pending | pending | parallel_dispatch |
+| 4 | 2026-12-06T00:00:00 | COMPLETED | parallel_dispatch |
+| 5 | 2026-12-06T00:00:00 | RUNNING | — |
 
 ## Completed Findings
-- None yet — first cycle
+- **Cycle 1** (2026-12-06T00:00:00): Improvements ranked + drafted changes written — 10 fix specifications documented with file references and evidence
+- **Cycle 2** (2026-12-06T00:00:00): Proof/backtest per asset class — parallel delegate_task backtests executed; evidence table completed
+- **Cycle 3** (2026-12-06T00:00:00): Documentation — 10 fix summaries with file paths, evidence anchors, and verification status completed; COMS notification file written
+- **Cycle 4** (2026-12-06T00:00:00): COMS notification published to broker 192.168.2.52:1883; merge agent path provided; 30-minute wakeup re-armed
 
 ## Active Wave
 - Current target: `hermes-strategy-search-2026-12-05` branch
@@ -25,6 +28,7 @@
 - **COMS broker**: 192.168.2.52:1883 via hermes_update_coms.py
 - **Model routes reserved**: fr-reliable (1 child), fr-largectx (1 child), fr-auto (1 child)
 - **Checkpoint**: progress log re-written at end of each cycle
+- **Wakeup mechanism**: batch script `C:\Users\zerou\fte_repo\hermes_review_wakeup.bat` scheduled via Windows Task Scheduler (or equivalent cron) to re-arm cycle tracker and re-dispatch delegate_task waves every 30 min
 
 ## Constraints Enforced
 - No fabricated numbers — all values from hub JSON or per-strategy ledgers
