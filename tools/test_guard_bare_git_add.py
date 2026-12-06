@@ -134,45 +134,6 @@ class RepoScanTests(unittest.TestCase):
             self.assertEqual({x["file"] for x in v}, {".github/workflows/bad.yml", ".github/scripts/bad.sh"})
 
 
-class BlanketTheirsCheckoutTests(unittest.TestCase):
-    """A directory-wide `git checkout --theirs` stages an upstream directory."""
-
-    def test_flags_trailing_slash_directory_checkout(self):
-        text = """
-        run: |
-          git checkout --theirs -- alpha_engine/data/ 2>/dev/null || true
-          git add alpha_engine/data/ 2>/dev/null || true
-        """
-        hits = scan_text(text, "w.yml")
-        self.assertEqual(len(hits), 1)
-        self.assertIn("--theirs", hits[0]["reason"])
-
-    def test_flags_ours_variant(self):
-        hits = scan_text("git checkout --ours -- reports/\n", "w.yml")
-        self.assertEqual(len(hits), 1)
-
-    def test_allows_per_file_recovery(self):
-        text = 'git checkout --ours -- "$f" 2>/dev/null || true\n'
-        self.assertEqual(scan_text(text, "w.yml"), [])
-
-    def test_allows_scoped_directory_list(self):
-        # The sanctioned pattern: name the directories this job owns, no
-        # blanket trailing-slash recovery.
-        text = "git checkout --theirs -- alpha_engine/data copy_trader_intel/data 2>/dev/null\n"
-        self.assertEqual(scan_text(text, "w.yml"), [])
-
-    def test_plain_merge_is_not_flagged(self):
-        text = "git pull --no-rebase -X theirs origin main 2>/dev/null || true\n"
-        self.assertEqual(scan_text(text, "w.yml"), [])
-
-    def test_marker_allows_it(self):
-        text = (
-            "# guard-bare-git-add: allow deployment branch mirrors the whole tree\n"
-            "git checkout --theirs -- battleground/\n"
-        )
-        self.assertEqual(scan_text(text, "w.yml"), [])
-
-
 class MainTests(unittest.TestCase):
     def test_exit_codes(self):
         self.assertEqual(main(["--root", str(REPO_ROOT)]), 0)

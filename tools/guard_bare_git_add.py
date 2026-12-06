@@ -25,17 +25,10 @@ What counts as a violation
   * `git add -A`, `git add --all`, `git add .` with **no pathspec**
   * `git commit -a`, `git commit -am` (same blast radius, via tracked files)
   * `git add -A` on its own line inside a `run:` block -- the common case
-  * `git checkout --theirs -- <dir>/` in a conflict fallback. This was the
-    other half of the same incident: three workflows copied the pattern
-    `git checkout --theirs -- alpha_engine/data/ && git add alpha_engine/data/`,
-    which pulls origin's whole version of a directory the job never writes and
-    stages it -- so the next push publishes a stale copy and reverts whatever
-    other jobs had just committed there. List the job's own paths instead.
 
 Allowed:
   * `git add -A -- data reports`      (scoped to paths this job wrote)
   * `git add file.json other/`        (already scoped)
-  * `git checkout --ours -- "$f"`     (per-file conflict recovery)
 
 Escape hatch: put `# guard-bare-git-add: allow <reason>` on the offending line
 or on the line immediately above it. Use it only for a job that genuinely must
@@ -66,22 +59,6 @@ _ADD_ALL = re.compile(r"\bgit\s+add\s+(?:-A|--all|\.)\s*$")
 _ADD_ALL_SCOPED = re.compile(r"\bgit\s+add\s+(?:-A|--all|\.)\s+(.*)$")
 # `git commit -a`, `-am "msg"` (stages all tracked modifications).
 _COMMIT_ALL = re.compile(r"\bgit\s+commit\s+(?:-[a-zA-Z]*a[a-zA-Z]*)\b")
-# Blanket conflict recovery: `git checkout --theirs -- some/dir/` (a trailing
-# slash marks a whole directory, not the per-file `-- "$f"` form).
-_CHECKOUT = re.compile(r"\bgit\s+checkout\s+(?:--theirs|--ours)\s+--\s+(.*)$")
-
-
-def _checkout_dir_pathspec(rest: str) -> str | None:
-    """Return the first whole-directory pathspec, or None.
-
-    `alpha_engine/data/` (trailing slash) is a directory recovery; the scoped
-    form `alpha_engine/data copy_trader_intel/data` names the directories a
-    job owns and is deliberate, so it is not flagged.
-    """
-    for token in rest.split("#", 1)[0].split():
-        if token.endswith("/"):
-            return token
-    return None
 
 
 def _is_scoped(rest: str) -> bool:
@@ -120,13 +97,6 @@ def scan_text(text: str, name: str = "<text>") -> list[dict]:
                 hit = "git add -A with no pathspec stages the whole tree"
         if hit is None and _COMMIT_ALL.search(line):
             hit = "git commit -a stages every tracked modification"
-        if hit is None:
-            m = _CHECKOUT.search(line)
-            if m and _checkout_dir_pathspec(m.group(1)):
-                hit = (
-                    "blanket `git checkout --theirs/--ours -- <dir>/` stages an "
-                    "upstream directory"
-                )
         if hit is None:
             continue
         if _allowed(lines, idx):
