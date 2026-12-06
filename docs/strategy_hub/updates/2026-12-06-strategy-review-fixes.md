@@ -231,4 +231,43 @@ OPTIONS 1,098 (+0.14%, 0.48, 1.05, 50.8) · PENNY 693 (+2.56%, 2.61, 1.43, 46.0)
 OOS verdicts per class (benchmark blocks): BOND 26 LAGS · COMMODITY 11 LAGS/5 BEATS ·
 CRYPTO 14 LAGS/18 BEATS · EQUITY 24 LAGS/11 BEATS · ETF 17 LAGS/5 BEATS/1 IS ·
 FOREX 16 LAGS/2 BEATS · FUTURES 9 LAGS/7 BEATS · MEMECOIN 3 LAGS/2 BEATS ·
-OPTIONS 6 LAGS/1 BEATS · PENNY 5 LAGS/1 BEATS.
+|OPTIONS 6 LAGS/1 BEATS · PENNY 5 LAGS/1 BEATS.
+
+---
+
+## Cycle 7 (2026-12-06) — durable CI gate: stale anchors refused at the source
+
+**Finding.** The stale-anchor clobber (cache-less regens pushing deflated benchmark
+stamps to fte main) recurred across cycles. The Pages deploy gate
+(`PLAN/tools/ci_anchor_gate.py` in the review repo) caught it at deploy time, but
+the stale hub could still land on fte main first. Fix needed at the source of
+record, not only at deploy.
+
+**Fix applied.**
+- New `tools/ci_anchor_gate.py` (portable, stdlib-only): reads
+  `docs/strategy_hub/strategies_hub.json`; exits 1 when any of the four canonical
+  anchors deviates >0.10 pp or carries the wrong verdict (HERMES-N07 8.6 LAGS,
+  PC-09 11.9 LAGS, BOND_TLT_TREND 8.7 LAGS, ETF-SWEEP-1 9.0 BEATS), and when any
+  benchmarked row lacks the `ann_method` provenance stamp.
+- `.github/workflows/strategy-exploration.yml`: new "Anchor gate" step runs
+  **always** (`if: always()`), before Commit updates. On failure it restores the
+  canonical hub artifacts (`strategies_hub.json`, `strategies.html`, `strategies.json`)
+  from HEAD, re-runs the gate to verify the restore, and hard-fails the job if the
+  restore cannot be verified. Commit updates includes the hub files only when the
+  gate passed (`steps.gate.outputs.hub_canonical == true`), so a stale hub can
+  never be committed; exploration artifacts still land.
+
+**Verification (real execution).**
+- Gate PASS on canonical origin/main hub: exit 0, all four anchors OK, ann_method
+  184/184 stamped.
+- Gate FAIL on a synthetically stale hub (N07 -> 3.6 BEATS, ann_method removed):
+  exit 1, N07 mismatch flagged plus 1 missing ann_method stamp.
+- Independent subagent live audit: deployed Pages site == fte origin/main hub on
+  every checked field (count 292, generated_at identical 07:51:25.641428Z,
+  validation_errors=[], ann_method 184, proof_status 40, blank code_path 39, all
+  four anchors canonical); all 7 pages 200.
+- Independent subagent code review of commit `7eb785b902b` (gate step skipped when
+  exploration failed; stale hub could still be committed if restore failed) —
+  both findings fixed in follow-up commit `9c5bb0077be` and re-pushed.
+- Deploys: fte main `9c5bb0077be` (gate + hardening commits; hub artifacts
+  untouched by this cycle).
