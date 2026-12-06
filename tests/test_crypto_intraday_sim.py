@@ -113,17 +113,48 @@ class TestExitsAndGuardrails:
         reason, _, _ = sim.exit_check("bollinger_mr", pos, bars[1:], bars)
         assert reason == "TIME"
 
-    def test_trailing_dd_halts_slot(self, sim):
-        closed = [{"slot": "bollinger_mr", "pnl_pct": -2.5,
-                   "exit_ts": "2026-11-10T00:00:00+00:00"} for _ in range(5)]
+    def test_trailing_dd_halts_slot_in_r(self, sim):
+        # bollinger's stop is 4%, so 21 losses of -1R = 21R = 10.5% of account at
+        # 0.5%/R -> above the 10% halt. (The old raw-percent basis halted at 5.)
+        closed = [{"slot": "bollinger_mr", "pnl_pct": -4.0,
+                   "exit_ts": "2026-11-10T00:00:00+00:00"} for _ in range(21)]
         g = sim.slot_guardrails("bollinger_mr", closed, "2026-11-19")
         assert g["status"] == "HALTED"
+        assert g["max_dd_r"] == pytest.approx(21.0)
+        assert g["max_dd_equity_pct"] == pytest.approx(10.5)
+
+    def test_small_raw_drawdown_does_not_halt_under_20r(self, sim):
+        # the three real halts were 2.9-6R: they must be ACTIVE on the R basis
+        closed = [{"slot": "bollinger_mr", "pnl_pct": -4.0,
+                   "exit_ts": "2026-11-10T00:00:00+00:00"} for _ in range(6)]
+        g = sim.slot_guardrails("bollinger_mr", closed, "2026-11-19")
+        assert g["status"] == "ACTIVE"
+        assert g["max_dd_equity_pct"] == pytest.approx(3.0)
+        assert g["max_dd_raw_pct"] == pytest.approx(24.0)
+
+    def test_r_normalises_the_two_stop_sizes(self, sim):
+        # -8% on a 4%-stop slot and -4% on a 2%-stop slot are both 2R
+        a = sim.slot_guardrails("bollinger_mr", [
+            {"slot": "bollinger_mr", "pnl_pct": -8.0,
+             "exit_ts": "2026-11-10T00:00:00+00:00"}], "2026-11-19")
+        b = sim.slot_guardrails("btc_4h_rsi_macd", [
+            {"slot": "btc_4h_rsi_macd", "pnl_pct": -4.0,
+             "exit_ts": "2026-11-10T00:00:00+00:00"}], "2026-11-19")
+        assert a["max_dd_r"] == b["max_dd_r"] == pytest.approx(2.0)
+        assert a["max_dd_equity_pct"] == b["max_dd_equity_pct"] == pytest.approx(1.0)
 
     def test_daily_loss_pauses_slot(self, sim):
-        closed = [{"slot": "vwap_reversion", "pnl_pct": -3.5,
+        # 3% of account = 6R at 0.5%/R = -24% on a 4%-stop slot
+        closed = [{"slot": "vwap_reversion", "pnl_pct": -25.0,
                    "exit_ts": "2026-11-19T04:00:00+00:00"}]
         g = sim.slot_guardrails("vwap_reversion", closed, "2026-11-19")
         assert g["status"] == "PAUSED"
+
+    def test_daily_loss_below_six_r_does_not_pause(self, sim):
+        closed = [{"slot": "vwap_reversion", "pnl_pct": -3.5,
+                   "exit_ts": "2026-11-19T04:00:00+00:00"}]
+        g = sim.slot_guardrails("vwap_reversion", closed, "2026-11-19")
+        assert g["status"] == "ACTIVE"
 
     def test_small_n_is_no_judgment(self, sim):
         g = sim.slot_guardrails("btc_4h_rsi_macd", [], "2026-11-19")
@@ -131,11 +162,11 @@ class TestExitsAndGuardrails:
         assert g["judgment"].startswith("no_judgment")
 
     def test_halted_slot_takes_no_new_entries_but_run_closes_positions(self, sim):
-        # Seed a losing history that halts bollinger_mr, then run a tick with
-        # a tape that would otherwise trigger an entry.
-        for _ in range(5):
+        # Seed a losing history that halts bollinger_mr (21R > the 10% / 0.5%-per-R
+        # halt), then run a tick with a tape that would otherwise trigger an entry.
+        for _ in range(21):
             sim._append_log({"event": "CLOSE", "slot": "bollinger_mr",
-                             "pnl_pct": -2.5,
+                             "pnl_pct": -4.0,
                              "exit_ts": "2026-11-10T00:00:00+00:00"})
         bars = _flat_bars(60)
         bars[-1] = _bar(bars[-1]["timestamp"], 100, 100, 88, 88)

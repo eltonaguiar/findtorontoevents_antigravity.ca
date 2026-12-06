@@ -3,31 +3,55 @@
     "bollinger_mr": {
       "consistency_flag": false,
       "cum_pnl_pct": -14.3579,
+      "cum_r": -3.5895,
+      "halt_basis": "r",
       "judgment": "no_judgment: n<20",
-      "max_dd_pct": 24.0091,
+      "max_dd_equity_pct": 3.0011,
+      "max_dd_pct": 3.0011,
+      "max_dd_r": 6.0023,
+      "max_dd_raw_pct": 24.0091,
       "n_closed": 8,
-      "reason": "trailing drawdown 24.0% > 10.0%",
-      "status": "HALTED",
+      "reason": null,
+      "risk_pct_per_r": 0.5,
+      "status": "ACTIVE",
+      "stop_pct": 4.0,
+      "today_pnl_equity_pct": 0.0,
       "today_pnl_pct": 0.0
     },
     "btc_4h_rsi_macd": {
       "consistency_flag": false,
       "cum_pnl_pct": -4.0,
+      "cum_r": -2.0,
+      "halt_basis": "r",
       "judgment": "no_judgment: n<20",
-      "max_dd_pct": 12.0,
+      "max_dd_equity_pct": 3.0,
+      "max_dd_pct": 3.0,
+      "max_dd_r": 6.0,
+      "max_dd_raw_pct": 12.0,
       "n_closed": 8,
-      "reason": "trailing drawdown 12.0% > 10.0%",
-      "status": "HALTED",
+      "reason": null,
+      "risk_pct_per_r": 0.5,
+      "status": "ACTIVE",
+      "stop_pct": 2.0,
+      "today_pnl_equity_pct": 0.0,
       "today_pnl_pct": 0.0
     },
     "vwap_reversion": {
       "consistency_flag": false,
       "cum_pnl_pct": -11.5229,
+      "cum_r": -2.8807,
+      "halt_basis": "r",
       "judgment": "no_judgment: n<20",
-      "max_dd_pct": 11.5229,
+      "max_dd_equity_pct": 1.4404,
+      "max_dd_pct": 1.4404,
+      "max_dd_r": 2.8807,
+      "max_dd_raw_pct": 11.5229,
       "n_closed": 2,
-      "reason": "trailing drawdown 11.5% > 10.0%",
-      "status": "HALTED",
+      "reason": null,
+      "risk_pct_per_r": 0.5,
+      "status": "ACTIVE",
+      "stop_pct": 4.0,
+      "today_pnl_equity_pct": 0.0,
       "today_pnl_pct": 0.0
     }
   },
@@ -36,6 +60,33 @@
   "min_n_before_judgment": 20,
   "paper_only": true,
   "positions": {},
+  "rearms": [
+    {
+      "at": "2026-12-06T04:52:51.193801+00:00",
+      "basis": {
+        "daily_loss_pause_pct": 3.0,
+        "halt_basis": "r",
+        "risk_pct_per_r": 0.5,
+        "trailing_dd_halt_pct": 10.0
+      },
+      "max_dd_equity_pct": {
+        "bollinger_mr": 3.0011,
+        "btc_4h_rsi_macd": 3.0,
+        "vwap_reversion": 1.4404
+      },
+      "note": "amendment 2026-12-06: guardrail re-based on R at 0.5% of account per R (H-2026-11-19-01/-02/-07)",
+      "status_after": {
+        "bollinger_mr": "ACTIVE",
+        "btc_4h_rsi_macd": "ACTIVE",
+        "vwap_reversion": "ACTIVE"
+      },
+      "status_before": {
+        "bollinger_mr": "HALTED",
+        "btc_4h_rsi_macd": "HALTED",
+        "vwap_reversion": "HALTED"
+      }
+    }
+  ],
   "universe": [
     "BTCUSDT",
     "ETHUSDT",
