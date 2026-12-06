@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-06
 **Tool added:** `tools/normalize_asset_class.py`
-**Producers fixed:** `alpha_engine/isolated_signal_integrator.py`, `audit_trail/dashboard_generator.py`
+**Producer fixed:** `alpha_engine/isolated_signal_integrator.py`
 
 ## What was broken
 
@@ -21,8 +21,13 @@ Two producers were still emitting the alias:
 - `alpha_engine/isolated_signal_integrator.py` — `_classify_symbol()` returned `"STOCKS"`
   for bare equity tickers, and `_map_db_asset_class_field()` folded `equity`, `etf`,
   `stock` and `stocks` all into `"STOCKS"`.
-- `audit_trail/dashboard_generator.py` — had **two contradictory** alias maps: line 6944
-  `"STOCKS": "STOCK"` and line 6966 `"STOCKS": "EQUITY"`. Whichever ran decided the bucket.
+`audit_trail/dashboard_generator.py` also has **two contradictory** alias maps — line 6944
+`"STOCKS": "STOCK"` and line 6966 `"STOCKS": "EQUITY"` — and I started by changing 6944 to
+`EQUITY` for consistency. That broke `tests/test_nc_asset_category_for_pick.py::[pick7-STOCK]`,
+which pins `STOCKS -> STOCK` as the dashboard's display contract. **Reverted**: the
+inconsistency is real and still there, but it is a display mapping covered by a deliberate
+spec, not a pick-book label, and rewriting that spec is a separate decision from removing the
+alias from the data. Left as-is and reported rather than quietly redefined.
 
 ## What changed
 
@@ -44,10 +49,9 @@ schema. Rewritten rows are tagged `_asset_class_normalized: true`.
 Frozen run artefacts (`2026-11-14/**`, `final_2026_11_14/**`) are deliberately excluded —
 those are historical snapshots and must keep the labels their runs actually produced.
 
-**Producers now emit one label.** `_classify_symbol()` returns `EQUITY`; the DB-field mapper
-maps `equity`/`stock`/`stocks`/`equities` → `EQUITY` and keeps `etf` → `ETF` (it previously
-collapsed ETFs into `STOCKS` as well, which was a second latent split).
-`dashboard_generator`'s two maps now agree on `EQUITY`.
+**The producer now emits one label.** `_classify_symbol()` returns `EQUITY`; the DB-field
+mapper maps `equity`/`stock`/`stocks`/`equities` → `EQUITY` and keeps `etf` → `ETF` (it
+previously collapsed ETFs into `STOCKS` as well, which was a second latent split).
 
 ## Verification
 
