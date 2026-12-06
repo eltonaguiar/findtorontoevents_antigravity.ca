@@ -759,6 +759,20 @@ def reclassify_from_trades(rows, default_tier=None):
                 s["status"] = "CANDIDATE"
                 s["status_note"] = ("capped: %s evidence cannot be FORWARD/PROVEN"
                                     % (str(tier).upper() if tier else "unstated"))
+            # A t that cannot be computed is not a rung cleared. When the dates are
+            # lost (n_clusters == 1) the hub publishes t = null, the ladder falls
+            # through every t gate, and falsifier_check() can only say "not
+            # evaluable" - so a row whose dates vanished ranked ABOVE a row whose t
+            # was measured and failed. BOND_TIPS_BREAKEVEN_MOMENTUM (n 195),
+            # BOND_FOMC_RATE_DIRECTION_DRIFT (n 39) and FOREX_ZSCORE_REVERSION
+            # (n 244) all escaped their own t<2 falsifier that way. ACCUMULATING is
+            # a rung above OBSERVE, so cap it: losing dates must not make a row
+            # safer. A negative mean still eliminates (that test needs no t).
+            if t is None and s["status"] == "ACCUMULATING":
+                s["status"] = "OBSERVE"
+                s["status_note"] = ("capped: no admissible t (%s) - a row whose "
+                                    "significance cannot be measured does not rank"
+                                    % (ev.get("t_source") or "no date stamp"))
             # A family-proxy measurement is evidence about the FAMILY, not about the
             # row's own rule on its own symbols, so it may neither promote nor kill the
             # row. Without this cap the scanner silently eliminated 6 rows and promoted
@@ -3315,6 +3329,54 @@ def registry_coverage_panel(rows, registry_path=None):
            "".join(trs), more, unreg))
 
 
+def demote_ungrounded_claims(rows):
+    """A claimed n with no per-trade rows behind it is not evidence.
+
+    PROTOCOL.md requires per-trade rows precisely so a stranger can re-derive n,
+    mean, t and PF. A row that publishes those four numbers with no ledger is
+    unverifiable arithmetic: nobody can see whether one trade carried the mean, or
+    check a single entry or exit. The hub's own Audit tab already says "a number
+    that cannot be re-derived from real bars is not a number" - this applies it
+    instead of only reporting it.
+
+    The claim is KEPT under `evidence.claim` so the page can still show what was
+    submitted and by whom. What changes is that it stops being published AS a
+    measurement: n / mean / t / pf become null, the status drops to OBSERVE, and
+    INV-1 can no longer fire because no number is left pretending to be one.
+
+    ELIMINATED and RETIRED are left alone. A withdrawal is the submitter's own, and
+    a row killed on a claim we cannot check is not made safer by saying so.
+    """
+    demoted = []
+    for s in rows:
+        ev = s.get("evidence") or {}
+        n = ev.get("n")
+        if not isinstance(n, (int, float)) or n <= 0 or has_ledger(s):
+            continue
+        why = ("aggregate-only claim (n=%s) with no per-trade ledger: n/mean/t/pf "
+               "cannot be re-derived, so none of them is published and the row is "
+               "not ranked" % n)
+        if s.get("status") in ("ELIMINATED", "RETIRED"):
+            ev["measure_note"] = why
+            s["evidence"] = ev
+            continue
+        ev["claim"] = {"n": n, "mean_net_pct": ev.get("mean_net_pct"),
+                       "t": ev.get("t"), "pf": ev.get("pf"),
+                       "window": ev.get("window"),
+                       "note": "submitted aggregate; no per-trade rows supplied"}
+        ev["n"] = None
+        ev["mean_net_pct"] = None
+        ev["t"] = None
+        ev["pf"] = None
+        ev["measure_note"] = why
+        s["evidence"] = ev
+        s["status_before_unverified"] = s.get("status")
+        s["status"] = "OBSERVE"
+        s["status_source"] = "unverified claim - demoted to OBSERVE"
+        demoted.append((s.get("agent"), s["id"], n))
+    return demoted
+
+
 def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
@@ -3327,6 +3389,10 @@ def render(rows, errors, agents):
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
         _s["horizon"] = horizon_of(_s)
+    # A claim with no ledger stops being published as a measurement before the
+    # falsifier pass, so a kill/threshold test never runs on a number nobody can
+    # re-derive (and an n>=100 falsifier does not fire on unverifiable arithmetic).
+    demote_ungrounded_claims(rows)
     # The falsifier pass runs after the benchmark, because some falsifiers are
     # written against excess and cannot be evaluated before it exists.
     _falsifier_fired = apply_falsifiers(rows)
@@ -5290,6 +5356,12 @@ def recompute_status_from_ledger(r):
         st = "CANDIDATE"
         r["status_note"] = ("capped: %s evidence cannot be FORWARD/PROVEN"
                             % (str(tier).upper() if tier else "unstated"))
+    # Same cap as reclassify_from_trades: an unmeasurable t is not a rung cleared,
+    # so this late-attach path must not leave the row on ACCUMULATING either.
+    if st == "ACCUMULATING" and t is None:
+        st = "OBSERVE"
+        r["status_note"] = ("capped: no admissible t - a row whose significance "
+                            "cannot be measured does not rank")
     r["status"] = st
     r["status_source"] = "computed from ledger (attached after ingest)"
 
@@ -5978,6 +6050,7 @@ def main():
         for _s in counted:
             _s["benchmark"] = benchmark_vs_spy(_s)
             _s["horizon"] = horizon_of(_s)
+        demote_ungrounded_claims(counted)
         apply_falsifiers(counted)
         unfalsifiable = [s for s in counted
                          if ((s.get("evidence") or {}).get("n") or 0) >= 100
