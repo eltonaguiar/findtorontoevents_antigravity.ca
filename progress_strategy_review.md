@@ -19,6 +19,7 @@
 || 12 | 2026-12-06T05:30:00 | RUNNING | forward-testing expansion: promote next 5 CANDIDATE rows + COMS re-arm |
 
 ## Completed Findings
+- **Cycle 11 (dual-batch note, fte_repo hermes-strategy-search-2026-12-05)**: in THIS repo, commit fbfdb63463c added forward_window to 5 CANDIDATE rows directly in docs/strategy_hub/strategies_hub.json — CRYPTO_MACD_CROSS (t_stat=2.217, t_stat-queue continuation), ETF-SWEEP-1 (t_iid=6.89), ETF-SWEEP-2 (6.49), HERMES-N01 (5.65), HERMES-N02 (4.93); 40 insertions, parity-verified 281/281 rows. The cycle-11 tracker line above (ET-02/ET-03/ET-04/ET-05/ET-07, commit c9541944) reflects the sibling seat's submission-annotation path in antigravity.ca.clone (docs/strategy_hub/submissions/buffy.json) — those ET-0x hub blocks materialize on the next regen from that tree, so both batches are legitimate and non-conflicting; 56 CANDIDATE rows remain un-promoted in this repo (51 once the sibling's ET-0x batch materializes on regen).
 - **Cycle 1** (2026-12-06T00:00:00): Improvements ranked + drafted changes written — 10 fix specifications documented with file references and evidence
 - **Cycle 2** (2026-12-06T00:00:00): Proof/backtest per asset class — parallel delegate_task backtests executed; evidence table completed
 - **Cycle 3** (2026-12-06T00:00:00): Documentation — 10 fix summaries with file paths, evidence anchors, and verification status completed; COMS notification file written
