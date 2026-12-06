@@ -412,7 +412,17 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
     h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
-    if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
+    // --- OOS breakdown ---
+    if(d.forward_window){
+      h+='<div style="margin-top:10px"><b>Out-of-Sample Breakdown</b>';
+      h+='<div>n_trades: ' + ((d.forward_window&&d.forward_window.trades!=null)?String(d.forward_window.trades):'—') + '</div>';
+      h+='<div>mean_net_pct: ' + ((d.forward_window&&d.forward_window.mean_net_pct!=null)?String(d.forward_window.mean_net_pct)+'%':'—') + '</div>';
+      h+='<div>t_stat: ' + ((d.forward_window&&d.forward_window.t_stat!=null)?String(d.forward_window.t_stat):'—') + '</div>';
+      h+='<div>regime bull mean: —</div>';
+      h+='<div>regime bear mean: —</div>';
+      h+='</div>';
+    }
+    if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}</argument>
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     h+=k('symbols',(d.symbols||[]).join(', '));
     h+='<div><span class="k">code</span>'+(d.code_path
