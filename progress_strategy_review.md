@@ -16,7 +16,7 @@
 || 9 | 2026-12-06T04:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (FU_MULTI_TREND, ETF_MOM_126_3_42_21, ETF_SECTOR_ROT_63, MA_CROSS_RIBBON_QQQ, CRYPTO_BTC_TREND) — commit f16329ce30e |
 || 10 | 2026-12-06T04:30:00 | COMPLETED | regime filter v3 data population — sixty_three_low/sixty_three_hi added for all 66 CANDIDATE rows (commit eccb46448c2); COMS re-arm published |
 ||| 11 | 2026-12-06T05:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (ET-02, ET-03, ET-04, ET-05, ET-07); commits 9542b56852d (findtorontoevents_repo) + c9541944 (antigravity.ca.clone) |
-||| 12 | 2026-12-06T05:30:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (CR-05, CR-09, EQ-03, EQ-04, EQ-05); commits 104f7975ce9 (this repo, hub evidence blocks) + 482851408dd (findtorontoevents_repo) + 5163870a (antigravity.ca.clone) submission annotations; submissions/hermes.json rebuilt from corrupted .bak (sibling note); COMS re-arm published |
+||| 12 | 2026-12-06T05:30:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (CR-05, CR-09, EQ-03, EQ-04, EQ-05); commits 104f7975ce9 (this repo, hub evidence blocks) + 482851408dd re-applied as e8b05fc4e929 (findtorontoevents_repo, dropped by a concurrent 06:06 reset) + 5163870a (antigravity.ca.clone) submission annotations; submissions/hermes.json rebuilt from corrupted .bak (sibling note); COMS re-arm published |
 ||| 13 | 2026-12-06T06:00:00 | COMPLETED | forward_window added to 5 CANDIDATE rows (KYT-03, KYT-02, KYT-01, S1-MIMO, EQ-07); commit to ag_repo d75d5735dcd; excluded penny/memecoin per constraint |
 ||| 14 | 2026-12-06T06:30:00 | RUNNING | forward-testing expansion: promote next 5 CANDIDATE rows + COMS re-arm |
 
