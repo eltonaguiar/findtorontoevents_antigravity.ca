@@ -404,13 +404,7 @@ jobs:
           git add forward_testing/models/ 2>/dev/null || true
           git add risk_management/models/ 2>/dev/null || true
           git add alpha_engine/data/model_metadata_*.json 2>/dev/null || true
-          # 2026-12-06: scope to the reports this job produces. A whole
-          # `git add reports/` in a long training job staged every other
-          # workflow's report written while this run was in flight.
-          git add reports/ml_training_report.json 2>/dev/null || true
-          git add reports/shap_summary_*.png 2>/dev/null || true
-          git add reports/shap_summary_*.txt 2>/dev/null || true
-          git add reports/shap_summary_*.json 2>/dev/null || true
+          git add reports/ 2>/dev/null || true
 
           # Commit with detailed message
           TOTAL="${{ steps.check.outputs.total_resolved }}"

@@ -610,3 +610,46 @@ declaration becomes evidence.
   frozen-rule trackers; only the ETF five were byte-for-byte replayable from the daily
   OHLC panel. (2) BOND/FOREX OOS data-quality lane stands (honest fails 6/5; data
   acquisition is the unblocking path, no gate relaxation).
+
+### Cycle 18 (2026-12-06) — apply_oos_split key-family fix: 19 rows gain a holdout, 3 honest BOND eliminations
+
+- Finding: `apply_oos_split()` selected and sorted trades on `entry_ts`/`exit_ts` only.
+  Thirty hub rows carry their ledger stamped `entry_date` (24) or `entry_utc` (6), so every
+  one of them was silently skipped and never received an OOS block. 40 of the 67 BOND/FOREX
+  rows had `oos = None`, which read on the page as "no data" rather than "not tested". This is
+  the same key-family bug class already fixed for `benchmark_vs_spy` / `last_closed_trade`.
+- Fix: added `_trade_entry_key()` / `_trade_exit_key()` with the `_ts -> _date -> _utc`
+  fallback; every other line of the split is unchanged (min 40 trades, 60/40 chronological
+  cut, >=30 trades per side, `OOS_FAILS -> ELIMINATED` contract untouched). No threshold was
+  relaxed.
+- Regen: `python tools/strategy_hub.py` on a clean worktree of origin/main (de055388) with the
+  full-history SPY cache (1993-01-29 .. 2026-12-04, NOT the 10y yfinance fallback).
+  296 rows, 52 agents, `validation_errors` 0.
+- Result vs the pre-fix hub: rows carrying an OOS block 119 -> 138 (+19 gained, 0 lost,
+  0 numeric drift on the 119 existing blocks — same n / mean / cutoff). Status flips, all via
+  `status_source = "out-of-sample split"` with verdict OOS_FAILS:
+  BOND_CREDIT_MOMENTUM, BOND_DUAL_MOM_ABS, BOND_AGGREGATE_CREDIT_MOMENTUM
+  (ACCUMULATING -> ELIMINATED). Board status: ELIMINATED 81 -> 84, ACCUMULATING 68 -> 65.
+  The 19 newly-tested rows split 10 OOS_FAILS / 9 OOS_WEAK — none OOS_HOLDS.
+- Anchors unchanged and canonical: HERMES-N07 8.6 LAGS, PC-09 11.9 LAGS,
+  BOND_TLT_TREND 8.7 LAGS, ETF-SWEEP-1 9.0 BEATS; `ann_method` 187/187 benchmark rows;
+  `forward_window` 11 ids preserved.
+- Source-consistency side-fix: origin/main's committed hub already carried BH-ES / BH-IEF /
+  BH-TLT (generated from a newer 134-row buffy.json) while the committed submission file had
+  131 rows, so a clean regen would have dropped those 3 rows. Their row objects were restored
+  into `docs/strategy_hub/submissions/buffy.json` from the published hub (25 embedded trades
+  each) and the regen keeps 296 rows.
+- Deploy: fte main a9ad0749 (generator + submissions + 7 regenerated artifacts). Review
+  mirror synced: strategies_hub.json, strategies.html, strategies.json, drilldown_v4.html,
+  trade_log.csv, all_trades.json, all_trades.csv; `docs/code/tools/stamp_entry_conditions.py`
+  staged for the CR-RSI5070-US code link. Local gates: js_lint PASS,
+  check_code_links OK (296 rows / 67 code_paths staged / 0 declared missing),
+  check_ledger_integrity OK (0 critical).
+- Proof per class -> `diag/proof_per_class_cycle18.json` (per-row stats then class
+  aggregation; no pooled NAV). BOND 31 rows / 3,653 trades, weighted mean 0.037%/trade,
+  0 rows t>=2; FOREX 19 / 11,901, weighted mean -0.006, 1 row t>=2; CRYPTO 32 / 15,971
+  weighted mean 3.78; EQUITY 36 / 7,854 mean 1.45; ETF 24 / 7,836 mean 0.83. No gate
+  relaxation: BOND/FOREX remain honest fails.
+- Next: CR-05 / CR-09 / EQ-03 need real-input feeds (stablecoin supply, memecoin flow, EPS
+  surprise) rather than a price replay; BOND/FOREX data-acquisition lane stands; confirm the
+  first EQ/ETF forward observations after the 2026-12-07 open.

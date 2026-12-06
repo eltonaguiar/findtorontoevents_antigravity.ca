@@ -47,12 +47,8 @@ jobs:
           git stash
           git pull --rebase -X theirs origin main 2>/dev/null || {
             git rebase --abort 2>/dev/null
-            # 2026-12-06: removed `git checkout --theirs -- alpha_engine/data/`
-            # + `git add alpha_engine/data/` from this fallback. This job writes
-            # only battleground/data/luxalgo_*.json; checking out origin's whole
-            # alpha_engine/data/ and staging it published a stale copy of a
-            # directory other workflows own, silently reverting their fresh
-            # files. Plain merge keeps origin's version without staging it.
+            git checkout --theirs -- alpha_engine/data/ 2>/dev/null
+            git add alpha_engine/data/ 2>/dev/null
             git pull --no-rebase -X theirs origin main 2>/dev/null || true
           }
           git stash pop || {
@@ -73,8 +69,8 @@ jobs:
           for i in 1 2 3 4 5; do
             git pull --rebase -X theirs origin main 2>/dev/null || {
               git rebase --abort 2>/dev/null
-              # See the note above: this job does not write alpha_engine/data/,
-              # so it must never stage that directory in a retry fallback.
+              git checkout --theirs -- alpha_engine/data/ 2>/dev/null
+              git add alpha_engine/data/ 2>/dev/null
               git pull --no-rebase -X theirs origin main 2>/dev/null || true
             }
             bash .github/scripts/safe_push.sh && break

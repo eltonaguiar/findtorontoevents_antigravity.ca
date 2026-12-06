@@ -5497,6 +5497,29 @@ def _cluster_t(trades):
     return (mu / (sd / k ** 0.5) if sd > 0 else None), k
 
 
+def _trade_entry_key(t):
+    """Entry timestamp across the ledger key families.
+
+    Ledgers stamp entry_ts (ISO), entry_date (YYYY-MM-DD) or entry_utc. Reading
+    only entry_ts silently skipped every date-keyed ledger, so those rows never
+    received an OOS split (measured 2026-12-06: 30 hub rows entered by
+    entry_date/entry_utc carried no OOS block).
+    """
+    for k in ("entry_ts", "entry_date", "entry_utc"):
+        v = t.get(k)
+        if v:
+            return str(v)
+    return None
+
+
+def _trade_exit_key(t):
+    for k in ("exit_ts", "exit_date", "exit_utc"):
+        v = t.get(k)
+        if v:
+            return str(v)
+    return None
+
+
 def apply_oos_split(rows, frac=0.6):
     """Chronological holdout for every rule that carries a trade list.
 
@@ -5509,13 +5532,13 @@ def apply_oos_split(rows, frac=0.6):
     checked = 0
     for r in rows:
         trades = [t for t in ((r.get("evidence") or {}).get("trades") or [])
-                  if isinstance(t.get("net_pct"), (int, float)) and t.get("entry_ts")]
+                  if isinstance(t.get("net_pct"), (int, float)) and _trade_entry_key(t)]
         if len(trades) < 40:
             continue
-        trades.sort(key=lambda t: str(t["entry_ts"]))
+        trades.sort(key=_trade_entry_key)
         cut = int(len(trades) * frac)
-        cutoff = str(trades[cut]["entry_ts"])[:10]
-        ins = [t for t in trades[:cut] if str(t.get("exit_ts") or "")[:10] < cutoff]
+        cutoff = _trade_entry_key(trades[cut])[:10]
+        ins = [t for t in trades[:cut] if (_trade_exit_key(t) or "")[:10] < cutoff]
         oos = trades[cut:]
         if len(oos) < 30 or len(ins) < 30:
             continue
