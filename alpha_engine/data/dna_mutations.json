@@ -1,26 +1,26 @@
 {
-  "generated_at": "2026-12-05T05:16:53.170869+00:00",
+  "generated_at": "2026-12-06T05:16:48.339595+00:00",
   "candidates": [
     {
       "strategy": "fx_cot_extremes",
-      "total_trades": 30,
-      "win_rate": 0.0667,
+      "total_trades": 28,
+      "win_rate": 0.0714,
       "avg_pnl_pct": -0.0022,
-      "total_pnl_pct": -0.0654
-    },
-    {
-      "strategy": "cot_positioning",
-      "total_trades": 44,
-      "win_rate": 0.1364,
-      "avg_pnl_pct": -0.0382,
-      "total_pnl_pct": -1.6803
+      "total_pnl_pct": -0.062
     },
     {
       "strategy": "forex_zscore_200d_fade",
-      "total_trades": 91,
-      "win_rate": 0.1538,
-      "avg_pnl_pct": -0.0962,
-      "total_pnl_pct": -8.7584
+      "total_trades": 90,
+      "win_rate": 0.1556,
+      "avg_pnl_pct": -0.0973,
+      "total_pnl_pct": -8.7533
+    },
+    {
+      "strategy": "cot_positioning",
+      "total_trades": 45,
+      "win_rate": 0.1556,
+      "avg_pnl_pct": -0.0366,
+      "total_pnl_pct": -1.6448
     },
     {
       "strategy": "commodity_momentum",
@@ -38,28 +38,28 @@
     },
     {
       "strategy": "fx_overnight_reversal",
-      "total_trades": 23,
-      "win_rate": 0.3043,
-      "avg_pnl_pct": -0.0014,
-      "total_pnl_pct": -0.0318
+      "total_trades": 22,
+      "win_rate": 0.2727,
+      "avg_pnl_pct": -0.0016,
+      "total_pnl_pct": -0.0348
     }
   ],
   "donors": [
     {
       "strategy": "vt_equity_two_day_rsi_reversal",
-      "total_trades": 15,
+      "total_trades": 16,
       "win_rate": 1.0,
       "avg_pnl_pct": 0.0136,
       "avg_tp_dist": 0.014079,
-      "avg_sl_dist": 0.005632
+      "avg_sl_dist": 0.0055
     },
     {
       "strategy": "vt_csv_edge_luxalgo_alts",
-      "total_trades": 10,
+      "total_trades": 11,
       "win_rate": 1.0,
-      "avg_pnl_pct": 0.1542,
-      "avg_tp_dist": 0.154273,
-      "avg_sl_dist": 0.102851
+      "avg_pnl_pct": 0.1523,
+      "avg_tp_dist": 0.152345,
+      "avg_sl_dist": 0.103317
     },
     {
       "strategy": "regime_mild_bear",
@@ -71,9 +71,9 @@
     },
     {
       "strategy": "",
-      "total_trades": 16,
-      "win_rate": 0.75,
-      "avg_pnl_pct": -0.0048,
+      "total_trades": 18,
+      "win_rate": 0.7778,
+      "avg_pnl_pct": 0.0045,
       "avg_tp_dist": 0.08,
       "avg_sl_dist": 0.04
     },
@@ -87,9 +87,9 @@
     },
     {
       "strategy": "commodity_rsi_divergence",
-      "total_trades": 31,
-      "win_rate": 0.7097,
-      "avg_pnl_pct": 0.0042,
+      "total_trades": 32,
+      "win_rate": 0.7188,
+      "avg_pnl_pct": 0.0072,
       "avg_tp_dist": 0.02193,
       "avg_sl_dist": 0.010396
     },
@@ -58595,6 +58595,372 @@
         "donor_tp_dist": 0.014079,
         "donor_sl_dist": 0.005632
       }
+    },
+    {
+      "parent": "fx_cot_extremes",
+      "type": "inverse",
+      "generation": 12,
+      "status": "active",
+      "mutated_strategy_name": "fx_cot_extremes_mut_inverse_g12",
+      "created_at": "2026-12-06T05:16:48.338537+00:00",
+      "parent_wr": 0.0714,
+      "parent_trades": 28,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "fx_cot_extremes",
+      "type": "tighter_stops",
+      "generation": 12,
+      "status": "active",
+      "mutated_strategy_name": "fx_cot_extremes_mut_tight_g12",
+      "created_at": "2026-12-06T05:16:48.338563+00:00",
+      "parent_wr": 0.0714,
+      "parent_trades": 28,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "fx_cot_extremes",
+      "type": "regime_gate",
+      "generation": 12,
+      "status": "active",
+      "mutated_strategy_name": "fx_cot_extremes_mut_regime_g12",
+      "created_at": "2026-12-06T05:16:48.338590+00:00",
+      "parent_wr": 0.0714,
+      "parent_trades": 28,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.0714
+      }
+    },
+    {
+      "parent": "fx_cot_extremes",
+      "type": "crossover",
+      "generation": 12,
+      "status": "active",
+      "mutated_strategy_name": "fx_cot_extremes_mut_cross_g12",
+      "created_at": "2026-12-06T05:16:48.338598+00:00",
+      "parent_wr": 0.0714,
+      "parent_trades": 28,
+      "params": {
+        "flip": true,
+        "donor": "vt_equity_two_day_rsi_reversal",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.014079,
+        "donor_sl_dist": 0.0055
+      }
+    },
+    {
+      "parent": "forex_zscore_200d_fade",
+      "type": "inverse",
+      "generation": 35,
+      "status": "active",
+      "mutated_strategy_name": "forex_zscore_200d_fade_mut_inverse_g35",
+      "created_at": "2026-12-06T05:16:48.338780+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 90,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "forex_zscore_200d_fade",
+      "type": "tighter_stops",
+      "generation": 35,
+      "status": "active",
+      "mutated_strategy_name": "forex_zscore_200d_fade_mut_tight_g35",
+      "created_at": "2026-12-06T05:16:48.338784+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 90,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "forex_zscore_200d_fade",
+      "type": "regime_gate",
+      "generation": 35,
+      "status": "active",
+      "mutated_strategy_name": "forex_zscore_200d_fade_mut_regime_g35",
+      "created_at": "2026-12-06T05:16:48.338828+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 90,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.1556
+      }
+    },
+    {
+      "parent": "forex_zscore_200d_fade",
+      "type": "crossover",
+      "generation": 35,
+      "status": "active",
+      "mutated_strategy_name": "forex_zscore_200d_fade_mut_cross_g35",
+      "created_at": "2026-12-06T05:16:48.338835+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 90,
+      "params": {
+        "flip": true,
+        "donor": "vt_equity_two_day_rsi_reversal",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.014079,
+        "donor_sl_dist": 0.0055
+      }
+    },
+    {
+      "parent": "cot_positioning",
+      "type": "inverse",
+      "generation": 9,
+      "status": "active",
+      "mutated_strategy_name": "cot_positioning_mut_inverse_g9",
+      "created_at": "2026-12-06T05:16:48.338995+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 45,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "cot_positioning",
+      "type": "tighter_stops",
+      "generation": 9,
+      "status": "active",
+      "mutated_strategy_name": "cot_positioning_mut_tight_g9",
+      "created_at": "2026-12-06T05:16:48.339002+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 45,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "cot_positioning",
+      "type": "regime_gate",
+      "generation": 9,
+      "status": "active",
+      "mutated_strategy_name": "cot_positioning_mut_regime_g9",
+      "created_at": "2026-12-06T05:16:48.339019+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 45,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.1556
+      }
+    },
+    {
+      "parent": "cot_positioning",
+      "type": "crossover",
+      "generation": 9,
+      "status": "active",
+      "mutated_strategy_name": "cot_positioning_mut_cross_g9",
+      "created_at": "2026-12-06T05:16:48.339022+00:00",
+      "parent_wr": 0.1556,
+      "parent_trades": 45,
+      "params": {
+        "flip": true,
+        "donor": "vt_equity_two_day_rsi_reversal",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.014079,
+        "donor_sl_dist": 0.0055
+      }
+    },
+    {
+      "parent": "commodity_momentum",
+      "type": "inverse",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "commodity_momentum_mut_inverse_g10",
+      "created_at": "2026-12-06T05:16:48.339188+00:00",
+      "parent_wr": 0.1875,
+      "parent_trades": 16,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "commodity_momentum",
+      "type": "tighter_stops",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "commodity_momentum_mut_tight_g10",
+      "created_at": "2026-12-06T05:16:48.339191+00:00",
+      "parent_wr": 0.1875,
+      "parent_trades": 16,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "commodity_momentum",
+      "type": "regime_gate",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "commodity_momentum_mut_regime_g10",
+      "created_at": "2026-12-06T05:16:48.339204+00:00",
+      "parent_wr": 0.1875,
+      "parent_trades": 16,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.1875
+      }
+    },
+    {
+      "parent": "commodity_momentum",
+      "type": "crossover",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "commodity_momentum_mut_cross_g10",
+      "created_at": "2026-12-06T05:16:48.339210+00:00",
+      "parent_wr": 0.1875,
+      "parent_trades": 16,
+      "params": {
+        "flip": true,
+        "donor": "vt_equity_two_day_rsi_reversal",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.014079,
+        "donor_sl_dist": 0.0055
+      }
+    },
+    {
+      "parent": "regime_mild_bull",
+      "type": "inverse",
+      "generation": 23,
+      "status": "active",
+      "mutated_strategy_name": "regime_mild_bull_mut_inverse_g23",
+      "created_at": "2026-12-06T05:16:48.339394+00:00",
+      "parent_wr": 0.2,
+      "parent_trades": 10,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "regime_mild_bull",
+      "type": "tighter_stops",
+      "generation": 23,
+      "status": "active",
+      "mutated_strategy_name": "regime_mild_bull_mut_tight_g23",
+      "created_at": "2026-12-06T05:16:48.339397+00:00",
+      "parent_wr": 0.2,
+      "parent_trades": 10,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "regime_mild_bull",
+      "type": "regime_gate",
+      "generation": 23,
+      "status": "active",
+      "mutated_strategy_name": "regime_mild_bull_mut_regime_g23",
+      "created_at": "2026-12-06T05:16:48.339405+00:00",
+      "parent_wr": 0.2,
+      "parent_trades": 10,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.2
+      }
+    },
+    {
+      "parent": "regime_mild_bull",
+      "type": "crossover",
+      "generation": 23,
+      "status": "active",
+      "mutated_strategy_name": "regime_mild_bull_mut_cross_g23",
+      "created_at": "2026-12-06T05:16:48.339408+00:00",
+      "parent_wr": 0.2,
+      "parent_trades": 10,
+      "params": {
+        "flip": true,
+        "donor": "vt_equity_two_day_rsi_reversal",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.014079,
+        "donor_sl_dist": 0.0055
+      }
+    },
+    {
+      "parent": "fx_overnight_reversal",
+      "type": "inverse",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "fx_overnight_reversal_mut_inverse_g10",
+      "created_at": "2026-12-06T05:16:48.339571+00:00",
+      "parent_wr": 0.2727,
+      "parent_trades": 22,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "fx_overnight_reversal",
+      "type": "tighter_stops",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "fx_overnight_reversal_mut_tight_g10",
+      "created_at": "2026-12-06T05:16:48.339574+00:00",
+      "parent_wr": 0.2727,
+      "parent_trades": 22,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "fx_overnight_reversal",
+      "type": "regime_gate",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "fx_overnight_reversal_mut_regime_g10",
+      "created_at": "2026-12-06T05:16:48.339584+00:00",
+      "parent_wr": 0.2727,
+      "parent_trades": 22,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.2727
+      }
+    },
+    {
+      "parent": "fx_overnight_reversal",
+      "type": "crossover",
+      "generation": 10,
+      "status": "active",
+      "mutated_strategy_name": "fx_overnight_reversal_mut_cross_g10",
+      "created_at": "2026-12-06T05:16:48.339587+00:00",
+      "parent_wr": 0.2727,
+      "parent_trades": 22,
+      "params": {
+        "flip": true,
+        "donor": "vt_equity_two_day_rsi_reversal",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.014079,
+        "donor_sl_dist": 0.0055
+      }
     }
   ],
   "promoted": [],
@@ -58603,9 +58969,9 @@
     "total_candidates": 6,
     "total_donors": 7,
     "new_mutations_created": 24,
-    "total_active_mutations": 3841,
+    "total_active_mutations": 3865,
     "total_promoted": 0,
     "total_killed": 0
   },
-  "evaluated_at": "2026-12-05T05:16:53.418476+00:00"
+  "evaluated_at": "2026-12-06T05:16:48.483072+00:00"
 }

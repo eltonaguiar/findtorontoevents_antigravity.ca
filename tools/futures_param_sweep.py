@@ -156,11 +156,22 @@ results.sort(key=lambda r: (
     r["n"]
 ), reverse=True)
 
+def _f(v, spec):
+    """Format a metric, or print the absence.
+
+    A variant that never traded has mean/t/pf/wr == None, and formatting None with
+    a float spec raises TypeError - which killed this script before it wrote
+    research/theory_lab/futures_param_sweep.json, so the artefact the FU-06-V1
+    submission cites as its source_doc could never exist.
+    """
+    return format(v, spec) if v is not None else "---"
+
+
 print("\n=== TOP 10 VARIANTS ===")
 for i, r in enumerate(results[:10]):
     p = r["params"]
-    print(f"#{i+1}: n={r['n']:4d} mean={r['mean_net_pct']:+.4f}% t={r['t'] if r['t'] else '---':>6} "
-          f"pf={r['pf'] if r['pf'] else '---':>5} wr={r['wr'] if r['wr'] else '---':>5}%")
+    print(f"#{i+1}: n={r['n']:4d} mean={_f(r['mean_net_pct'], '+.4f')}% t={_f(r['t'], '>6')} "
+          f"pf={_f(r['pf'], '>5')} wr={_f(r['wr'], '>5')}%")
     print(f"     sma={p['sma_window']} atr_q={p['atr_pct_quantile']} hold={p['hold']} "
           f"stop={p['stop_mult']}x tgt={p['target_mult']}x")
 
@@ -168,7 +179,8 @@ for i, r in enumerate(results[:10]):
 best = results[0]
 print(f"\n=== BEST VARIANT ===")
 print(f"Params: {best['params']}")
-print(f"Stats: n={best['n']} mean={best['mean_net_pct']:+.4f}% t={best['t']} pf={best['pf']} wr={best['wr']}%")
+print(f"Stats: n={best['n']} mean={_f(best['mean_net_pct'], '+.4f')}% t={_f(best['t'], '')} "
+      f"pf={_f(best['pf'], '')} wr={_f(best['wr'], '')}%")
 
 # Write sweep results
 OUT = os.path.join(ROOT, "research", "theory_lab", "futures_param_sweep.json")

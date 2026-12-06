@@ -54,44 +54,26 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
 
-      - name: "Step 3: Merge copy trader picks into alpha engine"
+      - name: "Step 2c: Stamp pick freshness (created_at/expires_at)"
+        # Clone picks carry the SOURCE trader's entry time in `timestamp` (e.g.
+        # 2026-03-19). prune_active_picks reads that as the pick's age and a 48h
+        # CRYPTO hold window then archives every one of them on the next prune run
+        # -- commit 635d89feaa28 did exactly that at 2026-12-06 02:56:44Z, 48 picks
+        # gone. Stamping gives each pick its own created_at/expires_at and keeps the
+        # source time as source_timestamp. Idempotent, so it is safe every run.
+        run: python alpha_engine/pick_freshness.py --file copy_trader_intel/data/active_picks.json
+        continue-on-error: true
+        timeout-minutes: 2
+
+      - name: "Step 3: Merge copy trader picks into alpha engine (single-owner store)"
+        # Whole-file replace was deletion: this step read alpha_picks.json, stripped
+        # copy-trader rows, appended its own, and wrote everything back. Every row
+        # another producer merged in the same hour was overwritten. The store
+        # replaces only the copy_trader_intel slice, under a file lock.
         run: |
-          python -c "
-          import json, os
-
-          # Load copy trader picks
-          ct_file = 'copy_trader_intel/data/active_picks.json'
-          ct_picks = []
-          if os.path.exists(ct_file):
-              with open(ct_file, encoding='utf-8') as f:
-                  ct_picks = json.load(f)
-
-          if not ct_picks:
-              print('No copy trader picks to merge')
-              exit(0)
-
-          # Load existing alpha engine picks
-          ae_file = 'alpha_engine/data/active_picks.json'
-          existing = []
-          if os.path.exists(ae_file):
-              with open(ae_file, encoding='utf-8') as f:
-                  existing = json.load(f)
-
-          # Remove old copy trader picks from ALL sources (refresh each run)
-          ct_sources = ('copy_trader_okx', 'copy_trader_intel', 'copy_trader_hyperliquid',
-                        'copy_trader_bitget', 'copy_trader_bybit', 'copy_trader_bingx',
-                        'copy_trader_dex_gmx_v2', 'copy_trader_dex_dydx',
-                        'copy_trader_dex_kwenta', 'copy_trader_dex_polynomial')
-          existing = [p for p in existing if isinstance(p, dict)
-                      and not p.get('source_system', '').startswith('copy_trader_')]
-
-          # Add new copy trader picks
-          existing.extend(ct_picks)
-
-          with open(ae_file, 'w', encoding='utf-8') as f:
-              json.dump(existing, f, indent=2)
-          print(f'Merged {len(ct_picks)} copy trader picks into alpha engine ({len(existing)} total)')
-          "
+          python -m alpha_engine.active_picks_store merge \
+            --from copy_trader_intel/data/active_picks.json \
+            --owner copy_trader_intel
         continue-on-error: true
 
       - name: "Step 4: Update portfolios"
@@ -315,12 +297,25 @@ jobs:
 
       - name: Commit all data changes
         env:
-          # Job timeout is 65m. 900s/90s still died under main push storms
-          # (47243053829; 47262664002 exhausted after 3 attempts — each
-          # `git pull --rebase` hit the 90s timeout on the large CT JSON set,
-          # then merge burned more wall clock before the next reject).
+          # Index-only mode: the commit is built on a freshly fetched origin/main
+          # tip instead of rebasing/merging the working tree. Measured cost of the
+          # old path (run 47533161762, job 145795355397-class failures on
+          # 2026-12-05): every attempt spent 240s in a `git pull --rebase` that
+          # timed out, then ~250s in the `-X ours` merge fallback, and the push
+          # that followed was already stale — "! [rejected] main -> main (fetch
+          # first)" — because those ~490s are ~35 commits on main. Two attempts
+          # exhausted the 1500s budget. A lost race now costs a fetch plus an
+          # index rewrite, so MAX_TOTAL_SECONDS is a genuine retry allowance.
+          SAFE_COMMIT_INDEX_ONLY: "1"
           MAX_TOTAL_SECONDS: "1500"
-          GIT_PULL_TIMEOUT: "240"
+          # Fetch cost, measured twice on 2026-12-05: a full fetch of origin/main
+          # exceeded 420s (run 47546956701 died at the 120s default, 8 attempts;
+          # run 47555293590 died at rc=124 on four 420s attempts). The download is
+          # the whole problem — the commit and push after it cost ~0.6s. The helper
+          # now asks for a BLOBLESS fetch first (trees+commits only: 0.54s / 1.8MB
+          # for this repo's 52k files, versus >420s with blobs) and falls back to a
+          # full fetch only if that is refused. 600s covers one full-fetch fallback.
+          GIT_NET_TIMEOUT: "600"
           # Desync from the :53 hourly pack so attempt-1 is less likely to
           # collide with other [skip ci] writers (#1400 jitter defaults are 12s).
           SAFE_COMMIT_INITIAL_JITTER_MAX: "90"

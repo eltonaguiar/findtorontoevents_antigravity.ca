@@ -48,6 +48,12 @@ jobs:
       - name: Commit summary artifacts
         env:
           GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          # Same push-contention starvation as copy-trader: default 360s budget
+          # exhausted (run 47556162516). Raise + jitter to survive pull/merge
+          # races on commit-dense main.
+          MAX_TOTAL_SECONDS: "1500"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "90"
+          GIT_PULL_TIMEOUT: "180"
         run: |
           if [ -f .github/scripts/safe_commit_push.sh ]; then
             bash .github/scripts/safe_commit_push.sh \

@@ -418,11 +418,22 @@ def compute_trader_stats(active_picks: list, closed_trades: list) -> dict:
         win_rate = (len(wins) / decided * 100) if decided > 0 else 0.0
 
         # Profit factor = gross_wins / gross_losses
+        #
+        # 99.0 is a CENSORING SENTINEL ("no losing trades yet"), not a
+        # measurement -- a 1-trade winner and a 2000-trade winner both report it.
+        # Rendered bare it looks like real edge and inflates the leaderboard, so
+        # the flag travels with the number and the dashboard can show n/a.
         gross_win = sum(abs(t.get("pnl_pct", 0)) for t in wins)
         gross_loss = sum(abs(t.get("pnl_pct", 0)) for t in losses)
-        profit_factor = (gross_win / gross_loss) if gross_loss > 0 else (
-            99.0 if gross_win > 0 else 0.0
-        )
+        if gross_loss > 0:
+            profit_factor = gross_win / gross_loss
+            profit_factor_censored = False
+        elif gross_win > 0:
+            profit_factor = 99.0
+            profit_factor_censored = True
+        else:
+            profit_factor = 0.0
+            profit_factor_censored = True
 
         # Average PnL
         all_pnl = [t.get("pnl_pct", 0) for t in closed if t.get("pnl_pct") is not None]
@@ -447,6 +458,11 @@ def compute_trader_stats(active_picks: list, closed_trades: list) -> dict:
             "expired": len(expired),
             "win_rate": round(win_rate, 2),
             "profit_factor": round(profit_factor, 2),
+            # True when PF is the 99.0 no-losses sentinel rather than a ratio.
+            "profit_factor_censored": profit_factor_censored,
+            # Resolved trades behind win_rate (wins + losses). 0 means the
+            # "0.0% win rate / +0.0% PnL" row is an absence of data, not a result.
+            "decided_trades": decided,
             "avg_pnl_pct": round(avg_pnl, 4),
             "avg_hold_days": round(avg_hold, 2),
             "total_pnl_pct": round(sum(all_pnl), 4),

@@ -211,6 +211,7 @@ tr.detail-row td { background: #0d1117; border-top: 2px solid var(--accent); }
         <th class="num sort" data-col="wr">WR %</th>
         <th class="num sort" data-col="excess_ci_lo">Excess CI</th>
         <th class="num sort" data-col="dsr">DSR</th>
+        <th class="sort" data-col="oos_t_clustered">OOS t cluster</th>
         <th class="sort" data-col="verdict">Verdict</th>
         <th class="sort" data-col="family">Family</th>
         <th class="sort" data-col="asset_class">Class</th>
@@ -387,7 +388,7 @@ tr.detail-row td { background: #0d1117; border-top: 2px solid var(--accent); }
   <div class="filter-bar">
     <div class="filter-group">
       <label>Split Date:</label>
-      <input type="date" id="oos-split-date" value="2019-01-01">
+      <input type="date" id="oos-split-date" value="2019-01-01" title="Fallback split date used only for strategies missing their own oos.cutoff field">
     </div>
     <button class="btn" id="oos-recalc">Recalculate</button>
     <button class="btn secondary" id="export-oos">Export CSV</button>
@@ -617,7 +618,7 @@ function parseHubJSON(text) {
 
 // Fetch a data file: try the path relative to this page first (covers deployments
 // where the data is committed next to the page, e.g. GitHub Pages), then fall back
-// to the absolute hub-server path under /code/.
+// to the hub data files (served flat at the Pages root in deployment).
 async function fetchDataFile(relativePath, hubPath) {
   try {
     const res = await fetch(relativePath);
@@ -643,10 +644,10 @@ async function readJSON(res, name) {
 
 async function loadData() {
   const [strategiesRes, tradesRes, ledgerRes, regimeRes] = await Promise.all([
-    fetchDataFile('strategies_hub.json', '/code/docs/strategy_hub/strategies_hub.json'),
-    fetchDataFile('all_trades.json', '/code/docs/strategy_hub/all_trades.json').catch(() => ({ok:false})),
-    fetchDataFile('explore_ledger.json', '/code/research/theory_lab/explore_ledger.json').catch(() => ({ok:false})),
-    fetchDataFile('regime_series.json', '/code/docs/strategy_hub/regime_series.json').catch(() => ({ok:false}))
+    fetchDataFile('strategies_hub.json', 'strategies_hub.json'),
+    fetchDataFile('all_trades.json', 'all_trades.json').catch(() => ({ok:false})),
+    fetchDataFile('explore_ledger.json', 'explore_ledger.json').catch(() => ({ok:false})),
+    fetchDataFile('regime_series.json', 'regime_series.json').catch(() => ({ok:false}))
   ]);
   
   const hub = await readJSON(strategiesRes, 'strategies_hub.json');
@@ -958,6 +959,26 @@ function getLastTradeDate(s) {
   return dates[dates.length - 1]?.split('T')[0] || null;
 }
 
+function maxConcurrency(s) {
+  const trades = s.evidence?.trades;
+  if (!trades || !trades.length) return 0;
+  const byDay = {};
+  let maxC = 0;
+  for (const t of trades) {
+    const d = (t.entry_ts || t.entry_date || '').substring(0, 10);
+    if (!d) continue;
+    const c = (byDay[d] || 0) + 1;
+    byDay[d] = c;
+    if (c > maxC) maxC = c;
+  }
+  return maxC;
+}
+
+function overlapBadge(maxC) {
+  if (maxC <= 1) return '';
+  return `<span class="pill" style="border-color:#d29922;color:#d29922;font-size:.7rem;" title="Max ${maxC} concurrent positions opened on one entry date (overlap)">↕${maxC}</span>`;
+}
+
 function renderOverview() {
   const start = (overviewPage - 1) * overviewPerPage;
   const pageItems = filteredStrategies.slice(start, start + overviewPerPage);
@@ -976,10 +997,10 @@ function renderOverview() {
       <td class="num">${s.evidence?.wr ? (s.evidence.wr * 100).toFixed(1) + '%' : '—'}</td>
       <td class="num ${(s.excess_ci_lo || 0) > 0 ? 'pos' : 'neg'}">${fmtPct(s.excess_ci_lo)}</td>
       <td class="num">${fmtNum(s.dsr)}</td>
-      <td><span class="status s-${(s.verdict || 'WEAK').replace('_','-')}">${escapeHtml(s.verdict || 'WEAK')}</span></td>
+      <td>${overlapBadge(maxConcurrency(s))} <span class="status s-${(s.verdict || 'WEAK').replace('_','-')}">${escapeHtml(s.verdict || 'WEAK')}</span></td>
       <td>${escapeHtml(s.family || s.family_id || '—')}</td>
       <td>${escapeHtml(s.asset_class || '—')}</td>
-      <td><a class="code" href="/code/${s.code_path}" target="_blank">${escapeHtml(s.code_path || '—')}</a></td>
+      <td><a class="code" href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/${s.code_path}" target="_blank">${escapeHtml(s.code_path || '—')}</a></td>
       <td><button class="btn secondary" style="padding:2px 8px;font-size:.7rem;" onclick="event.stopPropagation();openDetail('${s.id}')">View</button></td>
     </tr>
   `).join('');
@@ -1224,24 +1245,33 @@ function computeDrawdown(s) {
   const trades = allTrades.filter(t => t.strategy_id === s.id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
   if (trades.length < 2) return null;
   
-  let peak = 0;
-  let equity = 0;
+  // NAV-compounded drawdown: NAV_t = NAV_{t-1} * (1 + net_pct_t/100), NAV_0=1.
+  // dd_t = (peak - NAV_t)/peak * 100 in NAV-%. The old code summed net_pct
+  // points, which double-counted overlapping legs and made max_dd a points
+  // figure rather than a % drawdown on the equity curve.
+  let nav = 1.0;
+  let peak = 1.0;
   let maxDD = 0;
   let ddStart = null, ddEnd = null;
   let ddDuration = 0, maxDDDuration = 0;
   let inDD = false;
   let ddPeakDate = null;
+  let sumSqDD = 0;
+  let sumDD = 0, ddCount = 0;
   
   trades.forEach(t => {
-    equity += t.net_pct;
-    if (equity > peak) {
-      peak = equity;
+    const pct = typeof t.net_pct === 'number' ? t.net_pct : 0;
+    nav *= (1 + pct / 100);
+    if (nav > peak) {
+      peak = nav;
       if (inDD) {
         inDD = false;
         ddDuration = 0;
       }
     } else {
-      const dd = peak - equity;
+      const dd = (peak - nav) / peak * 100;
+      sumSqDD += dd * dd;
+      sumDD += dd; ddCount++;
       if (dd > maxDD) {
         maxDD = dd;
         ddStart = ddPeakDate;
@@ -1258,25 +1288,15 @@ function computeDrawdown(s) {
     }
   });
   
-  // Ulcer Index
-  let sumSqDD = 0;
-  equity = 0; peak = 0;
-  trades.forEach(t => {
-    equity += t.net_pct;
-    if (equity > peak) peak = equity;
-    const dd = peak - equity;
-    sumSqDD += dd * dd;
-  });
-  const ulcer = Math.sqrt(sumSqDD / trades.length);
+  // Ulcer Index over NAV drawdown percentages.
+  const ulcer = trades.length ? Math.sqrt(sumSqDD / trades.length) : 0;
+  const avgDd = ddCount ? sumDD / ddCount : 0;
   
   return {
     strategy_id: s.id,
     strategy_name: s.name,
     max_dd: maxDD,
-    avg_dd: trades.reduce((sum, t, i) => {
-      // Simplified avg DD
-      return sum + (trades.slice(0,i+1).reduce((s,tr) => s + tr.net_pct, 0) - Math.max(...trades.slice(0,i+1).map(tr => tr.net_pct))) / trades.length;
-    }, 0),
+    avg_dd: avgDd,
     recovery_days: maxDDDuration,
     ulcer: ulcer,
     worst_dd_start: ddStart,
@@ -1469,6 +1489,7 @@ function renderOOS() {
       <td class="num">${fmtNum(d.is_pf)}</td>
       <td class="num">${d.oos_n}</td>
       <td class="num ${d.oos_mean > 0 ? 'pos' : 'neg'}">${fmtPct(d.oos_mean)}</td>
+      <td class="num">${d.oos_t_clustered != null ? fmtNum(d.oos_t_clustered) : '—'}</td>
       <td class="num">${fmtNum(d.oos_t)}</td>
       <td class="num">${fmtNum(d.oos_pf)}</td>
       <td class="num ${d.decay > 0 ? 'neg' : 'pos'}">${fmtPct(d.decay)}</td>
@@ -1485,33 +1506,55 @@ function computeOOSBreakdown(splitDate = '2019-01-01') {
     const loss = Math.abs(arr.filter(t => t.net_pct <= 0).reduce((s,t) => s + t.net_pct, 0));
     return loss > 0 ? win / loss : null;   // 0 losses is undefined PF, not Infinity
   };
+  const tOf = (arr, mean) => {
+    if (arr.length < 2) return null;
+    const sd = Math.sqrt(arr.reduce((s,t) => s + Math.pow(t.net_pct - mean, 2), 0) / (arr.length - 1));
+    const t = mean / (sd / Math.sqrt(arr.length));
+    return Number.isFinite(t) ? t : null;   // zero-variance sample has no t
+  };
   return filteredStrategies.map(s => {
+    // Prefer the hub's precomputed oos object: it uses the row's OWN cutoff
+    // (not a global 2019-01-01) and the entry-date clustered t (cluster_t).
+    const rowOOS = s.oos;
+    if (rowOOS && typeof rowOOS === 'object' && rowOOS.n != null) {
+      return {
+        strategy_id: s.id,
+        is_n: rowOOS.is_n != null ? rowOOS.is_n : null,
+        is_mean: rowOOS.is_mean != null ? rowOOS.is_mean : null,
+        is_t: rowOOS.is_t != null ? rowOOS.is_t : null,
+        is_pf: rowOOS.is_pf != null ? rowOOS.is_pf : (rowOOS.pf != null ? rowOOS.pf : null),
+        oos_n: rowOOS.n,
+        oos_mean: rowOOS.mean_net_pct != null ? rowOOS.mean_net_pct : (rowOOS.oos_mean != null ? rowOOS.oos_mean : null),
+        oos_t: rowOOS.t != null ? rowOOS.t : null,
+        oos_t_clustered: rowOOS.cluster_t != null ? rowOOS.cluster_t : null,
+        oos_pf: rowOOS.pf != null ? rowOOS.pf : null,
+        decay: rowOOS.decay_pct != null ? rowOOS.decay_pct / 100 : null,
+        cutoff: rowOOS.cutoff != null ? rowOOS.cutoff : splitDate,
+        verdict: rowOOS.verdict != null ? rowOOS.verdict : 'WEAK'
+      };
+    }
+    // Fallback: compute from the trade ledger using the legacy global split.
     const trades = allTrades.filter(t => t.strategy_id === s.id).sort((a,b) => new Date(a.exit_ts) - new Date(b.exit_ts));
     if (trades.length < 10) return;
-    
+
     const isTrades = trades.filter(t => t.exit_ts < splitDate);
     const oosTrades = trades.filter(t => t.exit_ts >= splitDate);
     if (isTrades.length < 5 || oosTrades.length < 5) return;
-    
-    const tOf = (arr, mean) => {
-      const sd = Math.sqrt(arr.reduce((s,t) => s + Math.pow(t.net_pct - mean, 2), 0) / (arr.length - 1));
-      const t = mean / (sd / Math.sqrt(arr.length));
-      return Number.isFinite(t) ? t : null;   // zero-variance sample has no t
-    };
+
     const isMean = isTrades.reduce((s,t) => s + t.net_pct, 0) / isTrades.length;
     const isT = tOf(isTrades, isMean);
     const isPF = pfOf(isTrades);
-    
+
     const oosMean = oosTrades.reduce((s,t) => s + t.net_pct, 0) / oosTrades.length;
     const oosT = tOf(oosTrades, oosMean);
     const oosPF = pfOf(oosTrades);
-    
+
     const decay = isMean - oosMean;
     let verdict = 'WEAK';
     if (isMean > 0 && oosMean > 0 && oosT > 2) verdict = 'OOS_CONFIRMED';
     else if (isMean > 0 && oosMean <= 0) verdict = 'OOS_FAILED';
     else if (oosMean > 0 && isMean <= 0) verdict = 'OOS_ONLY';
-    
+
     return {
       strategy_id: s.id,
       is_n: isTrades.length,
@@ -1521,8 +1564,10 @@ function computeOOSBreakdown(splitDate = '2019-01-01') {
       oos_n: oosTrades.length,
       oos_mean: oosMean,
       oos_t: oosT,
+      oos_t_clustered: null,
       oos_pf: oosPF,
       decay: decay,
+      cutoff: splitDate,
       verdict: verdict
     };
   }).filter(Boolean);
@@ -1713,7 +1758,7 @@ async function validateCodeLinks() {
   for (const s of allStrategies) {
     if (s.code_path) {
       try {
-        const res = await fetch('/code/' + s.code_path, { method: 'HEAD' });
+        const res = await fetch('https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/' + s.code_path, { method: 'HEAD' });
         if (res.ok) ok++; else fail++;
       } catch { fail++; }
     }
@@ -1764,7 +1809,11 @@ function flattenStrategy(s) {
     hold: s.hold,
     required_n: s.required_n,
     code_path: s.code_path,
-    code_link: s.code_link,
+    code_link: (s.code_link && /^https?:/.test(s.code_link))
+      ? s.code_link
+      : (s.code_path
+        ? 'https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/' + s.code_path
+        : s.code_link),
     falsifier: s.falsifier,
     agent: s.agent,
     n: s.evidence?.n || 0,
@@ -1954,7 +2003,7 @@ function openDetail(strategyId) {
     
     <div class="detail-section">
       <h4>Code & Links</h4>
-      <div class="detail-row"><span class="label">Code Path</span><span class="value"><a class="code" href="/code/${s.code_path}" target="_blank">${escapeHtml(s.code_path || '—')}</a></span></div>
+      <div class="detail-row"><span class="label">Code Path</span><span class="value"><a class="code" href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/${s.code_path}" target="_blank">${escapeHtml(s.code_path || '—')}</a></span></div>
       <div class="detail-row"><span class="label">Code Link</span><span class="value">${s.code_link ? `<a class="code" href="${s.code_link}" target="_blank">link</a>` : '—'}</span></div>
       <div class="detail-row"><span class="label">Resolves</span><span class="value">${s.code_path ? '✓' : '✗'}</span></div>
     </div>

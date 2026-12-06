@@ -85,7 +85,12 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "bu
 
 def run(args, cwd=None, timeout=120):
     try:
-        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        # errors="replace": `git show :path` returns raw bytes for binary blobs,
+        # and a strict decode raised UnicodeDecodeError (byte 0x80) and crashed the
+        # hook mid-merge on 2026-12-06. Replacement characters cannot hide an ASCII
+        # credential, so scanning stays complete.
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True,
+                           errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return r.stdout

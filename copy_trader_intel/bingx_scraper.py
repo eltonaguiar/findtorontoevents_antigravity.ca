@@ -628,7 +628,28 @@ def save_bingx_results(profiles: list, picks: list):
     return profiles_path, picks_path
 
 
+def _retired_reason() -> str:
+    """Why this source is retired, from data/retired_sources.json. '' if active.
+
+    2026-12-06: the public copy-trading endpoints returned 405/404 on probe and
+    BINGX_API_KEY is not configured, so every run wrote a 2-byte []. Writing an
+    empty list is still correct -- consumers expect the file -- but doing it
+    silently is what made this look like a healthy source producing nothing.
+    """
+    try:
+        with open(DATA_DIR / "retired_sources.json", encoding="utf-8") as f:
+            entry = (json.load(f).get("retired") or {}).get("bingx") or {}
+        return str(entry.get("root_cause") or "").strip()
+    except (OSError, ValueError):
+        return ""
+
+
 if __name__ == "__main__":
+    reason = _retired_reason()
+    if reason:
+        print("BINGX RETIRED (2026-12-06): " + reason.replace("\n", " "))
+        print("BINGX: emitting an empty pick list on purpose; "
+              "see copy_trader_intel/data/retired_sources.json")
     profiles, picks = scan_bingx_traders(max_traders=15)
     save_bingx_results(profiles, picks)
     print(f"\nDone. {len(picks)} BingX copy trader picks generated.")

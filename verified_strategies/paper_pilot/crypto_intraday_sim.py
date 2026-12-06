@@ -15,12 +15,21 @@ Slots (one hypothesis each, M-107 pre-registered):
   bollinger_mr     H-2026-11-19-02  long a close below the lower Bollinger band
   btc_4h_rsi_macd  H-2026-11-19-07  long RSI(50-70) + rising positive MACD hist
 
-Prop-firm style guardrails per slot (judged on CLOSED trades only):
-  * trailing drawdown > 10% of cumulative pnl peak -> HALTED (manual review)
-  * daily realised loss > 3% -> PAUSED until the next UTC day
+Prop-firm style guardrails per slot (judged on CLOSED trades only), measured in
+R - the slot's own stop distance - then converted to account equity at
+RISK_PCT_PER_R = 0.5% per R (amended 2026-12-06, see
+reports/hypothesis_registry.json amendments on H-2026-11-19-01/-02/-07):
+  * trailing drawdown > 10% of account (= 20R at 0.5%/R) -> HALTED (manual review)
+  * daily realised loss > 3% of account (= 6R) -> PAUSED until the next UTC day
   * one UTC day > 40% of cumulative positive pnl -> consistency_flag (marks a
     lucky streak; blocks nothing but is reported)
   * n < 20 closed trades -> "no_judgment" (statistics are not interpretable)
+
+Why R and not raw percent: with 2 concurrent positions per slot at full notional,
+an un-normalised 10% threshold was reached after 2.5-5 losing trades, so all three
+slots halted at n=2-8 - below the 20-trade judgment floor and 50x below the
+100-trade promotion gate. See
+updates/2026-12-06-hub-gate-warnonly-invariant4-and-crypto-halts.md.
 
 Usage::
 
@@ -48,6 +57,10 @@ BAR_MS = 4 * 3600_000
 LOOKBACK_BARS = 80
 
 MAX_POSITIONS_PER_SLOT = 2
+#: Percent of the nominal account risked per 1R. A 10% trailing-drawdown halt then
+#: needs 20R of adverse excursion - the prop-firm convention (10% DD, 0.5% risk per
+#: trade), instead of the 2.5-5R the old raw-percent basis implied.
+RISK_PCT_PER_R = 0.5
 TRAILING_DD_HALT_PCT = 10.0
 DAILY_LOSS_PAUSE_PCT = 3.0
 CONSISTENCY_SHARE = 0.40
@@ -295,34 +308,85 @@ def exit_check(slot: str, pos: dict, bars_since_entry: list[dict],
 
 
 # --------------------------------------------------------------- guardrails
+def stop_pct_of(slot: str) -> float:
+    """The slot's stop distance in price percent - i.e. the size of 1R.
+
+    The two mean-reversion slots exit on a close below `close_stop_pct`; the
+    RSI/MACD slot carries a real bracket `stop_pct`. A slot with neither cannot be
+    sized in R, so fall back to 1% rather than dividing by zero (no such slot today).
+    """
+    cfg = SLOTS[slot]
+    for key in ("close_stop_pct", "stop_pct"):
+        val = cfg.get(key)
+        if val:
+            return abs(float(val))
+    return 1.0
+
+
 def slot_guardrails(slot: str, closed: list[dict],
                     today: str) -> dict:
-    """Prop-firm style status from CLOSED trades only."""
+    """Prop-firm style status from CLOSED trades only, measured in R.
+
+    R = per-trade return / slot stop, so a slot with a 4% close-only stop and one
+    with a 2% bracket are on the same scale. Account drawdown = R-drawdown *
+    RISK_PCT_PER_R, which is the number the 10% halt is applied to. The raw
+    cumulative-percent drawdown is still reported as max_dd_raw_pct for reference,
+    but it is no longer the halt basis - on the old basis the three slots halted
+    after 2.5-5 losses, which is a statement about notional sizing, not about the
+    strategy.
+    """
     trades = [t for t in closed if t.get("slot") == slot]
+    stop = stop_pct_of(slot)
     pnls = [float(t.get("pnl_pct") or 0.0) for t in trades]
-    cum = peak = dd = 0.0
+    rs = [p / stop for p in pnls]
+
+    cum_r = peak_r = dd_r = 0.0
+    for r in rs:
+        cum_r += r
+        peak_r = max(peak_r, cum_r)
+        dd_r = max(dd_r, peak_r - cum_r)
+    cum = peak = dd_raw = 0.0
     for p in pnls:
         cum += p
         peak = max(peak, cum)
-        dd = max(dd, peak - cum)
+        dd_raw = max(dd_raw, peak - cum)
+    dd_equity = dd_r * RISK_PCT_PER_R
+
     daily: dict[str, float] = {}
     for t in trades:
         day = str(t.get("exit_ts") or t.get("date") or "")[:10]
         daily[day] = daily.get(day, 0.0) + float(t.get("pnl_pct") or 0.0)
     today_pnl = daily.get(today, 0.0)
+    today_equity = today_pnl / stop * RISK_PCT_PER_R
     total = sum(pnls)
     consistency_flag = bool(
         total > 0 and daily and max(daily.values()) / total > CONSISTENCY_SHARE)
+
     status = "ACTIVE"
     reason = None
-    if dd > TRAILING_DD_HALT_PCT:
-        status, reason = "HALTED", f"trailing drawdown {dd:.1f}% > {TRAILING_DD_HALT_PCT}%"
-    elif today_pnl < -DAILY_LOSS_PAUSE_PCT:
-        status, reason = "PAUSED", f"daily loss {today_pnl:.1f}% > {DAILY_LOSS_PAUSE_PCT}%"
+    if dd_equity > TRAILING_DD_HALT_PCT:
+        status = "HALTED"
+        reason = (f"trailing drawdown {dd_equity:.1f}% of account "
+                  f"({dd_r:.1f}R at {RISK_PCT_PER_R}%/R) > {TRAILING_DD_HALT_PCT}%")
+    elif today_equity < -DAILY_LOSS_PAUSE_PCT:
+        status = "PAUSED"
+        reason = (f"daily loss {today_equity:.1f}% of account "
+                  f"({today_pnl / stop:.1f}R) > {DAILY_LOSS_PAUSE_PCT}%")
     return {
-        "status": status, "reason": reason,
-        "n_closed": len(trades), "cum_pnl_pct": round(total, 4),
-        "max_dd_pct": round(dd, 4), "today_pnl_pct": round(today_pnl, 4),
+        "status": status, "reason": reason, "halt_basis": "r",
+        "n_closed": len(trades),
+        # cum_pnl_pct / today_pnl_pct stay raw so the forward rows and the bridge
+        # keep their meaning; the account-level numbers sit beside them.
+        "cum_pnl_pct": round(total, 4),
+        "max_dd_pct": round(dd_equity, 4),
+        "max_dd_equity_pct": round(dd_equity, 4),
+        "max_dd_raw_pct": round(dd_raw, 4),
+        "max_dd_r": round(dd_r, 4),
+        "cum_r": round(cum_r, 4),
+        "stop_pct": stop,
+        "risk_pct_per_r": RISK_PCT_PER_R,
+        "today_pnl_pct": round(today_pnl, 4),
+        "today_pnl_equity_pct": round(today_equity, 4),
         "consistency_flag": consistency_flag,
         "judgment": ("no_judgment: n<%d" % MIN_N_BEFORE_JUDGMENT
                      if len(trades) < MIN_N_BEFORE_JUDGMENT else "reportable"),
@@ -449,16 +513,61 @@ def run_one_shot(bars_by_symbol: dict[str, list[dict]] | None = None) -> dict:
         "interval": INTERVAL,
         "paper_only": True,
         "min_n_before_judgment": MIN_N_BEFORE_JUDGMENT,
+        "risk_pct_per_r": RISK_PCT_PER_R,
+        "halt_basis": "r",
     })
     _save_state(state)
     return {"date": today, "open_positions": len(positions),
             "guardrails": guards}
 
 
+def rearm(state: dict, note: str) -> dict:
+    """Recompute every slot's guardrail on the current basis and record why.
+
+    A HALTED slot is terminal by design - `slot_guardrails()` has no cooldown and
+    `run_one_shot()` takes no entries for a non-ACTIVE slot - so clearing it has to
+    be an explicit, dated, attributed act rather than something the next tick can do
+    silently. This recomputes from the same closed-trade log the halt used, on the
+    basis named in the note, and leaves the previous statuses in `rearms` so the
+    interruption stays auditable.
+    """
+    today = _now().strftime("%Y-%m-%d")
+    closed = _closed_trades()
+    before = {slot: (g or {}).get("status") for slot, g in
+              (state.get("guardrails") or {}).items()}
+    guards = {slot: slot_guardrails(slot, closed, today) for slot in SLOTS}
+    state["guardrails"] = guards
+    # Also at the top level, so a reader does not have to infer the basis from a
+    # per-slot field: an old HALTED record and a new one are otherwise identical.
+    state["halt_basis"] = "r"
+    state["risk_pct_per_r"] = RISK_PCT_PER_R
+    state.setdefault("rearms", []).append({
+        "at": _now().isoformat(),
+        "note": note,
+        "basis": {"halt_basis": "r", "risk_pct_per_r": RISK_PCT_PER_R,
+                  "trailing_dd_halt_pct": TRAILING_DD_HALT_PCT,
+                  "daily_loss_pause_pct": DAILY_LOSS_PAUSE_PCT},
+        "status_before": before,
+        "status_after": {s: g["status"] for s, g in guards.items()},
+        "max_dd_equity_pct": {s: g["max_dd_equity_pct"] for s, g in guards.items()},
+    })
+    return guards
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--one-shot", action="store_true", help="run a single tick")
+    ap.add_argument("--rearm", metavar="NOTE",
+                    help="recompute guardrails on the current (R) basis and record "
+                         "the re-arm; does not place anything")
     args = ap.parse_args(argv)
+    if args.rearm:
+        state = _load_state()
+        guards = rearm(state, args.rearm)
+        _save_state(state)
+        print(json.dumps({"rearmed": args.rearm, "guardrails": guards},
+                         indent=2, default=str))
+        return 0
     if not args.one_shot:
         ap.print_help()
         return 0

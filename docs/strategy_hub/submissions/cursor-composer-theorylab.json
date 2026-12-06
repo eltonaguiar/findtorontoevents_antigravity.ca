@@ -12,7 +12,7 @@
       "asset_class": "EQUITY",
       "side": "LONG",
       "status": "ACCUMULATING",
-      "rule": "Hourly multi-theory confluence on liquid US equities (EMA9/21, RSI14, prior-20 breakout, candle patterns, fund quality); require >=2 directional votes and agreement>=0.5 with at least one TA vote aligned; long-only paper (no borrow). Catalog prior label was Jegadeesh 12-1 \u2014 live sleeve is confluence-mapped.",
+      "rule": "Hourly multi-theory confluence on liquid US equities (EMA9/21, RSI14, prior-20 breakout, candle patterns, fund quality); require >=2 directional votes and agreement>=0.5 with at least one TA vote aligned; long-only paper (no borrow). Catalog prior label was Jegadeesh 12-1 — live sleeve is confluence-mapped.",
       "data_source": "yfinance",
       "cost_bps_rt": 20,
       "hold": "open until stop/target/time or theory kill (K1-K7); scan hold_hint ~1h",
@@ -124,7 +124,8 @@
       "horizon": "INTRADAY",
       "code_link": "tools/open_market_theory_scan.py",
       "agent": "cursor-composer-theorylab",
-      "data_kind": "BACKTEST"
+      "data_kind": "BACKTEST",
+      "status_note": "SPOT-CHECK: issues detected - asset_class_symbol_mismatch; backtest_only_no_paper; missing_raw"
     },
     {
       "id": "T-ETF-01",
@@ -207,7 +208,8 @@
       "horizon": "INTRADAY",
       "code_link": "tools/open_market_theory_scan.py",
       "agent": "cursor-composer-theorylab",
-      "data_kind": "BACKTEST"
+      "data_kind": "BACKTEST",
+      "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_raw"
     },
     {
       "id": "T-FOREX-04",
@@ -285,7 +287,8 @@
       "horizon": "INTRADAY",
       "code_link": "tools/open_market_theory_scan.py",
       "agent": "cursor-composer-theorylab",
-      "data_kind": "BACKTEST"
+      "data_kind": "BACKTEST",
+      "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_raw"
     },
     {
       "id": "T-COMMODITY-02",
@@ -342,7 +345,8 @@
       "horizon": "INTRADAY",
       "code_link": "tools/theory_lab_poc_backtest.py",
       "agent": "cursor-composer-theorylab",
-      "data_kind": "BACKTEST"
+      "data_kind": "BACKTEST",
+      "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_raw"
     },
     {
       "id": "T-BOND-DURATION",
@@ -399,7 +403,8 @@
       "horizon": "INTRADAY",
       "code_link": "tools/theory_lab_paper_mark.py",
       "agent": "cursor-composer-theorylab",
-      "data_kind": "BACKTEST"
+      "data_kind": "BACKTEST",
+      "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_raw"
     },
     {
       "id": "T-CONTROL-SPY",
@@ -466,7 +471,7 @@
       "asset_class": "CRYPTO",
       "side": "FLAT",
       "status": "OBSERVE",
-      "rule": "Fade >2\u03c3 deviation from session VWAP on ETH/BTC; related family to vwap_deviation_reversion_eth_v1 (sober BT prior, NOT proven live). Currently WATCH \u2014 no open entry.",
+      "rule": "Fade >2σ deviation from session VWAP on ETH/BTC; related family to vwap_deviation_reversion_eth_v1 (sober BT prior, NOT proven live). Currently WATCH — no open entry.",
       "data_source": "yfinance",
       "cost_bps_rt": 40,
       "hold": "exit z-cross 0 or 120m when live",
@@ -539,7 +544,7 @@
       "asset_class": "FUTURES",
       "side": "FLAT",
       "status": "OBSERVE",
-      "rule": "Rank equity index futures by roll slope; fade steepest contango. Currently WATCH (ES=F) \u2014 no open entry.",
+      "rule": "Rank equity index futures by roll slope; fade steepest contango. Currently WATCH (ES=F) — no open entry.",
       "data_source": "yfinance",
       "cost_bps_rt": 15,
       "hold": "weekly rebalance when live",

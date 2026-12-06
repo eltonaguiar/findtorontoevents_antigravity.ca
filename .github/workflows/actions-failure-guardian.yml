@@ -50,6 +50,14 @@ jobs:
           python scripts/actions_failure_guardian.py
 
       - name: Commit updated status
+        env:
+          # Main is commit-dense (dozens of [skip ci] writers/hour); the default
+          # 360s safe_commit_push budget is exhausted by pull/merge contention
+          # (run 47556195392: "Commit/push budget 360s exhausted before backoff").
+          # Copy-trader solved the same starvation with 1500s + jitter.
+          MAX_TOTAL_SECONDS: "1500"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "90"
+          GIT_PULL_TIMEOUT: "180"
         run: |
           # The guardian script writes to reports/actions_failure_guardian.json
           if [ -f .github/scripts/safe_commit_push.sh ]; then

@@ -23,6 +23,25 @@ PY="$(command -v python3 || echo /usr/bin/python3)"
 # 2. re-render page + payload so the hub reflects the new measurements
 "$PY" tools/strategy_hub.py --seed-self || echo "RENDER_FAILED rc=$?"
 
+# 2b. Integrity gate, WARN-ONLY. It runs on the artefacts this render just wrote,
+#     so a number that cannot be backed is named in this log instead of shipping
+#     silently. It never blocks the run yet: today's artefacts fail invariants 1, 3
+#     and 4 (see updates/2026-12-06-hub-gate-warnonly-invariant4-and-crypto-halts.md),
+#     and a gate that fails on day one teaches everyone to ignore it. Drop
+#     --warn-only to arm it once those counts are zero.
+#     Docs: updates/2026-12-06-hub-integrity-guard-canonical-write-path.md
+"$PY" tools/hub_flaw_audit.py \
+  --hub docs/strategy_hub/strategies_hub.json \
+  --trades docs/strategy_hub/all_trades.json \
+  --trade-log docs/strategy_hub/trade_log.csv \
+  --warn-only || echo "GATE_CRASHED rc=$?"
+
+# 2c. Invariant 2 (aggregate reconciliation) is not re-implemented: the export tool
+#     already recomputes mean/t/pf/clusters with the hub's own clustered_stats().
+#     Warn-only for the same reason as above.
+"$PY" tools/hub_ledger_export.py --no-sidecars --check >"$LOG_DIR/ledger_check.txt" 2>&1 \
+  || echo "WARN invariant-2 ledger drift (see $LOG_DIR/ledger_check.txt)"
+
 # 3. a one-line health record, so a silent stop is visible in the log itself
 "$PY" - <<'PYEOF'
 import json, datetime

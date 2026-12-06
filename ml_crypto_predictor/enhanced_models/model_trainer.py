@@ -351,7 +351,12 @@ def train_all_variants_for_pair(
     feature_names = list(features_df.columns)
     
     if len(X) < 200:
-        print(f"  [WARN]{pair}/{timeframe}: Only {len(X)} samples, skipping")
+        # A bare count says nothing about WHICH feature erased the rows. Name the
+        # offenders so the next occurrence explains itself in the log instead of
+        # requiring a reproduction (see run 47527125095, 2026-12-05).
+        empty_cols = [c for c in features_df.columns if features_df[c].isna().all()]
+        detail = f" (all-NaN features: {empty_cols})" if empty_cols else ""
+        print(f"  [WARN]{pair}/{timeframe}: Only {len(X)} samples, skipping{detail}")
         return {}
     
     # Purged walk-forward split: 75% train, 25% test, 20-bar purge gap

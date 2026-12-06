@@ -115,12 +115,23 @@ REPORTS = REPO / "reports"
 # count over a directory other tests can write into is order-dependent, so the
 # pin has to be over the committed inventory to mean anything.
 #
-# Re-measured 2026-12-05 after rebasing onto current main: 468 committed
-# reports/*.json. This pin has drifted every time a generated artifact lands
-# without a re-measure (387 -> 397 -> 462 -> 464 on main, 386 -> 390 on the
-# branch), so it is set from the actual inventory of the rebased tree rather
-# than from either side's stale number.
-PARSED_ARTIFACT_COUNT = 468
+# Re-measured 2026-12-05 on the rebased tree that also adds the four
+# `reports/gha_*.json` audit artifacts and `reports/2026-12-05-strata-config-sweep.json`:
+# 470 committed reports/*.json. This pin has drifted every time a generated
+# artifact lands without a re-measure (387 -> 397 -> 462 -> 464 -> 469 -> 470), so
+# it is set from the actual inventory of this tree rather than from either
+# side's stale number. Adding any top-level `reports/*.json` requires bumping it
+# in the same commit — a generated artifact landing alone is exactly how this
+# went red four times.
+# Re-measured 2026-12-06: 471 (cbc2d7d35e8c added
+# `reports/sign_coherence_2026-12-06.json` without bumping this pin, which is the
+# exact failure mode described above - the pin is bumped here rather than in that
+# commit because that commit had already landed.
+# Re-measured 2026-12-06 while merging main into this branch: 471 committed
+# artifacts. The branch pin (468) was stale and main's (471) described the merged
+# tree correctly. Note this pin counts `git ls-files`, so a plain `ls reports/*.json`
+# reports 474 here -- three on-disk files are untracked and are not artifacts.
+PARSED_ARTIFACT_COUNT = 471
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 

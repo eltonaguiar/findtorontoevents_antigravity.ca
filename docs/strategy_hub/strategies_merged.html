@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strategy Hub — Merged (Hub + Enhanced Audit)</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #30363d;
+    --fg: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--fg); }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--card);
+           display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .tabs { display: flex; gap: 6px; margin-left: auto; }
+  .tab { padding: 7px 14px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+         background: transparent; color: var(--muted); font-size: 13px; }
+  .tab.active { background: var(--accent); color: #0d1117; font-weight: 600; border-color: var(--accent); }
+  .diffbar { padding: 10px 20px; border-bottom: 1px solid var(--border); background: #10151c;
+             font-size: 12px; color: var(--muted); display: flex; gap: 18px; flex-wrap: wrap; }
+  .diffbar b { color: var(--fg); }
+  .frame-wrap { height: calc(100vh - 96px); }
+  iframe { width: 100%; height: 100%; border: 0; display: none; background: var(--bg); }
+  iframe.active { display: block; }
+  .tab { padding: 7px 14px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+         background: transparent; color: var(--muted); font-size: 13px; }
+  .tab.active { background: var(--accent); color: #0d1117; font-weight: 600; border-color: var(--accent); }
+  footer { padding: 8px 20px; font-size: 11px; color: var(--muted);
+           border-top: 1px solid var(--border); }
+</style>
+<noscript><style>
+  .tabs { display: none; }
+  iframe { display: block !important; }
+  .noscript-warn { background: #10151c; border: 1px solid var(--border); border-radius: 6px;
+                   padding: 8px 14px; margin: 10px 20px; font-size: 12px; color: var(--muted); }
+</style></noscript>
+</head>
+<body>
+<noscript><div class="noscript-warn"><b>JavaScript is off.</b> Both views are shown stacked. Full data is readable without JS.</div></noscript>
+<header>
+  <h1>Strategy Hub — Merged</h1>
+  <span class="sub">Hub (all agents) + Enhanced Audit View, one page</span>
+  <div class="tabs">
+    <button class="tab active" data-tab="hub">Hub — all agents</button>
+    <button class="tab" data-tab="enhanced">Enhanced Audit View</button>
+  </div>
+</header>
+<div class="diffbar">
+  <span><b>Hub</b> = decision board: <span id="hub-counts">…</span> · hypothesis registry · gate panels · live signals · drilldown v4</span>
+  <span><b>Enhanced</b> = verification lab: falsifier audit · OOS breakdown · regime analysis · drawdown · export/API</span>
+</div>
+<div class="frame-wrap">
+  <iframe id="f-hub" class="active" src="strategies.html" title="Strategy Hub"></iframe>
+  <iframe id="f-enhanced" src="strategies_enhanced.html" title="Enhanced Audit View"></iframe>
+</div>
+<footer>Merged viewer — embeds the live hub and the enhanced audit view from the same data feed (strategies_hub.json).</footer>
+<script>
+  document.querySelectorAll('.tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      var id = 'f-' + btn.getAttribute('data-tab');
+      document.querySelectorAll('iframe').forEach(function (f) { f.classList.remove('active'); });
+      var f = document.getElementById(id);
+      f.classList.add('active');
+      if (!f.getAttribute('data-loaded')) { f.setAttribute('data-loaded', '1'); f.src = f.src; }
+    });
+  });
+</script>
+<script>
+  fetch('strategies.json').then(function(r){ return r.json(); }).then(function(d){
+    var rows = d.rows || [];
+    var owners = new Set(rows.map(function(r){ return r.agent; })).size;
+    var el = document.getElementById('hub-counts');
+    if (el) { el.textContent = rows.length + ' strategies · ' + owners + ' distinct row owners'; }
+  }).catch(function(){});
+</script>
+</body>
+</html>

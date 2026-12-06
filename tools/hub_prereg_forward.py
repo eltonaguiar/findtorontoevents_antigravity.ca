@@ -44,7 +44,7 @@ from hub_variation_lab import COST, bonferroni_t, fetch, metrics, z_fade  # noqa
 #: is indistinguishable from a rule that is simply waiting for its condition.
 IMPLEMENTED_FAMILIES = {"z_fade", "kyt_breakout"}
 
-DEFS = os.path.join(ROOT, "docs", "strategy_hub", "preregistrations.json")
+DEFS = os.path.join(ROOT, "docs", "strategy_hub", "kyt_preregistrations.json")
 OUT = os.path.join(ROOT, "docs", "strategy_hub", "prereg_forward.json")
 CACHE = "/tmp/hub_prereg_cache"
 
@@ -77,7 +77,7 @@ def load_defs(path=DEFS):
                 "test %s: forward_start %s precedes registered_at %s - the clock must "
                 "not start before the rule is filed"
                 % (t["id"], start.date(), reg.date()))
-        for k in ("min_n", "t_min", "pf_min"):
+        for k in ("min_closed_trades", "min_t", "min_pf"):
             if t["gate"].get(k) is None:
                 raise SystemExit("test %s gate missing %s" % (t["id"], k))
     return d
@@ -109,18 +109,18 @@ def _check_kyt(test):
 
 def _verdict(n, mean, t, pf, gate, trials):
     """Read the gate that was filed before the data. This never invents a threshold."""
-    t_min = max(float(gate["t_min"]), bonferroni_t(trials))
+    t_min = max(float(gate["min_t"]), bonferroni_t(trials))
     if n == 0:
-        return "INSUFFICIENT_N (0/%d closed forward trades)" % gate["min_n"]
-    if n < gate["min_n"]:
-        return "INSUFFICIENT_N (%d/%d closed forward trades)" % (n, gate["min_n"])
+        return "INSUFFICIENT_N (0/%d closed forward trades)" % gate["min_closed_trades"]
+    if n < gate["min_closed_trades"]:
+        return "INSUFFICIENT_N (%d/%d closed forward trades)" % (n, gate["min_closed_trades"])
     fails = []
-    if (mean or 0) <= float(gate.get("net_gt", 0)):
+    if (mean or 0) <= float(gate.get("min_net_pct", 0)):
         fails.append("net %+.3f%% is not above cost" % (mean or 0))
     if (t or 0) < t_min:
         fails.append("t %s < %.2f" % (t, t_min))
-    if (pf or 0) < float(gate["pf_min"]):
-        fails.append("PF %s < %.2f" % (pf, gate["pf_min"]))
+    if (pf or 0) < float(gate["min_pf"]):
+        fails.append("PF %s < %.2f" % (pf, gate["min_pf"]))
     return ("FORWARD_FAILED: " + "; ".join(fails) if fails else
             "FORWARD_GATE_PASSED (paper only - a human must review before capital)")
 
@@ -219,10 +219,13 @@ def _cost_bps(test, default):
     table, else the family default. Fixes the gaps found in T4.4 (FOREX z_fade
     defaulted to 3.0, no OPTIONS key): a FOREX test now prices at 0.2 bps, an
     OPTIONS one at 15, unless it declares its own cost."""
-    for k in ("cost_bps_rt", "cost_bps"):
+    for k in ('cost_bps_rt', 'cost_bps'):
         x = test.get(k)
         if x is not None:
             return float(x)
+    cm = test.get('cost_model') or {}
+    if cm.get('bps_rt') is not None:
+        return float(cm['bps_rt'])
     cls = (test.get("asset_class") or "").upper()
     if cls in COST:
         return float(COST[cls])
@@ -251,18 +254,18 @@ def measure(test, cache, trials):
         if st:
             opens.append(dict(st, symbol=sym))
     m = metrics(trades)
-    g = test["gate"]
-    t_min = max(float(g["t_min"]), bonferroni_t(trials))
-    n = m.get("n") or 0
-    mean, t, pf = m.get("mean_net_pct"), m.get("t"), m.get("pf")
+    g = test['gate']
+    t_min = max(float(g['min_t']), bonferroni_t(trials))
+    n = m.get('n') or 0
+    mean, t, pf = m.get('mean_net_pct'), m.get('t'), m.get('pf')
     verdict = _verdict(n, mean, t, pf, g, trials)
-    return {"id": test["id"], "family": test["family"], "params": test["params"],
-            "asset_class": test.get("asset_class"),
-            "universe": test["universe"], "rule": test.get("rule"),
-            "registered_at": test["registered_at"],
-            "forward_start": test["forward_start"], "cost_bps_rt": cost,
-            "in_sample": test.get("in_sample"),
-            "gate": dict(g, t_min=t_min, trials=trials),
+    return {'id': test['id'], 'family': test['family'], 'params': test['params'],
+            'asset_class': test.get('asset_class'),
+            'universe': test['universe'], 'rule': test.get('rule'),
+            'registered_at': test['registered_at'],
+            'forward_start': test['forward_start'], 'cost_bps_rt': cost,
+            'in_sample': test.get('in_sample'),
+            'gate': dict(g, min_t=t_min, trials=trials),
             "n": n, "mean_net_pct": mean, "t": t, "pf": pf,
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
@@ -311,7 +314,7 @@ def measure_kyt(test, cache, trials):
             "rule": test.get("rule"), "registered_at": test["registered_at"],
             "forward_start": test["forward_start"], "cost_bps_rt": cost,
             "in_sample": test.get("in_sample"),
-            "gate": dict(g, t_min=max(float(g["t_min"]), bonferroni_t(trials)),
+            'gate': dict(g, min_t=max(float(g['min_t']), bonferroni_t(trials)),
                          trials=trials),
             "n": n, "mean_net_pct": mean, "t": t, "pf": pf,
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
@@ -380,10 +383,10 @@ def main():
         for e in r["errors"]:
             print("   FETCH FAILED", e)
     fams = sorted({t["family"] for t in tests})
-    min_n = max(int(t["gate"]["min_n"]) for t in tests)
-    costs = sorted({float(t.get("cost_bps_rt") or 3.0) for t in tests})
-    fam_bar = sorted((f, max(max(float(t["gate"]["t_min"]) for t in tests
-                                if t["family"] == f),
+    min_n = max(int(t['gate']['min_closed_trades']) for t in tests)
+    costs = sorted({float(_cost_bps(t, 3.0)) for t in tests})
+    fam_bar = sorted((f, max(max(float(t['gate']['min_t']) for t in tests
+                                if t['family'] == f),
                              bonferroni_t(trials_by_family[f]))) for f in fams)
     out["caveats"] = [
         "This is the only out-of-sample read on the page: the rule, the universe and the gate were filed before the first forward bar.",

@@ -149,6 +149,20 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
     log("\n## 6. Regenerate strategy hub")
     run([sys.executable, "tools/strategy_hub.py"], "strategy_hub.py")
 
+    # 6b. Integrity gate on the artefacts step 6 just wrote. WARN-ONLY: it exits 0
+    #     by construction, so a failing invariant is a line in this log, not a
+    #     crashed run. Invariants 1/3/4 live in hub_flaw_audit.py; invariant 2
+    #     (aggregate reconciliation) is hub_ledger_export.py's --check. See
+    #     updates/2026-12-06-hub-gate-warnonly-invariant4-and-crypto-halts.md.
+    log("\n## 6b. Hub integrity gate (warn-only)")
+    run([sys.executable, "tools/hub_flaw_audit.py",
+         "--hub", "docs/strategy_hub/strategies_hub.json",
+         "--trades", "docs/strategy_hub/all_trades.json",
+         "--trade-log", "docs/strategy_hub/trade_log.csv",
+         "--warn-only"], "hub_flaw_audit.py --warn-only")
+    run([sys.executable, "tools/hub_ledger_export.py", "--no-sidecars", "--check"],
+        "hub_ledger_export.py --check (invariant 2, warn-only)", timeout=900)
+
     # 7. Summary
     log("\n## 7. Summary")
     try:
