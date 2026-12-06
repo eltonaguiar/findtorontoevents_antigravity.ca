@@ -143,3 +143,37 @@ BOND 26 LAGS/8 NO_BENCH, COMMODITY 11 LAGS/5 BEATS, CRYPTO 14 LAGS/18 BEATS,
 EQUITY 21 LAGS/14 BEATS, ETF 10 LAGS/12 BEATS, FOREX 16 LAGS/2 BEATS,
 FUTURES 8 LAGS/8 BEATS, MEMECOIN 3 LAGS/2 BEATS, OPTIONS 6 LAGS/1 BEATS,
 PENNY 4 LAGS/2 BEATS. BOND/FOREX LAGS-heavy — a data-quality review, not a gate relaxation.
+
+## Cycle 5 (2026-12-06) — ledger-integrity reconciliation: 40 declared-without-ledger rows annotated
+
+**Finding:** 40 hub rows declare evidence n>0 (sum **27,406 declared trades**) but carry zero
+per-trade ledger rows: their `evidence.trades` is empty, and neither `trade_log.csv` nor
+`all_trades.csv` contains any row keyed to these ids (trade_log row_id / all_trades strategy_id).
+Every one originates from a submission file; the claims live only as headline stats in the submission.
+
+**Sibling-id cross-check (name-similar ledger ids do NOT reconcile):**
+- FX-02-FULLHIST: declared n=502; FX-02 ledger n=503 -> no match, no derivable ledger evidence.
+- PC-11_rsi50: declared n=3431; PC-11 ledger n=293 -> no match, no derivable ledger evidence.
+- PC-01_rv5: declared n=69; PC-01 ledger n=43 -> no match, no derivable ledger evidence.
+- HERMES-02-RULE: declared n=1631; HERMES-02 ledger n=86 -> no match, no derivable ledger evidence.
+
+**Fix applied:** annotated all 40 submission rows with `proof_status: declared_only_no_ledger` + `proof_note`
+(machine-readable, survives regen via generator row merge). No fabricated numbers; claimed stats are now
+explicitly labelled <uncertain> in the source of record.
+
+Per submission file (source_file -> ids):
+- `hermes-etf-momentum-top3.json` (1 rows, 765 declared trades): HEN-ETF_MOM_126_21_42
+- `hermes-ta-candle-survivors.json` (13 rows, 3889 declared trades): HEN-TAC-CRY-BBBREAK, HEN-TAC-CRY-DONCH20, HEN-TAC-CRY-KELTNER, HEN-TAC-CRY-MOM12, HEN-TAC-CRY-RANGEBRK, HEN-TAC-CRY-VOLBRK, HEN-TAC-EQ-DONCH55, HEN-TAC-EQ-MOM12, HEN-TAC-EQ-RSI2, HEN-TAC-EQ-VCP, HEN-TAC-ETF-MACD, HEN-TAC-ETF-MOM12, HEN-TAC-ETF-RSI2
+- `hermes-z-fade-vix25.json` (1 rows, 141 declared trades): HEN-Z_FADE_200_09_VIX25
+- `hermes02_fx_extended.json` (2 rows, 2133 declared trades): FX-02-FULLHIST, HERMES-02-RULE
+- `hermes_harvest_20261205.json` (6 rows, 926 declared trades): HRV-COM-1, HRV-EQU-1, HRV-ETF-1, HRV-FUT-1, HRV-MEM-1, HRV-OPT-1
+- `pc01_pc11_measured.json` (2 rows, 3500 declared trades): PC-01_rv5, PC-11_rsi50
+- `zooocode_bond_forex.json` (15 rows, 11125 declared trades): CH-A1, CH-A2, CH-A3, CH-B1, CH-B2, CH-B3, CH-B4, CH-B5, CH-B6, CH-C1, CH-C2, CH-C3, CH-C4, CH-C5, CH-C6
+
+**Regen verification:** validation_errors=[], count=292, closed_trade_count=79365 unchanged;
+ann_method stamps 184/184; anchor parity unchanged (HERMES-N07 3.6 BEATS, PC-09 11.2 BEATS,
+BOND_TLT_TREND 1.9 LAGS, ETF-SWEEP-1 21.2 BEATS). proof_status present on exactly 40 rows.
+
+**Next-cycle candidates:** (a) BOND/FOREX/FUTURES OOS LAGS cohort deep-dive (data-quality review);
+(b) 52 blank-code_path rows (33 BLOCKED_ON_DATA by design) — linkable to repro stubs later;
+(c) render `proof_status` on the page (needs generator/render patch) so <uncertain> labels surface live.
