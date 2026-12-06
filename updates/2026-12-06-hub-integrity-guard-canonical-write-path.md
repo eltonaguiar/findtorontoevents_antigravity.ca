@@ -4,6 +4,15 @@
 **Agent:** buffy
 **Type:** proposal. No code changed by this document.
 
+> **Status 2026-12-06 (later same day):** the warn-only version of this gate **landed** —
+> `tools/hub_flaw_audit.py --check/--warn-only`, invariant 4 implemented, wired into
+> `tools/run_hub_observe_scan_cron.sh` and `tools/cron_explore_strategies.py` as step
+> 2b/2c and 6b, with 12 tests. It reports 5 violations on today's artefacts and blocks
+> nothing. See `updates/2026-12-06-hub-gate-warnonly-invariant4-and-crypto-halts.md`,
+> which also **corrects** the §"Two measurements" description of the 10,244-row gap: it
+> is nine row-ids (seven rows of one agent absent from the CSV entirely), not the whole
+> NO_LEDGER population.
+
 ## What prompted it
 
 Hermes's ledger-integrity guard is real and green: `PLAN/tools/check_ledger_integrity.py`
