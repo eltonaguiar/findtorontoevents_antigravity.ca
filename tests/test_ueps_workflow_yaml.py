@@ -76,41 +76,6 @@ def load_workflow(filename: str) -> dict[str, Any]:
         return yaml.safe_load(fh)
 
 
-# `# schedule-disabled: <module>` -- a runtime workflow may ship with its cron
-# commented out while the runner module it invokes does not exist yet. Firing a
-# schedule that always no-ops is worse than not firing, and requiring a live
-# cron for a missing module makes this suite enforce a lie.
-DISABLED_SCHEDULE_RE = re.compile(r"^\s*#\s*schedule-disabled:\s*(\S+)", re.MULTILINE)
-
-
-def disabled_schedule_reason(filename: str) -> str:
-    """Return the module name from a `# schedule-disabled:` marker, or "".
-
-    The exemption is only honoured while the named module is genuinely absent:
-    if someone implements the runner, this raises and forces the schedule back
-    on. That keeps the guard honest instead of letting it rot into a blanket
-    skip.
-
-    Existence is checked on disk rather than via importlib so the check stays
-    free of import side effects (the repo root is not always on sys.path for
-    this suite, and `alpha_engine` pulls in heavier deps than these tests need).
-    """
-    match = DISABLED_SCHEDULE_RE.search(load_workflow_text(filename))
-    if not match:
-        return ""
-    module = match.group(1).strip()
-    relative = module.replace(".", "/")
-    repo_root = Path(__file__).resolve().parent.parent
-    for candidate in (repo_root / f"{relative}.py", repo_root / relative / "__init__.py"):
-        if candidate.exists():
-            raise AssertionError(
-                f"{filename} declares `# schedule-disabled: {module}` but "
-                f"{candidate.relative_to(repo_root)} now exists -- re-enable the "
-                "schedule and delete the marker."
-            )
-    return module
-
-
 def load_workflow_text(filename: str) -> str:
     """Read the raw YAML text — used for the comment / opt-in marker checks."""
     path = WORKFLOWS_DIR / filename
@@ -324,9 +289,6 @@ def test_runtime_workflow_has_valid_cron(
     filename: str, _is_runtime: bool
 ) -> None:
     """Runtime workflows have at least one valid 5-field cron expression."""
-    disabled = disabled_schedule_reason(filename)
-    if disabled:
-        pytest.skip(f"{filename}: schedule disabled, runner {disabled} not implemented")
     workflow = load_workflow(filename)
     on = get_on(workflow)
     assert "schedule" in on, f"{filename} `on:` block missing `schedule:` trigger"
@@ -383,15 +345,11 @@ def test_value_screener_weekly_cron_is_monday_6am_utc() -> None:
 
 def test_swing_screener_daily_cron_is_weekdays_14utc() -> None:
     """swing_screener_daily: * 14 * * 1-5 (Mon-Fri 14:00 UTC; minute may be staggered)."""
-    if disabled_schedule_reason("swing_screener_daily.yml"):
-        pytest.skip("swing_screener_daily.yml: schedule disabled, runner not implemented")
     assert _cron_semantic_fields("swing_screener_daily.yml") == ["14", "*", "*", "1-5"]
 
 
 def test_value_resolver_quarterly_cron_is_first_of_quarter() -> None:
     """value_resolver_quarterly: * 7 1 */3 * (1st of every 3rd month, 07:00 UTC; minute may be staggered)."""
-    if disabled_schedule_reason("value_resolver_quarterly.yml"):
-        pytest.skip("value_resolver_quarterly.yml: schedule disabled, runner not implemented")
     assert _cron_semantic_fields("value_resolver_quarterly.yml") == ["7", "1", "*/3", "*"]
 
 

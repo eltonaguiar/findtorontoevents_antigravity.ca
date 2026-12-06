@@ -127,10 +127,6 @@ REPORTS = REPO / "reports"
 # `reports/sign_coherence_2026-12-06.json` without bumping this pin, which is the
 # exact failure mode described above - the pin is bumped here rather than in that
 # commit because that commit had already landed.
-# Re-measured 2026-12-06 while merging main into this branch: 471 committed
-# artifacts. The branch pin (468) was stale and main's (471) described the merged
-# tree correctly. Note this pin counts `git ls-files`, so a plain `ls reports/*.json`
-# reports 474 here -- three on-disk files are untracked and are not artifacts.
 PARSED_ARTIFACT_COUNT = 471
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"

@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 411 (parse errors: 0)
-- aggregate score: 95.8/100
-- blocking violations: 89
+- workflows scanned: 410 (parse errors: 0)
+- aggregate score: 95.4/100
+- blocking violations: 90
 - runtime signals merged: True
 
 ## Findings by rule
@@ -11,10 +11,10 @@
 |---|---|---|---|
 | Q1 | cron-stampede | P2 | 59 |
 | Q2 | unpinned-action | P1 | 6 |
-| Q3 | write-all-default | P1 | 24 |
+| Q3 | write-all-default | P1 | 25 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 21 |
-| Q6 | orphan-artifact | P2 | 143 |
+| Q6 | orphan-artifact | P2 | 171 |
 | Q7 | silent-failure | P0 | 34 |
 | Q8 | missing-timeout | P1 | 4 |
 | Q9 | secret-sprawl | P2 | 18 |
@@ -44,6 +44,7 @@
 | Q3 | Funding-Rate Archive Collector | pushes to the repo but declares no `permissions:` |
 | Q3 | Gainer Predictor Scanner | pushes to the repo but declares no `permissions:` |
 | Q3 | Gate Config Emit | pushes to the repo but declares no `permissions:` |
+| Q3 | Strategy Genome Evolution | pushes to the repo but declares no `permissions:` |
 | Q3 | GHA scan job (reusable) | pushes to the repo but declares no `permissions:` |
 | Q3 | KIMI Goldmine Data Collection | pushes to the repo but declares no `permissions:` |
 | Q3 | Meta-Strategy Permutation Engine | pushes to the repo but declares no `permissions:` |
@@ -104,7 +105,6 @@
 | Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Run autopoietic health check |
 | Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Update forward test matches (real price validation) |
 | Q7 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | gate-shaped step swallows failure: Step 5: Quality monitor  validate non-crypto pick quality |
-| Q7 | Pick Data Quality Gate | gate-shaped step swallows failure: Run pick-data-quality gate |
 
 ## Lowest-scoring workflows
 
@@ -120,17 +120,17 @@
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
 | Unified Audit Dashboard | 69 |
+| Verified pilot daily | 70 |
 | Meme Coin Scanner v2  Fixed & Monitored | 72 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
-| Claude Code Gainer ML Tracker | 75 |
-| Daily Miracle DayTrades Scan | 75 |
+| Regime Terminal  HMM Live Scanner | 73 |
 
 ## Advisory findings (P2)
 
 - Q1 (repo): 5 workflows share cron minute :1
 - Q1 (repo): 6 workflows share cron minute :10
-- Q1 (repo): 9 workflows share cron minute :11
+- Q1 (repo): 10 workflows share cron minute :11
 - Q1 (repo): 6 workflows share cron minute :12
 - Q1 (repo): 7 workflows share cron minute :13
 - Q1 (repo): 12 workflows share cron minute :14
@@ -156,7 +156,7 @@
 - Q1 (repo): 9 workflows share cron minute :33
 - Q1 (repo): 6 workflows share cron minute :34
 - Q1 (repo): 2 workflows share cron minute :34,4
-- Q1 (repo): 12 workflows share cron minute :35
+- Q1 (repo): 13 workflows share cron minute :35
 - Q1 (repo): 2 workflows share cron minute :36
 - Q1 (repo): 5 workflows share cron minute :37
 - Q1 (repo): 3 workflows share cron minute :38
