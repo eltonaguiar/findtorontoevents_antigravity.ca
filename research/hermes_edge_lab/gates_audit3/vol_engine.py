@@ -20,7 +20,7 @@ import csv
 import os
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 TRADE_LOG = os.path.join(REPO, "docs", "strategy_hub", "trade_log.csv")
 ROW_ID = "HERMES-N09"
 
