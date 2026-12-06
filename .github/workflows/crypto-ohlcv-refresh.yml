@@ -42,7 +42,14 @@ jobs:
       - name: Install deps
         run: pip install pymysql requests pytz
       - name: Refresh crypto_ohlcv (Binance 1h klines, 3+ failover, idempotent upsert)
-        run: python3 tools/refresh_crypto_ohlcv.py --execute --top-symbols 150
+        # 2026-12-06: --include-unresolved is the fix for the intrabar lane's
+        # starvation. --top-symbols 150 only ever refreshed the busiest symbols,
+        # so long-tail ones stopped getting bars (CKBUSDT last bar 2026-06-10,
+        # EURUSDT 2026-10-24) while picks kept closing on them. Those picks can
+        # never intrabar-resolve, and 133 of the 243-row unresolved backlog were
+        # exactly that. Refreshing the symbols the lane is waiting on costs one
+        # extra request each.
+        run: python3 tools/refresh_crypto_ohlcv.py --execute --top-symbols 150 --include-unresolved 200
       - name: Freshness assert (fail-LOUD if still stale)
         run: |
           python3 -c "

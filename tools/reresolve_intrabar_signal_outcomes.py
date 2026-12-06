@@ -107,7 +107,7 @@ def normalize_symbol(sym: str, asset_class: str) -> str:
     return s
 
 
-def fetch_picks(cur, max_n, window_days, only_unresolved):
+def fetch_picks(cur, max_n, window_days, only_unresolved, retry_hours=6):
     where = [
         "entry_price > 0", "take_profit > 0", "stop_loss > 0",
         "opened_at IS NOT NULL", "closed_at IS NOT NULL",
@@ -116,6 +116,16 @@ def fetch_picks(cur, max_n, window_days, only_unresolved):
         where.append(f"closed_at >= NOW() - INTERVAL {int(window_days)} DAY")
     if only_unresolved:
         where.append("intrabar_resolved_at IS NULL")
+        # 2026-12-06: without this, a permanently-unresolvable row (symbol absent
+        # from crypto_ohlcv/stock_ohlcv, or corrupt geometry) is re-selected on
+        # every single run forever. Measured that morning: 245 rows loaded, 0
+        # resolved, 219 of them NO_OHLCV — the lane reported success while
+        # MAX(intrabar_resolved_at) sat 11.3h old. Back off instead of retrying
+        # dead rows every 3h.
+        where.append(
+            "(intrabar_attempted_at IS NULL "
+            f"OR intrabar_attempted_at < NOW() - INTERVAL {int(retry_hours)} HOUR)"
+        )
     q = (
         "SELECT id, symbol, direction, strategy, source_system, asset_class, "
         "entry_price, take_profit, stop_loss, outcome, pnl_pct, opened_at, closed_at "
@@ -129,14 +139,28 @@ def fetch_picks(cur, max_n, window_days, only_unresolved):
 
 
 def fetch_ohlcv(cur, symbol, asset_class, start_ms, end_ms):
-    table = "crypto_ohlcv" if str(asset_class or "").upper() in CRYPTO_CLASSES else "stock_ohlcv"
-    cur.execute(
-        f"SELECT timestamp, high, low, close FROM {table} "
-        "WHERE symbol=%s AND timeframe='1h' AND timestamp>=%s AND timestamp<=%s "
-        "ORDER BY timestamp",
-        (symbol, start_ms, end_ms),
-    )
-    return cur.fetchall()
+    """1h bars covering the pick's window, with a cross-table fallback.
+
+    2026-12-06: at_signal_outcomes carries rows labelled CRYPTO whose symbol is
+    really an ETF/future/FX pair (GLD, IEF, VTI, META, ES=F, NQ=F, HE=F, ZW=F,
+    NZDUSD=X — 17 of the 243-row backlog). Those were queried against
+    crypto_ohlcv, matched nothing, and could never resolve even though
+    stock_ohlcv holds their bars. If the class-preferred table is empty, look in
+    the other one before declaring NO_OHLCV. Same symbol, real bars.
+    """
+    primary = "crypto_ohlcv" if str(asset_class or "").upper() in CRYPTO_CLASSES else "stock_ohlcv"
+    fallback = "stock_ohlcv" if primary == "crypto_ohlcv" else "crypto_ohlcv"
+    for table in (primary, fallback):
+        cur.execute(
+            f"SELECT timestamp, high, low, close FROM {table} "
+            "WHERE symbol=%s AND timeframe='1h' AND timestamp>=%s AND timestamp<=%s "
+            "ORDER BY timestamp",
+            (symbol, start_ms, end_ms),
+        )
+        rows = cur.fetchall()
+        if rows:
+            return rows
+    return []
 
 
 SHADOW_COLS = {
@@ -145,6 +169,15 @@ SHADOW_COLS = {
     "intrabar_ambiguous": "TINYINT NULL",
     "intrabar_horizon_bars": "INT NULL",
     "intrabar_resolved_at": "DATETIME NULL",
+    # 2026-12-06: rows that CANNOT resolve (no OHLCV, corrupt TP/SL geometry)
+    # were never stamped, so every run re-selected them and the lane burned its
+    # whole --max budget re-failing the same rows. A skip marker must NOT live in
+    # intrabar_resolved_at — that column is the freshness signal tools/
+    # db_freshness_check.py grades, so stamping skips there would fake a green.
+    # Skips get their own attempt stamp + reason and are retried after
+    # --retry-hours (bars for a weekend-opened equity pick appear on Monday).
+    "intrabar_attempted_at": "DATETIME NULL",
+    "intrabar_skip_reason": "VARCHAR(24) NULL",
 }
 
 
@@ -209,6 +242,9 @@ def main():
     ap.add_argument("--min-strategy-n", type=int, default=10)
     ap.add_argument("--out", default=str(REPO / "reports" / "reresolve_intrabar_signal_outcomes_latest.json"))
     ap.add_argument("--apply", action="store_true", help="GATED: write intrabar shadow cols")
+    ap.add_argument("--retry-hours", type=int, default=6,
+                    help="Re-attempt a row that produced no resolution after this long "
+                         "(default 6h). Prevents dead rows from monopolising --max.")
     ap.add_argument("--i-understand-this-mutates-production", action="store_true")
     args = ap.parse_args()
 
@@ -228,7 +264,7 @@ def main():
         ensure_shadow_columns(cur, conn)
 
     window_days = None if args.all_time else args.window_days
-    picks = fetch_picks(cur, args.max, window_days, only_unresolved)
+    picks = fetch_picks(cur, args.max, window_days, only_unresolved, args.retry_hours)
     print(f"[reresolve-signal] loaded {len(picks)} replayable at_signal_outcomes rows "
           f"(window={'all-time' if args.all_time else str(window_days)+'d'}, "
           f"only_unresolved={only_unresolved})")
@@ -246,6 +282,7 @@ def main():
     bad_geometry_total = 0
     horizon_ms = args.max_hold_bars * 3600 * 1000
     updates = []  # (id, status, pnl_pct, ambiguous, horizon)
+    skips = []    # (reason, id) — attempted, genuinely unresolvable this run
 
     for p in picks:
         ac = str(p["asset_class"] or "").upper()
@@ -254,12 +291,14 @@ def main():
             bad_geometry_total += 1
             per_class[ac].setdefault("bad_geometry", 0)
             per_class[ac]["bad_geometry"] += 1
+            skips.append(("BAD_GEOMETRY", p["id"]))
             continue
         sym = normalize_symbol(p["symbol"], ac)
         start = _to_ms(p["opened_at"])
         if not start or not sym:
             no_data_total += 1
             per_class[ac]["no_data"] += 1
+            skips.append(("NO_SYMBOL_OR_TIME", p["id"]))
             continue
         end = start + horizon_ms
         bars = fetch_ohlcv(cur, sym, ac, start, end)
@@ -268,6 +307,7 @@ def main():
         if ts is None:
             no_data_total += 1
             per_class[ac]["no_data"] += 1
+            skips.append(("NO_OHLCV", p["id"]))
             continue
         orig_w = _orig_is_win(p["outcome"], p["pnl_pct"])
         true_w = tpnl is not None and tpnl > 0
@@ -375,6 +415,42 @@ def main():
             print(f"[APPLY] FAILED (rolled back main conn): {exc}", file=sys.stderr)
             try: conn.rollback()
             except Exception: pass
+
+    # Stamp the rows we attempted but could not resolve, so the next run spends
+    # its --max budget on fresh rows instead of the same dead ones. This never
+    # touches intrabar_resolved_at, so the freshness guardian keeps grading the
+    # lane honestly (a skip is not a resolution).
+    if args.apply and skips:
+        print(f"\n[APPLY] stamping {len(skips)} unresolvable rows "
+              f"(intrabar_attempted_at + intrabar_skip_reason; retry in {args.retry_hours}h)")
+        BATCH = 500
+        try:
+            for i in range(0, len(skips), BATCH):
+                cur.executemany(
+                    "UPDATE at_signal_outcomes SET intrabar_attempted_at=NOW(), "
+                    "intrabar_skip_reason=%s WHERE id=%s AND intrabar_resolved_at IS NULL",
+                    skips[i:i + BATCH])
+                conn.commit()
+            print(f"[APPLY] skip-stamped {len(skips)} rows. intrabar_resolved_at untouched.")
+        except Exception as exc:
+            print(f"[APPLY] skip-stamp FAILED: {exc}", file=sys.stderr)
+            try: conn.rollback()
+            except Exception: pass
+
+    # A run that loads candidates and resolves none is the failure mode that hid
+    # for 11.3h on 2026-12-06 (the workflow swallows the step with `|| echo`), so
+    # say it loudly and name the reasons rather than printing a clean exit.
+    if picks and not updates:
+        reasons = {}
+        for reason, _pid in skips:
+            reasons[reason] = reasons.get(reason, 0) + 1
+        print(f"\n[WARN] resolved 0 of {len(picks)} loaded rows — no row had replayable "
+              f"bars. Reasons: {reasons or 'none recorded'}", file=sys.stderr)
+        print("[WARN] usual causes: symbol never fetched into crypto_ohlcv/stock_ohlcv, "
+              "bar coverage ending before the pick's entry (market closed / long-tail "
+              "symbol outside the refresh universe), or corrupt TP/SL geometry.",
+              file=sys.stderr)
+
     conn.close()
     return 0
 

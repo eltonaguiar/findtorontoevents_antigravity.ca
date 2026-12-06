@@ -250,6 +250,31 @@ def klines_to_rows(symbol: str, klines: List[list]) -> List[Tuple]:
     return rows
 
 
+def get_unresolved_symbols(conn, limit: int = 200) -> List[str]:
+    """CRYPTO/MEMECOIN symbols that still have no intrabar resolution.
+
+    2026-12-06: the refresh universe was `--top-symbols 150` by trading_picks
+    volume, so long-tail symbols simply stopped being fetched — CKBUSDT's bars
+    ended 2026-06-10 and EURUSDT's 2026-10-24 while picks on them kept closing.
+    Every such pick is permanently unresolvable (133 of the 243-row backlog).
+    Union in the symbols the intrabar lane is actually waiting on.
+    """
+    sql = """
+        SELECT symbol, MAX(closed_at) AS last_closed
+        FROM at_signal_outcomes
+        WHERE intrabar_resolved_at IS NULL
+          AND closed_at >= NOW() - INTERVAL 90 DAY
+          AND asset_class IN ('CRYPTO','MEMECOIN')
+          AND symbol IS NOT NULL AND symbol != ''
+        GROUP BY symbol
+        ORDER BY last_closed DESC
+        LIMIT %s
+    """
+    with conn.cursor() as cur:
+        cur.execute(sql, (int(limit),))
+        return [r[0] for r in cur.fetchall() if r[0]]
+
+
 def get_crypto_symbols(conn, top_n: Optional[int] = None) -> List[str]:
     """Distinct CRYPTO/MEMECOIN symbols; optional top-N by trading_picks volume."""
     if top_n:
@@ -317,6 +342,9 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="Klines limit per symbol (ignored if --days set)")
     parser.add_argument("--days", type=int, default=0, help="Deep backfill: paginate N days of 1h bars")
     parser.add_argument("--top-symbols", type=int, default=0, help="Only top N symbols by trading_picks count")
+    parser.add_argument("--include-unresolved", type=int, default=0, metavar="N",
+                        help="Also refresh up to N symbols that at_signal_outcomes still "
+                             "has no intrabar resolution for (fixes long-tail starvation)")
     args = parser.parse_args()
 
     dry_run = not args.execute
@@ -335,6 +363,12 @@ def main() -> int:
     top_n = args.top_symbols if args.top_symbols > 0 else None
     raw_symbols = get_crypto_symbols(conn, top_n=top_n)
     logger.info("Found %d symbols to refresh", len(raw_symbols))
+    if args.include_unresolved > 0:
+        pending = get_unresolved_symbols(conn, limit=args.include_unresolved)
+        before = len(raw_symbols)
+        raw_symbols = sorted(set(raw_symbols) | set(pending))
+        logger.info("Unioned %d intrabar-unresolved symbols (+%d new)",
+                    len(pending), len(raw_symbols) - before)
 
     total_rows_upserted = 0
     success_symbols = 0

@@ -85,7 +85,14 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "bu
 
 def run(args, cwd=None, timeout=120):
     try:
-        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        # errors="replace": `git show :<path>` returns whatever bytes the blob
+        # holds. Staging a merge that carries a non-UTF-8 artefact (or any
+        # committed binary) made text=True raise UnicodeDecodeError and crashed
+        # the pre-commit hook, so no commit could be made at all (2026-12-06).
+        # Replacement characters cannot spell a secret, so decoding never widens
+        # what this scanner accepts — it only stops the scan aborting.
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True,
+                           errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return r.stdout
