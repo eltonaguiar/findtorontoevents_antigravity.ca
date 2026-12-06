@@ -76,8 +76,13 @@ jobs:
           for i in 1 2 3 4 5; do
             git pull --rebase -X theirs origin main 2>/dev/null || {
               git rebase --abort 2>/dev/null
-              git checkout --theirs -- alpha_engine/data/ 2>/dev/null
-              git add alpha_engine/data/ 2>/dev/null
+              # 2026-12-06: scope the recovery checkout to the two directories
+              # this job writes (alpha_engine/data + copy_trader_intel/data),
+              # matching the scoped add above. A blanket alpha_engine/data/
+              # checkout+add also staged upstream deletions and reverted files
+              # the job never touched (526dd4f9d / 026bbdd9 incident).
+              git checkout --theirs -- alpha_engine/data copy_trader_intel/data 2>/dev/null
+              git add -A -- alpha_engine/data copy_trader_intel/data 2>/dev/null
               git pull --no-rebase -X theirs origin main 2>/dev/null || true
             }
             bash .github/scripts/safe_push.sh && break

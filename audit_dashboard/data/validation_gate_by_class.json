@@ -1,0 +1,353 @@
+{
+  "generated_utc": "2026-12-06T11:56:02Z",
+  "overall_verdict": "reject",
+  "trials_policy": "estimate",
+  "class_trial_estimates": {
+    "BOND": 34,
+    "COMMODITY": 24,
+    "CRYPTO": 49,
+    "EQUITY": 49,
+    "ETF": 37,
+    "FOREX": 31,
+    "FUTURES": 26,
+    "INDEX_STOCK": 12,
+    "MEMECOIN": 40
+  },
+  "n_classes": 3,
+  "classes": [
+    {
+      "asset_class": "COMMODITY",
+      "ledger_rows": 2,
+      "load": {
+        "input": 2,
+        "used": 2,
+        "dropped_no_return": 0,
+        "dropped_no_time": 0,
+        "dropped_asset_class": 0
+      },
+      "generated_utc": "2026-12-06T11:56:02Z",
+      "overall_verdict": "insufficient_data",
+      "n_trials": 24,
+      "n_trials_source": "class estimate (COMMODITY)",
+      "pbo": null,
+      "pbo_reason": "fewer than 2 strategies; PBO needs variants to compare",
+      "pbo_matrix": {
+        "rows": null,
+        "cols": null,
+        "period": null,
+        "coverage_pct": null
+      },
+      "thresholds": {
+        "min_trades": 100,
+        "min_profit_factor": 1.3,
+        "min_win_rate": 0.0,
+        "min_dsr": 0.95,
+        "max_pbo": 0.2,
+        "max_drawdown": 0.35,
+        "min_annual_sharpe": 1.0,
+        "max_ruin_p": 0.05
+      },
+      "strategies": [
+        {
+          "n": 2,
+          "win_rate": 1.0,
+          "avg_return": 0.03,
+          "avg_win": 0.03,
+          "avg_loss": 0.0,
+          "profit_factor": null,
+          "total_return_sum": 0.06,
+          "max_drawdown_sum": 0.0,
+          "sharpe_per_trade": null,
+          "strategy": "H-2026-11-19-05",
+          "dsr": null,
+          "annual_sharpe": null,
+          "annual_sharpe_source": null,
+          "ruin_p": null,
+          "verdict": "insufficient_data",
+          "reasons": [
+            "n=2 < min_trades=100"
+          ]
+        }
+      ]
+    },
+    {
+      "asset_class": "CRYPTO",
+      "ledger_rows": 456,
+      "load": {
+        "input": 456,
+        "used": 456,
+        "dropped_no_return": 0,
+        "dropped_no_time": 0,
+        "dropped_asset_class": 0
+      },
+      "generated_utc": "2026-12-06T11:56:02Z",
+      "overall_verdict": "reject",
+      "n_trials": 49,
+      "n_trials_source": "class estimate (CRYPTO)",
+      "pbo": null,
+      "pbo_reason": "only 1 strategy(ies) with >= 30 observations; PBO needs >= 2",
+      "pbo_matrix": {
+        "rows": 0,
+        "cols": 0,
+        "period": null,
+        "coverage_pct": 0.0
+      },
+      "thresholds": {
+        "min_trades": 100,
+        "min_profit_factor": 1.3,
+        "min_win_rate": 0.0,
+        "min_dsr": 0.95,
+        "max_pbo": 0.2,
+        "max_drawdown": 0.35,
+        "min_annual_sharpe": 1.0,
+        "max_ruin_p": 0.05
+      },
+      "strategies": [
+        {
+          "n": 438,
+          "win_rate": 0.4315,
+          "avg_return": 0.003294,
+          "avg_win": 0.032603,
+          "avg_loss": -0.018953,
+          "profit_factor": 1.3057,
+          "total_return_sum": 1.44269,
+          "max_drawdown_sum": 0.522645,
+          "sharpe_per_trade": 0.1045,
+          "strategy": "H-119",
+          "dsr": 0.5652,
+          "annual_sharpe": 0.2752,
+          "annual_sharpe_source": "own daily buckets (0.0 on flat days)",
+          "ruin_p": 0.5034,
+          "verdict": "reject",
+          "reasons": [
+            "dsr=0.5652 < 0.95 (multiple-testing haircut)",
+            "max_drawdown=0.522645 > 0.35",
+            "annual_sharpe=0.2752 < 1.0",
+            "bootstrap P(dd>=0.35)=0.5034 > 0.05"
+          ]
+        },
+        {
+          "n": 8,
+          "win_rate": 0.25,
+          "avg_return": 0.008417,
+          "avg_win": 0.044344,
+          "avg_loss": -0.010677,
+          "profit_factor": 4.1531,
+          "total_return_sum": 0.067333,
+          "max_drawdown_sum": 0.018395,
+          "sharpe_per_trade": 0.359,
+          "strategy": "H-2026-11-19-02",
+          "dsr": 0.1897,
+          "annual_sharpe": null,
+          "annual_sharpe_source": null,
+          "ruin_p": null,
+          "verdict": "insufficient_data",
+          "reasons": [
+            "n=8 < min_trades=100",
+            "dsr=0.1897 < 0.95 (multiple-testing haircut)"
+          ]
+        },
+        {
+          "n": 8,
+          "win_rate": 0.5,
+          "avg_return": -0.006514,
+          "avg_win": 0.008236,
+          "avg_loss": -0.021264,
+          "profit_factor": 0.3873,
+          "total_return_sum": -0.052114,
+          "max_drawdown_sum": 0.085057,
+          "sharpe_per_trade": -0.3731,
+          "strategy": "H-2026-11-19-07",
+          "dsr": 0.0004,
+          "annual_sharpe": null,
+          "annual_sharpe_source": null,
+          "ruin_p": null,
+          "verdict": "insufficient_data",
+          "reasons": [
+            "n=8 < min_trades=100",
+            "profit_factor=0.3873 < 1.3",
+            "dsr=0.0004 < 0.95 (multiple-testing haircut)"
+          ]
+        },
+        {
+          "n": 2,
+          "win_rate": 0.0,
+          "avg_return": -0.012539,
+          "avg_win": 0.0,
+          "avg_loss": -0.012539,
+          "profit_factor": 0.0,
+          "total_return_sum": -0.025078,
+          "max_drawdown_sum": 0.025078,
+          "sharpe_per_trade": -3.5592,
+          "strategy": "H-2026-11-19-01",
+          "dsr": null,
+          "annual_sharpe": null,
+          "annual_sharpe_source": null,
+          "ruin_p": null,
+          "verdict": "insufficient_data",
+          "reasons": [
+            "n=2 < min_trades=100",
+            "profit_factor=0.0 < 1.3"
+          ]
+        }
+      ]
+    },
+    {
+      "asset_class": "ETF",
+      "ledger_rows": 19,
+      "load": {
+        "input": 19,
+        "used": 19,
+        "dropped_no_return": 0,
+        "dropped_no_time": 0,
+        "dropped_asset_class": 0
+      },
+      "generated_utc": "2026-12-06T11:56:02Z",
+      "overall_verdict": "insufficient_data",
+      "n_trials": 37,
+      "n_trials_source": "class estimate (ETF)",
+      "pbo": null,
+      "pbo_reason": "only 0 strategy(ies) with >= 30 observations; PBO needs >= 2",
+      "pbo_matrix": {
+        "rows": 0,
+        "cols": 0,
+        "period": null,
+        "coverage_pct": 0.0
+      },
+      "thresholds": {
+        "min_trades": 100,
+        "min_profit_factor": 1.3,
+        "min_win_rate": 0.0,
+        "min_dsr": 0.95,
+        "max_pbo": 0.2,
+        "max_drawdown": 0.35,
+        "min_annual_sharpe": 1.0,
+        "max_ruin_p": 0.05
+      },
+      "strategies": [
+        {
+          "n": 18,
+          "win_rate": 0.1667,
+          "avg_return": -0.008579,
+          "avg_win": 0.01107,
+          "avg_loss": -0.012509,
+          "profit_factor": 0.177,
+          "total_return_sum": -0.154424,
+          "max_drawdown_sum": 0.154424,
+          "sharpe_per_trade": -0.5478,
+          "strategy": "H-2026-11-19-03",
+          "dsr": 0.0,
+          "annual_sharpe": null,
+          "annual_sharpe_source": null,
+          "ruin_p": null,
+          "verdict": "insufficient_data",
+          "reasons": [
+            "n=18 < min_trades=100",
+            "profit_factor=0.177 < 1.3",
+            "dsr=0.0 < 0.95 (multiple-testing haircut)"
+          ]
+        },
+        {
+          "n": 1,
+          "win_rate": 0.0,
+          "avg_return": -0.049966,
+          "avg_win": 0.0,
+          "avg_loss": -0.049966,
+          "profit_factor": 0.0,
+          "total_return_sum": -0.049966,
+          "max_drawdown_sum": 0.049966,
+          "sharpe_per_trade": null,
+          "strategy": "H-2026-11-19-06",
+          "dsr": null,
+          "annual_sharpe": null,
+          "annual_sharpe_source": null,
+          "ruin_p": null,
+          "verdict": "insufficient_data",
+          "reasons": [
+            "n=1 < min_trades=100",
+            "profit_factor=0.0 < 1.3"
+          ]
+        }
+      ]
+    }
+  ],
+  "flagged_strategies": [
+    {
+      "asset_class": "COMMODITY",
+      "strategy": "H-2026-11-19-05",
+      "verdict": "insufficient_data",
+      "n": 2,
+      "reasons": [
+        "n=2 < min_trades=100"
+      ]
+    },
+    {
+      "asset_class": "CRYPTO",
+      "strategy": "H-119",
+      "verdict": "reject",
+      "n": 438,
+      "reasons": [
+        "dsr=0.5652 < 0.95 (multiple-testing haircut)",
+        "max_drawdown=0.522645 > 0.35",
+        "annual_sharpe=0.2752 < 1.0",
+        "bootstrap P(dd>=0.35)=0.5034 > 0.05"
+      ]
+    },
+    {
+      "asset_class": "CRYPTO",
+      "strategy": "H-2026-11-19-02",
+      "verdict": "insufficient_data",
+      "n": 8,
+      "reasons": [
+        "n=8 < min_trades=100",
+        "dsr=0.1897 < 0.95 (multiple-testing haircut)"
+      ]
+    },
+    {
+      "asset_class": "CRYPTO",
+      "strategy": "H-2026-11-19-07",
+      "verdict": "insufficient_data",
+      "n": 8,
+      "reasons": [
+        "n=8 < min_trades=100",
+        "profit_factor=0.3873 < 1.3",
+        "dsr=0.0004 < 0.95 (multiple-testing haircut)"
+      ]
+    },
+    {
+      "asset_class": "CRYPTO",
+      "strategy": "H-2026-11-19-01",
+      "verdict": "insufficient_data",
+      "n": 2,
+      "reasons": [
+        "n=2 < min_trades=100",
+        "profit_factor=0.0 < 1.3"
+      ]
+    },
+    {
+      "asset_class": "ETF",
+      "strategy": "H-2026-11-19-03",
+      "verdict": "insufficient_data",
+      "n": 18,
+      "reasons": [
+        "n=18 < min_trades=100",
+        "profit_factor=0.177 < 1.3",
+        "dsr=0.0 < 0.95 (multiple-testing haircut)"
+      ]
+    },
+    {
+      "asset_class": "ETF",
+      "strategy": "H-2026-11-19-06",
+      "verdict": "insufficient_data",
+      "n": 1,
+      "reasons": [
+        "n=1 < min_trades=100",
+        "profit_factor=0.0 < 1.3"
+      ]
+    }
+  ],
+  "ledger": {
+    "path": "reports/forward_observations.jsonl",
+    "rows": 477
+  }
+}

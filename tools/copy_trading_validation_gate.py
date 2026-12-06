@@ -82,6 +82,26 @@ THRESHOLDS = {
 
 PERIODS_PER_YEAR = {"D": 365, "W": 52, "M": 12}
 
+# Multiple-testing counts to use for `--by-asset-class` when a class's ledger has
+# collapsed to a handful of keys (the forward clock, for instance, books every
+# row under a single hypothesis). Counting the strategies that survive into the
+# ledger understates how many variants were tried during selection, which biases
+# the Deflated Sharpe Ratio *upwards* (easier pass). These are the per-class
+# distinct-variant counts recorded in the 2026-12-05 audit review; they are a
+# policy constant, not a measurement of this ledger. Override with --n-trials
+# or --trials-policy observed.
+CLASS_TRIAL_ESTIMATES = {
+    "BOND": 34,
+    "COMMODITY": 24,
+    "CRYPTO": 49,
+    "EQUITY": 49,
+    "ETF": 37,
+    "FOREX": 31,
+    "FUTURES": 26,
+    "INDEX_STOCK": 12,
+    "MEMECOIN": 40,
+}
+
 # Strategy-name fallbacks, in priority order, across the ledger schemas in use.
 STRATEGY_KEYS = ("strategy", "hypothesis_id", "source", "strategy_name", "pick_id")
 
@@ -482,6 +502,123 @@ def run_gate(
     }
 
 
+def _trials_for_class(
+    asset_class: str,
+    observed: int,
+    n_trials: int | None,
+    policy: str,
+) -> tuple[int, str]:
+    if n_trials:
+        return int(n_trials), "explicit"
+    if policy == "estimate":
+        est = CLASS_TRIAL_ESTIMATES.get(asset_class.upper())
+        if est:
+            return int(max(est, observed)), f"class estimate ({asset_class.upper()})"
+    return max(observed, 1), f"auto (= {observed} strategies in {asset_class} ledger)"
+
+
+def run_gate_by_class(
+    records: list[dict],
+    n_trials: int | None = None,
+    trials_policy: str = "estimate",
+    thresholds: dict | None = None,
+    cost_bps: float = 0.0,
+) -> dict:
+    """Run the gate once per asset_class found in a mixed ledger.
+
+    Each class gets its own gate run, thresholds and multiple-testing count, so
+    a class with six trades cannot hide behind a class with four hundred. The
+    board's overall verdict is the worst class verdict: one reject fails the
+    board, which is the posture a real-money review needs.
+    """
+    by_class: dict[str, list[dict]] = {}
+    for rec in records:
+        cls = str(rec.get("asset_class") or "UNKNOWN").strip().upper() or "UNKNOWN"
+        by_class.setdefault(cls, []).append(rec)
+
+    classes = []
+    for cls in sorted(by_class):
+        rows = by_class[cls]
+        series, load_stats = build_series(rows, asset_class=None, cost_bps=cost_bps)
+        trials, trials_source = _trials_for_class(
+            cls, len(series), n_trials, trials_policy
+        )
+        report = run_gate(series, n_trials=trials, thresholds=thresholds)
+        # run_gate records its own (now redundant) trial provenance; keep the
+        # class one because it explains which policy produced the number.
+        report["n_trials_source"] = trials_source
+        classes.append(
+            {
+                "asset_class": cls,
+                "ledger_rows": len(rows),
+                "load": load_stats,
+                **report,
+            }
+        )
+
+    flagged = []
+    for cls_block in classes:
+        for strat in cls_block["strategies"]:
+            if strat["verdict"] != "pass":
+                flagged.append(
+                    {
+                        "asset_class": cls_block["asset_class"],
+                        "strategy": strat["strategy"],
+                        "verdict": strat["verdict"],
+                        "n": strat["n"],
+                        "reasons": strat["reasons"],
+                    }
+                )
+
+    verdicts = [c["overall_verdict"] for c in classes]
+    if any(v == "reject" for v in verdicts):
+        overall = "reject"
+    elif verdicts and all(v == "pass" for v in verdicts):
+        overall = "pass"
+    else:
+        overall = "insufficient_data"
+
+    return {
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "overall_verdict": overall,
+        "trials_policy": trials_policy,
+        "class_trial_estimates": CLASS_TRIAL_ESTIMATES,
+        "n_classes": len(classes),
+        "classes": classes,
+        "flagged_strategies": flagged,
+    }
+
+
+def format_board(board: dict) -> str:
+    lines = [
+        f"BOARD VERDICT: {board['overall_verdict'].upper()} "
+        f"({board['n_classes']} asset classes, trials policy={board['trials_policy']})"
+    ]
+    header = (
+        f"{'asset class':14} {'rows':>5} {'strategies':>10} {'PBO':>6} "
+        f"{'trials':>6} {'verdict':>17}"
+    )
+    lines.append(header)
+    lines.append("-" * len(header))
+    for cls in board["classes"]:
+        pbo = "-" if cls.get("pbo") is None else f"{cls['pbo']:.2f}"
+        lines.append(
+            f"{cls['asset_class'][:14]:14} {cls['ledger_rows']:>5} "
+            f"{len(cls['strategies']):>10} {pbo:>6} {cls['n_trials']:>6} "
+            f"{cls['overall_verdict']:>17}"
+        )
+    if board["flagged_strategies"]:
+        lines.append("")
+        lines.append("FLAGGED STRATEGIES")
+        for row in board["flagged_strategies"]:
+            detail = "; ".join(row["reasons"]) or "below minimum sample"
+            lines.append(
+                f"  {row['asset_class']:10} {row['strategy'][:40]:40} n={row['n']:<5} "
+                f"{row['verdict']}: {detail}"
+            )
+    return "\n".join(lines)
+
+
 def format_table(report: dict) -> str:
     lines = [
         f"VERDICT: {report['overall_verdict'].upper()}   "
@@ -525,6 +662,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-drawdown", type=float, default=None)
     ap.add_argument("--out", default=None, help="Write the JSON report here")
     ap.add_argument("--json", action="store_true", help="Print JSON instead of a table")
+    ap.add_argument("--by-asset-class", action="store_true",
+                    help="Run the gate once per asset class and emit a verdict board")
+    ap.add_argument("--trials-policy", choices=("estimate", "observed"), default="estimate",
+                    help="By-class multiple-testing count: class estimate (default) or observed keys")
+    ap.add_argument("--out-board", default=None,
+                    help="Write the per-class board JSON here (implies --by-asset-class)")
     args = ap.parse_args(argv)
 
     path = Path(args.ledger)
@@ -536,6 +679,46 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: cannot read ledger: {exc}", file=sys.stderr)
         return 3
+
+    overrides = {}
+    for key, val in (
+        ("min_trades", args.min_trades),
+        ("min_profit_factor", args.min_profit_factor),
+        ("max_pbo", args.max_pbo),
+        ("min_dsr", args.min_dsr),
+        ("max_drawdown", args.max_drawdown),
+    ):
+        if val is not None:
+            overrides[key] = val
+
+    if args.by_asset_class or args.out_board:
+        if args.asset_class:
+            print("ERROR: --by-asset-class and --asset-class are mutually exclusive",
+                  file=sys.stderr)
+            return 3
+        board = run_gate_by_class(
+            records,
+            n_trials=args.n_trials,
+            trials_policy=args.trials_policy,
+            thresholds=overrides or None,
+            cost_bps=args.cost_bps,
+        )
+        board["ledger"] = {"path": str(path), "rows": len(records)}
+        if args.out_board:
+            out_path = Path(args.out_board)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(json.dumps(board, indent=2) + "\n", encoding="utf-8")
+        if args.json:
+            print(json.dumps(board, indent=2))
+        else:
+            print(format_board(board))
+            if args.out_board:
+                print(f"\nwrote {args.out_board}")
+        if board["overall_verdict"] == "pass":
+            return 0
+        if board["overall_verdict"] == "insufficient_data":
+            return 2
+        return 1
 
     series, load_stats = build_series(records, asset_class=args.asset_class, cost_bps=args.cost_bps)
     overrides = {}
