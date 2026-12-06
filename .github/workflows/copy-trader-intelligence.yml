@@ -54,6 +54,17 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
 
+      - name: "Step 2c: Stamp pick freshness (created_at/expires_at)"
+        # Clone picks carry the SOURCE trader's entry time in `timestamp` (e.g.
+        # 2026-03-19). prune_active_picks reads that as the pick's age and a 48h
+        # CRYPTO hold window then archives every one of them on the next prune run
+        # -- commit 635d89feaa28 did exactly that at 2026-12-06 02:56:44Z, 48 picks
+        # gone. Stamping gives each pick its own created_at/expires_at and keeps the
+        # source time as source_timestamp. Idempotent, so it is safe every run.
+        run: python alpha_engine/pick_freshness.py --file copy_trader_intel/data/active_picks.json
+        continue-on-error: true
+        timeout-minutes: 2
+
       - name: "Step 3: Merge copy trader picks into alpha engine"
         run: |
           python -c "
