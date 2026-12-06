@@ -221,15 +221,19 @@ correction. Exactly the failure mode the gate exists to prevent.
    are now graded against the real denominator, and hygiene/falsifier demotions still
    run after it so they still win.
 
-**Verified** (`python3 tools/strategy_hub.py`, exit 0):
+**Verified** (`python3 tools/strategy_hub.py`, exit 0). The numbers are recomputed on
+every render from the rows present, so they differ by base — before the rebase onto
+current `main` the board held 225 hypothesis rows (hurdle 3.29, 8 rows moved
+PROVEN→FORWARD, 37 DSR demotions); on the rebased branch, which carries `main`'s newer
+eliminations, it reads:
 
-- console: `multiplicity: 225 hypothesis row(s), hurdle t>=3.29`
-- page: `PROVEN requires t &ge; 3.29, the expected maximum of 225 independent null draws`
-- page: `so 8 row(s) that used to compute as PROVEN now compute as FORWARD`
-- page: `deflated Sharpe is now a GATE ... 37 row(s) carried DSR < 0.95 against 225 trials`
-- statuses: ELIMINATED 90 / ACCUMULATING 52 / BLOCKED_ON_DATA 34 / OBSERVE 79 /
-  CANDIDATE 29 / GATE 4 / RETIRED 8 (one CANDIDATE moved to OBSERVE when the true
-  3.29 hurdle replaced 3.00 — a real tightening, not a regression)
+- console: `multiplicity: 237 hypothesis row(s), hurdle t>=3.31`
+- page: `PROVEN requires t &ge; 3.31, the expected maximum of 237 independent null draws`
+- page: `so 7 row(s) that used to compute as PROVEN now compute as FORWARD`
+- page: `deflated Sharpe is now a GATE ... 39 row(s) carried DSR < 0.95 against 237 trials`
+- statuses: ELIMINATED 100 / ACCUMULATING 57 / BLOCKED_ON_DATA 34 / OBSERVE 66 /
+  CANDIDATE 27 / GATE 4 / RETIRED 8 (one CANDIDATE moved to OBSERVE when the true
+  hurdle replaced the fixed 3.00 — a real tightening, not a regression)
 - `python3 -m pytest tests/test_strategy_hub_strict_json.py
   tests/test_strategy_hub_registry_coverage.py tests/test_strategy_hub_all_trades.py
   tests/test_hub_flaw_audit_invariants.py -q` → 23 passed
