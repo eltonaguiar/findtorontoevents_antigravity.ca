@@ -177,3 +177,58 @@ BOND_TLT_TREND 1.9 LAGS, ETF-SWEEP-1 21.2 BEATS). proof_status present on exactl
 **Next-cycle candidates:** (a) BOND/FOREX/FUTURES OOS LAGS cohort deep-dive (data-quality review);
 (b) 52 blank-code_path rows (33 BLOCKED_ON_DATA by design) — linkable to repro stubs later;
 (c) render `proof_status` on the page (needs generator/render patch) so <uncertain> labels surface live.
+
+
+## Cycle 6 (2026-12-06) — 13 ledger-backed blank-code_path rows get honest repro stubs
+
+**State at cycle start (verified live):** the canonical-anchor restoration and the UNCERTAIN
+rendering for the 40 declared_only_no_ledger rows were already on origin/main and live
+(peer commit 5ec9663eb80; live gen_at 07:47Z; N07 8.6 LAGS; 40 proof_status rows;
+strategies.html now renders the UNCERTAIN chip + banner). Four review-repo gates re-run
+independently this cycle (js-lint, check_code_links, ci_anchor_gate, ledger integrity) all PASS.
+
+**Finding:** of the 52 rows with blank code_path, 33 are BLOCKED_ON_DATA by design (no feed),
+5 are n=0 GATE/OBSERVE rows with a source doc, and 14 carry n>0 with a full per-trade ledger but
+no code_path and no source doc. Of those 14, 13 have complete ledger backing
+(embedded_trades == trade_log.csv rows == declared n for every one); the 14th
+(HERMES-02-RULE) is declared_only_no_ledger (no trades exist anywhere) and stays un-stubbed.
+
+**Fix applied:**
+- New repro stub `tools/repro_stubs/ledger_backed_blank_codepath.py` — recomputes
+  n / mean net % / one-sample t / PF / win rate for all 13 rows directly from
+  `docs/strategy_hub/trade_log.csv` (row_id keyed). It prints declared-vs-recomputed
+  transparency; highlights the computed mean matches the declared mean to 4 decimals on
+  all 13 rows. Anything not re-derivable (original engine internals, feeds, parameter
+  choices) is marked <uncertain>. No fabricated data.
+- `docs/strategy_hub/code_links_override.json`: the 13 ids now map to that stub
+  (11 were present with empty values from hub_code_links.py's "never a plausible path"
+  default; 2 were absent). Generator applies the override post-merge, so it wins
+  regardless of which submission copy dedupe kept.
+- Regen from latest origin/main (full SPY cache): blank code_path 52 -> 39; the 13 rows now
+  carry code_path with code_ok=true in the rendered output; validation_errors=[]; count=292;
+  anchors unchanged (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND 8.7 LAGS,
+  ETF-SWEEP-1 9.0 BEATS); ann_method 184/184; proof_status 40/40.
+
+**Verification (real):**
+- ci_anchor_gate.py on the regenerated hub: all 4 anchors OK (0.00 pp diff).
+- Review repo gates (local, pre-push): js-lint PASS; code-links OK (292 rows, with code_path
+  66, blank 39, staged 66, declared missing 0); ledger integrity OK (0 critical, warnings only).
+- Deploys: fte main `95e4638e96a` (rebased over co-agent pushes); review repo `b70f943`;
+  Pages deploy run `47624998251` concluded **success**.
+- Live probes (post-deploy): strategies_hub.json gen_at 07:51:25Z, count 292,
+  validation_errors=[], N07 LAGS, 40 proof_status rows, PC-09 code_path resolves to the stub;
+  strategies.html contains 40 repro_stubs refs + 80 UNCERTAIN chips.
+
+**Remaining blank code_path (39):** 33 BLOCKED_ON_DATA (by design) + 4 GATE/1 OBSERVE (n=0,
+have source docs) + 1 HERMES-02-RULE (declared_only_no_ledger).
+
+**Proof per asset class (pooled, recomputed from trade_log.csv, unchanged vs cycle 4):**
+BOND 3,603 (+0.02%, t 0.49, PF 1.03, 45.7% win) · COMMODITY 3,934 (+0.50%, 2.99, 1.21,
+49.2) · CRYPTO 15,971 (+3.78%, 20.63, 2.02, 49.7) · EQUITY 7,854 (+1.45%, 14.24, 1.81,
+56.5) · ETF 7,836 (+0.83%, 14.24, 1.68, 57.9) · FOREX 11,901 (-0.01%, -0.25, 0.99, 49.7) ·
+FUTURES 26,021 (+0.07%, 2.67, 1.08, 46.8) · MEMECOIN 454 (+2.89%, 2.61, 1.82, 52.9) ·
+OPTIONS 1,098 (+0.14%, 0.48, 1.05, 50.8) · PENNY 693 (+2.56%, 2.61, 1.43, 46.0).
+OOS verdicts per class (benchmark blocks): BOND 26 LAGS · COMMODITY 11 LAGS/5 BEATS ·
+CRYPTO 14 LAGS/18 BEATS · EQUITY 24 LAGS/11 BEATS · ETF 17 LAGS/5 BEATS/1 IS ·
+FOREX 16 LAGS/2 BEATS · FUTURES 9 LAGS/7 BEATS · MEMECOIN 3 LAGS/2 BEATS ·
+OPTIONS 6 LAGS/1 BEATS · PENNY 5 LAGS/1 BEATS.
