@@ -59,6 +59,7 @@ SOURCE_BUDGETS = (
 
 CRITICAL = "critical"
 WARN = "warning"
+INFO = "info"
 
 
 def _load(path: Path) -> List[dict]:
@@ -279,12 +280,43 @@ def check_trader_performance() -> Dict[str, Any]:
     return {"rows": len(rows), "findings": findings}
 
 
+def _retired_files() -> set:
+    """Basenames of sources retired in data/retired_sources.json.
+
+    A retired source is expected to be empty or absent. Reporting it as a
+    CRITICAL outage every run trains people to ignore the sweep.
+    """
+    path = REPO_ROOT / "copy_trader_intel" / "data" / "retired_sources.json"
+    try:
+        with open(path, encoding="utf-8") as fh:
+            retired = (json.load(fh) or {}).get("retired") or {}
+    except (OSError, json.JSONDecodeError):
+        return set()
+    names = set()
+    for entry in retired.values():
+        if not isinstance(entry, dict):
+            continue
+        for key in ("picks_file", "profiles_file"):
+            if entry.get(key):
+                names.add(Path(entry[key]).name)
+    return names
+
+
 def check_staleness() -> Dict[str, Any]:
     findings: List[Dict[str, Any]] = []
     now = datetime.now(timezone.utc)
     budgets: List[Dict[str, Any]] = []
+    retired = _retired_files()
 
     for path, label, max_days in SOURCE_BUDGETS:
+        if path.name in retired:
+            findings.append({
+                "severity": INFO,
+                "kind": "retired_source",
+                "source": label,
+                "note": "expected empty/stale -- see copy_trader_intel/data/retired_sources.json",
+            })
+            continue
         if not path.exists():
             findings.append({
                 "severity": CRITICAL,

@@ -928,6 +928,17 @@ def resolve_single_pick(pick: dict, live_price: Optional[float] = None,
 
     See ``reports/action_B_resolver_2026_04_27.md`` for context.
     """
+    # 2026-12-06: persist the class we already compute for threshold gating.
+    # `_resolve_asset_class()` was used only to pick win/loss thresholds, so the
+    # closed row kept asset_class=None. That left 1798 of 2235 closed picks
+    # (80.45%) unclassified, and every per-class aggregate built from this file
+    # silently dropped them. Stamp before resolving so the closed row carries it.
+    if not str(pick.get("asset_class") or "").strip():
+        _resolved_class = _resolve_asset_class(pick)
+        if _resolved_class:
+            pick["asset_class"] = _resolved_class
+            pick["_asset_class_source"] = "resolver_2026-12-06"
+
     # 2026-05-03: Skip resolution for BLACKLISTED_STRATEGIES so they do not
     # contaminate per-strategy/per-class PF/WR aggregates. Picks remain in
     # storage but are tagged exit_reason=BLACKLISTED for downstream filtering.
