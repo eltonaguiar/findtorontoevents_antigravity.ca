@@ -2,14 +2,15 @@
   "protocol": "hypothesis-links/v1",
   "note": "Joins reports/forward_observations.jsonl (keyed by hypothesis_id) to strategy-hub rows. Only DECLARED links belong in `links`. Anything in `candidates` is a guess and is not used to promote a row - a forward ledger attached to the wrong rule would invent a track record.",
   "links": {
-    "H-254": "funding_rate_arb"
+    "H-254": "funding_rate_arb",
+    "H-ET02": "sector_momentum_12_1",
+    "H-ET03": "trend_filter_200d",
+    "H-ET04": "three_down_days",
+    "H-ET05": "vol_targeting",
+    "H-ET07": "rsp_spy_rotation",
+    "H-119": "crypto_rsi5070_us"
   },
   "candidates": {
-    "H-119": {
-      "name": "crypto_rsi5070_us",
-      "why_considered": "436 of the 472 forward observations are H-119; family entry_condition_rsi_session, RSI(14,1h) 50-70 inside the US session.",
-      "blocked_because": "No hub row declares that rule. Promoting the closest CRYPTO RSI row on this evidence would attribute H-119's trades to a rule that never generated them."
-    },
     "H-2026-11-19-07": {
       "name": "btc_4h_rsi_macd",
       "why_considered": "Runs as a live paper slot in crypto_intraday_sim (verified_strategies/paper_pilot).",

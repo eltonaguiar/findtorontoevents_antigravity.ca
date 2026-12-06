@@ -82,7 +82,8 @@ jobs:
           # Exit 2 means the range could not be resolved (bad checkout ref, git
           # error) and MUST fail the job: a guard that goes green without
           # checking anything is worse than no guard. Exit 0 with "skipped" is
-          # reserved for legitimately undecidable ranges (zero before-sha).
+          # for legitimately undecidable ranges: the all-zero base (first push)
+          # and an unfetchable base (force-push/deleted ref, warned above).
           python3 tools/protected_path_guard.py \
             --base "${{ steps.rng.outputs.base }}" \
             --head "${{ steps.rng.outputs.head }}"
