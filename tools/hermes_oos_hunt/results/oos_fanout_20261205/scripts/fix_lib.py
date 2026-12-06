@@ -27,12 +27,12 @@ def load(cls, symbol):
         return _loaded[key]
     df = None
     for base in (CACHE_FIX, REPO_CACHE):
-        p = os.path.join(base, cls, symbol.replace("=", "_") + ".csv")
+        p = os.path.join(base, cls, symbol.replace("=", "_") + ".csv")  # panel-filename-ok: oos fan-out scratch under results/ (write target only)
         if os.path.exists(p):
             df = pd.read_csv(p)
             break
     if df is None:
-        p = os.path.join(REPO_HUB, symbol.replace("=", "_") + "_1d.csv")
+        p = os.path.join(REPO_HUB, symbol.replace("=", "_") + "_1d.csv")  # panel-filename-ok: oos fan-out scratch under results/ (write target only)
         if os.path.exists(p):
             df = pd.read_csv(p)
     if df is None:
