@@ -358,3 +358,39 @@ report, stats). No other page touched.
 **Standing lane (no code change).** BOND/FOREX OOS data-quality lane confirmed
 unchanged (honest fails at n>=100: 6 BOND, 5 FOREX) — gate stays; data acquisition
 remains the unblocking path.
+
+### Cycle 10 (2026-12-06) — surface Cycle-11 forward-window flags (regen) + purge phantom staging rows
+**Finding.** Two co-agent promotions had not reached any rendered hub, for opposite
+reasons:
+- **Cycle 11 (fte `8032ed28888`, submissions `buffy.json`/`buffy_registry_daily.json`)**
+  correctly added `forward_window: true` to ET-02/03/04/05/07 at the source-of-record,
+  but no regen followed — the committed hub (gen_at 09:07Z) still predated them, so the
+  flags existed in submissions only.
+- **Cycle 12 (review `deb358b`)** *did* regenerate — but into the **staging copies**
+  under `docs/code/docs/strategy_hub/` (a file-existence mirror for the code-link gate),
+  not the live mirror hub `docs/strategies_hub.json` or fte source-of-record. It also
+  injected 5 brand-new rows (HERMES-CR-05/09, EQ-03/04/05) with `evidence.n` but no
+  ledger/window into those staged JSONs. The deployed/root hub has 0 occurrences of
+  those ids (verified); they were visible nowhere live.
+
+**Fix (fte regen + review staging sync).**
+- Regen from the canonical generator on a clean checkout of fte origin/main with the
+  full SPY cache (1993-01-29..2026-12-04, 8521 rows): 292 strategies, `validation_errors=[]`,
+  ann_method 184/184, proof_status 40/40, `ci_anchor_gate.py` PASS (anchors canonical,
+  0.00 pp), zero rows added/removed, zero benchmark-verdict flips vs the prior hub.
+  `forward_window: true` now appears on exactly the 5 ET rows (the Cycle-11 target set).
+- Review staging sync: copy the fresh fte artifacts over the staged copies
+  (`docs/code/docs/strategy_hub/{strategies.html,strategies.json,strategies_hub.json}`)
+  so the mirrors stop carrying the phantom rows; the 5 CR/EQ phantoms therefore exist in
+  no rendered or staged hub. The author's intent (promote CR-05/09/EQ-03/04/05) must
+  land via fte submissions + regen, not the staging tree.
+
+**Verification (real execution).**
+- Regen exit 0; hub gen_at 10:28:20Z; anchors N07 8.6 LAGS / PC-09 11.9 LAGS /
+  BOND_TLT_TREND 8.7 LAGS / ETF-SWEEP-1 9.0 BEATS; gate exit 0.
+- Diff of hub vs committed: only `generated_at` + 5 `forward_window` fields.
+- Review-repo local gates re-run before push: js-lint PASS, code-links OK, ledger OK.
+
+**Proof per asset class (aggregated from hub JSON, this cycle).** Unchanged from
+cycle 8 (hub rows/trades identical); forward_window promotion does not alter any
+statistic. Saved `diag/proof_per_class_cycle10.json`.
