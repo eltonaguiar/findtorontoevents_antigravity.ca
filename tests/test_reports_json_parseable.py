@@ -127,7 +127,7 @@ REPORTS = REPO / "reports"
 # `reports/sign_coherence_2026-12-06.json` without bumping this pin, which is the
 # exact failure mode described above - the pin is bumped here rather than in that
 # commit because that commit had already landed.
-PARSED_ARTIFACT_COUNT = 471
+PARSED_ARTIFACT_COUNT = 472
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
