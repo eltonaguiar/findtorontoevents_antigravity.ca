@@ -65,44 +65,15 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
 
-      - name: "Step 3: Merge copy trader picks into alpha engine"
+      - name: "Step 3: Merge copy trader picks into alpha engine (single-owner store)"
+        # Whole-file replace was deletion: this step read alpha_picks.json, stripped
+        # copy-trader rows, appended its own, and wrote everything back. Every row
+        # another producer merged in the same hour was overwritten. The store
+        # replaces only the copy_trader_intel slice, under a file lock.
         run: |
-          python -c "
-          import json, os
-
-          # Load copy trader picks
-          ct_file = 'copy_trader_intel/data/active_picks.json'
-          ct_picks = []
-          if os.path.exists(ct_file):
-              with open(ct_file, encoding='utf-8') as f:
-                  ct_picks = json.load(f)
-
-          if not ct_picks:
-              print('No copy trader picks to merge')
-              exit(0)
-
-          # Load existing alpha engine picks
-          ae_file = 'alpha_engine/data/active_picks.json'
-          existing = []
-          if os.path.exists(ae_file):
-              with open(ae_file, encoding='utf-8') as f:
-                  existing = json.load(f)
-
-          # Remove old copy trader picks from ALL sources (refresh each run)
-          ct_sources = ('copy_trader_okx', 'copy_trader_intel', 'copy_trader_hyperliquid',
-                        'copy_trader_bitget', 'copy_trader_bybit', 'copy_trader_bingx',
-                        'copy_trader_dex_gmx_v2', 'copy_trader_dex_dydx',
-                        'copy_trader_dex_kwenta', 'copy_trader_dex_polynomial')
-          existing = [p for p in existing if isinstance(p, dict)
-                      and not p.get('source_system', '').startswith('copy_trader_')]
-
-          # Add new copy trader picks
-          existing.extend(ct_picks)
-
-          with open(ae_file, 'w', encoding='utf-8') as f:
-              json.dump(existing, f, indent=2)
-          print(f'Merged {len(ct_picks)} copy trader picks into alpha engine ({len(existing)} total)')
-          "
+          python -m alpha_engine.active_picks_store merge \
+            --from copy_trader_intel/data/active_picks.json \
+            --owner copy_trader_intel
         continue-on-error: true
 
       - name: "Step 4: Update portfolios"
