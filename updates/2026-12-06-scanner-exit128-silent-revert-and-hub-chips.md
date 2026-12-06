@@ -148,3 +148,17 @@ because a stale index cannot revert files it never had.
 
 Not verified: the real scanner run has not executed yet (needs the next cron tick on
 main), and the hub page was not viewed in a browser.
+
+## 4. Pre-existing CI red that was blocking every PR (`qa-market-validation` test)
+
+`tests/test_qa_workflow_does_not_revert_sources.py::test_qa_workflow_stages_only_its_own_artifact`
+was failing on main (both it and the workflow are byte-identical to `origin/main`),
+which is why CI Tests has been red on pushes since before this session. The workflow
+now hands the artifact to `safe_commit_push.sh "<msg>" "$A"` instead of writing
+`git add "$A"` inline, and the test still asserted the literal old line.
+
+Fixed by asserting the invariant instead of the spelling: no blanket `git add -A` /
+`git add .` anywhere, the artifact is named explicitly as the helper's pathspec
+argument, and `safe_commit_push.sh` itself stages only the paths it is given.
+**Not** weakened: a call without `"$A"` still fails, and the helper is now checked
+too. `pytest tests/test_qa_workflow_does_not_revert_sources.py` → 2 passed.
