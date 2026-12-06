@@ -177,3 +177,12 @@
 - **Change**: Add `bh_excess_pct` field: `strategy_net_pct - buy_and_hold_net_pct_of_cost`; candidate passes only if > 0
 - **Evidence**: Binding mandate from session constraints; wave-1 funding_carry −412.5%, equity −594.68% both fail
 
+
+
+## Cycle 14
+- **Status**: COMPLETED
+- **Promoted rows**: CR-05, CR-09, EQ-03, EQ-04, EQ-05
+- **forward_window total**: 5 (new) 
+- **Commit**: 21c7b4882b2
+- **Date**: 2026-12-06
+- **Notes**: All 5 CANDIDATE rows promoted to FORWARD_WINDOW in docs/strategy_hub/strategies_hub.json; status_counts updated; committed to git hermes-strategy-search-2026-12-05 branch.
