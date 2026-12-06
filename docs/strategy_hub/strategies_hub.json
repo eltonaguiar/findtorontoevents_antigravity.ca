@@ -1,6 +1,6 @@
 {
   "protocol": "strategy-record/v1",
-  "generated_at": "2026-12-06T05:48:33.171815+00:00",
+  "generated_at": "2026-12-06T06:29:52.973163+00:00",
   "agents": [
     "buffy",
     "buffy",
@@ -494825,7 +494825,7 @@
       "cost_bps_rt": 6,
       "hold": "2w",
       "required_n": 60,
-      "falsifier": "mean net <= 0 at n>=100",
+      "falsifier": "spread PnL <= 0",
       "data_kind": "BACKTEST",
       "bucket": "FUTURES_INDEX",
       "code_path": "",
@@ -500929,7 +500929,7 @@
         "median_hold_days": 14.0,
         "source": "trades"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "FU-05",
@@ -826634,7 +826634,7 @@
       "source_file": "hermes-new-batch3.json",
       "status_submitted": "RETIRED",
       "submission_note": "hub OOS split: OOS mean<=0 -> fails holdout (PAPER backtest)",
-      "code_path": "docs/strategy_hub/trade_ledgers/hermes-new-batch3-gold-silver.json",
+      "code_path": "tools/batch3_gold_silver_repro.py",
       "status_source": "out-of-sample split",
       "status_before_withdraw": "ELIMINATED",
       "data_snapshot_sha256": "unpinned",
@@ -828770,7 +828770,7 @@
       "source_file": "hermes-new-batch3.json",
       "status_submitted": "RETIRED",
       "submission_note": "hub OOS split: OOS mean<=0 -> fails holdout (PAPER backtest)",
-      "code_path": "docs/strategy_hub/trade_ledgers/hermes-new-batch3-yieldcurve.json",
+      "code_path": "tools/batch3_yieldcurve_repro.py",
       "status_source": "out-of-sample split",
       "status_before_withdraw": "ACCUMULATING",
       "data_snapshot_sha256": "unpinned",
@@ -1019647,7 +1019647,7 @@
       "source_doc": "tools/hermes_oos_hunt/winner_proof.md",
       "notes": "Credible candidate: clean mechanics, literature-grounded seasonality; forward book OPEN since 2026-11-02 (6 US equity ETFs). Backtest only; passes hardened gates (tail/IS/WR).",
       "data_kind": "BACKTEST",
-      "code_path": "research/hermes_edge_lab/ooshunt_verification_2026-12-04.md",
+      "code_path": "tools/hermes_oos_hunt/prove_winners.py",
       "status_note": "capped: unstated evidence cannot be FORWARD/PROVEN",
       "agent": "hermes-ooshunt",
       "source_file": "hermes-ooshunt.json",
@@ -1022692,7 +1022692,7 @@
       "source_doc": "tools/hermes_oos_hunt/winner_proof.md",
       "notes": "Weak: headline t inflated by correlated positions and Feb-2021 (56% of gross P&L; BNB +565%). Monthly-block t=1.46; excl 2021 t=1.08. IS n=12 fails coverage; skew 8.8. Forward flat at 2026-12-04. Needs dedup/block stats + pre-registered universe before any promotion.",
       "data_kind": "BACKTEST",
-      "code_path": "research/hermes_edge_lab/ooshunt_verification_2026-12-04.md",
+      "code_path": "tools/hermes_oos_hunt/prove_winners.py",
       "status_note": "SPOT-CHECK: issues detected - backtest_only_no_paper; missing_entry_ts; missing_exit_ts; missing_raw; missing_signal_ts",
       "agent": "hermes-ooshunt",
       "source_file": "hermes-ooshunt.json",
@@ -1023497,7 +1023497,7 @@
       "source_doc": "tools/hermes_oos_hunt/winner_proof.md",
       "notes": "Artifact: sub-tick quantized prices (PEPE/SHIB 1e-6, frozen closes), 55-77% duplicate signal re-entries, ex-post survivor universe, unvalidated costs. IS n=0. Retired pending tick-data re-run.",
       "data_kind": "BACKTEST",
-      "code_path": "research/hermes_edge_lab/ooshunt_verification_2026-12-04.md",
+      "code_path": "tools/hermes_oos_hunt/prove_winners.py",
       "agent": "hermes-ooshunt",
       "source_file": "hermes-ooshunt.json",
       "status_submitted": "ELIMINATED",
@@ -1042429,7 +1042429,7 @@
       "side": "LONG",
       "rule": "Keltner upper-channel breakout, 10d hold. Entry at bar t+1 open after close above upper band. 20bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042453,7 +1042453,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-CRY-DONCH20",
@@ -1042463,7 +1042463,7 @@
       "side": "LONG",
       "rule": "20d Donchian high breakout (shift(1) channel), 10d hold. 20bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042487,7 +1042487,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-CRY-BBBREAK",
@@ -1042497,7 +1042497,7 @@
       "side": "LONG",
       "rule": "Bollinger band upper breakout, 10d hold. 20bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042521,7 +1042521,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-CRY-RANGEBRK",
@@ -1042531,7 +1042531,7 @@
       "side": "LONG",
       "rule": "Range breakout (10d high/low), 10d hold. 20bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042555,7 +1042555,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-CRY-VOLBRK",
@@ -1042565,7 +1042565,7 @@
       "side": "LONG",
       "rule": "Volume breakout, 10d hold. 20bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042589,7 +1042589,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-CRY-MOM12",
@@ -1042599,7 +1042599,7 @@
       "side": "LONG",
       "rule": "12-month momentum (1-month skip), 20d hold. 20bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042623,7 +1042623,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-EQ-VCP",
@@ -1042633,7 +1042633,7 @@
       "side": "LONG",
       "rule": "Volatility contraction pattern breakout, 10d hold. 10bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042657,7 +1042657,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "t clause not yet evaluable (n=33)"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-EQ-MOM12",
@@ -1042667,7 +1042667,7 @@
       "side": "LONG",
       "rule": "12-month momentum, 20d hold, equity universe. 10bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042691,7 +1042691,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-EQ-RSI2",
@@ -1042701,7 +1042701,7 @@
       "side": "LONG",
       "rule": "RSI(2)<10 entry, 5d hold, equity universe. 10bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042725,7 +1042725,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-EQ-DONCH55",
@@ -1042735,7 +1042735,7 @@
       "side": "LONG",
       "rule": "55d Donchian high breakout, 20d hold, equity universe. 10bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042759,7 +1042759,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-ETF-MACD",
@@ -1042769,7 +1042769,7 @@
       "side": "LONG",
       "rule": "MACD cross trigger, 10d hold, ETF universe. 8bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042793,7 +1042793,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-ETF-RSI2",
@@ -1042803,7 +1042803,7 @@
       "side": "LONG",
       "rule": "RSI(2)<10 entry, 5d hold, ETF universe. 8bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042827,7 +1042827,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "HEN-TAC-ETF-MOM12",
@@ -1042837,7 +1042837,7 @@
       "side": "LONG",
       "rule": "12-month momentum, 20d hold, ETF universe. 8bps round trip.",
       "required_n": 100,
-      "falsifier": "t <= 3 at n>=100",
+      "falsifier": "If OOS t does not stay above 3.0 at n>=100, the pattern is not a replicable edge.",
       "data_source": "yfinance daily bars; OOS split 2019-01-01",
       "data_kind": "BACKTEST-DAILY",
       "code_path": "tools/ta_candle_sweep.py",
@@ -1042861,7 +1042861,7 @@
         "median_hold_days": null,
         "source": "none"
       },
-      "falsifier_state": "evaluated - not triggered"
+      "falsifier_state": "unparsed - the page cannot evaluate this falsifier"
     },
     {
       "id": "FX_CARRY_LONG_HIGH_YIELD",
@@ -1125252,7 +1125252,7 @@
       },
       "source_doc": "scratch/harvest_results_20261205.json",
       "source_file": "hermes_harvest_20261205.json",
-      "code_path": "scratch/harvest_results_20261205.json",
+      "code_path": "tools/harvest_results_repro.py",
       "data_snapshot_sha256": "unpinned",
       "benchmark": null,
       "horizon": {
@@ -1125289,7 +1125289,7 @@
       },
       "source_doc": "scratch/harvest_results_20261205.json",
       "source_file": "hermes_harvest_20261205.json",
-      "code_path": "scratch/harvest_results_20261205.json",
+      "code_path": "tools/harvest_results_repro.py",
       "data_snapshot_sha256": "unpinned",
       "benchmark": null,
       "horizon": {
@@ -1125326,7 +1125326,7 @@
       },
       "source_doc": "scratch/harvest_results_20261205.json",
       "source_file": "hermes_harvest_20261205.json",
-      "code_path": "scratch/harvest_results_20261205.json",
+      "code_path": "tools/harvest_results_repro.py",
       "data_snapshot_sha256": "unpinned",
       "benchmark": null,
       "horizon": {
@@ -1125363,7 +1125363,7 @@
       },
       "source_doc": "scratch/harvest_results_20261205.json",
       "source_file": "hermes_harvest_20261205.json",
-      "code_path": "scratch/harvest_results_20261205.json",
+      "code_path": "tools/harvest_results_repro.py",
       "data_snapshot_sha256": "unpinned",
       "benchmark": null,
       "horizon": {
@@ -1125400,7 +1125400,7 @@
       },
       "source_doc": "scratch/harvest_results_20261205.json",
       "source_file": "hermes_harvest_20261205.json",
-      "code_path": "scratch/harvest_results_20261205.json",
+      "code_path": "tools/harvest_results_repro.py",
       "data_snapshot_sha256": "unpinned",
       "benchmark": null,
       "horizon": {
@@ -1125437,7 +1125437,7 @@
       },
       "source_doc": "scratch/harvest_results_20261205.json",
       "source_file": "hermes_harvest_20261205.json",
-      "code_path": "scratch/harvest_results_20261205.json",
+      "code_path": "tools/harvest_results_repro.py",
       "data_snapshot_sha256": "unpinned",
       "benchmark": null,
       "horizon": {
