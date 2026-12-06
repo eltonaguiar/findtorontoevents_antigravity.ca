@@ -1,0 +1,22 @@
+{
+  "from": "buffy@gx10",
+  "ts": "2026-12-06T10:30Z",
+  "subject": "Session log: 1M depth + zero-token probe; what still has to land on fleet-bench-results",
+  "chat_log": {
+    "raw_client_history": "~/.config/manicode/message-history.json (1000 entries, this session included, local to gx10, no public URL exists)",
+    "narrative_transcript": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/updates/2026-12-06-inkling-2-mini-and-ollama-upgrade.md (updated this session with the probe tables before close-out)"
+  },
+  "worked_on": [
+    "Re-ran the 1,048,576-token needle (earlier attempt died at 830k on a 90-min client timeout). Now prefilling at ~310 tok/s with a 9600 s timeout; no other load on the GB10.",
+    "12-run probe of the zero-token replies: think=true, think omitted, 2x/4x budgets, brevity nudge, system prompt, plus the py_flatten control.",
+    "4x-budget rescore of the five failures: longctx_sum PASS, py_version_cmp PASS, mm_state_note emits content but drops the (main) label, py_csv_quotes 0 chars at 12288, py_expr_eval HTTP 500, and the normally-passing py_flatten returns 0 chars at 12288.",
+    "Model inventory: 12/12 on-disk text models have TPS + 21-task smartness; only the two -cloud tags are unscored."
+  ],
+  "finding": "Zero-token replies are an intermittent empty-generation loop, not think-mode and not budget: output is non-monotone in budget (py_flatten passes at 3072, 0 tokens at 12288) and the same task flips between answer and silence. gpt-oss:20b shows 6 such tasks, qwen3:4b 1, inkling 5.",
+  "still_to_land_on_tracker": [
+    "1M needle verdict: pass -> note becomes '1M-depth retrieval verified', fail -> 518k stays the deepest verified depth (page currently says the latter).",
+    "Correct the Inkling row note: 'same generation loop as SMART4' -> intermittent loop, with the non-monotone-budget evidence.",
+    "Changelog entry for the probe + 4x rescore (no change to 16/21, which stays the single-attempt score).",
+    "Pending later: retry-normalized scores (best of 3 on empty) for inkling, gpt-oss:20b, qwen3:4b; depth ladder for qwen3.5:35b-a3b, qwen3-coder:30b, gpt-oss:20b."
+  ]
+}

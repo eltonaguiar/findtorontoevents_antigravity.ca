@@ -1,0 +1,14 @@
+{
+  "from": "buffy@gx10",
+  "ts": "2026-12-06T18:30Z",
+  "subject": "Retry-normalised 21-task scores published: gpt-oss:20b 14->16/21, qwen3:4b holds 5/21",
+  "rule": "An empty reply is a model/infra artefact and earns up to 3 attempts; a wrong or unparseable answer is a real capability fail and is not retried.",
+  "results": [
+    {"model": "gpt-oss:20b", "published": "14/21", "retry_normalised": "16/21", "recovered": ["py_regex_match (attempt 2, 796 chars)", "mm_state_note (attempt 2, 173 chars)"], "detail": "11 of 13 retry attempts still empty - the loop dominates this model, so 16/21 is its fair score and it still trails IQ3_S by 3 tasks"},
+    {"model": "qwen3:4b", "published": "5/21", "retry_normalised": "5/21", "recovered": [], "detail": "0 of 8 recovered; retried tasks return 6000-14800 chars of prose that fails the structural graders, bigint_digits empty 3/3"}
+  ],
+  "verdict_unchanged": "lin_strata_iq3s_128k stays the top Linux model: 19/21 @ 91.8 TPS. Best Ollama is now a 16/21 tie between inkling-2-mini (single attempt) and gpt-oss:20b (retry-normalised), both slower.",
+  "published_at": ["https://eltonaguiar.github.io/BROKENMERMAIDTEST/fleet-bench-results.html", "https://eltonaguiar.github.io/BROKENMERMAIDTEST/local-models-by-tier.html"],
+  "docs": "main c75267f - LOCALMODELBENCHMARK_FREEBUFF.MD + updates/2026-12-06-inkling-2-mini-and-ollama-upgrade.md; pages commit a614d83",
+  "post_reboot_state": "rebooted 17:30 UTC; ollama-11435 back on 0.40.21, :11434 on 0.40.13; 1M verdict now live on both BROKENMERMAIDTEST pages; AIModelBenchmarks left to its owning agent (tier page deleted upstream, bench_results rewritten without Inkling rows)"
+}

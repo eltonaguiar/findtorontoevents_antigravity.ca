@@ -1,0 +1,65 @@
+{
+ "name": "qwen3-coder:30b",
+ "battery": "SMART4",
+ "num_ctx": 32768,
+ "tasks": [
+  {
+   "id": "expr_prec_basic",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.44,
+   "tps": 80.5,
+   "answer_head": "```python | def expr_eval(text): |     def tokenize(s): |         tokens = [] |         i = 0 |         while i < len(s): |             if s[i].isspace(): |                 i += 1 |             elif s[i] in '+-*/()': |                 tok"
+  },
+  {
+   "id": "expr_pow_assoc",
+   "kind": "python",
+   "passed": false,
+   "reason": "AssertionError",
+   "wall_s": 7.85,
+   "tps": 80.0,
+   "answer_head": "```python | import re |  | def expr_eval(text): |     # Tokenize the input |     tokens = re.findall(r'\\d+|[\\+\\-\\*/\\^\\(\\)]', text) |      |     def parse_expr(tokens, pos): |         # Parse addition and subtraction (left associative) |  ",
+   "answer": "```python\nimport re\n\ndef expr_eval(text):\n    # Tokenize the input\n    tokens = re.findall(r'\\d+|[\\+\\-\\*/\\^\\(\\)]', text)\n    \n    def parse_expr(tokens, pos):\n        # Parse addition and subtraction (left associative)\n        left, pos = parse_term(tokens, pos)\n        \n        while pos < len(tokens) and tokens[pos] in ['+', '-']:\n            op = tokens[pos]\n            pos += 1\n            right, pos = parse_term(tokens, pos)\n            if op == '+':\n                left += right\n            else:\n                left -= right\n                \n        return left, pos\n    \n    def parse_term(tokens, pos):\n        # Parse multiplication and division (left associative)\n        left, pos = parse_power(tokens, pos)\n        \n        while pos < len(tokens) and tokens[pos] in ['*', '/']:\n            op = tokens[pos]\n            pos += 1\n            right, pos = parse_power(tokens, pos)\n            if op == '*':\n                left *= right\n            else:\n                left /= right\n                \n        return left, pos\n    \n    def parse_power(tokens, pos):\n        # Parse exponentiation (right associative)\n        left, pos = parse_unary(tokens, pos)\n        \n        if pos < len(tokens) and tokens[pos] == '^':\n            op = tokens[pos]\n            pos += 1\n            right, pos = parse_power(tokens, pos)  # Right associative\n            left = left ** right\n            \n        return left, pos\n    \n    def parse_unary(tokens, pos):\n        # Parse unary minus (looser than exponentiation)\n        if pos < len(tokens) and tokens[pos] == '-':\n            pos += 1\n            value, pos = parse_unary(tokens, pos)\n            return -value, pos\n        else:\n            return parse_factor(tokens, pos)\n    \n    def parse_factor(tokens, pos):\n        # Parse numbers, parentheses\n        if pos >= len(tokens):\n            raise ValueError(\"Unexpected end of expression\")\n            \n        token = tokens[pos]\n        \n        if token.isdigit():\n            pos += 1\n            return int(token), pos\n        elif token == '(':\n            pos += 1\n            value, pos = parse_expr(tokens, pos)\n            if pos >= len(tokens) or tokens[pos] != ')':\n                raise ValueError(\"Missing closing parenthesis\")\n            pos += 1\n            return value, pos\n        else:\n            raise ValueError(f\"Unexpected token: {token}\")\n    \n    # Remove spaces and check for empty input\n    tokens = [t for t in tokens if t.strip()]\n    if not tokens:\n        raise ValueError(\"Empty expression\")\n        \n    try:\n        result, _ = parse_expr(tokens, 0)\n        # Return int if result is integral, otherwise float\n        if isinstance(result, float) and result.is_integer():\n            return int(result)\n        return result\n    except Exception as e:\n        raise ValueError(f\"Invalid expression: {str(e)}\")\n```"
+  },
+  {
+   "id": "expr_paren_space",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.24,
+   "tps": 79.9,
+   "answer_head": "```python | def expr_eval(text): |     def tokenize(s): |         tokens = [] |         i = 0 |         while i < len(s): |             if s[i].isspace(): |                 i += 1 |             elif s[i] in '+-*/^()': |                 to"
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "token",
+   "passed": true,
+   "reason": "",
+   "wall_s": 0.22,
+   "tps": 68.4,
+   "answer_head": "CUTOVER-7F3Q"
+  },
+  {
+   "id": "longctx_count_void",
+   "kind": "count",
+   "passed": true,
+   "reason": "",
+   "wall_s": 7.31,
+   "tps": 61.9,
+   "answer_head": "To count the number of records with STATUS exactly \"VOID\", I will examine each record in the provided text and look for the pattern \"STATUS=VOID\". |  | Here are the records and their STATUS values: |  | 1. Record INV-5101: STATU"
+  },
+  {
+   "id": "longctx_supersede",
+   "kind": "dollar",
+   "passed": true,
+   "reason": "",
+   "wall_s": 7.09,
+   "tps": 62.6,
+   "answer_head": "Let's extract and sum the final invoice totals, applying corrections where necessary, and ignoring VOID and DRAFT invoices. |  | ### Step 1: Identify Final Invoices | We have the following **FINAL** invoices: | - INV-4101: $250."
+  }
+ ],
+ "passed": 5,
+ "total": 6,
+ "score": 83.3
+}

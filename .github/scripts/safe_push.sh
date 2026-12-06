@@ -200,8 +200,41 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             _MSG=$(git log -1 --format=%s 2>/dev/null || echo "update")
             if timeout "${GIT_NET_TIMEOUT}" git fetch --depth=1 --no-tags origin "$TARGET_BRANCH" 2>&1 | _sanitize; then
                 if ! git merge-base --is-ancestor FETCH_HEAD HEAD 2>/dev/null; then
-                    echo "no merge base with origin/main - replaying our tree on top of the remote tip"
-                    if git reset --soft FETCH_HEAD 2>/dev/null; then
+                    echo "no merge base with origin/main - replaying our commit on top of the remote tip"
+                    # 2026-12-06: this used to be `git reset --soft FETCH_HEAD`,
+                    # which keeps the INDEX — and the index is this job's stale
+                    # checkout tree. Committing that records every file main
+                    # changed since the checkout as a revert of main's version,
+                    # not just deletions. Confirmed: bot commit fd2ad6a5d086
+                    # ("QuanEngine ... [skip ci]") silently reverted #1532's six
+                    # scoped workflow commits, the guard rule, AGENTS.md rows and
+                    # the dashboard panel — 535 lines of hand-written code — while
+                    # its own data files looked like a normal refresh. The
+                    # deletion guard below only repaired DELETIONS, never
+                    # modified-file reverts.
+                    #
+                    # Correct replay: apply ONLY the paths this job's own commit
+                    # touched, on top of a clean tree at the remote tip.
+                    _OURS=$(git rev-parse HEAD 2>/dev/null || echo "")
+                    _OUR_PATHS=$(git diff --name-only "${_OURS}^" "$_OURS" 2>/dev/null || echo "")
+                    if [ -n "$_OURS" ] && [ -n "$_OUR_PATHS" ] && \
+                       git reset --hard FETCH_HEAD >/dev/null 2>&1; then
+                        _replayed=0
+                        while IFS= read -r _p; do
+                            [ -z "$_p" ] && continue
+                            if git checkout "$_OURS" -- "$_p" 2>/dev/null; then
+                                _replayed=$((_replayed + 1))
+                            else
+                                # The path only exists in our (stale) commit and
+                                # the tip does not have it: drop it, don't commit
+                                # a file main never had.
+                                git rm -q --ignore-unmatch -- "$_p" >/dev/null 2>&1 || true
+                            fi
+                        done <<< "$_OUR_PATHS"
+                        echo "  replayed $_replayed path(s) this job wrote onto the remote tip"
+                        git commit --allow-empty -q -m "$_MSG" 2>/dev/null && echo "replayed commit on origin/main tip"
+                        pull_ok=true
+                    elif git reset --soft FETCH_HEAD 2>/dev/null; then
                         # `reset --soft` keeps the INDEX, and the index here is this
                         # job's STALE checkout tree. Committing it as-is records every
                         # path main gained since the checkout as a DELETION -- a data

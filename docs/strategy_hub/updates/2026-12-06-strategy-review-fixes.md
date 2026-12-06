@@ -692,3 +692,97 @@ the forward_window check all stayed green.
   (if it commits) keeps 138 OOS rows; otherwise the standing candidates are unchanged
   (CR-05/CR-09/EQ-03 need real-input feeds; BOND/FOREX data acquisition).
 
+### Cycle 20 (2026-12-06) — COMPLETED (generator fix merged but never regenerated: live page still carried a 205,978%/yr headline)
+
+- Finding: commit 7da700a5 ("hub: stop the headline resting on overlapping legs and a SPY
+  baseline", PR #1530) changed `benchmark_vs_spy` — overlapping-hold ledgers are now chained on
+  a non-overlapping leg subsequence, `ann_method` is per-row, and BH-* rows report IS_BENCHMARK —
+  but that commit shipped NO hub artifacts. Both fte origin/main's hub (generated_at 18:13:04Z)
+  and the deployed review hub (17:00:16Z) still lacked the `overlapping_holds` key on all 187
+  benchmarked rows, and the live JSON still read HERMES-CRYPTO-MTF20-50 = 205,978.1 %/yr. The
+  fix was in code only; the page the reader sees was uncorrected.
+- Fix: regenerated the hub in a clean `--depth 1` clone of origin/main (full-history SPY cache
+  restored; anchors verified against it) with the current generator, then promoted the
+  regenerated artifacts. No source edit was needed — the only defect was a missing regen.
+- Measured effect (independently replicated in the parent by re-implementing the
+  non-overlapping chain over `evidence.trades`: 36.8 / 20.8 / -100.0 reproduced exactly):
+  - HERMES-CRYPTO-MTF20-50    205,978.1 -> 36.8 %/yr (127 of 1,859 legs kept, 21d hold vs 1d gap)
+  - HERMES-CRYPTO-MTF20-100   190,023.4 -> 51.8 (120 of 1,697)
+  - HERMES-CRYPTO-VOLTREND20    9,246.7 -> -100.0 (211 of 4,412; chained equity -7.56 => clamp)
+  - HERMES-EQUITY-BRKOUT-TSLA20   181.0 -> 24.8 (169 of 605); NVDA10 117.6 -> 20.8 (259 of 990)
+  - HERMES-EQUITY-RSI-PM14-25      24.4 -> 4.2  (66 of 269);  LLY14-30 61.2 -> 7.7 (90 of 410)
+  - FU-04 7.4 -> 0.7 (57 of 464); FU_MULTI_TREND 28.3 -> 9.4 (14 of 40)
+  - 11 verdict flips: 3 BEATS -> LAGS (VOLTREND20, RSI-PM14-25, RSI-LLY14-30); 8 BH-*
+    (QQQ/NVDA/MSFT/GLD/BTC/TLT/ES/IEF) BEATS or LAGS -> IS_BENCHMARK.
+  - Caveat: VOLTREND20's chained equity reaches -7.56 because at least one retained leg carries
+    net_pct <= -100 % (leveraged short); the generator clamps to -100 %. The clamp is honest but
+    the leg itself is a separate data-quality item <uncertain>.
+- Verification: 296 rows / 52 agents before and after, zero ids added or lost, validation_errors 0,
+  138 OOS rows, all 10 declared forward_window ids present, anchors canonical
+  (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND 8.7 LAGS, ETF-SWEEP-1 9.0 BEATS),
+  187/187 benchmarked rows now carry `ann_method` + `overlapping_holds`; `tools/ci_anchor_gate.py
+  --check-ann-method --check-fwd-window --check-oos-rows` exits 0 on the regenerated hub (the
+  canonical constants are unchanged under the new method — verified by recomputation before
+  trusting the gate, not assumed).
+- Deployed: fte main e34817d1 (hub + strategies.html/strategies.json/drilldown_v4/trade_log/
+  all_trades) -> review mirror d49f22f -> Pages run 47684302176 conclusion success. Live
+  `strategies_hub.json` = generated_at 18:15:35Z, 296 rows, MTF20-50 36.8, VOLTREND20 -100.0,
+  BH-QQQ IS_BENCHMARK; live strategies.html carries 9 "non-overlapping chain" method strings.
+  Local gates on the mirror: js_lint PASS, code-links OK (296 rows, 67 staged, 0 declared
+  missing), ledger integrity OK (0 critical).
+- Proof per class -> `diag/proof_per_class_cycle20.json` (per-row entry-date-clustered t, then
+  class median): FUTURES 22/17 rows 26,046 trades 5 t>=2; CRYPTO 50/32 15,971 16; FOREX 31/18
+  11,899 1 (median row mean -0.012); EQUITY 49/35 7,851 19; ETF 37/23 7,834 16; COMMODITY 24/16
+  3,931 3; BOND 36/28 3,649 0 (26 LAGS, 0 BEATS); OPTIONS 16/7 1,098 1; PENNY 16/6 693 2;
+  MEMECOIN 15/5 452 2. Honest fails unchanged; no gate relaxation.
+- Next: watch that the exploration cron's next regen keeps the per-row `ann_method` strings and
+  `overlapping_holds` (a pre-7da700a5 checkout would silently restore the 205,978 % headline);
+  the standing data lanes (BOND/FOREX acquisition, CR-05/CR-09/EQ-03 real-input feeds, first
+  EQ/ETF forward observations after the 2026-12-07 open) are unchanged.
+
+## Cycle 21 (2026-12-06) — COMPLETED (benchmark-method regression promoted to a CI gate)
+
+- Finding: cycle 20 corrected `benchmark_vs_spy` (non-overlapping chain for overlapping holds,
+  per-row `ann_method`, `overlapping_holds`) and deployed the corrected hub, but nothing
+  asserted the method. Any regen from a pre-7da700a5 checkout keeps all four anchor stamps
+  valid while restoring the additive compounded figure — the deployed hub showed
+  HERMES-CRYPTO-MTF20-50 at 205,978 %/yr instead of 36.8 with 0/187 `overlapping_holds` keys.
+  The anchor gate could not catch it: the anchors' own stored values were identical under both
+  methods.
+- Fix (fte): `tools/ci_anchor_gate.py` gains `--check-bench-method` — every benchmarked row must
+  carry `overlapping_holds`; rows with `overlapping_holds=True` must use an `ann_method` that
+  starts with "non-overlapping chain"; `|strat_ann_pct|` may not exceed a 5000% sanity cap (the
+  observed max today is 401.6, so the cap sits ~12x above legitimate data). Wired into both gate
+  invocations of `.github/workflows/strategy-exploration.yml` (pre- and post-regen checks).
+  Commit 11da63ee (tools + workflow only; no hub regeneration, no deploy needed).
+- Fix (review mirror): `PLAN/tools/ci_anchor_gate.py` synced to the fte version and
+  `pages.yml`'s anchor step now runs `--check-ann-method --check-bench-method`, so a stale-method
+  hub cannot be deployed even if the fte gate is bypassed. Commit 754fbc0.
+- Verified both ways, before trusting either gate: PASS exit 0 on origin/main's hub
+  (187 benchmarked rows, 9 overlapping-hold rows, 138 OOS rows, 10 forward-window ids, 0
+  validation errors) and PASS on the review mirror's `docs/strategies_hub.json`; FAIL exit 1 on
+  three synthetic hubs — `overlapping_holds` stripped (lists the row id), `overlapping_holds=True`
+  with a non-chain `ann_method`, and `strat_ann_pct` 205,978 (cap breach). The same synthetic hub
+  passes the pre-fix gate and the new gate without the flag, which is why the flag had to be
+  added rather than implied.
+- Cycle-start parity: origin/main hub == deployed hub == review mirror at generated_at
+  2026-12-06T18:15:35Z, 296 rows, 52 agents, 187 ann_method, 187 overlapping_holds, 138 OOS,
+  11 forward_window, 0 validation errors; anchors bench 8.6/11.9/8.7/9.0 with LAGS/LAGS/LAGS/BEATS.
+- Cron confirmation (cycle 20's open item): exploration run 47684398292 (head 4385c95e,
+  18:18Z) completed success and its "Anchor gate — refuse stale-hub commits" step passed with
+  `--check-oos-rows`; the committed hub it left behind still carries 187 `ann_method` and 187
+  `overlapping_holds` keys, i.e. the 6-hourly regen did not restore the 205,978 % headline.
+- Deploy: review run 47688144867 success — js-lint, code-link integrity, anchor-stamp parity
+  (now with the bench-method check), ledger integrity all green; live hub re-probed at
+  generated_at 18:15:35Z, 187/187 stamps, MTF20-50 36.8 BEATS with the chain method string,
+  `strategies_merged.html` 200.
+- Proof per class -> `diag/proof_per_class_cycle21.json` (per-row one-sample t on the embedded
+  ledger, then class median): CRYPTO 50 rows/32 with ledger/15,971 trades/17 t>=2 (median row t
+  2.16); EQUITY 49/36/7,854/19 (2.09); ETF 37/24/7,836/18 (2.82); FUTURES 22/17/26,046/5 (1.00);
+  COMMODITY 24/18/3,934/3 (0.75); FOREX 31/19/11,901/1 (median row mean -0.023); BOND
+  36/31/3,653/0 (26 LAGS, 0 BEATS); OPTIONS 16/7/1,098/1; PENNY 16/6/693/2; MEMECOIN 15/7/454/2.
+  Honest fails unchanged; no gate relaxation.
+- Next: 91 rows still declare a strategy with no embedded per-trade ledger (BOND 5, COMMODITY 6,
+  CRYPTO 18, EQUITY 13, ETF 13, FOREX 12, FUTURES 5, MEMECOIN 8, OPTIONS 9, PENNY 10); the
+  standing data lanes (BOND/FOREX acquisition, CR-05/CR-09/EQ-03 real-input feeds, first EQ/ETF
+  forward observations after the 2026-12-07 open) are unchanged.

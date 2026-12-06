@@ -1,0 +1,59 @@
+{
+ "name": "strata_linux_iq3_s_128k",
+ "port": 8081,
+ "model": "qwen3.8-flash-next-iq3_s",
+ "battery": "SMART3",
+ "tasks": [
+  {
+   "id": "py_atoi_strict",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 11.31,
+   "tokens": 710,
+   "answer_head": "```python | def my_atoi(s): |     i = 0 |     n = len(s) |  |     while i < n and s[i] == ' ': |         i += 1 |  |     sign = 1 |     if i < n and s[i] in ('+', '-'): |         if s[i] == '-': |             sign = -1 |         i += 1 |  |     num"
+  },
+  {
+   "id": "py_version_cmp",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 12.23,
+   "tokens": 778,
+   "answer_head": "```python | def version_cmp(a, b): |     pa = [int(x) for x in a.split(\".\")] |     pb = [int(x) for x in b.split(\".\")] |  |     for i in range(max(len(pa), len(pb))): |         va = pa[i] if i < len(pa) else 0 |         vb = pb[i] if "
+  },
+  {
+   "id": "py_expr_eval",
+   "kind": "python",
+   "passed": false,
+   "reason": "UnboundLocalError: cannot access local variable 'i' where it is not associated with a value",
+   "wall_s": 46.43,
+   "tokens": 2887,
+   "answer_head": "```python | from fractions import Fraction |  | def expr_eval(text): |     s = ''.join(ch for ch in text if not ch.isspace()) |     n = len(s) |     i = 0 |  |     def peek(): |         return s[i] if i < n else None |  |     def consume(): |  ",
+   "answer": "```python\nfrom fractions import Fraction\n\ndef expr_eval(text):\n    s = ''.join(ch for ch in text if not ch.isspace())\n    n = len(s)\n    i = 0\n\n    def peek():\n        return s[i] if i < n else None\n\n    def consume():\n        nonlocal i\n        ch = s[i]\n        i += 1\n        return ch\n\n    def parse_expr():\n        value = parse_term()\n        while peek() in ('+', '-'):\n            op = consume()\n            rhs = parse_term()\n            if op == '+':\n                value = value + rhs\n            else:\n                value = value - rhs\n        return value\n\n    def parse_term():\n        value = parse_factor()\n        while peek() in ('*', '/'):\n            op = consume()\n            rhs = parse_factor()\n            if op == '*':\n                value = value * rhs\n            else:\n                value = value / rhs\n        return value\n\n    def parse_factor():\n        return parse_unary()\n\n    def parse_unary():\n        if peek() == '-':\n            consume()\n            return -parse_unary()\n        return parse_power()\n\n    def parse_power():\n        base = parse_atom()\n        if peek() == '^':\n            consume()\n            exponent = parse_unary()\n            return power(base, exponent)\n        return base\n\n    def parse_atom():\n        if peek() == '(':\n            consume()\n            value = parse_expr()\n            if peek() != ')':\n                raise ValueError(\"missing closing parenthesis\")\n            consume()\n            return value\n\n        if peek() is not None and peek().isdigit():\n            start = i\n            while i < n and s[i].isdigit():\n                i += 1\n            return Fraction(int(s[start:i]))\n\n        raise ValueError(\"invalid expression\")\n\n    def power(base, exponent):\n        if isinstance(exponent, Fraction):\n            if exponent.denominator == 1:\n                return base ** int(exponent)\n            return float(base) ** float(exponent)\n        if isinstance(exponent, int):\n            return base ** exponent\n        return float(base) ** float(exponent)\n\n    value = parse_expr()\n\n    if isinstance(value, Fraction):\n        if value.denominator == 1:\n            return int(value)\n        return float(value)\n\n    if isinstance(value, int):\n        return value\n\n    if isinstance(value, float):\n        if value.is_integer():\n            return int(value)\n        return value\n\n    return value\n```"
+  },
+  {
+   "id": "prob_fraction",
+   "kind": "fraction",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.59,
+   "tokens": 230,
+   "answer_head": "The probability is |  | \\[ | \\frac{\\binom{5}{1}\\binom{7}{3}}{\\binom{12}{4}} | = \\frac{5 \\cdot 35}{495} | = \\frac{175}{495} | = \\frac{35}{99}. | \\] |  | ANSWER: 35/99"
+  },
+  {
+   "id": "longctx_sum",
+   "kind": "dollar_sum",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.39,
+   "tokens": 349,
+   "answer_head": "$4854.50"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 131072,
+ "passed": 4,
+ "total": 5,
+ "score": 80.0
+}

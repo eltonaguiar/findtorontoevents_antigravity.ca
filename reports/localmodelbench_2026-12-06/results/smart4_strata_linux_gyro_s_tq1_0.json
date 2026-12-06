@@ -1,0 +1,69 @@
+{
+ "name": "strata_linux_gyro_s_tq1_0",
+ "port": 8101,
+ "model": "qwen3.8-flash-next-gyro-gyro-s",
+ "battery": "SMART4",
+ "tasks": [
+  {
+   "id": "expr_prec_basic",
+   "kind": "python",
+   "passed": false,
+   "reason": "UnboundLocalError: cannot access local variable 'pos' where it is not associated with a value",
+   "wall_s": 36.31,
+   "tokens": 2832,
+   "answer_head": "```python | from fractions import Fraction |  | def expr_eval(text): |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         c = text[i] |  |         if c.isdigit(): |             j = i |             while j < n and text",
+   "answer": "```python\nfrom fractions import Fraction\n\ndef expr_eval(text):\n    tokens = []\n    i = 0\n    n = len(text)\n\n    while i < n:\n        c = text[i]\n\n        if c.isdigit():\n            j = i\n            while j < n and text[j].isdigit():\n                j += 1\n            tokens.append(int(text[i:j]))\n            i = j\n        elif c in \"+-*/()\":\n            tokens.append(c)\n            i += 1\n        elif c.isspace():\n            i += 1\n        else:\n            raise ValueError(\"Invalid character in expression\")\n\n    pos = 0\n\n    def peek():\n        if pos < len(tokens):\n            return tokens[pos]\n        return None\n\n    def consume():\n        token = tokens[pos]\n        pos += 1\n        return token\n\n    def parse_expr():\n        value = parse_term()\n\n        while peek() in (\"+\", \"-\"):\n            op = consume()\n            rhs = parse_term()\n\n            if op == \"+\":\n                value += rhs\n            else:\n                value -= rhs\n\n        return value\n\n    def parse_term():\n        value = parse_factor()\n\n        while peek() in (\"*\", \"/\"):\n            op = consume()\n            rhs = parse_factor()\n\n            if op == \"*\":\n                value *= rhs\n            else:\n                value /= rhs\n\n        return value\n\n    def parse_factor():\n        if peek() == \"-\":\n            consume()\n            return -parse_factor()\n\n        if peek() == \"+\":\n            consume()\n            return parse_factor()\n\n        if peek() == \"(\":\n            consume()\n            value = parse_expr()\n            if peek() != \")\":\n                raise ValueError(\"Missing closing parenthesis\")\n            consume()\n            return value\n\n        if isinstance(peek(), int):\n            return Fraction(consume())\n\n        raise ValueError(\"Invalid expression\")\n\n    if not tokens:\n        raise ValueError(\"Empty expression\")\n\n    result = parse_expr()\n\n    if pos != len(tokens):\n        raise ValueError(\"Invalid expression\")\n\n    if result.denominator == 1:\n        return int(result)\n\n    try:\n        return float(result)\n    except OverflowError:\n        return float(\"inf\") if result > 0 else float(\"-inf\")\n```"
+  },
+  {
+   "id": "expr_pow_assoc",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 37.19,
+   "tokens": 2861,
+   "answer_head": "```python | def expr_eval(text): |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         ch = text[i] |         if ch.isspace(): |             i += 1 |             continue |         if ch.isdigit(): |             j = "
+  },
+  {
+   "id": "expr_paren_space",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 41.79,
+   "tokens": 3036,
+   "answer_head": "```python | def expr_eval(text): |     from fractions import Fraction |  |     tokens = [] |     i = 0 |     n = len(text) |  |     while i < n: |         ch = text[i] |         if ch.isspace(): |             i += 1 |             continue |      "
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "token",
+   "passed": true,
+   "reason": "",
+   "wall_s": 5.79,
+   "tokens": 173,
+   "answer_head": "CUTOVER-7F3Q"
+  },
+  {
+   "id": "longctx_count_void",
+   "kind": "count",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.59,
+   "tokens": 461,
+   "answer_head": "VOID_COUNT: 5"
+  },
+  {
+   "id": "longctx_supersede",
+   "kind": "dollar",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.96,
+   "tokens": 437,
+   "answer_head": "TOTAL: $2031.80"
+  }
+ ],
+ "engine": "0.1.72",
+ "ctx": 32768,
+ "load_s": 30.1,
+ "passed": 5,
+ "total": 6,
+ "score": 83.3
+}

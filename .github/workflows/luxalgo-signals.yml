@@ -45,12 +45,22 @@ jobs:
           git add -f battleground/data/luxalgo_closed_picks.json 2>/dev/null || true
           git diff --cached --quiet && echo "No changes" && exit 0
           git stash
-          git pull --rebase -X theirs origin main 2>/dev/null || {
-            git rebase --abort 2>/dev/null
-            git checkout --theirs -- alpha_engine/data/ 2>/dev/null
-            git add alpha_engine/data/ 2>/dev/null
+          # 2026-12-06: was `git pull ... 2>/dev/null || { git rebase --abort ...; }`.
+          # errexit is still active inside a `||` group, `git rebase --abort` exits
+          # 128 when no rebase is running, and stderr was discarded — the step died
+          # silently with exit 128 after committing, so the commit was never
+          # pushed. Guarded and un-silenced (see multi-asset-scanner.yml).
+          if ! git pull --rebase -X theirs origin main; then
+            echo "::warning::rebase pull failed — recovering"
+            git rebase --abort 2>/dev/null || true
+            # 2026-12-06: removed `git checkout --theirs -- alpha_engine/data/`
+            # + `git add alpha_engine/data/` from this fallback. This job writes
+            # only battleground/data/luxalgo_*.json; checking out origin's whole
+            # alpha_engine/data/ and staging it published a stale copy of a
+            # directory other workflows own, silently reverting their fresh
+            # files. Plain merge keeps origin's version without staging it.
             git pull --no-rebase -X theirs origin main 2>/dev/null || true
-          }
+          fi
           git stash pop || {
             # BUG FIX 2026-04-05 (mirrors 108b99aa85): prefer --ours (locally-stashed
             # freshly-generated files) over --theirs (origin's stale version).
@@ -67,12 +77,15 @@ jobs:
           bash .github/scripts/assert_no_conflict_markers.sh || exit 1
           git commit -m "LuxAlgo signals: $(date -u +%Y-%m-%dT%H:%M) [skip ci]"
           for i in 1 2 3 4 5; do
-            git pull --rebase -X theirs origin main 2>/dev/null || {
-              git rebase --abort 2>/dev/null
-              git checkout --theirs -- alpha_engine/data/ 2>/dev/null
-              git add alpha_engine/data/ 2>/dev/null
+            # Guarded for the same reason as above: an unguarded
+            # `git rebase --abort` kills the step with exit 128.
+            if ! git pull --rebase -X theirs origin main; then
+              echo "::warning::rebase pull failed on retry $i — recovering"
+              git rebase --abort 2>/dev/null || true
+              # See the note above: this job does not write alpha_engine/data/,
+              # so it must never stage that directory in a retry fallback.
               git pull --no-rebase -X theirs origin main 2>/dev/null || true
-            }
+            fi
             bash .github/scripts/safe_push.sh && break
             echo "Retry $i..."
             sleep $((i * 3))

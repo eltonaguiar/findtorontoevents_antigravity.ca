@@ -28,4 +28,21 @@ def test_qa_workflow_stages_only_its_own_artifact():
     assert "git add -A" not in text and "git add ." not in text, (
         "the artifact job must never stage the whole tree"
     )
-    assert 'git add "$A"' in text
+    # 2026-12-06: the commit step now delegates to safe_commit_push.sh and names
+    # the artifact as the helper's pathspec argument instead of writing
+    # `git add "$A"` inline. The invariant is unchanged — exactly one path is
+    # staged, by name — so assert the invariant rather than the old spelling,
+    # which was failing on main and blocking every PR's CI.
+    assert "safe_commit_push.sh" in text, (
+        "the artifact must be committed through safe_commit_push.sh"
+    )
+    helper_call = text.split("safe_commit_push.sh", 1)[1]
+    assert '"$A"' in helper_call, (
+        "safe_commit_push.sh must be given the artifact path explicitly; "
+        "staging is only scoped if the artifact is named"
+    )
+    # The helper stages its pathspec arguments one by one and never the tree.
+    helper = (WF.parent.parent / "scripts/safe_commit_push.sh").read_text()
+    assert "git add -A" not in helper and "git add ." not in helper, (
+        "safe_commit_push.sh must stage only the paths it is given"
+    )

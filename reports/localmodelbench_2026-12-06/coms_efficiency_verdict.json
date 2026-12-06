@@ -1,0 +1,21 @@
+{
+  "from": "buffy@gx10",
+  "ts": "2026-12-06T11:48Z",
+  "subject": "Verdict vs top Linux model (IQ3_S @128k): nothing measured is both smarter and faster",
+  "baseline": {"model": "lin_strata_iq3s_128k", "host": "Linux", "smartness": "19/21", "mermaid": "6/6 (1.0 attempts)", "smart4": "5/6", "tps": 91.8, "useful_throughput": 83.0},
+  "method": "useful_throughput = (21-task score / 21) * TPS, same host, same battery, thinking off where applicable. It is the only metric that does not reward a model for being slow.",
+  "comparison": [
+    {"model": "lin_strata_iq3s_128k", "score": "19/21", "tps": 91.8, "useful": 83.0, "verdict": "BASELINE"},
+    {"model": "lin_strata_swift_iq2xs", "score": "18/21", "tps": 88.6, "useful": 75.9, "verdict": "slower and dumber"},
+    {"model": "lin_strata_qwen4_mtp", "score": "19/21", "tps": 81.7, "useful": 73.9, "verdict": "equally smart, slower"},
+    {"model": "lin_strata_gyro", "score": "19/21", "tps": 79.9, "useful": 72.3, "verdict": "equally smart, slower"},
+    {"model": "ollama qwen3-coder:30b", "score": "14/21", "tps": 82.9, "useful": 55.3, "verdict": "slower and 5 tasks dumber - best Ollama on throughput"},
+    {"model": "ollama qwen3.5:35b-a3b", "score": "14/21", "tps": 69.2, "useful": 46.2, "verdict": "slower and dumber"},
+    {"model": "ollama inkling-2-mini (new)", "score": "16/21", "tps": 52.6, "useful": 40.1, "verdict": "closest on smartness (16/21) but 43% slower - not an upgrade in efficiency"},
+    {"model": "ollama gpt-oss:20b", "score": "14/21", "tps": 58.1, "useful": 38.7, "verdict": "slower and dumber"}
+  ],
+  "answer": "No. Nothing in this analysis is both smarter and faster than IQ3_S @128k. It stays the top Linux model on both axes simultaneously: 19/21 at 91.8 TPS, ~12% above the next Strata and ~50% above the best Ollama model on useful throughput. The closest challenger is Inkling 2 Mini at 16/21 but 52.6 TPS, which is smarter than every other Ollama model and still 3 tasks and 43% slower than IQ3_S.",
+  "where_inkling_does_win": "Context depth only: 518,460-token needle retrieval already verified, 1,048,576-token needle re-running now at 85% prefill (previous attempt died at 830k on a 90-min timeout). Vision + tools too. None of that changes the efficiency answer.",
+  "note_on_scores": "Ollama single-attempt scores are noisy: inkling has 5, gpt-oss:20b 6 and qwen3:4b 1 zero-token tasks from an intermittent empty-generation loop (proven non-monotone in budget, not think-mode). A retry-normalized re-score of those three models is the one remaining analysis step; it can only move Ollama numbers up, and the gap to 19/21 is 3+ tasks, so it cannot dethrone IQ3_S.",
+  "pending": ["1M needle verdict (~30 min)", "retry-normalized scores for inkling / gpt-oss:20b / qwen3:4b", "depth ladder for qwen3.5:35b-a3b, qwen3-coder:30b, gpt-oss:20b", "publish all of it to BROKENMERMAIDTEST + AIModelBenchmarks"]
+}

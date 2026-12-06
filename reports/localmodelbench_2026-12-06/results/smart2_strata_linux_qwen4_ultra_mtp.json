@@ -1,0 +1,120 @@
+{
+ "name": "strata_linux_qwen4_ultra_mtp",
+ "port": 8082,
+ "model": "qwen4-35b-a3b-ultra",
+ "tasks": [
+  {
+   "id": "mm_nested_subgraph",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.03,
+   "tokens": 134,
+   "answer_head": "```mermaid | flowchart TD |     subgraph outer [\"Outer (prod)\"] |         subgraph inner [\"Inner {staging}\"] |             A[API gateway] --> B[(DB)] |         end |     end |     B --> C[Cache] | ```"
+  },
+  {
+   "id": "mm_class_generic",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 9.11,
+   "tokens": 562,
+   "answer_head": "```mermaid | classDiagram |     class UserService~T~ { |         +find(id): T |     } |     UserService --> Repo | ```"
+  },
+  {
+   "id": "mm_er_attr",
+   "kind": "mermaid",
+   "passed": true,
+   "reason": "",
+   "wall_s": 2.23,
+   "tokens": 144,
+   "answer_head": "```mermaid | erDiagram |     CUSTOMER ||--o{ ORDER : places |     ORDER { |         string id |         int total_amount |     } | ```"
+  },
+  {
+   "id": "py_merge_intervals",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 6.87,
+   "tokens": 550,
+   "answer_head": "```python | def merge_intervals(intervals): |     # intervals: list of [start, end] ints, unsorted, may be empty. |     # Return the merged, sorted list of [start, end] with overlapping AND |     # touching intervals merged (e.g"
+  },
+  {
+   "id": "py_toposort",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.64,
+   "tokens": 358,
+   "answer_head": "```python | import heapq |  |  | def topological_sort(n, edges): |     # n nodes labelled 0..n-1, edges is a list of [u, v] meaning u must come before v. |     # Return a list of all n node labels in a valid topological order. |     #"
+  },
+  {
+   "id": "py_parse_log",
+   "kind": "python",
+   "passed": true,
+   "reason": "",
+   "wall_s": 15.81,
+   "tokens": 1332,
+   "answer_head": "```python | import re |  | _TS_RE = re.compile(r\"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$\") | _LEVEL_RE = re.compile(r\"^[A-Z]+$\") | _KV_RE = re.compile(r\"^([A-Za-z_][A-Za-z0-9_]*)=(\\S+)$\") |  |  | def parse_log(lines): |     \"\"\"Parse log li"
+  },
+  {
+   "id": "arith_compound",
+   "kind": "answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.35,
+   "tokens": 271,
+   "answer_head": "**Step 1 \u2014 Total packs:** | 146 boxes \u00d7 12 packs = 1,752 packs |  | **Step 2 \u2014 Remove damaged packs:** | 1,752 \u2212 37 = 1,715 packs |  | **Step 3 \u2014 Fill cartons of 8:** | 1,715 \u00f7 8 = 214 full cartons (214 \u00d7 8 = 1,712 packs) |  | **Step 4 \u2014 "
+  },
+  {
+   "id": "date_weekday",
+   "kind": "answer",
+   "passed": true,
+   "reason": "",
+   "wall_s": 19.76,
+   "tokens": 1464,
+   "answer_head": "**Working it out with Zeller's congruence** (for the Gregorian calendar): |  | - Date: 25 December 2026 \u2192 day q = 25, month m = 12 (December counts as month 12), year = 2026 | - K = year within century = 26 | - J = zero\u2011based ce"
+  },
+  {
+   "id": "logic_puzzle",
+   "kind": "csv3",
+   "passed": true,
+   "reason": "",
+   "wall_s": 3.06,
+   "tokens": 221,
+   "answer_head": "**Reasoning:** |  | - Clues 3 and 5 fix Boris = Python and Chen = Go, so by elimination **Asha = Rust**. | - Clue 2: the Rust developer uses the Framework \u2192 **Asha = Framework**. | - That leaves ThinkPad and MacBook for Boris an"
+  },
+  {
+   "id": "longctx_needle",
+   "kind": "needle",
+   "passed": true,
+   "reason": "",
+   "wall_s": 8.71,
+   "tokens": 155,
+   "answer_head": "ZQ7-1183"
+  },
+  {
+   "id": "constraint_words",
+   "kind": "words",
+   "passed": true,
+   "reason": "",
+   "wall_s": 4.91,
+   "tokens": 321,
+   "answer_head": "my little brother does not like soup"
+  },
+  {
+   "id": "json_extract",
+   "kind": "json",
+   "passed": true,
+   "reason": "",
+   "wall_s": 1.94,
+   "tokens": 147,
+   "answer_head": "{ |   \"order_id\": \"ORD-4471\", |   \"customer\": \"Mira Okafor\", |   \"total_usd\": 189.5, |   \"items\": [\"usb-c cable\", \"hub\"] | }"
+  }
+ ],
+ "engine": "q4_lite 0.1.74",
+ "ctx": 131072,
+ "passed": 12,
+ "total": 12,
+ "score": 100.0
+}
