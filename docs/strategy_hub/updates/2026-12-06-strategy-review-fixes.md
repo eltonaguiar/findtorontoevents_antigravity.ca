@@ -326,3 +326,35 @@ drawdown spans -25% to -287%); the median is the honest center. BOND/FOREX remai
 LAGS-heavy data-quality lanes (honest failures at n>=100: 6 BOND, 5 FOREX, 5 CRYPTO,
 4 EQUITY, 2 COMMODITY/FUTURES, 1 PENNY/OPTIONS); the rest of OOS FAILS/WEAK are
 underpowered (cluster t<2) or coverage gaps (rows missing an OOS block).
+
+
+### Cycle 9 (2026-12-06) — MF-tab dead-link fix + state verification
+**Finding.** The peer-added Mutual Funds Evaluation tab (`strategies_mf.html`, review-repo
+commits e57001a/b2b29ad/916b697) linked two pages that do not exist on the host:
+`https://findtorontoevents.ca/findmutualfunds/portfolio2/` and
+`.../portfolio2/stats.html` — both returned `Object not found!` (404) in a real
+browser, while all three `portfolio1` links resolve. This was the only defect found
+in the new tab.
+
+**Fix (review repo `62b5688`).** Removed the two dead `Portfolio v2` anchors from the
+MF tab's linked-hub-pages list; kept the three working `portfolio1` links (portfolio,
+report, stats). No other page touched.
+
+**Verification (real execution).**
+- js-lint on `strategies_mf.html`: PASS (exit 0, 1 block OK). code-links gate: PASS
+  (292 rows, 66 with code_path, 39 blank, 66 staged, 0 declared missing).
+- Pushed to review repo main (`916b697..62b5688`); Pages deploy run 47634916455
+  SUCCESS (head 62b5688).
+- Live probed post-deploy: `strategies_mf.html` 200, size 26703 B, **0 portfolio2
+  refs**, 3 portfolio1 refs; merged page still renders `strategies.html` +
+  `strategies_enhanced.html` + `strategies_mf.html` iframes.
+- Hub canonical unchanged: count 292, validation_errors=[], gen_at 09:07:00Z,
+  anchors N07 8.6 LAGS / PC-09 11.9 LAGS / BOND_TLT_TREND 8.7 LAGS /
+  ETF-SWEEP-1 9.0 BEATS, ann_method 184/184 (fte origin/main 9542b56852d).
+- A4 secondary tabs freshness spot-check: tracker.html regenerated
+  2026-12-06T08:18:39Z, no external deps (self-contained); best-picks/ledger/
+  asset-class-ranking all self-contained with 2026-12-06 stamps. Fresh.
+
+**Standing lane (no code change).** BOND/FOREX OOS data-quality lane confirmed
+unchanged (honest fails at n>=100: 6 BOND, 5 FOREX) — gate stays; data acquisition
+remains the unblocking path.

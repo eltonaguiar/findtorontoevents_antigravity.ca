@@ -85,6 +85,11 @@ jobs:
 
       - name: Sync closed picks into the ledger
         run: |
+          # 2026-12-06: tools/forward_tracker.py imports pandas at module scope
+          # (read_csv / Series / MultiIndex in the panel loader). The job never
+          # installed it, so every scheduled run died on ModuleNotFoundError
+          # before writing a single row. requests stays for the lazy fetchers.
+          python3 -m pip install --quiet pandas requests
           FLAG=""
           if [ "${{ inputs.dry_run }}" = "true" ]; then FLAG="--dry-run"; fi
           python3 tools/forward_tracker.py sync \

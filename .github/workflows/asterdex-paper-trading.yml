@@ -28,7 +28,7 @@ concurrency:
 jobs:
   trade:
     # Skip the midnight tick; daily-summary owns that slot (added 2026-12-02).
-    if: github.event.schedule != '0 0 * * *'
+    if: github.event.schedule != '12 * * * *'
     runs-on: ubuntu-latest
     # 2026-05-13: 4m insufficient for large-repo checkout + deps + trade step on queue delay.
     timeout-minutes: 12
@@ -192,7 +192,7 @@ jobs:
   daily-summary:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: github.event.schedule == '0 0 * * *' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '12 * * * *' || github.event_name == 'workflow_dispatch'
     needs: trade
 
     steps:
