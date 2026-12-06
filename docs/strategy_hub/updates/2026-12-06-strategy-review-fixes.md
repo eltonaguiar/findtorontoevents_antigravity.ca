@@ -739,3 +739,50 @@ the forward_window check all stayed green.
   `overlapping_holds` (a pre-7da700a5 checkout would silently restore the 205,978 % headline);
   the standing data lanes (BOND/FOREX acquisition, CR-05/CR-09/EQ-03 real-input feeds, first
   EQ/ETF forward observations after the 2026-12-07 open) are unchanged.
+
+## Cycle 21 (2026-12-06) — COMPLETED (benchmark-method regression promoted to a CI gate)
+
+- Finding: cycle 20 corrected `benchmark_vs_spy` (non-overlapping chain for overlapping holds,
+  per-row `ann_method`, `overlapping_holds`) and deployed the corrected hub, but nothing
+  asserted the method. Any regen from a pre-7da700a5 checkout keeps all four anchor stamps
+  valid while restoring the additive compounded figure — the deployed hub showed
+  HERMES-CRYPTO-MTF20-50 at 205,978 %/yr instead of 36.8 with 0/187 `overlapping_holds` keys.
+  The anchor gate could not catch it: the anchors' own stored values were identical under both
+  methods.
+- Fix (fte): `tools/ci_anchor_gate.py` gains `--check-bench-method` — every benchmarked row must
+  carry `overlapping_holds`; rows with `overlapping_holds=True` must use an `ann_method` that
+  starts with "non-overlapping chain"; `|strat_ann_pct|` may not exceed a 5000% sanity cap (the
+  observed max today is 401.6, so the cap sits ~12x above legitimate data). Wired into both gate
+  invocations of `.github/workflows/strategy-exploration.yml` (pre- and post-regen checks).
+  Commit 11da63ee (tools + workflow only; no hub regeneration, no deploy needed).
+- Fix (review mirror): `PLAN/tools/ci_anchor_gate.py` synced to the fte version and
+  `pages.yml`'s anchor step now runs `--check-ann-method --check-bench-method`, so a stale-method
+  hub cannot be deployed even if the fte gate is bypassed. Commit 754fbc0.
+- Verified both ways, before trusting either gate: PASS exit 0 on origin/main's hub
+  (187 benchmarked rows, 9 overlapping-hold rows, 138 OOS rows, 10 forward-window ids, 0
+  validation errors) and PASS on the review mirror's `docs/strategies_hub.json`; FAIL exit 1 on
+  three synthetic hubs — `overlapping_holds` stripped (lists the row id), `overlapping_holds=True`
+  with a non-chain `ann_method`, and `strat_ann_pct` 205,978 (cap breach). The same synthetic hub
+  passes the pre-fix gate and the new gate without the flag, which is why the flag had to be
+  added rather than implied.
+- Cycle-start parity: origin/main hub == deployed hub == review mirror at generated_at
+  2026-12-06T18:15:35Z, 296 rows, 52 agents, 187 ann_method, 187 overlapping_holds, 138 OOS,
+  11 forward_window, 0 validation errors; anchors bench 8.6/11.9/8.7/9.0 with LAGS/LAGS/LAGS/BEATS.
+- Cron confirmation (cycle 20's open item): exploration run 47684398292 (head 4385c95e,
+  18:18Z) completed success and its "Anchor gate — refuse stale-hub commits" step passed with
+  `--check-oos-rows`; the committed hub it left behind still carries 187 `ann_method` and 187
+  `overlapping_holds` keys, i.e. the 6-hourly regen did not restore the 205,978 % headline.
+- Deploy: review run 47688144867 success — js-lint, code-link integrity, anchor-stamp parity
+  (now with the bench-method check), ledger integrity all green; live hub re-probed at
+  generated_at 18:15:35Z, 187/187 stamps, MTF20-50 36.8 BEATS with the chain method string,
+  `strategies_merged.html` 200.
+- Proof per class -> `diag/proof_per_class_cycle21.json` (per-row one-sample t on the embedded
+  ledger, then class median): CRYPTO 50 rows/32 with ledger/15,971 trades/17 t>=2 (median row t
+  2.16); EQUITY 49/36/7,854/19 (2.09); ETF 37/24/7,836/18 (2.82); FUTURES 22/17/26,046/5 (1.00);
+  COMMODITY 24/18/3,934/3 (0.75); FOREX 31/19/11,901/1 (median row mean -0.023); BOND
+  36/31/3,653/0 (26 LAGS, 0 BEATS); OPTIONS 16/7/1,098/1; PENNY 16/6/693/2; MEMECOIN 15/7/454/2.
+  Honest fails unchanged; no gate relaxation.
+- Next: 91 rows still declare a strategy with no embedded per-trade ledger (BOND 5, COMMODITY 6,
+  CRYPTO 18, EQUITY 13, ETF 13, FOREX 12, FUTURES 5, MEMECOIN 8, OPTIONS 9, PENNY 10); the
+  standing data lanes (BOND/FOREX acquisition, CR-05/CR-09/EQ-03 real-input feeds, first EQ/ETF
+  forward observations after the 2026-12-07 open) are unchanged.
