@@ -173,6 +173,14 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
             return True, "t %.2f < %.2f at n=%d" % (t, thr, n), None
         if n < max(nmin, 30):
             return False, None, "t clause not yet evaluable (n=%d)" % n
+        # The ladder no longer publishes the iid t on a single entry-date
+        # cluster, so a t-falsifier can be present with no t to test. Saying
+        # "evaluated, not triggered" would claim the row cleared a threshold
+        # nobody measured (BOND_TIPS_BREAKEVEN_MOMENTUM, BOND_FOMC_RATE_
+        # DIRECTION_DRIFT and FOREX_ZSCORE_REVERSION all read that way).
+        if n >= nmin and t is None:
+            return False, None, ("t clause not evaluable (no admissible t: "
+                                 "single entry-date cluster)")
     # The n qualifier only binds to the PF clause when no " or " sits between
     # them: in "PF < 0.8 or mean net <= 0 at n>=100" the n>=100 belongs to the
     # mean clause, and reading it as PF's would gate the PF kill at 100.
@@ -612,6 +620,14 @@ def reclassify_from_trades(rows, default_tier=None):
             t_iid = t
             if _cs.get("t_clustered") is not None:
                 t = _cs["t_clustered"]
+            elif _cs.get("n_clusters") == 1:
+                # One entry-date cluster means the trades are one bet, not n
+                # observations: a t across them is arithmetic, not evidence.
+                # Publish no t at all rather than the iid one under a label
+                # that says it was clustered (CR_BTC_DOMINANCE_ROTATION and
+                # OPTIONS_VXX_CONTANGO_TREND were promoted to CANDIDATE on
+                # exactly this number). t_iid is kept for diagnostics.
+                t = None
             headline_mean = ev.get("mean_net_pct")
             headline_n = ev.get("n")
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
@@ -621,7 +637,7 @@ def reclassify_from_trades(rows, default_tier=None):
                 "entry-date clustered (%s)" % _cs["day_source"]
                 if _cs.get("t_clustered") is not None and _cs.get("day_source")
                 else "entry-date clustered" if _cs.get("t_clustered") is not None
-                else "trade-level (single cluster: all trades share one date)"
+                else "undefined (single entry-date cluster)"
                 if _cs.get("n_clusters") == 1
                 else "trade-level (no trade carries a date)")
             ev["n_clusters"] = _cs.get("n_clusters")
@@ -5020,6 +5036,10 @@ def recompute_status_from_ledger(r):
     _cs = clustered_stats(tr)
     if _cs.get("t_clustered") is not None:
         t = _cs["t_clustered"]
+    elif _cs.get("n_clusters") == 1:
+        # Same rule as reclassify_from_trades: a single entry-date cluster has
+        # no defined t, so this path must not re-publish the iid one either.
+        t = None
     _w = sum(v for v in nets if v > 0)
     _l = abs(sum(v for v in nets if v <= 0))
     ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
