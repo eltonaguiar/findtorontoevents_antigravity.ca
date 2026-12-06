@@ -60,9 +60,11 @@ The reliable layer is the one every commit must pass regardless of how it was ma
   Values accept shell globs; a value ending in `/` allows everything beneath it. An
   allowance that matches no deleted path allows nothing, so it is not a blanket opt-out.
   The allowance is recorded in history and printed by the tool.
-- **Undecidable ranges skip, they do not fail.** An all-zero `before` (first push on a
-  ref) or an unreachable base (force-push, deleted ref) prints `skipped` and exits 0.
-  Inventing a red check for a range it cannot see would train people to ignore it.
+- **Undecidable ranges skip, they do not fail** — but only on the *base* side. An
+  all-zero `before` (first push on a ref) or an unreachable base (force-push, deleted
+  ref) prints `skipped` and exits 0; inventing a red check for a range it cannot see
+  would train people to ignore it. A missing **head** is different: it means the caller
+  checked out the wrong ref, so it exits **2** and fails.
 - **Single shallow fetch, not a full clone.** This repo has ~371k commits; the workflow
   checks out at depth 1 and fetches only the base commit. The tool diffs two trees, so
   no history walk is needed.
@@ -89,6 +91,22 @@ python3 tests/test_protected_path_guard.py     # Ran 16 tests ... OK
    dominates this repo does not trip it.
 4. **Undecidable ranges** — zero sha and an unknown sha each exit 0 with `skipped`
    (two tests).
+
+### A bug this caught in itself, on its first CI run
+
+The first version treated a missing head the same as a missing base and exited 0. On
+GitHub, `pull_request` checks out the **merge** ref (`refs/pull/<n>/merge`), so
+`github.event.pull_request.head.sha` was absent from the tree, the tool printed
+`skipped -- head commit ... is not in this checkout`, and the job went **green having
+checked nothing** — exactly the silent-pass the design was meant to prevent. Run
+`47599760136` is that green run; its log is the evidence.
+
+Two fixes: the workflow now pins `ref:` to the PR head for `pull_request` events, and a
+missing head raises a configuration error (exit 2) instead of degrading to skip. There
+is a test for it (`test_missing_head_is_a_configuration_error`).
+
+`pull_request` CI is also not proof of the `push` path — that only runs on a real push
+to `main`, so the post-merge run is the one that proves the trigger.
 
 ## Limitations
 

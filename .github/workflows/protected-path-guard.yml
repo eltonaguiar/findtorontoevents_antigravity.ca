@@ -34,9 +34,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout (shallow -- this repo has 371k commits)
+        # On pull_request, the default checkout is the MERGE ref, so
+        # event.pull_request.head.sha is not in the tree and the guard would
+        # have nothing to resolve on the head side. Pin the head explicitly.
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Resolve the range this push or PR introduced
         id: rng
@@ -75,6 +79,10 @@ jobs:
         if: ${{ steps.rng.outputs.base != '' }}
         run: |
           set -euo pipefail
+          # Exit 2 means the range could not be resolved (bad checkout ref, git
+          # error) and MUST fail the job: a guard that goes green without
+          # checking anything is worse than no guard. Exit 0 with "skipped" is
+          # reserved for legitimately undecidable ranges (zero before-sha).
           python3 tools/protected_path_guard.py \
             --base "${{ steps.rng.outputs.base }}" \
             --head "${{ steps.rng.outputs.head }}"

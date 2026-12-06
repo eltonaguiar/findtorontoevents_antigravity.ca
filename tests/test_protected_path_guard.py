@@ -232,6 +232,23 @@ class UndecidableRangeTests(GuardTestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("skipped", result.stdout)
 
+    def test_missing_head_is_a_configuration_error(self):
+        """A head we cannot see must fail, not silently pass.
+
+        Regression: on pull_request, actions/checkout gives the MERGE ref, so
+        head.sha was absent and the first version exited 0 having checked
+        nothing. Undecidable base is a skip; undecidable head is a bug.
+        """
+        result = subprocess.run(
+            (sys.executable, str(TOOL), "--repo", str(self.repo.path),
+             "--base", self.base, "--head", "cafebabe" * 5),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("cannot check this range", result.stderr)
+
     def test_clean_range_exits_zero(self):
         self.repo.write("tools/another.py", "y = 2\n")
         self.repo.commit("add an unrelated file")

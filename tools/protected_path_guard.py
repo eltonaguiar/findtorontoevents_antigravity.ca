@@ -167,14 +167,32 @@ def is_zero_sha(sha):
     return bool(sha) and set(sha) == {"0"}
 
 
+class HeadMissingError(RuntimeError):
+    """HEAD is absent from the checkout, which is a caller bug, not a skip.
+
+    This was a real bug: on `pull_request`, actions/checkout materialises the
+    merge ref, so `github.event.pull_request.head.sha` is not in the tree. The
+    first version of this tool treated that as "undecidable" and exited 0, so
+    the job went green having checked nothing. A range we cannot resolve on the
+    head side is a misconfiguration and must fail.
+    """
+
+
 def evaluate(repo, base, head, roots, allow):
-    """Return (violations, used_allowances, skipped_reason)."""
+    """Return (violations, used_allowances, skipped_reason).
+
+    Raises HeadMissingError when `head` is not in the checkout.
+    """
     if not base or is_zero_sha(base):
         return [], [], "base commit is empty or all-zeros (first push)"
     if not commit_exists(repo, base):
         return [], [], "base commit %s is not in this checkout" % base[:10]
     if not commit_exists(repo, head):
-        return [], [], "head commit %s is not in this checkout" % head[:10]
+        raise HeadMissingError(
+            "head commit %s is not in this checkout (check the ref that was "
+            "checked out -- on pull_request this must be the PR head, not the "
+            "merge ref)" % head[:10]
+        )
 
     candidates = [p for p in deleted_paths(repo, base, head) if is_protected(p, roots)]
     allowances = trailer_allowances(repo, base, head)
@@ -220,6 +238,9 @@ def main(argv=None):
         violations, used, skipped = evaluate(
             args.repo, args.base, args.head, roots, args.allow
         )
+    except HeadMissingError as exc:
+        print("PROTECTED PATH GUARD: cannot check this range: %s" % exc, file=sys.stderr)
+        return 2
     except GitError as exc:
         print("PROTECTED PATH GUARD: could not evaluate range: %s" % exc, file=sys.stderr)
         return 2
