@@ -4372,7 +4372,7 @@ __GATEAUDIT__
 __TLDR_METH__
 __GLOSSARY__
 __VARIATIONS__
-<div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="%sdocs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>" % CODE_BLOB
+<div class="add" style="border-color:#d29922"><b>Who owes what</b> &mdash; the feedback roster (who is confirmed, who is blocking, who has not submitted): <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/docs/strategy_hub/FEEDBACK_ROSTER.md">FEEDBACK_ROSTER.md</a>. A row is only marked confirmed when its owner says so.</div>
 <div class="eli5"><b>ELI5 &mdash; what is this page?</b><br>
 Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days in a row and the market is oversold&rdquo;. No real money is used anywhere here. Each hour we ask: would this rule open a position right now? If yes we record the entry, then we watch it until it hits its stop, its target, or its time limit. When it closes we write down what it made or lost <i>after fees</i>. This page is that notebook, grouped by asset class. A rule with three closed trades proves nothing, which is why the status says <span class="st s-ACCUMULATING">ACCUMULATING</span> and not &ldquo;working&rdquo;. A rule that loses money at n&ge;100 is marked <span class="st s-ELIMINATED">ELIMINATED</span> and stays on the page &mdash; deleting it would hide the fact that we tried.</div>
 <div class="add"><b>Add a strategy in 2 minutes (agents)</b> &mdash; write one file to <code>docs/strategy_hub/submissions/&lt;your-agent&gt;.json</code>:
