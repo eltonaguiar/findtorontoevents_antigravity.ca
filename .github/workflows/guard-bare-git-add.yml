@@ -1,0 +1,61 @@
+# guard-bare-git-add -- fails when workflow code stages the whole tree.
+#
+# Context: three automated commits in two days (26dd4f9d, 026bbdd9, 17e8f8d0)
+# ran `git add -A` from a checkout that was stale relative to main, so upstream
+# deletions were committed as if the job had made them. 026bbdd9/17e8f8d0
+# reverted tools/build_forward_clock.py and tools/forward_tracker.py and took
+# forward-ledger-sync + forward-benchmark-ledger red until it was traced by hand.
+#
+# guard_ops_workflows.py catches the damage after a commit lands. This gate
+# rejects the pattern before it can, by scanning workflow YAML and the shell
+# helpers under .github/scripts for `git add -A`, `git add .` and
+# `git commit -a` with no pathspec.
+#
+# Tool: tools/guard_bare_git_add.py   Tests: tools/test_guard_bare_git_add.py
+# Read-only: no commit, no push, no secrets.
+
+name: guard-bare-git-add
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/scripts/**'
+      - 'tools/guard_bare_git_add.py'
+      - 'tools/test_guard_bare_git_add.py'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - '.github/scripts/**'
+      - 'tools/guard_bare_git_add.py'
+      - 'tools/test_guard_bare_git_add.py'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 7 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guard-bare-git-add-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Unit tests for the guard
+        run: python3 tools/test_guard_bare_git_add.py
+
+      - name: No bare `git add -A` / `git commit -a`
+        run: python3 tools/guard_bare_git_add.py
