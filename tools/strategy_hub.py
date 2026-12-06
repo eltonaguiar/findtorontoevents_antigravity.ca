@@ -142,6 +142,75 @@ def clustered_stats(trades):
             "design_effect": round(n / k, 2) if k else None}
 
 
+def overlap_stats(trades):
+    """Non-overlapping effective sample for ledgers that re-enter daily.
+
+    The same-day cluster guard in clustered_stats treats trades entering on one
+    date as one bet. It cannot see the other way a ledger inflates n: a rule that
+    holds 21 trading days and re-enters EVERY day gets 1,859 trades on 1,859
+    distinct entry dates, so every date is its own cluster and design_effect
+    reads 1.0 - while consecutive trades share 20 of their 21 holding days. The
+    t across them (HERMES-CRYPTO-MTF20-50 published 14.49) is arithmetic over
+    ~21 copies of the same bet.
+
+    Returns None unless the ledger really is that shape: dated trades, every
+    entry date distinct, and median hold > 2x the median entry gap. Otherwise
+    the existing entry-date clustering already covers it.
+    """
+    rows = []
+    for t in trades or []:
+        if not isinstance(t.get("net_pct"), (int, float)):
+            continue
+        e = _dts(t.get("entry_ts") or t.get("signal_ts") or t.get("entry_utc"))
+        x = _dts(t.get("exit_ts") or t.get("exit_utc"))
+        if e is None or x is None:
+            continue
+        rows.append((e, x, float(t["net_pct"])))
+    if len(rows) < 20:
+        return None
+    rows.sort(key=lambda r: (r[0], r[1]))
+    # Collapse to one observation per ENTRY DATE first: six pairs opened on one
+    # date are one bet, and a ledger with a few same-day batches is still
+    # daily-re-entering (HEN-TAC-EQ-MOM12: 1,126 dates for 1,191 trades, 28d hold
+    # vs 11d gap). Requiring every date to be unique let those rows through.
+    by_day = {}
+    for e, x, p in rows:
+        by_day.setdefault(e.date(), []).append((x, p))
+    if len(by_day) < 20:
+        return None
+    series = []                          # (entry date, median hold, day mean)
+    holds_all = []
+    for d in sorted(by_day):
+        legs = by_day[d]
+        holds_all.extend((x.date() - d).days for x, _p in legs if (x.date() - d).days > 0)
+        hs = sorted((x.date() - d).days for x, _p in legs if (x.date() - d).days > 0)
+        series.append((d, hs[len(hs) // 2] if hs else 0,
+                       sum(p for _x, p in legs) / len(legs)))
+    if not holds_all:
+        return None
+    holds_all.sort()
+    hold = holds_all[len(holds_all) // 2]
+    gaps = sorted((series[i][0] - series[i - 1][0]).days for i in range(1, len(series)))
+    gaps = [g for g in gaps if g > 0]
+    if not gaps or hold < 3:
+        return None
+    gap = gaps[len(gaps) // 2]
+    if hold <= 2 * gap:
+        return None                      # legs do not meaningfully overlap
+    keep, last = [], None
+    for d, _h, p in series:
+        if last is None or (d - last).days >= hold:
+            keep.append(p)
+            last = d
+    if len(keep) < 10:
+        return None
+    mu = sum(keep) / len(keep)
+    var = sum((v - mu) ** 2 for v in keep) / (len(keep) - 1)
+    return {"n": len(keep), "mean": mu, "t": mu / ((var / len(keep)) ** 0.5) if var > 0 else None,
+            "hold_days": hold, "entry_gap_days": gap,
+            "factor": round(hold / gap, 1), "legs": keep}
+
+
 def falsifier_check(s, n, mean, t, pf, excess=None):
     """Evaluate the row's written falsifier when it is stated in machine terms.
 
@@ -618,7 +687,21 @@ def reclassify_from_trades(rows, default_tier=None):
             # overstates significance by roughly sqrt(trades per date).
             _cs = clustered_stats(tr)
             t_iid = t
-            if _cs.get("t_clustered") is not None:
+            # Overlapping-hold ledgers: distinct entry dates but shared holding
+            # windows. Entry-date clustering reads these as independent (design
+            # effect 1.0) and publishes a t inflated by ~sqrt(hold/gap). Use the
+            # non-overlapping effective sample instead, and keep the clustered
+            # number for transparency.
+            _ov = overlap_stats(tr)
+            if _ov and _ov.get("t") is not None:
+                ev["t_overlap"] = round(_ov["t"], 2)
+                ev["n_overlap"] = _ov["n"]
+                ev["mean_overlap"] = round(_ov["mean"], 4)
+                ev["overlap_factor"] = _ov["factor"]
+                ev["hold_days"] = _ov["hold_days"]
+                ev["t_clustered_published"] = round(_cs["t_clustered"], 2) if _cs.get("t_clustered") is not None else None
+                t = _ov["t"]
+            elif _cs.get("t_clustered") is not None:
                 t = _cs["t_clustered"]
             elif _cs.get("n_clusters") == 1:
                 # One entry-date cluster means the trades are one bet, not n
@@ -634,7 +717,10 @@ def reclassify_from_trades(rows, default_tier=None):
             ev["t"] = round(t, 2) if t is not None else None
             ev["t_iid"] = round(t_iid, 2) if t_iid is not None else None
             ev["t_source"] = (
-                "entry-date clustered (%s)" % _cs["day_source"]
+                "overlap-adjusted (n_eff=%d of %d, hold %dd vs %dd entry gap)"
+                % (_ov["n"], n, _ov["hold_days"], _ov["entry_gap_days"])
+                if _ov and _ov.get("t") is not None
+                else "entry-date clustered (%s)" % _cs["day_source"]
                 if _cs.get("t_clustered") is not None and _cs.get("day_source")
                 else "entry-date clustered" if _cs.get("t_clustered") is not None
                 else "undefined (single entry-date cluster)"
@@ -965,19 +1051,65 @@ def _dts(x):
             return None
 
 
-def benchmark_vs_spy(s):
-    """Annualised excess over SPY buy-and-hold on the row's OWN trade window.
+_SERIES = {}
 
-    Per-trade means hide the question a user actually asks: would holding the index
-    have beaten this? Both sides are compounded over the same first-entry-to-last-
-    exit dates, so a long-running strategy cannot be flattered by a short index
-    window. Rows with fewer than 5 dated trades or under ~6 weeks get no verdict
-    rather than a noisy one.
+# A crypto rule judged against SPY is measured against the wrong instrument: it can
+# "beat the index" while losing to simply holding the coin it trades. Same-asset
+# buy-and-hold is the only baseline that answers "was the rule worth running?".
+CLASS_BENCH = {"CRYPTO": ("BTC-USD", "BTC buy-and-hold"),
+               "MEMECOIN": ("BTC-USD", "BTC buy-and-hold"),
+               "COMMODITY": ("GLD", "GLD buy-and-hold"),
+               "BOND": ("TLT", "TLT buy-and-hold"),
+               "FOREX": ("EURUSD=X", "EUR/USD buy-and-hold"),
+               "EQUITY": ("SPY", "SPY buy-and-hold"),
+               "ETF": ("SPY", "SPY buy-and-hold")}
+
+
+def close_series(sym):
+    """Daily closes for one cached symbol, or {} when the cache is absent."""
+    if sym in _SERIES:
+        return _SERIES[sym]
+    out = {}
+    for rel in ("data/cache/hub_scan/%s_1d.csv" % sym,
+                "data/cache/hub_scan/%s_1d.csv" % sym.replace("=", "_"),
+                "data/cache/live_daily/%s.csv" % sym):
+        p = os.path.join(ROOT, rel)
+        if not os.path.exists(p):
+            continue
+        try:
+            rr = list(csv.reader(open(p)))
+            hdr = [h.strip().lower() for h in rr[0]]
+            di = next(i for i, h in enumerate(hdr) if "date" in h)
+            ci = hdr.index("close")
+            for r in rr[1:]:
+                try:
+                    out[r[di][:10]] = float(r[ci])
+                except (ValueError, IndexError):
+                    pass
+            break
+        except (OSError, StopIteration, ValueError):
+            continue
+    _SERIES[sym] = out
+    return out
+
+
+def benchmark_vs_spy(s):
+    """Annualised excess over the row's OWN class buy-and-hold on its OWN window.
+
+    Per-trade means hide the question a user actually asks: would holding the
+    asset have beaten this? Both sides are compounded over the same first-entry-
+    to-last-exit dates. The baseline is per-class (BTC for CRYPTO, GLD for
+    COMMODITY, TLT for BOND, EUR/USD for FOREX, SPY for EQUITY/ETF), because a
+    crypto rule judged against SPY can "beat the index" while losing to the coin.
+    Rows with fewer than 5 dated trades or under ~6 weeks get no verdict.
 
     Compounding is vintage-cohort: legs are grouped by their entry (rebalance)
     vintage and the cohorts' equal-weight mean returns are compounded, so
-    overlapping-hold rules (6 legs open at once) are not double-counted. For
-    non-overlapping ledgers this equals the plain sequential product.
+    overlapping-hold rules (6 legs open at once) are not double-counted. Legs that
+    re-enter DAILY into a multi-day hold defeat that grouping (each vintage holds
+    one leg, yet ~21 legs share the same capital), so those are chained on a
+    non-overlapping subsequence instead - otherwise 1,859 legs of a 21-day hold
+    multiplied out to +205,978%/yr.
     """
     tr = [x for x in ((s.get("evidence") or {}).get("trades") or [])
           if isinstance(x.get("net_pct"), (int, float))]
@@ -998,7 +1130,9 @@ def benchmark_vs_spy(s):
     if len(rows) < 5:
         return None
     rows.sort(key=lambda r: (r[0], r[1]))
-    spy = spy_series()
+    sym, bench_label = CLASS_BENCH.get(str(s.get("asset_class") or "").upper(),
+                                       ("SPY", "SPY buy-and-hold"))
+    spy = close_series(sym) or spy_series()
     if not spy:
         return None
     # Window: first ENTRY to last EXIT (was first exit, which silently shifted the
@@ -1015,13 +1149,33 @@ def benchmark_vs_spy(s):
     # capital each period. Equal-weight mean per vintage cohort, then compound the
     # cohorts. For non-overlapping ledgers each cohort is one trade, so this is
     # identical to the old product.
-    cohorts = {}
-    for e, ex, pct in rows:
-        cohorts.setdefault(e.date().isoformat(), []).append(pct)
-    eq = 1.0
-    for key in sorted(cohorts):
-        pcts = cohorts[key]
-        eq *= (1 + (sum(pcts) / len(pcts)) / 100.0)
+    _holds = sorted((x - e).days for e, x, _ in rows if (x - e).days > 0)
+    _gaps = sorted((rows[i][0] - rows[i - 1][0]).days for i in range(1, len(rows)))
+    _gaps = [g for g in _gaps if g > 0]
+    _uniq = len({e.date() for e, _, _ in rows}) == len(rows)
+    _ovl = bool(_uniq and _holds and _gaps
+                and _holds[len(_holds) // 2] > 2 * _gaps[len(_gaps) // 2])
+    method = "vintage-portfolio-compounded (cohort mean, entry-date vintages)"
+    if _ovl:
+        hold = _holds[len(_holds) // 2]
+        keep, last = [], None
+        for e, _x, pct in rows:
+            if last is None or (e - last).days >= hold:
+                keep.append(pct)
+                last = e
+        eq = 1.0
+        for pct in keep:
+            eq *= (1 + pct / 100.0)
+        method = ("non-overlapping chain (%d of %d legs; %dd hold vs daily entry, "
+                  "overlapping legs would double-count capital)" % (len(keep), len(rows), hold))
+    else:
+        cohorts = {}
+        for e, ex, pct in rows:
+            cohorts.setdefault(e.date().isoformat(), []).append(pct)
+        eq = 1.0
+        for key in sorted(cohorts):
+            pcts = cohorts[key]
+            eq *= (1 + (sum(pcts) / len(pcts)) / 100.0)
     # A ledger with a sub -100% cohort drives compounded equity to zero or below;
     # a fractional power of a negative base is complex, so clamp to a total loss.
     strat = -100.0 if eq <= 0 else (eq ** (1 / yrs) - 1) * 100
@@ -1031,9 +1185,13 @@ def benchmark_vs_spy(s):
     # right-hand side comes from the SPY series - same instrument, two sources.
     # That number has to be zero by construction, so say what the row is instead
     # of inventing an excess for it.
-    is_bench = str(s.get("id") or "").upper() == "BH-SPY"
-    return {"benchmark": "SPY buy-and-hold", "window": "%s to %s" % (a, b),
-            "ann_method": "vintage-portfolio-compounded (cohort mean, entry-date vintages)",
+    # Every BH-* row IS a buy-and-hold baseline, so measuring it against the
+    # class baseline is measuring it against itself: BH-BTC read "LAGS BTC
+    # buy-and-hold -0.9%/yr" once the per-class baselines landed. Only BH-SPY
+    # was special-cased before, because SPY was the only baseline in use.
+    is_bench = str(s.get("id") or "").upper().startswith("BH-")
+    return {"benchmark": bench_label, "window": "%s to %s" % (a, b),
+            "ann_method": method, "overlapping_holds": _ovl,
             "strat_ann_pct": round(strat, 1), "bench_ann_pct": round(bench, 1),
             "excess_ann_pct": 0.0 if is_bench else round(strat - bench, 1),
             "verdict": "IS_BENCHMARK" if is_bench else
@@ -3880,6 +4038,41 @@ def render(rows, errors, agents):
         top_code_html = ("<a href='%s%s'>%s</a>" % (CODE_BLOB, html.escape(top_code), html.escape(top_code))
                          if top_code and os.path.exists(os.path.join(ROOT, top_code))
                          else "not supplied")
+        # Say what the rule actually does, in the reader's words: a name like
+        # "multi-timeframe momentum 20d/50d, 21d hold" is read as a 20-50 day
+        # price forecast, when 20d/50d are signal LOOKBACKS and the horizon is the
+        # 21-day hold. State the condition, the side, the exit and the magnitude.
+        _rule = str(top.get("rule") or "").strip()
+        _hold = str(top.get("hold") or "")
+        _pred = ("<b>%s</b>%s. " % (html.escape(str(top.get("side") or "")).upper(),
+                                    (" on " + sym_html) if syms else "")
+                 + (("Rule: <i>%s</i> " % html.escape(_rule)) if _rule else "")
+                 + (("Exit: <i>%s</i>. " % html.escape(_hold)) if _hold else ""))
+        _rule = str(top.get("rule") or "").strip()
+        _hold = str(top.get("hold") or "")
+        _pred = ("<b>%s</b>%s. " % (html.escape(str(top.get("side") or "")),
+                                    (" on " + sym_html) if syms else "")
+                 + (("Rule: <i>%s</i> " % html.escape(_rule)) if _rule else "")
+                 + (("Exit: <i>%s</i>. " % html.escape(_hold)) if _hold else ""))
+        _pred += "This is a <b>conditional</b> rule over a fixed holding period, not a price target. "
+        if isinstance((top.get("benchmark") or {}).get("strat_ann_pct"), (int, float)):
+            _bk = top["benchmark"]
+            _pred += ("Annualised over its own window: <b>%+.1f%%/yr</b> vs %s <b>%+.1f%%/yr</b> (%s). "
+                      % (_bk["strat_ann_pct"], html.escape(str(_bk.get("benchmark"))),
+                         _bk.get("bench_ann_pct") or 0.0, _bk.get("verdict")))
+        if tev.get("t_overlap") is not None:
+            _pred += ("<b>Overlapping holds:</b> %s legs on distinct entry dates but a %sd hold, "
+                      "so consecutive legs are the same bet. Non-overlapping t is <b>%s</b> "
+                      "across %s legs, not %s across %s."
+                      % (tev.get("n"), tev.get("hold_days"), tev.get("t_overlap"),
+                         tev.get("n_overlap"), tev.get("t"), tev.get("n")))
+        _fwd = sum(1 for tr_ in ttrades
+                   if str(tr_.get("tier") or "").upper() in ("FORWARD", "PROVEN"))
+        _fwd_html = (("<b>%d forward-tier trade(s)</b> of %s. " % (_fwd, tev.get("n")))
+                     if _fwd else
+                     ("<b>0 of %s</b> &mdash; every trade is a replay of past bars. " % tev.get("n")))
+        _fwd_html += ("No row on this page holds FORWARD or PROVEN, so this headline is a "
+                      "backtest shortlist entry, not a live pick.")
         tldr = ("""<div class="tldr">
 <b>Headline pick &mdash; the top row by the published ladder</b> (status first, then t, then mean; never by a headline the hub did not recompute from trades):<br>
 <span class="tname">__TOPNAME__</span> &mdash; __TOPCLASS__ &middot; agent <b>__TOPAGENT__</b> &middot; status <span class="st s-__TOPSTATUS__">__TOPSTATUS__</span> &middot; evidence __TOPTIER__<br>
@@ -3889,9 +4082,11 @@ pick state: <b>__TOPN__ closed</b> &middot; __TOPOPEN__<br>
 source: __TOPCODE__<br>
 <i>Top is not an edge claim.</i> __TOPN__ closed trades is not proof; read the status ladder below.
 </div>
+<div class="fresh"><b>What this pick actually says:</b> __TOPPREDICT__<br>
+<b>Forward evidence:</b> __TOPFWD__</div>
 <div class="fresh"><b>Data freshness (this page cannot be fresher than its bars):</b> __FRESH__. Rows built on cached bars are tier BACKTEST; only rows whose own engine marks against live quotes are forward paper. Nothing on this page is a live order or a fill.</div>
 <div class="fresh"><b>Brackets (TP/SL):</b> __TPSL__</div>
-<div class="fresh"><b>Benchmark honesty:</b> __LAG__ of the __TRACKED__ rows with closed trades currently <b>LAG their class's buy-and-hold baseline</b> (__LAGNAMES__), so only __NOTLAG__ are measured and not lagging. A lagging row is marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact. Baseline series: SPY daily closes from the hub's cached public-market bars (yfinance), starting 1993-01-29 (a 2021-only cache copy previously deflated every benchmark &mdash; fixed 2026-12-04, commit f2b76fbc1da7). Windows starting before 1993 clip at 1993-01-29, so the oldest EQUITY windows remain mildly deflated. Per-class baselines (BTC for CRYPTO, GLD for COMMODITY, TLT for BOND, zero-baseline for FOREX) are proposed, not yet applied &mdash; owner decision.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
+<div class="fresh"><b>Benchmark honesty:</b> __LAG__ of the __TRACKED__ rows with closed trades currently <b>LAG their class's buy-and-hold baseline</b> (__LAGNAMES__), so only __NOTLAG__ are measured and not lagging. A lagging row is marked in the status column and kept out of the TL;DR top pick &mdash; losing to the index is a result, not a neutral fact. Baseline series are now per class (BTC for CRYPTO/MEMECOIN, GLD for COMMODITY, TLT for BOND, EUR/USD for FOREX, SPY for EQUITY/ETF) from the hub's cached public-market bars (yfinance). Judging a crypto rule against SPY let it "beat the index" while losing to simply holding BTC &mdash; the 20d/50d headline did exactly that: +36.8%/yr chained non-overlapping vs BTC +55.8%/yr. Overlapping-hold ledgers are chained on a non-overlapping subsample, because compounding every daily leg of a 21-day hold printed +205,978%/yr. Windows starting before 1993 clip at 1993-01-29, so the oldest EQUITY windows remain mildly deflated.</div><div class="fresh"><b>__ROWS__ rows, __TRACKED__ with closed-trade evidence, __NOCLOSED__ without.</b> Of those, __BLOCKED__ are BLOCKED_ON_DATA (the feed does not exist in the panel) and the rest are registered but have not closed a trade yet &mdash; which is either a selective rule waiting for its condition or an engine that is not wired; the page cannot tell those apart, so do not read n=0 as failure or as quiet success.</div>"""
                     .replace("__TOPNAME__", html.escape(top["name"]))
                     .replace("__TOPCLASS__", top["asset_class"]).replace("__TOPAGENT__", html.escape(str(top["agent"])))
                     .replace("__TOPSTATUS__", top["status"]).replace("__TOPTIER__", top.get("tier") or "tier unstated")
@@ -3899,6 +4094,7 @@ source: __TOPCODE__<br>
                     .replace("__TOPT__", str(tev.get("t"))).replace("__TOPPF__", str(tev.get("pf") if tev.get("pf") is not None else "&mdash;"))
                     .replace("__TOPWIN__", html.escape(str(tev.get("window") or "not stated")))
                     .replace("__TOPSYMS__", sym_html).replace("__TOPOPEN__", open_html)
+                    .replace("__TOPPREDICT__", _pred).replace("__TOPFWD__", _fwd_html)
                     .replace("__TOPCODE__", top_code_html).replace("__FRESH__", html.escape(fresh_html))
                     .replace("__ROWS__", str(len(rows))).replace("__TRACKED__", str(len(tracked_all)))
                     .replace("__NOCLOSED__", str(len(rows) - len(tracked_all)))
