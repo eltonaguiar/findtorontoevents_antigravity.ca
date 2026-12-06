@@ -2,7 +2,7 @@
 """
 Copy Trader Intelligence - Main Scanner (v2.1)
 ===============================================
-Runs ALL exchange scrapers (OKX, Hyperliquid, Bitget, Bybit, BingX, DEX, Drift),
+
 deduplicates picks by symbol (boosting confidence on consensus),
 and saves consolidated active_picks.json.
 
@@ -11,7 +11,7 @@ Supported sources:
   - Hyperliquid on-chain (public API)
   - Bitget copy trading (public API)
   - Bybit copy trading (public/web API)
-  - BingX copy trading (public/web API + REST)
+
   - Gate.io copy trading (web frontend API)
   - DEX on-chain (Copin.io, dYdX v4, GMX v2)
   - Drift Protocol (Solana perp DEX via DLOB)
@@ -20,7 +20,7 @@ Usage:
     python copy_trader_intel/main.py              # Run all scrapers
     python copy_trader_intel/main.py --okx-only   # OKX only
     python copy_trader_intel/main.py --hl-only    # Hyperliquid only
-    python copy_trader_intel/main.py --cex-only   # All CEX (OKX+Bitget+Bybit+BingX)
+
     python copy_trader_intel/main.py --dex-only   # All DEX (Copin+dYdX+GMX+Drift)
     python copy_trader_intel/main.py --myfxbook-only  # Myfxbook only
     python copy_trader_intel/main.py --fast        # Quick scan (top 5 per source)
@@ -116,20 +116,6 @@ def run_bybit_scraper() -> list:
         return picks
     except Exception as e:
         print(f"  [ERROR] Bybit scraper failed: {e}")
-        import traceback
-        traceback.print_exc()
-        return []
-
-
-def run_bingx_scraper() -> list:
-    """Run BingX copy trader scraper, return list of picks."""
-    try:
-        from bingx_scraper import scan_bingx_traders, save_bingx_results
-        profiles, picks = scan_bingx_traders(max_traders=10)
-        save_bingx_results(profiles, picks)
-        return picks
-    except Exception as e:
-        print(f"  [ERROR] BingX scraper failed: {e}")
         import traceback
         traceback.print_exc()
         return []
@@ -443,7 +429,7 @@ def main():
     print("=" * 70)
     print("  COPY TRADER INTELLIGENCE v2.1 - MULTI-EXCHANGE SCANNER")
     print(f"  {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
-    print(f"  Sources: OKX | OKX-Futures | Hyperliquid | Polymarket | Bitget | Bybit | BingX | Gate.io | Binance | HTX | Nansen | DEX | GMX | Drift | CoinGlass | Dune | ZuluTrade | eToro | Myfxbook")
+
     print("=" * 70)
 
     # Parse flags
@@ -501,13 +487,11 @@ def main():
             scraper_results["Bybit"] = len(bb_picks)
             print(f"  Bybit: {len(bb_picks)} picks")
 
-        # BingX (new)
         if not okx_only and not hl_only:
-            print("\n--- BingX Copy Trading ---")
-            bx_picks = run_bingx_scraper()
+
             all_picks.extend(bx_picks)
-            scraper_results["BingX"] = len(bx_picks)
-            print(f"  BingX: {len(bx_picks)} picks")
+
+
 
         # Gate.io (new)
         if not okx_only and not hl_only:

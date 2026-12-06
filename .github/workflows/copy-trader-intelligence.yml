@@ -42,9 +42,10 @@ jobs:
       - name: "Step 1: Track performance of existing picks (resolve TP/SL/expiry)"
         run: python copy_trader_intel/performance_tracker.py
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 10      - name: "Step 2a: Scrape + analyze (main pipeline)"
 
-      - name: "Step 2: Run ALL copy trader scrapers (OKX+HL+Polymarket+Bitget+Bybit+BingX+DEX)"
+
+
         run: python copy_trader_intel/main.py
         continue-on-error: true
         timeout-minutes: 35
@@ -116,8 +117,8 @@ jobs:
               "bitget_trader_profiles.json",
               "bybit_picks.json",
               "bybit_trader_profiles.json",
-              "bingx_picks.json",
-              "bingx_trader_profiles.json",
+
+
               "dex_picks.json",
               "dex_trader_profiles.json",
               "polymarket_picks.json",
@@ -243,7 +244,7 @@ jobs:
           critical_picks = [
               "okx_picks.json",
               "bybit_picks.json",
-              "bingx_picks.json",
+
               "dex_picks.json",
               "polymarket_picks.json",
           ]
@@ -399,7 +400,7 @@ jobs:
           _ct_expect="
           okx_trader_profiles.json okx_picks.json trader_profiles.json
           bitget_trader_profiles.json bybit_trader_profiles.json bybit_picks.json
-          bingx_trader_profiles.json bingx_picks.json dex_trader_profiles.json
+
           dex_picks.json polymarket_trader_profiles.json polymarket_picks.json
           "
           _ct_missing=""
