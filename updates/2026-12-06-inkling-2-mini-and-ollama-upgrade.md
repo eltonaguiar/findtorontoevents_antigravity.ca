@@ -106,12 +106,41 @@ one.
   `qwen2.5:14b` 1/3 (22.4), `qwen2.5vl:7b` 1/3 (45.8), `llama3.2:3b` 1/3 (81.8), `qwen2.5:3b` 1/3
   (87.1). Only `qwen3-coder:30b` and `qwen3.5:35b-a3b` clear 3/3.
 
+## Follow-up: the 1M context, tested instead of assumed
+
+"1M-token context" was a manifest value (`ollama show`), not a measurement. It is now two separate
+facts, because they are two separate claims:
+
+**1. The allocation is real.** A request with `num_ctx=1048576` is accepted in 3.5 s and `/api/ps`
+reports `context_length=1048576` with `size_vram=8.59 GB` (KV cache + compute only — the daemon runs
+`--load-mode dio`, so weights are mmapped, not resident). An earlier 300 s "failure" at this size was
+load/unload timing, not a hard limit, and a 64-token cap on a 131k prompt was a cap bug, not a context
+failure.
+
+**2. Retrieval works at depth, at least to 518k.** A passphrase was planted mid-document and recovered
+in full:
+
+| depth | prompt tokens | wall | prompt eval | out | result |
+|---|---|---|---|---|---|
+| 524,288 target | **518,460** | 2328 s (38.8 min) | ~237 tok/s sustained | 392 tok | **PASS** — returned `ZEPHYR-9142` |
+| 1,048,576 target | — | still running at publication | — | — | not claimed |
+
+Prompt processing degrades with depth (988 tok/s at 32k, 646 at 131k, 237 at 494k), so a full 1M needle
+pass is a ~90–120 min job, not a few minutes. That is why the two claims are separated: **518,460 tokens
+is the deepest verified retrieval depth; 1M-depth retrieval is unmeasured** and is not stated anywhere
+on the pages.
+
+Probe: `/tmp/inkling_1m.py` (allocation test with a tiny prompt, then needles at 524288 and 1048576,
+`num_predict=512`, `keep_alive=45m`), results in `/tmp/inkling_1m.json`. It must be launched detached
+(`nohup setsid ... &`) — an interrupted tool call kills the client and wastes the whole prompt eval.
+
 ## Verdict
 
 No change to the pick. **Strata IQ3_S @128k remains the champion: 91.8 TPS, 5/6 SMART4 (24/27),
 131k context.** Inkling 2 Mini's best achievable is 4/6 at 52.6 TPS — slower than `qwen3-coder:30b`
 (72.2 TPS, 5/6) at lower correctness. Its differentiators are the 1M context and a vision projector,
-not coding or arithmetic correctness.
+not coding or arithmetic correctness. (1M context is now verified to 518k retrieval depth; 1M depth itself
+is still unmeasured.)
 
 ## Published
 
