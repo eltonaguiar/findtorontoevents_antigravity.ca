@@ -71,6 +71,43 @@ $ rm alpha_engine/swing_screener_runner.py && python3 -m pytest tests/test_ueps_
 Both workflows were also confirmed to still parse as YAML with `on: {workflow_dispatch}`
 (so dispatch-only invocation still works).
 
+## A second, unrelated failure was also blocking the PR
+
+With the four UEPS failures resolved, CI surfaced a different red test:
+
+```
+FAILED tests/test_panel_filename_guard.py::test_repository_is_clean
+```
+
+`tools/check_panel_filename_resolution.py` found one offender:
+
+```
+tools/hermes_oos_hunt/results/oos_fanout_20261205/scripts/fix_lib.py:35
+  p = os.path.join(REPO_HUB, symbol.replace("=", "_") + "_1d.csv")
+```
+
+That file is **already on `origin/main`**, so main is independently red on this guard —
+this PR did not introduce it. The file is a frozen snapshot of a 2026-12-05 OOS run under a
+`results/` directory, not production code, and it deliberately reads the same short-history
+file that run read; rewriting it to `panel_paths.panel_file()` would change a published
+result.
+
+Fixed with the guard's own documented escape hatch, on the line immediately above:
+
+```python
+# panel-filename-ok: frozen 2026-12-05 OOS repro; reads the same short-history file that run did, ...
+```
+
+The guard still reports the hit (with its reason) rather than silently deleting the pattern,
+and the repo-wide clean check accepts annotated hits. Verified locally:
+
+```
+$ python3 tools/check_panel_filename_resolution.py
+OK: no tool builds a sanitised panel filename outside the allowlist.
+$ python3 -m pytest tests/test_panel_filename_guard.py -q
+9 passed
+```
+
 ## Not claimed
 
 This unblocks the PR's test job. It does **not** implement either runner, so
