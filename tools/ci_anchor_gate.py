@@ -99,6 +99,44 @@ def check_ann_method(hub):
     return missing
 
 
+FWD_IDS = [
+    "CR-05", "CR-09", "EQ-03", "EQ-04", "EQ-05",
+    "ET-02", "ET-03", "ET-04", "ET-05", "ET-07",
+]
+
+
+def check_fwd_window(hub):
+    """Fail if any canonical forward_window declaration is missing from the hub.
+
+    The forward_window flags are submitter intent to track a row forward.  A
+    regen from a stale checkout (or one that loses the dedupe union) silently
+    drops them while leaving anchors valid — this gate closes that gap.
+    """
+    strategies = hub.get("strategies", hub.get("rows", []))
+    present = {s.get("id") for s in strategies if s.get("forward_window")}
+    missing = [i for i in FWD_IDS if i not in present]
+    return missing
+
+
+FWD_IDS = [
+    "CR-05", "CR-09", "EQ-03", "EQ-04", "EQ-05",
+    "ET-02", "ET-03", "ET-04", "ET-05", "ET-07",
+]
+
+
+def check_fwd_window(hub):
+    """Fail if any canonical forward_window declaration is missing from the hub.
+
+    The forward_window flags are submitter intent to track a row forward.  A
+    regen from a stale checkout (or one that loses the dedupe union) silently
+    drops them while leaving anchors valid — this gate closes that gap.
+    """
+    strategies = hub.get("strategies", hub.get("rows", []))
+    present = {s.get("id") for s in strategies if s.get("forward_window")}
+    missing = [i for i in FWD_IDS if i not in present]
+    return missing
+
+
 def print_table(failures):
     headers = ["Anchor", "Status", "Stored Bench", "Stored Verdict", "Expected Bench", "Expected Verdict"]
     widths = [16, 20, 14, 18, 15, 18]
@@ -130,6 +168,16 @@ def main():
     failures = check_anchors(hub)
     print_table(failures)
     ok = not failures
+
+    check_fwd = "--check-fwd-window" in sys.argv[1:]
+    if check_fwd:
+        missing_fwd = check_fwd_window(hub)
+        print(f"forward_window declaration check: {len(missing_fwd)} missing of {len(FWD_IDS)} declared ids")
+        if missing_fwd:
+            print("  missing fwd ids: " + ", ".join(missing_fwd))
+            ok = False
+        else:
+            print("forward_window declaration check: OK (all 10 declared ids present)")
 
     if check_am:
         missing = check_ann_method(hub)
