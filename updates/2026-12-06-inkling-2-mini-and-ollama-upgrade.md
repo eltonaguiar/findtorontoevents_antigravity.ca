@@ -142,6 +142,56 @@ No change to the pick. **Strata IQ3_S @128k remains the champion: 91.8 TPS, 5/6 
 not coding or arithmetic correctness. (1M context is now verified to 518k retrieval depth; 1M depth itself
 is still unmeasured.)
 
+## 21-task battery result — 16/21, the best local score (2026-12-06 08:43 UTC)
+
+The 21-task set (SMART3 16 + SMART3X 5) was run on `inkling-2-mini:latest` at `num_ctx=32768`,
+thinking off, one attempt, exact grading, on `:11435`:
+
+| | |
+|---|---|
+| score | **16/21 (76.2%)** |
+| before this run | 14/21 was the local ceiling (gpt-oss:20b, qwen3-coder:30b, qwen3.5:35b-a3b) |
+| Strata leaders | 19/21 (IQ3_S @128k, Qwen4 Ultra MTP, Gyro-S TQ1_0) |
+| wall time | 21 tasks in ~11 min (08:32:39 → 08:43:17) |
+
+It is the **only local model to pass `py_roman_strict`, `py_flatten` and `mm_paren_label`** — tasks
+that every other model on this box fails (all 11/11 fail `py_roman_strict` and `py_flatten`; 10/11 fail
+`mm_paren_label` by emitting an unquoted `A[Process (v2)]`).
+
+The five failures all have the **same signature**: `done_reason=length` with **zero characters of
+content**, no `thinking` field, `eval_count` pinned to the task cap:
+
+| task | prompt tok | eval tok (cap) | wall |
+|---|---|---|---|
+| `py_csv_quotes` | 174 | 3072 (3072) | 63.6 s |
+| `py_expr_eval` | 224 | 3072 (3072) | 67.4 s |
+| `py_version_cmp` | 175 | 3072 (3072) | 64.1 s |
+| `mm_state_note` | 124 | 1536 (1536) | 36.0 s |
+| `longctx_sum` | 8501 | 1024 (1024) | 27.2 s |
+
+A direct re-run of `mm_state_note` reproduced it exactly — `message` keys `['content','role']`,
+`content` length **0**, `thinking` length 0, `eval_count` 1536 — so this is a generation loop, not a
+harness capture bug. It is the same degeneration documented on SMART4 (two expression probes emitting
+zero tokens even at an 8192-token budget), so the score is an honest 16/21: those five tasks are
+zero-attempts, not near-misses.
+
+## The 1M needle did not finish — 518k stays the verified depth
+
+The 1M-depth needle was started at 06:33 UTC and **timed out client-side at 5400 s** without answering:
+
+| step | result |
+|---|---|
+| `alloc_1m` (`num_ctx=1048576`, 15 tok) | ok, 3.5 s, `/api/ps` `context_length=1048576`, 8.59 GB resident |
+| `needle_524288` | **PASS** — `ZEPHYR-9142`, 518,460 prompt tokens, 2328 s |
+| `needle_1048576` | **timeout** — prompt eval reached **829,952 / 1,048,576 tokens (80 %)** in 5400 s, then the server cancelled the task (`srv stop: cancel task, id_task = 1784`) |
+
+Prompt-eval throughput by depth: **987.9 tok/s at 32k → 646 at 131k → 237 at 494k → ~156 at 830k**.
+So the limit is time, not allocation: at that rate a full 1M prefill needs ≈110 min, more than the
+90-minute cap the probe used. **518k remains the deepest verified retrieval depth**; "1M depth" is
+still a capacity claim (accepted, resident, and it does retrieve at 518k), not a verified 1M retrieval.
+If this needs settling, re-run `/tmp/inkling_1m.py`'s needle step with the client timeout raised to
+≥ 7200 s and nothing else on the GPU.
+
 ## Published
 
 * `https://eltonaguiar.github.io/BROKENMERMAIDTEST/fleet-bench-results.html` — SMART4 row #4,
