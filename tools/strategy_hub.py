@@ -4236,7 +4236,7 @@ def render(rows, errors, agents):
             " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-wr='{wrv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
             "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}{conf}</td><td class='prov {pcls}'>{prov}</td>"
-            "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
+            "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td><td class='num'>{wr}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
             "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
@@ -4270,6 +4270,11 @@ def render(rows, errors, agents):
                    "&ndash; (n&lt;30)</span>" % n) if (n or 0) < 30 else
                   (f"{t:.2f}" if isinstance(t, (int, float)) else "-"),
                 pf=("%0.2f" % evd["pf"]) if isinstance(evd.get("pf"), (int, float)) else "-",
+                # Win rate is the same claim class as t: derived from the row's own
+                # deduped net ledger, so it can never be a submitter's gross number.
+                # Under 30 trades it is still shown but dimmed - the page's policy
+                # is to refuse precision the sample cannot carry, not to hide it.
+                wr=(("<span class='ext' title='n=%s, below the 30-trade floor - the rate is arithmetic, not evidence'>%0.1f%%</span>" % (n, evd["winrate_pct"])) if (n or 0) < 30 else ("%0.1f%%" % evd["winrate_pct"])) if isinstance(evd.get("winrate_pct"), (int, float)) else "-",
                 src=html.escape(str(s["data_source"])[:40]), code=code_cell,
                 fals=html.escape(str(s["falsifier"])[:120]),
                 # The 51 feed-blocked rows carried the reason only in a tooltip, which
@@ -5259,7 +5264,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
 <div class="eli5"><b>What this page tells you:</b> every registered rule is one row, scored only on its closed trades after fees. The status column says how much proof a rule has earned, and clicking any row shows the math underneath. If a number looks surprising, the tooltips and the glossary explain what it means.</div>
 __TLDR_LIB__
-<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
+<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__</div>
@@ -5293,6 +5298,7 @@ __BHLB__
 <th class="sort" data-k="mean" data-t="n"><abbr class="j" title="Average return per closed trade, round-trip cost deducted. +3.900 means +3.9% per trade.">mean net %</abbr></th>
 <th class="sort" data-k="t" data-t="n"><abbr class="j" title="How many standard errors the mean sits from zero. Below ~2 it is indistinguishable from noise.">t</abbr> (per strategy)</th>
 <th class="sort" data-k="pf" data-t="n"><abbr class="j" title="Profit factor: total wins divided by total losses. 1.2 = 1.20 won per 1.00 lost.">PF</abbr></th>
+<th class="sort" data-k="wr" data-t="n"><abbr class="j" title="Share of this row's closed trades that finished net-positive after the stated round-trip cost, on the same deduplicated ledger as n, mean and PF. Read it WITH PF: a high win % with PF near 1 means many small wins eaten by a few large losses. Rows under 30 trades are dimmed - the rate is arithmetic, not evidence.">win %</abbr></th>
 <th data-adv="1" title="The feed the rule reads">data</th>
 <th data-adv="1" title="Repo-relative source file implementing this rule">code</th>
 <th data-adv="1"><abbr class="j" title="The pre-written condition that kills the strategy. Set at registration, never edited afterwards.">falsifier</abbr></th>
@@ -5304,7 +5310,7 @@ __BHLB__
 (function(){
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
-  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='rank'||k==='gross';
+  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='wr'||k==='rank'||k==='gross';
   let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1, q='';
 
   function show(r){
@@ -5439,7 +5445,7 @@ __NAV_JS__
       if(next && next.classList.contains('drow')){ next.remove(); return; }
       let d={}; try{ d=JSON.parse(r.dataset.detail||'{}'); }catch(e){ d={name:r.dataset.name}; }
       const tr=document.createElement('tr'); tr.className='drow';
-      const td=document.createElement('td'); td.colSpan=17; td.innerHTML=panel(d);
+      const td=document.createElement('td'); td.colSpan=18; td.innerHTML=panel(d);
       tr.appendChild(td); r.after(tr);
       const c=tr.querySelector('.dclose'); if(c)c.onclick=()=>tr.remove();
     });

@@ -6,8 +6,8 @@
   // --- CSV export of the current (filtered) view ---
   const expBtn=document.getElementById('csvexp');
   if(expBtn){ expBtn.addEventListener('click',function(){
-    const idx={cls:0,agent:1,name:2,side:3,hz:4,status:5,ev:6,n:7,gross:8,mean:9,t:10,pf:11,src:12,code:13,fals:14,why:15,dd:16};
-    const cols=['cls','agent','name','side','hz','status','n','gross','mean','t','pf','src','code','fals','why'];
+    const idx={cls:0,agent:1,name:2,side:3,hz:4,status:5,ev:6,n:7,gross:8,mean:9,t:10,pf:11,wr:12,src:13,code:14,fals:15,why:16,dd:17};
+    const cols=['cls','agent','name','side','hz','status','n','gross','mean','t','pf','wr','src','code','fals','why'];
     const esc=v=>{ v=String(v===undefined||v===null?'':v); return '"'+v.replace(/"/g,'""')+'"'; };
     const lines=[cols.map(esc).join(',')];
     rows().forEach(r=>{
