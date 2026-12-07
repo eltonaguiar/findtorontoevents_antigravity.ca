@@ -805,3 +805,33 @@ produced in the same pass.
 
 Files: tools/pbo_cscv_artifact.py (new), tools/strategy_hub.py (hook + message), docs/strategy_hub/pbo_cscv.json
 (new), docs/strategy_hub/pbo_cscv_matrix.csv (new).
+
+## Cycle 60 (2026-12-07 18:05-18:40 EST) - PBO gate applied on a full-cache regen; the mirror's fail-closed 0 CANDIDATEs corrected to 21
+- Closed cycle-59 lead (a): the PBO<=0.05 gate was on main but no hub had ever been regenerated with it, and this
+  checkout's 15-symbol panel cannot regen safely (cycle 59 measured 83 benchmark blocks dropped / 159 rows blanked).
+  Ran the regen on gx10 in a DETACHED origin/main worktree (`~/.kb/hub-regen-c60`) with the full 59-CSV hub_scan
+  cache copied in (36 MB): `python3 tools/strategy_hub.py`, 53 s, exit 0, generated 2026-12-07T23:06:41Z.
+- Result vs the previous origin hub (296 rows both): closed_trade_count 106,781 both; ann_method 227/227;
+  benchmark blocks 227/227; 0 blocks lost, 0 gained; 0 new/removed ids; validation_errors 0. EXACTLY 6 status
+  changes, all CANDIDATE->OBSERVE, status_source `pbo-dsr hard gate: pbo above 0.05`:
+  HERMES-CRYPTO-MTF20-50, HERMES-CRYPTO-MTF20-100, HERMES-EQUITY-BRKOUT-TSLA20, HERMES-EQUITY-BRKOUT-NVDA10,
+  R2_best_six_months, HERMES-N01. Status counts CANDIDATE 27->21, OBSERVE 65->71; status_before_pbo_gate stamps
+  CANDIDATE on the 6. Artifact current: pbo=0.0 over 219 rows / 70 splits, ledger_digest 37428fa1..., S=8.
+- Restatement carried: N03 mean 1.8011 t 1.31 ann 27.7% BEATS; N04 mean 1.3751 t 2.32 ann 15.8% BEATS
+  (the cycle-58 gap-aware fills were already in the previous hub, so this regen changes no fills - it is the gate).
+- fte deploy: main 2a4ceb7 (rebased once over concurrent [skip ci] scan commits; push rejected first, -rebase clean).
+- Mirror: the review repo hub (generated 12:03Z, before the CSCV artifact existed) had failed the gate CLOSED -
+  all 27 ran as OBSERVE with `pbo_unavailable: no CSCV artifact`. Corrected to the source of record:
+  21 rows restored to CANDIDATE with fte status_source/status_note, the 6 capped rows now name the measured
+  `pbo above 0.05` reason (status_before_pbo_gate stamped), status_counts CANDIDATE 0->21 / OBSERVE 91->70 in
+  both strategies_hub.json and strategies.json. strategies.html: 21 rows' data-status + status cell + detail blob
+  flipped, their stale `PBO GATE FAIL` note replaced with `PBO PASS` naming the artifact (pbo=0.0, 219 rows,
+  70 splits, digest 37428fa1) and stating that the review-side dsr_0.0000 note used the cross-sectional dispersion
+  basis and is superseded; the 6 GATE FAIL cells kept. Peer states untouched (4 QUARANTINED rows, 98 ELIMINATED,
+  56 ACCUMULATING, trade_direction fields).
+- Gates on the mirror before push: js_lint OK, check_code_links OK (296 rows / 69 with code_path / 0 missing),
+  check_ledger_integrity OK (0 critical). Review deploy commit ea2a70e, Pages run 47941639699.
+- Docs: this section. COMS: notes/2026-12-07/hermes-strategy-review-cycle60 (+ mentions/all pointer).
+- Next: (a) stage docs/pbo_cscv.json + matrix INTO the review repo (459 KB, gitignored in fte) so its own regen
+  can never fail the gate closed again; (b) T1 forward flip on the first forward trade 2026-12-08; (c) 28 flat-bar
+  stop exits <uncertain>; (d) 8,375 no-price-file fills; (e) 7,220 pre-panel fills.
