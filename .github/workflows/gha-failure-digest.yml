@@ -87,6 +87,7 @@ jobs:
           python3 tools/gha_raw_logs.py \
             --latest-failing \
             --include-cancelled \
+            --include-skipped \
             --exclude-disabled \
             --exclude-branch-runs \
             --limit "${SCAN_LIMIT:-1000}" \
@@ -130,7 +131,13 @@ jobs:
           FAILING=${FAILING:-0}
           EXCLUDED=$(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('excluded') or []))" "$REPORT")
           EXCLUDED=${EXCLUDED:-0}
-          echo "live failures: $FAILING (excluded non-live reds: $EXCLUDED)"
+          # Skipped latest runs are reported but are NOT failures: the run exited 0
+          # with every job skipped. They get their own section because a schedule
+          # that can never run looks exactly like a healthy one everywhere else
+          # (AsterDEX sat unusable for ~10h on 2026-12-06 with zero red runs).
+          SKIPPED=$(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1])).get('latest_skipped') or []))" "$REPORT")
+          SKIPPED=${SKIPPED:-0}
+          echo "live failures: $FAILING · skipped latest runs: $SKIPPED (excluded non-live reds: $EXCLUDED)"
 
           # 2026-12-05: a failed list used to read as "no open digest", so the step
           # opened a SECOND digest (#1439) while #1389 was still open and being
@@ -143,7 +150,7 @@ jobs:
           fi
           echo "open digest issue: ${OPEN_NUM:-<none>}"
 
-          if [ "$FAILING" -gt 0 ]; then
+          if [ "$FAILING" -gt 0 ] || [ "$SKIPPED" -gt 0 ]; then
             {
               echo "<!-- gha-failure-digest: edited in place by .github/workflows/gha-failure-digest.yml -->"
               echo
@@ -156,12 +163,17 @@ jobs:
                 echo
                 echo "_${EXCLUDED} other latest-run red(s) excluded as not live failures (disabled workflows, or \`push\` runs on non-default branches). Names, reasons and run ids are in the run summary and the \`gha-failure-digest\` artifact._"
               fi
+              if [ "$SKIPPED" -gt 0 ]; then
+                echo
+                echo "_${SKIPPED} latest-run \`skipped\` workflow(s) are listed above as green-but-did-nothing, not as failures. A permanently skipped schedule is the class this digest previously could not see; check its job \`if:\` guards._"
+              fi
               echo
               echo "---"
               echo
               echo "**Definition of done for each entry:** the workflow's latest completed run"
               echo "is green *after* the fix. A cancelled run counts as a failure here unless it"
-              echo "was superseded by a newer run of the same workflow."
+              echo "was superseded by a newer run of the same workflow. A skipped entry is done"
+              echo "when its latest run does work again (or the schedule is deliberately removed)."
               echo
               echo "_Workflow: [\`.github/workflows/gha-failure-digest.yml\`](../blob/main/.github/workflows/gha-failure-digest.yml) ·"
               echo "raw logs are in the run's \`gha-failure-digest\` artifact._"
@@ -177,9 +189,9 @@ jobs:
           else
             if [ -n "$OPEN_NUM" ]; then
               gh issue close "$OPEN_NUM" --repo "$REPO" --comment \
-                "No live failures: no active workflow's latest completed run is failing or cancelled as of $(date -u +%FT%TZ). Reds from disabled workflows or \`push\` runs on non-default branches are excluded from this issue by design (see the run summary) and do not reopen it. The next live failure reopens a digest."
+                "No live failures and no skipped latest runs: no active workflow's latest completed run is failing, cancelled or skipped as of $(date -u +%FT%TZ). Reds from disabled workflows or \`push\` runs on non-default branches are excluded from this issue by design (see the run summary) and do not reopen it. The next live failure, or the next schedule that runs and does no work, reopens a digest."
               echo "closed digest issue #$OPEN_NUM — all green"
             else
-              echo "no failures and no open digest issue — nothing to publish"
+              echo "no failures, no skipped runs and no open digest issue — nothing to publish"
             fi
           fi

@@ -359,7 +359,8 @@ def summarise_run(repo: str, run: dict, save: bool, workers: int) -> dict:
 def latest_failing(repo: str, limit: int, save: bool, workers: int,
                    include_cancelled: bool, exclude_disabled: bool = False,
                    exclude_branch_runs: bool = False,
-                   default_branch_override: str | None = None) -> dict:
+                   default_branch_override: str | None = None,
+                   include_skipped: bool = False) -> dict:
     runs = json.loads(sh([
         "gh", "run", "list", "--repo", repo, "--limit", str(limit),
         "--json", "databaseId,workflowDatabaseId,name,workflowName,"
@@ -429,6 +430,34 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         except RuntimeError as exc:
             detailed.append({**t, "error": str(exc), "failed_jobs": []})
 
+    # A run whose conclusion is `skipped` is not a failure — it ran and did no
+    # work. In this repo that is exactly the shape of the AsterDEX silence
+    # (2026-12-06): the cron fired every hour for ~10h and every run concluded
+    # `skipped` because a job guard could never be true, so a failure-only digest
+    # could not see the workflow at all. Skipped runs get their own section, are
+    # never counted as live failures, and cost no log fetch (there is no failing
+    # job to read). The same non-actionable filters as reds apply, so a skipped
+    # push on an abandoned branch does not reappear here.
+    skipped: list[dict] = []
+    if include_skipped:
+        for v in latest.values():
+            if v["conclusion"] != "skipped":
+                continue
+            if exclusion_reason(v, states, branch, exclude_disabled, exclude_branch_runs):
+                continue
+            skipped.append({
+                "workflow": v["workflow"],
+                "id": v["id"],
+                "conclusion": v["conclusion"],
+                "event": v["event"],
+                "branch": v["branch"],
+                "sha": v["sha"],
+                "created_at": v["created_at"],
+                "newest_run_id": v["newest_run_id"],
+                "newest_in_progress": v["newest_in_progress"],
+            })
+        skipped.sort(key=lambda v: v["workflow"].lower())
+
     mix: dict[str, int] = {}
     for v in latest.values():
         mix[v["conclusion"] or "unknown"] = mix.get(v["conclusion"] or "unknown", 0) + 1
@@ -440,10 +469,12 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         "workflows_seen": len(latest),
         "mix": mix,
         "latest_failing": detailed,
+        "latest_skipped": skipped,
         "excluded": excluded,
         "filters": {
             "exclude_disabled": exclude_disabled,
             "exclude_branch_runs": exclude_branch_runs,
+            "include_skipped": include_skipped,
             "default_branch": branch,
             # False => the state lookup failed and disabled workflows could NOT
             # be excluded; render_md says so out loud.
@@ -479,8 +510,12 @@ def render_md(report: dict) -> str:
 
     runs = report.get("latest_failing") or []
     excluded = report.get("excluded") or []
+    skipped = report.get("latest_skipped") or []
     if not runs:
         out.append("No live failures among the latest runs scanned.")
+        if skipped:
+            out.append("")
+            out.extend(_render_skipped(skipped, report.get("repo", "")))
         if excluded:
             out.append("")
             out.extend(_render_excluded(excluded))
@@ -509,9 +544,41 @@ def render_md(report: dict) -> str:
             if job.get("log_path"):
                 out.append(f"  - log: `{job['log_path']}`")
         out.append("")
+    if skipped:
+        out.extend(_render_skipped(skipped, report.get("repo", "")))
     if excluded:
         out.extend(_render_excluded(excluded))
     return "\n".join(out) + "\n"
+
+
+def _render_skipped(skipped: list[dict], repo: str = "") -> list[str]:
+    """Latest runs that concluded `skipped`.
+
+    Deliberately worded as "did no work", not "failed": a skipped run exits 0 and
+    reports green, which is why it is invisible to every failure-based digest and
+    why the AsterDEX cron sat unusable for ~10h without a single red.
+    """
+    out = [
+        f"## Latest-run skipped: {len(skipped)} workflow(s) that ran and did no work",
+        "",
+        "These are **not failures** — the run exited successfully with every job skipped.",
+        "They are listed because a permanently skipped schedule looks identical to a",
+        "healthy one in every failure-only view. A job `if:` that can never be true in CI",
+        "is the usual cause (see the AsterDEX guard inversion, 2026-12-06).",
+        "",
+    ]
+    for s in skipped:
+        out.append(f"- **{s['workflow']}** — run `{s['id']}` · {s.get('event')} on "
+                   f"`{s.get('branch')}` @ `{s.get('sha')}` · {s.get('created_at')}")
+        if repo:
+            out.append(f"  - https://github.com/{repo}/actions/runs/{s['id']}")
+        else:
+            out.append(f"  - run id `{s['id']}` — `gh run view {s['id']} --log` to see which job skipped")
+        if s.get("newest_in_progress"):
+            out.append(f"  - _newer run `{s['newest_run_id']}` is still in progress; this is the "
+                       f"last completed run_")
+    out.append("")
+    return out
 
 
 def _render_excluded(excluded: list[dict]) -> list[str]:
@@ -538,6 +605,9 @@ def main() -> int:
                     help="latest run per workflow; fetch logs for the failing ones")
     ap.add_argument("--limit", type=int, default=250, help="runs to scan for latest-per-workflow")
     ap.add_argument("--include-cancelled", action="store_true")
+    ap.add_argument("--include-skipped", action="store_true",
+                    help="also list workflows whose latest run concluded `skipped` "
+                         "(green-but-did-nothing schedules; never counted as failures)")
     ap.add_argument("--exclude-disabled", action="store_true",
                     help="drop workflows whose state is disabled_* (issue #1389 round 3)")
     ap.add_argument("--exclude-branch-runs", action="store_true",
@@ -571,7 +641,8 @@ def main() -> int:
         report = latest_failing(args.repo, args.limit, save, args.workers, args.include_cancelled,
                                 exclude_disabled=args.exclude_disabled,
                                 exclude_branch_runs=args.exclude_branch_runs,
-                                default_branch_override=args.default_branch)
+                                default_branch_override=args.default_branch,
+                                include_skipped=args.include_skipped)
     else:
         ap.print_help()
         return 2

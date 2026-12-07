@@ -165,6 +165,50 @@ def test_issue_body_strips_the_excluded_block(gha, monkeypatch):
     assert "Excluded:" not in body
 
 
+# --- skipped latest runs (2026-12-07) -------------------------------------
+#
+# A run whose conclusion is `skipped` exits 0. Every failure-based view calls that
+# healthy, so the AsterDEX cron fired for ~10h on 2026-12-06 with a job guard that
+# could never be true and no digest anywhere reported it. These tests pin the new
+# behaviour: skipped runs are LISTED, are never counted as failures, and are never
+# fetched (a skipped run has no failing job to read).
+
+
+def test_skipped_run_is_not_a_failure_and_is_not_fetched(gha, monkeypatch):
+    runs = [_run("AsterDEX Paper Trading", 20, conclusion="skipped")]
+    report, fetched = _report(gha, monkeypatch, runs, {}, include_skipped=True)
+    assert report["latest_failing"] == []
+    assert [s["workflow"] for s in report["latest_skipped"]] == ["AsterDEX Paper Trading"]
+    assert fetched == [], "a skipped run must not cost a log fetch"
+    assert report["filters"]["include_skipped"] is True
+
+
+def test_skipped_support_is_off_by_default(gha, monkeypatch):
+    runs = [_run("AsterDEX Paper Trading", 21, conclusion="skipped")]
+    report, _ = _report(gha, monkeypatch, runs, {})
+    assert report["latest_skipped"] == []
+    assert report["latest_failing"] == []
+
+
+def test_skipped_render_says_it_is_not_a_failure(gha, monkeypatch):
+    runs = [_run("AsterDEX Paper Trading", 22, conclusion="skipped")]
+    report, _ = _report(gha, monkeypatch, runs, {}, include_skipped=True)
+    md = gha.render_md(report)
+    assert "ran and did no work" in md
+    assert "**not failures**" in md
+    assert "AsterDEX Paper Trading" in md
+    assert "## AsterDEX Paper Trading" not in md, "a skipped run must not be rendered as a failure entry"
+    assert "No live failures among the latest runs scanned." in md
+
+
+def test_skipped_push_on_a_feature_branch_is_still_excluded(gha, monkeypatch):
+    runs = [_run("CI Tests", 23, conclusion="skipped", event="push", branch="feat/x")]
+    report, _ = _report(gha, monkeypatch, runs, {}, exclude_branch_runs=True,
+                        include_skipped=True)
+    assert report["latest_skipped"] == []
+    assert report["excluded"] == []
+
+
 def test_exclusion_reason_prefers_disabled_over_branch(gha):
     entry = {"workflow": "W", "event": "push", "branch": "feat/x"}
     assert gha.exclusion_reason(entry, {"W": "disabled_manually"}, "main", True, True) == "disabled_workflow"
