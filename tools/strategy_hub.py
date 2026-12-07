@@ -1331,6 +1331,70 @@ def report_code_links(rows, limit=12):
     return len(bad)
 
 
+def class_capital_book(trades):
+    """One equal-weight daily book across whatever legs a class had open.
+
+    A class mean pools trades from many rules whose holding periods overlap, so
+    adding their per-trade percentages would pretend one account took every leg
+    at full size. This instead accrues each trade's net % evenly across its
+    holding days, equal-weights the legs open on each calendar day, compounds
+    those daily returns, and reports the peak-to-trough drawdown of that curve
+    and how many legs were open. net_pct already carries the modelled round-trip
+    cost. It is a hypothetical basket of every ledger row, not a book anyone ran:
+    it ignores borrow, capacity and the fact that correlated legs fall together,
+    so read the drawdown as a floor on risk and the return as a ceiling.
+    """
+    daily = {}
+    dated = 0
+    for t in trades:
+        v = _trade_net(t)
+        if v is None:
+            continue
+        a = _trade_entry_key(t)
+        b = _trade_exit_key(t)
+        try:
+            a = _dt.date.fromisoformat(str(a)[:10])
+        except Exception:
+            continue
+        try:
+            b = _dt.date.fromisoformat(str(b)[:10]) if b else a
+        except Exception:
+            b = a
+        if b < a:
+            b = a
+        hold = max(1, (b - a).days)
+        dated += 1
+        for i in range(hold):
+            day = a + _dt.timedelta(days=i)
+            daily.setdefault(day, []).append(v / hold)
+    if not daily:
+        return None
+    days = sorted(daily)
+    nav = peak = 1.0
+    mdd = 0.0
+    legs = []
+    for day in days:
+        xs = daily[day]
+        legs.append(len(xs))
+        nav *= 1.0 + (sum(xs) / len(xs)) / 100.0
+        if nav > peak:
+            peak = nav
+        if peak > 0:
+            dd = (peak - nav) / peak
+            if dd > mdd:
+                mdd = dd
+    span = (days[-1] - days[0]).days
+    ann = None
+    if span > 0 and nav > 0:
+        ann = (nav ** (365.25 / span) - 1.0) * 100.0
+    return {"n": dated, "first": days[0].isoformat(), "last": days[-1].isoformat(),
+            "days": span, "nav_multiple": round(nav, 4),
+            "max_dd_pct": round(mdd * 100.0, 2),
+            "ann_return_pct": round(ann, 2) if ann is not None else None,
+            "avg_open_legs": round(sum(legs) / len(legs), 2),
+            "max_open_legs": max(legs)}
+
+
 def class_performance(rows):
     """Closed-trade evidence pooled per asset class.
 
@@ -1339,6 +1403,12 @@ def class_performance(rows):
     This is deliberately NOT a per-trade t and does not replace the day-clustered t; it
     only stops one thin strategy from making a whole class look stronger than it is.
     A class with no closed trades reports closed_n = 0 and no mean/t rather than a zero.
+
+    Since 2026-12-07 the block also publishes what the class's pooled mean cannot say
+    by itself: pooled_pf (gross win / gross loss over the deduplicated ledger) and a
+    capital-scaled book (capital_max_dd_pct, avg/max open legs). Five rows shipped the
+    same fill twice; the class totals are deduplicated here and the count is reported
+    in duplicate_fills_removed so the difference from closed_n is visible.
     """
     out = {}
     for c in CLASSES:
@@ -1348,6 +1418,7 @@ def class_performance(rows):
         num = den = var = 0.0
         with_ev = 0
         baselines = 0
+        pooled = []
         for s in rs:
             if str(s.get("id") or "").startswith("BH-"):
                 # A baseline is the yardstick, not a claim. Pooling it printed
@@ -1366,6 +1437,8 @@ def class_performance(rows):
                 continue  # aggregate-only claim: excluded from every headline number
             with_ev += 1
             den += n
+            for tr in (ev.get("trades") or []):
+                pooled.append(tr)
             if isinstance(m, (int, float)):
                 num += n * m
                 if isinstance(t, (int, float)) and t:
@@ -1377,11 +1450,50 @@ def class_performance(rows):
             se_pool = (var ** 0.5) / den
             if se_pool:
                 pt = pm / se_pool
-        out[c] = {"strategies": len(rs), "with_closed_evidence": with_ev,
-                  "baselines_excluded": baselines, "closed_n": int(den),
-                  "mean_net_pct": round(pm, 4) if pm is not None else None,
-                  "pooled_t": round(pt, 2) if pt is not None else None}
+        pooled, dup_removed = _dedupe_trades(pooled)
+        nets = [v for v in (_trade_net(t) for t in pooled) if v is not None]
+        gross_win = sum(v for v in nets if v > 0)
+        gross_loss = -sum(v for v in nets if v < 0)
+        pf = (gross_win / gross_loss) if gross_loss > 0 else None
+        lmean = (sum(nets) / len(nets)) if nets else None
+        # Entry-day clustered t of the deduped class ledger: rows enter many
+        # symbols on one day, so per-trade independence would overstate this.
+        by_day = {}
+        for t_ in pooled:
+            v = _trade_net(t_)
+            k = _trade_entry_key(t_)
+            if v is None or not k:
+                continue
+            by_day.setdefault(str(k)[:10], []).append(v)
+        cmeans = [sum(v) / len(v) for v in by_day.values() if v]
+        lct = None
+        if len(cmeans) >= 3:
+            mu = sum(cmeans) / len(cmeans)
+            sd = (sum((x - mu) ** 2 for x in cmeans) / (len(cmeans) - 1)) ** 0.5
+            if sd > 0:
+                lct = round(mu / (sd / len(cmeans) ** 0.5), 2)
+        book = class_capital_book(pooled)
+        rec = {"strategies": len(rs), "with_closed_evidence": with_ev,
+               "baselines_excluded": baselines, "closed_n": int(den),
+               "mean_net_pct": round(pm, 4) if pm is not None else None,
+               "pooled_t": round(pt, 2) if pt is not None else None,
+               "ledger_n": len(nets),
+               "ledger_mean_net_pct": round(lmean, 4) if lmean is not None else None,
+               "ledger_cluster_t": lct,
+               "duplicate_fills_removed": dup_removed,
+               "pooled_pf": round(pf, 3) if pf is not None else None}
+        if book:
+            rec.update({"capital_n": book["n"], "capital_days": book["days"],
+                        "capital_max_dd_pct": book["max_dd_pct"],
+                        "capital_nav_multiple": book["nav_multiple"],
+                        "capital_ann_return_pct": book["ann_return_pct"],
+                        "capital_avg_open_legs": book["avg_open_legs"],
+                        "capital_max_open_legs": book["max_open_legs"],
+                        "capital_method": ("equal-weight daily across the legs open that "
+                                           "day, net of modelled cost")})
+        out[c] = rec
     return out
+
 
 
 
@@ -4227,16 +4339,36 @@ def render(rows, errors, agents):
         m = d["mean_net_pct"]
         t = d["pooled_t"]
         tone = "pos" if (m or 0) > 0 else ("neg" if (m or 0) < 0 else "flat")
+        _pf = d.get("pooled_pf")
+        _dd = d.get("capital_max_dd_pct")
+        _legs = d.get("capital_avg_open_legs")
+        _ml = d.get("capital_max_open_legs")
+        _lm = d.get("ledger_mean_net_pct")
+        _lct = d.get("ledger_cluster_t")
         cards.append(
             "<div class='card' data-cls='%s'><div class='cname'>%s</div>"
             "<div class='cbig %s'>%s</div>"
             "<div class='csub'>closed n <b>%d</b> &middot; pooled t <b>%s</b></div>"
+            "<div class='csub2'>ledger mean <b>%s</b> over <b>%d</b> deduplicated fills"
+            " &middot; clustered t <b>%s</b></div>"
+            "<div class='csub2'>PF <b>%s</b> &middot; capital max DD <b>%s</b>"
+            " &middot; %s legs open on average (max %s)</div>"
             "<div class='csub2'>%d/%d strategies with closed trades"
-            " &mdash; %d baseline row(s) excluded</div></div>" % (
+            " &mdash; %d baseline row(s) excluded%s</div></div>" % (
                 c, c, tone, ("%+.2f%%" % m) if m is not None else "&mdash;",
                 d["closed_n"], ("%.2f" % t) if t is not None else "&mdash;",
+                ("%+.2f%%" % _lm) if isinstance(_lm, (int, float)) else "&mdash;",
+                d.get("ledger_n") or 0,
+                ("%.2f" % _lct) if isinstance(_lct, (int, float)) else "&mdash;",
+                ("%.2f" % _pf) if _pf is not None else "&mdash;",
+                ("%.1f%%" % _dd) if _dd is not None else "&mdash;",
+                ("%.1f" % _legs) if _legs is not None else "&mdash;",
+                ("%d" % _ml) if _ml is not None else "&mdash;",
                 d["with_closed_evidence"], d["strategies"],
-                d.get("baselines_excluded") or 0))
+                d.get("baselines_excluded") or 0,
+                (" &middot; %d duplicate fill(s) removed"
+                 % d["duplicate_fills_removed"])
+                if d.get("duplicate_fills_removed") else ""))
     strip_html = "".join(cards)
     lb = payload["class_baseline_leaderboard"]
     def _lbrow(x):
@@ -5130,7 +5262,7 @@ __TLDR_LIB__
 <div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
-<div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
+<div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__</div>
 <div class="strip">__STRIP__</div>
 __BHLB__
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
