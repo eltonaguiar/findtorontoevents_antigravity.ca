@@ -968,6 +968,155 @@ def _dedupe_trades(trades):
     return out, removed
 
 
+#: E0.3. A ledger whose net_pct takes almost no distinct values is not a
+#: measurement of a rule, it is one number printed repeatedly. Below both floors
+#: the row is BLOCKED_ON_DATA rather than ranked or killed.
+DEGENERATE_MIN_DISTINCT = 20
+DEGENERATE_MAX_DISTINCT_SHARE = 0.35
+#: E0.4. A trade whose entry_px cannot be reproduced from any documented OHLC
+#: price on its own entry date is a contradiction, not a rounding difference.
+PRICE_REPRO_TOL = 0.01
+PRICE_REPRO_MAX_MISMATCH_SHARE = 0.20
+_PANEL_DIR = os.path.join(ROOT, "data", "cache", "hub_scan")
+_PANEL_CACHE = {}
+
+
+def _panel_series(symbol):
+    """{date: (adj_close, close, adj_open, open, low)} for one symbol, or None.
+
+    The price store is yfinance daily bars. Ledgers on this board mix
+    conventions - some price off Adj Close (TLT 2002: entry_px 37.65 == adj
+    37.6532), some off the raw open (DOGE 2017-11-23: entry_px 0.001819 == open
+    0.001819) - so the re-pricer tests every documented series and takes the
+    closest. Comparing one column turns a convention mismatch into a fake
+    fabrication finding: against raw close alone 33% of the board "fails".
+    """
+    sym = str(symbol or "").strip()
+    if not sym:
+        return None
+    if sym in _PANEL_CACHE:
+        return _PANEL_CACHE[sym]
+    ser = None
+    # Resolve through panel_paths.panel_file(), never by building the filename:
+    # the panel holds two spellings of one instrument (EURUSD=X_1d.csv has 5,971
+    # rows from 2003, EURUSD_X_1d.csv only 1,300 from 2021), so a hand-built name
+    # can silently test a gate against a short series.
+    p = None
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from tools.panel_paths import panel_file
+        p = panel_file(sym, _PANEL_DIR)
+    except Exception:
+        p = None
+    if not p:
+        # Fallback only when the resolver itself is unavailable: the data cron
+        # writes the ticker as-is, so try the plain spelling directly.
+        for cand in (sym, sym.upper()):
+            q = os.path.join(_PANEL_DIR, cand + "_1d.csv")  # panel-filename-ok: fallback only when panel_file finds nothing
+            if os.path.exists(q):
+                p = q
+                break
+    if p:
+        ser = {}
+        try:
+            with open(p) as f:
+                f.readline()
+                for line in f:
+                    c = line.split(",")
+                    if len(c) > 5:
+                        try:
+                            adj, cl = float(c[1]), float(c[2])
+                            lo, op = float(c[4]), float(c[5])
+                        except ValueError:
+                            continue
+                        k = (adj / cl) if cl else 1.0
+                        ser[c[0]] = (adj, cl, op * k, op, lo)
+        except OSError:
+            ser = None
+    _PANEL_CACHE[sym] = ser
+    return ser
+
+
+def _degenerate_ledger(nets, ev=None):
+    """E0.3: distinct returns < 20 AND distinct/n < 0.35 -> degenerate.
+
+    The fixed-stop exemption is explicit, because a legitimate ledger *does*
+    repeat one value: a stop exit books the same loss every time it is hit.
+    HNB4-PENNY-DIPBUY repeats -7.6 on 140 of its trades and still shows 199
+    distinct returns; HERMES-N07 is 311/407. Both clear the distinct floor, so
+    the exemption is really a guard against tightening the floor later, plus a
+    named reason in the output. A declared stop level that accounts for the
+    dominant repeated value is recorded, not counted against the row.
+    """
+    nets = [x for x in nets if isinstance(x, (int, float))]
+    n = len(nets)
+    if n < 10:
+        return None
+    counts = {}
+    for x in nets:
+        k = round(x, 6)
+        counts[k] = counts.get(k, 0) + 1
+    distinct = len(counts)
+    share = distinct / float(n)
+    degenerate = distinct < DEGENERATE_MIN_DISTINCT and share < DEGENERATE_MAX_DISTINCT_SHARE
+    out = {"n": n, "distinct": distinct, "distinct_share": round(share, 4),
+           "degenerate": degenerate, "stop_exempt": False}
+    if not degenerate:
+        return out
+    modal_val, modal_n = max(counts.items(), key=lambda kv: kv[1])
+    out["modal_value"] = modal_val
+    out["modal_count"] = modal_n
+    # A declared stop (ev.stop_pct / ev.sl_pct, either sign convention) that
+    # matches the repeated value means the repetition is a booked barrier, and
+    # the row is exempted from the degenerate test.
+    for key in ("stop_pct", "sl_pct", "stop"):
+        try:
+            declared = float((ev or {}).get(key))
+        except (TypeError, ValueError):
+            continue
+        if declared and abs(abs(declared) - abs(modal_val)) <= max(0.6, abs(declared) * 0.08):
+            out["stop_exempt"] = True
+            out["degenerate"] = False
+            out["stop_level"] = declared
+            break
+    return out
+
+
+def _price_reproduction(trades):
+    """E0.4: does each trade's entry_px exist on the panel for its entry date?
+
+    Fails only on a CONTRADICTION (priced, and no documented series matches).
+    A symbol this cache has no bars for is NOT_EVALUABLE, never a fail: that is
+    a property of the local store, not of the row, and calling it a fail would
+    block rows for the crime of being outside a 58-symbol cache.
+    """
+    priced = mismatch = missing = 0
+    worst = None
+    for t in trades:
+        ep = t.get("entry_px")
+        ser = _panel_series(t.get("symbol"))
+        if ser is None or not isinstance(ep, (int, float)) or not ep:
+            missing += 1
+            continue
+        v = ser.get(str(t.get("entry_ts") or "")[:10])
+        if not v:
+            missing += 1
+            continue
+        priced += 1
+        best = min([abs(ep / x - 1) for x in v if x] or [1.0])
+        if best > PRICE_REPRO_TOL:
+            mismatch += 1
+            if worst is None or best > worst[1]:
+                worst = (str(t.get("symbol")), round(best, 4), str(t.get("entry_ts"))[:10])
+    n = len(trades)
+    return {"n": n, "priced": priced, "mismatch": mismatch, "unevaluable": missing,
+            "mismatch_share": round(mismatch / float(priced), 4) if priced else None,
+            "coverage": round(priced / float(n), 4) if n else 0.0,
+            "worst": worst,
+            "blocked": bool(priced and mismatch / float(priced) > PRICE_REPRO_MAX_MISMATCH_SHARE)}
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -1200,12 +1349,88 @@ def reclassify_from_trades(rows, default_tier=None):
                             "the threshold; the demotion is the conservative reading, "
                             "not a measured fail"
                             % (_dsr_cls["dsr"], _dsr_cls["n_trials"]))
+            # E0.3 degenerate-ledger gate. A ledger whose net_pct takes almost no
+            # distinct values cannot support ANY verdict - not a promotion and not a
+            # kill. PC-01 is 43 trades over 6 distinct returns, one of them repeated
+            # 20x across different tickers and dates; its t, PF and status are all
+            # arithmetic on a number that was printed repeatedly. A fixed stop is the
+            # legitimate version of that shape and clears the distinct floor (the
+            # exemption is explicit in _degenerate_ledger).
+            _gate = None          # set when a data-integrity gate below reclassifies
+            _deg = _degenerate_ledger(nets, ev)
+            if _deg:
+                ev["distinct_returns"] = _deg["distinct"]
+                ev["distinct_share"] = _deg["distinct_share"]
+                if _deg["degenerate"]:
+                    ev["degenerate_ledger"] = {
+                        "distinct": _deg["distinct"], "n": _deg["n"],
+                        "distinct_share": _deg["distinct_share"],
+                        "modal_value": _deg.get("modal_value"),
+                        "modal_count": _deg.get("modal_count")}
+                    if s["status"] != "RETIRED":
+                        s["status_before_degenerate"] = s["status"]
+                        s["status"] = "BLOCKED_ON_DATA"
+                        s["status_source"] = "degenerate ledger"
+                        _gate = "degenerate ledger"
+                        s["status_note"] = (
+                            "BLOCKED_ON_DATA: %d trades carry only %d distinct net "
+                            "returns (%.0f%% distinct, floors are %d and %.0f%%); the "
+                            "value %.4f appears %d times, so the ledger is one number "
+                            "accidentally repeated rather than a measurement. No verdict "
+                            "is published from it - not a promotion and not a kill."
+                            % (_deg["n"], _deg["distinct"], 100 * _deg["distinct_share"],
+                               DEGENERATE_MIN_DISTINCT, 100 * DEGENERATE_MAX_DISTINCT_SHARE,
+                               _deg.get("modal_value") or 0.0, _deg.get("modal_count") or 0))
+                elif _deg.get("stop_exempt"):
+                    ev["degenerate_exempt"] = ("fixed stop %.2f%% booked %d times; "
+                                               "%d distinct returns clears the floor"
+                                               % (_deg.get("stop_level") or 0.0,
+                                                  _deg.get("modal_count") or 0,
+                                                  _deg["distinct"]))
+            # E0.4 price-reproduction gate. Fires only on a CONTRADICTION: the trade
+            # states an entry price that no documented series on that date supports.
+            # A symbol this cache has no bars for is NOT_EVALUABLE, never a fail.
+            _pr = _price_reproduction(tr) if tr else None
+            if _pr and _pr["priced"]:
+                ev["price_reproduction"] = {
+                    "priced": _pr["priced"], "mismatch": _pr["mismatch"],
+                    "mismatch_share": _pr["mismatch_share"],
+                    "unevaluable": _pr["unevaluable"],
+                    "coverage": _pr["coverage"],
+                    "tolerance_pct": 100 * PRICE_REPRO_TOL,
+                    "worst": _pr["worst"]}
+                if _pr["blocked"] and s["status"] != "RETIRED":
+                    s["status_before_price"] = s["status"]
+                    s["status"] = "BLOCKED_ON_DATA"
+                    s["status_source"] = "entry price does not reproduce"
+                    _gate = "entry price does not reproduce"
+                    s["status_note"] = (
+                        "BLOCKED_ON_DATA: %d of %d priceable trades (%.0f%%) state an "
+                        "entry_px that no documented OHLC series on that date matches "
+                        "within %.0f%%; worst %s %s at %+.1f%%. The ledger contradicts "
+                        "its own prices, so its return is not a measurement."
+                        % (_pr["mismatch"], _pr["priced"],
+                           100 * (_pr["mismatch_share"] or 0), 100 * PRICE_REPRO_TOL,
+                           html.escape(str((_pr["worst"] or ["?"])[0])),
+                           html.escape(str((_pr["worst"] or ["", 0, ""])[2])),
+                           100 * ((_pr["worst"] or ["", 0])[1])))
+            elif _pr:
+                ev["price_reproduction"] = {"priced": 0, "unevaluable": _pr["unevaluable"],
+                                            "coverage": 0.0,
+                                            "note": "no panel for this symbol - gate not "
+                                                    "evaluable, not failed"}
             s["evidence"] = ev
             # A family-proxy measurement is evidence about the FAMILY, not about the
             # row's own rule on its own symbols, so it may neither promote nor kill the
             # row. Without this cap the scanner silently eliminated 6 rows and promoted
             # 1 on a proxy - the ladder must only move on the rule's own trades.
-            if str(ev.get("measure_note") or "").startswith("family-proxy"):
+            # A data-integrity gate outranks the generic attribution: a row blocked
+            # because its ledger is degenerate or its prices contradict the panel
+            # must not be re-described as "computed from ledger" (nor downgraded to a
+            # mere proxy OBSERVE), because that erases the reason it is unranked.
+            if _gate:
+                pass
+            elif str(ev.get("measure_note") or "").startswith("family-proxy"):
                 s["status"] = "OBSERVE"
                 s["status_source"] = "proxy measurement - ladder not applied"
             else:
@@ -4604,6 +4829,38 @@ def render(rows, errors, agents):
                     len(_dsr_dem), DSR_THRESHOLD, TRIAL_COUNT, len(_dsr_ind),
                     _n_with, len(rows), _power_html,
                     _pop_digest, len(rows), len(_tr_all)))
+    # E0.3 / E0.4: two data-integrity gates that publish no verdict at all. Their
+    # counts belong in the same breath as the other gates, because "0 proven" is
+    # only honest if the reader can see how many rows were excluded for being
+    # unmeasurable rather than for failing.
+    _deg_rows = [s for s in rows if (s.get("evidence") or {}).get("degenerate_ledger")]
+    _deg_ex = [s for s in rows if (s.get("evidence") or {}).get("degenerate_exempt")]
+    _pr_rows = [s for s in rows
+                if ((s.get("evidence") or {}).get("price_reproduction") or {}).get("priced")]
+    _pr_priced = sum((s["evidence"]["price_reproduction"].get("priced") or 0) for s in _pr_rows)
+    _pr_mis = sum((s["evidence"]["price_reproduction"].get("mismatch") or 0) for s in _pr_rows)
+    _pr_block = [s for s in rows if s.get("status_source") == "entry price does not reproduce"]
+    _pr_share = (100.0 * _pr_mis / _pr_priced) if _pr_priced else None
+    _deg_names = ", ".join(str(s.get("id")) for s in _deg_rows) or "none"
+    tpsl_html += (
+        " <b>Data-integrity gates (report-only, never a pass).</b> "
+        "<i>Degenerate ledger:</i> %d row(s) print fewer than %d distinct net returns "
+        "at below %.0f%% density (%s), so their t, PF and status are arithmetic on a "
+        "value that was repeated rather than measured; they are BLOCKED_ON_DATA - "
+        "not promoted and not killed. %d row(s) repeat a value because a declared "
+        "stop books it, which is legitimate and is exempted explicitly. "
+        "<i>Price reproduction:</i> %d of %d row(s) with trades have panel bars for "
+        "their symbols; %s of %s priceable trade(s) reproduce a documented OHLC "
+        "series on their entry date within %.0f%%, so %s (%s%%) contradict it and "
+        "%d row(s) are blocked. %d row(s) are NOT_EVALUABLE because the local "
+        "58-symbol cache has no bars for them - unevaluable is not a fail."
+        % (len(_deg_rows), DEGENERATE_MIN_DISTINCT, 100 * DEGENERATE_MAX_DISTINCT_SHARE,
+           html.escape(_deg_names), len(_deg_ex),
+           len(_pr_rows), _n_with,
+           "{:,}".format(_pr_priced - _pr_mis), "{:,}".format(_pr_priced),
+           100 * PRICE_REPRO_TOL, "{:,}".format(_pr_mis),
+           ("%.2f" % _pr_share) if _pr_share is not None else "n/a",
+           len(_pr_block), _n_with - len(_pr_rows)))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
     no_closed = len(rows) - len(tracked)
     def _last_bar(rel):
