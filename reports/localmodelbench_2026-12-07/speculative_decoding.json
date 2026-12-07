@@ -1,0 +1,98 @@
+{
+  "bench": "speculative decoding on self-built llama.cpp (CUDA sm_121)",
+  "source": "console output of ~/build/lora_work/spec_bench.py, 3 prompts x 320 tokens, temp 0, cache_prompt false; medians reported",
+  "llama_cpp": {
+    "cuda_arch": 121,
+    "cuda_toolkit": "13.0",
+    "build": "ggml-org/llama.cpp default branch 2026-12-07"
+  },
+  "configs": [
+    {
+      "target": "qwen3-4b-instruct-q4km",
+      "draft": null,
+      "spec": null,
+      "median_tok_s": 74.0,
+      "per_prompt": {
+        "code": 73.5,
+        "prose": 74.0,
+        "completion": 74.0
+      }
+    },
+    {
+      "target": "qwen3-4b-instruct-q4km",
+      "draft": "qwen3-0.6b",
+      "spec": "draft-simple n-max 8 p-min 0.6",
+      "median_tok_s": 103.1,
+      "per_prompt": {
+        "code": 103.1,
+        "prose": 72.9,
+        "completion": 124.9
+      },
+      "acceptance": {
+        "code": 0.592,
+        "prose": 0.684,
+        "completion": 0.794
+      }
+    },
+    {
+      "target": "qwen3-4b-instruct-q4km",
+      "draft": "Qwen3-4B_eagle3",
+      "spec": "draft-eagle3 n-max 6",
+      "median_tok_s": 65.9,
+      "per_prompt": {
+        "code": 65.9,
+        "prose": 59.7,
+        "completion": 71.0
+      },
+      "acceptance": {
+        "code": 0.123,
+        "prose": 0.087,
+        "completion": 0.14
+      },
+      "note": "head trained on base Qwen3-4B; target is Qwen3-4B-Instruct-2507"
+    },
+    {
+      "target": "qwen3-coder-30b-top6",
+      "draft": null,
+      "spec": null,
+      "median_tok_s": 98.9,
+      "per_prompt": {
+        "code": 98.2,
+        "prose": 100.1,
+        "completion": 98.9
+      }
+    },
+    {
+      "target": "qwen3-coder-30b-top6",
+      "draft": "qwen3-0.6b",
+      "spec": "draft-simple n-max 8 p-min 0.6",
+      "median_tok_s": 75.1,
+      "per_prompt": {
+        "code": 93.4,
+        "prose": 72.5,
+        "completion": 75.1
+      },
+      "acceptance": {
+        "code": 0.658,
+        "prose": 0.65,
+        "completion": 0.452
+      }
+    },
+    {
+      "target": "qwen3-coder-30b-top6",
+      "draft": "qwen3-0.6b",
+      "spec": "draft-simple n-max 4 n-min 2 p-min 0.8",
+      "median_tok_s": 85.0,
+      "per_prompt": {
+        "code": 89.4,
+        "prose": 66.5,
+        "completion": 85.0
+      },
+      "acceptance": {
+        "code": 0.892,
+        "prose": 0.878,
+        "completion": 0.875
+      }
+    }
+  ]
+}
