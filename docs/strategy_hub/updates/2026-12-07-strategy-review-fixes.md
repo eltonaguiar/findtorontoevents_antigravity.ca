@@ -472,3 +472,49 @@ closes (KYT-06 / KYT-05R start 2026-12-08).
   50 of 173 strategies that are basis-unmeasurable; (b) inspect the ~371 residual outside fills; (c) T1 flips
   with the first forward trade (KYT-06/KYT-05R start 2026-12-08); (d) hub_variation_lab.fetch() cache-window
   reuse still open.
+
+### Cycle 53 (2026-12-07 12:41-13:20 EST) - pre-cache clamp class closed in 3 tools; stale-input provenance; VOLTREND20 44.2% WITHDRAWN
+
+- Finding (the cycle-52 queue): `tools/side_sign_audit.py::close_on`, `tools/execution_sim.py::at_or_after/strictly_after/at_or_before`
+  and `tools/convention_recompute__paid.py::strictly_after` all resolved a trade stamp with bisect and no exact-date/
+  distance check, so a stamp before a symbol's cache start resolved to BAR 0 - a bar in the FUTURE - and a post-cache
+  stamp reused the last bar. Measured on execution_sim's 1,500-trade sample: 168 trades (11.2%) had an entry stamp before
+  the cache start, median 1,161 days early, maximum 8,736 days.
+- Why it did not already corrupt the published rates: both ends of such a trade clamped to the same bar, so raw move = 0
+  and the old code counted it "flat" and excluded it. The latent damage was the ~55 trades whose exit fell inside the
+  cache (a wrong window scored as a real observation) and the silent loss of 11% of the ledger from every denominator.
+- Fix 1 - exact-bar/gap guards: side_sign_audit resolves both stamps by exact date (pre_cache / post_cache / no_exact_bar
+  skipped, never clamped) and reports same_day (entry date == exit date, 20,261 = 19.3% of the ledger, unmeasurable by a
+  close-to-close test) instead of folding it into "flat". execution_sim and convention_recompute require the resolved bar
+  to sit within MAX_GAP_DAYS=7 of the stamp and count skips by reason (pre_cache / post_cache / gap_too_wide /
+  stale_bar / zero_window).
+- Fix 2 - input provenance: all three artifacts now stamp `inputs` = path + sha256 + bytes + mtime. The audit inputs are
+  `docs/all_trades_canonical.json`, which is GITIGNORED (29.6 MB derived), so an artifact built from a stale local copy is
+  not reproducible from the repo. `side_sign_audit.py` additionally cross-checks per-strategy LONG/SHORT presence against
+  the tracked `docs/all_trades.json` and prints `WARN stale-input` on any disagreement; ledger_path() falls back to the
+  tracked export when the canonical file is absent.
+- Fix 3 - the stale claim: `side_sign_audit.json` as committed said HERMES-CRYPTO-VOLTREND20 contradicts its side on 44.2%
+  of 4,391 trades, all stamped LONG. That artifact was generated at 04:51Z from a stale untracked canonical ledger. The
+  tracked all_trades.json at both 08c930a^ and HEAD carries 2,439 LONG / 1951 SHORT for the strategy,
+  and the refreshed audit reads 1.3% contradictions (n=4390). Claim WITHDRAWN on
+  docs/fill_convention.md and in the publish_gate comment; the strategy is no longer a side-label suspect.
+- Evidence that the guard, not the code, drives the change: the HEAD versions of both tools re-run on the CURRENT ledger
+  reproduce the new numbers exactly - side_sign 153 strategies / 13 suspects / VOLTEND20 1.3%, execution_sim A
+  36.1% B 17.7% (old C 21.8% vs new 21.3% because 38 zero-length C windows are now excluded).
+  Across the whole audit only ONE strategy's contradiction share moved >=5 pp (VOLTREND20 -42.9 pp); 40 new strategies
+  entered as measurable and 0 dropped.
+- Current artifacts: side_sign checked 153 strategies / 13 suspect / measurable
+  59,480 of 105,026 trades; skipped {"bad_price": 1, "both_out_of_cache": 1, "flat_move": 113, "no_exact_bar": 9, "no_price_file": 13585, "post_cache": 62, "pre_cache": 11323, "same_day": 20261}.
+  execution_sim A 828 matched 36.1% / B 826 17.7% /
+  C 788 21.3%, verdict unchanged (ledger reconciles only under the look-ahead convention).
+  convention_recompute 195 strategies / 58,415 matched / median gap
+  4.36 bps / share >25 bps 31.94%
+  (committed artifact was 158 / 35,651 / 6.13 bps / 33.98% - the convention rebuild nearly doubled matched trades and
+  improved the next-open gap by 1.77 bps).
+- Determinism: all three artifacts re-run byte-identical modulo generated_at (sha256 of the JSON with that key removed).
+- Input consistency verified both ways: real input -> 0 side-presence disagreements across 231 strategies; a synthetic
+  canonical with VOLTREND20 forced all-LONG -> `WARN stale-input ... ['VOLT']` and n_disagreements=1.
+- Docs: review docs/fill_convention.md (stamp-resolution + withdrawal sections), docs/REPRODUCE.md (rates + provenance
+  requirement), tools/publish_gate.py (comment correction). fte: this block.
+- Next: (a) unadjusted OHLC panel (still unblocks 50 of 173 basis-unmeasurable strategies); (b) ~371 residual
+  outside fills; (c) T1 flips on the first forward trade 2026-12-08; (d) hub_variation_lab.fetch() cache-window reuse.
