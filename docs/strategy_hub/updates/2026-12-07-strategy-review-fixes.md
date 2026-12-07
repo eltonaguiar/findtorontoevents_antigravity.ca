@@ -114,3 +114,77 @@ Files: review repo `docs/all_trades_canonical.json` (ignored, regenerated), `doc
 No fte generator change and no hub regen this cycle: hub stays 296 rows, generated_at 2026-12-07T12:03:56Z.
 
 **CI verification (authoritative for the deployed gate).** Run 47823036908 on review head 7901245: `hardening gates` FAIL with **29** reasons - 2 P0 (T1 registry metadata, T4 fill convention) + 26 DSR-ineligible CANDIDATE rows - and Pages deploy SUCCESS. The local run reported 30 because the mtime-based "thresholds older than the status" check fires on a working tree and P0 T5's input moved upstream after the local run; neither is a property of the shipped files. CI is the number to quote.
+
+
+## Cycle 47 (08:17-09:0x EST) - the trial registry was 8 rounds stale; the price panel was symbol-blind
+
+**Finding 1 (P0 T5).** `docs/trial_registry_summary.json` said 536 rows / 33 rounds / `trials_reported`
+51,495, built 2026-12-06T20:01Z. The runner's `C:/Users/zerou/diag/edge/rounds/results.jsonl` was
+rewritten at 12:07Z on 2026-12-07 and now holds 245 family-rounds summing to **78,188** trials (0
+duplicate lines; the 51,495 was a correct snapshot of an older file, not an arithmetic error). Nothing
+rebuilt the registry when the rounds landed, so the published gate input was 8 rounds behind the data.
+
+**Fix 1.** Re-ran `tools/build_trial_registry.py` (append-only, hash-chained): 536 -> **666 rows**
+(+130), 33 -> **41 rounds**, `trials_reported` 51,495 -> **78,188**, `n_enumerated` 666, chain
+recomputed and valid. All 130 appended rows carry queue-expanded variants (0 aggregate-only `*` rows),
+so they are hypotheses actually written down, not a bulk placeholder. The 48 new family-rounds are
+**118 KILL / 4 UNPROVEN / 8 NOT_RUN** - the new rounds are overwhelmingly negative results, which is
+the honest content of the increment.
+- `verify_action_plan.py` T5: FAIL "trials_reported=51495 but results.jsonl sums to 78188" -> **PASS**
+  "rows=666 chain=recomputed n_enumerated=666 trials_reported=78188".
+- Stale published prose corrected in both places it appeared: `docs/state.json` challenge text now marks
+  the 536/51,495 figure superseded in place AND adds the rebuild entry (31 challenges), and
+  `docs/state.html` was re-rendered from it (`tools/build_state.py`), so the live page carries 78,188.
+
+**Finding 2 (P0 T4, representation).** The reconciler applied the normative convention and recorded it
+as `price_reconciliation.convention`, but the gate reads a TOP-LEVEL `fill_convention` key, so a
+correctly documented convention was reported as "missing". A check and the artifact it reads disagreed
+about where the field lives.
+
+**Fix 2.** `tools/ledger_reconcile.py` now stamps top-level `fill_convention` (the normative text),
+`fill_convention_doc: docs/fill_convention.md`, `fill_convention_source`, plus a `price_panel`
+provenance block (cache dir, file count, manifest sha256, alias map, top unmapped symbols). T4 evidence
+is now "within=17.6 matched=352 median_cost=18.9 fill_convention=documented" - the documented condition
+is true; the price test still fails on the numbers, which is the honest state.
+
+**Finding 3 (P0 T4, measurement coverage).** The price cache held 59 series while the canonical ledger
+uses 255 symbols: **20,900 of 105,026 trades (19.9%) had no price series at all**, and the seeded
+600-trade sample inherited that blindness (126 `no_price_file`). The invisible blocks were systematic,
+not random: USDCAD (1,954), USDCHF (1,301), NZDUSD (1,054), the crypto USDT pairs (BTC 431, ETH 423,
+SOL 358, BNB 261, XRP 225, LTC 155, DOGE 135) and nine single names.
+
+**Fix 3.** Fetched 16 missing series with yfinance into the local price cache (USDCAD/USDCHF/NZDUSD, DOGE/
+BNB/XRP/LTC-USD, CIG/GAU/CRON/BTE/AKBA/GGB/ABEV/BBD/WIT; 4,762-5,968 bars each, all to 2026-12-04/07)
+and added a documented `SYMBOL_ALIASES` map (BTCUSDT->BTC-USD, ETH->ETH-USD, ...) so an alias is
+published, never silent. Cache 59 -> 75 series.
+- Re-measured: matched **275 -> 352 of 600**, `no_price_file` **126 -> 74** (40 of those are the symbol
+  `n/a`), median implied cost **24.0 -> 18.9 bps**.
+- The within-25-bps rate did **not** improve: **20.7% -> 17.6%**. The newly covered FX/crypto rows fit
+  the tradeable convention no better than the rest. That strengthens the look-ahead conclusion in
+  `docs/fill_convention.md` rather than softening it, and the doc now quotes the new measurement while
+  withdrawing the old one in place.
+- T4 remains FAIL on `within>=80` and `matched>=400` **by design**: the ledger is convention-A
+  (same-bar close) and only re-running the strategies under convention B can move it. Of the 600
+  sampled, 174 have no bar strictly after entry and exit - mostly zero-duration rows, which the
+  `no identical-timestamp (zero-duration) trades` gate already fails independently.
+
+**Verification.**
+- `verify_action_plan.py`: 11 PASS / 3 FAIL -> **12 PASS / 2 FAIL** (T1 registry metadata, T4 price
+  test). T5 cleared; T4's evidence improved but its numeric bar is untouched.
+- `gate_render.py --stamp`: local 29 reasons - P0 T1, P0 T4, the mtime "thresholds older than status"
+  check (a working-tree artifact, not a property of the shipped files) + 26 DSR-ineligible CANDIDATE
+  rows. Same shape as cycle 46; the DSR convention decision and T1 remain the open P0s.
+- `tools/publish_gate.py`: **PASS**, metrics unchanged (duplicate_share 0.0075, null_exit_price_share
+  6.7832, unparsed_falsifiers 7, eliminated_without_cause 0, 21 ledger twin pairs).
+- No hub regen, no generator change: hub stays 296 rows / generated_at 2026-12-07T12:03:56Z.
+
+**<uncertain>.** (a) The alias map is a proxy - USDT is not USD, and `ETH` resolved to ETH-USD needs
+the submitter's confirmation of the quoted instrument; the report lists the aliases so a reader can
+discount them. (b) 5,747 trades carry the literal symbol `n/a` and 4,600-odd carry synthetic spellings
+(NVDA10, TSLA20, LLY14, PM14, NQ=F/ES=F, GLD/SLV) - unmapped, owner re-export required. (c) Which
+convention the DSR review bar should use is still a methodology call for the DSR seat.
+
+**Files.** Review repo: `tools/ledger_reconcile.py`, `docs/ledger_reconciliation.json`,
+`docs/fill_convention.md`, `docs/trial_registry.jsonl`, `docs/trial_registry_summary.json`,
+`docs/state.json`, `docs/state.html`, `docs/action_status.json`, `docs/gate_stamp.json`. Price cache
+`C:/Users/zerou/diag/edge/data` (not committed; manifest sha256 in the report).
