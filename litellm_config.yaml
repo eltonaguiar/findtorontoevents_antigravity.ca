@@ -307,6 +307,10 @@ model_list:
   - {model_name: local-small, litellm_params: {model: 'ollama_chat/granite4:micro', api_base: http://localhost:11434, api_key: ollama}}
   - {model_name: local-balanced, litellm_params: {model: 'ollama_chat/qwen3:4b-instruct-2507-q4_K_M', api_base: http://localhost:11434, api_key: ollama}}
   - {model_name: local-heavy, litellm_params: {model: 'ollama_chat/qwen3-coder:30b-top6', api_base: http://localhost:11434, api_key: ollama}}
+# Same 4B weights as local-balanced, but served by llama.cpp on :8081 with a
+# qwen3:0.6b speculative draft and the stacked arithmetic LoRAs (gate: 15/16
+# knowledge, 26/27 code). Not Ollama - point at the llama-server unit.
+  - {model_name: local-balanced-tuned, litellm_params: {model: 'openai/qwen3-4b-arith', api_base: http://127.0.0.1:8081/v1, api_key: sk-no-key-required, max_tokens: 2048}}
 # END local-box-routing
 
 # BEGIN inception-mercury (managed by session work — safe to edit)

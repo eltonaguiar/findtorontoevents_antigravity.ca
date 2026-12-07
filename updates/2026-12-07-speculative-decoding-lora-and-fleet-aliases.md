@@ -253,7 +253,47 @@ POST :4000/v1/chat/completions  local-balanced  -> 200 "READY"
 POST :4000/v1/chat/completions  local-heavy     -> 200 "READY"
 ```
 
-## 5. Reproduction
+## 5. Serving the tuned model to the fleet
+
+The LoRA result is only useful if the fleet can reach it, and Ollama cannot serve this stack (no
+speculative implementation, and `ADAPTER` is rejected in 0.40.x). So the tuned model is its own
+service, with its own alias:
+
+```
+llama-server-8081.service   qwen3-4b-instruct-q4km + qwen3:0.6b draft-simple n-max 8
+                            + --lora v1.gguf,v2.gguf   ->  127.0.0.1:8081
+        ^
+local-balanced-tuned       openai/qwen3-4b-arith @ http://127.0.0.1:8081/v1   (in LiteLLM)
+```
+
+Unit text and install steps: `tools/local_models/systemd/` (README + unit + the LiteLLM drop-in and
+its launcher). It is a `Type=simple` unit with `Restart=on-failure`, three `ExecStartPre` readability
+tests on the GGUFs, and `StartLimitBurst=5` so a missing blob goes red instead of looping. Verified:
+
+```
+systemctl --user is-active llama-server-8081   -> active (healthy 2 s after start)
+journalctl: common_speculative_init_result: loading draft model '…/qwen3-0.6b.gguf'
+            srv server_on_li: listening on http://127.0.0.1:8081
+```
+
+`local-balanced-tuned` was then checked *through the fleet router*, not against the backend:
+
+```
+GET  :4000/v1/models                        -> local-balanced, local-balanced-tuned, local-heavy, local-small
+POST :4000/v1/chat/completions  tuned  "Reply with exactly one word: READY"   -> 'ready'
+POST :4000/v1/chat/completions  tuned  "17 * 23"                              -> '391'
+POST :4000/v1/chat/completions  tuned  "7/8 or 11/13"                        -> '11/13'
+```
+
+`391` and `11/13` are exactly the two items the base model gets wrong, so the alias is provably
+serving the adapted weights, not the base — that is the smoke test to run after any restart.
+
+Two couplings to keep in mind: the GGUF paths are **symlinks into the Ollama blob store**, so
+`ollama rm` of either model breaks the unit (loudly, via `ExecStartPre`); and the alias is only as
+good as the adapter list in the unit — adding a third adapter means editing that `--lora` line and
+restarting.
+
+## 6. Reproduction
 
 ```bash
 # 1. build (see §1), then baselines and speculation
@@ -284,7 +324,77 @@ python3 ~/build/lora_work/eval_knowledge.py \
 `tools/local_model_quality_gate.py`, so the LoRA numbers are scored by the same matcher as the gate —
 no second scoring implementation to drift.
 
-## 6. Verdict
+## 7. Third pass on the last missed item (letter counting) — negative result
+
+The v1+v2 stack leaves exactly one knowledge item wrong: *how many r's in "strawberry"* (answers
+`2`, truth `3`). This pass tried to close it and answers the question "does a higher rank help?".
+
+### 8.1 Dataset — and a bug worth recording
+
+Rank 64, 2 epochs, lr 8e-5, 3,000 rows, weights: letter-count 36, multiply 16, primes 16,
+fraction 14, sqrt-sum 14, everything else 2-4. The four classes the earlier passes fixed keep 60/115
+of the mass so they cannot simply be traded away.
+
+The first attempt produced **49 letter-count rows out of 3,000** and reported a meaningless success:
+the generator drew from 10 words × 5 letters = 50 distinct (word, letter) pairs, so the dedup filter
+threw away almost every weighted sample. Widened to 50 words × all 26 letters (~1.3k distinct items),
+which gives 758 letter rows for the same weights. Lesson: **check the realised class counts, not the
+configured weights** — `make_v3.py` now prints them.
+
+### 8.2 Results
+
+| run | knowledge | strawberry/r | regressions vs base |
+|---|---|---|---|
+| base (bf16) | 12/16 | `3` ✓ | — |
+| v1+v2 stack (GGUF, q4) | 15/16 | `2` ✗ | only formatting |
+| v3 rank 64 | 12/16 | `2` ✗ | primes `5`, 7/8-vs-11/13 `7/8`, 28-days `11` |
+| v3 rank 16 | 13/16 | `2` ✗ | primes `5`, 7/8-vs-11/13 `7/8` |
+| v1+v2+v3 (GGUF, 3 adapters) | 13/16 (composite **87.0**) | `2` ✗ | code 24/27, fmt 1/2 — worse than the 2-stack's **92.3** |
+
+**Higher rank does not help; it hurts slightly.** Same data, same schedule, only `--rank` differs:
+64 → 12/16, 16 → 13/16, identical `2` on the target item. The rank-64 adapter also lost the
+28-days item that rank-16 kept, i.e. the extra capacity spent itself on noise. There is no rank
+knob that buys this item.
+
+Adding v3 to the served stack is a clear regression (87.0 vs 92.3, and it breaks primes and months,
+which the 2-stack answers correctly), so **the unit keeps `--lora v1,v2`** and the v3 GGUF stays
+unwired.
+
+### 8.3 Why it fails — the useful finding
+
+A direct probe (`tools/local_models/probe_letters.py`) asks nine letter-count questions on words that
+*were* in the training corpus, with the **base** model and then the adapter:
+
+```
+base: 5/9      banana/n -> 3 (want 2)   professor/s -> 3 (want 2)
+               refrigerator/e -> 3 (want 2)   academic/a -> 3 (want 2)
+lora: 4/9      changed 8/9 answers; fixed banana/n, refrigerator/e, academic/a;
+               broke banana/a (2), mississippi/i (2), tomorrow/o (2)
+```
+
+The base model is not "right about strawberry and destabilised by the adapter". It scores **5/9**, and
+its errors have an obvious signature: it answers `3` for nearly every word. It is guessing a
+plausible digit. The adapter then shifts that guess toward `2` — it fixed exactly the items it saw
+in training and broke ones the base happened to get right, which is memorisation of specific
+(word, letter) pairs, not a counting procedure.
+
+Giving the model room to work it out does not rescue it either. Asked to spell the word first, the
+stack produces `'1'`; asked to list letters, it emits `r,s,t,r,w,b,y` — *dropping the `a` and `e`* —
+and counts 2. It cannot see the characters inside the token `straw``berry`; there is no intermediate
+representation for it to count.
+
+### 8.4 What this means
+
+- Letter counting is **not a knowledge gap an adapter can fill**. Stop spending training passes on it.
+- If a caller needs character-level facts (letter counts, anagrams, string reverses at length), the
+  answer has to come from code — a `str.count` in a tool call — or from a model with a byte-level
+  view. Prompting, rank and data all failed here; that is three independent attempts.
+- The gate should treat this item as *known-unreachable for this class of model* rather than as
+  headroom. Scores of 15/16 are the realistic ceiling for the 4B, and the served stack is at it.
+- The v1+v2 stack still stands at **92.3 composite / 15-of-16 knowledge** and remains what
+  `local-balanced-tuned` serves.
+
+## 8. Verdict
 
 **Speculation: shipped for the 4B, rejected for the 30B.** `balanced` goes from 74.0 to **103.1
 tok/s** (code-completion prompts 74.0 → 124.9) with no quality change, which is the first lossless

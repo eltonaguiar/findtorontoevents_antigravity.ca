@@ -119,11 +119,29 @@ def item_reverse(rng):
     return f"Reverse the string {s}. Answer with the reversed string only.", s[::-1]
 
 
+LETTER_WORDS = [
+    "strawberry", "raspberry", "committee", "mississippi", "parallel",
+    "tomorrow", "occurrence", "banana", "assessment", "embarrass",
+    "accommodation", "balloon", "broccoli", "cinnamon", "successful",
+    "necessary", "questionnaire", "refrigerator", "separate", "definitely",
+    "beginning", "business", "calendar", "cemetery", "colleague",
+    "consensus", "grammar", "guarantee", "harass", "independent",
+    "liaison", "maintenance", "millennium", "noticeable", "occasion",
+    "persistent", "privilege", "recommend", "restaurant", "rhythm",
+    "schedule", "vacuum", "weird", "wherever", "potato", "tomato",
+    "professor", "address", "apparently",
+]
+
+
 def item_letter_count(rng):
-    words = ["strawberry", "raspberry", "committee", "mississippi", "parallel",
-             "tomorrow", "occurrence", "banana", "assessment", "embarrass"]
-    w = rng.choice(words)
-    ch = rng.choice("aersm")
+    # Every letter is fair game, not just the ones that occur: 50 words x 26
+    # letters gives ~1.3k distinct items. The first version offered only
+    # 10 words x 5 letters = 50 distinct (word, letter) pairs, and the dedup
+    # filter then kept just 49 letter rows out of a 3,000-row set no matter what
+    # weight was configured. See
+    # updates/2026-12-07-speculative-decoding-lora-and-fleet-aliases.md section 7.
+    w = rng.choice(LETTER_WORDS)
+    ch = rng.choice("abcdefghijklmnopqrstuvwxyz")
     return (f"How many times does the letter {ch} appear in the word {w}?",
             str(w.count(ch)))
 
