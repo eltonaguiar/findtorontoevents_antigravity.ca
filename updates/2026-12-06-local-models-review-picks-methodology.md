@@ -178,3 +178,87 @@ the same slot passes in 464 s when run in the background, which is what the flee
 Consequence for the earlier verdict: depth is not a differentiator between these three — all
 three retrieve at their ceiling. The differentiator remains the 21-task smoking score
 (19 strata / 16 gpt-oss+inkling / 14 coder+qwen3.5) and prefill throughput.
+
+---
+
+## 9. Launch-flag sweep: `-ncmoe 30` / `-fa on` / `-t 8` (2026-12-07)
+
+Question: can the local models be made faster *without* losing quality by changing launch
+flags? Measured on the GB10 with llama.cpp 0.8.0-dev (Ollama's bundled `llama-server`, CUDA
+backend loaded via `GGML_BACKEND_PATH=cuda_v13/libggml-cuda.so`), ctx 8192, temp 0, median of
+three 220-token decodes. The baseline reproduces the earlier Ollama figure (89.8 here vs 88.6
+via the API), so the two harnesses agree.
+
+### `qwen3-coder:30b` (48-layer MoE, 3B active)
+
+| Launch flags | Decode tok/s | Prefill tok/s | 16-item quiz |
+|---|---:|---:|---|
+| defaults (`-fa auto`, 20 threads) | 89.8 | 3018 | 14/16 |
+| `-fa on` | 89.9 | 3005 | — |
+| `-fa on -t 4` | 89.5 | 3019 | — |
+| `-fa on -t 8` | 89.7 | 3033 | — |
+| `-fa on -t 20` | 89.7 | 3047 | — |
+| `-fa on -t 8`, f16 KV | 89.1 (92.6 on the first pass) | 3057 | 14/16 |
+| `-fa off -t 8` (f16 KV only) | 85.9 | 2268 | — |
+| `-ncmoe 30 -fa on`, default threads | **15.2** | 1595 | — |
+| `-ncmoe 30 -t 4` | 53.5 | 1613 | — |
+| `-ncmoe 30 -t 8` | 60.0 (56.7 repeat) | 1620 | 14/16 |
+| `-ncmoe 30 -t 10` | 56.3 | 1617 | — |
+| `-ncmoe 30 -t 12` | 54.9 | 1614 | — |
+| `-ncmoe 30 -t 16` | 50.8 | 1616 | — |
+| `-ncmoe 24 -t 8` | 63.5 | 1768 | — |
+
+### `qwen3.5:35b-a3b` (MoE)
+
+| Launch flags | Decode tok/s | Prefill tok/s | 16-item quiz |
+|---|---:|---:|---|
+| defaults (`-fa auto`, 20 threads) | 79.2 | 2409 | 12/16 |
+| `-fa on -t 8` | 78.9 | 2375 | — |
+| `-fa on -t 8`, f16 KV | 75.1 | 2274 | — |
+| `-ncmoe 30 -t 8` | 57.2 (55.7 repeat) | 1146 | 12/16 |
+
+### What each flag actually does
+
+- **`-fa on` buys nothing.** Flash attention is already what `auto` selects, so forcing it is a
+  no-op (89.84 → 89.92). `-fa off` costs 4 % decode and 25 % prefill, and cannot even start with
+  the q8_0 V-cache this box uses — llama.cpp refuses to create the context. Keep FA on.
+- **`-t 8` is a no-op when the model is GPU-resident** (89.5–89.9 across 4, 8 and 20 threads). It
+  matters only when CPU does real work, and then it matters enormously: `-ncmoe 30` at the default
+  20 threads gave **15.2 tok/s**, while `-t 8` gave **60.0** — a 3.9× difference from a flag that
+  costs nothing. The curve peaks at 8 (t4 53.5, t10 56.3, t16 50.8): the box has 10 Cortex-X925
+  performance cores and 10 Cortex-A725 efficiency cores, and every MoE barrier stalls on the slow
+  ones. Confirmed independently on a dense CPU-only model through Ollama: `num_thread: 20`
+  21.5 tok/s vs `num_thread: 8` 38.2 tok/s (1.8×).
+- **`-ncmoe 30` is a straight loss here.** It costs 30–33 % of decode and ~47 % of prefill on both
+  models. It exists to move expert weights off a full VRAM pool; on GB10 the CUDA allocator draws
+  from the same 128 GB unified memory (112 GB was free), so nothing is gained. Prefill matters more
+  than decode for our actual use case — long methodology documents — so offload is doubly wrong for
+  the review panel.
+- **f16 KV is not a win.** The 92.6 tok/s first pass did not repeat (89.1), and on the 35B model
+  f16 was 5 % *slower*. q8_0 KV stays the default; it is also what makes long context affordable.
+
+### Quality: unchanged
+
+The 16-item answer-key quiz is identical under every config: `qwen3-coder:30b` 14/16 for
+defaults, f16-KV and `-ncmoe 30`, missing the same two items each time; `qwen3.5:35b-a3b` 12/16
+for both defaults and `-ncmoe 30`, again the same four items. None of these flags change what the
+model knows — only how fast it says it.
+
+### Why no flag can get much faster
+
+`qwen3-coder:30b` runs at ~90 tok/s because of memory bandwidth, not scheduling: 3B active
+parameters at ~4.7 bpw is ~1.76 GB read per token, so 90 tok/s already pulls ~158 GB/s of the
+~273 GB/s the GB10 can theoretically supply. Flags cannot exceed that ceiling. The only thing that
+does is speculative decoding — which is exactly what Strata's `--spec 4` MTP does, and why it leads
+the useful-throughput table at 83.1 despite slower raw decode.
+
+### What to actually run
+
+1. Keep the defaults: flash attention on, q8_0 KV, all layers on GPU. No `-ncmoe` for ≤35B models.
+2. If anything ever spills to CPU — a bigger model, a long context, an offload experiment — always
+   pin 8 threads. In Ollama that means `"num_thread": 8` in the request options, because its own
+   default on this box is 20 and that lands on the efficiency cores.
+3. Never `-fa off`, and do not bother switching to f16 KV hoping for speed.
+
+Harness: `reports/localmodelbench_2026-12-06/flag_sweep.py`; raw runs in
+`reports/localmodelbench_2026-12-06/flag_sweep_results_2026-12-07.json`.
