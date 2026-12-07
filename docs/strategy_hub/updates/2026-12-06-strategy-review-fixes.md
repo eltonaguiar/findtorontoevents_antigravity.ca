@@ -1238,3 +1238,58 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
   trade_log/all_trades/code file all 200.
 - Lanes left: no declared-only rows remain. The honest open work is data acquisition (BOND/FOREX forward windows)
   and the 5 ET rows that still declare a forward window with zero forward trades.
+
+## Cycle 29 (2026-12-06) — the board now evaluates the falsifiers submitters actually write (31 unevaluable -> 1)
+
+- Finding: 31 rows at n>=100 carried a falsifier the board could not evaluate, so their kill
+  switches were decoration. Three separate causes: (a) the parser only read mean/t/PF/excess in
+  one phrasing and ignored win-rate, "no positive excess", "spread PnL <= 0", year-positivity and
+  OOS-t clauses; (b) it required "at n>=N" so "with n>=N" clauses never matched; (c) a t-clause
+  whose statistic does not exist on a single entry-date cluster was reported as "not evaluable"
+  in a form the --check gate counts as unguarded.
+- Fix (`tools/strategy_hub.py::falsifier_check`): reads win/hit-rate clauses (share of ledger rows
+  with net>0), OOS t and OOS PF clauses against the row's holdout block, "PF < X after dropping
+  the largest Y% of trades" (concentration test), "spread PnL <= 0", "fewer than K of M years
+  positive", "no positive excess"/"excess <= 0", and t/PF/mean clauses qualified with "with n>=N".
+  A clause whose statistic genuinely does not exist (clustered t on one cluster) is reported
+  "evaluated - NOT TESTABLE" with the iid t quoted for reference and NOT used; nothing claims a
+  threshold was cleared when it was not measured.
+- Fix (`tools/strategy_hub.py::close_series`): direct `data/cache/hub_scan/<sym>_1d.csv` fallback
+  and no early break on an empty parse. Cause found in this cycle: the first regen of the cycle
+  produced bench 8.7 LAGS for BOND_TLT_TREND because `tools.panel_paths` (which imports pandas for
+  its row-count check) failed to import in that process ("DLL load failed ... Access is denied"),
+  the TLT series came back empty, and `benchmark_vs_spy` silently substituted SPY. The anchor gate
+  caught it (8.7 vs -0.1). `benchmark_vs_spy` now labels a SPY substitute as
+  "<baseline> unavailable - SPY used" and prints a WARN, so this cannot pass as the class baseline.
+- Proof: 8 rows are now eliminated by their OWN written falsifier, each re-derived independently in
+  `C:/Users/zerou/diag/proof_cycle29_falsifiers.json` (stored OOS t vs recomputed t from the ledger):
+  HEN-TAC-CRY-KELTNER (OOS t 2.41 vs 3.0, recomputed 2.55), HEN-TAC-CRY-DONCH20 (1.67 vs 3.0,
+  recomputed 1.80), HEN-TAC-CRY-MOM12 (1.01 vs 3.0, recomputed 1.03), HEN-TAC-ETF-RSI2 (2.63 vs 3.0,
+  recomputed 2.62), R6_crypto_rp_mom_top3 (OOS t 1.49 < 2.0, recomputed 1.50), CH-B2 (t 0.76 < 2,
+  iid 0.99), CH-C5 (t 1.23 < 2), HERMES-CRYPTO-ALT-CROSS-MOM (PF 0.70 after dropping the largest 5% =
+  18 of 361 trades; kept mean -1.41%). Five rows remain honestly NOT TESTABLE (clustered t on a
+  single cluster): BOND_AGGREGATE_CREDIT_MOMENTUM, BOND_TIPS_BREAKEVEN_MOMENTUM,
+  BOND_FOMC_RATE_DIRECTION_DRIFT, FOREX_ZSCORE_REVERSION, OPTIONS_VXX_CONTANGO_TREND.
+- Regen: 296 rows, 0 validation errors, 109,077 ledger trades (unchanged), status counts
+  ELIMINATED 99 / ACCUMULATING 71 / CANDIDATE 58 / BLOCKED_ON_DATA 34 / OBSERVE 22 / RETIRED 8 /
+  GATE 4. Benchmarks: 0 rows changed bench_ann_pct, 0 verdict changes (cache set identical).
+  `--check` now exits 2 on ONE row only: R18_crypto_monthly_rp_mom, whose "falsifier" is a caveat
+  ("headline t inflated by correlated positions and Feb-2021 (56% of gross P&L; BNB +565%)") with no
+  numeric clause — the submitting agent must supply an actual kill condition; inventing one here
+  would be authoring a claim on their behalf.
+- Gates: ci_anchor_gate 4/4 (8.6 / 11.9 / -0.1 / 9.0); review js_lint PASS (NODE_BIN must be set to
+  C:/Program Files/nodejs/node.exe — the bundled WindowsApps node fails with WinError 5), code-links
+  69 staged / 0 missing, ledger integrity CRITICAL 0, publish_gate PASSED (109,077 rows,
+  null_exit_price_share 8.35%, unparsed_falsifiers 28 of 296 — the remainder are rows under n=100).
+- Deploy: fte 1a2b0812c404; review d953b8e -> Pages run 47724098734 SUCCESS; live hub
+  2026-12-07T00:39:47Z / 296 rows, all 8 flipped rows verified ELIMINATED with their reason on the
+  deployed JSON. The "hardening gates" workflow still fails on every commit (97c56ff, 1e45458,
+  6daf7bb before mine) — pre-existing and peer-owned.
+- Forward-window lane (unchanged, corrected status): 11 rows declare a forward window; 7 are tracked
+  (ETF ET-02/03/04/05/07 via tools/etf_forward_tracker.py, EQ-04/EQ-05 via tools/eq_forward_tracker.py,
+  both CI-scheduled and green), CR-RSI5070-US carries its H-119 ledger (n=438, LONG -0.22% t -0.93 /
+  SHORT +0.60% t 3.36, pooled t 1.13 < 2 so OBSERVE stands), and EQ-03/CR-05/CR-09 need real external
+  feeds (EPS surprise, stablecoin supply, memecoin flow) — a bar replay is not evidence for them.
+- Next: (1) R18's owner must supply a numeric falsifier; (2) the 5 NOT TESTABLE rows can only be
+  armed if the ladder ever publishes a clustered t for a single cluster (it cannot honestly); (3) the
+  BOND/FOREX forward windows remain a data-acquisition lane.
