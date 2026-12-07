@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import html
 import csv
 import datetime as _dt
@@ -91,11 +92,43 @@ def slug(s):
 NOTES = []
 
 
-def ladder(n, mean, t, pf):
+#: How many rows are being tested in this render. Set by reclassify_from_trades()
+#: before the ladder runs, so the PROVEN rung is a multiple-testing threshold and
+#: not a constant that ignores how many variants the board has accumulated.
+TRIAL_COUNT = 0
+#: How many rows with trades each asset class holds. V in the deflated Sharpe is
+#: a choice, and this is the permissive one; set by reclassify_from_trades().
+_CLASS_TRIALS = {}
+
+
+def trial_hurdle(n_trials):
+    """Expected maximum of N independent standard-normal draws, sqrt(2 ln N).
+
+    This is a threshold on a **t-statistic**, not on an annualised Sharpe ratio.
+    An external audit of this page wrote it down as "your hurdle Sharpe Ratio
+    must be 3.37" - that conflates the two: a Sharpe of 3.37 is a t of about
+    3.37*sqrt(years), i.e. ~6.7 over a four-year record. Applying it to a Sharpe
+    would either reject everything or admit almost anything depending on the
+    window, while applying it to t is exactly the Bonferroni-style correction the
+    audit was asking for.
+
+    At 300 trials this is 3.37, which is STRICTER than the 3.0 the ladder used,
+    so wiring it in demotes every row sitting at 3.0 <= t < 3.37.
+    """
+    n = max(1, int(n_trials or 1))
+    return math.sqrt(2.0 * math.log(n)) if n > 1 else 0.0
+
+
+def ladder(n, mean, t, pf, hurdle=None):
     """Only ever called with real closed-trade evidence."""
     if mean is not None and mean <= 0 and n >= 100:
         return "ELIMINATED"
-    if n >= 300 and mean > 0 and t is not None and t >= 3 and (pf or 0) >= 1.3:
+    # PROVEN is the only rung that claims a discovery, so it is the only one that
+    # has to clear the multiplicity hurdle: with ~300 rows on the board, a t of 3
+    # is inside the range the best of 300 coin flips reaches by chance.
+    _h = trial_hurdle(TRIAL_COUNT) if hurdle is None else hurdle
+    _h = max(3.0, _h)
+    if n >= 300 and mean > 0 and t is not None and t >= _h and (pf or 0) >= 1.3:
         return "PROVEN"
     if n >= 100 and mean > 0 and t is not None and t >= 2 and (pf or 0) >= 1.2:
         return "FORWARD"
@@ -1228,6 +1261,155 @@ def _dedupe_trades(trades):
     return out, removed
 
 
+#: E0.3. A ledger whose net_pct takes almost no distinct values is not a
+#: measurement of a rule, it is one number printed repeatedly. Below both floors
+#: the row is BLOCKED_ON_DATA rather than ranked or killed.
+DEGENERATE_MIN_DISTINCT = 20
+DEGENERATE_MAX_DISTINCT_SHARE = 0.35
+#: E0.4. A trade whose entry_px cannot be reproduced from any documented OHLC
+#: price on its own entry date is a contradiction, not a rounding difference.
+PRICE_REPRO_TOL = 0.01
+PRICE_REPRO_MAX_MISMATCH_SHARE = 0.20
+_PANEL_DIR = os.path.join(ROOT, "data", "cache", "hub_scan")
+_PANEL_CACHE = {}
+
+
+def _panel_series(symbol):
+    """{date: (adj_close, close, adj_open, open, low)} for one symbol, or None.
+
+    The price store is yfinance daily bars. Ledgers on this board mix
+    conventions - some price off Adj Close (TLT 2002: entry_px 37.65 == adj
+    37.6532), some off the raw open (DOGE 2017-11-23: entry_px 0.001819 == open
+    0.001819) - so the re-pricer tests every documented series and takes the
+    closest. Comparing one column turns a convention mismatch into a fake
+    fabrication finding: against raw close alone 33% of the board "fails".
+    """
+    sym = str(symbol or "").strip()
+    if not sym:
+        return None
+    if sym in _PANEL_CACHE:
+        return _PANEL_CACHE[sym]
+    ser = None
+    # Resolve through panel_paths.panel_file(), never by building the filename:
+    # the panel holds two spellings of one instrument (EURUSD=X_1d.csv has 5,971
+    # rows from 2003, EURUSD_X_1d.csv only 1,300 from 2021), so a hand-built name
+    # can silently test a gate against a short series.
+    p = None
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from tools.panel_paths import panel_file
+        p = panel_file(sym, _PANEL_DIR)
+    except Exception:
+        p = None
+    if not p:
+        # Fallback only when the resolver itself is unavailable: the data cron
+        # writes the ticker as-is, so try the plain spelling directly.
+        for cand in (sym, sym.upper()):
+            q = os.path.join(_PANEL_DIR, cand + "_1d.csv")  # panel-filename-ok: fallback only when panel_file finds nothing
+            if os.path.exists(q):
+                p = q
+                break
+    if p:
+        ser = {}
+        try:
+            with open(p) as f:
+                f.readline()
+                for line in f:
+                    c = line.split(",")
+                    if len(c) > 5:
+                        try:
+                            adj, cl = float(c[1]), float(c[2])
+                            lo, op = float(c[4]), float(c[5])
+                        except ValueError:
+                            continue
+                        k = (adj / cl) if cl else 1.0
+                        ser[c[0]] = (adj, cl, op * k, op, lo)
+        except OSError:
+            ser = None
+    _PANEL_CACHE[sym] = ser
+    return ser
+
+
+def _degenerate_ledger(nets, ev=None):
+    """E0.3: distinct returns < 20 AND distinct/n < 0.35 -> degenerate.
+
+    The fixed-stop exemption is explicit, because a legitimate ledger *does*
+    repeat one value: a stop exit books the same loss every time it is hit.
+    HNB4-PENNY-DIPBUY repeats -7.6 on 140 of its trades and still shows 199
+    distinct returns; HERMES-N07 is 311/407. Both clear the distinct floor, so
+    the exemption is really a guard against tightening the floor later, plus a
+    named reason in the output. A declared stop level that accounts for the
+    dominant repeated value is recorded, not counted against the row.
+    """
+    nets = [x for x in nets if isinstance(x, (int, float))]
+    n = len(nets)
+    if n < 10:
+        return None
+    counts = {}
+    for x in nets:
+        k = round(x, 6)
+        counts[k] = counts.get(k, 0) + 1
+    distinct = len(counts)
+    share = distinct / float(n)
+    degenerate = distinct < DEGENERATE_MIN_DISTINCT and share < DEGENERATE_MAX_DISTINCT_SHARE
+    out = {"n": n, "distinct": distinct, "distinct_share": round(share, 4),
+           "degenerate": degenerate, "stop_exempt": False}
+    if not degenerate:
+        return out
+    modal_val, modal_n = max(counts.items(), key=lambda kv: kv[1])
+    out["modal_value"] = modal_val
+    out["modal_count"] = modal_n
+    # A declared stop (ev.stop_pct / ev.sl_pct, either sign convention) that
+    # matches the repeated value means the repetition is a booked barrier, and
+    # the row is exempted from the degenerate test.
+    for key in ("stop_pct", "sl_pct", "stop"):
+        try:
+            declared = float((ev or {}).get(key))
+        except (TypeError, ValueError):
+            continue
+        if declared and abs(abs(declared) - abs(modal_val)) <= max(0.6, abs(declared) * 0.08):
+            out["stop_exempt"] = True
+            out["degenerate"] = False
+            out["stop_level"] = declared
+            break
+    return out
+
+
+def _price_reproduction(trades):
+    """E0.4: does each trade's entry_px exist on the panel for its entry date?
+
+    Fails only on a CONTRADICTION (priced, and no documented series matches).
+    A symbol this cache has no bars for is NOT_EVALUABLE, never a fail: that is
+    a property of the local store, not of the row, and calling it a fail would
+    block rows for the crime of being outside a 58-symbol cache.
+    """
+    priced = mismatch = missing = 0
+    worst = None
+    for t in trades:
+        ep = t.get("entry_px")
+        ser = _panel_series(t.get("symbol"))
+        if ser is None or not isinstance(ep, (int, float)) or not ep:
+            missing += 1
+            continue
+        v = ser.get(str(t.get("entry_ts") or "")[:10])
+        if not v:
+            missing += 1
+            continue
+        priced += 1
+        best = min([abs(ep / x - 1) for x in v if x] or [1.0])
+        if best > PRICE_REPRO_TOL:
+            mismatch += 1
+            if worst is None or best > worst[1]:
+                worst = (str(t.get("symbol")), round(best, 4), str(t.get("entry_ts"))[:10])
+    n = len(trades)
+    return {"n": n, "priced": priced, "mismatch": mismatch, "unevaluable": missing,
+            "mismatch_share": round(mismatch / float(priced), 4) if priced else None,
+            "coverage": round(priced / float(n), 4) if n else 0.0,
+            "worst": worst,
+            "blocked": bool(priced and mismatch / float(priced) > PRICE_REPRO_MAX_MISMATCH_SHARE)}
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -1246,6 +1428,29 @@ def reclassify_from_trades(rows, default_tier=None):
     # The ledger is the source of truth. If per-trade rows exist, recompute n / mean / t
     # from them and derive the status from the pre-registered ladder - never trust a
     # headline that shipped alongside its own trades, because the two can disagree.
+    #
+    # The multiplicity correction needs to know HOW MANY hypotheses this board is
+    # actually testing, so count the rows that will reach the ladder. A hard-coded 300
+    # would silently stop being the right number as the board grows.
+    # Monotone, not assignment: this runs again over a SUBSET (the rows that
+    # gained a measured ledger at n=0), and assigning there reset the board-wide
+    # count to 16 and silently weakened the hurdle for every later reader.
+    global TRIAL_COUNT, _CLASS_TRIALS
+    TRIAL_COUNT = max(TRIAL_COUNT,
+                      sum(1 for s in rows
+                          if ((s.get("evidence") or {}).get("trades") or [])))
+    # Per-class variant count, the permissive reading of V for the DSR. Only
+    # meaningful when the full board is passed in, so a subset pass leaves it alone.
+    _ct = {}
+    for _s in rows:
+        if ((_s.get("evidence") or {}).get("trades") or []):
+            _k = _s.get("asset_class")
+            _ct[_k] = _ct.get(_k, 0) + 1
+    if len(_ct) > 1:
+        _CLASS_TRIALS = _ct
+    else:
+        _CLASS_TRIALS = dict(_CLASS_TRIALS or {}, **_ct)
+    _CLASS_TRIALS = _CLASS_TRIALS or {}
     for s in rows:
         ev = dict(s.get("evidence") or {})
         tr = ev.get("trades")
@@ -1495,11 +1700,152 @@ def reclassify_from_trades(rows, default_tier=None):
                 s["status"] = "CANDIDATE"
                 s["status_note"] = ("capped: %s evidence cannot be FORWARD/PROVEN"
                                     % (str(tier).upper() if tier else "unstated"))
+            # A t that cannot be computed is not a rung cleared. When the dates are
+            # lost (n_clusters == 1) the hub publishes t = null, the ladder falls
+            # through every t gate, and falsifier_check() can only say "not
+            # evaluable" - so a row whose dates vanished ranked ABOVE a row whose t
+            # was measured and failed. BOND_TIPS_BREAKEVEN_MOMENTUM (n 195),
+            # BOND_FOMC_RATE_DIRECTION_DRIFT (n 39) and FOREX_ZSCORE_REVERSION
+            # (n 244) all escaped their own t<2 falsifier that way. ACCUMULATING is
+            # a rung above OBSERVE, so cap it: losing dates must not make a row
+            # safer. A negative mean still eliminates (that test needs no t).
+            if t is None and s["status"] == "ACCUMULATING":
+                s["status"] = "OBSERVE"
+                s["status_note"] = ("capped: no admissible t (%s) - a row whose "
+                                    "significance cannot be measured does not rank"
+                                    % (ev.get("t_source") or "no date stamp"))
+            # Deflated Sharpe as a GATE, not a badge. The audit is right that a
+            # row cannot be catalogued as a candidate when its Sharpe does not
+            # survive the number of variants tried. deflated_sharpe() already
+            # returns the number (it is imported from audit3_tribunal and was
+            # only being reported); this makes it bind.
+            _dsr = deflated_sharpe(nets, max(2, TRIAL_COUNT)) if len(nets) >= 10 else None
+            if _dsr:
+                ev["dsr"] = round(_dsr["dsr"], 4)
+                ev["dsr_sr0"] = round(_dsr["sr0"], 5)
+                ev["dsr_trials"] = _dsr["n_trials"]
+                # The DSR is not one number: V (how many trials the Sharpe is
+                # deflated against) is a CHOICE. Counting every variant on the
+                # board is the strict reading; counting only the row's own asset
+                # class is the permissive one. Publishing a single scalar and a
+                # pass/fail at 0.95 hides that the answer can flip between them.
+                # So compute both, store both, and when they straddle the
+                # threshold say INDETERMINATE instead of pretending to a verdict.
+                ev["dsr_convention"] = "V = all board variants (%d)" % _dsr["n_trials"]
+                _dsr_cls = None
+                _cl = s.get("asset_class")
+                _cl_trials = _CLASS_TRIALS.get(_cl, 0) if isinstance(_CLASS_TRIALS, dict) else 0
+                if _cl_trials >= 2 and _cl_trials != _dsr["n_trials"]:
+                    _dsr_cls = deflated_sharpe(nets, _cl_trials)
+                    if _dsr_cls:
+                        ev["dsr_class"] = round(_dsr_cls["dsr"], 4)
+                        ev["dsr_class_trials"] = _dsr_cls["n_trials"]
+                        ev["dsr_convention"] = ("V = %d board variants (strict) / "
+                                                "%d same-class variants (permissive)"
+                                                % (_dsr["n_trials"], _dsr_cls["n_trials"]))
+                        if ((_dsr["dsr"] < DSR_THRESHOLD)
+                                != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
+                            s["dsr_indeterminate"] = True
+                            ev["dsr_indeterminate"] = True
+                if (_dsr["dsr"] < DSR_THRESHOLD
+                        and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
+                    s["status_before_dsr"] = s["status"]
+                    s["status"] = "OBSERVE"
+                    s["status_source"] = ("deflated Sharpe %.3f < %.2f over %d trials"
+                                          % (_dsr["dsr"], DSR_THRESHOLD, _dsr["n_trials"]))
+                    s["status_note"] = (
+                        "deflated Sharpe %.3f does not survive the %d variants this "
+                        "board has tested (threshold %.2f), so the row is not ranked"
+                        % (_dsr["dsr"], _dsr["n_trials"], DSR_THRESHOLD))
+                    if s.get("dsr_indeterminate") and _dsr_cls:
+                        s["status_note"] += (
+                            " - INDETERMINATE: the same ledger reads %.3f when V is "
+                            "the %d same-class variants, which is on the other side of "
+                            "the threshold; the demotion is the conservative reading, "
+                            "not a measured fail"
+                            % (_dsr_cls["dsr"], _dsr_cls["n_trials"]))
+            # E0.3 degenerate-ledger gate. A ledger whose net_pct takes almost no
+            # distinct values cannot support ANY verdict - not a promotion and not a
+            # kill. PC-01 is 43 trades over 6 distinct returns, one of them repeated
+            # 20x across different tickers and dates; its t, PF and status are all
+            # arithmetic on a number that was printed repeatedly. A fixed stop is the
+            # legitimate version of that shape and clears the distinct floor (the
+            # exemption is explicit in _degenerate_ledger).
+            _gate = None          # set when a data-integrity gate below reclassifies
+            _deg = _degenerate_ledger(nets, ev)
+            if _deg:
+                ev["distinct_returns"] = _deg["distinct"]
+                ev["distinct_share"] = _deg["distinct_share"]
+                if _deg["degenerate"]:
+                    ev["degenerate_ledger"] = {
+                        "distinct": _deg["distinct"], "n": _deg["n"],
+                        "distinct_share": _deg["distinct_share"],
+                        "modal_value": _deg.get("modal_value"),
+                        "modal_count": _deg.get("modal_count")}
+                    if s["status"] != "RETIRED":
+                        s["status_before_degenerate"] = s["status"]
+                        s["status"] = "BLOCKED_ON_DATA"
+                        s["status_source"] = "degenerate ledger"
+                        _gate = "degenerate ledger"
+                        s["status_note"] = (
+                            "BLOCKED_ON_DATA: %d trades carry only %d distinct net "
+                            "returns (%.0f%% distinct, floors are %d and %.0f%%); the "
+                            "value %.4f appears %d times, so the ledger is one number "
+                            "accidentally repeated rather than a measurement. No verdict "
+                            "is published from it - not a promotion and not a kill."
+                            % (_deg["n"], _deg["distinct"], 100 * _deg["distinct_share"],
+                               DEGENERATE_MIN_DISTINCT, 100 * DEGENERATE_MAX_DISTINCT_SHARE,
+                               _deg.get("modal_value") or 0.0, _deg.get("modal_count") or 0))
+                elif _deg.get("stop_exempt"):
+                    ev["degenerate_exempt"] = ("fixed stop %.2f%% booked %d times; "
+                                               "%d distinct returns clears the floor"
+                                               % (_deg.get("stop_level") or 0.0,
+                                                  _deg.get("modal_count") or 0,
+                                                  _deg["distinct"]))
+            # E0.4 price-reproduction gate. Fires only on a CONTRADICTION: the trade
+            # states an entry price that no documented series on that date supports.
+            # A symbol this cache has no bars for is NOT_EVALUABLE, never a fail.
+            _pr = _price_reproduction(tr) if tr else None
+            if _pr and _pr["priced"]:
+                ev["price_reproduction"] = {
+                    "priced": _pr["priced"], "mismatch": _pr["mismatch"],
+                    "mismatch_share": _pr["mismatch_share"],
+                    "unevaluable": _pr["unevaluable"],
+                    "coverage": _pr["coverage"],
+                    "tolerance_pct": 100 * PRICE_REPRO_TOL,
+                    "worst": _pr["worst"]}
+                if _pr["blocked"] and s["status"] != "RETIRED":
+                    s["status_before_price"] = s["status"]
+                    s["status"] = "BLOCKED_ON_DATA"
+                    s["status_source"] = "entry price does not reproduce"
+                    _gate = "entry price does not reproduce"
+                    s["status_note"] = (
+                        "BLOCKED_ON_DATA: %d of %d priceable trades (%.0f%%) state an "
+                        "entry_px that no documented OHLC series on that date matches "
+                        "within %.0f%%; worst %s %s at %+.1f%%. The ledger contradicts "
+                        "its own prices, so its return is not a measurement."
+                        % (_pr["mismatch"], _pr["priced"],
+                           100 * (_pr["mismatch_share"] or 0), 100 * PRICE_REPRO_TOL,
+                           html.escape(str((_pr["worst"] or ["?"])[0])),
+                           html.escape(str((_pr["worst"] or ["", 0, ""])[2])),
+                           100 * ((_pr["worst"] or ["", 0])[1])))
+            elif _pr:
+                ev["price_reproduction"] = {"priced": 0, "unevaluable": _pr["unevaluable"],
+                                            "coverage": 0.0,
+                                            "note": "no panel for this symbol - gate not "
+                                                    "evaluable, not failed"}
+            s["evidence"] = ev
             # A family-proxy measurement is evidence about the FAMILY, not about the
             # row's own rule on its own symbols, so it may neither promote nor kill the
             # row. Without this cap the scanner silently eliminated 6 rows and promoted
             # 1 on a proxy - the ladder must only move on the rule's own trades.
-            if str(ev.get("measure_note") or "").startswith("family-proxy"):
+            # A data-integrity gate outranks the generic attribution: a row blocked
+            # because its ledger is degenerate or its prices contradict the panel
+            # must not be re-described as "computed from ledger" (nor downgraded to a
+            # mere proxy OBSERVE), because that erases the reason it is unranked.
+            if _gate:
+                pass
+            elif str(ev.get("measure_note") or "").startswith("family-proxy"):
                 s["status"] = "OBSERVE"
                 s["status_source"] = "proxy measurement - ladder not applied"
             else:
@@ -5111,6 +5457,63 @@ def render(rows, errors, agents):
     _tgt = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "TARGET")
     _stp = sum(1 for x in _tr_all if str(x.get("exit_reason") or "").upper() == "STOP")
     _ba = bracket_audit(rows)
+    # Rows whose ladder rung is PROVEN at the old fixed 3.0 but FORWARD at the live
+    # multiplicity hurdle. Recomputed here rather than counted from status, because
+    # every one of them is backtest-tier and therefore already capped at CANDIDATE:
+    # the rung moved, the published label did not, and saying otherwise would
+    # overstate today's effect.
+    _hurdle = max(3.0, trial_hurdle(TRIAL_COUNT))
+    def _num(_ev, _k):
+        _v = _ev.get(_k) if isinstance(_ev, dict) else None
+        return _v if isinstance(_v, (int, float)) else None
+    _hurdle_moved = sum(
+        1 for _s in rows
+        if (_num(_s.get("evidence"), "n") or 0) >= 300
+        and (_num(_s.get("evidence"), "mean_net_pct") or 0) > 0
+        and 3.0 <= (_num(_s.get("evidence"), "t") or 0) < _hurdle
+        and (_num(_s.get("evidence"), "pf") or 0) >= 1.3)
+    # DSR: the demoted set and the contested set. A row whose two V conventions
+    # straddle 0.95 was demoted for safety, not because a measurement failed, and
+    # the page has to say which of the two it is reporting.
+    _dsr_dem = [s for s in rows if s.get("status_before_dsr")]
+    _dsr_ind = [s for s in rows if s.get("dsr_indeterminate")]
+    # Population digest. A deployed hub lost 33 rows between two regens 2 minutes
+    # apart with validation_errors [] (2026-12-07, HRV-ETF-1 n=417 among them), so
+    # a reader who served the older snapshot had no way to see it. Hash the row
+    # inventory into the page: same digest + same count means same population.
+    _inv = "\n".join(sorted("%s|%s" % (s.get("id") or s.get("name"),
+                                      (s.get("evidence") or {}).get("n"))
+                            for s in rows))
+    _pop_digest = hashlib.sha256(_inv.encode("utf-8")).hexdigest()[:16]
+    _n_with = sum(1 for _s in rows
+                  if ((_s.get("evidence") or {}).get("trades") or []))
+    # Gate power: over Y years, a t of 2 implies an annualised Sharpe of about
+    # 2/sqrt(Y). Print it so a reader can see which gate actually binds instead of
+    # assuming all six pre-registered conditions are independent tests.
+    _yrs = []
+    for _s in rows:
+        _w = str((_s.get("evidence") or {}).get("window") or "")
+        _d = re.findall(r"(?:19|20)\d\d-\d\d-\d\d", _w)
+        if len(_d) >= 2:
+            try:
+                _a = _dt.date.fromisoformat(_d[0])
+                _b = _dt.date.fromisoformat(_d[-1])
+                _yy = (_b - _a).days / 365.25
+                if 0.5 <= _yy <= 40:
+                    _yrs.append(_yy)
+            except ValueError:
+                pass
+    _yrs.sort()
+    _med_years = _yrs[len(_yrs) // 2] if _yrs else None
+    _power_html = (
+        " Of %d row(s) whose window parses, the median measured window is "
+        "%.1f years, where t&ge;2 already implies an annualised Sharpe of about "
+        "<b>%.2f</b> &mdash; so the Sharpe floor in a pre-registered gate is slack "
+        "next to the t gate, not an extra independent condition."
+        % (len(_yrs), _med_years, 2.0 / math.sqrt(_med_years))
+        if _med_years else
+        " No row states a parseable window, so the implied Sharpe floor behind "
+        "t&ge;2 cannot be computed here.")
     _pol = ", ".join("%s=%d" % (k, v) for k, v in sorted(_ba["tie_break"].items())) or "none"
     _fals_trig = [s for s in rows if (s.get("falsifier_state") or "") == "TRIGGERED"]
     _fals_unp = [s for s in rows
@@ -5148,7 +5551,26 @@ def render(rows, errors, agents):
                  "ELIMINATED this render; %d were evaluated and held; %d state a "
                  "clause this board cannot evaluate yet (no holdout, no class baseline, "
                  "or a sample below the clause's own threshold); %d are prose the page "
-                 "cannot read."
+                 "cannot read. "
+                 "<b>Multiple-testing gates.</b> PROVEN requires t &ge; %s, the expected "
+                 "maximum of %d independent null draws (sqrt(2&middot;ln&nbsp;N)); the "
+                 "ladder's fixed 3.0 was below it, so %d row(s) that used to compute as "
+                 "PROVEN now compute as FORWARD. That is a <i>t</i> threshold, not a "
+                 "Sharpe - a 3.37 Sharpe is roughly a t of 6.7 over four years, and "
+                 "quoting it as a Sharpe hurdle is a category error. Separately, "
+                 "deflated Sharpe is now a GATE rather than a badge: %d row(s) carried "
+                 "DSR &lt; %.2f against %d trials and were demoted out of the ranking; "
+                 "%d of those straddle the threshold when V is the same-asset-class "
+                 "trial count instead of the whole board, and are labelled "
+                 "INDETERMINATE rather than counted as a measured fail. "
+                 "%d of %d published row(s) carry trades and therefore contribute a "
+                 "null draw, so the count above is a FLOOR: variants this pipeline "
+                 "has discarded are not visible to it, and the hurdle can only be "
+                 "too lenient, never too strict.%s"
+                 "<br><b>Population pin.</b> digest <code>%s</code> over %d row(s) "
+                 "x (id, n); %d closed trade(s). The same digest with a different "
+                 "row count is a different board, so two readers comparing notes can "
+                 "tell whether they are looking at the same one."
                  % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
                     _ba["targets"], _ba["stops"], _ba["bracket_rows"], _pol,
                     _ba["reproducible"], _ba["ambiguous_no_tie_break"],
@@ -5156,7 +5578,43 @@ def render(rows, errors, agents):
                     _ba["label_only"], _ba["reproducible"], _ba["bracket_exits"],
                     _ba["target_share"],
                     _ba["driftless_target_share"], len(_fals_trig), len(_fals_clean),
-                    len(_fals_noeval), len(_fals_unp)))
+                    len(_fals_noeval), len(_fals_unp),
+                    "%.2f" % _hurdle, TRIAL_COUNT, _hurdle_moved,
+                    len(_dsr_dem), DSR_THRESHOLD, TRIAL_COUNT, len(_dsr_ind),
+                    _n_with, len(rows), _power_html,
+                    _pop_digest, len(rows), len(_tr_all)))
+    # E0.3 / E0.4: two data-integrity gates that publish no verdict at all. Their
+    # counts belong in the same breath as the other gates, because "0 proven" is
+    # only honest if the reader can see how many rows were excluded for being
+    # unmeasurable rather than for failing.
+    _deg_rows = [s for s in rows if (s.get("evidence") or {}).get("degenerate_ledger")]
+    _deg_ex = [s for s in rows if (s.get("evidence") or {}).get("degenerate_exempt")]
+    _pr_rows = [s for s in rows
+                if ((s.get("evidence") or {}).get("price_reproduction") or {}).get("priced")]
+    _pr_priced = sum((s["evidence"]["price_reproduction"].get("priced") or 0) for s in _pr_rows)
+    _pr_mis = sum((s["evidence"]["price_reproduction"].get("mismatch") or 0) for s in _pr_rows)
+    _pr_block = [s for s in rows if s.get("status_source") == "entry price does not reproduce"]
+    _pr_share = (100.0 * _pr_mis / _pr_priced) if _pr_priced else None
+    _deg_names = ", ".join(str(s.get("id")) for s in _deg_rows) or "none"
+    tpsl_html += (
+        " <b>Data-integrity gates (report-only, never a pass).</b> "
+        "<i>Degenerate ledger:</i> %d row(s) print fewer than %d distinct net returns "
+        "at below %.0f%% density (%s), so their t, PF and status are arithmetic on a "
+        "value that was repeated rather than measured; they are BLOCKED_ON_DATA - "
+        "not promoted and not killed. %d row(s) repeat a value because a declared "
+        "stop books it, which is legitimate and is exempted explicitly. "
+        "<i>Price reproduction:</i> %d of %d row(s) with trades have panel bars for "
+        "their symbols; %s of %s priceable trade(s) reproduce a documented OHLC "
+        "series on their entry date within %.0f%%, so %s (%s%%) contradict it and "
+        "%d row(s) are blocked. %d row(s) are NOT_EVALUABLE because the local "
+        "58-symbol cache has no bars for them - unevaluable is not a fail."
+        % (len(_deg_rows), DEGENERATE_MIN_DISTINCT, 100 * DEGENERATE_MAX_DISTINCT_SHARE,
+           html.escape(_deg_names), len(_deg_ex),
+           len(_pr_rows), _n_with,
+           "{:,}".format(_pr_priced - _pr_mis), "{:,}".format(_pr_priced),
+           100 * PRICE_REPRO_TOL, "{:,}".format(_pr_mis),
+           ("%.2f" % _pr_share) if _pr_share is not None else "n/a",
+           len(_pr_block), _n_with - len(_pr_rows)))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
     no_closed = len(rows) - len(tracked)
     def _last_bar(rel):
@@ -7181,6 +7639,15 @@ def main():
             _obs += 1
     if _obs:
         print("moved %d row(s) with n=0 to OBSERVE" % _obs)
+    # Final board-wide pass, after every ledger merge. The ingest pass and the
+    # measured-ledger pass each saw a different subset, so the last laddered rows
+    # were graded against a hurdle computed from fewer hypotheses than the board
+    # actually tests. Running once over all rows fixes the count and re-grades
+    # those rows. Idempotent: same evidence in, same status out. Runs before
+    # hygiene/falsifiers so their demotions still win.
+    reclassify_from_trades(rows)
+    print("multiplicity: %d hypothesis row(s), hurdle t>=%.2f"
+          % (TRIAL_COUNT, max(3.0, trial_hurdle(TRIAL_COUNT))))
     rows = apply_evidence_hygiene(rows)
     rows = apply_forward_evidence(rows)
     rows = apply_oos_split(rows)
