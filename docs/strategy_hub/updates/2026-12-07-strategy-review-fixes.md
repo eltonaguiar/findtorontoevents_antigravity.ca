@@ -330,3 +330,60 @@ the tradeable convention). (b) KYT-06 and KYT-05R both start 2026-12-08 — firs
 flips T1. (c) The row's stored `evidence.t` reads 0.45 while its ledger recomputes t_iid 2.88 / clustered
 2.84; that stored value is <uncertain> and worth a row-level fix. (d) `hub_variation_lab.fetch()` still
 reuses any cache file regardless of window — fixed at the caller for the forward runner only.
+
+## Cycle 50 (2026-12-07 10:31-11:00 EST) — T4 decompounded: convention sweep, achievability, and a withdrawal
+
+**Finding.** T4 has been the second of two P0 FAILs for ~10 cycles with one line of evidence
+(`within=17.6 matched=352 median_cost=18.9`). It was never decompounded, and the docs carried a
+strong claim on the back of it: "the current ledger is a look-ahead artifact". Both are fixed here.
+
+**Measured (review repo `docs/ledger_reconciliation.json`, 600 sampled / 352 matched).**
+
+| convention | within 25 bps | median abs gap | median signed gap |
+|---|---|---|---|
+| tradeable_next_open (gate) | 17.6% | 78.0 bps | +18.9 |
+| next_open_close | 17.3% | 103.6 | +11.9 |
+| same_bar_close | 36.4% | 41.8 | +5.6 |
+| same_bar_open | **53.7%** | **20.0** | +8.0 |
+
+Same-bar-open fits best by ~3x and its 20.0 bps median absolute gap is round-trip-cost sized. Two
+readings produce identical numbers: look-ahead (stamp = signal date) or a fill-date stamped ledger
+(decision at previous close, fill at that bar's open — legitimate). Convention fit cannot separate
+them, so the "look-ahead artifact" heading is **withdrawn** in `docs/fill_convention.md` with the
+reasoning, not just softened.
+
+**Convention-free test (new).** Achievability envelope: entry at the entry bar's open, then
+`min(low)..max(high)` over the holding window, mirrored for shorts, 0.25 pp tolerance. A return
+outside it is impossible on any intraday path.
+
+    11 of 352 outside the envelope = 3.12%   (5 above max, 6 below min)
+    CRYPTO 8 | FUTURES 1 | FOREX 1 | BOND 1
+    HERMES-CRYPTO-VOLTREND20 6, HERMES-CRYPTO-MTF20-50 2, FU-06 1, FOREX_ZSCORE_REVERSION 1, BD-06 1
+
+Worst: HERMES-CRYPTO-VOLTREND20 BTC-USD LONG 2024-10-28 -> 2024-11-18 net +46.00% where the window
+peaked at +37.56% from the entry open. Per-row cause `<uncertain>` (series/venue mismatch, pyramiding
+inside one stamped trade, or look-ahead); the named engines are what to inspect.
+
+**The residual is a data defect, not a verdict.** ~46% of trades stay outside 25 bps even under the
+best convention. The ledger has **no `exit_reason` field** (checked: absent from all 106,779 raw
+rows), so an intrabar stop/target exit cannot be separated from a time exit. Those rows are
+unverifiable from the ledger, not proven wrong. Restoring `exit_reason` is the unblocking change and
+is cheaper than re-running 296 strategies.
+
+**Code.** `tools/ledger_reconcile.py`: `ohlc()` now carries High/Low (3-column caches degrade to
+high=low=open so the envelope is never silently widened); the sample loop computes all four
+conventions plus the envelope; the report gains `price_reconciliation.convention_sweep` and
+`price_reconciliation.achievable`; the console prints both. **Gate fields untouched** (`within_pct`,
+`matched`, `within_25bps`, `sampled`, `excluded`, `implied_cost_bps`, `gates` all byte-identical), so
+T4 still FAILs at 17.6% — this cycle adds diagnosis, it does not buy a pass.
+
+**Gates.** verify_action_plan 12 PASS / 2 FAIL (T1 data-pending, T4 unchanged); publish_gate PASSED;
+both re-run after the change.
+
+**Deploy.** review main `7c19336` (d65a7a1..7c19336).
+
+**Next.** (a) `exit_reason` into the ledger — the honest unblock for T4 and for the bracket-coverage
+findings; (b) T1 flips when the first forward trade closes (KYT-06 / KYT-05R start 2026-12-08);
+(c) the 5 impossible-return strategies above need their producing engines inspected;
+(d) 5,747 `n/a` symbols + 2,274 synthetic multiplier spellings (NVDA10/TSLA20/LLY14/PM14) remain
+unpriceable — owner re-export, not a fetcher problem.
