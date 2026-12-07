@@ -49,8 +49,12 @@ jobs:
           python-version: '3.11'
       
       - name: Install dependencies
+        # `requests` is imported by signal_aggregator/picks_router.py, which the
+        # "Poll all systems" step imports. It was missing here, so every hourly
+        # run died with ModuleNotFoundError: No module named 'requests' inside a
+        # try/except and still reported SUCCESS (run 47764890031, 2026-12-07).
         run: |
-          pip install aiohttp aiofiles numpy pandas schedule scikit-learn joblib
+          pip install aiohttp aiofiles numpy pandas schedule scikit-learn joblib requests
       
       - name: Poll all systems with ML enhancement
         run: |
@@ -108,6 +112,10 @@ jobs:
                       router.send_system_alert(f"Aggregation error: {e}", level="critical")
                   except:
                       pass
+                  # Fail the step. Swallowing this is how a missing dependency
+                  # turned the hourly aggregation into a silent no-op that ran
+                  # green for as long as anyone cared to look.
+                  sys.exit(1)
           
           asyncio.run(main())
           PYEOF
@@ -239,8 +247,8 @@ jobs:
       
       - name: Install dependencies
         run: |
-          pip install pandas numpy scikit-learn xgboost lightgbm
-      
+          pip install pandas numpy scikit-learn xgboost lightgbm requests
+
       - name: Retrain ML models
         run: |
           echo "Checking ML model retraining..."
@@ -362,7 +370,7 @@ jobs:
       
       - name: Install dependencies
         run: |
-          pip install pandas numpy scikit-learn xgboost lightgbm aiohttp
+          pip install pandas numpy scikit-learn xgboost lightgbm aiohttp requests
       
       - name: Comprehensive backtesting
         run: |

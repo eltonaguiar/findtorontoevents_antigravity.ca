@@ -28,7 +28,10 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install requests numpy pandas
+        # scipy: UltimateOmniscientStrategy imports it; without it the loader
+        # logged "[ERROR] Loading UltimateOmniscientStrategy: No module named
+        # 'scipy'" on every run (run 47768223144, 2026-12-07).
+        run: pip install requests numpy pandas scipy
 
       - name: Run forward signal scanner
         run: python incubator/backtest_team/forward_signal_scanner.py --full

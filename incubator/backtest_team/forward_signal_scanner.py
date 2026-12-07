@@ -2286,22 +2286,43 @@ _expand_passed_pairs()
 
 
 # ─── Binance Data Fetcher ───
+#
+# api.binance.com answers HTTP 451 (geo-blocked) from GitHub Actions' US
+# runners, so every scan on 2026-12-07 fetched nothing and printed
+# "SCAN COMPLETE — 0 new signals recorded" while the job stayed green.
+# data-api.binance.vision is Binance's own public market-data CDN and
+# api.binance.us is the US-regulated venue; both serve the same spot klines
+# without the restriction, so try them before the geo-blocked host.
+BINANCE_SPOT_HOSTS = [
+    "https://data-api.binance.vision",
+    "https://api.binance.us",
+    "https://api.binance.com",
+]
+
+
+def _binance_spot_get(path: str, params: dict, timeout: int = 15):
+    """GET a spot endpoint, walking the host list until one answers."""
+    last_error: Optional[Exception] = None
+    for host in BINANCE_SPOT_HOSTS:
+        try:
+            resp = requests.get(f"{host}{path}", params=params, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        except Exception as e:  # noqa: BLE001 - try the next mirror
+            last_error = e
+    if last_error is not None:
+        print(f"  [ERROR] Binance spot {path} {params}: all hosts failed, last={last_error}")
+    return None
 
 
 def fetch_binance_candles(
     symbol: str, interval: str = "1h", limit: int = 500
 ) -> Optional[pd.DataFrame]:
     """Fetch real OHLCV data from Binance public API"""
-    url = "https://api.binance.com/api/v3/klines"
-    params = {"symbol": symbol, "interval": interval, "limit": limit}
-
-    try:
-        resp = requests.get(url, params=params, timeout=15)
-        resp.raise_for_status()
-        data = resp.json()
-    except Exception as e:
-        print(f"  [ERROR] Binance fetch {symbol} {interval}: {e}")
-        return None
+    data = _binance_spot_get(
+        "/api/v3/klines",
+        {"symbol": symbol, "interval": interval, "limit": limit},
+    )
 
     if not data:
         return None
@@ -2332,14 +2353,13 @@ def fetch_binance_candles(
 
 def fetch_current_price(symbol: str) -> Optional[float]:
     """Fetch the current price of a symbol"""
-    url = "https://api.binance.com/api/v3/ticker/price"
-    try:
-        resp = requests.get(url, params={"symbol": symbol}, timeout=10)
-        resp.raise_for_status()
-        return float(resp.json()["price"])
-    except Exception as e:
-        print(f"  [ERROR] Price fetch {symbol}: {e}")
+    data = _binance_spot_get(
+        "/api/v3/ticker/price", {"symbol": symbol}, timeout=10
+    )
+    if not data or "price" not in data:
+        print(f"  [ERROR] Price fetch {symbol}: all hosts failed")
         return None
+    return float(data["price"])
 
 
 # ─── Strategy Loader ───

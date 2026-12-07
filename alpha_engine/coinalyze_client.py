@@ -19,6 +19,14 @@ logger = logging.getLogger(__name__)
 # Configuration
 # ---------------------------------------------------------------------------
 BINANCE_FAPI = "https://fapi.binance.com"
+BINANCE_FAPI_MIRRORS = [
+    "https://fapi.binance.com",
+    "https://fapi1.binance.com",
+    "https://fapi2.binance.com",
+]
+# Bybit v5 derivatives endpoints are not geo-blocked from US runners and carry
+# the same open interest / funding / long-short data, so they are the fallback.
+BYBIT_BASE = "https://api.bybit.com"
 REQUEST_TIMEOUT = 5  # seconds
 CACHE_TTL = 300  # 5 minutes
 _MIN_REQUEST_INTERVAL = 0.1  # 10 req/s max
@@ -28,6 +36,13 @@ _MIN_REQUEST_INTERVAL = 0.1  # 10 req/s max
 # ---------------------------------------------------------------------------
 _cache: dict = {}  # key -> (timestamp, value)
 _last_request_ts: float = 0.0
+
+# Set once fapi answers 451. All fapi hosts are the same geo-blocked cluster, so
+# re-testing them per symbol only wasted ~470 requests per alpha-engine-fast run
+# (run 47764372926, 2026-12-07: 220x openInterest + 220x openInterestHist +
+# 16x fundingRate + 16x long/short, all HTTP 451). After the first 451 every
+# call goes straight to Bybit for the rest of the process.
+_FAPI_GEOBLOCKED = False
 
 
 def _rate_limit():
@@ -54,16 +69,159 @@ def _set_cached(key: str, val):
 
 
 def _binance_get(path: str, params: dict | None = None) -> dict | list | None:
-    """GET from Binance Futures API with rate limiting and error handling."""
-    _rate_limit()
-    url = f"{BINANCE_FAPI}{path}"
-    try:
-        resp = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
-        resp.raise_for_status()
-        return resp.json()
-    except Exception as e:
-        logger.warning("Binance API error %s: %s", path, e)
+    """GET from Binance Futures API with rate limiting and error handling.
+
+    Returns None as soon as fapi is known (or found) to be geo-blocked, so the
+    caller can fall back to Bybit instead of retrying a host that cannot answer.
+    """
+    global _FAPI_GEOBLOCKED
+    if _FAPI_GEOBLOCKED:
         return None
+
+    last_error = None
+    for base in BINANCE_FAPI_MIRRORS:
+        _rate_limit()
+        try:
+            resp = requests.get(f"{base}{path}", params=params, timeout=REQUEST_TIMEOUT)
+        except Exception as e:  # noqa: BLE001 - try the next mirror
+            last_error = e
+            continue
+        if resp.status_code == 451:
+            _FAPI_GEOBLOCKED = True
+            logger.warning(
+                "Binance Futures geo-blocked (HTTP 451) on %s — using Bybit for "
+                "the rest of this run",
+                path,
+            )
+            return None
+        try:
+            resp.raise_for_status()
+            return resp.json()
+        except Exception as e:  # noqa: BLE001
+            last_error = e
+            continue
+
+    if last_error is not None:
+        logger.warning("Binance API error %s: %s", path, last_error)
+    return None
+
+
+def _bybit_get(path: str, params: dict | None = None) -> dict | list | None:
+    """GET from Bybit v5 public API. Returns the `result` payload or None."""
+    _rate_limit()
+    try:
+        resp = requests.get(
+            f"{BYBIT_BASE}{path}", params=params, timeout=REQUEST_TIMEOUT
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+    except Exception as e:
+        logger.warning("Bybit API error %s: %s", path, e)
+        return None
+    if not isinstance(payload, dict) or payload.get("retCode") != 0:
+        return None
+    return payload.get("result")
+
+
+def _bybit_mark_price(symbol: str) -> float:
+    """Mark price for a linear symbol, 0.0 if unavailable."""
+    result = _bybit_get(
+        "/v5/market/tickers", {"category": "linear", "symbol": symbol}
+    )
+    if not result:
+        return 0.0
+    tickers = result.get("list") or []
+    if not tickers:
+        return 0.0
+    try:
+        return float(tickers[0].get("markPrice") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _bybit_open_interest(symbol: str) -> dict | None:
+    """Current OI + ~24h change from Bybit linear.
+
+    Bybit reports open interest in contracts (base units for USDT perps), so
+    the USD value is contracts x mark price.
+    """
+    hist = _bybit_get(
+        "/v5/market/open-interest",
+        {
+            "category": "linear",
+            "symbol": symbol,
+            "intervalTime": "1h",
+            "limit": 25,
+        },
+    )
+    if not hist:
+        return None
+    rows = hist.get("list") or []
+    if not rows:
+        return None
+
+    try:
+        # Bybit returns newest first.
+        latest_oi = float(rows[0].get("openInterest") or 0)
+        oldest_oi = float(rows[-1].get("openInterest") or 0)
+    except (TypeError, ValueError):
+        return None
+
+    mark = _bybit_mark_price(symbol)
+    change = 0.0
+    if oldest_oi > 0:
+        change = round((latest_oi - oldest_oi) / oldest_oi * 100, 2)
+
+    return {
+        "oi": latest_oi,
+        "oi_usd": latest_oi * mark,
+        "oi_change_24h": change,
+    }
+
+
+def _bybit_funding_rate(symbol: str) -> dict | None:
+    """Most recent funding rate from Bybit linear."""
+    result = _bybit_get(
+        "/v5/market/funding/history",
+        {"category": "linear", "symbol": symbol, "limit": 1},
+    )
+    if not result:
+        return None
+    rows = result.get("list") or []
+    if not rows:
+        return None
+    try:
+        return {
+            "funding_rate": float(rows[0].get("fundingRate") or 0),
+            "funding_time": int(rows[0].get("fundingRateTimestamp") or 0),
+        }
+    except (TypeError, ValueError):
+        return None
+
+
+def _bybit_long_short_ratio(symbol: str) -> dict | None:
+    """Global long/short account ratio from Bybit linear."""
+    result = _bybit_get(
+        "/v5/market/account-ratio",
+        {"category": "linear", "symbol": symbol, "period": "1h", "limit": 1},
+    )
+    if not result:
+        return None
+    rows = result.get("list") or []
+    if not rows:
+        return None
+    try:
+        buy = float(rows[0].get("buyRatio") or 0)
+        sell = float(rows[0].get("sellRatio") or 0)
+    except (TypeError, ValueError):
+        return None
+    if sell <= 0:
+        return None
+    return {
+        "long_short_ratio": round(buy / sell, 4),
+        "long_account": buy,
+        "short_account": sell,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -111,6 +269,12 @@ def get_open_interest(symbol: str) -> dict:
         except (ValueError, TypeError):
             pass
 
+    # Binance unavailable (typically HTTP 451 from CI runners) -> Bybit
+    if result["oi"] == 0.0:
+        fallback = _bybit_open_interest(symbol)
+        if fallback:
+            result.update(fallback)
+
     _set_cached(cache_key, result)
     return result
 
@@ -141,6 +305,12 @@ def get_funding_rate(symbol: str) -> dict:
         except (ValueError, TypeError):
             pass
 
+    # funding_time == 0 means no Binance row came back -> ask Bybit
+    if result["funding_time"] == 0:
+        fallback = _bybit_funding_rate(symbol)
+        if fallback:
+            result.update(fallback)
+
     _set_cached(cache_key, result)
     return result
 
@@ -164,6 +334,7 @@ def get_long_short_ratio(symbol: str) -> dict:
 
     result = {"long_short_ratio": 1.0, "long_account": 0.5, "short_account": 0.5}
 
+    found = False
     data = _binance_get(
         "/futures/data/globalLongShortAccountRatio",
         {"symbol": symbol, "period": "1h", "limit": 1},
@@ -173,8 +344,15 @@ def get_long_short_ratio(symbol: str) -> dict:
             result["long_short_ratio"] = float(data[0].get("longShortRatio", 1.0))
             result["long_account"] = float(data[0].get("longAccount", 0.5))
             result["short_account"] = float(data[0].get("shortAccount", 0.5))
+            found = True
         except (ValueError, TypeError):
             pass
+
+    # No Binance row -> Bybit account-ratio (buyRatio / sellRatio)
+    if not found:
+        fallback = _bybit_long_short_ratio(symbol)
+        if fallback:
+            result.update(fallback)
 
     _set_cached(cache_key, result)
     return result

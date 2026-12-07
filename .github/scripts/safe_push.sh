@@ -110,6 +110,7 @@ else:
         else
             echo "ERROR: ${_auth_status#FAIL:}"
             echo "  → Check that GH_PAT secret is set and the token has 'repo' scope (full push access)."
+        echo "  → A 403 on an otherwise valid token usually means the workflow needs 'permissions: contents: write'."
             echo "  → If using github.token directly, verify the workflow has 'permissions: contents: write'."
             echo "  → A 401/403 means the token is invalid or expired. A 404 means the repo path is wrong."
             rm -f "$_AUTH_TMP" 2>/dev/null || true
@@ -380,7 +381,15 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # Detect fatal auth errors — no point retrying these
     # NOTE: restrict to true credential/permission errors. Do NOT match bare
     # "403" or "401" which can appear in commit messages or unrelated output.
-    if echo "$push_output" | grep -qiE "HTTP 403|HTTP 401|Authentication failed|Permission denied|could not read Username|invalid credentials|bad credentials"; then
+    #
+    # 2026-12-07: git's own wording for an unauthorised push is
+    #   fatal: unable to access 'https://github.com/...': The requested URL
+    #   returned error: 403
+    # which did not match any alternative here, so a workflow with
+    # `permissions: contents: read` (gha-queue-audit run 47748921478) retried all
+    # 8 times over ~9 minutes before failing. Match that exact phrasing so the
+    # caller fails fast and the real cause (missing contents: write) is visible.
+    if echo "$push_output" | grep -qiE "HTTP 403|HTTP 401|requested URL returned error: 40[13]|unable to access .*error: 40[13]|Authentication failed|Permission denied|could not read Username|invalid credentials|bad credentials"; then
         echo "ERROR: Authentication/permission failure — aborting (no retry)"
         exit 1
     fi
