@@ -1562,3 +1562,51 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
   not recoverable from the hub alone — the ledger rate is published and the claim retained.
 - Next: (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition;
   (c) optional: win-rate column in the main table (currently detail pane + data-wr only).
+
+## Cycle 37 (2026-12-07 01:06 EST) — one authoritative holdout per row: 21 duplicate OOS blocks labelled, 114 rows explain why they have none
+
+**Finding (1, high).** A row can carry TWO out-of-sample blocks under the same name: the gated
+chronological split the generator computes (`row["oos"]`, cutoff/verdict/fails) and a block a
+submission shipped in `evidence.oos_*`. 21 rows publish both, and every one of them disagrees.
+Worst cases (submitted -> gated): HERMES-N05 n=110 mean +5.71% -> n=50 mean +0.88%; CRYPTO_BB_BREAKOUT
+308 / +8.31% -> 150 / +4.38%; R3-MIMO 274 / +9.52% -> 132 / +6.02%; HERMES-N02 314 / +6.71% -> 155 / +3.29%;
+HERMES-CRYPTO-MTF20-100 1069 / +5.29% -> 679 / +2.00%. Only the gated block feeds the falsifier
+(`apply_falsifiers` reads `s["oos"]`), so the page could show one holdout while the kill switch judged
+another, with no label anywhere saying which was which.
+
+**Finding (2, medium).** HERMES-N08 carries only a submitted block (n=8) and no gated split: the page
+renders an OOS figure while the falsifier correctly reports "no holdout t" - "untested" and "no data"
+looked identical.
+
+**Finding (3, medium).** 114 rows have no gated holdout and no recorded reason, so a blank cell could
+mean no ledger, too few trades, or an impossible split. Measured: 59 rows have no dated trade ledger,
+14 have >=40 dated trades but no chronological cut in 0.50-0.80 leaving >=30 per side, and 41 have fewer
+than 40 dated trades.
+
+**Fix.** New `reconcile_oos_provenance(rows)` pass (runs after `apply_oos_split`):
+- the gated block now stamps `source: "gated chronological split"` and `gated: true`;
+- a numeric submission block is preserved verbatim at `evidence.oos_submitted`, marked
+  `evidence.oos_superseded_by = "oos"` with a note stating both values, and the gated block gains
+  `supersedes_submitted`, `submitted_n`, `submitted_mean_net_pct`, `submitted_disagrees`;
+- a submission block with no gated split is labelled `evidence.oos_gated = false` plus an `oos_note`;
+- a declared `oos_split` DATE with no numbers is treated as a cutoff claim, not a competing measurement
+  (`evidence.oos_split_declared`, `oos_split_declared_matches_gated`);
+- every row without a gated holdout gets `oos_skipped_reason` naming why.
+Page: `OOS RECOMPUTED` chip (21 rows, tooltip carries both figures) and `OOS UNGATED` chip (1 row).
+Machine-readable: `strategies.json` now carries `holdout_source` and `oos_skipped_reason` for all 296 rows.
+Gate: review `tools/publish_gate.py` section 9 (hard, metric `oos_provenance_unlabelled`) refuses an
+unlabelled duplicate or an unlabelled ungated block. Verified both ways: FAIL on the previous hub
+(182 gated blocks with no provenance stamp, named BD-01... in the first 8), PASS on the new one ("182 gated holdout(s) labelled;
+0 unlabelled duplicates").
+
+**Parity.** 296 rows / 0 validation errors; 0 drift on n / mean_net_pct / t / pf / t_iid / status;
+status mix unchanged (ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22,
+GATE 4, RETIRED 8); anchors 4/4 (8.6 LAGS / 11.9 LAGS / -0.1 BEATS / 9.0 BEATS); ann_method 227/227.
+
+**Gates.** publish_gate PASS, js_lint PASS (real node on PATH), code-links 69 with 0 missing,
+ledger integrity CRITICAL 0, ci_anchor_gate 4/4.
+
+**<uncertain>.** Which cut the submission block used is not recorded in the submission; the block is
+preserved verbatim rather than explained. The 14 rows with an impossible split may become testable if
+their ledgers gain boundary trades, but no re-cut can satisfy the >=30-per-side contract on the current
+ledger - that is a data question, not a code one.
