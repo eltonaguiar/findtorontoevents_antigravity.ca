@@ -841,3 +841,55 @@ Files: tools/pbo_cscv_artifact.py (new), tools/strategy_hub.py (hook + message),
 - Next: (a) review-surface DSR basis reconciliation + CSCV artifact staging; (b) T1 forward flip on the first
   forward trade 2026-12-08; (c) 28 flat-bar stop exits <uncertain>; (d) 8,375 no-price-file fills;
   (e) 7,220 pre-panel fills; (f) PBO threshold question (0.05 vs library 0.50).
+
+### Cycle 61 (2026-12-07 18:45-19:35 EST) - review-surface PBO/DSR gate made evaluable: artifact staged, 1 CANDIDATE restored, V convention measured
+
+Closed cycle-60's lead (a): "the review-surface DSR basis + stage docs/pbo_cscv.json". Result: the PBO half is
+now MEASURED on the review surface and the gate passes with exactly one CANDIDATE.
+
+**Fixes shipped (review repo 9da87c5, rebased over peer d46342c; all deploy gates green locally):**
+1. P1 - `docs/pbo_cscv.json` (458,792 B) + `docs/pbo_cscv_matrix.csv` (295,170 B) staged byte-identically from
+   fte origin/main. Validation passes the review's strict `validate_pbo_artifact` (schema pbo-cscv/v1, method
+   names CSCV, threshold 0.05, n_splits 70, matrix sha256 1bdba9c4… verified against the file, interior ranks).
+   Board PBO 0.000, ledger digest 37428fa1…. Before this, every CANDIDATE failed on `pbo_unavailable` - a
+   fail-closed rule firing on a MISSING ARTIFACT rather than on evidence. That class is now gone.
+2. P1 - Re-ran `tools/gate_pbo_dsr.py` on the staged tree: claims 21, passing 1. `FU_MULTI_TREND` is the only
+   row clearing both halves: DSR 0.9826 at N=110 / 0.9516 at N=296 (n=40, per-trade SR 0.678) and PBO row
+   0.000. Its earlier demotion was for `pbo_unavailable` ALONE - its DSR half had already passed. Restored to
+   CANDIDATE in the hub, the export and the render; `render_status_gate --check` and
+   `reconcile_strategies_status --check` are both rc0, pill now reads CANDIDATE: 1 / OBSERVE: 90.
+3. P2 - 26 other demoted rows carried a now-false `pbo_unavailable` clause in `status_source` / `gate_reasons`.
+   Rewritten to the measured DSR reason plus "PBO half re-measured 2026-12-07: pbo_row 0.000, board 0.000".
+   Their statuses are unchanged (all fail the DSR half; worst-failing reasons measured, e.g. PC-09 0.0942@110,
+   HRV-ETF-1 0.9007@110, CRYPTO_BB_BREAKOUT 0.0000).
+4. P2 - checker defect: `render_status_gate.py` / `reconcile_strategies_status.py` matched the literal
+   "CANDIDATE: 0" inside audit3 tooltip titles (`audit3 CANDIDATE: 0/10 gates passed`), so a CORRECT pill read
+   as 22 drifts and a correct page looked broken. Both regexes now anchor on `<span class='pill'>`. Verified
+   both ways: pill forced to 2 fails both checkers naming the row; clean tree passes.
+
+**Policy finding (measured, NOT changed - thresholds 0.95/0.05 are frozen):**
+The two surfaces disagree because V differs, not because either implementation is buggy:
+- fte `alpha_engine/audit3_tribunal.py::deflated_sharpe` sets `sr0 = bracket(N) * sqrt(1/n)` (lines 356-357),
+  i.e. a null-sampling dispersion V = 1/n. Cross-check: the hub's published `dsr_sr0` for PC-09 is 0.22729,
+  and `bracket(237) * sqrt(1/174) = 0.2275` - the formula shape reproduces the published sr0.
+- the review gate reads `docs/dsr_sensitivity.json`, V = measured cross-sectional variance of per-trade
+  Sharpe (sd 0.165411, V 0.027361 over 195 rows), so sr0@N=296 = 0.4782.
+- Controlled re-computation on the SAME review panel rows (n, sr, skew, kurt identical; only V differs):
+  19 of the 21 clear both N=110 and N=296 under V=1/n (KYT-04 and HEN-TAC-CRY-VOLBRK land at 0.9397@296;
+  they are the two that fail), versus 1 of 21 under the measured V.
+- Is the measured V inflated by sampling noise? 25.8% of the cross-sectional variance is sampling variance
+  ((1+SR^2/2)/(n-1), mean n 536). Noise-corrected sd 0.1425 -> sr0@296 0.412. The survivor set does NOT
+  change (still only FU_MULTI_TREND); HRV-ETF-1 rises 0.6154 -> 0.9342, still below 0.95. So the convention,
+  not the noise, decides the count.
+- Decision needed by the gate's author: V = 1/n (null dispersion) or V = measured cross-section (the
+  Bailey/Lopez de Prado reading). Until then the two surfaces can never agree, and neither is "wrong".
+
+**Secondary defect reported, not fixed (generator-side):** strategies.html's FAQ says "Best strategy so far:
+ta_candle_mom_12_1_h20_eq ... status CANDIDATE", but that id is not in the 296-row hub at all (nor is
+keltner_up_h10). Stale generator prose naming rows that no longer exist; the mirror must not hand-edit it or
+the next regen overwrites the fix.
+
+**Verification:** review repo 9da87c5; local gates gate_pbo_dsr PASS (claims=1, passing=1, violations=0),
+render_status_gate --check CLEAN, reconcile --check OK, publish_gate PASSED, snapshot_banner --check 11/13,
+check_code_links OK, ledger integrity OK, ci_anchor_gate OK, js_lint PASSED. Pages deploy + live probe recorded
+in the COMS note for this cycle.
