@@ -1365,3 +1365,43 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
   Pages deploy verification recorded in the cycle note.
 - Next: R18 owner rewrites the falsifier as a testable clause (then delete the allowlist entry);
   BOND/FOREX forward windows remain data acquisition, not a metrics problem.
+
+### Cycle 32 (2026-12-06 21:45 EST) - every ELIMINATED row now names the cause that killed it
+
+- Finding: 16 rows carried status=ELIMINATED beside a falsifier cell that read like a PASS
+  (`evaluated - not triggered` x8, `evaluated - PF 2.69 >= 0.80`, `evaluated - t 1.18 >= 0.00`,
+  `evaluated - excess +3.4%/yr > 0; t 2.13 >= 2.00`, `evaluated - t clause NOT TESTABLE ...`).
+  14 were eliminated by the out-of-sample split, 2 by a withdrawn submission. Their kill switch
+  never fired, but the published cell contradicted the ELIMINATED chip next to it - a reader
+  cannot tell whether the row was killed or survived. (Detected by recomputing every row's
+  status against its falsifier_state; the other audit axes - stored vs recomputed n/mean/t/PF,
+  OOS leaks, duplicate ids, declared-without-ledger at n>=100 - were clean this cycle.)
+- Fix (`tools/strategy_hub.py`, `apply_falsifiers`): when a row is already ELIMINATED and its
+  falsifier was evaluated, the state is rewritten to
+  `evaluated - eliminated via <status_source>; <original evaluation>`. `unparsed` notes are left
+  untouched on purpose: an unevaluable kill switch must keep reading as unevaluable (the n>=100
+  gate watches that prefix), so a provenance rewrite cannot launder it.
+- Gate (review repo `tools/publish_gate.py` section 4, hard): any ELIMINATED row whose
+  `falsifier_state` does not start with TRIGGERED / `evaluated - eliminated via` / `unparsed`
+  fails the build. Metric: `eliminated_without_cause`.
+- Both-ways proof: the shipped 01:23Z hub -> rc1 naming 16 rows (BD-07,
+  BOND_AGGREGATE_CREDIT_MOMENTUM, BOND_DUAL_MOMENTUM, BOND_TIPS_BREAKEVEN_MOMENTUM, CH-C3,
+  CM-10, CR-10, ET-06, ...); the regenerated hub -> rc0
+  `elimination provenance: 100 ELIMINATED row(s), all name a cause`.
+- Regen (`python tools/strategy_hub.py`, cwd fte): 296 rows / 52 agents / 0 validation errors /
+  109,084 embedded trades (unchanged); status mix unchanged (100 ELIMINATED, 70 ACCUMULATING,
+  58 CANDIDATE, 34 BLOCKED_ON_DATA, 22 OBSERVE, 8 RETIRED, 4 GATE). `--check` rc2 baseline
+  unchanged: `296 strategies, 52 agents, 0 errors`; 1 n>=100 unparsed (R18, allowlisted by
+  section 3). Diff is 17 JSON lines + 3 HTML lines: no rows or trades moved.
+- Anchors unchanged after regen: HERMES-N07 3.6 vs 8.6 LAGS; PC-09 11.2 vs 11.9 LAGS;
+  BOND_TLT_TREND 1.9 vs -0.1 BEATS; ETF-SWEEP-1 21.2 vs 9.0 BEATS. 227/296 rows carry
+  `benchmark.ann_method`; the 69 without are n=0/vacuous rows where no benchmark can exist.
+- Gates on the shipped tree: publish_gate PASSED (109,077 ledger rows, null_exit 8.35%,
+  duplicate 2.15%, unparsed total 28), code-links 69 staged / 0 missing, ledger CRITICAL 0,
+  js_lint PASS.
+- Files: fte `tools/strategy_hub.py` + regenerated `docs/strategy_hub/{strategies_hub.json,
+  strategies.html, strategies.json}`; review repo `tools/publish_gate.py` + the mirrored three.
+  `drilldown_v4.html` / `trade_log.csv` / `all_trades.json` unchanged (no trades moved).
+- Next: R18's owner rewrites its falsifier as a testable clause (then drop the allowlist entry);
+  BOND/FOREX forward windows remain data acquisition; the five single-trade ACCUMULATING rows
+  (T-* / LAB-MEMECOIN) cannot carry a benchmark by design (n<5, documented rule).

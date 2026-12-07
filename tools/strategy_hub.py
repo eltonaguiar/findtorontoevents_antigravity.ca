@@ -516,6 +516,17 @@ def apply_falsifiers(rows):
                 s["status_source"] = "falsifier triggered (auto): " + why
                 fired.append((s.get("agent"), s["id"], why))
         elif note:
+            # A row can be ELIMINATED by something other than its falsifier (the
+            # out-of-sample split, a withdrawn submission). Writing the plain
+            # evaluation there produced "evaluated - not triggered" beside an
+            # ELIMINATED status - the cell claims the row survived the very test
+            # that killed it. Name the real cause, keep the evaluation detail,
+            # and leave an 'unparsed' note alone: an unevaluable kill switch must
+            # keep reading as unevaluable (the n>=100 gate watches that prefix).
+            if s.get("status") == "ELIMINATED" and note.startswith("evaluated"):
+                _detail = note[len("evaluated - "):] if note.startswith("evaluated - ") else note
+                note = "evaluated - eliminated via %s; %s" % (
+                    str(s.get("status_source") or "status"), _detail)
             s["falsifier_state"] = note
     return fired
 
