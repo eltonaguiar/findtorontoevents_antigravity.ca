@@ -1293,3 +1293,38 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
 - Next: (1) R18's owner must supply a numeric falsifier; (2) the 5 NOT TESTABLE rows can only be
   armed if the ladder ever publishes a clustered t for a single cluster (it cannot honestly); (3) the
   BOND/FOREX forward windows remain a data-acquisition lane.
+
+### Cycle 30 (2026-12-06) — 8 long-hold rows regain the OOS holdout they silently never got
+- Finding: 22 rows with >=40 dated trades had NO `oos` block. 15 genuinely cannot satisfy the
+  contract (>=30 per side needs ~n>=60), but 8 could - and were skipped anyway. Mechanism:
+  `apply_oos_split` fixed the split at `frac=0.6`, then dropped in-sample trades whose EXIT
+  crosses the cutoff (the leakage guard). A long-hold rule loses many of those, so `ins` fell
+  below 30 and the function `continue`d - publishing the row as untested with no trace in the
+  page.
+- Fix: tools/strategy_hub.py::apply_oos_split now tries 0.6 FIRST (every pre-existing block
+  reproduces byte-identically - measured 0 drift on 174 blocks), then falls back through
+  0.5 / 0.55 / 0.65 / 0.7 / 0.75 / 0.8 and takes the first cut that satisfies the SAME >=30/side
+  contract. The cut used is recorded as `oos.cut_frac` so a reader can audit the split.
+- Result (regen 2026-12-07T01:23:52Z, 296 rows, 0 validation errors, 182 splits checked vs 174):
+  MA_CROSS_RIBBON_QQQ OOS_WEAK (n=32, +0.021%/tr, ct 1.62, PF 2.89);
+  CRYPTO_BTC_TREND OOS_WEAK (n=35, +0.043, ct 1.78, PF 3.28);
+  BD-CREDIT-SPREAD-V2 OOS_WEAK (n=36, +0.530, ct None, PF 1.89);
+  FOREX_EURUSD_TREND OOS_WEAK (n=32, +0.000, ct 0.06, PF 1.05) - already ELIMINATED;
+  BOND_CURVE_STEEPENER OOS_WEAK (n=33, +0.005, ct 0.56, PF 1.30) - already ELIMINATED;
+  GOLD_SILVER_RATIO_MR OOS_FAILS (n=30, -0.003, PF 0.88);
+  MEMECOIN_RSI_REVERSAL OOS_FAILS (n=36, -0.036, PF 0.57);
+  PC-01_rv5 OOS_FAILS (n=36, -2.997%/trade, ct -1.58, PF 0.39) -> ACCUMULATING becomes
+  ELIMINATED via `out-of-sample split` (its cycle-28 ledger now has a holdout that rejects it).
+- Regression restored in the same commit: the 01:15Z exploration-cron regen had reverted the 8
+  cycle-29 falsifier eliminations to live status (its checkout lacked the cycle-29 parser). This
+  push carries them back: HEN-TAC-CRY-{KELTNER,DONCH20,MOM12}, HEN-TAC-ETF-RSI2,
+  R6_crypto_rp_mom_top3, HERMES-CRYPTO-ALT-CROSS-MOM, CH-B2, CH-C5.
+- Gates: fte ci_anchor_gate 4/4 (8.6 / 11.9 / -0.1 / 9.0); `--check` rc2 on the one pre-existing
+  R18 unparsed falsifier (unchanged baseline). Review repo: js_lint PASS, code-links 69 staged /
+  0 missing, ledger CRITICAL 0, publish_gate PASSED (109,077 rows, null_exit 8.35%).
+- Deploy: fte 7b21e1988591; review 81f7bfe; Pages run 47728965222 SUCCESS. Live hub
+  2026-12-07T01:23:52Z / 296 rows / 182 `cut_frac`-stamped splits / 8 restored eliminations;
+  strategies.html, strategies.json, drilldown_v4.html, trade_log.csv all 200.
+- Next: R18_crypto_monthly_rp_mom is the last n>=100 falsifier the board cannot evaluate (owner
+  supplies a numeric clause); durable follow-up = make publish_gate fail when that count rises
+  above 1 so a stale-generator regen cannot silently re-blank kill switches.
