@@ -757,6 +757,140 @@ def bracket_audit(rows):
             "driftless_target_share": 33.3}
 
 
+LEDGER_TWIN_MIN_N = 10     # a pair needs at least this many fills in the smaller row
+LEDGER_TWIN_SHARE = 0.60   # share of the SMALLER row's fills that must be shared
+LEDGER_TWIN_NEAR = 0.99    # shared share in BOTH directions = (near) identical ledger
+
+
+def _ledger_triple(t):
+    """(symbol, entry, exit) for a cross-row ledger comparison, or None.
+
+    A blank symbol cannot pair two rows. Thirty rows ship trades with no symbol at
+    all, and keying them on str(None) made every one of their date pairs look
+    shared: the old audit put CM-02 (COMMODITY) beside FX-05 (FOREX) as a
+    "duplicate ledger" although their nets differ by up to 35 pp on the shared
+    dates. Missing inputs are excluded and counted, never paired.
+    """
+    sym = str(t.get("symbol") or t.get("ticker") or "").strip()
+    if not sym:
+        return None
+    e, x = _trade_entry_key(t), _trade_exit_key(t)
+    if not e or not x:
+        return None
+    return (sym, str(e), str(x))
+
+
+def cross_ledger_audit(rows, min_n=LEDGER_TWIN_MIN_N, share=LEDGER_TWIN_SHARE):
+    """Rows whose ledgers are the same trades, one contained in the other, or overlap.
+
+    Three different findings were being reported as one "duplicate ledger":
+      * identical / near-identical - the SAME closed fills under two row ids. The
+        same strategy counted twice. Measured 2026-12-07: CM-05 (COMMODITY) and
+        ET-10 (ETF) are the same 170 GC=F/SI=F fills and differ only in the
+        modelled cost (12 vs 8 bps); HEN-TAC-CRY-KELTNER and KYT-01 are the same
+        289 fills with identical n/mean/t/pf.
+      * contained / contains - every fill of the smaller row appears in the larger
+        one (MTF20-50's 1,859 fills all sit inside VOLTREND20's 4,412). Same signal
+        engine, wider rule - dependent evidence, not independent confirmation.
+      * overlap - at least 60% of the smaller row's fills are shared with no
+        containment (ET-01/ET-02, ETF-SWEEP-1/-2).
+
+    One shared date is NOT a finding: two rules holding the same instrument for
+    the same N bars enter and exit on the same day by coincidence, so a pair needs
+    the threshold share of the SMALLER row.
+    """
+    sets, cls = {}, {}
+    dropped_no_symbol = 0
+    for s in rows:
+        tr = (s.get("evidence") or {}).get("trades") or []
+        if not tr:
+            continue
+        st, dropped = set(), False
+        for t in tr:
+            k = _ledger_triple(t)
+            if k is None:
+                dropped = True
+                continue
+            st.add(k)
+        if dropped:
+            dropped_no_symbol += 1
+        if st:
+            sets[s["id"]] = st
+            cls[s["id"]] = s.get("asset_class")
+    pairs = []
+    ids = sorted(sets)
+    for i in range(len(ids)):
+        a, A = ids[i], sets[ids[i]]
+        if len(A) < min_n:
+            continue
+        for j in range(i + 1, len(ids)):
+            b, B = ids[j], sets[ids[j]]
+            inter = len(A & B)
+            small = min(len(A), len(B))
+            if inter < min_n or inter < share * small:
+                continue
+            if A == B:
+                ka = kb = "identical"
+            elif inter >= LEDGER_TWIN_NEAR * len(A) and inter >= LEDGER_TWIN_NEAR * len(B):
+                ka = kb = "near_identical"
+            elif A > B:
+                ka, kb = "contains", "contained"
+            elif B > A:
+                ka, kb = "contained", "contains"
+            else:
+                ka = kb = "overlap"
+            pairs.append({
+                "a": a, "b": b, "kind_a": ka, "kind_b": kb,
+                "n_a": len(A), "n_b": len(B), "shared": inter,
+                "share_a_pct": round(100.0 * inter / len(A), 1),
+                "share_b_pct": round(100.0 * inter / len(B), 1),
+                "class_a": cls[a], "class_b": cls[b],
+                "cross_class": cls[a] != cls[b],
+            })
+    rank = {"identical": 0, "near_identical": 1, "contained": 2,
+            "contains": 3, "overlap": 4}
+    raw = {}
+    for p in pairs:
+        for side, other, kind in (("a", "b", p["kind_a"]), ("b", "a", p["kind_b"])):
+            raw.setdefault(p[side], []).append({
+                "kind": kind, "peer": p[other], "peer_class": p["class_" + other],
+                "cross_class": p["cross_class"], "shared": p["shared"],
+                "n_this": p["n_" + side], "n_peer": p["n_" + other],
+                "share_of_this_pct": p["share_" + side + "_pct"],
+                "share_of_peer_pct": p["share_" + other + "_pct"]})
+    per_row = {}
+    for rid, blks in raw.items():
+        blks.sort(key=lambda x: (rank[x["kind"]], -x["shared"], x["peer"]))
+        top = dict(blks[0])
+        top["peers"] = blks
+        per_row[rid] = top
+    counts = {
+        "identical": sum(1 for p in pairs if p["kind_a"] == "identical"),
+        "near_identical": sum(1 for p in pairs if p["kind_a"] == "near_identical"),
+        "containment": sum(1 for p in pairs if "contained" in (p["kind_a"], p["kind_b"])),
+        "overlap": sum(1 for p in pairs if p["kind_a"] == "overlap"),
+        "cross_class": sum(1 for p in pairs if p["cross_class"]),
+    }
+    return {"pairs": pairs, "per_row": per_row, "counts": counts,
+            "rows_compared": len(sets), "rows_dropped_no_symbol": dropped_no_symbol}
+
+
+def stamp_ledger_twins(rows):
+    """Attach the measured cross-row ledger relationship to every row it applies to."""
+    audit = cross_ledger_audit(rows)
+    for s in rows:
+        blk = audit["per_row"].get(s["id"])
+        if not blk:
+            continue
+        s["ledger_twin"] = blk
+        ev = s.setdefault("evidence", {})
+        ev["ledger_twin"] = {k: blk.get(k) for k in
+                             ("kind", "peer", "peer_class", "cross_class", "shared",
+                              "n_this", "n_peer", "share_of_this_pct",
+                              "share_of_peer_pct")}
+    return audit
+
+
 def load_registry():
     import importlib.util
     spec = importlib.util.spec_from_file_location("reg", REGISTRY)
@@ -1538,8 +1672,19 @@ def reclassify_from_trades(rows, default_tier=None):
                 # OPTIONS_VXX_CONTANGO_TREND were promoted to CANDIDATE on
                 # exactly this number). t_iid is kept for diagnostics.
                 t = None
-            headline_mean = ev.get("mean_net_pct")
-            headline_n = ev.get("n")
+            # reclassify_from_trades() runs more than once per render (the DSR /
+            # multiplicity pass calls it again). On the second call ev["n"] and
+            # ev["mean_net_pct"] already hold THIS hub's recompute, so reading them
+            # as "the submission's headline" erased the claim and left stale
+            # ledger_vs_headline_pf deltas behind (ET-06 carried a -1.88 PF delta on
+            # identical numbers). Capture the submission once, then always read it.
+            _sub = ev.get("headline_submitted")
+            if not isinstance(_sub, dict):
+                _sub = {"n": ev.get("n"), "mean_net_pct": ev.get("mean_net_pct"),
+                        "pf": ev.get("pf")}
+                ev["headline_submitted"] = _sub
+            headline_mean = _sub.get("mean_net_pct")
+            headline_n = _sub.get("n")
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
             ev["t"] = round(t, 2) if t is not None else None
             ev["t_iid"] = round(t_iid, 2) if t_iid is not None else None
@@ -1586,7 +1731,7 @@ def reclassify_from_trades(rows, default_tier=None):
                             % (_dw, _ledger_win, _gap))
             # Always recompute PF from ledger sums (never trust a submitted PF, and
             # never use win-count/loss-sum — that printed 0.28/0.48 on 2.x books).
-            headline_pf = ev.get("pf")
+            headline_pf = _sub.get("pf")
             _w = sum(v for v in nets if v > 0)
             _l = abs(sum(v for v in nets if v <= 0))
             pf = round(_w / _l, 2) if _l else None
@@ -1600,11 +1745,15 @@ def reclassify_from_trades(rows, default_tier=None):
             # the deduped net ledger and keep the submission's number, when it existed,
             # as winrate_claim_pct so the withdrawal is auditable.
             _wr_claim = None
-            for _wk in ("winrate_pct", "win_pct", "win_rate_pct", "win_rate", "wr"):
-                _wv = ev.get(_wk)
-                if isinstance(_wv, (int, float)):
-                    _wr_claim = float(_wv)
-                    break
+            _wv_prev = ev.get("winrate_claim_pct")
+            if isinstance(_wv_prev, (int, float)):
+                _wr_claim = float(_wv_prev)
+            if _wr_claim is None:
+                for _wk in ("winrate_pct", "win_pct", "win_rate_pct", "win_rate", "wr"):
+                    _wv = ev.get(_wk)
+                    if isinstance(_wv, (int, float)):
+                        _wr_claim = float(_wv)
+                        break
             wr = round(100.0 * sum(1 for v in nets if v > 0) / n, 2)
             ev["winrate_pct"] = wr
             if _wr_claim is not None:
@@ -1634,6 +1783,8 @@ def reclassify_from_trades(rows, default_tier=None):
                 _wr_is_frac = (_wr_claim <= 1.0 and wr >= 5.0)
                 _wr_norm = round(_wr_claim * 100.0, 2) if _wr_is_frac else round(_wr_claim, 2)
                 _wr_delta = round(wr - _wr_norm, 2)
+                if abs(_wr_delta) <= HEADLINE_WINRATE_TOL_PP:
+                    s.pop("winrate_mismatch", None)
                 if abs(_wr_delta) > HEADLINE_WINRATE_TOL_PP:
                     s["winrate_mismatch"] = {
                         "submitted_pct": round(_wr_claim, 2),
@@ -1660,15 +1811,24 @@ def reclassify_from_trades(rows, default_tier=None):
             ev["headline"] = {"n": headline_n, "mean_net_pct": headline_mean,
                               "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None,
                               "pf": headline_pf}
-            if isinstance(headline_mean, (int, float)) and abs(headline_mean - mean) > 1e-6:
-                ev["ledger_vs_headline"] = round(mean - headline_mean, 4)
-            if isinstance(headline_pf, (int, float)) and pf is not None and abs(headline_pf - pf) > 1e-6:
-                ev["ledger_vs_headline_pf"] = round(pf - headline_pf, 4)
+            # Deltas are recomputed from the CURRENT pass, never read back from ev:
+            # a stale ledger_vs_headline_pf from an earlier pass flagged rows whose
+            # numbers now agree.
+            _hm = (round(mean - headline_mean, 4)
+                   if isinstance(headline_mean, (int, float)) else None)
+            _hp = (round(pf - headline_pf, 4)
+                   if isinstance(headline_pf, (int, float)) and pf is not None else None)
+            if _hm is not None and abs(_hm) > 1e-6:
+                ev["ledger_vs_headline"] = _hm
+            else:
+                ev.pop("ledger_vs_headline", None)
+            if _hp is not None and abs(_hp) > 1e-6:
+                ev["ledger_vs_headline_pf"] = _hp
+            else:
+                ev.pop("ledger_vs_headline_pf", None)
             # Material disagreement between the submission's headline and this hub's
             # recompute becomes a row-level fact (published in the hub JSON, rendered
             # as a HEADLINE OFF chip, enforced by review tools/publish_gate.py).
-            _hm = ev.get("ledger_vs_headline")
-            _hp = ev.get("ledger_vs_headline_pf")
             if ((isinstance(_hm, (int, float)) and abs(_hm) > HEADLINE_MEAN_TOL_PP)
                     or (isinstance(_hp, (int, float)) and abs(_hp) > HEADLINE_PF_TOL)):
                 s["headline_mismatch"] = {
@@ -1683,6 +1843,10 @@ def reclassify_from_trades(rows, default_tier=None):
                     "delta_pf": _hp,
                     "tolerance": {"mean_pp": HEADLINE_MEAN_TOL_PP, "pf": HEADLINE_PF_TOL},
                 }
+            else:
+                # A later pass can bring the numbers into agreement; a flag that
+                # survives that is a false accusation on the page.
+                s.pop("headline_mismatch", None)
             s["evidence"] = ev
             _tiers = {tr.get("tier") for tr in tr if tr.get("tier")}
             tier = list(_tiers)[0] if len(_tiers) == 1 else None
@@ -2114,6 +2278,15 @@ def class_performance(rows):
     same fill twice; the class totals are deduplicated here and the count is reported
     in duplicate_fills_removed so the difference from closed_n is visible.
     """
+    # A fill can be published under two asset classes: CM-05 (COMMODITY) and ET-10
+    # (ETF) are the same 170 GC=F/SI=F fills. The per-class ledgers are deduplicated
+    # WITHIN a class, so a row whose ledger crosses a class boundary makes the class
+    # strip read as disjoint evidence when it is not. Counted from the pair audit
+    # (identical / contained / overlapping ledgers), not from raw date coincidences:
+    # two unrelated rules on SPY share dates without being each other's evidence.
+    _lt_audit = cross_ledger_audit(rows)
+    _xclass_rows = {rid: blk for rid, blk in _lt_audit["per_row"].items()
+                    if blk.get("cross_class")}
     out = {}
     for c in CLASSES:
         rs = [s for s in rows if s["asset_class"] == c]
@@ -2176,6 +2349,9 @@ def class_performance(rows):
             sd = (sum((x - mu) ** 2 for x in cmeans) / (len(cmeans) - 1)) ** 0.5
             if sd > 0:
                 lct = round(mu / (sd / len(cmeans) ** 0.5), 2)
+        _xclass = sum(min(int(_xclass_rows[s["id"]].get("shared") or 0),
+                          int((s.get("evidence") or {}).get("n") or 0))
+                      for s in rs if s["id"] in _xclass_rows)
         book = class_capital_book(pooled)
         rec = {"strategies": len(rs), "with_closed_evidence": with_ev,
                "baselines_excluded": baselines, "closed_n": int(den),
@@ -2185,6 +2361,7 @@ def class_performance(rows):
                "ledger_mean_net_pct": round(lmean, 4) if lmean is not None else None,
                "ledger_cluster_t": lct,
                "duplicate_fills_removed": dup_removed,
+               "cross_class_shared_fills": _xclass,
                "pooled_pf": round(pf, 3) if pf is not None else None}
         if book:
             rec.update({"capital_n": book["n"], "capital_days": book["days"],
@@ -3964,40 +4141,37 @@ def audit_issues_panel(rows):
         for t in tr:
             k = (str(t.get("symbol")), str(t.get("entry_ts")), str(t.get("exit_ts")))
             trip.setdefault(k, set()).add(s["id"])
-    # Duplicate = one rows ledger is (largely) a copy of another rows. Not one shared
-    # trade: strategies that hold N bars and enter the same day legitimately share
-    # (symbol, entry, exit) triples by coincidence, so a single-triple overlap is
-    # flagged as a false positive.
-    triple_sets = []
-    for s in rows:
-        tr = (s.get("evidence") or {}).get("trades") or []
-        st = {(str(t.get("symbol")), str(t.get("entry_ts")), str(t.get("exit_ts"))) for t in tr}
-        if st:
-            triple_sets.append((s["id"], st))
-    triple_sets.sort(key=lambda x: len(x[1]))
-    dupes = set()
-    for i in range(len(triple_sets)):
-        a_id, a = triple_sets[i]
-        if len(a) < 10:
-            continue
-        for j in range(i + 1, len(triple_sets)):
-            b_id, b = triple_sets[j]
-            if len(b) < len(a) or len(a & b) >= 0.6 * len(a):
-                if len(b) >= len(a):
-                    dupes.add(frozenset((a_id, b_id)))
-    dupes = sorted(dupes)
+    # Cross-row ledger relationships are computed by cross_ledger_audit(): identical
+    # ledgers (the same fills under two row ids), containment (one row's trades all
+    # sit inside another's) and plain overlap are different findings and are now
+    # reported as such. Rows whose trades carry no symbol are excluded and counted,
+    # because str(None) used to pair them on dates alone.
+    _lt = cross_ledger_audit(rows)
+    _ident = [p for p in _lt["pairs"] if p["kind_a"] == "identical"]
+    _near = [p for p in _lt["pairs"] if p["kind_a"] == "near_identical"]
+    _cont = [p for p in _lt["pairs"] if "contained" in (p["kind_a"], p["kind_b"])]
+    _over = [p for p in _lt["pairs"] if p["kind_a"] == "overlap"]
+
+    def pair_txt(ps):
+        out = "; ".join("%s vs %s (%d fill(s) shared%s)" % (
+            p["a"], p["b"], p["shared"],
+            ", %s/%s" % (p["class_a"], p["class_b"]) if p["cross_class"] else "")
+            for p in sorted(ps, key=lambda x: -x["shared"])[:8])
+        if len(ps) > 8:
+            out += " &hellip; +%d more" % (len(ps) - 8)
+        return html.escape(out)
     shared = sorted(((k, v) for k, v in code_paths.items() if v > 1), key=lambda x: -x[1])
 
     def ids(lst):
         more = (" &hellip; +%d more" % (len(lst) - 12)) if len(lst) > 12 else ""
         return html.escape(", ".join(lst[:12])) + more
 
-    def sect(title, items, body):
+    def sect(title, items, body, unit="row(s)"):
         if not items:
             return ("<div class='fresh' style='border-color:#238636'><b>%s</b> "
                     "&mdash; none found.</div>" % title)
-        return ("<div class='err'><b>%s</b> (%d row(s)) &mdash; %s</div>"
-                % (title, len(items), body))
+        return ("<div class='err'><b>%s</b> (%d %s) &mdash; %s</div>"
+                % (title, len(items), unit, body))
 
     parts = ["<div class='fresh'><b>Audit issues &mdash; computed at render time from the "
              "ledgers</b> (the page lists its own defects instead of hiding them):</div>"]
@@ -4010,11 +4184,19 @@ def audit_issues_panel(rows):
                       unlevelled, ids(unlevelled)))
     parts.append(sect("No machine-evaluable falsifier at n&ge;30 (the machine cannot kill these rows)",
                       unparsed, ids(unparsed)))
-    dupe_txt = "; ".join(" vs ".join(sorted(d)) for d in dupes[:8])
-    if len(dupes) > 8:
-        dupe_txt += " &hellip; +%d more" % (len(dupes) - 8)
-    parts.append(sect("Duplicate ledgers (identical symbol + entry + exit across different rows)",
-                      dupes, html.escape(dupe_txt)))
+    parts.append(sect("Identical ledgers (the same closed fills published under two row ids)",
+                      _ident, pair_txt(_ident), "pair(s)"))
+    parts.append(sect("Nearly identical ledgers (at least 99% of both rows' fills shared)",
+                      _near, pair_txt(_near), "pair(s)"))
+    parts.append(sect("One row's ledger is entirely contained in another's (same signals, "
+                      "wider rule)", _cont, pair_txt(_cont), "pair(s)"))
+    parts.append(sect("Ledgers sharing at least 60% of the smaller row's fills (dependent "
+                      "evidence)", _over, pair_txt(_over), "pair(s)"))
+    parts.append("<div class='meta'>Cross-row ledger check: %d row(s) compared on "
+                 "symbol + entry + exit; %d row(s) excluded because their trades carry no "
+                 "symbol; %d pair(s) cross an asset-class boundary.</div>"
+                 % (_lt["rows_compared"], _lt["rows_dropped_no_symbol"],
+                    _lt["counts"]["cross_class"]))
     if shared:
         cp_rows = "".join("<tr><td><code>%s</code></td><td class='num'>%d</td></tr>"
                           % (html.escape(k), v) for k, v in shared[:12])
@@ -4624,6 +4806,21 @@ def render(rows, errors, agents):
         counts = {}
         for _s in rows:
             counts[_s["status"]] = counts.get(_s["status"], 0) + 1
+    # Cross-row ledger siblings (identical / contained / overlapping ledgers) are
+    # stamped before the payload is written so the chip, the drilldown and the
+    # machine-readable hub all carry the same disclosure.
+    _twin_audit = stamp_ledger_twins(rows)
+    if _twin_audit["pairs"]:
+        print("ledger twins: %d row(s) compared, %d pair(s) disclosed (%d identical, "
+              "%d near-identical, %d containment, %d overlap; %d cross-class); "
+              "%d row(s) without a symbol excluded from pairing"
+              % (_twin_audit["rows_compared"], len(_twin_audit["pairs"]),
+                 _twin_audit["counts"]["identical"],
+                 _twin_audit["counts"]["near_identical"],
+                 _twin_audit["counts"]["containment"],
+                 _twin_audit["counts"]["overlap"],
+                 _twin_audit["counts"]["cross_class"],
+                 _twin_audit["rows_dropped_no_symbol"]))
     _recs = trade_records(rows)
     _closed_total = len(_recs)  # canonical closed-trade count: per-trade ledger rows
 
@@ -4996,6 +5193,32 @@ def render(rows, errors, agents):
                        _bcs.get("ambiguous_no_tie_break", 0)))
             _flags += ("<br><span class='stale' title='%s'>BRACKET UNLEVELLED</span>"
                        % html.escape(_bct, quote=True))
+        # Cross-row ledger relationship: identical fills under two row ids are the
+        # same strategy counted twice; containment/overlap is dependent evidence.
+        _ltw = s.get("ledger_twin") or {}
+        _ltk = _ltw.get("kind")
+        _ltt = ""
+        if _ltk in ("identical", "near_identical"):
+            _ltt = ("%d of this row's %d closed fill(s) are also published by %s (%s) - "
+                    "the same trades, not independent evidence.%s"
+                    % (int(_ltw.get("shared") or 0), int(_ltw.get("n_this") or 0),
+                       _ltw.get("peer"), _ltw.get("peer_class"),
+                       " The two rows also disagree on asset class, so one of the class "
+                       "labels is wrong and the fills are counted twice in the class strip."
+                       if _ltw.get("cross_class") else ""))
+            _ltl = "CLASS CONFLICT" if _ltw.get("cross_class") else "SAME LEDGER"
+        elif _ltk in ("contained", "contains", "overlap"):
+            _ltt = ("%d fill(s) shared with %s (%s): %d of this row's %d and %d of the "
+                    "peer's %d overlap - dependent evidence, so the two rows are not two "
+                    "independent tests."
+                    % (int(_ltw.get("shared") or 0), _ltw.get("peer"),
+                       _ltw.get("peer_class"), int(_ltw.get("shared") or 0),
+                       int(_ltw.get("n_this") or 0), int(_ltw.get("shared") or 0),
+                       int(_ltw.get("n_peer") or 0)))
+            _ltl = "CLASS OVERLAP" if _ltw.get("cross_class") else "SHARED LEDGER"
+        if _ltt:
+            _flags += ("<br><span class='stale' title='%s'>%s</span>"
+                       % (html.escape(_ltt, quote=True), _ltl))
         if _gmean is None:
             gcell = "<span class='ext'>&mdash;</span>"
         else:
@@ -5029,6 +5252,9 @@ def render(rows, errors, agents):
             # Bracket states per row: how many of this row's STOP/TARGET exits can be
             # re-derived, and in which measured bucket the rest sit.
             "bracket_coverage": s.get("bracket_coverage"),
+            # Cross-row ledger disclosure: kind (identical/contained/overlap), the peer
+            # row and how many fills are shared, so the drilldown can show it too.
+            "ledger_twin": s.get("ledger_twin"),
             # The submission's published headline beside this hub's recompute: the
             # drilldown is where a reader checks a number, so the claim and the
             # difference have to travel with it (see HEADLINE OFF chip).
@@ -5232,9 +5458,12 @@ def render(rows, errors, agents):
                 ("%d" % _ml) if _ml is not None else "&mdash;",
                 d["with_closed_evidence"], d["strategies"],
                 d.get("baselines_excluded") or 0,
-                (" &middot; %d duplicate fill(s) removed"
-                 % d["duplicate_fills_removed"])
-                if d.get("duplicate_fills_removed") else ""))
+                ((" &middot; %d duplicate fill(s) removed"
+                  % d["duplicate_fills_removed"])
+                 if d.get("duplicate_fills_removed") else "")
+                + ((" &middot; %d fill(s) also published under another class"
+                    % d["cross_class_shared_fills"])
+                   if d.get("cross_class_shared_fills") else "")))
     strip_html = "".join(cards)
     lb = payload["class_baseline_leaderboard"]
     def _lbrow(x):
