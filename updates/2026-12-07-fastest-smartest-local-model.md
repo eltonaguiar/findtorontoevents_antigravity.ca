@@ -280,3 +280,69 @@ python3 tools/local_model_quality_gate.py \
   --models granite4:micro,granite3.3:2b,gemma3:1b,gemma3:270m \
   --out reports/localmodelbench_2026-12-07/gate_v2_smart1b.json
 ```
+
+---
+
+## 9. Does a bigger total with a small active set break the frontier?
+
+§8 left the smart frontier flat at 115–119 tok/s. The obvious remaining hope is a *large
+total / small active* MoE: 20–35 B of weights with ~3 B active should cost the bandwidth of
+3 B and buy the knowledge of 30 B. Three models of exactly that class were already on disk,
+so they were put through the identical gate, one at a time, same seed, 8k context.
+
+| model | total / active | file | tok/s | tok/answer | s/answer | knowledge | code | json | format | composite | tier |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `qwen3.5:35b-a3b` | 35 B / ~3 B | 22 GB | **87.9** | 3 | 0.15 | **15/16** | **27/27** | 1 | 2/2 | **98.4** | BUILD-READY |
+| `qwen3:30b-a3b` | 30.5 B / 3.3 B | 18 GB | 85.2 | 265 | 3.45 | 14/16 | 24/27 | 1 | 0/2 | 83.5 | BUILD-READY |
+| `gpt-oss:20b` | 21 B / 3.6 B | 12 GB | 60.5 | 73 | 1.39 | 14/16 | **27/27** | 1 | 0/2 | 86.9 | BUILD-READY |
+| `qwen3-coder:30b-top6` (reference) | 30.5 B / top-6 | 18.56 GB | **114.8** | 3 | 0.08 | 15/16 | 27/27 | 1 | 2/2 | 98.4 | BUILD-READY |
+
+**No. The frontier does not move.** The best of the class is 87.9 tok/s — **23 % slower**
+than the top-6 coder — and the worst is 60.5, less than half. Nothing in the class reached
+100, let alone 200.
+
+**The 35 B is not just slower, it is dominated.** `qwen3.5:35b-a3b` ties `qwen3-coder:30b-top6`
+exactly: same 98.4 composite, same 15/16 knowledge, same 27/27 executed code, same strict
+JSON, same 2/2 format. It reaches that tie with a **22 GB** resident model instead of
+18.56 GB and at **87.9 tok/s** instead of 114.8. There is no axis on which it wins.
+
+**The other two only look BUILD-READY.** `qwen3:30b-a3b` and `gpt-oss:20b` pass the tier rule
+on the strength of code and needle scores, but both score **0/2 on format compliance** and
+both are thinking-bound: 265 and 73 tokens per answered question. `gpt-oss:20b` costs
+**1.39 s per answer** against 0.15 s for the 35 B. A model that cannot emit a bare `READY`
+and spends a second per short answer is not an agent-loop model, whatever its composite says.
+
+### Why the class cannot win
+
+§2 measured this box's expert-gather ceiling at **189–192 GB/s** on the 30 B MoE, against
+250–282 GB/s for dense models of the same size. Throughput in this class is
+
+```
+tok/s  =  gather bandwidth  /  bytes moved per token
+```
+
+Adding *total* parameters at a constant *active* count does not add arithmetic per token — it
+adds bytes: larger always-on attention and embedding weights, and a wider expert set to
+gather from. The gather path is already saturated, so the only two ways out are more gather
+bandwidth (not available on this box) or fewer bytes per token. That second lever is exactly
+what the top-6 patch is: it drops one of eight experts per token and moves 99.6 → 114.8. It
+is still the only change in this whole investigation that moved the number.
+
+So the practical table for this box is now closed:
+
+| you want | model | footprint | tok/s | knowledge |
+|---|---|---:|---:|---:|
+| smallest that is still an agent | `granite4:micro` | **2.10 GB** | 118.7 | 11/16 |
+| fastest *and* smartest | `qwen3-coder:30b-top6` | 18.56 GB | **114.8** | 15/16 |
+| max knowledge | `qwen3-coder:30b` | 18.56 GB | 99.6 | 16/16 |
+| bigger MoE, no gain | `qwen3.5:35b-a3b` | 22 GB | 87.9 | 15/16 |
+
+Caveat on this section: one gate run per model (~50 calls each, median tok/s), 8k context,
+one box, models run individually. The 3 % gap between `granite4:micro` and top-6 is inside
+noise; the 23 % gap between the second-best MoE and top-6 is not.
+
+```bash
+python3 tools/local_model_quality_gate.py \
+  --models qwen3.5:35b-a3b,qwen3:30b-a3b,gpt-oss:20b \
+  --out reports/localmodelbench_2026-12-07/gate_v2_moe35b.json
+```
