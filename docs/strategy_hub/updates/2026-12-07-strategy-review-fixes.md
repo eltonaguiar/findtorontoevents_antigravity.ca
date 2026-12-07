@@ -518,3 +518,125 @@ closes (KYT-06 / KYT-05R start 2026-12-08).
   requirement), tools/publish_gate.py (comment correction). fte: this block.
 - Next: (a) unadjusted OHLC panel (still unblocks 50 of 173 basis-unmeasurable strategies); (b) ~371 residual
   outside fills; (c) T1 flips on the first forward trade 2026-12-08; (d) hub_variation_lab.fetch() cache-window reuse.
+
+## Cycle 54 (13:20-13:55 EST) - a later-window cache can no longer truncate an earlier recompute; guard proven on real EURUSD bars
+
+**Finding.** The queue item (d) from cycle 53. Both daily-bar fetchers that stamp hub rows
+(`tools/hub_variation_lab.py::fetch`, `tools/hermes_z_fade_vix25.py::fetch`) reused ANY cache file
+over 2 KB without recording which window it was written for. A cache built for a later `start` was
+therefore served to an earlier recompute, silently shortening history. That is not a cosmetic bug:
+the rules are stateful (z-score lookbacks of 100-300 bars), so on a short frame they open far fewer
+legs, and a variant whose cache was written for a 2026 window reads as "no signals" rather than
+"wrong window". `tools/hub_prereg_forward.py` had already worked around it by namespacing its cache
+directory per `fetch_start`; `tools/hub_trade_shape.py` and `tools/hub_row_reconcile.py` pass a
+shared `--cache` straight into the same `fetch` and had no protection.
+
+**Real-data proof (yfinance EURUSD=X, downloaded this cycle, 2,064 bars 2019-01-01..2026-12-07).**
+`z_fade(200, 1.0)` at 3 bps:
+
+| code path | cache used | bars | trades |
+|---|---|---|---|
+| pre-fix `fetch` | later-window cache (2026-01-02 onward, 21,053 B) | 242 | **0** |
+| guarded `fetch` (this cycle) | same file | 2,064 (refetched) | **20** |
+| guarded `fetch` | full cache | 2,064 | 20 |
+
+The pre-fix path reports zero trades and prints nothing; the guarded path prints
+`CACHE TOO SHORT EURUSD=X starts 2026-01-02, 2019-01-01 requested - refetching` and restores the
+20-trade ledger exactly.
+
+**Fix.** A cached frame that does not reach back to the requested `start` (7-day tolerance for
+weekends/holidays) is refetched ONCE at the requested start and the cache file is healed. If the
+refetch still does not reach it, the symbol itself has no earlier bars: one `SHORT HISTORY <sym>
+starts <date> (<date> requested)` line is printed and the frame is returned as-is - loud, never
+fatal, and never a silent assumption. Fixed inside `fetch()` rather than at each call site because
+three importers share it (`hub_prereg_forward`, `hub_trade_shape`, `hub_row_reconcile`); a
+call-site patch leaves the next importer exposed.
+
+**Verification (committed as `tools/verify_fetch_window_guard.py`, exit 0 = guard behaves).**
+Runs both modules against synthetic caches with `yf.download` monkeypatched, and keeps the pre-fix
+logic in the harness to prove the test has teeth:
+
+| case | assertion | result |
+|---|---|---|
+| A full cache, start inside it | 0 downloads, frame returned unchanged (row count identical) | PASS x2 |
+| B later-window cache | exactly 1 refetch at the requested start, frame healed, `CACHE TOO SHORT` emitted | PASS x2 |
+| C symbol genuinely short | exactly 1 refetch, `SHORT HISTORY` emitted, no crash, no refetch loop | PASS x2 |
+| D pre-fix code, same cache | 0 downloads, truncated frame returned - defect reproduces | PASS |
+| E `volume=True` namespace | `v_` cache still guarded, `Volume` column preserved | PASS |
+
+Case A is the regression guarantee for published rows: when the cache already covers the window the
+new code makes zero downloads and returns the identical frame, so no existing artifact's numbers can
+move because of this change.
+
+**Published artifacts audited (no number changes this cycle).** `docs/strategy_hub/variations.json`
+built 2026-12-03 from 2019-01-01 (z_fade 200/1.0 n=145), `trade_shape.json` (n=148, 2017-01-01 feed
+per `row_reconcile.json`) and `row_reconcile.json` all sit on full-window caches, so the latent defect
+has not corrupted a published figure. No regen was run: the only behaviour change is on caches that
+are too short, which case A proves are not in play here.
+
+**Mirror.** `docs/code/tools/hub_variation_lab.py` and `docs/code/tools/hermes_z_fade_vix25.py` in the
+review repo carry the guarded versions, so the row HEN-Z_FADE_200_09_VIX25's published code path is
+the code that was actually verified.
+
+**Next:** (a) unadjusted OHLC panel (unblocks 50 of 173 basis-unmeasurable strategies); (b) ~371
+residual outside fills (491 outside - 120 on bars whose own close is outside H/L); (c) T1 flips on the
+first forward trade 2026-12-08; (d) done this cycle.
+
+## Cycle 55 (2026-12-07 14:01-14:35 EST) - fill containment measured on the full priced ledger (queue item a)
+
+**Finding.** The queue item was "unadjusted OHLC panel unblocks 50 of 173 basis-unmeasurable
+strategies". Building the panel exposed a measuring defect in front of it: the basis ratio divided
+`entry_px` by the EXIT bar's close, so it carried the trade's own return. Every engine whose median
+trade moves more than 0.5% was excluded as a "price basis mismatch" - 42,161 of 78,585 exact-stamped
+fills. The excluded class included engines that matched the cache exactly: HERMES-CRYPTO-VOLTREND20 /
+BTC-USD medians were entry/exit-close 0.9837 (excluded, 4,025 fills) but entry/entry-close 1.0000 and
+exit/exit-close 1.0000. So the published "98.65% inside on 36,424 fills" was measured on a subset
+biased toward near-flat trades.
+
+**Fix (tools/ledger_reconcile.py).**
+1. Basis is judged from BOTH legs - medians of `entry_px / entry-bar close` and
+   `exit_px / exit-bar close` - per (strategy, symbol) cell (year cell >= 3, cell >= 5, symbol >= 50),
+   fit = within 2% of 1.0. The two populations are far apart: a matching panel reads 0.9964-1.0004, a
+   dividend basis difference reads 0.77-1.36.
+2. Two panels, chosen per cell. `tools/build_price_panel.py --panel raw` builds an unadjusted
+   (`auto_adjust=False`, `actions=False`) panel beside the adjusted one, same 75-symbol universe,
+   yfinance, 0 failures, per-file sha256 manifest pinned in the artifact
+   (`manifest_sha256 e40d38bdfd7de62e...`, fetched 2026-12-07T19:04:46Z).
+
+**Measured (canonical ledger 105,026 dated trades, all inputs sha-stamped in the artifact).**
+
+| | withdrawn (pre-fix) | corrected |
+|---|---|---|
+| fills measured | 36,424 | **80,570** |
+| both legs inside | 35,933 (98.65%) | **79,358 (98.50%)** |
+| entry / exit outsides | 321 / 411 | 706 / 925 |
+| `price_basis_mismatch` | 42,161 | **1,386** |
+| `entry_before_cache_start` | 10,754 | 7,220 |
+
+Panel split: adjusted n=63,639 (98.30% inside), raw n=16,931 (99.23% inside). Symmetry proves the split
+is real: TLT medians 1.2291 adjusted vs 0.9964 raw; SPY 1.1268 vs 0.9974; IEF 1.0004 adjusted vs 0.7713
+raw (that engine stamps adjusted - it must NOT be judged on raw); BTC-USD 1.0000/1.0000 on both.
+
+**Residual (queue item b, now measured on the full population).** 1,212 fills (1.50%) have one leg
+outside the stamped day's range on the panel matching their engine; **231 sit on a bar whose own close
+is outside its own high/low** (cache defect). By strategy: HEN-TAC-EQ-RSI2 116 of 2,027 (0 on bad
+bars), FU-01 114 of 12,104 (99 bad-bar), HEN-TAC-ETF-RSI2 103 of 2,006 (0), FU-05 77 of 5,750 (71),
+HERMES-N01 59 of 613 (0). FU-01/FU-05 are almost entirely the cache defect; the HEN-TAC RSI2 pair and
+HERMES-N01 (5-10% of their fills) are the honest open lead.
+
+**Proof.** `tools/verify_fill_containment_basis.py` - 7 checks, all PASS: reproduces the withdrawn
+42,161 exclusions with the pre-fix formula on the current ledger (so the change is the test, not the
+data); a BD-01/TLT fill (2005-03-24->2005-03-29) outside the adjusted bar and inside the raw bar; an
+adjusted-basis cell (BH-MSFT/MSFT 1.0/1.0 vs raw 0.9467/0.9556) that must not be judged on raw; the
+crypto cell; and the artifact's own by_panel sums + inside_pct.
+
+**Docs.** `docs/fill_convention.md` withdraws "98.65% on 36,424" and carries both defects, the panel
+table and the residual.
+
+**Deploy.** review repo `f561aa8` (5 files: ledger_reconcile.py, build_price_panel.py,
+verify_fill_containment_basis.py, docs/ledger_reconciliation.json, docs/fill_convention.md);
+Pages deploy + live artifact probe recorded in the progress file.
+
+**Next:** (b) the 981 non-cache outside fills (HEN-TAC-EQ/ETF-RSI2 + HERMES-N01 lead); (c) T1 flips on
+the first forward trade 2026-12-08; (e) 8,375 fills with no price file (leveraged-note labels
+NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).

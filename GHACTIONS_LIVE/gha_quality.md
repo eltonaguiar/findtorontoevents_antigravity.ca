@@ -118,8 +118,8 @@
 | Audit Drift Telemetry | 50 |
 | Daily Stock Data Refresh | 50 |
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
+| Unified Audit Dashboard | 59 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
-| Unified Audit Dashboard | 69 |
 | Verified pilot daily | 70 |
 | Meme Coin Scanner v2  Fixed & Monitored | 72 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
