@@ -336,7 +336,19 @@ class FreeDataFetcher:
             
             if 'total_volumes' in data:
                 vol_df = pd.DataFrame(data['total_volumes'], columns=['timestamp', 'volume'])
+                # CoinGecko returns the volume timestamps as int64 epoch-ms, while
+                # `timestamp` above is already datetime64. Merging the two raises
+                # "You are trying to merge on datetime64[ns] and int64 columns",
+                # which failed every symbol on every run (run 47780119914) and left
+                # the bot reporting "Check the data-source credentials" for what
+                # was a dtype bug. Convert before the merge.
+                vol_df['timestamp'] = pd.to_datetime(vol_df['timestamp'], unit='ms')
                 prices_df = prices_df.merge(vol_df, on='timestamp', how='left')
+
+            # total_volumes is optional in the response; without this the KeyError
+            # below would look like another transport failure.
+            if 'volume' not in prices_df.columns:
+                prices_df['volume'] = 0.0
             
             # Estimate OHLC
             prices_df['open'] = prices_df['close'].shift(1)
@@ -346,7 +358,11 @@ class FreeDataFetcher:
             prices_df.loc[0, 'high'] = prices_df.loc[0, 'close'] * 1.01
             prices_df.loc[0, 'low'] = prices_df.loc[0, 'close'] * 0.99
             
-            return prices_df[['timestamp', 'open', 'high', 'low', 'close', 'volume']].dropna()
+            # Only OHLC must be present. A bare dropna() would also discard every
+            # row whenever volume is absent, silently emptying the frame.
+            return prices_df[
+                ['timestamp', 'open', 'high', 'low', 'close', 'volume']
+            ].dropna(subset=['open', 'high', 'low', 'close'])
         return pd.DataFrame()
     
     def _get_cryptocompare_history(self, symbol: str, days: int) -> pd.DataFrame:
