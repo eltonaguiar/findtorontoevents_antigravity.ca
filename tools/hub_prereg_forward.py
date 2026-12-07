@@ -38,6 +38,7 @@ import pandas as pd  # noqa: E402
 
 import ta_candle_sweep as sweep  # noqa: E402
 from hub_variation_lab import COST, bonferroni_t, fetch, metrics, z_fade  # noqa: E402
+import hermes_z_fade_vix25 as vixfade  # noqa: E402  the exact generator behind HEN-Z_FADE_200_09_VIX25
 
 #: Families this runner can measure. An unknown family is REFUSED rather than skipped:
 #: a pre-registered test nobody measures reads on the page as "no trades yet", which
@@ -70,6 +71,7 @@ def load_defs(path=DEFS):
                              % (t["id"], t["family"]))
         if t["family"] == "kyt_breakout":
             _check_kyt(t)
+        _check_entry_filter(t)
         start = pd.Timestamp(str(t["forward_start"])[:10])
         reg = pd.Timestamp(str(t["registered_at"])[:10])
         if start < reg:
@@ -118,6 +120,34 @@ def _check_kyt(test):
     if abs(float(test["params"].get("stop_atr", -1)) - float(stop)) > 1e-9:
         raise SystemExit("test %s: stop_atr %s != the measured rule's %s"
                          % (test["id"], test["params"].get("stop_atr"), stop))
+
+
+#: Entry filters the z_fade family can apply. An unknown filter key is REFUSED: a
+#: registration naming a filter nobody implements would measure the unfiltered rule
+#: and publish it under the filtered row's name.
+IMPLEMENTED_FILTERS = {"vix_below"}
+
+
+def _check_entry_filter(test):
+    """A filter named in params.entry_filter must be one this runner can evaluate."""
+    ef = (test.get("params") or {}).get("entry_filter")
+    if ef is None:
+        return
+    if not isinstance(ef, dict) or not ef:
+        raise SystemExit("test %s: entry_filter must be a non-empty object" % test["id"])
+    unknown = [k for k in ef if k not in IMPLEMENTED_FILTERS]
+    if unknown:
+        raise SystemExit("test %s: entry_filter keys %s are not implemented (have: %s)"
+                         % (test["id"], ", ".join(sorted(unknown)),
+                            ", ".join(sorted(IMPLEMENTED_FILTERS))))
+    if float(ef["vix_below"]) <= 0:
+        raise SystemExit("test %s: entry_filter.vix_below must be > 0" % test["id"])
+    if test["family"] != "z_fade":
+        # The VIX gate is implemented only on the z_fade path (hermes_z_fade_vix25).
+        # Silently ignoring it on another family is the lookalike this guard exists to
+        # refuse, so a filter filed against an unimplementing family is an error.
+        raise SystemExit("test %s: entry_filter is implemented for z_fade only (family=%s)"
+                         % (test["id"], test["family"]))
 
 
 def _verdict(n, mean, t, pf, gate, trials):
@@ -227,6 +257,55 @@ def forward_state(df, lookback, thresh, after):
     return None
 
 
+def forward_state_vix(df, vix, lookback, thresh, after, vix_cap):
+    """forward_state with the VIX entry gate that hermes_z_fade_vix25.z_fade_vix applies.
+
+    Entries are refused when the VIX print is missing or >= vix_cap; exits are
+    unaffected, so the leg reported here is one the filtered rule would really hold.
+    """
+    close = df["Close"].astype(float)
+    z = (close - close.rolling(lookback).mean()) / close.rolling(lookback).std()
+    v = vix.reindex(df.index).ffill()
+    pos, entry_i = 0, None
+    for i in range(lookback, len(df)):
+        if df.index[i] <= after:
+            continue
+        zi = z.iloc[i]
+        if pd.isna(zi):
+            continue
+        if pos == 0:
+            vi = v.iloc[i]
+            if pd.isna(vi) or float(vi) >= vix_cap:
+                continue
+            if zi <= -thresh:
+                pos, entry_i = 1, i
+            elif zi >= thresh:
+                pos, entry_i = -1, i
+        elif (pos == 1 and zi >= 0) or (pos == -1 and zi <= 0):
+            pos = 0
+    if pos:
+        mark = float(close.iloc[-1])
+        entry_px = float(close.iloc[entry_i])
+        return {"side": "LONG" if pos > 0 else "SHORT",
+                "entry_ts": str(df.index[entry_i].date()),
+                "entry_px": round(entry_px, 6),
+                "z_last": round(float(z.iloc[-1]), 2),
+                "vix_last": round(float(v.iloc[-1]), 2) if pd.notna(v.iloc[-1]) else None,
+                "mark": round(mark, 6),
+                "mark_date": str(df.index[-1].date()),
+                "unrealized_pct": round((mark / entry_px - 1.0) * 100.0 * pos, 4)}
+    return None
+
+
+def _scoped_cache(cache, fetch_start):
+    """One cache namespace per requested window: fetch() reuses any file over 2 KB without
+    checking that it reaches back to `start`, so sharing one directory across tests with
+    different windows silently shortens the history of the older test."""
+    d = os.path.join(str(cache), str(fetch_start).replace("-", ""))
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
 def _cost_bps(test, default):
     """Round-trip cost for a test: explicit registry cost wins, else the per-class
     table, else the family default. Fixes the gaps found in T4.4 (FOREX z_fade
@@ -252,9 +331,29 @@ def measure(test, cache, trials):
     th = float(test["params"]["threshold"])
     cost = _cost_bps(test, 3.0)
     start = pd.Timestamp(str(test["forward_start"])[:10])
+    ef = test["params"].get("entry_filter") or {}
+    vix_cap = float(ef["vix_below"]) if "vix_below" in ef else None
     # z needs lookback bars to exist before the first forward bar is eligible.
     fetch_start = (start - pd.Timedelta(days=int(lb * 1.6) + 30)).strftime("%Y-%m-%d")
+    # Cache files record no requested window, so a file written for a later start would be
+    # reused and silently truncate history (observed: a 2026-12-08-window cache cut a
+    # 2019-start recompute from 144 trades to 2). Namespace by fetch_start instead.
+    cache = _scoped_cache(cache, fetch_start)
     trades, opens, errors = [], [], []
+    vix = None
+    if vix_cap is not None:
+        try:
+            # The SAME fetch and the SAME filter function the row's ledger came from
+            # (tools/hermes_z_fade_vix25.py), so a forward test of a VIX-filtered row
+            # cannot drift into a lookalike of it.
+            vix = vixfade.fetch("^VIX", fetch_start, cache)["Close"].astype(float)
+            if vix is None or len(vix) < 30:
+                raise ValueError("only %d VIX bars" % (0 if vix is None else len(vix)))
+        except Exception as e:
+            # A filter that cannot be evaluated must NOT silently pass: with no VIX
+            # series every entry would be ungated by accident, so record it and take none.
+            vix = None
+            errors.append("^VIX: %s (entry filter unevaluable - no entries counted)" % e)
     for sym in test["universe"]:
         try:
             df = fetch(sym, fetch_start, cache)
@@ -268,11 +367,23 @@ def measure(test, cache, trials):
             errors.append("%s: %d bars for a %d-bar lookback - symbol did not resolve"
                           % (sym, 0 if df is None else len(df), lb))
             continue
-        for x in z_fade(df, lb, th, cost, after=start):
-            trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
-        st = forward_state(df, lb, th, start)
+        if vix_cap is not None:
+            if vix is None:
+                continue
+            for x in vixfade.z_fade_vix(df, vix, lb, th, cost, vix_cap, after=start):
+                trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
+            st = forward_state_vix(df, vix, lb, th, start, vix_cap)
+        else:
+            for x in z_fade(df, lb, th, cost, after=start):
+                trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
+            st = forward_state(df, lb, th, start)
         if st:
             opens.append(dict(st, symbol=sym))
+    # Path-dependent stats (max drawdown) must follow the calendar, not the order the
+    # symbols happened to be fetched in: the same trade set reported -51.3% drawdown in
+    # the row's ledger (entry-date sorted) and -26.6% in symbol order. Compounded return
+    # is order-invariant; drawdown is not.
+    trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
     m = metrics(trades)
     g = test['gate']
     t_min = max(float(g['t_min']), bonferroni_t(trials))
@@ -285,6 +396,7 @@ def measure(test, cache, trials):
             'registered_at': test['registered_at'],
             'forward_start': test['forward_start'], 'cost_bps_rt': cost,
             'in_sample': test.get('in_sample'),
+            'entry_filter': ef or None,
             'gate': dict(g, t_min=t_min, trials=trials),
             "n": n, "mean_net_pct": mean, "t": t, "pf": pf,
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
@@ -303,6 +415,7 @@ def measure_kyt(test, cache, trials):
     start = pd.Timestamp(str(test["forward_start"])[:10])
     # 520 days of warm-up covers ATR14 / BB20 / DC55 / volume20 with room to spare.
     fetch_start = (start - pd.Timedelta(days=520)).strftime("%Y-%m-%d")
+    cache = _scoped_cache(cache, fetch_start)
     _, sig, direction, _, _ = _kyt_specs()[rule]
     trades, opens, errors = [], [], []
     for sym in test["universe"]:
@@ -325,6 +438,7 @@ def measure_kyt(test, cache, trials):
                 opens.append(dict(o, symbol=sym))
         except Exception as e:  # a missing symbol must not silently shrink the test
             errors.append("%s: %s" % (sym, e))
+    trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
     m = metrics(trades)
     g = test["gate"]
     n = m.get("n") or 0
@@ -347,7 +461,9 @@ def measure_kyt(test, cache, trials):
 def _label(test):
     p = test["params"] or {}
     if test["family"] == "z_fade":
-        return "prereg z_fade %s/%s" % (p.get("lookback"), p.get("threshold"))
+        ef = p.get("entry_filter") or {}
+        tag = " vix<%g" % float(ef["vix_below"]) if "vix_below" in ef else ""
+        return "prereg z_fade %s/%s%s" % (p.get("lookback"), p.get("threshold"), tag)
     return "prereg %s %s" % (test["family"], p.get("rule") or "?")
 
 
@@ -412,10 +528,19 @@ def main():
         "This is the only out-of-sample read on the page: the rule, the universe and the gate were filed before the first forward bar.",
         "An empty row is not a negative result. Up to %d closed forward trades are needed before a gate can say anything; a position that is open now contributes nothing to any number." % min_n,
         "The t gate is Bonferroni-corrected within each family (%s), not across the page: a FOREX z-fade test and a crypto breakout test are not competing variants of one idea." % ", ".join("%s %.2f" % kv for kv in fam_bar),
-        "Families: %s. Round-trip cost per test: %s bps. z_fade is a re-implementation of the lab variant; kyt_breakout runs the same indicator and entry/stop code (ta_candle_sweep) that produced its evidence." % (", ".join(fams), ", ".join("%g" % c for c in costs)),
+        "Families: %s. Round-trip cost per test: %s bps. An unfiltered z_fade runs the lab's own z_fade; an entry-filtered z_fade runs the row's own generator (tools/hermes_z_fade_vix25.z_fade_vix) with the filed vix_cap; kyt_breakout runs the same indicator and entry/stop code (ta_candle_sweep) that produced its evidence." % (", ".join(fams), ", ".join("%g" % c for c in costs)),
         "Only closed trades are counted, and they are re-derived from bars on every pass, so a vendor bar revision can rewrite a forward trade.",
         "Open positions are marked to market at the last fetched close: each leg carries mark, mark_date and unrealized_pct (gross of exit cost). An open leg contributes nothing to the closed-trade numbers.",
     ]
+    filtered = sorted(t["id"] for t in tests if (t["params"] or {}).get("entry_filter"))
+    if filtered:
+        out["caveats"].append(
+            "Entry-filtered tests (%s) are executed by the row's own generator: the run calls "
+            "tools/hermes_z_fade_vix25.z_fade_vix with the filed vix_cap, so the forward test is "
+            "the published rule rather than a re-implementation. A VIX series that cannot be "
+            "fetched counts NO entries and is reported in errors, never silently ungated."
+            % ", ".join(filtered))
+    out["entry_filtered_tests"] = filtered
     tmp = args.out + ".tmp"
     with open(tmp, "w") as fh:
         json.dump(out, fh, indent=1)

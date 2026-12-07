@@ -54,12 +54,21 @@ def fetch(sym, start, cache):
     return df.sort_index()
 
 
-def z_fade_vix(df, vix, lookback, thresh, cost_bps, vix_cap):
+def z_fade_vix(df, vix, lookback, thresh, cost_bps, vix_cap, after=None):
+    """Entries gated on VIX < vix_cap; exits unaffected.
+
+    `after` (default None) makes the book start FLAT at that timestamp: bars at or
+    before it are skipped entirely, so no leg opened before the rule was filed can
+    be counted. tools/hub_prereg_forward.py passes its forward_start here so the
+    forward test runs this exact function rather than a re-implementation.
+    """
     close = df["Close"].astype(float)
     z = (close - close.rolling(lookback).mean()) / close.rolling(lookback).std()
     v = vix.reindex(df.index).ffill()
     trades, pos, entry_i = [], 0, None
     for i in range(lookback, len(df)):
+        if after is not None and df.index[i] <= after:
+            continue
         zi = z.iloc[i]
         if pd.isna(zi):
             continue
