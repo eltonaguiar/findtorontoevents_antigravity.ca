@@ -1812,3 +1812,15 @@ ledger - that is a data question, not a code one.
   on an artifact finding, so neither can be rescued by the parser.
 - Next: (a) DSR/status reconciliation (DSR seat); (b) BOND/FOREX forward windows = data acquisition;
   (c) 42 rows missing entry/exit px + 29 STOP/TARGET exits without tie_break (page audit, next solo fix).
+- Deploy: fte main d7aaa9f846be; review main 61de4f8; Pages run 47794921262 SUCCESS; live hub reads
+  2026-12-07T09:52:13Z / 296 rows / 0 unparsed at n>=100 / R18 "evaluated - mean net 6.681% > 0 at n=213";
+  live strategies.html carries "No machine-evaluable falsifier" x1 and "falsifier caveat" x1, old heading 0.
+- Proof per asset class (pooled per closed trade over the 106,779 embedded ledger rows; trade-weighted, so
+  CRYPTO/MEMECOIN dominate the pooled mean - a class number here is a description of the ledger, not a
+  capital-weighted return):
+  BOND 36 rows / 6,025 trades / +0.061% / PF 1.07 / 18 TRIGGERED; COMMODITY 24 / 4,241 / +0.609% / 1.24 / 9;
+  CRYPTO 50 / 17,511 / +3.894% / 2.05 / 11; EQUITY 49 / 13,202 / +1.384% / 1.69 / 8; ETF 37 / 16,068 /
+  +0.695% / 1.57 / 12; FOREX 31 / 19,483 / -0.016% / 0.97 / 17; FUTURES 22 / 24,232 / +0.099% / 1.11 / 5;
+  MEMECOIN 15 / 618 / +4.091% / 2.00 / 1; OPTIONS 16 / 1,234 / +0.298% / 1.11 / 2; PENNY 16 / 4,165 /
+  +0.563% / 1.15 / 2. ALL 296 rows / 106,779 trades / +1.011% / PF 1.59 / 85 TRIGGERED / 100 ELIMINATED /
+  182 gated holdouts.
