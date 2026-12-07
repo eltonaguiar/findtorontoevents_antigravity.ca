@@ -434,3 +434,41 @@ unadjusted OHLC panel for SPY/TLT/QQQ/IWM so equity containment becomes measurab
 outside fills are the single largest real defect and the next lane; (d) T1 flips when the first forward trade
 closes (KYT-06 / KYT-05R start 2026-12-08).
 
+
+### Cycle 52 (2026-12-07 12:00-12:35 EST) - fill-containment WITHDRAWN AND CORRECTED: the test dereferenced the wrong bar and the wrong price basis
+
+- Finding: cycle 51's headline containment number (71.78% full ledger, 93.27% "raw basis" with 1,343 outside) was
+  wrong twice, both in `tools/ledger_reconcile.py` (review repo), not in the ledger.
+  1. **Wrong bar.** The loop bisected the stamped date into the cached series and used whatever bar the index
+     landed on. A trade stamped BEFORE the cache's first bar (FX history here starts 2005-01-03) resolved to
+     bar 0, so 2003-04 fills were scored against 2005 prices. Measured: 10,754 ledger rows are in that class,
+     and they produced the entire "HERMES-FX-RSI2 364 outside fills" finding - with an exact stamped bar its
+     genuine count is **0** (3,937 inside, 369 unmeasurable, 0 outside).
+  2. **Wrong basis granularity.** `raw_prices` was judged from the median and the early third only, so symbols
+     whose cache is dividend-adjusted entered the "raw" population: LQD late_third 1.533, SHY 1.216, both
+     flagged raw. Basis is not even stationary per symbol (LQD stamped/cached 2.36 in 2005 -> 1.02 in 2026), so
+     ET-06 (LQD/HYG, 174 flags) and ET-09 (TLT/SHY, 142) were adjusted-cache artifacts, not ledger defects.
+- Fix (review `tools/ledger_reconcile.py`): exact stamped bar required (buckets: entry_before_cache_start,
+  exit_after_cache_end, no_bar_on_stamped_day) and basis checked per (strategy, symbol, year) with fallbacks,
+  judging a fill only when that ratio is within 0.5% of 1.0. The convention sweep and the achievable envelope
+  got the same exact-bar guard (no effect today: 0 of the 352 sampled trades lacked a stamped bar, so
+  `same_bar_open 53.7%` and `impossible 1.14%` are unchanged - verified equal before/after).
+- Measured after the fix: **35,933 / 36,424 testable fills inside the stamped day's range (98.65%)**; 321
+  entry-outside, 411 exit-outside (491 trades). Excluded as unmeasurable: price_basis_mismatch 42,161,
+  entry_before_cache_start 10,754, no_price_file 8,375, no_fill_price 7,243, exit_after_cache_end 61,
+  no_bar_on_stamped_day 8.
+- Cache defect, separate from the ledger: **120 of the 491 outside fills sit on a bar whose own close is
+  outside its own high/low** - the FX cache is self-inconsistent on EURUSD 2.29%, GBPUSD 1.82%, USDJPY 4.61%,
+  AUDUSD 2.79%, USDCAD 1.98%, USDCHF 1.76%, NZDUSD 6.13% of bars (ETF caches: 0.00%). FU-01 (59) and FU-05
+  (56) are almost entirely this class. Residual genuine/unexplained: ~371 fills across 173 strategies,
+  `<uncertain>` per row.
+- Unchanged and verified: all four convention-sweep numbers, achievable 1.14% (2 above / 2 below of 352), every
+  report gate state, rows identity (raw 106,779 = canonical 105,026 + undated 1,752 + dup 1).
+- Files: review `tools/ledger_reconcile.py`, `docs/ledger_reconciliation.json`,
+  `docs/fill_convention.md` (withdrawal section). Review commit 6095f41; gates run locally before push:
+  publish_gate PASSED, check_code_links OK (296 rows / 69 staged / 0 missing), check_ledger_integrity OK
+  (CRITICAL 0).
+- Next: (a) unadjusted OHLC panel for SPY/TLT/QQQ/IWM/LQD/SHY/HYG - that is what unblocks containment for the
+  50 of 173 strategies that are basis-unmeasurable; (b) inspect the ~371 residual outside fills; (c) T1 flips
+  with the first forward trade (KYT-06/KYT-05R start 2026-12-08); (d) hub_variation_lab.fetch() cache-window
+  reuse still open.
