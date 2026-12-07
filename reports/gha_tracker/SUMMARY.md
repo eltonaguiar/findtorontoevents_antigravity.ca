@@ -1,11 +1,11 @@
 # GitHub Actions job tracker — summary
 
-Generated 2026-12-07 20:04 UTC from the API.
+Generated 2026-12-07 21:12 UTC from the API.
 
 - Workflows: **415**
-- Runs recorded: **816**
-- Jobs recorded: **884**
-- Jobs with extracted log text: **842**
+- Runs recorded: **1072**
+- Jobs recorded: **1191**
+- Jobs with extracted log text: **1126**
 
 Full data: `reports/gha_tracker/gha_job_tracker.sqlite3`
 Logs: `reports/gha_tracker/logs/<run_id>/<job_id>.log.gz`
@@ -16,19 +16,33 @@ A step failed under `continue-on-error`, so the job and run still say `success`.
 
 _None recorded._
 
+## Fail-then-pass (retried to green)
+
+A red run that was re-run until it went green. `filter=all` is required to
+see this at all: the jobs API defaults to the latest attempt.
+
+| Workflow | Run | Attempts |
+|---|---|---|
+| `.github/workflows/deploy-alpha-dashboard.yml` | 45865569412 | {"1": 1, "2": 1, "3": 0} -> final attempt passed after a retry |
+| `.github/workflows/deploy-fc-api-env-godaddy.yml` | 45749865015 | {"1": 1, "2": 0} -> final attempt passed after a retry |
+| `.github/workflows/deploy-fc-api-hotfix.yml` | 45749868103 | {"1": 1, "2": 0} -> final attempt passed after a retry |
+| `.github/workflows/deploy-fc-frontend.yml` | 45865586041 | {"1": 1, "2": 1, "3": 0} -> final attempt passed after a retry |
+| `.github/workflows/model-picks-emission.yml` | 47729189860 | {"1": 1, "2": 0} -> final attempt passed after a retry |
+| `.github/workflows/real_2hour_challenge.yml` | 45750376573 | {"1": 1, "2": 0} -> final attempt passed after a retry |
+
 ## Findings by category
 
 | Category | Severity | Hits | In green runs | Workflows |
 |---|---|---|---|---|
-| `module_not_found` | high | 27 | 26 | 14 |
-| `http_401_403` | high | 19 | 19 | 9 |
-| `asset_class_mismatch` | high | 5 | 5 | 2 |
-| `symbol_lookup_failed` | high | 3 | 3 | 1 |
-| `http_404` | medium | 27 | 25 | 14 |
-| `missing_file` | medium | 14 | 14 | 8 |
-| `rate_limited` | medium | 13 | 13 | 7 |
-| `timeout` | medium | 3 | 3 | 2 |
-| `empty_result` | medium | 1 | 1 | 1 |
+| `module_not_found` | high | 42 | 41 | 15 |
+| `http_401_403` | high | 27 | 27 | 10 |
+| `asset_class_mismatch` | high | 10 | 10 | 2 |
+| `symbol_lookup_failed` | high | 6 | 6 | 1 |
+| `http_404` | medium | 43 | 41 | 15 |
+| `rate_limited` | medium | 17 | 17 | 6 |
+| `missing_file` | medium | 16 | 16 | 6 |
+| `timeout` | medium | 7 | 4 | 3 |
+| `flaky_retry_pass` | medium | 6 | 6 | 6 |
 
 ## Symbol / asset-class mismatch evidence
 
@@ -37,18 +51,26 @@ _None recorded._
 - `.github/workflows/mysql-trading-sync.yml`: 2026-12-07T19:00:29.7744829Z 2026-12-07T19:00:29 [WARNING] STOCKS#7 mistag override: pick 705 symbol=RIOT upstream category=crypto but classifier=equity — overriding to equity (refs: reports/stocks_7_equity_mistag_investigation_2026-05-31.md)
 - `.github/workflows/mysql-trading-sync.yml`: 2026-12-07T19:00:29.7749683Z 2026-12-07T19:00:29 [WARNING] STOCKS#7 mistag override: pick 750 symbol=RIOT upstream category=crypto but classifier=equity — overriding to equity (refs: reports/stocks_7_equity_mistag_investigation_2026-05-31.md)
 - `.github/workflows/mysql-trading-sync.yml`: 2026-12-07T19:00:29.7756191Z 2026-12-07T19:00:29 [WARNING] STOCKS#7 mistag override: pick 800 symbol=TSLA upstream category=crypto but classifier=equity — overriding to equity (refs: reports/stocks_7_equity_mistag_investigation_2026-05-31.md)
+- `.github/workflows/mysql-trading-sync.yml`: 2026-12-07T21:00:00.6292178Z 2026-12-07T21:00:00 [WARNING] STOCKS#7 mistag override: pick 705 symbol=RIOT upstream category=crypto but classifier=equity — overriding to equity (refs: reports/stocks_7_equity_mistag_investigation_2026-05-31.md)
+- `.github/workflows/mysql-trading-sync.yml`: 2026-12-07T21:00:00.6305017Z 2026-12-07T21:00:00 [WARNING] STOCKS#7 mistag override: pick 750 symbol=RIOT upstream category=crypto but classifier=equity — overriding to equity (refs: reports/stocks_7_equity_mistag_investigation_2026-05-31.md)
+- `.github/workflows/mysql-trading-sync.yml`: 2026-12-07T21:00:00.6324382Z 2026-12-07T21:00:00 [WARNING] STOCKS#7 mistag override: pick 800 symbol=TSLA upstream category=crypto but classifier=equity — overriding to equity (refs: reports/stocks_7_equity_mistag_investigation_2026-05-31.md)
+- `.github/workflows/outcome-resolver.yml`: 2026-12-07T20:54:30.1937653Z [backfill_local_sources] asset_class CRYPTO mistag corrected: symbol='NZDUSD=X' upstream=CRYPTO -> FOREX (symbol disproves crypto; see updates/2026-12-06-asset-class-crypto-mistag.md)
+- `.github/workflows/outcome-resolver.yml`: 2026-12-07T20:54:30.1939717Z [backfill_local_sources] asset_class CRYPTO mistag corrected: symbol='NZDUSD=X' upstream=CRYPTO -> FOREX (symbol disproves crypto; see updates/2026-12-06-asset-class-crypto-mistag.md)
 
 ## Symbol lookup failures
 
 - `.github/workflows/signal-recorder.yml`: 2026-12-07T18:39:59.6468595Z   MATICUSDT/1h: Exchange or symbol not found.
 - `.github/workflows/signal-recorder.yml`: 2026-12-07T18:39:59.6469773Z   MATICUSDT/4h: Exchange or symbol not found.
 - `.github/workflows/signal-recorder.yml`: 2026-12-07T18:39:59.6470567Z   MATICUSDT/1d: Exchange or symbol not found.
+- `.github/workflows/signal-recorder.yml`: 2026-12-07T20:39:45.9972380Z   MATICUSDT/1h: Exchange or symbol not found.
+- `.github/workflows/signal-recorder.yml`: 2026-12-07T20:39:45.9972770Z   MATICUSDT/4h: Exchange or symbol not found.
+- `.github/workflows/signal-recorder.yml`: 2026-12-07T20:39:45.9973086Z   MATICUSDT/1d: Exchange or symbol not found.
 
 ## Coverage and limitations
 
 - Workflows disabled on GitHub: **11**
 - Workflows with no run in the window: **3** (never triggered, or disabled)
-- Jobs with **no log retained**: **42** (GitHub expires run logs; a 410 means gone)
+- Jobs with **no log retained**: **65** (GitHub expires run logs; a 410 means gone)
 
 A job with no log cannot be cleared: it is *unverified*, not passing. The
 `##[notice]`/comment filter drops echoed source lines and pytest skip lines,
@@ -61,12 +83,6 @@ Check each against its previous run before treating it as live: a single
 `startup_failure` that the next scheduled run clears is transient GitHub
 scheduling, not a repo defect.
 
-- `.github/workflows/alpha-gainer-capture.yml` (startup_failure, 2026-12-07T19:23:51Z)
 - `.github/workflows/clear-channel-command.yml` (failure, 2026-11-26T18:26:08Z)
-- `.github/workflows/cross-aggregator.yml` (startup_failure, 2026-12-07T19:23:34Z)
+- `.github/workflows/crypto-intraday-sim.yml` (failure, 2026-12-07T20:41:27Z)
 - `.github/workflows/hc-parity.yml` (failure, 2026-12-07T15:56:55Z)
-- `.github/workflows/master-automation-scheduler.yml` (startup_failure, 2026-12-07T19:24:34Z)
-- `.github/workflows/momentum-catcher.yml` (startup_failure, 2026-12-07T19:24:28Z)
-- `.github/workflows/ops-log-audit.yml` (startup_failure, 2026-12-07T19:14:19Z)
-- `.github/workflows/signal-quality-monitor.yml` (startup_failure, 2026-12-07T19:23:46Z)
-- `.github/workflows/skyrocket-detector.yml` (startup_failure, 2026-12-07T19:11:51Z)

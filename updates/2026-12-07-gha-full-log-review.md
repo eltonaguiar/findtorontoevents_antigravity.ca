@@ -44,6 +44,32 @@ included, and mined it.
 every job's step conclusions. **No step failed under `continue-on-error` in any
 of the 816 runs.** The masking risk is latent, not active.
 
+## Fail-then-pass: 6 workflows were red, then re-run to green
+
+The jobs API defaults to `filter=latest`, which returns **only the final
+attempt**. Every red attempt that was re-run until it went green is therefore
+erased from a naive sweep — the workflow reads as permanently healthy. Querying
+`/runs/{id}/jobs?filter=all` and grouping by `run_attempt` recovers it:
+
+| Workflow | Failed jobs per attempt |
+|---|---|
+| `deploy-alpha-dashboard.yml` | 1 → 1 → 0 |
+| `deploy-fc-frontend.yml` | 1 → 1 → 0 |
+| `deploy-fc-api-env-godaddy.yml` | 1 → 0 |
+| `deploy-fc-api-hotfix.yml` | 1 → 0 |
+| `model-picks-emission.yml` | 1 → 0 |
+| `real_2hour_challenge.yml` | 1 → 0 |
+
+Five of the six are deploys or emission jobs — the class of workflow where a
+flake is most expensive, because a re-run that eventually succeeds can publish a
+half-built artefact in the attempt that failed. These are recorded as
+`flaky_retry_pass`, **not** as success.
+
+Across the whole pass: 15 jobs came from attempt 2 or 3, and 271 rows written
+before `filter=all` was adopted were backfilled rather than defaulted to
+attempt 1 — writing 1 would assert "never retried" about a run that was
+retried.
+
 ## Real defects found (all in green runs)
 
 ### 1. Stock tickers queried against a crypto API — confirmed

@@ -101,3 +101,29 @@ def test_samples_are_capped():
     text = "\n".join(["No module named 'x'"] * 20)
     hits = mine_log(text)
     assert len(hits["module_not_found"]) <= 3
+
+# --- attempts: the default jobs view erases fail-then-pass ------------------
+
+
+def test_attempt_verdicts_counts_failures_per_attempt():
+    from tools.gha_job_tracker import attempt_verdicts
+
+    jobs = [
+        {"run_attempt": 1, "conclusion": "failure"},
+        {"run_attempt": 1, "conclusion": "failure"},
+        {"run_attempt": 2, "conclusion": "success"},
+    ]
+    assert attempt_verdicts(jobs) == {1: 2, 2: 0}
+
+
+def test_fail_then_pass_is_detected():
+    from tools.gha_job_tracker import fail_then_pass
+
+    # Red on attempt 1, green on attempt 2 -> a flake, reported as such.
+    assert fail_then_pass({1: 2, 2: 0}, "success") is True
+    # Green throughout: nothing to report.
+    assert fail_then_pass({1: 0, 2: 0}, "success") is False
+    # Still red: an ordinary failure, not a flake.
+    assert fail_then_pass({1: 0, 2: 1}, "failure") is False
+    # Single attempt that failed: not fail-then-pass.
+    assert fail_then_pass({1: 1}, "success") is False
