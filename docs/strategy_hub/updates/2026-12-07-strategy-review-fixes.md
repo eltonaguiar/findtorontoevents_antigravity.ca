@@ -112,3 +112,5 @@ by anyone reviewing it. Either commit the canonical ledger or commit a build ste
 Files: review repo `docs/all_trades_canonical.json` (ignored, regenerated), `docs/dsr_sensitivity.json`,
 `docs/action_status.json`, `docs/gate_stamp.json`, `docs/quarantine/duplicate_trades.json`.
 No fte generator change and no hub regen this cycle: hub stays 296 rows, generated_at 2026-12-07T12:03:56Z.
+
+**CI verification (authoritative for the deployed gate).** Run 47823036908 on review head 7901245: `hardening gates` FAIL with **29** reasons - 2 P0 (T1 registry metadata, T4 fill convention) + 26 DSR-ineligible CANDIDATE rows - and Pages deploy SUCCESS. The local run reported 30 because the mtime-based "thresholds older than the status" check fires on a working tree and P0 T5's input moved upstream after the local run; neither is a property of the shipped files. CI is the number to quote.
