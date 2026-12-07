@@ -1519,3 +1519,347 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
   scale explanation. Also unchanged: the page's informational "duplicate ledgers" warning pairs
   MTF20-50/MTF20-100 with VOLTREND20 — they share BTC entry/exit dates and fill prices by
   construction (same loader, same hold) but different weights; ledger_integrity CRITICAL 0.
+
+### Cycle 36 (2026-12-07 00:31 Eastern) — win rate: 28 rows published a 0-1 fraction as a percent, 5 contradicted their ledger
+- Finding: `evidence.winrate_pct` was never derived — it was whatever the submission said,
+  and 190 of 227 rows with a computable ledger published NOTHING. Of the 124 that shipped a
+  claim, 91 agreed, **28 were a 0-1 FRACTION in a field read as a percentage** (CRYPTO_MACD_CROSS
+  0.37 for 37%, ETF_MOM_126_3_42_21 0.60, FOREX_EURUSD_TREND 0.20, TLT_OVERSOLD_BOUNCE 1.0 on
+  n=1, ...), and 5 genuinely disagreed: R6_crypto_rp_mom_top3 published exactly its GROSS rate
+  (55.42% vs 53.18% net, n=803), E1-MIMO 64.5 vs 71.6, PC-02 27.5 vs 32.28, R3-MIMO 59.3 vs
+  58.36, HERMES-ETF-MOM126-T3 67.3 vs 66.67.
+- Second defect (same mechanism, worse): `_ledger_win_rate` read the SUBMITTED claim BEFORE the
+  ledger, so the three "hit rate < 50% over >=24 signals" falsifiers (EQ-06, FX-05, CM-02) would
+  have been evaluated on a gross-based or fraction-unit number instead of the trades.
+- Fix: `reclassify_from_trades` now derives `winrate_pct` from the deduped net ledger (237 rows),
+  keeps any submitted value as `winrate_claim_pct`, and when it disagrees by >0.5 pp records
+  `headline_winrate_pct` + `ledger_vs_headline_winrate` + `winrate_note`; fraction-unit claims are
+  flagged `winrate_unit_error` with a note that names the unit (33 claims withdrawn in total).
+  A submitted `wilson95_lower_winrate_pct` is recomputed from the ledger rate (S1-MIMO 56.82->57.23,
+  E1-MIMO 57.03->64.38) with the old value kept as `wilson95_lower_claim_pct`.
+- `_ledger_win_rate` now reads trades first and uses a claim only when no ledger exists.
+- Display: the `data-detail` payload now carries `n`, `t`, `pf`, `winrate_pct`, `winrate_claim_pct`,
+  `headline_winrate_pct`, `winrate_note` and `leverage_note`. Two visible engine defects fixed with
+  it: every row's clusters line printed "N entry dates for **undefined** trades ... t **undefined**"
+  (both keys were missing from the payload) and VOLTREND20's leverage/scale note — the residual
+  carried from cycle 35 — is now rendered. Table rows expose `data-wr` for filtering.
+- Gate: review `tools/publish_gate.py` section 8 "published win rate vs its own ledger" (hard,
+  metric `winrate_claim_mismatch`, tolerance 0.5 pp; absence is reported as coverage, not failed).
+  Both ways: the previous hub rc1 naming E1-MIMO 64.50 vs 71.60, PC-02 27.50 vs 32.28,
+  R6 55.42 vs 53.18, R3-MIMO 59.30 vs 58.36, HERMES-ETF-MOM126-T3 67.30 vs 66.67; this hub rc0
+  "227 published rate(s) match their ledger; 0 row(s) with a ledger publish none".
+- Parity (vs previous hub): 296 rows, 0 validation errors, 106,779 closed trades, **0 drift** on
+  n / mean / t / t_iid / pf / status / benchmark verdict, status mix unchanged
+  (100 ELIMINATED / 70 ACCUMULATING / 34 BLOCKED_ON_DATA / 58 CANDIDATE / 22 OBSERVE / 4 GATE /
+  8 RETIRED), anchors 4/4 (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS,
+  ETF-SWEEP-1 9.0 BEATS), ann_method 227/227.
+- Gates: publish_gate PASSED, js_lint PASSED (2 blocks), code-links 69/0, ledger CRITICAL 0.
+  js_lint needed a real node on PATH: the bundled WindowsApps node.EXE raises PermissionError when
+  spawned from Python, so run it with `C:\Program Files\nodejs` first.
+- Deploy: fte docs commit + review commit; Pages run success; live hub 296 rows / 0 val_err /
+  237 winrates / 28 unit-error flags / anchors 8.6-11.9--0.1-9.0 / 7 artifacts 200.
+- <uncertain>: why the 5 genuine disagreements exist (different sample or pre-dedupe ledger) is
+  not recoverable from the hub alone — the ledger rate is published and the claim retained.
+- Next: (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition;
+  (c) optional: win-rate column in the main table (currently detail pane + data-wr only).
+
+## Cycle 37 (2026-12-07 01:06 EST) — one authoritative holdout per row: 21 duplicate OOS blocks labelled, 114 rows explain why they have none
+
+**Finding (1, high).** A row can carry TWO out-of-sample blocks under the same name: the gated
+chronological split the generator computes (`row["oos"]`, cutoff/verdict/fails) and a block a
+submission shipped in `evidence.oos_*`. 21 rows publish both, and every one of them disagrees.
+Worst cases (submitted -> gated): HERMES-N05 n=110 mean +5.71% -> n=50 mean +0.88%; CRYPTO_BB_BREAKOUT
+308 / +8.31% -> 150 / +4.38%; R3-MIMO 274 / +9.52% -> 132 / +6.02%; HERMES-N02 314 / +6.71% -> 155 / +3.29%;
+HERMES-CRYPTO-MTF20-100 1069 / +5.29% -> 679 / +2.00%. Only the gated block feeds the falsifier
+(`apply_falsifiers` reads `s["oos"]`), so the page could show one holdout while the kill switch judged
+another, with no label anywhere saying which was which.
+
+**Finding (2, medium).** HERMES-N08 carries only a submitted block (n=8) and no gated split: the page
+renders an OOS figure while the falsifier correctly reports "no holdout t" - "untested" and "no data"
+looked identical.
+
+**Finding (3, medium).** 114 rows have no gated holdout and no recorded reason, so a blank cell could
+mean no ledger, too few trades, or an impossible split. Measured: 59 rows have no dated trade ledger,
+14 have >=40 dated trades but no chronological cut in 0.50-0.80 leaving >=30 per side, and 41 have fewer
+than 40 dated trades.
+
+**Fix.** New `reconcile_oos_provenance(rows)` pass (runs after `apply_oos_split`):
+- the gated block now stamps `source: "gated chronological split"` and `gated: true`;
+- a numeric submission block is preserved verbatim at `evidence.oos_submitted`, marked
+  `evidence.oos_superseded_by = "oos"` with a note stating both values, and the gated block gains
+  `supersedes_submitted`, `submitted_n`, `submitted_mean_net_pct`, `submitted_disagrees`;
+- a submission block with no gated split is labelled `evidence.oos_gated = false` plus an `oos_note`;
+- a declared `oos_split` DATE with no numbers is treated as a cutoff claim, not a competing measurement
+  (`evidence.oos_split_declared`, `oos_split_declared_matches_gated`);
+- every row without a gated holdout gets `oos_skipped_reason` naming why.
+Page: `OOS RECOMPUTED` chip (21 rows, tooltip carries both figures) and `OOS UNGATED` chip (1 row).
+Machine-readable: `strategies.json` now carries `holdout_source` and `oos_skipped_reason` for all 296 rows.
+Gate: review `tools/publish_gate.py` section 9 (hard, metric `oos_provenance_unlabelled`) refuses an
+unlabelled duplicate or an unlabelled ungated block. Verified both ways: FAIL on the previous hub
+(182 gated blocks with no provenance stamp, named BD-01... in the first 8), PASS on the new one ("182 gated holdout(s) labelled;
+0 unlabelled duplicates").
+
+**Parity.** 296 rows / 0 validation errors; 0 drift on n / mean_net_pct / t / pf / t_iid / status;
+status mix unchanged (ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22,
+GATE 4, RETIRED 8); anchors 4/4 (8.6 LAGS / 11.9 LAGS / -0.1 BEATS / 9.0 BEATS); ann_method 227/227.
+
+**Gates.** publish_gate PASS, js_lint PASS (real node on PATH), code-links 69 with 0 missing,
+ledger integrity CRITICAL 0, ci_anchor_gate 4/4.
+
+**<uncertain>.** Which cut the submission block used is not recorded in the submission; the block is
+preserved verbatim rather than explained. The 14 rows with an impossible split may become testable if
+their ledgers gain boundary trades, but no re-cut can satisfy the >=30-per-side contract on the current
+ledger - that is a data question, not a code one.
+
+
+### Cycle 38 (2026-12-07 02:0x EST) — per-class evidence gains PF + a capital-scaled drawdown, and the pooled ledger is deduplicated across rows (7,443 duplicate fills)
+- **Finding (1, high).** The per-class evidence block (`class_performance`, rendered as the strip a reader allocates across) published only `closed_n`, `mean_net_pct` and a fixed-effect `pooled_t`. It published **no profit factor and no drawdown**, so a class whose mean came from a handful of large winners looked identical to one with a broad edge, and no capital path was shown at all. The per-row detail panels have had PF and drawdown for cycles; the class level - the number a reader actually acts on - was the least defended figure on the page.
+- **Finding (2, high).** The pooled class ledger counted the same fill once per row that ships it. Across the hub **6,839 fill identities appear in 2-5 rows** (exact match on symbol, side, entry/exit dates, both fill prices and net_pct), i.e. **7,459 extra copies**. Worst: HERMES-CRYPTO-MTF20-100 and -50 duplicate 1,491 fills each, FU-01/FU-05 1,409 each, CH-B3/CH-B5 1,008 each, and the five HEN-TAC-CRY-* variants share one BTC trade five times. Treating one position as five legs both overstates the class trade count and dilutes each leg's weight in a pooled book; per class the removals are CRYPTO 2,546 / FOREX 1,575 / FUTURES 1,473 / ETF 1,129 / BOND 664 / EQUITY 21 / MEMECOIN 18 / OPTIONS 17 / COMMODITY 0 / PENNY 0 (7,443 within-class; the other 16 copies straddle two classes, e.g. a BTC fill in a CRYPTO row and a MEMECOIN row).
+- **Fix.** New `class_capital_book(trades)` in `tools/strategy_hub.py`: accrue each trade's `net_pct` evenly across its holding days (key families `_ts`/`_date`/`_utc`, hold >= 1 day, `net_pct` already net of modelled cost), equal-weight the legs open on each calendar day, compound those daily returns, and report the peak-to-trough drawdown of that curve plus average/max open legs. `class_performance` now deduplicates the pooled ledger with the existing `_dedupe_trades` **before** any statistic reads it, and publishes `ledger_n`, `ledger_mean_net_pct`, `ledger_cluster_t` (entry-day clustered on the deduped ledger), `duplicate_fills_removed`, `pooled_pf` (gross win / gross loss), and the capital block (`capital_max_dd_pct`, `capital_nav_multiple`, `capital_ann_return_pct`, `capital_avg_open_legs`, `capital_max_open_legs`, `capital_days`, `capital_method`). The 10 class cards now show the deduplicated ledger mean + clustered t, PF, capital max DD and legs open; the strip footnote states the method and that the basket is hypothetical (no borrow, no capacity, correlated legs fall together), so the drawdown is a floor and its return a ceiling. The declared n-weighted `mean_net_pct`/`pooled_t` are retained unchanged for continuity and are still what the card headline shows.
+- **Proof per class (computed from the regenerated hub; full table in diag/proof_per_class_cycle38.json).**
+  | class | closed n | dedup n | dup removed | mean (declared) | mean (dedup ledger) | pooled t | clustered t | PF | capital max DD | ann. return | legs avg/max |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | CRYPTO | 17,499 | 14,953 | 2,546 | +3.78% | +3.29% | 4.99 | 10.65 | 1.88 | 46.6% | 85.2% | 44.3/93 |
+  | EQUITY | 13,178 | 13,157 | 21 | +1.29% | +1.29% | 10.81 | 13.54 | 1.65 | 71.5% | 25.9% | 13.9/60 |
+  | ETF | 16,032 | 14,903 | 1,129 | +0.66% | +0.62% | 9.21 | 9.33 | 1.54 | 37.6% | 8.6% | 30.7/74 |
+  | FOREX | 19,483 | 17,908 | 1,575 | -0.02% | -0.01% | -0.56 | 0.13 | 0.98 | 20.0% | 0.1% | 18.5/71 |
+  | COMMODITY | 4,241 | 4,241 | 0 | +0.61% | +0.61% | 2.19 | 2.97 | 1.24 | 37.8% | 7.3% | 11.6/33 |
+  | BOND | 5,975 | 5,311 | 664 | +0.05% | +0.03% | 1.50 | 0.77 | 1.04 | 19.8% | 0.5% | 14.4/27 |
+  | FUTURES | 24,207 | 22,734 | 1,473 | +0.09% | +0.05% | 2.65 | 1.64 | 1.05 | 57.3% | 3.0% | 9.4/31 |
+  | PENNY | 4,165 | 4,165 | 0 | +0.56% | +0.56% | 2.78 | 2.13 | 1.15 | 71.4% | 46.9% | 9.2/51 |
+  | MEMECOIN | 618 | 600 | 18 | +4.09% | +3.82% | 3.50 | 3.07 | 1.94 | 68.3% | 257.6% | 1.6/13 |
+  | OPTIONS | 1,234 | 1,217 | 17 | +0.30% | +0.29% | 1.15 | 1.15 | 1.11 | 68.1% | 1.4% | 2.5/7 |
+
+  OOS coverage per class (rows with a gated holdout / rows in class): CRYPTO 35/49, EQUITY 30/47, ETF 28/34, FOREX 23/31, BOND 26/34, COMMODITY 15/24, FUTURES 11/21, PENNY 5/16, OPTIONS 5/16, MEMECOIN 4/15. No class has a positive mean at a gate-clearing t after cost, and none reaches the FORWARD bar; the widths above are the finding.
+- **Gate.** Review `tools/publish_gate.py` section 10 (hard, metric `class_capital_incomplete`): every class with closed trades must publish a positive PF, a deduplicated ledger count not above the declared count, a capital drawdown within 0-100%, consistent leg counts, a positive NAV multiple, a method label, a PF/mean sign agreement, and a reduced ledger whenever duplicates are reported. **Both ways:** FAIL on the previous hub naming all 10 classes ("no pooled profit factor"); PASS on the new hub ("10 class(es) publish profit factor, deduplicated ledger and a capital-scaled drawdown that agree").
+- **Parity.** 296 rows / 0 validation_errors / 106,779 ledger trades; **zero row-level drift** on status / n / mean / t / pf / falsifier_state vs origin/main's committed hub; status mix unchanged (ELIMINATED 100, ACCUMULATING 70, CANDIDATE 58, BLOCKED_ON_DATA 34, OBSERVE 22, RETIRED 8, GATE 4); anchors 4/4 (8.6 / 11.9 / -0.1 / 9.0); ann_method 227/227. Gates: publish_gate PASS, js_lint PASS (real node on PATH), code-links 69/0, ledger CRITICAL 0, ci_anchor_gate 4/4.
+- **<uncertain>.** The annualised returns in the table are arithmetic of the stated daily book, not achievable performance: the basket reweights to 100% across whatever legs are open (up to 93 in CRYPTO), ignores borrow and capacity, and its legs are correlated. The 16 cross-class duplicate identities are not deduplicated (a per-class book cannot see across classes). Which row is the "original" of a duplicated fill is not recorded anywhere in the hub; the pool simply keeps the first occurrence, so the class ledger's authorship is a set, not a row.
+- **Next.** (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition (boundary trades); (c) optional win-rate column in the main table; (d) if the duplicated-fill population is really one engine shipped under several ids, the row-level dedupe question belongs upstream (submission owner), not in the class aggregate.
+
+
+### Cycle 39 (2026-12-07 02:5x EST) — the library table gains a per-row win % column (deduped ledger, honest under 30 trades)
+- Finding (1, high): the library table showed n, gross->net, mean, t and PF per row but NOT win rate, even
+  though the generator derives winrate_pct from each row's own deduped net ledger (237 rows carry one). A PF of
+  1.65 earned by 75% small wins is a different object from 1.65 earned by 35% wins and a few huge winners; the
+  reader had to click into each row (or read the class cards) to tell them apart. The number existed and was
+  gate-checked - it was just not on the surface where allocation decisions start.
+- Fix (tools/strategy_hub.py + tools/strategy_hub_qol_searchcsv.js):
+  * new `<th class="sort" data-k="wr">win %</th>` directly after PF, with a tooltip that says read it WITH PF
+    (high win % + PF near 1 = many small wins eaten by a few large losses);
+  * row cell renders `{wr}` from `evidence.winrate_pct` (same deduped net ledger as n/mean/PF, never a
+    submitter's gross number), shown as `NN.N%`; under 30 trades the cell is dimmed (class `ext`) with a
+    "the rate is arithmetic, not evidence" tooltip instead of being hidden - the page's existing t-column policy,
+    applied consistently;
+  * `num()` in the sort JS gains `'wr'` so the header sorts numerically (blank sorts last);
+  * filtered CSV export gains `wr` at index 12 with src/code/fals/why/dd shifted to 13..17;
+  * row-detail `td.colSpan` 17 -> 18; the "How to read a row" prose now defines the column.
+- Proof (regenerated hub, identical data): 296 rows / 0 validation errors / 106,779 trades / 227 ann_method.
+  Status mix byte-identical to the pre-change hub {ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34,
+  CANDIDATE 58, OBSERVE 22, GATE 4, RETIRED 8}; ZERO row-level drift. Generated page: 296 rows x 18 `<td>`,
+  237 rows publish a rate, 36 cells dimmed at n<30, 1 `data-k="wr"` header, 1 `colSpan=18`, CSV idx `wr:12`.
+  Anchors 4/4: HERMES-N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS.
+- Gates: review `tools/publish_gate.py` PASS (its win-rate section: "227 published rate(s) match their ledger;
+  0 row(s) with a ledger publish none", plus class-capital, duplicate-fill, holdout and falsifier sections);
+  `PLAN/tools/js_lint.py` PASS (2 inline blocks); `PLAN/tools/check_code_links.py` 69/0; ledger CRITICAL 0;
+  `tools/ci_anchor_gate.py` "All anchor stamps verified: OK".
+- Deploy: fte main 12cd713a; review main bec981e; Pages run 47774276867 SUCCESS; live strategies.html carries
+  all four markers (win % header, data-k="wr", colSpan=18, numeric sort) and the live hub reads
+  2026-12-07T07:39:34Z / 296 rows / 0 valerr / 237 rows with a winrate_pct.
+- <uncertain>: the win rate counts every closed trade with a computable net (the 8.53% null exit_px share is
+  excluded by the ledger gate's own field rules, not by this column); it is a per-trade rate, not a per-day or
+  per-strategy allocation rate.
+- Observed, not fixed (owned elsewhere): review repo commits 8456e77/37b734e re-based the DSR denominator on an
+  evidence-based N=110 (89/97 gated rows fail, PBO unavailable) - that supersedes the "48 CANDIDATE rows" line
+  from cycle 38 and is the DSR seat's call, not duplicated here.
+- Next: (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition; (c) the
+  `hardening gates` workflow failure at tools/gate_render.py vs the new DSR denominator - confirm with the DSR
+  seat which N the gate should use before touching it.
+
+### Cycle 40 (2026-12-07 03:15-03:40 EST / 08:15-08:40Z) — HEADLINE OFF: the submission's own numbers now sit beside the ledger recompute
+- Finding (1, high): the hub publishes its own recompute (n / mean / PF from the deduplicated per-trade
+  ledger) and kept the submission's published numbers only as `evidence.headline`. Nothing on the page said
+  the two disagree - and 22 of 296 rows do: 9 differ by >0.25 pp/trade on the mean (PC-02 +0.82, ET-06 -1.15,
+  HRV-COM-1 -1.83, HRV-FUT-1 -1.57, HRV-EQU-1 -1.22, HRV-ETF-1 -0.83, HRV-MEM-1 -0.37, HRV-OPT-1 -0.30,
+  E1-MIMO +0.27) and 20 by >0.10 on PF (ET-06 -1.88, FU_ES_TREND +1.08, FU_NQ_TREND +1.02,
+  HERMES-EQUITY-RSI-PM14-25 -0.68, ...). ET-06 is the sharpest: submitted +1.00%/trade PF 2.69, ledger
+  -0.15%/trade PF 0.81. A reader comparing hub vs submission could not tell claim from evidence.
+- Fix (`tools/strategy_hub.py` + regenerated artifacts): publish the tolerance as constants
+  `HEADLINE_MEAN_TOL_PP = 0.25` / `HEADLINE_PF_TOL = 0.10`; stamp `row["headline_mismatch"]`
+  {submitted_n, submitted_mean_net_pct, submitted_pf, ledger_n, ledger_mean_net_pct, ledger_pf,
+  delta_mean_pp, delta_pf, tolerance}; render a `HEADLINE OFF` chip whose tooltip names BOTH numbers and
+  the tolerance; define the chip in "How to read a row"; carry `headline`, `headline_mismatch` and the
+  `ledger_vs_headline` / `_pf` / `_winrate` deltas into the drilldown payload.
+- Gate (review `tools/publish_gate.py` section 11, hard): for every row with >=5 net trades and a submitted
+  headline, recompute mean/PF from the embedded ledger and refuse the build when (a) a material disagreement
+  has no `headline_mismatch` flag, (b) a flag exists but the row is inside the tolerance, or (c) the rendered
+  page carries fewer `HEADLINE OFF` chips than flagged rows. 0.01 hysteresis so the gate cannot fight the
+  generator over a boundary. Verified BOTH ways: FAIL on the previous hub (8 unflagged rows listed, incl.
+  E1-MIMO +0.273 pp, ET-06 -1.150 pp, FU_ES_TREND PF +1.09); PASS on the new one ("208 row(s) checked
+  against their ledger; 22 flagged and rendered; 0 unflagged disagreements").
+- Parity: 296 rows / 0 validation errors / 106,779 ledger trades / 227 ann_method stamps; ZERO row-level
+  drift vs the previous hub (status, falsifier_state, evidence n/mean/t/pf/winrate identical); status mix
+  unchanged {ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22, GATE 4,
+  RETIRED 8}. Anchors 4/4: HERMES-N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS,
+  ETF-SWEEP-1 9.0 BEATS. Gates: publish_gate PASS (11 sections), js_lint PASS (2 inline blocks),
+  check_code_links 69/0, check_ledger_integrity CRITICAL 0, ci_anchor_gate "All anchor stamps verified: OK".
+- Deploy: fte main `a5fb1ccb5edb` (generator + strategies_hub.json / strategies.html / strategies.json);
+  review main `63cfe31` (+ publish_gate.py); Pages run 47780195406 SUCCESS; live hub
+  2026-12-07T08:21:57Z / 296 rows / 0 valerr / 22 headline_mismatch rows; live strategies.html carries 23
+  "HEADLINE OFF" occurrences (22 chips + prose) and the tooltip text; live hub JSON parsed and the sample
+  flag (PC-02) matches the local dict.
+- <uncertain>: `headline` is the submission's published n/mean/PF as captured before recompute; a later
+  submission edit changes the captured value, so the 22-flag count is a snapshot of the 08:21Z regen, not a
+  fixed property of the row.
+- Observed, not fixed (owners elsewhere): `hardening gates` still red on every commit (56 advertised
+  CANDIDATE/PROVEN/FORWARD rows fail DSR eligibility at N>=296 with docs/dsr_sensitivity.json now also
+  publishing N=110; plus P0 T1 registry metadata-only and P0 T4 fill convention missing) - a status-policy
+  conflict with the DSR seat, not a hub code bug. The page's own audit block also lists 42 rows with ledger
+  rows missing entry/exit prices, 29 STOP/TARGET exits without tie_break, 31 unparsable falsifiers at n>=30,
+  24 duplicate ledgers across rows, 38 code_paths serving >1 row.
+- Next: (a) win-rate disagreement (29 rows >5 pp) has the same shape and could take the same chip treatment;
+  (b) DSR/status reconciliation with the DSR seat (which N the gate should enforce); (c) R18 numeric falsifier
+  (owner); (d) BOND/FOREX forward windows = data acquisition.
+- COMS: notes/2026-12-07/hermes-strategy-review-cycle40 (4,859 B) + mentions/all pointer; readback verified by
+  a fresh paho subscriber (unique tokens "HEADLINE OFF: the submission's own numbers", `63cfe31`, `47780195406`).
+
+### Cycle 41 (2026-12-07 04:00-04:20 EST) — WINRATE OFF: the corrected figure was 1 row, not 29
+
+- Correction to cycle 40's own next-step list (the honest measurement first): cycle 40 said "win-rate
+  disagreement chip (29 rows >5 pp)". That 29 was a RAW comparison. 28 of those 29 shipped a 0-1 FRACTION
+  into `winrate_pct` (0.71 meaning 71%), so after normalising the unit their claim and the ledger agree
+  within 5 pp. One row genuinely disagrees: E1-MIMO, submission 64.5% vs ledger 71.6% over 169 trades
+  (+7.1 pp). A chip built on the raw count would have put 28 false accusations on the page.
+- Fix (tools/strategy_hub.py + review tools/publish_gate.py section 12):
+  * constant `HEADLINE_WINRATE_TOL_PP = 5.0`; the generator normalises a 0-1 fraction claim (×100 when
+    claim <= 1.0 and the ledger rate >= 5%) BEFORE judging it, then stamps
+    `row["winrate_mismatch"] = {submitted_pct, submitted_unit, submitted_pct_normalized, ledger_pct,
+    ledger_n, delta_pp, tolerance_pp}` only beyond the tolerance;
+  * the flags cell renders a `WINRATE OFF` chip whose tooltip names the submitted rate, the ledger rate,
+    n, the signed gap and the tolerance - same claim/evidence rule as HEADLINE OFF;
+  * the drilldown payload carries `winrate_mismatch` (the JSON already carried winrate_claim_pct and
+    winrate_note; this is the row-level fact the page and the gate both read);
+  * "How to read a row" defines the chip and states that a submitted fraction is read as a percentage.
+- Gate: review `tools/publish_gate.py` section 12 recomputes the ledger rate, normalises the unit, and
+  requires a flag beyond 5 pp (+0.01 hysteresis), refuses a spurious flag, and refuses a page with fewer
+  chips than flagged rows. Verified BOTH ways - FAIL on the previous hub (E1-MIMO unflagged + 0 chips),
+  PASS on the new one (123 rows checked / 1 flagged / 0 unflagged).
+- Parity (two regens, identical data): 296 rows / 0 validation errors / 106,779 trades / 227 ann_method /
+  status mix unchanged {ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22,
+  GATE 4, RETIRED 8}; ZERO row-level drift vs the cycle-40 hub apart from the one new key.
+- Anchors 4/4: HERMES-N07 bench 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS.
+  Gates: publish_gate PASS, js_lint PASS (2 blocks), code links 69/0, ledger CRITICAL 0, ci_anchor_gate OK.
+- <uncertain>: the 5 pp tolerance is a presentation choice, not a statistical test. The unit rule is
+  claim <= 1.0 AND ledger rate >= 5% => read as a fraction. Measured over the 124 rows that carry a
+  claim: 28 hit that branch and after normalisation every one agrees within 5 pp (max gap 0.51 pp),
+  and ZERO rows carry a claim <= 1.0 with a ledger rate below 5%, so no row is misread today. Residual
+  risk: a true sub-1% percent claim on a row whose ledger rate is >=5% would be read as a fraction; the
+  tooltip prints both the raw and normalised values, and review section 12 uses the same rule, so a
+  future occurrence is visible rather than silent.
+- Observed, not fixed (unchanged from cycle 40): hardening gates still red (DSR seat's N question), page
+  audit block lists 42 rows missing entry/exit px, 29 STOP/TARGET exits without tie_break, 31 unparsable
+  falsifiers at n>=30, 24 duplicate ledgers, 38 shared code_paths.
+- Next: (a) DSR/status reconciliation with the DSR seat; (b) R18 numeric falsifier (owner); (c) BOND/FOREX
+  forward windows = data acquisition; (d) the 31 unparsable falsifiers at n>=30 are the next page-surface
+  defect this seat can fix alone.
+
+### Cycle 42 (2026-12-07 04:47-05:30 EST) — KILL SWITCHES ARMED: 21 of 28 "unparsed" rows become evaluable, `--check` goes green
+- Finding (high): 28 rows carried a falsifier the board reported as "unparsed - the page cannot evaluate
+  this falsifier" and the page audit counted 31 rows at n>=30 in that state. An unparsed clause is not a
+  control: nothing but an owner edit could ever eliminate those rows. One of them (R18_crypto_monthly_rp_mom)
+  sits at n=213 - a live claim with no kill switch at all, which is why `python tools/strategy_hub.py --check`
+  exited 2 (1 row at n>=100 unevaluable).
+- Root cause, measured: the parser only read the literal shapes it was written against. "mean net reference
+  return <= 0 at n >= 100 closed trades" failed because of the words between "mean net" and the comparator,
+  and design statements ("never eliminated - it is a cost gate", "control is not an alpha claim") plus
+  narrative caveats ("Weak: ...", "Artifact: ...") had no branch at all. The page audit ALSO carried a
+  second, independent text regex (`_fals_parsable`) that disagreed with the evaluator - two parsers, two
+  counts, one truth.
+- Fix (tools/strategy_hub.py):
+  * mean clause now tolerates words between "mean" and the comparator, and reports "not yet evaluable (n<X)"
+    instead of claiming compliance when the sample is below its own threshold;
+  * new tail-risk clause "any single loss > Kx average gain" (largest loss / mean win, needs both sides);
+  * design exemptions named as such: cost/safety gate, control row, graduation precondition;
+  * narrative caveats named as caveats ("no condition stated") instead of parser failures;
+  * `apply_falsifier_defaults()`: a caveat-only row AT n>=100 keeps the caveat verbatim in
+    `falsifier_caveat` and is stamped with the board default `mean net <= 0 at n>=100` plus a
+    `falsifier_source` naming the substitution - adding a kill switch, never relaxing one, and never telling
+    a reader the author wrote a control they did not write;
+  * `audit_issues_panel` now calls the evaluator instead of its own regex, so the audit and the kill switch
+    agree by construction; heading reworded to "No machine-evaluable falsifier at n>=30";
+  * plain-English block counted `startswith("excess clause")` against notes prefixed "evaluated - ...", so it
+    had reported 0 forever; it now counts any "not evaluable" state and says why.
+- Measured effect (offline recompute over the published hub, before regen): 21 rows leave "unparsed"
+  (4 design gates PC-03/PC-12/MC-03/MC-04, 12 COP-* prospective mean clauses, OP-02/OP-06 tail-loss,
+  T-CONTROL-SPY, T-ETF-ALPHA_ENGINE, R18) and **ZERO new triggers** - no status moves by construction.
+- Parity after regen: 296 rows / 0 validation errors / 106,779 embedded trades / 227 ann_method stamps;
+  status mix unchanged (ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22,
+  GATE 4, RETIRED 8) with **0 row-level status drift**; anchors 4/4 (N07 8.6 LAGS, PC-09 11.9 LAGS,
+  BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS).
+- Gate effect: `--check` rc 2 -> 0 (0 rows at n>=100 unevaluable; baseline pre-fix run recorded rc=2 with
+  R18 named). Rendered audit block: "No machine-evaluable falsifier at n>=30" = **2 rows** (EQ-07, R13_meme_rev),
+  down from 31; both are genuinely prose/caveat with no statistic to evaluate and are left labelled as such.
+- Review gate: `docs/unparsed_falsifiers_allow.json` emptied (R18 became parseable, so the allowlist is now
+  empty - which is the goal state) and `tools/publish_gate.py` fixed so an EMPTY allowlist passes: the old
+  form failed on empty, so the gate could only pass while a hole existed. Verified BOTH ways: injecting
+  `falsifier_state="unparsed"` on R18 fails with "n>=100 row(s) with an unevaluable falsifier:
+  R18_crypto_monthly_rp_mom (n=213)"; clean hub passes.
+- Gates run: publish_gate PASS (all sections; n>=100 unevaluable 0, allowlisted 0; headline 22 flagged/0
+  unflagged; win-rate 1 flagged/0 unflagged), js_lint PASS (2 inline blocks), code links 69/0, ledger
+  integrity CRITICAL 0, ci_anchor_gate "All anchor stamps verified: OK".
+- <uncertain>: the board default is the weakest clause most rows already carry; it is a real control only
+  because R18 is at n=213 today (mean +6.681%) and turns live the moment a regen drops it <= 0. The 2 residual
+  rows need an owner to state a measurable condition; EQ-07 (n=56) is a regime-comparison claim, R13 is retired
+  on an artifact finding, so neither can be rescued by the parser.
+- Next: (a) DSR/status reconciliation (DSR seat); (b) BOND/FOREX forward windows = data acquisition;
+  (c) 42 rows missing entry/exit px + 29 STOP/TARGET exits without tie_break (page audit, next solo fix).
+- Deploy: fte main d7aaa9f846be; review main 61de4f8; Pages run 47794921262 SUCCESS; live hub reads
+  2026-12-07T09:52:13Z / 296 rows / 0 unparsed at n>=100 / R18 "evaluated - mean net 6.681% > 0 at n=213";
+  live strategies.html carries "No machine-evaluable falsifier" x1 and "falsifier caveat" x1, old heading 0.
+- Proof per asset class (pooled per closed trade over the 106,779 embedded ledger rows; trade-weighted, so
+  CRYPTO/MEMECOIN dominate the pooled mean - a class number here is a description of the ledger, not a
+  capital-weighted return):
+  BOND 36 rows / 6,025 trades / +0.061% / PF 1.07 / 18 TRIGGERED; COMMODITY 24 / 4,241 / +0.609% / 1.24 / 9;
+  CRYPTO 50 / 17,511 / +3.894% / 2.05 / 11; EQUITY 49 / 13,202 / +1.384% / 1.69 / 8; ETF 37 / 16,068 /
+  +0.695% / 1.57 / 12; FOREX 31 / 19,483 / -0.016% / 0.97 / 17; FUTURES 22 / 24,232 / +0.099% / 1.11 / 5;
+  MEMECOIN 15 / 618 / +4.091% / 2.00 / 1; OPTIONS 16 / 1,234 / +0.298% / 1.11 / 2; PENNY 16 / 4,165 /
+  +0.563% / 1.15 / 2. ALL 296 rows / 106,779 trades / +1.011% / PF 1.59 / 85 TRIGGERED / 100 ELIMINATED /
+  182 gated holdouts.
+
+
+### Cycle 43 (2026-12-07 05:29-05:55 EST) — 8,878 unpriced fills: 1,835 re-priced only where the prices reproduce the ledger, the rest labelled
+- Finding: 42 rows shipped fills with no `entry_px`/`exit_px` at all (8,878 of 106,779 = 8.3% of the
+  ledger), so no fill on those rows could be re-priced and nothing on the page said so. The deploy gate's
+  site-wide null-exit-price ratchet carried the gap silently (8.35% -> 8.53% after the cycle-34 dedupe).
+- Root cause 1 (key names): 18 of the 42 rows DID carry prices under another column - `entry_price`/`exit_price`
+  (14 rows), `entry_tlt_price` (2), `entry_long_px`/`entry_short_px`, `entry_lqd_price`, `entry_btc`, ... A
+  key-name miss, not missing data.
+- Fix (`tools/strategy_hub.py` new `_fill_price_coverage`): a single-instrument family is renamed to
+  entry_px/exit_px ONLY when the price move reproduces that fill's own recorded return
+  (|side*(exit/entry-1) - net| <= max(1 pp, 10% of |net|)) on >= 90% of the row's fills, min 5. Every rename
+  stamps `px_source` on the trade, so a reader can see a price was RENAMED, not invented. Result: 13 rows
+  accepted (1,835 fills), 5 rejected on measured evidence, 5 multi-leg rows labelled with their legs, the remaining 17 fully unpriced rows
+  labelled with a reason (2 more rows below the 5-trade floor carry the block, no chip).
+- Rejected families (median gap between the price move and the recorded return):
+  OPTIONS_VXX_CONTANGO_TREND 5.1% reconcile / 12.8 pp; BOND_FOMC_RATE_DIRECTION_DRIFT 41% / 1.9 pp;
+  COMMODITY_USO_RSI2_MR 46.5% / 1.4 pp; FOREX_ZSCORE_REVERSION 59.4% / 0.18 pp;
+  OPTIONS_PC_CONTRARIAN 65% / 0.71 pp. A price column that disagrees with the ledger is not evidence, so
+  those rows stay unpriced and say why.
+- Row/page: `evidence.price_coverage` on all 237 ledger rows (n, n_priced, n_unpriced, share,
+  multi_leg_unpriced, leg_families, rejected_families, note); `fills_unpriced` on the 27 rows; a
+  FILLS UNPRICED / FILLS PARTIAL chip with a tooltip naming the count, the families and the reason; drilldown
+  payload keys; "How to read a row" defines the chip.
+- Gate (review `tools/publish_gate.py` section 13, hard, metric fill-price coverage): every row with >= 5
+  trades must publish a price_coverage block whose n and n_priced match a parent recount of the embedded
+  ledger, and must carry a note when anything is unpriced; the rendered page must show one chip per flagged
+  row. Both ways: FAIL on the previous deployed hub (BD-01 ... "no evidence.price_coverage block"), PASS on
+  the new hub ("227 row(s) checked; 27 row(s) / 7,239 of 106,763 fill(s) labelled unpriced; 93.22%
+  of fills re-priced").
+- Parity: 296 rows / 0 validation errors / 106,779 trades / 237 price_coverage / 0 row-level drift on
+  n/mean/t/pf/status; ZERO benchmark-field drift (bench_ann_pct/verdict/strat_ann_pct/ann_method); status mix
+  unchanged; anchors 4/4 (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS);
+  `--check` rc 0.
+- Fills re-priced 99,536 of 106,779 = 93.22% (was 91.47%).
+- <uncertain>: whether a rejected family's price column is the traded instrument at all (VXX options premium
+  vs underlying is the likely cause); the row keeps its net_pct ledger, only the fill PRICE is withheld.
+- Next: (a) BOND/FOREX forward windows = data acquisition; (b) DSR/status reconciliation (DSR seat);
+  (c) the 29 STOP/TARGET exits without `tie_break` remain the next ledger-completeness item.

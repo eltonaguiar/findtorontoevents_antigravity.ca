@@ -837,9 +837,19 @@ def _fetch_binance_klines_ohlcv(symbol: str, interval: str = "1h", limit: int = 
     Returns list of {open, high, low, close, volume} dicts sorted by time.
     Uses 4-mirror failover. Used for intrabar TP/SL checking on crypto picks.
     """
+    # 2026-12-07: this list used only the four global Binance hosts. GitHub's
+    # hosted runners are US-region, and every one of those four answers
+    # HTTP 451 ("Unavailable For Legal Reasons") there — measured on run
+    # 47741780111: 539 intrabar fetches failed, 186 distinct crypto symbols
+    # could not be priced intrabar, and the run still exited 0 because the
+    # failures are logged at WARNING. `api.binance.us` and
+    # `data-api.binance.vision` are the two endpoints that do answer from a
+    # US runner (both return 200), and `_fetch_prices_failover` above already
+    # relies on them. Keep them ahead of nothing: order only affects latency.
     hosts = (
         "api.binance.com", "api1.binance.com",
         "api2.binance.com", "api3.binance.com",
+        "api.binance.us", "data-api.binance.vision",
     )
     for host in hosts:
         try:

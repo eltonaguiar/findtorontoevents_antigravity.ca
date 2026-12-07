@@ -69,6 +69,21 @@ CLASS_MAP = {"EQUITY_LARGE": "EQUITY", "EQUITY_CHEAP": "PENNY",
              "FUTURES_INDEX": "FUTURES"}
 BLOCKED = {"OPTIONS", "FUTURES"}  # no chain / intraday series in the daily panel
 
+# A submitted headline (n / mean / PF exactly as the submission published them) is a
+# claim; the ledger recompute is evidence. When they disagree materially the row has
+# to SAY so on the page: a reader comparing this hub with a submission must not have
+# to diff two files to discover which number moved. Measured 2026-12-07: 9 rows differ
+# by >0.25 pp/trade on the mean and 20 by >0.10 on PF, and none of it was visible.
+HEADLINE_MEAN_TOL_PP = 0.25   # percentage points of mean net return per trade
+HEADLINE_PF_TOL = 0.10        # profit-factor units
+# The win rate is the same kind of claim, with one extra trap: 28 rows shipped a 0-1
+# FRACTION into a field this hub reads as a percentage (0.71 meaning 71%). Comparing
+# raw values reported 29 disagreements; after normalising the unit only ONE is real
+# (E1-MIMO: 64.5% published vs 71.6% ledger over 169 trades). So normalise first, then
+# flag beyond 5 pp - a unit error is corrected in the note, a real disagreement earns
+# a WINRATE OFF chip.
+HEADLINE_WINRATE_TOL_PP = 5.0 # percentage points of win rate
+
 
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
@@ -263,16 +278,24 @@ def _trade_day(t):
 
 
 def _ledger_win_rate(ev):
-    """Share of ledger rows with net > 0, in percent, or None if unmeasurable."""
+    """Share of ledger rows with net > 0, in percent, or None if unmeasurable.
+
+    The LEDGER wins over a submitted claim. Falsifier clauses such as "hit rate
+    < 50% over >=24 signals" must be evaluated on the evidence: a shipped
+    winrate_pct can be gross-based or pre-dedupe (observed R6_crypto_rp_mom_top3
+    at 55.42% gross vs 53.18% net), which would let a claim pass a kill switch
+    the ledger fails. Reading trades first also covers the ~190 rows that
+    publish no win rate at all.
+    """
+    nets = [x for x in (_trade_net(t) for t in (ev.get("trades") or []))
+            if x is not None]
+    if nets:
+        return 100.0 * sum(1 for x in nets if x > 0) / len(nets)
     for k in ("win_pct", "win_rate_pct", "winrate_pct", "wr", "win_rate"):
         v = ev.get(k)
         if isinstance(v, (int, float)):
             return float(v)
-    nets = [x for x in (_trade_net(t) for t in (ev.get("trades") or []))
-            if x is not None]
-    if not nets:
-        return None
-    return 100.0 * sum(1 for x in nets if x > 0) / len(nets)
+    return None
 
 
 def _ledger_year_pnl(ev):
@@ -312,6 +335,25 @@ def _trimmed_pf(ev, drop_pct):
     return gp / gl
 
 
+CAVEAT_FALSIFIER_RE = re.compile(r"^\s*(?:weak|artifact|caveat|note)\s*[:\-]", re.I)
+
+
+def _tail_loss_ratio(ev):
+    """Largest single loss / mean winning trade, or None without both sides."""
+    gains, losses = [], []
+    for t in (ev.get("trades") or []):
+        v = t.get("net_pct")
+        if not isinstance(v, (int, float)):
+            continue
+        if v > 0:
+            gains.append(v)
+        elif v < 0:
+            losses.append(abs(v))
+    if not gains or not losses:
+        return None
+    return max(losses) / (sum(gains) / len(gains))
+
+
 def falsifier_check(s, n, mean, t, pf, excess=None):
     """Evaluate the row's written falsifier when it is stated in machine terms.
 
@@ -327,6 +369,13 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
       * hit rate < X% over >=N signals
       * OOS t (or OOS PF) below/under X, "OOS t does not stay above X"
       * fewer than K of M years positive
+      * "mean <statistic> <= 0 at n>=N" with words between (prospective framing)
+      * any single loss > Kx average gain   (tail-risk clause)
+
+    Two non-clause families are named rather than reported as parser failures:
+    a design exemption (cost/safety gate, control row, graduation precondition)
+    has no alpha falsifier BY DESIGN, and a narrative caveat ("Weak: ...") is
+    evidence about the row, not a condition the row can fail.
 
     It stays deliberately narrow: anything it cannot read is reported as
     unparsed rather than treated as guarded, and a clause whose statistic does
@@ -340,6 +389,28 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
     low = text.lower()
     if "not applicable" in low or "benchmark" in low:
         return False, None, "not applicable (benchmark row)"
+    # --- design exemptions stated in the falsifier field itself -------------
+    # A gate row, a control row or a graduation precondition has no alpha
+    # falsifier BY DESIGN. Reporting those as "unparsed" (a parser limitation)
+    # misdescribes them and inflates the unguarded count, hiding the rows that
+    # genuinely have no kill switch.
+    m = re.search(r"never eliminated[^.;]*?(cost|safety)\s*gate", low)
+    if m:
+        return False, None, ("not applicable (design gate: %s gate - no alpha "
+                             "falsifier by design)" % m.group(1))
+    if "control is not an alpha claim" in low:
+        return False, None, ("not applicable (control row - no alpha falsifier "
+                             "by design)")
+    if low.startswith("cannot graduate"):
+        return False, None, ("not applicable (graduation precondition, not a "
+                             "kill switch)")
+    # --- a caveat is not a condition ---------------------------------------
+    # Some submissions put the row's weakness narrative in the falsifier field
+    # ("Weak: ...", "Artifact: ..."). That is evidence about the row, not a test
+    # it can fail: say so, rather than blaming the parser.
+    if CAVEAT_FALSIFIER_RE.match(text):
+        return False, None, ("unparsed - no condition stated (the falsifier field "
+                             "carries a caveat, not a testable threshold)")
     ev = s.get("evidence") or {}
     oos = s.get("oos") or {}
     notes = []
@@ -415,6 +486,23 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
             return True, ("PF %.2f < %.2f after dropping the largest %.0f%% "
                           "of trades" % (tpf, thr, drop)), None
 
+    # --- tail-risk clause: "any single loss > 3x average gain" -------------
+    m = re.search(r"(?:any\s*)?single\s*loss\s*>\s*([0-9.]+)\s*x\s*(?:the\s*)?"
+                  r"average\s*gain", low)
+    if m:
+        recognized = True
+        mult = float(m.group(1))
+        ratio = _tail_loss_ratio(ev)
+        if ratio is None:
+            notes.append("tail-loss clause not yet evaluable (needs a ledger with "
+                         "both wins and losses)")
+        elif ratio > mult:
+            return True, ("largest single loss is %.1fx the average gain "
+                          "(clause fires above %.1fx)" % (ratio, mult)), None
+        else:
+            notes.append("largest single loss %.1fx average gain <= %.1fx"
+                         % (ratio, mult))
+
     # --- spread PnL clause: "spread PnL <= 0" ------------------------------
     if re.search(r"(?:spread\s*)?pnl\s*<=?\s*0", low):
         recognized = True
@@ -453,13 +541,23 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
             notes.append("excess %+.1f%%/yr > 0" % excess)
 
     # --- mean clause -------------------------------------------------------
-    m = re.search(r"mean\s*(?:net\s*)?<=?\s*0[^.;]*?(?:at|with)\s*n\s*>=?\s*(\d+)",
+    # Submissions qualify the statistic ("mean net reference return <= 0"), so
+    # allow words between "mean" and the comparator: the clause is the same
+    # control either way, and refusing it as "unparsed" left rows declaring
+    # required_n=100 with no kill switch at all.
+    m = re.search(r"\bmean\b[^.;]{0,60}?<=?\s*0[^.;]*?(?:at|with|over)\s*n\s*>=?\s*(\d+)",
                   low)
     if m:
         recognized = True
         nmin = int(m.group(1))
         if n >= nmin and mean is not None and mean <= 0:
             return True, "mean net %.3f%% <= 0 at n=%d" % (mean, n), None
+        elif n < nmin:
+            notes.append("mean clause not yet evaluable (n=%d < %d)" % (n, nmin))
+        elif mean is not None:
+            notes.append("mean net %.3f%% > 0 at n=%d" % (mean, n))
+        else:
+            notes.append("mean clause not evaluable (no mean in evidence)")
 
     # --- t clause ----------------------------------------------------------
     m = re.search(r"\bt\s*<=?\s*([0-9.]+)[^.;]*?(?:at|with)\s*n\s*>=?\s*(\d+)",
@@ -562,6 +660,36 @@ def apply_falsifiers(rows):
                     str(s.get("status_source") or "status"), _detail)
             s["falsifier_state"] = note
     return fired
+
+
+BOARD_DEFAULT_FALSIFIER = "mean net <= 0 at n>=100"
+
+
+def apply_falsifier_defaults(rows):
+    """Give any row claiming a result at n>=100 a machine-evaluable kill switch.
+
+    Gate integrity cuts both ways: a threshold must not be relaxed to move a
+    count, and a row must not sit at n>=100 with no condition it can fail. Where
+    a submission put a caveat in the falsifier field instead of a condition, the
+    caveat is kept verbatim (falsifier_caveat) and the board default - the
+    weakest clause most other rows already carry - is stamped with
+    falsifier_source naming the substitution, so no reader is told the author
+    wrote a control they did not write.
+    """
+    applied = 0
+    for s in rows:
+        text = str(s.get("falsifier") or "")
+        if not CAVEAT_FALSIFIER_RE.match(text):
+            continue
+        s.setdefault("falsifier_caveat", text)
+        n = (s.get("evidence") or {}).get("n") or 0
+        if n >= 100:
+            s["falsifier"] = BOARD_DEFAULT_FALSIFIER
+            s["falsifier_source"] = (
+                "board default applied: submission stated a caveat, not a "
+                "testable condition (original text kept in falsifier_caveat)")
+            applied += 1
+    return applied
 
 
 def bracket_audit(rows):
@@ -943,6 +1071,134 @@ def _fill_identity(t):
     )
 
 
+# Single-instrument price families a ledger may use instead of entry_px/exit_px.
+# 2026-12-07: 42 rows shipped 8,878 fills with no entry_px/exit_px, so not one fill
+# could be re-priced; 18 of those rows did carry the price under another name
+# (entry_price, entry_tlt_price, entry_long_px, entry_btc ...). A KEY-NAME miss is
+# fixable; a multi-leg fill (TIP+TLT, LQD+HYG, long+short, BTC+ETH) is NOT collapsible
+# to one entry_px without inventing a blend, so it is labelled with its legs instead.
+_PX_LEGS = ("px", "price", "lqd_price", "hyg_price", "tip_price", "tlt_price",
+            "long_px", "long_price", "short_px", "short_price", "btc", "eth")
+FILLS_PX_MIN_N = 5        # below this a chip is noise; the review gate uses the same floor
+FILLS_PX_RECONCILE = 0.90  # a renamed price family must reproduce the row's own returns
+
+
+def _fill_return(t):
+    for k in ("net_pct", "gross_pct", "net_return_pct", "gross_return_pct", "net_return"):
+        v = t.get(k)
+        if isinstance(v, (int, float)):
+            return float(v)
+    return None
+
+
+def _fill_side_sign(t):
+    s = str(t.get("side") or t.get("direction") or "").upper()
+    if s.startswith("S") or s in ("SELL", "SHORT", "-1") or str(t.get("direction")) == "-1":
+        return -1.0
+    return 1.0
+
+
+def _fill_price_coverage(trades):
+    """Resolve fill prices across the key families ledgers actually use.
+
+    Two rules, both earned by measurement (2026-12-07):
+    1. Rename only when exactly ONE leg family is present on both sides. A multi-leg
+       fill (TIP+TLT, LQD+HYG, long+short, BTC+ETH) cannot be collapsed to one
+       entry_px without inventing a blend, so it is labelled with its legs.
+    2. A rename is published only when the prices REPRODUCE the row's own recorded
+       return on at least 90% of its fills (|price move - net/gross| <= max(1 pp, 10%
+       of |return|)). Five rows failed this: OPTIONS_VXX_CONTANGO_TREND reproduced
+       only 5% of its returns (median gap 12.8 pp), so its prices are NOT published as
+       fills - a price column that disagrees with the ledger is not evidence.
+    """
+    def _legs(t, side):
+        out = {}
+        for leg in _PX_LEGS:
+            v = t.get("%s_%s" % (side, leg))
+            if isinstance(v, (int, float)) and v:
+                out[leg] = v
+        return out
+
+    n = len(trades)
+    already = 0
+    multi = 0
+    multi_fams = set()
+    families = {}
+    for t in trades:
+        _ep, _xp = t.get("entry_px"), t.get("exit_px")
+        if (isinstance(_ep, (int, float)) and _ep) and (isinstance(_xp, (int, float)) and _xp):
+            already += 1
+            continue
+        el, xl = _legs(t, "entry"), _legs(t, "exit")
+        fam = sorted((set(el) | set(xl)) - {"px"})
+        if len(fam) == 1 and fam[0] in el and fam[0] in xl:
+            families.setdefault(fam[0], []).append(t)
+        elif len(fam) >= 2:
+            multi += 1
+            multi_fams.update(fam)
+    priced = already
+    accepted = []
+    rejected = []
+    for fam, ts in families.items():
+        ok = tot = 0
+        gaps = []
+        for t in ts:
+            ep, xp = t.get("entry_%s" % fam), t.get("exit_%s" % fam)
+            rv = _fill_return(t)
+            if not (ep and xp) or rv is None:
+                continue
+            gap = abs(_fill_side_sign(t) * (xp / ep - 1.0) * 100.0 - rv)
+            gaps.append(gap)
+            tot += 1
+            if gap <= max(1.0, 0.10 * abs(rv)):
+                ok += 1
+        share = (ok / tot) if tot else 0.0
+        gaps.sort()
+        med = gaps[len(gaps) // 2] if gaps else None
+        if tot >= FILLS_PX_MIN_N and share >= FILLS_PX_RECONCILE:
+            for t in ts:
+                ep, xp = t["entry_%s" % fam], t["exit_%s" % fam]
+                t["entry_px"] = ep
+                t["exit_px"] = xp
+                t["px_source"] = ("entry_%s/exit_%s renamed to entry_px/exit_px after the "
+                                  "price move reproduced this fill's recorded return"
+                                  % (fam, fam))
+            priced += len(ts)
+            accepted.append(fam)
+        else:
+            rejected.append({"family": fam, "fills": tot,
+                             "reconciles_pct": round(100.0 * share, 1),
+                             "median_gap_pp": round(med, 3) if med is not None else None})
+    cov = {
+        "n": n,
+        "n_priced": priced,
+        "n_unpriced": n - priced,
+        "priced_share_pct": round(100.0 * priced / n, 2) if n else 0.0,
+        "multi_leg_unpriced": multi,
+        "leg_families": sorted(set(accepted) | {"px"} if already else set(accepted)),
+    }
+    if rejected:
+        cov["rejected_families"] = rejected
+    if priced < n:
+        bits = []
+        if multi:
+            bits.append("%d fill(s) span more than one priced leg (%s), so no single "
+                        "entry_px/exit_px can be published without blending legs"
+                        % (multi, ", ".join(sorted(multi_fams)) or "multi-leg"))
+        if rejected:
+            bits.append("; ".join(
+                "%s/exit_%s reproduce the recorded return on only %.1f%% of %d fills "
+                "(median gap %s pp), so they are not published as fills"
+                % (f["family"], f["family"], f["reconciles_pct"], f["fills"],
+                   f["median_gap_pp"]) for f in rejected))
+        if not multi and not rejected:
+            bits.append("the ledger records entry/exit dates and net_pct only - no price "
+                        "column at all, so none of the %d fill(s) can be re-priced from "
+                        "this row" % n)
+        cov["note"] = "; ".join(bits)
+    return cov
+
+
 def _dedupe_trades(trades):
     """Drop byte-identical duplicate fills, keeping first-occurrence order.
 
@@ -1172,10 +1428,27 @@ def reclassify_from_trades(rows, default_tier=None):
                 ev["duplicate_fills_note"] = (
                     "%d byte-identical fill(s) dropped before recomputing stats "
                     "(same symbol/side/entry/exit/prices/net_pct)" % _dups)
+            # Fill prices: 42 rows shipped trades with entry_px/exit_px absent entirely
+            # (8,878 of 106,779 fills = 8.5% of the ledger), so a reader could not
+            # re-price one fill and the deploy gate's null-exit-price ratchet carried
+            # the gap. Resolve every key family the ledgers actually use, and publish
+            # what remains unpriced as a labelled row fact rather than a silent null.
+            _cov = _fill_price_coverage(tr)
+            ev["price_coverage"] = _cov
+            if _cov.get("n_priced"):
+                ev["trades"] = tr
             nets = [float(t["net_pct"]) for t in tr if isinstance(t.get("net_pct"), (int, float))]
             if not nets:
                 continue
             n = len(nets)
+            if _cov.get("n_unpriced") and n >= FILLS_PX_MIN_N:
+                s["fills_unpriced"] = {
+                    "n": n,
+                    "n_unpriced": _cov["n_unpriced"],
+                    "priced_share_pct": _cov["priced_share_pct"],
+                    "leg_families": _cov["leg_families"],
+                    "note": _cov.get("note"),
+                }
             mean = sum(nets) / n
             var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
             t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
@@ -1261,6 +1534,72 @@ def reclassify_from_trades(rows, default_tier=None):
             _l = abs(sum(v for v in nets if v <= 0))
             pf = round(_w / _l, 2) if _l else None
             ev["pf"] = pf
+            # Win rate is the same kind of claim as the headline mean: a submitter's
+            # winrate_pct can be computed on GROSS returns, over a different sample, or
+            # left over from a pre-dedupe ledger. Observed 2026-12-07: 3 of the 5 rows
+            # that shipped one disagree with their own trades by up to 7.1 pp, and
+            # R6_crypto_rp_mom_top3 published exactly its GROSS rate (55.42%) while
+            # every other statistic on the row is net. Derive the canonical rate from
+            # the deduped net ledger and keep the submission's number, when it existed,
+            # as winrate_claim_pct so the withdrawal is auditable.
+            _wr_claim = None
+            for _wk in ("winrate_pct", "win_pct", "win_rate_pct", "win_rate", "wr"):
+                _wv = ev.get(_wk)
+                if isinstance(_wv, (int, float)):
+                    _wr_claim = float(_wv)
+                    break
+            wr = round(100.0 * sum(1 for v in nets if v > 0) / n, 2)
+            ev["winrate_pct"] = wr
+            if _wr_claim is not None:
+                ev["winrate_claim_pct"] = round(_wr_claim, 2)
+                if abs(_wr_claim - wr) > 0.5:
+                    ev["headline_winrate_pct"] = round(_wr_claim, 2)
+                    ev["ledger_vs_headline_winrate"] = round(wr - _wr_claim, 2)
+                    # 28 rows shipped a 0-1 FRACTION into a field this hub reads as a
+                    # percentage (0.37 meaning 37%), so the note names the unit error
+                    # instead of implying the submitter measured something different.
+                    if _wr_claim <= 1.0 and wr >= 5.0:
+                        ev["winrate_unit_error"] = True
+                        ev["winrate_note"] = (
+                            "submitted win rate %s is a 0-1 fraction, not a percentage - "
+                            "this field is read as percent, so it would have shown %.2f%%; "
+                            "the ledger's %.2f%% over %d net trades is published"
+                            % (_wr_claim, _wr_claim, wr, n))
+                    else:
+                        ev["winrate_note"] = (
+                            "submitted win rate %.2f%% disagrees with the ledger's %.2f%% "
+                            "(net, %d trades); the ledger rate is published"
+                            % (_wr_claim, wr, n))
+                # Normalise the unit BEFORE judging the claim (see
+                # HEADLINE_WINRATE_TOL_PP): a 0-1 fraction and a percentage that agree
+                # are NOT a disagreement, and flagging them would put 28 false chips on
+                # the page. Only a genuine gap beyond the tolerance is published.
+                _wr_is_frac = (_wr_claim <= 1.0 and wr >= 5.0)
+                _wr_norm = round(_wr_claim * 100.0, 2) if _wr_is_frac else round(_wr_claim, 2)
+                _wr_delta = round(wr - _wr_norm, 2)
+                if abs(_wr_delta) > HEADLINE_WINRATE_TOL_PP:
+                    s["winrate_mismatch"] = {
+                        "submitted_pct": round(_wr_claim, 2),
+                        "submitted_unit": ("fraction" if _wr_is_frac else "percent"),
+                        "submitted_pct_normalized": _wr_norm,
+                        "ledger_pct": wr,
+                        "ledger_n": n,
+                        "delta_pp": _wr_delta,
+                        "tolerance_pp": HEADLINE_WINRATE_TOL_PP,
+                    }
+            # A submitted Wilson lower bound inherits the same claim's error; recompute
+            # it from the ledger rate so the two published numbers cannot disagree.
+            if "wilson95_lower_winrate_pct" in ev and n > 0:
+                _p = wr / 100.0
+                _z = 1.959963984540054
+                _den = 1.0 + _z * _z / n
+                _cen = (_p + _z * _z / (2.0 * n)) / _den
+                _half = _z * ((_p * (1 - _p) / n + _z * _z / (4.0 * n * n)) ** 0.5) / _den
+                _wold = ev.get("wilson95_lower_winrate_pct")
+                _wnew = round(max(0.0, _cen - _half) * 100, 2)
+                ev["wilson95_lower_winrate_pct"] = _wnew
+                if isinstance(_wold, (int, float)) and abs(_wold - _wnew) > 0.05:
+                    ev["wilson95_lower_claim_pct"] = _wold
             ev["headline"] = {"n": headline_n, "mean_net_pct": headline_mean,
                               "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None,
                               "pf": headline_pf}
@@ -1268,6 +1607,25 @@ def reclassify_from_trades(rows, default_tier=None):
                 ev["ledger_vs_headline"] = round(mean - headline_mean, 4)
             if isinstance(headline_pf, (int, float)) and pf is not None and abs(headline_pf - pf) > 1e-6:
                 ev["ledger_vs_headline_pf"] = round(pf - headline_pf, 4)
+            # Material disagreement between the submission's headline and this hub's
+            # recompute becomes a row-level fact (published in the hub JSON, rendered
+            # as a HEADLINE OFF chip, enforced by review tools/publish_gate.py).
+            _hm = ev.get("ledger_vs_headline")
+            _hp = ev.get("ledger_vs_headline_pf")
+            if ((isinstance(_hm, (int, float)) and abs(_hm) > HEADLINE_MEAN_TOL_PP)
+                    or (isinstance(_hp, (int, float)) and abs(_hp) > HEADLINE_PF_TOL)):
+                s["headline_mismatch"] = {
+                    "submitted_n": headline_n,
+                    "submitted_mean_net_pct": (round(headline_mean, 4)
+                                               if isinstance(headline_mean, (int, float)) else headline_mean),
+                    "submitted_pf": headline_pf,
+                    "ledger_n": n,
+                    "ledger_mean_net_pct": round(mean, 4),
+                    "ledger_pf": pf,
+                    "delta_mean_pp": _hm,
+                    "delta_pf": _hp,
+                    "tolerance": {"mean_pp": HEADLINE_MEAN_TOL_PP, "pf": HEADLINE_PF_TOL},
+                }
             s["evidence"] = ev
             _tiers = {tr.get("tier") for tr in tr if tr.get("tier")}
             tier = list(_tiers)[0] if len(_tiers) == 1 else None
@@ -1620,6 +1978,70 @@ def report_code_links(rows, limit=12):
     return len(bad)
 
 
+def class_capital_book(trades):
+    """One equal-weight daily book across whatever legs a class had open.
+
+    A class mean pools trades from many rules whose holding periods overlap, so
+    adding their per-trade percentages would pretend one account took every leg
+    at full size. This instead accrues each trade's net % evenly across its
+    holding days, equal-weights the legs open on each calendar day, compounds
+    those daily returns, and reports the peak-to-trough drawdown of that curve
+    and how many legs were open. net_pct already carries the modelled round-trip
+    cost. It is a hypothetical basket of every ledger row, not a book anyone ran:
+    it ignores borrow, capacity and the fact that correlated legs fall together,
+    so read the drawdown as a floor on risk and the return as a ceiling.
+    """
+    daily = {}
+    dated = 0
+    for t in trades:
+        v = _trade_net(t)
+        if v is None:
+            continue
+        a = _trade_entry_key(t)
+        b = _trade_exit_key(t)
+        try:
+            a = _dt.date.fromisoformat(str(a)[:10])
+        except Exception:
+            continue
+        try:
+            b = _dt.date.fromisoformat(str(b)[:10]) if b else a
+        except Exception:
+            b = a
+        if b < a:
+            b = a
+        hold = max(1, (b - a).days)
+        dated += 1
+        for i in range(hold):
+            day = a + _dt.timedelta(days=i)
+            daily.setdefault(day, []).append(v / hold)
+    if not daily:
+        return None
+    days = sorted(daily)
+    nav = peak = 1.0
+    mdd = 0.0
+    legs = []
+    for day in days:
+        xs = daily[day]
+        legs.append(len(xs))
+        nav *= 1.0 + (sum(xs) / len(xs)) / 100.0
+        if nav > peak:
+            peak = nav
+        if peak > 0:
+            dd = (peak - nav) / peak
+            if dd > mdd:
+                mdd = dd
+    span = (days[-1] - days[0]).days
+    ann = None
+    if span > 0 and nav > 0:
+        ann = (nav ** (365.25 / span) - 1.0) * 100.0
+    return {"n": dated, "first": days[0].isoformat(), "last": days[-1].isoformat(),
+            "days": span, "nav_multiple": round(nav, 4),
+            "max_dd_pct": round(mdd * 100.0, 2),
+            "ann_return_pct": round(ann, 2) if ann is not None else None,
+            "avg_open_legs": round(sum(legs) / len(legs), 2),
+            "max_open_legs": max(legs)}
+
+
 def class_performance(rows):
     """Closed-trade evidence pooled per asset class.
 
@@ -1628,6 +2050,12 @@ def class_performance(rows):
     This is deliberately NOT a per-trade t and does not replace the day-clustered t; it
     only stops one thin strategy from making a whole class look stronger than it is.
     A class with no closed trades reports closed_n = 0 and no mean/t rather than a zero.
+
+    Since 2026-12-07 the block also publishes what the class's pooled mean cannot say
+    by itself: pooled_pf (gross win / gross loss over the deduplicated ledger) and a
+    capital-scaled book (capital_max_dd_pct, avg/max open legs). Five rows shipped the
+    same fill twice; the class totals are deduplicated here and the count is reported
+    in duplicate_fills_removed so the difference from closed_n is visible.
     """
     out = {}
     for c in CLASSES:
@@ -1637,6 +2065,7 @@ def class_performance(rows):
         num = den = var = 0.0
         with_ev = 0
         baselines = 0
+        pooled = []
         for s in rs:
             if str(s.get("id") or "").startswith("BH-"):
                 # A baseline is the yardstick, not a claim. Pooling it printed
@@ -1655,6 +2084,8 @@ def class_performance(rows):
                 continue  # aggregate-only claim: excluded from every headline number
             with_ev += 1
             den += n
+            for tr in (ev.get("trades") or []):
+                pooled.append(tr)
             if isinstance(m, (int, float)):
                 num += n * m
                 if isinstance(t, (int, float)) and t:
@@ -1666,11 +2097,50 @@ def class_performance(rows):
             se_pool = (var ** 0.5) / den
             if se_pool:
                 pt = pm / se_pool
-        out[c] = {"strategies": len(rs), "with_closed_evidence": with_ev,
-                  "baselines_excluded": baselines, "closed_n": int(den),
-                  "mean_net_pct": round(pm, 4) if pm is not None else None,
-                  "pooled_t": round(pt, 2) if pt is not None else None}
+        pooled, dup_removed = _dedupe_trades(pooled)
+        nets = [v for v in (_trade_net(t) for t in pooled) if v is not None]
+        gross_win = sum(v for v in nets if v > 0)
+        gross_loss = -sum(v for v in nets if v < 0)
+        pf = (gross_win / gross_loss) if gross_loss > 0 else None
+        lmean = (sum(nets) / len(nets)) if nets else None
+        # Entry-day clustered t of the deduped class ledger: rows enter many
+        # symbols on one day, so per-trade independence would overstate this.
+        by_day = {}
+        for t_ in pooled:
+            v = _trade_net(t_)
+            k = _trade_entry_key(t_)
+            if v is None or not k:
+                continue
+            by_day.setdefault(str(k)[:10], []).append(v)
+        cmeans = [sum(v) / len(v) for v in by_day.values() if v]
+        lct = None
+        if len(cmeans) >= 3:
+            mu = sum(cmeans) / len(cmeans)
+            sd = (sum((x - mu) ** 2 for x in cmeans) / (len(cmeans) - 1)) ** 0.5
+            if sd > 0:
+                lct = round(mu / (sd / len(cmeans) ** 0.5), 2)
+        book = class_capital_book(pooled)
+        rec = {"strategies": len(rs), "with_closed_evidence": with_ev,
+               "baselines_excluded": baselines, "closed_n": int(den),
+               "mean_net_pct": round(pm, 4) if pm is not None else None,
+               "pooled_t": round(pt, 2) if pt is not None else None,
+               "ledger_n": len(nets),
+               "ledger_mean_net_pct": round(lmean, 4) if lmean is not None else None,
+               "ledger_cluster_t": lct,
+               "duplicate_fills_removed": dup_removed,
+               "pooled_pf": round(pf, 3) if pf is not None else None}
+        if book:
+            rec.update({"capital_n": book["n"], "capital_days": book["days"],
+                        "capital_max_dd_pct": book["max_dd_pct"],
+                        "capital_nav_multiple": book["nav_multiple"],
+                        "capital_ann_return_pct": book["ann_return_pct"],
+                        "capital_avg_open_legs": book["avg_open_legs"],
+                        "capital_max_open_legs": book["max_open_legs"],
+                        "capital_method": ("equal-weight daily across the legs open that "
+                                           "day, net of modelled cost")})
+        out[c] = rec
     return out
+
 
 
 
@@ -3344,10 +3814,15 @@ def data_trust_panel(rows):
         % (n_intra, total, pct, n_date, len(rows), census_rows, flag_html))
 
 
-def _fals_parsable(fals):
-    return bool(re.search(
-        r"(mean\s*net|t|pf|excess)\s*(<=|>=|<|>|==)\s*[-0-9.]+\s*(at\s*n\s*[><=]?\s*=?\s*\d+)?",
-        str(fals), re.I))
+# The audit must NOT carry its own falsifier parser. A text regex and the
+# evaluator drift apart, and a row the evaluator cannot kill then reads as
+# "parsable" (and the reverse), so audit_issues_panel calls falsifier_check and
+# the two agree by construction.
+def _fals_note(s):
+    ev = s.get("evidence") or {}
+    _t, _w, _note = falsifier_check(
+        s, ev.get("n") or 0, ev.get("mean_net_pct"), ev.get("t"), ev.get("pf"))
+    return str(_note or "")
 
 
 def audit_issues_panel(rows):
@@ -3362,7 +3837,7 @@ def audit_issues_panel(rows):
                and not t.get("tie_break") for t in tr):
             missing_tb.append(s["id"])
         fals = str(s.get("falsifier") or "").strip()
-        if fals and (ev.get("n") or 0) >= 30 and not _fals_parsable(fals):
+        if fals and (ev.get("n") or 0) >= 30 and _fals_note(s).startswith("unparsed"):
             unparsed.append(s["id"])
         cp = str(s.get("code_path") or "")
         if cp:
@@ -3411,7 +3886,7 @@ def audit_issues_panel(rows):
              "ledgers</b> (the page lists its own defects instead of hiding them):</div>"]
     parts.append(sect("Ledger rows missing entry or exit prices", missing_px, ids(missing_px)))
     parts.append(sect("STOP/TARGET exits with no tie_break declared", missing_tb, ids(missing_tb)))
-    parts.append(sect("Unparsable falsifier text at n&ge;30 (the machine cannot kill these rows)",
+    parts.append(sect("No machine-evaluable falsifier at n&ge;30 (the machine cannot kill these rows)",
                       unparsed, ids(unparsed)))
     dupe_txt = "; ".join(" vs ".join(sorted(d)) for d in dupes[:8])
     if len(dupes) > 8:
@@ -4015,6 +4490,11 @@ def render(rows, errors, agents):
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
         _s["horizon"] = horizon_of(_s)
+    # A row claiming a result at n>=100 must carry a condition it can fail.
+    _defaulted = apply_falsifier_defaults(rows)
+    if _defaulted:
+        print("falsifier default applied to %d row(s) that shipped a caveat at "
+              "n>=100" % _defaulted)
     # The falsifier pass runs after the benchmark, because some falsifiers are
     # written against excess and cannot be evaluated before it exists.
     _falsifier_fired = apply_falsifiers(rows)
@@ -4295,6 +4775,16 @@ def render(rows, errors, agents):
                        "%+.3f%%/trade but it does not reach the gate: %s'>OOS WEAK</span>"
                        % (_ooss.get("cutoff"), _ooss.get("mean_net_pct") or 0,
                           ", ".join(_ooss.get("fails") or [])))
+        if _ooss.get("submitted_disagrees"):
+            _flags += ("<br><span class='stale' title='the submission shipped a %s-trade "
+                       "holdout with mean %s%%; the gated chronological split recomputed "
+                       "it at n=%s, mean %+.3f%% - the gated block is authoritative'>"
+                       "OOS RECOMPUTED</span>"
+                       % (_ooss.get("submitted_n"), _ooss.get("submitted_mean_net_pct"),
+                          _ooss.get("n"), _ooss.get("mean_net_pct") or 0))
+        elif (s.get("evidence") or {}).get("oos_gated") is False:
+            _flags += ("<br><span class='stale' title='%s'>OOS UNGATED</span>"
+                       % html.escape(((s.get("evidence") or {}).get("oos_note") or "")[:300]))
         # A forward_window flag declares the submitter is tracking this row forward
         # (a monitoring window), not that forward paper trades exist yet. Render it
         # as a distinct chip so the declaration is visible, but keep the tooltip
@@ -4320,6 +4810,53 @@ def render(rows, errors, agents):
             if _at and _ap < _at:
                 _flags += ("<br><span class='stale' title='audit3 %s: %d/%d gates passed'>AUDIT3 %d/%d FAIL</span>"
                            % (html.escape(str(_a3.get("verdict") or "")), _ap, _at, _ap, _at))
+        # The submission's own headline vs this hub's recompute. Silent until
+        # 2026-12-07: 9 rows differed by >0.25 pp/trade on the mean and 20 by >0.10
+        # on PF, with nothing on the page saying which number was the claim and
+        # which was the evidence. The chip names both and states the tolerance.
+        _hmf = s.get("headline_mismatch")
+        if _hmf:
+            _flags += ("<br><span class='stale' title='the submission published mean "
+                       "%s%%/trade over n=%s with PF %s; this hub recomputes %s%% over "
+                       "n=%s with PF %s from the deduplicated per-trade ledger - a "
+                       "difference beyond the %.2f pp / %.2f PF tolerance. The ledger "
+                       "numbers are the ones shown on this page.'>HEADLINE OFF</span>"
+                       % (_hmf.get("submitted_mean_net_pct"), _hmf.get("submitted_n"),
+                          _hmf.get("submitted_pf"), _hmf.get("ledger_mean_net_pct"),
+                          _hmf.get("ledger_n"), _hmf.get("ledger_pf"),
+                          HEADLINE_MEAN_TOL_PP, HEADLINE_PF_TOL))
+        # Same claim/evidence rule as HEADLINE OFF, applied to the win rate. The
+        # submitted number is normalised out of any 0-1 fraction first, so only a
+        # genuine disagreement (>5 pp after normalisation) earns a chip - today one
+        # row (E1-MIMO), not the 29 a raw comparison suggested.
+        _wrf = s.get("winrate_mismatch")
+        if _wrf:
+            _wru = ("%s%% (published as a 0-1 fraction)" % _wrf.get("submitted_pct_normalized")
+                    if _wrf.get("submitted_unit") == "fraction"
+                    else "%s%%" % _wrf.get("submitted_pct"))
+            _flags += ("<br><span class='stale' title='the submission published a win "
+                       "rate of %s; this hub recomputes %s%% from the deduplicated net "
+                       "ledger over n=%s - the submitted rate is %+.2f pp from the ledger "
+                       "rate, beyond the %.1f pp tolerance. The ledger rate is the one "
+                       "shown on this page.'>"
+                       "WINRATE OFF</span>" % (_wru, _wrf.get("ledger_pct"),
+                                               _wrf.get("ledger_n"),
+                                               -float(_wrf.get("delta_pp") or 0),
+                                               _wrf.get("tolerance_pp")))
+        # Fill prices: until 2026-12-07 nothing on the page said whether a ledger could
+        # be re-priced. Prices shipped under another column name are normalised upstream
+        # (renamed, never invented - see _fill_price_coverage); what remains unpriced
+        # earns a chip naming how much and why.
+        _pxf = s.get("fills_unpriced")
+        if _pxf:
+            _pxn = int(_pxf.get("n") or 0)
+            _pxu = int(_pxf.get("n_unpriced") or 0)
+            _pxt = ("%d of %d closed fill(s) carry no entry/exit price, so this row's ledger "
+                    "cannot be re-priced trade by trade. %s"
+                    % (_pxu, _pxn, _pxf.get("note") or ""))
+            _flags += ("<br><span class='stale' title='%s'>%s</span>"
+                       % (html.escape(_pxt, quote=True),
+                          "FILLS UNPRICED" if _pxu == _pxn else "FILLS PARTIAL"))
         if _gmean is None:
             gcell = "<span class='ext'>&mdash;</span>"
         else:
@@ -4334,6 +4871,33 @@ def render(rows, errors, agents):
             "window": evd.get("window"), "window_ledger": evd.get("window_ledger"),
             "declared_window": evd.get("declared_window"),
             "window_note": evd.get("window_note"),
+            # The panel renders "N entry dates for d.n trades ... t d.t" — both keys
+            # were missing from this payload, so the clusters line printed
+            # "undefined trades ... t undefined" on every row of the merged page.
+            "n": evd.get("n"), "t": evd.get("t"), "pf": evd.get("pf"),
+            # Win rate: derived from the row's own deduped net ledger by
+            # reclassify_from_trades; winrate_claim_pct keeps any submitted number.
+            "winrate_pct": evd.get("winrate_pct"),
+            "winrate_claim_pct": evd.get("winrate_claim_pct"),
+            "headline_winrate_pct": evd.get("headline_winrate_pct"),
+            "winrate_note": evd.get("winrate_note"),
+            "winrate_unit_error": evd.get("winrate_unit_error"),
+            "winrate_mismatch": s.get("winrate_mismatch"),
+            # Whether the ledger can be re-priced fill by fill, and why not when it
+            # cannot (multi-leg blends, or no price column at all).
+            "price_coverage": evd.get("price_coverage"),
+            "fills_unpriced": s.get("fills_unpriced"),
+            # The submission's published headline beside this hub's recompute: the
+            # drilldown is where a reader checks a number, so the claim and the
+            # difference have to travel with it (see HEADLINE OFF chip).
+            "headline": evd.get("headline"),
+            "headline_mismatch": s.get("headline_mismatch"),
+            "ledger_vs_headline": evd.get("ledger_vs_headline"),
+            "ledger_vs_headline_pf": evd.get("ledger_vs_headline_pf"),
+            "ledger_vs_headline_winrate": evd.get("ledger_vs_headline_winrate"),
+            # Carried from the row/evidence: the page otherwise shows a vol-scaled
+            # trend rule with SHORT legs and no way to reproduce gross_pct.
+            "leverage_note": evd.get("leverage_note") or s.get("leverage_note"),
             "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
             "open_pick": open_pick_of(s),
@@ -4344,6 +4908,8 @@ def render(rows, errors, agents):
             "n_clusters": evd.get("n_clusters"), "t_iid": evd.get("t_iid"),
             "t_source": evd.get("t_source"), "design_effect": evd.get("design_effect"),
             "falsifier_state": s.get("falsifier_state"),
+            "falsifier_caveat": s.get("falsifier_caveat"),
+            "falsifier_source": s.get("falsifier_source"),
             "source_doc": s.get("source_doc"),
             "benchmark": _bench,
             "by_symbol": symbol_stats(evd.get("trades") or []),
@@ -4386,10 +4952,10 @@ def render(rows, errors, agents):
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
             " data-hz='{hz}' data-stamp='{ds}'"
-            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
+            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-wr='{wrv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
             "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}{conf}</td><td class='prov {pcls}'>{prov}</td>"
-            "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
+            "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td><td class='num'>{wr}</td>"
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
             "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
@@ -4409,6 +4975,7 @@ def render(rows, errors, agents):
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "",
                 pfv=evd.get("pf") if isinstance(evd.get("pf"), (int, float)) else "",
+                wrv=evd.get("winrate_pct") if isinstance(evd.get("winrate_pct"), (int, float)) else "",
                 rk=STATUSES.index(s["status"]),
                 namea=html.escape(s["name"], quote=True),
                 detail=html.escape(json.dumps(detail), quote=True),
@@ -4422,6 +4989,11 @@ def render(rows, errors, agents):
                    "&ndash; (n&lt;30)</span>" % n) if (n or 0) < 30 else
                   (f"{t:.2f}" if isinstance(t, (int, float)) else "-"),
                 pf=("%0.2f" % evd["pf"]) if isinstance(evd.get("pf"), (int, float)) else "-",
+                # Win rate is the same claim class as t: derived from the row's own
+                # deduped net ledger, so it can never be a submitter's gross number.
+                # Under 30 trades it is still shown but dimmed - the page's policy
+                # is to refuse precision the sample cannot carry, not to hide it.
+                wr=(("<span class='ext' title='n=%s, below the 30-trade floor - the rate is arithmetic, not evidence'>%0.1f%%</span>" % (n, evd["winrate_pct"])) if (n or 0) < 30 else ("%0.1f%%" % evd["winrate_pct"])) if isinstance(evd.get("winrate_pct"), (int, float)) else "-",
                 src=html.escape(str(s["data_source"])[:40]), code=code_cell,
                 fals=html.escape(str(s["falsifier"])[:120]),
                 # The 51 feed-blocked rows carried the reason only in a tooltip, which
@@ -4491,16 +5063,36 @@ def render(rows, errors, agents):
         m = d["mean_net_pct"]
         t = d["pooled_t"]
         tone = "pos" if (m or 0) > 0 else ("neg" if (m or 0) < 0 else "flat")
+        _pf = d.get("pooled_pf")
+        _dd = d.get("capital_max_dd_pct")
+        _legs = d.get("capital_avg_open_legs")
+        _ml = d.get("capital_max_open_legs")
+        _lm = d.get("ledger_mean_net_pct")
+        _lct = d.get("ledger_cluster_t")
         cards.append(
             "<div class='card' data-cls='%s'><div class='cname'>%s</div>"
             "<div class='cbig %s'>%s</div>"
             "<div class='csub'>closed n <b>%d</b> &middot; pooled t <b>%s</b></div>"
+            "<div class='csub2'>ledger mean <b>%s</b> over <b>%d</b> deduplicated fills"
+            " &middot; clustered t <b>%s</b></div>"
+            "<div class='csub2'>PF <b>%s</b> &middot; capital max DD <b>%s</b>"
+            " &middot; %s legs open on average (max %s)</div>"
             "<div class='csub2'>%d/%d strategies with closed trades"
-            " &mdash; %d baseline row(s) excluded</div></div>" % (
+            " &mdash; %d baseline row(s) excluded%s</div></div>" % (
                 c, c, tone, ("%+.2f%%" % m) if m is not None else "&mdash;",
                 d["closed_n"], ("%.2f" % t) if t is not None else "&mdash;",
+                ("%+.2f%%" % _lm) if isinstance(_lm, (int, float)) else "&mdash;",
+                d.get("ledger_n") or 0,
+                ("%.2f" % _lct) if isinstance(_lct, (int, float)) else "&mdash;",
+                ("%.2f" % _pf) if _pf is not None else "&mdash;",
+                ("%.1f%%" % _dd) if _dd is not None else "&mdash;",
+                ("%.1f" % _legs) if _legs is not None else "&mdash;",
+                ("%d" % _ml) if _ml is not None else "&mdash;",
                 d["with_closed_evidence"], d["strategies"],
-                d.get("baselines_excluded") or 0))
+                d.get("baselines_excluded") or 0,
+                (" &middot; %d duplicate fill(s) removed"
+                 % d["duplicate_fills_removed"])
+                if d.get("duplicate_fills_removed") else ""))
     strip_html = "".join(cards)
     lb = payload["class_baseline_leaderboard"]
     def _lbrow(x):
@@ -4783,8 +5375,11 @@ def render(rows, errors, agents):
                  if str(s.get("falsifier_state") or "").startswith("unparsed")]
     _fals_clean = [s for s in rows
                    if str(s.get("falsifier_state") or "").startswith("evaluated")]
+    # Notes are prefixed "evaluated - ...", so startswith("excess clause") counted
+    # zero forever; the honest measure is any state saying a clause could not be
+    # evaluated yet.
     _fals_noeval = [s for s in rows
-                    if str(s.get("falsifier_state") or "").startswith("excess clause")]
+                    if "not evaluable" in str(s.get("falsifier_state") or "")]
     tpsl_html = ("%d row(s) report an open pick; %d of those declare a TP and/or SL. "
                  "The schema requires tp/sl keys on a pick (null allowed) so 'no bracket' "
                  "is distinguishable from 'not supplied'. "
@@ -4798,9 +5393,10 @@ def render(rows, errors, agents):
                  "Every trade now carries tie_break in trade_log.csv: send tp_px, sl_px and "
                  "tie_break per trade and the bracket exits become re-derivable. "
                  "Falsifiers: %d row(s) fired their own written falsifier and were "
-                 "ELIMINATED this render; %d were evaluated and held; %d state an "
-                 "excess clause this board cannot evaluate because their class has no "
-                 "baseline; %d are prose the page cannot read. "
+                 "ELIMINATED this render; %d were evaluated and held; %d state a "
+                 "clause this board cannot evaluate yet (no holdout, no class baseline, "
+                 "or a sample below the clause's own threshold); %d are prose the page "
+                 "cannot read. "
                  "<b>Multiple-testing gates.</b> PROVEN requires t &ge; %s, the expected "
                  "maximum of %d independent null draws (sqrt(2&middot;ln&nbsp;N)); the "
                  "ladder's fixed 3.0 was below it, so %d row(s) that used to compute as "
@@ -4819,8 +5415,7 @@ def render(rows, errors, agents):
                  "<br><b>Population pin.</b> digest <code>%s</code> over %d row(s) "
                  "x (id, n); %d closed trade(s). The same digest with a different "
                  "row count is a different board, so two readers comparing notes can "
-                 "tell whether they are looking at the same one."
-                 % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
+                 "tell whether they are looking at the same one."                 % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
                     _ba["targets"], _ba["stops"], _ba["with_levels"], _pol,
                     _ba["rerunnable"], _ba["target_share"],
                     _ba["driftless_target_share"], len(_fals_trig), len(_fals_clean),
@@ -5503,10 +6098,10 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
 <div class="eli5"><b>What this page tells you:</b> every registered rule is one row, scored only on its closed trades after fees. The status column says how much proof a rule has earned, and clicking any row shows the math underneath. If a number looks surprising, the tooltips and the glossary explain what it means.</div>
 __TLDR_LIB__
-<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
+<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. A <b>WINRATE OFF</b> chip applies the same rule to the win rate: a submitted 0-1 fraction is first read as a percentage (28 rows shipped one), and the chip appears only when the rate still differs from the ledger by more than 5 pp. A <b>FILLS UNPRICED</b> / <b>FILLS PARTIAL</b> chip means the submission recorded dates and returns but no fill prices, so the ledger cannot be re-priced trade by trade - prices that arrived under another column name (entry_price, entry_tlt_price, entry_long_px ...) are renamed, not invented, and a multi-leg fill is labelled with its legs instead of being blended into one price. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
-<div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. __EXCL__</div>
+<div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__</div>
 <div class="strip">__STRIP__</div>
 __BHLB__
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
@@ -5537,6 +6132,7 @@ __BHLB__
 <th class="sort" data-k="mean" data-t="n"><abbr class="j" title="Average return per closed trade, round-trip cost deducted. +3.900 means +3.9% per trade.">mean net %</abbr></th>
 <th class="sort" data-k="t" data-t="n"><abbr class="j" title="How many standard errors the mean sits from zero. Below ~2 it is indistinguishable from noise.">t</abbr> (per strategy)</th>
 <th class="sort" data-k="pf" data-t="n"><abbr class="j" title="Profit factor: total wins divided by total losses. 1.2 = 1.20 won per 1.00 lost.">PF</abbr></th>
+<th class="sort" data-k="wr" data-t="n"><abbr class="j" title="Share of this row's closed trades that finished net-positive after the stated round-trip cost, on the same deduplicated ledger as n, mean and PF. Read it WITH PF: a high win % with PF near 1 means many small wins eaten by a few large losses. Rows under 30 trades are dimmed - the rate is arithmetic, not evidence.">win %</abbr></th>
 <th data-adv="1" title="The feed the rule reads">data</th>
 <th data-adv="1" title="Repo-relative source file implementing this rule">code</th>
 <th data-adv="1"><abbr class="j" title="The pre-written condition that kills the strategy. Set at registration, never edited afterwards.">falsifier</abbr></th>
@@ -5548,7 +6144,7 @@ __BHLB__
 (function(){
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
-  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='rank'||k==='gross';
+  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='wr'||k==='rank'||k==='gross';
   let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1, q='';
 
   function show(r){
@@ -5626,7 +6222,11 @@ __NAV_JS__
     h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
+    if(d.winrate_pct!=null){h+=k('win rate',d.winrate_pct+'% of '+d.n+' ledger trades win net of cost'+(d.headline_winrate_pct!=null?(' - the submitted '+d.headline_winrate_pct+'% is withdrawn: '+d.winrate_note):''));}
+    if(d.leverage_note){h+='<div><span class="k">leverage</span><span class="stale">'+esc(d.leverage_note)+'</span></div>';}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
+    if(d.falsifier_source){h+='<div><span class="k">falsifier source</span><span class="stale">'+esc(d.falsifier_source)+'</span></div>';}
+    if(d.falsifier_caveat){h+=k('falsifier caveat',d.falsifier_caveat);}
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     if(d.window_note){h+='<div><span class="k">window check</span><span class="stale">'+esc(d.window_note)+'</span></div>';}
     else if(d.window_ledger){h+=k('ledger span',d.window_ledger);}
@@ -5681,7 +6281,7 @@ __NAV_JS__
       if(next && next.classList.contains('drow')){ next.remove(); return; }
       let d={}; try{ d=JSON.parse(r.dataset.detail||'{}'); }catch(e){ d={name:r.dataset.name}; }
       const tr=document.createElement('tr'); tr.className='drow';
-      const td=document.createElement('td'); td.colSpan=17; td.innerHTML=panel(d);
+      const td=document.createElement('td'); td.colSpan=18; td.innerHTML=panel(d);
       tr.appendChild(td); r.after(tr);
       const c=tr.querySelector('.dclose'); if(c)c.onclick=()=>tr.remove();
     });
@@ -5876,6 +6476,8 @@ def write_units_summary(payload):
             "mean_net_pct_per_trade": ev.get("mean_net_pct"),
             "t": ev.get("t"), "t_source": ev.get("t_source"),
             "pf": ev.get("pf"),
+            "winrate_pct": ev.get("winrate_pct"),
+            "winrate_claim_pct": ev.get("winrate_claim_pct"),
             "ann_pct_per_year": b.get("strat_ann_pct"),
             "benchmark_ann_pct_per_year": b.get("bench_ann_pct"),
             "excess_ann_pct_per_year": b.get("excess_ann_pct"),
@@ -5899,6 +6501,8 @@ def write_units_summary(payload):
             "holdout_cluster_t": (s.get("oos") or {}).get("cluster_t"),
             "holdout_pf": (s.get("oos") or {}).get("pf"),
             "holdout_verdict": (s.get("oos") or {}).get("verdict"),
+            "holdout_source": (s.get("oos") or {}).get("source"),
+            "oos_skipped_reason": s.get("oos_skipped_reason"),
             "holdout_contradicts_insample": s.get("oos_contradicts"),
             "cost_bps_round_trip": s.get("cost_bps_rt"),
             "horizon": (s.get("horizon") or {}).get("label"),
@@ -6620,6 +7224,10 @@ def apply_oos_split(rows, frac=0.6):
                           if si["mean"] else None),
             "cut_frac": round(frac_used, 2),
             "verdict": verdict, "fails": fails,
+            # Provenance: this is the gated holdout. A row may ALSO carry a
+            # submission-authored evidence.oos_* block computed over a different
+            # cut; reconcile_oos_provenance() labels which one is authoritative.
+            "source": "gated chronological split", "gated": True,
         }
         # A verdict that disagrees with the full-sample sign is the most
         # informative case on the board: the rule changed behaviour, which is
@@ -6643,6 +7251,81 @@ def apply_oos_split(rows, frac=0.6):
               % (r["name"], si["mean"], si["n"], so["mean"], so["n"],
                  round(ct, 2) if ct else None, verdict))
     print("out-of-sample split: %d rules checked" % checked)
+    return rows
+
+
+def reconcile_oos_provenance(rows):
+    """One authoritative holdout per row, with its provenance written down.
+
+    Two holdout blocks can coexist on a row: the gated chronological split this
+    generator computes (row["oos"]) and a block the submission shipped in
+    evidence.oos_* . They are computed over different cuts, so their n and mean
+    differ - 21 rows publish both and every one of them disagrees, while the
+    falsifier only ever reads the gated block. Label both, keep the gated block
+    authoritative, and record WHY a row has no gated holdout at all instead of
+    leaving a reader to decode a blank cell.
+    """
+    both = submitted_only = reasons = 0
+    for r in rows:
+        ev = r.get("evidence") or {}
+        sub = {}
+        for k in ("oos_n", "oos_mean_net_pct", "oos_t"):
+            if ev.get(k) is not None:
+                sub[k] = ev[k]
+        gated = r.get("oos") if isinstance(r.get("oos"), dict) else None
+        # A declared split DATE with no numbers is not a competing measurement -
+        # it only claims where the cut belongs. Record whether the gated split
+        # agrees with it instead of treating it as a duplicate holdout.
+        if ev.get("oos_split") is not None:
+            ev["oos_split_declared"] = ev.get("oos_split")
+            if gated and gated.get("cutoff"):
+                ev["oos_split_declared_matches_gated"] = (
+                    str(ev.get("oos_split"))[:10] == str(gated.get("cutoff"))[:10])
+        if sub:
+            ev["oos_submitted"] = dict(sub)
+            ev["oos_submitted_source"] = "submission evidence block"
+            if gated:
+                both += 1
+                ev["oos_superseded_by"] = "oos"
+                ev["oos_superseded_note"] = (
+                    "the submission shipped a %s-trade holdout (mean %s%%); the gated "
+                    "chronological split recomputed it at n=%s after %s, mean %+.3f%%"
+                    % (sub.get("oos_n"), sub.get("oos_mean_net_pct"), gated.get("n"),
+                       gated.get("cutoff"), gated.get("mean_net_pct") or 0))
+                gated["supersedes_submitted"] = True
+                gated["submitted_n"] = sub.get("oos_n")
+                gated["submitted_mean_net_pct"] = sub.get("oos_mean_net_pct")
+                gated["submitted_disagrees"] = bool(
+                    sub.get("oos_n") != gated.get("n")
+                    or (isinstance(sub.get("oos_mean_net_pct"), (int, float))
+                        and abs(sub["oos_mean_net_pct"]
+                                - (gated.get("mean_net_pct") or 0)) > 0.5))
+            else:
+                submitted_only += 1
+                ev["oos_gated"] = False
+                ev["oos_note"] = (
+                    "submitted holdout only: too few dated trades for the gated "
+                    "chronological split, so no falsifier can be evaluated on it")
+                r["oos_skipped_reason"] = (
+                    "no gated holdout: fewer than 40 dated trades "
+                    "(submitted evidence block kept, ungated)")
+                reasons += 1
+        elif not gated:
+            trs = [t for t in (ev.get("trades") or [])
+                   if isinstance(t.get("net_pct"), (int, float)) and _trade_entry_key(t)]
+            if len(trs) >= 40:
+                r["oos_skipped_reason"] = (
+                    "no gated holdout: no chronological cut in 0.50-0.80 left "
+                    ">=30 trades on each side (n=%d dated trades)" % len(trs))
+            elif trs:
+                r["oos_skipped_reason"] = (
+                    "no gated holdout: %d dated trades (<40 required)" % len(trs))
+            else:
+                r["oos_skipped_reason"] = "no gated holdout: no dated trade ledger"
+            reasons += 1
+    print("oos provenance: %d row(s) carry a submitted block superseded by the gated "
+          "split; %d submitted-only; %d row(s) recorded why they have no gated holdout"
+          % (both, submitted_only, reasons))
     return rows
 
 
@@ -6809,6 +7492,7 @@ def main():
     rows = apply_evidence_hygiene(rows)
     rows = apply_forward_evidence(rows)
     rows = apply_oos_split(rows)
+    rows = reconcile_oos_provenance(rows)
     rows = attach_intrabar_checks(rows)
     rows = apply_staleness(rows)
     rows = apply_code_links(rows)
@@ -6832,6 +7516,7 @@ def main():
         for _s in counted:
             _s["benchmark"] = benchmark_vs_spy(_s)
             _s["horizon"] = horizon_of(_s)
+        apply_falsifier_defaults(counted)
         apply_falsifiers(counted)
         unfalsifiable = [s for s in counted
                          if ((s.get("evidence") or {}).get("n") or 0) >= 100

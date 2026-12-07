@@ -60,7 +60,12 @@ SYMBOL_ALIASES = {
     "AAVE": "AAVEUSDT", "AAVE-USD": "AAVEUSDT",
     "TRX": "TRXUSDT", "TRX-USD": "TRXUSDT",
     "PEPE": "PEPEUSDT", "PEPE-USD": "PEPEUSDT",
-    "WIF": "WIFUSDT", "MATIC": "MATICUSDT", "POL": "POLUSDT",
+    # 2026-12-07: MATICUSDT still answers HTTP 200 on api.binance.us but its last
+    # bar is 2025-01-09 — a delisted market serving a frozen price. Any pick on
+    # MATIC was therefore priced at a 23-month-old value while every check passed.
+    # POL is MATIC's 1:1 successor and POLUSDT returns a current bar.
+    "WIF": "WIFUSDT", "MATIC": "POLUSDT", "MATIC-USD": "POLUSDT", "POL": "POLUSDT",
+    "POL-USD": "POLUSDT",
     "ATOM": "ATOMUSDT", "FIL": "FILUSDT", "APT": "APTUSDT",
     "LTC": "LTCUSDT", "UNI": "UNIUSDT", "HBAR": "HBARUSDT",
 }

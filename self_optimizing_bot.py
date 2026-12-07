@@ -336,7 +336,19 @@ class FreeDataFetcher:
             
             if 'total_volumes' in data:
                 vol_df = pd.DataFrame(data['total_volumes'], columns=['timestamp', 'volume'])
+                # CoinGecko returns the volume timestamps as int64 epoch-ms, while
+                # `timestamp` above is already datetime64. Merging the two raises
+                # "You are trying to merge on datetime64[ns] and int64 columns",
+                # which failed every symbol on every run (run 47780119914) and left
+                # the bot reporting "Check the data-source credentials" for what
+                # was a dtype bug. Convert before the merge.
+                vol_df['timestamp'] = pd.to_datetime(vol_df['timestamp'], unit='ms')
                 prices_df = prices_df.merge(vol_df, on='timestamp', how='left')
+
+            # total_volumes is optional in the response; without this the KeyError
+            # below would look like another transport failure.
+            if 'volume' not in prices_df.columns:
+                prices_df['volume'] = 0.0
             
             # Estimate OHLC
             prices_df['open'] = prices_df['close'].shift(1)
@@ -346,7 +358,11 @@ class FreeDataFetcher:
             prices_df.loc[0, 'high'] = prices_df.loc[0, 'close'] * 1.01
             prices_df.loc[0, 'low'] = prices_df.loc[0, 'close'] * 0.99
             
-            return prices_df[['timestamp', 'open', 'high', 'low', 'close', 'volume']].dropna()
+            # Only OHLC must be present. A bare dropna() would also discard every
+            # row whenever volume is absent, silently emptying the frame.
+            return prices_df[
+                ['timestamp', 'open', 'high', 'low', 'close', 'volume']
+            ].dropna(subset=['open', 'high', 'low', 'close'])
         return pd.DataFrame()
     
     def _get_cryptocompare_history(self, symbol: str, days: int) -> pd.DataFrame:
@@ -832,6 +848,7 @@ class SelfOptimizingBot:
         self.portfolio.adjust_risk_based_on_performance()
         
         signals_generated = []
+        symbols_with_data = 0
         
         for symbol in self.config.CRYPTO_SYMBOLS:
             logger.info(f"\n--- Analyzing {symbol} ---")
@@ -843,6 +860,7 @@ class SelfOptimizingBot:
             if klines_df.empty:
                 logger.warning(f"No data for {symbol}, skipping...")
                 continue
+            symbols_with_data += 1
             
             # Generate signals from adaptive strategies
             for strategy in self.strategies:
@@ -853,6 +871,19 @@ class SelfOptimizingBot:
                     signals_generated.append(signal)
                     logger.info(f"📊 SIGNAL: {signal['signal']} {symbol} - {signal['reason']}")
         
+        # 2026-12-07: with COINGECKO_API_KEY and CRYPTOCOMPARE_API_KEY both unset,
+        # every symbol returned "No data", the cycle fetched nothing, and the job
+        # finished green in 11 seconds (run 47748719625, 0 trades across 5 symbols).
+        # A bot that traded nothing must not look like a bot that traded and held.
+        self.symbols_with_data = symbols_with_data
+        if symbols_with_data == 0:
+            logger.error(
+                "No market data for any of %d symbols (%s) — nothing was evaluated "
+                "or traded this cycle. Check the data-source credentials.",
+                len(self.config.CRYPTO_SYMBOLS),
+                ", ".join(self.config.CRYPTO_SYMBOLS),
+            )
+
         # Get current prices
         current_prices = {}
         for symbol in self.config.CRYPTO_SYMBOLS:
@@ -961,6 +992,12 @@ def main():
     print(f"🎯 Win Rate: {stats['win_rate']:.1f}%")
     print(f"📉 Current Risk Level: {stats['current_risk']:.1%}")
     print("=" * 70)
+    
+    # Non-zero exit when the cycle could not read a single symbol, so CI fails
+    # instead of reporting a green no-op.
+    if getattr(bot, 'symbols_with_data', None) == 0:
+        print("❌ No market data for any configured symbol — cycle did nothing.")
+        return 1
     
     return 0
 

@@ -172,10 +172,18 @@ jobs:
           exit 0
         fi
         git commit -m "Update forward tracking stats [skip ci]"
+        # 2026-12-07: same missing-success-check bug as master-automation-scheduler.
+        # All 3 attempts ran regardless, so a working push still retried twice and
+        # warned. Break on the first success; a real failure is an error, not a
+        # warning — an unpushed stats commit means main silently misses the update.
         for i in 1 2 3; do
-          bash .github/scripts/safe_push.sh
+          if bash .github/scripts/safe_push.sh; then
+            echo "Push succeeded on attempt $i"
+            exit 0
+          fi
           echo "Push attempt $i failed, retrying in 5s..."
           sleep 5
         done
-        echo "::warning::Failed to push after 3 attempts"
+        echo "::error::Failed to push forward tracking stats after 3 attempts"
+        exit 1
 
