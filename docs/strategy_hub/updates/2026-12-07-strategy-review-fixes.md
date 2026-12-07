@@ -806,8 +806,8 @@ produced in the same pass.
 Files: tools/pbo_cscv_artifact.py (new), tools/strategy_hub.py (hook + message), docs/strategy_hub/pbo_cscv.json
 (new), docs/strategy_hub/pbo_cscv_matrix.csv (new).
 
-## Cycle 60 (2026-12-07 18:05-18:40 EST) - PBO gate applied on a full-cache regen; the mirror's fail-closed 0 CANDIDATEs corrected to 21
-- Closed cycle-59 lead (a): the PBO<=0.05 gate was on main but no hub had ever been regenerated with it, and this
+## Cycle 60 (2026-12-07 18:05-19:10 EST) - PBO gate applied on a full-cache regen; the review-surface mirror is BLOCKED by that repo's own DSR basis
+- Closed cycle-59 lead (a): the PBO<=0.05 gate was on main but no hub had been regenerated with it, and this
   checkout's 15-symbol panel cannot regen safely (cycle 59 measured 83 benchmark blocks dropped / 159 rows blanked).
   Ran the regen on gx10 in a DETACHED origin/main worktree (`~/.kb/hub-regen-c60`) with the full 59-CSV hub_scan
   cache copied in (36 MB): `python3 tools/strategy_hub.py`, 53 s, exit 0, generated 2026-12-07T23:06:41Z.
@@ -819,19 +819,25 @@ Files: tools/pbo_cscv_artifact.py (new), tools/strategy_hub.py (hook + message),
   CANDIDATE on the 6. Artifact current: pbo=0.0 over 219 rows / 70 splits, ledger_digest 37428fa1..., S=8.
 - Restatement carried: N03 mean 1.8011 t 1.31 ann 27.7% BEATS; N04 mean 1.3751 t 2.32 ann 15.8% BEATS
   (the cycle-58 gap-aware fills were already in the previous hub, so this regen changes no fills - it is the gate).
-- fte deploy: main 2a4ceb7 (rebased once over concurrent [skip ci] scan commits; push rejected first, -rebase clean).
-- Mirror: the review repo hub (generated 12:03Z, before the CSCV artifact existed) had failed the gate CLOSED -
-  all 27 ran as OBSERVE with `pbo_unavailable: no CSCV artifact`. Corrected to the source of record:
-  21 rows restored to CANDIDATE with fte status_source/status_note, the 6 capped rows now name the measured
-  `pbo above 0.05` reason (status_before_pbo_gate stamped), status_counts CANDIDATE 0->21 / OBSERVE 91->70 in
-  both strategies_hub.json and strategies.json. strategies.html: 21 rows' data-status + status cell + detail blob
-  flipped, their stale `PBO GATE FAIL` note replaced with `PBO PASS` naming the artifact (pbo=0.0, 219 rows,
-  70 splits, digest 37428fa1) and stating that the review-side dsr_0.0000 note used the cross-sectional dispersion
-  basis and is superseded; the 6 GATE FAIL cells kept. Peer states untouched (4 QUARANTINED rows, 98 ELIMINATED,
-  56 ACCUMULATING, trade_direction fields).
-- Gates on the mirror before push: js_lint OK, check_code_links OK (296 rows / 69 with code_path / 0 missing),
-  check_ledger_integrity OK (0 critical). Review deploy commit ea2a70e, Pages run 47941639699.
-- Docs: this section. COMS: notes/2026-12-07/hermes-strategy-review-cycle60 (+ mentions/all pointer).
-- Next: (a) stage docs/pbo_cscv.json + matrix INTO the review repo (459 KB, gitignored in fte) so its own regen
-  can never fail the gate closed again; (b) T1 forward flip on the first forward trade 2026-12-08; (c) 28 flat-bar
-  stop exits <uncertain>; (d) 8,375 no-price-file fills; (e) 7,220 pre-panel fills.
+- fte deploy: main 2a4ceb7 for the hub (rebased once over concurrent [skip ci] scan commits), then 8a5fdc8 for
+  this doc. VERIFIED: `git show origin/main:docs/strategy_hub/strategies_hub.json` -> 21 CANDIDATE rows,
+  status_counts CANDIDATE 21 / OBSERVE 71.
+- Mirror attempt (WITHDRAWN, reverted): the review hub (generated 12:03Z, before the CSCV artifact existed) had
+  failed the gate closed - 0 CANDIDATE, 91 OBSERVE, every row citing `pbo_unavailable: no CSCV artifact`. I
+  restored the 21 CANDIDATE rows with the fte status_source, named `pbo above 0.05` on the 6, fixed both counts
+  and the page's 21 rows, and pushed (review ea2a70e). The Pages build's `PBO/DSR promotion gate (hard)` step
+  failed: `tools/gate_pbo_dsr.py` reports claims_checked 21 / claims_passing 0 because the REVIEW repo scores
+  DSR from `docs/dsr_sensitivity.json` (sd_cross_sectional basis, generated 12:42Z today) which puts those rows
+  at DSR 0.0000-0.90 at N=296 and at 0.008-0.90 at N=110; PBO is also unavailable without docs/pbo_cscv.json.
+  That gate is the review repo's frozen promotion contract, so the fte statuses are NOT transferable to that
+  surface. Reverted in dd37dee (pushed after a clean rebase over peer commit 376d2dd) so no seat's deploy is
+  blocked; the live site keeps its gate-consistent state.
+- Finding for the review pipeline owner: the two surfaces disagree because their DSR bases differ (fte per-row
+  sr0 vs review cross-sectional sd). Reconciling them - regenerate docs/dsr_sensitivity.json on the fte basis
+  and stage docs/pbo_cscv.json (459 KB, gitignored in fte) - is the unblocking path for the mirror, not a
+  status edit. The 6 PBO-capped rows are the only statuses BOTH surfaces agree on.
+- Gates run locally on the mirror before that push all passed (js_lint, check_code_links 0 missing,
+  check_ledger_integrity 0 critical); the hard PBO/DSR gate is the one that blocked, and it is deeper than lint.
+- Next: (a) review-surface DSR basis reconciliation + CSCV artifact staging; (b) T1 forward flip on the first
+  forward trade 2026-12-08; (c) 28 flat-bar stop exits <uncertain>; (d) 8,375 no-price-file fills;
+  (e) 7,220 pre-panel fills; (f) PBO threshold question (0.05 vs library 0.50).
