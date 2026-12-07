@@ -1,0 +1,16 @@
+[Unit]
+Description=Health probe: local-balanced-tuned alias on :4000 -> llama-server :8081
+Documentation=file:///home/eaguiar2015/findtorontoevents_antigravity.ca/tools/local_models/systemd/README.md
+# Ordering only. Do NOT use Requires=: a dead 4B must not take down the router
+# that serves the other 137 aliases.
+After=llama-server-8081.service litellm-4000.service
+Wants=llama-server-8081.service
+
+[Service]
+Type=oneshot
+# Installed copy lives in ~/build so this unit keeps working when the git
+# worktree it came from is removed.
+ExecStart=/usr/bin/python3 /home/eaguiar2015/build/check_local_alias.py --state-file /tmp/local_balanced_tuned_health.json
+# A failed run must be a failed unit (systemctl --user --failed), not a log line.
+SuccessExitStatus=0
+TimeoutStartSec=120

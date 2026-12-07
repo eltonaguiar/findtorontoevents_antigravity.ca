@@ -8,13 +8,20 @@ together, or the next person will install a stale unit.
 |---|---|---|
 | `litellm-4000.service` (+ drop-ins) | the fleet router on `127.0.0.1:4000` | `hybrid-model`, `local-*` |
 | `llama-server-8081.service` | `qwen3-4b-instruct` q4_K_M + `qwen3:0.6b` draft + stacked arithmetic LoRAs | `local-balanced-tuned` |
+| `local-alias-health.timer` (+ `.service`) | 5-minute probe of the alias; a red unit when it degrades | `systemctl --user --failed` |
 
 ## Install
 
 ```bash
 cp tools/local_models/systemd/llama-server-8081.service ~/.config/systemd/user/
+cp tools/local_models/systemd/local-alias-health.{service,timer} ~/.config/systemd/user/
+cp tools/local_models/systemd/30-after-llama-8081.conf \
+   ~/.config/systemd/user/litellm-4000.service.d/
+# the probe unit runs the installed copy, so it survives deleting this worktree
+cp tools/local_models/check_local_alias.py ~/build/
 systemctl --user daemon-reload
 systemctl --user enable --now llama-server-8081.service
+systemctl --user enable --now local-alias-health.timer
 ```
 
 For the LiteLLM side, the fleet config is the main checkout's `litellm_config.yaml`
@@ -44,6 +51,39 @@ journalctl --user -u llama-server-8081 -o cat | grep -i 'speculative\|draft mode
 
 `local-balanced-tuned` must answer `17 * 23` with `391` — if it answers `401`, the
 adapters are not loaded and the request is hitting the base model.
+
+### The alias health probe
+
+`check_local_alias.py` checks both ways the alias can be silently broken: `:8081`
+unreachable, and `:8081` up but answering from the base weights. It writes
+`/tmp/local_balanced_tuned_health.json` and exits non-zero, so
+`local-alias-health.timer` leaves a failed unit behind (visible in
+`systemctl --user --failed`) rather than a quiet degrade. `Wants=`/`After=` on
+`litellm-4000` orders the router after the backend; deliberately not `Requires=`,
+because losing the 4B must not take down the 137 other aliases.
+
+```bash
+python3 tools/local_models/check_local_alias.py            # 0 healthy, 1 unhealthy, 2 no key
+systemctl --user list-timers local-alias-health.timer
+systemctl --user --failed
+```
+
+Verified 2026-12-07 both directions: with `llama-server-8081` stopped the probe
+exits 1 and the unit reports `Result=exit-code / failed`; after restart the probe
+returns 0 within ~3 s. The untuned `local-balanced` and `local-small` fail the
+same check (they reason out loud instead of emitting `391`), so the probe is not
+vacuously true.
+
+### Character-level questions
+
+The model cannot count letters inside tokens — base and both LoRA ranks answer
+`2` for the `r`s in `strawberry` (see §7 of the update doc). Use code instead:
+
+```bash
+python3 tools/local_models/letter_count.py strawberry r        # 3
+python3 tools/local_models/letter_count.py --json mississippi s
+python3 tools/local_models/letter_count.py --self-test         # 11/11
+```
 
 ## Caveats
 

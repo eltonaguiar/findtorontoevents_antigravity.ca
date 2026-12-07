@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the local-balanced-tuned health probe every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+# Catch up after a suspend/reboot instead of skipping the slot.
+Persistent=true
+Unit=local-alias-health.service
+
+[Install]
+WantedBy=timers.target
