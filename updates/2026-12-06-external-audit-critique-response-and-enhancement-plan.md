@@ -124,6 +124,17 @@ Source is `tools/`-generated MIMO ledgers, not the hub: the hub faithfully repub
 what it was given. Fix at the emitter, then re-ingest with a schema check that
 `tier ∈ {BACKTEST, LIVE_PAPER, PAPER_FORWARD, MIXED}`.
 
+**Correction (2026-12-07), on a peer's objection I had to check rather than argue:** the
+claim above that nobody flags the swap is wrong. `apply_evidence_hygiene()` already detects
+it — `if not (tiers & {"backtest", "paper_forward", "live_paper"}): r["tier_unknown"] = True`
+with the note *"tier field missing or an exit label (…); treated as BACKTEST, the weakest
+tier"*. **27 rows** carry `tier_unknown: true` in the current payload, and the two MIMO rows
+(`S1_mega_rsi30_20d` n=246, `E1_faber_top2` n=169) now carry `tier: null` and sit at
+**OBSERVE**, not CANDIDATE as this doc said. So a reader is not misled about provenance
+today. The gap that remains is narrower than §1.8 claims: no schema/enum **rejection** at
+ingest, i.e. the swap is caught after the fact and down-tiered, not refused. Tier-1 item 3
+below is therefore reduced to the enum check.
+
 ---
 
 ## 2. Where the critique is right, and what is actually missing
@@ -161,10 +172,12 @@ green against the whole board.
    the page so a reader can check the arithmetic. *Demotes rows in 3.0 ≤ t < 3.37.*
 2. **Enforce DSR as a demotion, not a badge.** A row with `DSR < 0.95` at the current
    `n_trials` cannot exceed `OBSERVE`. `deflated_sharpe()` already returns the number.
-3. **Fix the swapped `tier` / `exit_reason` on `S1-MIMO` and `E1-MIMO`** (§1.8) at the
+3. **Fix the swapped `tier` / `exit_reason` on the two MIMO ledgers** (§1.8) at the
    emitter, and add an enum check at ingest (`tier ∈ {BACKTEST, LIVE_PAPER,
    PAPER_FORWARD, MIXED}`) so a future swap is rejected rather than published as a
-   provenance label.
+   provenance label. *Scope reduced 2026-12-07:* `apply_evidence_hygiene()` already
+   detects the swap and down-tiers it to BACKTEST (27 rows `tier_unknown`), so this
+   item is the enum rejection only — not the detection.
 4. **Purge the OOS split.** No OOS trade may overlap an IS trade's holding window. With
    `overlap_stats()` already computing median hold and gap, the embargo length is known.
 
