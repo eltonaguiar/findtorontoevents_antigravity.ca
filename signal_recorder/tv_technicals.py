@@ -20,7 +20,10 @@ CRYPTO_SYMBOLS = {
     "AVAXUSDT": {"screener": "crypto", "exchange": "BINANCE"},
     "LINKUSDT": {"screener": "crypto", "exchange": "BINANCE"},
     "DOTUSDT": {"screener": "crypto", "exchange": "BINANCE"},
-    "MATICUSDT": {"screener": "crypto", "exchange": "BINANCE"},
+    # MATIC was renamed to POL (Polygon migration); the old ticker is delisted
+    # on BINANCE, so every timeframe raised "Exchange or symbol not found" while
+    # the recorder still exited green.
+    "POLUSDT": {"screener": "crypto", "exchange": "BINANCE"},
     "SUIUSDT": {"screener": "crypto", "exchange": "BINANCE"},
 }
 
@@ -52,7 +55,9 @@ def fetch_tv_technicals(batch_id=None):
         return {"error": "tradingview-ta not installed"}
 
     conn = get_db()
-    stats = {"symbols_checked": 0, "signals_logged": 0, "errors": []}
+    stats = {"symbols_checked": 0, "signals_logged": 0, "errors": [],
+             "unresolved_symbols": []}
+    failures_by_symbol: dict[str, int] = {}
     all_symbols = {**CRYPTO_SYMBOLS, **FOREX_SYMBOLS, **STOCK_SYMBOLS}
 
     # Build timeframes dict inside function (only when library is available)
@@ -100,18 +105,48 @@ def fetch_tv_technicals(batch_id=None):
                 stats["signals_logged"] += 1
             except Exception as e:
                 stats["errors"].append(f"{symbol}/{tf_name}: {e}")
+                failures_by_symbol[symbol] = failures_by_symbol.get(symbol, 0) + 1
 
         stats["symbols_checked"] += 1
 
+    # A symbol that fails on EVERY timeframe does not resolve at all (delisted,
+    # renamed, or wrong exchange). That is not transient and must not be
+    # reported as a successful run.
+    stats["unresolved_symbols"] = [
+        sym for sym, n in failures_by_symbol.items() if n == len(timeframes)
+    ]
     conn.close()
     return stats
 
 
+def exit_code_for(stats: dict) -> int:
+    """Return 1 when the run must not be reported as successful.
+
+    This script used to always exit 0, so a delisted symbol looked identical to
+    a healthy one and a run that recorded nothing looked healthy too: the two
+    conditions worth an alert were the two that stayed silent. Kept as a pure
+    function so the decision is testable without a subprocess.
+    """
+    failed = False
+    unresolved = stats.get("unresolved_symbols") or []
+    if unresolved:
+        print("SYMBOL_UNRESOLVED: no timeframe resolved for: " + ", ".join(unresolved))
+        failed = True
+    if stats.get("signals_logged", 0) == 0:
+        print("NO_SIGNALS_RECORDED: the recorder logged zero signals")
+        failed = True
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
+    import sys
+
     stats = fetch_tv_technicals()
     print(f"Symbols checked: {stats['symbols_checked']}")
     print(f"Signals logged: {stats['signals_logged']}")
     if stats["errors"]:
         print(f"Errors ({len(stats['errors'])}):")
-        for e in stats["errors"][:5]:
+        for e in stats["errors"]:
             print(f"  {e}")
+
+    sys.exit(exit_code_for(stats))

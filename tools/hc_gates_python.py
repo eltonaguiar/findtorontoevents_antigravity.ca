@@ -46,6 +46,7 @@ HC_GATE_PARAMS_EMBEDDED: Dict[str, Any] = {
     "confidenceLoBand": 0.85,
     "confidenceHiBand": 0.95,
     "confidenceLoBandFwdTradesMin": 30,
+    "commodityConfidenceMin": 0.55,
     "longBlockedInBear": True,
     "bearRegimes": ["bear", "trending_down", "crash", "distribution"],
     "shortBlockedInBull": True,
@@ -372,6 +373,16 @@ def evaluate_hc_gates_1to9(
     c_fwd = int(params.get("confidenceFwdTradesMax") or 20)
     if cf > c_max and fwd_n < c_fwd:
         return False
+
+    # Gate 7c: COMMODITY confidence floor. Mirrors hc_filter.js Gate 7c, which
+    # has been live in the dashboard while this port silently omitted it: a
+    # BZ=F COMMODITY pick at confidence 0.52 passed here and was rejected by
+    # the JS evaluator, showing up as the single weekly hc-parity divergence.
+    # 0.55, not 0.60: COT strategies (the best COMMODITY edge) emit at 0.55-0.67.
+    if asset_class == "COMMODITY":
+        comm_conf_min = _num(params.get("commodityConfidenceMin"), 0)
+        if comm_conf_min > 0 and cf < comm_conf_min:
+            return False
 
     # Gate 7b: REMOVED 2026-04-23 (matches hc_filter.js line 381).
     # Prior evidence: PF 0.61 on n=126 picks, but larger analysis showed
