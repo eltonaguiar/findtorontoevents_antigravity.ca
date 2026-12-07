@@ -640,3 +640,32 @@ Pages deploy + live artifact probe recorded in the progress file.
 **Next:** (b) the 981 non-cache outside fills (HEN-TAC-EQ/ETF-RSI2 + HERMES-N01 lead); (c) T1 flips on
 the first forward trade 2026-12-08; (e) 8,375 fills with no price file (leveraged-note labels
 NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).
+
+## Cycle 56 (2026-12-07 14:43-15:30 EST) - every residual outside fill classified, with a control per class
+- Finding: cycle 55 left "1,212 fills outside, 231 on bad bars, ~981 unexplained" as an open lead. A
+  residual named "outside" is not a finding until each fill has a reason, because the reasons differ in
+  consequence (a date shift, a mixed price basis, a vendor bar that under-records, or a fabricated price).
+- Tool: tools/classify_fill_residual.py -> docs/fill_residual_classification.json. The unit is the LEG
+  (entry and exit are separate fills); a row's class is its worst leg. 1,212 rows = 1,631 legs.
+- Measured, class / rows / legs / median miss / of which <=2% / symbol median daily range:
+  cache_self_inconsistent 231/240/0.89%/199/1.18%; other_panel_material_fit 65/112/1.85%/37/1.55%;
+  date_shift_localised 20/28/0.97%/16/1.47%; local_window_only 886/1,241/1.04%/851/1.26%;
+  near_miss_0.5_2pct 5/5/0.77%/5/1.50%; near_miss_2_5pct 2/2/2.14%/0/1.80%; unexplained 3/3/8.40%/0/1.43%.
+  Headline: 1,628 of 1,631 outside legs (99.82%) are explained; 3 legs are unexplained, all pre-2007 on
+  instruments with thin vendor history (MSFT 2006-04-05 8.40%, SI=F 2004-04-14 6.37%, SI=F 2004-03-10
+  11.24%), each published with its bars.
+- A class was WITHDRAWN before publication: the first pass called 556 rows "adjacent_bar_fit" (date off by
+  a bar). Control killed it - of 891 legs fitting a bar within +/-2 sessions, 844 (94.7%) also fit a bar
+  3-20 sessions away, so the test measured range overlap, not a date error. Replaced by
+  date_shift_localised (fit near AND nothing in 3-20): 556 rows -> 20. Also measured exact adjacent
+  prints: 71.0% of outside legs match no adjacent open/close, so it is not an off-by-one fill convention.
+- Proof: tools/verify_fill_residual.py, 8/8 PASS (identity of rows and legs; coverage against the ledger;
+  unexplained legs >5% and no window fit on EITHER panel; localised legs fit nothing 3-20; local_window
+  legs do fit within +/-20; the 94.7% control reproduces within 0.5 pp; plausibility medians reproduce;
+  both-ways guard). Negative test: relabelling one local_window row as a date shift fails check 4 (6/8).
+- Docs: docs/fill_convention.md gains "Every residual outside fill classified"; the previous paragraph's
+  "honest open lead" is answered in place (HEN-TAC RSI2 / HERMES-N01 are local-range prices, not stop
+  fills outside the day's range).
+- Next: (a) 8,375 fills with no price file (NVDA10/TSLA20-style labels; no honest series) - unchanged;
+  (b) T1 flips on the first forward trade 2026-12-08; (c) 3 unexplained pre-2007 legs need a second vendor
+  series to settle; (d) ~7,220 fills predate every panel.
