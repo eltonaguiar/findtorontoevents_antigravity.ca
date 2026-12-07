@@ -1635,3 +1635,42 @@ ledger - that is a data question, not a code one.
 - **Parity.** 296 rows / 0 validation_errors / 106,779 ledger trades; **zero row-level drift** on status / n / mean / t / pf / falsifier_state vs origin/main's committed hub; status mix unchanged (ELIMINATED 100, ACCUMULATING 70, CANDIDATE 58, BLOCKED_ON_DATA 34, OBSERVE 22, RETIRED 8, GATE 4); anchors 4/4 (8.6 / 11.9 / -0.1 / 9.0); ann_method 227/227. Gates: publish_gate PASS, js_lint PASS (real node on PATH), code-links 69/0, ledger CRITICAL 0, ci_anchor_gate 4/4.
 - **<uncertain>.** The annualised returns in the table are arithmetic of the stated daily book, not achievable performance: the basket reweights to 100% across whatever legs are open (up to 93 in CRYPTO), ignores borrow and capacity, and its legs are correlated. The 16 cross-class duplicate identities are not deduplicated (a per-class book cannot see across classes). Which row is the "original" of a duplicated fill is not recorded anywhere in the hub; the pool simply keeps the first occurrence, so the class ledger's authorship is a set, not a row.
 - **Next.** (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition (boundary trades); (c) optional win-rate column in the main table; (d) if the duplicated-fill population is really one engine shipped under several ids, the row-level dedupe question belongs upstream (submission owner), not in the class aggregate.
+
+
+### Cycle 39 (2026-12-07 02:5x EST) — the library table gains a per-row win % column (deduped ledger, honest under 30 trades)
+- Finding (1, high): the library table showed n, gross->net, mean, t and PF per row but NOT win rate, even
+  though the generator derives winrate_pct from each row's own deduped net ledger (237 rows carry one). A PF of
+  1.65 earned by 75% small wins is a different object from 1.65 earned by 35% wins and a few huge winners; the
+  reader had to click into each row (or read the class cards) to tell them apart. The number existed and was
+  gate-checked - it was just not on the surface where allocation decisions start.
+- Fix (tools/strategy_hub.py + tools/strategy_hub_qol_searchcsv.js):
+  * new `<th class="sort" data-k="wr">win %</th>` directly after PF, with a tooltip that says read it WITH PF
+    (high win % + PF near 1 = many small wins eaten by a few large losses);
+  * row cell renders `{wr}` from `evidence.winrate_pct` (same deduped net ledger as n/mean/PF, never a
+    submitter's gross number), shown as `NN.N%`; under 30 trades the cell is dimmed (class `ext`) with a
+    "the rate is arithmetic, not evidence" tooltip instead of being hidden - the page's existing t-column policy,
+    applied consistently;
+  * `num()` in the sort JS gains `'wr'` so the header sorts numerically (blank sorts last);
+  * filtered CSV export gains `wr` at index 12 with src/code/fals/why/dd shifted to 13..17;
+  * row-detail `td.colSpan` 17 -> 18; the "How to read a row" prose now defines the column.
+- Proof (regenerated hub, identical data): 296 rows / 0 validation errors / 106,779 trades / 227 ann_method.
+  Status mix byte-identical to the pre-change hub {ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34,
+  CANDIDATE 58, OBSERVE 22, GATE 4, RETIRED 8}; ZERO row-level drift. Generated page: 296 rows x 18 `<td>`,
+  237 rows publish a rate, 36 cells dimmed at n<30, 1 `data-k="wr"` header, 1 `colSpan=18`, CSV idx `wr:12`.
+  Anchors 4/4: HERMES-N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS.
+- Gates: review `tools/publish_gate.py` PASS (its win-rate section: "227 published rate(s) match their ledger;
+  0 row(s) with a ledger publish none", plus class-capital, duplicate-fill, holdout and falsifier sections);
+  `PLAN/tools/js_lint.py` PASS (2 inline blocks); `PLAN/tools/check_code_links.py` 69/0; ledger CRITICAL 0;
+  `tools/ci_anchor_gate.py` "All anchor stamps verified: OK".
+- Deploy: fte main 12cd713a; review main bec981e; Pages run 47774276867 SUCCESS; live strategies.html carries
+  all four markers (win % header, data-k="wr", colSpan=18, numeric sort) and the live hub reads
+  2026-12-07T07:39:34Z / 296 rows / 0 valerr / 237 rows with a winrate_pct.
+- <uncertain>: the win rate counts every closed trade with a computable net (the 8.53% null exit_px share is
+  excluded by the ledger gate's own field rules, not by this column); it is a per-trade rate, not a per-day or
+  per-strategy allocation rate.
+- Observed, not fixed (owned elsewhere): review repo commits 8456e77/37b734e re-based the DSR denominator on an
+  evidence-based N=110 (89/97 gated rows fail, PBO unavailable) - that supersedes the "48 CANDIDATE rows" line
+  from cycle 38 and is the DSR seat's call, not duplicated here.
+- Next: (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition; (c) the
+  `hardening gates` workflow failure at tools/gate_render.py vs the new DSR denominator - confirm with the DSR
+  seat which N the gate should use before touching it.
