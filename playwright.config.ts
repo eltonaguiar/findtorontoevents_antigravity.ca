@@ -106,6 +106,7 @@ export default defineConfig({
     /(?:^|\/)tests\/audit_prediction_markets_crossover\.spec\.ts$/,
     /(?:^|\/)tests\/audit_remote_warn_and_desc\.spec\.ts$/,
     /(?:^|\/)tests\/events_tbd_filter\.spec\.ts$/,
+    /(?:^|\/)tests\/hub-qol-navigator\.spec\.ts$/,
     /(?:^|\/)tests\/events_filter_bugs\.spec\.ts$/,
     /(?:^|\/)tests\/events_month_filters\.spec\.ts$/,
     /(?:^|\/)tests\/non_crypto_picks_postfix\.spec\.ts$/,
