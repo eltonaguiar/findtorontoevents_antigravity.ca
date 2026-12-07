@@ -41,6 +41,14 @@ CODE_BLOB = "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blo
 # Audit3 gate imports
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+# PBO promotion gate (docs/DSR_PBO_CONTRACT.md): PBO <= 0.05 AND DSR >= 0.95 are
+# both required before a row may carry CANDIDATE or better. DSR is already
+# binding inside the ladder; PBO has never been computed (no retained
+# trial-return matrix), and an unavailable gate is a failed gate -- so this
+# module caps every ungated claim at OBSERVE at the point the label is minted.
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from pbo_gate import apply as apply_pbo_gate  # noqa: E402
+
 from alpha_engine.audit3_tribunal import (  # noqa: E402
     bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
     split_half_ok, recency_ok, profit_factor,
@@ -7902,6 +7910,12 @@ def main():
     rows = apply_staleness(rows)
     rows = apply_code_links(rows)
     n_bad_links = report_code_links(rows)
+    # Last writer wins on purpose: this pass runs after every ladder, hygiene and
+    # forward pass, so no earlier promotion survives without the PBO artifact.
+    rows, _pbo_demoted, _pbo_errors = apply_pbo_gate(rows)
+    if _pbo_demoted:
+        print("pbo gate: %d row(s) capped at OBSERVE (%s)"
+              % (len(_pbo_demoted), "; ".join(_pbo_errors)[:160] or "no validated CSCV artifact"))
     if a.check:
         for e in errors:
             print("ERROR", e)

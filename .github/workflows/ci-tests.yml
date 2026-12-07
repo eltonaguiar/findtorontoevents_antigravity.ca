@@ -138,6 +138,16 @@ jobs:
         # evidence is thin). Reads audit_dashboard/template.html, no npm install.
         run: node tests/test_active_pick_why_justification.js
 
+      - name: PBO promotion gate (hard) acceptance
+        # Mirrors docs/DSR_PBO_CONTRACT.md: PBO <= 0.05 AND DSR >= 0.95 are both
+        # required before a hub row may carry CANDIDATE or better. An unavailable
+        # PBO blocks promotion (fail closed), and a degenerate 0/1 verdict is
+        # failed validation. The gate runs inside strategy_hub.py, so this test
+        # locks the rule in place where the label is minted.
+        run: |
+          python tests/test_pbo_gate.py
+          python -c "import sys; sys.path.insert(0,'tools'); import pbo_gate; a,e=pbo_gate.load_valid(); print('pbo artifact:', 'valid' if a else e[0][:120])"
+
       - name: Write known-drift quarantine list
         # ROOT CAUSE of the chronic red CI (2026-06-09/10 diagnosis, runs
         # 27230860484 + 27289298439): the suite does NOT hang or time out —
