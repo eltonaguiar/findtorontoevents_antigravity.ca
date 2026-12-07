@@ -81,6 +81,19 @@ def frame(sym: str, panel: str) -> pd.DataFrame | None:
     return df[need].astype(float).dropna()
 
 
+def panel_last_bar(panel: str) -> str | None:
+    """Latest bar date across the panel — the boundary of known prices.
+
+    Deciding whether a forward trade has a REALISED exit needs the last bar of
+    the price data, not the last exit found among the trades: a trade whose
+    exit lies past the final bar would otherwise define its own data end and
+    count itself closed.
+    """
+    ends = [df.index[-1] for s in PANEL_SYMS
+            if (df := frame(s, panel)) is not None and len(df)]
+    return max(ends).strftime("%Y-%m-%d") if ends else None
+
+
 def ensure_panel(panel: str, fetch: bool) -> None:
     """Fill `panel` with daily OHLCV from yfinance (unadjusted, full history).
 
@@ -397,6 +410,11 @@ def main():  # noqa: D103
     except ValueError:
         panel_disp = args.panel
     hub = hub_rows()
+    # Boundary of known prices, fixed for every row in this run.
+    data_end = panel_last_bar(args.panel)
+    if not data_end:
+        print(f"[error] panel has no usable bars: {args.panel}")
+        return 2
     state = {"schema": "etf-forward-state/v1", "generated_at": None,
              "forward_start": forward_start, "panel": panel_disp, "rows": {}}
     print(f"forward_start={forward_start} (frozen) | panel={panel_disp}")
@@ -424,18 +442,32 @@ def main():  # noqa: D103
             print(f"[error] {rid}: replay produced no trades")
             ok_all = False
             continue
-        # Regression gate: replay must reproduce the hub's backtest (n + window end).
+        # Regression gate: replay must reproduce the hub's BACKTEST (n + window
+        # end). Judge the backtest slice only - judging the full replay makes the
+        # first post-forward_start trade raise the count and block its own emit.
+        bt = [t for t in trades if t["entry_ts"] <= forward_start]
+        if not bt:
+            print(f"[error] {rid}: no backtest trades at or before forward_start")
+            ok_all = False
+            continue
         hub_n = ev.get("n") or 0
-        replay_ends = sorted(t["exit_ts"] for t in trades)
-        replay_end = replay_ends[-1]
-        n_ok = len(trades) == hub_n
-        end_ok = abs((pd.Timestamp(replay_end) - pd.Timestamp(bt_end)).days) <= 3
+        # The gate judges the BACKTEST slice. The closed/open split below must
+        # NOT reuse that slice's last exit: `bt` stops at forward_start, so its
+        # last exit always precedes every forward trade. Splitting on it files
+        # every forward trade as still-open, and the ledger never closes one.
+        bt_replay_end = sorted(t["exit_ts"] for t in bt)[-1]
+        n_ok = len(bt) == hub_n
+        end_ok = abs((pd.Timestamp(bt_replay_end) - pd.Timestamp(bt_end)).days) <= 3
         if not (n_ok and end_ok):
-            print(f"[REGRESSION-FAIL] {rid}: replay n={len(trades)} vs hub n={hub_n}; "
-                  f"replay end={replay_end} vs hub end={bt_end}. Refusing forward emit.")
+            print(f"[REGRESSION-FAIL] {rid}: replay n={len(bt)} vs hub n={hub_n}; "
+                  f"replay end={bt_replay_end} vs hub end={bt_end}. "
+                  f"Refusing forward emit.")
             ok_all = False
             continue
 
+        # Forward trades are "closed" when they exited before the end of the
+        # replayed data, i.e. the exit price is known and realised.
+        replay_end = data_end
         fs = pd.Timestamp(forward_start)
         fwd = [t for t in trades if pd.Timestamp(t["entry_ts"]) > fs]
         closed = [t for t in fwd if pd.Timestamp(t["exit_ts"]) <= pd.Timestamp(replay_end)]
@@ -463,8 +495,8 @@ def main():  # noqa: D103
             "rule": ROWS[rid]["rule"],
             "hypothesis_id": ROWS[rid]["hid"],
             "backtest_window_end": bt_end,
-            "backtest_n": len(trades),
-            "backtest_stats": stats(trades),
+            "backtest_n": len(bt),
+            "backtest_stats": stats(bt),
             "forward_start": forward_start,
             "forward_trades": len(fwd),
             "forward_closed": len(closed),
@@ -472,9 +504,9 @@ def main():  # noqa: D103
             "closed_forward_trades": closed,
             "open_positions": open_pos,
         }
-        print(f"{rid}: replay n={len(trades)} (hub {hub_n}) end={replay_end} "
-              f"(hub {bt_end}) OK | fwd_raw={len(fwd)} closed={len(closed)} "
-              f"open={len(open_pos)}")
+        print(f"{rid}: replay n={len(bt)} (hub {hub_n}) end={bt_replay_end} "
+              f"(hub {bt_end}) OK | data_end={data_end} fwd_raw={len(fwd)} "
+              f"closed={len(closed)} open={len(open_pos)}")
 
     state["generated_at"] = pd.Timestamp.now("UTC").isoformat()
     if not args.write:

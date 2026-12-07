@@ -112,6 +112,18 @@ def frame(sym, panel):
                  [r[3] for r in rows], [r[4] for r in rows], [r[5] for r in rows])
 
 
+def panel_last_bar(panel):
+    """Latest bar date across the panel -- the boundary of known prices.
+
+    Deciding whether a forward trade has a REALISED exit needs the last bar of
+    the price data, not the last exit found among the trades: a trade whose
+    exit lies past the final bar would otherwise define its own data end and
+    count itself closed.
+    """
+    ends = [f.dates[-1] for f in (frame(s, panel) for s in PANEL_SYMS) if f]
+    return max(ends) if ends else None
+
+
 def ensure_panel(panel, fetch):
     """Fill the panel from yfinance when missing (CI) or on --fetch."""
     missing = [s for s in PANEL_SYMS if not os.path.isfile(os.path.join(panel, s + "_1d.csv"))]
@@ -367,6 +379,11 @@ def main():
     except ValueError:
         panel_disp = args.panel
     hub = hub_rows()
+    # Boundary of known prices, fixed for every row in this run.
+    data_end = panel_last_bar(args.panel)
+    if not data_end:
+        print("[error] panel has no usable bars: %s" % args.panel)
+        return 2
     state = {"schema": "eq-forward-state/v1", "generated_at": None,
              "forward_start": forward_start, "panel": panel_disp, "rows": {}}
     print("forward_start=%s (frozen) | panel=%s" % (forward_start, panel_disp))
@@ -392,11 +409,25 @@ def main():
             print("[error] %s: replay produced no trades" % rid)
             ok_all = False
             continue
+        # Regression gate must judge the BACKTEST slice only. Judging the full
+        # replay makes the first post-forward_start trade raise the count above
+        # the frozen hub n, so the gate refuses to emit the very trade that is
+        # the forward evidence.
+        bt = [t for t in trades if t["entry_ts"] <= forward_start]
+        if not bt:
+            print("[error] %s: no backtest trades at or before forward_start" % rid)
+            ok_all = False
+            continue
         hub_n = ev.get("n") or 0
-        replay_end = sorted(t["exit_ts"] for t in trades)[-1]
-        rs = stats(trades)
-        n_ok = len(trades) == hub_n
-        end_ok = days_between(replay_end, bt_end) <= 3
+        # The gate judges the BACKTEST slice. The closed/open split further down
+        # must NOT reuse that slice's last exit: `bt` stops at forward_start, so
+        # its last exit always precedes every forward trade. Splitting on it
+        # files every forward trade as still-open, and the ledger never closes
+        # one -- the same permanent "0 forward trades" the gate fix removed.
+        bt_replay_end = sorted(t["exit_ts"] for t in bt)[-1]
+        rs = stats(bt)
+        n_ok = len(bt) == hub_n
+        end_ok = days_between(bt_replay_end, bt_end) <= 3
         # Statistic gate: count and window alone can match while the rule is
         # mis-reconstructed (wrong lookback/exit). Require the replay's mean and
         # profit factor to agree with the hub ledger too.
@@ -409,10 +440,13 @@ def main():
         if not (n_ok and end_ok and mean_ok and pf_ok):
             print("[REGRESSION-FAIL] %s: replay n=%d vs hub n=%d; end=%s vs %s; "
                   "mean=%s vs %s; pf=%s vs %s. Refusing forward emit."
-                  % (rid, len(trades), hub_n, replay_end, bt_end,
+                  % (rid, len(bt), hub_n, bt_replay_end, bt_end,
                      rs["mean_net_pct"], hub_mean, rs["pf"], hub_pf))
             ok_all = False
             continue
+        # Forward trades are "closed" when they exited before the end of the
+        # replayed data, i.e. the exit price is known and realised.
+        replay_end = data_end
         fwd = [t for t in trades if t["entry_ts"] > forward_start]
         closed = [t for t in fwd if t["exit_ts"] <= replay_end]
         open_pos = [t for t in fwd if t["exit_ts"] > replay_end]
@@ -434,14 +468,16 @@ def main():
             })
         state["rows"][rid] = {
             "rule": ROWS[rid]["rule"], "hypothesis_id": ROWS[rid]["hid"],
-            "backtest_window_end": bt_end, "backtest_n": len(trades),
-            "backtest_stats": stats(trades), "forward_start": forward_start,
+            "backtest_window_end": bt_end, "backtest_n": len(bt),
+            "backtest_stats": rs, "forward_start": forward_start,
             "forward_trades": len(fwd), "forward_closed": len(closed),
             "forward_open": len(open_pos),
             "closed_forward_trades": closed, "open_positions": open_pos,
         }
-        print("%s: replay n=%d (hub %d) end=%s (hub %s) OK | fwd_raw=%d closed=%d open=%d"
-              % (rid, len(trades), hub_n, replay_end, bt_end, len(fwd), len(closed), len(open_pos)))
+        print("%s: replay n=%d (hub %d) end=%s (hub %s) OK | data_end=%s "
+              "fwd_raw=%d closed=%d open=%d"
+              % (rid, len(bt), hub_n, bt_replay_end, bt_end, data_end,
+                 len(fwd), len(closed), len(open_pos)))
 
     state["generated_at"] = None
     if not args.write:
