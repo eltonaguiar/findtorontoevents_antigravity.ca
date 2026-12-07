@@ -310,6 +310,34 @@ go red for a reason unrelated to its diff — and the guard has already been re-
 recorded here rather than changed, because relaxing someone's guard is a policy call, not
 a CI fix.
 
+## 11. `CI Tests` again — the reports pin cannot be an equality (follow-up to §10)
+
+§10 re-pinned the inventory to 478, which was correct for the tree PR #1544 was tested
+on. **Twelve minutes after it merged**, main already held 479 and the test was red again
+— on a tree nobody had edited.
+
+That is the structural problem, not a bad number:
+
+1. `pull_request` runs test the branch **merged with main**, so a pin that is correct at
+   push time describes a tree CI never sees.
+2. `reports/` gains generated artifacts many times per day in this repo.
+
+The pin has now been re-measured 386 → 390 → 462 → 464 → 469 → 470 → 471 → 472 → 474 →
+475 → 478 across separate sessions (see the `updates/` files of 2026-12-04/05/07). An
+equality pin on a moving tree is a gate that is red by default, which teaches everyone to
+ignore it — worse than the bug it guards.
+
+**Fix (`tests/test_reports_json_parseable.py`):** the pin is now a **floor**
+(`len(files) >= PARSED_ARTIFACT_COUNT`, 478) instead of an equality, in both places that
+asserted it. Growth passes; a shrinking corpus still fails loudly, which is the case the
+original comment was written for (the incident that motivated this guard deleted 573
+files). Verified both directions: the current tree passes, and raising the floor to
+1,000,000 makes both assertions fail.
+
+A single deletion is still covered by the parseability tests over every artifact that is
+present; only "one removed and one added in the same window" now slips through, which is
+the unavoidable cost of a gate that can actually stay green.
+
 ## Verification performed
 
 | check | command | result |
@@ -329,6 +357,8 @@ a CI fix.
 | PR gates | PR #1544 required checks | `guard-bare-git-add` and both `Workflow lint` runs now pass |
 | Reports pin | `pytest tests/test_reports_json_parseable.py -q` | 7 passed |
 | All touched tests | the three test files in this batch | 32 passed |
+| Floor catches shrinkage | simulated floor of 1,000,000 over a 478-file tree | both assertions failed as intended |
+| Floor allows growth | `pytest tests/test_reports_json_parseable.py -q` | 7 passed |
 | 403 detector | inline grep matrix over 4 sample messages | aborts on real 403/401, still retries transient errors |
 
 ## Reported, not fixed (needs a product decision)

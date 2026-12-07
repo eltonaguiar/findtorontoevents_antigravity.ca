@@ -302,6 +302,25 @@ def _trimmed_pf(ev, drop_pct):
     return gp / gl
 
 
+CAVEAT_FALSIFIER_RE = re.compile(r"^\s*(?:weak|artifact|caveat|note)\s*[:\-]", re.I)
+
+
+def _tail_loss_ratio(ev):
+    """Largest single loss / mean winning trade, or None without both sides."""
+    gains, losses = [], []
+    for t in (ev.get("trades") or []):
+        v = t.get("net_pct")
+        if not isinstance(v, (int, float)):
+            continue
+        if v > 0:
+            gains.append(v)
+        elif v < 0:
+            losses.append(abs(v))
+    if not gains or not losses:
+        return None
+    return max(losses) / (sum(gains) / len(gains))
+
+
 def falsifier_check(s, n, mean, t, pf, excess=None):
     """Evaluate the row's written falsifier when it is stated in machine terms.
 
@@ -317,6 +336,13 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
       * hit rate < X% over >=N signals
       * OOS t (or OOS PF) below/under X, "OOS t does not stay above X"
       * fewer than K of M years positive
+      * "mean <statistic> <= 0 at n>=N" with words between (prospective framing)
+      * any single loss > Kx average gain   (tail-risk clause)
+
+    Two non-clause families are named rather than reported as parser failures:
+    a design exemption (cost/safety gate, control row, graduation precondition)
+    has no alpha falsifier BY DESIGN, and a narrative caveat ("Weak: ...") is
+    evidence about the row, not a condition the row can fail.
 
     It stays deliberately narrow: anything it cannot read is reported as
     unparsed rather than treated as guarded, and a clause whose statistic does
@@ -330,6 +356,28 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
     low = text.lower()
     if "not applicable" in low or "benchmark" in low:
         return False, None, "not applicable (benchmark row)"
+    # --- design exemptions stated in the falsifier field itself -------------
+    # A gate row, a control row or a graduation precondition has no alpha
+    # falsifier BY DESIGN. Reporting those as "unparsed" (a parser limitation)
+    # misdescribes them and inflates the unguarded count, hiding the rows that
+    # genuinely have no kill switch.
+    m = re.search(r"never eliminated[^.;]*?(cost|safety)\s*gate", low)
+    if m:
+        return False, None, ("not applicable (design gate: %s gate - no alpha "
+                             "falsifier by design)" % m.group(1))
+    if "control is not an alpha claim" in low:
+        return False, None, ("not applicable (control row - no alpha falsifier "
+                             "by design)")
+    if low.startswith("cannot graduate"):
+        return False, None, ("not applicable (graduation precondition, not a "
+                             "kill switch)")
+    # --- a caveat is not a condition ---------------------------------------
+    # Some submissions put the row's weakness narrative in the falsifier field
+    # ("Weak: ...", "Artifact: ..."). That is evidence about the row, not a test
+    # it can fail: say so, rather than blaming the parser.
+    if CAVEAT_FALSIFIER_RE.match(text):
+        return False, None, ("unparsed - no condition stated (the falsifier field "
+                             "carries a caveat, not a testable threshold)")
     ev = s.get("evidence") or {}
     oos = s.get("oos") or {}
     notes = []
@@ -405,6 +453,23 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
             return True, ("PF %.2f < %.2f after dropping the largest %.0f%% "
                           "of trades" % (tpf, thr, drop)), None
 
+    # --- tail-risk clause: "any single loss > 3x average gain" -------------
+    m = re.search(r"(?:any\s*)?single\s*loss\s*>\s*([0-9.]+)\s*x\s*(?:the\s*)?"
+                  r"average\s*gain", low)
+    if m:
+        recognized = True
+        mult = float(m.group(1))
+        ratio = _tail_loss_ratio(ev)
+        if ratio is None:
+            notes.append("tail-loss clause not yet evaluable (needs a ledger with "
+                         "both wins and losses)")
+        elif ratio > mult:
+            return True, ("largest single loss is %.1fx the average gain "
+                          "(clause fires above %.1fx)" % (ratio, mult)), None
+        else:
+            notes.append("largest single loss %.1fx average gain <= %.1fx"
+                         % (ratio, mult))
+
     # --- spread PnL clause: "spread PnL <= 0" ------------------------------
     if re.search(r"(?:spread\s*)?pnl\s*<=?\s*0", low):
         recognized = True
@@ -443,13 +508,23 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
             notes.append("excess %+.1f%%/yr > 0" % excess)
 
     # --- mean clause -------------------------------------------------------
-    m = re.search(r"mean\s*(?:net\s*)?<=?\s*0[^.;]*?(?:at|with)\s*n\s*>=?\s*(\d+)",
+    # Submissions qualify the statistic ("mean net reference return <= 0"), so
+    # allow words between "mean" and the comparator: the clause is the same
+    # control either way, and refusing it as "unparsed" left rows declaring
+    # required_n=100 with no kill switch at all.
+    m = re.search(r"\bmean\b[^.;]{0,60}?<=?\s*0[^.;]*?(?:at|with|over)\s*n\s*>=?\s*(\d+)",
                   low)
     if m:
         recognized = True
         nmin = int(m.group(1))
         if n >= nmin and mean is not None and mean <= 0:
             return True, "mean net %.3f%% <= 0 at n=%d" % (mean, n), None
+        elif n < nmin:
+            notes.append("mean clause not yet evaluable (n=%d < %d)" % (n, nmin))
+        elif mean is not None:
+            notes.append("mean net %.3f%% > 0 at n=%d" % (mean, n))
+        else:
+            notes.append("mean clause not evaluable (no mean in evidence)")
 
     # --- t clause ----------------------------------------------------------
     m = re.search(r"\bt\s*<=?\s*([0-9.]+)[^.;]*?(?:at|with)\s*n\s*>=?\s*(\d+)",
@@ -552,6 +627,36 @@ def apply_falsifiers(rows):
                     str(s.get("status_source") or "status"), _detail)
             s["falsifier_state"] = note
     return fired
+
+
+BOARD_DEFAULT_FALSIFIER = "mean net <= 0 at n>=100"
+
+
+def apply_falsifier_defaults(rows):
+    """Give any row claiming a result at n>=100 a machine-evaluable kill switch.
+
+    Gate integrity cuts both ways: a threshold must not be relaxed to move a
+    count, and a row must not sit at n>=100 with no condition it can fail. Where
+    a submission put a caveat in the falsifier field instead of a condition, the
+    caveat is kept verbatim (falsifier_caveat) and the board default - the
+    weakest clause most other rows already carry - is stamped with
+    falsifier_source naming the substitution, so no reader is told the author
+    wrote a control they did not write.
+    """
+    applied = 0
+    for s in rows:
+        text = str(s.get("falsifier") or "")
+        if not CAVEAT_FALSIFIER_RE.match(text):
+            continue
+        s.setdefault("falsifier_caveat", text)
+        n = (s.get("evidence") or {}).get("n") or 0
+        if n >= 100:
+            s["falsifier"] = BOARD_DEFAULT_FALSIFIER
+            s["falsifier_source"] = (
+                "board default applied: submission stated a caveat, not a "
+                "testable condition (original text kept in falsifier_caveat)")
+            applied += 1
+    return applied
 
 
 def bracket_audit(rows):
@@ -3218,10 +3323,15 @@ def data_trust_panel(rows):
         % (n_intra, total, pct, n_date, len(rows), census_rows, flag_html))
 
 
-def _fals_parsable(fals):
-    return bool(re.search(
-        r"(mean\s*net|t|pf|excess)\s*(<=|>=|<|>|==)\s*[-0-9.]+\s*(at\s*n\s*[><=]?\s*=?\s*\d+)?",
-        str(fals), re.I))
+# The audit must NOT carry its own falsifier parser. A text regex and the
+# evaluator drift apart, and a row the evaluator cannot kill then reads as
+# "parsable" (and the reverse), so audit_issues_panel calls falsifier_check and
+# the two agree by construction.
+def _fals_note(s):
+    ev = s.get("evidence") or {}
+    _t, _w, _note = falsifier_check(
+        s, ev.get("n") or 0, ev.get("mean_net_pct"), ev.get("t"), ev.get("pf"))
+    return str(_note or "")
 
 
 def audit_issues_panel(rows):
@@ -3236,7 +3346,7 @@ def audit_issues_panel(rows):
                and not t.get("tie_break") for t in tr):
             missing_tb.append(s["id"])
         fals = str(s.get("falsifier") or "").strip()
-        if fals and (ev.get("n") or 0) >= 30 and not _fals_parsable(fals):
+        if fals and (ev.get("n") or 0) >= 30 and _fals_note(s).startswith("unparsed"):
             unparsed.append(s["id"])
         cp = str(s.get("code_path") or "")
         if cp:
@@ -3285,7 +3395,7 @@ def audit_issues_panel(rows):
              "ledgers</b> (the page lists its own defects instead of hiding them):</div>"]
     parts.append(sect("Ledger rows missing entry or exit prices", missing_px, ids(missing_px)))
     parts.append(sect("STOP/TARGET exits with no tie_break declared", missing_tb, ids(missing_tb)))
-    parts.append(sect("Unparsable falsifier text at n&ge;30 (the machine cannot kill these rows)",
+    parts.append(sect("No machine-evaluable falsifier at n&ge;30 (the machine cannot kill these rows)",
                       unparsed, ids(unparsed)))
     dupe_txt = "; ".join(" vs ".join(sorted(d)) for d in dupes[:8])
     if len(dupes) > 8:
@@ -3889,6 +3999,11 @@ def render(rows, errors, agents):
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
         _s["horizon"] = horizon_of(_s)
+    # A row claiming a result at n>=100 must carry a condition it can fail.
+    _defaulted = apply_falsifier_defaults(rows)
+    if _defaulted:
+        print("falsifier default applied to %d row(s) that shipped a caveat at "
+              "n>=100" % _defaulted)
     # The falsifier pass runs after the benchmark, because some falsifiers are
     # written against excess and cannot be evaluated before it exists.
     _falsifier_fired = apply_falsifiers(rows)
@@ -4284,6 +4399,8 @@ def render(rows, errors, agents):
             "n_clusters": evd.get("n_clusters"), "t_iid": evd.get("t_iid"),
             "t_source": evd.get("t_source"), "design_effect": evd.get("design_effect"),
             "falsifier_state": s.get("falsifier_state"),
+            "falsifier_caveat": s.get("falsifier_caveat"),
+            "falsifier_source": s.get("falsifier_source"),
             "source_doc": s.get("source_doc"),
             "benchmark": _bench,
             "by_symbol": symbol_stats(evd.get("trades") or []),
@@ -4692,8 +4809,11 @@ def render(rows, errors, agents):
                  if str(s.get("falsifier_state") or "").startswith("unparsed")]
     _fals_clean = [s for s in rows
                    if str(s.get("falsifier_state") or "").startswith("evaluated")]
+    # Notes are prefixed "evaluated - ...", so startswith("excess clause") counted
+    # zero forever; the honest measure is any state saying a clause could not be
+    # evaluated yet.
     _fals_noeval = [s for s in rows
-                    if str(s.get("falsifier_state") or "").startswith("excess clause")]
+                    if "not evaluable" in str(s.get("falsifier_state") or "")]
     tpsl_html = ("%d row(s) report an open pick; %d of those declare a TP and/or SL. "
                  "The schema requires tp/sl keys on a pick (null allowed) so 'no bracket' "
                  "is distinguishable from 'not supplied'. "
@@ -4707,9 +4827,10 @@ def render(rows, errors, agents):
                  "Every trade now carries tie_break in trade_log.csv: send tp_px, sl_px and "
                  "tie_break per trade and the bracket exits become re-derivable. "
                  "Falsifiers: %d row(s) fired their own written falsifier and were "
-                 "ELIMINATED this render; %d were evaluated and held; %d state an "
-                 "excess clause this board cannot evaluate because their class has no "
-                 "baseline; %d are prose the page cannot read."
+                 "ELIMINATED this render; %d were evaluated and held; %d state a "
+                 "clause this board cannot evaluate yet (no holdout, no class baseline, "
+                 "or a sample below the clause's own threshold); %d are prose the page "
+                 "cannot read."
                  % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
                     _ba["targets"], _ba["stops"], _ba["with_levels"], _pol,
                     _ba["rerunnable"], _ba["target_share"],
@@ -5484,6 +5605,8 @@ __NAV_JS__
     if(d.winrate_pct!=null){h+=k('win rate',d.winrate_pct+'% of '+d.n+' ledger trades win net of cost'+(d.headline_winrate_pct!=null?(' - the submitted '+d.headline_winrate_pct+'% is withdrawn: '+d.winrate_note):''));}
     if(d.leverage_note){h+='<div><span class="k">leverage</span><span class="stale">'+esc(d.leverage_note)+'</span></div>';}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
+    if(d.falsifier_source){h+='<div><span class="k">falsifier source</span><span class="stale">'+esc(d.falsifier_source)+'</span></div>';}
+    if(d.falsifier_caveat){h+=k('falsifier caveat',d.falsifier_caveat);}
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     if(d.window_note){h+='<div><span class="k">window check</span><span class="stale">'+esc(d.window_note)+'</span></div>';}
     else if(d.window_ledger){h+=k('ledger span',d.window_ledger);}
@@ -6764,6 +6887,7 @@ def main():
         for _s in counted:
             _s["benchmark"] = benchmark_vs_spy(_s)
             _s["horizon"] = horizon_of(_s)
+        apply_falsifier_defaults(counted)
         apply_falsifiers(counted)
         unfalsifiable = [s for s in counted
                          if ((s.get("evidence") or {}).get("n") or 0) >= 100
