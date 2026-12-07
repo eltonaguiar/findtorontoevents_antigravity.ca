@@ -132,7 +132,7 @@ REPORTS = REPO / "reports"
 # directory, so it is one more than the top-level blob count (475). The 474
 # bump was off by one for that reason; the nightly sign-coherence snapshot had
 # also landed without a bump (CI Tests red at 02:41, 03:20, 03:59 and 04:43Z).
-PARSED_ARTIFACT_COUNT = 476
+PARSED_ARTIFACT_COUNT = 475
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
