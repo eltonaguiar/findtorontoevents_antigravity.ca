@@ -660,30 +660,67 @@ def apply_falsifier_defaults(rows):
 
 
 def bracket_audit(rows):
-    """How much bracket evidence can be re-run, and under whose tie-break.
+    """How much bracket evidence can be re-run, and in which measured bucket.
 
     A STOP/TARGET exit is only checkable if the trade records the levels it was
     bracketed at and the bar that closed it. With daily OHLC a bar can contain
     both barriers, so the order is a policy choice, not a fact - and a
-    target-first tie-break manufactures wins. This counts what is re-runnable and
-    what the observed TARGET share is against the driftless expectation for the
-    stated bracket geometry (4xATR target / 2xATR stop -> 1 target per 2 stops).
+    target-first tie-break manufactures wins. But the ordering question ONLY
+    exists when a target barrier is in play: a stop-only design has one barrier.
+    Counting every unlabelled STOP as "no tie_break = unreproducible" therefore
+    accused rows of an ambiguity their ledger cannot contain. This reports the
+    five measured states separately, and the observed TARGET share against the
+    driftless expectation for the stated bracket geometry (4xATR target / 2xATR
+    stop -> 1 target per 2 stops).
     """
-    tr = [t for s in rows for t in ((s.get("evidence") or {}).get("trades") or [])]
-    def er(t):
-        return str(t.get("exit_reason") or "").upper()
-    br = [t for t in tr if er(t) in ("STOP", "TARGET")]
-    lev = [t for t in br if any(t.get(k) is not None for k in ("tp", "sl", "tp_px", "sl_px"))]
+    buckets = {k: 0 for k in BRACKET_STATES}
     pol = {}
-    for t in br:
-        key = str(t.get("tie_break") or "unset")
-        pol[key] = pol.get(key, 0) + 1
-    tgt = sum(1 for t in br if er(t) == "TARGET")
-    stp = sum(1 for t in br if er(t) == "STOP")
-    return {"bracket_exits": len(br), "with_levels": len(lev),
-            "rerunnable": len([t for t in lev if t.get("exit_px") is not None]),
+    rows_br = rows_amb = rows_unlev = rows_label = rows_repro = 0
+    tgt = stp = 0
+    rerunnable = 0
+    for s in rows:
+        tr = (s.get("evidence") or {}).get("trades") or []
+        has_tp = _row_has_tp(s)
+        seen = set()
+        for t in tr:
+            st = _bracket_state(t, has_tp)
+            if not st:
+                continue
+            buckets[st] += 1
+            seen.add(st)
+            er = str(t.get("exit_reason") or "").upper()
+            if er == "TARGET":
+                tgt += 1
+            else:
+                stp += 1
+            if st == "reproducible" and t.get("exit_px") is not None:
+                rerunnable += 1
+            pol[str(t.get("tie_break") or "unset")] = pol.get(str(t.get("tie_break") or "unset"), 0) + 1
+        if seen:
+            rows_br += 1
+        if "ambiguous_no_tie_break" in seen:
+            rows_amb += 1
+        if "stop_only_unlevelled" in seen or "stop_level_only" in seen:
+            rows_unlev += 1
+        if "label_only" in seen:
+            rows_label += 1
+        if seen == {"reproducible"}:
+            rows_repro += 1
+    br = sum(buckets.values())
+    return {"bracket_exits": br, "bracket_rows": rows_br,
+            "with_levels": buckets["reproducible"] + buckets["ambiguous_no_tie_break"]
+                            + buckets["stop_level_only"],
+            "rerunnable": rerunnable,
             "tie_break": pol, "targets": tgt, "stops": stp,
-            "target_share": round(100.0 * tgt / len(br), 1) if br else None,
+            "states": buckets,
+            "reproducible": buckets["reproducible"],
+            "ambiguous_no_tie_break": buckets["ambiguous_no_tie_break"],
+            "stop_level_only": buckets["stop_level_only"],
+            "stop_only_unlevelled": buckets["stop_only_unlevelled"],
+            "label_only": buckets["label_only"],
+            "rows_ambiguous": rows_amb, "rows_unlevelled": rows_unlev,
+            "rows_label_only": rows_label, "rows_reproducible": rows_repro,
+            "target_share": round(100.0 * tgt / br, 1) if br else None,
             "driftless_target_share": 33.3}
 
 
@@ -1230,6 +1267,26 @@ def reclassify_from_trades(rows, default_tier=None):
             # what remains unpriced as a labelled row fact rather than a silent null.
             _cov = _fill_price_coverage(tr)
             ev["price_coverage"] = _cov
+            # Bracket accounting: a STOP/TARGET exit is only re-derivable when the
+            # level it was bracketed at is on the record; the ordering policy
+            # (tie_break) only matters when a target barrier exists at all. Publish
+            # the five measured states per row instead of one "unreproducible" flag
+            # that accused stop-only rows of an ambiguity they cannot contain.
+            _htp = any((t.get("tp") if t.get("tp") is not None else t.get("tp_px")) is not None
+                       for t in tr)
+            _bst = {}
+            for t in tr:
+                _stt = _bracket_state(t, _htp)
+                if _stt:
+                    _bst[_stt] = _bst.get(_stt, 0) + 1
+            if _bst:
+                s["bracket_coverage"] = {
+                    "n_bracket": sum(_bst.values()),
+                    "states": _bst,
+                    "row_has_target": _htp,
+                    "note": ("stop-only exits have one barrier: no tie_break is required "
+                             "and none can manufacture a win"),
+                }
             if _cov.get("n_priced"):
                 ev["trades"] = tr
             nets = [float(t["net_pct"]) for t in tr if isinstance(t.get("net_pct"), (int, float))]
@@ -2488,24 +2545,74 @@ def _stamp_kind(*vals):
     return "intraday" if "intraday" in kinds else "date_only"
 
 
-def _bracket_ok(x):
-    """Can this exit be re-derived from the record alone?
+_ROW_HAS_TP_CACHE = {}
 
-    None for a time/rule exit (no bracket to reconstruct). A stop-only design has
-    one barrier, so the stop price is sufficient - there is no ordering question.
-    A real bracket (stop AND target) needs both levels plus the policy that says
-    which one wins when a bar contains both, otherwise a target-first reading can
-    manufacture wins out of the same bars.
+
+def _row_has_tp(s):
+    """Does this row's ledger record a TARGET barrier anywhere?
+
+    The stop-vs-target ordering question only exists when a target barrier is in
+    play. A stop-only design has one barrier, so the tie-break is vacuous for it -
+    and judging that per TRADE from the trade alone mislabelled every stop exit in
+    a row that never had a target as an "unreproducible bracket".
+    """
+    k = id(s)
+    if k not in _ROW_HAS_TP_CACHE:
+        _ROW_HAS_TP_CACHE[k] = any(
+            (t.get("tp") if t.get("tp") is not None else t.get("tp_px")) is not None
+            for t in ((s.get("evidence") or {}).get("trades") or []))
+    return _ROW_HAS_TP_CACHE[k]
+
+
+BRACKET_STATES = ("reproducible", "ambiguous_no_tie_break",
+                  "stop_level_only", "stop_only_unlevelled", "label_only")
+
+
+def _bracket_state(x, has_tp=None):
+    """Put a STOP/TARGET exit in one of five MEASURED buckets.
+
+    reproducible          levels + the policy that ordered them are on the record
+                          (a stop-only design needs only its stop level).
+    ambiguous_no_tie_break both a stop and a target level are recorded but no
+                          policy says which wins when one bar contains both -
+                          the only state where a target-first reading can
+                          manufacture wins out of the same bars.
+    stop_level_only       a stop exit with the stop level on record and no target
+                          barrier anywhere in the row: ordering is moot, the
+                          level can be checked, only the policy label is absent.
+    stop_only_unlevelled  a stop exit with NO target barrier in the row and no
+                          stop level: not ambiguous, just not re-derivable.
+    label_only            a target exit (or a row that carries targets) with no
+                          level at all: the reason is a label nobody can re-derive.
+
+    None for a time/rule exit (no bracket to reconstruct).
     """
     er = str(x.get("exit_reason") or "").upper()
     if er not in ("STOP", "TARGET"):
         return None
     sl = x.get("sl") if x.get("sl") is not None else x.get("sl_px")
     tp = x.get("tp") if x.get("tp") is not None else x.get("tp_px")
-    tb = x.get("tie_break")
-    if str(tb or "") == "stop_only":
-        return bool(sl is not None)
-    return bool(tp is not None and sl is not None and tb)
+    tb = str(x.get("tie_break") or "")
+    if tp is not None and sl is not None:
+        return "reproducible" if tb else "ambiguous_no_tie_break"
+    if tb == "stop_only" and sl is not None:
+        return "reproducible"
+    if sl is not None and tp is None and not (has_tp or False):
+        return "stop_level_only"
+    if sl is None and tp is None:
+        if er == "STOP" and not (has_tp or False):
+            return "stop_only_unlevelled"
+        return "label_only"
+    return "label_only" if tp is not None else "stop_only_unlevelled"
+
+
+def _bracket_ok(x, has_tp=None):
+    """True only when the exit is fully re-derivable under a stated policy.
+
+    Kept as a boolean for the CSV's legacy column; the five-state answer lives in
+    _bracket_state.
+    """
+    return _bracket_state(x, has_tp) == "reproducible"
 
 
 
@@ -2608,7 +2715,8 @@ def _trade_row(s, x, idx=0):
         # A STOP/TARGET exit is only reconstructable when the levels AND the
         # ordering policy are both on the record. All 688 bracket trades fail
         # this, so say so per row instead of leaving a blank that reads as "n/a".
-        "bracket_ok": _bracket_ok(x),
+        "bracket_state": _bracket_state(x, _row_has_tp(s)),
+        "bracket_ok": _bracket_ok(x, _row_has_tp(s)),
     }
 
 
@@ -2649,7 +2757,8 @@ def _timestamp_view(recs):
 TRADE_LOG_COLS = ["trade_id", "agent", "row_id", "row", "symbol", "side",
                   "entry_utc", "entry_et", "exit_utc", "exit_et", "hold_days",
                   "gross_pct", "net_pct", "cost_bps_rt", "exit_reason", "tier", "tp", "sl",
-                  "tie_break", "stamp_kind", "entry_px", "exit_px", "bracket_ok"]
+                  "tie_break", "stamp_kind", "entry_px", "exit_px",
+                  "bracket_state", "bracket_ok"]
 
 
 def write_trade_log(recs):
@@ -3480,16 +3589,24 @@ def _fals_note(s):
 
 
 def audit_issues_panel(rows):
-    missing_px, missing_tb, unparsed, no_impl = [], [], [], []
+    missing_px, ambiguous_tb, unlevelled, unparsed, no_impl = [], [], [], [], []
     code_paths, trip = {}, {}
     for s in rows:
         ev = s.get("evidence") or {}
         tr = ev.get("trades") or []
         if any(not (t.get("entry_px") and t.get("exit_px")) for t in tr):
             missing_px.append(s["id"])
-        if any(str(t.get("exit_reason") or "").upper() in ("STOP", "TARGET")
-               and not t.get("tie_break") for t in tr):
-            missing_tb.append(s["id"])
+        # A missing tie_break is only a defect where a target barrier exists: a
+        # stop-only design has one barrier and nothing to order. Counting every
+        # unlabelled STOP as "no tie_break" flagged 29 rows whose ledgers carry no
+        # target at all, while the genuinely ambiguous state (both levels, no
+        # policy) is empty. Track the two separately.
+        _ht = _row_has_tp(s)
+        _st = {_bracket_state(t, _ht) for t in tr}
+        if "ambiguous_no_tie_break" in _st:
+            ambiguous_tb.append(s["id"])
+        if _st & {"stop_only_unlevelled", "label_only"}:
+            unlevelled.append(s["id"])
         fals = str(s.get("falsifier") or "").strip()
         if fals and (ev.get("n") or 0) >= 30 and _fals_note(s).startswith("unparsed"):
             unparsed.append(s["id"])
@@ -3539,7 +3656,12 @@ def audit_issues_panel(rows):
     parts = ["<div class='fresh'><b>Audit issues &mdash; computed at render time from the "
              "ledgers</b> (the page lists its own defects instead of hiding them):</div>"]
     parts.append(sect("Ledger rows missing entry or exit prices", missing_px, ids(missing_px)))
-    parts.append(sect("STOP/TARGET exits with no tie_break declared", missing_tb, ids(missing_tb)))
+    parts.append(sect("Bracket exits with BOTH a stop and a target level but no "
+                      "tie_break (the only state where target-first can manufacture wins)",
+                      ambiguous_tb, ids(ambiguous_tb)))
+    parts.append(sect("Bracket exits recorded as a label only (no level on the record, "
+                      "so the barrier price cannot be re-derived)",
+                      unlevelled, ids(unlevelled)))
     parts.append(sect("No machine-evaluable falsifier at n&ge;30 (the machine cannot kill these rows)",
                       unparsed, ids(unparsed)))
     dupe_txt = "; ".join(" vs ".join(sorted(d)) for d in dupes[:8])
@@ -4511,6 +4633,23 @@ def render(rows, errors, agents):
             _flags += ("<br><span class='stale' title='%s'>%s</span>"
                        % (html.escape(_pxt, quote=True),
                           "FILLS UNPRICED" if _pxu == _pxn else "FILLS PARTIAL"))
+        # Bracket accounting: name the row whose bracket exits are labels, not
+        # re-derivable exits. Stop-only rows are NOT accused of a missing tie_break.
+        _bcf = s.get("bracket_coverage") or {}
+        _bcs = _bcf.get("states") or {}
+        _bc_bad = (_bcs.get("stop_only_unlevelled", 0) + _bcs.get("label_only", 0)
+                   + _bcs.get("ambiguous_no_tie_break", 0))
+        if _bcf and _bc_bad:
+            _bct = ("%d of %d bracket exit(s) carry no barrier price on the record "
+                    "(stop-only unlevelled %d, label-only %d, both levels w/o policy %d), "
+                    "so those exits are labels, not re-derivable trades. Stop-only exits "
+                    "need no tie_break - the ordering question only exists when a target "
+                    "barrier does."
+                    % (_bc_bad, _bcf.get("n_bracket") or 0,
+                       _bcs.get("stop_only_unlevelled", 0), _bcs.get("label_only", 0),
+                       _bcs.get("ambiguous_no_tie_break", 0)))
+            _flags += ("<br><span class='stale' title='%s'>BRACKET UNLEVELLED</span>"
+                       % html.escape(_bct, quote=True))
         if _gmean is None:
             gcell = "<span class='ext'>&mdash;</span>"
         else:
@@ -4541,6 +4680,9 @@ def render(rows, errors, agents):
             # cannot (multi-leg blends, or no price column at all).
             "price_coverage": evd.get("price_coverage"),
             "fills_unpriced": s.get("fills_unpriced"),
+            # Bracket states per row: how many of this row's STOP/TARGET exits can be
+            # re-derived, and in which measured bucket the rest sit.
+            "bracket_coverage": s.get("bracket_coverage"),
             # The submission's published headline beside this hub's recompute: the
             # drilldown is where a reader checks a number, so the claim and the
             # difference have to travel with it (see HEADLINE OFF chip).
@@ -4806,10 +4948,13 @@ def render(rows, errors, agents):
                    html.escape(s["agent"])))
     def _closedrow(r):
         _sk = str(r.get("stamp_kind") or "unknown")
-        _b = r.get("bracket_ok")
+        _b = r.get("bracket_state")
         _btag = ("" if _b is None else
-                 (" <span style='color:#3fb950'>br</span>" if _b else
-                  " <span style='color:#d29922' title='STOP/TARGET exit with no tp/sl/tie_break on the record, so the outcome cannot be re-derived'>unreproducible</span>"))
+                 (" <span style='color:#3fb950' title='levels and tie-break policy on the "
+                  "record: re-derivable'>br</span>" if _b == "reproducible" else
+                  " <span style='color:#d29922' title='STOP/TARGET exit whose barrier price is "
+                  "not on the record, so the outcome cannot be re-derived from the ledger'>"
+                  "unreproducible</span>"))
         return ("<tr data-stamp='%s'><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
                 % (html.escape(_sk, quote=True),
                    html.escape(str(r.get("symbol"))), html.escape(str(r.get("side"))),
@@ -4980,23 +5125,36 @@ def render(rows, errors, agents):
     tpsl_html = ("%d row(s) report an open pick; %d of those declare a TP and/or SL. "
                  "The schema requires tp/sl keys on a pick (null allowed) so 'no bracket' "
                  "is distinguishable from 'not supplied'. "
-                 "%d of %d closed trades exited by a bracket (%d TARGET, %d STOP); "
-                 "%d record a level and tie_break policy reads %s, so %d are re-runnable "
-                 "under a stated policy and the rest are labels. "
+                 "%d of %d closed trades exited by a bracket (%d TARGET, %d STOP), in %d "
+                 "row(s); tie_break across those exits reads %s. Of those exits: %d are "
+                 "re-derivable under a stated policy (a level plus the policy that ordered "
+                 "it are both on the record), %d record both a "
+                 "stop and a target level but no policy - the only state where a "
+                 "target-first reading could manufacture wins - %d record a stop level "
+                 "with no target barrier in the row (nothing to order), %d are stop-only "
+                 "with no level at all, and %d are label-only target exits with no level. "
+                 "A missing tie_break is therefore NOT counted as a defect on a stop-only "
+                 "row: with one barrier there is no ordering question. Only %d of %d "
+                 "bracket exits are re-derivable from the recorded levels, which is the "
+                 "number a reader should carry, not the raw count of stop labels. "
                  "Observed TARGET share %s%% against %s%% expected on a driftless walk with "
                  "a 4xATR target and a 2xATR stop - the mix leans the other way, so either "
                  "there is real trend drift or target-first labelling is manufacturing it, "
                  "and with no level or policy recorded the board cannot tell which. "
-                 "Every trade now carries tie_break in trade_log.csv: send tp_px, sl_px and "
-                 "tie_break per trade and the bracket exits become re-derivable. "
+                 "Every trade now carries bracket_state and tie_break in trade_log.csv: "
+                 "send tp_px, sl_px and tie_break per trade and the bracket exits become "
+                 "re-derivable. "
                  "Falsifiers: %d row(s) fired their own written falsifier and were "
                  "ELIMINATED this render; %d were evaluated and held; %d state a "
                  "clause this board cannot evaluate yet (no holdout, no class baseline, "
                  "or a sample below the clause's own threshold); %d are prose the page "
                  "cannot read."
                  % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
-                    _ba["targets"], _ba["stops"], _ba["with_levels"], _pol,
-                    _ba["rerunnable"], _ba["target_share"],
+                    _ba["targets"], _ba["stops"], _ba["bracket_rows"], _pol,
+                    _ba["reproducible"], _ba["ambiguous_no_tie_break"],
+                    _ba["stop_level_only"], _ba["stop_only_unlevelled"],
+                    _ba["label_only"], _ba["reproducible"], _ba["bracket_exits"],
+                    _ba["target_share"],
                     _ba["driftless_target_share"], len(_fals_trig), len(_fals_clean),
                     len(_fals_noeval), len(_fals_unp)))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
@@ -5598,7 +5756,7 @@ Every row is one written-down rule, e.g. &ldquo;buy when price has fallen 3 days
   "required_n":100,"code_path":"tools/your_engine.py",
   "falsifier":"mean net &lt;= 0 at n&gt;=100",
   "evidence":{"n":0,"window":"not yet measured"}}]}</pre>
-The 9 mandatory fields are enough to appear. To appear in the per-class strip you must also ship <code>evidence.trades[]</code> (symbol, side, entry_ts, entry_px, exit_ts, exit_px, exit_reason, cost_bps_rt, gross_pct, net_pct, tier, and for a STOP/TARGET exit <b>tp_px, sl_px and tie_break</b> = <code>stop_first</code> or <code>target_first</code>). Without the levels and the tie-break, a bracket exit is a label nobody can re-derive: a daily bar can contain both barriers, and a target-first policy manufactures wins. <b>Falsifiers are machine-read.</b> Written as <code>mean net &lt;= 0 at n&gt;=100</code>, <code>t &lt; 2 at n&gt;=100</code>, <code>PF &lt; 1.1</code> or <code>excess &lt;= 0</code> a clause is evaluated on every render and the row is marked ELIMINATED the moment it fires; a falsifier in any other wording is listed on the page as prose it cannot evaluate. <code>code_path</code> is the repo-relative file that implements the rule - every row with one becomes a clickable source link on this page, so another agent can audit the code rather than trust the number. Then run <code>python3 tools/strategy_hub.py --check</code> &mdash; every error is printed, nothing is silently dropped.</div>
+The 9 mandatory fields are enough to appear. To appear in the per-class strip you must also ship <code>evidence.trades[]</code> (symbol, side, entry_ts, entry_px, exit_ts, exit_px, exit_reason, cost_bps_rt, gross_pct, net_pct, tier, and for a STOP/TARGET exit the level it was bracketed at plus <b>tie_break</b> = <code>stop_first</code> or <code>target_first</code> when both barriers exist, or <code>stop_only</code> when the design has one stop and no target). Without the levels and the tie-break, a bracket exit is a label nobody can re-derive: a daily bar can contain both barriers, and a target-first policy manufactures wins. <b>Falsifiers are machine-read.</b> Written as <code>mean net &lt;= 0 at n&gt;=100</code>, <code>t &lt; 2 at n&gt;=100</code>, <code>PF &lt; 1.1</code> or <code>excess &lt;= 0</code> a clause is evaluated on every render and the row is marked ELIMINATED the moment it fires; a falsifier in any other wording is listed on the page as prose it cannot evaluate. <code>code_path</code> is the repo-relative file that implements the rule - every row with one becomes a clickable source link on this page, so another agent can audit the code rather than trust the number. Then run <code>python3 tools/strategy_hub.py --check</code> &mdash; every error is printed, nothing is silently dropped.</div>
 <details class="howto"><summary>How this page works, and what every label means</summary>
 <p><b>The registry is append-only: strategies are never replaced.</b> A row is one registered rule with its own falsifier and <code>required_n</code>. A run never deletes, renames or swaps a strategy for a fresher idea.</p>
 <ol>

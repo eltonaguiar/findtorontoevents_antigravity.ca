@@ -1863,3 +1863,54 @@ ledger - that is a data question, not a code one.
   vs underlying is the likely cause); the row keeps its net_pct ledger, only the fill PRICE is withheld.
 - Next: (a) BOND/FOREX forward windows = data acquisition; (b) DSR/status reconciliation (DSR seat);
   (c) the 29 STOP/TARGET exits without `tie_break` remain the next ledger-completeness item.
+
+### Cycle 44 (2026-12-07 06:10-06:55 EST) — a stop-only exit is not an ambiguity: the 29-row tie_break flag was a false-positive class
+
+- Finding (the item carried from cycle 43): the page's audit reported "STOP/TARGET exits with no tie_break
+  declared" on 29 rows / 3,601 exits, presented as bracket exits nobody can re-derive. Measured on the
+  shipped ledgers, that framing was wrong for almost all of them:
+  - 4,878 bracket exits board-wide (4,860 STOP, 18 TARGET) across 38 rows.
+  - ZERO exits record BOTH a stop and a target level without a policy - the only state in which a
+    target-first reading can manufacture wins. Row evidence: only 5 rows carry any `tp`/`tp_px` at all
+    (9 levels total, all below the 5-trade floor), and no row carries both levels unlabelled.
+  - 27 of the 29 flagged rows are 100% STOP with no target barrier anywhere in the row: one barrier means
+    nothing to order, so `tie_break` is vacuous for them. The flag accused them of an ambiguity their
+    ledger cannot contain.
+  - The real defect is different and larger: 3,583 stop exits record no stop level either, so the barrier
+    price is a label; 18 TARGET exits (FU-06-V1 17, LAB-MEMECOIN 1) have no level at all; only 239 of
+    4,878 bracket exits (4.9%) are re-derivable under a stated policy.
+- Root cause: `_bracket_ok()` was a two-state boolean that required levels AND a policy for every
+  STOP/TARGET exit. It could not express "stop-only design" (no target barrier) or "level missing", so the
+  page rendered one `unreproducible` tag and the audit listed the whole population under one heading. The
+  prose then attached the policy distribution to the wrong number ("%d record a level and tie_break reads
+  %s, so %d are re-runnable"), which read as if 1,038 stops were re-runnable when they were one-sided.
+- Fix (`tools/strategy_hub.py`): `_bracket_state(x, has_tp)` returns five measured states -
+  `reproducible` (levels + policy, or a stop-only design with its stop level), `ambiguous_no_tie_break`
+  (both levels, no policy - the only genuine tie-break defect), `stop_level_only` (stop level present, no
+  target barrier in the row: nothing to order), `stop_only_unlevelled` (stop, no level), `label_only`
+  (target, no level). `_row_has_tp()` decides the barrier question per ROW, not per trade. `bracket_audit()`
+  publishes the five counts plus rows per state; `audit_issues_panel` lists the two real defects as separate
+  sections (ambiguous = none; label-only/unlevelled = 29 rows) and the old heading is gone; the prose now
+  reports the measured split; `evidence.bracket_coverage` (n_bracket, states, row_has_target, note) is
+  stamped on the 38 bracket rows, rendered as a BRACKET UNLEVELLED chip for the 29 unlevelled/label rows,
+  carried in the drilldown payload; `trade_log.csv` gains a `bracket_state` column and the schema note now
+  says a stop-only design declares `tie_break = stop_only` (not `stop_first`).
+- Measured states (4,878 exits): reproducible 239, ambiguous_no_tie_break 0, stop_level_only 1,038,
+  stop_only_unlevelled 3,583, label_only 18. Observed TARGET share 0.4% vs 33.3% driftless expectation.
+- Gate (review `tools/publish_gate.py` section 14, hard, metric bracket accounting): recomputes the five
+  states from each shipped ledger and refuses a block that disagrees with it, a bracket row with no block,
+  or a page still carrying the old heading. Both ways: FAIL on the previous deployed hub (CR-02 ... "3
+  bracket exit(s) but no evidence.bracket_coverage block"), PASS on the new hub ("38 row(s) / 4,878 exit(s)
+  checked; 239 re-derivable, 0 two-sided without a policy, 1,038 stop-level-only, 3,583 stop-only
+  unlevelled, 18 label-only; 29 row(s) carry an unlevelled/label-only exit").
+- Parity: 296 rows / 0 validation errors / 106,779 trades / 227 ann_method / status mix unchanged
+  (100 ELIMINATED, 70 ACCUMULATING, 34 BLOCKED_ON_DATA, 58 CANDIDATE, 22 OBSERVE, 4 GATE, 8 RETIRED) /
+  ZERO row drift on n/mean/t/pf/status/benchmark verdict / anchors 4/4 (N07 8.6 LAGS, PC-09 11.9 LAGS,
+  BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS) / `--check` rc 0; gates: publish_gate PASS, js_lint PASS,
+  code links 69/0, ledger integrity CRITICAL 0.
+- <uncertain>: whether the 3,583 unlevelled stops are an export omission or a design that never had a level
+  (a stop exit still records its fill, so the trade is counted and priced; only the barrier is absent).
+  Nothing is inferred or invented: a level is reported only where the row shipped one.
+- Next: (a) BOND/FOREX forward windows = data acquisition; (b) DSR/status reconciliation (DSR seat);
+  (c) 42 rows missing entry/exit prices + the 3,583 unlevelled stop exits are an OWNER data ask (re-export
+  with sl_px), not a board fix.
