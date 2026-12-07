@@ -7,8 +7,12 @@ on:
     - cron: '17 */4 * * *'
   workflow_dispatch:
 
+# contents: write — this job commits reports/gha_queue_audit.json back to main.
+# It was `read`, so every run did all the work and then burned 8 push attempts
+# on `fatal: ... returned error: 403` before exiting 0 (run 47748921478,
+# 2026-12-07 04:23Z). The report never landed.
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:

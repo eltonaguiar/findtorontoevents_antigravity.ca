@@ -6,10 +6,14 @@ on:
     - cron: '11 * * * *'
     # Every 4 hours
     - cron: '11 */4 * * *'
-    # Daily at 3am
-    - cron: '11 3 * * *'
-    # Weekly Sunday
-    - cron: '11 0 * * 0'
+    # Daily at 3am. Minute 43, not 0: `workflow-lint` fails hard on any cron
+    # that can fire at minute 0 (the busiest scheduler slot), and it must not
+    # share a minute with the hourly ':11' entry either — this workflow's
+    # concurrency group is workflow+ref with cancel-in-progress: true, so a
+    # daily run landing on :11 would cancel (or be cancelled by) the hourly run.
+    - cron: '43 3 * * *'
+    # Weekly Sunday (same reasoning; 47 keeps it clear of both :11 entries)
+    - cron: '47 0 * * 0'
   workflow_dispatch:
     inputs:
       job_type:
@@ -49,17 +53,29 @@ jobs:
           python-version: '3.11'
       
       - name: Install dependencies
+        # `requests` is imported by signal_aggregator/picks_router.py, which the
+        # "Poll all systems" step imports. It was missing here, so every hourly
+        # run died with ModuleNotFoundError: No module named 'requests' inside a
+        # try/except and still reported SUCCESS (run 47764890031, 2026-12-07).
         run: |
-          pip install aiohttp aiofiles numpy pandas schedule scikit-learn joblib
+          pip install aiohttp aiofiles numpy pandas schedule scikit-learn joblib requests
       
       - name: Poll all systems with ML enhancement
         run: |
           cd signal_aggregator
           python << 'PYEOF'
           import asyncio
+          import os
           import sys
           import json
+          # '.' is signal_aggregator itself (picks_router, aggregator_fixed,
+          # ml_consensus live there). The repo root was never on sys.path, so
+          # picks_router.py's `from risk_management.portfolio_circuit_breaker
+          # import ...` failed with ModuleNotFoundError even though the module
+          # is committed at the repo root. Append (not insert) so the local
+          # signal_aggregator modules still win.
           sys.path.insert(0, '.')
+          sys.path.append(os.path.abspath('..'))
           
           async def main():
               # Use fixed aggregator that properly activates systems
@@ -108,6 +124,10 @@ jobs:
                       router.send_system_alert(f"Aggregation error: {e}", level="critical")
                   except:
                       pass
+                  # Fail the step. Swallowing this is how a missing dependency
+                  # turned the hourly aggregation into a silent no-op that ran
+                  # green for as long as anyone cared to look.
+                  sys.exit(1)
           
           asyncio.run(main())
           PYEOF
@@ -178,8 +198,16 @@ jobs:
             exit 0
           fi
           git commit -m "Hourly update with ML enhancement: $(date +%H:%M) [skip ci]"
+          # 2026-12-07: this loop never checked safe_push.sh's exit status, so it
+          # ALWAYS ran all 3 attempts and then `exit 1` — even when attempt 1
+          # pushed. Run 47770730498 logged "Pushed successfully on attempt 1"
+          # followed by "Push retry 3 failed" and reddened the hourly job on a
+          # successful push. Break on success; only fail if every attempt failed.
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh
+            if bash .github/scripts/safe_push.sh; then
+              echo "Push succeeded on attempt $i"
+              exit 0
+            fi
             echo "Push retry $i failed"
             sleep $((i * 4))
           done
@@ -223,7 +251,7 @@ jobs:
 
   # ========== DAILY 3AM ==========
   daily-tasks:
-    if: github.event.schedule == '11 3 * * *' || github.event.inputs.job_type == 'daily' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '43 3 * * *' || github.event.inputs.job_type == 'daily' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -239,8 +267,8 @@ jobs:
       
       - name: Install dependencies
         run: |
-          pip install pandas numpy scikit-learn xgboost lightgbm
-      
+          pip install pandas numpy scikit-learn xgboost lightgbm requests
+
       - name: Retrain ML models
         run: |
           echo "Checking ML model retraining..."
@@ -338,15 +366,17 @@ jobs:
         run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
-          # Scope the add. A bare `git add -A` on a stale checkout stages
-          # upstream deletions and reverts source files this job never touched.
-          git add -A -- data reports genome 2>/dev/null || true
+          # Scoped, not `git add -A`: a bot commit built from a stale checkout
+          # stages every file main changed while the job was queued and reverts
+          # them (tools/guard_bare_git_add.py documents three such incidents).
+          # Only the paths this job actually writes are staged.
+          git add -A -- reports genome signal_aggregator forward_testing
           git diff --quiet && git diff --staged --quiet || git commit -m "Daily update: $(date +%Y-%m-%d) [skip ci]"
           bash .github/scripts/safe_push.sh
 
   # ========== WEEKLY SUNDAY ==========
   weekly-tasks:
-    if: github.event.schedule == '11 0 * * 0' || github.event.inputs.job_type == 'weekly' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '47 0 * * 0' || github.event.inputs.job_type == 'weekly' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 360 # 6 hours max for evolution
     steps:
@@ -362,7 +392,7 @@ jobs:
       
       - name: Install dependencies
         run: |
-          pip install pandas numpy scikit-learn xgboost lightgbm aiohttp
+          pip install pandas numpy scikit-learn xgboost lightgbm aiohttp requests
       
       - name: Comprehensive backtesting
         run: |
@@ -391,9 +421,8 @@ jobs:
         run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
-          # Scope the add. A bare `git add -A` on a stale checkout stages
-          # upstream deletions and reverts source files this job never touched.
-          git add -A -- data reports genome 2>/dev/null || true
+          # Scoped add for the same reason as the daily job above.
+          git add -A -- reports genome signal_aggregator forward_testing
           git diff --quiet && git diff --staged --quiet || git commit -m "Weekly update: $(date +%Y-%m-%d) [skip ci]"
           bash .github/scripts/safe_push.sh
 
