@@ -893,3 +893,27 @@ the next regen overwrites the fix.
 render_status_gate --check CLEAN, reconcile --check OK, publish_gate PASSED, snapshot_banner --check 11/13,
 check_code_links OK, ledger integrity OK, ci_anchor_gate OK, js_lint PASSED. Pages deploy + live probe recorded
 in the COMS note for this cycle.
+
+**CORRECTION to cycle 61 above (same cycle, 19:55 EST): the one restored CANDIDATE did not survive the render gate - it is QUARANTINED.**
+Staging the CSCV artifact made the promotion gate measurable and it returned exactly one passer, but
+`tools/gate_render.py --stamp` rule 4 then judged that advertised row against price identity:
+FU_MULTI_TREND reproduces its own fill prices on 37 of 40 trades (92.5%, median gap 0.1 pp), below the 95%
+threshold in `docs/price_identity_gate.json` (generated 23:20Z). DSR and PBO both pass, so the defect is the
+ledger's fill prices, not the signal. The hub's designated response is QUARANTINED, so the row now carries
+status QUARANTINED, counts_as_evidence=false, status_before_quarantine=CANDIDATE and the measured reason;
+hub, export and both renders synced by `tools/reconcile_strategies_status.py` (pills CANDIDATE 0 /
+QUARANTINED 5, quarantine registry now 5 ids). Net effect: the review surface still advertises ZERO
+CANDIDATEs - but now for a MEASURED reason (price identity on one row's ledger) instead of a missing artifact.
+
+Also shipped in the same follow-up (review cc1bf1a): `.gitattributes` marks `docs/pbo_cscv.json` and
+`docs/pbo_cscv_matrix.csv` as `-text`. `core.autocrlf=true` on this host rewrote the matrix on checkout
+(295,314 B CRLF vs the recorded 295,170 B LF), so `validate_pbo_artifact` reported "sha256 mismatch" in every
+Windows run while CI (no conversion) saw it as valid; the artifact is byte-stable now, and the gate reports
+`pbo_valid: true` locally.
+
+Deploy/verification: review repo cc1bf1a, Pages run 47949150963 SUCCESS; live probes - strategies.html pills
+CANDIDATE 0 / OBSERVE 90 / QUARANTINED 5, FU_MULTI_TREND row `data-status=QUARANTINED` with detail status
+QUARANTINED, live hub `status_counts` QUARANTINED 5, live `status_gate_report.json` PASS with
+`pbo {present: true, valid: true, pbo: 0.0}`, `pbo_cscv.json` and `pbo_cscv_matrix.csv` both HTTP 200.
+Hardening gates remain red only at the render gate for the two pre-existing P0s (T1 closed_tests=0, T4
+within 17.6%) - identical on the parent commit, neither introduced here.
