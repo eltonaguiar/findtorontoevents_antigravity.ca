@@ -1476,3 +1476,46 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
 - Files: fte tools/strategy_hub.py + docs/strategy_hub/{strategies_hub.json, strategies.html,
   strategies.json, trade_log.csv, all_trades.json, all_trades.csv}; review repo
   tools/publish_gate.py + the mirrored six artifacts.
+
+
+## Cycle 35 (2026-12-06 23:45 EST) — HERMES-CRYPTO-VOLTREND20: 1,973 of 4,412 trades were short but every row said LONG
+
+- Finding: the row's own fill prices and its own returns disagreed in sign on 43.7% of its
+  material moves (1,674 of 3,829 trades with |price move| > 2%). The engine
+  (`tools/hermes_oos_hunt/results/oos_fanout_20261205/scripts/nextgen_crypto.py`,
+  `bt_voltrend`) takes `sign = 1 if close > close[-lookback] else -1` and scales exposure
+  by `max(0.1, min(3.0, target_vol/realized_vol))`; the submission stamped all 4,412 trades
+  `side="LONG"` with no leverage field, so no reader could reconcile a -33% BTC move with a
+  +58.8% `gross_pct` on a trade labelled LONG.
+- Fix (data, not statistics): per trade, `side` now reflects the engine's sign (2,439 LONG /
+  1,973 SHORT) and `lev` carries the vol scale (range 0.382-3.000, inside the engine's
+  0.1-3.0 clamp). Row `side` corrected LONG -> LONG/SHORT; `leverage_note` added at row and
+  evidence level. Every `gross_pct` is reproduced exactly as `sign * lev * (exit_px/entry_px-1)`
+  — max residual 2.8e-14 pp over all 4,412 trades. Engine script now returns
+  (..., gross, side, scale) and documents the ledger contract so a rebuild cannot re-stamp
+  every trade LONG.
+- Gate: review `tools/publish_gate.py` section 7 (hard), metric `side_sign_contradictions`.
+  Flags a row when >20% of its trades with |price move| > 2% have a gross sign opposite to its
+  stamped side (leverage cannot flip a sign); exempts pair/spread symbols and rows declaring
+  `leverage_note`/`instrument_type`. Both ways: old hub rc1 naming
+  "HERMES-CRYPTO-VOLTREND20 (1674/3829 trades, 44%)"; new hub rc0 "side sign: 158 row(s)
+  checked, 0 side/price sign contradictions".
+- Parity: n 4,412 / mean 3.3024% / t 1.36 / pf 1.59 / t_iid 10.35 / oos_n 2,895 / oos_t 7.1556
+  / status ELIMINATED / verdict LAGS_BENCHMARK all unchanged (labels only, no statistic moved).
+  Global status mix unchanged: ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34,
+  CANDIDATE 58, OBSERVE 22, GATE 4, RETIRED 8.
+- Regen: 296 rows / 0 validation errors / 106,779 ledger rows; 0 duplicate trade_ids.
+- Gates: publish_gate PASSED, js_lint PASSED (53 files), code links 69 staged / 0 missing,
+  ledger integrity CRITICAL 0, anchor gate 4/4 OK (N07 8.6 LAGS, PC-09 11.9 LAGS,
+  BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS) + ann_method 0 missing,
+  `--check` rc2 baseline (R18 only).
+- Deploy: fte b66bde89b254 (branch cycle35-side-labels, to be merged to main); review e2e1690;
+  Pages run 47751099048 SUCCESS. Live hub 2026-12-07T04:37:54Z, side LONG/SHORT, 2,439 LONG /
+  1,973 SHORT, lev on 4,412, leverage_note present; live trade_log.csv carries the same split;
+  six artifacts 200. "hardening gates" failure is the same pre-existing peer-owned workflow.
+- Residual <uncertain>: the leverage_note is carried in strategies_hub.json (row + evidence)
+  but is NOT rendered on the HTML page (the page's data-detail subset omits it) — a reader of
+  strategies.html sees the name "BTC vol-scaled 20d trend" and the per-trade sides, not the
+  scale explanation. Also unchanged: the page's informational "duplicate ledgers" warning pairs
+  MTF20-50/MTF20-100 with VOLTREND20 — they share BTC entry/exit dates and fill prices by
+  construction (same loader, same hold) but different weights; ledger_integrity CRITICAL 0.
