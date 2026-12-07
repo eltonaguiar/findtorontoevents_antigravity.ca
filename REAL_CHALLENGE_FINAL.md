@@ -1,8 +1,8 @@
 # 🏆 2-HOUR STRATEGY CHALLENGE - FINAL RESULTS
 
-**Completed:** 2026-12-04T14:21:13.618023 UTC
+**Completed:** 2026-12-07T14:21:29.100926 UTC
 
-## 🥇 WINNER: Funding_Arbitrage
+## 🥇 WINNER: News_Scalping_AAPL
 
 - **Final P&L:** $0.00
 - **Return:** +0.00%
@@ -12,7 +12,7 @@
 
 | Rank | Strategy | P&L | Return % | Trades |
 |------|----------|-----|----------|--------|
-| 1 | Funding_Arbitrage | $0.00 | +0.00% | 0 |
-| 2 | Momentum_EMA_SPY | $-99.75 | -1.00% | 2 |
-| 3 | VWAP_Scalping_AAPL | $-106.00 | -1.06% | 5 |
-| 4 | News_Scalping_AAPL | $-159.36 | -1.59% | 2 |
+| 1 | News_Scalping_AAPL | $0.00 | +0.00% | 0 |
+| 2 | Funding_Arbitrage | $0.00 | +0.00% | 0 |
+| 3 | Momentum_EMA_SPY | $-50.00 | -0.50% | 1 |
+| 4 | VWAP_Scalping_AAPL | $-296.27 | -2.96% | 6 |
