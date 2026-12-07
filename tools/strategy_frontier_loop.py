@@ -557,6 +557,29 @@ def current_wave():
     return 0
 
 
+def _registered_specs():
+    """Map surviving spec id -> hypothesis id from the M-107 registry.
+
+    A survivor is a search artefact until it is pre-registered, and the digest is
+    where a reader looks to see which ones still are not. Missing/unreadable
+    registry returns {} so the digest says "none registered" rather than guessing.
+    """
+    path = os.path.join(ROOT, "reports", "hypothesis_registry.json")
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path) as fh:
+            doc = json.load(fh)
+    except Exception:
+        return {}
+    out = {}
+    for e in doc.get("hypotheses") or []:
+        sid = e.get("surviving_spec_id")
+        if sid:
+            out[sid] = e.get("id")
+    return out
+
+
 def _verdict(row):
     """Never print a failure as a pass. A row with no OOS evidence is 'n/a'."""
     if row.get("passed"):
@@ -651,6 +674,21 @@ def write_digest(rows):
                          % (s["id"], s["spec"]["family"], s.get("n"),
                             (s.get("oos") or {}).get("mean_net_pct"),
                             (s.get("oos") or {}).get("t"), s.get("oos_t_clustered")))
+        # Registration status: a survivor that is not in the M-107 registry cannot
+        # start a forward clock and must not be treated as a candidate.
+        reg = _registered_specs()
+        filed = [s for s in live if s["id"] in reg]
+        unfiled = [s for s in live if s["id"] not in reg]
+        lines += ["", "## Registration (M-107)", "",
+                  "%d of %d live survivors are pre-registered for a forward test%s"
+                  % (len(filed), len(live),
+                     (": " + ", ".join(sorted(reg[s["id"]] for s in filed))) if filed else ""),
+                  ""]
+        if unfiled:
+            lines.append("%d still unfiled (search artefacts only): %s"
+                         % (len(unfiled), ", ".join("`%s`" % s["id"] for s in unfiled[:10])))
+            if len(unfiled) > 10:
+                lines.append("_showing 10 of %d._" % len(unfiled))
     with open(DIGEST, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     if sur:
