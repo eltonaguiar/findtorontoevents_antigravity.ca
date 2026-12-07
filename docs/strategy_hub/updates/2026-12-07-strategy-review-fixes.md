@@ -669,3 +669,8 @@ NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).
 - Next: (a) 8,375 fills with no price file (NVDA10/TSLA20-style labels; no honest series) - unchanged;
   (b) T1 flips on the first forward trade 2026-12-08; (c) 3 unexplained pre-2007 legs need a second vendor
   series to settle; (d) ~7,220 fills predate every panel.
+- Per asset class (outside rows / dominant classes): ETF 448 (local_window_only 418, other_panel 26);
+  EQUITY 400 (local_window_only 368, other_panel 24); FUTURES 243 (cache_self_inconsistent 190 - the FU-*
+  cache defect), COMMODITY 58 (cache 28), BOND 27 (local_window 14 + other_panel 13: raw-stamped bond
+  engines), CRYPTO 23, FOREX 12, MEMECOIN 1. The cache defect is concentrated in FUTURES/COMMODITY/FOREX;
+  the price-basis split in BOND; ETF/EQUITY are the local-range population.
