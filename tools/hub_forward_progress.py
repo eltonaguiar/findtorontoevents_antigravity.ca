@@ -126,6 +126,9 @@ def build(now):
             "rule": g.get("rule") or t.get("rule"),
             "forward_start": t.get("forward_start"), "registered_at": t.get("registered_at"),
             "cost_bps_rt": t.get("cost_bps_rt"),
+            # Carry the runner's filter so a reader of this JSON does not see None for a
+            # test the runner measures with a regime gate (params also carries it).
+            "entry_filter": t.get("entry_filter"),
             "gate": t.get("gate"),
             "expected": t.get("in_sample"),
             "realized": {k: t.get(k) for k in

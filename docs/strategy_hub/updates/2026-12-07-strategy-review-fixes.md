@@ -251,3 +251,82 @@ Review repo: `tools/prereg_forward_audit.py` (v2 contract), `tools/verify_action
 (b) KYT-05R starts 2026-12-08; the first closed forward trade flips T1. (c) A z_fade forward test that
 actually matches `HEN-Z_FADE_200_09_VIX25` needs a VIX<25 entry filter in the runner (not registered
 this cycle — the runner cannot express it yet).
+
+## Cycle 49 (2026-12-07 09:46-10:05 EST) — the VIX<25 filter is now measurable, so HEN-Z_FADE_200_09_VIX25 has a forward test
+
+**Finding (carried from cycle 48).** Cycle 48 removed KYT-05R's `strategy_id` because the only hub row
+that row could have pointed at files threshold 0.90 **plus** a VIX<25 entry filter, and the runner could
+express neither. The honest consequence was that `HEN-Z_FADE_200_09_VIX25` (ACCUMULATING, in-sample
+n=144) had no forward test at all and no way to get one.
+
+**Fix.** `tools/hub_prereg_forward.py` now imports `tools/hermes_z_fade_vix25.z_fade_vix` — the exact
+function that produced the row's ledger — instead of re-implementing the rule:
+
+- `z_fade_vix(..., after=None)` gained an `after` parameter so the book starts FLAT at `forward_start`
+  (bars at/before it are skipped). Default `None` leaves the in-sample generator's behaviour byte-identical.
+- `load_defs` refuses three lookalike shapes: an `entry_filter` key it cannot evaluate, a non-positive
+  `vix_below`, and a filter filed against a family with no filter path (only `z_fade` has one).
+  `tools/prereg_forward_audit.py` enforces the same three cases, so audit and runner agree by construction.
+- A VIX series that cannot be fetched counts **no** entries and is written to `errors`; it never silently
+  runs the rule ungated.
+- `KYT-06` filed: lookback 200 / threshold 0.90 / `vix_below` 25, 7-pair `=X` basket, 3 bps round trip,
+  gate n>=100, t>=2.87 (the row's own 12-variant Bonferroni bar), `forward_start` 2026-12-08,
+  `strategy_id` = `HEN-Z_FADE_200_09_VIX25`.
+
+**Proof the filter binds (A/B, both clocked from 2019-10-01, clean cache).**
+
+| variant | n | mean net % | t | PF | max VIX at entry |
+|---|---|---|---|---|---|
+| filtered (vix_below 25) | 144 | +0.8565 | 2.89 | 2.04 | 24.86 (all < 25) |
+| unfiltered (same rule) | 158 | +0.7858 | 2.81 | 1.92 | n/a |
+
+The filter removes 14 entries and lifts the mean by 0.07 pp — two different values, two different results,
+so the knob is tested rather than assumed. The filtered run reproduces the row's own ledger
+(144 trades, mean 0.8521, PF 2.03) to within 0.005 pp on refreshed bars.
+
+**Two defects found while testing the path, both fixed.**
+
+1. `hub_variation_lab.fetch()` reuses any cache file over 2 KB without checking which window it was
+   written for. A cache built for a 2026-12 start truncated a 2019-start recompute to **2 trades instead
+   of 144** — the first A/B run "proved" nothing because both variants were fed a 14-month window.
+   The runner now namespaces its cache by `fetch_start`. (The lab shares `fetch()`; the fix is in the
+   caller, so the lab is untouched.)
+2. Max drawdown was computed in symbol-accumulation order (-26.6% where the row's ledger sorts by entry
+   date and reports -51.3%). Trades are now sorted by `(entry_ts, symbol)` before `metrics()`. Compounded
+   return is order-invariant; drawdown is not.
+
+**Guards exercised (all negative cases, scratch registries).** unknown filter key -> refused
+("entry_filter keys breadth_below are not implemented"); filter on `kyt_breakout` -> refused
+("implemented for z_fade only"); `vix_below: -1` -> refused; `forward_start` 2026-12-01 before a
+2026-12-07 registration -> refused; control with the filter removed -> PASS. Audit negative: the same
+unknown key is reported blocked in `docs/prereg_forward_audit.json`.
+
+**Registry/audit state.** 9 tests, **8 runnable, 1 blocked** (KYT-05 measurement-void, unchanged),
+0 unknown strategy ids — so KYT-06's link to `HEN-Z_FADE_200_09_VIX25` resolves. `registry_sha256` equals
+the fte source (`registry_in_sync: true`); the audit's `REG_FTE` path was repointed from a non-existent
+`C:/Users/zerou/fte_repo/...` to the real checkout, which is why `in_sync` was previously unverifiable.
+
+**Secondary fix — T5 was failing on drift, not logic.** `docs/trial_registry_summary.json` claimed
+78,188 trials while `C:/Users/zerou/diag/edge/rounds/results.jsonl` summed to 81,911 (an edge round wrote
+results at 09:11, the registry was built at 08:18). Rebuilt append-only with `tools/build_trial_registry.py`:
+666 -> 680 rows, `chain_valid: true`, `trials_reported: 81911`. `verify_action_plan.py` went 11 PASS /
+3 FAIL -> **12 PASS / 2 FAIL** (T1 data-pending, T4 convention — both pre-existing P0s).
+
+**Gates.** `publish_gate.py` PASSED; `check_code_links.py` OK (296 rows, 69 with code_path, 0 missing);
+`js_lint.py docs/forward_progress.html` PASSED; `verify_action_plan.py` 12 PASS / 2 FAIL.
+CI "hardening gates" for the deploy commit still reports BLOCKED (28 reasons: P0 T1, P0 T4, 26 DSR-
+ineligible CANDIDATE rows) — the same two P0s and a smaller DSR list than cycle 48's 29, i.e. not caused
+by this change. "Deploy GitHub Pages" concluded success and the live artifacts carry KYT-06.
+
+**Files.** fte: `tools/hub_prereg_forward.py`, `tools/hermes_z_fade_vix25.py`,
+`docs/strategy_hub/kyt_preregistrations.json` (+KYT-06), `docs/strategy_hub/prereg_forward.json`,
+`docs/strategy_hub/forward_progress.json|html`, `tools/hub_forward_progress.py` (`entry_filter`
+passthrough). Review repo: `tools/prereg_forward_audit.py`, `docs/kyt_preregistrations.json`,
+`docs/prereg_forward_audit.json`, `docs/forward_progress.json|html`, `docs/trial_registry.jsonl`,
+`docs/trial_registry_summary.json`, `docs/action_status.json`.
+
+**Next.** (a) T4 remains the only other P0 FAIL (ledger fill convention; needs the strategies re-run at
+the tradeable convention). (b) KYT-06 and KYT-05R both start 2026-12-08 — first closed forward trade
+flips T1. (c) The row's stored `evidence.t` reads 0.45 while its ledger recomputes t_iid 2.88 / clustered
+2.84; that stored value is <uncertain> and worth a row-level fix. (d) `hub_variation_lab.fetch()` still
+reuses any cache file regardless of window — fixed at the caller for the forward runner only.
