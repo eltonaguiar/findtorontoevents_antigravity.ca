@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 415 (parse errors: 0)
-- aggregate score: 95.6/100
+- aggregate score: 95.5/100
 - blocking violations: 84
 - runtime signals merged: True
 
@@ -130,7 +130,7 @@
 
 - Q1 (repo): 5 workflows share cron minute :1
 - Q1 (repo): 6 workflows share cron minute :10
-- Q1 (repo): 10 workflows share cron minute :11
+- Q1 (repo): 8 workflows share cron minute :11
 - Q1 (repo): 6 workflows share cron minute :12
 - Q1 (repo): 7 workflows share cron minute :13
 - Q1 (repo): 12 workflows share cron minute :14
@@ -167,4 +167,4 @@
 - Q1 (repo): 3 workflows share cron minute :40,10
 - Q1 (repo): 18 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42
-- Q1 (repo): 11 workflows share cron minute :43
+- Q1 (repo): 12 workflows share cron minute :43
