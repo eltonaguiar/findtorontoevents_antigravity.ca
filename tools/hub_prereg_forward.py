@@ -82,20 +82,34 @@ def load_defs(path=DEFS):
         # Gate names: this file was filed with min_closed_trades/min_t/min_pf and the
         # runner used to read those, while the progress page and the audit read
         # min_n/t_min/pf_min. One dialect in memory, both accepted on the way in.
-        g = dict(t.get("gate") or {})
-        if g.get("min_n") is None:
-            g["min_n"] = g.get("min_closed_trades")
-        if g.get("t_min") is None:
-            g["t_min"] = g.get("min_t")
-        if g.get("pf_min") is None:
-            g["pf_min"] = g.get("min_pf")
-        if g.get("min_net_pct") is None:
-            g["min_net_pct"] = 0.0
+        g = normalize_gate(t.get("gate"))
         t["gate"] = g
         for k in ("min_n", "t_min", "pf_min"):
             if g.get(k) is None:
                 raise SystemExit("test %s gate missing %s" % (t["id"], k))
     return d
+
+
+def normalize_gate(gate):
+    """Accept both gate dialects: min_closed_trades/min_t/min_pf and min_n/t_min/pf_min.
+
+    Rows in the wild were filed in both spellings, so the loader rewrote them into one
+    dialect on the way in. That rewrite lived only in the loader, which meant a row
+    passed straight to measure() -- as tests/test_prereg_forward_closes.py does, and as
+    any caller holding an already-loaded dict does -- hit `KeyError: 't_min'`. Main went
+    red on 2026-12-07 for exactly that. Every reader now normalises here instead of
+    indexing g['t_min'] and hoping the caller came through the loader.
+    """
+    g = dict(gate or {})
+    if g.get("min_n") is None:
+        g["min_n"] = g.get("min_closed_trades")
+    if g.get("t_min") is None:
+        g["t_min"] = g.get("min_t")
+    if g.get("pf_min") is None:
+        g["pf_min"] = g.get("min_pf")
+    if g.get("min_net_pct") is None:
+        g["min_net_pct"] = 0.0
+    return g
 
 
 def _kyt_specs():
@@ -152,6 +166,7 @@ def _check_entry_filter(test):
 
 def _verdict(n, mean, t, pf, gate, trials):
     """Read the gate that was filed before the data. This never invents a threshold."""
+    gate = normalize_gate(gate)
     t_min = max(float(gate["t_min"]), bonferroni_t(trials))
     if n == 0:
         return "INSUFFICIENT_N (0/%d closed forward trades)" % gate["min_n"]
@@ -385,7 +400,7 @@ def measure(test, cache, trials):
     # is order-invariant; drawdown is not.
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
     m = metrics(trades)
-    g = test['gate']
+    g = normalize_gate(test['gate'])
     t_min = max(float(g['t_min']), bonferroni_t(trials))
     n = m.get('n') or 0
     mean, t, pf = m.get('mean_net_pct'), m.get('t'), m.get('pf')
@@ -440,7 +455,7 @@ def measure_kyt(test, cache, trials):
             errors.append("%s: %s" % (sym, e))
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
     m = metrics(trades)
-    g = test["gate"]
+    g = normalize_gate(test["gate"])
     n = m.get("n") or 0
     mean, t, pf = m.get("mean_net_pct"), m.get("t"), m.get("pf")
     return {"id": test["id"], "family": test["family"], "params": p,
@@ -521,7 +536,7 @@ def main():
     fams = sorted({t["family"] for t in tests})
     min_n = max(int(t['gate']['min_n']) for t in tests)
     costs = sorted({float(_cost_bps(t, 3.0)) for t in tests})
-    fam_bar = sorted((f, max(max(float(t['gate']['t_min']) for t in tests
+    fam_bar = sorted((f, max(max(float(normalize_gate(t['gate'])['t_min']) for t in tests
                                 if t['family'] == f),
                              bonferroni_t(trials_by_family[f]))) for f in fams)
     out["caveats"] = [
