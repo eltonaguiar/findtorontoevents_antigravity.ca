@@ -557,8 +557,12 @@
       "data_source": "yfinance",
       "cost_bps_rt": 10,
       "hold": "1m",
-      "required_n": 24,
-      "falsifier": "excess vs SPY <= 0 for 12 months",
+      "required_n": 72,
+      "required_n_unit": "forward monthly rebalance bars (months); one bar per monthly rebalance, not per-symbol closed trades",
+      "required_n_note": "Amended 2026-12-07 (EQ09_REQUIRED_N_MISMATCH): required_n 24 -> 72 forward monthly rebalance bars - the smallest whole-year count at or above the review's 60-bar floor where the filed OOS effect makes t>=2 the expected outcome (expected t 2.039, power 0.521; n=24 gives t 1.177, power 0.204; 80% power needs 138 bars, which the falsifier-reachability rule rejects). The falsifier terminal read is n>=72; n=24 and n=48 are interim diagnostic reads only. In-sample trades never count toward required_n. Power basis: docs/strategy_hub/reports/prereg_eq09_required_n_power.json; gate governed by docs/strategy_hub/prereg_forward_5survivors.json.",
+      "falsifier": "forward mean net excess vs SPY <= 0, or t < 2, at n>=72 forward monthly rebalance bars (n=24/48 diagnostic only)",
+      "falsifier_scope": "forward_only",
+      "falsifier_historical": "historical evidence, not the forward gate: net excess vs SPY +6.4%/yr (t 3.95 on n=406 in-sample trades, benchmark window 1993-02-01..2026-12-02); in-sample trades never count toward the forward required_n",
       "evidence": {
         "n": 0,
         "window": "not yet measured"

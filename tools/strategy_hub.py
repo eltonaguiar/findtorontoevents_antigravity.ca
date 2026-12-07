@@ -710,6 +710,131 @@ def _tail_loss_ratio(ev):
     return max(losses) / (sum(gains) / len(gains))
 
 
+#: Scopes a row may declare for its falsifier. ``forward_only`` means the clause
+#: is read on the forward clock and on nothing else: the in-sample ledger can
+#: neither fire it nor clear it. Rows without a scope keep the historical
+#: convention (the clause is read against the row's own ledger), so nothing that
+#: was already evaluated changes meaning.
+FORWARD_ONLY_SCOPES = ("forward_only", "forward-only", "forward")
+#: Tiers that count as forward evidence. A bar replay is BACKTEST and can never
+#: answer a forward question, however many trades it contains.
+FORWARD_EVIDENCE_TIERS = ("PAPER_FORWARD", "LIVE_PAPER")
+
+
+def is_forward_only_falsifier(s):
+    """True when the row declares its kill switch is a forward test."""
+    if bool(s.get("falsifier_forward_only")):
+        return True
+    return str(s.get("falsifier_scope") or "").strip().lower() in FORWARD_ONLY_SCOPES
+
+
+def forward_evidence_clock(s):
+    """(n, mean_net_pct, t, excess_pct, source) over forward-tier evidence only.
+
+    The forward clock counts closed forward paper/live trades (tier
+    PAPER_FORWARD / LIVE_PAPER) or, when a runner has already summarised them,
+    the row's declared ``evidence.forward`` block. In-sample trades are excluded
+    by construction: they are bar replays and do not advance a forward test.
+    """
+    ev = s.get("evidence") or {}
+    fw = ev.get("forward") or {}
+    nets = [t.get("net_pct") for t in (ev.get("trades") or [])
+            if str(t.get("tier") or "").upper() in FORWARD_EVIDENCE_TIERS
+            and isinstance(t.get("net_pct"), (int, float))]
+    n, mean, t_stat = len(nets), None, None
+    if nets:
+        mean = sum(nets) / len(nets)
+        if len(nets) >= 2:
+            var = sum((x - mean) ** 2 for x in nets) / (len(nets) - 1)
+            t_stat = (mean / ((var / len(nets)) ** 0.5)) if var > 0 else None
+        source = ("%d forward-tier trade(s) in the row's own ledger" % n)
+    else:
+        if isinstance(fw.get("n"), (int, float)):
+            n = int(fw["n"])
+        mean = fw.get("mean_net_pct", fw.get("mean"))
+        t_stat = fw.get("t", fw.get("cluster_t"))
+        source = "evidence.forward block"
+    mean = mean if isinstance(mean, (int, float)) else None
+    t_stat = t_stat if isinstance(t_stat, (int, float)) else None
+    excess = fw.get("excess_ann_pct", fw.get("excess_pct"))
+    excess = excess if isinstance(excess, (int, float)) else None
+    return n, mean, t_stat, excess, source
+
+
+def forward_falsifier_check(s, text, low):
+    """Evaluate a forward-only falsifier on the forward clock, not the backtest.
+
+    Same (triggered, reason, note) contract as :func:`falsifier_check`. Below the
+    row's required_n the honest read is "not yet evaluable" and it names the
+    forward clock. The alternative - evaluating the clause against the in-sample
+    ledger - stamps "excess +6.4%/yr > 0" on a row whose forward sample is zero,
+    which reads as a passed gate that the forward test has not reached.
+    """
+    req = s.get("required_n")
+    try:
+        req = int(req)
+    except (TypeError, ValueError):
+        m = re.search(r"(?:at|with|over)\s*n\s*>=?\s*(\d+)", low)
+        req = int(m.group(1)) if m else None
+    fams = []
+    mean_m = re.search(r"\bmean\b[^.;]{0,60}?<=?\s*0", low)
+    if mean_m:
+        fams.append(("mean", None))
+    t_m = re.search(r"\bt\s*<=?\s*([0-9.]+)", low)
+    if t_m:
+        fams.append(("t", float(t_m.group(1))))
+    pf_m = re.search(r"pf\s*<=?\s*([0-9.]+)", low) if "after dropping" not in low else None
+    if pf_m:
+        fams.append(("PF", float(pf_m.group(1))))
+    if not mean_m and (re.search(r"excess[^.;]*?<=?\s*0", low)
+                       or "no positive excess" in low):
+        fams.append(("excess", 0.0))
+    if not fams:
+        return False, None, ("unparsed - the page cannot evaluate this forward-only "
+                             "falsifier")
+    n, mean, t, excess, _source = forward_evidence_clock(s)
+    if req and n < req:
+        return False, None, "evaluated - " + "; ".join(
+            "forward %s clause not yet evaluable (forward n=%d < %d)"
+            % (name, n, req) for name, _thr in fams)
+    notes = []
+    for name, thr in fams:
+        if name == "mean":
+            if mean is None:
+                notes.append("forward mean clause not evaluable (no forward mean)")
+            elif mean <= 0:
+                return True, ("forward mean net %+.3f%% <= 0 at forward n=%d"
+                              % (mean, n)), None
+            else:
+                notes.append("forward mean net %+.3f%% > 0 at forward n=%d"
+                             % (mean, n))
+        elif name == "t":
+            if t is None:
+                notes.append("forward t clause not yet evaluable (no forward t)")
+            elif t < thr:
+                return True, ("forward t %.2f < %.2f at forward n=%d"
+                              % (t, thr, n)), None
+            else:
+                notes.append("forward t %.2f >= %.2f at forward n=%d"
+                             % (t, thr, n))
+        elif name == "PF":
+            notes.append("forward PF clause not evaluable (no forward PF is "
+                         "computed on this row)")
+        elif name == "excess":
+            if excess is None:
+                notes.append("forward excess clause not evaluable (no forward "
+                             "benchmark on this row)")
+            elif excess <= 0:
+                return True, ("forward excess %+.1f%%/yr <= 0 at forward n=%d"
+                              % (excess, n)), None
+            else:
+                notes.append("forward excess %+.1f%%/yr > 0 at forward n=%d"
+                             % (excess, n))
+    if notes:
+        return False, None, "evaluated - " + "; ".join(notes[:2])
+    return False, None, "evaluated - not triggered"
+
+
 def falsifier_check(s, n, mean, t, pf, excess=None):
     """Evaluate the row's written falsifier when it is stated in machine terms.
 
@@ -767,6 +892,13 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
     if CAVEAT_FALSIFIER_RE.match(text):
         return False, None, ("unparsed - no condition stated (the falsifier field "
                              "carries a caveat, not a testable threshold)")
+    # --- forward-only scope -------------------------------------------------
+    # A row may declare that its falsifier is a FORWARD test (falsifier_scope =
+    # "forward_only"). Such a clause is read on the forward clock alone: the
+    # in-sample ledger can neither fire it nor clear it, so a regen cannot stamp
+    # an in-sample pass over an honest "forward n=0 < N" state.
+    if is_forward_only_falsifier(s):
+        return forward_falsifier_check(s, text, low)
     ev = s.get("evidence") or {}
     oos = s.get("oos") or {}
     notes = []
@@ -5797,6 +5929,14 @@ def render(rows, errors, agents):
             "falsifier_state": s.get("falsifier_state"),
             "falsifier_caveat": s.get("falsifier_caveat"),
             "falsifier_source": s.get("falsifier_source"),
+            # Registration metadata: what required_n counts, the basis for the
+            # count, and the scope the falsifier is read in. "n>=72" is not a
+            # trade count, and a forward-only clause has to say so on the page -
+            # the detail pane is where a reader checks it.
+            "required_n_unit": s.get("required_n_unit"),
+            "required_n_note": s.get("required_n_note"),
+            "falsifier_scope": s.get("falsifier_scope"),
+            "falsifier_historical": s.get("falsifier_historical"),
             "source_doc": s.get("source_doc"),
             "benchmark": _bench,
             "by_symbol": symbol_stats(evd.get("trades") or []),
