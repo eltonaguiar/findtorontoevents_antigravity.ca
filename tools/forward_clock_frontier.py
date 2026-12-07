@@ -208,6 +208,39 @@ def render(doc):
     return "\n".join(lines) + "\n"
 
 
+def _changed(doc, path, ignore=("generated_at",)):
+    """True when `doc` differs from the file on disk, ignoring the run timestamp.
+
+    The scheduled tick rewrote these reports every day even when no forward
+    trade had appeared, because `generated_at` moved. Writing only on a real
+    change keeps the working tree meaningful and is the alternative to having a
+    bot auto-commit timestamp noise.
+    """
+    if not os.path.exists(path):
+        return True
+    try:
+        with open(path) as fh:
+            old = json.load(fh)
+    except Exception:
+        return True
+    if not isinstance(old, dict):
+        return True
+    return _canon(doc, ignore) != _canon(old, ignore)
+
+
+def _canon(obj, ignore=()):
+    """JSON-shaped copy of `obj`: tuples become lists, ignored keys drop out.
+
+    Fresh documents carry tuples (`clustered_ci95`), files carry lists, so a plain
+    `==` reports a change on every single run and the gate never fires.
+    """
+    if isinstance(obj, dict):
+        return {k: _canon(v, ignore) for k, v in obj.items() if k not in ignore}
+    if isinstance(obj, (list, tuple)):
+        return [_canon(v, ignore) for v in obj]
+    return obj
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--as-of", default=str(dt.date.today()))
@@ -223,10 +256,11 @@ def main():
         print(json.dumps(doc, indent=1))
     else:
         print(text)
-    with open(OUT_JSON, "w") as fh:
-        json.dump(doc, fh, indent=1)
-    with open(OUT_MD, "w") as fh:
-        fh.write(text)
+    if _changed(doc, OUT_JSON):
+        with open(OUT_JSON, "w") as fh:
+            json.dump(doc, fh, indent=1)
+        with open(OUT_MD, "w") as fh:
+            fh.write(text)
     # Append-only log, idempotent on (as_of, mode).
     seen = set()
     if os.path.exists(OUT_LOG):

@@ -108,3 +108,24 @@ def test_registered_specs_maps_the_seven_frontier_entries():
     assert len(reg) == 7
     assert reg["851aaabb5510"] == "H-316"
     assert all(v.startswith("H-") for v in reg.values())
+
+
+def test_write_gate_ignores_generated_at(tmp_path):
+    """A tick with no new evidence must not dirty the report files."""
+    import json
+    p = tmp_path / "doc.json"
+    p.write_text(json.dumps({"generated_at": "2026-12-07T00:00:00+00:00", "rows": [1]}))
+    assert not fc._changed({"generated_at": "2026-12-08T00:00:00+00:00", "rows": [1]}, str(p))
+    assert fc._changed({"generated_at": "2026-12-08T00:00:00+00:00", "rows": [2]}, str(p))
+    assert fc._changed({"rows": [1]}, str(tmp_path / "missing.json"))
+
+
+def test_write_gate_treats_tuples_as_lists(tmp_path):
+    """Fresh docs carry tuples, files carry lists: that is not a change.
+
+    Without this the gate never fires and every tick rewrites the report.
+    """
+    import json
+    p = tmp_path / "doc.json"
+    p.write_text(json.dumps({"generated_at": "a", "rows": [{"ci": [None, 1.5]}]}))
+    assert not fc._changed({"generated_at": "b", "rows": [{"ci": (None, 1.5)}]}, str(p))

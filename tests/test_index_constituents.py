@@ -1,0 +1,175 @@
+"""Tests for the historical-constituent source and the membership PIT universe.
+
+All offline: fixtures are written to tmp_path and the network paths are never
+touched. The point of these tests is that the membership universe actually
+differs from "whatever still trades" - a delisted member must be ranked while it
+was a member, and must drop out once its price history ends.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from tools import index_constituents as ic  # noqa: E402
+from tools import pit_universe_check as pit  # noqa: E402
+
+
+def _weeks(start, n):
+    d = dt.date.fromisoformat(start)
+    return [d + dt.timedelta(days=7 * i) for i in range(n)]
+
+
+def _series(dates, closes, opens=None):
+    opens = opens or closes
+    return {"dates": list(dates), "close": list(closes), "open": list(opens)}
+
+
+@pytest.fixture()
+def cache(tmp_path, monkeypatch):
+    """Point the module at a fixture cache instead of data/cache."""
+    comp = tmp_path / "components.csv"
+    comp.write_text(
+        'date,tickers\n'
+        '2020-01-02,"AAA,BBB"\n'
+        '2020-03-02,"BBB,CCC"\n'
+        '2020-06-01,"CCC"\n'
+    )
+    se = tmp_path / "ticker_start_end.csv"
+    se.write_text(
+        "ticker,start_date,end_date\n"
+        "AAA,2020-01-02,2020-03-02\n"
+        "BBB,2020-01-02,\n"
+        "CCC,2020-03-02,\n"
+    )
+    man = tmp_path / "price_manifest.json"
+    man.write_text(json.dumps({"AAA": {"status": "OK"}, "BBB": {"status": "OK"},
+                               "CCC": {"status": "FAILED"}}))
+    monkeypatch.setattr(ic, "COMPONENTS", str(comp))
+    monkeypatch.setattr(ic, "START_END", str(se))
+    monkeypatch.setattr(ic, "MANIFEST", str(man))
+    monkeypatch.setattr(ic, "PRICES", str(tmp_path / "prices"))
+    return tmp_path
+
+
+def test_members_on_uses_last_snapshot_on_or_before(cache):
+    snaps = ic.load_components()
+    assert ic.members_on("2020-01-02", snaps) == {"AAA", "BBB"}
+    assert ic.members_on("2020-02-29", snaps) == {"AAA", "BBB"}   # carried forward
+    assert ic.members_on("2020-03-02", snaps) == {"BBB", "CCC"}   # boundary is inclusive
+    assert ic.members_on("2020-12-31", snaps) == {"CCC"}
+
+
+def test_members_on_before_first_snapshot_is_empty(cache):
+    snaps = ic.load_components()
+    assert ic.members_on("1999-12-31", snaps) == frozenset()
+
+
+def test_intervals_read_start_and_open_end(cache):
+    iv = ic.intervals()
+    assert iv["AAA"] == (dt.date(2020, 1, 2), dt.date(2020, 3, 2))
+    assert iv["BBB"][1] is None
+
+
+def test_yahoo_symbol_and_safe_name_for_class_shares():
+    assert ic.yahoo_symbol("BF.B") == "BF-B"
+    assert ic.safe_name("bf.b") == "BF.B"
+    assert ic.price_path("BF.B").endswith("BF.B_1d.csv")
+
+
+def test_load_prices_rejects_undated_cache_entries(tmp_path, monkeypatch):
+    monkeypatch.setattr(ic, "PRICES", str(tmp_path))
+    # yfinance's index was not named Date for one fetch round: the CSV had no
+    # dates at all and must never be counted as priced history.
+    (tmp_path / "AAA_1d.csv").write_text(
+        "Adj Close,Close,High,Low,Open,Volume\n1,1,1,1,1,100\n")
+    assert ic.load_prices("AAA") is None
+    assert ic.file_has_dates("AAA") is False
+    (tmp_path / "AAA_1d.csv").write_text(
+        "Date,Open,High,Low,Close,Volume\n2020-01-02,1,2,0.5,1.5,100\n")
+    bars = ic.load_prices("AAA")
+    assert bars and bars[0][0] == dt.date(2020, 1, 2) and bars[0][2] == 1.5
+    assert ic.file_has_dates("AAA") is True
+
+
+def test_coverage_counts_only_priced_members(cache):
+    rows = ic.coverage()
+    assert [(str(d), total, priced) for d, total, priced, _pct in rows] == [
+        ("2020-01-02", 2, 2), ("2020-03-02", 2, 1), ("2020-06-01", 1, 0)]
+
+
+def test_month_ends_picks_last_trading_day_of_each_month():
+    dates = _weeks("2020-01-03", 12)          # Jan 3 .. Mar 20, weekly
+    ends = pit.month_ends(dates)
+    assert [str(d) for d in ends] == ["2020-01-31", "2020-02-28", "2020-03-20"]
+
+
+def test_membership_trades_only_ranks_members_in_force():
+    dates = _weeks("2020-01-03", 26)          # Jan .. Jun, weekly
+    frames = {
+        "AAA": _series(dates, [10 + i for i in range(26)]),
+        "BBB": _series(dates, [30 + i for i in range(26)]),
+        "CCC": _series(dates, [50 + i * 0.1 for i in range(26)]),
+        "OUT": _series(dates, [100 + i for i in range(26)]),   # never a member
+    }
+    snaps = [(dt.date(2020, 1, 31), frozenset({"AAA", "BBB"})),
+             (dt.date(2020, 4, 30), frozenset({"BBB", "CCC"}))]
+    trades, cov = pit.membership_trades(frames, snaps, lookback=2, top_k=1, hold=2)
+    assert trades, "membership universe produced no trades"
+    assert {t["symbol"] for t in trades} == {"AAA", "BBB"}
+    assert "OUT" not in {t["symbol"] for t in trades}, "non-members must never be ranked"
+    # The universe is fixed by the month-end SIGNAL date, not the entry date:
+    # before the 2020-04-30 snapshot AAA is the stronger member, after it AAA is out.
+    assert {t["symbol"] for t in trades if t["signal_ts"] <= "2020-04-30"} == {"AAA"}
+    assert {t["symbol"] for t in trades if t["signal_ts"] > "2020-04-30"} == {"BBB"}
+    assert all(t["entry_ts"] > t["signal_ts"] for t in trades)
+    assert all(abs(t["net_pct"] - (t["gross_pct"] - 10.0 / 100.0)) < 1e-9 for t in trades)
+    # coverage is reported per month-end, not inferred
+    assert cov and all(total >= priced for _d, total, priced in cov)
+
+
+def test_delisted_member_drops_out_once_prices_end():
+    dates = _weeks("2020-01-03", 26)
+    frames = {
+        "GONE": _series(dates[:6], [10 + i for i in range(6)]),   # last bar 2020-02-07
+        "ALIVE": _series(dates, [30 + i for i in range(26)]),
+    }
+    snaps = [(dt.date(2020, 1, 31), frozenset({"GONE", "ALIVE"}))]
+    trades, _cov = pit.membership_trades(frames, snaps, lookback=2, top_k=1, hold=1)
+    early = [t for t in trades if t["symbol"] == "GONE"]
+    assert early, "delisted member must be ranked while it still traded"
+    assert max(t["signal_ts"] for t in early) <= "2020-02-07"
+    late = [t for t in trades if t["entry_ts"] >= "2020-03-01" and t["symbol"] == "GONE"]
+    assert late == [], "a member with no prices after its last bar must not be traded"
+
+
+def test_coverage_summary_measures_the_hole(cache):
+    snaps = ic.load_components()
+    cov = [(dt.date(2020, 1, 31), 2, 2),
+           (dt.date(2020, 2, 28), 2, 1),
+           (dt.date(2020, 3, 31), 2, 0)]
+    out = pit.coverage_summary(cov, snaps)
+    assert out["months"] == 3
+    assert out["median_priced_pct"] == 50.0
+    assert out["min_priced_pct"] == 0.0
+    # AAA left the index and has an OK price, CCC is still a member: only the
+    # gone-and-unpriced names count as delisting bias.
+    assert out["delisted_missing"] == 0
+
+
+def test_gate_verdict_requires_positive_mean_and_clustered_t():
+    holds = {"n": 30, "mean_net_pct": 1.0, "t_clustered": 3.0}
+    weak = {"n": 30, "mean_net_pct": 1.0, "t_clustered": 2.0}
+    negative = {"n": 30, "mean_net_pct": -0.1, "t_clustered": 5.0}
+    empty = {"n": 0, "mean_net_pct": None, "t_clustered": None}
+    assert pit.gate_verdict(holds) == "HOLDS_ON_PIT_UNIVERSE"
+    assert pit.gate_verdict(weak) == "UNIVERSE_DEPENDENT"
+    assert pit.gate_verdict(negative) == "UNIVERSE_DEPENDENT"
+    assert pit.gate_verdict(empty) == "CANNOT_MEASURE"
