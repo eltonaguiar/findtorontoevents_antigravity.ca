@@ -47,6 +47,41 @@
         "footprint_gb_max": 4.0
       }
     },
+    "balanced": {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "title": "one model for small work and decent code",
+      "why": "Best capability-per-second measured under 4 GB: composite 91.5, 12/16 knowledge, 25/27 executed code, both format checks, strict JSON, IN 3 TOKENS PER ANSWER (0.06 s). Beats granite4:micro on every capability axis at 3.3 vs 3.0 GB resident. Same family as qwen3:4b, which scored 69.1 only because thinking mode spent 468 tokens per answer - the thinking tax was the whole problem.",
+      "footprint_gb": 2.5,
+      "measured": {
+        "tok_s": 94.3,
+        "composite": 91.5,
+        "knowledge": "12/16",
+        "code": "25/27",
+        "json": 1,
+        "format": "2/2",
+        "needle": 1,
+        "tier": "BUILD-READY",
+        "gate_report": "reports/localmodelbench_2026-12-07/gate_v2_qwen4b_instruct.json"
+      },
+      "use_for": [
+        "when granite4:micro's 11/16 is not enough but a 19 GB coder is not affordable",
+        "structured extraction and classification that must be exactly right on format",
+        "code completion short of full multi-file refactors"
+      ],
+      "not_for": [
+        "strict memory budgets (3.3 GB resident vs 3.0 GB for the default)",
+        "anything already answered correctly by the 2.10 GB default"
+      ],
+      "gate_thresholds": {
+        "tier_min": "BUILD-READY",
+        "tok_s_min": 60.0,
+        "knowledge_min": 10,
+        "code_min": 22,
+        "json_min": 1,
+        "needle_min": 1,
+        "footprint_gb_max": 6.0
+      }
+    },
     "heavy_code": {
       "model": "qwen3-coder:30b-top6",
       "title": "heavy coding",
@@ -89,7 +124,7 @@
     "gpt-oss:20b": "60.5 tok/s, 14/16, 27/27, but 0/2 format and 1.39 s per answered question.",
     "llama3.2:1b": "209.0 tok/s but 5/16 knowledge and 22/27 code - fast and wrong on arithmetic.",
     "gemma3:1b": "235.0 tok/s, 7/16 knowledge, fails strict JSON - TOY.",
-    "qwen3:4b": "14/16 knowledge but thinking-bound: 468 tokens and 6.5 s per answered question, 0 on strict JSON.",
+    "qwen3:4b": "14/16 knowledge but thinking-bound: 468 tokens and 6.5 s per answered question, 0 on strict JSON. Superseded by qwen3:4b-instruct-2507 (role balanced), which is the same size without the thinking tax: 91.5 composite at 0.06 s/answer.",
     "qwen3-coder:30b": "Superseded by the top-6 tag on the same blob size; kept only as the 16/16 knowledge option."
   }
 }

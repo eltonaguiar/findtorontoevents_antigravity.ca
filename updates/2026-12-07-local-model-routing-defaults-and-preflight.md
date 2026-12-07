@@ -41,6 +41,23 @@ person does not have to re-derive why `llama3.2:1b` (209 tok/s) is not the fast 
 large-total/small-active MoEs measured for §9 of the research report — including
 `qwen3.5:35b-a3b`, which ties top-6 on quality but is dominated on both memory and speed.
 
+### Update — third role `balanced`, and `api_consult` wired in
+
+Two additions after the first pass, both from the follow-up measurements in
+`updates/2026-12-07-smaller-models-heretic-and-speculative-decoding.md`:
+
+* **`balanced` → `qwen3:4b-instruct-2507-q4_K_M`** (3.3 GB; 94.3 tok/s; composite **91.5**,
+  12/16 knowledge, 25/27 code, format 2/2, strict JSON, **3 tokens / 0.06 s per answer**). It beats
+  `granite4:micro` on every capability axis, but the default stays `granite4:micro` because that
+  one was chosen for memory-constrained work, is smaller, and is faster. Role choice is the
+  operator's; the config just records what each option costs.
+* **`tools/swarm/api_consult.py`** resolves its local default through
+  `tools/local_model_defaults.py` instead of the old hardcoded `llama3.2:3b`. Precedence is
+  unchanged: `--model` → `OLLAMA_LOCAL_MODEL` → `OLLAMA_MODEL` → routed default → `llama3.2:3b`
+  (last resort, for machines with no routing config). Verified by capturing the argv:
+  `['ollama', 'run', 'granite4:micro', ...]`, and with `OLLAMA_LOCAL_MODEL=llama3.2:3b` still
+  winning.
+
 ### Reading it
 
 ```bash
