@@ -1328,3 +1328,40 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
 - Next: R18_crypto_monthly_rp_mom is the last n>=100 falsifier the board cannot evaluate (owner
   supplies a numeric clause); durable follow-up = make publish_gate fail when that count rises
   above 1 so a stale-generator regen cannot silently re-blank kill switches.
+
+### Cycle 31 (2026-12-06) — kill-switch integrity is now a BUILD GATE, not a convention
+- Finding: cycles 29-30 made 31 rows' written falsifiers machine-readable, and a regen from a
+  pre-parser checkout silently reverted 8 of those eliminations. Nothing in the deploy path
+  noticed: `publish_gate` ratcheted only the TOTAL unparsed count (52 -> 28) with 5% slack, so a
+  board that re-blanked an n>=100 kill switch could still ship as long as the total moved less
+  than ~5%. A rule nobody enforces is decoration.
+- Fix (review repo, `tools/publish_gate.py` section 3 + new `docs/unparsed_falsifiers_allow.json`):
+  any row at n>=100 whose `falsifier_state` starts with `unparsed` and is NOT on the allowlist
+  fails the build. Missing or empty allowlist also fails (an empty list cannot certify a board).
+  Stale allowlist entries (row no longer unparsed at n>=100) print a removal note, they do not fail.
+  `unparsed_falsifiers_n100` is also emitted in the gate metrics for observability.
+- Allowlist contents (1 entry): R18_crypto_monthly_rp_mom, n=213. Its "falsifier" is a
+  concentration caveat - "Weak: headline t inflated by correlated positions and Feb-2021 (56% of
+  gross P&L; BNB +565%)." - with no numeric threshold to evaluate. Owner action: rewrite as a
+  testable clause (e.g. single-month share of gross P&L >= X). Recorded as such, not invented.
+- Verified BOTH ways with a hardlinked scratch copy of `docs/` (no repo file touched):
+  T1 shipped hub -> rc0 PASS ("n>=100 unevaluable = 1, allowlisted = 1");
+  T2 injected `unparsed` on CR-01 (n=109) -> rc1, names "CR-01 (n=109)";
+  T3 empty allowlist -> rc1 (two failures: empty list AND R18 named);
+  T4 allowlist deleted -> rc1 ("missing or unreadable (FileNotFoundError)").
+- Gates on the shipped tree: publish_gate PASSED (109,077 ledger rows; null_exit 8.35% < 9.92% limit;
+  duplicate 2.15%; unparsed total 28), code-links 69 staged / 0 missing, ledger CRITICAL 0,
+  ci_anchor_gate 4/4 + ann_method 0 missing, js_lint PASS.
+- Proof snapshot (296 rows / 109,084 embedded trades; medians per class, not sums):
+  CRYPTO 50 rows 17,511 trades med mean 2.76%/tr med t 2.24 PF 1.96;
+  EQUITY 49 / 13,202 / 1.07 / 2.34 / 1.75; ETF 37 / 16,311 / 0.89 / 2.28 / 1.67;
+  FUTURES 22 / 26,268 / 0.08 / 0.73 / 1.15; COMMODITY 24 / 4,241 / 0.61 / 0.89 / 1.39;
+  BOND 36 / 6,025 / 0.02 / 0.14 / 1.04; FOREX 31 / 19,483 / -0.03 / -0.47 / 0.96;
+  MEMECOIN 15 / 618 / 2.38 / 1.45 / 1.22; OPTIONS 16 / 1,234 / -0.08 / -0.40 / 0.93;
+  PENNY 16 / 4,191 / 0.28 / 0.27 / 1.10. Raw inputs: diag/proof_cycle31_class.json.
+  OOS verdicts across the board: 30 OOS_HOLDS, 97 OOS_WEAK, 55 OOS_FAILS, 114 rows with no split
+  (the untested population is the largest single bucket, and BOND has 0 holds / 18 fails).
+- Deploy: review repo 45f3844 -> d5a14c6 (rebased over a concurrent predictions refresh);
+  Pages deploy verification recorded in the cycle note.
+- Next: R18 owner rewrites the falsifier as a testable clause (then delete the allowlist entry);
+  BOND/FOREX forward windows remain data acquisition, not a metrics problem.
