@@ -4006,6 +4006,16 @@ def render(rows, errors, agents):
                        "%+.3f%%/trade but it does not reach the gate: %s'>OOS WEAK</span>"
                        % (_ooss.get("cutoff"), _ooss.get("mean_net_pct") or 0,
                           ", ".join(_ooss.get("fails") or [])))
+        if _ooss.get("submitted_disagrees"):
+            _flags += ("<br><span class='stale' title='the submission shipped a %s-trade "
+                       "holdout with mean %s%%; the gated chronological split recomputed "
+                       "it at n=%s, mean %+.3f%% - the gated block is authoritative'>"
+                       "OOS RECOMPUTED</span>"
+                       % (_ooss.get("submitted_n"), _ooss.get("submitted_mean_net_pct"),
+                          _ooss.get("n"), _ooss.get("mean_net_pct") or 0))
+        elif (s.get("evidence") or {}).get("oos_gated") is False:
+            _flags += ("<br><span class='stale' title='%s'>OOS UNGATED</span>"
+                       % html.escape(((s.get("evidence") or {}).get("oos_note") or "")[:300]))
         # A forward_window flag declares the submitter is tracking this row forward
         # (a monitoring window), not that forward paper trades exist yet. Render it
         # as a distinct chip so the declaration is visible, but keep the tooltip
@@ -5517,6 +5527,8 @@ def write_units_summary(payload):
             "holdout_cluster_t": (s.get("oos") or {}).get("cluster_t"),
             "holdout_pf": (s.get("oos") or {}).get("pf"),
             "holdout_verdict": (s.get("oos") or {}).get("verdict"),
+            "holdout_source": (s.get("oos") or {}).get("source"),
+            "oos_skipped_reason": s.get("oos_skipped_reason"),
             "holdout_contradicts_insample": s.get("oos_contradicts"),
             "cost_bps_round_trip": s.get("cost_bps_rt"),
             "horizon": (s.get("horizon") or {}).get("label"),
@@ -6238,6 +6250,10 @@ def apply_oos_split(rows, frac=0.6):
                           if si["mean"] else None),
             "cut_frac": round(frac_used, 2),
             "verdict": verdict, "fails": fails,
+            # Provenance: this is the gated holdout. A row may ALSO carry a
+            # submission-authored evidence.oos_* block computed over a different
+            # cut; reconcile_oos_provenance() labels which one is authoritative.
+            "source": "gated chronological split", "gated": True,
         }
         # A verdict that disagrees with the full-sample sign is the most
         # informative case on the board: the rule changed behaviour, which is
@@ -6261,6 +6277,81 @@ def apply_oos_split(rows, frac=0.6):
               % (r["name"], si["mean"], si["n"], so["mean"], so["n"],
                  round(ct, 2) if ct else None, verdict))
     print("out-of-sample split: %d rules checked" % checked)
+    return rows
+
+
+def reconcile_oos_provenance(rows):
+    """One authoritative holdout per row, with its provenance written down.
+
+    Two holdout blocks can coexist on a row: the gated chronological split this
+    generator computes (row["oos"]) and a block the submission shipped in
+    evidence.oos_* . They are computed over different cuts, so their n and mean
+    differ - 21 rows publish both and every one of them disagrees, while the
+    falsifier only ever reads the gated block. Label both, keep the gated block
+    authoritative, and record WHY a row has no gated holdout at all instead of
+    leaving a reader to decode a blank cell.
+    """
+    both = submitted_only = reasons = 0
+    for r in rows:
+        ev = r.get("evidence") or {}
+        sub = {}
+        for k in ("oos_n", "oos_mean_net_pct", "oos_t"):
+            if ev.get(k) is not None:
+                sub[k] = ev[k]
+        gated = r.get("oos") if isinstance(r.get("oos"), dict) else None
+        # A declared split DATE with no numbers is not a competing measurement -
+        # it only claims where the cut belongs. Record whether the gated split
+        # agrees with it instead of treating it as a duplicate holdout.
+        if ev.get("oos_split") is not None:
+            ev["oos_split_declared"] = ev.get("oos_split")
+            if gated and gated.get("cutoff"):
+                ev["oos_split_declared_matches_gated"] = (
+                    str(ev.get("oos_split"))[:10] == str(gated.get("cutoff"))[:10])
+        if sub:
+            ev["oos_submitted"] = dict(sub)
+            ev["oos_submitted_source"] = "submission evidence block"
+            if gated:
+                both += 1
+                ev["oos_superseded_by"] = "oos"
+                ev["oos_superseded_note"] = (
+                    "the submission shipped a %s-trade holdout (mean %s%%); the gated "
+                    "chronological split recomputed it at n=%s after %s, mean %+.3f%%"
+                    % (sub.get("oos_n"), sub.get("oos_mean_net_pct"), gated.get("n"),
+                       gated.get("cutoff"), gated.get("mean_net_pct") or 0))
+                gated["supersedes_submitted"] = True
+                gated["submitted_n"] = sub.get("oos_n")
+                gated["submitted_mean_net_pct"] = sub.get("oos_mean_net_pct")
+                gated["submitted_disagrees"] = bool(
+                    sub.get("oos_n") != gated.get("n")
+                    or (isinstance(sub.get("oos_mean_net_pct"), (int, float))
+                        and abs(sub["oos_mean_net_pct"]
+                                - (gated.get("mean_net_pct") or 0)) > 0.5))
+            else:
+                submitted_only += 1
+                ev["oos_gated"] = False
+                ev["oos_note"] = (
+                    "submitted holdout only: too few dated trades for the gated "
+                    "chronological split, so no falsifier can be evaluated on it")
+                r["oos_skipped_reason"] = (
+                    "no gated holdout: fewer than 40 dated trades "
+                    "(submitted evidence block kept, ungated)")
+                reasons += 1
+        elif not gated:
+            trs = [t for t in (ev.get("trades") or [])
+                   if isinstance(t.get("net_pct"), (int, float)) and _trade_entry_key(t)]
+            if len(trs) >= 40:
+                r["oos_skipped_reason"] = (
+                    "no gated holdout: no chronological cut in 0.50-0.80 left "
+                    ">=30 trades on each side (n=%d dated trades)" % len(trs))
+            elif trs:
+                r["oos_skipped_reason"] = (
+                    "no gated holdout: %d dated trades (<40 required)" % len(trs))
+            else:
+                r["oos_skipped_reason"] = "no gated holdout: no dated trade ledger"
+            reasons += 1
+    print("oos provenance: %d row(s) carry a submitted block superseded by the gated "
+          "split; %d submitted-only; %d row(s) recorded why they have no gated holdout"
+          % (both, submitted_only, reasons))
     return rows
 
 
@@ -6418,6 +6509,7 @@ def main():
     rows = apply_evidence_hygiene(rows)
     rows = apply_forward_evidence(rows)
     rows = apply_oos_split(rows)
+    rows = reconcile_oos_provenance(rows)
     rows = attach_intrabar_checks(rows)
     rows = apply_staleness(rows)
     rows = apply_code_links(rows)
