@@ -210,15 +210,31 @@ parse_key() {
   #   - NOT a pure-uppercase identifier (skips GROK_SUPER, ANTR, CHUTES_API_KEY_FREE)
   #   - NOT ending in ':' (skips continuation labels)
   #   - NOT a URL (skips https://hypereal.cloud/-style annotation lines)
+  # Two passes: exact label first, then prefix. The prefix pass exists because
+  # rotation annotates labels in place, e.g. "DEEPSEEK_API- ROTATED DEC 5 2026"
+  # or "BLUESMIND API KEY, BLUEMINDS_API_KEY"; an exact-only match silently
+  # dropped DEEPSEEK_API_KEY and BLUESMIND_API_KEY, so those providers shipped
+  # with no credentials at all. Exact-first keeps GROK:/GROK_SUPER distinct.
   val="$(awk -v lbl="$label" '
-    { line=$0; gsub(/^[ \t]+|[ \t]+$/, "", line) }
-    line == lbl { found=1; next }
-    found && NF > 0 {
-      if (line ~ /^[A-Z][A-Z0-9_]*$/) next
-      if (line ~ /:$/) next
-      if (line ~ /^https?:/) next
-      if (line ~ /^={2,}/) next
-      print line; exit
+    { lines[NR] = $0 }
+    END {
+      for (pass = 0; pass < 2; pass++) {
+        hit = 0
+        for (i = 1; i <= NR; i++) {
+          line = lines[i]; gsub(/^[ \t]+|[ \t]+$/, "", line)
+          if (!hit) {
+            if (pass == 0 ? line == lbl : index(line, lbl) == 1) hit = 1
+            continue
+          }
+          if (line == "") continue
+          if (line ~ /^[A-Z][A-Z0-9_]*$/) continue
+          if (line ~ /:$/) continue
+          if (line ~ /^https?:/) continue
+          if (line ~ /^={2,}/) continue
+          print line
+          exit
+        }
+      }
     }
   ' "$KEYS_FILE")"
   if [[ -n "$val" ]]; then
