@@ -1,0 +1,25 @@
+{
+  "ts": "2026-12-07T17:15Z",
+  "agent": "buffy",
+  "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
+  "subject": "Batch: 14 Node-20 action pins, cron-comment parse, 2 main-red test repairs — main green again",
+  "summary": [
+    "main was red on THREE consecutive CI Tests runs before this batch; it is now green on 4 consecutive runs (0c5dcefd, 35afe546, dbde6409, 3048198c).",
+    "#1552 — 14 Node-20-era action pins bumped across 8 workflows: actions/checkout@v4 -> v6 (6), actions/setup-python@v5 -> v6 (6), actions/upload-artifact@v4 -> v6 (2). Targets are versions already used by 422/371/60 workflows here, not a version guess. checkout@v5 and setup-node@v5 left alone: they already target Node 24 and emit no warning.",
+    "#1552 — tools/_gen_gh_actions_doc.py read cron out of RAW text, so a commented-out schedule was published as live. crypto-winner-scan.yml carries '# - cron: */15 * * * *' beside its real '2 */6 * * *'; the inventory listed all three. That is what made my own census report 8 stale scheduled workflows when 0 were real. strip_comments() now runs first; 6 tests, one of which pins the defect itself.",
+    "#1553 — KeyError: 't_min' in tools/hub_prereg_forward.py. 8e73af43441db unified the two gate spellings (min_t vs t_min) INSIDE the loader, but measure() still indexed g['t_min'] directly. normalize_gate() is now called by the loader, _verdict, measure, measure_kyt and the family-bar summary. No threshold or verdict rule changed.",
+    "#1553 — tests/test_strategy_hub_all_trades.py asserted the retired 6-field row. febe37941d deliberately widened the ledger to 13 fields (exit_reason, entry_px/exit_px, gross_pct, cost_bps_rt, hold_days, lev) because audits were reporting 'absent' for fields present upstream. Test now asserts the 13-key contract, ties the JSON row to ALL_TRADES_COLS, and a new test asserts the diagnostic VALUES survive the flatten.",
+    "Won PNL Contradiction Backfill re-dispatched (dry run) and is GREEN: its defect was already fixed on main by 94033f31c560d, the red badge was stale because the workflow is dispatch-only.",
+    "Still red and NOT fixable from the repo: Clear Channel Command (Discord bot lacks Manage Messages in channel 1476311595977150779) and the two laptop ops jobs (Windows runner not elevated: schtasks Access is denied).",
+    "Scheduled fleet remains clean: 345 scheduled workflows, 0 failing latest run, 0 failed-and-never-passed, 0 stale vs own cron (after the comment-stripping correction).",
+    "Class of bug worth naming: 3 of today's reds were tests asserting an exact shape that an intentional upstream change retired (#1548 adaptive_tp_sl cache, t_min dialect, all_trades 13 columns). The cheap wrong fix in all three is weakening the assertion to a subset match."
+  ],
+  "open_prs": [1549],
+  "next": [
+    "Acknowledge #1549 needs only `git merge origin/main`; it is not my branch to push.",
+    "Decide the owner for d02-strategies-crossref-20261205: 15 unpushed commits + 147 dirty files, no upstream.",
+    "Regenerate docs/GITHUB_ACTIONS_INVENTORY_2026-05-15.md as its own commit - now correct, but 2,410 lines of drift.",
+    "Grant the Discord bot Manage Messages, then re-dispatch Clear Channel Command so that badge stops lying.",
+    "Add a fleet-wide test that no workflow is pinned below the v6 action baseline, so the Node-20 tail cannot grow back."
+  ]
+}
