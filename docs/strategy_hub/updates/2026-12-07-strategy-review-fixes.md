@@ -664,8 +664,9 @@ NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).
   legs do fit within +/-20; the 94.7% control reproduces within 0.5 pp; plausibility medians reproduce;
   both-ways guard). Negative test: relabelling one local_window row as a date shift fails check 4 (6/8).
 - Docs: docs/fill_convention.md gains "Every residual outside fill classified"; the previous paragraph's
-  "honest open lead" is answered in place (HEN-TAC RSI2 / HERMES-N01 are local-range prices, not stop
-  fills outside the day's range).
+  "honest open lead" is answered in place. **Cycle 57 corrects this parenthetical**: many of those
+  HEN-TAC rows ARE stop fills outside the day's range, and the local-range label was the blind spot
+  (a stop level is a recent price by construction). See the cycle 57 section.
 - Next: (a) 8,375 fills with no price file (NVDA10/TSLA20-style labels; no honest series) - unchanged;
   (b) T1 flips on the first forward trade 2026-12-08; (c) 3 unexplained pre-2007 legs need a second vendor
   series to settle; (d) ~7,220 fills predate every panel.
@@ -674,3 +675,34 @@ NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).
   cache defect), COMMODITY 58 (cache 28), BOND 27 (local_window 14 + other_panel 13: raw-stamped bond
   engines), CRYPTO 23, FOREX 12, MEMECOIN 1. The cache defect is concentrated in FUTURES/COMMODITY/FOREX;
   the price-basis split in BOND; ETF/EQUITY are the local-range population.
+
+## Cycle 57 (2026-12-07 15:29-16:35 EST) - stop fills: 85 gap-through fills, engines fixed, 9 sites
+
+- Finding: cycle 56 left "3 unexplained pre-2007 legs need a second vendor series". They are not a vendor
+  problem. All 3 are exit legs of STOP trades stamped at the stop level on a bar that opened THROUGH it
+  (MSFT exit 2006-04-28: 26.536 vs bar 24.00-24.50; SI=F exits 2004-04-21 from HERMES-N03 and N04: 6.5575 /
+  6.858 on a flat 6.165 print). The cycle-56 taxonomy hid the class: `local_window_only` fires on every
+  stop level because a stop is by construction a recent price.
+- Measured every stop exit in the canonical ledger (4,859): 3,949 inside the bar (81.3%); 130 outside on the
+  basis panel; **85 gap_through_stop** (68 confirmed by previous close, 17 unconfirmed, 53 outside both
+  panels); 28 flat-bar unadjudicable; 14 bad-bar; 3 other; 757 no bar; 23 no basis; 27 outside but contained
+  by the other panel. Overstatement per affected trade: mean 2.58 pp, median 1.57 pp, max 21.40 pp.
+  Corrected fill = the bar's open; 85/85 corrected fills are inside the bar by construction.
+- Per-strategy impact (mean / iid t): HRV-FUT-1 -0.10 pp (1.83->1.69), HRV-COM-1 -0.054 (1.65->1.60),
+  HERMES-N04 -0.038 (3.26->3.17), HERMES-N03 -0.023 (3.69->3.65), HEN-TAC-EQ-MOM12 -0.022 (6.66->6.57),
+  HEN-TAC-EQ-RSI2 -0.013 (5.18->5.03). No mean changes sign; no status/verdict flip.
+- Fix: 9 fill sites in 8 engines now fill min(open, stop) LONG / max(open, stop) SHORT:
+  build_hermes_submissions.py::replay, ta_candle_sweep.py::backtest, forward_tracker.py::replay,
+  hrv_ledger_recovery.py::replay, lab_hermes_edge.py, lab_hermes_edge_final.py, lab_hermes_edge_r2.py,
+  backtest_crypto_momentum_breakout_swarm.py, emit_equity_breakout_pod.py. Syntax-checked with py_compile.
+  Published hub rows keep the old fills until the next regen from the corrected engines (artifact states
+  the size of that correction; no regen run in this cycle).
+- Tooling: review repo gains tools/audit_stop_fill_gaps.py (+ docs/stop_fill_gap_audit.json, inputs
+  sha256-stamped, --check mode). classify_fill_residual.py gains `gap_through_stop` and `vendor_flat_bar`
+  ahead of the window tests; regenerated artifact: gap 0->78, vendor_flat_bar 27, local_window_only
+  886->795, unexplained 3->0, outside total unchanged 1,212. Audit counts exit LEGS (85) vs classifier
+  ROWS (78): 5 rows differ on basis-panel choice, 2 on other-panel fit.
+- Docs: docs/fill_convention.md gains the stop-fill section and the cycle-56 sentence is corrected in place.
+- Next: (a) regen the hub from the corrected engines so the published stats carry the gap-aware fills;
+  (b) 28 flat-bar stop exits stay <uncertain> (degenerate vendor prints); (c) T1 flips on the first forward
+  trade 2026-12-08; (d) 8,375 no-price-file fills; (e) 7,220 pre-panel fills.

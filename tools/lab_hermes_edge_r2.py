@@ -67,7 +67,10 @@ def run_bracket(df, sig, side, cost_bps, hold, atr_mult=None, name="X"):
             hit = pos["stop"] is not None and h.iloc[i] >= pos["stop"]
         exit_i = reason = px = None
         if hit:
-            exit_i, reason, px = i, "STOP", pos["stop"]
+            # Gap-aware fill: an open through the stop is the fill, not the stop.
+            px = (min(float(o.iloc[i]), pos["stop"]) if pos["side"] == "LONG"
+                  else max(float(o.iloc[i]), pos["stop"]))
+            exit_i, reason = i, "STOP"
         elif i >= pos["entry_i"] + hold:
             exit_i, reason, px = i, "TIME", c.iloc[i]
         if exit_i is not None:
@@ -100,12 +103,14 @@ def run_trend(df, sig_long, sig_short, cost_bps, atr_mult, name="X"):
         exit_i = reason = px = None
         if pos["side"] == "LONG":
             if pos["stop"] is not None and l.iloc[i] <= pos["stop"]:
-                exit_i, reason, px = i, "STOP", pos["stop"]
+                # Gap-aware fill: an open below the stop fills at the open.
+                exit_i, reason, px = i, "STOP", min(float(o.iloc[i]), pos["stop"])
             elif t in ss:
                 exit_i, reason, px = i, "SIGNAL", o.iloc[i]
         else:
             if pos["stop"] is not None and h.iloc[i] >= pos["stop"]:
-                exit_i, reason, px = i, "STOP", pos["stop"]
+                # Gap-aware fill: an open above the stop fills at the open.
+                exit_i, reason, px = i, "STOP", max(float(o.iloc[i]), pos["stop"])
             elif t in ls:
                 exit_i, reason, px = i, "SIGNAL", o.iloc[i]
         if exit_i is not None:

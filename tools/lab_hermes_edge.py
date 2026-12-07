@@ -79,14 +79,16 @@ def run_bracket(df, sig: pd.Series, side: str, cost_bps: float, hold: int,
             hit_stop = pos["stop"] is not None and l.iloc[i] <= pos["stop"]
             exit_i, reason, px = None, None, None
             if hit_stop:
-                exit_i, reason, px = i, "STOP", pos["stop"]
+                # Gap-aware fill: an open below the stop fills at the open.
+                exit_i, reason, px = i, "STOP", min(float(o.iloc[i]), pos["stop"])
             elif i >= pos["entry_i"] + hold:
                 exit_i, reason, px = i, "TIME", c.iloc[i]
         else:  # SHORT
             hit_stop = pos["stop"] is not None and h.iloc[i] >= pos["stop"]
             exit_i, reason, px = None, None, None
             if hit_stop:
-                exit_i, reason, px = i, "STOP", pos["stop"]
+                # Gap-aware fill: an open above the stop fills at the open.
+                exit_i, reason, px = i, "STOP", max(float(o.iloc[i]), pos["stop"])
             elif i >= pos["entry_i"] + hold:
                 exit_i, reason, px = i, "TIME", c.iloc[i]
         if exit_i is not None:
