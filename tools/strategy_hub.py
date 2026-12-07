@@ -5994,12 +5994,27 @@ def apply_oos_split(rows, frac=0.6):
         if len(trades) < 40:
             continue
         trades.sort(key=_trade_entry_key)
-        cut = int(len(trades) * frac)
-        cutoff = _trade_entry_key(trades[cut])[:10]
-        ins = [t for t in trades[:cut] if (_trade_exit_key(t) or "")[:10] < cutoff]
-        oos = trades[cut:]
-        if len(oos) < 30 or len(ins) < 30:
+        # frac (0.6) is tried FIRST so every block that was computed before this
+        # fallback existed reproduces byte-identically. A long-hold rule loses the
+        # in-sample trades whose exit crosses the cutoff (the leakage guard), which
+        # can push ins below 30 even at n>=60 - such a row used to get NO holdout at
+        # all, silently. Try the other chronological cuts and take the first that
+        # satisfies the SAME >=30/side contract; record which cut was used so the
+        # split stays auditable.
+        split = None
+        for _frac in (frac, 0.5, 0.55, 0.65, 0.7, 0.75, 0.8):
+            _cut = int(len(trades) * _frac)
+            if _cut <= 0 or _cut >= len(trades):
+                continue
+            _cutoff = _trade_entry_key(trades[_cut])[:10]
+            _ins = [t for t in trades[:_cut] if (_trade_exit_key(t) or "")[:10] < _cutoff]
+            _oos = trades[_cut:]
+            if len(_oos) >= 30 and len(_ins) >= 30:
+                split = (_frac, _cut, _cutoff, _ins, _oos)
+                break
+        if split is None:
             continue
+        frac_used, cut, cutoff, ins, oos = split
         si, so = _stat([t["net_pct"] for t in ins]), _stat([t["net_pct"] for t in oos])
         ct, k = _cluster_t(oos)
         fails = []
@@ -6022,6 +6037,7 @@ def apply_oos_split(rows, frac=0.6):
             "pf": so["pf"], "win_rate": so["win"],
             "decay_pct": (round(100 * (so["mean"] / si["mean"] - 1), 1)
                           if si["mean"] else None),
+            "cut_frac": round(frac_used, 2),
             "verdict": verdict, "fails": fails,
         }
         # A verdict that disagrees with the full-sample sign is the most
