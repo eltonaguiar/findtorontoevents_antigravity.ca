@@ -1,0 +1,27 @@
+{
+  "ts": "2026-12-07T12:15Z",
+  "agent": "buffy",
+  "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
+  "subject": "Full 425-workflow census: scheduled fleet clean, 4 stale reds explained, 147-file uncommitted exposure",
+  "summary": [
+    "Census covered EVERY workflow (425: 412 active, 13 disabled_manually, 345 scheduled), not the digest's rolling window.",
+    "Scheduled jobs: 0 with a failing latest run, 0 failed-and-never-passed in last 5, 0 stale vs their own cron.",
+    "Correction to my own first pass: it reported 8 stale scheduled workflows because the cron parser matched commented-out `cron:` lines. crypto-winner-scan.yml carries `# - cron: '*/15 * * * *'` while its live schedule is '2 */6 * * *' and every run succeeds. After stripping comments: 0 stale. The other 7 were already in the disabled list.",
+    "6 non-scheduled workflows have a failing latest run; 2 are on disabled workflows (DB Secret Scan, Mermaid Test Deploy).",
+    "The 4 active reds are all dated 2026-11-26 and none has a cron: Won PNL Contradiction Backfill (unrecognized arguments: false), Clear Channel Command (Discord bot lacks Manage Messages in channel 1476311595977150779), Ops - laptop SSH setup (schtasks: Access is denied), Ops - laptop sshd in WSL (Verify exit 1).",
+    "Won PNL Contradiction Backfill's defect is ALREADY fixed on main by 94033f31c560d (APPLY=\"\" instead of \"false\"); the badge was stale only because the workflow is dispatch-only. Re-dispatched today in dry-run mode to clear it.",
+    "The other 3 reds are environment/permission issues (Discord role, Windows runner elevation) and are not repo defects.",
+    "Never-ran workflows are all by design: two reusable workflow_call files and a dispatch-only APPLY step.",
+    "Branch audit: 382 local branches whose tip is on no remote ref, 538 remote branches not merged to main. Local gh-pages is not ahead of origin/gh-pages, so nothing is owed there.",
+    "Real exposure is the primary checkout: branch d02-strategies-crossref-20261205 is 15 commits ahead of origin/main with 147 uncommitted files and NO upstream. That work exists only on this disk.",
+    "Merged today: #1535 forward-tracker data-end split, #1546 OKX derivatives fallback, #1547 self-optimizing bot dtype merge, #1548 TP/SL test data dependency, #1540 hub multiplicity hurdle + DSR gate. main CI Tests green on 05bab0a5."
+  ],
+  "open_prs": [1549],
+  "next": [
+    "PR #1549 only needs `git merge origin/main`: its test failures are the main red fixed by #1548 and its guard failure is missing updates/*.md from its stale base. Commented, not pushed (not my branch).",
+    "Decide what to do with d02-strategies-crossref-20261205: 15 unpushed commits + 147 dirty files. Needs an owner to triage or push.",
+    "Re-dispatch Clear Channel Command after granting the bot Manage Messages, so that badge stops lying.",
+    "Retire the 382 zero-remote local branches only after confirming their content landed; do not bulk-push them.",
+    "Add a cron-comment stripper to the census tool so staleness is never measured against a disabled schedule again."
+  ]
+}
