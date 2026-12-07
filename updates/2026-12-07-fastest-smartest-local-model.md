@@ -230,4 +230,8 @@ code, token counts, wall times).
   copy deleted once the store had its own blob. Free space never dropped below 61 GB.
 * The new model is a separate tag (`qwen3-coder:30b-top6`); `qwen3-coder:30b` still points at
   the untouched 8-expert blob, so nothing that already references the default changes.
+* **Disk cost:** the store now holds a second 18.56 GB blob for the patched copy
+  (`sha256-39e2c024…`). That is the price of a first-class tag — Ollama will not share a blob
+  whose digest changed. Free space 80 GB on a 916 GB volume; `ollama rm qwen3-coder:30b-top6`
+  reclaims it, and the original model is unaffected.
 * No model was re-quantized in this round, and no upstream file was touched.
