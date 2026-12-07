@@ -14,6 +14,12 @@ ships next to its own rows.
     python3 tools/pick_rigor_gates.py --check          # exit 2 while any
                                                        # computable gate fails
 
+Every row must declare a numeric cost_bps_rt before it may enter a gate
+(COST_DECLARED). A null/absent/non-numeric cost is rejected with a named error
+and the row is reported BLOCKED; it is never repriced at an assumed cost of
+zero, which is what made the 2x-cost gate a no-op for un-priced rows. The
+resolution order and rejection rules live in tools/cost_gate_validation.py.
+
 What is deliberately NOT computed, because the hub's data cannot support it:
 
   * PBO by CSCV. It needs a variants x periods return matrix; the hub's rows are
@@ -36,10 +42,18 @@ import os
 import sys
 from statistics import NormalDist
 
+try:  # run as a script (python tools/pick_rigor_gates.py) or imported as tools.*
+    from cost_gate_validation import (COST_FIELD, MissingCostError,
+                                      cost_for_trade, resolve_row_cost)
+except ImportError:  # pragma: no cover - exercised by the import layout, not logic
+    from tools.cost_gate_validation import (COST_FIELD, MissingCostError,
+                                            cost_for_trade, resolve_row_cost)
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 HUB = os.path.join(ROOT, "docs", "strategy_hub")
 PAYLOAD = os.path.join(HUB, "strategies_hub.json")
 LEDGER = os.path.join(HUB, "trade_log.csv")
+PAYLOAD_NAME = os.path.basename(PAYLOAD)
 
 # Pre-registered thresholds. Declared once, applied uniformly, not tuned per row.
 MIN_TRADES = 100          # a screening floor, not proof: 30-50 trades is noise
@@ -153,6 +167,17 @@ def gates_for(key, s, trs, n_trials_in_class):
     def put(name, ok, detail):
         out[name] = {"pass": ok, "detail": detail}
 
+    # ---- G0: the row must declare its cost before any gate may use it ---------
+    # Validation runs FIRST, on every row entering the gate, including rows with
+    # no ledger. A null/absent/non-numeric cost_bps_rt raises MissingCostError
+    # naming the row and the field instead of letting the cost stress below
+    # reprice the row at an assumed cost of zero (which is how this gate was a
+    # no-op: a free strategy always survives a 2x-cost stress). Resolution order
+    # and the rejection rules live in tools/cost_gate_validation.py.
+    row_cost, cost_source = resolve_row_cost(s, source=PAYLOAD_NAME)
+    put("COST_DECLARED", True,
+        "%.2f bps from %s" % (row_cost, cost_source))
+
     # A row with no ledger rows at all has no evidence to test. Say that once,
     # and mark the ledger-derived gates N/A: reporting "mean mismatch" or
     # "net > gross" on zero rows invents a finding the data does not support.
@@ -234,23 +259,25 @@ def gates_for(key, s, trs, n_trials_in_class):
            "%.3f" % sr0 if sr0 is not None else "n/a", n_trials_in_class))
 
     # ---- G11 cost stress: the edge must survive 2x what was charged -----------
-    # A row with no cost_bps_rt cannot be repriced, so the stress result is
-    # reported N/A rather than passed on an assumed cost of zero.
-    _cost_known = sum(1 for t in trs if (t.get("cost_bps_rt") or "").strip())
+    # Every trade is repriced at 2x its own cost, falling back to the row's own
+    # explicit cost -- never to zero. A trade that has neither raises; G0 above
+    # already guarantees the row declares one, so this is a belt-and-braces check
+    # for a trade that overrides the row with garbage.
     stressed = []
-    for t in trs:
+    for i, t in enumerate(trs):
         try:
             net = float(t["net_pct"])
-            cost_bps = float(t.get("cost_bps_rt") or 0.0)
         except (TypeError, ValueError):
             continue
+        cost_bps = cost_for_trade(t, i, row_cost=row_cost,
+                                  row_id=s.get("id") or key[1],
+                                  source=PAYLOAD_NAME)
         stressed.append(net - (COST_STRESS_MULT - 1.0) * cost_bps / 100.0)
     sm = sum(stressed) / len(stressed) if stressed else None
-    put("COST_STRESS_2X", (sm > 0) if (_cost_known and sm is not None) else None,
-        "mean %s at %gx cost (base %s); cost known on %d of %d row(s)"
+    put("COST_STRESS_2X", (sm > 0) if sm is not None else None,
+        "mean %s at %gx cost (base %s) using %s"
         % ("%+.4f%%" % sm if sm is not None else "n/a", COST_STRESS_MULT,
-           "%+.4f%%" % (sum(nets) / len(nets)) if nets else "n/a",
-           _cost_known, len(trs)))
+           "%+.4f%%" % (sum(nets) / len(nets)) if nets else "n/a", cost_source))
 
     # ---- G12/G13 drawdown and ruin plausibility -------------------------------
     if nets:
@@ -314,9 +341,25 @@ def main(argv):
     rows, by = load()
     by_class = collections.Counter(s.get("asset_class") for s in rows.values())
     results = {}
+    cost_blocked = []
     for key, s in rows.items():
         trs = by.get(key) or []
-        g = gates_for(key, s, trs, by_class.get(s.get("asset_class"), 1))
+        try:
+            g = gates_for(key, s, trs, by_class.get(s.get("asset_class"), 1))
+        except MissingCostError as exc:
+            # Fail closed: the row never reaches a gate, and the CLI exits
+            # non-zero under --check. The message names the file, the strategy
+            # id and the field, so the fix is obvious without reading the code.
+            cost_blocked.append(str(exc))
+            results["%s:%s" % key] = {
+                "agent": key[0], "row_id": key[1],
+                "asset_class": s.get("asset_class"), "status": s.get("status"),
+                "gates": {"COST_DECLARED": {"pass": False, "detail": str(exc)}},
+                "computable": 1, "na": 0,
+                "failed": ["COST_DECLARED"], "unverified": [],
+                "verdict": "BLOCKED", "cost_error": str(exc),
+            }
+            continue
         decided = {k: v for k, v in g.items() if v["pass"] is not None}
         failed = sorted(k for k, v in decided.items() if not v["pass"])
         unverified = sorted(k for k, v in g.items() if v["pass"] is None)
@@ -348,12 +391,22 @@ def main(argv):
             "intrabar_mae": "closed returns only; worst trade is a lower bound",
         },
         "trials_per_class": dict(by_class),
+        "cost_undeclared": cost_blocked,
         "rows": results,
     }
     hard = [r for r in results.values() if r["verdict"] == "HARDENED"]
     blocked = [r for r in results.values() if r["verdict"] == "BLOCKED"]
     print("# Pick rigor gates\n")
     print("rows %d · HARDENED %d · BLOCKED %d" % (len(results), len(hard), len(blocked)))
+    if cost_blocked:
+        print("\n## COST_UNDECLARED — rejected before any gate (%d row(s))\n"
+              % len(cost_blocked))
+        print("A null/absent/non-numeric cost_bps_rt is not a zero-cost strategy; "
+              "these rows never enter a gate until the cost is stated.\n")
+        for msg in cost_blocked[:40]:
+            print("- %s" % msg)
+        if len(cost_blocked) > 40:
+            print("- ... and %d more" % (len(cost_blocked) - 40))
     print("trials per class (the DSR deflation term): %s\n"
           % ", ".join("%s=%d" % kv for kv in sorted(by_class.items())))
     why = collections.Counter(f for r in blocked for f in r["failed"])
@@ -371,7 +424,9 @@ def main(argv):
     for cls in sorted(by_class, key=lambda c: -len(by_class[c])):
         rs = by_class[cls]
         hard_c = sum(1 for r in rs if r["verdict"] == "HARDENED")
-        noled = sum(1 for r in rs if not r["gates"]["HAS_LEDGER"]["pass"])
+        noled = sum(1 for r in rs
+                    if not (r["gates"].get("HAS_LEDGER") or {}).get("pass")
+                    and not r.get("cost_error"))
         why_c = collections.Counter(f for r in rs for f in r["failed"]
                                     if f != "HAS_LEDGER")
         top = why_c.most_common(1)[0][0] if why_c else "-"

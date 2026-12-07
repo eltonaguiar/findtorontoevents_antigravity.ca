@@ -37,6 +37,11 @@ import sys
 import numpy as np
 import pandas as pd
 
+try:  # run as a script or imported as tools.hub_exposure_null
+    from cost_gate_validation import MissingCostError, resolve_row_cost
+except ImportError:  # pragma: no cover - import layout only
+    from tools.cost_gate_validation import MissingCostError, resolve_row_cost
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PANEL = os.path.join(ROOT, "data", "cache", "hub_scan")
 SEED = 20261204
@@ -135,13 +140,26 @@ def pct_rank(null, value):
 def bench_row(row, draws, rng):
     ev = row.get("evidence") or {}
     trades = [t for t in (ev.get("trades") or []) if t.get("symbol")]
-    cost = float(row.get("cost_bps_rt") or ev.get("cost_bps_rt") or 0.0)
-    cost_frac = cost / 10000.0  # bps -> per-trade return fraction
     out = {"id": row.get("id"), "name": row.get("name"), "agent": row.get("agent"),
            "status": row.get("status"), "asset_class": row.get("asset_class"),
            "published_n": ev.get("n"), "published_mean_net_pct": ev.get("mean_net_pct"),
            "published_t": ev.get("t"), "published_pf": ev.get("pf"),
-           "cost_bps_rt": cost, "n_legs": len(trades)}
+           "n_legs": len(trades)}
+    # The measurement charges the row's own cost on every entry. A row with no
+    # explicit cost cannot be measured: charging zero would compare a cost-free
+    # strategy against a cost-free null and hand it a pass it did not earn, so
+    # the row is reported NO_COST instead of being silently repriced at zero.
+    try:
+        cost, cost_source = resolve_row_cost(row, source="strategies_hub.json")
+    except MissingCostError as exc:
+        out.update({"cost_bps_rt": None, "cost_source": None,
+                    "verdict": "NO_COST", "cost_error": str(exc),
+                    "note": "no explicit cost_bps_rt on the row, in evidence, or on "
+                            "every trade; not measured rather than measured at zero"})
+        return out
+    cost_frac = cost / 10000.0  # bps -> per-trade return fraction
+    out["cost_bps_rt"] = cost
+    out["cost_source"] = cost_source
     if not trades:
         out["verdict"] = "NO_TRADES"
         return out
