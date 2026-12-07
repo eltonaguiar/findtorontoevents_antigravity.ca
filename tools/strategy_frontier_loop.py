@@ -20,7 +20,11 @@ loop does that on a schedule, and it is deliberately hostile to its own results:
 
 State lives in reports/frontier/:
     queue.json      specs not yet tested (rebuilt lazily from the families)
-    tested.jsonl    one line per tested spec, append-only
+    tested.jsonl    one line per spec attempt, append-only. A spec whose run
+                    raised is recorded with "failed": true and retried up to
+                    MAX_ATTEMPTS times; every attempt counts toward the gate's
+                    Bonferroni denominator, because looking and discarding is
+                    still a look at the data.
     survivors.json  specs that cleared the corrected gate
     LATEST.md       human-readable digest of the last run
 
@@ -220,6 +224,13 @@ def _bootstrap_ci(vals, n=800, seed=11):
     return (round(means[int(0.025 * n)], 4), round(means[int(0.975 * n) - 1], 4))
 
 
+def _cluster_means(trades):
+    groups = {}
+    for t in trades:
+        groups.setdefault(str(t["entry_ts"])[:7], []).append(t["net_pct"])
+    return [sum(v) / len(v) for v in groups.values()]
+
+
 def _clustered_t(trades):
     """t-stat over independent entry-month clusters, not raw trade count.
 
@@ -229,10 +240,7 @@ def _clustered_t(trades):
     gate's best survivors (a t=6.65 with 3x overlap is ~3.8, under the 4.06 bar).
     Collapsing each entry month to one mean removes that double count.
     """
-    groups = {}
-    for t in trades:
-        groups.setdefault(str(t["entry_ts"])[:7], []).append(t["net_pct"])
-    means = [sum(v) / len(v) for v in groups.values()]
+    means = _cluster_means(trades)
     k = len(means)
     if k < 6:
         return None, k
@@ -241,6 +249,23 @@ def _clustered_t(trades):
     if var <= 0:
         return None, k
     return round(m / ((var / k) ** 0.5), 2), k
+
+
+def _clustered_bootstrap_ci(trades, n=800, seed=11):
+    """Bootstrap CI resampling entry months, not trades.
+
+    Resampling trades while positions overlap reintroduces exactly the
+    dependence the clustered t removes, so the CI comes out too narrow and a
+    lower bound above zero is easier to claim than it should be. Resampling
+    whole months keeps the unit of evidence the same as the t-stat.
+    """
+    means = _cluster_means(trades)
+    if len(means) < 6:
+        return (None, None)
+    rnd = random.Random(seed)
+    k = len(means)
+    boot = sorted(sum(rnd.choice(means) for _ in range(k)) / k for _ in range(n))
+    return (round(boot[int(0.025 * n)], 4), round(boot[int(0.975 * n) - 1], 4))
 
 
 def run_spec(spec):
@@ -375,6 +400,7 @@ def evaluate(spec, trades, tests_done):
     # Evidence has to come from the OOS window. A CI over all trades is mostly
     # in-sample and cannot falsify a forward claim.
     ci = _bootstrap_ci([t["net_pct"] for t in oos])
+    ci_cl = _clustered_bootstrap_ci(oos)
     t_cl, n_clusters = _clustered_t(oos)
     thr = gate_threshold(tests_done)
     mean_oos, t_oos = so.get("mean_net_pct"), so.get("t")
@@ -383,26 +409,55 @@ def evaluate(spec, trades, tests_done):
         and (si.get("mean_net_pct") or -1) > 0 and (mean_oos or -1) > 0
         and t_oos is not None and t_oos >= thr
         and t_cl is not None and t_cl >= thr
-        and ci[0] is not None and ci[0] > 0
+        and ci_cl[0] is not None and ci_cl[0] > 0
     )
     return {"id": spec_id(spec), "spec": spec, "n": sa["n"],
-            "is": si, "oos": so, "all": sa, "ci95": ci,
+            "is": si, "oos": so, "all": sa, "ci95": ci, "ci95_clustered": ci_cl,
             "oos_t_clustered": t_cl, "oos_clusters": n_clusters,
             "t_threshold": thr, "passed": passed,
             "tested_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
 
 
 # ------------------------------------------------------------------ state
-def load_tested_ids():
-    ids = set()
+MAX_ATTEMPTS = 3
+
+
+def _tested_line_count():
+    """Every recorded attempt, completed or failed - the honest search width."""
+    if not os.path.exists(TESTED):
+        return 0
+    with open(TESTED) as fh:
+        return sum(1 for line in fh if line.strip())
+
+
+def load_tested_state():
+    """Return (finished_ids, failure_counts) from tested.jsonl.
+
+    A spec that raised used to be `continue`d without being recorded, which had
+    two costs: it stayed in the queue at the head of its family and was retried
+    forever, and it never entered the Bonferroni denominator, so the gate stayed
+    wider than the search it was meant to correct for.
+    """
+    done, fails = set(), {}
     if os.path.exists(TESTED):
         with open(TESTED) as fh:
             for line in fh:
                 try:
-                    ids.add(json.loads(line)["id"])
+                    rec = json.loads(line)
                 except Exception:
                     continue
-    return ids
+                i = rec.get("id")
+                if not i:
+                    continue
+                if rec.get("failed"):
+                    fails[i] = fails.get(i, 0) + 1
+                else:
+                    done.add(i)
+    return done, fails
+
+
+def load_tested_ids():
+    return load_tested_state()[0]
 
 
 def _base_specs():
@@ -432,8 +487,9 @@ def build_queue():
 def next_batch(n, rng_seed=0):
     """Deterministically take the next n untested specs, walking families in turn
     so one family cannot monopolise the search."""
-    tested = load_tested_ids()
-    pool = [s for s in build_queue() if spec_id(s) not in tested]
+    tested, fails = load_tested_state()
+    pool = [s for s in build_queue()
+            if spec_id(s) not in tested and fails.get(spec_id(s), 0) < MAX_ATTEMPTS]
     by_fam = {}
     for s in pool:
         by_fam.setdefault(s["family"], []).append(s)
@@ -503,24 +559,28 @@ def _verdict(row):
 
 def _row_summary(r):
     return {k: r.get(k) for k in
-            ("spec", "n", "is", "oos", "ci95", "oos_t_clustered", "oos_clusters",
-             "t_threshold", "passed", "tested_at")}
+            ("spec", "n", "is", "oos", "ci95", "ci95_clustered", "oos_t_clustered",
+             "oos_clusters", "t_threshold", "passed", "tested_at")}
 
 
 def write_digest(rows):
     os.makedirs(OUT, exist_ok=True)
-    tested = sum(1 for _ in open(TESTED)) if os.path.exists(TESTED) else 0
+    tested = _tested_line_count()
+    _, fails = load_tested_state()
     sur = json.load(open(SURVIVORS)) if os.path.exists(SURVIVORS) else []
     thr_now = gate_threshold(tested)
     for s in sur:  # a survivor found at a lower bar is not a survivor now
         t = (s.get("oos") or {}).get("t")
         tc = s.get("oos_t_clustered")
-        s["stale"] = bool(t is None or t < thr_now or tc is None or tc < thr_now)
+        cc = (s.get("ci95_clustered") or [None])[0]
+        s["stale"] = bool(t is None or t < thr_now or tc is None or tc < thr_now
+                          or cc is None or cc <= 0)
     lines = ["# Strategy frontier — latest run", "",
-             "Run at %s UTC · %d specs tested all-time · gate t>=%.2f"
+             "Run at %s UTC · %d spec attempts all-time (incl. failed runs) · "
+             "gate t>=%.2f"
              % (dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M"), tested,
                 thr_now), ""]
-    if not rows and not os.path.exists(LAST_RUN) and os.path.exists(DIGEST):
+    if not rows and not fails and not os.path.exists(LAST_RUN) and os.path.exists(DIGEST):
         # No snapshot yet (first report after the last_run.json upgrade): keeping
         # the existing digest is better than replacing real evidence with
         # "queue is empty", which would be false for a scheduled report.
@@ -553,11 +613,24 @@ def write_digest(rows):
                 r.get("t_threshold") or thr_now, _verdict(r)))
     else:
         lines.append("_Queue is empty: every enumerated spec has been tested._")
+    if fails:
+        dead = sorted(i for i, n in fails.items() if n >= MAX_ATTEMPTS)
+        lines += ["", "## Specs that failed to run", "",
+                  "%d spec(s) raised on %d attempt(s) in total; every attempt is in the "
+                  "gate denominator." % (len(fails), sum(fails.values()))]
+        if dead:
+            lines += ["", "%d gave up after %d attempts (retrying them forever was the "
+                      "old behaviour):" % (len(dead), MAX_ATTEMPTS), ""]
+            lines += ["- `%s`" % i for i in dead[:20]]
+            if len(dead) > 20:
+                lines.append("_showing 20 of %d._" % len(dead))
+
     if sur:
         live = [s for s in sur if not s.get("stale")]
         lines += ["", "## Survivors (forward-test required, NOT edges)", "",
                   "%d of %d survivors still clear the CURRENT gate t>=%.2f (raw and "
-                  "entry-month clustered); the rest are recorded as stale, kept for the "
+                  "entry-month clustered t, plus a month-bootstrap CI lower bound > 0); "
+                  "the rest are recorded as stale, kept for the "
                   "audit trail, and not claimed."
                   % (len(live), len(sur), thr_now), ""]
         shown = live[-25:]
@@ -565,12 +638,18 @@ def write_digest(rows):
             lines.append("_showing %d of %d._" % (len(shown), len(live)))
             lines.append("")
         for s in shown:
-            lines.append("- `%s` %s n=%d OOS mean=%s t=%s t_cl=%s"
-                         % (s["id"], s["spec"]["family"], s["n"],
+            lines.append("- `%s` %s n=%s OOS mean=%s t=%s t_cl=%s"
+                         % (s["id"], s["spec"]["family"], s.get("n"),
                             (s.get("oos") or {}).get("mean_net_pct"),
                             (s.get("oos") or {}).get("t"), s.get("oos_t_clustered")))
     with open(DIGEST, "w") as fh:
         fh.write("\n".join(lines) + "\n")
+    if sur:
+        # The digest says stale survivors are "recorded as stale"; before this
+        # the flag only existed in memory, so survivors.json could not tell a
+        # reader which rows still clear the gate.
+        with open(SURVIVORS, "w") as fh:
+            json.dump(sur, fh, indent=1)
     if rows:
         with open(LAST_RUN, "w") as fh:
             json.dump({"run_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -589,12 +668,13 @@ def reaudit():
     if not sur:
         print("no survivors to re-audit")
         return 0
-    tested = sum(1 for _ in open(TESTED)) if os.path.exists(TESTED) else 0
+    tested = _tested_line_count()
     thr = gate_threshold(tested)
     lines = ["# Survivor re-audit under the entry-month clustered gate", "",
              "Gate at %d tested specs: t>=%.2f (raw OOS and clustered OOS)." % (tested, thr), "",
-             "| id | family/universe | OOS n | OOS t | OOS t (clustered) | clusters | clears |",
-             "|---|---|---|---|---|---|---|"]
+             "| id | family/universe | OOS n | OOS t | OOS t (clustered) | clusters "
+             "| clustered CI95 | clears |",
+             "|---|---|---|---|---|---|---|---|"]
     keep = 0
     for s in sur:
         try:
@@ -605,17 +685,20 @@ def reaudit():
             continue
         so = stats(trades)
         t_cl, k = _clustered_t(trades)
+        ci_cl = _clustered_bootstrap_ci(trades)
         clears = bool((so.get("mean_net_pct") or -1) > 0 and so.get("t") is not None
-                      and so["t"] >= thr and t_cl is not None and t_cl >= thr)
+                      and so["t"] >= thr and t_cl is not None and t_cl >= thr
+                      and ci_cl[0] is not None and ci_cl[0] > 0)
         keep += clears
         s["oos"] = so
+        s["ci95_clustered"] = ci_cl
         s["oos_t_clustered"] = t_cl
         s["oos_clusters"] = k
         s["reaudit"] = {"at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                         "gate": thr, "still_clears": clears}
-        lines.append("| `%s` | %s/%s | %d | %s | %s | %s | %s |" % (
+        lines.append("| `%s` | %s/%s | %d | %s | %s | %s | %s | %s |" % (
             s["id"], s["spec"]["family"], s["spec"]["universe"], so.get("n"),
-            so.get("t"), t_cl, k, "YES" if clears else "no"))
+            so.get("t"), t_cl, k, "[%s, %s]" % ci_cl, "YES" if clears else "no"))
     lines += ["", "%d of %d recorded survivors clear the clustered gate." % (keep, len(sur)),
               "", "A 'no' row is not deleted: it stays in survivors.json for the audit "
               "trail with `reaudit.still_clears=false` and is excluded from the digest."]
@@ -668,20 +751,27 @@ def main():
         write_digest([])
         return 0
 
-    tested_before = len(load_tested_ids())
+    tested_before = _tested_line_count()
     rows = []
     for spec in batch:
         try:
             trades = run_spec(spec)
         except Exception as e:
-            print("spec %s failed: %s: %s" % (spec_id(spec), type(e).__name__, e))
+            err = "%s: %s" % (type(e).__name__, e)
+            print("spec %s failed (%s)" % (spec_id(spec), err))
+            # Record the attempt so it enters the denominator and so a
+            # deterministically broken spec is not retried forever.
+            with open(TESTED, "a") as fh:
+                fh.write(json.dumps({"id": spec_id(spec), "spec": spec, "failed": True,
+                                     "error": err,
+                                     "tested_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}) + "\n")
             continue
         r = evaluate(spec, trades, tested_before + len(rows) + 1)
         rows.append(r)
         with open(TESTED, "a") as fh:
             fh.write(json.dumps({k: r[k] for k in
                                  ("id", "spec", "n", "is", "oos", "all", "ci95",
-                                  "oos_t_clustered", "oos_clusters",
+                                  "ci95_clustered", "oos_t_clustered", "oos_clusters",
                                   "t_threshold", "passed", "tested_at")}) + "\n")
         print("%-34s n=%-4d OOS mean=%8s t=%6s gate=%.2f %s" % (
             spec["family"] + "/" + spec["universe"], r["n"],

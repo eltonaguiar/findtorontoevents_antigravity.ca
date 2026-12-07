@@ -93,6 +93,72 @@ the old count ignored.
 * Survivors are still a **search artefact**, not an edge: they are unregistered and
   have not been forward-tested under M-107. The 7 that remain should be
   pre-registered before any claim.
-* Failed specs are not written to `tested.jsonl`, so the Bonferroni `m` counts
-  completed tests, not attempts. A spec that raises is retried on the next tick
-  (desirable for transient data errors, but it means `m` is a lower bound).
+* ~~Failed specs are not written to `tested.jsonl`, so the Bonferroni `m`
+  counts completed tests, not attempts.~~ Fixed in round 2 below.
+
+---
+
+# Round 2 — denominator, CI units, and persisted verdicts
+
+Round 1 tightened the gate but left three leaks in how the evidence is counted.
+All three are in `tools/strategy_frontier_loop.py`; tests are in
+`tests/test_strategy_frontier_gate.py` (12 total).
+
+## 3. A spec that raised was invisible AND retried forever
+
+**Broken:** `main()` caught `Exception` around `run_spec`, printed it, and
+`continue`d. The spec was never written to `tested.jsonl`, which had two effects:
+
+* the Bonferroni denominator counted only *completed* tests, so failed attempts —
+  which still look at the data — did not raise the bar;
+* `next_batch()` derives "untested" from `tested.jsonl`, so a deterministically
+  broken spec stayed at the head of its family and was re-attempted every tick,
+  permanently consuming one of the six batch slots.
+
+**Changed:** `MAX_ATTEMPTS = 3`; a failure appends
+`{"id", "spec", "failed": true, "error", "tested_at"}` to `tested.jsonl` and does
+not enter `rows`/`survivors`. New helpers `_tested_line_count()` (attempts = the
+honest `m`) and `load_tested_state()` → `(finished_ids, failure_counts)`;
+`next_batch()` skips only finished specs and specs that have exhausted their
+attempts. The digest gains a *"Specs that failed to run"* section listing specs
+that gave up, so a broken spec is visible rather than silently skipped.
+`write_digest`'s "keep the existing digest" guard now also requires no recorded
+failures, otherwise a failed-run digest would never refresh.
+
+## 4. The bootstrap CI still resampled overlapping trades
+
+**Broken:** after round 1 the *t*-stat used entry-month clusters but `ci95` still
+bootstrapped individual trades. With 3 concurrent monthly positions that
+understates the interval by roughly √3, so "CI lower bound > 0" was an easier
+bar than the clustered *t* it sat next to.
+
+**Changed:** `_cluster_means()` shared by `_clustered_t()` and the new
+`_clustered_bootstrap_ci()` (resamples whole entry months, same unit as the
+t-stat). `evaluate()` and `reaudit()` now require the clustered CI lower bound to
+clear zero; both intervals are recorded (`ci95` trade-level, `ci95_clustered`),
+and the re-audit table gained a `clustered CI95` column.
+
+**Effect:** the same **7 of 28** survivors clear — they have genuinely wide, tight
+clustered intervals (e.g. `bd29d6d102df` t_cl=5.68 with CI [6.21, 12.50]) — so the
+correction tightens admission without retroactively deleting the survivors.
+
+## 5. survivors.json never stored the `stale` verdict the digest claimed
+
+**Broken:** `write_digest()` computed `s["stale"]` in memory and the digest said
+stale survivors "are recorded as stale, kept for the audit trail", but the file
+was never rewritten — all 28 rows read `stale: None`, so a reader of
+`survivors.json` could not tell which ones still cleared the gate. The flag also
+ignored the CI leg, so it could disagree with the gate it described.
+
+**Changed:** `write_digest()` persists `survivors.json` after writing the digest,
+and the stale test is the full gate: raw OOS t, clustered t, **and** clustered CI
+lower bound > 0, each against the current threshold.
+
+## Verification (round 2)
+
+| check | command | result |
+|---|---|---|
+| Unit tests | `pytest tests/test_strategy_frontier_gate.py -q` | 12 passed |
+| Re-audit under the stricter gate | `strategy_frontier_loop.py --reaudit` | 28 re-scored, 7 clear |
+| Live digest | `strategy_frontier_loop.py --report` | 1,069 attempts, gate t>=4.07, 7 of 28, failure section only when non-empty |
+| Live failure lines | `grep -c '"failed": true' reports/frontier/tested.jsonl` | 0 (no regression on existing data) |
