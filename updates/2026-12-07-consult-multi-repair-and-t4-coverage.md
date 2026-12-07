@@ -87,9 +87,20 @@ as closes. The gate stays red; an operator just learns which of three things is 
 - Not run: the real reconciliation (no price cache here); no CI on the antigravity branch
   (unpushed).
 
-## State
+## State (published 2026-12-07)
 
-- `~/findtorontoevents_antigravity.ca`: `tools/consult_multi.py` modified, uncommitted.
-- `antigravity_review_Nov192026`: commit on `fix/t4-price-reconciliation-coverage`,
-  **not pushed**, no PR — awaiting an explicit push decision.
-- `fix/protected-path-guard-stale-branch` (6 files) still committed locally, unpushed.
+- **findtorontoevents_antigravity.ca PR #1561** — <https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/pull/1561>
+  (`fix/consult-multi-provider-keys`): `tools/consult_multi.py`, this doc, the COMS record.
+  The commit was cherry-picked onto `origin/main` (`f0933ae5`) in a clean worktree, because
+  its original parent sat 30 other agents' commits ahead of main — only these three files
+  are in the PR.
+- **antigravity_review_Nov192026 PR #23** — <https://github.com/eltonaguiar/antigravity_review_Nov192026/pull/23>
+  (`fix/t4-price-reconciliation-coverage`): `tools/ledger_reconcile.py`,
+  `docs/fill_convention.md`, `docs/adr/0001-zero-closed-forward-trades.md`. One commit on
+  `origin/main` (`48ea4b3`), no foreign history.
+- `fix/protected-path-guard-stale-branch` (6 files) is still committed locally and unpushed —
+  it was out of scope for this turn and is unchanged.
+
+Neither PR claims a gate now passes: T4 still measures `within=17.6%` against an 80% hurdle
+and T1 still has `closed_tests=0`. Both fixes remove measurement defects, not evidence
+requirements.
