@@ -211,3 +211,38 @@ def test_render_applies_the_quarantine_after_the_falsifier_pass():
     assert render_body.index("apply_price_identity_quarantine(rows)") > \
         render_body.index("apply_falsifiers(rows)")
     assert '"quarantine": price_identity_quarantine_block(rows)' in render_body
+
+
+# --------------------------------------------------------------------------
+# the status order the page sorts by
+# --------------------------------------------------------------------------
+def test_status_order_includes_quarantined_last():
+    """render() sorts rows, pills and alias fallbacks by STATUSES.index(status).
+    An unknown status raises mid-render: the first cut of this fix crashed the
+    regen here, after every unit test of apply/export passed."""
+    assert "QUARANTINED" in H.STATUSES
+    assert H.STATUSES[-1] == "QUARANTINED"
+    assert H.STATUSES.index("QUARANTINED") > H.STATUSES.index("RETIRED")
+
+
+def test_pill_sort_accepts_a_quarantined_bucket():
+    counts = {"QUARANTINED": 4, "OBSERVE": 70, "ELIMINATED": 98}
+    order = sorted(counts.items(), key=lambda kv: H.STATUSES.index(kv[0]))
+    assert [k for k, _ in order] == ["OBSERVE", "ELIMINATED", "QUARANTINED"]
+
+
+def test_money_readiness_never_crowns_a_quarantined_row():
+    """A quarantined row can have the best n/t/mean in its class; it must not be
+    shown as the class's closest row to the gate."""
+    trade = [{"entry_ts": "2026-01-02", "net_pct": 1.0}]
+    rows = [
+        {"id": "Q", "name": "bad prices", "asset_class": "CRYPTO", "agent": "a",
+         "status": "QUARANTINED", "tier": "BACKTEST",
+         "evidence": {"n": 500, "t": 5.0, "mean_net_pct": 9.0, "trades": trade}},
+        {"id": "A", "name": "honest", "asset_class": "CRYPTO", "agent": "a",
+         "status": "OBSERVE", "tier": "BACKTEST",
+         "evidence": {"n": 100, "t": 2.0, "mean_net_pct": 0.5, "trades": trade}},
+    ]
+    out = H.money_readiness(rows)
+    picked = [x for x in out if x.get("class") == "CRYPTO"]
+    assert picked and picked[0].get("id") == "A"

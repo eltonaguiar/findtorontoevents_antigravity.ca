@@ -89,8 +89,11 @@ MANDATORY = ["id", "name", "asset_class", "side", "status", "rule",
              "data_source", "required_n", "falsifier"]
 CLASSES = ["CRYPTO", "EQUITY", "ETF", "FOREX", "COMMODITY", "BOND",
            "FUTURES", "PENNY", "MEMECOIN", "OPTIONS", "PREDICTION"]
+# QUARANTINED is last because it is a withholding, not a rank -- but it must be
+# IN this list: the page sorts rows, pills and alias fallbacks by
+# STATUSES.index(status), so an unknown status raises instead of rendering.
 STATUSES = ["PROVEN", "FORWARD", "CANDIDATE", "ACCUMULATING", "OBSERVE",
-            "ELIMINATED", "BLOCKED_ON_DATA", "GATE", "RETIRED"]
+            "ELIMINATED", "BLOCKED_ON_DATA", "GATE", "RETIRED", "QUARANTINED"]
 # A submitter's own ELIMINATED/RETIRED is a WITHDRAWAL, not a datum for the ladder.
 # The ladder may never promote a withdrawn row back up from its old ledger: R13_meme_rev
 # shipped ELIMINATED ("Artifact: sub-tick quantized prices ... retired pending tick-data
@@ -4242,7 +4245,9 @@ def money_readiness(rows):
         rs = [s for s in rows if s["asset_class"] == c]
         if not rs:
             continue
-        ev_rows = [s for s in rs if has_ledger(s)
+        # A quarantined row is retained for audit, never offered as a class's
+        # closest row to the gate: its prices cannot reproduce its return.
+        ev_rows = [s for s in rs if has_ledger(s) and s["status"] != "QUARANTINED"
                    and ((s.get("evidence") or {}).get("n") or 0) > 0]
         if not ev_rows:
             out.append({"class": c, "row": None,
@@ -6181,7 +6186,7 @@ def render(rows, errors, agents):
     # ---- TL;DR: what is actually best, per the published ladder ----
     tracked_all = [s for s in rows if has_ledger(s)
                    and ((s.get("evidence") or {}).get("n") or 0) > 0
-                   and s["status"] != "RETIRED"]
+                   and s["status"] not in ("RETIRED", "QUARANTINED")]
     tracked = [s for s in tracked_all
                if (s.get("benchmark") or {}).get("verdict") != "LAGS_BENCHMARK"
                and (s.get("benchmark") or {}).get("strat_ann_pct", 0) > 0]
