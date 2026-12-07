@@ -97,6 +97,13 @@ Exit code **0** = no pair ≥ 0.2; **1** = at least one violation. Wire this int
 - **Parameter sensitivity** (±20% on key thresholds).  
 - **Hold‑out** last 12 months (or 6 for very fast crypto) untouched until final gate.  
 - Optional: bootstrap on trade returns; deflated Sharpe / multiple‑testing awareness.
+- **Overlap-aware statistics (required when holds overlap).** If a rule can open a
+  position before the previous one closes, count **entry-month clusters**, not trades:
+  report a cluster-level t and a CI bootstrapped over whole months (≥ 6 clusters), and
+  require both the trade-level and clustered figures to clear the same bar. Counting
+  overlapping trades as independent understates variance by ~`sqrt(overlap)`; see
+  `updates/2026-12-07-frontier-gate-overlap-honesty.md` and
+  `tools/strategy_frontier_loop.py::_clustered_t`.
 
 ---
 
@@ -112,6 +119,7 @@ Exit code **0** = no pair ≥ 0.2; **1** = at least one violation. Wire this int
 
 - [ ] Signal definition distinct from existing templates  
 - [ ] Costs in the backtest  
+- [ ] Overlapping holds: clustered (entry-month) t and CI pass, not just trade-level  
 - [ ] IS + WF + final OOS summarized  
 - [ ] Correlation CSV passes `correlation_prune_strategies.py`  
 - [ ] Drawdown / exposure / liquidity addressed  

@@ -15,6 +15,15 @@ loop does that on a schedule, and it is deliberately hostile to its own results:
   * the pass bar is corrected for how many specs have been tested so far - a
     Bonferroni gate over the running count. Without it, testing 400 specs at
     t>=2 guarantees ~20 "discoveries" made of noise;
+  * the t-stat is clustered by ENTRY MONTH, not counted per trade. A family that
+    holds across overlapping entries (xs_momentum enters monthly and holds 21-63
+    bars, so 2-3 positions are open at once) is not n independent observations;
+    dividing by sqrt(n) over those trades inflates t by roughly sqrt(overlap).
+    Any family added to FAMILIES inherits this automatically through evaluate():
+    BOTH the raw OOS t and the entry-month clustered OOS t (>= 6 clusters) must
+    clear the same Bonferroni bar, and the bootstrap CI resamples whole entry
+    months rather than trades. Do not add a family that bypasses evaluate() -
+    that is the only path where the clustered rule is not enforced;
   * a survivor is a SEARCH_SURVIVOR, never an edge. It has to be forward-tested
     under the formal hypothesis protocol (M-107) before it can be claimed.
 

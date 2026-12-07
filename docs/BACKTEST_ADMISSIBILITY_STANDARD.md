@@ -43,6 +43,7 @@ Report IS/OOS: PF, WR, n, max DD **after** per-class costs:
 - **DSR** ≥ 0.90 (Tier-2) / 0.95 (Tier-1) — conservative `n_trials` = all variants ever tested.
 - **PBO** ≤ 0.10 (Tier-2) / 0.05 (Tier-1).
 - **SPA/Reality Check** when ≥2 strategies compete per class.
+- **Clustered t for overlapping holds** — when a new position opens before the previous one closes, the effective sample is the number of independent **entry periods**, not the number of trades. Report a t-stat and a bootstrap CI computed over **entry-month clusters** (≥6 clusters) alongside the trade-level figures, and require both to clear the same bar. Trade-level `sqrt(n)` on overlapping trades inflates t by roughly `sqrt(overlap)`; the measured case (12 of 28 apparent survivors were overlap artifacts) is in `updates/2026-12-07-frontier-gate-overlap-honesty.md`. Reference implementation: `tools/strategy_frontier_loop.py::_clustered_t` / `_clustered_bootstrap_ci` — any family added to its `FAMILIES` inherits the rule through `evaluate()`.
 
 Implementation: `rigorous_backtest_harness.py` (`run_backtest()`).
 

@@ -162,3 +162,20 @@ lower bound > 0, each against the current threshold.
 | Re-audit under the stricter gate | `strategy_frontier_loop.py --reaudit` | 28 re-scored, 7 clear |
 | Live digest | `strategy_frontier_loop.py --report` | 1,069 attempts, gate t>=4.07, 7 of 28, failure section only when non-empty |
 | Live failure lines | `grep -c '"failed": true' reports/frontier/tested.jsonl` | 0 (no regression on existing data) |
+
+---
+
+# Round 3 — the clustered-t rule is in the standards, not just this note
+
+The rule existed only in the loop's code and in this document, so a strategy family
+introduced anywhere else could still be admitted on an overlap-inflated t. It is now
+written where new families are specified:
+
+| doc | where | what it now says |
+|---|---|---|
+| `docs/BACKTEST_ADMISSIBILITY_STANDARD.md` | Stage 3 — Multiple-testing correction | Overlapping holds must report an entry-month clustered t plus a month-bootstrap CI, both clearing the same bar; references `_clustered_t` as the implementation a new family inherits. |
+| `docs/STRATEGY_DISCOVERY_PROTOCOL.md` | §7 Robustness & OOS + §9 submission checklist | Cluster-level t/CI required whenever holds overlap, with the `sqrt(overlap)` rationale and a checklist line. |
+| `tools/strategy_frontier_loop.py` | module docstring | A family added to `FAMILIES` inherits the rule through `evaluate()`; adding one that bypasses `evaluate()` is called out as the only hole. |
+
+No behaviour change — the gate already applies to every enumerated family. Verification:
+`py_compile tools/strategy_frontier_loop.py` OK.
