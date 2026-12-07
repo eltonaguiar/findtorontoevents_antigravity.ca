@@ -39,10 +39,16 @@ MODELS = {
     # 30B-A3B MoE (qwen3)
     "qwen30": ("sha256-58574f2e94b99fb9e4391408b57e5aeaaaec10f6384e9a699fc2cb43a5c8eabf",
                "qwen3:30b-a3b"),
+    # 20B MoE, 24 layers, MXFP4 experts
+    "gptoss20": ("sha256-8ecb5d4ad6172c63f9cbf1a07a04e525985a8a11a6e516da02b674c4010de716",
+                 "gpt-oss:20b"),
+    # small dense model, used as a speculative draft
+    "qwen3_4b": ("sha256-3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f",
+                 "qwen3:4b"),
 }
 
 # Every variant shares these; only the flagged knobs change.
-COMMON = ["-ngl", "99", "-c", "8192", "--host", "127.0.0.1"]
+COMMON = ["-ngl", "99", "--host", "127.0.0.1"]
 
 
 def kv_args(kv):
@@ -83,6 +89,10 @@ VARIANTS = {
     "ncmoe30_t16": ["-fa", "on", "-t", "16", "-ncmoe", "30"],
     # gpu-resident control at the same thread counts
     "fa_on_t4": ["-fa", "on", "-t", "4"],
+    # gpt-oss:20b has only 24 layers, so half-offload is -ncmoe 12
+    "ncmoe12_t8": ["-fa", "on", "-t", "8", "-ncmoe", "12"],
+    # speculative decoding: flags come from --draft, nothing extra here
+    "spec": [],
 }
 
 QUIZ = [
@@ -130,10 +140,16 @@ def http_json(url, payload=None, timeout=600):
         return json.loads(r.read().decode())
 
 
-def start_server(model_key, variant, port, log_path, kv="q8_0"):
+def start_server(model_key, variant, port, log_path, kv="q8_0", ctx=8192, draft=None,
+                 spec_type=None):
     blob = os.path.join(BLOB_DIR, MODELS[model_key][0])
-    cmd = ([BIN, "-m", blob, "--port", str(port), "--jinja"]
+    cmd = ([BIN, "-m", blob, "--port", str(port), "--jinja", "-c", str(ctx)]
            + COMMON + kv_args(kv) + VARIANTS[variant])
+    if draft:
+        cmd += ["-md", os.path.join(BLOB_DIR, MODELS[draft][0]), "-fa", "on"]
+    if spec_type:
+        # this build silently disables speculation without an explicit --spec-type
+        cmd += ["--spec-type", spec_type]
     log = open(log_path, "wb")
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=ENV)
     deadline = time.time() + 300
@@ -199,7 +215,8 @@ def run_variant(model_key, variant, port, args):
     log_path = f"/tmp/flag_sweep_{model_key}_{variant}.log"
     print(f"[{model_key}/{variant}] starting", flush=True)
     t0 = time.time()
-    proc, log = start_server(model_key, variant, port, log_path, args.kv)
+    proc, log = start_server(model_key, variant, port, log_path, args.kv,
+                             args.ctx, args.draft, args.spec_type)
     load_s = time.time() - t0
     try:
         # --- warmup
@@ -223,10 +240,10 @@ def run_variant(model_key, variant, port, args):
                 first_text = r.get("content", "")[:120]
         decode = statistics.median(samples)
 
-        # --- prompt speed on a ~4k token prompt
+        # --- prompt speed on a long prompt (default ~1k tokens, raise for depth tests)
         long_prompt = apply_template(port, [
             {"role": "user",
-             "content": FILLER * 12 + "\nSummarise the resolver loop above in one sentence."},
+             "content": FILLER * args.filler + "\nSummarise the resolver loop above in one sentence."},
         ])
         pp = complete(port, long_prompt, 1)
         ppt = pp.get("timings", {})
@@ -247,7 +264,9 @@ def run_variant(model_key, variant, port, args):
         rec = {
             "model": MODELS[model_key][1],
             "variant": variant,
-            "flags": ["-kv", args.kv] + VARIANTS[variant],
+            "flags": ["-kv", args.kv] + VARIANTS[variant]
+                     + (["--spec-type", args.spec_type] if args.spec_type else [])
+                     + (["-md", args.draft] if args.draft else []),
             "load_s": round(load_s, 1),
             "decode_tps": round(decode, 2),
             "decode_samples": [round(x, 2) for x in samples],
@@ -273,6 +292,13 @@ def main():
     ap.add_argument("--n-predict", type=int, default=220)
     ap.add_argument("--kv", default="q8_0", choices=["q8_0", "f16"],
                     help="KV cache type (q8_0 matches Ollama; f16 needed for -fa off)")
+    ap.add_argument("--ctx", type=int, default=8192)
+    ap.add_argument("--filler", type=int, default=12,
+                    help="repeat count for the long prompt (12 ~= 1k tokens, 200 ~= 17k)")
+    ap.add_argument("--draft", default=None,
+                    help="model key to use as a speculative-decoding draft (e.g. qwen3_4b)")
+    ap.add_argument("--spec-type", default=None,
+                    help="draft-simple | ngram-simple | draft-mtp ... (required to enable speculation)")
     ap.add_argument("--quiz", action="store_true")
     ap.add_argument("--quiz-tokens", type=int, default=200)
     ap.add_argument("--out", default="/tmp/flag_sweep.json")
@@ -281,7 +307,7 @@ def main():
     if args.model == "both":
         models = ["coder30", "qwen35"]
     elif args.model == "all":
-        models = list(MODELS)
+        models = ["coder30", "qwen35", "qwen30", "gptoss20"]
     else:
         models = [args.model]
 

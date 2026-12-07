@@ -1,0 +1,337 @@
+{
+  "measured": "2026-12-07 follow-up",
+  "host": "GB10; 10x Cortex-X925 @3.9GHz (cpus 5-9,15-19) + 10x Cortex-A725 @2.808GHz (cpus 0-4,10-14)",
+  "harness": "reports/localmodelbench_2026-12-06/flag_sweep.py (--ctx/--filler/--draft/--spec-type)",
+  "thread_curve_ollama_cpu": {
+    "None": {
+      "median": 16.51,
+      "runs": [
+        2.07,
+        25.4,
+        16.51
+      ]
+    },
+    "4": {
+      "median": 24.76,
+      "runs": [
+        24.7,
+        24.8,
+        24.76
+      ]
+    },
+    "6": {
+      "median": 31.89,
+      "runs": [
+        27.58,
+        32.03,
+        31.89
+      ]
+    },
+    "8": {
+      "median": 37.94,
+      "runs": [
+        38.9,
+        35.89,
+        37.94
+      ]
+    },
+    "10": {
+      "median": 39.34,
+      "runs": [
+        39.34,
+        38.88,
+        39.5
+      ]
+    },
+    "12": {
+      "median": 36.82,
+      "runs": [
+        36.82,
+        37.08,
+        36.5
+      ]
+    },
+    "16": {
+      "median": 37.64,
+      "runs": [
+        37.64,
+        37.06,
+        37.99
+      ]
+    },
+    "20": {
+      "median": 29.88,
+      "runs": [
+        29.88,
+        23.0,
+        30.01
+      ]
+    }
+  },
+  "thread_curve_warmup_corrected": {
+    "None": {
+      "median": 26.25,
+      "runs": [
+        26.25,
+        25.53,
+        29.24
+      ]
+    },
+    "8": {
+      "median": 36.19,
+      "runs": [
+        36.19,
+        36.18,
+        36.47
+      ]
+    },
+    "10": {
+      "median": 39.26,
+      "runs": [
+        39.66,
+        39.26,
+        38.11
+      ]
+    },
+    "20": {
+      "median": 30.59,
+      "runs": [
+        25.22,
+        33.66,
+        30.59
+      ]
+    }
+  },
+  "runs": [
+    {
+      "model": "qwen3:30b-a3b",
+      "variant": "base",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "auto"
+      ],
+      "note": "",
+      "decode_tps": 87.46,
+      "prefill_tps": 3007.66,
+      "quiz": null
+    },
+    {
+      "model": "qwen3:30b-a3b",
+      "variant": "ncmoe30_t8",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "8",
+        "-ncmoe",
+        "30"
+      ],
+      "note": "",
+      "decode_tps": 56.85,
+      "prefill_tps": 1543.84,
+      "quiz": null
+    },
+    {
+      "model": "qwen3.5:35b-a3b",
+      "variant": "base",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "auto"
+      ],
+      "note": "ctx 32768, 17k-token prompt",
+      "decode_tps": 78.6,
+      "prefill_tps": 2511.07,
+      "quiz": null
+    },
+    {
+      "model": "qwen3.5:35b-a3b",
+      "variant": "ncmoe30_t8",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "8",
+        "-ncmoe",
+        "30"
+      ],
+      "note": "ctx 32768, 17k-token prompt",
+      "decode_tps": 56.34,
+      "prefill_tps": 1203.69,
+      "quiz": null
+    },
+    {
+      "model": "gpt-oss:20b",
+      "variant": "base",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "auto"
+      ],
+      "note": "24-layer model, half-offload = -ncmoe 12",
+      "decode_tps": 60.31,
+      "prefill_tps": 3797.64,
+      "quiz": null
+    },
+    {
+      "model": "gpt-oss:20b",
+      "variant": "ncmoe12_t8",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "8",
+        "-ncmoe",
+        "12"
+      ],
+      "note": "24-layer model, half-offload = -ncmoe 12",
+      "decode_tps": 48.69,
+      "prefill_tps": 2269.71,
+      "quiz": null
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t8",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "8",
+        "-ncmoe",
+        "30"
+      ],
+      "note": "taskset -c 5-9,15-19 (10 big cores), -t 8",
+      "decode_tps": 56.83,
+      "prefill_tps": 1610.9,
+      "quiz": null
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t8",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "8",
+        "-ncmoe",
+        "30"
+      ],
+      "note": "taskset -c 5-9,15-19, -t 8, repeat",
+      "decode_tps": 55.27,
+      "prefill_tps": 1608.67,
+      "quiz": null
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t10",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "10",
+        "-ncmoe",
+        "30"
+      ],
+      "note": "taskset -c 5-9,15-19, -t 10 (threads == cores)",
+      "decode_tps": 13.59,
+      "prefill_tps": 1598.87,
+      "quiz": null
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t10",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "10",
+        "-ncmoe",
+        "30"
+      ],
+      "note": "taskset -c 5-9,15-19, -t 10, repeat",
+      "decode_tps": 15.38,
+      "prefill_tps": 1617.01,
+      "quiz": null
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t10",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "-fa",
+        "on",
+        "-t",
+        "10",
+        "-ncmoe",
+        "30"
+      ],
+      "note": "unpinned, -t 10 on a 20-core box",
+      "decode_tps": 55.98,
+      "prefill_tps": 728.06,
+      "quiz": null
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "spec",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "--spec-type",
+        "draft-simple",
+        "-md",
+        "qwen3_4b"
+      ],
+      "note": "--spec-type draft-simple, qwen3:4b draft",
+      "decode_tps": 31.18,
+      "prefill_tps": 2438.59,
+      "quiz": null
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "spec",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "--spec-type",
+        "ngram-simple"
+      ],
+      "note": "--spec-type ngram-simple, no draft",
+      "decode_tps": 86.88,
+      "prefill_tps": 3064.38,
+      "quiz": null
+    },
+    {
+      "model": "qwen3:30b-a3b",
+      "variant": "spec",
+      "flags": [
+        "-kv",
+        "q8_0",
+        "--spec-type",
+        "ngram-simple"
+      ],
+      "note": "--spec-type ngram-simple, no draft",
+      "decode_tps": 85.37,
+      "prefill_tps": 3020.77,
+      "quiz": null
+    }
+  ]
+}

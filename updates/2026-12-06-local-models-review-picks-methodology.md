@@ -262,3 +262,99 @@ the useful-throughput table at 83.1 despite slower raw decode.
 
 Harness: `reports/localmodelbench_2026-12-06/flag_sweep.py`; raw runs in
 `reports/localmodelbench_2026-12-06/flag_sweep_results_2026-12-07.json`.
+
+---
+
+## 10. Follow-up: thread headroom, affinity and speculation (2026-12-07)
+
+Section 9 left two questions open — is `-t 8` really the right number, and can speculative
+decoding get past the bandwidth ceiling? Both are answered, and the first one has a sharper
+answer than expected.
+
+### The core layout explains the thread curve
+
+The GB10 has 20 cores in two clusters, and they are not numbered in order:
+
+| cluster | cores | cpus | max clock |
+|---|---|---|---|
+| Cortex-X925 (performance) | 10 | 5-9, 15-19 | 3.9 GHz |
+| Cortex-A725 (efficiency) | 10 | 0-4, 10-14 | 2.808 GHz |
+
+Thread curve on `qwen3:4b`, forced CPU-only (`num_gpu: 0`), warm-up run discarded first,
+median of three 64-token generations:
+
+| `num_thread` | tok/s |
+|---|---:|
+| default (Ollama picks 20) | 26.3 |
+| 4 | 24.8 |
+| 6 | 31.9 |
+| 8 | 36.2 |
+| **10** | **39.3** |
+| 12 | 36.8 |
+| 16 | 37.6 |
+| 20 | 30.6 |
+
+Ten threads is the peak, eight is within noise of it, and the default of 20 is 25 % below the
+best achievable — Ollama's own journal confirms it reads "n_threads = 20" when the request does
+not set one. `-t 4` is the worst non-default value because threads 0-3 are all efficiency cores.
+
+### The real rule: threads must not equal the cores available
+
+Pinning the MoE-offload run to the ten performance cores did **not** help, and pinning ten
+threads to those ten cores collapsed it:
+
+| `-ncmoe 30` config | decode tok/s |
+|---|---:|
+| 8 threads, unpinned | 60.0 / 56.7 / 56.8 / 55.3 |
+| 8 threads, pinned to the 10 big cores | 56.8 / 55.3 |
+| 10 threads, unpinned (20 cores visible) | 56.3 / 56.0 |
+| **10 threads, pinned to exactly 10 cores** | **13.6 / 15.4** |
+| **20 threads on 20 cores** | **15.2** |
+
+Two independent configurations land on ~15 tok/s, and both are exactly "as many threads as the
+process has CPUs". Leaving two cores free restores 55-60 tok/s. So affinity is not the lever —
+headroom is. ggml's workers spin between MoE barriers, and once every core is occupied the
+scheduler preempts a spinning worker, so every barrier pays for a context switch.
+
+**Recipe: `-t 8` / `"num_thread": 8`, no `taskset`.** It is the value that both matches the
+measured optimum and leaves the headroom the barrier code needs.
+
+### `-ncmoe` generalises, and still loses
+
+| model | full GPU | `-ncmoe` | decode delta | prefill delta |
+|---|---:|---:|---:|---:|
+| `qwen3:30b-a3b` (30 of 48 layers) | 87.5 | 56.9 | −35 % | 3008 → 1544 |
+| `gpt-oss:20b` (12 of 24 layers) | 60.3 | 48.7 | −19 % | 3798 → 2270 |
+| `qwen3.5:35b-a3b` at 32k (30 of 48) | 78.6 | 56.3 | −28 % | 2511 → 1204 |
+
+The 32k run is the one that could have justified offload, and the full-GPU version is healthy
+there: no OOM, 2511 tok/s prefill, 78.6 decode. With 112 GB free there is no context size that
+forces experts onto the CPU, so offload remains a pure loss.
+
+### Speculative decoding: nothing for prose, and a weak draft is a trap
+
+The first attempt at this measured "no change" and was wrong — this llama.cpp build requires an
+explicit `--spec-type`. Without it, the draft model loads, llama.cpp logs
+`no implementations specified for speculative decoding`, and silently decodes normally:
+
+| config | decode tok/s | vs baseline |
+|---|---:|---:|
+| baseline `qwen3-coder:30b` | 89.1 | — |
+| `--spec-type draft-simple`, draft `qwen3:4b` | **31.2** | −65 % |
+| `--spec-type ngram-simple` (no draft) | 86.9 | −2.5 % |
+| `--spec-type ngram-simple` on `qwen3:30b-a3b` | 85.4 | −2.4 % |
+
+A 4B draft model is not free — it has to be run and its tokens checked — and on free-form prose
+the two models diverge immediately, so almost nothing is accepted and the whole thing is slower
+than plain decoding. Self-speculation from context n-grams finds nothing to accept either.
+Speculation pays on code and repetitive structure with a matched draft; it does not help the
+review workload. The ~90 tok/s bandwidth ceiling stands.
+
+### Net effect on the panel
+
+Nothing changes: keep the defaults with all layers on the GPU, set 8 threads the moment CPU does
+work, never `-ncmoe` and never `-fa off`. Affinity and speculation are both dead ends here, and
+the ceiling is memory bandwidth, not scheduling.
+
+Harness gained `--ctx`, `--filler`, `--draft` and `--spec-type`; annotated runs in
+`reports/localmodelbench_2026-12-06/flag_sweep_results_2026-12-07b.json`.
