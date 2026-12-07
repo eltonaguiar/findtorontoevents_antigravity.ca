@@ -11,6 +11,13 @@ docs/strategy_hub/strategies.html + strategies_hub.json.
   python3 tools/strategy_hub.py --seed-self # (re)write buffy's submission from
                                             # research/theory_registry_2026_12_03.py
 
+The last word on a row's status is the price-identity quarantine registry
+(docs/strategy_hub/price_identity_quarantine.json): a listed row is published
+QUARANTINED with counts_as_evidence=false and its pre-quarantine status, because
+its stated return is not derivable from its own quoted prices. Keeping that
+judgement in a checked-in registry rather than a hand edit is what makes it
+travel through a regen and a mirror.
+
 PAPER ONLY. The hub never promotes anything: a status is computed from the
 submitted evidence or copied verbatim from a submission that carries it.
 """
@@ -33,6 +40,10 @@ HUB = os.path.join(ROOT, "docs", "strategy_hub")
 SUB = os.path.join(HUB, "submissions")
 REGISTRY = os.path.join(ROOT, "research", "theory_registry_2026_12_03.py")
 BOOK = os.path.join(ROOT, "paper_trading", "theory_lab", "book_state.json")
+# The declared price-identity quarantine (row id -> reason/status/date). Checked
+# in, not generated: the review site's ledger of record carries the same four
+# rows, and this file is how that judgement reaches the export on every regen.
+QUARANTINE_PATH = os.path.join(HUB, "price_identity_quarantine.json")
 # Code/JSON provenance links resolve to the source repo, not to a repo-absolute
 # /code/... path (which 404s on GitHub Pages). Use blob URLs for files that live
 # in the repo tree but are NOT deployed under the pages site.
@@ -51,6 +62,14 @@ if str(ROOT) not in sys.path:
 # module object, and an ``except MissingCostError`` in one copy then silently
 # misses the error raised by the other (see tools/hub_row_reconcile.py). The
 # local imports further down still add tools/ when a script-mode module needs it.
+#
+# Review-site-only status gate, deliberately NOT applied here: the review repo
+# (antigravity_review_Nov192026) additionally demotes every CANDIDATE that fails
+# its own PBO/DSR gate (docs/status_gate_report.json) -- measured 2026-12-07, its
+# ledger carried 0 CANDIDATE against 21 here on the same ledgers. That is a
+# review-site policy, not an upstream fact, so a mirror of these artifacts into
+# the review repo must re-run the review gate. The price-identity quarantine is
+# different: it is applied by this generator, so it travels with the data.
 try:  # package layout (tests, readers)
     from tools.pbo_gate import apply as apply_pbo_gate  # noqa: E402
 except ImportError:  # script layout (python3 tools/strategy_hub.py)
@@ -1024,6 +1043,80 @@ def apply_falsifier_defaults(rows):
                 "testable condition (original text kept in falsifier_caveat)")
             applied += 1
     return applied
+
+
+QUARANTINE_REQUIRED = ("id", "status_before_quarantine", "quarantine_reason",
+                       "quarantined_at")
+
+
+def load_price_identity_quarantine(path=None):
+    """Read the declared price-identity quarantine.
+
+    Returns (document, {row_id: entry}). Fail-closed on purpose: a missing or
+    malformed registry raises instead of publishing a hub with no quarantine and
+    no signal, which is the regression this mechanism exists to prevent. Each
+    entry pins the status the row held when the quarantine was decided; deriving
+    it from a later ladder would rewrite the history the review ledger records.
+    """
+    path = path or QUARANTINE_PATH
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    if doc.get("schema") != "price-identity-quarantine/1":
+        raise ValueError("%s: schema must be price-identity-quarantine/1" % path)
+    entries = {}
+    for e in doc.get("rows") or []:
+        if not isinstance(e, dict):
+            raise ValueError("%s: quarantine entry is not an object: %r" % (path, e))
+        missing = [k for k in QUARANTINE_REQUIRED if not str(e.get(k) or "").strip()]
+        if missing:
+            raise ValueError("%s: quarantine entry %r is missing %s"
+                             % (path, e.get("id") or e, ", ".join(missing)))
+        rid = str(e["id"]).strip()
+        if rid in entries:
+            raise ValueError("%s: duplicate quarantine entry for %r" % (path, rid))
+        entries[rid] = {k: str(e[k]).strip() for k in QUARANTINE_REQUIRED}
+    return doc, entries
+
+
+def apply_price_identity_quarantine(rows, path=None):
+    """Stamp every registry row QUARANTINED; return (applied_ids, missing_ids).
+
+    This is the LAST status writer: it runs after the ladder, the falsifier kill
+    switch and the PBO gate, because a quarantined row's label must not be
+    re-derived from the series the quarantine rejects. Idempotent: a row that
+    already carries status_before_quarantine keeps it.
+    """
+    doc, entries = load_price_identity_quarantine(path)
+    by_id = {s.get("id"): s for s in rows if s.get("id") is not None}
+    missing = sorted(set(entries) - set(by_id))
+    applied = []
+    for rid, e in entries.items():
+        s = by_id.get(rid)
+        if s is None:
+            continue
+        if not s.get("status_before_quarantine"):
+            s["status_before_quarantine"] = e["status_before_quarantine"]
+        s["status"] = "QUARANTINED"
+        s["quarantined"] = True
+        s["counts_as_evidence"] = False
+        s["quarantine_reason"] = e["quarantine_reason"]
+        s["quarantined_at"] = e["quarantined_at"]
+        applied.append(rid)
+    return applied, missing
+
+
+def price_identity_quarantine_block(rows, doc=None):
+    """The hub-level quarantine record: which rows, when, under what policy."""
+    q = [s for s in rows if s.get("quarantined")]
+    if not q:
+        return None
+    if doc is None:
+        doc, _ = load_price_identity_quarantine()
+    ats = sorted(str(s.get("quarantined_at")) for s in q if s.get("quarantined_at"))
+    return {"at": ats[-1] if ats else None, "count": len(q),
+            "rows": sorted(s["id"] for s in q),
+            "policy": doc.get("policy"),
+            "registry": "docs/strategy_hub/price_identity_quarantine.json"}
 
 
 def bracket_audit(rows):
@@ -5205,6 +5298,22 @@ def render(rows, errors, agents):
         counts = {}
         for _s in rows:
             counts[_s["status"]] = counts.get(_s["status"], 0) + 1
+    # Price-identity quarantine: the LAST status writer. A row whose stated
+    # return cannot be reproduced from its own quoted prices is retained for
+    # audit but must never be read as evidence. The registry -- not this code --
+    # carries which rows and why, so the quarantine survives a regen and a
+    # mirror instead of being re-applied by hand. See
+    # docs/strategy_hub/price_identity_quarantine.json.
+    _quarantined, _quarantine_missing = apply_price_identity_quarantine(rows)
+    if _quarantine_missing:
+        raise SystemExit("price-identity quarantine names row(s) the hub does not "
+                         "publish: %s" % ", ".join(_quarantine_missing))
+    if _quarantined:
+        counts = {}
+        for _s in rows:
+            counts[_s["status"]] = counts.get(_s["status"], 0) + 1
+        print("price-identity quarantine: %d row(s) held out of evidence (%s)"
+              % (len(_quarantined), ", ".join(sorted(_quarantined))))
     # Cross-row ledger siblings (identical / contained / overlapping ledgers) are
     # stamped before the payload is written so the chip, the drilldown and the
     # machine-readable hub all carry the same disclosure.
@@ -5248,6 +5357,7 @@ def render(rows, errors, agents):
         "variants_tried_summary": variants_summary(rows),
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
+        "quarantine": price_identity_quarantine_block(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
         "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"],
                         "asset_class": s.get("asset_class"),
@@ -6656,6 +6766,7 @@ th{background:#21262d;position:sticky;top:0}
 .s-ACCUMULATING{color:#e3b341}.s-OBSERVE{color:#8b949e}.s-ELIMINATED{color:#f85149}
 .s-BLOCKED_ON_DATA{color:#db6d28}
 .s-GATE{color:#a371f7}.s-RETIRED{color:#6e7681}
+.s-QUARANTINED{background:rgba(248,81,73,.16);color:#ff8b8b;border:1px solid rgba(248,81,73,.45)}
 .why{font-size:.72rem;color:#8b949e;max-width:260px}
 .whytext{color:#db6d28}
 .pill{display:inline-block;border:1px solid #30363d;border-radius:99px;padding:2px 9px;margin:2px;font-size:.78rem}
@@ -7263,7 +7374,7 @@ def write_units_summary(payload):
         b = s.get("benchmark") or {}
         _, det = row_split(ev.get("trades") or [])
         _last = last_closed_trade(s)
-        rows.append({
+        row = {
             "id": s.get("id"), "name": s.get("name"),
             "asset_class": s.get("asset_class"), "agent": s.get("agent"),
             "status": s.get("status"), "status_source": s.get("status_source"),
@@ -7303,7 +7414,17 @@ def write_units_summary(payload):
             "cost_bps_round_trip": s.get("cost_bps_rt"),
             "horizon": (s.get("horizon") or {}).get("label"),
             "evidence_tier": s.get("tier"),
-        })
+        }
+        # The quarantine fields travel with the row into the export. Only a
+        # quarantined row carries them: writing nulls on every other row would
+        # turn each mirror into a whitespace diff for no information.
+        if s.get("quarantined"):
+            row["quarantined"] = True
+            row["counts_as_evidence"] = s.get("counts_as_evidence", False)
+            row["status_before_quarantine"] = s.get("status_before_quarantine")
+            row["quarantine_reason"] = s.get("quarantine_reason")
+            row["quarantined_at"] = s.get("quarantined_at")
+        rows.append(row)
     out = {
         "protocol": "strategy-summary/v1",
         "generated_at": payload["generated_at"],
@@ -7339,6 +7460,16 @@ def write_units_summary(payload):
                 "meaning": "round-trip cost already deducted from mean_net_pct_per_trade"},
             "ladder_recomputed": {"unit": "status",
                 "meaning": "the published ladder re-applied to this row's own evidence"},
+            "quarantined": {"unit": "boolean",
+                "meaning": "true when the row failed price identity; retained for audit, never as evidence"},
+            "counts_as_evidence": {"unit": "boolean",
+                "meaning": "false on a quarantined row: its trades, t and DSR are not evidence of edge"},
+            "status_before_quarantine": {"unit": "status",
+                "meaning": "the status the row held when the quarantine was decided"},
+            "quarantine_reason": {"unit": "text",
+                "meaning": "why the row's stated return is not derivable from its quoted prices"},
+            "quarantined_at": {"unit": "ISO-8601 UTC timestamp",
+                "meaning": "when the quarantine was decided"},
         },
         "counts": payload["status_counts"],
         "class_performance": payload["class_performance"],
@@ -8341,6 +8472,17 @@ def main():
               % (len(_pbo_demoted),
                  ", ".join("%s x%d" % (k, v) for k, v in sorted(_why.items(), key=lambda x: -x[1]))
                  or "; ".join(_pbo_errors)[:160] or "unclassified"))
+    # The quarantine registry must name rows this hub publishes. A stale id is a
+    # silent un-quarantine: the row fails price identity and the artifact says
+    # nothing, so --check fails on it instead of letting a regen drop it.
+    try:
+        _q_doc, _q_entries = load_price_identity_quarantine()
+        _q_missing = sorted(set(_q_entries) - {s.get("id") for s in rows
+                                               if not is_alias(s)})
+        for _q_id in _q_missing:
+            errors.append("price-identity quarantine names unknown row %r" % _q_id)
+    except (OSError, ValueError) as _q_exc:
+        errors.append("price-identity quarantine registry unreadable: %s" % _q_exc)
     if a.check:
         for e in errors:
             print("ERROR", e)

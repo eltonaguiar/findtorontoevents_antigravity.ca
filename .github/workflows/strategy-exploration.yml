@@ -88,7 +88,11 @@ jobs:
           shopt -s nullglob
           hub_files=()
           if [[ "${{ steps.gate.outputs.hub_canonical }}" == "true" ]]; then
-            hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json)
+            # strategies.json (the machine export a mirror copies) and
+            # drilldown_v4.html carry the same row statuses as the hub. When they
+            # lag, a mirror publishes the pre-quarantine status for rows the hub
+            # calls QUARANTINED, so all four generated artifacts move together.
+            hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html)
           else
             echo "Stale hub blocked from this commit (anchor gate did not pass)"
           fi

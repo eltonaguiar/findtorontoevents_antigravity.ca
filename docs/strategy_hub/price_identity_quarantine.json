@@ -1,0 +1,32 @@
+{
+  "_comment": "The price-identity quarantine. A row listed here is published with status QUARANTINED, counts_as_evidence=false and the fields below instead of whatever status the ladder computed: its stated return is not derivable from its own quoted entry/exit prices, so a t-stat or DSR on that series measures the data defect, not the market. The review site's ledger of record (antigravity_review_Nov192026 docs/strategies_hub.json, commit 00f05e7) carries the same four rows with these same reasons and timestamps; keeping the registry here is what makes the quarantine travel through a regen and a mirror instead of being re-applied by hand. Remove an entry only with the evidence that the row's price identity now reproduces.",
+  "schema": "price-identity-quarantine/1",
+  "policy": "QUARANTINED rows fail price identity: the stated return is not derivable from the quoted entry/exit prices. They are retained for audit with counts_as_evidence=false and must not be read as evidence of edge or promoted to a gate status.",
+  "registry_path": "docs/strategy_hub/price_identity_quarantine.json",
+  "rows": [
+    {
+      "id": "ET-05",
+      "status_before_quarantine": "OBSERVE",
+      "quarantine_reason": "damped SPY return ratio 0.77, undeclared - price identity fails",
+      "quarantined_at": "2026-12-07T21:03:18Z"
+    },
+    {
+      "id": "FU-04",
+      "status_before_quarantine": "ACCUMULATING",
+      "quarantine_reason": "price column is the NQ leg while gross is spread P&L - price identity fails",
+      "quarantined_at": "2026-12-07T21:03:18Z"
+    },
+    {
+      "id": "HERMES-CRYPTO-VOLTREND20",
+      "status_before_quarantine": "ELIMINATED",
+      "quarantine_reason": "gross not derivable from BTC prices (r=0.19; implied 86-day window vs a 21-day hold) - price identity fails",
+      "quarantined_at": "2026-12-07T21:03:18Z"
+    },
+    {
+      "id": "R13_meme_rev",
+      "status_before_quarantine": "ELIMINATED",
+      "quarantine_reason": "exit_px copied from entry on 45% of trades - price identity fails",
+      "quarantined_at": "2026-12-07T21:03:18Z"
+    }
+  ]
+}
