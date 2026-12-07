@@ -8294,12 +8294,53 @@ def main():
     rows = apply_code_links(rows)
     rows = apply_variants_provenance(rows)
     n_bad_links = report_code_links(rows)
+    # Produce the PBO CSCV artifact from the SAME ledgers this regen publishes,
+    # then judge with it. Without a producer every plain regen demoted all
+    # CANDIDATE rows with the uninformative reason "pbo_unavailable"; with one
+    # that can lag the ledger the gate would hash a stale matrix. A producer that
+    # cannot run is a build failure, not a licence to rewrite 27 statuses.
+    try:  # package layout (tests, readers)
+        from tools.pbo_cscv_artifact import ensure as _ensure_pbo_cscv
+    except ImportError:  # script layout (python3 tools/strategy_hub.py)
+        from pbo_cscv_artifact import ensure as _ensure_pbo_cscv
+    try:
+        # Judge the same rows the hub publishes: alias declarations are fleet facts, not
+        # strategies, and including them changes the matrix and breaks digest parity
+        # between the artifact and strategies_hub.json.
+        print(_ensure_pbo_cscv([_r for _r in rows if not is_alias(_r)], write=not a.check))
+        try:
+            from tools.pbo_gate import load_valid as _pbo_load_valid
+        except ImportError:
+            from pbo_gate import load_valid as _pbo_load_valid
+        _pbo_art, _pbo_errs = _pbo_load_valid()
+        if _pbo_art is None:
+            print("ERROR pbo cscv artifact does not validate: %s"
+                  % ("; ".join(_pbo_errs)[:300] or "unknown"))
+            if not a.check:
+                raise SystemExit(2)
+    except SystemExit:
+        raise
+    except Exception as _pbo_exc:  # noqa: BLE001 - surfaced, never swallowed
+        print("ERROR pbo cscv producer failed: %r" % (_pbo_exc,))
+        if not a.check:
+            raise SystemExit(2)
     # Last writer wins on purpose: this pass runs after every ladder, hygiene and
     # forward pass, so no earlier promotion survives without the PBO artifact.
     rows, _pbo_demoted, _pbo_errors = apply_pbo_gate(rows)
     if _pbo_demoted:
+        # Name the actual per-row reasons. The old fallback text said "no validated
+        # CSCV artifact" whenever the errors list was empty, i.e. precisely when a
+        # VALID artifact had demoted rows - the message contradicted the evidence.
+        _why = {}
+        for _r in rows:
+            if str(_r.get("id")) in set(_pbo_demoted):
+                for _g in (_r.get("gate_reasons") or ["unknown"]):
+                    _k = _g.split(":")[0] if not _g.startswith("pbo above") else "pbo above 0.05"
+                    _why[_k] = _why.get(_k, 0) + 1
         print("pbo gate: %d row(s) capped at OBSERVE (%s)"
-              % (len(_pbo_demoted), "; ".join(_pbo_errors)[:160] or "no validated CSCV artifact"))
+              % (len(_pbo_demoted),
+                 ", ".join("%s x%d" % (k, v) for k, v in sorted(_why.items(), key=lambda x: -x[1]))
+                 or "; ".join(_pbo_errors)[:160] or "unclassified"))
     if a.check:
         for e in errors:
             print("ERROR", e)

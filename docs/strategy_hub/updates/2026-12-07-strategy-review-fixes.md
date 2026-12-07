@@ -743,3 +743,65 @@ NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).
   (ELIMINATED 100, ACCUMULATING 57, BLOCKED_ON_DATA 35, OBSERVE 65, GATE 4, CANDIDATE 27, RETIRED 8).
   Only 5 hub rows differ from the previous hub: HERMES-N02..N05 (this fix) and CM-03's benchmark
   (bench_ann 8.1 -> 8.2, a market-data refresh, not a strategy change).
+
+### Cycle 59 (2026-12-07 17:10-21:00 EST) - PBO gate: CSCV producer shipped; 27 CANDIDATEs judged, 6 demoted
+
+Closes the cycle-58 open lead (d), "pbo CSCV artifact producer". Until now `tools/pbo_gate.py` failed closed on a
+missing `docs/strategy_hub/pbo_cscv.json`, so any plain regen demoted ALL 27 CANDIDATE rows with the
+uninformative reason "pbo_unavailable". Measured on the committed hub: absent artifact -> 27/27 demoted.
+`tools/pbo_cscv.py` already existed in origin/main as the repo's CSCV *library* (compute_pbo, Sharpe-based,
+S=16) - it was left untouched; this cycle adds the artifact *producer* beside it.
+
+**Producer and conventions (pre-declared in the file, not tuned after the result).**
+`tools/pbo_cscv_artifact.py` builds M[t, n] from the hub's own retained ledgers: 143 monthly blocks
+2015-01..2026-11, configs = hub rows with >= 12 dated closed trades in the window (exact duplicate fills
+removed: 1), cell = mean net_pct of that month's trades, 0.0 for a month with no trade (capital idle).
+S = 8 contiguous blocks, all C(8,4) = 70 IS/OOS splits; performance per split = mean of block values;
+PBO = fraction of splits where the IS winner's OOS rank is below the median.
+
+**Measured, canonical cell:** pbo = 0.000, N = 219 configs, 70 splits, 77 hub rows excluded (< 12 dated
+trades in window), matrix 143 x 219 retained with sha256 1bdba9c4... (295 KB) so the gate can hash it.
+Selection is concentrated: BH-BTC 38/70, BH-NVDA 23/70, HERMES-N05 6/70, CRYPTO_BB_BREAKOUT 3/70.
+
+**Implementation validated on synthetic data before any real number was quoted** (`--selftest`): pure-noise
+selection 0.686 (overfitting detected), one persistent-edge config 0.000, regime-flip pair 0.729. A CSCV that
+could not separate those three would have produced a meaningless 0.000 on the real board.
+
+**Gate verified BOTH ways.** Absent artifact -> 27/27 CANDIDATEs capped at OBSERVE. Present artifact -> 6 capped:
+HERMES-CRYPTO-MTF20-50 (row_pbo 0.457), HERMES-CRYPTO-MTF20-100 (0.343), HERMES-EQUITY-BRKOUT-TSLA20 (0.557),
+HERMES-EQUITY-BRKOUT-NVDA10 (0.657), R2_best_six_months (0.214), HERMES-N01 (0.057 - marginal). The other 21
+CANDIDATEs stayed. Status counts would move CANDIDATE 27 -> 21, OBSERVE 65 -> 71 on a full regen.
+Two failure shapes are visible in the ranks: TSLA20/NVDA10 sit in the bottom quintile in most splits
+(median rank 0.18 / 0.14), while MTF20-50/100 are usually top-quartile (median 0.81) but collapse in 34-46%
+of splits - regime instability, not a weak edge.
+
+**Sensitivity, and a disagreement recorded rather than resolved.** 18 cells (2 windows x 3 statistics x S =
+6/8/10) give PBO 0.000-0.100 and 20-27 of the 27 pre-gate CANDIDATEs surviving; the canonical cell is not a
+knife-edge result. But the repo's independent library (Sharpe statistic, S=16) returns PBO 0.0635 on the same
+matrix - ABOVE the gate's 0.05 global clause, which would demote all 27. tools/pbo_cscv.py's own docstring
+argues 0.05 is 10x stricter than the literature's 0.50 and "cannot be passed by any real strategy set"; the
+0.000-vs-0.0635 spread is evidence for that argument but is NOT resolved here: the gate's threshold was not
+changed, only supplied with an artifact, and both numbers are published for the gate's author.
+
+**Generator hook.** `tools/strategy_hub.py` now calls `ensure(...)` immediately before `apply_pbo_gate(rows)`,
+so the artifact can never lag the ledger it describes (a stale matrix fails the gate's sha256 check and would
+reintroduce the 27-demotion landmine). The producer is given the COUNTED rows (alias declarations excluded) so
+its ledger digest matches the published hub exactly (`--check` prints digest parity OK). If the producer raises
+or the artifact does not validate, the regen now ABORTS with exit 2 instead of silently rewriting 27 statuses:
+an unavailable gate must fail the build, not the data. The misleading log line "(no validated CSCV artifact)",
+printed even when a valid artifact had demoted rows, now names the real reasons ("pbo above 0.05 x6").
+
+**Local regen deliberately NOT published.** This Windows checkout's price panel (`data/cache/hub_scan`) holds 14
+symbols; a full regen here restates 159 rows' `price_reproduction` to "no panel for this symbol" and drops 83
+benchmark blocks (QQQ/IWM/AAPL/MSFT have no local series). The regenerated hub was therefore discarded and the
+committed hub left untouched; only code plus the artifact are published. The next regen on a machine with the
+full panel store (host/cron) will apply the 6 demotions automatically.
+
+**Regression found while diffing:** origin/main's committed hub still carries the PRE-cycle-58 fills
+(HERMES-N04 mean 1.5181, t 2.58; N03 1.9088; N05 8.1146) even though the fixed engines are on origin/main - a
+regen from origin/main restores the restated values (1.3751 / 2.32, 1.8011, 8.0329). The hub is stale against
+its own engines; a full-cache regen fixes it, and that regen is now safe to run because the PBO artifact is
+produced in the same pass.
+
+Files: tools/pbo_cscv_artifact.py (new), tools/strategy_hub.py (hook + message), docs/strategy_hub/pbo_cscv.json
+(new), docs/strategy_hub/pbo_cscv_matrix.csv (new).
