@@ -42,12 +42,17 @@ import os
 import sys
 from statistics import NormalDist
 
-try:  # run as a script (python tools/pick_rigor_gates.py) or imported as tools.*
-    from cost_gate_validation import (COST_FIELD, MissingCostError,
-                                      cost_for_trade, resolve_row_cost)
-except ImportError:  # pragma: no cover - exercised by the import layout, not logic
+# Prefer the `tools.` name when the package is importable: a test session that has
+# put tools/ on sys.path (many tests do) would otherwise bind a SECOND module object
+# named `cost_gate_validation`, and its MissingCostError is not the one
+# `tools.cost_gate_validation.MissingCostError` the caller catches. Script mode
+# (python tools/pick_rigor_gates.py) cannot import `tools.` and falls back below.
+try:
     from tools.cost_gate_validation import (COST_FIELD, MissingCostError,
                                             cost_for_trade, resolve_row_cost)
+except ImportError:  # pragma: no cover - script layout only
+    from cost_gate_validation import (COST_FIELD, MissingCostError,
+                                      cost_for_trade, resolve_row_cost)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 HUB = os.path.join(ROOT, "docs", "strategy_hub")
