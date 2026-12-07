@@ -132,7 +132,15 @@ REPORTS = REPO / "reports"
 # directory, so it is one more than the top-level blob count (475). The 474
 # bump was off by one for that reason; the nightly sign-coherence snapshot had
 # also landed without a bump (CI Tests red at 02:41, 03:20, 03:59 and 04:43Z).
-PARSED_ARTIFACT_COUNT = 475
+#
+# Re-measured 2026-12-07 09:10Z: 478. The 05:35Z note above says 476 but the
+# constant was left at 475, so the bump it described never landed and the test
+# kept failing on main (CI Tests red at 07:00Z and 07:44Z). This measurement is
+# taken on the rebased branch tip, which is what a `pull_request` checkout
+# tests: CI reported 478 on the merge commit while a bare branch checkout
+# measured 477, because main had gained one artifact in between. Always
+# re-measure AFTER rebasing, or the number describes a tree CI never sees.
+PARSED_ARTIFACT_COUNT = 478
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 

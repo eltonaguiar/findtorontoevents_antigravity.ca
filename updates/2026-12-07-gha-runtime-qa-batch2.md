@@ -279,6 +279,37 @@ job's `if:` compares the **exact** cron string, so both guards were updated in t
 edit — staggering the cron alone would have silently stopped the daily and weekly jobs
 from ever matching.
 
+## 10. `CI Tests` — the reports-inventory pin was red on main, not on this branch
+
+With §9 fixed, every PR gate went green except `CI Tests`, which failed on two tests in
+`tests/test_reports_json_parseable.py`:
+
+```
+AssertionError: 478 committed `reports/*.json` artifacts (source: git ls-files), pinned 475
+```
+
+This is **not** caused by this branch: main was already failing these two tests at
+07:00Z and 07:44Z. Two facts explain it:
+
+1. The 05:35Z comment says "Re-measured … 476" but the constant was left at `475`, so the
+   bump it described never landed.
+2. `pull_request` checks out the branch **merged with main**, so the pin has to describe
+   that tree. A bare branch checkout measured 477 while CI reported 478, because main had
+   gained one artifact in between.
+
+**Fix (`tests/test_reports_json_parseable.py`):** `PARSED_ARTIFACT_COUNT` 475 → 478,
+re-measured on a tree that includes main, with the comment corrected and the
+"re-measure after rebasing" rule recorded.
+
+**Worth a design decision by the owner:** the pin is an exact count over a corpus that
+this repo adds to most days (2,400 commits/day), and it is measured against a merge
+commit that moves between a PR opening and its CI run. That makes almost every open PR
+go red for a reason unrelated to its diff — and the guard has already been re-pinned
+387 → 397 → 462 → 464 → 469 → 470 → 471 → 475 → 478. The docstring rejects a floor
+("at least N parsed" would pass while N files went missing), which is a fair objection;
+recorded here rather than changed, because relaxing someone's guard is a policy call, not
+a CI fix.
+
 ## Verification performed
 
 | check | command | result |
@@ -295,7 +326,9 @@ from ever matching.
 | Minute-0 cron gate | `python3 tools/gha_stagger_minute_zero.py --verify` | 0 crons at minute 0 (was 2) |
 | cron ↔ `if:` consistency | parse `on.schedule` and match each string in the file | all 4 entries matched |
 | Hourly loop in production | run `47782119392` (head `6da5f51331`) | `Push attempt 1/8` → `Pushed successfully on attempt 1` → `Push succeeded on attempt 1`, **success** |
-| PR gates | PR #1544 required checks | see PR — the two failures above are fixed here |
+| PR gates | PR #1544 required checks | `guard-bare-git-add` and both `Workflow lint` runs now pass |
+| Reports pin | `pytest tests/test_reports_json_parseable.py -q` | 7 passed |
+| All touched tests | the three test files in this batch | 32 passed |
 | 403 detector | inline grep matrix over 4 sample messages | aborts on real 403/401, still retries transient errors |
 
 ## Reported, not fixed (needs a product decision)
