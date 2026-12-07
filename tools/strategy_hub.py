@@ -3302,16 +3302,51 @@ def write_trade_log(recs):
     return path
 
 
+# Canonical tiers a flat-export row may carry. Anything a submission puts in a
+# trade's `tier` field that is not one of these (None, or an exit label such as
+# 'pivot'/'loss') is not a tier at all and is exported as BACKTEST - the same
+# weakest-tier reading apply_evidence_hygiene() applies at row level. That keeps
+# the export total: 100% of rows carry a tier, and the split it reports is the
+# split the hub page's own _tier_mix() reports.
+ALL_TRADES_TIERS = ("BACKTEST", "PAPER_FORWARD", "LIVE_PAPER")
+
+
+def export_tier(t):
+    """Canonical tier for ONE trade in the flat all_trades export (never None).
+
+    Canonical spellings survive case-insensitively; 'bt'/'bar replay' collapse to
+    BACKTEST; a missing tier or an exit label falls back to BACKTEST. A trade
+    with no tier is weakest-tier evidence - it must not read as forward.
+    """
+    nt, _warn = _normalize_trade_tier(t if isinstance(t, dict) else {})
+    if nt is not None and str(nt).strip().upper() in ALL_TRADES_TIERS:
+        return str(nt).strip().upper()
+    return "BACKTEST"
+
+
+def trade_tier_counts(trades):
+    """Tier histogram of a trade list, keyed by every canonical tier name."""
+    counts = {name: 0 for name in ALL_TRADES_TIERS}
+    for t in trades:
+        counts[export_tier(t)] += 1
+    return counts
+
+
+# `tier` is appended (not inserted) so every existing positional consumer of the
+# 13 identity/diagnostic columns keeps reading the same offsets.
 ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct",
                    "gross_pct", "cost_bps_rt", "exit_reason", "hold_days",
-                   "entry_px", "exit_px", "lev"]
+                   "entry_px", "exit_px", "lev", "tier"]
 
 
 def write_all_trades(rows, hub_dir=None):
     """Consolidate every row's evidence.trades[] into one strict-JSON + CSV pair.
 
     Each trade carries the identity fields plus the diagnostic pass-through
-    (gross_pct, cost_bps_rt, exit_reason, hold_days, entry_px, exit_px, lev).
+    (gross_pct, cost_bps_rt, exit_reason, hold_days, entry_px, exit_px, lev) and
+    the canonical `tier` (BACKTEST / PAPER_FORWARD / LIVE_PAPER). Without that
+    column a pooled statistic over the flat ledger cannot tell a bar replay from
+    a forward paper trade, so the export would be unusable for forward claims.
     Trades go through _normalize_trade() - the same canonicalisation the
     rendered rows use - so symbols/sides here match the page, and the JSON is
     written with allow_nan=False after _json_safe(), so it is strict JSON.
@@ -3343,6 +3378,9 @@ def write_all_trades(rows, hub_dir=None):
                 "entry_px": nx.get("entry_px"),
                 "exit_px": nx.get("exit_px"),
                 "lev": nx.get("lev") if nx.get("lev") is not None else nx.get("scale"),
+                # Always a canonical tier - see export_tier(). Never blank, so a
+                # ledger audit can split backtest from forward/paper per row.
+                "tier": export_tier(x),
             })
     recs.sort(key=lambda r: (str(r["strategy_id"] or ""), str(r["entry_ts"] or ""),
                              str(r["exit_ts"] or "")))
@@ -4848,6 +4886,10 @@ def render(rows, errors, agents):
                  _twin_audit["rows_dropped_no_symbol"]))
     _recs = trade_records(rows)
     _closed_total = len(_recs)  # canonical closed-trade count: per-trade ledger rows
+    # Same canonicalisation the flat export uses, so the page footer's split and
+    # the all_trades.csv tier column cannot disagree about the same trade.
+    _tier_counts = trade_tier_counts(
+        [_t for _s in rows for _t in ((_s.get("evidence") or {}).get("trades") or [])])
 
     # Compute audit3 gates summary for all rows
     audit3_summary = {}
@@ -6501,7 +6543,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <li><b>t</b> — how many standard errors the mean sits from zero. Below ~2 the mean is indistinguishable from noise; <code>-</code> means n is too small to compute it.</li>
 <li><b>data</b> — the feed the rule reads. <b>falsifier</b> — the pre-written condition that kills the strategy. It is set at registration and never edited afterwards.</li>
 </ul>
-<p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. __CLOSED__ closed trades sit across __WITHEV__ of the __NROWS__ strategies, and __FORW__ of those trades are on a forward tier - the rest are backtests, so the forward sample this page gates on is __FORW__. That is what the page is supposed to look like on day one.</p>
+<p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. __CLOSED__ closed trades sit across __WITHEV__ of the __NROWS__ strategies. <b>Ledger tier split (docs/strategy_hub/all_trades.csv, one tier on every row): __BT__ BACKTEST &middot; __PFN__ PAPER_FORWARD &middot; __LPN__ LIVE_PAPER</b> &mdash; __FORW__ forward-or-paper trades in total, so the forward sample this page gates on is __FORW__ and every other number here is a bar replay. That is what the page is supposed to look like on day one.</p>
 </details>
 </div>
 <div class="tp" id="tp-forward2" hidden>
@@ -6799,10 +6841,11 @@ __NAV_JS__
                 .replace("__CLOSED__", str(len(_recs)))
                 .replace("__WITHEV__", str(len([1 for s in rows if has_ledger(s)
                                                and ((s.get("evidence") or {}).get("n") or 0) > 0])))
-                .replace("__FORW__", str(sum(
-                    1 for s in rows
-                    for _t in ((s.get("evidence") or {}).get("trades") or [])
-                    if str(_t.get("tier") or "").upper() in ("PAPER_FORWARD", "LIVE_PAPER"))))
+                .replace("__FORW__", str(_tier_counts["PAPER_FORWARD"]
+                                        + _tier_counts["LIVE_PAPER"]))
+                .replace("__BT__", str(_tier_counts["BACKTEST"]))
+                .replace("__PFN__", str(_tier_counts["PAPER_FORWARD"]))
+                .replace("__LPN__", str(_tier_counts["LIVE_PAPER"]))
                 .replace("__NROWS__", str(len(rows)))
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)

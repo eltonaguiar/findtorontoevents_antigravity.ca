@@ -4,8 +4,10 @@
 write_all_trades() consolidates every row's evidence.trades[] into one pair of
 artifacts the page fetches (docs/strategy_hub/all_trades.json / .csv). Each
 trade carries ALL_TRADES_COLS - identity (strategy_id, symbol, side, entry_ts,
-exit_ts), the return (net_pct, gross_pct), and the diagnostics the submissions
-already hold (cost_bps_rt, exit_reason, hold_days, entry_px, exit_px, lev) -
+exit_ts), the return (net_pct, gross_pct), the diagnostics the submissions
+already hold (cost_bps_rt, exit_reason, hold_days, entry_px, exit_px, lev), and
+the canonical tier (BACKTEST / PAPER_FORWARD / LIVE_PAPER) that makes a bar
+replay separable from a forward paper trade -
 runs through the same _normalize_trade() canonicalisation the rendered rows use
 (so symbols/sides match the page), and the JSON is strict (allow_nan=False
 after _json_safe()) so browsers can parse it.
@@ -90,7 +92,7 @@ def test_write_all_trades_normalizes_and_emits_strict_json(tmp_path):
                         "entry_ts": "2026-01-01", "exit_ts": "2026-01-02",
                         "net_pct": 1.2, "gross_pct": None, "cost_bps_rt": None,
                         "exit_reason": None, "hold_days": None, "entry_px": None,
-                        "exit_px": None, "lev": None}
+                        "exit_px": None, "lev": None, "tier": "BACKTEST"}
     assert set(data[0]) == set(H.ALL_TRADES_COLS), "row keys must match the CSV header"
 
     with open(cpath, newline="") as fh:
@@ -130,3 +132,41 @@ def test_write_all_trades_empty_rows_emits_empty_strict_json(tmp_path):
     with open(os.path.join(str(tmp_path), "all_trades.csv"), newline="") as fh:
         rows = list(csv.DictReader(fh))
     assert rows == []
+
+
+def test_write_all_trades_tier_is_never_blank_and_keeps_forward(tmp_path):
+    """The flat ledger must separate simulated from live trades on every row.
+
+    Canonical tiers survive; 'bt'/'bar replay' collapse to BACKTEST; a missing
+    tier and an exit label ('pivot','loss') are weakest-tier BACKTEST - a trade
+    the submission did not tier must not read as forward.
+    """
+    rows = [
+        hub_row("S-01", [
+            {"symbol": "BTC", "side": "LONG", "entry_ts": "2026-01-01",
+             "exit_ts": "2026-01-02", "net_pct": 1.0, "tier": "BACKTEST"},
+            {"symbol": "BTC", "side": "LONG", "entry_ts": "2026-02-01",
+             "exit_ts": "2026-02-02", "net_pct": 2.0, "tier": "paper_forward"},
+            {"symbol": "BTC", "side": "SHORT", "entry_ts": "2026-03-01",
+             "exit_ts": "2026-03-02", "net_pct": -1.0, "tier": "LIVE_PAPER"},
+        ]),
+        hub_row("S-02", [
+            {"symbol": "ES=F", "side": "LONG", "entry_ts": "2026-04-01",
+             "exit_ts": "2026-04-02", "net_pct": 0.5},                       # no tier
+            {"symbol": "ES=F", "side": "LONG", "entry_ts": "2026-05-01",
+             "exit_ts": "2026-05-02", "net_pct": 0.7, "tier": "pivot"},      # exit label
+            {"symbol": "ES=F", "side": "LONG", "entry_ts": "2026-06-01",
+             "exit_ts": "2026-06-02", "net_pct": 0.9, "tier": "bt"},         # synonym
+        ]),
+    ]
+    recs = H.write_all_trades(rows, hub_dir=str(tmp_path))
+    tiers = [r["tier"] for r in recs]
+    assert tiers == ["BACKTEST", "PAPER_FORWARD", "LIVE_PAPER",
+                     "BACKTEST", "BACKTEST", "BACKTEST"]
+    assert all(t in H.ALL_TRADES_TIERS for t in tiers), "100% of rows must carry a canonical tier"
+    assert H.trade_tier_counts([{"tier": x} for x in ["BACKTEST"] * 6])["BACKTEST"] == 6
+
+    with open(os.path.join(str(tmp_path), "all_trades.csv"), newline="") as fh:
+        csv_rows = list(csv.DictReader(fh))
+    assert H.ALL_TRADES_COLS[-1] == "tier"
+    assert all(r["tier"] for r in csv_rows), "no blank tier cell in the CSV"
