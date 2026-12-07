@@ -6,10 +6,14 @@ on:
     - cron: '11 * * * *'
     # Every 4 hours
     - cron: '11 */4 * * *'
-    # Daily at 3am
-    - cron: '0 3 * * *'
-    # Weekly Sunday
-    - cron: '0 0 * * 0'
+    # Daily at 3am. Minute 43, not 0: `workflow-lint` fails hard on any cron
+    # that can fire at minute 0 (the busiest scheduler slot), and it must not
+    # share a minute with the hourly ':11' entry either — this workflow's
+    # concurrency group is workflow+ref with cancel-in-progress: true, so a
+    # daily run landing on :11 would cancel (or be cancelled by) the hourly run.
+    - cron: '43 3 * * *'
+    # Weekly Sunday (same reasoning; 47 keeps it clear of both :11 entries)
+    - cron: '47 0 * * 0'
   workflow_dispatch:
     inputs:
       job_type:
@@ -247,7 +251,7 @@ jobs:
 
   # ========== DAILY 3AM ==========
   daily-tasks:
-    if: github.event.schedule == '0 3 * * *' || github.event.inputs.job_type == 'daily' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '43 3 * * *' || github.event.inputs.job_type == 'daily' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -362,13 +366,17 @@ jobs:
         run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
-          git add -A
+          # Scoped, not `git add -A`: a bot commit built from a stale checkout
+          # stages every file main changed while the job was queued and reverts
+          # them (tools/guard_bare_git_add.py documents three such incidents).
+          # Only the paths this job actually writes are staged.
+          git add -A -- reports genome signal_aggregator forward_testing
           git diff --quiet && git diff --staged --quiet || git commit -m "Daily update: $(date +%Y-%m-%d) [skip ci]"
           bash .github/scripts/safe_push.sh
 
   # ========== WEEKLY SUNDAY ==========
   weekly-tasks:
-    if: github.event.schedule == '0 0 * * 0' || github.event.inputs.job_type == 'weekly' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '47 0 * * 0' || github.event.inputs.job_type == 'weekly' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 360 # 6 hours max for evolution
     steps:
@@ -413,7 +421,8 @@ jobs:
         run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
-          git add -A
+          # Scoped add for the same reason as the daily job above.
+          git add -A -- reports genome signal_aggregator forward_testing
           git diff --quiet && git diff --staged --quiet || git commit -m "Weekly update: $(date +%Y-%m-%d) [skip ci]"
           bash .github/scripts/safe_push.sh
 

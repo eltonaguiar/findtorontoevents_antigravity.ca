@@ -259,6 +259,26 @@ decision, and it cannot be verified from here without the key.
 
 ---
 
+## 9. `master-automation-scheduler` — the two repo gates my own PR failed on
+
+Opening PR #1544 surfaced `guard-bare-git-add` and `Workflow lint (actionlint)` as red on
+this file. Both are pre-existing (main's runs are green because the gates only run on
+PRs), and both are real:
+
+* **`git add -A`** in the daily and weekly commit steps — the exact stale-index pattern
+  that reverted 807 files in commit `808f812f` and 573 files in `26dd4f9d`. Scoped to the
+  paths those jobs actually write: `git add -A -- reports genome signal_aggregator
+  forward_testing`.
+* **Crons firing at minute 0** (`0 3 * * *`, `0 0 * * 0`) — the slot GitHub documents as
+  the busiest. Moved to `43 3 * * *` and `47 0 * * 0`.
+
+The minute had to be chosen carefully: this workflow's concurrency group is
+`workflow + ref` with `cancel-in-progress: true`, and the existing entries fire at `:11`,
+so a daily run landing on `:11` would cancel (or be cancelled by) the hourly run. Each
+job's `if:` compares the **exact** cron string, so both guards were updated in the same
+edit — staggering the cron alone would have silently stopped the daily and weekly jobs
+from ever matching.
+
 ## Verification performed
 
 | check | command | result |
@@ -270,7 +290,12 @@ decision, and it cannot be verified from here without the key.
 | New unit tests | `pytest tests/test_coinalyze_geoblock_fallback.py -q` | 5 passed |
 | Symbol filter tests | `pytest tests/test_forward_scanner_symbol_filter.py -q` | 20 passed |
 | Push-loop control flow | local stub matrix: first-attempt success ⇒ rc=0 no retry; all-fail ⇒ rc=1 after 3 | OK |
-| Workflow lint (batch 2 files) | `actionlint master-automation-scheduler.yml forward-tracking-v2.yml` | only the same 2 pre-existing `SC2015` info notes |
+| Workflow lint (batch 2 files) | `actionlint -shellcheck= master-automation-scheduler.yml forward-tracking-v2.yml` (CI's flags) | clean |
+| Bare `git add` gate | `python3 tools/guard_bare_git_add.py` | OK, 0 violations (was 2) |
+| Minute-0 cron gate | `python3 tools/gha_stagger_minute_zero.py --verify` | 0 crons at minute 0 (was 2) |
+| cron ↔ `if:` consistency | parse `on.schedule` and match each string in the file | all 4 entries matched |
+| Hourly loop in production | run `47782119392` (head `6da5f51331`) | `Push attempt 1/8` → `Pushed successfully on attempt 1` → `Push succeeded on attempt 1`, **success** |
+| PR gates | PR #1544 required checks | see PR — the two failures above are fixed here |
 | 403 detector | inline grep matrix over 4 sample messages | aborts on real 403/401, still retries transient errors |
 
 ## Reported, not fixed (needs a product decision)
