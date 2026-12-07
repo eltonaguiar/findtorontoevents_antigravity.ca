@@ -181,10 +181,12 @@ def backtest(d, x, sig, direction, hold, stop_mult, cost, sym, start=None):
         exit_i, exit_px, how = j + hold, o[j + hold], "hold"
         for k in range(j, min(j + hold, len(cal))):
             if direction > 0 and lo[k] <= stop:
-                exit_i, exit_px, how = k, stop, "stop"
+                # Gap-aware fill: an open below the stop is the fill, not the stop.
+                exit_i, exit_px, how = k, min(float(o[k]), stop), "stop"
                 break
             if direction < 0 and hi[k] >= stop:
-                exit_i, exit_px, how = k, stop, "stop"
+                # Gap-aware fill: an open above the stop is the fill, not the stop.
+                exit_i, exit_px, how = k, max(float(o[k]), stop), "stop"
                 break
         if exit_px <= 0:
             continue

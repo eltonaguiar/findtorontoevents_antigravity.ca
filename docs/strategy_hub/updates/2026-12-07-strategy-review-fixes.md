@@ -581,3 +581,128 @@ the code that was actually verified.
 **Next:** (a) unadjusted OHLC panel (unblocks 50 of 173 basis-unmeasurable strategies); (b) ~371
 residual outside fills (491 outside - 120 on bars whose own close is outside H/L); (c) T1 flips on the
 first forward trade 2026-12-08; (d) done this cycle.
+
+## Cycle 55 (2026-12-07 14:01-14:35 EST) - fill containment measured on the full priced ledger (queue item a)
+
+**Finding.** The queue item was "unadjusted OHLC panel unblocks 50 of 173 basis-unmeasurable
+strategies". Building the panel exposed a measuring defect in front of it: the basis ratio divided
+`entry_px` by the EXIT bar's close, so it carried the trade's own return. Every engine whose median
+trade moves more than 0.5% was excluded as a "price basis mismatch" - 42,161 of 78,585 exact-stamped
+fills. The excluded class included engines that matched the cache exactly: HERMES-CRYPTO-VOLTREND20 /
+BTC-USD medians were entry/exit-close 0.9837 (excluded, 4,025 fills) but entry/entry-close 1.0000 and
+exit/exit-close 1.0000. So the published "98.65% inside on 36,424 fills" was measured on a subset
+biased toward near-flat trades.
+
+**Fix (tools/ledger_reconcile.py).**
+1. Basis is judged from BOTH legs - medians of `entry_px / entry-bar close` and
+   `exit_px / exit-bar close` - per (strategy, symbol) cell (year cell >= 3, cell >= 5, symbol >= 50),
+   fit = within 2% of 1.0. The two populations are far apart: a matching panel reads 0.9964-1.0004, a
+   dividend basis difference reads 0.77-1.36.
+2. Two panels, chosen per cell. `tools/build_price_panel.py --panel raw` builds an unadjusted
+   (`auto_adjust=False`, `actions=False`) panel beside the adjusted one, same 75-symbol universe,
+   yfinance, 0 failures, per-file sha256 manifest pinned in the artifact
+   (`manifest_sha256 e40d38bdfd7de62e...`, fetched 2026-12-07T19:04:46Z).
+
+**Measured (canonical ledger 105,026 dated trades, all inputs sha-stamped in the artifact).**
+
+| | withdrawn (pre-fix) | corrected |
+|---|---|---|
+| fills measured | 36,424 | **80,570** |
+| both legs inside | 35,933 (98.65%) | **79,358 (98.50%)** |
+| entry / exit outsides | 321 / 411 | 706 / 925 |
+| `price_basis_mismatch` | 42,161 | **1,386** |
+| `entry_before_cache_start` | 10,754 | 7,220 |
+
+Panel split: adjusted n=63,639 (98.30% inside), raw n=16,931 (99.23% inside). Symmetry proves the split
+is real: TLT medians 1.2291 adjusted vs 0.9964 raw; SPY 1.1268 vs 0.9974; IEF 1.0004 adjusted vs 0.7713
+raw (that engine stamps adjusted - it must NOT be judged on raw); BTC-USD 1.0000/1.0000 on both.
+
+**Residual (queue item b, now measured on the full population).** 1,212 fills (1.50%) have one leg
+outside the stamped day's range on the panel matching their engine; **231 sit on a bar whose own close
+is outside its own high/low** (cache defect). By strategy: HEN-TAC-EQ-RSI2 116 of 2,027 (0 on bad
+bars), FU-01 114 of 12,104 (99 bad-bar), HEN-TAC-ETF-RSI2 103 of 2,006 (0), FU-05 77 of 5,750 (71),
+HERMES-N01 59 of 613 (0). FU-01/FU-05 are almost entirely the cache defect; the HEN-TAC RSI2 pair and
+HERMES-N01 (5-10% of their fills) are the honest open lead.
+
+**Proof.** `tools/verify_fill_containment_basis.py` - 7 checks, all PASS: reproduces the withdrawn
+42,161 exclusions with the pre-fix formula on the current ledger (so the change is the test, not the
+data); a BD-01/TLT fill (2005-03-24->2005-03-29) outside the adjusted bar and inside the raw bar; an
+adjusted-basis cell (BH-MSFT/MSFT 1.0/1.0 vs raw 0.9467/0.9556) that must not be judged on raw; the
+crypto cell; and the artifact's own by_panel sums + inside_pct.
+
+**Docs.** `docs/fill_convention.md` withdraws "98.65% on 36,424" and carries both defects, the panel
+table and the residual.
+
+**Deploy.** review repo `f561aa8` (5 files: ledger_reconcile.py, build_price_panel.py,
+verify_fill_containment_basis.py, docs/ledger_reconciliation.json, docs/fill_convention.md);
+Pages deploy + live artifact probe recorded in the progress file.
+
+**Next:** (b) the 981 non-cache outside fills (HEN-TAC-EQ/ETF-RSI2 + HERMES-N01 lead); (c) T1 flips on
+the first forward trade 2026-12-08; (e) 8,375 fills with no price file (leveraged-note labels
+NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).
+
+## Cycle 56 (2026-12-07 14:43-15:30 EST) - every residual outside fill classified, with a control per class
+- Finding: cycle 55 left "1,212 fills outside, 231 on bad bars, ~981 unexplained" as an open lead. A
+  residual named "outside" is not a finding until each fill has a reason, because the reasons differ in
+  consequence (a date shift, a mixed price basis, a vendor bar that under-records, or a fabricated price).
+- Tool: tools/classify_fill_residual.py -> docs/fill_residual_classification.json. The unit is the LEG
+  (entry and exit are separate fills); a row's class is its worst leg. 1,212 rows = 1,631 legs.
+- Measured, class / rows / legs / median miss / of which <=2% / symbol median daily range:
+  cache_self_inconsistent 231/240/0.89%/199/1.18%; other_panel_material_fit 65/112/1.85%/37/1.55%;
+  date_shift_localised 20/28/0.97%/16/1.47%; local_window_only 886/1,241/1.04%/851/1.26%;
+  near_miss_0.5_2pct 5/5/0.77%/5/1.50%; near_miss_2_5pct 2/2/2.14%/0/1.80%; unexplained 3/3/8.40%/0/1.43%.
+  Headline: 1,628 of 1,631 outside legs (99.82%) are explained; 3 legs are unexplained, all pre-2007 on
+  instruments with thin vendor history (MSFT 2006-04-05 8.40%, SI=F 2004-04-14 6.37%, SI=F 2004-03-10
+  11.24%), each published with its bars.
+- A class was WITHDRAWN before publication: the first pass called 556 rows "adjacent_bar_fit" (date off by
+  a bar). Control killed it - of 891 legs fitting a bar within +/-2 sessions, 844 (94.7%) also fit a bar
+  3-20 sessions away, so the test measured range overlap, not a date error. Replaced by
+  date_shift_localised (fit near AND nothing in 3-20): 556 rows -> 20. Also measured exact adjacent
+  prints: 71.0% of outside legs match no adjacent open/close, so it is not an off-by-one fill convention.
+- Proof: tools/verify_fill_residual.py, 8/8 PASS (identity of rows and legs; coverage against the ledger;
+  unexplained legs >5% and no window fit on EITHER panel; localised legs fit nothing 3-20; local_window
+  legs do fit within +/-20; the 94.7% control reproduces within 0.5 pp; plausibility medians reproduce;
+  both-ways guard). Negative test: relabelling one local_window row as a date shift fails check 4 (6/8).
+- Docs: docs/fill_convention.md gains "Every residual outside fill classified"; the previous paragraph's
+  "honest open lead" is answered in place. **Cycle 57 corrects this parenthetical**: many of those
+  HEN-TAC rows ARE stop fills outside the day's range, and the local-range label was the blind spot
+  (a stop level is a recent price by construction). See the cycle 57 section.
+- Next: (a) 8,375 fills with no price file (NVDA10/TSLA20-style labels; no honest series) - unchanged;
+  (b) T1 flips on the first forward trade 2026-12-08; (c) 3 unexplained pre-2007 legs need a second vendor
+  series to settle; (d) ~7,220 fills predate every panel.
+- Per asset class (outside rows / dominant classes): ETF 448 (local_window_only 418, other_panel 26);
+  EQUITY 400 (local_window_only 368, other_panel 24); FUTURES 243 (cache_self_inconsistent 190 - the FU-*
+  cache defect), COMMODITY 58 (cache 28), BOND 27 (local_window 14 + other_panel 13: raw-stamped bond
+  engines), CRYPTO 23, FOREX 12, MEMECOIN 1. The cache defect is concentrated in FUTURES/COMMODITY/FOREX;
+  the price-basis split in BOND; ETF/EQUITY are the local-range population.
+
+## Cycle 57 (2026-12-07 15:29-16:35 EST) - stop fills: 85 gap-through fills, engines fixed, 9 sites
+
+- Finding: cycle 56 left "3 unexplained pre-2007 legs need a second vendor series". They are not a vendor
+  problem. All 3 are exit legs of STOP trades stamped at the stop level on a bar that opened THROUGH it
+  (MSFT exit 2006-04-28: 26.536 vs bar 24.00-24.50; SI=F exits 2004-04-21 from HERMES-N03 and N04: 6.5575 /
+  6.858 on a flat 6.165 print). The cycle-56 taxonomy hid the class: `local_window_only` fires on every
+  stop level because a stop is by construction a recent price.
+- Measured every stop exit in the canonical ledger (4,859): 3,949 inside the bar (81.3%); 130 outside on the
+  basis panel; **85 gap_through_stop** (68 confirmed by previous close, 17 unconfirmed, 53 outside both
+  panels); 28 flat-bar unadjudicable; 14 bad-bar; 3 other; 757 no bar; 23 no basis; 27 outside but contained
+  by the other panel. Overstatement per affected trade: mean 2.58 pp, median 1.57 pp, max 21.40 pp.
+  Corrected fill = the bar's open; 85/85 corrected fills are inside the bar by construction.
+- Per-strategy impact (mean / iid t): HRV-FUT-1 -0.10 pp (1.83->1.69), HRV-COM-1 -0.054 (1.65->1.60),
+  HERMES-N04 -0.038 (3.26->3.17), HERMES-N03 -0.023 (3.69->3.65), HEN-TAC-EQ-MOM12 -0.022 (6.66->6.57),
+  HEN-TAC-EQ-RSI2 -0.013 (5.18->5.03). No mean changes sign; no status/verdict flip.
+- Fix: 9 fill sites in 8 engines now fill min(open, stop) LONG / max(open, stop) SHORT:
+  build_hermes_submissions.py::replay, ta_candle_sweep.py::backtest, forward_tracker.py::replay,
+  hrv_ledger_recovery.py::replay, lab_hermes_edge.py, lab_hermes_edge_final.py, lab_hermes_edge_r2.py,
+  backtest_crypto_momentum_breakout_swarm.py, emit_equity_breakout_pod.py. Syntax-checked with py_compile.
+  Published hub rows keep the old fills until the next regen from the corrected engines (artifact states
+  the size of that correction; no regen run in this cycle).
+- Tooling: review repo gains tools/audit_stop_fill_gaps.py (+ docs/stop_fill_gap_audit.json, inputs
+  sha256-stamped, --check mode). classify_fill_residual.py gains `gap_through_stop` and `vendor_flat_bar`
+  ahead of the window tests; regenerated artifact: gap 0->78, vendor_flat_bar 27, local_window_only
+  886->795, unexplained 3->0, outside total unchanged 1,212. Audit counts exit LEGS (85) vs classifier
+  ROWS (78): 5 rows differ on basis-panel choice, 2 on other-panel fit.
+- Docs: docs/fill_convention.md gains the stop-fill section and the cycle-56 sentence is corrected in place.
+- Next: (a) regen the hub from the corrected engines so the published stats carry the gap-aware fills;
+  (b) 28 flat-bar stop exits stay <uncertain> (degenerate vendor prints); (c) T1 flips on the first forward
+  trade 2026-12-08; (d) 8,375 no-price-file fills; (e) 7,220 pre-panel fills.

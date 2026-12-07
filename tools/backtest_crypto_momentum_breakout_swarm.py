@@ -91,7 +91,7 @@ def backtest_symbol(bars):
             stop = hi_close - 2*atr_e
             # intrabar: did low hit trailing stop or high hit TP this bar?
             exit_px = None
-            if l[t] <= stop: exit_px = stop
+            if l[t] <= stop: exit_px = min(o[t], stop)
             elif h[t] >= tp: exit_px = tp
             if exit_px is not None:
                 ret = (exit_px/entry) - 1 - 2*FEE_SLIP

@@ -9,10 +9,20 @@ PAPER ONLY.
 from __future__ import annotations
 
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.cost_readers import (  # noqa: E402
+    COST_UNDECLARED, MissingCostError, clear_undeclared, mark_undeclared,
+    net_after_cost, resolve_cost,
+)
+
+BOOK_NAME = "theory_lab/paper_tracker/book.json"
 BOOK = ROOT / "theory_lab" / "paper_tracker" / "book.json"
 SUB = ROOT / "docs" / "strategy_hub" / "submissions" / "cursor-composer-theorylab.json"
 
@@ -30,16 +40,19 @@ def trade_key(t: dict) -> str:
     )
 
 
-def main() -> int:
-    if not BOOK.exists() or not SUB.exists():
-        print("missing book or submission")
-        return 1
-    book = json.loads(BOOK.read_text())
-    sub = json.loads(SUB.read_text())
+def sync(book: dict, sub: dict, now: str | None = None) -> dict:
+    """Copy the paper book into our submission. Returns the info dict main prints.
+
+    A closed leg with no declared cost is not appended: its ``net_pct`` would be a
+    gross return pretending a free round trip. The strategy row is stamped
+    COST_UNDECLARED with the resolver's reason, so the missing leg is visible on
+    the hub instead of silently absent from a ledger that calls itself complete.
+    """
     by_id = {s["id"]: s for s in sub.get("strategies") or []}
     legs = book.get("legs") or []
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     appended = 0
+    undeclared = []
 
     # group legs
     from collections import defaultdict
@@ -71,6 +84,7 @@ def main() -> int:
                     }
                 )
         ev = s.setdefault("evidence", {})
+        strategy_undeclared = 0
         s["open_snapshot_not_evidence"] = opens
         s["open_legs_n"] = len(opens)
         # Canonical shape: tools/strategy_hub.py::open_pick_of() lifts a row's open
@@ -89,8 +103,16 @@ def main() -> int:
             if not entry or not exit_px or side_i == 0:
                 continue
             gross = side_i * (exit_px / entry - 1.0) * 100.0
-            cost_bps = float(leg.get("cost_bps_rt") or 0)
-            net = gross - cost_bps / 100.0
+            try:
+                cost_bps, _prov = resolve_cost(leg, source=BOOK_NAME,
+                                               row_id=leg.get("theory_id"))
+            except MissingCostError as exc:
+                mark_undeclared(s, exc)
+                strategy_undeclared += 1
+                undeclared.append(str(exc))
+                continue
+            net = net_after_cost(gross, cost_bps, row_id=leg.get("theory_id"),
+                                 source=BOOK_NAME, where="close")
             row = {
                 "symbol": leg.get("symbol"),
                 "side": SIDE.get(side_i, "FLAT"),
@@ -113,12 +135,30 @@ def main() -> int:
             appended += 1
         ev["trades"] = trades
         ev["n"] = len(trades)
+        if strategy_undeclared:
+            s["cost_undeclared_skipped"] = strategy_undeclared
+        else:
+            # The backfill that declares the cost must clear the old marker, or a
+            # priced row would keep reading as unpriced forever.
+            clear_undeclared(s)
+            s.pop("cost_undeclared_skipped", None)
         if trades and s.get("status") == "OBSERVE":
             s["status"] = "ACCUMULATING"
 
     sub["generated_at"] = now
+    return {"ok": True, "appended_closed": appended, "cost_undeclared": undeclared,
+            "generated_at": now, "path": str(SUB)}
+
+
+def main() -> int:
+    if not BOOK.exists() or not SUB.exists():
+        print("missing book or submission")
+        return 1
+    book = json.loads(BOOK.read_text())
+    sub = json.loads(SUB.read_text())
+    info = sync(book, sub)
     SUB.write_text(json.dumps(sub, indent=2) + "\n")
-    print(json.dumps({"ok": True, "appended_closed": appended, "generated_at": now, "path": str(SUB)}))
+    print(json.dumps(info))
     return 0
 
 

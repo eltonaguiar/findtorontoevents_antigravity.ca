@@ -41,6 +41,22 @@ CODE_BLOB = "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blo
 # Audit3 gate imports
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+# PBO promotion gate (docs/DSR_PBO_CONTRACT.md): PBO <= 0.05 AND DSR >= 0.95 are
+# both required before a row may carry CANDIDATE or better. DSR is already
+# binding inside the ladder; PBO has never been computed (no retained
+# trial-return matrix), and an unavailable gate is a failed gate -- so this
+# module caps every ungated claim at OBSERVE at the point the label is minted.
+# Imported by path instead of putting tools/ on sys.path: a top-level
+# ``cost_gate_validation``/``pbo_gate`` next to its ``tools.*`` twin is a second
+# module object, and an ``except MissingCostError`` in one copy then silently
+# misses the error raised by the other (see tools/hub_row_reconcile.py). The
+# local imports further down still add tools/ when a script-mode module needs it.
+try:  # package layout (tests, readers)
+    from tools.pbo_gate import apply as apply_pbo_gate  # noqa: E402
+except ImportError:  # script layout (python3 tools/strategy_hub.py)
+    from pbo_gate import apply as apply_pbo_gate  # noqa: E402
+from tools.cost_readers import COST_UNDECLARED  # noqa: E402
+
 from alpha_engine.audit3_tribunal import (  # noqa: E402
     bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
     split_half_ok, recency_ok, profit_factor,
@@ -99,6 +115,324 @@ TRIAL_COUNT = 0
 #: How many rows with trades each asset class holds. V in the deflated Sharpe is
 #: a choice, and this is the permissive one; set by reclassify_from_trades().
 _CLASS_TRIALS = {}
+
+
+# ---------------------------------------------------------------------------
+# Selection provenance: how many variants were tried to produce a row.
+#
+# The deflation hurdle is charged against a trial count nobody attests.
+# TRIAL_COUNT counts rows with trades; it does not know how many configurations a
+# submitter ran to arrive at a row, and it is the single largest lever on a
+# verdict (DSR power at n=100 is 6.80% at N=20 against 0.68% at N=296). Per row we
+# stamp what the record itself supports and nothing else:
+#
+#   declared - the row's submission, a filed pre-registration for that row id, or
+#              the row itself states a numeric variant/trial count
+#   inferred - a mechanical derivation exists: an enumerated parameter grid in the
+#              submission, or a variation-lab family whose enumerated trial count
+#              the row's own id or rule names exactly
+#   unknown  - nothing on the record. variants_tried stays NULL, never 1: a
+#              default of 1 would silently assert every row is a single
+#              pre-registered test, which is the assumption this field exists to
+#              expose rather than repeat.
+VARIANTS_DECL_KEYS = ("variants_tried", "variants_tested", "n_variants",
+                      "n_trials", "trials_tried", "trials_total",
+                      "configs_tried", "combos_tested")
+VARIANTS_GRID_KEYS = ("params", "grid", "search_space", "sweep")
+VARIANTS_SOURCES = ("declared", "inferred", "unknown")
+
+
+def _variants_count(v):
+    """A count we are willing to read: an int/float >= 1, a digit string, or an
+    enumerated list. Anything else is not a count and is not guessed at."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return int(v) if v >= 1 else None
+    if isinstance(v, str) and re.fullmatch(r"\s*\d+\s*", v):
+        n = int(v.strip())
+        return n if n >= 1 else None
+    if isinstance(v, (list, tuple)):
+        return len(v) if v else None
+    return None
+
+
+def _variants_from_entry(entry, skip_keys=()):
+    """(count, note) a submission entry declares, or (None, None).
+
+    ``skip_keys`` keeps this function from reading back the generator's own
+    ``variants_tried`` stamp: a stamped row would otherwise look like a declaration
+    on the next run and silently upgrade an inferred count to declared.
+    """
+    if not isinstance(entry, dict):
+        return None, None
+    scopes = [("row", entry)]
+    ev = entry.get("evidence")
+    if isinstance(ev, dict):
+        scopes.append(("evidence", ev))
+    for where, scope in scopes:
+        for k in VARIANTS_DECL_KEYS:
+            if k in skip_keys:
+                continue
+            n = _variants_count(scope.get(k))
+            if n:
+                return n, "declared in %s.%s=%d" % (where, k, n)
+    return None, None
+
+
+def _variants_from_grid(entry):
+    """(count, note) inferred from an enumerated parameter grid, or (None, None).
+
+    One list-valued dimension is enough: a submitter who wrote
+    ``{"lookback": [10, 20, 50]}`` ran three variants, whether or not they said so
+    in words. Slices and trade lists are NOT grids and are never read here.
+    """
+    if not isinstance(entry, dict):
+        return None, None
+    for gk in VARIANTS_GRID_KEYS:
+        g = entry.get(gk)
+        if not isinstance(g, dict):
+            continue
+        dims = [k for k, v in g.items() if isinstance(v, (list, tuple)) and len(v) > 1]
+        size = 1
+        for k in dims:
+            size *= len(g[k])
+        if dims and size > 1:
+            return size, ("inferred from the submission's own %s grid (%s) = %d "
+                          "combination(s)" % (gk, " x ".join(
+                              "%s:%d" % (k, len(g[k])) for k in sorted(dims)), size))
+    return None, None
+
+
+def _load_json_quiet(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def _variants_index(subdir=None, prereg_path=None, variations_path=None):
+    """id -> [candidate stamps] from submissions, the forward pre-registration and
+    the variation lab, plus the variation-lab families for token matching.
+
+    Returns (index, lab_families, inputs) where inputs names every file read, so a
+    published number can be re-derived without guessing which snapshot produced it.
+    """
+    subdir = subdir or os.path.join(ROOT, "docs", "strategy_hub", "submissions")
+    prereg_path = prereg_path or os.path.join(ROOT, "docs", "strategy_hub",
+                                              "prereg_forward.json")
+    variations_path = variations_path or os.path.join(ROOT, "docs", "strategy_hub",
+                                                      "variations.json")
+    index, inputs = {}, []
+
+    def _rel(path):
+        try:
+            return os.path.relpath(path, ROOT).replace(os.sep, "/")
+        except ValueError:
+            return path
+
+    try:
+        names = sorted(os.listdir(subdir))
+    except OSError:
+        names = []
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        doc = _load_json_quiet(os.path.join(subdir, name))
+        if not isinstance(doc, dict):
+            continue
+        inputs.append(_rel(os.path.join(subdir, name)))
+        for entry in (doc.get("strategies") or []):
+            rid = entry.get("id") if isinstance(entry, dict) else None
+            if not rid:
+                continue
+            n, note = _variants_from_entry(entry)
+            if n:
+                index.setdefault(rid, []).append({
+                    "source": "declared", "variants_tried": n, "note": note,
+                    "file": _rel(os.path.join(subdir, name))})
+            g, gnote = _variants_from_grid(entry)
+            if g:
+                index.setdefault(rid, []).append({
+                    "source": "inferred", "variants_tried": g, "note": gnote,
+                    "file": _rel(os.path.join(subdir, name))})
+
+    pre = _load_json_quiet(prereg_path)
+    if isinstance(pre, dict):
+        inputs.append(_rel(prereg_path))
+        for test in (pre.get("tests") or []):
+            rid = test.get("id") if isinstance(test, dict) else None
+            if not rid:
+                continue
+            gate = test.get("gate") or {}
+            sel = _variants_count(gate.get("selection_trials"))
+            fam = _variants_count(gate.get("trials"))
+            n = sel or fam
+            if not n:
+                continue
+            if sel:
+                note = ("declared in filed pre-registration %s "
+                        "(selection_trials=%d; forward family trials=%s)"
+                        % (rid, sel, fam if fam else "not stated"))
+            else:
+                note = "declared in filed pre-registration %s (gate.trials=%d)" % (rid, fam)
+            index.setdefault(rid, []).append({
+                "source": "declared", "variants_tried": n, "note": note,
+                "file": _rel(prereg_path)})
+
+    lab_families = []
+    lab = _load_json_quiet(variations_path)
+    if isinstance(lab, dict):
+        inputs.append(_rel(variations_path))
+        for fam in (lab.get("families") or []):
+            if not isinstance(fam, dict) or not fam.get("name"):
+                continue
+            k = _variants_count(fam.get("trials")) or _variants_count(fam.get("variants"))
+            if k:
+                lab_families.append({"name": str(fam["name"]), "trials": k})
+    return index, lab_families, sorted(set(inputs))
+
+
+def _lab_family_for(row, lab_families):
+    """(family, trials, field) when the row's own id/name/rule names the family.
+
+    Whole-token match only, and the id is preferred to the rule: a rule that
+    mentions "z_fade" in prose is the same lineage the lab enumerated, while a
+    fuzzy/substring match would attribute a count nobody filed.
+    """
+    if not lab_families:
+        return None, None
+    # The row names its own family in its id, its name or its rule; all three are
+    # the row's own description, so all three are read (the id first, because a
+    # rule that mentions "z_fade" in passing is the same lineage the lab
+    # enumerated, while a fuzzy substring match would attribute a count nobody filed).
+    rid = str(row.get("id") or "")
+    name = str(row.get("name") or "")
+    rule = str(row.get("rule") or "")
+    for fam in lab_families:
+        pat = r"(?<![a-z0-9])" + re.escape(fam["name"]) + r"(?![a-z0-9])"
+        for field, value in (("id", rid), ("name", name), ("rule", rule)):
+            if re.search(pat, value, re.I):
+                return fam["name"], fam["trials"], field
+    return None, None, None
+
+
+def apply_variants_provenance(rows, index=None, lab_families=None,
+                              subdir=None, prereg_path=None, variations_path=None):
+    """Stamp variants_tried / variants_tried_source on every row. Idempotent.
+
+    Never defaults a count. A row with no declaration and no derivable count gets
+    variants_tried=None and source=unknown, so the reader can see how much of the
+    deflation denominator is attested instead of being told it is one big family.
+    """
+    if index is None or lab_families is None:
+        index, lab_families, _ = _variants_index(subdir, prereg_path, variations_path)
+    for row in rows:
+        cands = list(index.get(str(row.get("id") or ""), []))
+        # A row that already carries a numeric count (a submission field the
+        # ingest copied through) is its own declaration.
+        n, note = _variants_from_entry(row, skip_keys=("variants_tried",))
+        if n and not any(c["source"] == "declared" and c["variants_tried"] == n
+                         and c["note"] == note for c in cands):
+            cands.append({"source": "declared", "variants_tried": n,
+                          "note": note, "file": "hub row"})
+        fam_name, fam_trials, fam_field = _lab_family_for(row, lab_families)
+        declared = [c for c in cands if c["source"] == "declared"]
+        inferred = [c for c in cands if c["source"] == "inferred"]
+        picked = None
+        if declared:
+            picked = sorted(declared, key=lambda c: -c["variants_tried"])[0]
+        elif inferred:
+            picked = sorted(inferred, key=lambda c: -c["variants_tried"])[0]
+        elif fam_trials:
+            picked = {"source": "inferred", "variants_tried": int(fam_trials),
+                      "note": ("inferred from the variation lab's enumerated family "
+                               "'%s' (%d variants); matched on the row's %s"
+                               % (fam_name, fam_trials, fam_field)),
+                      "file": "docs/strategy_hub/variations.json"}
+        if picked:
+            row["variants_tried"] = int(picked["variants_tried"])
+            row["variants_tried_source"] = picked["source"]
+            row["variants_tried_note"] = picked["note"]
+            others = [c for c in cands if c is not picked]
+            if others:
+                row["variants_tried_note"] += ("; also on record: " + "; ".join(
+                    "%s=%d (%s)" % (c["source"], c["variants_tried"], c["note"])
+                    for c in others))
+        else:
+            row["variants_tried"] = None
+            row["variants_tried_source"] = "unknown"
+            row["variants_tried_note"] = ("no variant/trial count declared in the "
+                                          "submission or a filed pre-registration, "
+                                          "and no enumerated grid or lab family to "
+                                          "derive one from")
+    return rows
+
+
+def variants_summary(rows):
+    """Distribution + attested share of the trial count N the DSR is charged against."""
+    dist = {k: 0 for k in VARIANTS_SOURCES}
+    n_rows = 0
+    with_trades = 0
+    attested_with_trades = 0
+    attested_sum = 0
+    for row in rows:
+        n_rows += 1
+        src = row.get("variants_tried_source") or "unknown"
+        dist[src] = dist.get(src, 0) + 1
+        n = (row.get("evidence") or {}).get("n") or 0
+        if n > 0:
+            with_trades += 1
+        if src != "unknown":
+            attested_sum += int(row.get("variants_tried") or 0)
+            if n > 0:
+                attested_with_trades += 1
+    attested_rows = dist["declared"] + dist["inferred"]
+    return {
+        "schema": "variants-provenance/v1",
+        "computed_at": __import__("datetime").datetime.now(
+            __import__("datetime").timezone.utc).isoformat(),
+        "rule": ("declared = a numeric variant/trial count stated by the row's "
+                 "submission or a filed pre-registration; inferred = derived from "
+                 "an enumerated grid or a variation-lab family the row names; "
+                 "unknown = nothing on the record, variants_tried is null (never 1)"),
+        "rows": n_rows,
+        "N": with_trades,
+        "N_definition": ("rows with n>0 closed trades - the board-level trial "
+                         "count TRIAL_COUNT charges the deflated Sharpe against"),
+        "distribution": dist,
+        "rows_attested": attested_rows,
+        "attested_share_of_rows_pct": (round(100.0 * attested_rows / n_rows, 2)
+                                       if n_rows else 0.0),
+        "attested_rows_with_trades": attested_with_trades,
+        "attested_share_of_N_pct": (round(100.0 * attested_with_trades / with_trades, 2)
+                                    if with_trades else 0.0),
+        "variants_attested_sum": attested_sum,
+        "variants_one_defaulted": 0,
+    }
+
+
+def variants_attested_clause(summary):
+    """The printed sentence that puts the attested share beside N."""
+    d = summary["distribution"]
+    tail = ("Inferred counts are derived mechanically (a grid in the submission, or "
+            "a variation-lab family the row names exactly); declared counts are "
+            "stated by the row's submission or a filed pre-registration."
+            if d["inferred"] else
+            "No row qualifies for an inferred count, so every attested count is "
+            "declared by the row's own submission or a filed pre-registration.")
+    return (
+        "<br><b>Trial-count provenance.</b> The %d trials above are rows with "
+        "trades, not a count anyone attested: only <b>%d of those %d (%s%%)</b> "
+        "carry their own variants-tried count &mdash; %d declared, %d inferred, "
+        "%d unknown. No row defaults to 1; an unattested row holds "
+        "<code>variants_tried: null</code> with source <code>unknown</code>, so for "
+        "%d of the %d row(s) the deflation hurdle rests on an assumption a reader "
+        "cannot verify. %s"
+        % (summary["N"], summary["attested_rows_with_trades"], summary["N"],
+           "%.1f" % summary["attested_share_of_N_pct"], d["declared"], d["inferred"],
+           d["unknown"], d["unknown"], summary["rows"], tail))
 
 
 def trial_hurdle(n_trials):
@@ -3294,16 +3628,51 @@ def write_trade_log(recs):
     return path
 
 
+# Canonical tiers a flat-export row may carry. Anything a submission puts in a
+# trade's `tier` field that is not one of these (None, or an exit label such as
+# 'pivot'/'loss') is not a tier at all and is exported as BACKTEST - the same
+# weakest-tier reading apply_evidence_hygiene() applies at row level. That keeps
+# the export total: 100% of rows carry a tier, and the split it reports is the
+# split the hub page's own _tier_mix() reports.
+ALL_TRADES_TIERS = ("BACKTEST", "PAPER_FORWARD", "LIVE_PAPER")
+
+
+def export_tier(t):
+    """Canonical tier for ONE trade in the flat all_trades export (never None).
+
+    Canonical spellings survive case-insensitively; 'bt'/'bar replay' collapse to
+    BACKTEST; a missing tier or an exit label falls back to BACKTEST. A trade
+    with no tier is weakest-tier evidence - it must not read as forward.
+    """
+    nt, _warn = _normalize_trade_tier(t if isinstance(t, dict) else {})
+    if nt is not None and str(nt).strip().upper() in ALL_TRADES_TIERS:
+        return str(nt).strip().upper()
+    return "BACKTEST"
+
+
+def trade_tier_counts(trades):
+    """Tier histogram of a trade list, keyed by every canonical tier name."""
+    counts = {name: 0 for name in ALL_TRADES_TIERS}
+    for t in trades:
+        counts[export_tier(t)] += 1
+    return counts
+
+
+# `tier` is appended (not inserted) so every existing positional consumer of the
+# 13 identity/diagnostic columns keeps reading the same offsets.
 ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct",
                    "gross_pct", "cost_bps_rt", "exit_reason", "hold_days",
-                   "entry_px", "exit_px", "lev"]
+                   "entry_px", "exit_px", "lev", "tier"]
 
 
 def write_all_trades(rows, hub_dir=None):
     """Consolidate every row's evidence.trades[] into one strict-JSON + CSV pair.
 
     Each trade carries the identity fields plus the diagnostic pass-through
-    (gross_pct, cost_bps_rt, exit_reason, hold_days, entry_px, exit_px, lev).
+    (gross_pct, cost_bps_rt, exit_reason, hold_days, entry_px, exit_px, lev) and
+    the canonical `tier` (BACKTEST / PAPER_FORWARD / LIVE_PAPER). Without that
+    column a pooled statistic over the flat ledger cannot tell a bar replay from
+    a forward paper trade, so the export would be unusable for forward claims.
     Trades go through _normalize_trade() - the same canonicalisation the
     rendered rows use - so symbols/sides here match the page, and the JSON is
     written with allow_nan=False after _json_safe(), so it is strict JSON.
@@ -3335,6 +3704,9 @@ def write_all_trades(rows, hub_dir=None):
                 "entry_px": nx.get("entry_px"),
                 "exit_px": nx.get("exit_px"),
                 "lev": nx.get("lev") if nx.get("lev") is not None else nx.get("scale"),
+                # Always a canonical tier - see export_tier(). Never blank, so a
+                # ledger audit can split backtest from forward/paper per row.
+                "tier": export_tier(x),
             })
     recs.sort(key=lambda r: (str(r["strategy_id"] or ""), str(r["entry_ts"] or ""),
                              str(r["exit_ts"] or "")))
@@ -4320,9 +4692,16 @@ def live_signals_panel():
             side = str(p.get("side") or "LONG").upper()
             px = p.get("entry_px"); last = p.get("last"); last = last if last is not None else p.get("last_close")
             un = p.get("unrealized_pct_net")
-            if un is None and isinstance(px,(int,float)) and isinstance(last,(int,float)) and px:
+            # A position whose cost is undeclared has no net mark. Falling back to the
+            # gross move here would print a cost-free number in the net column, which
+            # is the exact substitution tools/cost_readers.py exists to prevent.
+            if p.get("cost_status") == COST_UNDECLARED:
+                un_s = ("<span class='ext'>Unavailable &mdash; cost undeclared</span>")
+            elif un is None and isinstance(px,(int,float)) and isinstance(last,(int,float)) and px:
                 un = (last/px-1)*100*(1 if side=="LONG" else -1)
-            un_s = ("%+.2f%%" % un) if isinstance(un,(int,float)) else "<span class='ext'>pending first mark</span>"
+                un_s = ("%+.2f%%" % un)
+            else:
+                un_s = ("%+.2f%%" % un) if isinstance(un,(int,float)) else "<span class='ext'>pending first mark</span>"
             stop = p.get("stop")
             entry_d = p.get("entry_date") or p.get("entry_ts") or ""
             last_d = p.get("last_date") or ""
@@ -4803,6 +5182,9 @@ def render(rows, errors, agents):
     os.makedirs(HUB, exist_ok=True)
     aliases = [s for s in rows if is_alias(s)]
     rows = [s for s in rows if not is_alias(s)]
+    # Selection provenance travels with the payload, so it is stamped here as well
+    # as in main(): a render driven from any row list still publishes the field.
+    rows = apply_variants_provenance(rows)
     counts = {}
     for s in rows:
         counts[s["status"]] = counts.get(s["status"], 0) + 1
@@ -4840,6 +5222,10 @@ def render(rows, errors, agents):
                  _twin_audit["rows_dropped_no_symbol"]))
     _recs = trade_records(rows)
     _closed_total = len(_recs)  # canonical closed-trade count: per-trade ledger rows
+    # Same canonicalisation the flat export uses, so the page footer's split and
+    # the all_trades.csv tier column cannot disagree about the same trade.
+    _tier_counts = trade_tier_counts(
+        [_t for _s in rows for _t in ((_s.get("evidence") or {}).get("trades") or [])])
 
     # Compute audit3 gates summary for all rows
     audit3_summary = {}
@@ -4859,6 +5245,7 @@ def render(rows, errors, agents):
             __import__("datetime").timezone.utc).isoformat(),
         "agents": agents, "count": len(rows), "status_counts": counts,
         "validation_errors": errors, "dedupe_notes": NOTES, "money_ready": False,
+        "variants_tried_summary": variants_summary(rows),
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
@@ -5760,6 +6147,9 @@ def render(rows, errors, agents):
         if _med_years else
         " No row states a parseable window, so the implied Sharpe floor behind "
         "t&ge;2 cannot be computed here.")
+    # Selection provenance printed beside N: the trial count is a board count of
+    # rows with trades, and this says how much of it anyone attested.
+    _variants_html = variants_attested_clause(variants_summary(rows))
     _pol = ", ".join("%s=%d" % (k, v) for k, v in sorted(_ba["tie_break"].items())) or "none"
     _fals_trig = [s for s in rows if (s.get("falsifier_state") or "") == "TRIGGERED"]
     _fals_unp = [s for s in rows
@@ -5812,7 +6202,7 @@ def render(rows, errors, agents):
                  "%d of %d published row(s) carry trades and therefore contribute a "
                  "null draw, so the count above is a FLOOR: variants this pipeline "
                  "has discarded are not visible to it, and the hurdle can only be "
-                 "too lenient, never too strict.%s"
+                 "too lenient, never too strict.%s%s"
                  "<br><b>Population pin.</b> digest <code>%s</code> over %d row(s) "
                  "x (id, n); %d closed trade(s). The same digest with a different "
                  "row count is a different board, so two readers comparing notes can "
@@ -5827,7 +6217,7 @@ def render(rows, errors, agents):
                     len(_fals_noeval), len(_fals_unp),
                     "%.2f" % _hurdle, TRIAL_COUNT, _hurdle_moved,
                     len(_dsr_dem), DSR_THRESHOLD, TRIAL_COUNT, len(_dsr_ind),
-                    _n_with, len(rows), _power_html,
+                    _n_with, len(rows), _power_html, _variants_html,
                     _pop_digest, len(rows), len(_tr_all)))
     # E0.3 / E0.4: two data-integrity gates that publish no verdict at all. Their
     # counts belong in the same breath as the other gates, because "0 proven" is
@@ -6493,7 +6883,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <li><b>t</b> — how many standard errors the mean sits from zero. Below ~2 the mean is indistinguishable from noise; <code>-</code> means n is too small to compute it.</li>
 <li><b>data</b> — the feed the rule reads. <b>falsifier</b> — the pre-written condition that kills the strategy. It is set at registration and never edited afterwards.</li>
 </ul>
-<p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. __CLOSED__ closed trades sit across __WITHEV__ of the __NROWS__ strategies, and __FORW__ of those trades are on a forward tier - the rest are backtests, so the forward sample this page gates on is __FORW__. That is what the page is supposed to look like on day one.</p>
+<p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. __CLOSED__ closed trades sit across __WITHEV__ of the __NROWS__ strategies. <b>Ledger tier split (docs/strategy_hub/all_trades.csv, one tier on every row): __BT__ BACKTEST &middot; __PFN__ PAPER_FORWARD &middot; __LPN__ LIVE_PAPER</b> &mdash; __FORW__ forward-or-paper trades in total, so the forward sample this page gates on is __FORW__ and every other number here is a bar replay. That is what the page is supposed to look like on day one.</p>
 </details>
 </div>
 <div class="tp" id="tp-forward2" hidden>
@@ -6791,10 +7181,11 @@ __NAV_JS__
                 .replace("__CLOSED__", str(len(_recs)))
                 .replace("__WITHEV__", str(len([1 for s in rows if has_ledger(s)
                                                and ((s.get("evidence") or {}).get("n") or 0) > 0])))
-                .replace("__FORW__", str(sum(
-                    1 for s in rows
-                    for _t in ((s.get("evidence") or {}).get("trades") or [])
-                    if str(_t.get("tier") or "").upper() in ("PAPER_FORWARD", "LIVE_PAPER"))))
+                .replace("__FORW__", str(_tier_counts["PAPER_FORWARD"]
+                                        + _tier_counts["LIVE_PAPER"]))
+                .replace("__BT__", str(_tier_counts["BACKTEST"]))
+                .replace("__PFN__", str(_tier_counts["PAPER_FORWARD"]))
+                .replace("__LPN__", str(_tier_counts["LIVE_PAPER"]))
                 .replace("__NROWS__", str(len(rows)))
                 .replace("__ROWS__", "".join(trs)))
     _write_atomic(os.path.join(HUB, "strategies.html"), page)
@@ -7901,7 +8292,14 @@ def main():
     rows = attach_intrabar_checks(rows)
     rows = apply_staleness(rows)
     rows = apply_code_links(rows)
+    rows = apply_variants_provenance(rows)
     n_bad_links = report_code_links(rows)
+    # Last writer wins on purpose: this pass runs after every ladder, hygiene and
+    # forward pass, so no earlier promotion survives without the PBO artifact.
+    rows, _pbo_demoted, _pbo_errors = apply_pbo_gate(rows)
+    if _pbo_demoted:
+        print("pbo gate: %d row(s) capped at OBSERVE (%s)"
+              % (len(_pbo_demoted), "; ".join(_pbo_errors)[:160] or "no validated CSCV artifact"))
     if a.check:
         for e in errors:
             print("ERROR", e)

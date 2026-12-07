@@ -33,12 +33,26 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-for _p in (ROOT, HERE):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-from futures_rule_backtest import trend_vol_filter as row_rule  # noqa: E402
-from hub_variation_lab import fetch, trend_vol as lab_rule  # noqa: E402
+# Imported both ways: as a script (``python3 tools/hub_row_reconcile.py``, where
+# tools/ is sys.path[0]) and as ``tools.hub_row_reconcile`` (tests, readers). Do
+# both without putting tools/ itself on sys.path: a top-level ``cost_gate_validation``
+# next to ``tools.cost_gate_validation`` is a second module object, and an
+# ``except MissingCostError`` in one copy then silently misses the other's error.
+try:  # script layout
+    from futures_rule_backtest import trend_vol_filter as row_rule
+    from hub_variation_lab import fetch, trend_vol as lab_rule
+except ImportError:  # package layout
+    from tools.futures_rule_backtest import trend_vol_filter as row_rule
+    from tools.hub_variation_lab import fetch, trend_vol as lab_rule
+from tools.cost_readers import (  # noqa: E402
+    COST_UNDECLARED, MissingCostError, clear_undeclared, mark_undeclared,
+    resolve_cost,
+)
+
+TRADE_LOG_NAME = "docs/strategy_hub/trade_log.csv"
 
 HUB = os.path.join(ROOT, "docs", "strategy_hub")
 TRADE_LOG = os.path.join(HUB, "trade_log.csv")
@@ -75,22 +89,56 @@ def stats(trades):
             "win_pct": round(100.0 * sum(1 for x in nets if x > 0) / n, 1)}
 
 
-def ledger(row):
-    """The row's own closed trades, read from the committed CSV (not re-derived)."""
+def ledger(row, path=TRADE_LOG):
+    """The row's own closed trades, read from the committed CSV (not re-derived).
+
+    A blank ``cost_bps_rt`` cell is not a zero-cost trade. The whole row is
+    validated once through the gate's resolver: either every trade carries a
+    number (and each trade keeps its own), or the row is stamped COST_UNDECLARED
+    with a null cost so nothing downstream can read a fabricated 0.0.
+    """
     out = []
-    with open(TRADE_LOG, newline="") as fh:
+    with open(path, newline="") as fh:
         for r in csv.DictReader(fh):
             if r.get("row") != row and r.get("row_id") != row:
                 continue
-            out.append({"symbol": r.get("symbol"), "side": r.get("side"),
-                        "entry_ts": (r.get("entry_utc") or "")[:10],
-                        "exit_ts": (r.get("exit_utc") or "")[:10],
-                        "hold_days": float(r.get("hold_days") or 0),
-                        "exit_reason": r.get("exit_reason"),
-                        "cost_bps_rt": float(r.get("cost_bps_rt") or 0),
-                        "net_pct": float(r.get("net_pct") or 0),
-                        "tier": r.get("tier")})
-    return out
+            out.append(parse_trade_row(r))
+    return stamp_declared_costs(out, row)
+
+
+def parse_trade_row(r):
+    """One CSV trade as this tool reads it (cost kept as text; validated separately)."""
+    return {"symbol": r.get("symbol"), "side": r.get("side"),
+            "entry_ts": (r.get("entry_utc") or "")[:10],
+            "exit_ts": (r.get("exit_utc") or "")[:10],
+            "hold_days": float(r.get("hold_days") or 0),
+            "exit_reason": r.get("exit_reason"),
+            "cost_bps_rt": (r.get("cost_bps_rt") or "").strip(),
+            "net_pct": float(r.get("net_pct") or 0),
+            "tier": r.get("tier")}
+
+
+def stamp_declared_costs(trades, row_id):
+    """Apply the gate's cost decision to one row's parsed trades.
+
+    Exposed so tools/verify_cost_readers.py can audit every row in the CSV from a
+    single parse instead of re-reading 24 MB per row: one implementation, one
+    verdict. Either every trade keeps its own numeric cost (a declared row) or the
+    whole row is stamped COST_UNDECLARED with a null cost.
+    """
+    try:
+        resolve_cost({"id": row_id, "evidence": {"trades": trades}},
+                     source=TRADE_LOG_NAME, row_id=row_id)
+    except MissingCostError as exc:
+        # Stamped per trade so any consumer of this list sees why the cost is null.
+        for t in trades:
+            t["cost_bps_rt"] = None
+            mark_undeclared(t, exc)
+        return trades
+    for t in trades:
+        t["cost_bps_rt"] = float(t["cost_bps_rt"])
+        clear_undeclared(t)
+    return trades
 
 
 def describe(trades):
@@ -234,10 +282,15 @@ def main():
                             (c.get("row_rule_stated") or {}).get("n") or 0)),
     }
 
+    undeclared = [t.get("cost_undeclared_reason") for t in led
+                  if t.get("cost_status") == COST_UNDECLARED]
     out = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "schema": "strategy-hub-row-reconcile/v1",
         "row": a.row,
+        "cost_undeclared": ({"n_trades": len(undeclared),
+                             "reason": undeclared[0]}
+                            if undeclared else {}),
         "owner": "buffy",
         "owner_evidence": "docs/strategy_hub/submissions/buffy.json (agent buffy, id FU-06)",
         "code_path": "tools/futures_rule_backtest.py",
