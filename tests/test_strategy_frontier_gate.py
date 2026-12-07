@@ -6,6 +6,8 @@ Covers:
   * digest verdicts never printing a failure as "pass"
   * --report preserving the last tested batch
   * gap-aware stop/target fills in registry_measure.scan
+  * a spec whose run raises is recorded, counted in the gate denominator, and
+    abandoned after MAX_ATTEMPTS instead of being retried forever
 """
 import json
 import os
@@ -28,6 +30,7 @@ def _trade(month, net, i=0):
 
 def test_clustered_t_removes_overlap_inflation():
     # 24 months x 3 simultaneous positions (hold=63, monthly entries).
+    # (helper defined below for the CI tests too)
     # Each month's three trades are identical, so raw n=72 and the raw t is
     # sqrt(3) larger than the honest cluster-level t.
     values = [2.0, -1.5, 1.0, 3.0, 0.5, -0.5, 1.5, 2.5, -2.0, 0.0,
@@ -45,6 +48,30 @@ def test_clustered_t_removes_overlap_inflation():
     assert raw_t is not None and cl_t is not None
     assert cl_t < raw_t
     assert abs(raw_t / cl_t - 3 ** 0.5) < 0.15
+
+
+def test_clustered_ci_is_wider_than_trade_ci_on_overlapping_trades():
+    # Same 24 months x 3 identical simultaneous positions: the trade bootstrap
+    # treats the triples as independent evidence and returns a narrower CI.
+    values = [2.0, -1.5, 1.0, 3.0, 0.5, -0.5, 1.5, 2.5, -2.0, 0.0,
+              1.0, 2.0, -1.0, 0.5, 1.5, -0.5, 2.0, 1.0, -1.5, 0.5,
+              1.0, 2.0, -0.5, 1.5]
+    trades = _mk_oos_trades(values, per_cluster=3)
+    trade_lo, trade_hi = fl._bootstrap_ci([t["net_pct"] for t in trades])
+    cl_lo, cl_hi = fl._clustered_bootstrap_ci(trades)
+    assert cl_lo < trade_lo and cl_hi > trade_hi
+
+
+def test_evaluate_requires_clustered_ci_lower_bound(monkeypatch):
+    # Strong, tight months: this spec clears every other leg of the gate.
+    oos = _mk_oos_trades([2.0, 2.1, 1.9, 2.0, 2.2, 1.8, 2.1, 1.9, 2.0, 2.1, 1.9, 2.0])
+    is_ = [{"entry_ts": "2010-%02d-05" % (m % 12 + 1), "net_pct": 0.8} for m in range(20)]
+    spec = {"family": "xs_momentum", "universe": "equity_us", "lookback": 21,
+            "top_k": 2, "max_bars": 63, "side": "LONG"}
+    assert fl.evaluate(spec, is_ + oos, 1)["passed"] is True
+    # ...but with no clustered CI to bound it away from zero it must not pass.
+    monkeypatch.setattr(fl, "_clustered_bootstrap_ci", lambda *a, **k: (None, None))
+    assert fl.evaluate(spec, is_ + oos, 1)["passed"] is False
 
 
 def test_clustered_t_needs_six_clusters():
@@ -103,6 +130,77 @@ def test_report_preserves_last_run_table(tmp_path, monkeypatch):
     assert "SURVIVOR" in text
     assert "Queue is empty" not in text
     assert json.load(open(fl.LAST_RUN))["rows"][0]["n"] == 100
+
+
+def _sandbox(tmp_path, monkeypatch):
+    out = tmp_path / "frontier"
+    out.mkdir()
+    for name, fname in (("OUT", "out"), ("QUEUE", "queue.json"),
+                        ("TESTED", "tested.jsonl"), ("SURVIVORS", "survivors.json"),
+                        ("DIGEST", "LATEST.md"), ("LAST_RUN", "last_run.json"),
+                        ("WAVE_FILE", "wave.json")):
+        monkeypatch.setattr(fl, name, str(out / fname))
+    return out
+
+
+def _one_spec():
+    return {"family": "breakout", "universe": "equity_us", "side": "LONG",
+            "prior_high": 20, "max_bars": 14}
+
+
+def test_failed_run_is_recorded_counted_and_retried(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    spec = _one_spec()
+    monkeypatch.setattr(fl, "next_batch", lambda n, **kw: [spec])
+    monkeypatch.setattr(fl, "run_spec", lambda s: (_ for _ in ()).throw(RuntimeError("no bars")))
+    monkeypatch.setattr(sys, "argv", ["fl", "--batch", "1"])
+
+    assert fl.main() == 0
+    recs = [json.loads(l) for l in open(fl.TESTED)]
+    assert len(recs) == 1
+    assert recs[0]["failed"] is True and "no bars" in recs[0]["error"]
+    # counts toward the gate's denominator, and shows up in the digest
+    assert fl._tested_line_count() == 1
+    text = open(fl.DIGEST).read()
+    assert "failed to run" in text
+    # a failed spec is not reported as finished by load_tested_ids
+    assert fl.load_tested_ids() == set()
+
+
+def test_spec_is_abandoned_after_max_attempts(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    spec = _one_spec()
+    monkeypatch.setattr(fl, "build_queue", lambda: [spec])
+    monkeypatch.setattr(fl, "next_batch",
+                        lambda n, **kw: [s for s in fl.build_queue()
+                                         if fl.spec_id(s) not in fl.load_tested_ids()
+                                         and fl.load_tested_state()[1].get(fl.spec_id(s), 0) < fl.MAX_ATTEMPTS][:n])
+    monkeypatch.setattr(fl, "run_spec", lambda s: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(sys, "argv", ["fl", "--batch", "1"])
+
+    for _ in range(fl.MAX_ATTEMPTS):
+        assert fl.main() == 0
+    assert fl._tested_line_count() == fl.MAX_ATTEMPTS
+    # queue advances instead of retrying the broken spec forever
+    assert fl.next_batch(1) == []
+    assert "gave up after %d attempts" % fl.MAX_ATTEMPTS in open(fl.DIGEST).read()
+
+
+def test_digest_persists_the_stale_flag_it_reports(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    live = {"id": "aaaa", "spec": {"family": "breakout", "universe": "equity_us"}, "n": 60,
+            "oos": {"mean_net_pct": 1.0, "t": 9.0}, "oos_t_clustered": 8.0,
+            "ci95_clustered": [5.0, 12.0]}
+    dead = {"id": "bbbb", "spec": {"family": "xs_momentum", "universe": "equity_us"}, "n": 200,
+            "oos": {"mean_net_pct": 1.0, "t": 9.0}, "oos_t_clustered": 1.5,
+            "ci95_clustered": [-1.0, 4.0]}
+    json.dump([live, dead], open(fl.SURVIVORS, "w"))
+    fl.write_digest([])
+    written = {s["id"]: s for s in json.load(open(fl.SURVIVORS))}
+    assert written["aaaa"]["stale"] is False
+    assert written["bbbb"]["stale"] is True     # clustered t and CI both veto
+    text = open(fl.DIGEST).read()
+    assert "1 of 2 survivors still clear" in text
 
 
 def _frame():
