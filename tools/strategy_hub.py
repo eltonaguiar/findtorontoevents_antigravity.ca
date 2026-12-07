@@ -986,9 +986,13 @@ def reclassify_from_trades(rows, default_tier=None):
     # The multiplicity correction needs to know HOW MANY hypotheses this board is
     # actually testing, so count the rows that will reach the ladder. A hard-coded 300
     # would silently stop being the right number as the board grows.
+    # Monotone, not assignment: this runs again over a SUBSET (the rows that
+    # gained a measured ledger at n=0), and assigning there reset the board-wide
+    # count to 16 and silently weakened the hurdle for every later reader.
     global TRIAL_COUNT
-    TRIAL_COUNT = sum(1 for s in rows
-                      if ((s.get("evidence") or {}).get("trades") or []))
+    TRIAL_COUNT = max(TRIAL_COUNT,
+                      sum(1 for s in rows
+                          if ((s.get("evidence") or {}).get("trades") or [])))
     for s in rows:
         ev = dict(s.get("evidence") or {})
         tr = ev.get("trades")
@@ -4451,12 +4455,15 @@ def render(rows, errors, agents):
     # the rung moved, the published label did not, and saying otherwise would
     # overstate today's effect.
     _hurdle = max(3.0, trial_hurdle(TRIAL_COUNT))
+    def _num(_ev, _k):
+        _v = _ev.get(_k) if isinstance(_ev, dict) else None
+        return _v if isinstance(_v, (int, float)) else None
     _hurdle_moved = sum(
         1 for _s in rows
-        if (_s.get("evidence") or {}).get("n", 0) >= 300
-        and ((_s.get("evidence") or {}).get("mean_net_pct") or 0) > 0
-        and 3.0 <= ((_s.get("evidence") or {}).get("t") or 0) < _hurdle
-        and ((_s.get("evidence") or {}).get("pf") or 0) >= 1.3)
+        if (_num(_s.get("evidence"), "n") or 0) >= 300
+        and (_num(_s.get("evidence"), "mean_net_pct") or 0) > 0
+        and 3.0 <= (_num(_s.get("evidence"), "t") or 0) < _hurdle
+        and (_num(_s.get("evidence"), "pf") or 0) >= 1.3)
     _pol = ", ".join("%s=%d" % (k, v) for k, v in sorted(_ba["tie_break"].items())) or "none"
     _fals_trig = [s for s in rows if (s.get("falsifier_state") or "") == "TRIGGERED"]
     _fals_unp = [s for s in rows
@@ -6433,6 +6440,15 @@ def main():
             _obs += 1
     if _obs:
         print("moved %d row(s) with n=0 to OBSERVE" % _obs)
+    # Final board-wide pass, after every ledger merge. The ingest pass and the
+    # measured-ledger pass each saw a different subset, so the last laddered rows
+    # were graded against a hurdle computed from fewer hypotheses than the board
+    # actually tests. Running once over all rows fixes the count and re-grades
+    # those rows. Idempotent: same evidence in, same status out. Runs before
+    # hygiene/falsifiers so their demotions still win.
+    reclassify_from_trades(rows)
+    print("multiplicity: %d hypothesis row(s), hurdle t>=%.2f"
+          % (TRIAL_COUNT, max(3.0, trial_hurdle(TRIAL_COUNT))))
     rows = apply_evidence_hygiene(rows)
     rows = apply_forward_evidence(rows)
     rows = apply_oos_split(rows)
