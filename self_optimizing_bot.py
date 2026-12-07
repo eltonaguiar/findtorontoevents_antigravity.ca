@@ -832,6 +832,7 @@ class SelfOptimizingBot:
         self.portfolio.adjust_risk_based_on_performance()
         
         signals_generated = []
+        symbols_with_data = 0
         
         for symbol in self.config.CRYPTO_SYMBOLS:
             logger.info(f"\n--- Analyzing {symbol} ---")
@@ -843,6 +844,7 @@ class SelfOptimizingBot:
             if klines_df.empty:
                 logger.warning(f"No data for {symbol}, skipping...")
                 continue
+            symbols_with_data += 1
             
             # Generate signals from adaptive strategies
             for strategy in self.strategies:
@@ -853,6 +855,19 @@ class SelfOptimizingBot:
                     signals_generated.append(signal)
                     logger.info(f"📊 SIGNAL: {signal['signal']} {symbol} - {signal['reason']}")
         
+        # 2026-12-07: with COINGECKO_API_KEY and CRYPTOCOMPARE_API_KEY both unset,
+        # every symbol returned "No data", the cycle fetched nothing, and the job
+        # finished green in 11 seconds (run 47748719625, 0 trades across 5 symbols).
+        # A bot that traded nothing must not look like a bot that traded and held.
+        self.symbols_with_data = symbols_with_data
+        if symbols_with_data == 0:
+            logger.error(
+                "No market data for any of %d symbols (%s) — nothing was evaluated "
+                "or traded this cycle. Check the data-source credentials.",
+                len(self.config.CRYPTO_SYMBOLS),
+                ", ".join(self.config.CRYPTO_SYMBOLS),
+            )
+
         # Get current prices
         current_prices = {}
         for symbol in self.config.CRYPTO_SYMBOLS:
@@ -961,6 +976,12 @@ def main():
     print(f"🎯 Win Rate: {stats['win_rate']:.1f}%")
     print(f"📉 Current Risk Level: {stats['current_risk']:.1%}")
     print("=" * 70)
+    
+    # Non-zero exit when the cycle could not read a single symbol, so CI fails
+    # instead of reporting a green no-op.
+    if getattr(bot, 'symbols_with_data', None) == 0:
+        print("❌ No market data for any configured symbol — cycle did nothing.")
+        return 1
     
     return 0
 

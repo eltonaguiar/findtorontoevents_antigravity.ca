@@ -132,7 +132,14 @@ REPORTS = REPO / "reports"
 # for exactly this reason). Measured with the same `:(glob)reports/*.json`
 # inventory this test uses, not a directory walk: 475 entries minus the
 # `intrabar_replay_mega_mutation_20260605.json` directory.
-PARSED_ARTIFACT_COUNT = 474
+# Re-measured 2026-12-07 (second time): 475. `reports/sign_coherence_2026-12-07.json`
+# landed in 2ba2ea2df8cf without a bump, which put CI Tests red again on both
+# 3.11 and 3.12. This is the ADD case (nothing was removed), and both walks now
+# agree: `find reports -maxdepth 1 -type f -name '*.json'` = 475 and
+# `git ls-files -- ':(glob)reports/*.json'` = 475, sets identical. Note `ls
+# reports/*.json` over-counts by 3 because `reports/intrabar_replay_mega_mutation_20260605.json`
+# is a DIRECTORY and bash expands it — use the two counts above, not `ls`.
+PARSED_ARTIFACT_COUNT = 475
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
