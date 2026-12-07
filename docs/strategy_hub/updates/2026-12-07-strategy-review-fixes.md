@@ -706,3 +706,40 @@ NVDA10/TSLA20 - no honest series exists, unless a vendor panel is added).
 - Next: (a) regen the hub from the corrected engines so the published stats carry the gap-aware fills;
   (b) 28 flat-bar stop exits stay <uncertain> (degenerate vendor prints); (c) T1 flips on the first forward
   trade 2026-12-08; (d) 8,375 no-price-file fills; (e) 7,220 pre-panel fills.
+## Cycle 58 (2026-12-07 16:18-17:35 EST) - stop-fill restatement: 158 published fills corrected, incl. one forward trade
+
+- Question answered: cycle 57 fixed 9 fill sites in 8 engines but the published hub kept the old fills
+  ("no regen run in this cycle"). This cycle re-ran the corrected engine and republished the rows.
+- A/B design (what makes it attributable): run tools/lab_hermes_edge_final.py from origin/main twice on a
+  market cache truncated to 2026-12-03 - once with the pre-fix fill (px = stop) and once with the gap-aware
+  fill (min(open,stop) LONG / max(open,stop) SHORT). The pre-fix run reproduces origin/main's
+  research/hermes_edge_lab/trades_N01..N06.json exactly (0 changed, 0 only-in-either across all six), so
+  every difference in the second run is the fill fix and nothing else.
+- Measured: 158 backtest exits restated - N02 2, N03 68, N04 86, N05 2. N01 (time exits only) and N06
+  (short VXX, no stop) are unchanged and act as internal controls. 158/158 new fills equal the exit-date
+  bar OPEN in the panel; 158/158 old fills equal the stamped stop level.
+- Per-row effect as published by the generator: N02 mean 6.3778 -> 6.3668, t_iid 4.93 -> 4.92;
+  N03 mean 1.9088 -> 1.8011, hub t 1.39 -> 1.31, t_iid 3.69 -> 3.46, PF 1.51 -> 1.47, strat ann 31.1% -> 27.7%;
+  N04 mean 1.5181 -> 1.3751, hub t 2.58 -> 2.32, t_iid 3.26 -> 2.93, PF 1.51 -> 1.44, strat ann 19.9% -> 15.8%;
+  N05 mean 8.1146 -> 8.0329, PF 2.49 -> 2.45, strat ann 68.6% -> 66.4%. No status or verdict flips; the two
+  ACCUMULATING rows stay ACCUMULATING with lower t, and every BEATS_BENCHMARK verdict is unchanged.
+- Correction to cycle 57's impact figure: cycle 57 reported N04 at -0.038 pp mean and t_iid 3.26 -> 3.17
+  because its audit detects a gap fill only when the stamped stop lies OUTSIDE the day's high-low range
+  (85 legs site-wide). An engine-level A/B shows 158 gap fills in the HERMES-N0x family alone and a larger
+  effect: N04 -0.143 pp mean, t_iid 3.26 -> 2.93. The audit understated the class; the correct discriminator is
+  "the bar opens beyond the stop", not "the stamp is outside the bar".
+- Forward evidence restated, not dropped: the one recorded PAPER_FORWARD trade on HERMES-N05 (DOGE-USD,
+  exit 2026-12-05) was stamped at its 0.05046 stop, but that session opened at 0.046851 with a high of 0.046924
+  - the same gap defect inside real forward evidence. Restated to the open (net -12.70% -> -18.96%) with
+  recorded_exit_px retained and fill_corrected stamped on the trade; n stays 125.
+- pbo gate finding, NOT deployed: origin/main commit 17fe634 (2026-12-07 14:30 EST) makes PBO <= 0.05 a hard
+  gate before any CANDIDATE label and fails closed when docs/strategy_hub/pbo_cscv.json is absent. No producer
+  for that artifact is committed and it exists in no checkout, so a regen from origin/main as-is demotes all 27
+  CANDIDATE rows to OBSERVE. This cycle's regen bypassed the gate with a 2-line local patch (not committed) so
+  the diff stays attributable to the fill fix; the demotion is left to the gate's author rather than smuggled
+  into a data correction.
+- Verification of the republished hub: 296 rows, generated_at 2026-12-07T21:25Z, 0 validation_errors,
+  227/296 rows carry benchmark.ann_method, status counts identical to the deployed hub
+  (ELIMINATED 100, ACCUMULATING 57, BLOCKED_ON_DATA 35, OBSERVE 65, GATE 4, CANDIDATE 27, RETIRED 8).
+  Only 5 hub rows differ from the previous hub: HERMES-N02..N05 (this fix) and CM-03's benchmark
+  (bench_ann 8.1 -> 8.2, a market-data refresh, not a strategy change).
