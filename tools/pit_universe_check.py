@@ -214,6 +214,49 @@ def membership_trades(frames, snapshots, lookback, top_k, hold=HOLD, cost_bps=CO
     return trades, coverage
 
 
+STRESS_R = -25.0   # % per 63-bar hold for a missing constituent that displaces a pick
+
+
+def pessimistic_bound(trades, coverage, top_k, stress_pct=STRESS_R):
+    """How bad would the unpriced constituents have to be to kill the edge?
+
+    Free sources cannot price the removed names (Yahoo serves nothing for
+    delisted tickers, Stooq's CSV is behind a JS challenge, the one public PIT
+    dataset is gated), so instead of pretending the gap is harmless this assumes
+    the worst: in every month where constituents are unpriced, a missing name
+    takes one of the picks' slots and returns `stress_pct` over the hold.
+
+    The result is a bound, not an estimate. It says what the edge has to survive.
+    """
+    if not trades or not coverage:
+        return None
+    synthetic = []
+    for m, total, priced in coverage:
+        missing = total - priced
+        if missing <= 0:
+            continue
+        for _ in range(min(missing, top_k)):
+            synthetic.append({"symbol": "MISSING", "side": "LONG",
+                              "entry_ts": str(m), "net_pct": stress_pct})
+    if not synthetic:
+        return {"stress_pct": stress_pct, "slots": 0, "note": "full coverage"}
+    merged = list(trades) + synthetic
+    vals = [t["net_pct"] for t in merged]
+    n = len(vals)
+    mean = sum(vals) / n
+    var = sum((x - mean) ** 2 for x in vals) / (n - 1) if n > 1 else 0.0
+    t_cl, k = _clustered_t(merged)
+    # break-even: the per-hold return a missing name would need to zero the mean
+    n_priced = len(trades)
+    base = sum(t["net_pct"] for t in trades)
+    breakeven = -base / len(synthetic) if synthetic else None
+    return {"stress_pct": stress_pct, "slots": len(synthetic),
+            "mean": round(mean, 2),
+            "t_clustered": round(t_cl, 2) if t_cl is not None else None,
+            "clusters": k,
+            "breakeven_pct_per_hold": round(breakeven, 2) if breakeven is not None else None}
+
+
 def coverage_summary(coverage, snapshots=None):
     """Measured share of the index we can actually price, plus the missing names."""
     if not coverage:
@@ -332,6 +375,7 @@ def main():
                 rec.update(coverage_summary(cov, snaps))
                 rec["top_symbols"] = _symbols_used(trades)
                 rec["verdict"] = gate_verdict(rec)
+                rec["pessimistic_bound"] = pessimistic_bound(trades, cov, k)
                 membership["lb%d_top%d" % (look, k)] = rec
     pit = membership or panel
     universe = "membership" if membership else "panel"
@@ -397,6 +441,9 @@ def main():
                   "* Those missing names are disproportionately the losers, so whatever "
                   "edge survives here is an **upper bound**: coverage reduces the bias, "
                   "it does not remove it.",
+                  "* Pessimistic bound (a missing name displaces one pick per month and "
+                  "returns %s%% per hold): see the table above; the per-spec break-even "
+                  "return is in `pit_universe_check.json`." % (STRESS_R,),
                   "* Membership is reconstructed from public change records "
                   "(`github.com/fja05680/sp500`), not official S&P data."]
     lines += ["", "| spec (%s) | most-used symbols |" % universe, "|---|---|"]
