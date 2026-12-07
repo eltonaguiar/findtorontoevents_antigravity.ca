@@ -30,6 +30,14 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from tools.cost_readers import (  # noqa: E402
+    COST_UNDECLARED, MissingCostError, UNAVAILABLE, cost_display, resolve_cost,
+)
+
+FWD_NAME = "docs/strategy_hub/prereg_forward.json"
 HUB = os.path.join(ROOT, "docs", "strategy_hub")
 DEFS = os.path.join(HUB, "kyt_preregistrations.json")  # the file tools/hub_prereg_forward.py measures; preregistrations.json is retired
 FWD = os.path.join(HUB, "prereg_forward.json")
@@ -125,7 +133,7 @@ def build(now):
             "asset_class": t.get("asset_class"), "universe": t.get("universe"),
             "rule": g.get("rule") or t.get("rule"),
             "forward_start": t.get("forward_start"), "registered_at": t.get("registered_at"),
-            "cost_bps_rt": t.get("cost_bps_rt"),
+            **cost_block(t),
             # Carry the runner's filter so a reader of this JSON does not see None for a
             # test the runner measures with a regime gate (params also carries it).
             "entry_filter": t.get("entry_filter"),
@@ -153,6 +161,39 @@ def bar(pct, tone):
 
 def fmt(x, form):
     return (form % x) if isinstance(x, (int, float)) else "&mdash;"
+
+
+def test_cost(t):
+    """(cost_bps, provenance) for one pre-registered test, or MissingCostError.
+
+    A test that has not declared its round-trip cost has no cost to print. It used
+    to print "cost 0.0 bps", which reads as a measured free strategy on a page
+    whose whole purpose is to compare realized numbers against a costed gate.
+    """
+    return resolve_cost(t, source=FWD_NAME, row_id=t.get("id"))
+
+
+def cost_label(t):
+    """The string a card prints for the test's cost: the number or Unavailable."""
+    try:
+        cost, _prov = test_cost(t)
+    except MissingCostError:
+        return UNAVAILABLE
+    return cost_display(cost)
+
+
+def cost_block(t):
+    """The cost fields a downstream reader of forward_progress.json needs.
+
+    A declared cost keeps the exact number the file already carried; an undeclared
+    one is null and carries the marker, so the JSON never invents a 0.0 either.
+    """
+    try:
+        cost, _prov = test_cost(t)
+    except MissingCostError as exc:
+        return {"cost_bps_rt": None, "cost_status": COST_UNDECLARED,
+                "cost_undeclared_reason": str(exc)}
+    return {"cost_bps_rt": cost}
 
 
 def badge(t):
@@ -227,7 +268,7 @@ def render(doc):
         pr = t["progress"]
         blocks.append(
             "<div class='testcard'><b>%s</b> &middot; %s &middot; %s &middot; cost "
-            "%.1f bps<br><span class='sub'>%s</span>"
+            "%s<br><span class='sub'>%s</span>"
             "<div style='margin:8px 0 2px'>closed forward trades: <b>%d of %d</b> (%.0f%%)</div>"
             "%s<div class='grid'><div><b>Expected</b> (in-sample, selection-inflated)%s</div>"
             "<div><b>Realized</b> (forward, the only out-of-sample read)</div>"
@@ -235,7 +276,7 @@ def render(doc):
             "%s</div><div><b>Verdict</b><br>%s</div></div></div>"
             % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
                html.escape(str(t.get("asset_class"))),
-               float(t.get("cost_bps_rt") or (t.get("gate") or {}).get("cost_bps_rt") or 0),
+               html.escape(cost_label(t)),
                html.escape(str(t.get("rule"))),
                pr.get("n"), pr.get("min_n"), pr.get("n_pct") or 0,
                bar(pr.get("n_pct") or 0, "beat" if pr.get("remaining") == 0 else "mut"),

@@ -46,8 +46,16 @@ if str(ROOT) not in sys.path:
 # binding inside the ladder; PBO has never been computed (no retained
 # trial-return matrix), and an unavailable gate is a failed gate -- so this
 # module caps every ungated claim at OBSERVE at the point the label is minted.
-sys.path.insert(0, os.path.join(ROOT, "tools"))
-from pbo_gate import apply as apply_pbo_gate  # noqa: E402
+# Imported by path instead of putting tools/ on sys.path: a top-level
+# ``cost_gate_validation``/``pbo_gate`` next to its ``tools.*`` twin is a second
+# module object, and an ``except MissingCostError`` in one copy then silently
+# misses the error raised by the other (see tools/hub_row_reconcile.py). The
+# local imports further down still add tools/ when a script-mode module needs it.
+try:  # package layout (tests, readers)
+    from tools.pbo_gate import apply as apply_pbo_gate  # noqa: E402
+except ImportError:  # script layout (python3 tools/strategy_hub.py)
+    from pbo_gate import apply as apply_pbo_gate  # noqa: E402
+from tools.cost_readers import COST_UNDECLARED  # noqa: E402
 
 from alpha_engine.audit3_tribunal import (  # noqa: E402
     bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
@@ -4684,9 +4692,16 @@ def live_signals_panel():
             side = str(p.get("side") or "LONG").upper()
             px = p.get("entry_px"); last = p.get("last"); last = last if last is not None else p.get("last_close")
             un = p.get("unrealized_pct_net")
-            if un is None and isinstance(px,(int,float)) and isinstance(last,(int,float)) and px:
+            # A position whose cost is undeclared has no net mark. Falling back to the
+            # gross move here would print a cost-free number in the net column, which
+            # is the exact substitution tools/cost_readers.py exists to prevent.
+            if p.get("cost_status") == COST_UNDECLARED:
+                un_s = ("<span class='ext'>Unavailable &mdash; cost undeclared</span>")
+            elif un is None and isinstance(px,(int,float)) and isinstance(last,(int,float)) and px:
                 un = (last/px-1)*100*(1 if side=="LONG" else -1)
-            un_s = ("%+.2f%%" % un) if isinstance(un,(int,float)) else "<span class='ext'>pending first mark</span>"
+                un_s = ("%+.2f%%" % un)
+            else:
+                un_s = ("%+.2f%%" % un) if isinstance(un,(int,float)) else "<span class='ext'>pending first mark</span>"
             stop = p.get("stop")
             entry_d = p.get("entry_date") or p.get("entry_ts") or ""
             last_d = p.get("last_date") or ""

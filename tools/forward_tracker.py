@@ -36,6 +36,10 @@ if REPO not in sys.path:
 # panel_paths was written to end.
 from tools.panel_paths import candidates as panel_candidates  # noqa: E402
 from tools.panel_paths import panel_file  # noqa: E402
+from tools.cost_readers import (  # noqa: E402
+    COST_UNDECLARED, MissingCostError, clear_undeclared, mark_undeclared,
+    net_after_cost, resolve_cost,
+)
 
 HUB = os.path.join(REPO, "data", "cache", "hub_scan")
 SUB = os.path.join(REPO, "docs", "strategy_hub", "submissions")
@@ -44,6 +48,8 @@ REPORT = os.path.join(REPO, "reports", "forward_tracker.log")
 STATE_PATH = os.path.join(OUT, "forward_state.json")
 HERMES_PATH = os.path.join(SUB, "hermes.json")
 KEYS = ["N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08"]
+# Named in a MissingCostError so the message says which file to fix.
+HERMES_NAME = "docs/strategy_hub/submissions/hermes.json"
 
 # Every symbol build() replays. The cache is a local artifact: of the 18 needed
 # files only 10 unrelated ones are tracked, and NVDA_1d.csv has never existed in
@@ -303,6 +309,14 @@ def pf_of(trades):
 def round_or_none(x):
     return round(x, 2) if x is not None else None
 
+def row_cost_bps(row, source=HERMES_NAME):
+    """(cost_bps, provenance) for one row, or MissingCostError -- never a zero.
+
+    The mark and the cost-sensitivity number are both cost-derived, so an
+    unpriced row must not contribute a value computed as if trading were free.
+    """
+    return resolve_cost(row, source=source, row_id=row.get("id"))
+
 def main():
     now = datetime.datetime.now(datetime.timezone.utc)
     stamp = now.strftime("%Y-%m-%d %H:%M UTC")
@@ -387,7 +401,13 @@ def main():
                 anomalies.append(f"{k}: {key[0]} entered {key[1]} no longer open in replay and no close found (data gap?)")
 
         # 4) refresh open-position marks (last px, unrealized)
-        cost = row["evidence"].get("cost_bps_rt", 0)
+        # Cost is a declaration, not an assumption: an unpriced row gets a gross
+        # mark and COST_UNDECLARED, never a net mark that assumes free trading.
+        try:
+            cost, _cost_source = row_cost_bps(row)
+            cost_error = None
+        except MissingCostError as exc:
+            cost, _cost_source, cost_error = None, None, exc
         for o in st.get("open_positions", []):
             ro = replay_open.get((o["symbol"], o["entry_ts"]))
             if ro:
@@ -395,8 +415,15 @@ def main():
                          age_days=ro["age_days"], exit_due_days=ro["exit_due_days"],
                          stop=ro["stop"])
             mult = 1 if o["side"] == "LONG" else -1
-            o["unrealized_pct_gross"] = round(mult * (o["last_close"] / o["entry_px"] - 1) * 100, 4)
-            o["unrealized_pct_net"] = round(o["unrealized_pct_gross"] - cost / 100, 4)
+            gross = round(mult * (o["last_close"] / o["entry_px"] - 1) * 100, 4)
+            o["unrealized_pct_gross"] = gross
+            if cost is None:
+                o["unrealized_pct_net"] = None
+                mark_undeclared(o, cost_error)
+            else:
+                o["unrealized_pct_net"] = round(net_after_cost(
+                    gross, cost, row_id=row.get("id"), source=HERMES_NAME), 4)
+                clear_undeclared(o)
 
         # 5) recompute row evidence (backtest + forward combined + forward split)
         ev = row["evidence"]
@@ -417,8 +444,17 @@ def main():
         ev["oos_n"] = len(oosn)
         ev["oos_mean_net_pct"] = round(sum(oosn) / len(oosn), 4) if oosn else None
         ev["oos_t_clustered"] = round_or_none(clustered_t([t for t in ledger if isinstance(t.get("net_pct"), (int, float)) and str(t.get("entry_ts", "")) >= "2019-01-01"]))
-        nets2 = [x - cost / 100 for x in nets]
-        ev["cost_sensitivity"] = {"t_at_2x_cost": round_or_none(iid_t([dict(net_pct=x) for x in nets2]))}
+        if cost is None:
+            mark_undeclared(ev, cost_error)
+            ev["cost_sensitivity"] = {"t_at_2x_cost": None, "cost_status": COST_UNDECLARED,
+                                      "cost_undeclared_reason": str(cost_error)}
+            anomalies.append("%s: %s - net marks and cost sensitivity withheld (not zero)"
+                             % (row.get("id"), cost_error))
+        else:
+            clear_undeclared(ev)
+            nets2 = [net_after_cost(x, cost, row_id=row.get("id"), source=HERMES_NAME)
+                     for x in nets]
+            ev["cost_sensitivity"] = {"t_at_2x_cost": round_or_none(iid_t([dict(net_pct=x) for x in nets2]))}
         ev["forward_n"] = len(fnets)
         ev["forward_mean_net_pct"] = round(sum(fnets) / len(fnets), 4) if fnets else None
         ev["forward_t_clustered"] = round_or_none(clustered_t([t for t in ledger if t.get("forward") and isinstance(t.get("net_pct"), (int, float))]))
