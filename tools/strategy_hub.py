@@ -75,6 +75,10 @@ try:  # package layout (tests, readers)
 except ImportError:  # script layout (python3 tools/strategy_hub.py)
     from pbo_gate import apply as apply_pbo_gate  # noqa: E402
 from tools.cost_readers import COST_UNDECLARED  # noqa: E402
+try:  # one module object, never a second copy (see the pbo_gate comment above)
+    from tools.cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
+except ImportError:  # script layout
+    from cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
 
 from alpha_engine.audit3_tribunal import (  # noqa: E402
     bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
@@ -2267,8 +2271,31 @@ def reclassify_from_trades(rows, default_tier=None):
                     "note": ("stop-only exits have one barrier: no tie_break is required "
                              "and none can manufacture a win"),
                 }
-            if _cov.get("n_priced"):
-                ev["trades"] = tr
+            # One declared cost, applied to every trade BEFORE any statistic reads
+            # net_pct. The engine's own cost assumption is not a basis: 27 rows on
+            # the 2026-12-07 board published numbers their own declaration
+            # contradicted (tools/cost_basis.py, docs/review_2026-12-07/
+            # COST_BASIS_RESTATEMENT.md). A row that declares no cost is marked
+            # COST_UNDECLARED and keeps no recomputed statistic; a row whose ledger
+            # has no gross_pct cannot be measured and is stamped not_restatable
+            # rather than passed as if it were at its declared cost.
+            try:
+                tr, _cb_rec = cost_basis_restate_row(
+                    tr, s, source="strategies_hub.json", existing=ev.get("cost_basis"))
+            except MissingCostError as _exc:
+                ev[COST_UNDECLARED] = True
+                ev["cost_undeclared_reason"] = str(_exc)
+                continue
+            ev["trades"] = tr
+            ev["cost_basis"] = _cb_rec
+            ev["cost_status"] = _cb_rec.get("status")
+            # When the engine charged MORE than the row declared, the declaration is
+            # the figure that was wrong: publish the measured basis on the row so the
+            # declared figure and the evidence cannot diverge again.
+            if (float(s.get("cost_bps_rt") or 0) != float(_cb_rec["basis_bps_rt"])
+                    and not ev.get("cost_basis", {}).get("preserved")):
+                s["cost_bps_rt"] = _cb_rec["basis_bps_rt"]
+                s["cost_bps_rt_corrected_from"] = _cb_rec["declared_bps_rt"]
             nets = [float(t["net_pct"]) for t in tr if isinstance(t.get("net_pct"), (int, float))]
             if not nets:
                 continue
@@ -7629,6 +7656,9 @@ def write_units_summary(payload):
             "oos_skipped_reason": s.get("oos_skipped_reason"),
             "holdout_contradicts_insample": s.get("oos_contradicts"),
             "cost_bps_round_trip": s.get("cost_bps_rt"),
+            # The adjudication of what that cost means: the basis the statistics
+            # below were measured at, and the before/after where it moved.
+            "cost_basis": ev.get("cost_basis"),
             "horizon": (s.get("horizon") or {}).get("label"),
             "evidence_tier": s.get("tier"),
         }
@@ -7840,6 +7870,16 @@ def recompute_status_from_ledger(r):
     """
     ev = r.get("evidence") or {}
     tr = ev.get("trades") or []
+    try:
+        tr, _cb_rec = cost_basis_restate_row(
+            tr, r, source="strategies_hub.json", existing=ev.get("cost_basis"))
+        ev["trades"] = tr
+        ev["cost_basis"] = _cb_rec
+        ev["cost_status"] = _cb_rec.get("status")
+    except MissingCostError as _exc:
+        ev[COST_UNDECLARED] = True
+        ev["cost_undeclared_reason"] = str(_exc)
+        return
     nets = [float(x["net_pct"]) for x in tr if isinstance(x.get("net_pct"), (int, float))]
     if not nets:
         return

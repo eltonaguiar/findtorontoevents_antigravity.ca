@@ -148,6 +148,33 @@ jobs:
           python tests/test_pbo_gate.py
           python -c "import sys; sys.path.insert(0,'tools'); import pbo_gate; a,e=pbo_gate.load_valid(); print('pbo artifact:', 'valid' if a else e[0][:120])"
 
+      - name: Declared cost is the basis of every published statistic (reports)
+        # A row declares cost_bps_rt; the hub recomputes every published statistic
+        # from per-trade net_pct values its engine emitted at its own cost. On
+        # 2026-12-07 that left 27 rows publishing numbers their own declaration did
+        # not describe (E1-MIMO charged 0 bps on 124 of 169 trades). tools/cost_basis.py
+        # now makes the declaration the basis at the point the statistics are minted.
+        #
+        # Report-only HERE on purpose: this checkout's strategies_hub.json is the last
+        # artifact the render pipeline committed, and the pipeline (not CI) is what
+        # re-mints it. The BLOCKING gate on the published artifact is
+        # tools/cost_basis_restatement.py --check in antigravity_review_Nov192026,
+        # which runs against the file readers actually see. This step keeps the
+        # generator-side number on the radar without failing a job for a stale
+        # artifact, and names the condition instead of masking it silently.
+        continue-on-error: true
+        run: |
+          set +e
+          python tools/check_cost_basis.py --check
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::warning title=cost-basis::tools/check_cost_basis.py found rows whose published statistics are not on their declared cost basis. Regenerate the hub with tools/strategy_hub.py (this is the pre-fix artifact); the blocking gate runs on the published artifact in the review repo."
+          fi
+          exit 0
+
+      - name: Cost-basis acceptance tests
+        run: python tests/test_cost_basis.py
+
       - name: Write known-drift quarantine list
         # ROOT CAUSE of the chronic red CI (2026-06-09/10 diagnosis, runs
         # 27230860484 + 27289298439): the suite does NOT hang or time out —
