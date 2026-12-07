@@ -1,0 +1,300 @@
+[
+  {
+    "model": "qwen3-coder:30b",
+    "variant": "moe8",
+    "flags": [
+      "-kv",
+      "q8_0",
+      "-fa",
+      "on",
+      "-t",
+      "8",
+      "--override-kv",
+      "qwen3moe.expert_used_count=int:8"
+    ],
+    "load_s": 2.0,
+    "decode_tps": 96.1,
+    "decode_samples": [
+      95.5,
+      96.56,
+      96.1
+    ],
+    "first_text": "Walk-forward validation (WFV) is a robust model evaluation technique that sequentially splits historical data into train",
+    "prompt_tokens": 1016,
+    "prefill_tps": 2764.05,
+    "quiz": "15/16",
+    "quiz_detail": [
+      {
+        "q": "What is 17 * 23? Reply with the number o",
+        "want": "391",
+        "got": "391",
+        "ok": true
+      },
+      {
+        "q": "What is 2^10? Reply with the number only",
+        "want": "1024",
+        "got": "1024",
+        "ok": true
+      },
+      {
+        "q": "What is 18% of 250? Reply with the numbe",
+        "want": "45",
+        "got": "45",
+        "ok": true
+      },
+      {
+        "q": "What is the sum of the digits of 987654?",
+        "want": "39",
+        "got": "39",
+        "ok": true
+      },
+      {
+        "q": "A bat and a ball cost $1.10 together. Th",
+        "want": "5",
+        "got": "5",
+        "ok": true
+      },
+      {
+        "q": "If 5 machines take 5 minutes to make 5 w",
+        "want": "5",
+        "got": "5",
+        "ok": true
+      },
+      {
+        "q": "How many prime numbers are there between",
+        "want": "4",
+        "got": "4",
+        "ok": true
+      },
+      {
+        "q": "Is 91 a prime number? Reply yes or no.",
+        "want": "no",
+        "got": "No",
+        "ok": true
+      },
+      {
+        "q": "What is the next number in the sequence ",
+        "want": "42",
+        "got": "42",
+        "ok": true
+      },
+      {
+        "q": "If today is Tuesday, what day of the wee",
+        "want": "thursday",
+        "got": "Thursday",
+        "ok": true
+      },
+      {
+        "q": "Which is larger, 7/8 or 11/13? Reply wit",
+        "want": "7/8",
+        "got": "11/13",
+        "ok": false
+      },
+      {
+        "q": "How many times does the letter e appear ",
+        "want": "4",
+        "got": "4",
+        "ok": true
+      },
+      {
+        "q": "Reverse the string 'blade'. Reply with t",
+        "want": "edalb",
+        "got": "edalb",
+        "ok": true
+      },
+      {
+        "q": "All zogs are blicks. No blicks are rims.",
+        "want": "no",
+        "got": "No.\n\nLet me trace through the logic:\n- All zogs are blicks (zogs \u2192 blicks)\n- No blicks are rims (blicks \u2192 not rims)\n\nBy ",
+        "ok": true
+      },
+      {
+        "q": "How many distinct anagrams does the stri",
+        "want": "3",
+        "got": "3",
+        "ok": true
+      },
+      {
+        "q": "What is the 10th Fibonacci number, start",
+        "want": "55",
+        "got": "55",
+        "ok": true
+      }
+    ],
+    "code": "4/4",
+    "code_detail": [
+      {
+        "ok": true,
+        "err": "",
+        "src": "def norm(nums):\n    if not nums:\n        return []\n    max_val = max(nums)\n    return [x / max_val for x in nums]"
+      },
+      {
+        "ok": true,
+        "err": "",
+        "src": "def runs(s):\n    if not s:\n        return []\n    \n    result = []\n    current_char = s[0]\n    count = 1\n    \n    for char in s[1:]:\n        if char == current_char:\n            count += 1\n        else:\n            result.append((current_char, count))\n            current_char = char\n            count = 1\n    \n    result.append((current_char, count))\n    return result"
+      },
+      {
+        "ok": true,
+        "err": "",
+        "src": "```python\ndef depth(s):\n    max_depth = 0\n    current_depth = 0\n    \n    for char in s:\n        if char == '(':\n            current_depth += 1\n            max_depth = max(max_depth, current_depth)\n        elif char == ')':\n            current_depth -= 1\n    \n    return max_depth\n```"
+      },
+      {
+        "ok": true,
+        "err": "",
+        "src": "```python\ndef topk(d, k):\n    return sorted(d.keys(), key=lambda x: (-d[x], x))[:k]\n```"
+      }
+    ],
+    "n_expert_used": null,
+    "model_path": "/tmp/gguf-deriv/coder30-q3exp.gguf",
+    "ngl": 99
+  },
+  {
+    "model": "qwen3-coder:30b",
+    "variant": "moe4",
+    "flags": [
+      "-kv",
+      "q8_0",
+      "-fa",
+      "on",
+      "-t",
+      "8",
+      "--override-kv",
+      "qwen3moe.expert_used_count=int:4"
+    ],
+    "load_s": 2.0,
+    "decode_tps": 123.27,
+    "decode_samples": [
+      121.95,
+      123.27,
+      124.58
+    ],
+    "first_text": "Walk-forward validation (WFA) consistently outperforms single in-sample backtesting by addressing the critical flaw of o",
+    "prompt_tokens": 1016,
+    "prefill_tps": 3424.9,
+    "quiz": "14/16",
+    "quiz_detail": [
+      {
+        "q": "What is 17 * 23? Reply with the number o",
+        "want": "391",
+        "got": "391",
+        "ok": true
+      },
+      {
+        "q": "What is 2^10? Reply with the number only",
+        "want": "1024",
+        "got": "1024",
+        "ok": true
+      },
+      {
+        "q": "What is 18% of 250? Reply with the numbe",
+        "want": "45",
+        "got": "45",
+        "ok": true
+      },
+      {
+        "q": "What is the sum of the digits of 987654?",
+        "want": "39",
+        "got": "30",
+        "ok": false
+      },
+      {
+        "q": "A bat and a ball cost $1.10 together. Th",
+        "want": "5",
+        "got": "25\n\nThe ball costs 25 cents. \n\nIf the ball costs 25 cents, then the bat costs $1.25 (which is $1.00 more than the ball).",
+        "ok": true
+      },
+      {
+        "q": "If 5 machines take 5 minutes to make 5 w",
+        "want": "5",
+        "got": "5",
+        "ok": true
+      },
+      {
+        "q": "How many prime numbers are there between",
+        "want": "4",
+        "got": "4",
+        "ok": true
+      },
+      {
+        "q": "Is 91 a prime number? Reply yes or no.",
+        "want": "no",
+        "got": "Yes.\n\n91 equals 7 times 13 (7 \u00d7 13 = 91), so it has divisors other than 1 and itself, making it not a prime number.\n\nWai",
+        "ok": true
+      },
+      {
+        "q": "What is the next number in the sequence ",
+        "want": "42",
+        "got": "42\n\nThe pattern in the sequence is that each term increases by consecutive even numbers:\n- 2 + 4 = 6\n- 6 + 6 = 12\n- 12 +",
+        "ok": true
+      },
+      {
+        "q": "If today is Tuesday, what day of the wee",
+        "want": "thursday",
+        "got": "Monday\n\nStarting with Tuesday as day 0, we need to find the day that is 100 days later. Since the days of the week repea",
+        "ok": true
+      },
+      {
+        "q": "Which is larger, 7/8 or 11/13? Reply wit",
+        "want": "7/8",
+        "got": "5/6\n\nWait, I need to recalculate this more carefully.\n\n7/8 = 0.875\n11/13 \u2248 0.846\n\nThe larger fraction is 11/13.\n\n11/13",
+        "ok": true
+      },
+      {
+        "q": "How many times does the letter e appear ",
+        "want": "4",
+        "got": "To count the letter 'e' in 'defenseless', I need to go through each letter:\n\nd-e- f-e-n-c-e\n\nThe letter 'e' appears in t",
+        "ok": true
+      },
+      {
+        "q": "Reverse the string 'blade'. Reply with t",
+        "want": "edalb",
+        "got": "ednal\n```",
+        "ok": false
+      },
+      {
+        "q": "All zogs are blicks. No blicks are rims.",
+        "want": "no",
+        "got": "No.\n\nIf all zogs are blicks, and no blicks are rims, then no zogs can be rims. The first statement means all members of ",
+        "ok": true
+      },
+      {
+        "q": "How many distinct anagrams does the stri",
+        "want": "3",
+        "got": "To find the number of distinct anagrams of 'aab', I need to find the number of distinct arrangements of the letters 'a',",
+        "ok": true
+      },
+      {
+        "q": "What is the 10th Fibonacci number, start",
+        "want": "55",
+        "got": "55",
+        "ok": true
+      }
+    ],
+    "code": "3/4",
+    "code_detail": [
+      {
+        "ok": true,
+        "err": "",
+        "src": "```python\ndef norm(nums):\n    if not nums:\n        return []\n    max_val = max(nums)\n    return [x / max_val for x in nums]\n```"
+      },
+      {
+        "ok": false,
+        "err": "  File \"<string>\", line 13\n    result.append((current_char, count)\n                 ^\nSyntaxError: '(' was never closed\n",
+        "src": "```python\ndef runs(s):\n    if not s:\n        return []\n    \n    result = []\n    current_char = s[0]\n    count = 0\n    \n    for char in s:\n        if char == current_char:\n            count += 1\n        else:\n            result.append((current_char, count)\n            current_char = char\n            count = 1\n    \n    result.append((current_char, count))\n    return result\n```"
+      },
+      {
+        "ok": true,
+        "err": "",
+        "src": "```python\ndef depth(s):\n    max_depth = 0\n    current_depth = 0\n    \n    for char in s:\n        if char == '(':\n            current_depth += 1\n            max_depth = max(max_depth, current_depth)\n        elif char == ')':\n            current_depth -= 1\n    \n    return max_depth\n```"
+      },
+      {
+        "ok": true,
+        "err": "",
+        "src": "```python\ndef topk(d, k):\n    # Sort by value (descending) and then by key (ascending)\n    sorted_items = sorted(d.items(), key=lambda x: (-x[1], x[0]))\n    return [key for key, value in sorted_items[:k]]\n```"
+      }
+    ],
+    "n_expert_used": null,
+    "model_path": "/tmp/gguf-deriv/coder30-q3exp.gguf",
+    "ngl": 99
+  }
+]

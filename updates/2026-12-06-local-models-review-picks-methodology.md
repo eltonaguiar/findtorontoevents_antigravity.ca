@@ -358,3 +358,47 @@ the ceiling is memory bandwidth, not scheduling.
 
 Harness gained `--ctx`, `--filler`, `--draft` and `--spec-type`; annotated runs in
 `reports/localmodelbench_2026-12-06/flag_sweep_results_2026-12-07b.json`.
+
+## 11. Can it reach 200 tok/s? Fewer experts, fewer bits, or offload (2026-12-07)
+
+Operator question: is 89.1 the maximum, could we reverse-engineer the model to cut bulk, or move
+part of it to the CPU? Target: 200 tok/s while staying smart. Full report:
+[`2026-12-07-local-model-200tps-ceiling.md`](2026-12-07-local-model-200tps-ceiling.md).
+
+Parsing the GGUF header rather than guessing from the parameter count: 48 layers, 128 experts,
+**8 used per token**, expert FFN 768, and **17.55 GB of the 18.56 GB file is expert weights
+(94.6 %)**. A decode step therefore reads ~1.10 GB of experts plus **0.83 GB of always-on weights**
+(attention 0.52, LM head 0.24, dense FFN 0.05) — ~1.93 GB/token, which at 89.3 tok/s is ~172 GB/s
+of a ~273 GB/s pool.
+
+| config | bytes/token | tok/s | vs base | quiz | code |
+|---|---:|---:|---:|---:|---:|
+| Q4_K_M, top-8 (shipped) | 1.93 GB | 89.3 | — | 14/16 | 4/4 |
+| Q4_K_M, top-6 | 1.65 GB | **101.9** | +14 % | 14/16 | 4/4 |
+| Q4_K_M, top-4 | 1.38 GB | 119.3 | +34 % | 14/16 | 3/4 |
+| Q4_K_M, top-2 | 1.10 GB | 141.8 | +59 % | 5/16 | 0/4 |
+| Q3_K experts, top-8 | 1.65 GB | 96.1 | +7.6 % | 15/16 | 4/4 |
+| Q3_K experts, top-4 | 1.24 GB | 123.3 | +38 % | 14/16 | 3/4 |
+| Q2_K experts, top-8 | 1.47 GB | 112.6 | +26 % | 12/16 | 4/4 |
+| Q2_K experts, top-4 | 1.15 GB | 137.5 | +54 % | 11/16 | 2/4 |
+| CPU only (`-ngl 0`) | 1.93 GB | 35.3 | −60 % | — | — |
+
+Quality is now scored with the 16-item key **plus 4 executed Python tasks** — the code is run
+against asserts, so a confident-looking but broken answer fails. That is what exposes top-2 and
+Q2+top-4: 137 tok/s that cannot write a working `topk`.
+
+The four Q4 points fit `t_ms = 1.45 + 5.05 × GB` within 0.5 % (198 GB/s marginal). At 200 tok/s the
+budget is 0.70 GB/token, but the always-on weights alone are 0.83 GB — so even *zero* expert
+traffic tops out at **177 tok/s**. 200 requires ~1 B active parameters, i.e. a different model.
+Sub-Q4 quantization is also a poor trade on this box: Q3_K saves 16 % of the bytes for 7.6 % speed,
+so Q4 top-6 (102, 14/16, 4/4) dominates Q3 top-8 and Q2 top-8 on quality-at-speed.
+
+Offload still loses (CPU-only 35.3, hybrid 60.0): one memory pool, no second bandwidth. And
+"use a smaller model" does not help either — `qwen2.5:3b` 97.8, `llama3.2:3b` 98.1, `qwen3:4b` 77.3,
+because a 3 B dense reads ~1.9 GB/token, the same as the 30B-A3B. The MoE is already at the
+efficiency frontier.
+
+**Recommendation:** top-6 is free (+14 %, no measured loss) via
+`--override-kv qwen3moe.expert_used_count=int:6`; do not go below top-4; do not re-quantize below
+Q4. 200 tok/s is not a tuning problem on this host. Derived GGUFs were built under
+`/tmp/gguf-deriv/` from read-only copies and deleted afterwards; the original blob was never touched.

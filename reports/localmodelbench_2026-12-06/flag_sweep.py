@@ -48,7 +48,7 @@ MODELS = {
 }
 
 # Every variant shares these; only the flagged knobs change.
-COMMON = ["-ngl", "99", "--host", "127.0.0.1"]
+COMMON = ["--host", "127.0.0.1"]
 
 
 def kv_args(kv):
@@ -93,6 +93,15 @@ VARIANTS = {
     "ncmoe12_t8": ["-fa", "on", "-t", "8", "-ncmoe", "12"],
     # speculative decoding: flags come from --draft, nothing extra here
     "spec": [],
+    # --- expert-count sweep (200 tok/s hunt): pure runtime metadata override, no file change.
+    # Fewer active experts = fewer bytes read per token, which is the only real lever on a
+    # bandwidth-bound MoE. moe8 is the control (should reproduce base).
+    "moe8": ["-fa", "on", "-t", "8", "--override-kv", "qwen3moe.expert_used_count=int:8"],
+    "moe6": ["-fa", "on", "-t", "8", "--override-kv", "qwen3moe.expert_used_count=int:6"],
+    "moe4": ["-fa", "on", "-t", "8", "--override-kv", "qwen3moe.expert_used_count=int:4"],
+    "moe2": ["-fa", "on", "-t", "8", "--override-kv", "qwen3moe.expert_used_count=int:2"],
+    # CPU-only decode: the unified-memory ceiling test (GB10 has one pool, not two)
+    "cpuonly": ["-fa", "on", "-t", "8"],
 }
 
 QUIZ = [
@@ -141,9 +150,10 @@ def http_json(url, payload=None, timeout=600):
 
 
 def start_server(model_key, variant, port, log_path, kv="q8_0", ctx=8192, draft=None,
-                 spec_type=None):
-    blob = os.path.join(BLOB_DIR, MODELS[model_key][0])
-    cmd = ([BIN, "-m", blob, "--port", str(port), "--jinja", "-c", str(ctx)]
+                 spec_type=None, ngl=99, gguf=None):
+    blob = gguf or os.path.join(BLOB_DIR, MODELS[model_key][0])
+    cmd = ([BIN, "-m", blob, "--port", str(port), "--jinja", "-c", str(ctx),
+            "-ngl", str(ngl)]
            + COMMON + kv_args(kv) + VARIANTS[variant])
     if draft:
         cmd += ["-md", os.path.join(BLOB_DIR, MODELS[draft][0]), "-fa", "on"]
@@ -211,12 +221,53 @@ FILLER = (
 )
 
 
+# --- executed code-quality test: the model must produce runnable Python that passes asserts.
+# A 16-item arithmetic quiz is too coarse to notice expert pruning damage; this is not.
+CODE_TESTS = [
+    ("Write a Python function `def norm(nums):` that returns each number divided by the "
+     "maximum of the list. Reply with code only, no markdown fences, no explanation.",
+     "assert norm([1.0, 2.0, 4.0]) == [0.25, 0.5, 1.0]"),
+    ("Write a Python function `def runs(s):` that returns a list of (char, count) "
+     "run-length pairs for s. Reply with code only, no fences.",
+     "assert runs('aaabbc') == [('a', 3), ('b', 2), ('c', 1)]"),
+    ("Write a Python function `def depth(s):` that returns the maximum nesting depth of "
+     "parentheses in s, ignoring all other characters. Reply with code only.",
+     "assert depth('(a(b)c)') == 2"),
+    ("Write a Python function `def topk(d, k):` that returns the k keys with the largest "
+     "values, sorted by value descending then key ascending. Reply with code only.",
+     "assert topk({'a': 1, 'b': 3, 'c': 3, 'd': 2}, 2) == ['b', 'c']"),
+]
+
+
+def _clean_code(src):
+    lines = (src or "").strip().splitlines()
+    if lines and lines[0].strip().startswith("```"):
+        lines = lines[1:]
+    if lines and lines[-1].strip().startswith("```"):
+        lines = lines[:-1]
+    return "\n".join(lines)
+
+
+def run_code_test(src, checks):
+    code = _clean_code(src)
+    if "def " not in code:
+        return 0, "no function definition in reply"
+    prog = code + "\n\n" + checks + "\nprint('OK')\n"
+    try:
+        p = subprocess.run([sys.executable, "-c", prog], capture_output=True, timeout=15)
+    except subprocess.TimeoutExpired:
+        return 0, "timeout"
+    if p.returncode == 0 and b"OK" in p.stdout:
+        return 1, ""
+    return 0, (p.stderr.decode(errors="replace") or p.stdout.decode(errors="replace"))[-300:]
+
+
 def run_variant(model_key, variant, port, args):
     log_path = f"/tmp/flag_sweep_{model_key}_{variant}.log"
     print(f"[{model_key}/{variant}] starting", flush=True)
     t0 = time.time()
     proc, log = start_server(model_key, variant, port, log_path, args.kv,
-                             args.ctx, args.draft, args.spec_type)
+                             args.ctx, args.draft, args.spec_type, args.ngl, args.gguf)
     load_s = time.time() - t0
     try:
         # --- warmup
@@ -260,6 +311,17 @@ def run_variant(model_key, variant, port, args):
                 correct += ok
                 detail.append({"q": q[:40], "want": want, "got": ans[:120], "ok": ok})
 
+        # --- executed code test (real capability, not multiple-choice luck)
+        code_pass, code_detail = 0, []
+        if args.code_test:
+            for cp_prompt, cp_checks in CODE_TESTS:
+                cp = apply_template(port, [{"role": "user", "content": cp_prompt}])
+                r = complete(port, cp, args.code_tokens, temperature=0.0)
+                src = (r.get("content") or "").strip()
+                ok, err = run_code_test(src, cp_checks)
+                code_pass += ok
+                code_detail.append({"ok": bool(ok), "err": err[:200], "src": src[:400]})
+
         n_ctx = tps.get("n_prompt", 0)
         rec = {
             "model": MODELS[model_key][1],
@@ -275,9 +337,15 @@ def run_variant(model_key, variant, port, args):
             "prefill_tps": round(ppt.get("prompt_per_second", 0.0), 2),
             "quiz": f"{correct}/{len(QUIZ)}" if args.quiz else None,
             "quiz_detail": detail,
+            "code": f"{code_pass}/{len(CODE_TESTS)}" if args.code_test else None,
+            "code_detail": code_detail,
+            "n_expert_used": tps.get("n_expert_used"),
+            "model_path": args.gguf or MODELS[model_key][0],
+            "ngl": args.ngl,
         }
         print(json.dumps({k: rec[k] for k in
-                          ("variant", "decode_tps", "prefill_tps", "quiz", "load_s")}), flush=True)
+                          ("variant", "decode_tps", "prefill_tps", "quiz", "code",
+                           "load_s")}), flush=True)
         return rec
     finally:
         stop_server(proc, log, port)
@@ -301,6 +369,12 @@ def main():
                     help="draft-simple | ngram-simple | draft-mtp ... (required to enable speculation)")
     ap.add_argument("--quiz", action="store_true")
     ap.add_argument("--quiz-tokens", type=int, default=200)
+    ap.add_argument("--code-test", action="store_true",
+                    help="run 4 executed Python tasks (real quality gate)")
+    ap.add_argument("--code-tokens", type=int, default=300)
+    ap.add_argument("--ngl", type=int, default=99, help="GPU layers (0 = CPU only)")
+    ap.add_argument("--gguf", default=None,
+                    help="path to a derived GGUF copy (original blob is never modified)")
     ap.add_argument("--out", default="/tmp/flag_sweep.json")
     args = ap.parse_args()
 
