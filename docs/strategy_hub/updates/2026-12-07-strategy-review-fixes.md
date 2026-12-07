@@ -68,3 +68,47 @@ call - the board reports the conflict, it does not re-assign the trades.
 **Next.** (a) BOND/FOREX forward windows = data acquisition; (b) unlevelled stop exits (3,583) =
 owner data ask (re-export with sl_px); (c) 5 identical-ledger pairs need an owner decision (retire
 one row or declare the alias) - the board cannot decide which id is canonical.
+## Cycle 46 (2026-12-07 07:40-08:0x EST) — the DSR audit was reading a 13-hour-stale ledger; 43 rows were invisible to it
+
+Root cause: `antigravity_review_Nov192026/docs/all_trades_canonical.json` was built from a 79,440-row
+`docs/all_trades.json` (source sha256 569efc14…, generated 2026-12-06T20:01:11Z). The live feed is
+106,779 rows (sha256 1d68c36e…), so every audit that reads the canonical ledger (DSR, PBO, regime,
+non-overlap, execution sim) was measuring a superseded population.
+
+- Fix (data): re-ran the repo's own `tools/canonicalize_ledger.py`. New accounting identity:
+  raw 106,779 = canonical 105,026 + undated 1,752 + duplicates 1, identity_holds True.
+  Canonical ids 191 -> 231. Hub rows with >=30 embedded trades missing from the canonical feed:
+  43 -> 6.
+- The 6 still missing are undated-ledger rows (no entry_ts/exit_ts anywhere in their ledger):
+  R2_best_six_months (102), R18_crypto_monthly_rp_mom (213), R6_crypto_rp_mom_top3 (803),
+  R13_meme_rev, HNB4-FUT-GAP-REV (234), HNB4-PENNY-DIPBUY (347). These need an owner re-export,
+  not a parser change — the canonicalizer already quarantines them explicitly.
+- Effect on the DSR audit (`tools/build_dsr_sensitivity.py`): strategies evaluated 158 -> 195;
+  cross-sectional Sharpe sd 0.166586 -> 0.165411; survivors at N=296 0 -> 1
+  (FU_MULTI_TREND, n=40, dsr@296 = 0.9516); at N=46 1 -> 2.
+- Effect on the hardening gate: `verify_action_plan.py` 10 PASS / 4 FAIL -> 11 PASS / 3 FAIL
+  (P0 T3 cleared: quarantine now (1752, 1) and matches the recomputed ledger);
+  `gate_render.py` 32 -> 30 reasons, P0 blocks 4 -> 3, DSR reasons 27 -> 26
+  (25 genuinely ineligible CANDIDATE rows + 1 never-evaluated row).
+- Status roster unchanged: 27 CANDIDATE rows before and after. No status was flipped this cycle.
+
+### Two DSR bars are in play and both are published
+- Review bar (`tools/build_dsr_sensitivity.py`): SR0 = sd_cs * E[max(N)] with N=296, so SR0 is
+  CONSTANT 0.4816 per-trade Sharpe for every row. 25 of the 26 evaluated CANDIDATE rows sit below it.
+- Hub bar (`alpha_engine/audit3_tribunal.deflated_sharpe`, V=237 board variants): SR0 scales by
+  sqrt(1/n), so the per-row bar is 0.0489 (n=3331) to 0.446 (n=40). All 27 CANDIDATE rows clear it;
+  stored `evidence.dsr` reproduced 27/27 from `evidence.trades` in the parent (max delta < 5e-4).
+- Consequence, stated rather than resolved: a fail-closed deploy gate that requires every advertised
+  CANDIDATE to clear the review bar cannot go green while any CANDIDATE row exists under the hub bar.
+  Choosing the convention is the DSR seat / owner decision; this cycle only makes the numbers and the
+  disagreement explicit.
+- <uncertain>: which convention is "correct" is a methodology call, not a computation.
+
+### Provenance hole worth naming
+`docs/dsr_sensitivity.json` declares its input as `docs/all_trades_canonical.json`, but that path is
+`.gitignore`d (`.gitignore:9`), so the committed DSR numbers cannot be regenerated from the repo tree
+by anyone reviewing it. Either commit the canonical ledger or commit a build step that produces it.
+
+Files: review repo `docs/all_trades_canonical.json` (ignored, regenerated), `docs/dsr_sensitivity.json`,
+`docs/action_status.json`, `docs/gate_stamp.json`, `docs/quarantine/duplicate_trades.json`.
+No fte generator change and no hub regen this cycle: hub stays 296 rows, generated_at 2026-12-07T12:03:56Z.
