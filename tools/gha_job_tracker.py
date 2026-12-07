@@ -247,6 +247,7 @@ CREATE TABLE IF NOT EXISTS run_jobs (
     log_path TEXT,
     log_bytes INTEGER,
     log_truncated INTEGER,
+    attempt INTEGER,
     steps TEXT,
     findings TEXT
 );
@@ -275,6 +276,13 @@ class Store:
         self.cx.execute("PRAGMA journal_mode=WAL")
         self.cx.execute("PRAGMA synchronous=NORMAL")
         self.cx.executescript(SCHEMA)
+        # `CREATE TABLE IF NOT EXISTS` will not add a column to an older DB, so
+        # migrate explicitly. Each migration is idempotent.
+        for column, decl in (("attempt", "INTEGER"),):
+            try:
+                self.cx.execute(f"ALTER TABLE run_jobs ADD COLUMN {column} {decl}")
+            except sqlite3.OperationalError:
+                pass  # already present
         self.cx.commit()
 
     def w(self, sql: str, args=()):
@@ -361,6 +369,7 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
         job_name = member.split("/", 1)[0]
         by_job_name.setdefault(job_name, []).append(member)
 
+    final_attempt = max((j.get("run_attempt") or 1) for j in jobs) if jobs else 1
     consumed = 0
     for job in jobs:
         job_id = job.get("id")
@@ -393,7 +402,11 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
         hits = mine_log(text)
         steps = job.get("steps") or []
         failed = sum(1 for s in steps if s.get("conclusion") == "failure")
-        masked = failed if job.get("conclusion") == "success" else 0
+        # Only the final attempt decides whether a failure is masked: a step
+        # that failed in a superseded attempt is a flake, not a mask.
+        attempt = job.get("run_attempt") or 1
+        masked = failed if (job.get("conclusion") == "success"
+                            and attempt == final_attempt) else 0
 
         store.w(
             "UPDATE run_jobs SET log_path=?, log_bytes=?, log_truncated=?, "
@@ -416,6 +429,32 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
                 " category, severity, sample) VALUES (?,?,?,?,?,?,?)", rows)
 
 
+def attempt_verdicts(jobs: list[dict]) -> dict[int, int]:
+    """{run_attempt: failed_job_count} across EVERY attempt of one run."""
+    out: dict[int, int] = {}
+    for job in jobs:
+        att = job.get("run_attempt") or 1
+        out.setdefault(att, 0)
+        if job.get("conclusion") == "failure":
+            out[att] += 1
+    return out
+
+
+def fail_then_pass(verdicts: dict[int, int], run_conclusion: str | None) -> bool:
+    """Did an earlier attempt fail and the final attempt succeed?
+
+    This is only visible with `jobs?filter=all`. The jobs API defaults to
+    `filter=latest`, which returns the final attempt alone — the one view that
+    erases fail-then-pass evidence entirely. A red badge that was quietly
+    re-run to green is a flake, and a flake is a defect in the thing being
+    tested even though the conclusion says `success`.
+    """
+    if run_conclusion != "success" or len(verdicts) < 2:
+        return False
+    ordered = [verdicts[att] for att in sorted(verdicts)]
+    return ordered[-1] == 0 and any(v > 0 for v in ordered[:-1])
+
+
 def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
                    logs_dir: Path) -> tuple[str, int]:
     """Record the last `runs_per` runs of one workflow, logs and findings included."""
@@ -434,8 +473,12 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
              run.get("run_attempt"),
              _duration(run.get("run_started_at"), run.get("updated_at"))),
         )
-        jobs_payload = api.get(f"/repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100")
+        # filter=all, not the default: the default is the latest attempt only.
+        jobs_payload = api.get(
+            f"/repos/{REPO}/actions/runs/{run_id}/jobs?filter=all&per_page=100")
         jobs = (jobs_payload or {}).get("jobs") or []
+        verdicts = attempt_verdicts(jobs)
+        latest_attempt = max(verdicts) if verdicts else 1
         rows = []
         for job in jobs:
             steps = job.get("steps") or []
@@ -443,14 +486,59 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
                 job.get("id"), run_id, job.get("name"), job.get("status"),
                 job.get("conclusion"),
                 sum(1 for s in steps if s.get("conclusion") == "failure"),
+                job.get("run_attempt") or 1,
                 json.dumps([{"n": s.get("name"), "c": s.get("conclusion")} for s in steps]),
             ))
         store.w_many(
             "INSERT OR REPLACE INTO run_jobs (job_id, run_id, name, status, conclusion,"
-            " steps_failed, steps) VALUES (?,?,?,?,?,?,?)", rows)
+            " steps_failed, attempt, steps) VALUES (?,?,?,?,?,?,?,?)", rows)
+        if fail_then_pass(verdicts, run.get("conclusion")):
+            store.w(
+                "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
+                " category, severity, sample) VALUES (?,NULL,?,?,?,?,?)",
+                (run_id, wf["path"], run.get("conclusion"), "flaky_retry_pass", "medium",
+                 "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
+                 + " -> final attempt passed after a retry"))
         extract_logs(api, run_id, jobs, logs_dir, store, wf["path"], run.get("conclusion"))
         recorded += 1
     return wf["path"], recorded
+
+
+def backfill_attempts(api: Api, store: Store) -> int:
+    """Re-fetch attempt numbers for jobs recorded before `filter=all`.
+
+    Rows written by an older version carry `attempt = NULL`, because the default
+    jobs view cannot distinguish attempt 1 from a re-run. Fixed here rather than
+    defaulted to 1: writing 1 would silently assert "never retried" for a run
+    that was in fact retried.
+    """
+    run_ids = [r[0] for r in store.q(
+        "SELECT DISTINCT run_id FROM run_jobs WHERE attempt IS NULL")]
+    updated = 0
+    for run_id in run_ids:
+        payload = api.get(
+            f"/repos/{REPO}/actions/runs/{run_id}/jobs?filter=all&per_page=100")
+        jobs = (payload or {}).get("jobs") or []
+        for job in jobs:
+            store.w("UPDATE run_jobs SET attempt=? WHERE job_id=?",
+                    (job.get("run_attempt") or 1, job.get("id")))
+            updated += 1
+        verdicts = attempt_verdicts(jobs)
+        conclusion = store.q("SELECT conclusion FROM runs WHERE run_id=?", (run_id,))
+        wf = store.q("SELECT path FROM runs WHERE run_id=?", (run_id,))
+        if wf and fail_then_pass(verdicts, conclusion[0][0] if conclusion else None):
+            exists = store.q(
+                "SELECT 1 FROM findings WHERE run_id=? AND category='flaky_retry_pass'",
+                (run_id,))
+            if not exists:
+                store.w(
+                    "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
+                    " category, severity, sample) VALUES (?,NULL,?,?,?,?,?)",
+                    (run_id, wf[0][0], conclusion[0][0], "flaky_retry_pass", "medium",
+                     "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
+                     + " -> final attempt passed after a retry"))
+    print(f"backfilled attempts for {updated} jobs across {len(run_ids)} runs")
+    return updated
 
 
 def remine(store: Store) -> None:
@@ -542,6 +630,19 @@ def write_report(store: Store, out: Path) -> None:
     else:
         lines.append("_None recorded._")
 
+    lines += ["", "## Fail-then-pass (retried to green)", "",
+              "A red run that was re-run until it went green. `filter=all` is required to",
+              "see this at all: the jobs API defaults to the latest attempt.", ""]
+    flaky = store.q(
+        "SELECT workflow, run_id, sample FROM findings WHERE category='flaky_retry_pass' "
+        "ORDER BY workflow")
+    if flaky:
+        lines += ["| Workflow | Run | Attempts |", "|---|---|---|"]
+        lines += [f"| `{w}` | {r} | {s.replace('failed jobs per attempt ', '')} |"
+                  for w, r, s in flaky]
+    else:
+        lines.append("_None recorded._")
+
     lines += ["", "## Findings by category", "",
               "| Category | Severity | Hits | In green runs | Workflows |", "|---|---|---|---|---|"]
     for cat, sev, n, green, wfs in store.q(
@@ -603,12 +704,18 @@ def main() -> int:
     ap.add_argument("--max-api-calls", type=int, default=4500)
     ap.add_argument("--only", default=None, help="substring filter on workflow path")
     ap.add_argument("--report", action="store_true", help="rewrite SUMMARY.md only")
+    ap.add_argument("--backfill-attempts", action="store_true",
+                    help="re-fetch attempt numbers for rows written before filter=all")
     ap.add_argument("--remine", action="store_true",
                     help="re-scan stored logs with the current patterns, no API calls")
     args = ap.parse_args()
 
     store = Store(Path(args.db))
     if args.report:
+        write_report(store, SUMMARY)
+        return 0
+    if args.backfill_attempts:
+        backfill_attempts(Api(), store)
         write_report(store, SUMMARY)
         return 0
     if args.remine:
