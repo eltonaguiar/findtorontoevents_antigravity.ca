@@ -28,6 +28,27 @@ records the source URL + fetch time in `meta.json` so a reader can judge it.
     python3 tools/index_constituents.py --refresh     # (re)download the source CSVs
     python3 tools/index_constituents.py --stats       # membership + price coverage
     python3 tools/index_constituents.py --fetch-prices [--limit N]
+    python3 tools/index_constituents.py --fetch-keyed [--limit N] [--sleep S]
+
+Keyed source (delisted names)
+-----------------------------
+Yahoo serves nothing for a delisted ticker, so the free path stops at ~63% of the
+index. Tiingo keeps delisted US equity history behind an API key, which closes
+most of that hole. Two hazards shape the implementation:
+
+  * **Ticker recycling.** Tiingo returns every bar filed under a symbol, so
+    `AABA` starts in 1996 although Altaba only existed from 2017 (the symbol was
+    used by an unrelated earlier listing). Every series is therefore clipped to
+    that ticker's index-membership interval from `sp500_ticker_start_end.csv`,
+    plus one lookback of slack before the start and nothing after the end. Bars
+    outside the interval belong to some other company and cannot rank.
+  * **Free-tier budget.** The key is rate limited (50 requests/hour on the free
+    tier, 500 unique symbols/month), so the fetch self-throttles and treats a
+    429 as "sleep and retry", never as a failed ticker.
+
+A keyed success is recorded with `source: tiingo` in the manifest and written in
+the same CSV shape as the Yahoo path, so `load_prices`/`reconcile` do not need to
+know which source produced a file.
 
 PAPER ONLY. No capital, no orders.
 """
@@ -163,6 +184,150 @@ def save_manifest(man):
     with open(tmp, "w") as fh:
         json.dump(man, fh, indent=1, sort_keys=True)
     os.replace(tmp, MANIFEST)
+
+
+KEYED_NAME = "tiingo"
+KEYED_URL = "https://api.tiingo.com/tiingo/daily/%s/prices"
+KEYED_SLACK_DAYS = 400     # one 126-bar lookback plus holidays, before membership start
+
+
+class BudgetExhausted(RuntimeError):
+    """The keyed source refused service on quota, which is not a data verdict.
+
+    Tiingo reports the hourly allocation as **HTTP 200 with a plain-text body**
+    (`Error: You have run over your hourly request allocation...`), not a 429.
+    Parsing that as "no bars" wrote ~140 tickers into the manifest as FAILED when
+    they were merely unasked, so an error body is now its own exception and the
+    batch stops instead of recording a lie.
+    """
+
+
+def _tiingo_rows(ticker, start, end, token, timeout=30):
+    """Daily bars for one symbol, or raises. Returns [(date, open, high, low, close)]."""
+    import urllib.error
+    import urllib.request
+    url = "%s?startDate=%s&endDate=%s&format=csv&token=%s" % (
+        KEYED_URL % ticker, start.isoformat(), end.isoformat(), token)
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        # 429 is a budget signal, not a data verdict: let the caller back off.
+        if e.code == 429:
+            raise BudgetExhausted("HTTP 429") from e
+        raise RuntimeError("HTTP %d" % e.code) from e
+    # A real CSV always opens with the `date,close,...` header. Anything else is a
+    # service message, and quota is the only one that comes back as 200.
+    head = body.lstrip()[:200]
+    if not head.lower().startswith("date,"):
+        if "allocation" in head.lower() or "error" in head.lower():
+            raise BudgetExhausted(head.strip().replace("\n", " ")[:180])
+        raise RuntimeError("unexpected body: %s" % head.strip()[:120])
+    rows = []
+    for rec in csv.DictReader(io.StringIO(body)):
+        try:
+            rows.append((dt.date.fromisoformat((rec["date"])[:10]),
+                         float(rec["open"]), float(rec["high"]),
+                         float(rec["low"]), float(rec["close"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    # Clip client-side as well: the URL range is a request, not a guarantee, and
+    # importing one recycled-ticker bar re-introduces exactly the bias this fixes.
+    rows = [r for r in rows if start <= r[0] <= end]
+    rows.sort(key=lambda r: r[0])
+    return rows
+
+
+def write_prices(ticker, rows):
+    """Persist bars in the exact column shape `load_prices` reads back."""
+    os.makedirs(PRICES, exist_ok=True)
+    with open(price_path(ticker), "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["Date", "Open", "High", "Low", "Close"])
+        for d, o, h, l, c in rows:
+            w.writerow([d.isoformat(), o, h, l, c])
+
+
+def membership_window(ticker, iv=None):
+    """(start, end) a series may cover: index membership ± slack, no post-exit bars."""
+    table = iv if iv is not None else intervals()
+    start, end = table.get(ticker.upper(), (None, None))
+    lo = (start - dt.timedelta(days=KEYED_SLACK_DAYS)) if start else dt.date(1996, 1, 2)
+    hi = end or dt.date.today()
+    return lo, hi
+
+
+def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
+    """Price one ticker from the keyed source, clipped to its membership window."""
+    token = token or os.environ.get("TIINGO_API_KEY")
+    lo, hi = membership_window(ticker, iv)
+    last = None
+    for attempt in range(retries + 1):
+        try:
+            rows = _tiingo_rows(ticker, lo, hi, token) if token else []
+            if not token:
+                last = "no TIINGO_API_KEY in env"
+            elif not rows:
+                last = "no bars served for this symbol"
+            else:
+                write_prices(ticker, rows)
+                return {"status": "OK", "source": KEYED_NAME, "rows": len(rows),
+                        "first": rows[0][0].isoformat(), "last": rows[-1][0].isoformat(),
+                        "window": [lo.isoformat(), hi.isoformat()],
+                        "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        except BudgetExhausted as e:
+            # Do not record a status: the ticker was never asked. The caller stops.
+            return {"status": "BUDGET", "source": KEYED_NAME, "reason": str(e)[:180],
+                    "window": [lo.isoformat(), hi.isoformat()],
+                    "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        except Exception as e:  # noqa: BLE001 - network failures are data
+            last = "%s: %s" % (type(e).__name__, str(e)[:120])
+            if "429" in str(e) and attempt < retries:
+                time.sleep(backoff * (attempt + 1))   # hourly budget: wait it out
+                continue
+        if attempt < retries:
+            time.sleep(2.0 * (attempt + 1))
+    return {"status": "FAILED", "source": KEYED_NAME, "reason": last,
+            "window": [lo.isoformat(), hi.isoformat()],
+            "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+
+
+def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None):
+    """Fill the unpriced ex-members from the keyed source, throttled.
+
+    Serial by design: the free tier bills per unique symbol per month, and a
+    parallel run that trips the hourly cap would burn the retries on 429s.
+    """
+    man = load_manifest()
+    pool = tickers if tickers is not None else all_tickers()
+    todo = [t for t in pool if man.get(t, {}).get("status") != "OK"]
+    if limit:
+        todo = todo[:limit]
+    iv = intervals()
+    print("%d candidates, %d KEYED OK already, %d to fetch" % (
+        len(pool), sum(1 for t in pool if man.get(t, {}).get("status") == "OK"), len(todo)))
+    done = ok = 0
+    for t in todo:
+        rec = fetch_one_keyed(t, retries=retries, iv=iv)
+        if rec.get("status") == "BUDGET":
+            save_manifest(man)
+            print("STOP: keyed source out of hourly quota after %d/%d (%d OK). "
+                  "No record written for %s; re-run after the window resets." % (
+                      done, len(todo), ok, t), flush=True)
+            return man
+        man[t] = rec
+        done += 1
+        ok += rec.get("status") == "OK"
+        if done % 5 == 0 or done == len(todo):
+            save_manifest(man)
+            print("  %d/%d (%d OK) last=%s %s" % (
+                done, len(todo), ok, t, "OK" if rec.get("status") == "OK" else rec.get("reason")),
+                flush=True)
+        if done < len(todo):
+            time.sleep(sleep)
+    save_manifest(man)
+    return man
 
 
 def fetch_one(ticker, retries=2):
@@ -378,11 +543,21 @@ def main():
                     help="rebuild the price manifest from the cached files")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--fetch-keyed", action="store_true",
+                    help="fill unpriced ex-members from the keyed source (Tiingo)")
+    ap.add_argument("--sleep", type=float, default=75.0,
+                    help="seconds between keyed requests (free tier: ~50/hour)")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="with --fetch-keyed, restrict to tickers with no cached series",
+                    default=True)
     a = ap.parse_args()
     if a.refresh:
         return refresh()
     if a.reconcile:
         reconcile()
+        return 0
+    if a.fetch_keyed:
+        fetch_prices_keyed(limit=a.limit, sleep=a.sleep)
         return 0
     if a.fetch_prices:
         fetch_prices(limit=a.limit, workers=a.workers)

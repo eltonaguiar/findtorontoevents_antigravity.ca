@@ -164,6 +164,66 @@ def test_coverage_summary_measures_the_hole(cache):
     assert out["delisted_missing"] == 0
 
 
+class _FakeResponse:
+    def __init__(self, body):
+        self._body = body.encode()
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_keyed_quota_reported_as_200_is_not_a_data_verdict(cache, monkeypatch):
+    """Tiingo signals the hourly allocation as HTTP 200 + a text body.
+
+    The first keyed run parsed that as "no bars" and wrote 141 tickers into the
+    manifest as FAILED when they had simply never been asked. An error body must
+    raise BudgetExhausted, and the batch must stop without recording the ticker.
+    """
+    import urllib.request
+
+    quota = ("Error: You have run over your hourly request allocation. Please "
+             "upgrade at https://api.tiingo.com/pricing")
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda *a, **k: _FakeResponse(quota))
+    with pytest.raises(ic.BudgetExhausted):
+        ic._tiingo_rows("AAA", dt.date(2019, 1, 1), dt.date(2020, 1, 1), "tok")
+
+    rec = ic.fetch_one_keyed("AAA", token="tok", retries=0)
+    assert rec["status"] == "BUDGET"
+    assert not os.path.exists(ic.price_path("AAA")), "a quota refusal is not a price file"
+    assert ic.load_manifest()["AAA"]["status"] == "OK", \
+        "a budget refusal must not overwrite an existing record"
+
+
+def test_keyed_prices_are_clipped_to_the_membership_window(cache, monkeypatch):
+    """A recycled ticker must not import the earlier listing's bars."""
+    csv_body = "date,close,high,low,open,volume,adjClose,adjHigh,adjLow,adjOpen,adjVolume,divCash,splitFac\n" \
+               "2016-05-02,10,11,9,10,100,10,11,9,10,100,0,1\n" \
+               "2020-02-03,20,21,19,20,100,20,21,19,20,100,0,1\n" \
+               "2020-03-02,30,31,29,30,100,30,31,29,30,100,0,1\n"
+    import urllib.request
+    seen = {}
+
+    def fake(url, *a, **k):
+        seen["url"] = getattr(url, "full_url", url)
+        return _FakeResponse(csv_body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    rec = ic.fetch_one_keyed("AAA", token="tok", retries=0)
+    assert rec["status"] == "OK" and rec["rows"] == 2
+    # AAA was a member only from 2020-01-02; the window starts one lookback before.
+    assert rec["window"][0] == "2018-11-28" and rec["window"][1] == "2020-03-02"
+    assert "startDate=2018-11-28" in seen["url"] and "endDate=2020-03-02" in seen["url"]
+    bars = ic.load_prices("AAA")
+    assert [str(b[0]) for b in bars] == ["2020-02-03", "2020-03-02"]
+
+
 def test_gate_verdict_requires_positive_mean_and_clustered_t():
     holds = {"n": 30, "mean_net_pct": 1.0, "t_clustered": 3.0}
     weak = {"n": 30, "mean_net_pct": 1.0, "t_clustered": 2.0}
