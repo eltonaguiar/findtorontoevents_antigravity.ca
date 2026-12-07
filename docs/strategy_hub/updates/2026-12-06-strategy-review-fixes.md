@@ -1674,3 +1674,50 @@ ledger - that is a data question, not a code one.
 - Next: (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition; (c) the
   `hardening gates` workflow failure at tools/gate_render.py vs the new DSR denominator - confirm with the DSR
   seat which N the gate should use before touching it.
+
+### Cycle 40 (2026-12-07 03:15-03:40 EST / 08:15-08:40Z) — HEADLINE OFF: the submission's own numbers now sit beside the ledger recompute
+- Finding (1, high): the hub publishes its own recompute (n / mean / PF from the deduplicated per-trade
+  ledger) and kept the submission's published numbers only as `evidence.headline`. Nothing on the page said
+  the two disagree - and 22 of 296 rows do: 9 differ by >0.25 pp/trade on the mean (PC-02 +0.82, ET-06 -1.15,
+  HRV-COM-1 -1.83, HRV-FUT-1 -1.57, HRV-EQU-1 -1.22, HRV-ETF-1 -0.83, HRV-MEM-1 -0.37, HRV-OPT-1 -0.30,
+  E1-MIMO +0.27) and 20 by >0.10 on PF (ET-06 -1.88, FU_ES_TREND +1.08, FU_NQ_TREND +1.02,
+  HERMES-EQUITY-RSI-PM14-25 -0.68, ...). ET-06 is the sharpest: submitted +1.00%/trade PF 2.69, ledger
+  -0.15%/trade PF 0.81. A reader comparing hub vs submission could not tell claim from evidence.
+- Fix (`tools/strategy_hub.py` + regenerated artifacts): publish the tolerance as constants
+  `HEADLINE_MEAN_TOL_PP = 0.25` / `HEADLINE_PF_TOL = 0.10`; stamp `row["headline_mismatch"]`
+  {submitted_n, submitted_mean_net_pct, submitted_pf, ledger_n, ledger_mean_net_pct, ledger_pf,
+  delta_mean_pp, delta_pf, tolerance}; render a `HEADLINE OFF` chip whose tooltip names BOTH numbers and
+  the tolerance; define the chip in "How to read a row"; carry `headline`, `headline_mismatch` and the
+  `ledger_vs_headline` / `_pf` / `_winrate` deltas into the drilldown payload.
+- Gate (review `tools/publish_gate.py` section 11, hard): for every row with >=5 net trades and a submitted
+  headline, recompute mean/PF from the embedded ledger and refuse the build when (a) a material disagreement
+  has no `headline_mismatch` flag, (b) a flag exists but the row is inside the tolerance, or (c) the rendered
+  page carries fewer `HEADLINE OFF` chips than flagged rows. 0.01 hysteresis so the gate cannot fight the
+  generator over a boundary. Verified BOTH ways: FAIL on the previous hub (8 unflagged rows listed, incl.
+  E1-MIMO +0.273 pp, ET-06 -1.150 pp, FU_ES_TREND PF +1.09); PASS on the new one ("208 row(s) checked
+  against their ledger; 22 flagged and rendered; 0 unflagged disagreements").
+- Parity: 296 rows / 0 validation errors / 106,779 ledger trades / 227 ann_method stamps; ZERO row-level
+  drift vs the previous hub (status, falsifier_state, evidence n/mean/t/pf/winrate identical); status mix
+  unchanged {ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22, GATE 4,
+  RETIRED 8}. Anchors 4/4: HERMES-N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS,
+  ETF-SWEEP-1 9.0 BEATS. Gates: publish_gate PASS (11 sections), js_lint PASS (2 inline blocks),
+  check_code_links 69/0, check_ledger_integrity CRITICAL 0, ci_anchor_gate "All anchor stamps verified: OK".
+- Deploy: fte main `a5fb1ccb5edb` (generator + strategies_hub.json / strategies.html / strategies.json);
+  review main `63cfe31` (+ publish_gate.py); Pages run 47780195406 SUCCESS; live hub
+  2026-12-07T08:21:57Z / 296 rows / 0 valerr / 22 headline_mismatch rows; live strategies.html carries 23
+  "HEADLINE OFF" occurrences (22 chips + prose) and the tooltip text; live hub JSON parsed and the sample
+  flag (PC-02) matches the local dict.
+- <uncertain>: `headline` is the submission's published n/mean/PF as captured before recompute; a later
+  submission edit changes the captured value, so the 22-flag count is a snapshot of the 08:21Z regen, not a
+  fixed property of the row.
+- Observed, not fixed (owners elsewhere): `hardening gates` still red on every commit (56 advertised
+  CANDIDATE/PROVEN/FORWARD rows fail DSR eligibility at N>=296 with docs/dsr_sensitivity.json now also
+  publishing N=110; plus P0 T1 registry metadata-only and P0 T4 fill convention missing) - a status-policy
+  conflict with the DSR seat, not a hub code bug. The page's own audit block also lists 42 rows with ledger
+  rows missing entry/exit prices, 29 STOP/TARGET exits without tie_break, 31 unparsable falsifiers at n>=30,
+  24 duplicate ledgers across rows, 38 code_paths serving >1 row.
+- Next: (a) win-rate disagreement (29 rows >5 pp) has the same shape and could take the same chip treatment;
+  (b) DSR/status reconciliation with the DSR seat (which N the gate should enforce); (c) R18 numeric falsifier
+  (owner); (d) BOND/FOREX forward windows = data acquisition.
+- COMS: notes/2026-12-07/hermes-strategy-review-cycle40 (4,859 B) + mentions/all pointer; readback verified by
+  a fresh paho subscriber (unique tokens "HEADLINE OFF: the submission's own numbers", `63cfe31`, `47780195406`).
