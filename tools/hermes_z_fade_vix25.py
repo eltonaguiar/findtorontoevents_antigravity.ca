@@ -36,17 +36,45 @@ CACHE = os.path.join(ROOT, "data", "cache", "hub_var")
 OUT = os.path.join(ROOT, "research", "theory_lab", "hermes_z_fade_vix25_ledger.json")
 
 
+_START_TOL_DAYS = 7
+
+
+def _naive(ts):
+    ts = pd.Timestamp(ts)
+    return ts.tz_localize(None) if ts.tz is not None else ts
+
+
 def fetch(sym, start, cache):
+    """Daily bars, cached by symbol.
+
+    A cache file records no requested window, so a file written for a LATER start used to
+    be reused for an earlier one and silently truncated history. A cached frame that does
+    not reach back to `start` (7-day tolerance for weekends/holidays) is refetched once;
+    if the refetch still does not reach it, the symbol itself has no earlier bars and the
+    actual first bar is printed rather than silently assumed.
+    """
     os.makedirs(cache, exist_ok=True)
     path = os.path.join(cache, sym.replace("=", "_") + ".csv")
+    want = _naive(pd.Timestamp(start))
+    df = None
     if os.path.exists(path) and os.path.getsize(path) > 2000:
         df = pd.read_csv(path, index_col=0, parse_dates=True)
-    else:
+        first = _naive(pd.to_datetime(df.index).min())
+        if first > want + pd.Timedelta(days=_START_TOL_DAYS):
+            print("CACHE TOO SHORT %s starts %s, %s requested - refetching"
+                  % (sym, first.date(), want.date()), flush=True)
+            df = None
+    if df is None:
         df = yf.download(sym, start=start, auto_adjust=False, progress=False)
         if getattr(df.columns, "nlevels", 1) > 1:
             df.columns = [c[0] for c in df.columns]
         df = df[["Open", "High", "Low", "Close"]].dropna()
         df.to_csv(path)
+        df.index = pd.to_datetime(df.index)
+        first = _naive(df.index.min()) if len(df) else None
+        if first is not None and first > want + pd.Timedelta(days=_START_TOL_DAYS):
+            print("SHORT HISTORY %s starts %s (%s requested) - symbol has no earlier bars"
+                  % (sym, first.date(), want.date()), flush=True)
     idx = pd.to_datetime(df.index)
     if getattr(idx, "tz", None) is not None:
         idx = idx.tz_localize(None)

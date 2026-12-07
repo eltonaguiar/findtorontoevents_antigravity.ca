@@ -518,3 +518,66 @@ closes (KYT-06 / KYT-05R start 2026-12-08).
   requirement), tools/publish_gate.py (comment correction). fte: this block.
 - Next: (a) unadjusted OHLC panel (still unblocks 50 of 173 basis-unmeasurable strategies); (b) ~371 residual
   outside fills; (c) T1 flips on the first forward trade 2026-12-08; (d) hub_variation_lab.fetch() cache-window reuse.
+
+## Cycle 54 (13:20-13:55 EST) - a later-window cache can no longer truncate an earlier recompute; guard proven on real EURUSD bars
+
+**Finding.** The queue item (d) from cycle 53. Both daily-bar fetchers that stamp hub rows
+(`tools/hub_variation_lab.py::fetch`, `tools/hermes_z_fade_vix25.py::fetch`) reused ANY cache file
+over 2 KB without recording which window it was written for. A cache built for a later `start` was
+therefore served to an earlier recompute, silently shortening history. That is not a cosmetic bug:
+the rules are stateful (z-score lookbacks of 100-300 bars), so on a short frame they open far fewer
+legs, and a variant whose cache was written for a 2026 window reads as "no signals" rather than
+"wrong window". `tools/hub_prereg_forward.py` had already worked around it by namespacing its cache
+directory per `fetch_start`; `tools/hub_trade_shape.py` and `tools/hub_row_reconcile.py` pass a
+shared `--cache` straight into the same `fetch` and had no protection.
+
+**Real-data proof (yfinance EURUSD=X, downloaded this cycle, 2,064 bars 2019-01-01..2026-12-07).**
+`z_fade(200, 1.0)` at 3 bps:
+
+| code path | cache used | bars | trades |
+|---|---|---|---|
+| pre-fix `fetch` | later-window cache (2026-01-02 onward, 21,053 B) | 242 | **0** |
+| guarded `fetch` (this cycle) | same file | 2,064 (refetched) | **20** |
+| guarded `fetch` | full cache | 2,064 | 20 |
+
+The pre-fix path reports zero trades and prints nothing; the guarded path prints
+`CACHE TOO SHORT EURUSD=X starts 2026-01-02, 2019-01-01 requested - refetching` and restores the
+20-trade ledger exactly.
+
+**Fix.** A cached frame that does not reach back to the requested `start` (7-day tolerance for
+weekends/holidays) is refetched ONCE at the requested start and the cache file is healed. If the
+refetch still does not reach it, the symbol itself has no earlier bars: one `SHORT HISTORY <sym>
+starts <date> (<date> requested)` line is printed and the frame is returned as-is - loud, never
+fatal, and never a silent assumption. Fixed inside `fetch()` rather than at each call site because
+three importers share it (`hub_prereg_forward`, `hub_trade_shape`, `hub_row_reconcile`); a
+call-site patch leaves the next importer exposed.
+
+**Verification (committed as `tools/verify_fetch_window_guard.py`, exit 0 = guard behaves).**
+Runs both modules against synthetic caches with `yf.download` monkeypatched, and keeps the pre-fix
+logic in the harness to prove the test has teeth:
+
+| case | assertion | result |
+|---|---|---|
+| A full cache, start inside it | 0 downloads, frame returned unchanged (row count identical) | PASS x2 |
+| B later-window cache | exactly 1 refetch at the requested start, frame healed, `CACHE TOO SHORT` emitted | PASS x2 |
+| C symbol genuinely short | exactly 1 refetch, `SHORT HISTORY` emitted, no crash, no refetch loop | PASS x2 |
+| D pre-fix code, same cache | 0 downloads, truncated frame returned - defect reproduces | PASS |
+| E `volume=True` namespace | `v_` cache still guarded, `Volume` column preserved | PASS |
+
+Case A is the regression guarantee for published rows: when the cache already covers the window the
+new code makes zero downloads and returns the identical frame, so no existing artifact's numbers can
+move because of this change.
+
+**Published artifacts audited (no number changes this cycle).** `docs/strategy_hub/variations.json`
+built 2026-12-03 from 2019-01-01 (z_fade 200/1.0 n=145), `trade_shape.json` (n=148, 2017-01-01 feed
+per `row_reconcile.json`) and `row_reconcile.json` all sit on full-window caches, so the latent defect
+has not corrupted a published figure. No regen was run: the only behaviour change is on caches that
+are too short, which case A proves are not in play here.
+
+**Mirror.** `docs/code/tools/hub_variation_lab.py` and `docs/code/tools/hermes_z_fade_vix25.py` in the
+review repo carry the guarded versions, so the row HEN-Z_FADE_200_09_VIX25's published code path is
+the code that was actually verified.
+
+**Next:** (a) unadjusted OHLC panel (unblocks 50 of 173 basis-unmeasurable strategies); (b) ~371
+residual outside fills (491 outside - 120 on bars whose own close is outside H/L); (c) T1 flips on the
+first forward trade 2026-12-08; (d) done this cycle.
