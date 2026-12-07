@@ -1519,3 +1519,46 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
   scale explanation. Also unchanged: the page's informational "duplicate ledgers" warning pairs
   MTF20-50/MTF20-100 with VOLTREND20 — they share BTC entry/exit dates and fill prices by
   construction (same loader, same hold) but different weights; ledger_integrity CRITICAL 0.
+
+### Cycle 36 (2026-12-07 00:31 Eastern) — win rate: 28 rows published a 0-1 fraction as a percent, 5 contradicted their ledger
+- Finding: `evidence.winrate_pct` was never derived — it was whatever the submission said,
+  and 190 of 227 rows with a computable ledger published NOTHING. Of the 124 that shipped a
+  claim, 91 agreed, **28 were a 0-1 FRACTION in a field read as a percentage** (CRYPTO_MACD_CROSS
+  0.37 for 37%, ETF_MOM_126_3_42_21 0.60, FOREX_EURUSD_TREND 0.20, TLT_OVERSOLD_BOUNCE 1.0 on
+  n=1, ...), and 5 genuinely disagreed: R6_crypto_rp_mom_top3 published exactly its GROSS rate
+  (55.42% vs 53.18% net, n=803), E1-MIMO 64.5 vs 71.6, PC-02 27.5 vs 32.28, R3-MIMO 59.3 vs
+  58.36, HERMES-ETF-MOM126-T3 67.3 vs 66.67.
+- Second defect (same mechanism, worse): `_ledger_win_rate` read the SUBMITTED claim BEFORE the
+  ledger, so the three "hit rate < 50% over >=24 signals" falsifiers (EQ-06, FX-05, CM-02) would
+  have been evaluated on a gross-based or fraction-unit number instead of the trades.
+- Fix: `reclassify_from_trades` now derives `winrate_pct` from the deduped net ledger (237 rows),
+  keeps any submitted value as `winrate_claim_pct`, and when it disagrees by >0.5 pp records
+  `headline_winrate_pct` + `ledger_vs_headline_winrate` + `winrate_note`; fraction-unit claims are
+  flagged `winrate_unit_error` with a note that names the unit (33 claims withdrawn in total).
+  A submitted `wilson95_lower_winrate_pct` is recomputed from the ledger rate (S1-MIMO 56.82->57.23,
+  E1-MIMO 57.03->64.38) with the old value kept as `wilson95_lower_claim_pct`.
+- `_ledger_win_rate` now reads trades first and uses a claim only when no ledger exists.
+- Display: the `data-detail` payload now carries `n`, `t`, `pf`, `winrate_pct`, `winrate_claim_pct`,
+  `headline_winrate_pct`, `winrate_note` and `leverage_note`. Two visible engine defects fixed with
+  it: every row's clusters line printed "N entry dates for **undefined** trades ... t **undefined**"
+  (both keys were missing from the payload) and VOLTREND20's leverage/scale note — the residual
+  carried from cycle 35 — is now rendered. Table rows expose `data-wr` for filtering.
+- Gate: review `tools/publish_gate.py` section 8 "published win rate vs its own ledger" (hard,
+  metric `winrate_claim_mismatch`, tolerance 0.5 pp; absence is reported as coverage, not failed).
+  Both ways: the previous hub rc1 naming E1-MIMO 64.50 vs 71.60, PC-02 27.50 vs 32.28,
+  R6 55.42 vs 53.18, R3-MIMO 59.30 vs 58.36, HERMES-ETF-MOM126-T3 67.30 vs 66.67; this hub rc0
+  "227 published rate(s) match their ledger; 0 row(s) with a ledger publish none".
+- Parity (vs previous hub): 296 rows, 0 validation errors, 106,779 closed trades, **0 drift** on
+  n / mean / t / t_iid / pf / status / benchmark verdict, status mix unchanged
+  (100 ELIMINATED / 70 ACCUMULATING / 34 BLOCKED_ON_DATA / 58 CANDIDATE / 22 OBSERVE / 4 GATE /
+  8 RETIRED), anchors 4/4 (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS,
+  ETF-SWEEP-1 9.0 BEATS), ann_method 227/227.
+- Gates: publish_gate PASSED, js_lint PASSED (2 blocks), code-links 69/0, ledger CRITICAL 0.
+  js_lint needed a real node on PATH: the bundled WindowsApps node.EXE raises PermissionError when
+  spawned from Python, so run it with `C:\Program Files\nodejs` first.
+- Deploy: fte docs commit + review commit; Pages run success; live hub 296 rows / 0 val_err /
+  237 winrates / 28 unit-error flags / anchors 8.6-11.9--0.1-9.0 / 7 artifacts 200.
+- <uncertain>: why the 5 genuine disagreements exist (different sample or pre-dedupe ledger) is
+  not recoverable from the hub alone — the ledger rate is published and the claim retained.
+- Next: (a) R18 numeric falsifier (owner); (b) BOND/FOREX forward windows = data acquisition;
+  (c) optional: win-rate column in the main table (currently detail pane + data-wr only).

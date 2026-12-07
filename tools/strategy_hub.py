@@ -4056,6 +4056,9 @@ def render(rows, errors, agents):
             "headline_winrate_pct": evd.get("headline_winrate_pct"),
             "winrate_note": evd.get("winrate_note"),
             "winrate_unit_error": evd.get("winrate_unit_error"),
+            # Carried from the row/evidence: the page otherwise shows a vol-scaled
+            # trend rule with SHORT legs and no way to reproduce gross_pct.
+            "leverage_note": evd.get("leverage_note") or s.get("leverage_note"),
             "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
             "open_pick": open_pick_of(s),
@@ -5238,6 +5241,7 @@ __NAV_JS__
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
     if(d.winrate_pct!=null){h+=k('win rate',d.winrate_pct+'% of '+d.n+' ledger trades win net of cost'+(d.headline_winrate_pct!=null?(' - the submitted '+d.headline_winrate_pct+'% is withdrawn: '+d.winrate_note):''));}
+    if(d.leverage_note){h+='<div><span class="k">leverage</span><span class="stale">'+esc(d.leverage_note)+'</span></div>';}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     if(d.window_note){h+='<div><span class="k">window check</span><span class="stale">'+esc(d.window_note)+'</span></div>';}
