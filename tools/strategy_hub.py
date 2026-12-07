@@ -149,8 +149,13 @@ def _variants_count(v):
     return None
 
 
-def _variants_from_entry(entry):
-    """(count, note) a submission entry declares, or (None, None)."""
+def _variants_from_entry(entry, skip_keys=()):
+    """(count, note) a submission entry declares, or (None, None).
+
+    ``skip_keys`` keeps this function from reading back the generator's own
+    ``variants_tried`` stamp: a stamped row would otherwise look like a declaration
+    on the next run and silently upgrade an inferred count to declared.
+    """
     if not isinstance(entry, dict):
         return None, None
     scopes = [("row", entry)]
@@ -159,6 +164,8 @@ def _variants_from_entry(entry):
         scopes.append(("evidence", ev))
     for where, scope in scopes:
         for k in VARIANTS_DECL_KEYS:
+            if k in skip_keys:
+                continue
             n = _variants_count(scope.get(k))
             if n:
                 return n, "declared in %s.%s=%d" % (where, k, n)
@@ -280,7 +287,7 @@ def _variants_index(subdir=None, prereg_path=None, variations_path=None):
 
 
 def _lab_family_for(row, lab_families):
-    """(family, trials) when the row's own id or rule names the family exactly.
+    """(family, trials, field) when the row's own id/name/rule names the family.
 
     Whole-token match only, and the id is preferred to the rule: a rule that
     mentions "z_fade" in prose is the same lineage the lab enumerated, while a
@@ -297,9 +304,10 @@ def _lab_family_for(row, lab_families):
     rule = str(row.get("rule") or "")
     for fam in lab_families:
         pat = r"(?<![a-z0-9])" + re.escape(fam["name"]) + r"(?![a-z0-9])"
-        if re.search(pat, rid, re.I) or re.search(pat, name, re.I) or re.search(pat, rule, re.I):
-            return fam["name"], fam["trials"]
-    return None, None
+        for field, value in (("id", rid), ("name", name), ("rule", rule)):
+            if re.search(pat, value, re.I):
+                return fam["name"], fam["trials"], field
+    return None, None, None
 
 
 def apply_variants_provenance(rows, index=None, lab_families=None,
@@ -316,12 +324,12 @@ def apply_variants_provenance(rows, index=None, lab_families=None,
         cands = list(index.get(str(row.get("id") or ""), []))
         # A row that already carries a numeric count (a submission field the
         # ingest copied through) is its own declaration.
-        n, note = _variants_from_entry(row)
+        n, note = _variants_from_entry(row, skip_keys=("variants_tried",))
         if n and not any(c["source"] == "declared" and c["variants_tried"] == n
                          and c["note"] == note for c in cands):
             cands.append({"source": "declared", "variants_tried": n,
                           "note": note, "file": "hub row"})
-        fam_name, fam_trials = _lab_family_for(row, lab_families)
+        fam_name, fam_trials, fam_field = _lab_family_for(row, lab_families)
         declared = [c for c in cands if c["source"] == "declared"]
         inferred = [c for c in cands if c["source"] == "inferred"]
         picked = None
@@ -332,8 +340,8 @@ def apply_variants_provenance(rows, index=None, lab_families=None,
         elif fam_trials:
             picked = {"source": "inferred", "variants_tried": int(fam_trials),
                       "note": ("inferred from the variation lab's enumerated family "
-                               "'%s' (%d variants), which this row's own id/rule names"
-                               % (fam_name, fam_trials)),
+                               "'%s' (%d variants); matched on the row's %s"
+                               % (fam_name, fam_trials, fam_field)),
                       "file": "docs/strategy_hub/variations.json"}
         if picked:
             row["variants_tried"] = int(picked["variants_tried"])
