@@ -7,9 +7,9 @@ on:
     # Every 4 hours
     - cron: '11 */4 * * *'
     # Daily at 3am
-    - cron: '11 3 * * *'
+    - cron: '0 3 * * *'
     # Weekly Sunday
-    - cron: '11 0 * * 0'
+    - cron: '0 0 * * 0'
   workflow_dispatch:
     inputs:
       job_type:
@@ -61,9 +61,17 @@ jobs:
           cd signal_aggregator
           python << 'PYEOF'
           import asyncio
+          import os
           import sys
           import json
+          # '.' is signal_aggregator itself (picks_router, aggregator_fixed,
+          # ml_consensus live there). The repo root was never on sys.path, so
+          # picks_router.py's `from risk_management.portfolio_circuit_breaker
+          # import ...` failed with ModuleNotFoundError even though the module
+          # is committed at the repo root. Append (not insert) so the local
+          # signal_aggregator modules still win.
           sys.path.insert(0, '.')
+          sys.path.append(os.path.abspath('..'))
           
           async def main():
               # Use fixed aggregator that properly activates systems
@@ -231,7 +239,7 @@ jobs:
 
   # ========== DAILY 3AM ==========
   daily-tasks:
-    if: github.event.schedule == '11 3 * * *' || github.event.inputs.job_type == 'daily' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '0 3 * * *' || github.event.inputs.job_type == 'daily' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -346,15 +354,13 @@ jobs:
         run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
-          # Scope the add. A bare `git add -A` on a stale checkout stages
-          # upstream deletions and reverts source files this job never touched.
-          git add -A -- data reports genome 2>/dev/null || true
+          git add -A
           git diff --quiet && git diff --staged --quiet || git commit -m "Daily update: $(date +%Y-%m-%d) [skip ci]"
           bash .github/scripts/safe_push.sh
 
   # ========== WEEKLY SUNDAY ==========
   weekly-tasks:
-    if: github.event.schedule == '11 0 * * 0' || github.event.inputs.job_type == 'weekly' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '0 0 * * 0' || github.event.inputs.job_type == 'weekly' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 360 # 6 hours max for evolution
     steps:
@@ -399,9 +405,7 @@ jobs:
         run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
-          # Scope the add. A bare `git add -A` on a stale checkout stages
-          # upstream deletions and reverts source files this job never touched.
-          git add -A -- data reports genome 2>/dev/null || true
+          git add -A
           git diff --quiet && git diff --staged --quiet || git commit -m "Weekly update: $(date +%Y-%m-%d) [skip ci]"
           bash .github/scripts/safe_push.sh
 
