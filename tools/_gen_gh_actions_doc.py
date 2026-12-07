@@ -18,10 +18,27 @@ wf_files = sorted(
 
 SCRIPT_RE = re.compile(r"([\w./-]+\.(?:py|sh|js|ps1))")
 JSON_RE = re.compile(r"([\w./-]+\.json)")
+CRON_RE = re.compile(r"cron:\s*['\"]([^'\"]+)['\"]")
+
+
+def strip_comments(txt: str) -> str:
+    """Drop YAML comments so a disabled schedule is never read as a live one.
+
+    A cron expression cannot contain '#', so cutting at the first '#' per line is
+    safe for the values we extract. This matters in practice:
+    .github/workflows/crypto-winner-scan.yml carries its old `*/15 * * * *`
+    schedule commented out next to the live `2 */6 * * *`, and a raw-text regex
+    published all three as active crons (measured 2026-12-07). Staleness checks
+    built on that number then report a perfectly healthy 6-hourly workflow as
+    "stale at 15m expected" - which is exactly what happened during the
+    2026-12-07 GHA census until the parse was corrected.
+    """
+    return "\n".join(line.split("#", 1)[0] for line in txt.splitlines())
 
 
 def parse(p: Path) -> dict:
     txt = p.read_text(encoding="utf-8", errors="replace")
+    live = strip_comments(txt)
     name_m = re.search(r"^name:\s*(.+)$", txt, flags=re.MULTILINE)
     name = name_m.group(1).strip().strip("'\"") if name_m else p.stem
     # triggers: keys under top-level `on:`
@@ -39,7 +56,7 @@ def parse(p: Path) -> dict:
                 km = re.match(r"^  (\w[\w_-]*):", ln)
                 if km:
                     triggers.append(km.group(1))
-    cron = re.findall(r"cron:\s*['\"]([^'\"]+)['\"]", txt)
+    cron = CRON_RE.findall(live)
     jobs: list[str] = []
     js = re.search(r"^jobs:\s*$", txt, flags=re.MULTILINE)
     if js:
@@ -57,10 +74,8 @@ def parse(p: Path) -> dict:
     }
 
 
-parsed = [parse(p) for p in wf_files]
-today = datetime.date(2026, 5, 15).isoformat()
-
-L: list[str] = [
+def build_document(parsed: list[dict], today: str) -> str:
+    L: list[str] = [
     "# GitHub Actions — Workflow Inventory",
     "",
     f"_Last updated {today}_",
@@ -69,32 +84,41 @@ L: list[str] = [
     "triggers, cron schedules, jobs, the script files it runs, and JSON "
     "artifacts it reads/writes. Regenerate with `tools/_gen_gh_actions_doc.py`.",
     "",
-    "## Index",
-    "",
-]
-for w in parsed:
-    trg = ",".join(w["triggers"]) or "—"
-    L.append(f"- [`{w['file']}`](#{w['file'].replace('.', '').lower()}) — {w['name']} · {trg}")
-L.append("")
-L.append("## Workflows")
-L.append("")
-for w in parsed:
-    L.append(f"### `{w['file']}`")
+        "## Index",
+        "",
+    ]
+    for w in parsed:
+        trg = ",".join(w["triggers"]) or "—"
+        L.append(f"- [`{w['file']}`](#{w['file'].replace('.', '').lower()}) — {w['name']} · {trg}")
     L.append("")
-    L.append(f"- **Name:** {w['name']}")
-    L.append(f"- **Triggers:** {', '.join(w['triggers']) or '—'}")
-    if w["cron"]:
-        L.append(f"- **Cron:** {', '.join('`'+c+'`' for c in w['cron'])}")
-    L.append(f"- **Jobs:** {', '.join('`'+j+'`' for j in w['jobs']) or '—'}")
-    if w["scripts"]:
-        shown = w["scripts"][:25]
-        more = f" … (+{len(w['scripts'])-25})" if len(w["scripts"]) > 25 else ""
-        L.append(f"- **Scripts:** {', '.join('`'+s+'`' for s in shown)}{more}")
-    if w["jsons"]:
-        shown = w["jsons"][:20]
-        more = f" … (+{len(w['jsons'])-20})" if len(w["jsons"]) > 20 else ""
-        L.append(f"- **JSON I/O:** {', '.join('`'+j+'`' for j in shown)}{more}")
+    L.append("## Workflows")
     L.append("")
+    for w in parsed:
+        L.append(f"### `{w['file']}`")
+        L.append("")
+        L.append(f"- **Name:** {w['name']}")
+        L.append(f"- **Triggers:** {', '.join(w['triggers']) or '—'}")
+        if w["cron"]:
+            L.append(f"- **Cron:** {', '.join('`'+c+'`' for c in w['cron'])}")
+        L.append(f"- **Jobs:** {', '.join('`'+j+'`' for j in w['jobs']) or '—'}")
+        if w["scripts"]:
+            shown = w["scripts"][:25]
+            more = f" … (+{len(w['scripts'])-25})" if len(w["scripts"]) > 25 else ""
+            L.append(f"- **Scripts:** {', '.join('`'+s+'`' for s in shown)}{more}")
+        if w["jsons"]:
+            shown = w["jsons"][:20]
+            more = f" … (+{len(w['jsons'])-20})" if len(w["jsons"]) > 20 else ""
+            L.append(f"- **JSON I/O:** {', '.join('`'+j+'`' for j in shown)}{more}")
+        L.append("")
+    return "\n".join(L)
 
-OUT.write_text("\n".join(L), encoding="utf-8")
-print(f"WROTE {OUT}  ({len(parsed)} workflows, {OUT.stat().st_size:,} bytes)")
+
+def main() -> None:
+    parsed = [parse(p) for p in wf_files]
+    today = datetime.date(2026, 5, 15).isoformat()
+    OUT.write_text(build_document(parsed, today), encoding="utf-8")
+    print(f"WROTE {OUT}  ({len(parsed)} workflows, {OUT.stat().st_size:,} bytes)")
+
+
+if __name__ == "__main__":
+    main()
