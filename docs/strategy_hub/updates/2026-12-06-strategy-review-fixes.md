@@ -1721,3 +1721,43 @@ ledger - that is a data question, not a code one.
   (owner); (d) BOND/FOREX forward windows = data acquisition.
 - COMS: notes/2026-12-07/hermes-strategy-review-cycle40 (4,859 B) + mentions/all pointer; readback verified by
   a fresh paho subscriber (unique tokens "HEADLINE OFF: the submission's own numbers", `63cfe31`, `47780195406`).
+
+### Cycle 41 (2026-12-07 04:00-04:20 EST) — WINRATE OFF: the corrected figure was 1 row, not 29
+
+- Correction to cycle 40's own next-step list (the honest measurement first): cycle 40 said "win-rate
+  disagreement chip (29 rows >5 pp)". That 29 was a RAW comparison. 28 of those 29 shipped a 0-1 FRACTION
+  into `winrate_pct` (0.71 meaning 71%), so after normalising the unit their claim and the ledger agree
+  within 5 pp. One row genuinely disagrees: E1-MIMO, submission 64.5% vs ledger 71.6% over 169 trades
+  (+7.1 pp). A chip built on the raw count would have put 28 false accusations on the page.
+- Fix (tools/strategy_hub.py + review tools/publish_gate.py section 12):
+  * constant `HEADLINE_WINRATE_TOL_PP = 5.0`; the generator normalises a 0-1 fraction claim (×100 when
+    claim <= 1.0 and the ledger rate >= 5%) BEFORE judging it, then stamps
+    `row["winrate_mismatch"] = {submitted_pct, submitted_unit, submitted_pct_normalized, ledger_pct,
+    ledger_n, delta_pp, tolerance_pp}` only beyond the tolerance;
+  * the flags cell renders a `WINRATE OFF` chip whose tooltip names the submitted rate, the ledger rate,
+    n, the signed gap and the tolerance - same claim/evidence rule as HEADLINE OFF;
+  * the drilldown payload carries `winrate_mismatch` (the JSON already carried winrate_claim_pct and
+    winrate_note; this is the row-level fact the page and the gate both read);
+  * "How to read a row" defines the chip and states that a submitted fraction is read as a percentage.
+- Gate: review `tools/publish_gate.py` section 12 recomputes the ledger rate, normalises the unit, and
+  requires a flag beyond 5 pp (+0.01 hysteresis), refuses a spurious flag, and refuses a page with fewer
+  chips than flagged rows. Verified BOTH ways - FAIL on the previous hub (E1-MIMO unflagged + 0 chips),
+  PASS on the new one (123 rows checked / 1 flagged / 0 unflagged).
+- Parity (two regens, identical data): 296 rows / 0 validation errors / 106,779 trades / 227 ann_method /
+  status mix unchanged {ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22,
+  GATE 4, RETIRED 8}; ZERO row-level drift vs the cycle-40 hub apart from the one new key.
+- Anchors 4/4: HERMES-N07 bench 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS.
+  Gates: publish_gate PASS, js_lint PASS (2 blocks), code links 69/0, ledger CRITICAL 0, ci_anchor_gate OK.
+- <uncertain>: the 5 pp tolerance is a presentation choice, not a statistical test. The unit rule is
+  claim <= 1.0 AND ledger rate >= 5% => read as a fraction. Measured over the 124 rows that carry a
+  claim: 28 hit that branch and after normalisation every one agrees within 5 pp (max gap 0.51 pp),
+  and ZERO rows carry a claim <= 1.0 with a ledger rate below 5%, so no row is misread today. Residual
+  risk: a true sub-1% percent claim on a row whose ledger rate is >=5% would be read as a fraction; the
+  tooltip prints both the raw and normalised values, and review section 12 uses the same rule, so a
+  future occurrence is visible rather than silent.
+- Observed, not fixed (unchanged from cycle 40): hardening gates still red (DSR seat's N question), page
+  audit block lists 42 rows missing entry/exit px, 29 STOP/TARGET exits without tie_break, 31 unparsable
+  falsifiers at n>=30, 24 duplicate ledgers, 38 shared code_paths.
+- Next: (a) DSR/status reconciliation with the DSR seat; (b) R18 numeric falsifier (owner); (c) BOND/FOREX
+  forward windows = data acquisition; (d) the 31 unparsable falsifiers at n>=30 are the next page-surface
+  defect this seat can fix alone.

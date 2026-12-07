@@ -75,6 +75,13 @@ BLOCKED = {"OPTIONS", "FUTURES"}  # no chain / intraday series in the daily pane
 # by >0.25 pp/trade on the mean and 20 by >0.10 on PF, and none of it was visible.
 HEADLINE_MEAN_TOL_PP = 0.25   # percentage points of mean net return per trade
 HEADLINE_PF_TOL = 0.10        # profit-factor units
+# The win rate is the same kind of claim, with one extra trap: 28 rows shipped a 0-1
+# FRACTION into a field this hub reads as a percentage (0.71 meaning 71%). Comparing
+# raw values reported 29 disagreements; after normalising the unit only ONE is real
+# (E1-MIMO: 64.5% published vs 71.6% ledger over 169 trades). So normalise first, then
+# flag beyond 5 pp - a unit error is corrected in the note, a real disagreement earns
+# a WINRATE OFF chip.
+HEADLINE_WINRATE_TOL_PP = 5.0 # percentage points of win rate
 
 
 def slug(s):
@@ -1108,6 +1115,23 @@ def reclassify_from_trades(rows, default_tier=None):
                             "submitted win rate %.2f%% disagrees with the ledger's %.2f%% "
                             "(net, %d trades); the ledger rate is published"
                             % (_wr_claim, wr, n))
+                # Normalise the unit BEFORE judging the claim (see
+                # HEADLINE_WINRATE_TOL_PP): a 0-1 fraction and a percentage that agree
+                # are NOT a disagreement, and flagging them would put 28 false chips on
+                # the page. Only a genuine gap beyond the tolerance is published.
+                _wr_is_frac = (_wr_claim <= 1.0 and wr >= 5.0)
+                _wr_norm = round(_wr_claim * 100.0, 2) if _wr_is_frac else round(_wr_claim, 2)
+                _wr_delta = round(wr - _wr_norm, 2)
+                if abs(_wr_delta) > HEADLINE_WINRATE_TOL_PP:
+                    s["winrate_mismatch"] = {
+                        "submitted_pct": round(_wr_claim, 2),
+                        "submitted_unit": ("fraction" if _wr_is_frac else "percent"),
+                        "submitted_pct_normalized": _wr_norm,
+                        "ledger_pct": wr,
+                        "ledger_n": n,
+                        "delta_pp": _wr_delta,
+                        "tolerance_pp": HEADLINE_WINRATE_TOL_PP,
+                    }
             # A submitted Wilson lower bound inherits the same claim's error; recompute
             # it from the ledger rate so the two published numbers cannot disagree.
             if "wilson95_lower_winrate_pct" in ev and n > 0:
@@ -4195,6 +4219,24 @@ def render(rows, errors, agents):
                           _hmf.get("submitted_pf"), _hmf.get("ledger_mean_net_pct"),
                           _hmf.get("ledger_n"), _hmf.get("ledger_pf"),
                           HEADLINE_MEAN_TOL_PP, HEADLINE_PF_TOL))
+        # Same claim/evidence rule as HEADLINE OFF, applied to the win rate. The
+        # submitted number is normalised out of any 0-1 fraction first, so only a
+        # genuine disagreement (>5 pp after normalisation) earns a chip - today one
+        # row (E1-MIMO), not the 29 a raw comparison suggested.
+        _wrf = s.get("winrate_mismatch")
+        if _wrf:
+            _wru = ("%s%% (published as a 0-1 fraction)" % _wrf.get("submitted_pct_normalized")
+                    if _wrf.get("submitted_unit") == "fraction"
+                    else "%s%%" % _wrf.get("submitted_pct"))
+            _flags += ("<br><span class='stale' title='the submission published a win "
+                       "rate of %s; this hub recomputes %s%% from the deduplicated net "
+                       "ledger over n=%s - the submitted rate is %+.2f pp from the ledger "
+                       "rate, beyond the %.1f pp tolerance. The ledger rate is the one "
+                       "shown on this page.'>"
+                       "WINRATE OFF</span>" % (_wru, _wrf.get("ledger_pct"),
+                                               _wrf.get("ledger_n"),
+                                               -float(_wrf.get("delta_pp") or 0),
+                                               _wrf.get("tolerance_pp")))
         if _gmean is None:
             gcell = "<span class='ext'>&mdash;</span>"
         else:
@@ -4220,6 +4262,7 @@ def render(rows, errors, agents):
             "headline_winrate_pct": evd.get("headline_winrate_pct"),
             "winrate_note": evd.get("winrate_note"),
             "winrate_unit_error": evd.get("winrate_unit_error"),
+            "winrate_mismatch": s.get("winrate_mismatch"),
             # The submission's published headline beside this hub's recompute: the
             # drilldown is where a reader checks a number, so the claim and the
             # difference have to travel with it (see HEADLINE OFF chip).
@@ -5314,7 +5357,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
 <div class="eli5"><b>What this page tells you:</b> every registered rule is one row, scored only on its closed trades after fees. The status column says how much proof a rule has earned, and clicking any row shows the math underneath. If a number looks surprising, the tooltips and the glossary explain what it means.</div>
 __TLDR_LIB__
-<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. Click any row for its per-symbol math, its span and its benchmark.</div>
+<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. A <b>WINRATE OFF</b> chip applies the same rule to the win rate: a submitted 0-1 fraction is first read as a percentage (28 rows shipped one), and the chip appears only when the rate still differs from the ledger by more than 5 pp. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__</div>
