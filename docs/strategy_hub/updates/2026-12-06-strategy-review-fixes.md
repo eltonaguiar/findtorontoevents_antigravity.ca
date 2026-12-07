@@ -1440,3 +1440,39 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
 - Next: R18 owner rewrites its falsifier as a testable clause (then drop the allowlist entry);
   BOND/FOREX forward windows remain data acquisition; rows with descriptive-only windows could gain
   a rendered ledger span in the table itself (currently only in the drilldown).
+
+## Cycle 34 (2026-12-06 23:10 EST) — duplicate fills removed from 5 embedded ledgers
+
+- Finding: five rows embedded the SAME closed fill many times. Exact-identity duplicates
+  (symbol/side/entry/exit/entry_px/exit_px/net_pct all equal): FU-01 2,036, ET-06 113,
+  ET-09 113, PC-02 26, ET-08 17 = 2,305 duplicated rows of 109,084 (2.1%). The duplicates
+  inflated n, mean and PF while the entry-date-clustered t hid it (every copy sits in one
+  cluster): ET-06 published mean +0.9963% / n 405 / PF 2.69 on a ledger whose distinct fills
+  are mean -0.1535% / n 292 / PF 0.81 (sign flip). ET-09 +0.0902% / n405 / PF1.14 ->
+  -0.0300% / n292 / PF0.97. PC-02 mean -8.479 -> -7.6569 (PF 0.37 -> 0.43), FU-01 n
+  15,169 -> 13,133 (t -3.02 -> -3.19), ET-08 mean 0.8861 -> 1.0395 (n 149 -> 132).
+- Fix (generator): new `_fill_identity` / `_dedupe_trades` in tools/strategy_hub.py; the
+  dedupe runs inside reclassify_from_trades BEFORE any statistic reads the list, so n / mean
+  / t / PF / OOS / ledger export all see distinct fills. Each affected row records
+  `evidence.duplicate_fills_removed` and `duplicate_fills_note`. Exact identity only.
+  FX-05/CM-02 repeat entry dates but with different net_pct (basket legs) and were kept.
+- Gate (review repo tools/publish_gate.py section 6, hard): a row whose embedded ledger
+  still repeats a byte-identical closed trade fails the build (metric `duplicate_fills`).
+  Both ways: old hub rc1 naming exactly FU-01 (2036), ET-06 (113), ET-09 (113), PC-02 (26),
+  ET-08 (17); regenerated hub rc0 "237 embedded ledger(s) checked, 0 exact duplicate fills".
+- Regen: 296 rows / 52 agents / 0 validation errors; per-trade ledger 109,084 -> 106,779
+  (2,305 duplicates dropped). Status mix unchanged (ELIM 100, ACCUM 70, BLOCKED 34, CAND 58,
+  OBSERVE 22, GATE 4, RETIRED 8); 0 OOS drift; 5 rows show the corrected n/mean/PF, no row
+  changed status or benchmark verdict.
+- Gates: publish_gate PASSED — duplicate_share 2.1508% -> 0.0384%, null_exit_price_share
+  8.3482% -> 8.5279% (a share effect of removing 2,305 priced rows; inside the 5% ratchet and
+  not a data regression), unparsed falsifiers 28 (R18 allowlisted), elimination provenance
+  100/100 named, window claims 136 consistent. js_lint PASS, code-links 69 staged / 0
+  missing, ledger CRITICAL 0, anchors 4/4 OK (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND
+  -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS), `--check` rc2 baseline (R18 only).
+- Residual <uncertain>: trade_log.csv still shows 41 row_id-key collisions — 37 of them are
+  PC-01 placeholder rows with no symbol/date/price whose net_pct differs only below the CSV's
+  6-decimal rounding, so they are not provably duplicates and were left untouched.
+- Files: fte tools/strategy_hub.py + docs/strategy_hub/{strategies_hub.json, strategies.html,
+  strategies.json, trade_log.csv, all_trades.json, all_trades.csv}; review repo
+  tools/publish_gate.py + the mirrored six artifacts.

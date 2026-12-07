@@ -894,6 +894,47 @@ def _window_span(w):
     return a, b
 
 
+def _fill_identity(t):
+    """Identity of one closed trade, exact enough that a repeat is a repeat.
+
+    Two genuinely different fills differ in at least one of symbol / side /
+    entry / exit / prices / net_pct. Anything identical on all of them is the
+    same fill shipped twice (a duplicated ledger row), not a second trade.
+    """
+    return (
+        str(t.get("symbol") or t.get("ticker") or ""),
+        str(t.get("side") or ""),
+        str(t.get("entry_ts") or t.get("entry_date") or t.get("entry_utc") or ""),
+        str(t.get("exit_ts") or t.get("exit_date") or t.get("exit_utc") or ""),
+        repr(t.get("entry_px")), repr(t.get("exit_px")), repr(t.get("net_pct")),
+    )
+
+
+def _dedupe_trades(trades):
+    """Drop byte-identical duplicate fills, keeping first-occurrence order.
+
+    Observed 2026-12-06: five rows embedded the same fill repeatedly -
+    FU-01 2,036 duplicates, ET-06/ET-09 113 each (one LQD/SHY fill repeated
+    114x), PC-02 26, ET-08 17. Duplicates inflate n, the mean and PF while
+    the entry-date-clustered t hides the inflation (every copy lands in the
+    same cluster): ET-06 published mean +1.00% / n 405 where its distinct
+    fills are mean -0.15% / n 292. FX-05/CM-02 repeat entry dates but with
+    different net_pct (basket legs, not duplicates), so they are kept.
+    Exact identity only: no fuzzy matching.
+    """
+    seen = set()
+    out = []
+    removed = 0
+    for t in trades:
+        k = _fill_identity(t)
+        if k in seen:
+            removed += 1
+            continue
+        seen.add(k)
+        out.append(t)
+    return out, removed
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -916,6 +957,16 @@ def reclassify_from_trades(rows, default_tier=None):
         ev = dict(s.get("evidence") or {})
         tr = ev.get("trades")
         if isinstance(tr, list) and tr:
+            # A duplicated fill is one observation, not two: drop exact repeats
+            # BEFORE any statistic reads the list, and record the removal so the
+            # row and the drilldown can show it.
+            tr, _dups = _dedupe_trades(tr)
+            if _dups:
+                ev["trades"] = tr
+                ev["duplicate_fills_removed"] = _dups
+                ev["duplicate_fills_note"] = (
+                    "%d byte-identical fill(s) dropped before recomputing stats "
+                    "(same symbol/side/entry/exit/prices/net_pct)" % _dups)
             nets = [float(t["net_pct"]) for t in tr if isinstance(t.get("net_pct"), (int, float))]
             if not nets:
                 continue
