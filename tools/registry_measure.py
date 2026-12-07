@@ -160,22 +160,25 @@ def scan(df, sym, long_sig, short_sig, cost_bps, stop_mult=None, target_mult=Non
         j = j0
         for k in range(j0, min(j0 + max_bars, n)):
             hi, lo, cl = df["high"].iloc[k], df["low"].iloc[k], df["close"].iloc[k]
+            op = df["open"].iloc[k]
             if side > 0:
                 if stop is not None and lo <= stop:
-                    exit_px, reason, j = stop, "STOP", k
+                    # Gap through the stop: the fill is the open, not the stop.
+                    exit_px, reason, j = min(stop, op), "STOP", k
                     break
                 if tgt is not None and hi >= tgt:
-                    exit_px, reason, j = tgt, "TARGET", k
+                    # Gap through the target: fill at the open (better price).
+                    exit_px, reason, j = max(tgt, op), "TARGET", k
                     break
                 if exit_long is not None and bool(exit_long.iloc[k]):
                     exit_px, reason, j = cl, "EXIT_SIGNAL", k
                     break
             else:
                 if stop is not None and hi >= stop:
-                    exit_px, reason, j = stop, "STOP", k
+                    exit_px, reason, j = max(stop, op), "STOP", k
                     break
                 if tgt is not None and lo <= tgt:
-                    exit_px, reason, j = tgt, "TARGET", k
+                    exit_px, reason, j = min(tgt, op), "TARGET", k
                     break
                 if exit_short is not None and bool(exit_short.iloc[k]):
                     exit_px, reason, j = cl, "EXIT_SIGNAL", k

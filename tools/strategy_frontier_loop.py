@@ -52,6 +52,7 @@ QUEUE = os.path.join(OUT, "queue.json")
 TESTED = os.path.join(OUT, "tested.jsonl")
 SURVIVORS = os.path.join(OUT, "survivors.json")
 DIGEST = os.path.join(OUT, "LATEST.md")
+LAST_RUN = os.path.join(OUT, "last_run.json")
 
 IS_END = "2018-12-31"
 OOS_START = "2019-01-01"
@@ -219,6 +220,29 @@ def _bootstrap_ci(vals, n=800, seed=11):
     return (round(means[int(0.025 * n)], 4), round(means[int(0.975 * n) - 1], 4))
 
 
+def _clustered_t(trades):
+    """t-stat over independent entry-month clusters, not raw trade count.
+
+    `xs_momentum` enters monthly and holds up to 63 bars, so three months of
+    positions are open at once. Counting those as three independent trades
+    understates the variance by roughly sqrt(overlap) and inflated the launch
+    gate's best survivors (a t=6.65 with 3x overlap is ~3.8, under the 4.06 bar).
+    Collapsing each entry month to one mean removes that double count.
+    """
+    groups = {}
+    for t in trades:
+        groups.setdefault(str(t["entry_ts"])[:7], []).append(t["net_pct"])
+    means = [sum(v) / len(v) for v in groups.values()]
+    k = len(means)
+    if k < 6:
+        return None, k
+    m = sum(means) / k
+    var = sum((x - m) ** 2 for x in means) / (k - 1)
+    if var <= 0:
+        return None, k
+    return round(m / ((var / k) ** 0.5), 2), k
+
+
 def run_spec(spec):
     """Return trades for a spec. Every family obeys: signal on bar i, fill i+1 open."""
     syms = UNIVERSES[spec["universe"]]
@@ -347,19 +371,23 @@ def gate_threshold(tests_done):
 
 def evaluate(spec, trades, tests_done):
     is_, oos = _split(trades)
-    all_v = [t["net_pct"] for t in trades]
     si, so, sa = stats(is_), stats(oos), stats(trades)
-    ci = _bootstrap_ci(all_v)
+    # Evidence has to come from the OOS window. A CI over all trades is mostly
+    # in-sample and cannot falsify a forward claim.
+    ci = _bootstrap_ci([t["net_pct"] for t in oos])
+    t_cl, n_clusters = _clustered_t(oos)
     thr = gate_threshold(tests_done)
     mean_oos, t_oos = so.get("mean_net_pct"), so.get("t")
     passed = bool(
         sa["n"] >= 30 and si["n"] >= 15 and so["n"] >= 15
         and (si.get("mean_net_pct") or -1) > 0 and (mean_oos or -1) > 0
         and t_oos is not None and t_oos >= thr
+        and t_cl is not None and t_cl >= thr
         and ci[0] is not None and ci[0] > 0
     )
     return {"id": spec_id(spec), "spec": spec, "n": sa["n"],
             "is": si, "oos": so, "all": sa, "ci95": ci,
+            "oos_t_clustered": t_cl, "oos_clusters": n_clusters,
             "t_threshold": thr, "passed": passed,
             "tested_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
 
@@ -464,6 +492,21 @@ def current_wave():
     return 0
 
 
+def _verdict(row):
+    """Never print a failure as a pass. A row with no OOS evidence is 'n/a'."""
+    if row.get("passed"):
+        return "SURVIVOR"
+    if (row.get("oos") or {}).get("t") is None:
+        return "n/a (no OOS)"
+    return "fail"
+
+
+def _row_summary(r):
+    return {k: r.get(k) for k in
+            ("spec", "n", "is", "oos", "ci95", "oos_t_clustered", "oos_clusters",
+             "t_threshold", "passed", "tested_at")}
+
+
 def write_digest(rows):
     os.makedirs(OUT, exist_ok=True)
     tested = sum(1 for _ in open(TESTED)) if os.path.exists(TESTED) else 0
@@ -471,43 +514,132 @@ def write_digest(rows):
     thr_now = gate_threshold(tested)
     for s in sur:  # a survivor found at a lower bar is not a survivor now
         t = (s.get("oos") or {}).get("t")
-        s["stale"] = bool(t is None or t < thr_now)
+        tc = s.get("oos_t_clustered")
+        s["stale"] = bool(t is None or t < thr_now or tc is None or tc < thr_now)
     lines = ["# Strategy frontier — latest run", "",
              "Run at %s UTC · %d specs tested all-time · gate t>=%.2f"
              % (dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M"), tested,
-                gate_threshold(tested)), ""]
-    if rows:
-        lines += ["## This run", "", "| spec | n | IS mean | OOS mean | OOS t | gate | verdict |",
-                  "|---|---|---|---|---|---|---|"]
-        for r in rows:
-            lines.append("| %s | %d | %s | %s | %s | %.2f | %s |" % (
+                thr_now), ""]
+    if not rows and not os.path.exists(LAST_RUN) and os.path.exists(DIGEST):
+        # No snapshot yet (first report after the last_run.json upgrade): keeping
+        # the existing digest is better than replacing real evidence with
+        # "queue is empty", which would be false for a scheduled report.
+        print(open(DIGEST).read())
+        return
+    table_rows, note = rows, None
+    if not rows and os.path.exists(LAST_RUN):
+        # `--report` used to overwrite the last batch with "queue is empty", which
+        # was both false and destroyed the only per-run evidence on the page.
+        try:
+            prev = json.load(open(LAST_RUN))
+            table_rows = prev.get("rows", [])
+            if table_rows:
+                note = ("_No new specs in this report pass; the table is the last "
+                        "tested batch (%s)." % prev.get("run_at", "unknown"))
+        except Exception:
+            table_rows = rows
+    if table_rows:
+        lines += ["## This run", ""]
+        if note:
+            lines += [note, ""]
+        lines += ["| spec | n | IS mean | OOS mean | OOS t | OOS t (clustered) | gate | verdict |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for r in table_rows:
+            lines.append("| %s | %d | %s | %s | %s | %s | %.2f | %s |" % (
                 r["spec"]["family"] + "/" + r["spec"]["universe"],
-                r["n"], r["is"].get("mean_net_pct"), r["oos"].get("mean_net_pct"),
-                r["oos"].get("t"), r["t_threshold"],
-                "SURVIVOR" if r["passed"] else "pass"))
+                r["n"], (r.get("is") or {}).get("mean_net_pct"),
+                (r.get("oos") or {}).get("mean_net_pct"),
+                (r.get("oos") or {}).get("t"), r.get("oos_t_clustered"),
+                r.get("t_threshold") or thr_now, _verdict(r)))
     else:
         lines.append("_Queue is empty: every enumerated spec has been tested._")
     if sur:
         live = [s for s in sur if not s.get("stale")]
         lines += ["", "## Survivors (forward-test required, NOT edges)", "",
-                  "%d of %d survivors still clear the CURRENT gate t>=%.2f; the rest are "
-                  "recorded as stale, kept for the audit trail, and not claimed."
+                  "%d of %d survivors still clear the CURRENT gate t>=%.2f (raw and "
+                  "entry-month clustered); the rest are recorded as stale, kept for the "
+                  "audit trail, and not claimed."
                   % (len(live), len(sur), thr_now), ""]
-        for s in live[-10:]:
-            lines.append("- `%s` %s n=%d OOS mean=%s t=%s"
+        shown = live[-25:]
+        if len(live) > len(shown):
+            lines.append("_showing %d of %d._" % (len(shown), len(live)))
+            lines.append("")
+        for s in shown:
+            lines.append("- `%s` %s n=%d OOS mean=%s t=%s t_cl=%s"
                          % (s["id"], s["spec"]["family"], s["n"],
-                            s["oos"].get("mean_net_pct"), s["oos"].get("t")))
+                            (s.get("oos") or {}).get("mean_net_pct"),
+                            (s.get("oos") or {}).get("t"), s.get("oos_t_clustered")))
     with open(DIGEST, "w") as fh:
         fh.write("\n".join(lines) + "\n")
+    if rows:
+        with open(LAST_RUN, "w") as fh:
+            json.dump({"run_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                       "rows": [_row_summary(r) for r in rows]}, fh, indent=1)
+
+
+def reaudit():
+    """Re-score recorded survivors under the clustered gate.
+
+    Survivors were admitted before the overlap correction existed, and
+    `tested.jsonl` stores stats rather than trades. Every spec is deterministic,
+    so re-running it reproduces the trades and lets us recompute the honest t
+    without touching the historical record.
+    """
+    sur = json.load(open(SURVIVORS)) if os.path.exists(SURVIVORS) else []
+    if not sur:
+        print("no survivors to re-audit")
+        return 0
+    tested = sum(1 for _ in open(TESTED)) if os.path.exists(TESTED) else 0
+    thr = gate_threshold(tested)
+    lines = ["# Survivor re-audit under the entry-month clustered gate", "",
+             "Gate at %d tested specs: t>=%.2f (raw OOS and clustered OOS)." % (tested, thr), "",
+             "| id | family/universe | OOS n | OOS t | OOS t (clustered) | clusters | clears |",
+             "|---|---|---|---|---|---|---|"]
+    keep = 0
+    for s in sur:
+        try:
+            trades = _split(run_spec(s["spec"]))[1]
+        except Exception as e:
+            print("re-audit %s failed: %s: %s" % (s["id"], type(e).__name__, e))
+            s["reaudit"] = {"error": "%s: %s" % (type(e).__name__, e), "still_clears": False}
+            continue
+        so = stats(trades)
+        t_cl, k = _clustered_t(trades)
+        clears = bool((so.get("mean_net_pct") or -1) > 0 and so.get("t") is not None
+                      and so["t"] >= thr and t_cl is not None and t_cl >= thr)
+        keep += clears
+        s["oos"] = so
+        s["oos_t_clustered"] = t_cl
+        s["oos_clusters"] = k
+        s["reaudit"] = {"at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                        "gate": thr, "still_clears": clears}
+        lines.append("| `%s` | %s/%s | %d | %s | %s | %s | %s |" % (
+            s["id"], s["spec"]["family"], s["spec"]["universe"], so.get("n"),
+            so.get("t"), t_cl, k, "YES" if clears else "no"))
+    lines += ["", "%d of %d recorded survivors clear the clustered gate." % (keep, len(sur)),
+              "", "A 'no' row is not deleted: it stays in survivors.json for the audit "
+              "trail with `reaudit.still_clears=false` and is excluded from the digest."]
+    with open(SURVIVORS, "w") as fh:
+        json.dump(sur, fh, indent=1)
+    path = os.path.join(OUT, "survivor_reaudit.md")
+    with open(path, "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    print("\nwrote %s" % path)
+    return 0
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--batch", type=int, default=6)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--reaudit", action="store_true")
     ap.add_argument("--list-families", action="store_true")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
+
+    if a.reaudit:
+        return reaudit()
 
     if a.list_families:
         total = len(build_queue())
@@ -549,6 +681,7 @@ def main():
         with open(TESTED, "a") as fh:
             fh.write(json.dumps({k: r[k] for k in
                                  ("id", "spec", "n", "is", "oos", "all", "ci95",
+                                  "oos_t_clustered", "oos_clusters",
                                   "t_threshold", "passed", "tested_at")}) + "\n")
         print("%-34s n=%-4d OOS mean=%8s t=%6s gate=%.2f %s" % (
             spec["family"] + "/" + spec["universe"], r["n"],
