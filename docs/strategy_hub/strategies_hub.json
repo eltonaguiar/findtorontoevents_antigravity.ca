@@ -1,6 +1,6 @@
 {
   "protocol": "strategy-record/v1",
-  "generated_at": "2026-12-07T21:25:07.946100+00:00",
+  "generated_at": "2026-12-07T23:06:41.948925+00:00",
   "agents": [
     "buffy",
     "buffy",
@@ -60,9 +60,9 @@
     "ELIMINATED": 100,
     "ACCUMULATING": 57,
     "BLOCKED_ON_DATA": 35,
-    "OBSERVE": 65,
+    "OBSERVE": 71,
     "GATE": 4,
-    "CANDIDATE": 27,
+    "CANDIDATE": 21,
     "RETIRED": 8
   },
   "validation_errors": [],
@@ -145,7 +145,7 @@
   "money_ready": false,
   "variants_tried_summary": {
     "schema": "variants-provenance/v1",
-    "computed_at": "2026-12-07T21:25:07.946316+00:00",
+    "computed_at": "2026-12-07T23:06:41.949099+00:00",
     "rule": "declared = a numeric variant/trial count stated by the row's submission or a filed pre-registration; inferred = derived from an enumerated grid or a variation-lab family the row names; unknown = nothing on the record, variants_tried is null (never 1)",
     "rows": 296,
     "N": 237,
@@ -606,7 +606,7 @@
       "baseline_ann_pct": 14.2,
       "excess_pct": 13.7,
       "horizon": "5-30d",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "n": 841,
       "t": 3.79,
       "flag": ""
@@ -666,7 +666,7 @@
       "baseline_ann_pct": 14.2,
       "excess_pct": 10.6,
       "horizon": "5-30d",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "n": 605,
       "t": 3.0,
       "flag": ""
@@ -726,7 +726,7 @@
       "baseline_ann_pct": 14.2,
       "excess_pct": 6.6,
       "horizon": "5-30d",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "n": 990,
       "t": 3.11,
       "flag": ""
@@ -846,7 +846,7 @@
       "baseline_ann_pct": 54.9,
       "excess_pct": -3.1,
       "horizon": "5-30d",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "n": 1697,
       "t": 3.28,
       "flag": ""
@@ -1056,7 +1056,7 @@
       "baseline_ann_pct": 14.2,
       "excess_pct": -9.1,
       "horizon": "1-4mo",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "n": 102,
       "t": 2.2,
       "flag": ""
@@ -1266,7 +1266,7 @@
       "baseline_ann_pct": 54.9,
       "excess_pct": -18.1,
       "horizon": "5-30d",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "n": 1859,
       "t": 2.71,
       "flag": ""
@@ -833730,7 +833730,7 @@
       "name": "BTC multi-timeframe momentum 20d/50d, 21d hold",
       "asset_class": "CRYPTO",
       "side": "LONG",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "rule": "Long BTC when both 20d and 50d returns are positive; exit at close 21 trading days later.",
       "data_source": "yfinance daily closes (nextgen cache_fix loader)",
       "cost_bps_rt": 40,
@@ -865450,8 +865450,8 @@
           "pf": 0.1
         }
       },
-      "status_note": "capped: BACKTEST evidence cannot be FORWARD/PROVEN",
-      "status_source": "computed from ledger",
+      "status_note": "capped at OBSERVE: CANDIDATE and above require PBO <= 0.05 and DSR >= 0.95; PBO is not 1-DSR and unavailable is failed",
+      "status_source": "pbo-dsr hard gate: pbo above 0.05",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2021-08-08",
@@ -865480,6 +865480,10 @@
       "variants_tried": null,
       "variants_tried_source": "unknown",
       "variants_tried_note": "no variant/trial count declared in the submission or a filed pre-registration, and no enumerated grid or lab family to derive one from",
+      "status_before_pbo_gate": "CANDIDATE",
+      "gate_reasons": [
+        "pbo above 0.05"
+      ],
       "benchmark": {
         "benchmark": "BTC buy-and-hold",
         "window": "2014-11-17 to 2026-10-31",
@@ -865538,7 +865542,7 @@
       "name": "BTC multi-timeframe momentum 20d/100d, 21d hold",
       "asset_class": "CRYPTO",
       "side": "LONG",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "rule": "Long BTC when both 20d and 100d returns are positive; exit at close 21 trading days later.",
       "data_source": "yfinance daily closes (nextgen cache_fix loader)",
       "cost_bps_rt": 40,
@@ -894504,8 +894508,8 @@
           "pf": 0.1
         }
       },
-      "status_note": "capped: BACKTEST evidence cannot be FORWARD/PROVEN",
-      "status_source": "computed from ledger",
+      "status_note": "capped at OBSERVE: CANDIDATE and above require PBO <= 0.05 and DSR >= 0.95; PBO is not 1-DSR and unavailable is failed",
+      "status_source": "pbo-dsr hard gate: pbo above 0.05",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2021-02-19",
@@ -894534,6 +894538,10 @@
       "variants_tried": null,
       "variants_tried_source": "unknown",
       "variants_tried_note": "no variant/trial count declared in the submission or a filed pre-registration, and no enumerated grid or lab family to derive one from",
+      "status_before_pbo_gate": "CANDIDATE",
+      "gate_reasons": [
+        "pbo above 0.05"
+      ],
       "benchmark": {
         "benchmark": "BTC buy-and-hold",
         "window": "2015-04-30 to 2026-10-31",
@@ -986057,7 +986065,7 @@
       "name": "Tesla (TSLA) 20d Donchian breakout, 10d hold",
       "asset_class": "EQUITY",
       "side": "LONG",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "rule": "Long TSLA when close exceeds 20d high; exit at close 10 trading days later.",
       "data_source": "yfinance daily closes (nextgen cache_fix loader)",
       "cost_bps_rt": 30,
@@ -996445,8 +996453,8 @@
           "pf": 0.1
         }
       },
-      "status_note": "capped: BACKTEST evidence cannot be FORWARD/PROVEN",
-      "status_source": "computed from ledger",
+      "status_note": "capped at OBSERVE: CANDIDATE and above require PBO <= 0.05 and DSR >= 0.95; PBO is not 1-DSR and unavailable is failed",
+      "status_source": "pbo-dsr hard gate: pbo above 0.05",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2020-04-09",
@@ -996475,6 +996483,10 @@
       "variants_tried": null,
       "variants_tried_source": "unknown",
       "variants_tried_note": "no variant/trial count declared in the submission or a filed pre-registration, and no enumerated grid or lab family to derive one from",
+      "status_before_pbo_gate": "CANDIDATE",
+      "gate_reasons": [
+        "pbo above 0.05"
+      ],
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
         "window": "2010-09-02 to 2026-12-04",
@@ -996498,7 +996510,7 @@
       "name": "Nvidia (NVDA) 10d Donchian breakout, 10d hold",
       "asset_class": "EQUITY",
       "side": "LONG",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "rule": "Long NVDA when close exceeds 10d high; exit at close 10 trading days later.",
       "data_source": "yfinance daily closes (nextgen cache_fix loader)",
       "cost_bps_rt": 30,
@@ -1013431,8 +1013443,8 @@
           "pf": 0.1
         }
       },
-      "status_note": "capped: BACKTEST evidence cannot be FORWARD/PROVEN",
-      "status_source": "computed from ledger",
+      "status_note": "capped at OBSERVE: CANDIDATE and above require PBO <= 0.05 and DSR >= 0.95; PBO is not 1-DSR and unavailable is failed",
+      "status_source": "pbo-dsr hard gate: pbo above 0.05",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2020-03-26",
@@ -1013461,6 +1013473,10 @@
       "variants_tried": null,
       "variants_tried_source": "unknown",
       "variants_tried_note": "no variant/trial count declared in the submission or a filed pre-registration, and no enumerated grid or lab family to derive one from",
+      "status_before_pbo_gate": "CANDIDATE",
+      "gate_reasons": [
+        "pbo above 0.05"
+      ],
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
         "window": "2009-02-05 to 2026-10-20",
@@ -1013484,7 +1013500,7 @@
       "name": "Best-six-months seasonality (Nov-Apr, US equity ETFs)",
       "asset_class": "EQUITY",
       "side": "LONG",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "rule": "Long SPY/QQQ/DIA/IWM/EFA/EEM from first trading day of November through April, flat May-Oct; enter at open of first session in Nov, exit at open of first session in May.",
       "data_source": "yfinance",
       "cost_bps_rt": 30,
@@ -1014979,7 +1014995,7 @@
       "notes": "Credible candidate: clean mechanics, literature-grounded seasonality; forward book OPEN since 2026-11-02 (6 US equity ETFs). Backtest only; passes hardened gates (tail/IS/WR).",
       "data_kind": "BACKTEST",
       "code_path": "tools/hermes_oos_hunt/prove_winners.py",
-      "status_note": "capped: unstated evidence cannot be FORWARD/PROVEN",
+      "status_note": "capped at OBSERVE: CANDIDATE and above require PBO <= 0.05 and DSR >= 0.95; PBO is not 1-DSR and unavailable is failed",
       "agent": "hermes-ooshunt",
       "source_file": "hermes-ooshunt.json",
       "headline_mismatch": {
@@ -1014996,7 +1015012,7 @@
           "pf": 0.1
         }
       },
-      "status_source": "computed from ledger",
+      "status_source": "pbo-dsr hard gate: pbo above 0.05",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2019-11-04",
@@ -1015024,6 +1015040,10 @@
       "variants_tried": null,
       "variants_tried_source": "unknown",
       "variants_tried_note": "no variant/trial count declared in the submission or a filed pre-registration, and no enumerated grid or lab family to derive one from",
+      "status_before_pbo_gate": "CANDIDATE",
+      "gate_reasons": [
+        "pbo above 0.05"
+      ],
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
         "window": "2010-01-05 to 2026-05-04",
@@ -1229199,7 +1229219,7 @@
       "asset_class": "EQUITY",
       "name": "vol_squeeze_trend",
       "rule": "Long when 20-day realized vol < 30th percentile of the prior 252 days AND close > SMA(100) AND close > prior close; entry next open; fixed 20-session time exit; no stop. Universe NVDA, MSFT, AAPL, SPY, QQQ (daily). Cost 5 bps round trip. Signal at close t, entry at open t+1, one position per symbol.",
-      "status": "CANDIDATE",
+      "status": "OBSERVE",
       "horizon": {
         "code": "SWING",
         "label": "5-30d",
@@ -1240229,9 +1240249,9 @@
       },
       "required_n": 100,
       "data_kind": "BACKTEST",
-      "status_note": "capped: BACKTEST evidence cannot be FORWARD/PROVEN",
+      "status_note": "capped at OBSERVE: CANDIDATE and above require PBO <= 0.05 and DSR >= 0.95; PBO is not 1-DSR and unavailable is failed",
       "source_file": "hermes.json",
-      "status_source": "computed from ledger",
+      "status_source": "pbo-dsr hard gate: pbo above 0.05",
       "data_snapshot_sha256": "unpinned",
       "oos": {
         "cutoff": "2013-11-14",
@@ -1240260,6 +1240280,10 @@
       "variants_tried": null,
       "variants_tried_source": "unknown",
       "variants_tried_note": "no variant/trial count declared in the submission or a filed pre-registration, and no enumerated grid or lab family to derive one from",
+      "status_before_pbo_gate": "CANDIDATE",
+      "gate_reasons": [
+        "pbo above 0.05"
+      ],
       "benchmark": {
         "benchmark": "SPY buy-and-hold",
         "window": "1982-10-04 to 2026-11-24",
