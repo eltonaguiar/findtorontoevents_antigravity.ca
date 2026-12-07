@@ -188,3 +188,66 @@ convention the DSR review bar should use is still a methodology call for the DSR
 `docs/fill_convention.md`, `docs/trial_registry.jsonl`, `docs/trial_registry_summary.json`,
 `docs/state.json`, `docs/state.html`, `docs/action_status.json`, `docs/gate_stamp.json`. Price cache
 `C:/Users/zerou/diag/edge/data` (not committed; manifest sha256 in the report).
+
+### Cycle 48 (2026-12-07 09:00-09:30 EST) — the forward registry existed twice and three readers used the dead copy
+
+**Defect 1 (P0 T1, wrong file).** `docs/preregistrations.json` was rewritten on 2026-12-04 to 4
+metadata-only rows (no family, no params, no per-row `registered_at`). `tools/hub_prereg_forward.py`
+kept reading `docs/strategy_hub/kyt_preregistrations.json` (7 complete tests), but the auditor
+`tools/prereg_forward_audit.py`, the progress page `tools/hub_forward_progress.py` and the
+`tools/strategy_hub.py` prose all read the dead file. So every page said "registry metadata-only"
+while the runner was measuring 7 tests. Proof both ways:
+`hub_prereg_forward.py --check --defs docs/strategy_hub/preregistrations.json` -> rc 1
+"no registered tests"; the same check against `kyt_preregistrations.json` -> rc 0
+"prereg OK: 7 test(s)".
+
+**Fix 1.** Single-source the registry: `preregistrations.json` is now a retirement pointer
+(`retired-registry-pointer/v1`) that names the live file and preserves the 4 metadata rows with
+per-row blocked reasons; `hub_forward_progress.py` DEFS, `strategy_hub.py` prose (2 mentions) and the
+runner docstring now name `kyt_preregistrations.json`; the auditor defaults to it.
+
+**Defect 2 (P0, silent gate split).** The runner's loader validated one gate dialect
+(`min_closed_trades`/`min_t`/`min_pf`) while the progress page and `strategy_hub` read another
+(`min_n`/`t_min`/`pf_min`). Measured effect on the deployed page: `progress.min_n = 0` for all 7
+tests, so "0/100 trades" rendered as 0/0 and the gate columns could never fill.
+
+**Fix 2.** One dialect in memory: `load_defs()` maps the legacy names onto `min_n`/`t_min`/`pf_min`
+and validates those, the runner emits canonical names, and `hub_forward_progress.py` tolerates both.
+Regenerated: `forward_progress.json` generated_at 2026-12-07T14:09:14Z, 8 tests, `min_n=100` on every
+row (was 0), open positions 6 (PR-2026-12-03-01) and 7 (PR-2026-12-03-02), closed 0.
+
+**Defect 3 (P0, silent empty frame).** The z_fade path caught exceptions but not an EMPTY frame:
+KYT-05's universe is filed as `EURUSD..USDCHF` (no `=X`), yfinance returns no rows, and the test read
+as "waiting for a signal" for 170 days with `errors=[]`. Reproduced 2026-12-07: 6 HTTP 404s, 0 trades,
+0 errors.
+
+**Fix 3.** An unresolvable symbol now records `"<sym>: 0 bars for a 200-bar lookback - symbol did not
+resolve"`. Same run now reports KYT-05 `errors=6`. The filed spelling is preserved and flagged
+`measurement_void_reason`; the executable copy is filed as a NEW trial `KYT-05R` (same rule
+lookback 200 / threshold 1.0 / exit on z-cross-0, same gate, same cost, `=X` spellings,
+forward_start 2026-12-08) — a universe edit in place would be a silent rule change.
+
+**Defect 4 (dangling strategy link).** Both KYT-05 rows declared `strategy_id: HEN-Z_FADE_200_10`,
+which is absent from the hub; the nearest row `HEN-Z_FADE_200_09_VIX25` files threshold 0.90 plus a
+VIX<25 entry filter the runner does not implement. The link is removed (not repointed) and a
+`strategy_id_note` records why, so the test is not read as validating a row with a different rule.
+
+**T1 acceptance, measured.** Synthetic leg PASS: `tests/test_prereg_forward_closes.py` drives the real
+`measure()` with a stubbed feed and asserts >=1 CLOSED trade plus a strict forward_start filter
+(2030 start -> 0 trades). `python tests/test_prereg_forward_closes.py` -> "OK: synthetic forward row
+closes trades; strict filter holds". Real leg still open: 0 closed forward trades today (13 positions
+open), so `docs/action_status.json` keeps T1 FAIL with evidence
+"fresh=True closed_tests=0; registry runnable=7/8 blocked=1". The audit went from
+tests=4/runnable=0/unknown_ids=2 (dead file) to tests=8/runnable=7/blocked=1/unknown_ids=0.
+
+**Files.** fte: `docs/strategy_hub/preregistrations.json` (retired pointer),
+`docs/strategy_hub/kyt_preregistrations.json` (+KYT-05R, flags), `tools/hub_prereg_forward.py`,
+`tools/hub_forward_progress.py`, `tools/strategy_hub.py`, `docs/strategy_hub/prereg_forward.json`,
+`docs/strategy_hub/forward_progress.json|html`, `tests/test_prereg_forward_closes.py`.
+Review repo: `tools/prereg_forward_audit.py` (v2 contract), `tools/verify_action_plan.py` (T1 evidence),
+`docs/prereg_forward_audit.json`, `docs/forward_progress.json|html`, `docs/action_status.json`.
+
+**Next.** (a) T4 remains the only other P0 FAIL (ledger convention; needs a re-run of the strategies).
+(b) KYT-05R starts 2026-12-08; the first closed forward trade flips T1. (c) A z_fade forward test that
+actually matches `HEN-Z_FADE_200_09_VIX25` needs a VIX<25 entry filter in the runner (not registered
+this cycle — the runner cannot express it yet).

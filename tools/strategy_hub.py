@@ -3560,7 +3560,7 @@ def prereg_panel():
 
     The variation lab is in-sample: its shortlist was chosen on the same bars it
     scored. These rows are the honest continuation - parameters, universe and gate are
-    fixed in docs/strategy_hub/preregistrations.json, and this panel prints the
+    fixed in docs/strategy_hub/kyt_preregistrations.json, and this panel prints the
     running count. It never promotes: a FORWARD_GATE_PASSED row still needs a human.
     """
     path = os.path.join(HUB, "prereg_forward.json")
@@ -3608,7 +3608,7 @@ def prereg_panel():
         "was picked on the same bars it was scored on, so those numbers are the best case, "
         "not a forecast. These two rows are that shortlist filed "
         "<b>before</b> any forward bar existed, with the gate fixed in "
-        "<code>docs/strategy_hub/preregistrations.json</code>. Only entries strictly "
+        "<code>docs/strategy_hub/kyt_preregistrations.json</code>. Only entries strictly "
         "after <code>forward_start</code> count, and the runner refuses a forward_start "
         "earlier than its registration. Generated %s by "
         "<code>tools/hub_prereg_forward.py</code>, run hourly by "

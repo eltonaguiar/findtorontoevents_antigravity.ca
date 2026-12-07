@@ -4,7 +4,7 @@
 The variation lab is in-sample by construction: it shortlists variants over the very
 bars they were scored on, so its best t is inflated by selection. The only honest way
 to test a shortlist is to fix the rule and the gate in
-docs/strategy_hub/preregistrations.json BEFORE the forward bars exist, and then let
+docs/strategy_hub/kyt_preregistrations.json BEFORE the forward bars exist, and then let
 this runner append closed trades on every hourly pass.
 
 So this runner counts only entries strictly after each test's forward_start, and it
@@ -77,8 +77,21 @@ def load_defs(path=DEFS):
                 "test %s: forward_start %s precedes registered_at %s - the clock must "
                 "not start before the rule is filed"
                 % (t["id"], start.date(), reg.date()))
-        for k in ("min_closed_trades", "min_t", "min_pf"):
-            if t["gate"].get(k) is None:
+        # Gate names: this file was filed with min_closed_trades/min_t/min_pf and the
+        # runner used to read those, while the progress page and the audit read
+        # min_n/t_min/pf_min. One dialect in memory, both accepted on the way in.
+        g = dict(t.get("gate") or {})
+        if g.get("min_n") is None:
+            g["min_n"] = g.get("min_closed_trades")
+        if g.get("t_min") is None:
+            g["t_min"] = g.get("min_t")
+        if g.get("pf_min") is None:
+            g["pf_min"] = g.get("min_pf")
+        if g.get("min_net_pct") is None:
+            g["min_net_pct"] = 0.0
+        t["gate"] = g
+        for k in ("min_n", "t_min", "pf_min"):
+            if g.get(k) is None:
                 raise SystemExit("test %s gate missing %s" % (t["id"], k))
     return d
 
@@ -109,18 +122,18 @@ def _check_kyt(test):
 
 def _verdict(n, mean, t, pf, gate, trials):
     """Read the gate that was filed before the data. This never invents a threshold."""
-    t_min = max(float(gate["min_t"]), bonferroni_t(trials))
+    t_min = max(float(gate["t_min"]), bonferroni_t(trials))
     if n == 0:
-        return "INSUFFICIENT_N (0/%d closed forward trades)" % gate["min_closed_trades"]
-    if n < gate["min_closed_trades"]:
-        return "INSUFFICIENT_N (%d/%d closed forward trades)" % (n, gate["min_closed_trades"])
+        return "INSUFFICIENT_N (0/%d closed forward trades)" % gate["min_n"]
+    if n < gate["min_n"]:
+        return "INSUFFICIENT_N (%d/%d closed forward trades)" % (n, gate["min_n"])
     fails = []
     if (mean or 0) <= float(gate.get("min_net_pct", 0)):
         fails.append("net %+.3f%% is not above cost" % (mean or 0))
     if (t or 0) < t_min:
         fails.append("t %s < %.2f" % (t, t_min))
-    if (pf or 0) < float(gate["min_pf"]):
-        fails.append("PF %s < %.2f" % (pf, gate["min_pf"]))
+    if (pf or 0) < float(gate["pf_min"]):
+        fails.append("PF %s < %.2f" % (pf, gate["pf_min"]))
     return ("FORWARD_FAILED: " + "; ".join(fails) if fails else
             "FORWARD_GATE_PASSED (paper only - a human must review before capital)")
 
@@ -248,6 +261,13 @@ def measure(test, cache, trials):
         except Exception as e:  # a missing symbol must not silently shrink the test
             errors.append("%s: %s" % (sym, e))
             continue
+        # An unresolvable symbol comes back as an EMPTY frame (yfinance returns no rows and
+        # writes no cache), not as an exception - so it has to be caught here or the test
+        # reads as "waiting for a signal" when it is really "never fetched a bar".
+        if df is None or len(df) < lb + 2:
+            errors.append("%s: %d bars for a %d-bar lookback - symbol did not resolve"
+                          % (sym, 0 if df is None else len(df), lb))
+            continue
         for x in z_fade(df, lb, th, cost, after=start):
             trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
         st = forward_state(df, lb, th, start)
@@ -255,7 +275,7 @@ def measure(test, cache, trials):
             opens.append(dict(st, symbol=sym))
     m = metrics(trades)
     g = test['gate']
-    t_min = max(float(g['min_t']), bonferroni_t(trials))
+    t_min = max(float(g['t_min']), bonferroni_t(trials))
     n = m.get('n') or 0
     mean, t, pf = m.get('mean_net_pct'), m.get('t'), m.get('pf')
     verdict = _verdict(n, mean, t, pf, g, trials)
@@ -265,7 +285,7 @@ def measure(test, cache, trials):
             'registered_at': test['registered_at'],
             'forward_start': test['forward_start'], 'cost_bps_rt': cost,
             'in_sample': test.get('in_sample'),
-            'gate': dict(g, min_t=t_min, trials=trials),
+            'gate': dict(g, t_min=t_min, trials=trials),
             "n": n, "mean_net_pct": mean, "t": t, "pf": pf,
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
@@ -314,7 +334,7 @@ def measure_kyt(test, cache, trials):
             "rule": test.get("rule"), "registered_at": test["registered_at"],
             "forward_start": test["forward_start"], "cost_bps_rt": cost,
             "in_sample": test.get("in_sample"),
-            'gate': dict(g, min_t=max(float(g['min_t']), bonferroni_t(trials)),
+            'gate': dict(g, t_min=max(float(g['t_min']), bonferroni_t(trials)),
                          trials=trials),
             "n": n, "mean_net_pct": mean, "t": t, "pf": pf,
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
@@ -383,9 +403,9 @@ def main():
         for e in r["errors"]:
             print("   FETCH FAILED", e)
     fams = sorted({t["family"] for t in tests})
-    min_n = max(int(t['gate']['min_closed_trades']) for t in tests)
+    min_n = max(int(t['gate']['min_n']) for t in tests)
     costs = sorted({float(_cost_bps(t, 3.0)) for t in tests})
-    fam_bar = sorted((f, max(max(float(t['gate']['min_t']) for t in tests
+    fam_bar = sorted((f, max(max(float(t['gate']['t_min']) for t in tests
                                 if t['family'] == f),
                              bonferroni_t(trials_by_family[f]))) for f in fams)
     out["caveats"] = [

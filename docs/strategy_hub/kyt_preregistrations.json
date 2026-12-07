@@ -1,6 +1,6 @@
 {
   "schema": "strategy-hub-prereg/v1",
-  "note": "M-107: a variation is filed here BEFORE its forward data exists. Each test is a lead shortlisted by tools/hub_variation_lab.py (in-sample), with the forward gate fixed now: n>=100 closed forward trades, net>0 after cost, PF>=1.2, and t>=2.24 because the two z_fade tests are one family (alpha 0.05/2, two-sided). tools/hub_prereg_forward.py refuses a forward_start earlier than registered_at: a registration that post-dates its data is the shortlist again, not pre-registration. Added 2026-12-04: KYT-01..04, a family of four crypto breakout rules that survived the H-301 battery (146 cells, gate fixed before the run). Forward gate uses the battery's 146-cell Bonferroni bar (|t|>=3.02), which is stricter than the hub's own FORWARD ladder. Added 2026-12-05 (R8): KYT-05, the FOREX z_fade test from docs/strategy_hub/forward_tests/KYT-FX-01.json (HEN-Z_FADE_200_10), the only remaining KYT manifest test the prereg engine can measure. KYT-06 (OPTIONS_VXX_CONTANGO_TREND) and KYT-07 (CRYPTO_BB_BREAKOUT) are NOT registered: the engine implements only {z_fade, kyt_breakout}, and a short-side VXX contango rule or a non-candle Bollinger breakout have no conformant family/params in ta_candle_sweep.rule_specs() — registering them would be a lookalike the guard exists to refuse.",
+  "note": "M-107: a variation is filed here BEFORE its forward data exists. Each test is a lead shortlisted by tools/hub_variation_lab.py (in-sample), with the forward gate fixed now: n>=100 closed forward trades, net>0 after cost, PF>=1.2, and t>=2.24 because the two z_fade tests are one family (alpha 0.05/2, two-sided). tools/hub_prereg_forward.py refuses a forward_start earlier than registered_at: a registration that post-dates its data is the shortlist again, not pre-registration. Added 2026-12-04: KYT-01..04, a family of four crypto breakout rules that survived the H-301 battery (146 cells, gate fixed before the run). Forward gate uses the battery's 146-cell Bonferroni bar (|t|>=3.02), which is stricter than the hub's own FORWARD ladder. Added 2026-12-05 (R8): KYT-05, the FOREX z_fade test from docs/strategy_hub/forward_tests/KYT-FX-01.json (HEN-Z_FADE_200_10), the only remaining KYT manifest test the prereg engine can measure. KYT-06 (OPTIONS_VXX_CONTANGO_TREND) and KYT-07 (CRYPTO_BB_BREAKOUT) are NOT registered: the engine implements only {z_fade, kyt_breakout}, and a short-side VXX contango rule or a non-candle Bollinger breakout have no conformant family/params in ta_candle_sweep.rule_specs() — registering them would be a lookalike the guard exists to refuse. 2026-12-07 (cycle 48): KYT-05 flagged measurement_void (universe never resolved on yfinance); KYT-05R filed as a new trial with =X spellings, forward_start 2026-12-08. This file is now the single registry all consumers read.",
   "registered_at": "2026-12-03T20:30:00Z",
   "source": "tools/hub_variation_lab.py shortlist (keep rule fixed before the run: n>=100, positive at 2x cost, best t, max 2 per family)",
   "cost_bps_rt": 3.0,
@@ -240,7 +240,6 @@
     },
     {
       "id": "KYT-05",
-      "strategy_id": "HEN-Z_FADE_200_10",
       "family": "z_fade",
       "asset_class": "FOREX",
       "params": {
@@ -268,7 +267,44 @@
       "in_sample": {
         "basis": "manifest docs/strategy_hub/forward_tests/KYT-FX-01.json carries no in-sample block; the forward gate (min_n 100, t_min 2.5, pf_min 1.5, cost 0.2) is filed as in the manifest."
       },
-      "forward_note": "registered_at is the manifest's forward_start day (same-day filing per the forward-book convention); the manifest carries no earlier registration stamp. Clock starts 2026-06-19; only entries strictly after that date count."
+      "forward_note": "registered_at is the manifest's forward_start day (same-day filing per the forward-book convention); the manifest carries no earlier registration stamp. Clock starts 2026-06-19; only entries strictly after that date count.",
+      "measurement_void_reason": "universe recorded as EURUSD..USDCHF (no =X suffix); yfinance returns HTTP 404 'Quote not found' for all 6 symbols (verified 2026-12-07T14:12Z), so the test has never fetched a bar in 170 days. Filed string preserved; the executable copy is KYT-05R.",
+      "strategy_id_note": "declared strategy_id was HEN-Z_FADE_200_10, which does not exist in the hub; the nearest row HEN-Z_FADE_200_09_VIX25 files threshold 0.90 plus a VIX<25 entry filter, so this test does NOT validate it. The link is removed rather than repointed: pointing at a row with a different threshold and an extra regime filter would read as validation it never performed."
+    },
+    {
+      "id": "KYT-05R",
+      "family": "z_fade",
+      "asset_class": "FOREX",
+      "params": {
+        "lookback": 200,
+        "threshold": 1.0
+      },
+      "universe": [
+        "EURUSD=X",
+        "GBPUSD=X",
+        "NZDUSD=X",
+        "AUDUSD=X",
+        "USDCAD=X",
+        "USDCHF=X"
+      ],
+      "rule": "Daily bars: z=(close-SMA200)/std200. Long when z<=-1.0, short when z>=1.0, exit when z crosses 0. Forward test filed as docs/strategy_hub/forward_tests/KYT-FX-01.json (HEN-Z_FADE_200_10).",
+      "registered_at": "2026-12-07T14:07:45Z",
+      "forward_start": "2026-12-08",
+      "cost_bps_rt": 0.2,
+      "gate": {
+        "min_closed_trades": 100,
+        "min_net_pct": 0,
+        "min_pf": 1.5,
+        "min_t": 2.5
+      },
+      "in_sample": {
+        "basis": "manifest docs/strategy_hub/forward_tests/KYT-FX-01.json carries no in-sample block; the forward gate (min_n 100, t_min 2.5, pf_min 1.5, cost 0.2) is filed as in the manifest."
+      },
+      "forward_note": "registered_at is the manifest's forward_start day (same-day filing per the forward-book convention); the manifest carries no earlier registration stamp. Clock starts 2026-06-19; only entries strictly after that date count.",
+      "re_registration_of": "KYT-05",
+      "re_registration_reason": "KYT-05's filed universe spelling never resolved on yfinance (404 on all 6 symbols, verified 2026-12-07), so it produced no forward bar in 170 days. Changing a filed universe in place would be a silent rule edit, so the executable copy is filed as a NEW trial: same rule (lookback 200, threshold 1.0, exit on z cross 0), same gate, same cost, universe spelled the way every other z_fade test spells it. Counts as a new trial in the denominator.",
+      "counts_as_new_trial": true,
+      "strategy_id_note": "declared strategy_id was HEN-Z_FADE_200_10, which does not exist in the hub; the nearest row HEN-Z_FADE_200_09_VIX25 files threshold 0.90 plus a VIX<25 entry filter, so this test does NOT validate it. The link is removed rather than repointed: pointing at a row with a different threshold and an extra regime filter would read as validation it never performed."
     }
   ]
 }
