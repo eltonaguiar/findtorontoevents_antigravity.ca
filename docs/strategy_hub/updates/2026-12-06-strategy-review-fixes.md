@@ -1761,3 +1761,54 @@ ledger - that is a data question, not a code one.
 - Next: (a) DSR/status reconciliation with the DSR seat; (b) R18 numeric falsifier (owner); (c) BOND/FOREX
   forward windows = data acquisition; (d) the 31 unparsable falsifiers at n>=30 are the next page-surface
   defect this seat can fix alone.
+
+### Cycle 42 (2026-12-07 04:47-05:30 EST) — KILL SWITCHES ARMED: 21 of 28 "unparsed" rows become evaluable, `--check` goes green
+- Finding (high): 28 rows carried a falsifier the board reported as "unparsed - the page cannot evaluate
+  this falsifier" and the page audit counted 31 rows at n>=30 in that state. An unparsed clause is not a
+  control: nothing but an owner edit could ever eliminate those rows. One of them (R18_crypto_monthly_rp_mom)
+  sits at n=213 - a live claim with no kill switch at all, which is why `python tools/strategy_hub.py --check`
+  exited 2 (1 row at n>=100 unevaluable).
+- Root cause, measured: the parser only read the literal shapes it was written against. "mean net reference
+  return <= 0 at n >= 100 closed trades" failed because of the words between "mean net" and the comparator,
+  and design statements ("never eliminated - it is a cost gate", "control is not an alpha claim") plus
+  narrative caveats ("Weak: ...", "Artifact: ...") had no branch at all. The page audit ALSO carried a
+  second, independent text regex (`_fals_parsable`) that disagreed with the evaluator - two parsers, two
+  counts, one truth.
+- Fix (tools/strategy_hub.py):
+  * mean clause now tolerates words between "mean" and the comparator, and reports "not yet evaluable (n<X)"
+    instead of claiming compliance when the sample is below its own threshold;
+  * new tail-risk clause "any single loss > Kx average gain" (largest loss / mean win, needs both sides);
+  * design exemptions named as such: cost/safety gate, control row, graduation precondition;
+  * narrative caveats named as caveats ("no condition stated") instead of parser failures;
+  * `apply_falsifier_defaults()`: a caveat-only row AT n>=100 keeps the caveat verbatim in
+    `falsifier_caveat` and is stamped with the board default `mean net <= 0 at n>=100` plus a
+    `falsifier_source` naming the substitution - adding a kill switch, never relaxing one, and never telling
+    a reader the author wrote a control they did not write;
+  * `audit_issues_panel` now calls the evaluator instead of its own regex, so the audit and the kill switch
+    agree by construction; heading reworded to "No machine-evaluable falsifier at n>=30";
+  * plain-English block counted `startswith("excess clause")` against notes prefixed "evaluated - ...", so it
+    had reported 0 forever; it now counts any "not evaluable" state and says why.
+- Measured effect (offline recompute over the published hub, before regen): 21 rows leave "unparsed"
+  (4 design gates PC-03/PC-12/MC-03/MC-04, 12 COP-* prospective mean clauses, OP-02/OP-06 tail-loss,
+  T-CONTROL-SPY, T-ETF-ALPHA_ENGINE, R18) and **ZERO new triggers** - no status moves by construction.
+- Parity after regen: 296 rows / 0 validation errors / 106,779 embedded trades / 227 ann_method stamps;
+  status mix unchanged (ELIMINATED 100, ACCUMULATING 70, BLOCKED_ON_DATA 34, CANDIDATE 58, OBSERVE 22,
+  GATE 4, RETIRED 8) with **0 row-level status drift**; anchors 4/4 (N07 8.6 LAGS, PC-09 11.9 LAGS,
+  BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS).
+- Gate effect: `--check` rc 2 -> 0 (0 rows at n>=100 unevaluable; baseline pre-fix run recorded rc=2 with
+  R18 named). Rendered audit block: "No machine-evaluable falsifier at n>=30" = **2 rows** (EQ-07, R13_meme_rev),
+  down from 31; both are genuinely prose/caveat with no statistic to evaluate and are left labelled as such.
+- Review gate: `docs/unparsed_falsifiers_allow.json` emptied (R18 became parseable, so the allowlist is now
+  empty - which is the goal state) and `tools/publish_gate.py` fixed so an EMPTY allowlist passes: the old
+  form failed on empty, so the gate could only pass while a hole existed. Verified BOTH ways: injecting
+  `falsifier_state="unparsed"` on R18 fails with "n>=100 row(s) with an unevaluable falsifier:
+  R18_crypto_monthly_rp_mom (n=213)"; clean hub passes.
+- Gates run: publish_gate PASS (all sections; n>=100 unevaluable 0, allowlisted 0; headline 22 flagged/0
+  unflagged; win-rate 1 flagged/0 unflagged), js_lint PASS (2 inline blocks), code links 69/0, ledger
+  integrity CRITICAL 0, ci_anchor_gate "All anchor stamps verified: OK".
+- <uncertain>: the board default is the weakest clause most rows already carry; it is a real control only
+  because R18 is at n=213 today (mean +6.681%) and turns live the moment a regen drops it <= 0. The 2 residual
+  rows need an owner to state a measurable condition; EQ-07 (n=56) is a regime-comparison claim, R13 is retired
+  on an artifact finding, so neither can be rescued by the parser.
+- Next: (a) DSR/status reconciliation (DSR seat); (b) BOND/FOREX forward windows = data acquisition;
+  (c) 42 rows missing entry/exit px + 29 STOP/TARGET exits without tie_break (page audit, next solo fix).
