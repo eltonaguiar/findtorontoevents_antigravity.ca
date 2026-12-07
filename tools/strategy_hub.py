@@ -211,14 +211,95 @@ def overlap_stats(trades):
             "factor": round(hold / gap, 1), "legs": keep}
 
 
+def _trade_net(t):
+    """Net % of one embedded ledger row; None when the row has no usable return."""
+    for k in ("net_pct", "net", "pnl_pct"):
+        v = t.get(k)
+        if isinstance(v, (int, float)):
+            return float(v)
+    return None
+
+
+def _trade_day(t):
+    """Entry day of a ledger row across the three key families the hub stores."""
+    for k in ("entry_ts", "entry_date", "entry_utc"):
+        v = t.get(k)
+        if v:
+            return str(v)[:10]
+    return None
+
+
+def _ledger_win_rate(ev):
+    """Share of ledger rows with net > 0, in percent, or None if unmeasurable."""
+    for k in ("win_pct", "win_rate_pct", "winrate_pct", "wr", "win_rate"):
+        v = ev.get(k)
+        if isinstance(v, (int, float)):
+            return float(v)
+    nets = [x for x in (_trade_net(t) for t in (ev.get("trades") or []))
+            if x is not None]
+    if not nets:
+        return None
+    return 100.0 * sum(1 for x in nets if x > 0) / len(nets)
+
+
+def _ledger_year_pnl(ev):
+    """Calendar-year sum of net % from the embedded ledger."""
+    out = {}
+    for t in (ev.get("trades") or []):
+        d, v = _trade_day(t), _trade_net(t)
+        if not d or v is None:
+            continue
+        try:
+            y = int(d[:4])
+        except ValueError:
+            continue
+        out[y] = out.get(y, 0.0) + v
+    return out
+
+
+def _trimmed_pf(ev, drop_pct):
+    """Profit factor after removing the largest `drop_pct`% of trades by net %.
+
+    The clause "PF < 1.0 after dropping the largest 5% of trades" is a
+    concentration test: an edge that lives in a handful of outliers is not
+    replicable, and the submitter's own kill switch says so.
+    """
+    nets = sorted((x for x in (_trade_net(t) for t in (ev.get("trades") or []))
+                   if x is not None), reverse=True)
+    if not nets:
+        return None
+    k = int(len(nets) * drop_pct / 100.0)
+    kept = nets[k:]
+    if not kept:
+        return None
+    gp = sum(x for x in kept if x > 0)
+    gl = -sum(x for x in kept if x < 0)
+    if gl <= 0:
+        return float("inf") if gp > 0 else None
+    return gp / gl
+
+
 def falsifier_check(s, n, mean, t, pf, excess=None):
     """Evaluate the row's written falsifier when it is stated in machine terms.
 
     Returns (triggered, reason, unparsed_note). A falsifier the page cannot
-    evaluate is not a control, so the parser is deliberately narrow: it only
-    claims the clauses it can read, and says 'unparsed' for the rest rather than
-    pretending the row is guarded. t/PF clauses are only evaluated once n>=30:
-    a t on 6 trades can cross any threshold by noise.
+    evaluate is not a control, and a kill switch nobody flips is decoration, so
+    the parser reads the clause families submitters actually write:
+
+      * mean net <= 0 at n>=N        (also "spread PnL <= 0")
+      * t < X at n>=N                (clustered t; NOT TESTABLE on one cluster)
+      * PF < X at n>=N
+      * PF < X after dropping the largest Y% of trades   (concentration test)
+      * excess <= 0 / "no positive excess vs SPY"
+      * hit rate < X% over >=N signals
+      * OOS t (or OOS PF) below/under X, "OOS t does not stay above X"
+      * fewer than K of M years positive
+
+    It stays deliberately narrow: anything it cannot read is reported as
+    unparsed rather than treated as guarded, and a clause whose statistic does
+    not exist is reported NOT TESTABLE instead of "evaluated" (claiming a row
+    cleared a threshold nobody measured is the same error as not checking).
+    t/PF clauses are only evaluated once n>=30: a t on 6 trades is noise.
     """
     text = str(s.get("falsifier") or "")
     if not text:
@@ -226,53 +307,178 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
     low = text.lower()
     if "not applicable" in low or "benchmark" in low:
         return False, None, "not applicable (benchmark row)"
-    # 'recognized' separates "we read the clause and it did not fire" from "this
-    # falsifier is prose" - reporting both as unparsed hides which rows are guarded.
-    recognized = bool(re.search(r"\bt\s*[<>]=?\s*[0-9.]|mean\s*(?:net\s*)?<=?\s*0|"
-                                r"pf\s*[<>]=?\s*[0-9.]|excess[^.;]*?<=?\s*0", low))
+    ev = s.get("evidence") or {}
+    oos = s.get("oos") or {}
+    notes = []
+    # Broad recognition: a falsifier that states any comparator family is a
+    # control even when it omits the "at n>=N" qualifier the narrow clauses
+    # below need. Such a clause is evaluated where it can be and otherwise
+    # reported "not yet evaluable"; calling it unparsed would understate the
+    # guard and inflate the unguarded count.
+    recognized = bool(re.search(
+        r"\bt\s*[<>]=?\s*[0-9.]|mean\s*(?:net\s*)?<=?\s*0|pf\s*[<>]=?\s*[0-9.]|"
+        r"excess[^.;]*?<=?\s*0|(?:hit|win)\s*rate\s*[<>]=?\s*[0-9.]|"
+        r"oos\s*t|oos[^.;]{0,30}?pf|"
+        r"fewer than\s*\d+\s*(?:of\s*\d+\s*)?years?\s*positive|"
+        r"(?:spread\s*)?pnl\s*<=?\s*0", low))
+
+    def _nmin(default):
+        m2 = re.search(r"(?:over|at|with)\s*(?:n\s*)?>=?\s*(\d+)", low)
+        return int(m2.group(1)) if m2 else default
+
+    # --- win / hit-rate clause: "hit rate < 50% over >=24 signals" ----------
+    m = re.search(r"(?:hit|win)\s*rate\s*[<>]=?\s*([0-9.]+)\s*%", low)
+    if m:
+        recognized = True
+        thr, nmin = float(m.group(1)), _nmin(24)
+        if n >= nmin:
+            wr = _ledger_win_rate(ev)
+            if wr is None:
+                notes.append("win-rate clause not evaluable (no win rate in evidence)")
+            elif wr < thr:
+                return True, "win rate %.1f%% < %.1f%% at n=%d" % (wr, thr, n), None
+        else:
+            notes.append("win-rate clause not yet evaluable (n=%d < %d)" % (n, nmin))
+
+    # --- OOS clauses -------------------------------------------------------
+    m = re.search(r"oos\s*t[^.;]{0,40}?(?:below|under|does not stay above|"
+                  r"not stay above|<)\s*(-?[0-9.]+)", low)
+    if m:
+        recognized = True
+        thr, nmin = float(m.group(1)), _nmin(30)
+        oos_n = oos.get("n") if isinstance(oos.get("n"), (int, float)) else n
+        if not oos or oos.get("t") is None:
+            notes.append("OOS t clause not yet evaluable (no holdout t)")
+        elif oos_n < nmin:
+            notes.append("OOS t clause not yet evaluable (holdout n=%d < %d)"
+                         % (int(oos_n), nmin))
+        elif float(oos["t"]) < thr:
+            return True, ("OOS t %.2f < %.2f at n=%d (holdout from %s)"
+                          % (float(oos["t"]), thr, int(oos_n),
+                             oos.get("cutoff") or "n/a")), None
+        else:
+            notes.append("OOS t %.2f >= %.2f" % (float(oos["t"]), thr))
+    m = re.search(r"oos[^.;]{0,30}?pf\s*[<>]=?\s*([0-9.]+)", low)
+    if m:
+        recognized = True
+        thr = float(m.group(1))
+        if not oos or oos.get("pf") is None:
+            notes.append("OOS PF clause not yet evaluable (no holdout PF)")
+        elif float(oos["pf"]) < thr:
+            return True, "OOS PF %.2f < %.2f" % (float(oos["pf"]), thr), None
+        else:
+            notes.append("OOS PF %.2f >= %.2f" % (float(oos["pf"]), thr))
+
+    # --- concentration clause ---------------------------------------------
+    m = re.search(r"pf\s*[<>]=?\s*([0-9.]+)\s*after dropping the largest\s*"
+                  r"([0-9.]+)\s*%", low)
+    if m:
+        recognized = True
+        thr, drop = float(m.group(1)), float(m.group(2))
+        tpf = _trimmed_pf(ev, drop)
+        if tpf is None:
+            notes.append("trimmed-PF clause not evaluable (no ledger)")
+        elif tpf < thr:
+            return True, ("PF %.2f < %.2f after dropping the largest %.0f%% "
+                          "of trades" % (tpf, thr, drop)), None
+
+    # --- spread PnL clause: "spread PnL <= 0" ------------------------------
+    if re.search(r"(?:spread\s*)?pnl\s*<=?\s*0", low):
+        recognized = True
+        nmin = _nmin(100)
+        if n >= nmin and mean is not None and mean <= 0:
+            return True, ("mean net %.3f%% <= 0 (spread PnL) at n=%d"
+                          % (mean, n)), None
+
+    # --- year-positivity clause: "fewer than 5 of 10 years positive" ------
+    m = re.search(r"fewer than\s*(\d+)\s*(?:of\s*(\d+)\s*)?years?\s*positive", low)
+    if m:
+        recognized = True
+        need = int(m.group(1))
+        span = int(m.group(2)) if m.group(2) else 10
+        ysum = _ledger_year_pnl(ev)
+        if not ysum:
+            notes.append("year-positivity clause not evaluable (no dated ledger)")
+        else:
+            yrs = sorted(ysum)[-span:]
+            pos = [y for y in yrs if ysum[y] > 0]
+            if len(pos) < need:
+                return True, ("%d of the last %d calendar years positive (%s) "
+                              "< %d required"
+                              % (len(pos), len(yrs),
+                                 ",".join(str(y) for y in yrs), need)), None
+            notes.append("%d/%d years positive" % (len(pos), len(yrs)))
+
+    # --- excess clauses ----------------------------------------------------
+    if re.search(r"excess[^.;]*?<=?\s*0", low) or "no positive excess" in low:
+        recognized = True
+        if excess is None:
+            notes.append("excess clause not evaluable (no baseline for this class)")
+        elif excess <= 0:
+            return True, "excess %+.1f%%/yr <= 0" % excess, None
+        else:
+            notes.append("excess %+.1f%%/yr > 0" % excess)
+
+    # --- mean clause -------------------------------------------------------
+    m = re.search(r"mean\s*(?:net\s*)?<=?\s*0[^.;]*?(?:at|with)\s*n\s*>=?\s*(\d+)",
+                  low)
+    if m:
+        recognized = True
+        nmin = int(m.group(1))
+        if n >= nmin and mean is not None and mean <= 0:
+            return True, "mean net %.3f%% <= 0 at n=%d" % (mean, n), None
+
+    # --- t clause ----------------------------------------------------------
+    m = re.search(r"\bt\s*<=?\s*([0-9.]+)[^.;]*?(?:at|with)\s*n\s*>=?\s*(\d+)",
+                  low)
+    if m:
+        recognized = True
+        thr, nmin = float(m.group(1)), int(m.group(2))
+        if n >= max(nmin, 30):
+            if t is not None and t < thr:
+                return True, "t %.2f < %.2f at n=%d" % (t, thr, n), None
+            if t is None:
+                # The ladder does not publish a clustered t on a single
+                # entry-date cluster. Reporting "not triggered" would claim the
+                # row cleared a threshold nobody measured, so say NOT TESTABLE
+                # and quote the iid t for reference without using it.
+                msg = ("t clause NOT TESTABLE (clustered t unavailable: "
+                       "single entry-date cluster)")
+                tiid = ev.get("t_iid")
+                if isinstance(tiid, (int, float)):
+                    msg += ("; iid t=%.2f not used (the falsifier names the "
+                            "clustered statistic)" % tiid)
+                notes.append(msg)
+            else:
+                notes.append("t %.2f >= %.2f" % (t, thr))
+        else:
+            notes.append("t clause not yet evaluable (n=%d < %d)"
+                         % (n, max(nmin, 30)))
+
+    # --- PF clause ---------------------------------------------------------
+    if "after dropping" not in low:  # trimmed-PF clause handled above
+        m = re.search(r"pf\s*<=?\s*([0-9.]+)(?:(?!\bor\b)[^.;])*?(?:at|with)\s*"
+                      r"n\s*>=?\s*(\d+)", low)
+        if not m:
+            m = re.search(r"pf\s*<=?\s*([0-9.]+)", low)
+        if m:
+            recognized = True
+            thr = float(m.group(1))
+            nmin = int(m.group(2)) if m.lastindex and m.lastindex >= 2 else 30
+            if n < nmin:
+                notes.append("PF clause not yet evaluable (n=%d < %d)" % (n, nmin))
+            elif isinstance(pf, (int, float)) and pf < thr:
+                return True, "PF %.2f < %.2f at n=%d" % (pf, thr, n), None
+            elif isinstance(pf, (int, float)):
+                notes.append("PF %.2f >= %.2f" % (pf, thr))
+
     if not recognized:
         return False, None, "unparsed - the page cannot evaluate this falsifier"
-    m = re.search(r"mean\s*(?:net\s*)?<=?\s*0[^.;]*?at\s*n\s*>=?\s*(\d+)", low)
-    if m and n >= int(m.group(1)) and mean is not None and mean <= 0:
+    if re.search(r"mean\s*(?:net\s*)?<=?\s*0", low) and n >= 100 \
+            and mean is not None and mean <= 0:
         return True, "mean net %.3f%% <= 0 at n=%d" % (mean, n), None
-    m = re.search(r"\bt\s*<=?\s*([0-9.]+)[^.;]*?at\s*n\s*>=?\s*(\d+)", low)
-    if m:
-        thr, nmin = float(m.group(1)), int(m.group(2))
-        if n >= nmin and t is not None and n >= 30 and t < thr:
-            return True, "t %.2f < %.2f at n=%d" % (t, thr, n), None
-        if n < max(nmin, 30):
-            return False, None, "t clause not yet evaluable (n=%d)" % n
-        # The ladder no longer publishes the iid t on a single entry-date
-        # cluster, so a t-falsifier can be present with no t to test. Saying
-        # "evaluated, not triggered" would claim the row cleared a threshold
-        # nobody measured (BOND_TIPS_BREAKEVEN_MOMENTUM, BOND_FOMC_RATE_
-        # DIRECTION_DRIFT and FOREX_ZSCORE_REVERSION all read that way).
-        if n >= nmin and t is None:
-            return False, None, ("t clause not evaluable (no admissible t: "
-                                 "single entry-date cluster)")
-    # The n qualifier only binds to the PF clause when no " or " sits between
-    # them: in "PF < 0.8 or mean net <= 0 at n>=100" the n>=100 belongs to the
-    # mean clause, and reading it as PF's would gate the PF kill at 100.
-    m = re.search(r"pf\s*<=?\s*([0-9.]+)(?:(?!\bor\b)[^.;])*?at\s*n\s*>=?\s*(\d+)", low)
-    if not m:
-        m = re.search(r"pf\s*<=?\s*([0-9.]+)", low)
-    if m:
-        thr = float(m.group(1))
-        nmin = int(m.group(2)) if m.lastindex and m.lastindex >= 2 else 30
-        # An explicit "at n>=N" in the PF clause is part of the rule: BD-05 was
-        # eliminated at n=48 against a falsifier that says PF<0.8 AT n>=100.
-        # Evaluating it early kills a row the author never armed.
-        if n < nmin:
-            return False, None, "PF clause not yet evaluable (n=%d < %d)" % (n, nmin)
-        if isinstance(pf, (int, float)) and pf < thr:
-            return True, "PF %.2f < %.2f at n=%d" % (pf, thr, n), None
-    if re.search(r"excess[^.;]*?<=?\s*0", low):
-        if excess is None:
-            return False, None, "excess clause not evaluable (no baseline for this class)"
-        if excess <= 0:
-            return True, "excess %+.1f%%/yr <= 0" % excess, None
-    if re.search(r"mean\s*(?:net\s*)?<=?\s*0", low) and n >= 100 and mean is not None and mean <= 0:
-        return True, "mean net %.3f%% <= 0 at n=%d" % (mean, n), None
+    if notes:
+        return False, None, "evaluated - " + "; ".join(notes[:2])
     return False, None, "evaluated - not triggered"
 
 
@@ -1098,8 +1304,18 @@ def close_series(sym):
             paths.append(got)
     except Exception:
         pass
+    # Direct spellings as well as the resolver: panel_paths imports pandas for its
+    # row-count check, and a numpy/pandas import that fails under AV (observed
+    # "DLL load failed ... Access is denied") used to leave only the live_daily
+    # path, producing an EMPTY class series and a silent SPY fallback benchmark
+    # (BOND_TLT_TREND read 8.7 LAGS instead of -0.1 BEATS). The class baseline is
+    # loadable straight from the hub_scan panel, so try it explicitly.
+    paths.append(os.path.join(ROOT, "data", "cache", "hub_scan", "%s_1d.csv" % sym))
     paths.append(os.path.join(ROOT, "data", "cache", "live_daily", "%s.csv" % sym))
     for p in paths:
+        if not os.path.exists(p):
+            continue
+        got = {}
         try:
             rr = list(csv.reader(open(p)))
             hdr = [h.strip().lower() for h in rr[0]]
@@ -1107,12 +1323,14 @@ def close_series(sym):
             ci = hdr.index("close")
             for r in rr[1:]:
                 try:
-                    out[r[di][:10]] = float(r[ci])
+                    got[r[di][:10]] = float(r[ci])
                 except (ValueError, IndexError):
                     pass
-            break
         except (OSError, StopIteration, ValueError):
             continue
+        if got:
+            out = got
+            break
     _SERIES[sym] = out
     return out
 
@@ -1156,7 +1374,16 @@ def benchmark_vs_spy(s):
     rows.sort(key=lambda r: (r[0], r[1]))
     sym, bench_label = CLASS_BENCH.get(str(s.get("asset_class") or "").upper(),
                                        ("SPY", "SPY buy-and-hold"))
-    spy = close_series(sym) or spy_series()
+    base = close_series(sym)
+    if base:
+        spy = base
+    else:
+        # Never present a substitute as the named class baseline: an empty TLT
+        # series once made a bond row read as "lags SPY" with no trace of why.
+        spy = spy_series()
+        print("WARN class baseline %s unavailable for %s; falling back to SPY"
+              % (sym, s.get("id")))
+        bench_label = "%s unavailable - SPY used" % bench_label
     if not spy:
         return None
     # Window: first ENTRY to last EXIT (was first exit, which silently shifted the
@@ -5767,12 +5994,27 @@ def apply_oos_split(rows, frac=0.6):
         if len(trades) < 40:
             continue
         trades.sort(key=_trade_entry_key)
-        cut = int(len(trades) * frac)
-        cutoff = _trade_entry_key(trades[cut])[:10]
-        ins = [t for t in trades[:cut] if (_trade_exit_key(t) or "")[:10] < cutoff]
-        oos = trades[cut:]
-        if len(oos) < 30 or len(ins) < 30:
+        # frac (0.6) is tried FIRST so every block that was computed before this
+        # fallback existed reproduces byte-identically. A long-hold rule loses the
+        # in-sample trades whose exit crosses the cutoff (the leakage guard), which
+        # can push ins below 30 even at n>=60 - such a row used to get NO holdout at
+        # all, silently. Try the other chronological cuts and take the first that
+        # satisfies the SAME >=30/side contract; record which cut was used so the
+        # split stays auditable.
+        split = None
+        for _frac in (frac, 0.5, 0.55, 0.65, 0.7, 0.75, 0.8):
+            _cut = int(len(trades) * _frac)
+            if _cut <= 0 or _cut >= len(trades):
+                continue
+            _cutoff = _trade_entry_key(trades[_cut])[:10]
+            _ins = [t for t in trades[:_cut] if (_trade_exit_key(t) or "")[:10] < _cutoff]
+            _oos = trades[_cut:]
+            if len(_oos) >= 30 and len(_ins) >= 30:
+                split = (_frac, _cut, _cutoff, _ins, _oos)
+                break
+        if split is None:
             continue
+        frac_used, cut, cutoff, ins, oos = split
         si, so = _stat([t["net_pct"] for t in ins]), _stat([t["net_pct"] for t in oos])
         ct, k = _cluster_t(oos)
         fails = []
@@ -5795,6 +6037,7 @@ def apply_oos_split(rows, frac=0.6):
             "pf": so["pf"], "win_rate": so["win"],
             "decay_pct": (round(100 * (so["mean"] / si["mean"] - 1), 1)
                           if si["mean"] else None),
+            "cut_frac": round(frac_used, 2),
             "verdict": verdict, "fails": fails,
         }
         # A verdict that disagrees with the full-sample sign is the most
