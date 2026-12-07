@@ -175,7 +175,10 @@ def replay(df, sig, side, cost_bps, hold, atr_mult=None, name="X", stop_pct=None
         if pos["stop"] is not None:
             hit = (l.iloc[i] <= pos["stop"]) if pos["side"] == "LONG" else (h.iloc[i] >= pos["stop"])
             if hit:
-                exit_i, reason, px = i, "STOP", pos["stop"]
+                # Gap-aware fill: an open through the stop is the fill, not the stop.
+                px = (min(float(o.iloc[i]), pos["stop"]) if pos["side"] == "LONG"
+                      else max(float(o.iloc[i]), pos["stop"]))
+                exit_i, reason = i, "STOP"
         if exit_i is None and i >= pos["ei"] + hold:
             exit_i, reason, px = i, "TIME", float(c.iloc[i])
         if exit_i is not None:

@@ -56,7 +56,11 @@ def run_bracket(df, sig, side, cost_bps, hold, atr_mult=None, name="X", tier="BA
         else:
             hit = pos["stop"] is not None and h.iloc[i] >= pos["stop"]
         exit_i = reason = px = None
-        if hit: exit_i, reason, px = i, "STOP", pos["stop"]
+        if hit:
+            # Gap-aware fill: an open through the stop is the fill, not the stop.
+            px = (min(float(o.iloc[i]), pos["stop"]) if pos["side"] == "LONG"
+                  else max(float(o.iloc[i]), pos["stop"]))
+            exit_i, reason = i, "STOP"
         elif i >= pos["ei"] + hold: exit_i, reason, px = i, "TIME", float(c.iloc[i])
         if exit_i is not None:
             mult = 1 if pos["side"] == "LONG" else -1

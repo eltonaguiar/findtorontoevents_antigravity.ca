@@ -199,7 +199,8 @@ def build_row(strategy: str, symbol: str, df: pd.DataFrame, sig_idx: int) -> dic
     hit = window[window["Low"] <= stop]
     exit_reason = "time"
     if not hit.empty:
-        exit_px = stop
+        # Gap-aware fill: the breach bar's own open is the fill when it gaps through.
+        exit_px = min(float(hit["Open"].iloc[0]), stop)
         closed = pd.to_datetime(hit["Date"].iloc[0])
         exit_reason = "stop"
     if not (math.isfinite(entry) and math.isfinite(exit_px)):
