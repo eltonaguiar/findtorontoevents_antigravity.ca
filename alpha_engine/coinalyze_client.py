@@ -251,6 +251,154 @@ def _bybit_long_short_ratio(symbol: str) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
+# OKX v5 -- third source
+# ---------------------------------------------------------------------------
+# Binance Futures answers HTTP 451 and Bybit answers HTTP 403 (Cloudflare) to
+# GitHub-hosted runner IPs, so on CI the two sources above both degrade to the
+# neutral defaults: oi=0, funding_time=0, long_short_ratio=1.0. Those defaults
+# are indistinguishable from a flat market, so every strategy consuming the
+# snapshot silently traded on placeholders while the job reported SUCCESS.
+# OKX's public market-data endpoints are reachable from those IPs and already
+# serve this repo's copy-trader pipeline, so they become the last resort.
+# Same one-probe breaker discipline as the hosts above: one 401/403/451 and the
+# host is skipped for the rest of the process instead of once per symbol.
+OKX_HOSTS = [
+    "https://www.okx.com",
+    "https://aws.okx.com",
+]
+_OKX_UNAVAILABLE = False
+
+
+def _okx_inst_id(symbol: str) -> str | None:
+    """Map a Binance-style perp symbol to OKX's swap instrument id.
+
+    BTCUSDT -> BTC-USDT-SWAP. OKX lists some assets only against USDC and
+    answers an unknown id with an empty `data` list, which the helpers below
+    treat as "no data" rather than an error.
+    """
+    symbol = symbol.upper()
+    if not symbol.endswith("USDT") or len(symbol) <= 4:
+        return None
+    return f"{symbol[:-4]}-USDT-SWAP"
+
+
+def _okx_get(path: str, params: dict | None = None) -> list | None:
+    """GET from the OKX v5 public API. Returns the `data` list or None."""
+    global _OKX_UNAVAILABLE
+    if _OKX_UNAVAILABLE:
+        return None
+
+    for base in OKX_HOSTS:
+        _rate_limit()
+        try:
+            resp = requests.get(
+                f"{base}{path}", params=params, timeout=REQUEST_TIMEOUT
+            )
+        except Exception as e:  # noqa: BLE001 - try the next mirror
+            logger.warning("OKX API error %s: %s", path, e)
+            continue
+        if resp.status_code in (401, 403, 451):
+            _OKX_UNAVAILABLE = True
+            logger.warning(
+                "OKX blocked (HTTP %s) on %s - not retrying this run",
+                resp.status_code, path,
+            )
+            return None
+        try:
+            payload = resp.json()
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(payload, dict) or str(payload.get("code")) != "0":
+            return None
+        data = payload.get("data")
+        return data if isinstance(data, list) else None
+    return None
+
+
+def _okx_open_interest(symbol: str) -> dict | None:
+    """Current OI in USD plus a ~24h change from OKX."""
+    inst = _okx_inst_id(symbol)
+    if not inst:
+        return None
+    rows = _okx_get(
+        "/api/v5/public/open-interest", {"instType": "SWAP", "instId": inst}
+    )
+    if not rows:
+        return None
+    try:
+        oi = float(rows[0].get("oi") or 0)
+        oi_usd = float(rows[0].get("oiUsd") or 0)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if oi <= 0:
+        return None
+
+    change = 0.0
+    # open-interest-volume is [ts, oi, volume] points, newest first. The change
+    # is measured between the newest point and the closest one >= 24h older.
+    hist = _okx_get(
+        "/api/v5/rubik/stat/contracts/open-interest-volume",
+        {"ccy": symbol.upper()[:-4], "period": "1H"},
+    )
+    if isinstance(hist, list) and len(hist) >= 2:
+        try:
+            pts = sorted((int(r[0]), float(r[1])) for r in hist if len(r) >= 2)
+            if len(pts) >= 2:
+                newest_ts, newest_oi = pts[-1]
+                cutoff = newest_ts - 24 * 3600 * 1000
+                older = [v for ts, v in pts if ts <= cutoff]
+                base = older[-1] if older else pts[0][1]
+                if base > 0:
+                    change = round((newest_oi - base) / base * 100, 2)
+        except (TypeError, ValueError, IndexError):
+            pass
+
+    return {"oi": oi, "oi_usd": oi_usd, "oi_change_24h": change}
+
+
+def _okx_funding_rate(symbol: str) -> dict | None:
+    """Most recent funding rate from OKX."""
+    inst = _okx_inst_id(symbol)
+    if not inst:
+        return None
+    rows = _okx_get("/api/v5/public/funding-rate", {"instId": inst})
+    if not rows:
+        return None
+    try:
+        return {
+            "funding_rate": float(rows[0].get("fundingRate") or 0),
+            "funding_time": int(rows[0].get("fundingTime") or 0),
+        }
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _okx_long_short_ratio(symbol: str) -> dict | None:
+    """Long/short account ratio from OKX (already expressed as a ratio)."""
+    symbol = symbol.upper()
+    if not symbol.endswith("USDT") or len(symbol) <= 4:
+        return None
+    rows = _okx_get(
+        "/api/v5/rubik/stat/contracts/long-short-account-ratio",
+        {"ccy": symbol[:-4], "period": "1H"},
+    )
+    if not rows:
+        return None
+    try:
+        ratio = float(rows[0][1])  # rows are [ts, ratio], newest first
+    except (TypeError, ValueError, IndexError):
+        return None
+    if ratio <= 0:
+        return None
+    long_share = ratio / (1.0 + ratio)
+    return {
+        "long_short_ratio": round(ratio, 4),
+        "long_account": round(long_share, 4),
+        "short_account": round(1.0 - long_share, 4),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
@@ -262,8 +410,12 @@ def get_open_interest(symbol: str) -> dict:
         {
             "oi": float,          # current OI in contracts
             "oi_usd": float,      # approximate OI in USD (if available)
-            "oi_change_24h": float # percent change over ~24h
+            "oi_change_24h": float,# percent change over ~24h
+            "source": str,        # binance / bybit / okx / unavailable
         }
+
+    `source` is "unavailable" when every source failed. Callers must treat that
+    as missing data, not as a flat market: the numeric fields are placeholders.
     """
     symbol = symbol.upper()
     cache_key = f"oi:{symbol}"
@@ -271,12 +423,13 @@ def get_open_interest(symbol: str) -> dict:
     if cached is not None:
         return cached
 
-    result = {"oi": 0.0, "oi_usd": 0.0, "oi_change_24h": 0.0}
+    result = {"oi": 0.0, "oi_usd": 0.0, "oi_change_24h": 0.0, "source": "unavailable"}
 
     # Current OI
     data = _binance_get("/fapi/v1/openInterest", {"symbol": symbol})
     if data and "openInterest" in data:
         result["oi"] = float(data["openInterest"])
+        result["source"] = "binance"
 
     # Historical OI for 24h change (1h candles, 25 periods ~ 25h)
     hist = _binance_get(
@@ -295,11 +448,14 @@ def get_open_interest(symbol: str) -> dict:
         except (ValueError, TypeError):
             pass
 
-    # Binance unavailable (typically HTTP 451 from CI runners) -> Bybit
+    # Binance unavailable (typically HTTP 451 from CI runners) -> Bybit -> OKX.
     if result["oi"] == 0.0:
-        fallback = _bybit_open_interest(symbol)
-        if fallback:
-            result.update(fallback)
+        for name, fetch in (("bybit", _bybit_open_interest), ("okx", _okx_open_interest)):
+            fallback = fetch(symbol)
+            if fallback and fallback.get("oi", 0.0) > 0:
+                result.update(fallback)
+                result["source"] = name
+                break
 
     _set_cached(cache_key, result)
     return result
@@ -313,6 +469,7 @@ def get_funding_rate(symbol: str) -> dict:
         {
             "funding_rate": float,   # e.g. 0.0001 = 0.01%
             "funding_time": int,     # unix ms timestamp
+            "source": str,           # binance / bybit / okx / unavailable
         }
     """
     symbol = symbol.upper()
@@ -321,21 +478,25 @@ def get_funding_rate(symbol: str) -> dict:
     if cached is not None:
         return cached
 
-    result = {"funding_rate": 0.0, "funding_time": 0}
+    result = {"funding_rate": 0.0, "funding_time": 0, "source": "unavailable"}
 
     data = _binance_get("/fapi/v1/fundingRate", {"symbol": symbol, "limit": 1})
     if data and isinstance(data, list) and len(data) > 0:
         try:
             result["funding_rate"] = float(data[0].get("fundingRate", 0))
             result["funding_time"] = int(data[0].get("fundingTime", 0))
+            result["source"] = "binance"
         except (ValueError, TypeError):
             pass
 
-    # funding_time == 0 means no Binance row came back -> ask Bybit
+    # funding_time == 0 means no Binance row came back -> Bybit -> OKX
     if result["funding_time"] == 0:
-        fallback = _bybit_funding_rate(symbol)
-        if fallback:
-            result.update(fallback)
+        for name, fetch in (("bybit", _bybit_funding_rate), ("okx", _okx_funding_rate)):
+            fallback = fetch(symbol)
+            if fallback and fallback.get("funding_time"):
+                result.update(fallback)
+                result["source"] = name
+                break
 
     _set_cached(cache_key, result)
     return result
@@ -358,7 +519,12 @@ def get_long_short_ratio(symbol: str) -> dict:
     if cached is not None:
         return cached
 
-    result = {"long_short_ratio": 1.0, "long_account": 0.5, "short_account": 0.5}
+    result = {
+        "long_short_ratio": 1.0,
+        "long_account": 0.5,
+        "short_account": 0.5,
+        "source": "unavailable",
+    }
 
     found = False
     data = _binance_get(
@@ -370,15 +536,22 @@ def get_long_short_ratio(symbol: str) -> dict:
             result["long_short_ratio"] = float(data[0].get("longShortRatio", 1.0))
             result["long_account"] = float(data[0].get("longAccount", 0.5))
             result["short_account"] = float(data[0].get("shortAccount", 0.5))
+            result["source"] = "binance"
             found = True
         except (ValueError, TypeError):
             pass
 
-    # No Binance row -> Bybit account-ratio (buyRatio / sellRatio)
+    # No Binance row -> Bybit account-ratio -> OKX long-short-account-ratio
     if not found:
-        fallback = _bybit_long_short_ratio(symbol)
-        if fallback:
-            result.update(fallback)
+        for name, fetch in (
+            ("bybit", _bybit_long_short_ratio),
+            ("okx", _okx_long_short_ratio),
+        ):
+            fallback = fetch(symbol)
+            if fallback:
+                result.update(fallback)
+                result["source"] = name
+                break
 
     _set_cached(cache_key, result)
     return result
@@ -435,7 +608,14 @@ def get_derivatives_snapshot(symbol: str) -> dict:
             "funding_rate": float,    # current funding rate
             "long_short_ratio": float,# >1 = more longs
             "signal": str,            # "BULLISH" / "BEARISH" / "NEUTRAL"
+            "source": str,            # which source answered, comma-joined
+            "available": bool,        # False = every field below is a placeholder
         }
+
+    `available` is the field to gate on. When it is False the numbers are the
+    documented neutral defaults (oi=0, funding=0, ratio=1.0) and reflect a data
+    outage, not a flat market -- downstream consumers should skip the features
+    rather than learn from them.
     """
     oi_data = get_open_interest(symbol)
     fr_data = get_funding_rate(symbol)
@@ -446,12 +626,17 @@ def get_derivatives_snapshot(symbol: str) -> dict:
     ls_ratio = ls_data["long_short_ratio"]
     oi_change = oi_data["oi_change_24h"]
 
+    live = [s.get("source") for s in (oi_data, fr_data, ls_data)]
+    live = [s for s in live if s and s != "unavailable"]
+
     return {
         "oi": oi_usd,
         "oi_change_24h": oi_change,
         "funding_rate": funding,
         "long_short_ratio": ls_ratio,
         "signal": _interpret_signal(oi_change, funding, ls_ratio),
+        "source": ",".join(dict.fromkeys(live)) or "unavailable",
+        "available": bool(live),
     }
 
 
@@ -473,6 +658,8 @@ def get_derivatives_batch(symbols: list[str]) -> dict[str, dict]:
                 "funding_rate": 0.0,
                 "long_short_ratio": 1.0,
                 "signal": "NEUTRAL",
+                "source": "unavailable",
+                "available": False,
             }
     return results
 
