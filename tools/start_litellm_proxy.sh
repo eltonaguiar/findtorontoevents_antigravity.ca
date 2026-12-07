@@ -59,15 +59,20 @@ if [[ "$ALLOW_PAID_SPILLOVER" != "0" && "$ALLOW_PAID_SPILLOVER" != "1" ]]; then
   exit 2
 fi
 
+# Probe /health/liveliness, NOT /health. With LITELLM_MASTER_KEY set (as in the
+# systemd unit) /health answers 401 without a bearer token, and with a token it
+# fans out to every configured provider, so it can take many seconds or fail on
+# a cold provider. /health/liveliness is unauthenticated, cheap and answers 200
+# whenever the proxy process is serving.
 proxy_healthy() {
   python3 - "$PORT" << 'PY' >/dev/null 2>&1
 import sys
 import urllib.request
 
 port = sys.argv[1]
-url = f"http://127.0.0.1:{port}/health"
+url = f"http://127.0.0.1:{port}/health/liveliness"
 try:
-    with urllib.request.urlopen(url, timeout=1.5) as resp:
+    with urllib.request.urlopen(url, timeout=2.0) as resp:
         ok = (resp.getcode() == 200)
 except Exception:
     ok = False
@@ -80,9 +85,39 @@ if proxy_healthy; then
   exit 0
 fi
 
-if pgrep -f "litellm --config" >/dev/null 2>&1; then
-  echo "[litellm-proxy] litellm process already running; skipping restart."
-  exit 0
+# Port-aware guard: only stop here if THIS port is actually listening.
+#
+# History, so nobody re-breaks it:
+#   v1  pgrep -f "litellm --config"  -> matched OTHER litellm proxies on this
+#       box (e.g. :4001), so a free port was declared "already running".
+#   v2  ss -ltn | grep -q ": "      -> matched EVERY listening socket, so it
+#       always fired; the literal ": " was a placeholder the port variable
+#       never got interpolated into.
+# Filter by service port instead.
+port_listening() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltnH "sport = :${PORT}" 2>/dev/null | grep -q .
+    return
+  fi
+  PORT="$PORT" python3 -c '
+import os, socket, sys
+sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try:
+    sock.bind(("127.0.0.1", int(os.environ["PORT"])))
+except OSError:
+    sys.exit(0)  # someone already owns the port
+sys.exit(1)      # free
+'
+}
+
+if port_listening; then
+  # Non-zero on purpose: /health did not answer yet the port is taken, which is
+  # exactly the state a human should look at. The unit caps restarts at 5 in
+  # 5 min, so this ends as a visible failed unit instead of a silent no-op.
+  echo "[litellm-proxy] port ${PORT} is already bound but /health did not answer." >&2
+  echo "[litellm-proxy] refusing to double-bind; stop that listener or pass --port <free>." >&2
+  exit 1
 fi
 
 ensure_litellm_runtime() {
