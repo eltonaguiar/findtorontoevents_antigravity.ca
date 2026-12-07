@@ -184,6 +184,34 @@ guard) still 16 passed.
 
 ---
 
+## 5. `test_pbo_gate.py` had been red on main since the artifact landed
+
+**Symptom.** `CI Tests` failed on PR #1562 at the PBO acceptance step:
+
+```
+no PBO artifact caps CANDIDATE at OBSERVE                FAIL
+```
+
+Reproduced on a **clean `origin/main` worktree**, so the PR did not cause it —
+but it blocks every PR until fixed.
+
+**Cause.** The case is named "no PBO artifact" and called
+`pbo_gate.apply(..., artifact=None)`. That parameter does not mean "no artifact";
+it means "load the default", and `docs/strategy_hub/pbo_cscv.json` is committed.
+So the test loaded the real artifact, found row `A` in its CSCV matrix, and
+correctly left the row at CANDIDATE — the assertion then failed. The gate code is
+right; the test was testing the wrong thing.
+
+**Fix.** Patch `pbo_gate.load_valid` to return `(None, ["pbo artifact unavailable"])`
+for that case only, restoring it in a `finally`. The case now exercises the
+no-artifact branch it names, and the other six cases (which pass an explicit
+artifact) are untouched.
+
+**Verification.** `python3 tests/test_pbo_gate.py` → 7/7 PASS, exit 0, both on the
+branch and on clean main.
+
+---
+
 ## Cross-cutting note for reviewers
 
 Three of these four defects shared one shape: **a Python reimplementation that
