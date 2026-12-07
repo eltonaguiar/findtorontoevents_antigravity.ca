@@ -39,7 +39,7 @@ OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 
 def load(sym: str) -> pd.DataFrame:
     os.makedirs(CACHE, exist_ok=True)
-    path = os.path.join(CACHE, sym.replace("=", "_").replace("^", "IDX_") + "_1d.csv")
+    path = os.path.join(CACHE, sym.replace("=", "_").replace("^", "IDX_") + "_1d.csv")  # panel-filename-ok: private yfinance cache under HRV_CACHE, written and read only by this tool; it never holds two spellings of one symbol, so there is nothing to resolve
     if os.path.exists(path) and os.path.getsize(path) > 2000:
         df = pd.read_csv(path, index_col=0, parse_dates=True)
     else:

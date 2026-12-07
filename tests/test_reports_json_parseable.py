@@ -127,7 +127,12 @@ REPORTS = REPO / "reports"
 # `reports/sign_coherence_2026-12-06.json` without bumping this pin, which is the
 # exact failure mode described above - the pin is bumped here rather than in that
 # commit because that commit had already landed.
-PARSED_ARTIFACT_COUNT = 472
+# Re-measured 2026-12-07: 474. Two top-level report artifacts landed on main
+# without a bump (CI Tests was red on 6ff11efba064 at 02:41, 03:20 and 03:59Z
+# for exactly this reason). Measured with the same `:(glob)reports/*.json`
+# inventory this test uses, not a directory walk: 475 entries minus the
+# `intrabar_replay_mega_mutation_20260605.json` directory.
+PARSED_ARTIFACT_COUNT = 474
 
 QUARANTINE = REPORTS / "quant_top_notch_ui_data_2026-06-06.json.txt"
 
