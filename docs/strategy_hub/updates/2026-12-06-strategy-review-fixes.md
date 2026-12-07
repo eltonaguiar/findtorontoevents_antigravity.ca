@@ -1914,3 +1914,11 @@ ledger - that is a data question, not a code one.
 - Next: (a) BOND/FOREX forward windows = data acquisition; (b) DSR/status reconciliation (DSR seat);
   (c) 42 rows missing entry/exit prices + the 3,583 unlevelled stop exits are an OWNER data ask (re-export
   with sl_px), not a board fix.
+- Deploy: fte main adcc0d728acf (rebased over 4b0590f9880c; no peer commit touched the hub or generator
+  between the base and the rebase), review repo 26f476d; Deploy GitHub Pages run 47808658268 SUCCESS (the run
+  belongs to the peer head fc43f3c that already contains 26f476d; my own run 47808652685 was cancelled by the
+  Pages concurrency group, which is expected). Live hub verified at 2026-12-07T11:14:54Z / 296 rows / 38
+  bracket rows; live strategies.html carries the two new audit headings, 29 BRACKET UNLEVELLED chips and no
+  copy of the old heading. `hardening gates` still fails at "Render-time gate (fail closed)" on this head and
+  the head before it - gate_render.py lists 56 rows "advertised but fails DSR eligibility at N>=296", the
+  DSR-seat denominator defect, not section 14 (publish_gate passes locally on this hub).
