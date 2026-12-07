@@ -68,6 +68,14 @@ CLASS_MAP = {"EQUITY_LARGE": "EQUITY", "EQUITY_CHEAP": "PENNY",
              "FUTURES_INDEX": "FUTURES"}
 BLOCKED = {"OPTIONS", "FUTURES"}  # no chain / intraday series in the daily panel
 
+# A submitted headline (n / mean / PF exactly as the submission published them) is a
+# claim; the ledger recompute is evidence. When they disagree materially the row has
+# to SAY so on the page: a reader comparing this hub with a submission must not have
+# to diff two files to discover which number moved. Measured 2026-12-07: 9 rows differ
+# by >0.25 pp/trade on the mean and 20 by >0.10 on PF, and none of it was visible.
+HEADLINE_MEAN_TOL_PP = 0.25   # percentage points of mean net return per trade
+HEADLINE_PF_TOL = 0.10        # profit-factor units
+
 
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
@@ -1120,6 +1128,25 @@ def reclassify_from_trades(rows, default_tier=None):
                 ev["ledger_vs_headline"] = round(mean - headline_mean, 4)
             if isinstance(headline_pf, (int, float)) and pf is not None and abs(headline_pf - pf) > 1e-6:
                 ev["ledger_vs_headline_pf"] = round(pf - headline_pf, 4)
+            # Material disagreement between the submission's headline and this hub's
+            # recompute becomes a row-level fact (published in the hub JSON, rendered
+            # as a HEADLINE OFF chip, enforced by review tools/publish_gate.py).
+            _hm = ev.get("ledger_vs_headline")
+            _hp = ev.get("ledger_vs_headline_pf")
+            if ((isinstance(_hm, (int, float)) and abs(_hm) > HEADLINE_MEAN_TOL_PP)
+                    or (isinstance(_hp, (int, float)) and abs(_hp) > HEADLINE_PF_TOL)):
+                s["headline_mismatch"] = {
+                    "submitted_n": headline_n,
+                    "submitted_mean_net_pct": (round(headline_mean, 4)
+                                               if isinstance(headline_mean, (int, float)) else headline_mean),
+                    "submitted_pf": headline_pf,
+                    "ledger_n": n,
+                    "ledger_mean_net_pct": round(mean, 4),
+                    "ledger_pf": pf,
+                    "delta_mean_pp": _hm,
+                    "delta_pf": _hp,
+                    "tolerance": {"mean_pp": HEADLINE_MEAN_TOL_PP, "pf": HEADLINE_PF_TOL},
+                }
             s["evidence"] = ev
             _tiers = {tr.get("tier") for tr in tr if tr.get("tier")}
             tier = list(_tiers)[0] if len(_tiers) == 1 else None
@@ -4153,6 +4180,21 @@ def render(rows, errors, agents):
             if _at and _ap < _at:
                 _flags += ("<br><span class='stale' title='audit3 %s: %d/%d gates passed'>AUDIT3 %d/%d FAIL</span>"
                            % (html.escape(str(_a3.get("verdict") or "")), _ap, _at, _ap, _at))
+        # The submission's own headline vs this hub's recompute. Silent until
+        # 2026-12-07: 9 rows differed by >0.25 pp/trade on the mean and 20 by >0.10
+        # on PF, with nothing on the page saying which number was the claim and
+        # which was the evidence. The chip names both and states the tolerance.
+        _hmf = s.get("headline_mismatch")
+        if _hmf:
+            _flags += ("<br><span class='stale' title='the submission published mean "
+                       "%s%%/trade over n=%s with PF %s; this hub recomputes %s%% over "
+                       "n=%s with PF %s from the deduplicated per-trade ledger - a "
+                       "difference beyond the %.2f pp / %.2f PF tolerance. The ledger "
+                       "numbers are the ones shown on this page.'>HEADLINE OFF</span>"
+                       % (_hmf.get("submitted_mean_net_pct"), _hmf.get("submitted_n"),
+                          _hmf.get("submitted_pf"), _hmf.get("ledger_mean_net_pct"),
+                          _hmf.get("ledger_n"), _hmf.get("ledger_pf"),
+                          HEADLINE_MEAN_TOL_PP, HEADLINE_PF_TOL))
         if _gmean is None:
             gcell = "<span class='ext'>&mdash;</span>"
         else:
@@ -4178,6 +4220,14 @@ def render(rows, errors, agents):
             "headline_winrate_pct": evd.get("headline_winrate_pct"),
             "winrate_note": evd.get("winrate_note"),
             "winrate_unit_error": evd.get("winrate_unit_error"),
+            # The submission's published headline beside this hub's recompute: the
+            # drilldown is where a reader checks a number, so the claim and the
+            # difference have to travel with it (see HEADLINE OFF chip).
+            "headline": evd.get("headline"),
+            "headline_mismatch": s.get("headline_mismatch"),
+            "ledger_vs_headline": evd.get("ledger_vs_headline"),
+            "ledger_vs_headline_pf": evd.get("ledger_vs_headline_pf"),
+            "ledger_vs_headline_winrate": evd.get("ledger_vs_headline_winrate"),
             # Carried from the row/evidence: the page otherwise shows a vol-scaled
             # trend rule with SHORT legs and no way to reproduce gross_pct.
             "leverage_note": evd.get("leverage_note") or s.get("leverage_note"),
@@ -5264,7 +5314,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
 <div class="eli5"><b>What this page tells you:</b> every registered rule is one row, scored only on its closed trades after fees. The status column says how much proof a rule has earned, and clicking any row shows the math underneath. If a number looks surprising, the tooltips and the glossary explain what it means.</div>
 __TLDR_LIB__
-<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. Click any row for its per-symbol math, its span and its benchmark.</div>
+<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__</div>
