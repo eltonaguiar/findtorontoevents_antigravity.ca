@@ -230,16 +230,24 @@ def _trade_day(t):
 
 
 def _ledger_win_rate(ev):
-    """Share of ledger rows with net > 0, in percent, or None if unmeasurable."""
+    """Share of ledger rows with net > 0, in percent, or None if unmeasurable.
+
+    The LEDGER wins over a submitted claim. Falsifier clauses such as "hit rate
+    < 50% over >=24 signals" must be evaluated on the evidence: a shipped
+    winrate_pct can be gross-based or pre-dedupe (observed R6_crypto_rp_mom_top3
+    at 55.42% gross vs 53.18% net), which would let a claim pass a kill switch
+    the ledger fails. Reading trades first also covers the ~190 rows that
+    publish no win rate at all.
+    """
+    nets = [x for x in (_trade_net(t) for t in (ev.get("trades") or []))
+            if x is not None]
+    if nets:
+        return 100.0 * sum(1 for x in nets if x > 0) / len(nets)
     for k in ("win_pct", "win_rate_pct", "winrate_pct", "wr", "win_rate"):
         v = ev.get(k)
         if isinstance(v, (int, float)):
             return float(v)
-    nets = [x for x in (_trade_net(t) for t in (ev.get("trades") or []))
-            if x is not None]
-    if not nets:
-        return None
-    return 100.0 * sum(1 for x in nets if x > 0) / len(nets)
+    return None
 
 
 def _ledger_year_pnl(ev):
@@ -1056,6 +1064,55 @@ def reclassify_from_trades(rows, default_tier=None):
             _l = abs(sum(v for v in nets if v <= 0))
             pf = round(_w / _l, 2) if _l else None
             ev["pf"] = pf
+            # Win rate is the same kind of claim as the headline mean: a submitter's
+            # winrate_pct can be computed on GROSS returns, over a different sample, or
+            # left over from a pre-dedupe ledger. Observed 2026-12-07: 3 of the 5 rows
+            # that shipped one disagree with their own trades by up to 7.1 pp, and
+            # R6_crypto_rp_mom_top3 published exactly its GROSS rate (55.42%) while
+            # every other statistic on the row is net. Derive the canonical rate from
+            # the deduped net ledger and keep the submission's number, when it existed,
+            # as winrate_claim_pct so the withdrawal is auditable.
+            _wr_claim = None
+            for _wk in ("winrate_pct", "win_pct", "win_rate_pct", "win_rate", "wr"):
+                _wv = ev.get(_wk)
+                if isinstance(_wv, (int, float)):
+                    _wr_claim = float(_wv)
+                    break
+            wr = round(100.0 * sum(1 for v in nets if v > 0) / n, 2)
+            ev["winrate_pct"] = wr
+            if _wr_claim is not None:
+                ev["winrate_claim_pct"] = round(_wr_claim, 2)
+                if abs(_wr_claim - wr) > 0.5:
+                    ev["headline_winrate_pct"] = round(_wr_claim, 2)
+                    ev["ledger_vs_headline_winrate"] = round(wr - _wr_claim, 2)
+                    # 28 rows shipped a 0-1 FRACTION into a field this hub reads as a
+                    # percentage (0.37 meaning 37%), so the note names the unit error
+                    # instead of implying the submitter measured something different.
+                    if _wr_claim <= 1.0 and wr >= 5.0:
+                        ev["winrate_unit_error"] = True
+                        ev["winrate_note"] = (
+                            "submitted win rate %s is a 0-1 fraction, not a percentage - "
+                            "this field is read as percent, so it would have shown %.2f%%; "
+                            "the ledger's %.2f%% over %d net trades is published"
+                            % (_wr_claim, _wr_claim, wr, n))
+                    else:
+                        ev["winrate_note"] = (
+                            "submitted win rate %.2f%% disagrees with the ledger's %.2f%% "
+                            "(net, %d trades); the ledger rate is published"
+                            % (_wr_claim, wr, n))
+            # A submitted Wilson lower bound inherits the same claim's error; recompute
+            # it from the ledger rate so the two published numbers cannot disagree.
+            if "wilson95_lower_winrate_pct" in ev and n > 0:
+                _p = wr / 100.0
+                _z = 1.959963984540054
+                _den = 1.0 + _z * _z / n
+                _cen = (_p + _z * _z / (2.0 * n)) / _den
+                _half = _z * ((_p * (1 - _p) / n + _z * _z / (4.0 * n * n)) ** 0.5) / _den
+                _wold = ev.get("wilson95_lower_winrate_pct")
+                _wnew = round(max(0.0, _cen - _half) * 100, 2)
+                ev["wilson95_lower_winrate_pct"] = _wnew
+                if isinstance(_wold, (int, float)) and abs(_wold - _wnew) > 0.05:
+                    ev["wilson95_lower_claim_pct"] = _wold
             ev["headline"] = {"n": headline_n, "mean_net_pct": headline_mean,
                               "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None,
                               "pf": headline_pf}
@@ -3988,6 +4045,17 @@ def render(rows, errors, agents):
             "window": evd.get("window"), "window_ledger": evd.get("window_ledger"),
             "declared_window": evd.get("declared_window"),
             "window_note": evd.get("window_note"),
+            # The panel renders "N entry dates for d.n trades ... t d.t" — both keys
+            # were missing from this payload, so the clusters line printed
+            # "undefined trades ... t undefined" on every row of the merged page.
+            "n": evd.get("n"), "t": evd.get("t"), "pf": evd.get("pf"),
+            # Win rate: derived from the row's own deduped net ledger by
+            # reclassify_from_trades; winrate_claim_pct keeps any submitted number.
+            "winrate_pct": evd.get("winrate_pct"),
+            "winrate_claim_pct": evd.get("winrate_claim_pct"),
+            "headline_winrate_pct": evd.get("headline_winrate_pct"),
+            "winrate_note": evd.get("winrate_note"),
+            "winrate_unit_error": evd.get("winrate_unit_error"),
             "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
             "open_pick": open_pick_of(s),
@@ -4040,7 +4108,7 @@ def render(rows, errors, agents):
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
             " data-hz='{hz}' data-stamp='{ds}'"
-            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
+            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-wr='{wrv}' data-rank='{rk}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
             "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}{conf}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td>"
@@ -4063,6 +4131,7 @@ def render(rows, errors, agents):
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
                 tv=t if t is not None else "",
                 pfv=evd.get("pf") if isinstance(evd.get("pf"), (int, float)) else "",
+                wrv=evd.get("winrate_pct") if isinstance(evd.get("winrate_pct"), (int, float)) else "",
                 rk=STATUSES.index(s["status"]),
                 namea=html.escape(s["name"], quote=True),
                 detail=html.escape(json.dumps(detail), quote=True),
@@ -5168,6 +5237,7 @@ __NAV_JS__
     h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
+    if(d.winrate_pct!=null){h+=k('win rate',d.winrate_pct+'% of '+d.n+' ledger trades win net of cost'+(d.headline_winrate_pct!=null?(' - the submitted '+d.headline_winrate_pct+'% is withdrawn: '+d.winrate_note):''));}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
     if(d.window_note){h+='<div><span class="k">window check</span><span class="stale">'+esc(d.window_note)+'</span></div>';}
@@ -5418,6 +5488,8 @@ def write_units_summary(payload):
             "mean_net_pct_per_trade": ev.get("mean_net_pct"),
             "t": ev.get("t"), "t_source": ev.get("t_source"),
             "pf": ev.get("pf"),
+            "winrate_pct": ev.get("winrate_pct"),
+            "winrate_claim_pct": ev.get("winrate_claim_pct"),
             "ann_pct_per_year": b.get("strat_ann_pct"),
             "benchmark_ann_pct_per_year": b.get("bench_ann_pct"),
             "excess_ann_pct_per_year": b.get("excess_ann_pct"),
