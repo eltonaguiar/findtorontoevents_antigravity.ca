@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import html
 import csv
 import datetime as _dt
@@ -80,6 +81,9 @@ NOTES = []
 #: before the ladder runs, so the PROVEN rung is a multiple-testing threshold and
 #: not a constant that ignores how many variants the board has accumulated.
 TRIAL_COUNT = 0
+#: How many rows with trades each asset class holds. V in the deflated Sharpe is
+#: a choice, and this is the permissive one; set by reclassify_from_trades().
+_CLASS_TRIALS = {}
 
 
 def trial_hurdle(n_trials):
@@ -989,10 +993,22 @@ def reclassify_from_trades(rows, default_tier=None):
     # Monotone, not assignment: this runs again over a SUBSET (the rows that
     # gained a measured ledger at n=0), and assigning there reset the board-wide
     # count to 16 and silently weakened the hurdle for every later reader.
-    global TRIAL_COUNT
+    global TRIAL_COUNT, _CLASS_TRIALS
     TRIAL_COUNT = max(TRIAL_COUNT,
                       sum(1 for s in rows
                           if ((s.get("evidence") or {}).get("trades") or [])))
+    # Per-class variant count, the permissive reading of V for the DSR. Only
+    # meaningful when the full board is passed in, so a subset pass leaves it alone.
+    _ct = {}
+    for _s in rows:
+        if ((_s.get("evidence") or {}).get("trades") or []):
+            _k = _s.get("asset_class")
+            _ct[_k] = _ct.get(_k, 0) + 1
+    if len(_ct) > 1:
+        _CLASS_TRIALS = _ct
+    else:
+        _CLASS_TRIALS = dict(_CLASS_TRIALS or {}, **_ct)
+    _CLASS_TRIALS = _CLASS_TRIALS or {}
     for s in rows:
         ev = dict(s.get("evidence") or {})
         tr = ev.get("trades")
@@ -1144,6 +1160,29 @@ def reclassify_from_trades(rows, default_tier=None):
                 ev["dsr"] = round(_dsr["dsr"], 4)
                 ev["dsr_sr0"] = round(_dsr["sr0"], 5)
                 ev["dsr_trials"] = _dsr["n_trials"]
+                # The DSR is not one number: V (how many trials the Sharpe is
+                # deflated against) is a CHOICE. Counting every variant on the
+                # board is the strict reading; counting only the row's own asset
+                # class is the permissive one. Publishing a single scalar and a
+                # pass/fail at 0.95 hides that the answer can flip between them.
+                # So compute both, store both, and when they straddle the
+                # threshold say INDETERMINATE instead of pretending to a verdict.
+                ev["dsr_convention"] = "V = all board variants (%d)" % _dsr["n_trials"]
+                _dsr_cls = None
+                _cl = s.get("asset_class")
+                _cl_trials = _CLASS_TRIALS.get(_cl, 0) if isinstance(_CLASS_TRIALS, dict) else 0
+                if _cl_trials >= 2 and _cl_trials != _dsr["n_trials"]:
+                    _dsr_cls = deflated_sharpe(nets, _cl_trials)
+                    if _dsr_cls:
+                        ev["dsr_class"] = round(_dsr_cls["dsr"], 4)
+                        ev["dsr_class_trials"] = _dsr_cls["n_trials"]
+                        ev["dsr_convention"] = ("V = %d board variants (strict) / "
+                                                "%d same-class variants (permissive)"
+                                                % (_dsr["n_trials"], _dsr_cls["n_trials"]))
+                        if ((_dsr["dsr"] < DSR_THRESHOLD)
+                                != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
+                            s["dsr_indeterminate"] = True
+                            ev["dsr_indeterminate"] = True
                 if (_dsr["dsr"] < DSR_THRESHOLD
                         and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
                     s["status_before_dsr"] = s["status"]
@@ -1154,6 +1193,13 @@ def reclassify_from_trades(rows, default_tier=None):
                         "deflated Sharpe %.3f does not survive the %d variants this "
                         "board has tested (threshold %.2f), so the row is not ranked"
                         % (_dsr["dsr"], _dsr["n_trials"], DSR_THRESHOLD))
+                    if s.get("dsr_indeterminate") and _dsr_cls:
+                        s["status_note"] += (
+                            " - INDETERMINATE: the same ledger reads %.3f when V is "
+                            "the %d same-class variants, which is on the other side of "
+                            "the threshold; the demotion is the conservative reading, "
+                            "not a measured fail"
+                            % (_dsr_cls["dsr"], _dsr_cls["n_trials"]))
             s["evidence"] = ev
             # A family-proxy measurement is evidence about the FAMILY, not about the
             # row's own rule on its own symbols, so it may neither promote nor kill the
@@ -4464,6 +4510,48 @@ def render(rows, errors, agents):
         and (_num(_s.get("evidence"), "mean_net_pct") or 0) > 0
         and 3.0 <= (_num(_s.get("evidence"), "t") or 0) < _hurdle
         and (_num(_s.get("evidence"), "pf") or 0) >= 1.3)
+    # DSR: the demoted set and the contested set. A row whose two V conventions
+    # straddle 0.95 was demoted for safety, not because a measurement failed, and
+    # the page has to say which of the two it is reporting.
+    _dsr_dem = [s for s in rows if s.get("status_before_dsr")]
+    _dsr_ind = [s for s in rows if s.get("dsr_indeterminate")]
+    # Population digest. A deployed hub lost 33 rows between two regens 2 minutes
+    # apart with validation_errors [] (2026-12-07, HRV-ETF-1 n=417 among them), so
+    # a reader who served the older snapshot had no way to see it. Hash the row
+    # inventory into the page: same digest + same count means same population.
+    _inv = "\n".join(sorted("%s|%s" % (s.get("id") or s.get("name"),
+                                      (s.get("evidence") or {}).get("n"))
+                            for s in rows))
+    _pop_digest = hashlib.sha256(_inv.encode("utf-8")).hexdigest()[:16]
+    _n_with = sum(1 for _s in rows
+                  if ((_s.get("evidence") or {}).get("trades") or []))
+    # Gate power: over Y years, a t of 2 implies an annualised Sharpe of about
+    # 2/sqrt(Y). Print it so a reader can see which gate actually binds instead of
+    # assuming all six pre-registered conditions are independent tests.
+    _yrs = []
+    for _s in rows:
+        _w = str((_s.get("evidence") or {}).get("window") or "")
+        _d = re.findall(r"(?:19|20)\d\d-\d\d-\d\d", _w)
+        if len(_d) >= 2:
+            try:
+                _a = _dt.date.fromisoformat(_d[0])
+                _b = _dt.date.fromisoformat(_d[-1])
+                _yy = (_b - _a).days / 365.25
+                if 0.5 <= _yy <= 40:
+                    _yrs.append(_yy)
+            except ValueError:
+                pass
+    _yrs.sort()
+    _med_years = _yrs[len(_yrs) // 2] if _yrs else None
+    _power_html = (
+        " Of %d row(s) whose window parses, the median measured window is "
+        "%.1f years, where t&ge;2 already implies an annualised Sharpe of about "
+        "<b>%.2f</b> &mdash; so the Sharpe floor in a pre-registered gate is slack "
+        "next to the t gate, not an extra independent condition."
+        % (len(_yrs), _med_years, 2.0 / math.sqrt(_med_years))
+        if _med_years else
+        " No row states a parseable window, so the implied Sharpe floor behind "
+        "t&ge;2 cannot be computed here.")
     _pol = ", ".join("%s=%d" % (k, v) for k, v in sorted(_ba["tie_break"].items())) or "none"
     _fals_trig = [s for s in rows if (s.get("falsifier_state") or "") == "TRIGGERED"]
     _fals_unp = [s for s in rows
@@ -4495,15 +4583,27 @@ def render(rows, errors, agents):
                  "Sharpe - a 3.37 Sharpe is roughly a t of 6.7 over four years, and "
                  "quoting it as a Sharpe hurdle is a category error. Separately, "
                  "deflated Sharpe is now a GATE rather than a badge: %d row(s) carried "
-                 "DSR &lt; %.2f against %d trials and were demoted out of the ranking."
+                 "DSR &lt; %.2f against %d trials and were demoted out of the ranking; "
+                 "%d of those straddle the threshold when V is the same-asset-class "
+                 "trial count instead of the whole board, and are labelled "
+                 "INDETERMINATE rather than counted as a measured fail. "
+                 "%d of %d published row(s) carry trades and therefore contribute a "
+                 "null draw, so the count above is a FLOOR: variants this pipeline "
+                 "has discarded are not visible to it, and the hurdle can only be "
+                 "too lenient, never too strict.%s"
+                 "<br><b>Population pin.</b> digest <code>%s</code> over %d row(s) "
+                 "x (id, n); %d closed trade(s). The same digest with a different "
+                 "row count is a different board, so two readers comparing notes can "
+                 "tell whether they are looking at the same one."
                  % (len(_opens), len(_bracketed), _ba["bracket_exits"], len(_tr_all),
                     _ba["targets"], _ba["stops"], _ba["with_levels"], _pol,
                     _ba["rerunnable"], _ba["target_share"],
                     _ba["driftless_target_share"], len(_fals_trig), len(_fals_clean),
                     len(_fals_noeval), len(_fals_unp),
                     "%.2f" % _hurdle, TRIAL_COUNT, _hurdle_moved,
-                    sum(1 for _s in rows if _s.get("status_before_dsr")),
-                    DSR_THRESHOLD, TRIAL_COUNT))
+                    len(_dsr_dem), DSR_THRESHOLD, TRIAL_COUNT, len(_dsr_ind),
+                    _n_with, len(rows), _power_html,
+                    _pop_digest, len(rows), len(_tr_all)))
     blocked_n = sum(1 for s in rows if s["status"] == "BLOCKED_ON_DATA")
     no_closed = len(rows) - len(tracked)
     def _last_bar(rel):
