@@ -1038,6 +1038,134 @@ def _fill_identity(t):
     )
 
 
+# Single-instrument price families a ledger may use instead of entry_px/exit_px.
+# 2026-12-07: 42 rows shipped 8,878 fills with no entry_px/exit_px, so not one fill
+# could be re-priced; 18 of those rows did carry the price under another name
+# (entry_price, entry_tlt_price, entry_long_px, entry_btc ...). A KEY-NAME miss is
+# fixable; a multi-leg fill (TIP+TLT, LQD+HYG, long+short, BTC+ETH) is NOT collapsible
+# to one entry_px without inventing a blend, so it is labelled with its legs instead.
+_PX_LEGS = ("px", "price", "lqd_price", "hyg_price", "tip_price", "tlt_price",
+            "long_px", "long_price", "short_px", "short_price", "btc", "eth")
+FILLS_PX_MIN_N = 5        # below this a chip is noise; the review gate uses the same floor
+FILLS_PX_RECONCILE = 0.90  # a renamed price family must reproduce the row's own returns
+
+
+def _fill_return(t):
+    for k in ("net_pct", "gross_pct", "net_return_pct", "gross_return_pct", "net_return"):
+        v = t.get(k)
+        if isinstance(v, (int, float)):
+            return float(v)
+    return None
+
+
+def _fill_side_sign(t):
+    s = str(t.get("side") or t.get("direction") or "").upper()
+    if s.startswith("S") or s in ("SELL", "SHORT", "-1") or str(t.get("direction")) == "-1":
+        return -1.0
+    return 1.0
+
+
+def _fill_price_coverage(trades):
+    """Resolve fill prices across the key families ledgers actually use.
+
+    Two rules, both earned by measurement (2026-12-07):
+    1. Rename only when exactly ONE leg family is present on both sides. A multi-leg
+       fill (TIP+TLT, LQD+HYG, long+short, BTC+ETH) cannot be collapsed to one
+       entry_px without inventing a blend, so it is labelled with its legs.
+    2. A rename is published only when the prices REPRODUCE the row's own recorded
+       return on at least 90% of its fills (|price move - net/gross| <= max(1 pp, 10%
+       of |return|)). Five rows failed this: OPTIONS_VXX_CONTANGO_TREND reproduced
+       only 5% of its returns (median gap 12.8 pp), so its prices are NOT published as
+       fills - a price column that disagrees with the ledger is not evidence.
+    """
+    def _legs(t, side):
+        out = {}
+        for leg in _PX_LEGS:
+            v = t.get("%s_%s" % (side, leg))
+            if isinstance(v, (int, float)) and v:
+                out[leg] = v
+        return out
+
+    n = len(trades)
+    already = 0
+    multi = 0
+    multi_fams = set()
+    families = {}
+    for t in trades:
+        _ep, _xp = t.get("entry_px"), t.get("exit_px")
+        if (isinstance(_ep, (int, float)) and _ep) and (isinstance(_xp, (int, float)) and _xp):
+            already += 1
+            continue
+        el, xl = _legs(t, "entry"), _legs(t, "exit")
+        fam = sorted((set(el) | set(xl)) - {"px"})
+        if len(fam) == 1 and fam[0] in el and fam[0] in xl:
+            families.setdefault(fam[0], []).append(t)
+        elif len(fam) >= 2:
+            multi += 1
+            multi_fams.update(fam)
+    priced = already
+    accepted = []
+    rejected = []
+    for fam, ts in families.items():
+        ok = tot = 0
+        gaps = []
+        for t in ts:
+            ep, xp = t.get("entry_%s" % fam), t.get("exit_%s" % fam)
+            rv = _fill_return(t)
+            if not (ep and xp) or rv is None:
+                continue
+            gap = abs(_fill_side_sign(t) * (xp / ep - 1.0) * 100.0 - rv)
+            gaps.append(gap)
+            tot += 1
+            if gap <= max(1.0, 0.10 * abs(rv)):
+                ok += 1
+        share = (ok / tot) if tot else 0.0
+        gaps.sort()
+        med = gaps[len(gaps) // 2] if gaps else None
+        if tot >= FILLS_PX_MIN_N and share >= FILLS_PX_RECONCILE:
+            for t in ts:
+                ep, xp = t["entry_%s" % fam], t["exit_%s" % fam]
+                t["entry_px"] = ep
+                t["exit_px"] = xp
+                t["px_source"] = ("entry_%s/exit_%s renamed to entry_px/exit_px after the "
+                                  "price move reproduced this fill's recorded return"
+                                  % (fam, fam))
+            priced += len(ts)
+            accepted.append(fam)
+        else:
+            rejected.append({"family": fam, "fills": tot,
+                             "reconciles_pct": round(100.0 * share, 1),
+                             "median_gap_pp": round(med, 3) if med is not None else None})
+    cov = {
+        "n": n,
+        "n_priced": priced,
+        "n_unpriced": n - priced,
+        "priced_share_pct": round(100.0 * priced / n, 2) if n else 0.0,
+        "multi_leg_unpriced": multi,
+        "leg_families": sorted(set(accepted) | {"px"} if already else set(accepted)),
+    }
+    if rejected:
+        cov["rejected_families"] = rejected
+    if priced < n:
+        bits = []
+        if multi:
+            bits.append("%d fill(s) span more than one priced leg (%s), so no single "
+                        "entry_px/exit_px can be published without blending legs"
+                        % (multi, ", ".join(sorted(multi_fams)) or "multi-leg"))
+        if rejected:
+            bits.append("; ".join(
+                "%s/exit_%s reproduce the recorded return on only %.1f%% of %d fills "
+                "(median gap %s pp), so they are not published as fills"
+                % (f["family"], f["family"], f["reconciles_pct"], f["fills"],
+                   f["median_gap_pp"]) for f in rejected))
+        if not multi and not rejected:
+            bits.append("the ledger records entry/exit dates and net_pct only - no price "
+                        "column at all, so none of the %d fill(s) can be re-priced from "
+                        "this row" % n)
+        cov["note"] = "; ".join(bits)
+    return cov
+
+
 def _dedupe_trades(trades):
     """Drop byte-identical duplicate fills, keeping first-occurrence order.
 
@@ -1095,10 +1223,27 @@ def reclassify_from_trades(rows, default_tier=None):
                 ev["duplicate_fills_note"] = (
                     "%d byte-identical fill(s) dropped before recomputing stats "
                     "(same symbol/side/entry/exit/prices/net_pct)" % _dups)
+            # Fill prices: 42 rows shipped trades with entry_px/exit_px absent entirely
+            # (8,878 of 106,779 fills = 8.5% of the ledger), so a reader could not
+            # re-price one fill and the deploy gate's null-exit-price ratchet carried
+            # the gap. Resolve every key family the ledgers actually use, and publish
+            # what remains unpriced as a labelled row fact rather than a silent null.
+            _cov = _fill_price_coverage(tr)
+            ev["price_coverage"] = _cov
+            if _cov.get("n_priced"):
+                ev["trades"] = tr
             nets = [float(t["net_pct"]) for t in tr if isinstance(t.get("net_pct"), (int, float))]
             if not nets:
                 continue
             n = len(nets)
+            if _cov.get("n_unpriced") and n >= FILLS_PX_MIN_N:
+                s["fills_unpriced"] = {
+                    "n": n,
+                    "n_unpriced": _cov["n_unpriced"],
+                    "priced_share_pct": _cov["priced_share_pct"],
+                    "leg_families": _cov["leg_families"],
+                    "note": _cov.get("note"),
+                }
             mean = sum(nets) / n
             var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
             t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
@@ -4352,6 +4497,20 @@ def render(rows, errors, agents):
                                                _wrf.get("ledger_n"),
                                                -float(_wrf.get("delta_pp") or 0),
                                                _wrf.get("tolerance_pp")))
+        # Fill prices: until 2026-12-07 nothing on the page said whether a ledger could
+        # be re-priced. Prices shipped under another column name are normalised upstream
+        # (renamed, never invented - see _fill_price_coverage); what remains unpriced
+        # earns a chip naming how much and why.
+        _pxf = s.get("fills_unpriced")
+        if _pxf:
+            _pxn = int(_pxf.get("n") or 0)
+            _pxu = int(_pxf.get("n_unpriced") or 0)
+            _pxt = ("%d of %d closed fill(s) carry no entry/exit price, so this row's ledger "
+                    "cannot be re-priced trade by trade. %s"
+                    % (_pxu, _pxn, _pxf.get("note") or ""))
+            _flags += ("<br><span class='stale' title='%s'>%s</span>"
+                       % (html.escape(_pxt, quote=True),
+                          "FILLS UNPRICED" if _pxu == _pxn else "FILLS PARTIAL"))
         if _gmean is None:
             gcell = "<span class='ext'>&mdash;</span>"
         else:
@@ -4378,6 +4537,10 @@ def render(rows, errors, agents):
             "winrate_note": evd.get("winrate_note"),
             "winrate_unit_error": evd.get("winrate_unit_error"),
             "winrate_mismatch": s.get("winrate_mismatch"),
+            # Whether the ledger can be re-priced fill by fill, and why not when it
+            # cannot (multi-leg blends, or no price column at all).
+            "price_coverage": evd.get("price_coverage"),
+            "fills_unpriced": s.get("fills_unpriced"),
             # The submission's published headline beside this hub's recompute: the
             # drilldown is where a reader checks a number, so the claim and the
             # difference have to travel with it (see HEADLINE OFF chip).
@@ -5478,7 +5641,7 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
 <div class="eli5"><b>What this page tells you:</b> every registered rule is one row, scored only on its closed trades after fees. The status column says how much proof a rule has earned, and clicking any row shows the math underneath. If a number looks surprising, the tooltips and the glossary explain what it means.</div>
 __TLDR_LIB__
-<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. A <b>WINRATE OFF</b> chip applies the same rule to the win rate: a submitted 0-1 fraction is first read as a percentage (28 rows shipped one), and the chip appears only when the rate still differs from the ledger by more than 5 pp. Click any row for its per-symbol math, its span and its benchmark.</div>
+<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. A <b>WINRATE OFF</b> chip applies the same rule to the win rate: a submitted 0-1 fraction is first read as a percentage (28 rows shipped one), and the chip appears only when the rate still differs from the ledger by more than 5 pp. A <b>FILLS UNPRICED</b> / <b>FILLS PARTIAL</b> chip means the submission recorded dates and returns but no fill prices, so the ledger cannot be re-priced trade by trade - prices that arrived under another column name (entry_price, entry_tlt_price, entry_long_px ...) are renamed, not invented, and a multi-leg fill is labelled with its legs instead of being blended into one price. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__</div>

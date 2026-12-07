@@ -1824,3 +1824,42 @@ ledger - that is a data question, not a code one.
   MEMECOIN 15 / 618 / +4.091% / 2.00 / 1; OPTIONS 16 / 1,234 / +0.298% / 1.11 / 2; PENNY 16 / 4,165 /
   +0.563% / 1.15 / 2. ALL 296 rows / 106,779 trades / +1.011% / PF 1.59 / 85 TRIGGERED / 100 ELIMINATED /
   182 gated holdouts.
+
+
+### Cycle 43 (2026-12-07 05:29-05:55 EST) — 8,878 unpriced fills: 1,835 re-priced only where the prices reproduce the ledger, the rest labelled
+- Finding: 42 rows shipped fills with no `entry_px`/`exit_px` at all (8,878 of 106,779 = 8.3% of the
+  ledger), so no fill on those rows could be re-priced and nothing on the page said so. The deploy gate's
+  site-wide null-exit-price ratchet carried the gap silently (8.35% -> 8.53% after the cycle-34 dedupe).
+- Root cause 1 (key names): 18 of the 42 rows DID carry prices under another column - `entry_price`/`exit_price`
+  (14 rows), `entry_tlt_price` (2), `entry_long_px`/`entry_short_px`, `entry_lqd_price`, `entry_btc`, ... A
+  key-name miss, not missing data.
+- Fix (`tools/strategy_hub.py` new `_fill_price_coverage`): a single-instrument family is renamed to
+  entry_px/exit_px ONLY when the price move reproduces that fill's own recorded return
+  (|side*(exit/entry-1) - net| <= max(1 pp, 10% of |net|)) on >= 90% of the row's fills, min 5. Every rename
+  stamps `px_source` on the trade, so a reader can see a price was RENAMED, not invented. Result: 13 rows
+  accepted (1,835 fills), 5 rejected on measured evidence, 5 multi-leg rows labelled with their legs, the remaining 17 fully unpriced rows
+  labelled with a reason (2 more rows below the 5-trade floor carry the block, no chip).
+- Rejected families (median gap between the price move and the recorded return):
+  OPTIONS_VXX_CONTANGO_TREND 5.1% reconcile / 12.8 pp; BOND_FOMC_RATE_DIRECTION_DRIFT 41% / 1.9 pp;
+  COMMODITY_USO_RSI2_MR 46.5% / 1.4 pp; FOREX_ZSCORE_REVERSION 59.4% / 0.18 pp;
+  OPTIONS_PC_CONTRARIAN 65% / 0.71 pp. A price column that disagrees with the ledger is not evidence, so
+  those rows stay unpriced and say why.
+- Row/page: `evidence.price_coverage` on all 237 ledger rows (n, n_priced, n_unpriced, share,
+  multi_leg_unpriced, leg_families, rejected_families, note); `fills_unpriced` on the 27 rows; a
+  FILLS UNPRICED / FILLS PARTIAL chip with a tooltip naming the count, the families and the reason; drilldown
+  payload keys; "How to read a row" defines the chip.
+- Gate (review `tools/publish_gate.py` section 13, hard, metric fill-price coverage): every row with >= 5
+  trades must publish a price_coverage block whose n and n_priced match a parent recount of the embedded
+  ledger, and must carry a note when anything is unpriced; the rendered page must show one chip per flagged
+  row. Both ways: FAIL on the previous deployed hub (BD-01 ... "no evidence.price_coverage block"), PASS on
+  the new hub ("227 row(s) checked; 27 row(s) / 7,239 of 106,763 fill(s) labelled unpriced; 93.22%
+  of fills re-priced").
+- Parity: 296 rows / 0 validation errors / 106,779 trades / 237 price_coverage / 0 row-level drift on
+  n/mean/t/pf/status; ZERO benchmark-field drift (bench_ann_pct/verdict/strat_ann_pct/ann_method); status mix
+  unchanged; anchors 4/4 (N07 8.6 LAGS, PC-09 11.9 LAGS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS);
+  `--check` rc 0.
+- Fills re-priced 99,536 of 106,779 = 93.22% (was 91.47%).
+- <uncertain>: whether a rejected family's price column is the traded instrument at all (VXX options premium
+  vs underlying is the likely cause); the row keeps its net_pct ledger, only the fill PRICE is withheld.
+- Next: (a) BOND/FOREX forward windows = data acquisition; (b) DSR/status reconciliation (DSR seat);
+  (c) the 29 STOP/TARGET exits without `tie_break` remain the next ledger-completeness item.
