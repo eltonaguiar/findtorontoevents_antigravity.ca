@@ -483,6 +483,9 @@ Before sending any response, you MUST check for these patterns:
 | `claims/verification_claims.json` | The 16-claim manifest with per-check polarity. |
 | `.github/workflows/peer-claim-verification.yml` | Weekly cron `18 6 * * 1`; commits `updates/peer-claim-verification-latest.md` + `reports/peer_claim_verification_latest.json` with `[skip ci]`. |
 | `tests/test_verify_peer_claims.py` | 33 tests covering the peer-claim checker. |
+| `tools/gha_skipped_latest_gate.py` | **New gate (2026-12-07):** fails when any scheduled workflow's *latest run* conclusion is `skipped`. A fully skipped run exits 0 and renders green, so this is the failing half of what `gha-failure-digest` only reports. Resolves the newest run per workflow (paged `runs` + per-workflow gap fill), ignores non-scheduled workflows, treats unresolved as unknown, `--allow` for intended skips. Exit 1 on findings, 0 clean, 2 on evaluation failure. |
+| `tests/test_gha_skipped_latest_gate.py` | 11 tests pinning the gate's three decisions: which workflows count as scheduled, which run is "latest", and what counts as a finding (skipped-latest only — not a skipped step, not a non-scheduled workflow, not an unresolved one). |
+| `.github/workflows/gha-skipped-run-gate.yml` | Runs the skipped-run gate on `21 */2 * * *` (least-used cron minute in this repo) + `workflow_dispatch`. Stdlib-only tool, so the only install is pytest for the self-test. Writes the report to the job summary and as an artifact. |
 
 > **Note:** All workflow-invoked scripts and downstream consumers are now listed above. The `push:` trigger was removed 2026-05-19; this table documents the dependency graph. Changes are picked up by the 3-hourly cron.
 >

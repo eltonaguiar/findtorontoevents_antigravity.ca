@@ -1,0 +1,74 @@
+name: GHA Skipped-Run Gate
+
+# Fails when any scheduled workflow's LATEST run ended `skipped`.
+#
+# A fully skipped run exits 0 and renders GREEN. Nothing in the UI or in a
+# pass/fail census separates it from work that happened, which is how
+# `asterdex-paper-trading` sat skipped for ~10h on 2026-12-07 without a single
+# red check. `gha-failure-digest.yml` reports the same class, but it is
+# deliberately a reporter that always exits 0 ("a red digest run would add a
+# failure of its own and bury the signal"), so nothing ever gated on it.
+# This workflow is that missing gate.
+#
+# Cron minute :21 is the least-used minute in this repo (1 other workflow),
+# and the 2-hourly cadence matches the digest so the two tell the same story.
+on:
+  schedule:
+    - cron: '21 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gha-skipped-run-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The gate itself is stdlib-only and talks to the REST API directly, so
+      # the only install is the test runner.
+      - name: Install pytest
+        run: python3 -m pip install --quiet --disable-pip-version-check pytest
+
+      - name: Self-test the gate's decision logic
+        run: |
+          python3 -m py_compile tools/gha_skipped_latest_gate.py
+          python3 -m pytest tests/test_gha_skipped_latest_gate.py -q
+
+      - name: Fail on any skipped latest run
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+        run: |
+          set -o pipefail
+          python3 tools/gha_skipped_latest_gate.py \
+            --json reports/gha_skipped_latest_gate.json | tee /tmp/gate.out
+          status=${PIPESTATUS[0]}
+          {
+            echo '## GHA skipped-run gate'
+            echo '```'
+            cat /tmp/gate.out
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gha-skipped-latest-gate
+          path: reports/gha_skipped_latest_gate.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -23,6 +23,10 @@ on:
 jobs:
   ids:
     runs-on: ubuntu-latest
+    # Q8: gha-quality-framework's baseline gate failed 2026-12-07 (run 47723805229)
+    # because this job had no timeout-minutes. The registry check is two pytest
+    # modules and a git show; 10 minutes is generous.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
