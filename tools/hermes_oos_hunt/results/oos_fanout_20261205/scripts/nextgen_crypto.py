@@ -4,6 +4,13 @@
 Exact source for HERMES-CRYPTO-MTF20-50 / MTF20-100 / VOLTREND20 (strategy
 hub submissions, 2026-12-05). Data: yfinance daily closes via the nextgen
 cache_fix loader. Returns net of 40bps round-trip cost.
+
+LEDGER CONTRACT for VOLTREND20: bt_voltrend returns (entry_date, exit_date,
+entry_px, exit_px, gross_pct, sign, scale). gross_pct = sign * scale *
+(exit_px/entry_px - 1), so the ledger MUST stamp per-trade side = "SHORT" when
+sign < 0 (else "LONG") and lev = scale; without them the row's own prices cannot
+reconcile with its own return (the 2026-12-05 submission stamped every one of
+its 4,412 trades "LONG" — 1,973 of them were shorts).
 """
 import math
 def bt_mtf(prices, fast, med, hold):
@@ -27,5 +34,6 @@ def bt_voltrend(prices, lb, vp, vt):
         scale = max(.1, min(3.0, vt/max(vol, .05)))
         hold = max(1, min(21, len(prices)-i-1))
         ep, xp = prices[i][1], prices[i+hold][1]
-        out.append((prices[i][0], prices[i+hold][0], ep, xp, sign*scale*(xp/ep-1)))
+        out.append((prices[i][0], prices[i+hold][0], ep, xp,
+                    sign*scale*(xp/ep-1), "SHORT" if sign < 0 else "LONG", scale))
     return out
