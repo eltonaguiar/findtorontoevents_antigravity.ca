@@ -13,6 +13,7 @@ number cannot buy a passing grade.
 | Can we ship top-6 as a real model? | **Yes** — `qwen3-coder:30b-top6`, **99.6 → 114.8 tok/s (+15.2 %)**, quiz 16/16 → 15/16, executed code 27/27 unchanged. |
 | Is a ~1B-active model available? | **Yes.** `llama3.2:1b` (1.24 B, Q8_0) runs at **209.0 tok/s**, `qwen3:0.6b` at **314.7 tok/s**. 200 tok/s was never a hardware limit. |
 | Would it work on the GX10? | **It runs fine — it just isn't smart.** Same gate: 5/16 knowledge versus 16/16 for the 30 B. Fastest *and* smartest is the 30 B at top-6. |
+| Is 200 tok/s available *and* smart? | **No.** Everything at 200+ scores ≤ 7/16 on facts. The frontier is flat at **115–119 tok/s** in every weight class — see §8. |
 | Was the old gate trustworthy? | **No.** It scored three harness artefacts as model failures. Gate v2 fixes them and is now in the repo. |
 
 ---
@@ -193,6 +194,7 @@ general model was the tell.
 |---|---|---:|---|
 | **fastest that is still smart** | `qwen3-coder:30b-top6` | **114.8** | 15/16, 27/27 code, needle ok |
 | maximum quality | `qwen3-coder:30b` | 99.6 | 16/16, 27/27 |
+| best small model (see §8) | `granite4:micro` | 118.7 | 11/16, 24/27 — 2.10 GB, tool-calling |
 | fastest usable chat | `llama3.2:1b` | 209.0 | 5/16, 22/27 — arithmetic unreliable |
 | fastest at all | `qwen3:0.6b` | 314.7 | 5/16, 14/27 |
 
@@ -235,3 +237,46 @@ code, token counts, wall times).
   whose digest changed. Free space 80 GB on a 916 GB volume; `ollama rm qwen3-coder:30b-top6`
   reclaims it, and the original model is unaffected.
 * No model was re-quantized in this round, and no upstream file was touched.
+
+---
+
+## 8. Second pass — hunting a *smart* ~1B (later the same day)
+
+The first ladder put 200+ tok/s only in models that fail the knowledge key, which raises the
+obvious follow-up: does a *newer* small model do better per byte? Pulled the four strongest
+candidates in the fast class and re-ran the identical gate. `qwen3:1.7b` is carried over as
+the incumbent for comparison.
+
+| model | params | file | tok/s | knowledge | code | json | format | needle | composite | tier |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `gemma3:270m` | 0.27 B (Q8_0) | 0.29 GB | **446.4** | 2/16 | 10/27 | 0 | 1/2 | ✓ | 44.2 | TOY |
+| `gemma3:1b` | 1.00 B | 0.81 GB | **235.0** | 7/16 | 19/27 | 0 | 1/2 | ✓ | 62.0 | TOY |
+| `qwen3:1.7b` (incumbent) | 2.03 B | 1.36 GB | 183.2 | 10/16 | 17/27 | 1 | 2/2 | ✓ | 79.5 | USABLE |
+| `granite3.3:2b` | 2.5 B | 1.55 GB | 138.6 | 9/16 | 21/27 | 1 | 1/2 | ✓ | 77.4 | USABLE |
+| **`granite4:micro`** | **3.4 B** | **2.10 GB** | **118.7** | **11/16** | **24/27** | 1 | 2/2 | ✓ | **88.9** | **BUILD-READY** |
+
+**Nothing ≤ 1 GB is close.** `gemma3:1b` is the best 1 B tested and still fails strict JSON
+and half the format checks; `gemma3:270m` answers 2 of 16 facts at 446 tok/s. The 200+ tok/s
+band stays at 2–7/16 regardless of family — Qwen, Llama, Gemma alike. A 1 B model is not
+"slightly worse"; it is a different capability class.
+
+**`granite4:micro` is a real find, and it is not about speed.** 3.4 B, 2.10 GB, tool-calling
+capable, and the **only model other than the 30 B coders to clear BUILD-READY**: 11/16
+knowledge, 24/27 executed code, strict JSON, both format checks, needle recovered, no
+degeneracy. It sustains 249 GB/s (2.10 GB × 118.7 tok/s), the same dense-streaming rate as
+the other small denses.
+
+Its 118.7 tok/s against top-6's 114.8 is a 3 % difference — inside run noise. What it buys is
+**memory: 2.10 GB instead of 18.56 GB, an 8.8× reduction**, for 4 knowledge items and 3 code
+asserts. On a box where a second 18.56 GB blob is real disk, that is the trade most
+deployments actually want, and it is the model to reach for when the 30 B does not fit.
+
+The frontier is therefore flat. **Smart tops out at ~115–119 tok/s on this hardware**, and
+the decision at that speed is memory, not throughput: 18.56 GB for 15/16, or 2.10 GB for
+11/16. 200 tok/s remains available — you just pay for it with the knowledge key.
+
+```bash
+python3 tools/local_model_quality_gate.py \
+  --models granite4:micro,granite3.3:2b,gemma3:1b,gemma3:270m \
+  --out reports/localmodelbench_2026-12-07/gate_v2_smart1b.json
+```
