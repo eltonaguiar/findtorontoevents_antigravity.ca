@@ -73,6 +73,7 @@ START_END = os.path.join(CACHE, "ticker_start_end.csv")
 META = os.path.join(CACHE, "meta.json")
 PRICES = os.path.join(CACHE, "prices")
 MANIFEST = os.path.join(CACHE, "price_manifest.json")
+RENAMES = os.path.join(ROOT, "data", "index_constituents", "ticker_renames.json")
 
 SOURCE_REPO = "https://github.com/fja05680/sp500"
 SOURCE_COMPONENTS = ("https://raw.githubusercontent.com/fja05680/sp500/master/"
@@ -191,6 +192,10 @@ KEYED_URL = "https://api.tiingo.com/tiingo/daily/%s/prices"
 KEYED_SLACK_DAYS = 400     # one 126-bar lookback plus holidays, before membership start
 
 
+class MissingKey(RuntimeError):
+    """No keyed-source credential in the environment - a config fault, not data."""
+
+
 class BudgetExhausted(RuntimeError):
     """The keyed source refused service on quota, which is not a data verdict.
 
@@ -220,6 +225,10 @@ def _tiingo_rows(ticker, start, end, token, timeout=30):
     # A real CSV always opens with the `date,close,...` header. Anything else is a
     # service message, and quota is the only one that comes back as 200.
     head = body.lstrip()[:200]
+    # An empty CSV renders as the literal `[]`: that is a real "this symbol has no
+    # bars" answer, and it must reach the rename fallback instead of raising.
+    if head.strip() in ("[]", ""):
+        return []
     if not head.lower().startswith("date,"):
         if "allocation" in head.lower() or "error" in head.lower():
             raise BudgetExhausted(head.strip().replace("\n", " ")[:180])
@@ -249,6 +258,31 @@ def write_prices(ticker, rows):
             w.writerow([d.isoformat(), o, h, l, c])
 
 
+def load_renames():
+    """{old_ticker: new_ticker} for SAME-ENTITY ticker changes only.
+
+    A ticker change keeps the price history; an acquisition does not (holders got
+    cash or the acquirer's stock), so mapping an acquired name onto the acquirer
+    would invent a return that nobody could have earned. `same_entity` is the
+    switch: rows with false are deliberately excluded and stay priced-as-missing.
+    """
+    if not os.path.exists(RENAMES):
+        return {}
+    try:
+        with open(RENAMES) as fh:
+            doc = json.load(fh)
+    except Exception:
+        return {}
+    out = {}
+    for rec in doc.get("renames", []):
+        old = (rec.get("from") or "").strip().upper()
+        new = (rec.get("to") or "").strip().upper()
+        if not rec.get("same_entity") or not old or not new or old == new:
+            continue
+        out.setdefault(old, new)
+    return out
+
+
 def membership_window(ticker, iv=None):
     """(start, end) a series may cover: index membership ± slack, no post-exit bars."""
     table = iv if iv is not None else intervals()
@@ -261,24 +295,50 @@ def membership_window(ticker, iv=None):
 def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
     """Price one ticker from the keyed source, clipped to its membership window."""
     token = token or os.environ.get("TIINGO_API_KEY")
+    if not token:
+        return {"status": "NOKEY", "source": KEYED_NAME,
+                "reason": "TIINGO_API_KEY not set in this environment",
+                "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
     lo, hi = membership_window(ticker, iv)
+    # A renamed entity keeps its history under the new symbol, so the old symbol
+    # is priced from the new one - still clipped to the OLD ticker's window, so a
+    # successor that kept trading after the index exit contributes nothing extra.
+    sym = ticker
     last = None
     for attempt in range(retries + 1):
         try:
-            rows = _tiingo_rows(ticker, lo, hi, token) if token else []
+            rows = _tiingo_rows(sym, lo, hi, token) if token else []
             if not token:
                 last = "no TIINGO_API_KEY in env"
             elif not rows:
                 last = "no bars served for this symbol"
+                ren = load_renames().get(ticker) if sym == ticker else None
+                if ren:
+                    # One extra request, and only once: the mapped symbol must not
+                    # map again or the retry budget is spent re-asking the same URL.
+                    sym, last = ren, "no bars served for %s" % ticker
+                    time.sleep(1.0)
+                    continue
             else:
                 write_prices(ticker, rows)
-                return {"status": "OK", "source": KEYED_NAME, "rows": len(rows),
-                        "first": rows[0][0].isoformat(), "last": rows[-1][0].isoformat(),
-                        "window": [lo.isoformat(), hi.isoformat()],
-                        "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+                rec = {"status": "OK", "source": KEYED_NAME, "rows": len(rows),
+                       "first": rows[0][0].isoformat(), "last": rows[-1][0].isoformat(),
+                       "window": [lo.isoformat(), hi.isoformat()],
+                       "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+                if sym != ticker:
+                    rec["mapped_to"] = sym
+                return rec
         except BudgetExhausted as e:
             # Do not record a status: the ticker was never asked. The caller stops.
             return {"status": "BUDGET", "source": KEYED_NAME, "reason": str(e)[:180],
+                    "window": [lo.isoformat(), hi.isoformat()],
+                    "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        except MissingKey:
+            # A cron job runs with an empty environment: finding the key absent is a
+            # CONFIGURATION failure, and writing FAILED for the ticker would convert
+            # it into a fake data verdict (this is how 40 names were nearly marked).
+            return {"status": "NOKEY", "source": KEYED_NAME,
+                    "reason": "TIINGO_API_KEY not set in this environment",
                     "window": [lo.isoformat(), hi.isoformat()],
                     "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
         except Exception as e:  # noqa: BLE001 - network failures are data
@@ -310,11 +370,13 @@ def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None):
     done = ok = 0
     for t in todo:
         rec = fetch_one_keyed(t, retries=retries, iv=iv)
-        if rec.get("status") == "BUDGET":
+        if rec.get("status") in ("BUDGET", "NOKEY"):
             save_manifest(man)
-            print("STOP: keyed source out of hourly quota after %d/%d (%d OK). "
-                  "No record written for %s; re-run after the window resets." % (
-                      done, len(todo), ok, t), flush=True)
+            why = ("out of hourly quota" if rec["status"] == "BUDGET"
+                   else "has no TIINGO_API_KEY in its environment (cron runs empty - "
+                        "source the key file in the crontab line)")
+            print("STOP: keyed source %s after %d/%d (%d OK). No record written for "
+                  "%s; fix the cause and re-run." % (why, done, len(todo), ok, t), flush=True)
             return man
         man[t] = rec
         done += 1

@@ -201,6 +201,50 @@ def test_keyed_quota_reported_as_200_is_not_a_data_verdict(cache, monkeypatch):
         "a budget refusal must not overwrite an existing record"
 
 
+def test_empty_csv_is_no_bars_and_falls_back_to_the_rename(cache, monkeypatch):
+    """`[]` is a real "no data" answer, and it must reach the rename fallback.
+
+    The symbol table says ABC is COR after a 2023 ticker change, so a missing ABC
+    series is priced from COR while staying filed under ABC (that is the ticker the
+    membership snapshots reference).
+    """
+    import urllib.request
+    csv_body = ("date,close,high,low,open,volume,adjClose,adjHigh,adjLow,adjOpen,adjVolume,divCash,splitFac\n"
+                "2020-02-03,20,21,19,20,100,20,21,19,20,100,0,1\n")
+    import types
+    import json as _json
+    real = ic.RENAMES
+    renames = os.path.join(os.path.dirname(real), "_test_renames.json")
+    with open(renames, "w") as fh:
+        _json.dump({"renames": [{"from": "AAA", "to": "ZZZ", "same_entity": True}]}, fh)
+    monkeypatch.setattr(ic, "RENAMES", renames)
+    seen = []
+
+    def fake(url, *a, **k):
+        u = getattr(url, "full_url", url)
+        seen.append(u)
+        return _FakeResponse("[]" if "/AAA/" in u else csv_body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    try:
+        rec = ic.fetch_one_keyed("AAA", token="tok", retries=1)
+    finally:
+        os.remove(renames)
+        monkeypatch.setattr(ic, "RENAMES", real)
+    assert any("/AAA/" in u for u in seen) and any("/ZZZ/" in u for u in seen)
+    assert rec["status"] == "OK" and rec.get("mapped_to") == "ZZZ"
+    assert os.path.exists(ic.price_path("AAA")) and not os.path.exists(ic.price_path("ZZZ")), \
+        "the series is filed under the historical ticker the snapshots use"
+
+
+def test_missing_key_is_a_config_fault_not_a_data_verdict(cache, monkeypatch):
+    monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+    rec = ic.fetch_one_keyed("AAA", token=None, retries=0)
+    assert rec["status"] == "NOKEY"
+    assert "TIINGO_API_KEY" in rec["reason"]
+    assert not os.path.exists(ic.price_path("AAA"))
+
+
 def test_keyed_prices_are_clipped_to_the_membership_window(cache, monkeypatch):
     """A recycled ticker must not import the earlier listing's bars."""
     csv_body = "date,close,high,low,open,volume,adjClose,adjHigh,adjLow,adjOpen,adjVolume,divCash,splitFac\n" \
