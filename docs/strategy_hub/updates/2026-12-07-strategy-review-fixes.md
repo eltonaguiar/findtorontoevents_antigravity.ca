@@ -387,3 +387,50 @@ findings; (b) T1 flips when the first forward trade closes (KYT-06 / KYT-05R sta
 (c) the 5 impossible-return strategies above need their producing engines inspected;
 (d) 5,747 `n/a` symbols + 2,274 synthetic multiplier spellings (NVDA10/TSLA20/LLY14/PM14) remain
 unpriceable — owner re-export, not a fetcher problem.
+
+## Cycle 51 (2026-12-07 11:07-11:40 EST) - ledger pass-through + the 3.12% "impossible" figure withdrawn
+
+**Finding.** Cycle 50 left two open items: get `exit_reason` into the ledger, and inspect the 5 strategies behind
+the 3.12% impossible-return flags. The first turned out to be a one-line plumbing defect, and the second turned
+out to be a measurement error - both resolved from the same root cause.
+
+**Fix 1 - ledger pass-through (`tools/strategy_hub.py::write_all_trades`).** The flattener published six fields
+and dropped every diagnostic the submissions actually carry: `exit_reason` (present on 94,818 of 106,779 trades,
+88.8%), `entry_px`/`exit_px` (99,536, 93.2%), `gross_pct` (99,461, 93.1%), `cost_bps_rt` (88,125, 82.5%) and
+`lev` (4,412, 4.1%). Cycle 50's conclusion "the ledger has NO exit_reason field (absent from all 106,779 raw
+rows)" was true of `all_trades.json` and false of `evidence.trades[]` - the data was there and the exporter was
+discarding it. `ALL_TRADES_COLS` now carries 13 columns. `docs/all_trades_canonical.json` inherits them unchanged
+(canonicalize_ledger.py copies whole dicts), so no separate migration was needed.
+
+**Fix 2 - the achievability metric was measuring the wrong thing (`tools/ledger_reconcile.py`).** Three defects:
+(1) the envelope was unlevered while HERMES-CRYPTO-VOLTREND20 stamps `lev` 0.1-3.0 per trade - leverage-aware,
+that row's flags fall 1,020 -> 332 of 4,412; (2) it pinned entry to the entry bar's OPEN while stamped fills sit
+inside the bar - of 637 remaining flags on the four largest contributors, 633 reproduce their own `net_pct` from
+their own prices to within 0.5 pp (median entry_px/cached close 1.000-1.004), i.e. arithmetic-consistent trades
+flagged by a bad denominator; (3) it sampled 600 of 105,026 dated trades. The 3.12% figure is **withdrawn** and
+the block now carries `withdrawn_claim` so it cannot be requoted by accident; the open-entry envelope is kept
+only as an explicit lower bound (4/352 = 1.14% after the fixes).
+
+**Replacement measure - fill containment (assumption-free).** A stamped `entry_px`/`exit_px` must lie inside the
+range the instrument traded on the stamped day (+/-0.5%). Full ledger 64,137/89,347 (71.78%). Restricted to
+symbols whose cache is demonstrably raw (`entry_px/cached close` = 1.00 early AND late third): **18,603/19,946
+(93.27%)**, 1,343 fills outside their own day's range. Offenders: HERMES-FX-RSI2 364, ET-06 174, ET-09 142,
+CH-A3 128, CH-B3 83, FX-06 81, FX-10 75. Per-row cause <uncertain>.
+
+**New defect found on the way - the price panel is not on one basis.** Per-symbol median `entry_px / cached
+close`: FX pairs, futures and BTC-USD = 1.00 (raw), but SPY 1.121, TLT 1.244, QQQ 1.056, IWM 1.108, MSFT 1.071,
+AAPL 0.937 (dividend-adjusted). Every containment/reconciliation figure that pools symbols compares raw fills
+against adjusted bars; equity/bond containment is <uncertain> until an unadjusted panel is loaded. Published as
+`price_reconciliation.price_basis` so the next run cannot hide it.
+
+**Proof.** Ledger 106,779 -> canonical 105,026 (undated 1,752, duplicates 1, identity holds). Report at
+`docs/ledger_reconciliation.json` now carries `fill_containment`, `fill_containment.raw_basis`, `price_basis`,
+`field_coverage`. Gates: publish_gate PASSED, check_code_links OK (296 rows, 69 staged), accounting identity PASS.
+T4 remains FAIL (price reconciliation 17.6% under the gate's next-open convention) - this cycle changes what T4
+mean, not the gate.
+
+**Next.** (a) re-grade T4 against fill containment instead of the next-open convention, or state both; (b) load an
+unadjusted OHLC panel for SPY/TLT/QQQ/IWM so equity containment becomes measurable; (c) HERMES-FX-RSI2's 364
+outside fills are the single largest real defect and the next lane; (d) T1 flips when the first forward trade
+closes (KYT-06 / KYT-05R start 2026-12-08).
+

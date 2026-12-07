@@ -3294,13 +3294,16 @@ def write_trade_log(recs):
     return path
 
 
-ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct"]
+ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct",
+                   "gross_pct", "cost_bps_rt", "exit_reason", "hold_days",
+                   "entry_px", "exit_px", "lev"]
 
 
 def write_all_trades(rows, hub_dir=None):
     """Consolidate every row's evidence.trades[] into one strict-JSON + CSV pair.
 
-    Each trade becomes {strategy_id, symbol, side, entry_ts, exit_ts, net_pct}.
+    Each trade carries the identity fields plus the diagnostic pass-through
+    (gross_pct, cost_bps_rt, exit_reason, hold_days, entry_px, exit_px, lev).
     Trades go through _normalize_trade() - the same canonicalisation the
     rendered rows use - so symbols/sides here match the page, and the JSON is
     written with allow_nan=False after _json_safe(), so it is strict JSON.
@@ -3318,6 +3321,20 @@ def write_all_trades(rows, hub_dir=None):
                 "entry_ts": nx.get("entry_ts") or nx.get("signal_ts") or nx.get("entry_date"),
                 "exit_ts": nx.get("exit_ts") or nx.get("exit_date"),
                 "net_pct": nx.get("net_pct"),
+                # Diagnostic pass-through. The ledger used to publish six fields, which
+                # silently dropped the exit reason (present on 88.8% of the evidence
+                # trades), the fill prices (93.2%), the gross return and the engine's
+                # leverage multiplier (lev, 4,412 rows). Every audit that then tried to
+                # re-derive a trade from all_trades.json reported "absent" for fields the
+                # submissions actually carry, and the achievability test compared a
+                # leveraged return against an unlevered price envelope.
+                "gross_pct": nx.get("gross_pct"),
+                "cost_bps_rt": nx.get("cost_bps_rt"),
+                "exit_reason": nx.get("exit_reason"),
+                "hold_days": nx.get("hold_days"),
+                "entry_px": nx.get("entry_px"),
+                "exit_px": nx.get("exit_px"),
+                "lev": nx.get("lev") if nx.get("lev") is not None else nx.get("scale"),
             })
     recs.sort(key=lambda r: (str(r["strategy_id"] or ""), str(r["entry_ts"] or ""),
                              str(r["exit_ts"] or "")))
