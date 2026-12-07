@@ -870,6 +870,30 @@ def seed_self():
     return path
 
 
+def _window_span(w):
+    """First and last calendar date in a declared window string, or None.
+
+    Submission windows are free text ("2009-12-28 to 2025-12-26", "2017-11 to
+    2026-12"). Only a string that yields two valid dates is a date CLAIM the
+    ledger can contradict; descriptive labels ("last 60d", "panel history")
+    return None and are left untouched.
+    """
+    ds = re.findall(r"(\d{4})-(\d{2})(?:-(\d{2}))?", str(w or ""))
+    if len(ds) < 2:
+        return None
+
+    def _mk(x):
+        try:
+            return _dt.date(int(x[0]), int(x[1]), int(x[2] or 1))
+        except ValueError:
+            return None
+
+    a, b = _mk(ds[0]), _mk(ds[-1])
+    if a is None or b is None:
+        return None
+    return a, b
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -945,6 +969,35 @@ def reclassify_from_trades(rows, default_tier=None):
                 else "trade-level (no trade carries a date)")
             ev["n_clusters"] = _cs.get("n_clusters")
             ev["design_effect"] = _cs.get("design_effect")
+            # The declared analysis window is a submission claim; the ledger is
+            # evidence. Publish the ledger span for every row, and when a DATED
+            # declared window contradicts it by more than a month, show the ledger
+            # span and keep the claim as declared_window (the drilldown renders
+            # both, so the contradiction is visible instead of silently repeated).
+            _dent = [_trade_entry_key(t) for t in tr if _trade_entry_key(t)]
+            _dext = [_trade_exit_key(t) for t in tr if _trade_exit_key(t)]
+            if _dent:
+                _w_from = min(str(x)[:10] for x in _dent)
+                _w_to = (max(str(x)[:10] for x in _dext) if _dext
+                         else max(str(x)[:10] for x in _dent))
+                _ledger_win = "%s..%s" % (_w_from, _w_to)
+                ev["window_ledger"] = _ledger_win
+                _dw = ev.get("window")
+                _decl = _window_span(_dw)
+                if _decl is not None:
+                    try:
+                        _gap = max(
+                            abs((_decl[0] - _dt.date.fromisoformat(_w_from)).days),
+                            abs((_decl[1] - _dt.date.fromisoformat(_w_to)).days))
+                    except ValueError:
+                        _gap = None
+                    if _gap is not None and _gap > 31:
+                        ev["declared_window"] = _dw
+                        ev["window"] = _ledger_win
+                        ev["window_note"] = (
+                            "declared window %r disagrees with the ledger span %s by "
+                            "%d days; the page shows the ledger span"
+                            % (_dw, _ledger_win, _gap))
             # Always recompute PF from ledger sums (never trust a submitted PF, and
             # never use win-count/loss-sum — that printed 0.28/0.48 on 2.x books).
             headline_pf = ev.get("pf")
@@ -3881,7 +3934,10 @@ def render(rows, errors, agents):
             "side": s["side"], "rule": s["rule"], "falsifier": s["falsifier"],
             "hold": s.get("hold"), "cost_bps_rt": s.get("cost_bps_rt"), "horizon": _hz,
             "required_n": s.get("required_n"), "data_source": s.get("data_source"),
-            "window": evd.get("window"), "universe": evd.get("universe"),
+            "window": evd.get("window"), "window_ledger": evd.get("window_ledger"),
+            "declared_window": evd.get("declared_window"),
+            "window_note": evd.get("window_note"),
+            "universe": evd.get("universe"),
             "symbols": sorted({x.get("symbol") for x in (evd.get("trades") or []) if x.get("symbol")})[:15],
             "open_pick": open_pick_of(s),
             "status_source": s.get("status_source"), "source_file": s.get("source_file"),
@@ -5063,6 +5119,8 @@ __NAV_JS__
     if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
     h+=k('data',d.data_source)+k('window',d.window)+k('universe',Array.isArray(d.universe)?d.universe.join(', '):d.universe);
+    if(d.window_note){h+='<div><span class="k">window check</span><span class="stale">'+esc(d.window_note)+'</span></div>';}
+    else if(d.window_ledger){h+=k('ledger span',d.window_ledger);}
     h+=k('symbols',(d.symbols||[]).join(', '));
     h+='<div><span class="k">code</span>'+(d.code_path
       ?(d.code_ok?('<a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/'+esc(d.code_path)+'" target="_blank">'+esc(d.code_path)+'</a>')
@@ -5314,6 +5372,9 @@ def write_units_summary(payload):
             "excess_ann_pct_per_year": b.get("excess_ann_pct"),
             "benchmark": b.get("benchmark"),
             "window": ev.get("window"),
+            "window_ledger": ev.get("window_ledger"),
+            "declared_window": ev.get("declared_window"),
+            "window_note": ev.get("window_note"),
             "last_closed_trade": _last.date().isoformat() if _last else None,
             "staleness_days": staleness_days(s),
             "is_n": ((det or {}).get("is") or {}).get("n"),

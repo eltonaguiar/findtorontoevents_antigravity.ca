@@ -1405,3 +1405,38 @@ All blocks are BACKTEST tier; nothing here is forward evidence.
 - Next: R18's owner rewrites its falsifier as a testable clause (then drop the allowlist entry);
   BOND/FOREX forward windows remain data acquisition; the five single-trade ACCUMULATING rows
   (T-* / LAB-MEMECOIN) cannot carry a benchmark by design (n<5, documented rule).
+
+## Cycle 33 (2026-12-06 22:45 EST) — declared window vs ledger span reconciled on 15 rows
+
+- Finding: `evidence.window` is a submission CLAIM; the ledger's first entry and last exit are the
+  span the evidence actually covers. On 15 rows the claim contradicted the row's own ledger by more
+  than a month, while the benchmark block on the SAME row was computed over the ledger span — so one
+  row displayed two different windows. Worst cases: FX-05 / CM-02 declare `2000-08-30..2026-06-08`
+  while their trades run 1996-10-30..2026-11-30/12-01 (1,400 days off); CR-04 declares
+  `2017-11 to 2026-12` against trades starting 2014-11-16 (1,081 days); PC-09 35d, PC-01_rv5 669d,
+  PC-11_rsi50 366d, LAB-* 290d, HERMES-CRYPTO-FUNDING-CARRY 298d. Detected by parsing every dated
+  window and recomputing the ledger span (min entry, max exit) across all three date-key families.
+- Fix (generator): `reclassify_from_trades` now derives `evidence.window_ledger` for every row with
+  trades (237/237) and, when a DATE-PARSABLE declared window disagrees with it by >31 days, publishes
+  the ledger span as `window` while keeping the claim as `declared_window` + `window_note`; the
+  drilldown renders the note as a "window check" line. Descriptive labels ("last 60d",
+  "panel history", "last 2y") are not date claims and are left untouched (86 rows).
+- Gate (review repo): `tools/publish_gate.py` section 5 (hard) fails when a row's dated
+  `evidence.window` still contradicts its ledger span and was not reconciled — so a stale-generator
+  regen cannot re-publish the mismatch. Metric `window_claim_mismatch`.
+  Both-ways proof: shipped hub rc0 `136 dated window(s) checked, all consistent`; injected CR-04
+  (declared claim restored, marker removed) rc1 naming `CR-04 (1081d)`; restored hub rc0 again.
+- Regen: 296 rows / 52 agents / 0 validation errors / 109,084 trades; status mix unchanged
+  (ELIM 100, ACCUM 70, BLOCKED 34, CAND 58, OBSERVE 22, GATE 4, RETIRED 8). Core fields (n, mean, t,
+  t_iid, pf, t_source, status, benchmark verdict) show 0 drift vs the committed hub — the diff is
+  the 15 window swaps plus the new window_ledger keys.
+- Gates: fte `tools/ci_anchor_gate.py` 4/4 OK (8.6/11.9/-0.1/9.0); `--check` rc2 baseline (R18 only,
+  allowlisted); review js_lint PASS, code-links 69 staged / 0 missing, ledger CRITICAL 0,
+  publish_gate PASSED (109,077 ledger rows, null_exit 8.35%, duplicate 2.15%, unparsed 28, window
+  claim mismatch 0).
+- Files: fte `tools/strategy_hub.py` + regenerated `docs/strategy_hub/{strategies_hub.json,
+  strategies.html, strategies.json}`; review repo `tools/publish_gate.py` + the mirrored three.
+  `drilldown_v4.html` / `trade_log.csv` / `all_trades.json` unchanged (no trades moved).
+- Next: R18 owner rewrites its falsifier as a testable clause (then drop the allowlist entry);
+  BOND/FOREX forward windows remain data acquisition; rows with descriptive-only windows could gain
+  a rendered ledger span in the table itself (currently only in the drilldown).
