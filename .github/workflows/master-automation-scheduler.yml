@@ -194,8 +194,16 @@ jobs:
             exit 0
           fi
           git commit -m "Hourly update with ML enhancement: $(date +%H:%M) [skip ci]"
+          # 2026-12-07: this loop never checked safe_push.sh's exit status, so it
+          # ALWAYS ran all 3 attempts and then `exit 1` — even when attempt 1
+          # pushed. Run 47770730498 logged "Pushed successfully on attempt 1"
+          # followed by "Push retry 3 failed" and reddened the hourly job on a
+          # successful push. Break on success; only fail if every attempt failed.
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh
+            if bash .github/scripts/safe_push.sh; then
+              echo "Push succeeded on attempt $i"
+              exit 0
+            fi
             echo "Push retry $i failed"
             sleep $((i * 4))
           done

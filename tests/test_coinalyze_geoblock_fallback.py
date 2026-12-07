@@ -111,6 +111,7 @@ def bybit_only(monkeypatch):
     monkeypatch.setattr(cz, "requests", types.SimpleNamespace(get=fake_get))
     monkeypatch.setattr(cz, "_cache", {})
     monkeypatch.setattr(cz, "_FAPI_GEOBLOCKED", False)
+    monkeypatch.setattr(cz, "_BYBIT_UNAVAILABLE", False)
     return state
 
 
@@ -158,8 +159,38 @@ def test_all_sources_down_returns_neutral_defaults(monkeypatch):
     monkeypatch.setattr(cz, "requests", types.SimpleNamespace(get=fake_get))
     monkeypatch.setattr(cz, "_cache", {})
     monkeypatch.setattr(cz, "_FAPI_GEOBLOCKED", False)
+    monkeypatch.setattr(cz, "_BYBIT_UNAVAILABLE", False)
 
     snap = cz.get_derivatives_snapshot("BTCUSDT")
     assert snap["oi"] == 0
     assert snap["oi_change_24h"] == 0
     assert snap["long_short_ratio"] == pytest.approx(1.0)
+
+
+def test_blocked_bybit_is_probed_only_once(monkeypatch):
+    """A Cloudflare 403 from api.bybit.com must not be retried per symbol.
+
+    alpha-engine-fast run 47769189578 logged 259 Bybit 403s and zero successes:
+    GitHub-hosted runners are blocked, so every symbol paid a doomed round trip.
+    """
+    calls = {"n": 0}
+
+    def fake_get(url, params=None, timeout=None):
+        if "binance.com" in url:
+            return _FakeResp(451, {})
+        calls["n"] += 1
+        return _FakeResp(403, {"retmsg": "Forbidden"})
+
+    monkeypatch.setattr(cz, "requests", types.SimpleNamespace(get=fake_get))
+    monkeypatch.setattr(cz, "_cache", {})
+    monkeypatch.setattr(cz, "_FAPI_GEOBLOCKED", False)
+    monkeypatch.setattr(cz, "_BYBIT_UNAVAILABLE", False)
+
+    for symbol in ("BTCUSDT", "ETHUSDT", "SOLUSDT", "ADAUSDT", "XRPUSDT"):
+        snap = cz.get_derivatives_snapshot(symbol)
+        assert snap["oi"] == 0  # degrades to defaults, as documented
+
+    assert cz._BYBIT_UNAVAILABLE is True
+    assert calls["n"] == 1, (
+        f"expected one Bybit probe before the breaker, got {calls['n']}"
+    )

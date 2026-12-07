@@ -2299,6 +2299,30 @@ BINANCE_SPOT_HOSTS = [
     "https://api.binance.com",
 ]
 
+# Quote assets Binance spot actually lists.
+#
+# TIER1_STRATEGIES carries the `passed_pairs` from each strategy's backtest, and
+# the equity/ETF ships (VTADXRsi2ETF, VTPatternSweep, VTThematicETFMomentum, ...)
+# list SPY/QQQ/NVDA/XBI. Binance has no equities symbol at all, so every one of
+# them walked all three hosts and died with
+#   "Binance spot /api/v3/klines {'symbol': 'NVDA', ...}: all hosts failed, last=451"
+# (run 47769186234: 22 such errors). The host rotation cannot help — the symbol
+# is wrong on every host — so filter them out before fetching.
+CRYPTO_QUOTE_ASSETS = ("USDT", "USDC", "FDUSD", "TUSD", "BUSD", "BTC", "ETH", "BNB")
+
+
+def is_binance_spot_symbol(symbol: str) -> bool:
+    """True if `symbol` is a pair Binance spot can serve (crypto only).
+
+    Binance spot uses the concatenated form (BTCUSDT), never dashes, so a
+    `BTC-USD`-style pair is rejected as well — it would 404/451 just like SPY.
+    No registered Tier-1 strategy uses dashed pairs, so nothing is lost.
+    """
+    s = (symbol or "").strip().upper()
+    if not s or "-" in s or "/" in s:
+        return False
+    return any(s.endswith(q) and len(s) > len(q) for q in CRYPTO_QUOTE_ASSETS)
+
 
 def _binance_spot_get(path: str, params: dict, timeout: int = 15):
     """GET a spot endpoint, walking the host list until one answers."""
@@ -2695,7 +2719,20 @@ def scan_for_signals():
         # Determine which symbols to scan (best pair + all passed pairs)
         scan_symbols = list(set([info["best_pair"]] + info.get("passed_pairs", [])))
 
-        for symbol in scan_symbols:
+        # Equity/ETF pairs are registered from stock backtests; Binance spot has
+        # no such symbols, so asking for them only produced 451s on all hosts.
+        tradable = [s for s in scan_symbols if is_binance_spot_symbol(s)]
+        untradable = sorted(s for s in scan_symbols if s not in tradable)
+        if untradable:
+            print(
+                f"  skip non-crypto pair(s): {', '.join(untradable)} "
+                "(Binance spot serves crypto only — no equity feed in this scanner)"
+            )
+        if not tradable:
+            print("  SKIP — registered on equities only, nothing to fetch here")
+            continue
+
+        for symbol in tradable:
             if has_open_trade(class_name, symbol):
                 print(f"  {symbol}: already has open trade, skip")
                 continue

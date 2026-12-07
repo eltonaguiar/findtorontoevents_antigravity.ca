@@ -44,6 +44,14 @@ _last_request_ts: float = 0.0
 # call goes straight to Bybit for the rest of the process.
 _FAPI_GEOBLOCKED = False
 
+# Bybit is the only fallback, and it is NOT reachable from GitHub Actions either:
+# api.bybit.com sits behind Cloudflare and answers **HTTP 403** to hosted-runner
+# IPs. alpha-engine-fast run 47769189578 (2026-12-07) logged 259 x
+# "Bybit API error /v5/market/open-interest: 403" with zero successes — one
+# doomed request per symbol per endpoint, which also burned the snapshot budget.
+# Same treatment as fapi: probe once, then stop trying for the rest of the run.
+_BYBIT_UNAVAILABLE = False
+
 
 def _rate_limit():
     """Enforce max 10 requests/second."""
@@ -107,12 +115,30 @@ def _binance_get(path: str, params: dict | None = None) -> dict | list | None:
 
 
 def _bybit_get(path: str, params: dict | None = None) -> dict | list | None:
-    """GET from Bybit v5 public API. Returns the `result` payload or None."""
+    """GET from Bybit v5 public API. Returns the `result` payload or None.
+
+    Returns None immediately once Bybit is known to be blocked from this host,
+    so a Cloudflare 403 costs one request per process instead of ~260.
+    """
+    global _BYBIT_UNAVAILABLE
+    if _BYBIT_UNAVAILABLE:
+        return None
+
     _rate_limit()
     try:
         resp = requests.get(
             f"{BYBIT_BASE}{path}", params=params, timeout=REQUEST_TIMEOUT
         )
+        if resp.status_code in (401, 403, 451):
+            _BYBIT_UNAVAILABLE = True
+            logger.warning(
+                "Bybit unreachable from this host (HTTP %s) on %s — no derivatives "
+                "fallback for the rest of this run (set COINALYZE_API_KEY to get "
+                "open interest / funding off a non-IP-blocked source)",
+                resp.status_code,
+                path,
+            )
+            return None
         resp.raise_for_status()
         payload = resp.json()
     except Exception as e:

@@ -2,7 +2,8 @@
 
 Date: 2026-12-07
 Scope: full-log review of scheduled GitHub Actions workflows. This batch covers the
-"green run, broken work" defects the previous sweep listed as *reported-not-fixed*.
+"green run, broken work" defects the previous sweep listed as *reported-not-fixed*,
+plus the follow-up layer those fixes exposed (§6-§8).
 
 Every defect below was found by pulling the **complete** log of the latest run
 (`gh run view <id> --log`), not by looking at the conclusion badge. All six runs had
@@ -157,6 +158,107 @@ log for the string.
 
 ---
 
+## 6. `master-automation-scheduler` — hourly commit step failed on a *successful* push
+
+**Run:** `47770730498` (2026-12-07 07:19Z), job `hourly-tasks`, **failure** — the first
+run after the §1 fix, which is exactly why it surfaced.
+
+**Evidence:**
+
+```
+Already up to date.
+Everything up-to-date
+Pushed successfully on attempt 1
+Push retry 3 failed
+##[error]Failed to push hourly updates after retries
+##[error]Process completed with exit code 1.
+```
+
+**Cause:** the retry wrapper never checked `safe_push.sh`'s exit status:
+
+```bash
+for i in 1 2 3; do
+  bash .github/scripts/safe_push.sh
+  echo "Push retry $i failed"
+  sleep $((i * 4))
+done
+echo "::error::Failed to push hourly updates after retries"
+exit 1
+```
+
+All three attempts ran regardless of the outcome, then the step declared failure
+unconditionally. So the hourly job could only ever be red — it was the `sys.exit(1)`
+fix from §1 that made this visible instead of hidden behind a swallowed error.
+
+**Fix (`.github/workflows/master-automation-scheduler.yml`):** `if bash …safe_push.sh; then
+… exit 0; fi` inside the loop; the `::error::`+`exit 1` tail now only runs when all three
+attempts genuinely failed. Local simulation of both branches: first-push-success exits 0
+without retrying; all-fail exits 1 after three attempts.
+
+---
+
+## 7. `forward-tracking-v2` — same missing success check (warns on a working push)
+
+**Cause:** identical pattern; it ran all 3 attempts and always emitted
+`::warning::Failed to push after 3 attempts`, so a successful push looked like a failure
+and the step burned two extra push cycles every run.
+
+**Fix (`.github/workflows/forward-tracking-v2.yml`):** `if bash …safe_push.sh; then
+… exit 0; fi`, and a real failure is now `::error::` + `exit 1` rather than a warning —
+unpushed `forward_stats.json` means `main` silently misses the update.
+
+`genome-daily-pipeline.yml` was checked and already had the correct
+`if bash …safe_push.sh; then exit 0; fi` form; no change needed.
+
+---
+
+## 8. Follow-up defects found while verifying §3 and §4 in the completed runs
+
+Both fixes *did* change behaviour, and the new logs exposed the next layer.
+
+### 8a. `forward-signal-scanner` — 451s were equities on a crypto endpoint, not a geo-block
+
+**Run:** `47769186234`, **success**. All 22 `all hosts failed, last=451` errors name
+**stock tickers**: `NVDA`, `AMZN`, `MSFT`, `SPY`, `QQQ`, `XLK`, `GOOGL`, `XLE`, `XLF`,
+`XLV`, `META`, `XME`, `XHB`, `XRT`, `ARKK`, `XBI`, `IBB`, `SMH`.
+
+**Cause:** `TIER1_STRATEGIES` carries each strategy's backtest pairs, and the equity/ETF
+ships list `SPY`/`QQQ`/`NVDA`/… The scanner fetched **every** pair from Binance **spot**
+klines, which lists crypto only. The §3 host rotation cannot help — the symbol does not
+exist on any host.
+
+**Fix (`incubator/backtest_team/forward_signal_scanner.py`):** `is_binance_spot_symbol()`
+gates the scan to crypto pairs (`USDT`/`USDC`/`FDUSD`/`TUSD`/`BUSD`/`BTC`/`ETH`/`BNB`
+quotes, no dashed pairs — Binance has none); untradable pairs are reported once per
+strategy and an equity-only strategy is skipped with a clear message instead of three
+doomed requests. No registered pair uses a dashed form, so nothing tradable is dropped.
+
+### 8b. `alpha-engine-fast` — Bybit is Cloudflare-blocked from hosted runners (259 × 403)
+
+**Run:** `47769189578`, **success**. The §4 breaker worked exactly as designed:
+
+```
+Binance Futures geo-blocked (HTTP 451) on /fapi/v1/openInterest — using Bybit for the rest of this run
+```
+
+…once, instead of 472 times. But the Bybit fallback then produced **259 × 403**
+(`227 × /v5/market/open-interest`, `16 × /v5/market/account-ratio`, 0 successes). The
+same request returns HTTP 200 from a residential IP, so this is Cloudflare blocking
+GitHub-hosted runner IPs, not a bad symbol or parameter.
+
+**Fix (`alpha_engine/coinalyze_client.py`):** `_BYBIT_UNAVAILABLE` breaker — a single
+401/403/451 from `api.bybit.com` stops all further Bybit calls for the process and logs
+one line naming the remedy. 259 doomed requests per run become 1.
+
+**Not fixed — needs an owner decision:** with fapi geo-blocked and Bybit blocked at the
+edge, there is **no IP-based derivatives source from CI**. OI/funding/long-short are
+reported as neutral defaults, which is why strategies consuming them look inert.
+`coinalyze_client.py` already implements a key-based Coinalyze path
+(`COINALYZE_API_KEY`, `COINALYZE_BASE`) — setting that secret in the workflow is the real
+decision, and it cannot be verified from here without the key.
+
+---
+
 ## Verification performed
 
 | check | command | result |
@@ -165,7 +267,10 @@ log for the string.
 | Workflow YAML | `yaml.safe_load` on all three edited workflows | OK, job lists intact |
 | Shell syntax | `bash -n .github/scripts/safe_push.sh` | OK |
 | Workflow lint | `actionlint` on the three workflows | only 2 pre-existing `SC2015` info notes (unrelated `git diff … && … \|\| …` lines) |
-| New unit tests | `pytest tests/test_coinalyze_geoblock_fallback.py -q` | 4 passed |
+| New unit tests | `pytest tests/test_coinalyze_geoblock_fallback.py -q` | 5 passed |
+| Symbol filter tests | `pytest tests/test_forward_scanner_symbol_filter.py -q` | 20 passed |
+| Push-loop control flow | local stub matrix: first-attempt success ⇒ rc=0 no retry; all-fail ⇒ rc=1 after 3 | OK |
+| Workflow lint (batch 2 files) | `actionlint master-automation-scheduler.yml forward-tracking-v2.yml` | only the same 2 pre-existing `SC2015` info notes |
 | 403 detector | inline grep matrix over 4 sample messages | aborts on real 403/401, still retries transient errors |
 
 ## Reported, not fixed (needs a product decision)
