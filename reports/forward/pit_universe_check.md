@@ -1,6 +1,6 @@
 # Point-in-time universe check — equity momentum frontier entries
 
-Generated 2026-12-07T20:02:54+00:00 UTC · universe: **membership** · 16 panel symbols (762 priced constituents) · cost 10 bps · hold 63 bars · gate clustered t ≥ 2.69
+Generated 2026-12-07T21:03:02+00:00 UTC · universe: **membership** · 16 panel symbols (762 priced constituents) · cost 10 bps · hold 63 bars · gate clustered t ≥ 2.69
 
 The registered specs rank a fixed AAPL/MSFT/NVDA set chosen in 2026. This re-runs the same rule on the names that were actually eligible at each entry date, so the ranking cannot use hindsight.
 
@@ -11,20 +11,20 @@ The registered specs rank a fixed AAPL/MSFT/NVDA set chosen in 2026. This re-run
 | `lb21_top1` | 8.93 | 371 | 7.2 | 1.78 | 371 | 72.6% (min 54.8%) | **UNIVERSE_DEPENDENT** |
 | `lb21_top2` | 8.08 | 742 | 5.36 | 2.32 | 371 | 72.6% (min 54.8%) | **UNIVERSE_DEPENDENT** |
 | `lb63_top1` | 9.25 | 371 | 7.0 | 3.49 | 371 | 72.6% (min 54.8%) | **HOLDS_ON_PIT_UNIVERSE** |
-| `lb63_top2` | 8.31 | 742 | 5.89 | 4.71 | 371 | 72.6% (min 54.8%) | **HOLDS_ON_PIT_UNIVERSE** |
+| `lb63_top2` | 8.32 | 742 | 5.89 | 4.71 | 371 | 72.6% (min 54.8%) | **HOLDS_ON_PIT_UNIVERSE** |
 | `lb126_top1` | 8.66 | 371 | 6.63 | 3.68 | 371 | 72.6% (min 54.8%) | **HOLDS_ON_PIT_UNIVERSE** |
-| `lb126_top2` | 8.17 | 742 | 7.18 | 5.53 | 371 | 72.6% (min 54.8%) | **HOLDS_ON_PIT_UNIVERSE** |
+| `lb126_top2` | 8.18 | 742 | 7.18 | 5.53 | 371 | 72.6% (min 54.8%) | **HOLDS_ON_PIT_UNIVERSE** |
 
 ## Panel universe (comparison)
 
 | spec | fixed-3 n | fixed-3 clustered t | panel n | panel mean | panel clustered t | clusters | median eligible | verdict |
 |---|---|---|---|---|---|---|---|---|
-| `lb21_top1` | 488 | 8.93 | 488 | 6.29 | 5.91 | 488 | 11 | HOLDS_ON_PIT_UNIVERSE |
-| `lb21_top2` | 668 | 8.08 | 810 | 4.95 | 6.3 | 405 | 11 | HOLDS_ON_PIT_UNIVERSE |
+| `lb21_top1` | 488 | 8.93 | 488 | 6.29 | 5.9 | 488 | 11 | HOLDS_ON_PIT_UNIVERSE |
+| `lb21_top2` | 668 | 8.08 | 810 | 4.95 | 6.29 | 405 | 11 | HOLDS_ON_PIT_UNIVERSE |
 | `lb63_top1` | 486 | 9.25 | 486 | 7.68 | 7.19 | 486 | 11 | HOLDS_ON_PIT_UNIVERSE |
-| `lb63_top2` | 664 | 8.31 | 806 | 5.94 | 7.23 | 403 | 11 | HOLDS_ON_PIT_UNIVERSE |
-| `lb126_top1` | 483 | 8.66 | 483 | 7.23 | 6.67 | 483 | 10 | HOLDS_ON_PIT_UNIVERSE |
-| `lb126_top2` | 658 | 8.17 | 800 | 6.28 | 7.86 | 400 | 10 | HOLDS_ON_PIT_UNIVERSE |
+| `lb63_top2` | 664 | 8.32 | 806 | 5.94 | 7.24 | 403 | 11 | HOLDS_ON_PIT_UNIVERSE |
+| `lb126_top1` | 483 | 8.66 | 483 | 7.24 | 6.67 | 483 | 10 | HOLDS_ON_PIT_UNIVERSE |
+| `lb126_top2` | 658 | 8.18 | 800 | 6.28 | 7.87 | 400 | 10 | HOLDS_ON_PIT_UNIVERSE |
 
 ## Delisting coverage — what the membership test still cannot see
 
