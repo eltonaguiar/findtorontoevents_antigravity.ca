@@ -37,6 +37,9 @@ from tools.cost_readers import (  # noqa: E402
     COST_UNDECLARED, MissingCostError, UNAVAILABLE, cost_display, resolve_cost,
 )
 from tools.hub_variation_lab import bonferroni_t  # noqa: E402  (the ONE hurdle derivation)
+from tools.forward_horizon import (  # noqa: E402  (the ONE horizon derivation)
+    check as horizon_check, kill_verdict, state as horizon_state,
+)
 
 FWD_NAME = "docs/strategy_hub/prereg_forward.json"
 HUB = os.path.join(ROOT, "docs", "strategy_hub")
@@ -321,7 +324,15 @@ def build(now, defs_path=None, fwd_path=None, max_mark_age_days=DEFAULT_MAX_MARK
         if t.get("id") in retired:
             continue          # retired trial: it stays in the denominator, not the page
         g = gtests.get(t.get("id")) or {}
+        hz = g.get("horizon")
         pr = progress(t, now)
+        h_state = horizon_state(hz, now, t.get("n"))
+        verdict = t.get("verdict")
+        if h_state == "EVIDENCE_KILL":
+            # The filed rule: at the fixed horizon an unmet sample minimum is a kill,
+            # not a longer wait. The runner has no horizon, so the published verdict is
+            # replaced here rather than left reading INSUFFICIENT_N forever.
+            verdict = kill_verdict(hz, t.get("n"))
         out["tests"].append({
             "id": t.get("id"), "family": t.get("family"), "params": t.get("params"),
             "asset_class": t.get("asset_class"), "universe": t.get("universe"),
@@ -339,8 +350,10 @@ def build(now, defs_path=None, fwd_path=None, max_mark_age_days=DEFAULT_MAX_MARK
                           "mean_net_pct", "t", "pf", "win_pct", "first", "last",
                           "max_dd_pct", "open_positions")},
             "progress": pr,
+            "horizon": hz,
+            "horizon_state": h_state,
             "gates": gate_state(t),
-            "verdict": t.get("verdict"),
+            "verdict": verdict,
             "errors": t.get("errors") or [],
         })
     out["caveats"] = f.get("caveats") or []
@@ -350,6 +363,9 @@ def build(now, defs_path=None, fwd_path=None, max_mark_age_days=DEFAULT_MAX_MARK
     # The mark clause needs a calendar day: `now` is the day the artifact is stamped with.
     gen_day = now.date() if hasattr(now, "date") else now
     problems += audit_marks(out["tests"], gen_day, max_mark_age_days)
+    # A test with no frozen horizon (or one that no longer reproduces from its filed
+    # in-sample block) has no date at which the evidence kill can fire.
+    problems += horizon_check(d)
     declared_trials = (d.get("multiple_testing") or {}).get("family_trials") or {}
     computed_trials = family_denominators(d)
     fams = {g.get("family") for g in gates.values() if g.get("family")} | set(computed_trials)
@@ -363,6 +379,11 @@ def build(now, defs_path=None, fwd_path=None, max_mark_age_days=DEFAULT_MAX_MARK
         "tests": {tid: {k: g.get(k) for k in
                         ("family", "trials", "filed_t_min", "t_min")}
                   for tid, g in sorted(gates.items())},
+        "horizons": {t["id"]: {"end_date": (t.get("horizon") or {}).get("end_date"),
+                               "horizon_days": (t.get("horizon") or {}).get("horizon_days"),
+                               "method": (t.get("horizon") or {}).get("method"),
+                               "state": t.get("horizon_state")}
+                     for t in out["tests"]},
         "checked_by": ("this writer at write time; twin gate "
                        "tools/forward_progress_parity.py in the review repo"),
     }
@@ -436,6 +457,16 @@ def rows_html(tests):
                 pr["eta_days"], pr.get("rate_per_day"))
         if pr.get("pace_note"):
             eta = "<span class='lag'>%s</span>" % html.escape(pr["pace_note"])
+        hz = t.get("horizon") or {}
+        if hz.get("end_date"):
+            # The pace date above MOVES with realized progress; this one is filed and
+            # frozen. Printed together so a reader can tell a projection from a deadline.
+            eta += ("<br><span class='sub'>fixed horizon %s (%s d, %s)</span>"
+                    % (html.escape(str(hz["end_date"])), hz.get("horizon_days"),
+                       html.escape(str(hz.get("method")))))
+        else:
+            eta += ("<br><span class='lag'>fixed horizon UNKNOWN &mdash; no filed "
+                    "horizon block</span>")
         p = t.get("params") or {}
         gate_cells = "".join(
             "<span class='%s'>%s</span>" % (

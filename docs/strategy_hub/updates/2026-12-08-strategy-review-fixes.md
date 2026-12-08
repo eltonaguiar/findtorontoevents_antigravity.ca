@@ -736,3 +736,62 @@ instrument field at all.
 - NEXT: re-run `tools/forward_progress_parity.py --check` each cycle (the 6-hourly sync can
   move the artifact); (e) legs[] stamping is the largest remaining hub-data item.
 
+
+## Cycle 80 (2026-12-08 15:28-16:05 EST) - the evidence-kill rule had no date to fire at
+
+- FINDING (item (a) closed). `docs/FORWARD_CLAIM_RULES.md` names an evidence kill: "at the
+  fixed horizon, the sample minimum or the pre-declared criterion is unmet -> remain
+  research-only; no post-hoc extension". No forward test filed a horizon, so the rule was
+  unevaluable on every surface:
+  * `kyt_preregistrations.json` fixed the gate (min_closed_trades/t_min/pf_min) per test but
+    no date at which an unmet sample becomes a failure -- all 8 live tests, measured;
+  * the only date any page could print was `progress.eta_date`, extrapolated from REALIZED
+    pace (KT-05 prints eta 2030-08-30), so a stalling test postpones its own deadline every
+    time it stalls and the kill can never fire;
+  * the rules doc also says "extending a horizon after seeing the result is the failure mode
+    these rules exist to prevent" -- with nothing filed there was nothing to extend.
+- FIX (one derivation, both repos, frozen at registration):
+  * NEW tools/forward_horizon.py: end_date = forward_start + clamp(ceil(min_n*span_days/n_insample),
+    180, 1825); span from the FILED in-sample `first`/`last` or `window` "a..b"; a test filing
+    no span gets the cap with method=default_cap and NO invented rate/implied figure. `check()`
+    re-derives every block from the same filed inputs, so editing `in_sample` (or the deadline)
+    after registration is a defect, not a new horizon. `state()` = N_MET/EVIDENCE_KILL/PRE_HORIZON
+    evaluated at the artifact's own generated_at; `kill_verdict()` is the single kill wording.
+  * Registry: `horizon` block stamped on all 8 live tests (declared_at 2026-12-08T20:31:48Z):
+    PR-01 2031-10-15 (1777 d, rate_derived), PR-02 2030-11-24 (1452), KYT-01 2031-01-14 (1502),
+    KYT-02 2031-04-12 (1590), KYT-03 2031-10-03 (1764), KYT-04 2031-12-03 (1825,
+    rate_derived_capped: its own rate implies 2764 d), KYT-05 2031-06-18 (1825, default_cap: the
+    manifest files no in-sample span), KYT-06 2031-11-06 (1794).
+  * Writer tools/hub_forward_progress.py: publishes `horizon` + `horizon_state` per test and a
+    `gate_provenance.horizons` map; refuses to publish a registry test with no/moved block; a
+    test past its horizon below min_n gets the EVIDENCE_KILL verdict instead of INSUFFICIENT_N;
+    the page prints "fixed horizon <date> (N d, method)" beside the pace projection so a
+    projection and a deadline are never confused (today: 0 verdicts change, all 8 PRE_HORIZON).
+- HONEST CONSEQUENCE: at their own filed trade rates these rules need 1452-2764 days to close
+  100 forward trades, so the horizon caps at 1825 d (5 y) and every kill date lands 2030-2031.
+  That is the measurement: a 100-trade forward gate on a ~21-40 trade/yr rule is a five-year
+  clock, and the page now says so with a date instead of "insufficient n" forever.
+- VERIFIED: fte tests/test_forward_horizon.py 7/7; tests/test_forward_progress_source_gate.py
+  9/9 (2 new: no block -> refuse, moved block -> refuse; fixture now files a coherent block);
+  writer --check rc0. Review tests/test_forward_horizon.py 6/6 (registry reproduces; missing
+  block; artifact gap PENDING then fatal under --require-upstream-horizon; artifact horizon
+  mismatch; past-horizon INSUFFICIENT_N is a defect while the kill verdict passes; page cell).
+  28/28 across forward suites (parity 11, bar, open-book, horizon). Pre-existing red on this
+  host: tests/test_registry_sync_gate.py::test_workflow_shell_maps_stubbed_exit_codes fails
+  with WinError 5 on a clean origin/main worktree too (shell spawn, not this change).
+- REVIEW GATES: forward_progress_parity --check rc0 (8 tests, 8 PENDING horizon notes until the
+  hourly writer emits the block); --require-upstream-horizon rc1 naming all 8 (the flip-on
+  posture, proven both ways); refresh_forward_tables --check rc0 after re-render; publish_gate
+  PASSED; js-lint PASSED; code-links OK (296 rows/69 staged/0 missing); ledger integrity OK
+  (0 CRITICAL); render_status CLEAN; reconcile OK; merged page OK 45 tabs/panes; DSR disclosure
+  PASS (36 counts/61 pages).
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; CRYPTO
+  17,511 +3.889 t22.52; EQUITY 13,202 +1.375 t18.08; FUTURES 24,236 +0.095 t3.35; FOREX 19,483
+  -0.016 t-0.90; ETF 16,070 +0.691 t17.63; BOND 6,025 +0.061 t1.57; COMMODITY 4,241 +0.591
+  t3.42; PENNY 4,165 +0.563 t2.10; OPTIONS 1,234 +0.219 t0.80; MEMECOIN 618 +3.993 t3.46 ->
+  diag/proof_per_class_cycle80.json.
+- CLOSES (a). STILL OPEN: (b) flip the review gate to --require-upstream-horizon once the
+  hourly writer run publishes the block (next cycle verifies); (c) FU_MULTI_TREND real engine;
+  (e) engines stamping legs[] on pair rows; (h) DSR basis contract; (k) unpriced fills.
+- NEXT: verify docs/strategy_hub/forward_progress.json carries horizon/horizon_state after one
+  writer run, then turn on --require-upstream-horizon in gates.yml and in --sync.
