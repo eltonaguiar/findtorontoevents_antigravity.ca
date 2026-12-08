@@ -33,21 +33,35 @@ jobs:
     # Step 1: Reset previous simulation data
     # 
     - name: Reset simulation grid
+      # The reset is best-effort: if it does not answer ok:true the batches below
+      # simply run over existing data, which is not corrupting. Say so instead of
+      # failing silently -- before 2026-12-08 nothing checked the response at all.
       run: |
+        set -uo pipefail
         echo "=== Resetting previous simulation data ==="
         RESPONSE=$(curl -s --max-time 30 \
-          "https://findtorontoevents.ca/findstocks/api/exhaustive_sim.php?key=stocksrefresh2026&reset=1")
+          "https://findtorontoevents.ca/findstocks/api/exhaustive_sim.php?key=stocksrefresh2026&reset=1") || RESPONSE=""
         echo "$RESPONSE"
+        if ! echo "$RESPONSE" | grep -q '"ok":true'; then
+          echo "::warning title=weekly simulation reset::reset returned a non-ok response -- batches will run over existing simulation data"
+        fi
 
     # 
     # Step 2: Run batches sequentially
     # 
     - name: Run exhaustive simulation batches
       run: |
+        # No `set -e` here on purpose: a dead batch endpoint answers with a 404 HTML
+        # page and exit status 0, so the failure has to be read out of the response
+        # body. FAILED below is what turns that into a non-zero step, which is what
+        # makes the run red.
+        set -uo pipefail
         MAX_BATCHES="${{ github.event.inputs.max_batches || '200' }}"
         BATCH=0
         TOTAL_RAN=0
         CONSECUTIVE_EMPTY=0
+        STATUS="unknown"
+        FAILED=0
 
         echo "=== Running exhaustive simulation (up to $MAX_BATCHES batches) ==="
 
@@ -68,7 +82,8 @@ jobs:
               "https://findtorontoevents.ca/findstocks/api/exhaustive_sim.php?key=stocksrefresh2026&batch=$BATCH")
 
             if ! echo "$RESPONSE" | grep -q '"ok":true'; then
-              echo "::error::Batch $BATCH failed after retry"
+              echo "::error::Batch $BATCH failed after retry -- aborting this run"
+              FAILED=1
               break
             fi
           fi
@@ -110,6 +125,16 @@ jobs:
         echo "Total combos tested: $TOTAL_RAN"
         echo "Final status: $STATUS"
 
+        # A batch that failed twice is a real failure: nothing past it was tested and
+        # the reported totals are not the results of a complete simulation. Before
+        # 2026-12-08 this block printed the summary and fell off the end of the
+        # script, so the step exited 0 with the last echo and GitHub reported success
+        # for a run that tested 0 combos (run 47620477854, stage 197/367).
+        if [ "$FAILED" -ne 0 ]; then
+          echo "::error title=weekly simulation::aborted at batch $BATCH after two failed attempts -- $TOTAL_RAN combos tested, run is not a complete simulation"
+          exit 1
+        fi
+
     # 
     # Step 3: Verify simulation results
     # 
@@ -133,11 +158,18 @@ jobs:
     # Step 4: Refresh daily report to include simulation results
     # 
     - name: Refresh daily report with simulation data
-      continue-on-error: true
+      # Optional enrichment: a failed refresh leaves yesterday's report in place.
+      # Tolerated on purpose, but verbosely -- this step used to carry
+      # continue-on-error: true, which turned the same failures into a green step
+      # with a `##[error]` line in the log.
       run: |
+        set -uo pipefail
         echo "=== Re-running daily refresh to incorporate simulation results ==="
-        RESPONSE=$(curl -s --max-time 300 --retry 2 --retry-delay 10 \
-          "https://findtorontoevents.ca/findstocks/api/daily_refresh.php?key=stocksrefresh2026")
+        if ! RESPONSE=$(curl -s --max-time 300 --retry 2 --retry-delay 10 \
+          "https://findtorontoevents.ca/findstocks/api/daily_refresh.php?key=stocksrefresh2026"); then
+          echo "::warning title=weekly simulation refresh::daily_refresh.php did not answer after retries -- continuing without the refreshed report"
+          exit 0
+        fi
 
         if echo "$RESPONSE" | grep -q '"ok":true'; then
           echo "Daily refresh updated with simulation data!"

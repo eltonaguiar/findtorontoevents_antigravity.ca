@@ -71,8 +71,9 @@ BAD_CONCLUSIONS = {
     "cancelled",
 }
 # `stale` is a real API value but is assigned by GitHub, not a freshness policy.
-HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "MASKED_STEP_FAILURE", "FALSE_GREEN_JOBS", "DEAD_SCHEDULE_GUARD"}
-MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED", "RUN_QUERY_FAILED"}
+HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "FALSE_GREEN_JOBS", "DEAD_SCHEDULE_GUARD"}
+MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED",
+                "RUN_QUERY_FAILED", "JOBS_QUERY_FAILED"}
 # A workflow record with no YAML on the branch can never be fixed in the repo: its
 # red badge is permanent history. Keep it out of the failure counts.
 GHOST_CODES = {"GHOST_RECORD", "GHOST_MANAGED"}
@@ -97,8 +98,23 @@ LOG_PATTERNS = [
 LOG_SCAN = re.compile(
     r"(?P<cmd>^::error\b)|(?P<marker>^##\[error\])|(?P<exit>Process completed with exit code [1-9]\d*\.)"
 )
+# A monitor that quotes a marker it found prints it inside backticks
+# (`- cause: `##[error]Process completed with exit code 1.``) or cites it with a
+# grep-style `path:line:` prefix. Those are not runner events: counting them made
+# gha-failure-digest flag itself for reporting failures it observed elsewhere
+# (run 47751073079, run conclusion success). The guard ignores them and records
+# them under IGNORED_MARKER_KEY so the exclusion is visible, not silent.
+QUOTED_MARKER = re.compile(r"`\s*$")
+REPORTER_ANNOTATION = re.compile(r"^[^\s:]+(?:\.[A-Za-z0-9]+)?:\d+:")
+IGNORED_MARKER_KEY = "quoted_marker_ignored"
 MAX_LOG_FILE_BYTES = 10 * 1024 * 1024
 MAX_LOG_TOTAL_BYTES = 200 * 1024 * 1024
+
+# The jobs and steps API cannot see the class `SILENT_ERROR` names: for a `run:`
+# block whose last command succeeded, GitHub reports the step (and the job) as
+# `success` with `outcome: None` even when the log carries `##[error]`. That is
+# why MASKED_STEP_FAILURE - keyed on step.conclusion - was retired; it fired on
+# 0 of 425 workflows while the text scan saw 7. Do not reintroduce it.
 
 
 # --------------------------------------------------------------------------- #
@@ -385,16 +401,34 @@ def fetch_runs(session, repo: str, wf_id: int, branch: str, budget: Budget) -> O
     return runs
 
 
-def fetch_jobs(session, repo: str, run_id: int, budget: Budget) -> List[Dict[str, Any]]:
-    status, body = api_json(
-        session,
-        f"/repos/{repo}/actions/runs/{run_id}/jobs",
-        budget,
-        {"per_page": 100, "filter": "latest"},
-    )
-    if status != 200 or not body:
-        return []
-    return body.get("jobs") or []
+def fetch_jobs(session, repo: str, run_id: int, budget: Budget) -> Optional[List[Dict[str, Any]]]:
+    """Return the run's jobs, or None when the query itself did not succeed.
+
+    Same three-state contract as `fetch_runs`: `None` is an unverified query
+    (non-200, non-dict body, missing `jobs` key, transient error), `[]` is a
+    successful query that measured zero jobs. Collapsing the first into the
+    second made a failed jobs query read as "every job fine" - no SKIPPED_JOBS
+    and no SILENT_ERROR evidence was added, so the row looked clean.
+    """
+    try:
+        status, body = api_json(
+            session,
+            f"/repos/{repo}/actions/runs/{run_id}/jobs",
+            budget,
+            {"per_page": 100, "filter": "latest"},
+        )
+    except RuntimeError:
+        # One failed query must not abort the census of the other workflows.
+        # Rate-limit exhaustion still stops it, exactly as in fetch_runs.
+        if budget.exhausted:
+            raise
+        return None
+    if status != 200 or not isinstance(body, dict):
+        return None
+    jobs = body.get("jobs")
+    if jobs is None:
+        return None
+    return jobs
 
 
 def fetch_log_zip(session, repo: str, run_id: int, budget: Budget) -> Optional[zipfile.ZipFile]:
@@ -410,8 +444,23 @@ def fetch_log_zip(session, repo: str, run_id: int, budget: Budget) -> Optional[z
         return None
 
 
+def _quoted_or_reported(line: str) -> bool:
+    """True when a matched marker is a reporter's quote, not a runner event.
+
+    Two shapes separate the digest's printed quote from the six real hits:
+    the line ends in a backtick (it was wrapped for markdown) or it carries a
+    grep-style `path:line:` prefix (it is a citation of another file's log).
+    """
+    stripped = line.rstrip()
+    return bool(QUOTED_MARKER.search(stripped) or REPORTER_ANNOTATION.match(stripped))
+
+
 def scan_logs(zf: zipfile.ZipFile) -> Dict[str, List[str]]:
-    """Return pattern -> up to 3 sample lines (file:line)."""
+    """Return pattern -> up to 3 sample lines (file:line).
+
+    `IGNORED_MARKER_KEY` holds quoted/cited markers that were deliberately not
+    counted as evidence (see `_quoted_or_reported`).
+    """
     hits: Dict[str, List[str]] = {}
     total = 0
     for info in zf.infolist():
@@ -429,6 +478,14 @@ def scan_logs(zf: zipfile.ZipFile) -> Dict[str, List[str]]:
             line = TIMESTAMP_PREFIX.sub("", raw_line, count=1)
             m = LOG_SCAN.search(line)
             if not m:
+                continue
+            if _quoted_or_reported(line):
+                # A reporter printing/citing a marker, not a runner event. Keep a
+                # sample so the exclusion is auditable instead of silent.
+                ignored = hits.setdefault(IGNORED_MARKER_KEY, [])
+                sample = f"{info.filename}: {line.strip()[:240]}"
+                if len(ignored) < 3 and sample not in ignored:
+                    ignored.append(sample)
                 continue
             name = "workflow_command_error" if m.group("cmd") else (
                 "runner_error_marker" if m.group("marker") else "nonzero_exit"
@@ -491,6 +548,8 @@ def audit(
     rows: List[Dict[str, Any]] = []
     # Unverified run queries: recorded separately and never reported as never-ran.
     failed_run_queries: List[Dict[str, Any]] = []
+    # Unverified jobs queries: a failed query is its own state, not "all jobs fine".
+    failed_job_queries: List[Dict[str, Any]] = []
     # Deterministic subsample of green runs so the log scan spreads across workflows.
     green_candidates: List[Dict[str, Any]] = []
 
@@ -511,9 +570,9 @@ def audit(
             "triggers": [],
             "findings": [],
             "skipped_jobs": [],
-            "masked_steps": [],
             "log_hits": {},
             "run_query": "not_queried",
+            "jobs_query": "not_queried",
             "run_count_considered": 0,
             # set below once the YAML is parsed; ghost/disabled rows never get that far
             "tolerates_failure": False,
@@ -640,26 +699,25 @@ def audit(
         )
         if needs_jobs:
             jobs = fetch_jobs(session, repo, int(latest["id"]), budget)
-            skipped = [j.get("name") for j in jobs if j.get("conclusion") == "skipped"]
-            masked = []
-            for j in jobs:
-                for step in j.get("steps") or []:
-                    # A step that failed inside a job that still concluded success
-                    # cannot come from `continue-on-error` in the API shape, but a
-                    # skipped required step shows up here.
-                    if step.get("conclusion") in ("failure", "timed_out") and j.get("conclusion") == "success":
-                        masked.append(f"{j.get('name')} / {step.get('name')}")
-            row["skipped_jobs"] = skipped[:20]
-            row["masked_steps"] = masked[:20]
-            if skipped:
-                # Only an unexplained skip is a false green. Workflows with
-                # day/input-gated jobs (e.g. "Sunday only") skip by design.
-                conditional = "if:" in _job_if_source(row["path"])
-                row["findings"].append("SKIPPED_CONDITIONAL" if conditional else "SKIPPED_JOBS")
-                if not conditional:
-                    row["findings"].append("FALSE_GREEN_JOBS")
-            if masked:
-                row["findings"].append("MASKED_STEP_FAILURE")
+            if jobs is None:
+                # The query failed, so we have no measurement. Record the third
+                # state instead of reading it as "every job fine" and moving on.
+                row["jobs_query"] = "failed"
+                row["findings"].append("JOBS_QUERY_FAILED")
+                failed_job_queries.append(
+                    {"workflow": name, "path": path, "run_id": latest.get("id")}
+                )
+            else:
+                row["jobs_query"] = "ok"
+                skipped = [j.get("name") for j in jobs if j.get("conclusion") == "skipped"]
+                row["skipped_jobs"] = skipped[:20]
+                if skipped:
+                    # Only an unexplained skip is a false green. Workflows with
+                    # day/input-gated jobs (e.g. "Sunday only") skip by design.
+                    conditional = "if:" in _job_if_source(row["path"])
+                    row["findings"].append("SKIPPED_CONDITIONAL" if conditional else "SKIPPED_JOBS")
+                    if not conditional:
+                        row["findings"].append("FALSE_GREEN_JOBS")
 
         if conclusion == "success":
             green_candidates.append(
@@ -677,7 +735,7 @@ def audit(
     seen = set()
     for row in rows:
         findings = set(row["findings"])
-        if findings & {"FAILED", "STUCK", "SKIPPED_JOBS", "MASKED_STEP_FAILURE", "FALSE_GREEN_JOBS"}:
+        if findings & {"FAILED", "STUCK", "SKIPPED_JOBS", "FALSE_GREEN_JOBS", "JOBS_QUERY_FAILED"}:
             rid = (row["run"] or {}).get("id")
             if rid and rid not in seen:
                 seen.add(rid)
@@ -720,10 +778,13 @@ def audit(
         if not hits:
             continue
         row["log_hits"] = hits
+        real_hits = {k: v for k, v in hits.items() if k != IGNORED_MARKER_KEY}
         # Any error-shaped evidence inside a run that concluded success is a
         # candidate false green: ::error annotations, ##[error] runner markers, or
-        # "Process completed with exit code N" from a masked step.
-        if (row.get("run") or {}).get("conclusion") == "success" and hits:
+        # "Process completed with exit code N" from a masked step. Quoted/cited
+        # markers are excluded: a reporter printing what it found is not evidence
+        # of a masked failure (see _quoted_or_reported).
+        if (row.get("run") or {}).get("conclusion") == "success" and real_hits:
             row["findings"].append("SILENT_ERROR")
         if i % 10 == 0:
             print(f"[audit] scanned {i}/{len(log_targets)}", file=sys.stderr)
@@ -772,6 +833,15 @@ def audit(
         "never_run_tier": never_run_tier,
         "run_query_failed_count": len(failed_run_queries),
         "run_query_failed": failed_run_queries[:50],
+        "jobs_query_failed_count": len(failed_job_queries),
+        "jobs_query_failed": failed_job_queries[:50],
+        "silent_error_guard": {
+            "rule": "ignore markers ending in a backtick or prefixed by a path:line: annotation",
+            "ignored_rows": [
+                {"workflow": r["workflow"], "samples": r["log_hits"][IGNORED_MARKER_KEY]}
+                for r in rows if IGNORED_MARKER_KEY in (r.get("log_hits") or {})
+            ],
+        },
         "workflows": rows,
     }
 
@@ -807,6 +877,10 @@ def render_markdown(result: Dict[str, Any]) -> str:
         f"- runs log-scanned: {result['logs_scanned']}",
         f"- run-query failures: **{result.get('run_query_failed_count', 0)}** "
         "(MED, state `RUN_QUERY_FAILED` — unverified, never counted as never-ran)",
+        f"- jobs-query failures: **{result.get('jobs_query_failed_count', 0)}** "
+        "(MED, state `JOBS_QUERY_FAILED` — unverified, never read as \"all jobs fine\")",
+        f"- quoted markers ignored: **{len((result.get('silent_error_guard') or {}).get('ignored_rows') or [])}** "
+        "(reporter output, not runner events)",
         "- re-derived tier: **" + str((result.get("never_run_tier") or {}).get("re_derived", "never-ran")) + "**"
         f" (query state: {(result.get('never_run_tier') or {}).get('query_state', 'n/a')})",
         "",
@@ -855,6 +929,12 @@ def render_markdown(result: Dict[str, Any]) -> str:
             for r in failed[:30]:
                 lines.append(f"- {r['workflow']} (`{r['path']}`, id `{r['id']}`)")
 
+    failed_jobs = [r for r in rows if "JOBS_QUERY_FAILED" in r["findings"]]
+    if failed_jobs:
+        lines += ["", "## Unverified jobs queries (not \"all jobs fine\")", ""]
+        for r in failed_jobs[:30]:
+            lines.append(f"- {r['workflow']} (`{r['path']}`, run `{(r.get('run') or {}).get('id')}`)")
+
     silent = [r for r in rows if "SILENT_ERROR" in r["findings"]]
     if silent:
         lines += ["", "## Silent errors (green run, error evidence in logs)", ""]
@@ -864,6 +944,13 @@ def render_markdown(result: Dict[str, Any]) -> str:
                 for s in samples[:2]:
                     lines.append(f"- `{pattern}`: {s}")
             lines.append("")
+
+    guard = result.get("silent_error_guard") or {}
+    if guard.get("ignored_rows"):
+        lines += ["", "## Quoted markers ignored (reporter output, not runner events)", ""]
+        for g in guard["ignored_rows"][:10]:
+            sample = (g.get("samples") or [""])[0]
+            lines.append(f"- {g['workflow']}: {sample}")
     return "\n".join(lines) + "\n"
 
 
@@ -906,6 +993,7 @@ def main() -> int:
         f"HIGH={counts.get('HIGH', 0)} MED={counts.get('MED', 0)} "
         f"LOW={counts.get('LOW', 0)} OK={counts.get('OK', 0)} "
         f"RUN_QUERY_FAILED={result.get('run_query_failed_count', 0)} "
+        f"JOBS_QUERY_FAILED={result.get('jobs_query_failed_count', 0)} "
         f"api_calls={result['api_calls']}"
     )
     for row in sorted(

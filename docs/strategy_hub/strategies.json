@@ -65,6 +65,26 @@
       "unit": "status",
       "meaning": "the published ladder re-applied to this row's own evidence"
     },
+    "class_performance.benchmark": {
+      "unit": "object",
+      "meaning": "the buy-and-hold series this class is judged against: series/label from tools/class_benchmarks.json; series is null with a reason when the class has no defensible series"
+    },
+    "class_performance.benchmark.ann_pct": {
+      "unit": "percent per year",
+      "meaning": "annualised return of the class's buy-and-hold panel over benchmark.ann_window; this is the BENCHMARK's return, not the class's own (see class_performance.capital_ann_return_pct); null when no honest basis exists"
+    },
+    "class_performance.benchmark.ann_window": {
+      "unit": "date span",
+      "meaning": "the prices benchmark.ann_pct was computed from; it can differ from benchmark.window when the panel starts later or ends earlier"
+    },
+    "class_performance.benchmark.rows_with_verdict": {
+      "unit": "count",
+      "meaning": "rows in this class that carry a benchmark verdict"
+    },
+    "class_performance.benchmark.rows_suppressed": {
+      "unit": "count",
+      "meaning": "rows whose class has no buy-and-hold series, so the verdict is suppressed"
+    },
     "quarantined": {
       "unit": "boolean",
       "meaning": "true when the row failed price identity; retained for audit, never as evidence"
@@ -117,7 +137,18 @@
       "capital_ann_return_pct": 84.86,
       "capital_avg_open_legs": 44.26,
       "capital_max_open_legs": 93,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "BTC-USD",
+        "label": "BTC buy-and-hold",
+        "rows_with_verdict": 38,
+        "rows_suppressed": 0,
+        "rows_without_window": 12,
+        "window": "2014-11-06 to 2026-12-05",
+        "ann_pct": 48.96,
+        "ann_window": "2014-11-06 to 2026-12-05",
+        "ann_basis": "close of BTC-USD in the published panel docs/strategy_hub/class_benchmarks/BTC-USD_1d.csv at the window bounds, compounded and annualised over 4412 days"
+      }
     },
     "EQUITY": {
       "strategies": 49,
@@ -139,7 +170,18 @@
       "capital_ann_return_pct": 25.67,
       "capital_avg_open_legs": 13.94,
       "capital_max_open_legs": 60,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "SPY",
+        "label": "SPY buy-and-hold",
+        "rows_with_verdict": 40,
+        "rows_suppressed": 0,
+        "rows_without_window": 9,
+        "window": "1981-01-07 to 2026-12-04",
+        "ann_pct": 8.65,
+        "ann_window": "1993-01-29 to 2026-12-04",
+        "ann_basis": "close of SPY in the published panel docs/strategy_hub/class_benchmarks/SPY_1d.csv at the window bounds, compounded and annualised over 12362 days"
+      }
     },
     "ETF": {
       "strategies": 37,
@@ -161,7 +203,18 @@
       "capital_ann_return_pct": 8.47,
       "capital_avg_open_legs": 30.71,
       "capital_max_open_legs": 74,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "SPY",
+        "label": "SPY buy-and-hold",
+        "rows_with_verdict": 34,
+        "rows_suppressed": 0,
+        "rows_without_window": 3,
+        "window": "1993-01-29 to 2026-12-07",
+        "ann_pct": 8.65,
+        "ann_window": "1993-01-29 to 2026-12-04",
+        "ann_basis": "close of SPY in the published panel docs/strategy_hub/class_benchmarks/SPY_1d.csv at the window bounds, compounded and annualised over 12362 days"
+      }
     },
     "FOREX": {
       "strategies": 31,
@@ -183,7 +236,18 @@
       "capital_ann_return_pct": 0.11,
       "capital_avg_open_legs": 18.53,
       "capital_max_open_legs": 71,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "EURUSD=X",
+        "label": "EUR/USD buy-and-hold",
+        "rows_with_verdict": 24,
+        "rows_suppressed": 0,
+        "rows_without_window": 7,
+        "window": "1996-10-30 to 2026-12-08",
+        "ann_pct": -0.43,
+        "ann_window": "2003-12-01 to 2026-12-06",
+        "ann_basis": "close of EURUSD=X in the published panel docs/strategy_hub/class_benchmarks/EURUSD_X_1d.csv at the window bounds, compounded and annualised over 8406 days"
+      }
     },
     "COMMODITY": {
       "strategies": 24,
@@ -205,7 +269,18 @@
       "capital_ann_return_pct": 7.1,
       "capital_avg_open_legs": 11.59,
       "capital_max_open_legs": 33,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "GLD",
+        "label": "GLD buy-and-hold",
+        "rows_with_verdict": 18,
+        "rows_suppressed": 0,
+        "rows_without_window": 6,
+        "window": "1996-10-30 to 2026-12-07",
+        "ann_pct": 9.78,
+        "ann_window": "2004-11-18 to 2026-12-04",
+        "ann_basis": "close of GLD in the published panel docs/strategy_hub/class_benchmarks/GLD_1d.csv at the window bounds, compounded and annualised over 8051 days"
+      }
     },
     "BOND": {
       "strategies": 36,
@@ -227,7 +302,18 @@
       "capital_ann_return_pct": 0.04,
       "capital_avg_open_legs": 12.89,
       "capital_max_open_legs": 25,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "TLT",
+        "label": "TLT buy-and-hold",
+        "rows_with_verdict": 29,
+        "rows_suppressed": 0,
+        "rows_without_window": 7,
+        "window": "2002-07-30 to 2026-12-04",
+        "ann_pct": -0.05,
+        "ann_window": "2002-07-30 to 2026-12-04",
+        "ann_basis": "close of TLT in the published panel docs/strategy_hub/class_benchmarks/TLT_1d.csv at the window bounds, compounded and annualised over 8893 days"
+      }
     },
     "FUTURES": {
       "strategies": 22,
@@ -249,7 +335,18 @@
       "capital_ann_return_pct": 2.53,
       "capital_avg_open_legs": 9.44,
       "capital_max_open_legs": 31,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "ES=F",
+        "label": "ES futures buy-and-hold",
+        "rows_with_verdict": 18,
+        "rows_suppressed": 0,
+        "rows_without_window": 4,
+        "window": "2000-09-06 to 2026-12-07",
+        "ann_pct": 6.27,
+        "ann_window": "2000-09-18 to 2026-12-07",
+        "ann_basis": "close of ES=F in the published panel docs/strategy_hub/class_benchmarks/ES_F_1d.csv at the window bounds, compounded and annualised over 9576 days"
+      }
     },
     "PENNY": {
       "strategies": 16,
@@ -271,7 +368,18 @@
       "capital_ann_return_pct": 46.93,
       "capital_avg_open_legs": 9.15,
       "capital_max_open_legs": 51,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "IWC",
+        "label": "IWC micro-cap buy-and-hold",
+        "rows_with_verdict": 8,
+        "rows_suppressed": 0,
+        "rows_without_window": 8,
+        "window": "2009-04-06 to 2026-12-03",
+        "ann_pct": 12.1,
+        "ann_window": "2009-04-06 to 2026-12-03",
+        "ann_basis": "close of IWC in the published panel docs/strategy_hub/class_benchmarks/IWC_1d.csv at the window bounds, compounded and annualised over 6450 days"
+      }
     },
     "MEMECOIN": {
       "strategies": 15,
@@ -293,7 +401,18 @@
       "capital_ann_return_pct": 248.07,
       "capital_avg_open_legs": 1.66,
       "capital_max_open_legs": 13,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": "BTC-USD",
+        "label": "BTC buy-and-hold",
+        "rows_with_verdict": 6,
+        "rows_suppressed": 0,
+        "rows_without_window": 9,
+        "window": "2017-11-23 to 2026-12-05",
+        "ann_pct": 20.41,
+        "ann_window": "2017-11-23 to 2026-12-05",
+        "ann_basis": "close of BTC-USD in the published panel docs/strategy_hub/class_benchmarks/BTC-USD_1d.csv at the window bounds, compounded and annualised over 3299 days"
+      }
     },
     "OPTIONS": {
       "strategies": 16,
@@ -315,7 +434,15 @@
       "capital_ann_return_pct": -1.54,
       "capital_avg_open_legs": 2.51,
       "capital_max_open_legs": 7,
-      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost"
+      "capital_method": "equal-weight daily across the legs open that day, net of modelled cost",
+      "benchmark": {
+        "series": null,
+        "label": "no class benchmark available",
+        "reason": "an option position has no buy-and-hold series to hold",
+        "rows_with_verdict": 0,
+        "rows_suppressed": 8,
+        "rows_without_window": 8
+      }
     }
   },
   "rows": [

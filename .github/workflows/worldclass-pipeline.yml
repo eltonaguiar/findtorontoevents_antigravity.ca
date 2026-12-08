@@ -161,81 +161,130 @@ jobs:
           pip install --quiet -r scripts/worldclass/requirements.txt
 
       - name: FinBERT Sentiment Analysis
-        continue-on-error: true
+        # Optional enrichment: a dead finbert_sentiment.py must not block the pipeline, but it
+        # must not look like a success either. Tolerated explicitly here, with a
+        # ::warning:: in the log, instead of continue-on-error -- which let the step
+        # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
+          set -uo pipefail
           echo "=== FINBERT SENTIMENT  $(date -u) ==="
-          cd scripts && python finbert_sentiment.py
+          if ! ( cd scripts && python finbert_sentiment.py ); then
+            echo "::warning title=worldclass finbert::finbert_sentiment.py failed -- optional enrichment, pipeline continues"
+          fi
 
       - name: CUSUM Change-Point Detection
-        continue-on-error: true
+        # Optional enrichment: a dead cusum_detector.py must not block the pipeline, but it
+        # must not look like a success either. Tolerated explicitly here, with a
+        # ::warning:: in the log, instead of continue-on-error -- which let the step
+        # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
+          set -uo pipefail
           echo "=== CUSUM DETECTION  $(date -u) ==="
-          cd scripts && python cusum_detector.py
+          if ! ( cd scripts && python cusum_detector.py ); then
+            echo "::warning title=worldclass cusum::cusum_detector.py failed -- optional enrichment, pipeline continues"
+          fi
 
       - name: Congressional Trading Tracker
-        continue-on-error: true
+        # Optional enrichment: a dead congress_tracker.py must not block the pipeline, but it
+        # must not look like a success either. Tolerated explicitly here, with a
+        # ::warning:: in the log, instead of continue-on-error -- which let the step
+        # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
+          set -uo pipefail
           echo "=== CONGRESSIONAL TRACKER  $(date -u) ==="
-          cd scripts && python congress_tracker.py
+          if ! ( cd scripts && python congress_tracker.py ); then
+            echo "::warning title=worldclass congress::congress_tracker.py failed -- optional enrichment, pipeline continues"
+          fi
 
       - name: Options Flow / GEX
-        continue-on-error: true
+        # Optional enrichment: a dead options_flow.py must not block the pipeline, but it
+        # must not look like a success either. Tolerated explicitly here, with a
+        # ::warning:: in the log, instead of continue-on-error -- which let the step
+        # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
+          set -uo pipefail
           echo "=== OPTIONS FLOW / GEX  $(date -u) ==="
-          cd scripts && python options_flow.py
+          if ! ( cd scripts && python options_flow.py ); then
+            echo "::warning title=worldclass options-flow::options_flow.py failed -- optional enrichment, pipeline continues"
+          fi
 
       - name: On-Chain Crypto Analytics
-        continue-on-error: true
+        # Optional enrichment, tolerated explicitly. Before 2026-12-08 this step
+        # carried continue-on-error: true, so a real failure (run 47915052033:
+        # `Access denied for user 'ejaguiar1_stocks'` then `##[error]Process completed
+        # with exit code 1.`) was recorded by GitHub as a successful step.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
+          set -uo pipefail
           echo "=== ON-CHAIN ANALYTICS  $(date -u) ==="
-          # onchain_analytics.py imports mysql.connector and web3; without these the
-          # step printed a ModuleNotFoundError on every run even though it is
-          # continue-on-error (the error lines made the run look broken).
-          pip install --quiet mysql-connector-python web3
-          cd scripts && python onchain_analytics.py
+          # onchain_analytics.py imports mysql.connector and web3; without these it
+          # printed a ModuleNotFoundError on every run.
+          if ! pip install --quiet mysql-connector-python web3; then
+            echo "::warning title=worldclass on-chain::pip install of mysql-connector-python/web3 failed -- the analyser below will report why"
+          fi
+          if ! ( cd scripts && python onchain_analytics.py ); then
+            echo "::warning title=worldclass on-chain::onchain_analytics.py failed -- optional enrichment, pipeline continues"
+          fi
 
       - name: Portfolio Optimizer
-        continue-on-error: true
+        # Optional enrichment: a dead portfolio_optimizer.py must not block the pipeline, but it
+        # must not look like a success either. Tolerated explicitly here, with a
+        # ::warning:: in the log, instead of continue-on-error -- which let the step
+        # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
+          set -uo pipefail
           echo "=== PORTFOLIO OPTIMIZER  $(date -u) ==="
-          cd scripts && python portfolio_optimizer.py
+          if ! ( cd scripts && python portfolio_optimizer.py ); then
+            echo "::warning title=worldclass portfolio-optimizer::portfolio_optimizer.py failed -- optional enrichment, pipeline continues"
+          fi
 
       - name: Transfer Entropy Analyzer
-        continue-on-error: true
+        # Optional enrichment: a dead transfer_entropy_analyzer.py must not block the pipeline, but it
+        # must not look like a success either. Tolerated explicitly here, with a
+        # ::warning:: in the log, instead of continue-on-error -- which let the step
+        # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
+          set -uo pipefail
           echo "=== TRANSFER ENTROPY  $(date -u) ==="
-          cd scripts && python transfer_entropy_analyzer.py
+          if ! ( cd scripts && python transfer_entropy_analyzer.py ); then
+            echo "::warning title=worldclass transfer-entropy::transfer_entropy_analyzer.py failed -- optional enrichment, pipeline continues"
+          fi
 
       - name: FRED Macro Overlay
-        continue-on-error: true
+        # Optional enrichment: a dead fred_macro.py must not block the pipeline, but it
+        # must not look like a success either. Tolerated explicitly here, with a
+        # ::warning:: in the log, instead of continue-on-error -- which let the step
+        # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
+          set -uo pipefail
           echo "=== FRED MACRO OVERLAY  $(date -u) ==="
-          cd scripts && python fred_macro.py
+          if ! ( cd scripts && python fred_macro.py ); then
+            echo "::warning title=worldclass fred::fred_macro.py failed -- optional enrichment, pipeline continues"
+          fi
 
   #  JOB 4: Validation + Meta-Labeler (Sunday only) 
   validate:
