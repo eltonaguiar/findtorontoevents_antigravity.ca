@@ -37,8 +37,11 @@ jobs:
           python-version: '3.11'
       
       - name: Install dependencies
+        # `numpy` is imported by signal_aggregator/picks_router.py; without it the
+        # health-score step now resolves `signal_aggregator` but dies one hop later
+        # with "No module named 'numpy'" (seen in run 48170690076 on the fix branch).
         run: |
-          pip install requests
+          pip install requests numpy
       
       - name: Send Health Score to Discord
         env:
