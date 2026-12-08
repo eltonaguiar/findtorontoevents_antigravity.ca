@@ -16,8 +16,10 @@ hub they are supposed to mirror:
 
 Contract pinned here: `closed_trade_count` == rows in trade_log.csv == rows in
 all_trades.csv == sum of `evidence.n`; every row id has the same count in the hub
-and in the flat log; no trade with a date publishes an unknown stamp; and the
-re-attach tool finds nothing left to attach.
+and in the flat log; no trade with a date publishes an unknown stamp; the
+re-attach tool finds nothing left to attach; and a row that publishes the
+overlap-adjusted t is reconciled against the ledger's own non-overlapping
+vintages, not filed as drift for using an estimator the shipped ledger supports.
 
 Run:
   python3 -m pytest tests/test_flat_export_hub_agreement.py -q
@@ -137,6 +139,76 @@ def test_no_hub_row_is_left_with_n_zero_while_its_submission_has_trades(hub):
 
 def test_agreement_gate_passes_on_the_published_artifacts():
     assert RM.check(HUB_JSON, HUB_DIR) == 0
+
+
+#: The rows still described as DRIFT after the overlap-adjusted basis was taught
+#: to the reconciler: three publish a submitted win rate over their ledger's own,
+#: and one publishes t=0.0 for a one-trade sample that has no t at all. Named
+#: here so a NEW kind of drift cannot hide behind them - the set may shrink as
+#: those rows are fixed, never grow silently.
+KNOWN_DRIFT = ("HERMES-N01", "HERMES-N04", "HERMES-N07", "TLT_OVERSOLD_BOUNCE")
+
+
+@pytest.fixture(scope="module")
+def reconcile_result():
+    import hub_ledger_export as X
+    return X.reconcile()
+
+
+def _overlap_rows(rows):
+    return [r for r in rows
+            if "overlap" in str((r.get("evidence") or {}).get("t_source") or "").lower()]
+
+
+def test_every_overlap_claiming_row_publishes_the_number_its_ledger_mints(rows, ledger):
+    """published t == evidence.t_overlap == round(overlap_stats(ledger).t, 2)."""
+    import hub_ledger_export as X
+    checked = 0
+    for row in _overlap_rows(rows):
+        ev = row["evidence"]
+        assert ev.get("t_overlap") is not None, (
+            "%s claims the overlap basis but publishes no t_overlap" % row["id"])
+        assert X.agrees(ev.get("t"), ev.get("t_overlap")), (
+            "%s publishes t=%s but claims t_overlap=%s"
+            % (row["id"], ev.get("t"), ev.get("t_overlap")))
+        recs = [{"net_pct": float(t["net_pct"]),
+                 "entry_utc": str(t.get("entry_utc") or ""),
+                 "exit_utc": str(t.get("exit_utc") or "")}
+                for t in ledger[row["id"]] if t.get("net_pct") not in (None, "")]
+        ov, reason = X.overlap_block(recs)
+        assert ov is not None, "%s: %s" % (row["id"], reason)
+        assert round(ov["t"], 2) == pytest.approx(ev["t_overlap"], abs=0.01), (
+            "%s: ledger overlap t %.4f vs published %s"
+            % (row["id"], ov["t"], ev["t_overlap"]))
+        assert ov["n"] == ev["n_overlap"], (
+            "%s: ledger n_overlap %d vs published %s"
+            % (row["id"], ov["n"], ev["n_overlap"]))
+        checked += 1
+    assert checked >= 25, ("only %d overlap-claiming rows found - the witness is "
+                           "blind or the population changed shape" % checked)
+
+
+def test_no_row_drifts_merely_for_publishing_the_overlap_t(reconcile_result):
+    bad = [(r["row_id"], [g for g in r["gaps"] if g["stat"] == "t"])
+           for r in reconcile_result["rows"]
+           if r["verdict"] == "DRIFT" and r.get("t_claimed_basis") == "overlap"
+           and any(g["stat"] == "t" for g in r["gaps"])]
+    assert bad == [], "row(s) still file a claimed overlap t as drift: %s" % bad
+    # and the basis is on the record for every one of them
+    assert all("overlap" in (r["t_candidates"] or {})
+               for r in reconcile_result["rows"]
+               if r.get("t_claimed_basis") == "overlap")
+
+
+def test_the_reconcilers_remaining_red_is_the_named_rows(reconcile_result):
+    drift = {r["row_id"] for r in reconcile_result["rows"]
+             if r["verdict"] == "DRIFT"}
+    unexpected = drift - set(KNOWN_DRIFT)
+    assert unexpected == set(), (
+        "unexpected DRIFT row(s): %s - name them (and their gap) before adding "
+        "to KNOWN_DRIFT" % sorted(unexpected))
+    assert reconcile_result["census"]["NO_LEDGER"] == 0
+    assert reconcile_result["census"]["SUBSET"] == 0
 
 
 def test_submission_ledgers_prefers_the_newest_publication(tmp_path):
