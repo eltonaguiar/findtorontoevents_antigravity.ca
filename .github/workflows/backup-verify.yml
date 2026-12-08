@@ -183,7 +183,7 @@ jobs:
       # ------------------------------------------------------------------
       - name: Open failure issue
         if: failure() && steps.smoke.outcome == 'failure'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
@@ -258,7 +258,7 @@ jobs:
       # ------------------------------------------------------------------
       - name: Close stale issue on success
         if: success()
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const open = await github.paginate(github.rest.issues.listForRepo, {
