@@ -1007,3 +1007,37 @@ missing); `check_ledger_integrity.py` OK (CRITICAL 0); `snapshot_banner.py --che
 **Next.** (a) pair/composite convention for the 834 two-leg fills; (b) FU_MULTI_TREND ledger regen so its fills
 reproduce; (c) the V-convention decision (gate author); (d) T1 forward flip 2026-12-08; (e) make the containment
 documentary check ledger-vintage aware.
+
+### Cycle 64 (2026-12-07 20:54-21:05 EST) - the chronic render-gate reason is closed: rule 2 compares like-for-like (thresholds stamp), not build time
+- Finding (the gate itself, not the board): `tools/gate_render.py` rule 2 compared the thresholds' declared
+  revision (max of `thresholds_updated_at` 2026-12-07T19:27:22Z, `frozen_at` 04:58:48Z) against the status's
+  `generated_at`, and `tools/verify_action_plan.py` rewrites that status at CI step 1. The status clock therefore
+  advances on every run, so "thresholds are older than the status they judge" could never clear and said nothing
+  about the board. Measured on the same tree before the fix: BLOCKED (4 reasons) locally - T1, T4, T5, thresholds;
+  CI run 47966688832 BLOCKED (3 reasons: T1, T4, thresholds).
+- Fix. `verify_action_plan.py` now stamps `thresholds_revision` + `thresholds_sha256` (the file it read) into
+  `docs/action_status.json`. Rule 2 compares that stamp to the CURRENT `docs/gate_thresholds.json`; a status
+  without a stamp keeps the timestamp branch, and its message now asks for a regeneration.
+  `--stamp-existing` mints the stamp onto an existing status ONLY when that status was generated after the current
+  thresholds revision - otherwise it refuses (rc 2) and the checks must re-run, so the shortcut cannot paper over
+  a real re-judgement.
+- CRLF defect found by the first CI run, fixed in the same cycle: the stamp hashed the raw working file, so this
+  core.autocrlf checkout produced `2db0f98...` while the committed blob and the CI checkout produced `38387eb4...`
+  for the same thresholds (4,891 vs 4,771 bytes, 120 CRLF). Both tools now hash LF-normalised bytes; re-stamped
+  `38387eb4...` and a CRLF acceptance case pins it. Without this the "fix" would have failed on every runner.
+- Proof both ways. Old code, same tree: 4 reasons incl. "thresholds are older than the status they judge". New code,
+  current thresholds: that reason is gone (local 3 reasons T1/T4/T5 - T5 is the host-only rounds-file check; CI 2
+  reasons because CI's regenerated working status has T5 PASS). New code with `dsr.threshold` changed 0.95 -> 0.96 at
+  the SAME declared revision: 4 reasons, and the message names both sha256s - a change the timestamp rule could never
+  see. `tests/test_gate_render.py`: 19/19 pass (added both-ways stamp cases, the CRLF case, and the legacy wording).
+- Status provenance kept honest: the committed status was re-stamped, not re-judged. `generated_at`
+  (2026-12-08T01:19:13Z), `summary` (11 pass / 3 fail) and all 14 check entries are byte-identical to the previous
+  commit - asserted programmatically before commit; only the provenance fields were added.
+- Deploy/verification. Review commits 29854d5 then 7739422 (CRLF fix) on main; Pages run for 7739422 SUCCESS.
+  Hardening gates run 47966970234 = BLOCKED (2 reasons): T1 `closed_tests=0` and T4 `18.3%/383/13.5bps` - the two
+  data defects remain, the chronic gate reason does not.
+- Next: (a) pair/composite convention for 834 two-leg fills; (b) FU_MULTI_TREND ledger regen; (c) V-convention
+  decision; (d) T1 forward flip 2026-12-08; (e) containment documentary check ledger-vintage aware;
+  (f) NEW - the committed status records the host-only T5 FAIL (CI regenerates it to PASS), so a local
+  `gate_render.py` reports 3 reasons where CI reports 2: decide whether T5 should publish MANUAL/absent rather than
+  a host-specific FAIL.
