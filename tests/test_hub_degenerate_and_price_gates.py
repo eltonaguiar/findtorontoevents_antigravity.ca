@@ -304,8 +304,12 @@ def test_small_minority_contradiction_does_not_block(panel):
 # wiring: reclassify_from_trades actually applies the verdicts
 # --------------------------------------------------------------------------
 def _row(rid, trades):
+    # cost_bps_rt is declared because a row that declares none is now
+    # BLOCKED_ON_DATA at the cost step (see tests/test_hub_status_exits.py). These
+    # two tests are about the degenerate-ledger gate, so the row has to be able to
+    # reach the ladder for "not blocked" to mean "the ledger is dense enough".
     return {"id": rid, "name": rid, "agent": "zoo", "asset_class": "EQUITY",
-            "side": "LONG", "status": "CANDIDATE",
+            "side": "LONG", "status": "CANDIDATE", "cost_bps_rt": 20,
             "evidence": {"trades": trades}}
 
 
