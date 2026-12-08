@@ -1124,3 +1124,24 @@ documentary check ledger-vintage aware.
   dedupe-N (110 vs 790; survivors 3 vs 8) decision; (e) T1 forward flip 2026-12-08; (g) the containment harness is
   host-only by design (local panels) - keep it out of CI, but cite its exit code in reviews so UNMEASURABLE is
   never reported as a failure.
+
+#### Cycle 66 addendum (22:55-23:10 EST) - self-review caught a one-sided bound; final head 5900c9e
+- Self-review question that paid off: "can a formula that flags TOO MUCH still pass check C?" It could. The ratio
+  form only had a floor (share >= 0.50), so a simulated pre-fix formula flagging 95% of fills passed - a different
+  defect wearing the withdrawn one's clothes. Fixed in 5900c9e: the band is [0.50, recorded + 0.10] = [0.50, 0.6365]
+  for today's 0.5365 recorded share. Tests 11/11 (over-flagging 0.950 -> FAIL; boundary passes at recorded+0.099,
+  fails at recorded+0.101). Harness still PASS on the real tree (84,179 stamped fills, share 0.5602).
+- Also corrected the printed band text: it read "<= recorded+0.64" (a pre-summed value formatted with a "recorded+"
+  label); it now prints the numeric interval.
+- CI for 5900c9e (run 47978892007): only "Render-time gate (fail closed)" fails, with the inherited T1
+  closed_tests=0 and T4 18.3%/383/13.5bps; all other steps including "Gate acceptance tests" pass. No Pages run for
+  b8f8059/5900c9e because the workflow filters on docs/** and these commits touch tools/ + tests/ only; peer docs
+  commits 9606954 and ff4a256 deployed SUCCESS, so the site is current.
+- COMS note notes/2026-12-07/hermes-strategy-review-cycle66 was republished (corrected in place) with the final head,
+  11-test count and the band finding; read-back identical, 4,797 B, sha256 0f6c9f0c...
+- Per-class proof for this cycle (hub unchanged): diag/proof_per_class_cycle66.json - 106,781 pooled trades;
+  CRYPTO 3.889% mean / EQUITY 1.3763 / ETF 0.692 / FUTURES 0.0951 / FOREX -0.0159 / BOND 0.0609 / COMMODITY 0.59 /
+  PENNY 0.5631 / OPTIONS 0.2189 / MEMECOIN 3.9934 (t is iid, not entry-clustered).
+- Delegation note: two children (fr-ds1017 -> auto:reliable, fr-luna) were dispatched for review + independent
+  per-class recompute; both died on transport (Agnes stream interrupted after 316 s; gpt-6-luna response truncation
+  after 87 s), so both units were completed in the parent. No child result is cited anywhere above.
