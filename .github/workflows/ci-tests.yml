@@ -161,6 +161,17 @@ jobs:
         # evidence is thin). Reads audit_dashboard/template.html, no npm install.
         run: node tests/test_active_pick_why_justification.js
 
+      - name: Repo-package-as-script guard (workflow python path)
+        # A `python path/to/script.py` step puts the script's own directory on
+        # sys.path[0], so repo-root packages are invisible and the step prints
+        # "No module named '<pkg>'" while the job stays green. This fails when a
+        # workflow gains such a step without `PYTHONPATH: ${{ github.workspace }}`
+        # and the script does not bootstrap the repo root onto sys.path itself.
+        run: python tools/check_workflow_pythonpath.py
+
+      - name: Repo-package-as-script guard acceptance tests
+        run: python -m pytest tests/test_workflow_pythonpath.py -q
+
       - name: PBO promotion gate (hard) acceptance
         # Mirrors docs/DSR_PBO_CONTRACT.md: PBO <= 0.05 AND DSR >= 0.95 are both
         # required before a hub row may carry CANDIDATE or better. An unavailable

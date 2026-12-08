@@ -37,7 +37,10 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: pip install pymysql
+        # `requests` is needed by cross_aggregation/freshpicks_notify.py in the
+        # "Send FreshPicks to Discord" step; without it that step printed
+        # "Discord notify failed (non-fatal): No module named 'requests'".
+        run: pip install pymysql requests
 
       - name: Track existing picks (TP/SL/time exits)
         run: |

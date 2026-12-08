@@ -23,6 +23,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Repo root on sys.path: steps run `python path/to/script.py`, so sys.path[0] is
+  # the script's own directory and repo-root packages (tools/, alpha_engine/, ...)
+  # were invisible -- the step printed 'No module named ...' and silently skipped.
+  PYTHONPATH: ${{ github.workspace }}
+
 jobs:
   cross-db-audit:
     name: Cross-DB Consistency Audit
