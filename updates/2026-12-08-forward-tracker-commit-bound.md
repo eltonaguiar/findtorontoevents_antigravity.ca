@@ -81,14 +81,16 @@ Both commit steps now go through `.github/scripts/safe_commit_push.sh` with
   named, in ~2 minutes, instead of eating the 25-minute job budget and being recorded as
   `cancelled`.
 * the push target comes from the helper, which resolves `SAFE_PUSH_BRANCH`, else
-  `GITHUB_REF_NAME`, else `main` (landed separately in `48c479da`). A branch dispatch
-  therefore commits to the branch it checked out; only the cron run (`ref_name=main`)
-  writes to main. No new knob was needed in the workflows.
+  `GITHUB_HEAD_REF`, else `GITHUB_REF_NAME`, else `main` (the `SAFE_PUSH_BRANCH` /
+  `GITHUB_REF_NAME` resolution landed separately in `48c479da`; the `GITHUB_HEAD_REF`
+  step is fixed here, see below). A branch dispatch therefore commits to the branch it
+  checked out; only the cron run (`ref_name=main`) writes to main. No new knob was needed
+  in the workflows.
 
 `etf-forward-tracker.yml`'s old step was the worse of the two: `git commit` then a bare
 `git push` - no pull, no retry, no cap at all.
 
-### Second defect, found by the tests while rebasing onto main
+### Second and third defects in the helper, found while rebasing onto main
 
 `48c479da` (a same-day peer change to the same helper) introduced `_run_capped()` to keep
 an orphaned `git-remote-https` from holding a step open, and rewrote the call sites as
@@ -98,27 +100,34 @@ push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push ... ); push_rc=$?
 ```
 
 Under the script's `set -e`, a failing command substitution in a bare assignment **aborts
-the script**. So every rejected push (and every failed fetch on the index-only path) now
-exited 1 immediately: no retry, no auth classification, no "Push failed on attempt N"
-line. That is upstream of this card's hang - it would have turned every lost race in the
-~30 workflows that use the helper into a hard failure.
+the script**. Every rejected push therefore exited 1 immediately: no ref-lock retry, no
+auth classification, no exhaustion path. Measured on `main` that day:
+`tests/test_safe_commit_push.py` -> **21 failed, 5 passed**, and a hand-run against a local
+bare remote printed only the commit line before exiting 1.
 
-Measured: `tests/test_safe_commit_push.py` on `main` -> **21 failed, 5 passed**. Reproduced
-by hand against a local bare remote (one `git push` rejection -> helper exits 1 right after
-the commit line, printing no attempt banner).
+Same-day PR #1700 (`4275197c529`) fixed the two **push** sites. This branch fixes the two
+**fetch** sites, which that PR left in the fatal form - so the blobless->full fallback and
+the "lost the race, retry from a fresh tip" path would still have died on the first failed
+fetch (`x=$( _run_capped ... ) && rc=0 || rc=$?`).
 
-Fixed here by restoring the `&& rc=0 || rc=$?` form at all four call sites (two pushes,
-two fetches), plus a comment at `_run_capped` naming the trap. Suite after the rebase:
-**26 passed**.
+`48c479da` also derived the target branch from `GITHUB_REF_NAME`, which on a
+`pull_request` run is `<n>/merge`, not a branch that exists:
 
-The helper's status messages also still said `origin/main` while the commands targeted
-`$TARGET_BRANCH`; they now print the branch actually used, so a dispatch log cannot claim
-it filled main when it filled the branch.
+```
+[warning]fetch of origin/1681/merge failed rc=128 after 1s (full (blobless refused), GIT_NET_TIMEOUT=120s) on index-only attempt 7
+ERROR: All 8 index-only push attempts failed
+```
+
+#1700 fixed that too (only a `workflow_dispatch` run inherits its branch; everything else
+targets main unless `SAFE_PUSH_BRANCH` is set, and the fixtures drop the runner's
+`GITHUB_*` ref vars). This branch keeps a test pinning that contract plus the helper's
+status messages, which still said `origin/main` while the commands targeted
+`$TARGET_BRANCH` - now they name the branch actually used.
 
 ### Verification
 
 * `tests/test_safe_commit_push.py`: 26 passed (24 pre-existing, of which 21 fail on
-  `main`'s helper today; 2 new - a branch-targeted run leaves `main` untouched, in the
+  `main`'s helper today; 2 new - a branch-targeted run leaves `main` untouched, on the
   index-only and the legacy path). Run under WSL/Linux: the suite execs a shell wrapper
   that Windows cannot `CreateProcess`, so a native Windows run errors out in the fixture.
 * `tests/test_forward_tracker_commit_bounded.py`: 4 passed, and fails against the pre-fix
@@ -149,6 +158,18 @@ with no `timeout` on it. Nine have the *identical* shape — an uncapped
 | `pick-flow-snapshot-fast.yml` | 52,58 | `if git push origin main`, then `pull --rebase` |
 
 All of them are safe-ish on the daily main schedule (the pull is a small fast-forward) and
-all of them are exposed on a PR-branch dispatch. Converting them is a mechanical follow-up
+all of them are exposed on a PR-branch dispatch.
+
+**Update, same day:** `fa3afddccbe` ("cap or drop every uncapped git pull in commit steps")
+wrapped ~60 of the 80 in `timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull ...`. That
+removes the *unbounded* hang - the step now dies at 75 s instead of at the job's
+`timeout-minutes` - but not the cause: on a diverged depth-1 clone the 75 s cap kills the
+unshallowing fetch, the `|| true` in these loops swallows that, the retry then pushes a
+stale HEAD and gets `fetch first`, and the step fails after three attempts instead of
+committing. It also does not touch `etf-forward-tracker.yml`'s bare `git push`. The forward
+trackers keep index-only mode (blobless fetch 0-2 s, commit rebuilt on the tip) as the
+shape that actually commits. A 68-file sweep also cannot verify each workflow's step
+semantics; the remaining conversions are tracked by kanban card
+`Bound the remaining 9 uncapped pull-then-push commit steps`. Converting them is a mechanical follow-up
 (`SAFE_COMMIT_INDEX_ONLY=1` + the same env block); it was not done here because each one
 needs its own verification dispatch and this card's scope was the two forward trackers.

@@ -346,3 +346,27 @@ def test_legacy_push_branch_writes_only_that_branch(repositories, runner):
     assert git(remote, "rev-parse", "refs/heads/feature^") == feature_before
     assert git(remote, "show", "feature:generated.json") == '{"value": "generated"}'
     assert git(remote, "rev-parse", "refs/heads/main") == main_before
+
+
+def test_pull_request_event_does_not_target_the_merge_ref(repositories, runner, monkeypatch):
+    """On a pull_request run GITHUB_REF_NAME is "<n>/merge", which is not a branch.
+
+    The helper must not derive its target from it: CI Tests showed every index-only
+    attempt logging "fetch of origin/1681/merge failed rc=128". Only a
+    workflow_dispatch run inherits its branch; everything else targets main.
+    """
+    remote, seed, worker = repositories
+    _index_only(monkeypatch)
+    main_before = _branch_worker(remote, seed, worker)
+    feature_before = git(remote, "rev-parse", "refs/heads/feature")
+
+    result, pushes, _ = runner(
+        worker, GITHUB_EVENT_NAME="pull_request", GITHUB_REF_NAME="1681/merge",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert "1681/merge" not in result.stdout
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+    assert git(remote, "rev-parse", "refs/heads/feature") == feature_before
+    assert git(remote, "rev-parse", "refs/heads/main") != main_before
