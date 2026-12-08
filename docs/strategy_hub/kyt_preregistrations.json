@@ -298,7 +298,7 @@
           "registered_at 2026-06-19T12:00:00Z",
           "forward_start 2026-06-19"
         ],
-        "why_in_place": "the six characters are the instrument identifier, not the hypothesis: the filed rule could not address a price series at all. Re-spelling the ticker leaves the rule, its parameters, its gate and its declared forward window exactly as filed, so the 171 unmeasured days become measurable instead of being restarted as a new trial. KYT-05R (filed 2026-12-07 to work around this defect) is superseded by this correction and is not counted as a separate trial."
+        "why_in_place": "the six characters are the instrument identifier, not the hypothesis: the filed rule could not address a price series at all. Re-spelling the ticker leaves the rule, its parameters, its gate and its declared forward window exactly as filed, so the 171 unmeasured days become measurable instead of being restarted as a new trial. KYT-05R (filed 2026-12-07 to work around this defect) is superseded by this correction and is no longer measured; it stays in the z_fade Bonferroni denominator (multiple_testing.retired_trials_counted), so the surviving z_fade tests keep the 2.58 bar rather than dropping to 2.50."
       },
       "measurement_void_reason_history": {
         "text": "universe recorded as EURUSD..USDCHF (no =X suffix); yfinance returns HTTP 404 'Quote not found' for all 6 symbols (verified 2026-12-07T14:12Z), so the test has never fetched a bar in 170 days. Filed string preserved; the executable copy is KYT-05R.",
@@ -392,9 +392,10 @@
       "re_registration_of": "KYT-05",
       "re_registration_reason": "KYT-05's filed universe spelling never resolved on yfinance (404 on all 6 symbols, verified 2026-12-07), so it produced no forward bar in 170 days. Changing a filed universe in place would be a silent rule edit, so the executable copy is filed as a NEW trial: same rule (lookback 200, threshold 1.0, exit on z cross 0), same gate, same cost, universe spelled the way every other z_fade test spells it. Counts as a new trial in the denominator.",
       "counts_as_new_trial": true,
+      "counts_in_bonferroni_denominator": true,
       "strategy_id_note": "declared strategy_id was HEN-Z_FADE_200_10, which does not exist in the hub; the nearest row HEN-Z_FADE_200_09_VIX25 files threshold 0.90 plus a VIX<25 entry filter, so this test does NOT validate it. The link is removed rather than repointed: pointing at a row with a different threshold and an extra regime filter would read as validation it never performed.",
       "superseded_utc": "2026-12-08T05:05:00Z",
-      "superseded_reason": "duplicate of KYT-05 created to work around a ticker-suffix typo in the filed universe. The typo is corrected in KYT-05 in place (see its universe_correction), so this row would double-count the same rule, gate, cost and forward window in the trial denominator. It never closed a trade. Preserved here for the record; not a trial."
+      "superseded_reason": "duplicate of KYT-05 created to work around a ticker-suffix typo in the filed universe. The typo is corrected in KYT-05 in place (see its universe_correction), so this row would double-count the same rule, gate, cost and forward window in the trial denominator. It never closed a trade. Preserved here for the record: not separately measured, but still counted once in the z_fade Bonferroni denominator (multiple_testing.retired_trials_counted), because dropping a filed hypothesis would lower the bar for the tests that survive it."
     }
   ],
   "multiple_testing": {
