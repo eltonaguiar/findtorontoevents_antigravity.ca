@@ -171,6 +171,10 @@ class Api:
         self.token = token
         self.calls = 0
         self.lock = threading.Lock()
+        # Last HTTP status seen by _request, so a caller can tell "the archive
+        # expired upstream (410)" from "this run has no log yet (404)" instead
+        # of both collapsing into None.
+        self.last_status: int | None = None
 
     def _request(self, url: str, raw: bool = False):
         req = urllib.request.Request(url, headers={
@@ -184,6 +188,7 @@ class Api:
                 self.calls += 1
             try:
                 with urllib.request.urlopen(req, timeout=120) as resp:
+                    self.last_status = resp.status
                     return resp.read() if raw else json.loads(resp.read() or b"{}")
             except urllib.error.HTTPError as exc:
                 if exc.code in (403, 429) and attempt < 3:
@@ -200,6 +205,7 @@ class Api:
                 if exc.code in (404, 410):
                     # 410 = the log artefact expired. Metadata is still valid, so
                     # this must not abort the workflow's remaining runs.
+                    self.last_status = exc.code
                     return None
                 if exc.code in (410, 422, 500, 502, 503, 504) and attempt < 3:
                     time.sleep(2 ** attempt)
@@ -388,29 +394,57 @@ def workflow_rows() -> list[dict]:
 # ------------------------------------------------------------------ worker
 
 def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
-                 store: Store, workflow_path: str, run_conclusion: str) -> None:
-    """Download a run's log zip, split per job, mine it, persist findings."""
+                 store: Store, workflow_path: str, run_conclusion: str) -> str:
+    """Download a run's log zip, split per job, mine it, persist findings.
+
+    Returns "ok", "expired" (410 - GitHub deleted the archive, so no capture is
+    possible), "empty" (no archive returned) or "badzip". The caller records
+    "expired" so a permanently unverifiable run is distinguishable from a run the
+    tracker simply has not fetched yet.
+    """
     raw = api.get_raw(f"/repos/{REPO}/actions/runs/{run_id}/logs")
     if not raw:
-        return
+        return "expired" if api.last_status == 410 else "empty"
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile:
-        return
+        return "badzip"
 
     outdir = logs_dir / str(run_id)
     outdir.mkdir(parents=True, exist_ok=True)
-    # zip members look like "<job name>/<n>_<step>.txt"
+    # GitHub's archive does NOT use the raw job name as the directory: it
+    # flattens "/" to "_" and keeps the spaces ("trust-tuner / scan" ->
+    # "trust-tuner _ scan"), and for a single-job run it ALSO emits the first
+    # step log at the archive root as "<n>_<flat name>.txt". Matching members on
+    # the raw job name found nothing for every such run, so `members` came back
+    # empty, `continue` skipped the job, and run_jobs.log_path stayed NULL even
+    # though the download succeeded (measured: 5 active workflows with runs and
+    # jobs but no captured log). Normalise both sides instead.
+    def _norm(name: str) -> str:
+        return " ".join(name.replace("/", "_").split()).lower()
+
+    all_members = zf.namelist()
     by_job_name: dict[str, list[str]] = {}
-    for member in zf.namelist():
-        job_name = member.split("/", 1)[0]
-        by_job_name.setdefault(job_name, []).append(member)
+    root_steps: dict[str, list[str]] = {}
+    for member in all_members:
+        head, sep, _rest = member.partition("/")
+        if not sep:  # "<n>_<flat job name>.txt" at the archive root
+            stem = head.rsplit(".", 1)[0]
+            leaf = re.sub(r"^\d+_", "", stem)
+            root_steps.setdefault(_norm(leaf), []).append(member)
+            continue
+        by_job_name.setdefault(_norm(head), []).append(member)
 
     final_attempt = max((j.get("run_attempt") or 1) for j in jobs) if jobs else 1
     consumed = 0
     for job in jobs:
         job_id = job.get("id")
-        members = by_job_name.get(job.get("name", ""), [])
+        key = _norm(job.get("name") or "")
+        members = by_job_name.get(key, []) + root_steps.get(key, [])
+        if not members and len(jobs) == 1:
+            # Only one job in the run: every member belongs to it. Last-resort
+            # guard so a future archive-name change cannot silently drop a log.
+            members = list(all_members)
         if not members:
             continue
         chunks: list[str] = []
@@ -464,6 +498,70 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
             store.w_many(
                 "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
                 " category, severity, sample) VALUES (?,?,?,?,?,?,?)", rows)
+    return "ok"
+
+
+def _gzip_uncompressed_size(path: Path) -> int | None:
+    """Uncompressed size from the gzip trailer (ISIZE) without decompressing."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(-4, os.SEEK_END)
+            return int.from_bytes(fh.read(4), "little")
+    except Exception:
+        return None
+
+
+def repair_log_paths(store: Store, logs_dir: Path) -> tuple[int, int]:
+    """Re-point `run_jobs.log_path` at log files that are already on disk.
+
+    Why this exists: log_path is the only pointer from a job row to its captured
+    log. The peer-snapshot merge used to reinsert peer rows with log_path NULL
+    (INSERT OR REPLACE deletes the local row first), so every merge blanked the
+    path on every job a peer also held while the `.log.gz` files stayed on disk -
+    measured 0 of 4203 rows pointing at 3317 existing files. The files are the
+    authority: `<logs-dir>/<run_id>/<job_id>.log.gz` is deterministic, so the
+    pointer is rebuilt here with no API call at all.
+    """
+    rows = store.q("SELECT job_id, run_id FROM run_jobs"
+                   " WHERE log_path IS NULL OR log_path = ''")
+    fixed = 0
+    for job_id, run_id in rows:
+        gz_path = logs_dir / str(run_id) / f"{job_id}.log.gz"
+        if not gz_path.exists():
+            continue
+        try:
+            rel = str(gz_path.relative_to(ROOT))
+        except ValueError:
+            rel = str(gz_path)
+        store.w("UPDATE run_jobs SET log_path=?, log_bytes=? WHERE job_id=?",
+                (rel, _gzip_uncompressed_size(gz_path), job_id))
+        fixed += 1
+    return fixed, len(rows)
+
+
+def _expired_runs(store: Store) -> list[dict]:
+    row = store.q("SELECT value FROM meta WHERE key='log_expired_runs'")
+    try:
+        return json.loads(row[0][0]) if row and row[0][0] else []
+    except (ValueError, TypeError):
+        return []
+
+
+def note_expired_log(store: Store, run_id: int, workflow_path: str) -> None:
+    """Record that GitHub already deleted this run's log archive (HTTP 410).
+
+    Why: a job with no log is unverified, not passing, and "the tracker has not
+    fetched it yet" and "the archive is gone forever" need different answers.
+    Kept in meta as a JSON list so it cannot be mistaken for a mined finding
+    category (findings come from regexes over log text; this never had text).
+    """
+    runs = _expired_runs(store)
+    if any(r.get("run_id") == run_id for r in runs):
+        return
+    runs.append({"run_id": run_id, "path": workflow_path,
+                 "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+    store.w("INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)",
+            ("log_expired_runs", json.dumps(runs[-500:])))
 
 
 def attempt_verdicts(jobs: list[dict]) -> dict[int, int]:
@@ -581,9 +679,17 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
                 job.get("run_attempt") or 1,
                 json.dumps([{"n": s.get("name"), "c": s.get("conclusion")} for s in steps]),
             ))
+        # Upsert, not INSERT OR REPLACE: REPLACE deletes the row first, which
+        # would drop log_path/findings for a job whose log cannot be re-downloaded
+        # this pass (an expired upstream archive). The 8 rewritten columns are
+        # the API's; the rest stay local.
         store.w_many(
-            "INSERT OR REPLACE INTO run_jobs (job_id, run_id, name, status, conclusion,"
-            " steps_failed, attempt, steps) VALUES (?,?,?,?,?,?,?,?)", rows)
+            "INSERT INTO run_jobs (job_id, run_id, name, status, conclusion,"
+            " steps_failed, attempt, steps) VALUES (?,?,?,?,?,?,?,?)"
+            " ON CONFLICT(job_id) DO UPDATE SET"
+            "  run_id=excluded.run_id, name=excluded.name, status=excluded.status,"
+            "  conclusion=excluded.conclusion, steps_failed=excluded.steps_failed,"
+            "  attempt=excluded.attempt, steps=excluded.steps", rows)
         if fail_then_pass(verdicts, run.get("conclusion")):
             record_run_level_finding(
                 store, run_id, wf["path"], run.get("conclusion"), "flaky_retry_pass",
@@ -591,8 +697,10 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
                 "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
                 + " -> final attempt passed after a retry")
         if run.get("status") == "completed":
-            extract_logs(api, run_id, jobs, logs_dir, store, wf["path"],
-                         run.get("conclusion"))
+            log_state = extract_logs(api, run_id, jobs, logs_dir, store, wf["path"],
+                                     run.get("conclusion"))
+            if log_state == "expired":
+                note_expired_log(store, run_id, wf["path"])
         else:
             # Nothing to download yet. Re-checked next pass, when the run settles.
             print(f"  [skip] run {run_id} is {run.get('status')}, no log yet", flush=True)
@@ -759,6 +867,8 @@ def write_report(store: Store, out: Path) -> None:
         f"- Workflows disabled on GitHub: **{disabled}**",
         f"- Workflows with no run in the window: **{no_runs}** (never triggered, or disabled)",
         f"- Jobs with **no log retained**: **{no_log}** (GitHub expires run logs; a 410 means gone)",
+        f"- Runs whose log archive is **gone upstream (410)**: **{len(_expired_runs(store))}**"
+        f" (permanently unverifiable, not a tracker gap)",
         "",
         "A job with no log cannot be cleared: it is *unverified*, not passing. The",
         "`##[notice]`/comment filter drops echoed source lines and pytest skip lines,",
@@ -799,6 +909,9 @@ def main() -> int:
     ap.add_argument("--force", action="store_true",
                     help="re-fetch jobs and logs even when the run is already "
                          "stored complete on the same attempt")
+    ap.add_argument("--repair-log-paths", action="store_true",
+                    help="rebuild run_jobs.log_path from log files already on "
+                         "disk; no API calls")
     ap.add_argument("--remine", action="store_true",
                     help="re-scan stored logs with the current patterns, no API calls")
     args = ap.parse_args()
@@ -811,6 +924,11 @@ def main() -> int:
         backfill_attempts(Api(), store)
         write_report(store, SUMMARY)
         return 0
+    if args.repair_log_paths:
+        fixed, missing = repair_log_paths(store, Path(args.logs_dir))
+        print(f"log_path repaired on {fixed} of {missing} rows with no pointer")
+        write_report(store, SUMMARY)
+        return 0
     if args.remine:
         remine(store)
         write_report(store, SUMMARY)
@@ -819,6 +937,9 @@ def main() -> int:
         print("ERROR: set GH_TOKEN=$(gh auth token)", file=sys.stderr)
         return 2
 
+    fixed, missing = repair_log_paths(store, Path(args.logs_dir))
+    if fixed:
+        print(f"  log_path repaired from disk on {fixed}/{missing} rows", flush=True)
     static = workflow_rows()
     for wf in static:
         store.w("INSERT OR REPLACE INTO workflows (path, name, crons, job_names, uses,"

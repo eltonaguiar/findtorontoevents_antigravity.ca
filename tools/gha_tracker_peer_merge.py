@@ -177,15 +177,31 @@ def merge(db: Path, snapshot: Path, dry_run: bool = False) -> dict:
             " created_at, head_sha, attempt, duration_s)"
             " SELECT run_id, path, event, status, conclusion, created_at, head_sha,"
             " attempt, duration_s FROM peer.runs")
-        # log_path is a local absolute path in the peer's tree; importing it would
-        # point this host's remine at files it does not have.
+        # log_path is a local path in the peer's tree; importing it would point
+        # this host's remine at files it does not have. But INSERT OR REPLACE
+        # used to DELETE the local row and reinsert log_path NULL, so every
+        # 5-minute merge wiped the pointer for every job the peer also held -
+        # measured 0 of 4203 rows pointing at 3317 log files still on disk.
+        # Upsert instead: insert jobs we do not have, and on conflict refresh
+        # only the peer-owned columns, leaving log_path / log_bytes /
+        # log_truncated (local facts about local files) untouched.
         cx.execute(
-            "INSERT OR REPLACE INTO main.run_jobs (job_id, run_id, name, status,"
+            "INSERT INTO main.run_jobs (job_id, run_id, name, status,"
             " conclusion, steps_failed, masked_step_failures, log_path, log_bytes,"
             " log_truncated, steps, findings, attempt)"
             " SELECT job_id, run_id, name, status, conclusion, steps_failed,"
             " masked_step_failures, NULL, log_bytes, log_truncated, steps, findings,"
-            " attempt FROM peer.run_jobs")
+            " attempt FROM peer.run_jobs WHERE true"
+            " ON CONFLICT(job_id) DO UPDATE SET"
+            "  run_id=excluded.run_id, name=excluded.name, status=excluded.status,"
+            "  conclusion=excluded.conclusion, steps_failed=excluded.steps_failed,"
+            "  masked_step_failures=COALESCE(main.run_jobs.masked_step_failures,"
+            " excluded.masked_step_failures),"
+            "  log_bytes=COALESCE(main.run_jobs.log_bytes, excluded.log_bytes),"
+            "  log_truncated=COALESCE(main.run_jobs.log_truncated,"
+            " excluded.log_truncated),"
+            "  steps=excluded.steps, findings=excluded.findings,"
+            "  attempt=excluded.attempt")
         cx.execute(
             "INSERT OR IGNORE INTO main.findings (run_id, job_id, workflow,"
             " run_conclusion, category, severity, sample)"
