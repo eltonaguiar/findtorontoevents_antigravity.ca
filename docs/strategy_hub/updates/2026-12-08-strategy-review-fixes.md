@@ -857,3 +857,45 @@ instrument field at all.
 - (e) engines stamping `legs[]` on pair rows (largest remaining hub-data item); (h) DSR basis
   contract; (k) unpriced fills (7,239 / 106,769 fills labelled unpriced, 93.22 % re-priced).
 - (c) FU_MULTI_TREND engine.
+
+## Cycle 82 (2026-12-08 17:29-18:45 EST) — the frozen horizon was in the code, the JSON, and not on the page
+
+- FINDING (the carry-over "confirm the writer page prints the horizon"): the committed artifact
+  `docs/strategy_hub/forward_progress.html` (generated 2026-12-08T21:30:17Z, added by the 22:28Z bot
+  commit) contained **0** occurrences of "horizon" while the `forward_progress.json` beside it carried
+  8 `horizon` blocks and `gate_provenance.horizons`. Cycle 81 fixed `render()` at 21:36Z — six minutes
+  AFTER that artifact was generated — and verified the fix with a unit test, so the reader-visible page
+  kept printing only the realized-pace projection: the number that moves forward whenever a test stalls,
+  which is exactly what the frozen horizon was filed to stop.
+- The hourly `strategy-hub-db-publish` job repaired the page on its next run: origin/main now carries a
+  regenerated page (gen 2026-12-08T22:30:01Z) with 8 `fixed horizon <date>` markers. Both halves of the
+  bug are therefore real and observed within one hour of each other: the artifact could be published
+  without the deadline, and nothing in the repo noticed.
+- SECOND FINDING (provenance): the published marks are not reproducible from committed inputs. The
+  committed `docs/strategy_hub/prereg_forward.json` is gen 2026-12-08T12:23:39Z, but the 22:30:01Z page
+  and a local rebuild from that committed input disagree on **57 open-leg fields** (e.g. test[0]
+  position 0 `mark` 0.658155 vs 0.657376, `unrealized_pct` -0.5869 vs -0.7045). The workflow runs
+  `hub_prereg_forward.py --publish-db` in the same job and then committed ONLY the derived page, so the
+  measurement the page was built from never reached the repository.
+- FIX 1 (fte `tools/hub_forward_progress.py`): new `assert_page_horizons(page, tests)` — one
+  `fixed horizon <end_date>` (or `fixed horizon UNKNOWN`) marker required per published test — and
+  `main()` now renders, VERIFIES, then writes. A page missing a marker raises SystemExit naming the ids
+  and writes NEITHER artifact (no JSON without the page that must describe it).
+- FIX 2 (fte `.github/workflows/strategy-hub-db-publish.yml`): the measurement is committed with the page
+  — `docs/strategy_hub/prereg_forward.json` added to both the change check and `safe_commit_push.sh`, and
+  the header comment now says why (a derived page whose input is uncommitted cannot be reproduced).
+- TESTS (fte `tests/test_forward_progress_source_gate.py`, +2): `test_published_page_prints_every_frozen_horizon`
+  compares the two committed files (artifact-level, not code-level) and
+  `test_main_refuses_to_write_a_page_without_the_horizon` proves a horizon-less render publishes nothing.
+  BOTH WAYS: before the regen the artifact test FAILED naming all 8 ids (PR-2026-12-03-01 ... KYT-06);
+  after adopting the regenerated page the suite is 19/19 (`test_forward_progress_source_gate.py` +
+  `test_forward_horizon.py`).
+- HORIZONS as published (unchanged by this cycle): PR-01 2031-10-15 (rate_derived), PR-02 2030-11-24,
+  KYT-01 2031-01-14, KYT-02 2031-04-12, KYT-03 2031-10-03, KYT-04 2031-12-03 (rate_derived_capped),
+  KYT-05 2031-06-18 (default_cap), KYT-06 2031-11-06 — all 8 PRE_HORIZON, KYT-05 the only test with a
+  closed forward trade (9/100).
+- <uncertain>: the exact CI run that produced the 0-marker page (GitHub API was 403 rate-limited for the
+  whole window, so no run log was read). The artifact-level test and the writer guard now make that state
+  fail on the next run instead of shipping silently.
+- No statistic changed: hub row set, n, means, t, PF and DSRs are untouched. This cycle is a page /
+  writer-guard / provenance fix.
