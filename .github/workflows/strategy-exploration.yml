@@ -114,6 +114,23 @@ jobs:
               hub_canonical=false
             fi
           fi
+          # kanban t_808df6f2: recording stamps (generated_at / vintage) can
+          # never be in the future, while a pick's expires_ts legitimately can.
+          # The gate judges only the recording allow-list, and the page's rendered
+          # vintage must agree with the hub's generated_at. A hub stamped with a
+          # local clock plus a literal Z is refused and the previous artifacts are
+          # restored, same as the freshness / benchmark-window gates above.
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_recording_stamps.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --html docs/strategy_hub/strategies.html \
+                  --manifest docs/strategy_hub/strategies_hub.json \
+                  --require-page-stamp; then
+              echo "::error title=future-recording-stamp::the regenerated hub/page stamps its own vintage ahead of now; hub + page restored from HEAD and excluded from this run's commit"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html
+              hub_canonical=false
+            fi
+          fi
           echo "window_ok=${window_ok}" >> "$GITHUB_OUTPUT"
           echo "hub_canonical=${hub_canonical}" >> "$GITHUB_OUTPUT"
 
