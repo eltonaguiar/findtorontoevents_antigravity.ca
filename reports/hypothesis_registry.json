@@ -7221,6 +7221,92 @@
             "reason": "Registered 2026-12-08. No forward month-end has closed since the lock, so there are 0 forward trades - and a 63-bar hold means the first one cannot resolve before roughly 2027-03."
         },
         "evaluation_key": "lb21_top10_h63_forward"
+    },
+    {
+        "id": "H-324",
+        "asset_class": "EQUITY",
+        "family": "equity_pit_membership_xs_momentum_lb21_top10_h63_resid_gate",
+        "description": "At the last trading bar of each calendar month, IF SPY's close is above its own 200-bar average, take the constituents in force at that month-end with 23 bars of history, score each by its 21-bar return MINUS beta times the market's 21-bar return (beta is an OLS slope on the same 21-bar window), go LONG the top 10 at the NEXT bar's open, exit at the close 63 bars later (TIME exit). Equal weight, no stop, no target. Round-trip cost 10 bps (EQUITY). Consecutive months overlap by design.",
+        "test_statistic": "forward only: per-trade mean net return after round-trip cost, clustered t over entry months (both legs >= 2.69), AND a paired comparison against the ungated breadth rule on the SAME forward month-ends - a gate that does not beat ungated forward is not licensed by a higher backtest t",
+        "acceptance_criteria": {
+            "forward_only": true,
+            "min_entry_month_clusters": 24,
+            "min_forward_trades": 240,
+            "forward_mean_net_pct": "> 0",
+            "forward_t_clustered": ">= 2.69",
+            "forward_t_raw": ">= 2.69",
+            "pf_floor": 0.8,
+            "cost_bps_rt": 10,
+            "universe_rule": "S&P 500 membership in force at each entry month-end, reconstructed from public change records; removed and delisted constituents are ranked while they were members, whenever a price history survives",
+            "verdict_rule": "PASS only on trades that OPEN after 2026-12-08. The historical window that found this cell is consumed and may only be used to REJECT.",
+            "beats_sibling": {
+                "evaluation_key": "lb21_top10_h63_forward",
+                "rule": "on the SAME forward month-ends, this rule's mean net must exceed the sibling's mean net, at >= 24 paired entry-month clusters; a higher backtest t is not a substitute"
+            }
+        },
+        "economic_prior": "Two separable mechanisms. (1) Residualization: ranking on the part of the return the market does not explain ranks idiosyncratic strength rather than leverage on the index. (2) Regime gate: momentum reverses hardest out of market troughs (Daniel & Moskowitz 2016, 'Momentum crashes'), so entering only above SPY's 200-bar average is a pre-specified crash-avoidance rule. HONEST DECOMPOSITION against the ungated breadth rule on the same search window: the residual carries the MEAN (4.16% -> 4.55%, t 5.02 -> 5.55) and the gate carries the T-STAT at a cost in mean (4.55% -> 4.27%, t 5.55 -> 6.03, 3710 -> 2790 trades). So the gate is claimed as RISK CONTROL, never as extra return per trade - which is exactly what the differential criterion below tests.",
+        "rule_detail": "sweep cell: signal=resid, lookback=21, top_k=10, hold=63, trend_gate=true, side=LONG, cost_bps_rt=10, universe=PIT membership; artefact reports/forward/lb21_rule_sweep.json",
+        "status": "PREREGISTERED_FORWARD",
+        "registered_at": "2026-12-08",
+        "data_sample_lock": "the PIT membership panel through 2026-12-07 was already used to find this cell; forward observations must OPEN after 2026-12-07",
+        "paper_only": true,
+        "m107_status": "POST_HOC_SURVIVOR and DELIBERATELY NON-INDEPENDENT. This is the maximum cell of a 64-cell grid, selected on the data it is scored on. It is nested inside H-323 (lb21_top10_h63_forward): every trade here is a trade H-323 would have taken on the same month-ends, a subset, not a new sample. It is filed ONLY to test whether the regime gate and the market residual add anything forward, judged by the differential criterion, and it must never be counted as separate evidence for the lb21 family. DIFFERENTIAL, NOT STANDALONE: this cell is the maximum of the 64-cell grid and every one of its trades is also an H-323 trade (same signal family, same hold, fewer month-ends), so it cannot add independent evidence. It is filed to test the gate, and must be scored against H-323 forward, not against zero.",
+        "evaluation": {
+            "key": "lb21_top10_h63_resid_gate_forward",
+            "clock": "tools/lb21_rule_sweep.py --forward-since 2026-12-08",
+            "artefact": "reports/forward/lb21_rule_sweep_forward.json",
+            "not_in_frontier_clock": "tools/forward_clock_frontier.py resolves specs over a fixed AAPL/MSFT/NVDA universe, which cannot rank a top-10 book; filing a spec id there would have produced a MISSING_SPEC row, not a test"
+        },
+        "evidence_at_registration": {
+            "tier": "BACKTEST_SEARCH_ARTEFACT",
+            "source": "reports/forward/lb21_rule_sweep.json",
+            "universe": "PIT S&P 500 membership, 775 priced constituents",
+            "n": 2790,
+            "mean_net_pct": 4.27,
+            "t_raw": 8.68,
+            "t_clustered": 6.03,
+            "entry_month_clusters": 279,
+            "gate_at_search_time": 2.69,
+            "breadth_curve": [
+                {
+                    "top_k": 1,
+                    "t_clustered": 1.79,
+                    "mean_net_pct": 7.22
+                },
+                {
+                    "top_k": 2,
+                    "t_clustered": 2.3,
+                    "mean_net_pct": 5.31
+                },
+                {
+                    "top_k": 5,
+                    "t_clustered": 4.09,
+                    "mean_net_pct": 4.83
+                },
+                {
+                    "top_k": 10,
+                    "t_clustered": 5.02,
+                    "mean_net_pct": 4.16
+                }
+            ],
+            "note": "Not evidence for promotion. Filed so the forward clock starts at zero with the rule it will score."
+        },
+        "falsification": "KILL if, on forward entries after 2026-12-08: (a) mean net per trade <= 0 at >=240 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) forward raw t < 2.69, or (d) PF < 0.8, or (e) fewer than 24 forward entry months within 36 months (data gap -> UNTESTED, never a pass). (f) forward mean net fails to exceed the ungated breadth rule (lb21_top10_h63_forward) on the same forward month-ends at >=24 paired clusters - a regime gate that does not pay forward is noise.",
+        "kill_criteria": "Any of: forward mean net <= 0; clustered t < 2.69; raw t < 2.69; PF < 0.8; under 240 forward trades in 36 months. Also: does not beat the ungated rule forward on identical month-ends.",
+        "result": {
+            "verdict": "UNTESTED",
+            "reason": "Registered 2026-12-08. No forward month-end has closed since the lock, so there are 0 forward trades - and a 63-bar hold means the first one cannot resolve before roughly 2027-03."
+        },
+        "evaluation_key": "lb21_top10_h63_resid_gate_forward",
+        "nested_variant_of": {
+            "evaluation_key": "lb21_top10_h63_forward",
+            "why_not_independent": "same month-ends, same hold, same 21-bar rank; the gated book holds a subset of the ungated book's positions, so the two share trades",
+            "sibling_at_registration": {
+                "n": 3710,
+                "mean_net_pct": 4.16,
+                "t_clustered": 5.02
+            }
+        }
     }
     ],
     "fork2_new_signals": [

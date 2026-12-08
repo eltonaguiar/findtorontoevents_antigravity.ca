@@ -55,6 +55,7 @@ PAPER ONLY. No capital, no orders.
 from __future__ import annotations
 
 import argparse
+import calendar
 import csv
 import datetime as dt
 import io
@@ -258,6 +259,30 @@ def write_prices(ticker, rows):
             w.writerow([d.isoformat(), o, h, l, c])
 
 
+def load_rename_rows():
+    """{old_ticker: row} for every row in the rename table, mapped or not.
+
+    The full row is needed because `changed` is the authoritative end of the old
+    symbol's life. The membership table has no end date for some renamed tickers
+    (PCLN, VIA), and adopting those from the successor without a cutoff copies
+    the successor's bars to the present day - a series that never stopped
+    trading under a symbol that did.
+    """
+    if not os.path.exists(RENAMES):
+        return {}
+    try:
+        with open(RENAMES) as fh:
+            doc = json.load(fh)
+    except Exception:
+        return {}
+    out = {}
+    for rec in doc.get("renames", []):
+        old = (rec.get("from") or "").strip().upper()
+        if old:
+            out.setdefault(old, rec)
+    return out
+
+
 def load_renames():
     """{old_ticker: new_ticker} for SAME-ENTITY ticker changes only.
 
@@ -351,6 +376,93 @@ def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
     return {"status": "FAILED", "source": KEYED_NAME, "reason": last,
             "window": [lo.isoformat(), hi.isoformat()],
             "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+
+
+def unpriced_ranked(snapshots=None, manifest=None):
+    """Unpriced ex-members ordered by how much coverage pricing them restores.
+
+    Weight = month-ends on which the ticker was an index member AND had no price
+    series. The queue was alphabetical, which is arbitrary: a name that was a
+    member for 350 month-ends is worth 350x one that sat in the index for a
+    quarter, and the free tier answers ~40 names an hour, so order IS the
+    allocation policy. Calendar month-ends are used rather than the trading
+    calendar - only the ORDER comes from this, and the two bases rank alike.
+
+    Returns [(ticker, weight)] high first.
+    """
+    snaps = snapshots if snapshots is not None else load_components()
+    man = manifest if manifest is not None else load_manifest()
+    if not snaps:
+        return []
+    priced = {t for t, r in man.items() if r.get("status") == "OK"}
+    current = set(snaps[-1][1])
+    ever = {t for _, members in snaps for t in members}
+    missing = {t for t in ever if t not in current and t not in priced}
+    if not missing:
+        return []
+    weight = dict.fromkeys(missing, 0)
+    y, mo = snaps[0][0].year, snaps[0][0].month
+    end = min(snaps[-1][0], dt.date.today())
+    while (y, mo) <= (end.year, end.month):
+        m = dt.date(y, mo, calendar.monthrange(y, mo)[1])
+        for t in members_on(m, snaps) & missing:
+            weight[t] += 1
+        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+    return sorted(weight.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def adopt_local_renames(manifest=None, iv=None):
+    """Price a renamed ex-member from its successor's CACHED series - no request.
+
+    A ticker change keeps the history, so when the successor is already in the
+    cache the old symbol can be rebuilt locally: clip the successor's bars to the
+    old symbol's membership window and write them under the old ticker. This is
+    the same mapping `--fetch-keyed` applies as a fallback, minus the request, so
+    it costs no quota - which matters when the hourly allocation is exhausted and
+    the alternative is another hour of dark months.
+
+    Only `load_renames()` rows qualify (same_entity=true). An acquisition mapping
+    is never adopted: substituting the acquirer's series invents a return nobody
+    could have earned.
+
+    Returns {old: (new, rows)} for what was reconstructed.
+    """
+    man = manifest if manifest is not None else load_manifest()
+    iv = iv if iv is not None else intervals()
+    table = load_rename_rows()
+    done = {}
+    for old, new in sorted(load_renames().items()):
+        if (man.get(old) or {}).get("status") == "OK":
+            continue
+        if (man.get(new) or {}).get("status") != "OK":
+            continue
+        bars = load_prices(new) or []
+        lo, hi = membership_window(old, iv)
+        # The old symbol died on the change date. Where the membership table has
+        # no end date, or a later one, the rename date is the honest cutoff.
+        ch = (table.get(old) or {}).get("changed")
+        if ch:
+            hi = min(hi, dt.date.fromisoformat(ch))
+        rows = [r for r in bars if lo <= r[0] <= hi]
+        if not rows:
+            # A successor whose own history starts after the old symbol left the
+            # index (CBS -> PARA) contributes nothing; say so instead of writing
+            # an empty file that would look like a data verdict.
+            print("  %s -> %s: 0 bars inside %s..%s, skipped" % (old, new, lo, hi))
+            continue
+        write_prices(old, rows)
+        man[old] = {"status": "OK", "source": "local_copy", "mapped_to": new,
+                    "rows": len(rows), "first": rows[0][0].isoformat(),
+                    "last": rows[-1][0].isoformat(),
+                    "window": [lo.isoformat(), hi.isoformat()],
+                    "reason": ("successor %s was already cached; clipped to the old "
+                               "symbol's membership window" % new),
+                    "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        done[old] = (new, len(rows))
+        print("  %s <- %s: %d bars %s..%s" % (old, new, len(rows),
+                                              rows[0][0], rows[-1][0]))
+    save_manifest(man)
+    return done
 
 
 def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None):
@@ -614,6 +726,13 @@ def main():
                          "instead of the alphabetical head of the queue (a named set "
                          "such as the acquisitions cannot be reached that way, and "
                          "waiting for the queue to walk to them burns a day of quota)")
+    ap.add_argument("--adopt-renames", action="store_true",
+                    help="price renamed ex-members from their successor's CACHED "
+                         "series (same_entity renames only, no requests, no quota)")
+    ap.add_argument("--ranked", type=int, default=None,
+                    help="with --fetch-keyed: take the next N from the queue ORDERED "
+                         "by unpriced member-months instead of the alphabetical head "
+                         "(see unpriced_ranked)")
     ap.add_argument("--only-missing", action="store_true",
                     help="with --fetch-keyed, restrict to tickers with no cached series",
                     default=True)
@@ -623,8 +742,19 @@ def main():
     if a.reconcile:
         reconcile()
         return 0
+    if a.adopt_renames:
+        done = adopt_local_renames()
+        print("%d renamed ex-members reconstructed locally" % len(done))
+        return 0
     if a.fetch_keyed:
         named = [t.strip().upper() for t in (a.tickers or "").split(",") if t.strip()]
+        if not named and a.ranked:
+            # An explicit --tickers list always wins: it encodes a judgement about
+            # what matters (e.g. a specific rename) that a weight cannot.
+            named = [t for t, _w in unpriced_ranked()][:a.ranked]
+            if named:
+                print("ranked queue: %s%s" % (
+                    ", ".join(named[:8]), " ..." if len(named) > 8 else ""), flush=True)
         fetch_prices_keyed(limit=a.limit, sleep=a.sleep, tickers=named or None)
         return 0
     if a.fetch_prices:
