@@ -29,6 +29,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from tools import hub_forward_progress as HFP  # noqa: E402
+from tools.forward_horizon import derive as horizon_derive  # noqa: E402
 
 
 def _gate(filed=2.24, trials=1, t_min=None):
@@ -77,6 +78,13 @@ def _registry(tests=None, declared=None, retired=None, superseded=None):
         for rid, fam in retired.items():
             if rid not in live:
                 declared[fam] = declared.get(fam, 0) + 1
+    # Every publishable test must carry a FROZEN horizon (the writer refuses one that
+    # does not), so the fixture files a coherent block derived exactly as --stamp does.
+    for t in tests:
+        t.setdefault("forward_start", "2026-12-03")
+        t.setdefault("in_sample", {"n": 120, "first": "2019-10-16", "last": "2026-11-01"})
+        t.setdefault("gate", {}).setdefault("min_closed_trades", 100)
+        t.setdefault("horizon", horizon_derive(t, declared_at="2026-12-08T00:00:00Z"))
     return {"registered_at": "2026-12-03T20:30:00Z",
             "tests": tests,
             "superseded_entries": superseded or [],
@@ -176,3 +184,31 @@ def test_live_registry_declares_the_denominator_the_runner_computes():
     assert gates["PR-2026-12-03-01"]["t_min"] == pytest.approx(2.58)
     assert gates["KYT-05"]["t_min"] == pytest.approx(2.58)
     assert "KYT-05R" not in gates, "a retired trial must not be a published gate"
+
+
+def test_refuses_a_test_with_no_filed_horizon(tmp_path):
+    """The evidence kill needs a fixed date; a registry that files none cannot publish."""
+    reg = _registry()
+    del reg["tests"][0]["horizon"]
+    fwd = {"generated_at": "2026-12-08T00:00:00Z", "registered_at": "2026-12-03",
+           "tests": [_test(trials=2)]}
+    with pytest.raises(SystemExit) as exc:
+        _build(tmp_path, reg, fwd)
+    assert "no horizon block" in str(exc.value)
+
+
+def test_refuses_a_horizon_that_moved_after_registration(tmp_path):
+    """Editing in_sample after the block was filed must be visible, not silently drift."""
+    reg = _registry()
+    t = reg["tests"][0]
+    # A span short enough that the implied horizon sits inside the cap, so a changed
+    # trade count really does move the date (a capped fixture would hide the drift).
+    t["in_sample"] = {"n": 60, "first": "2025-09-01", "last": "2026-10-06"}
+    t["horizon"] = horizon_derive(t, declared_at="2026-12-08T00:00:00Z")
+    assert t["horizon"]["horizon_days"] == 667
+    t["in_sample"]["n"] = 30                        # a slower rate implies a later date
+    fwd = {"generated_at": "2026-12-08T00:00:00Z", "registered_at": "2026-12-03",
+           "tests": [_test(trials=1)]}
+    with pytest.raises(SystemExit) as exc:
+        _build(tmp_path, reg, fwd)
+    assert "does not reproduce" in str(exc.value)
