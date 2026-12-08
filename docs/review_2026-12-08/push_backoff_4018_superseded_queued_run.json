@@ -1,0 +1,162 @@
+{
+ "task": "t_582c62ec",
+ "generated_at_utc": "2026-12-08T06:45:00Z",
+ "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
+ "card_claim_1_first_wait_floor": {
+  "before": {
+   "schedule": "15 45 120",
+   "jitter": "symmetric +/-30%",
+   "floors": {
+    "15": 11,
+    "45": 32,
+    "120": 84
+   },
+   "first_wait_values": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "share_of_first_wait_values_below_15s": 0.4444,
+   "measured_40_draws_first_delay": {
+    "11": 3,
+    "12": 4,
+    "13": 2,
+    "14": 1,
+    "15": 3,
+    "16": 9,
+    "17": 6,
+    "18": 4,
+    "19": 8
+   },
+   "measured_share_under_15s": 0.25
+  },
+  "after": {
+   "schedule": "20 60 150",
+   "jitter": "one-sided +0..+30%",
+   "floors": {
+    "20": 20,
+    "60": 60,
+    "150": 150
+   },
+   "observed_draws": [
+    "20-26",
+    "60-78",
+    "150-195"
+   ]
+  }
+ },
+ "run_census": [
+  {
+   "run": "#4016",
+   "id": 47977797196,
+   "event": "schedule",
+   "status": "completed/success",
+   "created_at": "2026-12-08T03:18:39Z",
+   "updated_at": "2026-12-08T04:42:39Z",
+   "head_sha": "1c9fa2f1a7",
+   "script_in_tree": false,
+   "contents_at_ref_http": 404,
+   "push_step": {
+    "name": "Commit updated data",
+    "started": "2026-12-08T04:11:29Z",
+    "completed": "2026-12-08T04:11:55Z",
+    "seconds": 26,
+    "log_line": "Pushed successfully on attempt 1"
+   }
+  },
+  {
+   "run": "#4017",
+   "id": 47997445726,
+   "event": "workflow_dispatch",
+   "status": "in_progress",
+   "created_at": "2026-12-08T05:50:54Z",
+   "run_started_at": "2026-12-08T05:50:58Z",
+   "head_sha": "e459a7bc77",
+   "script_in_tree": false,
+   "contents_at_ref_http": 404,
+   "note": "started 97 s before the helper landed in 22f57677 (2026-12-08T05:52:27Z); runs the pre-fix inline 3-attempt loop"
+  },
+  {
+   "run": "#4018",
+   "id": 47999446495,
+   "event": "workflow_dispatch",
+   "status": "completed/cancelled",
+   "created_at": "2026-12-08T06:06:11Z",
+   "run_started_at": "2026-12-08T06:06:11Z",
+   "cancelled_at": "2026-12-08T06:25:04Z",
+   "head_sha": "4801971275",
+   "script_in_tree": true,
+   "contents_at_ref_http": 200,
+   "script_bytes": 8109,
+   "script_schedule_in_tree": "15 45 120",
+   "jobs_total_count": 0,
+   "attempts_observed": 0,
+   "printed_retry_lines": [],
+   "outcome": "never executed: pending in the dashboard-publish concurrency group behind #4017; superseded (cancelled) when the 06:25 schedule tick created #4019 one second earlier"
+  },
+  {
+   "run": "#4019",
+   "id": 48002052899,
+   "event": "schedule",
+   "status": "pending",
+   "created_at": "2026-12-08T06:25:03Z",
+   "head_sha": "df9cacecd9",
+   "script_in_tree": true,
+   "contents_at_ref_http": 200,
+   "script_schedule_in_tree": "15 45 120",
+   "note": "first run whose tree contains the helper; will start when #4017 releases the concurrency group"
+  }
+ ],
+ "main_commit_cadence_8h_to_0631Z": {
+  "non_merge_commits": 858,
+  "gap_seconds": {
+   "p0": 0.0,
+   "p10": 5.0,
+   "p25": 9.0,
+   "p50": 17.0,
+   "p75": 35.0,
+   "p90": 72.0,
+   "max": 909.0
+  },
+  "share_gaps_le_3s": 0.025,
+  "share_gaps_le_10s": 0.306,
+  "share_gaps_le_20s": 0.59,
+  "share_gaps_le_30s": 0.72,
+  "share_gaps_le_60s": 0.877,
+  "bursts_gap_threshold_s": 10,
+  "clusters": 596,
+  "clusters_ge_5_commits": 10,
+  "share_of_commits_in_bursts_ge_5": 0.079,
+  "longest_burst_commits": 15,
+  "longest_burst_seconds": 97.0,
+  "commits_per_minute": {
+   "median": 2,
+   "p90": 5,
+   "max": 9
+  }
+ },
+ "tests": {
+  "file": "tests/test_push_with_cadence_backoff.py",
+  "guard": "CADENCE_FLOOR_S = 20; assert_waits_clear_cadence(); test_default_schedule_floors_clear_the_commit_cadence; test_the_15_45_120_schedule_is_rejected_by_the_cadence_guard",
+  "red_against_15_45_120": "AssertionError: retry wait 11s (base 15s) is below the 20s commit-cadence floor (1 failed, 2 passed)",
+  "green_after_fix": "6 passed in 31.73s",
+  "ci_wiring": ".github/workflows/verification-tests.yml GUARD_FILES + both trigger path lists"
+ },
+ "concurrency_group_decision": {
+  "decision": "do not add a ref-keyed concurrency group now",
+  "justified_by": [
+   "#4018 produced zero push attempts (jobs total_count 0), so neither branch of the card's hypothesis test fired",
+   "measured cadence: median gap 17 s, 59% <=20 s, but only 2.5% <=3 s and the longest burst 97 s - bracketed by 20/60/150",
+   "a workflow-level group would serialise 60-125 min pipelines, not the 26 s commit+push step (#4016)",
+   "the existing dashboard-publish group already cancelled the very run chosen as the test"
+  ],
+  "reopen_condition": "a run with the helper in its tree exhausting all four attempts, with printed delays >= 20 s, against different competing tips",
+  "next_measurement": "#4019 (48002052899, head df9cacecd9): read retry[i] base=/delay= lines"
+ }
+}

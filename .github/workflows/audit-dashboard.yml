@@ -1076,10 +1076,13 @@ jobs:
           # 15-20 s, so all three attempts re-fetched, re-merged and lost the
           # ref-lock race again; 41 of 58 downstream steps were skipped and the
           # payload was never deployed. push_with_cadence_backoff.sh now waits
-          # 15 s, 45 s and 120 s (+/-30 % jitter), re-fetches and re-merges on
-          # every attempt, and on exhaustion reports the competing sha/commit
-          # and exits non-zero. Do not shrink these delays back below the
-          # commit cadence: more attempts at 6 s only produce more log lines.
+          # 20 s, 60 s and 150 s (jittered UPWARD by 0-30 %, so every floor
+          # clears the cadence; the earlier 15 s base jittered down to 11 s),
+          # re-fetches and re-merges on every attempt, and on exhaustion reports
+          # the competing sha/commit and exits non-zero. Do not shrink these
+          # delays back below the commit cadence: more attempts at 6 s only
+          # produce more log lines. tests/test_push_with_cadence_backoff.py
+          # asserts every scheduled wait >= 20 s and fails on 15/45/120.
           # ---------------------------------------------------------------------------
           PUSH_POST_MERGE_HOOK=.github/scripts/audit_dashboard_post_merge.sh \
             bash .github/scripts/push_with_cadence_backoff.sh main

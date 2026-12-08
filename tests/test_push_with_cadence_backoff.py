@@ -67,7 +67,22 @@ def race_env(tmp_path):
         "GIT_CONFIG_COUNT": "0",
         "GIT_TERMINAL_PROMPT": "0",
     }
-    for key in ("TOKEN_FOR_PUSH", "GH_PAT", "GITHUB_RUN_ID", "PUSH_BRANCH"):
+    # Scrub every variable the helper reads a branch or a seed from. On a
+    # pull_request run GITHUB_REF_NAME is "<pr>/merge", so an unscrubbed CI
+    # environment made the helper pull/push a ref the throwaway remote does not
+    # have -- the fixture's `main` race then never happened and the test failed
+    # with "could not merge origin/1614/merge after 4 attempts" (run 48004553020).
+    for key in (
+        "TOKEN_FOR_PUSH",
+        "GH_PAT",
+        "GITHUB_RUN_ID",
+        "PUSH_BRANCH",
+        "SAFE_PUSH_BRANCH",
+        "GITHUB_REF_NAME",
+        "GITHUB_REF",
+        "GITHUB_HEAD_REF",
+        "GITHUB_BASE_REF",
+    ):
         env.pop(key, None)
 
     remote = tmp_path / "remote.git"
@@ -202,17 +217,34 @@ def test_unpublishable_ref_reports_competing_sha_and_fails(race_env):
     assert race_env["count_file"].read_text().strip() == "4"
 
 
-def test_default_schedule_is_cadence_sized_and_jittered():
-    runs = []
-    for _ in range(20):
+CADENCE_FLOOR_S = 20
+JITTER_CEILING_PCT = 30
+"""Every retry wait must clear this many seconds.
+
+main takes a bot commit every 15-20 s (issue #1551), so a wait shorter than
+that re-enters the same race it just lost. 20 s is the top of the measured
+cadence band, which makes it a floor that cannot be argued down: the previous
+schedule's 15 s base jittered down to 11 s, and 4 of its 9 possible first waits
+(11, 12, 13, 14) were under the cadence entirely.
+"""
+
+SUB_CADENCE_SCHEDULE = "15 45 120"
+"""The schedule this guard exists to reject, kept executable as a regression."""
+
+
+def printed_schedule(overrides=None, draws=25):
+    """Draw `draws` real `--print-schedule` outputs from the helper."""
+    entries = []
+    for _ in range(draws):
         # Unset GITHUB_RUN_ID: the helper seeds RANDOM from it in CI, which
-        # would make all invocations inside this test draw the same delay.
+        # would make every invocation inside one test draw the same delays.
         env = {
             k: v
             for k, v in os.environ.items()
             if k not in ("GITHUB_RUN_ID", "PUSH_BACKOFF_SCHEDULE", "PUSH_JITTER_PCT")
         }
         env["GIT_CONFIG_NOSYSTEM"] = "1"
+        env.update(overrides or {})
         result = subprocess.run(
             [BASH, HELPER.as_posix(), "--print-schedule"],
             env=env,
@@ -221,26 +253,68 @@ def test_default_schedule_is_cadence_sized_and_jittered():
             timeout=30,
         )
         assert result.returncode == 0, result.stderr
-        entries = []
         for line in result.stdout.splitlines():
-            match = re.match(r"retry\[\d+\] base=(\d+)s delay=(\d+)s", line)
+            match = re.match(r"retry\[(\d+)\] base=(\d+)s delay=(\d+)s", line)
             if match:
-                entries.append((int(match.group(1)), int(match.group(2))))
-        assert [base for base, _ in entries] == [15, 45, 120], result.stdout
-        runs.extend(entries)
+                entries.append((int(match.group(2)), int(match.group(3))))
+    assert entries, "helper printed no schedule entries"
+    return entries
 
-    # Every wait is within +/-30 % of its base...
-    for base, delay in runs:
-        assert base * 0.70 <= delay <= base * 1.30, (base, delay)
-    # ...and the jitter actually moves in both directions, so retries from
-    # concurrent runners do not collide on the same instant.
-    for base in (15, 45, 120):
-        delays = [delay for b, delay in runs if b == base]
-        assert min(delays) < base < max(delays), (base, delays)
+
+def assert_waits_clear_cadence(entries):
+    """Fail when any scheduled wait is shorter than the commit cadence.
+
+    Returns the observed floor per base so callers can assert the base *is*
+    the floor (one-sided jitter) rather than merely above it.
+    """
+    floors = {}
+    for base, delay in entries:
+        assert delay >= CADENCE_FLOOR_S, (
+            f"retry wait {delay}s (base {base}s) is below the {CADENCE_FLOOR_S}s "
+            "commit-cadence floor: that retry re-enters the race it just lost"
+        )
+        floors[base] = min(floors.get(base, delay), delay)
+    return floors
+
+
+def test_default_schedule_floors_clear_the_commit_cadence():
+    entries = printed_schedule()
+    # Floor check first: this is the assertion the old 15/45/120 schedule
+    # trips (11-14 s waits), so a revert fails on the cadence, not on a
+    # cosmetic difference in the base numbers.
+    floors = assert_waits_clear_cadence(entries)
+    bases = sorted({base for base, _ in entries})
+    assert bases == [20, 60, 150], entries
+    for base in bases:
+        delays = [delay for b, delay in entries if b == base]
+        # One-sided: the jitter must never pull a wait below its base. This is
+        # the exact invariant the old symmetric jitter broke (15 s -> 11 s), and
+        # it is deterministic, so it cannot flake on a sample that happens not
+        # to draw delta=0.
+        assert min(delays) >= base, (base, delays)
+        # ...and the wait cannot run away past the declared ceiling.
+        ceiling = base + base * JITTER_CEILING_PCT // 100
+        assert max(delays) <= ceiling, (base, delays, ceiling)
+        # The jitter still varies, so concurrent runners do not wake together.
+        assert len(set(delays)) > 1, (base, delays)
 
     # Four attempts = three waits. More attempts at a sub-cadence delay is
     # explicitly not the fix.
-    assert len({b for b, _ in runs}) == 3
+    assert len(bases) == 3
+
+
+def test_the_15_45_120_schedule_is_rejected_by_the_cadence_guard():
+    """The pre-fix schedule must not be able to pass the floor assertion.
+
+    This is the RED half of the guard: it runs the real helper with the old
+    schedule and proves the assertion fires, so a future edit that reverts the
+    defaults to 15/45/120 fails `test_default_schedule_floors_clear_the_commit_cadence`
+    instead of shipping silently.
+    """
+    entries = printed_schedule({"PUSH_BACKOFF_SCHEDULE": SUB_CADENCE_SCHEDULE})
+    assert sorted({base for base, _ in entries}) == [15, 45, 120], entries
+    with pytest.raises(AssertionError, match="below the 20s commit-cadence floor"):
+        assert_waits_clear_cadence(entries)
 
 
 def test_permanent_rejection_fails_fast_instead_of_burning_attempts(race_env):

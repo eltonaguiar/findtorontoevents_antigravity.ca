@@ -9,7 +9,7 @@ they are pinned here rather than trusted to review:
     that cannot fire at minute 0, and a hard stop under the job timeout;
   * it measures the suite the same way CI collects it -- `requirements.txt`
     installed first, `timeout 1500` around a smaller inner budget;
-  * `verification-tests.yml` keeps running its ten guards and its collect-only
+  * `verification-tests.yml` keeps running its pinned guards and its collect-only
     measurement: the timing job sits BESIDE the green path, never inside it.
 """
 from __future__ import annotations
@@ -160,6 +160,6 @@ def test_action_pins_meet_the_fleet_floor():
 def test_guards_still_run_their_ten_files_and_the_measurement():
     guards = yaml.safe_load(GUARDS.read_text(encoding="utf-8"))
     job = guards["jobs"]["consistency-guards"]
-    assert len(job["env"]["GUARD_FILES"].split()) == 10
+    assert len(job["env"]["GUARD_FILES"].split()) == 11
     assert any("pytest $GUARD_FILES" in str(s.get("run", "")) for s in job["steps"])
     assert any("--collect-only tests/" in str(s.get("run", "")) for s in job["steps"])
