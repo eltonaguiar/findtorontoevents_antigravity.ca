@@ -6,11 +6,18 @@ Deletes all messages in a Discord channel (up to 100 at a time due to API limits
 Requires a Discord bot token with MANAGE_MESSAGES permission.
 
 Usage:
-    python clear_channel_command.py <channel_id> [limit]
-    
+    python clear_channel_command.py <channel_name> [limit]
+    python clear_channel_command.py --probe-permissions <channel_name>
+
 Arguments:
-    channel_id: Discord channel ID to clear
+    channel_name: Discord channel name/key (master_picks, freshpicks, ...)
     limit: Maximum messages to delete (default: 100, max: 100)
+
+--probe-permissions is a read-only preflight: it resolves the channel and asks
+Discord for the bot's *computed* permissions on it (GET /channels/{id} ->
+``permissions``), then prints machine-readable PERM_* lines. It never deletes
+anything and never fails the build: the workflow decides what to do with the
+answer (skip + annotate when MANAGE_MESSAGES is absent, delete when present).
 
 Environment Variables:
     DISCORD_BOT_TOKEN: Discord bot token with MANAGE_MESSAGES permission
@@ -26,6 +33,11 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
+
+# Discord permission bits (https://discord.com/developers/docs/topics/permissions)
+PERM_MANAGE_MESSAGES = 0x2000          # delete other users' messages / bulk-delete
+PERM_VIEW_CHANNEL = 0x400
+PERM_READ_MESSAGE_HISTORY = 0x10000
 
 
 def emit_gha_error(message: str) -> None:
@@ -181,6 +193,103 @@ def delete_single_message(bot_token: str, channel_id: str, message_id: str) -> b
         return False
 
 
+def get_channel_object(bot_token: str, channel_id: str) -> Optional[dict]:
+    """GET /channels/{id} as the bot.
+
+    For a bot token Discord fills ``permissions`` with the bot's *computed*
+    permissions on that channel (role perms + channel overwrites), which is the
+    authoritative answer to "may this bot delete messages here?" without
+    attempting a destructive call.
+    """
+    headers = {'Authorization': f'Bot {bot_token}'}
+    try:
+        response = requests.get(
+            f"{DISCORD_API_BASE}/channels/{channel_id}", headers=headers, timeout=10
+        )
+        if response.status_code == 200:
+            return response.json()
+        logger.error(
+            f"GET /channels/{channel_id} failed: {response.status_code} - {response.text}"
+        )
+        return None
+    except Exception as e:
+        logger.error(f"Error fetching channel {channel_id}: {e}")
+        return None
+
+
+def has_perm(permissions: Optional[int], bit: int) -> Optional[bool]:
+    """Test a permission bit; ``None`` when Discord did not report permissions."""
+    if permissions is None:
+        return None
+    return bool(permissions & bit)
+
+
+def probe_permissions(channel_name: str) -> dict:
+    """Read-only permission preflight. Never deletes, never raises."""
+    out = {
+        'status': 'error',           # ok | error
+        'channel': channel_name,
+        'channel_id': '',
+        'manage_messages': 'unknown',  # true | false | unknown
+        'bitmask': '',
+        'detail': '',
+    }
+    bot_token = get_bot_token()
+    if not bot_token:
+        out['detail'] = 'DISCORD_BOT_TOKEN not set'
+        return out
+
+    channel_id = get_channel_id(channel_name)
+    if not channel_id:
+        out['detail'] = f'could not resolve channel id for {channel_name} (webhook unset or unreachable)'
+        return out
+    out['channel_id'] = str(channel_id)
+
+    channel = get_channel_object(bot_token, str(channel_id))
+    if channel is None:
+        out['detail'] = f'GET /channels/{channel_id} failed (404/403/transport)'
+        return out
+
+    raw = channel.get('permissions')
+    out['status'] = 'ok'
+    out['channel_name'] = channel.get('name') or ''
+    if raw is None:
+        # Discord omits the field in rare cases (e.g. DM channels). Do not guess
+        # "denied": the workflow falls back to a real delete attempt.
+        out['detail'] = 'Discord did not report a permissions bitmask for this channel'
+        return out
+
+    perms = int(raw)
+    out['bitmask'] = str(perms)
+    out['manage_messages'] = 'true' if has_perm(perms, PERM_MANAGE_MESSAGES) else 'false'
+    out['view_channel'] = 'true' if has_perm(perms, PERM_VIEW_CHANNEL) else 'false'
+    out['read_message_history'] = 'true' if has_perm(perms, PERM_READ_MESSAGE_HISTORY) else 'false'
+    if out['manage_messages'] == 'false':
+        out['detail'] = (
+            'bot lacks MANAGE_MESSAGES on this channel - grant it in Discord '
+            '(channel -> Edit Channel -> Permissions -> bot role -> Manage Messages)'
+        )
+    else:
+        out['detail'] = 'bot holds MANAGE_MESSAGES on this channel'
+    return out
+
+
+def probe_main(channel_name: str) -> None:
+    """Print the probe result as KEY=VALUE lines and exit 0 (never red)."""
+    result = probe_permissions(channel_name)
+    print(f"PROBE_CHANNEL={result['channel']}")
+    print(f"PROBE_CHANNEL_ID={result['channel_id']}")
+    print(f"PROBE_STATUS={result['status']}")
+    print(f"PERM_MANAGE_MESSAGES={result['manage_messages']}")
+    print(f"PROBE_BITMASK={result['bitmask']}")
+    print(f"PROBE_DETAIL={result['detail'].replace(chr(10), ' ')}")
+    logger.info(
+        f"permission probe: #{result['channel']} manage_messages={result['manage_messages']} "
+        f"({result['detail']})"
+    )
+    sys.exit(0)
+
+
 def clear_channel(channel_name: str, limit: int = 100) -> dict:
     """
     Clear messages from a channel.
@@ -324,6 +433,13 @@ def main():
         print("Example: python clear_channel_command.py master_picks 50")
         sys.exit(1)
     
+    if sys.argv[1] in ('--probe-permissions', '--probe'):
+        if len(sys.argv) < 3:
+            print("Usage: python clear_channel_command.py --probe-permissions <channel_name>")
+            sys.exit(1)
+        probe_main(sys.argv[2])
+        return
+
     channel_name = sys.argv[1]
     limit = 100
     
