@@ -35,6 +35,11 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
+          # NOTE: `audit_trail` and `paper_trading` MUST stay in this list.
+          # Omitting them is not a slow path, it is a silent no-op: audit_push
+          # catches the ImportError, logs `status: skip`, exits 0, and the run
+          # commits nothing (see issue #1564). paper_trading feeds the
+          # CorrHMATrend/mean-reversion strategies in quan_engine/strategy_pool.py.
           sparse-checkout: |
             .github
             quan_engine
@@ -42,6 +47,8 @@ jobs:
             baby_strategies
             ml_battleground
             alpha_engine
+            audit_trail
+            paper_trading
             data
 
       - name: Set up Python
@@ -64,6 +71,7 @@ jobs:
 
       - name: Push picks to audit trail
         env:
+          PYTHONPATH: ${{ github.workspace }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python quan_engine/audit_push.py
