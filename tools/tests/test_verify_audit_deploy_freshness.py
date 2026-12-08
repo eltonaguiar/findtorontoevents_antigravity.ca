@@ -285,3 +285,51 @@ def test_cli_actions_annotation_syntax(payloads):
     code, out = run_tool(["--url", payloads["stale"], "--now", "2026-12-08T12:00:00Z"],
                          {"GITHUB_ACTIONS": "true"})
     assert code == 1 and "::error title=audit-deploy-stale::" in out
+
+
+# ── multi-surface: every published host must be checked ──────────────────
+# The card: only findtorontoevents.ca was checked, so torontoevent.net and
+# GitHub Pages returned 200 from a stale payload and passed.
+def test_cli_checks_every_url_given(payloads, tmp_path):
+    twin = tmp_path / "twin.json"
+    twin.write_text(json.dumps({"generated_at": "2026-12-08T11:20:00Z"}))
+    code, out = run_tool(["--url", payloads["fresh"], "--url", str(twin),
+                          "--now", "2026-12-08T12:00:00Z"])
+    assert code == 0, out
+    assert out.count("PASS") == 2, out
+    assert payloads["fresh"] in out and str(twin) in out
+
+
+def test_cli_flags_one_stale_surface_even_when_another_is_fresh(payloads):
+    code, out = run_tool(["--url", payloads["fresh"], "--url", payloads["stale"],
+                          "--now", "2026-12-08T12:00:00Z"])
+    assert code == 1, out
+    assert "audit-deploy-stale" in out
+    assert payloads["stale"] in out
+    assert out.count("PASS") == 1, out
+
+
+def test_cli_flags_surfaces_serving_different_documents(payloads):
+    # Both inside the age threshold, but different stamps -> split brain.
+    code, out = run_tool(["--url", payloads["fresh"], "--url", payloads["local"],
+                          "--now", "2026-12-08T12:00:00Z", "--max-age-hours", "48"])
+    assert code == 1, out
+    assert "disagree on generated_at" in out
+    assert "<cross-surface>" in out
+
+
+def test_cli_tolerates_deploy_skew(payloads, tmp_path):
+    # 5 minutes apart: a deploy in progress, not a split brain.
+    near = tmp_path / "near.json"
+    near.write_text(json.dumps({"generated_at": "2026-12-08T11:25:00Z"}))
+    code, out = run_tool(["--url", payloads["fresh"], "--url", str(near),
+                          "--now", "2026-12-08T12:00:00Z"])
+    assert code == 0, out
+    assert "within the 15 min deploy tolerance" in out
+    assert "<cross-surface>" not in out
+
+
+def test_default_urls_cover_all_three_published_surfaces():
+    from tools.verify_audit_deploy_freshness import DEFAULT_URLS
+    hosts = {u.split("/")[2] for u in DEFAULT_URLS}
+    assert hosts == {"findtorontoevents.ca", "torontoevent.net", "eltonaguiar.github.io"}

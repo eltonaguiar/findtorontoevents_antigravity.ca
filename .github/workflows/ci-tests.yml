@@ -88,8 +88,15 @@ concurrency:
   # commit cancelled the first suite before it finished, so the check reported
   # "cancelled" -- which is no verdict at all. main runs used to be killed the
   # same way (4 of the last 20 reported "cancelled" instead of their result).
-  # Queueing costs one run and always yields one verdict per commit.
+  # Queueing costs one run, but with the default `queue: single` it does NOT
+  # always yield a verdict: a newer push replaces the PENDING run, so its commit
+  # is never tested. Measured 2026-12-08: three consecutive commits of one patch
+  # series (8199ea69, a781e26e, 754ed7f3) all had this job CANCELLED, and 22 of
+  # its last 60 runs were cancellations - bots push every 1-2 minutes against an
+  # 8.3-8.4 minute suite, so the pending slot is nearly always displaced.
+  # `queue: max` holds up to 100 pending runs per group instead of one.
   cancel-in-progress: false
+  queue: max
 
 jobs:
   test:
