@@ -90,9 +90,19 @@ jobs:
           echo "Included docs/bestiejob in Pages publish"
         fi
 
+    # 2026-12-08: peaceiris defaults to keep_files=false, which REPLACES the gh-pages
+    # branch with ./dashboard. The step above works around that by copying docs/bestiejob
+    # into ./dashboard so it survives - a hand-maintained list, and every path not on it is
+    # destroyed on every publish. Measured on the live mirror: /audit and /riseoftheclaw were
+    # served at 13:05Z, this workflow published at 13:27:36Z ('deploy: 47fb95a1', peaceiris's
+    # default message), and by 13:34Z both were 404 along with everything but index.html.
+    # keep_files=true preserves the other paths instead of deleting them, so the full site
+    # (built by deploy-riseoftheclaw.yml) stops being wiped hourly. The underlying
+    # dual-publisher conflict is tracked separately; this removes the hourly destruction.
     - name: Deploy to GitHub Pages
       uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453  # v4.1.0
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./dashboard
+        keep_files: true
 
