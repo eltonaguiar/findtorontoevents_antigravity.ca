@@ -35,6 +35,11 @@ on:
         required: false
         default: '100'
         type: string
+      dry_run:
+        description: 'Probe only - report the bot permissions, delete nothing'
+        required: false
+        default: false
+        type: boolean
 
 env:
   PYTHONUNBUFFERED: 1
@@ -88,7 +93,7 @@ jobs:
           echo "probe: status=${status} manage_messages=${perms}"
 
       - name: Clear Channel
-        if: steps.preflight.outputs.status == 'ok' && steps.preflight.outputs.manage_messages != 'false'
+        if: steps.preflight.outputs.status == 'ok' && steps.preflight.outputs.manage_messages != 'false' && !inputs.dry_run
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
@@ -99,6 +104,18 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
+
+      - name: Dry run - deletions skipped
+        if: inputs.dry_run && steps.preflight.outputs.manage_messages != 'false'
+        run: |
+          echo "::notice title=DRY_RUN::clear-channel-command: probe says the bot may delete in #${{ github.event.inputs.channel }} (MANAGE_MESSAGES=${{ steps.preflight.outputs.manage_messages }}); deletion skipped because dry_run=true."
+          {
+            echo "### clear-channel-command - dry run (nothing deleted)"
+            echo ""
+            echo "Probe: \`${{ steps.preflight.outputs.detail }}\`"
+            echo ""
+            echo "Re-dispatch with dry_run=false to actually clear the channel."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Permission probe failed (tooling error)
         if: steps.preflight.outputs.status != 'ok'
@@ -132,7 +149,7 @@ jobs:
         if: always()
         run: |
           echo "Clear channel command completed at $(date -u +"%Y-%m-%d %H:%M UTC")"
-          echo "preflight status=${{ steps.preflight.outputs.status }} manage_messages=${{ steps.preflight.outputs.manage_messages }}"
+          echo "preflight status=${{ steps.preflight.outputs.status }} manage_messages=${{ steps.preflight.outputs.manage_messages }} dry_run=${{ inputs.dry_run }}"
           if [ "${{ job.status }}" = "failure" ]; then
             echo "::error::clear-channel-command job failed — see the failing step above (the permission preflight only skips when MANAGE_MESSAGES is provably absent; everything else fails honestly)."
           fi
