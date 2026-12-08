@@ -31,6 +31,23 @@ os.makedirs(LOG_DIR, exist_ok=True)
 
 LOG_FILE = os.path.join(LOG_DIR, f"strategy_exploration_{dt.date.today().isoformat()}.md")
 
+# Pipeline steps whose script is allowed to be absent from the checkout, keyed by
+# the file name under tools/; the value is the reason logged when the step is
+# skipped. A name lands here only after the absence is proven, never to paper over
+# a file somebody forgot to commit.
+#
+# tools/etf_momentum_validate.py has never been committed: on 2026-12-08
+# `git cat-file -e origin/main:tools/etf_momentum_validate.py` failed and the
+# GitHub commits listing for that path is empty, so there is nothing to restore
+# and no earlier revision to point the call at. Until the validator is written the
+# step must log SKIPPED with this reason, not a bare FAILED produced by python's
+# "can't open file" exit 2, which read like a failed validation on every run.
+# History: updates/2026-12-08-gha-tracker-refresh-and-log-ignore.md (§3B).
+OPTIONAL_SKIPS = {
+    "etf_momentum_validate.py":
+        "no such module has ever been committed to origin/main",
+}
+
 
 def log(msg: str):
     print(msg, flush=True)
@@ -67,6 +84,24 @@ def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
     except Exception as e:
         log(f"ERROR: {type(e).__name__}: {e}")
         return False
+
+
+def run_optional(script: str, desc: str, timeout: int = 600, tail: int = 20) -> bool:
+    """Run a pipeline step whose script may legitimately be absent.
+
+    Guarded so an absent script is a named SKIPPED line rather than python's
+    exit-2 "can't open file" logged as FAILED. Only names in OPTIONAL_SKIPS may
+    be skipped; anything else still goes straight to run() so a genuinely
+    forgotten file keeps failing loudly. Returns run()'s result, False when
+    skipped.
+    """
+    if not os.path.exists(os.path.join(ROOT, "tools", script)):
+        if script not in OPTIONAL_SKIPS:
+            log(f"MISSING: tools/{script} is absent and is not an optional step")
+            return False
+        log(f"SKIPPED {script}: {OPTIONAL_SKIPS[script]}")
+        return False
+    return run([sys.executable, f"tools/{script}"], desc, timeout=timeout, tail=tail)
 
 
 def main():
@@ -155,7 +190,7 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
 
     # 5. Validation gauntlet on sweep winners
     log("\n## 5. Validation gauntlet")
-    run([sys.executable, "tools/etf_momentum_validate.py"], "etf_momentum_validate.py")
+    run_optional("etf_momentum_validate.py", "etf_momentum_validate.py")
 
     # 6. Regenerate hub
     log("\n## 6. Regenerate strategy hub")
