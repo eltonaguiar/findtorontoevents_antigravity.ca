@@ -18,7 +18,9 @@ on:
 
 concurrency:
   group: futures-agent
-  cancel-in-progress: true
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
 
 permissions:
   contents: write
