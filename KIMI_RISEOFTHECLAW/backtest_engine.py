@@ -35,6 +35,16 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
+# Shared symbol hygiene: decides the Yahoo ticker for a symbol and refuses
+# delisted/unsupported ones before any request (NKLA, SQ->XYZ, ...).
+try:
+    from shared.symbol_hygiene import filter_delisted, normalize_symbol
+except ImportError:  # pragma: no cover - run from KIMI_RISEOFTHECLAW/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import filter_delisted, normalize_symbol
+
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
@@ -862,20 +872,24 @@ def run_backtest(period: str = "5y", strategies: list[str] | None = None):
             all_syms.update(STRAT_DEFS[sid]["syms"])
     all_syms.add("SPY")  # needed for BAB benchmark
 
+    # Drop delisted/renamed tickers before fetching: NKLA/SQ here used to emit
+    # one `Quote not found` each per backtest run (torontoevent-backtest, 32+24
+    # findings/48h) and contributed no bars.
+    _requested = len(all_syms)
+    all_syms = {s for s in all_syms if normalize_symbol(s) is not None}
+    if len(all_syms) != _requested:
+        print(f"  Symbol hygiene: skipped {_requested - len(all_syms)} delisted/renamed ticker(s)")
+
     print(f"Fetching {len(all_syms)} symbols ({period}) ...")
     all_data: dict[str, pd.DataFrame] = {}
     # Yahoo has no quote for these: renamed SQ -> XYZ, and delisted tickers that
-    # only produce "HTTP Error 404: Quote not found" log noise (2026-12-08).
-    _YF_ALIAS = {"SQ": "XYZ"}
-    _YF_DEAD = {"NKLA", "SURF", "FFIE", "MMAT", "NAKD", "AGTC", "BBIG", "RDBX",
-                "SPRT", "IRNT", "ESSC", "PRTY", "GNUS", "WKHS", "EXPR", "CIDM",
-                "ABIO", "AGBA"}
+    # only produce "HTTP Error 404: Quote not found" log noise. The alias and
+    # delisted tables now live in shared/symbol_hygiene.py, applied by
+    # normalize_symbol() above, so every price path shares one verified answer.
     for sym in sorted(all_syms):
-        if sym in _YF_DEAD:
-            continue
-        fetch_sym = _YF_ALIAS.get(sym, sym)
+        ticker = normalize_symbol(sym) or sym
         try:
-            df = yf.Ticker(fetch_sym).history(period=period, auto_adjust=True)
+            df = yf.Ticker(ticker).history(period=period, auto_adjust=True)
             if df is not None and not df.empty and len(df) >= 30:
                 all_data[sym] = df
         except Exception:
