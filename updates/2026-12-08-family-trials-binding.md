@@ -111,6 +111,14 @@ $ python -m pytest tests/test_prereg_family_trials_binding.py tests/test_prereg_
 `python tools/gha_quality_framework.py --dry-run` scores the new workflow 100,
 `python tools/hub_forward_progress.py --check` still exits 0 on the live artifact.
 
+## CI
+
+`prereg-denominator-guard` ran on the branch (run 48052939600) against Python 3.11 and
+went green: the `--check` step printed the z_fade 5 / kyt_breakout 4 table above and the
+pytest step reported `9 passed`. The path-filtered guard is what makes a registry edit
+that drops the retired map fail on the edit, not hours later on the hourly measurement
+run.
+
 ## Not done, on purpose
 
 `docs/strategy_hub/prereg_forward.json` is regenerated hourly by
