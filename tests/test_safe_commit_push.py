@@ -87,6 +87,16 @@ if [ "$1" = push ]; then
     fi
     if [ "${FALSE_SUCCESS:-0}" = 1 ]; then exit 0; fi
 fi
+# Simulate a server that refuses `--filter=blob:none`, so the helper's full-fetch
+# fallback runs. `x=$(cmd)` under `set -e` aborts on cmd's status: a refused fetch
+# used to kill the script here instead of falling back and retrying.
+if [ "$1" = fetch ] && printf '%s' "$*" | grep -q -- '--filter=blob:none' && [ "${FAIL_BLOBLESS:-0}" = 1 ]; then
+    if [ ! -f "$BLOBLESS_FAILED" ]; then
+        : > "$BLOBLESS_FAILED"
+        printf '%s\\n' "fatal: filtering not recognized by server" >&2
+        exit 1
+    fi
+fi
 exec "$REAL_GIT" "$@"
 """
     )
@@ -125,6 +135,10 @@ def test_ref_lock_sha_retries_and_verifies_remote(repositories, runner, digits):
     assert result.returncode == 0, result.stdout + result.stderr
     assert pushes == 2
     assert git(remote, "rev-parse", "main") == git(worker, "rev-parse", "HEAD")
+    # The rejected attempt's output must be echoed, not swallowed. `x=$(cmd)` under
+    # `set -e` aborts on cmd's status, which killed the script at attempt 1 with no
+    # log line at all before this was pinned (see #1700 / #1681).
+    assert "cannot lock ref" in result.stdout
     assert "ls-remote origin refs/heads/main" in calls.read_text()
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
     assert git(remote, "show", "main:shared.txt") == "base"
@@ -251,6 +265,33 @@ def test_index_only_mode_reparents_onto_current_tip(repositories, runner, monkey
     assert git(remote, "rev-parse", "main^") == tip
     # The unowned local edit is reported, not published.
     assert (worker / "shared.txt").read_text() == "local unowned edit\n"
+
+
+def test_index_only_mode_falls_back_when_blobless_fetch_is_refused(repositories, runner):
+    """A refused `--filter=blob:none` fetch must fall back to a full fetch, not abort.
+
+    `_fetch_out=$( _run_capped ... )` is a plain assignment under `set -e`: its exit
+    status IS the fetch's, so a rejected blobless fetch used to kill the script before
+    the documented full-fetch fallback (and any retry) could run - silently, because
+    the captured output was never echoed.
+    """
+    remote, _, worker = repositories
+    failed = worker.parent / "blobless-failed"
+
+    result, pushes, calls = runner(
+        worker, FAIL_BLOBLESS="1", BLOBLESS_FAILED=str(failed),
+        SAFE_COMMIT_INDEX_ONLY="1", SAFE_COMMIT_INITIAL_JITTER_MAX="0",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert "blobless refused" in result.stdout, result.stdout
+    log = [line for line in calls.read_text().splitlines() if line.startswith("fetch")]
+    assert [line for line in log if "--filter=blob:none" in line], log
+    assert [line for line in log if "--filter=blob:none" not in line], (
+        f"the full-fetch fallback must run after the blobless fetch is refused: {log}"
+    )
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
 
 
 def test_index_only_mode_recovers_from_a_lost_race(repositories, runner, monkeypatch):
