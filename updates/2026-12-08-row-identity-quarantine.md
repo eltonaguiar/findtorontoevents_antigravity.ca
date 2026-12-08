@@ -85,10 +85,27 @@ CRYPTO label the symbol disproves).
   -> invariants 1/3/4 PASS (the pre-existing invariant-4 gap is gone at
   `origin/main` 106785 payload trades == 106785 CSV rows).
 
-## Left to CI
+## The registry artifact (DB-cred rebuild, verified)
 
 `audit_dashboard/data/pf_registry.json` is built with secrets
-(`PF_REGISTRY_INCLUDE_OUTCOMES=1`, `mysql://at_pick_outcomes`), so a local rebuild
-cannot reproduce it. The queued `Unified Audit Dashboard` run regenerates and
-commits it; acceptance is that its `by_asset_class_strategy_symbol` carries no
-`asset_class=CRYPTO` record whose symbol resolves non-crypto.
+(`PF_REGISTRY_INCLUDE_OUTCOMES=1` -> `mysql://at_pick_outcomes`), so a local
+rebuild cannot reproduce it (a local run drops ~27k DB rows).
+
+The three `Unified Audit Dashboard` runs that were queued/in-flight when this
+work started all predated `ba9d9c32` (they had started from `b5c6639e` /
+`28e1b0b3`), so their 12:39 payload commit re-published the mistag: registry
+generated `2026-12-08T12:31:44Z` still carried **7** `asset_class=CRYPTO` rows
+disproved by their symbol (NZDUSD/forex_zscore_200d_fade, SPY/hoffman_irb_reversal,
+COIN, MSTR, RIOT, TSLA, XBI). Those runs were cancelled and run `48062767966` was
+dispatched on `2d14c23a` (contains `ba9d9c32` + this commit).
+
+Result, commit `d30e5f83e49d` ("chore(audit-dashboard): refresh payload"),
+registry `generated_utc 2026-12-08T13:38:34Z`, source `mysql://at_pick_outcomes`
+26,928 rows, raw_rows 38,107:
+
+- `asset_class=CRYPTO` rows whose symbol resolves non-crypto: **0** (was 7).
+- `NZDUSD` appears under FOREX only (10 rows, incl. `forex_zscore_200d_fade` n=1);
+  the `{CRYPTO, forex_zscore_200d_fade, NZDUSD, n=1, pnl 0.045068}` record is gone.
+- `alpha_engine/data/closed_picks.json` contributes 495 rows in that build (494 on
+  main; the run's own resolver appended one before the build) with 0 identity
+  conflicts.

@@ -392,3 +392,254 @@ upstream so its ES=F stamp can land.
 **Next candidates.** Re-run `tools/symbol_engine_attribution.py` each cycle (a regen changes fingerprints
 and the stamps then stop applying); price-prove the 3 probable TLT rows once a total-return panel exists;
 wire the same price test into the fte generator so the aliases never need a review-side pass.
+
+### Cycle 74 (2026-12-08 09:24-10:30 EST) - 370 fills named their instrument in the label; 181 more price-proved TLT; the flat-ledger key was date-family blind
+- FINDING 1 (published data): rule 5 of the symbol resolver refused every position label containing
+  an underscore, so `long_tlt` (209 fills), `short_vxx` (136) and `short_tlt` (25) shipped as
+  `symbol: n/a` although the engine named ONE instrument and a side. "pair_or_direction_label" was
+  the wrong bucket: an underscore after LONG/SHORT separates a side from one ticker exactly like the
+  space in `LONG ES=F`, while two tokens after the prefix (`long_tlt_short_tip`) still name two legs.
+  FIX: review tools/symbol_attribution.py `_single_token_from_position` + fte tools/strategy_hub.py
+  `_symbol_from_position` (mirror, so a regen stamps the same fills upstream; fte 192a0037d9dd).
+  370 fills promoted from `position` (TLT 234, VXX 136); residual pair_or_direction_label 1,023 -> 653.
+- FINDING 2 (published data, gate integrity): `hub_index()` keyed the hub side of the export bridge
+  on `entry_ts`/`signal_ts` only, while the generator's `_trade_row()` promotes `entry_date` into
+  `entry_ts`. Measured: 0 of the 1,881 export `n/a` rows matched on the old key; the date-family key
+  (`_ts -> _date -> _utc`) matched 413. Every date-stamped promotion had stayed `n/a` in
+  docs/all_trades.json and docs/all_trades.csv. FIX: `_fill_stamp()` + date-family key in
+  `hub_index()`; export n/a 1,881 -> 1,287 and the CSV re-minted in the same pass.
+- FINDING 3 (measurement scope): rule 6 (price proof) was unscoped, so the artifact counted fills a
+  FIELD already resolves. 195 of the 376 fills in four TLT rows carried `long_tlt`, so
+  docs/engine_symbol_attribution.json claimed 376 price-proven fills while rule 6 could only stamp
+  181. FIX: the engine tool now scopes with `symbol_attribution.resolve` itself (one resolver, no
+  drift) and reports `resolved_by_field_rows` (4) separately.
+- PRICE PROOF left standing: BOND_TLT_RSI 160 + BOND_TLT_TREND 21 = 181 fills, 100% level AND return
+  contained in the ADJUSTED TLT bars (raw basis 3.8% / 0.0% level) - the engines traded total-return
+  TLT. Re-derived independently in the parent, not taken from the tool's own verdict; no ledger twins
+  created (BOND_TLT_RSI/TREND share 0 fills with any other row; 1 of 139/56 coincidental between
+  BOND_YIELD_TREND and BOND_FOMC_POSTMEETING_DRIFT).
+- TOTALS (live): hub no-symbol 3,024 -> 2,473 (-551); symbol_source position 139 -> 509,
+  price_containment 1,196 -> 1,377; export n/a 1,881 -> 1,287 (-594), CSV re-minted with it.
+- REGRESSION SWEEP: hub and export semantically identical outside the symbol fields (asserted
+  parsed-equal with symbol/symbol_source/symbol_role stripped); flat parity 106,785 = 106,785,
+  0 net_pct/symbol disagreements.
+- GATES: publish_gate PASSED (21 disclosed ledger twins unchanged, 0 new); ledger integrity 0
+  CRITICAL; code links OK (69 with code_path, 0 missing); render_status_gate --check CLEAN;
+  reconcile_strategies_status --check OK; check_merged_page OK (45/45); ci_anchor_gate 4/4
+  (N07 8.6 LAGS, PC-09 10.7 BEATS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS);
+  snapshot_banner 11/13 pages ok. Tests: review 17/17 (2 new, each proven to FAIL on the old code),
+  fte 7/7 (1 new, same negative control).
+- DEPLOY: review 89f128e -> Deploy GitHub Pages run 48083947631 SUCCESS; fte 192a0037d9dd.
+- LIVE VERIFIED: symbol_attribution.json applied {hub 551, export 594, csv 594}; engine artifact
+  {attributable_rows 2, fills 181, resolved_by_field_rows 4, ambiguous 0}; live hub 296 rows,
+  gen_at 13:21:17Z, closed 106,785, no-symbol 2,473, and the four TLT rows +
+  OPTIONS_VXX_CONTANGO_TREND + BOND_FOMC_RATE_DIRECTION_DRIFT carry their instrument.
+- PROOF PER CLASS (diag/proof_per_class_cycle74.json, 106,785 fills): FUTURES 24,236 +0.095 med
+  -0.060 t3.35 PF1.10; FOREX 19,483 -0.016 med +0.002 t-0.90 PF0.97; CRYPTO 17,511 +3.889 med +0.006
+  t22.52 PF2.05; ETF 16,070 +0.691 med +0.204 t17.63 PF1.57; EQUITY 13,202 +1.375 med +0.456 t18.08
+  PF1.69; BOND 6,025 +0.061 med -0.026 t1.57 PF1.07; COMMODITY 4,241 +0.591 med -0.041 t3.42 PF1.23;
+  PENNY 4,165 +0.563 med -0.300 t2.10 PF1.15; OPTIONS 1,234 +0.219 med +0.094 t0.80 PF1.08;
+  MEMECOIN 618 +3.993 med +0.041 t3.46 PF1.96. Negative medians in BOND/COMMODITY/FUTURES/PENNY ->
+  class means are outlier-carried (<uncertain>); a compounded class NAV is not a portfolio statement.
+- NO CHILDREN DISPATCHED: every number recomputed in the parent.
+- CLOSED: the cycle-73 lead "price-prove the 3 probable TLT rows" - closed by BOTH paths (195 fills
+  by their own label, 181 by price). No new panel was needed: the TLT panel already carried raw OHLC
+  + adjclose, so the earlier 87% readings were the RAW basis failing on adjusted-price fills.
+- STILL OPEN: (a) forward-gate MTM/max-age clause; (c) FU_MULTI_TREND needs a real engine;
+  (d) residual 1,820 no-instrument fills + 653 pair labels (399 pair hints); (e) engines stamping
+  legs[]; (h) DSR basis contract decision; (k) NEW: 2,376 fills across 16 rows carry no entry_px/
+  exit_px at all (FX_CARRY_LONG_HIGH_YIELD 414, HERMES-CRYPTO-ALT-CROSS-MOM 361,
+  CR_BTC_DOMINANCE_ROTATION 335, BOND_CREDIT_MOMENTUM 254, COMMODITY_USO_RSI2_MR 254), so no price
+  test can ever apply to them.
+
+- CYCLE 74 ADDENDUM (same cycle, after the first deploy): the deploy's own gates caught two
+  consequences of the symbol fix that could not be seen before it landed, and both were fixed inside
+  this cycle rather than deferred.
+  (1) T3 failed closed in hardening run 48083947713: PC-01's two 2025-04-02 fills are NOT duplicates
+  - they are SPWH (entry 1.91) and TTEC (entry 4.99), both published `n/a`. Stamping their tickers
+  dropped the ledger's duplicate count 1 -> 0 against a quarantine artifact that still counted one.
+  Re-minted docs/quarantine/duplicate_trades.json (tools/canonicalize_ledger.py: raw=106785
+  canonical=105033 undated=1752 duplicates=0 identity=True) in the same commit as the dispersion
+  measurement the coupling gate requires (tools/measure_dsr_dispersion.py: tracked-flat SD
+  0.1734994090294762/106,781 -> 0.17357989880435423/106,785, V 0.030130).
+  (2) The re-mint moved the published DSR basis (canonical SD 0.1651132 -> 0.1652035, V 0.0272624 ->
+  0.0272922) and five surfaces still quoted the superseded figures, so the disclosure gate went red
+  (18 of 36 counts). Restated: docs/DSR_PBO_CONTRACT.md (source of the binding block),
+  docs/contracts.html (rebuilt by tools/build_contracts_html.py, never hand-edited),
+  strategies_audit.html + strategies_financial_audit.html (2 x 3 lines), strategies_quality_picks.html
+  (SD=0.1651 -> 0.1652, SD=0.1735 -> 0.1736), docs/dsr_sensitivity.json rebuilt
+  (tools/build_dsr_sensitivity.py; check_dsr_pins OK), and tests/test_dsr_disclosure.py fixtures now
+  DERIVE the basis from measurements.canonical_ledger instead of pinning it (55 checks, 0 failed) -
+  the old hard-coded literal is why ten acceptance cases failed on the re-mint rather than on a rule.
+  FINAL STATE: hardening gates SUCCESS on 1b56b6a (run 48086943082), Pages deploy SUCCESS, disclosure
+  gate 36 counts across 61 pages, gate_render --stamp CLEAN, T3 PASS (dups=0 == quarantine=0).
+  Review commits: 89f128e (data+tooling), 176ecbe (quarantine+dispersion re-mint), 307a785 (basis
+  restatement), 1b56b6a (test fixtures). fte: 192a0037d9dd (generator), docs 881cd52996 + this.
+
+
+---
+
+### Cycle 75 (2026-12-08 10:31-16:0x EST) - the instrument was in `side`: 1,111 fills stop publishing n/a; the 674 "unpriced" fills are labelled rejections, not a gap
+
+FINDING 1 (published data; hub vs flat export disagree about one fill). The symbol
+resolver's rule 5 consulted only `position`. Six ledger rows name their instrument in
+`side` instead (`LONG_HYG`, `LONG_TLT`, `LONG_ETH`, `LONG_USDCHF=X`, `LONG IEF`), and the
+flat export's own render path (`_split_side_symbol`) resolves exactly those labels - so
+the hub (the ledger of record) published `symbol: n/a` for 1,111 fills whose instrument
+the export names on the same fill. Two publications of one ledger disagreed about the
+instrument on 1,111 fills, and every audit that reads the hub saw no instrument at all.
+
+FIX: rule 5b reads `side` with the same single-token parser used for `position`
+(`tools/symbol_attribution.py`), mirrored in `tools/strategy_hub.py`
+`promote_symbol_aliases` so both implementations share one vocabulary. A pair side
+(`LONG_ETH_SHORT_BTC`, 75 fills) still names no ONE instrument: symbol stays unset and
+both legs are recorded as a pair hint for engines that must stamp `legs[]`. A bare
+direction (`LONG`) resolves to nothing. Promoted 1,111 fills across 6 rows:
+ETH 335, USDCHF=X 207, USDJPY=X 207, HYG 167, TLT 160, IEF 19, IWC 11, EURGBP 5.
+Hub fills without a symbol: 2,473 -> 1,362 (478 no_instrument_field + 884
+pair/direction labels). The flat export's n/a count is unchanged at 1,287: the 75 pair
+fills there carry the export's composite convention (`ETH/BTC (pair LONG SHORT)`), which
+is a deliberate representation difference, not a defect.
+
+FINDING 2 (a hypothesis I had to withdraw after measuring it). I first extended the same
+alias logic to prices: `entry_price`/`exit_price` -> `entry_px`/`exit_px` (674 fills
+across OPTIONS_PC_CONTRARIAN 40, COMMODITY_USO_RSI2_MR 254, FOREX_ZSCORE_REVERSION 244,
+OPTIONS_VXX_CONTANGO_TREND 136). `tools/publish_gate.py` refused the result:
+"price_coverage.n_priced=0 but the embedded ledger re-prices 254 of 254 fill(s)". The
+generator had already labelled those families REJECTED, and the block says why:
+the alias prices reproduce the row's own recorded return on only 65.0% / 46.5% / 59.4% /
+5.1% of fills (threshold 90%), median gaps 0.71 / 1.42 / 0.18 / 12.84 pp. Promoting them
+would have published fill prices that the row's own returns contradict on 35-95% of
+fills, and every price test built on them would have been testing a different trade.
+REVERTED in both repos: no price column was stamped anywhere. Backlog item "2,376
+unpriced fills" is therefore partly ANSWERED - for 674 of them the engine did publish
+prices and the exporter is not dropping them: the prices do not reconcile with the row's
+own returns, which is an engine/provenance question, not an export bug.
+
+GATES (regenerated artifacts, review worktree off origin/main): publish_gate PASSED
+(fill prices 93.22% re-priced; 27 rows / 7,239 fills labelled unpriced); code links OK;
+ledger integrity 0 CRITICAL; canonicalize duplicates 0, identity=True (raw 106,785 =
+canonical 105,033 + undated 1,752 + duplicates 0); render_status CLEAN; reconcile OK;
+gate_pbo_dsr 18/18 valid; flat-ledger parity 106,785/106,785 with 0 net_pct and 0 symbol
+disagreements.
+TESTS: review 12/12 (2 new), fte 8/8 (1 new). Each new test was proven to fail on the
+origin/main code: the old resolver returns `no_instrument_field` for `{"side": "LONG_ETH"}`
+and the old `promote_symbol_aliases` returns no symbol.
+DEPLOY: review d585dff -> main (4 files: hub 1,111 trade stamps, symbol_attribution.json,
+tool, tests). fte: tools/strategy_hub.py + tests + this document.
+PROOF PER CLASS: diag/proof_per_class_cycle75.json - per-class n / mean net_pct / t_iid /
+PF, per-row capital-scaled max drawdown (median per class), and the published gated
+holdout verdicts (OOS_FAILS 55, OOS_WEAK 97, OOS_HOLDS 30 across 182 rows). A class-level
+compounded return is deliberately NOT published: rows overlap on the same capital, so a
+pooled curve reads in the millions of percent and is not a portfolio return.
+STILL OPEN: (a) forward-gate MTM/max-age clause; (c) FU_MULTI_TREND needs a real engine;
+(d) residual 1,362 hub fills with no single instrument (478 no field + 884 pair labels);
+(e) engines stamping legs[] for pair rows; (h) DSR basis contract decision; (k) unpriced
+fills - 674 explained as non-reconciling, the rest carry no price field at all.
+
+## Cycle 76 (2026-12-08 ~12:10-13:10 EST) — a pair fill now publishes BOTH legs instead of nothing
+
+**Defect (published data).** 1,362 fills across 13 rows published no instrument at all after
+cycle 75's `side` promotion. 835 of them name BOTH legs inside the very same trade dict:
+
+| how the fill names its legs | fills | rows |
+|---|---|---|
+| `long` / `short` fields | 361 | HERMES-CRYPTO-ALT-CROSS-MOM |
+| `position` label `long_tlt_short_tip` | 195 | BOND_TIPS_BREAKEVEN_MOMENTUM |
+| `position` label `long_lqd_short_hyg` | 125 | BOND_AGGREGATE_CREDIT_MOMENTUM |
+| `position` label `long_gld_short_uso` | 79 | COMMODITY_CROSS_SECTIONAL_MOMENTUM |
+| `side` label `LONG_BTC_SHORT_ETH` | 75 | HERMES-CRYPTO-ETHBTC-RATIO-MR |
+
+The hub published `symbol: n/a` on all 835, so no price test, no instrument join and no reader
+could attribute them. The fte surface published a composite pseudo-symbol instead
+(`ETH/BTC (pair LONG SHORT)`), which is a display label no join can use — so the two surfaces
+disagreed about how a pair is even represented.
+
+**Fix (additive, both surfaces).** A fill whose own record names two instruments keeps `symbol`
+unset (a pair has no single instrument) and publishes `symbol_legs` = `LONG|SHORT` — two scalar
+tokens, CSV-safe, ordered by SIDE rather than by however the author wrote the label — plus
+`legs_source` (`long_short_fields` / `pair_label`) and `symbol_role: "pair"`.
+* review `tools/symbol_attribution.py`: new `resolve_legs()` / `stamp_legs()`, applied to the hub
+  (`docs/strategies_hub.json`, 835 fills), the flat export (`docs/all_trades.json`, 760 rows) and
+  `docs/all_trades.csv` (two APPENDED columns, so positional consumers keep their offsets).
+* fte `tools/strategy_hub.py`: the same rule in `promote_symbol_aliases()` / `_split_side_symbol()`
+  and `ALL_TRADES_COLS` (appended `symbol_legs`, `legs_source`), so the next regen carries it.
+* `--check` is now a gate: any fill that names both legs but publishes neither `symbol` nor
+  `symbol_legs` fails with `CHECK FAIL ... run --apply`. It failed before the edit (835) and passes after.
+
+**Verified.** The hub diff is exactly three appended keys on 835 fills — no row, no evidence block
+and no top-level key changed (audited field-by-field vs HEAD: `{'symbol_legs': 835, 'legs_source': 835,
+'symbol_role': 835}`, everything else identical). The export diff is the same three keys on 760 rows.
+`flat_ledger_parity` 106,785/106,785 (0 net_pct / 0 symbol disagreements).
+Gates: publish_gate PASSED; ledger integrity 0 CRITICAL; code links OK; js-lint PASSED;
+render_status CLEAN; reconcile OK; gate_pbo_dsr 18/18 PASS; check_dsr_disclosure PASS (36 counts / 61 pages);
+`measure_dsr_dispersion --check` OK (the tracked-ledger sha was refreshed, SD unchanged 0.17357989880435423).
+Tests: review 18/18 `test_symbol_attribution.py` (6 new, each proven to FAIL on the previous code);
+fte 12/12 `test_symbol_alias_promotion.py` (4 new, 2 proven to fail on the old module) + 4/4
+`test_strategy_hub_all_trades.py` + 37/37 `test_hub_ledger_export.py`.
+
+**Still unexplained (no instrument source in the record — an engine fix, not a resolver fix):**
+527 fills over 8 rows: BOND_RATE_ANTICIPATION 156 (bare `side: LONG/SHORT`, no price columns),
+COMMODITY_USO_RSI2_MR 254 (row name says USO; ledger carries `position: long/short` only, and its
+prices reproduce the recorded return on just 46.5% of fills), BD-CREDIT-SPREAD-V2 72, VIX_MEAN_REVERSION_SPY 16,
+FU_NQ_TREND 14, FU_ES_TREND 11, TREASURY_DURATION_MOMENTUM 2, COPPER_GOLD_RATIO_MR 2.
+<uncertain> for the last six: the row NAME names an instrument, but no field in the ledger does, and
+inference from a name is not evidence. 410 of these fills are bare direction labels; 478 carry no
+instrument field at all.
+
+## Cycle 77 (2026-12-08 13:22-18:40 EST) - the published forward hurdle was 2.50 while the runner enforced 2.58
+
+- FINDING (published gate number, plus a stale mirror): `docs/forward_progress.json` in the review repo
+  is a MIRROR of this repo's `docs/strategy_hub/forward_progress.json` (written by
+  `tools/hub_forward_progress.py` from `prereg_forward.json`). Nothing in the review repo regenerated it
+  and nothing synced or checked it. On the deployed copy:
+  * z_fade's gate read `t_min 2.50` over `trials 4` while the registry mirror - gated byte-for-byte
+    against this repo by `tools/registry_sync_gate.py` - declares five z_fade trials (KYT-05R retired but
+    counted in `multiple_testing.retired_trials_counted`) and `tools/hub_prereg_forward.py` enforces
+    `max(filed, bonferroni_t(5)) = 2.58`. A forward t of 2.52-2.57 was published as a PASS there and
+    measured as FORWARD_FAILED here.
+  * the same weak hurdle had propagated into the review repo's `docs/preregistry.json` (the
+    pre-registration chain of record) for PR-2026-12-03-01, PR-2026-12-03-02 and KYT-05.
+  * the mirror was a day stale: every open leg's `mark_date` was 2026-12-07 while this repo's artifact
+    was at 2026-12-08T17:29:13Z, and the "open now" rows showed yesterday's prices with no age disclosure.
+- FIX (review repo, `antigravity_review_Nov192026` commit b265f20):
+  * `tools/forward_progress_parity.py` - `--check` gates the artifact against the registry-derived
+    denominator and enforced hurdle, requires mark/mark_date/unrealized_pct on every open leg with no mark
+    older than 3 days relative to the artifact's own clock, refuses a frozen verdict (n >= min_n still
+    reading INSUFFICIENT_N), and checks the `preregistry.json` chain built from it. `--sync` adopts the
+    source of record (refusing an authority artifact that fails its own checks) and re-renders the two
+    forward tables. Hurdle helpers are imported from `tools/refresh_forward_tables.py`, so the page and
+    the artifact cannot disagree by construction.
+  * `tools/preregistry.py` - a hurdle that moved because the family denominator GAINED a retired-but-counted
+    trial is now published as CORRECTED with that reason (the old code could only explain a family LOSS and
+    stamped MUTATED with no explanation). Both that record and an unexplained `moved` diff are carried
+    across publishes instead of being overwritten with UNCHANGED on the next run.
+  * `gates.yml` runs the parity gate; new `forward-progress-sync.yml` repairs the mirror every 6h and
+    commits only the three forward paths.
+- RESULT: artifact re-synced to 17:29:13Z (marks 2026-12-08); z_fade hurdle 2.50 -> 2.58 at 5 trials;
+  chain regenerated (176 UNCHANGED / 3 CORRECTED with attribution / 1 SUPERSEDED / 1 MUTATED, the last
+  being KYT-06's upstream-restated `expected.t` block, recorded with its moved fields and `moved_at`).
+  Pins re-recorded deliberately (`preregistry.py --update`), so publish_gate's registry-integrity check
+  passes on the new hashes.
+- TESTS: `tests/test_forward_progress_parity.py` 8/8 (weak hurdle, dropped test, unpriced leg, stale mark,
+  frozen verdict, chain, bad-authority refusal) and `tests/test_preregistry_retired_attribution.py` 3/3
+  (retired gain named, unexplained move NOT attributed, record sticky). Case A of the attribution test was
+  proven to fail on the pre-fix tool (it returned MUTATED).
+- GATES (local, on the pushed tree): publish_gate PASSED; ledger integrity 0 CRITICAL; code links OK;
+  render_status CLEAN; reconcile OK; merged page OK; js-lint PASSED; gate_pbo_dsr 18/18; cluster remint 0
+  violations; DSR remint 224/224; drilldown 296 cards 0 problems; refresh_forward_tables --check OK;
+  registry_sync_gate IN SYNC.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; FUTURES 24,236 +0.095
+  med -0.060 t3.35; FOREX 19,483 -0.016 med +0.002 t-0.90; CRYPTO 17,511 +3.889 med +0.006 t22.52;
+  ETF 16,070 +0.691 med +0.204 t17.63; EQUITY 13,202 +1.375 med +0.456 t18.08; BOND 6,025 +0.061 med
+  -0.026 t1.57; COMMODITY 4,241 +0.591 med -0.041 t3.42; PENNY 4,165 +0.563 med -0.300 t2.10;
+  OPTIONS 1,234 +0.219 med +0.094 t0.80; MEMECOIN 618 +3.993 med +0.041 t3.46. Negative medians in
+  BOND/COMMODITY/FUTURES/PENNY -> class means are outlier-carried (<uncertain>).
+- UPSTREAM ITEM (this repo): `tools/hub_forward_progress.py` still writes whatever gate values it is
+  handed; the parity derivation lives review-side. Porting the same assertion into the upstream writer
+  (or into the exploration workflow's gate step) would catch the drift at the source instead of one repo
+  later.
+- STILL OPEN: (a) forward-gate MTM/max-age clause at the HORIZON level (no test declares a horizon, so
+  "evidence kill at the fixed horizon" in docs/FORWARD_CLAIM_RULES.md remains unevaluable - the mark-age
+  clause added this cycle bounds price staleness, not the clock); (c) FU_MULTI_TREND engine; (e) engines
+  stamping legs[]; (h) DSR basis contract; (k) unpriced fills.
