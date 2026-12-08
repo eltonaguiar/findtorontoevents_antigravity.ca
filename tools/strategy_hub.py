@@ -2325,7 +2325,27 @@ def reclassify_from_trades(rows, default_tier=None):
                                _deg_early.get("modal_count") or 0))
                     # `ev` can be a fresh dict when the row shipped no evidence key, and this
                     # early continue skips the later assignment - attach it before leaving, or
-                    # the gate fires with its reason missing from the row (KeyError, test line 323)
+                    # the gate fires with its reason missing from the row (KeyError, test line 323).
+                    #
+                    # It also skips the cost restatement below, which is where
+                    # evidence.cost_basis is stamped. A degenerate ledger that carries no
+                    # gross_pct then published its trades with cost_basis.status=None, and
+                    # tools/check_cost_basis.py correctly blocks that as a statistic on a
+                    # basis the row's declaration contradicts (PC-01: 43 net-only trades, so
+                    # the gate exited 1 on every run). The row still publishes no verdict, but
+                    # the disclosure belongs in its evidence, so stamp it here as well. The
+                    # ledger is left exactly as emitted: this branch must not reprice what the
+                    # degenerate verdict was measured on.
+                    try:
+                        _deg_cb = cost_basis_restate_row(
+                            tr, s, source="strategies_hub.json",
+                            existing=ev.get("cost_basis"))[1]
+                    except MissingCostError as _exc:
+                        ev[COST_UNDECLARED] = True
+                        ev["cost_undeclared_reason"] = str(_exc)
+                    else:
+                        ev["cost_basis"] = _deg_cb
+                        ev["cost_status"] = _deg_cb.get("status")
                     s["evidence"] = ev
                     continue
             # One declared cost, applied to every trade BEFORE any statistic reads
@@ -4428,16 +4448,23 @@ def _clean_symbol(value):
 def _symbol_from_position(label):
     """A single-instrument position label: `FXA` -> FXA, `LONG ES=F` -> ES=F.
 
-    A pair or direction label (`long_tlt_short_tip`, `short`) names no ONE
-    instrument, so it returns None: the row needs legs[], not a guess.
+    An underscore after a direction prefix SEPARATES a side from ONE instrument,
+    exactly like the space in `LONG ES=F`: `long_tlt` -> TLT, `short_vxx` -> VXX.
+    Measured 2026-12-08: 370 fills published as n/a carried such a label through the
+    old `"_" in text` refusal, although the engine had named its instrument. A pair
+    label (`long_tlt_short_tip`) still names no ONE instrument and returns None: the
+    row needs legs[], not a guess.
     """
     text = str(label).strip()
-    if "_" in text:
-        return None
     upper = text.upper()
     match = re.match(r"^(LONG|SHORT)[ _]+(.+)$", upper)
     if match:
-        upper = match.group(2).strip()
+        rest = match.group(2).strip()
+        if "_" in rest:
+            return None
+        upper = rest
+    elif "_" in text:
+        return None
     if upper in _SYMBOL_DIRECTION_WORDS or not _SYMBOL_TOKEN.match(upper):
         return None
     return upper
@@ -4452,8 +4479,8 @@ def promote_symbol_aliases(x):
     single-token `position` (139). write_all_trades() read only `symbol`, so the flat
     ledger published them as n/a and no price test could ever apply to them. The rule
     mirrors the date-key fallback (`_ts -> _date -> _utc`) that already lives here:
-    symbol -> ticker -> instrument -> proxy -> single-token position, and nothing is
-    invented. `symbol_source` records where the name came from so a reader can tell a
+    symbol -> ticker -> instrument -> proxy -> single-token position -> single-token
+    side (`LONG_ETH`, `LONG USDCHF=X`), and nothing is invented. `symbol_source` records where the name came from so a reader can tell a
     traded proxy from the instrument itself.
     """
     if _clean_symbol(x.get("symbol")):
@@ -4466,13 +4493,16 @@ def promote_symbol_aliases(x):
             if key == "proxy":
                 x["symbol_role"] = "traded_proxy"
             return x
-    label = x.get("position")
-    if label is not None and str(label).strip():
+    for key in ("position", "side"):
+        label = x.get(key)
+        if label is None or not str(label).strip():
+            continue
         token = _symbol_from_position(label)
         if token:
             x["symbol"] = token
-            x["symbol_source"] = "position"
-            x["symbol_role"] = "position_label"
+            x["symbol_source"] = key
+            x["symbol_role"] = "position_label" if key == "position" else "side_label"
+            break
     return x
 
 

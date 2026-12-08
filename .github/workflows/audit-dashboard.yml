@@ -1360,9 +1360,11 @@ jobs:
 
               SITE_ROOT = "findtorontoevents.ca"
               label = "findtorontoevents.ca"
-              status.meta = {"host": host, "user": user, "pwd": pwd,
-                             "remote_dir": f"/{SITE_ROOT}/audit/data",
-                             "payload_name": "dashboard_data.json"}
+              # update, not replace: the priority pass may already have set
+              # payload_published on this same object
+              status.meta.update({"host": host, "user": user, "pwd": pwd,
+                                  "remote_dir": f"/{SITE_ROOT}/audit/data",
+                                  "payload_name": "dashboard_data.json"})
               # 2026-06-06: also deploy data/ai_leaderboard/*.json (subdir not in *.json glob)
               # 2026-05-19: timeout 30->300s. The 17-22MB dashboard_data.json
               # upload exceeded the 30s socket timeout -> socket.timeout caught
@@ -1407,8 +1409,18 @@ jobs:
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
                   for df in _jsons:
+                      if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
+                          # already published + size-verified by the priority pass at
+                          # the top of this step; re-sending 28 MB would only widen the
+                          # window in which a cancel leaves a surface behind
+                          print(f"  [{label}] dashboard_data.json — already published by the priority pass")
+                          continue
                       try:
                           ftp_upload(ftp, str(df), f"/{SITE_ROOT}/audit/data", df.name, label)
+                          # a later successful attempt repairs an earlier failure
+                          # (priority pass -> full deploy -> fresh-session retry)
+                          if df.name in _critical:
+                              status.clear(f"file:{df.name}")
                       except Exception as e:
                           if df.name in _critical:
                               # 2026-12-08: a critical file that did not land is a
@@ -1525,9 +1537,9 @@ jobs:
                   return f"torontoevent.net: REFUSED — host {host!r} is multi-tenant 50webs; root-relative deploy would corrupt other sites"
 
               label = "torontoevent.net"
-              status.meta = {"host": host, "user": user, "pwd": pwd,
-                             "remote_dir": "/audit/data",
-                             "payload_name": "dashboard_data.json"}
+              status.meta.update({"host": host, "user": user, "pwd": pwd,
+                                  "remote_dir": "/audit/data",
+                                  "payload_name": "dashboard_data.json"})
               ftp = ftplib.FTP(host, timeout=300)
               ftp.login(user, pwd)
               ensure_dir(ftp, "audit")
@@ -1554,8 +1566,18 @@ jobs:
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
                   for df in _jsons:
+                      if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
+                          # already published + size-verified by the priority pass at
+                          # the top of this step; re-sending 28 MB would only widen the
+                          # window in which a cancel leaves a surface behind
+                          print(f"  [{label}] dashboard_data.json — already published by the priority pass")
+                          continue
                       try:
                           ftp_upload(ftp, str(df), "/audit/data", df.name, label)
+                          # a later successful attempt repairs an earlier failure
+                          # (priority pass -> full deploy -> fresh-session retry)
+                          if df.name in _critical:
+                              status.clear(f"file:{df.name}")
                       except Exception as e:
                           if df.name in _critical:
                               # 2026-12-08: a critical file that did not land is a
@@ -1648,9 +1670,11 @@ jobs:
 
               SITE_ROOT = "tdotevent.ca"
               label = "tdotevent.ca"
-              status.meta = {"host": host, "user": user, "pwd": pwd,
-                             "remote_dir": f"/{SITE_ROOT}/audit/data",
-                             "payload_name": "dashboard_data.json"}
+              # update, not replace: the priority pass may already have set
+              # payload_published on this same object
+              status.meta.update({"host": host, "user": user, "pwd": pwd,
+                                  "remote_dir": f"/{SITE_ROOT}/audit/data",
+                                  "payload_name": "dashboard_data.json"})
               # 2026-06-06: also deploy data/ai_leaderboard/*.json (subdir not in *.json glob)
               ftp = ftplib.FTP(host, timeout=300)
               ftp.login(user, pwd)
@@ -1703,8 +1727,18 @@ jobs:
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
                   for df in _jsons:
+                      if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
+                          # already published + size-verified by the priority pass at
+                          # the top of this step; re-sending 28 MB would only widen the
+                          # window in which a cancel leaves a surface behind
+                          print(f"  [{label}] dashboard_data.json — already published by the priority pass")
+                          continue
                       try:
                           ftp_upload(ftp, str(df), f"/{SITE_ROOT}/audit/data", df.name, label)
+                          # a later successful attempt repairs an earlier failure
+                          # (priority pass -> full deploy -> fresh-session retry)
+                          if df.name in _critical:
+                              status.clear(f"file:{df.name}")
                       except Exception as e:
                           if df.name in _critical:
                               # 2026-12-08: a critical file that did not land is a
@@ -1854,10 +1888,19 @@ jobs:
                   time.sleep(15 * attempt)
               status.fail("surface", f"public surface did not publish this run's payload — {last}")
 
-          DEPLOY_TARGETS = [
-              ("findtorontoevents.ca", deploy_findtorontoevents),
-              ("torontoevent.net", deploy_torontoevent_net),
-              ("tdotevent.ca", deploy_tdotevent_ca),
+          # One row per public surface. `payload_dir` is the directory the
+          # freshness-critical file must land in; `creds` are the secret names, so
+          # the priority pass below does not have to guess a singleton's closure.
+          TARGET_SPECS = [
+              {"label": "findtorontoevents.ca", "deploy": deploy_findtorontoevents,
+               "creds": ("FTP_50WEBS_HOST", "FTP_50WEBS_USER", "FTP_50WEBS_PASS"),
+               "payload_dir": "/findtorontoevents.ca/audit/data"},
+              {"label": "torontoevent.net", "deploy": deploy_torontoevent_net,
+               "creds": ("FTP_GODADDY_HOST", "FTP_GODADDY_USER", "FTP_GODADDY_PASS"),
+               "payload_dir": "/audit/data"},
+              {"label": "tdotevent.ca", "deploy": deploy_tdotevent_ca,
+               "creds": ("FTP_50WEBS_HOST", "FTP_50WEBS_USER", "FTP_50WEBS_PASS"),
+               "payload_dir": "/tdotevent.ca/audit/data"},
           ]
 
           expect_stamp = local_payload_stamp()
@@ -1865,16 +1908,78 @@ jobs:
                 f"size={PAYLOAD.stat().st_size if PAYLOAD.exists() else 'missing'}B")
 
           results = {}
-          for site, deploy_fn in DEPLOY_TARGETS:
+
+          # ------------------------------------------------------------------
+          # Phase 1 — priority publish of the freshness-critical payload
+          # ------------------------------------------------------------------
+          # 2026-12-08 (kanban t_3a114e93), measured root cause of the 3.3h stale
+          # mirror: run 48053297636 was force-cancelled at 12:49:17Z *while* step
+          # "Deploy to all 3 FTP sites in parallel" was still in progress, so the
+          # 12:31:46Z payload reached findtorontoevents.ca and GitHub Pages but
+          # never reached torontoevent.net (Last-Modified 10:09Z, unchanged) or
+          # tdotevent.ca (10:30Z). dashboard_data.json is deliberately uploaded
+          # LAST inside every target (deferred 2026-05-19 so 28 MB cannot exhaust
+          # the session before the small critical files), which makes a cancel
+          # anywhere in the ~10 minute push leave the freshness-critical file for
+          # last. Publishing it first, to all three targets, bounds that window to
+          # seconds; the full deploy then skips the duplicate upload.
+          for spec in TARGET_SPECS:
+              label = spec["label"]
+              target = TargetStatus(label)
+              env_host, env_user, env_pass = spec["creds"]
+              host = os.environ.get(env_host, "")
+              user = os.environ.get(env_user, "")
+              pwd = os.environ.get(env_pass, "")
+              target.meta = {"host": host, "user": user, "pwd": pwd,
+                             "remote_dir": spec["payload_dir"],
+                             "payload_name": "dashboard_data.json"}
+              results[label] = target
+              if not all([host, user, pwd]):
+                  target.fail("credentials", f"{env_host}/{env_user}/{env_pass} missing")
+                  print(f"  [{label}] priority payload pass skipped — credentials missing")
+                  continue
+              if label == "torontoevent.net" and ("50webs" in host.lower() or "ejaguiar" in host.lower()):
+                  target.fail("host-guard", f"FTP_GODADDY_HOST resolved to {host!r} (multi-tenant 50webs)")
+                  print(f"  [{label}] priority payload pass refused — host guard")
+                  continue
+              if not PAYLOAD.exists():
+                  print(f"  [{label}] priority payload pass skipped — no local payload")
+                  continue
+              started = time.time()
+              try:
+                  ftp = ftplib.FTP(host, timeout=300)
+                  try:
+                      ftp.login(user, pwd)
+                      ftp_upload(ftp, str(PAYLOAD), spec["payload_dir"],
+                                 "dashboard_data.json", label, status=target)
+                  finally:
+                      try:
+                          ftp.quit()
+                      except Exception:
+                          pass
+                  target.meta["payload_published"] = True
+                  print(f"  [{label}] PRIORITY payload published in {time.time() - started:.0f}s "
+                        "(size verified on the server)")
+              except Exception as e:
+                  target.fail("file:dashboard_data.json",
+                              f"priority payload upload failed: {type(e).__name__}: {e}")
+                  print(f"  [{label}] PRIORITY payload upload FAILED: {type(e).__name__}: {e}")
+
+          # ------------------------------------------------------------------
+          # Phase 2 — full per-target deploy (payload skipped when phase 1 landed)
+          # ------------------------------------------------------------------
+          for spec in TARGET_SPECS:
+              site = spec["label"]
+              deploy_fn = spec["deploy"]
               print(f"\n===== FTP target: {site} =====")
-              target = TargetStatus(site)
+              target = results[site]
               uploaded_before = len(UPLOAD_LOG)
               started = time.time()
               try:
                   message = deploy_fn(target)
-                  target.uploaded = len(UPLOAD_LOG) - uploaded_before
+                  target.uploaded += len(UPLOAD_LOG) - uploaded_before
                   print(f"[{site}] {message} ({time.time() - started:.0f}s, "
-                        f"files uploaded={target.uploaded})")
+                        f"files uploaded={target.uploaded} this pass)")
               except Exception as e:
                   target.fail("deploy", f"deploy raised {type(e).__name__}: {e}")
                   print(f"[{site}] deploy raised {type(e).__name__}: {e}")
@@ -1883,7 +1988,6 @@ jobs:
               retry_payload_once(target)
               if target.ok:
                   verify_surface(target, expect_stamp)
-              results[site] = target
 
           print("\n===== FTP deploy summary (per target) =====")
           for site, target in results.items():

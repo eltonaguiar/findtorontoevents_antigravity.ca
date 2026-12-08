@@ -36,7 +36,19 @@ def test_single_token_position_promotes_and_direction_words_do_not():
 
 
 def test_pair_label_is_not_guessed():
-    for label in ("long_tlt_short_tip", "long_hyg_short_lqd", "short_vxx"):
+    for label in ("long_tlt_short_tip", "long_hyg_short_lqd", "long_slv_short_uso"):
+        assert "symbol" not in promote_symbol_aliases({"position": label}), label
+
+
+def test_underscore_direction_label_names_one_instrument():
+    # 370 published fills carried `long_tlt` (209), `short_vxx` (136) or `short_tlt` (25):
+    # a side plus ONE instrument, which the old `"_" in text` refusal threw away as a
+    # pair label. Two tokens after the prefix still name two legs and stay unguessed.
+    promoted = promote_symbol_aliases({"position": "long_tlt"})
+    assert (promoted["symbol"], promoted["symbol_source"]) == ("TLT", "position")
+    assert promote_symbol_aliases({"position": "short_vxx"})["symbol"] == "VXX"
+    assert promote_symbol_aliases({"position": "SHORT_TLT"})["symbol"] == "TLT"
+    for label in ("long_tlt_short_tip", "long_cper_short_slv", "tlt_short"):
         assert "symbol" not in promote_symbol_aliases({"position": label}), label
 
 
@@ -53,3 +65,18 @@ def test_normalize_trade_is_idempotent():
     once = _normalize_trade({"proxy": "SPY", "entry_ts": "2020-01-02"})
     twice = _normalize_trade(dict(once))
     assert once == twice
+
+def test_side_label_names_one_instrument():
+    # Measured 2026-12-08: 1,186 fills across 7 rows published `symbol: n/a` in the hub
+    # while the export's _split_side_symbol resolved the same `side` label. The alias
+    # promotion never read `side`.
+    promoted = promote_symbol_aliases({"side": "LONG_ETH"})
+    assert (promoted["symbol"], promoted["symbol_source"], promoted["symbol_role"]) == (
+        "ETH", "side", "side_label")
+    assert promote_symbol_aliases({"side": "LONG USDCHF=X"})["symbol"] == "USDCHF=X"
+    assert promote_symbol_aliases({"position": "long", "side": "LONG_HYG"})["symbol"] == "HYG"
+    # a position that names an instrument still wins over the side field
+    assert promote_symbol_aliases({"position": "TLT", "side": "LONG_HYG"})["symbol"] == "TLT"
+    for label in ("LONG", "short"):
+        assert "symbol" not in promote_symbol_aliases({"side": label}), label
+    assert "symbol" not in promote_symbol_aliases({"side": "LONG_ETH_SHORT_BTC"})
