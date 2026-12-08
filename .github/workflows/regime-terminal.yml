@@ -72,7 +72,6 @@ jobs:
           git commit -m "Regime Terminal scan: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
           for i in 1 2 3; do
-            git pull --rebase origin main || true
             if bash .github/scripts/safe_push.sh; then
               exit 0
             fi
