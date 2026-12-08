@@ -158,6 +158,56 @@ def test_htf_coingecko_fallback_maps_binance_pair_to_coin_id(monkeypatch):
     assert klines and len(klines[0]) == 6, "CoinGecko candles were not normalised"
 
 
+def _trending_klines(start: float, step: float, n: int = 120) -> list[list]:
+    rows = []
+    price = start
+    for i in range(n):
+        open_ = price
+        price = max(1.0, price + step)
+        rows.append([1_600_000_000_000 + i * 86_400_000,
+                     f"{open_:.2f}", f"{price * 1.01:.2f}", f"{open_ * 0.99:.2f}",
+                     f"{price:.2f}", "1000.0"])
+    return rows
+
+
+def test_htf_filter_annotates_and_adjusts_confidence(monkeypatch):
+    """scanner.py:2574 path -- the filter must actually fetch and adjust.
+
+    apply_htf_filter() catches per symbol, so an undefined RATE_LIMIT_SECONDS did
+    not crash the scan: it neutralised every pick forever ("Fetched HTF for 0
+    symbols | penalized=0, boosted=0"), which is the silent-degradation shape the
+    pd defect had.
+    """
+    htf = _htf()
+
+    payloads = {"BTCUSDT": _trending_klines(30_000.0, 400.0),
+                "ETHUSDT": _trending_klines(3_000.0, -15.0)}
+
+    def fake_urlopen(req, timeout=None):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        for symbol, rows in payloads.items():
+            if f"symbol={symbol}" in url:
+                return _FakeResponse(json.dumps(rows).encode())
+        raise urllib.error.HTTPError(url, 451, "blocked", {}, None)
+
+    monkeypatch.setattr(htf.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(htf, "_cache_get", lambda symbol: None)
+    monkeypatch.setattr(htf.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(htf, "_last_api_call", time.time(), raising=False)
+
+    picks = [
+        {"symbol": "BTCUSDT", "category": "crypto", "signal_type": "BUY", "confidence": 0.70},
+        {"symbol": "ETHUSDT", "category": "crypto", "signal_type": "BUY", "confidence": 0.70},
+    ]
+    out = htf.apply_htf_filter(picks)
+
+    biases = {p["symbol"]: p.get("htf_bias") for p in out}
+    assert biases == {"BTCUSDT": "BULLISH", "ETHUSDT": "BEARISH"}, biases
+    # Uptrend confirmed -> +0.05 boost; downtrend vs a BUY -> -0.10 penalty.
+    assert out[0]["confidence"] == pytest.approx(0.75)
+    assert out[1]["confidence"] == pytest.approx(0.60)
+
+
 # ---------------------------------------------------------------------------
 # 3. alpha_engine/scanner.py -- logger / log never bound
 # ---------------------------------------------------------------------------

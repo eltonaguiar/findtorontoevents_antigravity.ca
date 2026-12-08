@@ -31,6 +31,18 @@ module never initialised.
                [htf_confirmation] All Binance mirrors failed for BTCUSDT: HTTP Error 451: Unavailable For Legal Reasons
                [htf_confirmation] CoinGecko fallback OK for BTCUSDT: 1 candles
 
+That is not only a local win. `scanner.py:2574` imports `apply_htf_filter` inside
+`try/except Exception`, and the filter itself catches per symbol — so the `NameError` was
+swallowed twice and **the filter was dead, silently**:
+
+    main:    [htf_confirmation] Fetched HTF for 0 symbols | penalized=0, boosted=0 out of 2 picks
+             BTCUSDT NEUTRAL 0.70 · ETHUSDT NEUTRAL 0.70
+    branch:  [htf_confirmation] Fetched HTF for 2 symbols | penalized=1, boosted=1 out of 2 picks
+             BTCUSDT BULLISH 0.75 (+0.05, uptrend confirms a BUY) · ETHUSDT BEARISH 0.60 (-0.10, penalised)
+
+Every pick in production was tagged `htf_bias=neutral` with its confidence untouched —
+the same silent-degradation shape as the `pd` defect, from four missing constants.
+
 `_COINGECKO_IDS` is keyed by Binance *pair* (`BTCUSDT`), because `_to_binance_symbol()`
 hands the fallback a pair: a base-asset-keyed map (like `api_failover._COINGECKO_IDS`,
 keyed `BTC`) would have returned `None` and silently produced `[]` — the same bug with a
@@ -46,12 +58,13 @@ for the bindings).
 
 ## Tests
 
-`tests/test_f821_undefined_names.py`, 8 tests, each driving the real path with a stub
-(numpy arrays, a fake `urlopen`). **7 of them fail on `main` at `cab06cf9`** (the eighth
-pins the baseline file and only exists on this branch):
+`tests/test_f821_undefined_names.py`, 9 tests, each driving the real path with a stub
+(numpy arrays, a fake `urlopen`, a stubbed `apply_htf_filter` network). **8 of them fail on
+`main` at `cab06cf9`**; the ninth pins the baseline file and can only exist on a branch
+that has one:
 
-    main (cab06cf9):  7 failed in 5.55s
-    this branch:      8 passed
+    main (cab06cf9):  8 failed, 1 skipped in 2.28s
+    this branch:      9 passed
 
 The scanner group is static on purpose: importing `alpha_engine.scanner` pulls ~200
 strategy modules and one of them closes `sys.stderr` on Windows, killing the interpreter

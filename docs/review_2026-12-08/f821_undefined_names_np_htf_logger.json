@@ -58,7 +58,42 @@
         ],
         "coingecko_symbol_map": "BTCUSDT -> /coins/bitcoin/ohlc (verified in test_htf_coingecko_fallback_maps_binance_pair_to_coin_id)"
       },
-      "test": "tests/test_f821_undefined_names.py::test_htf_rate_limit_actually_sleeps, ::test_htf_binance_mirror_failover_skips_a_dead_mirror, ::test_htf_coingecko_fallback_maps_binance_pair_to_coin_id"
+      "test": "tests/test_f821_undefined_names.py::test_htf_rate_limit_actually_sleeps, ::test_htf_binance_mirror_failover_skips_a_dead_mirror, ::test_htf_coingecko_fallback_maps_binance_pair_to_coin_id",
+      "scanner_path_consequence": {
+        "claim": "the HTF confirmation filter was dead, not broken-noisily: every pick came back NEUTRAL with its confidence untouched",
+        "why": "scanner.py:2574-2578 imports apply_htf_filter inside try/except Exception; apply_htf_filter() catches per symbol (htf_confirmation.py:571). The NameError in _rate_limit() was swallowed at both levels.",
+        "run_before_on_main": {
+          "stdout": "[htf_confirmation] Fetched HTF for 0 symbols | penalized=0, boosted=0 out of 2 picks",
+          "picks": [
+            {
+              "symbol": "BTCUSDT",
+              "htf_bias": "NEUTRAL",
+              "confidence": 0.7
+            },
+            {
+              "symbol": "ETHUSDT",
+              "htf_bias": "NEUTRAL",
+              "confidence": 0.7
+            }
+          ]
+        },
+        "run_after_on_branch": {
+          "stdout": "[htf_confirmation] Fetched HTF for 2 symbols | penalized=1, boosted=1 out of 2 picks",
+          "picks": [
+            {
+              "symbol": "BTCUSDT",
+              "htf_bias": "BULLISH",
+              "confidence": 0.75
+            },
+            {
+              "symbol": "ETHUSDT",
+              "htf_bias": "BEARISH",
+              "confidence": 0.6
+            }
+          ]
+        },
+        "test": "tests/test_f821_undefined_names.py::test_htf_filter_annotates_and_adjusts_confidence"
+      }
     },
     "scanner_logger_log": {
       "file": "alpha_engine/scanner.py",
@@ -79,21 +114,23 @@
   },
   "tests": {
     "file": "tests/test_f821_undefined_names.py",
-    "count": 7,
+    "count": 9,
     "against_main_before_fix": {
       "command": "pytest tests/test_f821_undefined_names.py (in a worktree at origin/main cab06cf9)",
-      "result": "7 failed in 5.55s",
+      "result": "8 failed, 1 skipped in 2.28s",
+      "skipped": "test_baseline_does_not_repin_the_three_files (the F821 baseline does not exist on main; it arrives with PR #1616)",
       "failures": [
         "test_send_top_picks_bootstrap_ci_returns_numbers",
         "test_send_top_picks_sharpe_volatility_helper_uses_numpy",
         "test_htf_rate_limit_actually_sleeps",
         "test_htf_binance_mirror_failover_skips_a_dead_mirror",
         "test_htf_coingecko_fallback_maps_binance_pair_to_coin_id",
+        "test_htf_filter_annotates_and_adjusts_confidence",
         "test_scanner_has_no_undefined_names (22 F821 findings listed)",
         "test_scanner_binds_a_module_level_logger_and_leaderboard"
       ]
     },
-    "after_fix": "7 passed in 3.88s"
+    "after_fix": "9 passed in 5.68s"
   },
   "ruff": {
     "command": "ruff check --select F821 scripts/send_top_picks_now.py alpha_engine/htf_confirmation.py alpha_engine/scanner.py",
@@ -154,5 +191,6 @@
       "file": "alpha_engine/forex_strategies.py",
       "findings": 2
     }
-  ]
+  ],
+  "pr": "#1620"
 }
