@@ -54,6 +54,22 @@ def today():
     return pd.Timestamp(date.today())
 
 
+def hurdle(gate):
+    """The gate's t hurdle, or None when the runner could not derive one.
+
+    prereg_forward.json writes gate.t_min = null for a family whose Bonferroni
+    denominator the registry could not supply (bar_status UNKNOWN). Reading that as
+    0.0 would print "need 0.00" -- a bar no one filed, and the loosest possible one on
+    a page whose job is to say how far a row is from its gate. None means "not
+    decidable", never "free to pass".
+    """
+    for key in ("t_min", "min_t"):
+        v = (gate or {}).get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+    return None
+
+
 def gate_state(t):
     """Which gate components the realized numbers already meet, and which are unknown.
 
@@ -66,10 +82,11 @@ def gate_state(t):
     if n < min_n:
         return {"n": False, "net": None, "pf": None, "t": None}
     mean, tval, pf = t.get("mean_net_pct"), t.get("t"), t.get("pf")
+    th = hurdle(g)
     return {"n": True,
             "net": (mean or 0) > float(g.get("net_gt") or 0),
             "pf": (pf or 0) >= float(g.get("pf_min") or g.get("min_pf") or 0),
-            "t": (tval or 0) >= float(g.get("t_min") or g.get("min_t") or 0)}
+            "t": None if th is None else (tval or 0) >= th}
 
 
 def progress(t, now):
@@ -228,7 +245,7 @@ def rows_html(tests):
             "<td>%s<br><span class='sub'>%s &rarr; %s</span></td>"
             "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
             "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
-            "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
+            "<td class='num'>%s<br><span class='sub'>%s</span></td>"
             "<td>%s</td><td>%s</td></tr>"
             % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
                p.get("lookback"), p.get("threshold"),
@@ -242,7 +259,7 @@ def rows_html(tests):
                fmt(t.get("realized", {}).get("pf"), "%.2f"),
                float(gr.get("pf_min") or 0),
                fmt(t.get("realized", {}).get("t"), "%.2f"),
-               float(gr.get("t_min") or 0),
+               ("need %.2f" % hurdle(gr)) if hurdle(gr) is not None else "need UNKNOWN",
                gate_cells, badge(t)))
     return "".join(out)
 
