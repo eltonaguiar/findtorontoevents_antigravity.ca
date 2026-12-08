@@ -11,7 +11,9 @@ What it does each run:
   3. Runs parameter sweeps on the strongest families
   4. Validates any new candidates through the full gauntlet
   5. Regenerates the strategy hub
-  6. Logs summary to updates/strategy_exploration_<date>.md
+  6. Refuses the regen (exit non-zero) when any row's latest exit moved backwards,
+     and publishes the per-symbol panel max-date table (panel_freshness.json)
+  7. Logs summary + any data incident to updates/strategy_exploration_<date>.md
 
 PAPER ONLY. No orders, no capital.
 """
@@ -36,13 +38,22 @@ def log(msg: str):
         fh.write(msg + "\n")
 
 
-def run(cmd: list[str], desc: str, timeout: int = 600) -> bool:
+def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
+    """Run one pipeline step and log it. `tail=0` logs every line.
+
+    The default tail of 20 hid the nine ETF/bond symbols at the head of the
+    yfinance refresh on 2026-12-08: SPY, QQQ, IWM, GLD, TLT, HYG, LQD, IEF and
+    SHY were exactly the feeds whose panels went backwards, and none of their
+    row-count lines survived into the run summary. Freshness-critical steps pass
+    tail=0.
+    """
     log(f"--- {desc} ---")
     log(f"$ {' '.join(cmd)}")
     try:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
         if r.stdout:
-            for line in r.stdout.strip().split("\n")[-20:]:  # last 20 lines
+            lines = r.stdout.strip().split("\n")
+            for line in (lines if tail <= 0 else lines[-tail:]):
                 log(line)
         if r.stderr:
             for line in r.stderr.strip().split("\n")[-10:]:
@@ -59,6 +70,7 @@ def run(cmd: list[str], desc: str, timeout: int = 600) -> bool:
 
 
 def main():
+    freshness_ok = True
     log(f"# Strategy Exploration Run — {dt.datetime.now(dt.timezone.utc).isoformat()}")
     log("")
 
@@ -87,7 +99,7 @@ for sym, name in [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT'
     except Exception as e:
         print(f'  {name} FAILED: {e}')
 """
-    ], "yfinance refresh", 300)
+    ], "yfinance refresh", 300, tail=0)
 
     # FRED
     run([
@@ -163,6 +175,21 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
     run([sys.executable, "tools/hub_ledger_export.py", "--no-sidecars", "--check"],
         "hub_ledger_export.py --check (invariant 2, warn-only)", timeout=900)
 
+    # 6c. PANEL FRESHNESS - the invariant that would have caught 2026-12-08T01:23Z.
+    #     A regen may never move a row's latest exit backwards: the 01:23Z run
+    #     re-dated six ETF rows to an older close (SPY/TLT/GLD panels ended 12-04
+    #     while FX advanced to 12-08) and lost two closed trades. The gate names
+    #     the row AND the symbol, writes docs/strategy_hub/panel_freshness.json
+    #     (committed with the hub) and exits non-zero, which fails this run.
+    log("\n## 6c. Panel freshness (max exit must never move backwards)")
+    freshness_ok = run(
+        [sys.executable, "tools/panel_freshness_gate.py",
+         "--current", "docs/strategy_hub/strategies_hub.json",
+         "--previous", "git:HEAD",
+         "--panel-dir", "data/cache/hub_scan",
+         "--table-out", "docs/strategy_hub/panel_freshness.json"],
+        "panel_freshness_gate.py", timeout=900, tail=0)
+
     # 7. Summary
     log("\n## 7. Summary")
     try:
@@ -177,8 +204,61 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
     except Exception as e:
         log(f"Summary failed: {e}")
 
+    log_incident()
+
     log(f"\n--- Run complete at {dt.datetime.now(dt.timezone.utc).isoformat()} ---")
+    if not freshness_ok:
+        log("\n**RUN FAILED — panel freshness: a row's latest exit moved backwards. "
+            "This regen must not be published as a fresh hub; see "
+            "docs/strategy_hub/panel_freshness.json and the section above.**")
+        return 1
+    return 0
+
+
+def log_incident():
+    """Print the gate's data-incident section into the run summary.
+
+    Two trades vanishing and four rows re-dating the same trade is a DATA
+    INCIDENT, not an "off-by-one": the wording here exists so the next reader
+    does not shrink it back into a date-formatting bug.
+    """
+    path = os.path.join(ROOT, "docs", "strategy_hub", "panel_freshness.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            rep = json.load(fh)
+    except Exception as e:
+        log(f"\n### Data incident — panel freshness\nreport unreadable ({e})")
+        return
+    inc = rep.get("incident") or {}
+    regs = rep.get("regressions") or []
+    log("\n### Data incident — panel freshness (not an off-by-one)")
+    log(f"verdict: {rep.get('verdict')}  |  previous: {rep.get('previous', {}).get('source')} "
+        f"({rep.get('previous', {}).get('generated_at')})  |  current: "
+        f"{rep.get('current', {}).get('generated_at')}")
+    log(f"{inc.get('closed_trades_lost', 0)} closed trade(s) lost, "
+        f"{inc.get('closed_trades_redated', 0)} re-dated backwards, "
+        f"{inc.get('closed_trades_redated_later', 0)} re-dated forwards (panel advanced)")
+    by_row = inc.get("lost_by_row") or {}
+    if by_row:
+        log("  lost by row: " + ", ".join(f"{rid} x{n}" for rid, n in by_row.items()))
+    redated_by_row = inc.get("redated_by_row") or {}
+    if redated_by_row:
+        log("  re-dated by row: " + ", ".join(f"{rid} x{n}" for rid, n in redated_by_row.items()))
+    for reg in regs:
+        log(f"  {reg['row']} {reg.get('symbol') or '(row)'}: latest exit "
+            f"{reg['previous']} -> {reg['current']} ({reg['kind']}, n "
+            f"{reg.get('n_previous')} -> {reg.get('n_current')})")
+    for x in (inc.get("lost") or [])[:10]:
+        log(f"  LOST      {x['row']} {x.get('symbol') or '-'} "
+            f"{x.get('entry_ts')}..{x.get('exit_ts')} {x.get('exit_reason')} x{x.get('count')}")
+    for x in (inc.get("redated") or [])[:10]:
+        log(f"  RE-DATED  {x['row']} {x.get('symbol') or '-'} entry "
+            f"{x['previous']['entry_ts']} -> {x['current']['entry_ts']}, exit "
+            f"{x['previous']['exit_ts']} -> {x['current']['exit_ts']}")
+    panel = rep.get("panel") or {}
+    for w in (panel.get("warnings") or [])[:10]:
+        log(f"  panel warning: {w}")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
