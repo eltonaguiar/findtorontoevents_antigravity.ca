@@ -1,3 +1,40 @@
+# ==============================================================================
+# RETIRED 2026-12-08 (t_da465d91) — this workflow has no endpoint to talk to.
+#
+# Renamed to *.yml.disabled so GitHub stops registering it: only
+# .github/workflows/*.yml is read, so neither the cron nor workflow_dispatch
+# below can fire anymore. The body is kept for one reason only: if the sweep is
+# ever wanted again, the exact surface it needs is listed here.
+#
+# WHY IT WAS RETIRED (every scheduled run died at batch 0)
+#   findstocks/api/exhaustive_sim.php          -> Apache 404 (live, 2026-12-08)
+#   findstocks/api/                            -> 404 (the whole directory is gone;
+#                                                 daily_refresh.php, used by step 4, too)
+#   findstocks/portfolio/report.html           -> 404 (the URL step 5 printed as
+#                                                 "Full results")
+#   findstocks/                                 -> 200, but findstocks/.htaccess now
+#                                                 301s the landing page to /audit/
+#   repo history                               -> findstocks/api/ has never existed in
+#                                                 this repository and no tracked file
+#                                                 mentions "exhaustive": the endpoint was
+#                                                 an unversioned host script, now deleted.
+#                                                 There is nothing to restore from.
+#
+# The live findstocks API is findstocks/portfolio2/api/ (penny_stocks.php,
+# stock_intel.php, db_connect.php, db_config.php). It serves quotes and
+# per-ticker intel — it does not run a (direction x TP x SL x hold x commission)
+# permutation sweep, so "repoint the batch call" would only ever answer
+# ok:false or combos_ran=0.
+#
+# A weekly job that is red by construction teaches people that red means nothing.
+# Retiring it is the honest end state until a sweep exists in version control.
+#
+# TO RESTORE: add the sweep under findstocks/portfolio2/api/ (or run it inside
+# this workflow against portfolio2 data), deploy it, verify batch 0 answers
+# ok:true with combos_ran>0, then rename this file back to .yml and re-check the
+# "Full results" URL below — portfolio2 ships no HTML report page.
+# ==============================================================================
+
 name: Weekly Exhaustive Stock Simulation
 
 on:
@@ -222,7 +259,7 @@ jobs:
         " 2>/dev/null || echo "Could not parse results"
 
         echo ""
-        echo "Full results: https://findtorontoevents.ca/findstocks/portfolio/report.html"
+        echo "Full results: https://findtorontoevents.ca/findstocks/portfolio2/"
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

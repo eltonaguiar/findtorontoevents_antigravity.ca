@@ -146,7 +146,7 @@ class Budget:
             self.exhausted = True
             print(
                 f"::warning::audit: rate limit floor reached (remaining={remaining}); "
-                "stopping new requests and reporting partial results",
+                "stopping the census - no partial census will be published",
                 file=sys.stderr,
             )
 
@@ -171,6 +171,12 @@ def api_json(
             budget.note(int(resp.headers.get("x-ratelimit-remaining", "")))
         except (TypeError, ValueError):
             pass
+        if budget.exhausted:
+            # The quota is gone, so a retry window cannot help: waiting out the
+            # advertised reset (up to 300 s) and then aborting only makes the run
+            # longer while telling the reader nothing new. Abort on this response
+            # instead - the census is re-run once quota is available.
+            raise RuntimeError("rate limit floor reached")
         if resp.status_code in (200, 404, 410, 451):
             try:
                 return resp.status_code, resp.json()
@@ -648,6 +654,15 @@ def audit(
 
         conclusion = latest.get("conclusion")
         if latest.get("status") in ("queued", "in_progress", "waiting", "pending", "requested"):
+            # t_158bcd32: an in-flight latest run has NO conclusion to read, so it can
+            # never be "OK". Before this, an in-flight run younger than an hour added
+            # no finding at all and `findings` fell back to ["OK"] below - which
+            # reported 17 of 19 busy rows clean in the 13:46Z census, with no
+            # measurement and no log scan. RUN_IN_FLIGHT is its own state: the query
+            # succeeded and returned a run, so it is NOT RUN_QUERY_FAILED, and the run
+            # has no conclusion, so it is not a pass either. It scores LOW on its own;
+            # STUCK / RUNNING_LONG still add once it outlives its cadence.
+            row["findings"].append("RUN_IN_FLIGHT")
             if age is not None and age > 6:
                 row["findings"].append("STUCK")
             elif age is not None and age > 1:
@@ -835,6 +850,12 @@ def audit(
         "run_query_failed": failed_run_queries[:50],
         "jobs_query_failed_count": len(failed_job_queries),
         "jobs_query_failed": failed_job_queries[:50],
+        # t_158bcd32: the fourth state. An in-flight run is unverified - neither a
+        # pass nor a failed query - so its size must be published next to the two
+        # query-failure counts or the OK total silently absorbs it.
+        "run_in_flight_count": sum(
+            1 for r in rows if "RUN_IN_FLIGHT" in (r.get("findings") or [])
+        ),
         "silent_error_guard": {
             "rule": "ignore markers ending in a backtick or prefixed by a path:line: annotation",
             "ignored_rows": [
@@ -862,6 +883,22 @@ def _job_if_source(path: str) -> str:
     return ""
 
 
+def _finding_distribution_line(rows: List[Dict[str, Any]]) -> str:
+    """Every finding code with its count, so a class that quietly disappears shows.
+
+    The delta that matters is usually not a new finding but a class that stopped
+    being reported - the retired MASKED_STEP_FAILURE read as 0/425 for months while
+    the text scan saw 7. A count change per code makes that visible on the summary
+    instead of only to someone who downloads the JSON.
+    """
+    counts: Dict[str, int] = {}
+    for row in rows:
+        for code in row["findings"]:
+            counts[code] = counts.get(code, 0) + 1
+    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return ", ".join(f"{code}={n}" for code, n in ordered) or "_none_"
+
+
 def render_markdown(result: Dict[str, Any]) -> str:
     rows = result["workflows"]
     order = {"HIGH": 0, "MED": 1, "LOW": 2, "OK": 3}
@@ -879,8 +916,11 @@ def render_markdown(result: Dict[str, Any]) -> str:
         "(MED, state `RUN_QUERY_FAILED` — unverified, never counted as never-ran)",
         f"- jobs-query failures: **{result.get('jobs_query_failed_count', 0)}** "
         "(MED, state `JOBS_QUERY_FAILED` — unverified, never read as \"all jobs fine\")",
+        f"- latest runs in flight: **{result.get('run_in_flight_count', 0)}** "
+        "(LOW, state `RUN_IN_FLIGHT` — no conclusion to read yet, never counted as OK)",
         f"- quoted markers ignored: **{len((result.get('silent_error_guard') or {}).get('ignored_rows') or [])}** "
         "(reporter output, not runner events)",
+        "- finding distribution: " + _finding_distribution_line(rows),
         "- re-derived tier: **" + str((result.get("never_run_tier") or {}).get("re_derived", "never-ran")) + "**"
         f" (query state: {(result.get('never_run_tier') or {}).get('query_state', 'n/a')})",
         "",
@@ -975,17 +1015,41 @@ def main() -> int:
         print("--repo or GITHUB_REPOSITORY is required", file=sys.stderr)
         return 2
 
-    result = audit(
-        repo=args.repo,
-        token=token,
-        branch=args.branch,
-        log_sample=args.log_sample,
-        job_sample=args.job_sample,
-        do_logs=not args.no_logs,
-        limit=args.limit,
-        out_dir=Path(args.out),
-        only=args.only,
-    )
+    try:
+        result = audit(
+            repo=args.repo,
+            token=token,
+            branch=args.branch,
+            log_sample=args.log_sample,
+            job_sample=args.job_sample,
+            do_logs=not args.no_logs,
+            limit=args.limit,
+            out_dir=Path(args.out),
+            only=args.only,
+        )
+    except RuntimeError as exc:
+        # An abort is a measurement failure, not a census. Writing counts here
+        # would publish one exhausted quota as hundreds of `RUN_QUERY_FAILED`
+        # rows, which reads as hundreds of defects. Fail loudly and say why.
+        print(f"::error::audit aborted before publishing a census: {exc}", file=sys.stderr)
+        print(
+            "::error::No counts were produced. This is NOT a zero-failure census: the API "
+            "was not read. Re-run once the GitHub API quota resets.",
+            file=sys.stderr,
+        )
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            try:
+                Path(summary_path).write_text(
+                    "## gha-workflow-audit aborted\n\n"
+                    f"No census was written: `{exc}`.\n\n"
+                    "This is a measurement failure, not a clean estate. "
+                    "Re-run once the GitHub API quota resets.\n",
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+        return 3
 
     counts = result["severity_counts"]
     print(
@@ -994,6 +1058,7 @@ def main() -> int:
         f"LOW={counts.get('LOW', 0)} OK={counts.get('OK', 0)} "
         f"RUN_QUERY_FAILED={result.get('run_query_failed_count', 0)} "
         f"JOBS_QUERY_FAILED={result.get('jobs_query_failed_count', 0)} "
+        f"RUN_IN_FLIGHT={result.get('run_in_flight_count', 0)} "
         f"api_calls={result['api_calls']}"
     )
     for row in sorted(

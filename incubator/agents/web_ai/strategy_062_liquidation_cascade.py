@@ -147,7 +147,7 @@ if __name__ == "__main__":
         'volume': volumes,
     })
     
-    strategy = LiquidationCascadeContinuationStrategy()
+    strategy = Strategy062LiquidationCascade()
     signals = strategy.generate_signals(data)
     print(f"Signals generated: {len(signals)}")
     for sig in signals:

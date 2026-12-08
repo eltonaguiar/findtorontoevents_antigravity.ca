@@ -74,6 +74,14 @@ import urllib.request
 from typing import Optional, Tuple
 
 DEFAULT_URL = "https://findtorontoevents.ca/audit/data/dashboard_data.json"
+# The /audit payload is published to THREE surfaces. Checking only the first meant a
+# stale torontoevent.net or GitHub Pages copy returned 200 and passed: both serve the
+# same document path, so an HTTP 200 says nothing about freshness.
+DEFAULT_URLS = (
+    DEFAULT_URL,
+    "https://torontoevent.net/audit/data/dashboard_data.json",
+    "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json",
+)
 DEFAULT_MAX_AGE_HOURS = 3.0
 ENV_MAX_AGE = "DEPLOY_FRESHNESS_MAX_AGE_HOURS"
 
@@ -85,6 +93,10 @@ FETCH_ATTEMPTS = 3
 RETRY_SLEEPS = (10, 30)
 FUTURE_TOLERANCE_HOURS = 0.25
 TIMEOUT_SECONDS = 60
+# A deploy updates the surfaces one at a time, so brief disagreement is normal.
+# Past this skew they are serving different documents - the split-brain case a
+# freshness check on one host cannot see.
+SURFACE_SKEW_TOLERANCE_MINUTES = 15.0
 
 GEN_RE = re.compile(r'"generated_at"\s*:\s*"([^"]+)"')
 
@@ -217,12 +229,37 @@ def _emit(level: str, title: str, message: str) -> None:
         print(f"[{level}] {title}: {message}")
 
 
+def check_url(url: str, now: dt.datetime, max_age: float, timeout: int) -> dict:
+    """Freshness verdict for one published payload URL.
+
+    Returns the same dict shape as ``evaluate`` plus ``url`` and the parsed
+    ``generated_at`` (None when unreadable), so the caller can compare surfaces.
+    """
+    head, error = read_head(url, timeout=timeout)
+    if error is not None:
+        return {"url": url, "status": "unknown", "age_hours": None,
+                "generated_at": None,
+                "detail": f"could not read the payload: {error}"}
+    stamp = extract_generated_at(head)
+    if stamp is None:
+        return {"url": url, "status": "unknown", "age_hours": None,
+                "generated_at": None,
+                "detail": (f"no top-level \"generated_at\" in the first {len(head)} "
+                           f"bytes of {url} - the payload is missing, truncated or "
+                           "not the dashboard document")}
+    result = evaluate(stamp, now, max_age)
+    result["url"] = url
+    result["generated_at"] = stamp
+    return result
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Fail when the published /audit payload's generated_at is "
                     "older than the threshold.")
-    parser.add_argument("--url", default=DEFAULT_URL,
-                        help=f"payload URL or local path (default: {DEFAULT_URL})")
+    parser.add_argument("--url", action="append", default=None, metavar="URL",
+                        help="payload URL or local path; repeatable "
+                             "(default: every published surface)")
     parser.add_argument("--max-age-hours", type=float, default=None,
                         help="freshness threshold in hours "
                              f"(default: ${ENV_MAX_AGE} or {DEFAULT_MAX_AGE_HOURS})")
@@ -248,50 +285,62 @@ def main(argv=None) -> int:
 
     now = parse_iso(args.now) if args.now else dt.datetime.now(dt.timezone.utc)
 
-    head, error = read_head(args.url, timeout=args.timeout)
-    if error is not None:
-        result = {"status": "unknown", "age_hours": None,
-                  "detail": f"could not read the payload: {error}"}
-    else:
-        stamp = extract_generated_at(head)
-        if stamp is None:
-            result = {"status": "unknown", "age_hours": None,
-                      "detail": (f"no top-level \"generated_at\" in the first "
-                                 f"{len(head)} bytes of {args.url} — the payload is "
-                                 "missing, truncated or not the dashboard document")}
-        else:
-            result = evaluate(stamp, now, max_age)
+    urls = args.url if args.url else list(DEFAULT_URLS)
+    results = [check_url(url, now, max_age, args.timeout) for url in urls]
 
-    status = result["status"]
-    if status == "fresh" and args.expect_newer_than:
+    # Every surface must serve the SAME document. A 200 from a stale host is the
+    # failure this tool exists to catch, and three surfaces disagreeing is that
+    # failure already present.
+    stamps = {r["url"]: r["generated_at"] for r in results if r.get("generated_at")}
+    if len(set(stamps.values())) > 1:
+        parsed = [parse_iso(s) for s in set(stamps.values())]
+        skew_min = (max(parsed) - min(parsed)).total_seconds() / 60.0
+        detail = ("published surfaces disagree on generated_at by %.1f min: " % skew_min
+                  + "; ".join(f"{u} -> {s}" for u, s in stamps.items()))
+        if skew_min > SURFACE_SKEW_TOLERANCE_MINUTES:
+            results.append({"url": "<cross-surface>", "status": "stale",
+                            "age_hours": None, "generated_at": None,
+                            "detail": detail + " - past the %.0f min deploy tolerance"
+                              % SURFACE_SKEW_TOLERANCE_MINUTES})
+        else:
+            print(f"[notice] surfaces differ by {skew_min:.1f} min "
+                  f"(within the {SURFACE_SKEW_TOLERANCE_MINUTES:.0f} min deploy tolerance)")
+
+    if args.expect_newer_than:
         local_head, local_error = read_head(args.expect_newer_than)
         local_stamp = extract_generated_at(local_head or "")
         if local_error or not local_stamp:
             print(f"[notice] {args.expect_newer_than}: "
-                  f"{local_error or 'no generated_at'} — deploy-identity check "
+                  f"{local_error or 'no generated_at'} - deploy-identity check "
                   "skipped (age check only)")
         else:
-            identity = compare_payload_stamps(
-                extract_generated_at(head) or "", local_stamp)
-            if not identity["ok"]:
-                result = {"status": "stale", "age_hours": result["age_hours"],
-                          "detail": identity["detail"]}
-                status = "stale"
-            else:
-                print(f"audit-deploy-freshness: deploy identity ok — {identity['detail']}")
+            for r in results:
+                if r["status"] != "fresh" or not r.get("generated_at"):
+                    continue
+                identity = compare_payload_stamps(r["generated_at"], local_stamp)
+                if not identity["ok"]:
+                    r["status"] = "stale"
+                    r["detail"] = identity["detail"]
+                else:
+                    print(f"audit-deploy-freshness: deploy identity ok for "
+                          f"{r['url']} - {identity['detail']}")
 
-    if status == "fresh":
-        print(f"audit-deploy-freshness: PASS — {result['detail']}")
+    for r in results:
+        if r["status"] == "fresh":
+            print(f"audit-deploy-freshness: PASS - {r['url']}: {r['detail']}")
+        else:
+            title = ("audit-deploy-stale" if r["status"] == "stale"
+                     else "audit-deploy-unverifiable")
+            _emit("warning" if args.warn_only else "error", title, r["detail"])
+            print(f"audit-deploy-freshness: "
+                  f"{'WARN' if args.warn_only else 'FAIL'} - {r['url']}: {r['detail']}")
+
+    bad = [r for r in results if r["status"] != "fresh"]
+    if not bad:
         return EXIT_FRESH
-
-    title = "audit-deploy-stale" if status == "stale" else "audit-deploy-unverifiable"
-    level = "warning" if args.warn_only else "error"
-    _emit(level, title, result["detail"])
-    print(f"audit-deploy-freshness: {'WARN' if args.warn_only else 'FAIL'} — "
-          f"{result['detail']}")
     if args.warn_only:
         return EXIT_FRESH
-    return EXIT_STALE if status == "stale" else EXIT_UNVERIFIABLE
+    return EXIT_STALE if any(r["status"] == "stale" for r in bad) else EXIT_UNVERIFIABLE
 
 
 if __name__ == "__main__":
