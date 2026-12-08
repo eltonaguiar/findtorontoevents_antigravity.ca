@@ -1,5 +1,7 @@
 # Strategy review fixes — 2026-12-08
 
+> **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority.
+
 Cycle 68 (00:07–00:30 EST). Review repo commit `49804ef` (antigravity_review_Nov192026, main).
 Evidence artifact: `docs/review_2026-12-08/t1_forward_books.json`.
 

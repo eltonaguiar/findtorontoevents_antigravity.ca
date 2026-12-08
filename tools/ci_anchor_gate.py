@@ -18,6 +18,12 @@ Canonical values (from origin/main's fixed generator, full-history class panels)
       SPY fallback now FAILS this gate (stored would be ~8.7, expected -0.1).
   ETF-SWEEP-1: 9.0 BEATS_BENCHMARK
 
+This file is the ONLY authority for those four stamps.  AUTHORITY_CHANGED below
+is the date the canon last moved; `--print-canon` dumps the values and that date
+so a cron prompt or a page quoting an older number is visibly stale instead of
+plausibly current.  Markdown prose is checked against this same dict by
+tools/anchor_prose_check.py (tests/test_anchor_canon_prose.py).
+
 A cache-less regen silently falls back to a 10y yfinance series and deflates
 these stamps (e.g. N07 3.6 BEATS instead of 8.6 LAGS).  Exits non-zero on any
 mismatch so a stale hub is refused before it can be committed/deployed.
@@ -42,7 +48,40 @@ CANONICAL = {
     "ETF-SWEEP-1": {"bench": 9.0, "verdict": "BEATS_BENCHMARK"},
 }
 
+# The date the canon last moved.  Printed on every run and by --print-canon, so a
+# prompt, page or COMS note that quotes a different value can be dated: anything
+# older than this is a SPY-fallback-era stamp, not a competing authority.
+#   2026-12-06  BOND_TLT_TREND: 8.7 LAGS -> -0.1 BEATS (TLT panel restored)
+#   2026-12-08  PC-09:         11.9 LAGS -> 10.7 BEATS (PENNY now benchmarks IWC)
+AUTHORITY_CHANGED = "2026-12-08"
+
 TOLERANCE = 0.10  # percentage points
+
+
+def canon():
+    """The four anchor stamps, as id -> {bench, verdict} (copy, not the object)."""
+    return {aid: dict(spec) for aid, spec in CANONICAL.items()}
+
+
+def canon_banner():
+    """One line naming the authority, the date it changed, and the stamps."""
+    stamps = ", ".join(
+        "{0} {1} {2}".format(aid, spec["bench"], spec["verdict"].replace("_BENCHMARK", ""))
+        for aid, spec in CANONICAL.items())
+    return ("Canon authority: tools/ci_anchor_gate.py  |  AUTHORITY_CHANGED = {0}  |  {1}"
+            .format(AUTHORITY_CHANGED, stamps))
+
+
+def canon_document():
+    """Machine-readable canon for prompt/page checks (--print-canon)."""
+    return {
+        "authority": "tools/ci_anchor_gate.py",
+        "authority_changed": AUTHORITY_CHANGED,
+        "tolerance_pp": TOLERANCE,
+        "anchors": canon(),
+        "note": ("A value that differs from these was recorded before AUTHORITY_CHANGED "
+                 "(SPY-fallback era) and is superseded, not canonical."),
+    }
 
 
 def load_hub(hub_path):
@@ -242,9 +281,18 @@ def print_table(failures):
 
 
 def main():
+    if "--print-canon" in sys.argv[1:]:
+        # No hub needed: this is the answer to "what is canon, and since when?".
+        print(json.dumps(canon_document(), indent=2, sort_keys=True))
+        return 0
+
     hub_path = sys.argv[1] if len(sys.argv) > 1 else "docs/strategy_hub/strategies_hub.json"
     check_am = "--check-ann-method" in sys.argv[1:]
     check_bm = "--check-bench-method" in sys.argv[1:]
+
+    print(canon_banner())
+    print("A prompt or page quoting any other value is STALE as of {0}, not current."
+          .format(AUTHORITY_CHANGED))
 
     hub = load_hub(hub_path)
     failures = check_anchors(hub)
