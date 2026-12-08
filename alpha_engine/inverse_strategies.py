@@ -294,6 +294,36 @@ def _flip_signal_type(signal_type: str) -> str:
     return mapping.get(signal_type.upper(), signal_type)
 
 
+def _derive_category(pick: Dict[str, Any], symbol: str) -> str:
+    """Decide the asset class for an inverse pick.
+
+    This used to be `pick.get("category", "crypto")`, so any source pick that
+    carried no category became crypto regardless of symbol. The inverse
+    universe is not crypto-only (VNQ, RIOT, TSLA, YM=F, SI=F, CADJPY=X all
+    appear), and the result was visible downstream as
+    `STOCKS#7 mistag override: symbol=RIOT upstream category=crypto but
+    classifier=equity` and `symbol='NZDUSD=X' upstream=CRYPTO -> FOREX`.
+    The sync's override corrected the row, but every consumer that did not
+    re-classify inherited the wrong class, so the decision belongs here.
+    """
+    declared = str(pick.get("category") or pick.get("asset_class") or "").strip().lower()
+    if declared:
+        return declared
+
+    # A symbol is authoritative over a missing label.
+    try:
+        from config import detect_asset_class  # same package, canonical classifier
+
+        detected = str(detect_asset_class(symbol) or "").strip().lower()
+    except Exception:
+        detected = ""
+    if detected in {
+        "crypto", "equity", "etf", "forex", "bond", "commodity", "futures",
+    }:
+        return detected
+    return "crypto"
+
+
 def _get_candidate_picks(pass_mutations: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Get candidate picks to invert: active picks first, then recent closed picks.
 
@@ -489,7 +519,7 @@ def generate_inverse_picks() -> List[Dict[str, Any]]:
             "id": pick_id,
             "strategy": inverse_name,
             "symbol": symbol,
-            "category": pick.get("category", "crypto"),
+            "category": _derive_category(pick, symbol),
             "signal_type": new_signal_type,
             "direction": new_direction,
             "entry_price": _smart_round(entry_price),

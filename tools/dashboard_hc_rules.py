@@ -294,6 +294,15 @@ def evaluate_hc_gates_1_to_9(
     if cf > c_max and fwd_n < c_fwd:
         return False
 
+    # Gate 7c: COMMODITY confidence floor (mirrors hc_filter.js Gate 7c).
+    # 0.55, not 0.60: COT strategies — the best COMMODITY edge — emit at
+    # 0.55-0.67, and a 0.60 floor cut 17.2% of cot_positioning picks
+    # (WR=80%/PF=4.94). Disabled when the param is absent (0).
+    if asset_class == "COMMODITY":
+        comm_conf_min = params.get("commodityConfidenceMin", 0) or 0
+        if comm_conf_min > 0 and cf < comm_conf_min:
+            return False
+
     # Gate 7b: confidence 0.85-0.95 band with low fwd_n (T1-A, 2026-04-15)
     # Evidence: PF 0.61 on n=126 picks in 0.85-0.95 confidence range
     # Exception: skip if FOREX auto-relax is active (small-sample relax already acknowledges low N)
