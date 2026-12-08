@@ -2,7 +2,7 @@ name: Signal Recorder
 
 on:
   schedule:
-    - cron: '33 * * * *'  # Every hour (offset to avoid collision)
+    - cron: '36 * * * *'  # Every hour (offset to avoid collision)
     # Nightly 04:03 UTC. The combo/export/Discord steps gate on
     # `contains(github.event.schedule, '3 4')`, which never matched the hourly
     # `33 * * * *` cron; this entry makes the nightly gate reachable.
@@ -24,10 +24,10 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
