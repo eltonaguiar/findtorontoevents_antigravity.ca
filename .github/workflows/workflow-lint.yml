@@ -107,6 +107,20 @@ jobs:
       - name: Install PyYAML
         run: pip install --quiet pyyaml
 
+      - name: No step swallows its failure silently (ratchet)
+        # 242 of the 293 `continue-on-error: true` steps in this repo emit no
+        # annotation, so a permanent breakage looks exactly like a healthy run. A
+        # step must either emit ::warning/::error/::notice, or carry an explicit
+        # `# silent-ok: <reason>` on the continue-on-error line. The existing 242
+        # are pinned in the baseline, so this gate starts GREEN and fails only on
+        # NEW silent steps; --verify also reports baseline entries that no longer
+        # match, so the debt has to shrink instead of being forgiven. Never add a
+        # baseline entry for new code.
+        run: |
+          set -euo pipefail
+          python3 tools/silent_continue_on_error.py \
+            --baseline docs/silent_continue_on_error_baseline.json --verify
+
       # HARD failure, unscoped. Minute 0 is the slot GitHub documents as the
       # busiest, so a scheduled run there is the most likely to be dropped or
       # delayed. This used to be scoped with `--high-frequency` because an earlier
