@@ -49,11 +49,20 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 try:
-    from config import CRYPTO_SYMBOLS, fetch_binance_json
+    from config import CRYPTO_SYMBOLS, detect_asset_class, fetch_binance_json
 except ImportError:
     CRYPTO_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "AVAXUSDT", "XRPUSDT",
                        "LINKUSDT", "DOGEUSDT", "ADAUSDT", "DOTUSDT", "BNBUSDT"]
     fetch_binance_json = None
+
+    def detect_asset_class(symbol: str) -> str:
+        """Minimal stand-in when config is unavailable (see alpha_engine/config.py)."""
+        s = str(symbol or "").upper().strip()
+        if s.endswith(("USDT", "USDC", "BUSD")):
+            return "crypto"
+        if s.replace("-", "").replace("/", "") in CRYPTO_SYMBOLS:
+            return "crypto"
+        return "unknown"
 
 # -- Paths --
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -160,12 +169,35 @@ def _fetch_live_prices() -> dict:
     return prices
 
 
+# Symbols already reported as non-crypto, so a scan over 20 equity picks logs
+# the reason once each instead of 20 times per run.
+_SKIPPED_NON_CRYPTO: set[str] = set()
+
+
 def _fetch_klines(symbol: str, interval: str = "1h", limit: int = 30) -> list:
     """Fetch recent klines/candles with Binance -> KuCoin -> CryptoCompare fallback.
 
     Returns list of dicts: [{open, high, low, close, volume, timestamp}, ...]
+
+    Crypto feeds only serve crypto. This function used to append `USDT` to
+    whatever it was handed, so an equity like AMD became `AMDUSDT` and was
+    queried against all three crypto providers in turn — every one of them
+    failing, surfacing only as `[RIDER KLINES] CryptoCompare failed for AMD:
+    HTTP Error 401`. The equity then fell back to neutral defaults with no
+    indication that its data was never available. Classify first and refuse
+    early instead: a wrong-provider request cannot succeed, so retrying it
+    across three providers is three guaranteed failures.
     """
     candles = []
+
+    asset_class = detect_asset_class(symbol)
+    if asset_class != "crypto":
+        key = f"{symbol}:{asset_class}"
+        if key not in _SKIPPED_NON_CRYPTO:
+            _SKIPPED_NON_CRYPTO.add(key)
+            print(f"  [RIDER KLINES] skip {symbol}: asset_class={asset_class}; "
+                  f"Binance/KuCoin/CryptoCompare serve crypto only")
+        return candles
 
     # Normalize symbol for different exchanges
     base_sym = symbol.replace("-USD", "USDT").replace("=X", "")

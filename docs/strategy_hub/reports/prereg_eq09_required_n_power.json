@@ -1,0 +1,85 @@
+{
+ "schema": "prereg-power-analysis/v1",
+ "candidate": "EQ-09",
+ "strategy": "low_vol_anomaly",
+ "registration": "docs/strategy_hub/prereg_forward_5survivors.json",
+ "evidence_block": "non_overlap_and_oos",
+ "inputs": {
+  "oos_n": 90,
+  "oos_mean_net_pct": 1.488,
+  "oos_t": 2.28,
+  "implied_sd_pct": 6.1914,
+  "alpha": 0.05,
+  "test": "two-sided one-sample t (exact non-central t power)",
+  "unit": "forward monthly rebalance bars"
+ },
+ "points": {
+  "24": {
+   "expected_t": 1.177,
+   "power_alpha05": 0.204,
+   "t_crit_alpha05": 2.069
+  },
+  "36": {
+   "expected_t": 1.442,
+   "power_alpha05": 0.289,
+   "t_crit_alpha05": 2.03
+  },
+  "48": {
+   "expected_t": 1.665,
+   "power_alpha05": 0.371,
+   "t_crit_alpha05": 2.012
+  },
+  "60": {
+   "expected_t": 1.862,
+   "power_alpha05": 0.449,
+   "t_crit_alpha05": 2.001
+  },
+  "72": {
+   "expected_t": 2.039,
+   "power_alpha05": 0.521,
+   "t_crit_alpha05": 1.994
+  },
+  "84": {
+   "expected_t": 2.203,
+   "power_alpha05": 0.586,
+   "t_crit_alpha05": 1.989
+  },
+  "90": {
+   "expected_t": 2.28,
+   "power_alpha05": 0.616,
+   "t_crit_alpha05": 1.987
+  },
+  "96": {
+   "expected_t": 2.355,
+   "power_alpha05": 0.645,
+   "t_crit_alpha05": 1.985
+  },
+  "120": {
+   "expected_t": 2.633,
+   "power_alpha05": 0.743,
+   "t_crit_alpha05": 1.98
+  },
+  "138": {
+   "expected_t": 2.823,
+   "power_alpha05": 0.801,
+   "t_crit_alpha05": 1.977
+  },
+  "144": {
+   "expected_t": 2.884,
+   "power_alpha05": 0.817,
+   "t_crit_alpha05": 1.977
+  }
+ },
+ "n_for_expected_t_2": 70,
+ "n_for_power": {
+  "0.50": 69,
+  "0.70": 109,
+  "0.80": 138
+ },
+ "decision": {
+  "old_required_n": 24,
+  "chosen_required_n": 72,
+  "reason": "24 bars gives expected t=1.177 (power 0.204) at the filed OOS effect, so a t>=2 acceptance rule would be decided mostly by noise. 72 bars (6 years) is the smallest whole-year count at or above the reviewer's 60-bar floor where the filed OOS effect makes t>=2 the expected outcome (t=2.039, power 0.521). 60 bars still leaves the gate underpowered (t=1.862, power 0.449); 80% power needs 138 bars (11.5 years), which the review's falsifier-reachability rule rejects. 72 is therefore the shortest window that is both reachable and consistent with the t>=2 bar; the registration states that the gate is t>=2-expected, not 80%-powered."
+ },
+ "caveat": "The implied sd is derived from the filed OOS mean and t (sd = mean*sqrt(n)/t), not from the raw trade list; if the forward portfolio variance differs the power shifts, so the registration reports the expected t at the checkpoint rather than assuming it."
+}

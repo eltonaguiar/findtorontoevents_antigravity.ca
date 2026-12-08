@@ -805,3 +805,115 @@ produced in the same pass.
 
 Files: tools/pbo_cscv_artifact.py (new), tools/strategy_hub.py (hook + message), docs/strategy_hub/pbo_cscv.json
 (new), docs/strategy_hub/pbo_cscv_matrix.csv (new).
+
+## Cycle 60 (2026-12-07 18:05-19:10 EST) - PBO gate applied on a full-cache regen; the review-surface mirror is BLOCKED by that repo's own DSR basis
+- Closed cycle-59 lead (a): the PBO<=0.05 gate was on main but no hub had been regenerated with it, and this
+  checkout's 15-symbol panel cannot regen safely (cycle 59 measured 83 benchmark blocks dropped / 159 rows blanked).
+  Ran the regen on gx10 in a DETACHED origin/main worktree (`~/.kb/hub-regen-c60`) with the full 59-CSV hub_scan
+  cache copied in (36 MB): `python3 tools/strategy_hub.py`, 53 s, exit 0, generated 2026-12-07T23:06:41Z.
+- Result vs the previous origin hub (296 rows both): closed_trade_count 106,781 both; ann_method 227/227;
+  benchmark blocks 227/227; 0 blocks lost, 0 gained; 0 new/removed ids; validation_errors 0. EXACTLY 6 status
+  changes, all CANDIDATE->OBSERVE, status_source `pbo-dsr hard gate: pbo above 0.05`:
+  HERMES-CRYPTO-MTF20-50, HERMES-CRYPTO-MTF20-100, HERMES-EQUITY-BRKOUT-TSLA20, HERMES-EQUITY-BRKOUT-NVDA10,
+  R2_best_six_months, HERMES-N01. Status counts CANDIDATE 27->21, OBSERVE 65->71; status_before_pbo_gate stamps
+  CANDIDATE on the 6. Artifact current: pbo=0.0 over 219 rows / 70 splits, ledger_digest 37428fa1..., S=8.
+- Restatement carried: N03 mean 1.8011 t 1.31 ann 27.7% BEATS; N04 mean 1.3751 t 2.32 ann 15.8% BEATS
+  (the cycle-58 gap-aware fills were already in the previous hub, so this regen changes no fills - it is the gate).
+- fte deploy: main 2a4ceb7 for the hub (rebased once over concurrent [skip ci] scan commits), then 8a5fdc8 for
+  this doc. VERIFIED: `git show origin/main:docs/strategy_hub/strategies_hub.json` -> 21 CANDIDATE rows,
+  status_counts CANDIDATE 21 / OBSERVE 71.
+- Mirror attempt (WITHDRAWN, reverted): the review hub (generated 12:03Z, before the CSCV artifact existed) had
+  failed the gate closed - 0 CANDIDATE, 91 OBSERVE, every row citing `pbo_unavailable: no CSCV artifact`. I
+  restored the 21 CANDIDATE rows with the fte status_source, named `pbo above 0.05` on the 6, fixed both counts
+  and the page's 21 rows, and pushed (review ea2a70e). The Pages build's `PBO/DSR promotion gate (hard)` step
+  failed: `tools/gate_pbo_dsr.py` reports claims_checked 21 / claims_passing 0 because the REVIEW repo scores
+  DSR from `docs/dsr_sensitivity.json` (sd_cross_sectional basis, generated 12:42Z today) which puts those rows
+  at DSR 0.0000-0.90 at N=296 and at 0.008-0.90 at N=110; PBO is also unavailable without docs/pbo_cscv.json.
+  That gate is the review repo's frozen promotion contract, so the fte statuses are NOT transferable to that
+  surface. Reverted in dd37dee (pushed after a clean rebase over peer commit 376d2dd) so no seat's deploy is
+  blocked; the live site keeps its gate-consistent state.
+- Finding for the review pipeline owner: the two surfaces disagree because their DSR bases differ (fte per-row
+  sr0 vs review cross-sectional sd). Reconciling them - regenerate docs/dsr_sensitivity.json on the fte basis
+  and stage docs/pbo_cscv.json (459 KB, gitignored in fte) - is the unblocking path for the mirror, not a
+  status edit. The 6 PBO-capped rows are the only statuses BOTH surfaces agree on.
+- Gates run locally on the mirror before that push all passed (js_lint, check_code_links 0 missing,
+  check_ledger_integrity 0 critical); the hard PBO/DSR gate is the one that blocked, and it is deeper than lint.
+- Next: (a) review-surface DSR basis reconciliation + CSCV artifact staging; (b) T1 forward flip on the first
+  forward trade 2026-12-08; (c) 28 flat-bar stop exits <uncertain>; (d) 8,375 no-price-file fills;
+  (e) 7,220 pre-panel fills; (f) PBO threshold question (0.05 vs library 0.50).
+
+### Cycle 61 (2026-12-07 18:45-19:35 EST) - review-surface PBO/DSR gate made evaluable: artifact staged, 1 CANDIDATE restored, V convention measured
+
+Closed cycle-60's lead (a): "the review-surface DSR basis + stage docs/pbo_cscv.json". Result: the PBO half is
+now MEASURED on the review surface and the gate passes with exactly one CANDIDATE.
+
+**Fixes shipped (review repo 9da87c5, rebased over peer d46342c; all deploy gates green locally):**
+1. P1 - `docs/pbo_cscv.json` (458,792 B) + `docs/pbo_cscv_matrix.csv` (295,170 B) staged byte-identically from
+   fte origin/main. Validation passes the review's strict `validate_pbo_artifact` (schema pbo-cscv/v1, method
+   names CSCV, threshold 0.05, n_splits 70, matrix sha256 1bdba9c4… verified against the file, interior ranks).
+   Board PBO 0.000, ledger digest 37428fa1…. Before this, every CANDIDATE failed on `pbo_unavailable` - a
+   fail-closed rule firing on a MISSING ARTIFACT rather than on evidence. That class is now gone.
+2. P1 - Re-ran `tools/gate_pbo_dsr.py` on the staged tree: claims 21, passing 1. `FU_MULTI_TREND` is the only
+   row clearing both halves: DSR 0.9826 at N=110 / 0.9516 at N=296 (n=40, per-trade SR 0.678) and PBO row
+   0.000. Its earlier demotion was for `pbo_unavailable` ALONE - its DSR half had already passed. Restored to
+   CANDIDATE in the hub, the export and the render; `render_status_gate --check` and
+   `reconcile_strategies_status --check` are both rc0, pill now reads CANDIDATE: 1 / OBSERVE: 90.
+3. P2 - 26 other demoted rows carried a now-false `pbo_unavailable` clause in `status_source` / `gate_reasons`.
+   Rewritten to the measured DSR reason plus "PBO half re-measured 2026-12-07: pbo_row 0.000, board 0.000".
+   Their statuses are unchanged (all fail the DSR half; worst-failing reasons measured, e.g. PC-09 0.0942@110,
+   HRV-ETF-1 0.9007@110, CRYPTO_BB_BREAKOUT 0.0000).
+4. P2 - checker defect: `render_status_gate.py` / `reconcile_strategies_status.py` matched the literal
+   "CANDIDATE: 0" inside audit3 tooltip titles (`audit3 CANDIDATE: 0/10 gates passed`), so a CORRECT pill read
+   as 22 drifts and a correct page looked broken. Both regexes now anchor on `<span class='pill'>`. Verified
+   both ways: pill forced to 2 fails both checkers naming the row; clean tree passes.
+
+**Policy finding (measured, NOT changed - thresholds 0.95/0.05 are frozen):**
+The two surfaces disagree because V differs, not because either implementation is buggy:
+- fte `alpha_engine/audit3_tribunal.py::deflated_sharpe` sets `sr0 = bracket(N) * sqrt(1/n)` (lines 356-357),
+  i.e. a null-sampling dispersion V = 1/n. Cross-check: the hub's published `dsr_sr0` for PC-09 is 0.22729,
+  and `bracket(237) * sqrt(1/174) = 0.2275` - the formula shape reproduces the published sr0.
+- the review gate reads `docs/dsr_sensitivity.json`, V = measured cross-sectional variance of per-trade
+  Sharpe (sd 0.165411, V 0.027361 over 195 rows), so sr0@N=296 = 0.4782.
+- Controlled re-computation on the SAME review panel rows (n, sr, skew, kurt identical; only V differs):
+  19 of the 21 clear both N=110 and N=296 under V=1/n (KYT-04 and HEN-TAC-CRY-VOLBRK land at 0.9397@296;
+  they are the two that fail), versus 1 of 21 under the measured V.
+- Is the measured V inflated by sampling noise? 25.8% of the cross-sectional variance is sampling variance
+  ((1+SR^2/2)/(n-1), mean n 536). Noise-corrected sd 0.1425 -> sr0@296 0.412. The survivor set does NOT
+  change (still only FU_MULTI_TREND); HRV-ETF-1 rises 0.6154 -> 0.9342, still below 0.95. So the convention,
+  not the noise, decides the count.
+- Decision needed by the gate's author: V = 1/n (null dispersion) or V = measured cross-section (the
+  Bailey/Lopez de Prado reading). Until then the two surfaces can never agree, and neither is "wrong".
+
+**Secondary defect reported, not fixed (generator-side):** strategies.html's FAQ says "Best strategy so far:
+ta_candle_mom_12_1_h20_eq ... status CANDIDATE", but that id is not in the 296-row hub at all (nor is
+keltner_up_h10). Stale generator prose naming rows that no longer exist; the mirror must not hand-edit it or
+the next regen overwrites the fix.
+
+**Verification:** review repo 9da87c5; local gates gate_pbo_dsr PASS (claims=1, passing=1, violations=0),
+render_status_gate --check CLEAN, reconcile --check OK, publish_gate PASSED, snapshot_banner --check 11/13,
+check_code_links OK, ledger integrity OK, ci_anchor_gate OK, js_lint PASSED. Pages deploy + live probe recorded
+in the COMS note for this cycle.
+
+**CORRECTION to cycle 61 above (same cycle, 19:55 EST): the one restored CANDIDATE did not survive the render gate - it is QUARANTINED.**
+Staging the CSCV artifact made the promotion gate measurable and it returned exactly one passer, but
+`tools/gate_render.py --stamp` rule 4 then judged that advertised row against price identity:
+FU_MULTI_TREND reproduces its own fill prices on 37 of 40 trades (92.5%, median gap 0.1 pp), below the 95%
+threshold in `docs/price_identity_gate.json` (generated 23:20Z). DSR and PBO both pass, so the defect is the
+ledger's fill prices, not the signal. The hub's designated response is QUARANTINED, so the row now carries
+status QUARANTINED, counts_as_evidence=false, status_before_quarantine=CANDIDATE and the measured reason;
+hub, export and both renders synced by `tools/reconcile_strategies_status.py` (pills CANDIDATE 0 /
+QUARANTINED 5, quarantine registry now 5 ids). Net effect: the review surface still advertises ZERO
+CANDIDATEs - but now for a MEASURED reason (price identity on one row's ledger) instead of a missing artifact.
+
+Also shipped in the same follow-up (review cc1bf1a): `.gitattributes` marks `docs/pbo_cscv.json` and
+`docs/pbo_cscv_matrix.csv` as `-text`. `core.autocrlf=true` on this host rewrote the matrix on checkout
+(295,314 B CRLF vs the recorded 295,170 B LF), so `validate_pbo_artifact` reported "sha256 mismatch" in every
+Windows run while CI (no conversion) saw it as valid; the artifact is byte-stable now, and the gate reports
+`pbo_valid: true` locally.
+
+Deploy/verification: review repo cc1bf1a, Pages run 47949150963 SUCCESS; live probes - strategies.html pills
+CANDIDATE 0 / OBSERVE 90 / QUARANTINED 5, FU_MULTI_TREND row `data-status=QUARANTINED` with detail status
+QUARANTINED, live hub `status_counts` QUARANTINED 5, live `status_gate_report.json` PASS with
+`pbo {present: true, valid: true, pbo: 0.0}`, `pbo_cscv.json` and `pbo_cscv_matrix.csv` both HTTP 200.
+Hardening gates remain red only at the render gate for the two pre-existing P0s (T1 closed_tests=0, T4
+within 17.6%) - identical on the parent commit, neither introduced here.

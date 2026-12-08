@@ -58,11 +58,19 @@ def rows():
 def cases():
     out = []
 
-    with tempfile.TemporaryDirectory() as d:
+    # `apply(artifact=None)` does not mean "no artifact" — it means "load the
+    # default one", and docs/strategy_hub/pbo_cscv.json is committed. So this
+    # case was silently asserting against the REAL artifact and had been red on
+    # main since the file landed. Force the no-artifact path it names.
+    _orig_load_valid = pbo_gate.load_valid
+    try:
+        pbo_gate.load_valid = lambda *a, **k: (None, ["pbo artifact unavailable"])
         _rows, dem, errs = pbo_gate.apply([{"id": "A", "status": "CANDIDATE"}], artifact=None)
-        # No artifact: an unanswered gate is a failed gate.
-        out.append(("no PBO artifact caps CANDIDATE at OBSERVE",
-                    len(dem) == 1 and _rows[0]["status"] == "OBSERVE" and errs))
+    finally:
+        pbo_gate.load_valid = _orig_load_valid
+    # No artifact: an unanswered gate is a failed gate.
+    out.append(("no PBO artifact caps CANDIDATE at OBSERVE",
+                len(dem) == 1 and _rows[0]["status"] == "OBSERVE" and errs))
 
     with tempfile.TemporaryDirectory() as d:
         p = artifact(d, GOOD)

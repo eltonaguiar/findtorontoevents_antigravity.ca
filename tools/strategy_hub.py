@@ -11,6 +11,13 @@ docs/strategy_hub/strategies.html + strategies_hub.json.
   python3 tools/strategy_hub.py --seed-self # (re)write buffy's submission from
                                             # research/theory_registry_2026_12_03.py
 
+The last word on a row's status is the price-identity quarantine registry
+(docs/strategy_hub/price_identity_quarantine.json): a listed row is published
+QUARANTINED with counts_as_evidence=false and its pre-quarantine status, because
+its stated return is not derivable from its own quoted prices. Keeping that
+judgement in a checked-in registry rather than a hand edit is what makes it
+travel through a regen and a mirror.
+
 PAPER ONLY. The hub never promotes anything: a status is computed from the
 submitted evidence or copied verbatim from a submission that carries it.
 """
@@ -33,6 +40,10 @@ HUB = os.path.join(ROOT, "docs", "strategy_hub")
 SUB = os.path.join(HUB, "submissions")
 REGISTRY = os.path.join(ROOT, "research", "theory_registry_2026_12_03.py")
 BOOK = os.path.join(ROOT, "paper_trading", "theory_lab", "book_state.json")
+# The declared price-identity quarantine (row id -> reason/status/date). Checked
+# in, not generated: the review site's ledger of record carries the same four
+# rows, and this file is how that judgement reaches the export on every regen.
+QUARANTINE_PATH = os.path.join(HUB, "price_identity_quarantine.json")
 # Code/JSON provenance links resolve to the source repo, not to a repo-absolute
 # /code/... path (which 404s on GitHub Pages). Use blob URLs for files that live
 # in the repo tree but are NOT deployed under the pages site.
@@ -51,6 +62,14 @@ if str(ROOT) not in sys.path:
 # module object, and an ``except MissingCostError`` in one copy then silently
 # misses the error raised by the other (see tools/hub_row_reconcile.py). The
 # local imports further down still add tools/ when a script-mode module needs it.
+#
+# Review-site-only status gate, deliberately NOT applied here: the review repo
+# (antigravity_review_Nov192026) additionally demotes every CANDIDATE that fails
+# its own PBO/DSR gate (docs/status_gate_report.json) -- measured 2026-12-07, its
+# ledger carried 0 CANDIDATE against 21 here on the same ledgers. That is a
+# review-site policy, not an upstream fact, so a mirror of these artifacts into
+# the review repo must re-run the review gate. The price-identity quarantine is
+# different: it is applied by this generator, so it travels with the data.
 try:  # package layout (tests, readers)
     from tools.pbo_gate import apply as apply_pbo_gate  # noqa: E402
 except ImportError:  # script layout (python3 tools/strategy_hub.py)
@@ -70,8 +89,11 @@ MANDATORY = ["id", "name", "asset_class", "side", "status", "rule",
              "data_source", "required_n", "falsifier"]
 CLASSES = ["CRYPTO", "EQUITY", "ETF", "FOREX", "COMMODITY", "BOND",
            "FUTURES", "PENNY", "MEMECOIN", "OPTIONS", "PREDICTION"]
+# QUARANTINED is last because it is a withholding, not a rank -- but it must be
+# IN this list: the page sorts rows, pills and alias fallbacks by
+# STATUSES.index(status), so an unknown status raises instead of rendering.
 STATUSES = ["PROVEN", "FORWARD", "CANDIDATE", "ACCUMULATING", "OBSERVE",
-            "ELIMINATED", "BLOCKED_ON_DATA", "GATE", "RETIRED"]
+            "ELIMINATED", "BLOCKED_ON_DATA", "GATE", "RETIRED", "QUARANTINED"]
 # A submitter's own ELIMINATED/RETIRED is a WITHDRAWAL, not a datum for the ladder.
 # The ladder may never promote a withdrawn row back up from its old ledger: R13_meme_rev
 # shipped ELIMINATED ("Artifact: sub-tick quantized prices ... retired pending tick-data
@@ -688,6 +710,131 @@ def _tail_loss_ratio(ev):
     return max(losses) / (sum(gains) / len(gains))
 
 
+#: Scopes a row may declare for its falsifier. ``forward_only`` means the clause
+#: is read on the forward clock and on nothing else: the in-sample ledger can
+#: neither fire it nor clear it. Rows without a scope keep the historical
+#: convention (the clause is read against the row's own ledger), so nothing that
+#: was already evaluated changes meaning.
+FORWARD_ONLY_SCOPES = ("forward_only", "forward-only", "forward")
+#: Tiers that count as forward evidence. A bar replay is BACKTEST and can never
+#: answer a forward question, however many trades it contains.
+FORWARD_EVIDENCE_TIERS = ("PAPER_FORWARD", "LIVE_PAPER")
+
+
+def is_forward_only_falsifier(s):
+    """True when the row declares its kill switch is a forward test."""
+    if bool(s.get("falsifier_forward_only")):
+        return True
+    return str(s.get("falsifier_scope") or "").strip().lower() in FORWARD_ONLY_SCOPES
+
+
+def forward_evidence_clock(s):
+    """(n, mean_net_pct, t, excess_pct, source) over forward-tier evidence only.
+
+    The forward clock counts closed forward paper/live trades (tier
+    PAPER_FORWARD / LIVE_PAPER) or, when a runner has already summarised them,
+    the row's declared ``evidence.forward`` block. In-sample trades are excluded
+    by construction: they are bar replays and do not advance a forward test.
+    """
+    ev = s.get("evidence") or {}
+    fw = ev.get("forward") or {}
+    nets = [t.get("net_pct") for t in (ev.get("trades") or [])
+            if str(t.get("tier") or "").upper() in FORWARD_EVIDENCE_TIERS
+            and isinstance(t.get("net_pct"), (int, float))]
+    n, mean, t_stat = len(nets), None, None
+    if nets:
+        mean = sum(nets) / len(nets)
+        if len(nets) >= 2:
+            var = sum((x - mean) ** 2 for x in nets) / (len(nets) - 1)
+            t_stat = (mean / ((var / len(nets)) ** 0.5)) if var > 0 else None
+        source = ("%d forward-tier trade(s) in the row's own ledger" % n)
+    else:
+        if isinstance(fw.get("n"), (int, float)):
+            n = int(fw["n"])
+        mean = fw.get("mean_net_pct", fw.get("mean"))
+        t_stat = fw.get("t", fw.get("cluster_t"))
+        source = "evidence.forward block"
+    mean = mean if isinstance(mean, (int, float)) else None
+    t_stat = t_stat if isinstance(t_stat, (int, float)) else None
+    excess = fw.get("excess_ann_pct", fw.get("excess_pct"))
+    excess = excess if isinstance(excess, (int, float)) else None
+    return n, mean, t_stat, excess, source
+
+
+def forward_falsifier_check(s, text, low):
+    """Evaluate a forward-only falsifier on the forward clock, not the backtest.
+
+    Same (triggered, reason, note) contract as :func:`falsifier_check`. Below the
+    row's required_n the honest read is "not yet evaluable" and it names the
+    forward clock. The alternative - evaluating the clause against the in-sample
+    ledger - stamps "excess +6.4%/yr > 0" on a row whose forward sample is zero,
+    which reads as a passed gate that the forward test has not reached.
+    """
+    req = s.get("required_n")
+    try:
+        req = int(req)
+    except (TypeError, ValueError):
+        m = re.search(r"(?:at|with|over)\s*n\s*>=?\s*(\d+)", low)
+        req = int(m.group(1)) if m else None
+    fams = []
+    mean_m = re.search(r"\bmean\b[^.;]{0,60}?<=?\s*0", low)
+    if mean_m:
+        fams.append(("mean", None))
+    t_m = re.search(r"\bt\s*<=?\s*([0-9.]+)", low)
+    if t_m:
+        fams.append(("t", float(t_m.group(1))))
+    pf_m = re.search(r"pf\s*<=?\s*([0-9.]+)", low) if "after dropping" not in low else None
+    if pf_m:
+        fams.append(("PF", float(pf_m.group(1))))
+    if not mean_m and (re.search(r"excess[^.;]*?<=?\s*0", low)
+                       or "no positive excess" in low):
+        fams.append(("excess", 0.0))
+    if not fams:
+        return False, None, ("unparsed - the page cannot evaluate this forward-only "
+                             "falsifier")
+    n, mean, t, excess, _source = forward_evidence_clock(s)
+    if req and n < req:
+        return False, None, "evaluated - " + "; ".join(
+            "forward %s clause not yet evaluable (forward n=%d < %d)"
+            % (name, n, req) for name, _thr in fams)
+    notes = []
+    for name, thr in fams:
+        if name == "mean":
+            if mean is None:
+                notes.append("forward mean clause not evaluable (no forward mean)")
+            elif mean <= 0:
+                return True, ("forward mean net %+.3f%% <= 0 at forward n=%d"
+                              % (mean, n)), None
+            else:
+                notes.append("forward mean net %+.3f%% > 0 at forward n=%d"
+                             % (mean, n))
+        elif name == "t":
+            if t is None:
+                notes.append("forward t clause not yet evaluable (no forward t)")
+            elif t < thr:
+                return True, ("forward t %.2f < %.2f at forward n=%d"
+                              % (t, thr, n)), None
+            else:
+                notes.append("forward t %.2f >= %.2f at forward n=%d"
+                             % (t, thr, n))
+        elif name == "PF":
+            notes.append("forward PF clause not evaluable (no forward PF is "
+                         "computed on this row)")
+        elif name == "excess":
+            if excess is None:
+                notes.append("forward excess clause not evaluable (no forward "
+                             "benchmark on this row)")
+            elif excess <= 0:
+                return True, ("forward excess %+.1f%%/yr <= 0 at forward n=%d"
+                              % (excess, n)), None
+            else:
+                notes.append("forward excess %+.1f%%/yr > 0 at forward n=%d"
+                             % (excess, n))
+    if notes:
+        return False, None, "evaluated - " + "; ".join(notes[:2])
+    return False, None, "evaluated - not triggered"
+
+
 def falsifier_check(s, n, mean, t, pf, excess=None):
     """Evaluate the row's written falsifier when it is stated in machine terms.
 
@@ -745,6 +892,13 @@ def falsifier_check(s, n, mean, t, pf, excess=None):
     if CAVEAT_FALSIFIER_RE.match(text):
         return False, None, ("unparsed - no condition stated (the falsifier field "
                              "carries a caveat, not a testable threshold)")
+    # --- forward-only scope -------------------------------------------------
+    # A row may declare that its falsifier is a FORWARD test (falsifier_scope =
+    # "forward_only"). Such a clause is read on the forward clock alone: the
+    # in-sample ledger can neither fire it nor clear it, so a regen cannot stamp
+    # an in-sample pass over an honest "forward n=0 < N" state.
+    if is_forward_only_falsifier(s):
+        return forward_falsifier_check(s, text, low)
     ev = s.get("evidence") or {}
     oos = s.get("oos") or {}
     notes = []
@@ -1024,6 +1178,80 @@ def apply_falsifier_defaults(rows):
                 "testable condition (original text kept in falsifier_caveat)")
             applied += 1
     return applied
+
+
+QUARANTINE_REQUIRED = ("id", "status_before_quarantine", "quarantine_reason",
+                       "quarantined_at")
+
+
+def load_price_identity_quarantine(path=None):
+    """Read the declared price-identity quarantine.
+
+    Returns (document, {row_id: entry}). Fail-closed on purpose: a missing or
+    malformed registry raises instead of publishing a hub with no quarantine and
+    no signal, which is the regression this mechanism exists to prevent. Each
+    entry pins the status the row held when the quarantine was decided; deriving
+    it from a later ladder would rewrite the history the review ledger records.
+    """
+    path = path or QUARANTINE_PATH
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    if doc.get("schema") != "price-identity-quarantine/1":
+        raise ValueError("%s: schema must be price-identity-quarantine/1" % path)
+    entries = {}
+    for e in doc.get("rows") or []:
+        if not isinstance(e, dict):
+            raise ValueError("%s: quarantine entry is not an object: %r" % (path, e))
+        missing = [k for k in QUARANTINE_REQUIRED if not str(e.get(k) or "").strip()]
+        if missing:
+            raise ValueError("%s: quarantine entry %r is missing %s"
+                             % (path, e.get("id") or e, ", ".join(missing)))
+        rid = str(e["id"]).strip()
+        if rid in entries:
+            raise ValueError("%s: duplicate quarantine entry for %r" % (path, rid))
+        entries[rid] = {k: str(e[k]).strip() for k in QUARANTINE_REQUIRED}
+    return doc, entries
+
+
+def apply_price_identity_quarantine(rows, path=None):
+    """Stamp every registry row QUARANTINED; return (applied_ids, missing_ids).
+
+    This is the LAST status writer: it runs after the ladder, the falsifier kill
+    switch and the PBO gate, because a quarantined row's label must not be
+    re-derived from the series the quarantine rejects. Idempotent: a row that
+    already carries status_before_quarantine keeps it.
+    """
+    doc, entries = load_price_identity_quarantine(path)
+    by_id = {s.get("id"): s for s in rows if s.get("id") is not None}
+    missing = sorted(set(entries) - set(by_id))
+    applied = []
+    for rid, e in entries.items():
+        s = by_id.get(rid)
+        if s is None:
+            continue
+        if not s.get("status_before_quarantine"):
+            s["status_before_quarantine"] = e["status_before_quarantine"]
+        s["status"] = "QUARANTINED"
+        s["quarantined"] = True
+        s["counts_as_evidence"] = False
+        s["quarantine_reason"] = e["quarantine_reason"]
+        s["quarantined_at"] = e["quarantined_at"]
+        applied.append(rid)
+    return applied, missing
+
+
+def price_identity_quarantine_block(rows, doc=None):
+    """The hub-level quarantine record: which rows, when, under what policy."""
+    q = [s for s in rows if s.get("quarantined")]
+    if not q:
+        return None
+    if doc is None:
+        doc, _ = load_price_identity_quarantine()
+    ats = sorted(str(s.get("quarantined_at")) for s in q if s.get("quarantined_at"))
+    return {"at": ats[-1] if ats else None, "count": len(q),
+            "rows": sorted(s["id"] for s in q),
+            "policy": doc.get("policy"),
+            "registry": "docs/strategy_hub/price_identity_quarantine.json"}
 
 
 def bracket_audit(rows):
@@ -1878,6 +2106,85 @@ def _price_reproduction(trades):
             "blocked": bool(priced and mismatch / float(priced) > PRICE_REPRO_MAX_MISMATCH_SHARE)}
 
 
+def mint_evidence_dsr(ev, n_trials, class_trials=None):
+    """(Re)mint evidence.dsr / evidence.dsr_sr0 from the row's own ledger.
+
+    The deflated Sharpe is a measurement of ``evidence.trades``, not a property
+    of the row. ``net_pct`` can be republished after the first mint - by a
+    cost-basis restatement, a gap-through-stop fill correction or a ledger
+    merge - and the published number then measures a ledger the file no longer
+    carries. ``reclassify_from_trades`` calls this after every statistic has
+    been recomputed from the same ``nets``; ``remint_dsr_rows`` re-runs it over
+    a published hub or at the end of a render, so a row's DSR is always minted
+    from the ledger beside it. Population moments, sr0 = bracket(N)/sqrt(n).
+
+    Returns ``{"board": <deflated_sharpe dict>, "class": <dict or None>,
+    "n": <trade count>}`` or None when the ledger cannot support a DSR.
+    """
+    tr = ev.get("trades") or []
+    nets = [float(t["net_pct"]) for t in tr
+            if isinstance(t, dict) and isinstance(t.get("net_pct"), (int, float))
+            and not isinstance(t.get("net_pct"), bool)]
+    if len(nets) < 10 or not n_trials or int(n_trials) < 2:
+        return None
+    board = deflated_sharpe(nets, max(2, int(n_trials)))
+    if not board:
+        return None
+    ev["dsr"] = round(board["dsr"], 4)
+    ev["dsr_sr0"] = round(board["sr0"], 5)
+    ev["dsr_trials"] = board["n_trials"]
+    cls = None
+    if class_trials and int(class_trials) >= 2 and int(class_trials) != board["n_trials"]:
+        cls = deflated_sharpe(nets, int(class_trials))
+        if cls:
+            ev["dsr_class"] = round(cls["dsr"], 4)
+            ev["dsr_class_trials"] = cls["n_trials"]
+    return {"board": board, "class": cls, "n": len(nets)}
+
+
+def remint_dsr_rows(rows, n_trials=None, reason=None):
+    """Re-mint DSR on every row from the ledger it publishes right now.
+
+    The hub mints a row's DSR while it recomputes that row's statistics, but a
+    later writer can republish ``net_pct`` (cost basis, gap-through-stop fills,
+    a ledger merge) without re-running the mint. The row then publishes a
+    measurement of a ledger that no longer exists: 14 rows did exactly that on
+    2026-12-07. Any writer that republishes a ledger must call this after its
+    last write; ``main()`` also runs it as the final data transform before the
+    page and machine artifact are written. Idempotent - the same ledgers
+    produce an empty change list on a second call.
+    """
+    if n_trials is None:
+        carried = [int((r.get("evidence") or {}).get("dsr_trials") or 0)
+                   for r in rows if ((r.get("evidence") or {}).get("trades") or [])]
+        carried = [x for x in carried if x >= 2]
+        n_trials = max(carried) if carried else max(
+            2, sum(1 for r in rows if ((r.get("evidence") or {}).get("trades") or [])))
+    changed = []
+    for r in rows:
+        ev = r.get("evidence") or {}
+        if not (ev.get("trades") or []):
+            continue
+        before = (ev.get("dsr"), ev.get("dsr_sr0"))
+        got = mint_evidence_dsr(ev, ev.get("dsr_trials") or n_trials,
+                                ev.get("dsr_class_trials"))
+        if not got:
+            continue
+        after = (ev.get("dsr"), ev.get("dsr_sr0"))
+        if before != after:
+            ev["dsr_remint"] = {
+                "at": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "reason": reason or "ledger republished after the first mint",
+                "previous_dsr": before[0], "previous_dsr_sr0": before[1],
+                "n": got["n"], "n_trials": got["board"]["n_trials"],
+            }
+            changed.append({"id": r.get("id") or r.get("name"),
+                            "before_dsr": before[0], "after_dsr": after[0],
+                            "before_dsr_sr0": before[1], "after_dsr_sr0": after[1],
+                            "n": got["n"]})
+    return changed
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -2217,11 +2524,11 @@ def reclassify_from_trades(rows, default_tier=None):
             # survive the number of variants tried. deflated_sharpe() already
             # returns the number (it is imported from audit3_tribunal and was
             # only being reported); this makes it bind.
-            _dsr = deflated_sharpe(nets, max(2, TRIAL_COUNT)) if len(nets) >= 10 else None
-            if _dsr:
-                ev["dsr"] = round(_dsr["dsr"], 4)
-                ev["dsr_sr0"] = round(_dsr["sr0"], 5)
-                ev["dsr_trials"] = _dsr["n_trials"]
+            _cl = s.get("asset_class")
+            _cl_trials = _CLASS_TRIALS.get(_cl, 0) if isinstance(_CLASS_TRIALS, dict) else 0
+            _mint = mint_evidence_dsr(ev, max(2, TRIAL_COUNT), _cl_trials)
+            if _mint:
+                _dsr, _dsr_cls = _mint["board"], _mint["class"]
                 # The DSR is not one number: V (how many trials the Sharpe is
                 # deflated against) is a CHOICE. Counting every variant on the
                 # board is the strict reading; counting only the row's own asset
@@ -2230,21 +2537,14 @@ def reclassify_from_trades(rows, default_tier=None):
                 # So compute both, store both, and when they straddle the
                 # threshold say INDETERMINATE instead of pretending to a verdict.
                 ev["dsr_convention"] = "V = all board variants (%d)" % _dsr["n_trials"]
-                _dsr_cls = None
-                _cl = s.get("asset_class")
-                _cl_trials = _CLASS_TRIALS.get(_cl, 0) if isinstance(_CLASS_TRIALS, dict) else 0
-                if _cl_trials >= 2 and _cl_trials != _dsr["n_trials"]:
-                    _dsr_cls = deflated_sharpe(nets, _cl_trials)
-                    if _dsr_cls:
-                        ev["dsr_class"] = round(_dsr_cls["dsr"], 4)
-                        ev["dsr_class_trials"] = _dsr_cls["n_trials"]
-                        ev["dsr_convention"] = ("V = %d board variants (strict) / "
-                                                "%d same-class variants (permissive)"
-                                                % (_dsr["n_trials"], _dsr_cls["n_trials"]))
-                        if ((_dsr["dsr"] < DSR_THRESHOLD)
-                                != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
-                            s["dsr_indeterminate"] = True
-                            ev["dsr_indeterminate"] = True
+                if _dsr_cls:
+                    ev["dsr_convention"] = ("V = %d board variants (strict) / "
+                                            "%d same-class variants (permissive)"
+                                            % (_dsr["n_trials"], _dsr_cls["n_trials"]))
+                    if ((_dsr["dsr"] < DSR_THRESHOLD)
+                            != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
+                        s["dsr_indeterminate"] = True
+                        ev["dsr_indeterminate"] = True
                 if (_dsr["dsr"] < DSR_THRESHOLD
                         and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
                     s["status_before_dsr"] = s["status"]
@@ -4149,7 +4449,9 @@ def money_readiness(rows):
         rs = [s for s in rows if s["asset_class"] == c]
         if not rs:
             continue
-        ev_rows = [s for s in rs if has_ledger(s)
+        # A quarantined row is retained for audit, never offered as a class's
+        # closest row to the gate: its prices cannot reproduce its return.
+        ev_rows = [s for s in rs if has_ledger(s) and s["status"] != "QUARANTINED"
                    and ((s.get("evidence") or {}).get("n") or 0) > 0]
         if not ev_rows:
             out.append({"class": c, "row": None,
@@ -5205,6 +5507,22 @@ def render(rows, errors, agents):
         counts = {}
         for _s in rows:
             counts[_s["status"]] = counts.get(_s["status"], 0) + 1
+    # Price-identity quarantine: the LAST status writer. A row whose stated
+    # return cannot be reproduced from its own quoted prices is retained for
+    # audit but must never be read as evidence. The registry -- not this code --
+    # carries which rows and why, so the quarantine survives a regen and a
+    # mirror instead of being re-applied by hand. See
+    # docs/strategy_hub/price_identity_quarantine.json.
+    _quarantined, _quarantine_missing = apply_price_identity_quarantine(rows)
+    if _quarantine_missing:
+        raise SystemExit("price-identity quarantine names row(s) the hub does not "
+                         "publish: %s" % ", ".join(_quarantine_missing))
+    if _quarantined:
+        counts = {}
+        for _s in rows:
+            counts[_s["status"]] = counts.get(_s["status"], 0) + 1
+        print("price-identity quarantine: %d row(s) held out of evidence (%s)"
+              % (len(_quarantined), ", ".join(sorted(_quarantined))))
     # Cross-row ledger siblings (identical / contained / overlapping ledgers) are
     # stamped before the payload is written so the chip, the drilldown and the
     # machine-readable hub all carry the same disclosure.
@@ -5248,6 +5566,7 @@ def render(rows, errors, agents):
         "variants_tried_summary": variants_summary(rows),
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
+        "quarantine": price_identity_quarantine_block(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
         "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"],
                         "asset_class": s.get("asset_class"),
@@ -5682,6 +6001,14 @@ def render(rows, errors, agents):
             "falsifier_state": s.get("falsifier_state"),
             "falsifier_caveat": s.get("falsifier_caveat"),
             "falsifier_source": s.get("falsifier_source"),
+            # Registration metadata: what required_n counts, the basis for the
+            # count, and the scope the falsifier is read in. "n>=72" is not a
+            # trade count, and a forward-only clause has to say so on the page -
+            # the detail pane is where a reader checks it.
+            "required_n_unit": s.get("required_n_unit"),
+            "required_n_note": s.get("required_n_note"),
+            "falsifier_scope": s.get("falsifier_scope"),
+            "falsifier_historical": s.get("falsifier_historical"),
             "source_doc": s.get("source_doc"),
             "benchmark": _bench,
             "by_symbol": symbol_stats(evd.get("trades") or []),
@@ -6071,7 +6398,7 @@ def render(rows, errors, agents):
     # ---- TL;DR: what is actually best, per the published ladder ----
     tracked_all = [s for s in rows if has_ledger(s)
                    and ((s.get("evidence") or {}).get("n") or 0) > 0
-                   and s["status"] != "RETIRED"]
+                   and s["status"] not in ("RETIRED", "QUARANTINED")]
     tracked = [s for s in tracked_all
                if (s.get("benchmark") or {}).get("verdict") != "LAGS_BENCHMARK"
                and (s.get("benchmark") or {}).get("strat_ann_pct", 0) > 0]
@@ -6656,6 +6983,7 @@ th{background:#21262d;position:sticky;top:0}
 .s-ACCUMULATING{color:#e3b341}.s-OBSERVE{color:#8b949e}.s-ELIMINATED{color:#f85149}
 .s-BLOCKED_ON_DATA{color:#db6d28}
 .s-GATE{color:#a371f7}.s-RETIRED{color:#6e7681}
+.s-QUARANTINED{background:rgba(248,81,73,.16);color:#ff8b8b;border:1px solid rgba(248,81,73,.45)}
 .why{font-size:.72rem;color:#8b949e;max-width:260px}
 .whytext{color:#db6d28}
 .pill{display:inline-block;border:1px solid #30363d;border-radius:99px;padding:2px 9px;margin:2px;font-size:.78rem}
@@ -7263,7 +7591,7 @@ def write_units_summary(payload):
         b = s.get("benchmark") or {}
         _, det = row_split(ev.get("trades") or [])
         _last = last_closed_trade(s)
-        rows.append({
+        row = {
             "id": s.get("id"), "name": s.get("name"),
             "asset_class": s.get("asset_class"), "agent": s.get("agent"),
             "status": s.get("status"), "status_source": s.get("status_source"),
@@ -7303,7 +7631,17 @@ def write_units_summary(payload):
             "cost_bps_round_trip": s.get("cost_bps_rt"),
             "horizon": (s.get("horizon") or {}).get("label"),
             "evidence_tier": s.get("tier"),
-        })
+        }
+        # The quarantine fields travel with the row into the export. Only a
+        # quarantined row carries them: writing nulls on every other row would
+        # turn each mirror into a whitespace diff for no information.
+        if s.get("quarantined"):
+            row["quarantined"] = True
+            row["counts_as_evidence"] = s.get("counts_as_evidence", False)
+            row["status_before_quarantine"] = s.get("status_before_quarantine")
+            row["quarantine_reason"] = s.get("quarantine_reason")
+            row["quarantined_at"] = s.get("quarantined_at")
+        rows.append(row)
     out = {
         "protocol": "strategy-summary/v1",
         "generated_at": payload["generated_at"],
@@ -7339,6 +7677,16 @@ def write_units_summary(payload):
                 "meaning": "round-trip cost already deducted from mean_net_pct_per_trade"},
             "ladder_recomputed": {"unit": "status",
                 "meaning": "the published ladder re-applied to this row's own evidence"},
+            "quarantined": {"unit": "boolean",
+                "meaning": "true when the row failed price identity; retained for audit, never as evidence"},
+            "counts_as_evidence": {"unit": "boolean",
+                "meaning": "false on a quarantined row: its trades, t and DSR are not evidence of edge"},
+            "status_before_quarantine": {"unit": "status",
+                "meaning": "the status the row held when the quarantine was decided"},
+            "quarantine_reason": {"unit": "text",
+                "meaning": "why the row's stated return is not derivable from its quoted prices"},
+            "quarantined_at": {"unit": "ISO-8601 UTC timestamp",
+                "meaning": "when the quarantine was decided"},
         },
         "counts": payload["status_counts"],
         "class_performance": payload["class_performance"],
@@ -8239,6 +8587,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--seed-self", action="store_true")
+    ap.add_argument("--remint-dsr", action="store_true",
+                    help="re-mint evidence.dsr / dsr_sr0 on the published hub from "
+                         "docs/strategy_hub/strategies_hub.json's own trades and exit")
     ap.add_argument("--publish-db", action="store_true",
                     help="upsert closed trades + open picks into MySQL")
     ap.add_argument("--db-only", action="store_true",
@@ -8247,6 +8598,22 @@ def main():
                     help="with --check, exit 2 when a code_path is not a file "
                          "in this repo (default: warn)")
     a = ap.parse_args()
+    if a.remint_dsr:
+        _hub_path = os.path.join(HUB, "strategies_hub.json")
+        with open(_hub_path, encoding="utf-8") as _fh:
+            _payload = json.load(_fh)
+        _rows = _payload.get("strategies") or []
+        _changed = remint_dsr_rows(
+            _rows, reason="--remint-dsr: re-mint from the hub's own published ledger")
+        if _changed:
+            _write_atomic(_hub_path, json.dumps(_json_safe(_payload), indent=2,
+                                                allow_nan=False))
+        print("re-minted evidence.dsr: %d row(s) changed of %d carrying a ledger"
+              % (len(_changed),
+                 sum(1 for _r in _rows if ((_r.get("evidence") or {}).get("trades") or []))))
+        for _c in _changed[:20]:
+            print("  %-30s %s -> %s" % (_c["id"], _c["before_dsr"], _c["after_dsr"]))
+        return
     if a.seed_self:
         seed_self()
     rows, errors, agents = ingest()
@@ -8293,6 +8660,16 @@ def main():
     rows = apply_staleness(rows)
     rows = apply_code_links(rows)
     rows = apply_variants_provenance(rows)
+    # Mint DSR LAST: every transform above may republish a ledger, and a DSR
+    # minted before the last repricing measures a ledger the file no longer
+    # carries. Idempotent in the normal case (reclassify already minted from
+    # these nets); a change here means some later pass moved net_pct and the
+    # row's published number needed to follow it.
+    _dsr_changed = remint_dsr_rows(
+        rows, reason="final publish pass: re-mint DSR from the ledger being written")
+    if _dsr_changed:
+        print("re-minted evidence.dsr on %d row(s) after the final ledger transform"
+              % len(_dsr_changed))
     n_bad_links = report_code_links(rows)
     # Produce the PBO CSCV artifact from the SAME ledgers this regen publishes,
     # then judge with it. Without a producer every plain regen demoted all
@@ -8341,6 +8718,17 @@ def main():
               % (len(_pbo_demoted),
                  ", ".join("%s x%d" % (k, v) for k, v in sorted(_why.items(), key=lambda x: -x[1]))
                  or "; ".join(_pbo_errors)[:160] or "unclassified"))
+    # The quarantine registry must name rows this hub publishes. A stale id is a
+    # silent un-quarantine: the row fails price identity and the artifact says
+    # nothing, so --check fails on it instead of letting a regen drop it.
+    try:
+        _q_doc, _q_entries = load_price_identity_quarantine()
+        _q_missing = sorted(set(_q_entries) - {s.get("id") for s in rows
+                                               if not is_alias(s)})
+        for _q_id in _q_missing:
+            errors.append("price-identity quarantine names unknown row %r" % _q_id)
+    except (OSError, ValueError) as _q_exc:
+        errors.append("price-identity quarantine registry unreadable: %s" % _q_exc)
     if a.check:
         for e in errors:
             print("ERROR", e)
