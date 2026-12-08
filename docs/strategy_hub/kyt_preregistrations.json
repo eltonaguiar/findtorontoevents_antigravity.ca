@@ -289,7 +289,7 @@
           "USDCHF=X"
         ],
         "kind": "symbol-spelling correction (not a rule change)",
-        "evidence": "yfinance returns HTTP 404 'Quote not found' for all six bare pair names and resolves the same pairs with the =X suffix. The 404s were verified 2026-12-07T14:12Z and recorded in this row's measurement_void_reason before this correction; the runner's cache still carries the empty 22-byte EURUSD.csv stubs written by those failed fetches.",
+        "evidence": "yfinance returns HTTP 404 'Quote not found' for all six bare pair names and resolves the same pairs with the =X suffix. The 404s were verified 2026-12-07T14:12Z; the pre-correction void note is quoted here in full rather than cited by a field name, because the field it lived in was removed by this correction: \"universe recorded as EURUSD..USDCHF (no =X suffix); yfinance returns HTTP 404 'Quote not found' for all 6 symbols (verified 2026-12-07T14:12Z), so the test has never fetched a bar in 170 days. Filed string preserved; the executable copy is KYT-05R.\" (now carried, verbatim, as measurement_void_reason_history). The runner's cache still carries the empty 22-byte EURUSD.csv stubs written by those failed fetches.",
         "unchanged": [
           "params (lookback 200, threshold 1.0)",
           "rule (exit when z crosses 0)",
@@ -299,6 +299,13 @@
           "forward_start 2026-06-19"
         ],
         "why_in_place": "the six characters are the instrument identifier, not the hypothesis: the filed rule could not address a price series at all. Re-spelling the ticker leaves the rule, its parameters, its gate and its declared forward window exactly as filed, so the 171 unmeasured days become measurable instead of being restarted as a new trial. KYT-05R (filed 2026-12-07 to work around this defect) is superseded by this correction and is not counted as a separate trial."
+      },
+      "measurement_void_reason_history": {
+        "text": "universe recorded as EURUSD..USDCHF (no =X suffix); yfinance returns HTTP 404 'Quote not found' for all 6 symbols (verified 2026-12-07T14:12Z), so the test has never fetched a bar in 170 days. Filed string preserved; the executable copy is KYT-05R.",
+        "retired_utc": "2026-12-08T05:05:00Z",
+        "retired_by": "universe_correction (the six symbols are re-spelled with =X in place; see this row's universe_correction)",
+        "suite_runnable": false,
+        "why_kept": "the universe_correction cites this reason and a pointer to a deleted field cannot be verified. It is kept under a history name so the measurement-void test (tools/prereg_forward_audit.py reads measurement_void_reason) still sees a corrected, runnable test instead of re-voiding it."
       }
     },
     {
@@ -389,5 +396,32 @@
       "superseded_utc": "2026-12-08T05:05:00Z",
       "superseded_reason": "duplicate of KYT-05 created to work around a ticker-suffix typo in the filed universe. The typo is corrected in KYT-05 in place (see its universe_correction), so this row would double-count the same rule, gate, cost and forward window in the trial denominator. It never closed a trade. Preserved here for the record; not a trial."
     }
-  ]
+  ],
+  "multiple_testing": {
+    "bonferroni_basis": "filed tests per family; a RETIRED trial still counts. It was a filed hypothesis, and dropping it lowers the bar for the tests that survive it.",
+    "retired_trials_counted": {
+      "KYT-05R": "z_fade"
+    },
+    "family_trials": {
+      "z_fade": 5,
+      "kyt_breakout": 4
+    },
+    "active_tests_per_family": {
+      "z_fade": 4,
+      "kyt_breakout": 4
+    },
+    "measured_effect": {
+      "retiring_KYT-05R_alone": "z_fade filed trials 5 -> 4, so bonferroni_t 2.58 -> 2.50",
+      "restored_denominator": "5 (4 active + KYT-05R retired)",
+      "tests_whose_bar_would_have_moved": [
+        "PR-2026-12-03-01: filed 2.24, bar 2.58; with KYT-05R dropped the bar reads 2.50",
+        "PR-2026-12-03-02: filed 2.24, bar 2.58; with KYT-05R dropped the bar reads 2.50",
+        "KYT-05: filed 2.50, bar 2.58; with KYT-05R dropped the bar reads 2.50",
+        "KYT-06: filed 2.87, unaffected - its own filed bar dominates at either trial count"
+      ],
+      "live_verdicts_changed": "none - every z_fade test is INSUFFICIENT_N (0 closed forward trades)",
+      "arithmetic": "bonferroni_t(n) = two-sided t at alpha 0.05 with n trials (tools/hub_variation_lab.py)"
+    },
+    "enforced_by": "tools/hub_prereg_forward.py adds retired_trials_counted to each family's trial count before bonferroni_t; docs/kyt_preregistrations.json is mirrored into the review repo, where tools/registry_sync.py pins this block so a stale sync cannot drop it"
+  }
 }
