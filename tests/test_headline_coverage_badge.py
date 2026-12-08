@@ -14,6 +14,10 @@ checks here are source-text checks, and the mix maths is exercised through
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -79,9 +83,127 @@ def test_basis_string_is_one_hover_away(template_text: str) -> None:
 
 
 def test_excluded_class_mix_is_stated_not_implied(template_text: str) -> None:
-    # The badge must not imply a random exclusion: the CRYPTO skew ships with it.
+    # The badge must not imply a random exclusion: the class mix ships with it.
     assert "crypto_pct" in template_text
     assert "class mix is not the book" in template_text
+
+
+# -- Executing the page's own renderer: present mix must reach the summary ----
+def _find_node():
+    # On this host shutil.which("node") can resolve to the Hermes-bundled
+    # WindowsApps node.EXE, which other processes cannot execute (WinError 5).
+    override = os.environ.get("NODE_BINARY")
+    for candidate in (override, shutil.which("node"), r"C:\Program Files\nodejs\node.exe"):
+        if candidate and Path(candidate).exists() and "WindowsApps" not in candidate:
+            return candidate
+    return None
+
+
+NODE = _find_node()
+MIX_BEGIN = "// BEGIN _coverageMixTexts"
+MIX_END = "// END _coverageMixTexts"
+
+LIVE_MIX = {
+    "available": True,
+    "n_rows": 6487,
+    "by_class": {
+        "CRYPTO": 5335, "EQUITY": 836, "FOREX": 170, "COMMODITY": 81,
+        "ETF": 33, "FUTURES": 21, "BOND": 11,
+    },
+    "negative_pct": 51.47,
+    "mean_pnl_pct": 0.7468,
+}
+
+
+def _mix_renderer(text: str) -> str:
+    start = text.index(MIX_BEGIN)
+    end = text.index(MIX_END, start) + len(MIX_END)
+    src = text[start:end]
+    assert "function _coverageMixTexts(" in src, (
+        "the page has no _coverageMixTexts renderer - a present mix cannot be "
+        "rendered at all."
+    )
+    return src
+
+
+def _render_mix(text: str, mix, excluded, closed) -> dict:
+    # Executes the exact source block the page ships, not a Python copy of it.
+    if NODE is None:
+        pytest.skip("node is not installed; cannot execute the page's mix renderer")
+    script = _mix_renderer(text) + (
+        "\nconsole.log(JSON.stringify(_coverageMixTexts("
+        + json.dumps(mix) + ", " + json.dumps(excluded) + ", "
+        + json.dumps(closed) + ")));"
+    )
+    proc = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=60, cwd=ROOT)
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
+@pytest.mark.parametrize("path", [TEMPLATE, INDEX], ids=["template", "index"])
+def test_available_mix_is_rendered_next_to_the_excluded_count(path: Path) -> None:
+    # The acceptance criterion: when closed_excluded_mix.available is true, the
+    # rendered summary must carry the per-class share (and the exact CRYPTO
+    # share, recomputed from the counts - no pasted percentage).
+    out = _render_mix(_read(path), LIVE_MIX, 6295, 15856)
+    assert out["badge"], (
+        "closed_excluded_mix.available is true but the badge renders no class "
+        "mix - the coverage number is a half-truth again."
+    )
+    assert f"{100 * 5335 / 6487:.2f}% CRYPTO" in out["badge"]  # 82.24
+    assert "12.89% EQUITY" in out["badge"]
+    assert "excluded 6,295 of 15,856 (39.70%)" in out["badge"]
+    assert "not loser-biased" in out["tip"].lower()
+    for cls, count in LIVE_MIX["by_class"].items():
+        assert f"{cls} {count:,}" in out["tip"], f"{cls} missing from the full mix"
+    assert "BOND 11 (0.17%)" in out["tip"]
+
+
+def test_mix_share_follows_the_payload_not_a_literal() -> None:
+    mix = {"available": True, "n_rows": 4, "by_class": {"CRYPTO": 1, "EQUITY": 3}}
+    out = _render_mix(_read(TEMPLATE), mix, 2, 10)
+    assert "25.00% CRYPTO" in out["badge"]
+    assert "75.00% EQUITY" in out["badge"]
+    assert "excluded 2 of 10 (20.00%)" in out["badge"]
+    assert "82" not in out["badge"]
+
+
+def test_unavailable_mix_claims_nothing() -> None:
+    for mix in (None, {"available": False}, {"available": True, "n_rows": 0, "by_class": {}}):
+        out = _render_mix(_read(TEMPLATE), mix, 6295, 15856)
+        assert out == {"badge": "", "tip": ""}, mix
+
+
+def test_summary_consumes_the_mix_renderer(template_text: str) -> None:
+    assert "const _coverageMix = _coverageMixTexts(_excludedMix, _headlineExcluded, _closedBook);" in template_text
+    # The renderer's output must actually reach the rendered pill; computing it
+    # and dropping it would pass the maths tests while showing the reader nothing.
+    assert "+ (_coverageMix.badge" in template_text
+    assert "? '<br><span class=\"headline-coverage headline-coverage-mix\" title=\"'" in template_text
+    assert "+ _coverageMix.badge + '</span>'" in template_text
+
+
+def test_both_headline_tooltips_carry_the_coverage_basis(template_text: str) -> None:
+    # Win Rate tip appends the coverage block ...
+    wr = template_text[template_text.index("const _headlineWrTip"):]
+    wr = wr[:wr.index("// Raw pool count")]
+    assert "_headlineCoverageTip" in wr
+    assert "_fmtCount(_headlineExcluded)" in wr
+    # ... and Profit Factor no longer gets the generic tip alone.
+    assert (
+        "tip: cardTips.profitFactor + '\\n\\n' + _headlineCoverageTip, "
+        "sub: _headlineCoverageBadge"
+    ) in template_text
+
+
+def test_template_has_no_pasted_excluded_mix(template_text: str) -> None:
+    # These are today's payload values; in a template they would freeze the
+    # badge. (index.html embeds the payload, so only the template is checked.)
+    for frozen in ("82.24", "82.2%", "5,335", "5335", "6,487", "6487"):
+        assert frozen not in template_text, (
+            f"template.html contains the literal {frozen!r}; the mix must be "
+            f"computed from summary.closed_excluded_mix."
+        )
 
 
 # -- The badge can measure the mix itself, not just quote the generator ------
