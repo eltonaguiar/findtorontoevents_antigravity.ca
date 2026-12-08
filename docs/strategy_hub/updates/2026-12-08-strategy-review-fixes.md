@@ -114,3 +114,74 @@ rule that never closes a loser. T1's new `closed_tests=1` means one registered t
 one closed trade - not that any gate passed. Open item (not fixed here): the forward gate needs a
 mark-to-market or maximum-age clause before a high-win-rate mean-reversion rule can be promoted on
 closed trades alone.
+
+## Cycle 70 (2026-12-08 01:32-01:50 EST) — one DSR basis for the gate AND its consumer; two false PROVEN withdrawn
+
+**Finding 1 (high).** `docs/status_derivation.json` judged the 18 advertised CANDIDATE rows on
+`docs/dsr_sensitivity.json:rows` (the cross-sectional sensitivity table) while `tools/pbo_dsr_policy.py`
+— the policy of record — judges the table that artifact DECLARES (`gate_basis.field = rows_row_basis`,
+row-variance, mirroring the hub's own `evidence.dsr`). On the same tree and the same inputs the two
+official artifacts therefore contradicted each other: `status_gate_report.json` **PASS 18/18** beside
+`status_derivation.json` "1 survives, 17 demoted, 13 ELIMINATED (best DSR < 0.5)" — with published
+`dsr_best` values of 0.000-0.596 for rows the gate passed. The artifact recorded no basis at all, so a
+reader could not tell which table produced the number.
+
+**Finding 2 (high, same file).** `PROVEN` was granted from the registry-wide `summary.runnable` count.
+On 2026-12-08 that was 8 runnable forward tests, **every one with `strategy_id: null`**, and the row it
+published as PROVEN (`HERMES-N02`) is not in the registry at all. Two rows were published PROVEN this
+way (`HERMES-N02`, `HERMES-CRYPTO-VOLTREND20`). Fixing finding 1 alone would have flipped 13 more rows
+to PROVEN on the same global count — a re-rank bought by a bug, not by evidence.
+
+**Finding 3 (medium).** `tools/build_status_html.py` typed its own claims: the live page shipped a
+literal `{CANON}` banner placeholder (no generator substituted it) and the sentence "None survives the
+derivation" above a KPI reading 1.
+
+**Fix (review `aae02a3`).**
+- `tools/derive_status.py`: reads `policy.gate_rows(dsr_doc)` (fails closed on an ambiguous artifact),
+  publishes `inputs.dsr_basis` and the basis on every row, derives ELIMINATED from that same table, and
+  adds an explicit branch: a gate-passing row below the 200-trade non-overlap floor is ACCUMULATING with
+  the floor named — a thin sample is not a refuted edge. `PROVEN` now requires a registry test that NAMES
+  the row (or the row's own `evidence.forward`) with closed trades, and stamps
+  `forward_linked` / `forward_tests` / `forward_n_closed`. `--check` fails a committed artifact that
+  disagrees with the current inputs.
+- `tools/build_status_html.py`: banner and demotion-cause sentence are derived from the JSON.
+- `tests/test_derive_status_basis.py`: 6 cases.
+- `.github/workflows/gates.yml`: step 13 "Status derivation is judged on the gate's DSR basis and
+  reproduces" runs `--check` plus the suite.
+
+**Measured (same tree, same inputs).** Before: 18 advertised / 1 survives / 17 demoted; 13 of the 17
+demoted rows derived ELIMINATED on cross-sectional DSR; 2 PROVEN; no basis recorded.
+After: 18 / 1 / 17 — **0 new promotions** — 0 PROVEN, and every demotion cause is now the sample floor
+(10 thin non-overlap samples, 7 rows with no non-overlap measurement). `inputs.dsr_basis =
+"rows_row_basis (row-variance)"`. 79 of 296 derived labels moved, all toward the gate's own basis:
+57 ELIMINATED->ACCUMULATING, 11 ACCUMULATING->ELIMINATED, 5 BLOCKED_ON_DATA->ACCUMULATING,
+4 BLOCKED_ON_DATA->ELIMINATED, 2 PROVEN->CANDIDATE. Basis coverage: `rows[]` 195 ids are a strict
+subset of `rows_row_basis` 224, so 29 ids that had no published DSR now have one.
+
+**Proof both ways.** `tests/test_derive_status_basis.py` against the pre-fix tool (`git show
+<sha>:tools/derive_status.py`): 5 of 6 cases FAIL — including a row with `dsr_best` 0.01 derived
+PROVEN. Against the fixed tool: 6/6 PASS. `derive_status.py --check` returns 1 on the shipped artifact
+before the fix (79 rows drifted, basis `''`) and 0 after.
+
+**Gates.** Local on the deploy tree: derive_status --check, the new suite, test_dsr_basis 11/11,
+test_gate_pbo_dsr, test_snapshot_banner 5/5, test_gate_phrases 7/7, test_reconcile_strategies_status
+7/7, gate_pbo_dsr PASS 18/18, render_status_gate RENDER CLEAN, snapshot_banner --check (11/13 pages,
+the 2 skips unchanged), check_gate_phrases, check_dsr_disclosure --strict (38 counts / 61 pages),
+publish_gate PASSED, PLAN code-links OK (69 staged / 0 declared missing), PLAN ledger integrity
+CRITICAL 0.
+
+**Deploy + live proof.** review `aae02a3`; hardening gates run 48004219492 SUCCESS (31 steps, step 13
+included) and Pages run 48004219594 SUCCESS. Live `status_derived.html`: `{CANON}` 0 occurrences,
+"None survives" 0, banner "Advertised 18, 1 survives, 17 demoted", warn sentence "1 of them survives the
+derivation (HERMES-N02)"; live `status_derivation.json` carries `inputs.dsr_basis` and
+`forward_tests_naming_a_row: 0`.
+
+**Now resolved from the cycle-69 open list: (b) the two DSR bases.** They agreed on the promotion gate;
+what disagreed was a consumer reading a table the gate never used. Both artifacts now read the declared
+basis, and the remaining 17-of-18 gap has one stated cause (the 200-trade non-overlap floor), which is a
+different question from the DSR gate and is named as such.
+
+**Still open.** (a) forward-gate MTM / max-age clause before promoting a high-win-rate mean-reversion
+rule on closed trades (design decision); (c) FU_MULTI_TREND ledger regen; (d) 5,747 n/a-symbol fills;
+(e) engines stamping `legs[]` for the three unverifiable pair cells; (f) rounds snapshot refresh at cycle
+start; (g) T5 live-ledger drift note (110,809 trials over 293 pairs vs committed 106,385/287).
