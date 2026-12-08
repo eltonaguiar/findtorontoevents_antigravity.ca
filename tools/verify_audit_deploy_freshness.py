@@ -74,22 +74,13 @@ import urllib.request
 from typing import Optional, Tuple
 
 DEFAULT_URL = "https://findtorontoevents.ca/audit/data/dashboard_data.json"
-# The /audit payload is published to TWO surfaces. Checking only the first meant a
-# stale torontoevent.net copy returned 200 and passed: both serve the same document
-# path, so an HTTP 200 says nothing about freshness.
-#
-# A third entry pointed at eltonaguiar.github.io/.../audit/data/dashboard_data.json.
-# That surface does not and cannot exist: Pages is `build_type: legacy` served from
-# the `gh-pages` branch at "/", and that branch has never contained an `audit/`
-# directory (verified across the last six deploys - every tree is the same nine
-# entries). The URL 404s permanently, so the check exited 2 "unverifiable" on every
-# run and could never be green. A gate that can never pass is worse than no gate: it
-# teaches the reader to ignore the result. If a Pages copy of /audit is wanted, the
-# PUBLISHER has to put it in the branch first; until then this surface is not checked
-# and the absence is stated here rather than reported as an unverifiable failure.
+# The /audit payload is published to THREE surfaces. Checking only the first meant a
+# stale torontoevent.net or GitHub Pages copy returned 200 and passed: both serve the
+# same document path, so an HTTP 200 says nothing about freshness.
 DEFAULT_URLS = (
     DEFAULT_URL,
     "https://torontoevent.net/audit/data/dashboard_data.json",
+    "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json",
 )
 DEFAULT_MAX_AGE_HOURS = 3.0
 ENV_MAX_AGE = "DEPLOY_FRESHNESS_MAX_AGE_HOURS"

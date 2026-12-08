@@ -329,15 +329,7 @@ def test_cli_tolerates_deploy_skew(payloads, tmp_path):
     assert "<cross-surface>" not in out
 
 
-def test_default_urls_cover_every_published_surface():
+def test_default_urls_cover_all_three_published_surfaces():
     from tools.verify_audit_deploy_freshness import DEFAULT_URLS
     hosts = {u.split("/")[2] for u in DEFAULT_URLS}
-    # Two real surfaces. A third entry used to point at
-    # eltonaguiar.github.io/.../audit/data/dashboard_data.json, which cannot exist:
-    # Pages is `build_type: legacy` served from the `gh-pages` branch, and that branch
-    # has never contained an `audit/` directory (the tree is the same nine entries on
-    # every deploy). Asserting that host pinned a URL that 404s forever, so the
-    # verifier exited 2 "unverifiable" on every run and could never be green. If a
-    # Pages copy is wanted, the publisher must publish it first - then add the host
-    # back here and in DEFAULT_URLS together.
-    assert hosts == {"findtorontoevents.ca", "torontoevent.net"}
+    assert hosts == {"findtorontoevents.ca", "torontoevent.net", "eltonaguiar.github.io"}
