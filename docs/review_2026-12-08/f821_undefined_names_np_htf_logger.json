@@ -1,0 +1,158 @@
+{
+  "card": "t_3d03f6e2",
+  "date": "2026-12-08",
+  "issue": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/issues/1551",
+  "branch": "fix/f821-np-htf-logger-2026-12-08",
+  "stacked_on": {
+    "branch": "fix/f821-pd-import-2026-12-08",
+    "head": "539fec349a7a",
+    "pr": "#1616",
+    "why": "that PR already binds scanner.py's 22 undefined names (logger/log/urllib/symbol/leaderboard) and adds tools/f821_gate.py; re-fixing them here would collide in the same file, so this branch builds on it and only re-proves scanner.py"
+  },
+  "before_main_sha": "cab06cf9cad6 (origin/main at time of the before-runs)",
+  "groups": {
+    "send_top_picks_now_np": {
+      "file": "scripts/send_top_picks_now.py",
+      "ruff_f821_before": 15,
+      "ruff_f821_after": 0,
+      "missing": "import numpy as np",
+      "sites": {
+        "bootstrap": "L330 np.random.randint, L333 np.std, L334 np.mean/np.std/np.sqrt, L338-339 np.percentile",
+        "garch_and_fallback": "L362, L370, L373, L376, L378 np.std/np.sqrt"
+      },
+      "before_exception": "NameError: name 'np' is not defined  (scripts/send_top_picks_now.py:330, _bootstrap_confidence_interval)",
+      "after_run": {
+        "command": "python demo_send_top_picks.py  (120 seeded daily returns, 1000 bootstrap resamples)",
+        "sharpe_annualised": 1.2637,
+        "bootstrap_ci_95_lower": -2.0559,
+        "bootstrap_ci_95_upper": 4.7679,
+        "annualised_volatility": 0.3444,
+        "quoted": "bootstrap 95% CI for annualised Sharpe: [-2.0559, 4.7679] (1000 resamples)"
+      },
+      "test": "tests/test_f821_undefined_names.py::test_send_top_picks_bootstrap_ci_returns_numbers, ::test_send_top_picks_sharpe_volatility_helper_uses_numpy"
+    },
+    "htf_confirmation_constants": {
+      "file": "alpha_engine/htf_confirmation.py",
+      "ruff_f821_before": 4,
+      "ruff_f821_after": 0,
+      "missing": [
+        "RATE_LIMIT_SECONDS",
+        "BINANCE_MIRRORS",
+        "_COINGECKO_IDS",
+        "_last_api_call (declared global, never initialised)"
+      ],
+      "restored": {
+        "BINANCE_MIRRORS": "4 mirrors: api, api1, api2, api3 (matches the module docstring and the CLAUDE.md API-failover rule)",
+        "RATE_LIMIT_SECONDS": 0.5,
+        "_last_api_call": "module-level float, the state _rate_limit()'s `global` declaration assumed",
+        "_COINGECKO_IDS": "pair-keyed (BTCUSDT -> bitcoin) from a 44-entry base-asset seed; _to_binance_symbol() returns pairs, so a base-keyed map would have silently returned []"
+      },
+      "before_exception": "NameError: name 'RATE_LIMIT_SECONDS' is not defined  (alpha_engine/htf_confirmation.py:79, _rate_limit)",
+      "after_run": {
+        "command": "python demo_htf_confirmation.py  (stubbed urlopen)",
+        "rate_limit": "1st call 0.0000s (no sleep), 2nd call 0.5003s (slept 0.500s, RATE_LIMIT_SECONDS=0.5)",
+        "mirror_failover": "https://api.binance.com -> HTTP 451; https://api1.binance.com served 1 candle(s)",
+        "all_mirrors_down_log_lines": [
+          "  [htf_confirmation] All Binance mirrors failed for BTCUSDT: HTTP Error 451: Unavailable For Legal Reasons",
+          "  [htf_confirmation] CoinGecko fallback OK for BTCUSDT: 1 candles"
+        ],
+        "coingecko_symbol_map": "BTCUSDT -> /coins/bitcoin/ohlc (verified in test_htf_coingecko_fallback_maps_binance_pair_to_coin_id)"
+      },
+      "test": "tests/test_f821_undefined_names.py::test_htf_rate_limit_actually_sleeps, ::test_htf_binance_mirror_failover_skips_a_dead_mirror, ::test_htf_coingecko_fallback_maps_binance_pair_to_coin_id"
+    },
+    "scanner_logger_log": {
+      "file": "alpha_engine/scanner.py",
+      "ruff_f821_before_on_main": 22,
+      "ruff_f821_after": 0,
+      "note": "fixed on the stacked branch (PR #1616): module-level logger, log.* -> logger.*, urllib imports, symbol -> signal.get('symbol'), strategy_leaderboard import block. Re-proved here rather than re-fixed, to avoid a same-file collision.",
+      "findings_before": {
+        "logger": 5,
+        "log": 2,
+        "urllib": 8,
+        "symbol": 2,
+        "_update_leaderboard": 2,
+        "_apply_leaderboard": 2,
+        "_HAS_STRATEGY_LEADERBOARD": 1
+      },
+      "test": "tests/test_f821_undefined_names.py::test_scanner_has_no_undefined_names, ::test_scanner_binds_a_module_level_logger_and_leaderboard"
+    }
+  },
+  "tests": {
+    "file": "tests/test_f821_undefined_names.py",
+    "count": 7,
+    "against_main_before_fix": {
+      "command": "pytest tests/test_f821_undefined_names.py (in a worktree at origin/main cab06cf9)",
+      "result": "7 failed in 5.55s",
+      "failures": [
+        "test_send_top_picks_bootstrap_ci_returns_numbers",
+        "test_send_top_picks_sharpe_volatility_helper_uses_numpy",
+        "test_htf_rate_limit_actually_sleeps",
+        "test_htf_binance_mirror_failover_skips_a_dead_mirror",
+        "test_htf_coingecko_fallback_maps_binance_pair_to_coin_id",
+        "test_scanner_has_no_undefined_names (22 F821 findings listed)",
+        "test_scanner_binds_a_module_level_logger_and_leaderboard"
+      ]
+    },
+    "after_fix": "7 passed in 3.88s"
+  },
+  "ruff": {
+    "command": "ruff check --select F821 scripts/send_top_picks_now.py alpha_engine/htf_confirmation.py alpha_engine/scanner.py",
+    "after": "All checks passed!"
+  },
+  "f821_gate": {
+    "tool": "tools/f821_gate.py (from PR #1616) + tools/f821_reachability_report.py (this card)",
+    "before_baseline": "170 findings / 95 (file, name) pairs",
+    "after_baseline": "151 findings / 91 pairs",
+    "stale_entries_shrunk": [
+      "alpha_engine/htf_confirmation.py::BINANCE_MIRRORS 1 -> 0",
+      "alpha_engine/htf_confirmation.py::RATE_LIMIT_SECONDS 2 -> 0",
+      "alpha_engine/htf_confirmation.py::_COINGECKO_IDS 1 -> 0",
+      "scripts/send_top_picks_now.py::np 15 -> 0"
+    ],
+    "check_after_rebaseline": "f821_gate: 151 finding(s) in 91 (file, name) pairs; baseline pins 151 across 91 pairs -- OK -- no new undefined names"
+  },
+  "reachability": {
+    "before": {
+      "total": 223,
+      "reachable": 123,
+      "unreached": 100,
+      "reachable_files": 23,
+      "workflows": 420,
+      "modules_2_hop": 1517
+    },
+    "after": {
+      "total": 151,
+      "reachable": 51,
+      "unreached": 100,
+      "reachable_files": 20,
+      "workflows": 420,
+      "modules_2_hop": 1519
+    },
+    "delta": "72 findings removed, all 72 of them reachable (123 -> 51); the 100 unreached findings are untouched by design",
+    "triage_reference": "the original triage reported 221 total / 122 reachable / 99 unreached; this reproduction on today's main reads 223 / 123 / 100 (+2 findings, +1 workflow landed upstream since the triage)",
+    "artifact": "docs/review_2026-12-08/f821_reachability.json (reachability-sorted, generated by tools/f821_reachability_report.py)"
+  },
+  "reachable_ranking_after": [
+    {
+      "file": "audit_trail/quality_gates.py",
+      "findings": 21,
+      "verdict": "tracer artefacts, benign at runtime (see triage)"
+    },
+    {
+      "file": "genome/revive_stale_systems.py",
+      "findings": 5
+    },
+    {
+      "file": "alpha_engine/ema_retracement_strategy.py",
+      "findings": 3
+    },
+    {
+      "file": "alpha_engine/production_scanner.py",
+      "findings": 3
+    },
+    {
+      "file": "alpha_engine/forex_strategies.py",
+      "findings": 2
+    }
+  ]
+}
