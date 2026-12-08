@@ -187,3 +187,64 @@ different question from the DSR gate and is named as such.
 rule on closed trades (design decision); (c) FU_MULTI_TREND ledger regen; (d) 5,747 n/a-symbol fills;
 (e) engines stamping `legs[]` for the three unverifiable pair cells; (f) rounds snapshot refresh at cycle
 start; (g) T5 live-ledger drift note (110,809 trials over 293 pairs vs committed 106,385/287).
+
+## Cycle 71 (2026-12-08 07:01-08:05 EST) — the trial registry now reconciles with the live ledger, and a red gate that could never run is fixed
+
+**Finding 1 (high, published numbers): the trial-registry snapshot had drifted from the rounds ledger it
+is supposed to summarise.** `docs/trial_registry_summary.json` published 790 rows / 287 (round_id, family)
+pairs / 106,385 `trials_reported` while the live rounds ledger on this host already summed to **119,879
+trials over 305 pairs**. T5 was PASS but its published evidence line carried the drift as a sentence
+("live ledger has advanced to 110809 trials over 293 pairs ... refresh with tools/build_trial_registry.py
+--from-live"), i.e. the state page advertised a registry the runner contradicts.
+Fix (review **e6f8bf3**): `python tools/build_trial_registry.py --from-live` appended **45 rows** (18 new
+round/family pairs, 790 -> 835, chain rebuilt and verified) and refreshed the committed snapshot
+`data/edge_rounds/` from the live ledger (results.jsonl + 63 queue files; results sha
+`f934f2c700c7...`). Then `tools/evidence_dedupe__e7b2.py` re-derived the dedupe view.
+**The DSR denominator did not move: `n_distinct_family_params` stays 110** because every appended row
+repeats an already-seen (family, params_hash) payload — verified before writing by enumerating the live
+grid and diffing the payload set (0 new payloads). Therefore `gate_pbo_dsr` stays **PASS 18/18**,
+`derive_status --check` reports **0 row(s) drifted**, and `verify_action_plan` stays at its previous
+14 PASS / 1 FAIL (T4T, pre-existing P1). T5's drift sentence is gone: `rows=835 chain=recomputed
+n_enumerated=835 trials_reported=119879 snapshot=f934f2c700c7`.
+
+**Finding 2 (high, gate integrity): the hardening gate has been red on EVERY push because one test
+imports pytest and nothing installs it.** `tests/test_class_benchmark_regeneration.py` is the only
+pytest-native test run by `gates.yml`; the workflow installs no packages. Measured on run 48055981956
+(commit 3ba8d5f): step 22 ends `Traceback ... ModuleNotFoundError: No module named 'pytest'` and
+**steps 23-27 were SKIPPED**, including *Gate acceptance tests* and the *fail-closed render-time gate*
+(`tools/gate_render.py --stamp`). The "Deploy GitHub Pages" workflow stayed green throughout, so the site
+shipped for days with its render gate never executed. A gate that cannot run is not a gate.
+Fix (review **210ccc5**): an *Install test dependencies* step (`python -m pip install --quiet pytest`)
+right after `setup-python`. Verified locally against this tree: the test passes **10/10** with pytest
+installed, and every previously-skipped step passes too — `gate_render.py --stamp` -> **CLEAN**,
+`eq05_sector_proxy_audit.py --check` -> CLAIMS OK, `tests/test_live_picks_book.py` -> PASS (82 checks).
+
+**Proof per asset class** (loop step 5; recomputed in the parent from the hub's own embedded ledgers,
+296 rows / 106,781 closed trades = the published `closed_trade_count`; saved as
+`diag/proof_per_class_cycle71.json`):
+
+| class | rows | n | mean % | median % | t | PF | win % | compounded maxDD |
+|---|---|---|---|---|---|---|---|---|
+| BOND | 36 | 6,025 | +0.061 | -0.026 | 1.57 | 1.07 | 48.7 | 90.3% |
+| COMMODITY | 20 | 4,241 | +0.590 | -0.043 | 3.42 | 1.23 | 47.7 | NAV<=0 |
+| CRYPTO | 38 | 17,511 | +3.889 | +0.006 | 22.52 | 2.05 | 50.1 | NAV<=0 |
+| EQUITY | 41 | 13,202 | +1.376 | +0.456 | 18.10 | 1.69 | 55.5 | 99.3% |
+| ETF | 35 | 16,070 | +0.692 | +0.204 | 17.64 | 1.57 | 56.1 | 86.1% |
+| FOREX | 25 | 19,483 | -0.016 | +0.002 | -0.89 | 0.97 | 50.7 | 100.0% |
+| FUTURES | 18 | 24,232 | +0.095 | -0.060 | 3.35 | 1.10 | 46.7 | NAV<=0 |
+| MEMECOIN | 8 | 618 | +3.993 | +0.041 | 3.46 | 1.96 | 50.8 | 87.3% |
+| OPTIONS | 8 | 1,234 | +0.219 | +0.094 | 0.80 | 1.08 | 50.9 | NAV<=0 |
+| PENNY | 8 | 4,165 | +0.563 | -0.300 | 2.10 | 1.15 | 47.1 | 100.0% |
+
+Reading: every class mean except FOREX is positive, but the medians say what the means hide — BOND,
+COMMODITY, FUTURES and PENNY are negative at the median, so those class "edges" live in a few large
+trades (means are outlier-carried, matching earlier cycles). Compounding the per-trade series in entry
+order drives NAV through zero in four classes and to 100% drawdown in two more, which means the
+compounded drawdown column is NOT a portfolio statement — treat the median as the honest centre and the
+class means as <uncertain> until the position-sizing/concurrency method is applied (the capital-scaled
+method in the maintenance skill). `<uncertain>`: these are in-sample backtest ledgers, not forward marks.
+
+**Still open (unchanged):** (a) forward-gate MTM / max-age clause; (c) FU_MULTI_TREND ledger regen;
+(d) 5,747 n/a-symbol fills; (e) engines stamping `legs[]`; (h) DSR basis contract decision. Item (f)
+rounds-snapshot refresh is now done once (this cycle) and must be re-run each cycle. Item (g) is closed
+by finding 1 above.
