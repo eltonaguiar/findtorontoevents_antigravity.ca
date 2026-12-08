@@ -192,6 +192,12 @@ def save_manifest(man):
 
 KEYED_NAME = "tiingo"
 KEYED_URL = "https://api.tiingo.com/tiingo/daily/%s/prices"
+# Counted, not guessed: the throttle prints seconds between RECORDS, but a record
+# can cost several HTTP requests (an empty answer plus a rename fallback, plus
+# retries), so "12 records" said nothing about how much of the hourly allocation
+# a run actually spent. Without this number an exhausted budget cannot be
+# attributed to the run that spent it.
+REQUESTS = {"n": 0}
 KEYED_SLACK_DAYS = 400     # one 126-bar lookback plus holidays, before membership start
 
 
@@ -216,6 +222,7 @@ def _tiingo_rows(ticker, start, end, token, timeout=30):
     import urllib.request
     url = "%s?startDate=%s&endDate=%s&format=csv&token=%s" % (
         KEYED_URL % ticker, start.isoformat(), end.isoformat(), token)
+    REQUESTS["n"] += 1
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -373,13 +380,21 @@ def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
                 last = "no bars served for this symbol"
                 # A rename fallback is only meaningful when the symbol asked was
                 # the dataset's own; an alias already names the surviving line.
-                ren = load_renames().get(ticker) if not aliased else None
+                ren = load_renames().get(ticker) if (not aliased and sym == ticker) else None
                 if ren:
                     # One extra request, and only once: the mapped symbol must not
                     # map again or the retry budget is spent re-asking the same URL.
                     sym, last = ren, "no bars served for %s" % ticker
                     time.sleep(1.0)
                     continue
+                # A valid empty CSV is an ANSWER, not a transient failure. Retrying
+                # it up to `retries` was the hourly-quota sink: the ranked queue's
+                # head is dominated by long-tenured dead names, each cost 3 requests
+                # (3 attempts at an empty answer), and ~15 of them is exactly the
+                # 50-request allocation - which is why runs logged "15/40 (0 OK)".
+                return {"status": "FAILED", "source": KEYED_NAME, "reason": last,
+                        "window": [lo.isoformat(), hi.isoformat()],
+                        "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
             else:
                 write_prices(ticker, rows)
                 rec = {"status": "OK", "source": KEYED_NAME, "rows": len(rows),
@@ -414,6 +429,21 @@ def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
     return {"status": "FAILED", "source": KEYED_NAME, "reason": last,
             "window": [lo.isoformat(), hi.isoformat()],
             "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+
+
+def settled_failed(manifest=None):
+    """Records the keyed source has ALREADY answered with no bars.
+
+    These are not open questions. Re-asking them every hour is not free: the
+    ranked queue is rebuilt from the same weights each run, so a head full of
+    settled names spends the allocation before the queue reaches anything new,
+    and the run stops on budget having learned nothing. A settled record is only
+    re-asked explicitly (`--retry-failed`) or when the symbol changes.
+    """
+    man = manifest if manifest is not None else load_manifest()
+    return {t for t, r in man.items()
+            if (r or {}).get("status") == "FAILED"
+            and (r or {}).get("source") == KEYED_NAME}
 
 
 def unpriced_ranked(snapshots=None, manifest=None):
@@ -536,7 +566,8 @@ def adopt_local_renames(manifest=None, iv=None):
     return done
 
 
-def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None):
+def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None,
+                       retry_failed=False):
     """Fill the unpriced ex-members from the keyed source, throttled.
 
     Serial by design: the free tier bills per unique symbol per month, and a
@@ -545,9 +576,17 @@ def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None):
     man = load_manifest()
     pool = tickers if tickers is not None else all_tickers()
     todo = [t for t in pool if man.get(t, {}).get("status") != "OK"]
+    settled = settled_failed(man)
+    if not retry_failed:
+        keep = [t for t in todo if t not in settled]
+        if len(keep) != len(todo):
+            print("skipping %d record(s) the keyed source already answered with no "
+                  "bars (--retry-failed re-asks them)" % (len(todo) - len(keep)), flush=True)
+        todo = keep
     if limit:
         todo = todo[:limit]
     iv = intervals()
+    REQUESTS["n"] = 0
     print("%d candidates, %d KEYED OK already, %d to fetch" % (
         len(pool), sum(1 for t in pool if man.get(t, {}).get("status") == "OK"), len(todo)))
     done = ok = 0
@@ -558,8 +597,9 @@ def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None):
             why = ("out of hourly quota" if rec["status"] == "BUDGET"
                    else "has no TIINGO_API_KEY in its environment (cron runs empty - "
                         "source the key file in the crontab line)")
-            print("STOP: keyed source %s after %d/%d (%d OK). No record written for "
-                  "%s; fix the cause and re-run." % (why, done, len(todo), ok, t), flush=True)
+            print("STOP: keyed source %s after %d/%d (%d OK, %d HTTP request(s)). "
+                  "No record written for %s; fix the cause and re-run."
+                  % (why, done, len(todo), ok, REQUESTS["n"], t), flush=True)
             return man
         man[t] = rec
         done += 1
@@ -572,6 +612,7 @@ def fetch_prices_keyed(limit=None, sleep=75, retries=2, tickers=None):
         if done < len(todo):
             time.sleep(sleep)
     save_manifest(man)
+    print("done: %d record(s), %d OK, %d HTTP request(s)" % (done, ok, REQUESTS["n"]))
     return man
 
 
@@ -804,6 +845,10 @@ def main():
                     help="with --fetch-keyed: take the next N from the queue ORDERED "
                          "by unpriced member-months instead of the alphabetical head "
                          "(see unpriced_ranked)")
+    ap.add_argument("--retry-failed", action="store_true",
+                    help="with --fetch-keyed: re-ask records the keyed source has "
+                         "already answered with no bars (they are skipped by default: "
+                         "re-asking them every hour is what starved the queue head)")
     ap.add_argument("--stale-failed", type=int, default=None, metavar="N",
                     help="with --fetch-keyed: requeue N records whose FAILED status "
                          "came from the retired yfinance fetcher (no 'source' field) "
@@ -834,11 +879,19 @@ def main():
         if not named and a.ranked:
             # An explicit --tickers list always wins: it encodes a judgement about
             # what matters (e.g. a specific rename) that a weight cannot.
-            named = [t for t, _w in unpriced_ranked()][:a.ranked]
+            order = [t for t, _w in unpriced_ranked()]
+            settled = set() if a.retry_failed else settled_failed()
+            fresh = [t for t in order if t not in settled]
+            if len(fresh) != len(order):
+                print("%d settled failure(s) skipped - the queue now starts at a name "
+                      "the keyed source has not already answered" % (len(order) - len(fresh)),
+                      flush=True)
+            named = fresh[:a.ranked]
             if named:
                 print("ranked queue: %s%s" % (
                     ", ".join(named[:8]), " ..." if len(named) > 8 else ""), flush=True)
-        fetch_prices_keyed(limit=a.limit, sleep=a.sleep, tickers=named or None)
+        fetch_prices_keyed(limit=a.limit, sleep=a.sleep, tickers=named or None,
+                           retry_failed=a.retry_failed)
         return 0
     if a.fetch_prices:
         fetch_prices(limit=a.limit, workers=a.workers)

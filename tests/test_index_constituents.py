@@ -363,3 +363,45 @@ def test_stale_failed_ranked_keeps_the_largest_blocks_first(monkeypatch):
     # that is still an index member must not fall out of the requeue.
     assert ic.stale_failed_ranked(manifest=man) == ["BIG", "SMALL", "OTHER"]
     assert ic.stale_failed_ranked(2, manifest=man) == ["BIG", "SMALL"]
+
+
+def test_empty_answer_costs_one_request_not_a_retry_storm(cache, monkeypatch):
+    """A valid empty CSV is an answer. Retrying it was the hourly-quota sink.
+
+    The ranked queue's head is long-tenured dead names, so with 3 attempts each the
+    first ~15 names consumed the whole 50-request hour and the run logged
+    "15/40 (0 OK)". One request per settled answer is what makes the queue advance.
+    """
+    calls = []
+    monkeypatch.setattr(ic, "_tiingo_rows", lambda *a, **k: calls.append(a[0]) or [])
+    monkeypatch.setattr(ic, "load_tiingo_aliases", lambda: {})
+    monkeypatch.setattr(ic, "load_renames", lambda: {})
+    rec = ic.fetch_one_keyed("ZZZZ", token="token", retries=2)
+    assert rec["status"] == "FAILED" and rec["source"] == "tiingo"
+    assert len(calls) == 1, "empty answer retried %d times" % len(calls)
+
+
+def test_a_rename_still_gets_its_one_extra_request(cache, monkeypatch):
+    """Skipping retries must not skip the rename fallback that priced BK/MMC."""
+    calls = []
+    monkeypatch.setattr(ic, "_tiingo_rows", lambda *a, **k: calls.append(a[0]) or [])
+    monkeypatch.setattr(ic, "load_tiingo_aliases", lambda: {})
+    monkeypatch.setattr(ic, "load_renames", lambda: {"OLD": "NEW"})
+    rec = ic.fetch_one_keyed("OLD", token="token", retries=3)
+    assert calls == ["OLD", "NEW"], calls
+    assert rec["status"] == "FAILED"
+
+
+def test_settled_failures_are_skipped_unless_asked(cache, monkeypatch):
+    man = {"DEAD": {"status": "FAILED", "source": "tiingo",
+                    "reason": "no bars served for this symbol"}}
+    asked = []
+    monkeypatch.setattr(ic, "load_manifest", lambda: man)
+    monkeypatch.setattr(ic, "save_manifest", lambda m: None)
+    monkeypatch.setattr(ic, "intervals", lambda: {})
+    monkeypatch.setattr(ic, "fetch_one_keyed",
+                        lambda t, **k: asked.append(t) or {"status": "OK"})
+    ic.fetch_prices_keyed(tickers=["DEAD"])
+    assert asked == [], "a settled failure was re-asked for free"
+    ic.fetch_prices_keyed(tickers=["DEAD"], retry_failed=True)
+    assert asked == ["DEAD"]
