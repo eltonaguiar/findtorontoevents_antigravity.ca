@@ -112,7 +112,13 @@ def test_published_hub_reproduces_from_its_own_ledger():
     # Their published DSRs were 0.0002 / 0.0282 / 0.0216 / 0.0004 - indistinguishable from zero - and their
     # ledger files still exist under docs/strategy_hub/ledgers/, so nothing was deleted. Sibling rows that do
     # not need those series (BD-01, BD-03) still publish. This is the expected count, not a loosened assert.
-    assert published == 220, published
+    #
+    # 220 -> 225 the same day: those four ledgers came back. The block was never a data verdict - it was a
+    # broken panel resolver in tools/unblock_rules.py (tlt_bars() read columns the file does not spell), so the
+    # submission lost 455 measured trades. tools/remint_hub_ledger_evidence.py re-attached them plus CR-08
+    # (basis_carry, 130 trades, lost to the same fallback), and all five publish a DSR that reproduces from
+    # their own ledger (residual == []). See updates/2026-12-08-flat-export-hub-alignment.md.
+    assert published == 225, published
     assert residual == [], residual[:10]
 
 
