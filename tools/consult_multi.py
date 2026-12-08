@@ -497,15 +497,25 @@ FANOUTS = {
     # Presets carry ONLY providers whose default model answered a real completion in the
     # 2026-12-07 sweep. Every preset used to include at least one 402/403/404 account, so a
     # "fan-out" silently returned fewer opinions than it claimed (diverse5 was 1 of 5 live).
+    #
+    # 2026-12-08: groq's key was revoked upstream (401 on every notebook entry), which left
+    # four live ACCOUNTS — nvidia, together, nous, gemini_api. A 5-peer preset therefore has
+    # to reuse one account. The 5th slot is a DIFFERENT MODEL on that account, so an outage,
+    # a balance block or a bad deploy still takes out two peers at once: these presets measure
+    # model diversity, not vendor independence. Restore a fifth account by pasting a working
+    # groq/mistral key, not by trusting this list.
     "diverse5": [
         ("nvidia",     "nvidia/nemotron-3.5-bolt-e4b"),
-        ("groq",       "openai/gpt-oss-20b"),
-        ("together",   "openai/gpt-oss-120b"),
         ("nous",       "qwen/qwen4-35b-a3b"),
+        ("together",   "openai/gpt-oss-120b"),
         ("gemini_api", "gemini-2.5-flash"),
+        # was groq/openai/gpt-oss-20b. gemini-2.5-flash-lite is a smaller model of the same
+        # vendor as the peer above; probed live 2026-12-08.
+        ("gemini_api", "gemini-2.5-flash-lite"),
     ],
     "fast4": [
-        ("groq",       "openai/gpt-oss-20b"),
+        # was groq/openai/gpt-oss-20b; nous/openai/gpt-oss-120b keeps four distinct accounts.
+        ("nous",       "openai/gpt-oss-120b"),
         ("nvidia",     "nvidia/nemotron-3.5-bolt-e4b"),
         ("together",   "openai/gpt-oss-120b"),
         ("gemini_api", "gemini-2.5-flash"),

@@ -40,6 +40,28 @@ Each failure was then attributed by measurement rather than by inference:
 - `--fanout diverse5` ×2 → **4/5** both runs, `failed: groq` only.
 - `--fanout fast4` → 3/4, `failed: groq` only.
 
+## Preset second pass — the groq slot (2026-12-08)
+
+With groq's key gone, `diverse5` capped at 4/5 and `fast4` at 3/4. Every other provider was
+probed before touching the presets, and none answers today: mistral 429, cloudflare 401,
+huggingface 401, cerebras 402, deepinfra 402, hypereal 402, aimlapi 403, github_models returns a
+non-JSON body, fireworks has no key at all. **Four live accounts** — nvidia, together, nous,
+gemini_api — is the whole usable fleet, so a 5-peer preset must reuse one account.
+
+- `diverse5`: groq/`gpt-oss-20b` → **gemini_api/`gemini-2.5-flash-lite`** (smaller sibling of the
+  `gemini-2.5-flash` peer).
+- `fast4`: groq/`gpt-oss-20b` → **nous/`openai/gpt-oss-120b`**, which keeps four distinct
+  accounts.
+- Rejected candidates, all probed rather than assumed: `nvidia`'s `openai/gpt-oss-120b` and
+  `meta/llama-3.3-70b-instruct` → **410 Gone** on our tier; `together`'s
+  `meta-llama/Llama-3.3-70B-Instruct-Turbo` and `Qwen/Qwen3-235B-A22B-Instruct-2507` → **400**.
+
+**Honest caveat, stated in the code comment:** these presets now measure *model* diversity, not
+vendor independence. An account-level outage or balance block takes out two peers at once. A
+real 5th account needs a new groq or mistral key.
+
+**Verified:** `--fanout diverse5` → **5/5**; `--fanout fast4` → **4/4**.
+
 ## State
 
 - groq stays broken until a new key is pasted into `~/dbpasses.txt`: **money/credential, not
