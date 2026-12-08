@@ -95,7 +95,7 @@ jobs:
           # 2026-06-04: race-retry loop. Auto-data commits land on main every
           # minute from parallel scanners; a single pull+push routinely loses.
           for i in 1 2 3 4 5; do
-            git pull --rebase origin main && git push && exit 0
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main && git push && exit 0
             sleep 15
           done
           echo "::warning::push failed after 5 retries — data still wrote to DB; will reconcile next run"

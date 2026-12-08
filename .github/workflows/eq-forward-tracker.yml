@@ -92,7 +92,7 @@ jobs:
           git add "$STATE" "$OBS"
           git commit -m "chore(forward): EQ paper tracker refresh [skip ci]"
           for i in 1 2 3; do
-            git pull --rebase --autostash origin main || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase --autostash origin main || true
             if git push; then exit 0; fi
             sleep 5
           done
