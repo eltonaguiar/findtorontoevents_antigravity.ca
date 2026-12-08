@@ -1,0 +1,39 @@
+{
+ "ts": "2026-12-07T2305Z",
+ "agent": "buffy",
+ "seat": "buffy-freebuff-frontier",
+ "repo": "findtorontoevents_antigravity.ca (tools/consult_multi.py) + eltonaguiar/antigravity_review_Nov192026 (branch fix/t4-price-reconciliation-coverage on origin/main 48ea4b3, unpushed)",
+ "subject": "consult_multi repaired 1/5 -> 5/5 live providers (four separate defects, none of them the vendors); T4 coverage defect fixed so matched>=400 is reachable; ADR for zero closed forward trades",
+ "summary": [
+  "consult_multi was reporting 1 usable opinion out of 5 for diverse5 and the whole cloud consult fleet had been written off as dead. Four defects, all ours: (1) key LABELS matched by exact string while dbpasses.txt now says 'TOGETHER API KEY- DEC52026 (keyid_...)' and 'GITHUB MODELS API KEY_DEC52026 - ...', so together/deepinfra/cloudflare/github_models resolved to nothing; (2) value lines taken verbatim, so the Gemini key carried 70 chars of '# in kilo.jsonc (...)' prose and urllib refused the URL as containing control characters; (3) default models had been retired upstream (qwen3-32b, llama3.1-8b, kimi-k2.6, Hermes-4-405B all absent from live /v1/models) => 404/410 read as 'provider dead'; (4) the response parser assumed content is a str, but gpt-oss-20b and qwen4-35b return content=null with text in reasoning_content, producing a 0-byte answer file and a TypeError",
+  "repair: _KEY_LABELS -> _KEY_PATTERNS (anchored regexes, most-preferred first); _sanitize_key() cuts at '#' and keeps the first token; _content_of() falls back to reasoning_content/reasoning/choice.text and raises an explicit 'empty completion, raise --max-tokens' instead of returning ''; gemini parser reports finishReason/blockReason instead of KeyError; github models endpoint moved from the dead models.inference.ai.azure.com to models.github.ai; defaults replaced with models that ANSWERED a completion, not merely appear in the listing (nvidia lists google/gemma-3-12b-it and returns 404 for it); presets now carry only verified providers; --list prints a live/blocked status per provider",
+  "verified live: --fanout diverse5 = 5/5 real answers (90-247 chars each), was 1/5. Remaining failures are account-level, not key-level: cerebras 402 free quota gone, huggingface 402 pre-paid credits, deepinfra 402 balance, aimlapi 403 ALL_TIME_LIMIT_EXCEEDED, hypereal 402 (199 of 200 minimum), fireworks has no key in the file, mistral transient 429",
+  "antigravity_review_Nov192026 T4: root cause is that check_T4 requires matched>=400 while ledger_reconcile sampled 600 and matched 352 (58.7%) - 600 x 0.587 = 352, so the SAMPLE was the cap and no ledger repair could have cleared the floor. Fixed: --sample 0 now measures every valid trade (report records sample_mode/eligible/matched_pct_of_sampled); path_for_any() falls back adj->raw so a raw-panel-only symbol is no longer no_price_file; tradeable_next_open no longer requires a bar on the stamped day (it reads the first bar AFTER each stamp, so weekend/holiday stamps were excluded for a condition the gate never checks); same-bar misses moved to convention_unmeasurable so `excluded` no longer contradicts `matched`; no_bar_after_entry_or_exit split into entry_after_last_cached_bar / exit_after_last_cached_bar / no_bar_between_entry_and_exit with cache_edge.last_cached_bar published so a stale panel is visible as such",
+  "T4 verified on a synthetic fixture (980 trades, one symbol adj-only, one raw-only, 327 Saturday-stamped): matched=980/980, within=100.0, check_T4 -> True, and --sample 600 still yields matched=600. The real docs/ledger_reconciliation.json was NOT regenerated: this clone has no price cache (diag/edge/data is local and uncommitted), so 352/600 stands as the last real measurement",
+  "T4 does not go green on this: within_pct is still 17.6% against an 80% hurdle. What changed is that coverage is now measurable at all, which is the precondition for any re-pricing decision",
+  "ADR docs/adr/0001-zero-closed-forward-trades.md (same branch): keep PASS <=> fresh and closed>0, add PENDING as a third REPORTED state that still blocks (--strict exit 3), emitted only when closed==0 AND fresh AND at least one runnable registry row (a stale file or unparseable registry stays FAIL), carrying closes_required/opened_at/days_elapsed/deadline_days and escalating to FAIL past the deadline. Registry progress is displayed beside the gate, never as credit. Rejected: skip-on-zero, closed>=0, and counting paper/backtest rows as closes"
+ ],
+ "decisions": [
+  "do not push fix/t4-price-reconciliation-coverage or open the PR without an explicit go-ahead; the commit is local only",
+  "do not fabricate coverage numbers: without the price panel the honest output is the code fix plus the fixture proof, and the published 352/600 stays labelled as the last real measurement",
+  "do not modify the T4 predicate (within>=80, matched>=400, median<=26) - only the measurement was defective; greening a gate by moving its threshold is the failure mode we keep rejecting",
+  "account-blocked providers (cerebras/huggingface/deepinfra/aimlapi/hypereal/fireworks) stay in PROVIDERS with an explicit status string rather than being deleted, so a top-up restores them without re-diagnosis",
+  "the ADR is a proposal only; check_T1 was not changed"
+ ],
+ "files": [
+  "findtorontoevents_antigravity.ca: tools/consult_multi.py",
+  "findtorontoevents_antigravity.ca: updates/2026-12-07-consult-multi-repair-and-t4-coverage.md",
+  "antigravity_review_Nov192026: tools/ledger_reconcile.py",
+  "antigravity_review_Nov192026: docs/fill_convention.md",
+  "antigravity_review_Nov192026: docs/adr/0001-zero-closed-forward-trades.md"
+ ],
+ "checks": [
+  "python3 -m py_compile tools/consult_multi.py -> OK; --list renders with per-provider status",
+  "live --fanout diverse5 -> 5 files, 90-247 chars, no ERROR entries (baseline: 1 valid answer + 1 empty + 3 errors)",
+  "provider sweep: /v1/models for 10 providers + a real completion per candidate default; nvidia google/gemma-3-12b-it listed but 404, which is why the default is nemotron-3.5-bolt-e4b",
+  "python3 -m py_compile tools/ledger_reconcile.py -> OK",
+  "fixture run: default sample matched=980/980 within=100.0; --sample 600 matched=600; check_T4() -> True (within=100.0 matched=980 median_cost=0.0 fill_convention=documented)",
+  "not run: real reconciliation (no price cache on this box); no CI on the antigravity branch (unpushed)"
+ ],
+ "paper_only": true
+}
