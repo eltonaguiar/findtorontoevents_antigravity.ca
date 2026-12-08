@@ -5,8 +5,9 @@
 #
 #   lint   JavaScript parses (acorn — already a devDependency, no new tool needed)
 #          Python compiles — every tracked .py except a short, commented exclusion list
+#          no undefined names (ruff F821) — every tracked .py, via tools/f821_gate.py
 #          all workflow YAMLs are valid YAML with a trigger and jobs
-#          Python style (ruff E9/F63/F7) on the .py files a push touched, when it touched any
+#          Python style (ruff E9/F63/F7/F821) on the .py files a push touched, when it touched any
 #
 # Every lint gate writes its own count to the run summary, and a closing step states the
 # boundary. "CI green" therefore means "these gates ran and these are their counts", never
@@ -200,6 +201,14 @@ jobs:
           sys.exit(1 if failures else 0)
           PY
 
+      - name: Lint — no undefined names (ruff F821, whole tree)
+        # A compile gate cannot see `X.extend(bx_picks)` when bx_picks is never
+        # bound: the file parses. This is the gate that catches it before the
+        # code path runs in production. tools/f821_gate.py scans every tracked
+        # .py (skipping git symlinks and the non-runnable reference fragments)
+        # and exits 2, never 0, when it cannot measure.
+        run: python3 tools/f821_gate.py --root .
+
       - name: Lint — workflow YAML is valid
         run: |
           python3 - <<'PY'
@@ -232,6 +241,26 @@ jobs:
                            f"{len(bad)} invalid\n")
           sys.exit(1 if bad else 0)
           PY
+
+      - name: Lint — no dead github.event.schedule guard
+        # Same scanner the registry audit uses; fails when a guard compares a cron
+        # the workflow does not declare, or `contains()` a literal no cron contains.
+        run: python3 scripts/schedule_guard_lint.py --root .
+
+      - name: Lint — concurrency queue (shared groups / runs longer than their cron)
+        # Two failures, both invisible in the UI until now:
+        #   * one constant (non-templated) `group:` name declared by more than one
+        #     workflow where any declaration lacks `queue: max` — the default
+        #     one-deep queue cancels and REPLACES the pending run, so the dropped
+        #     trigger never creates a job and reports nothing at all;
+        #   * `queue: max` next to `cancel-in-progress: true`, which GitHub rejects
+        #     as a workflow validation error (the workflow then never runs).
+        # Warnings compare each workflow's measured median duration against its own
+        # shortest cron interval. Those medians are real `actions/runs` data from
+        # docs/review_2026-12-08/concurrency_durations.json (produced by
+        # scripts/measure_workflow_durations.py) — no network call in CI, and no
+        # guessed duration like the "30-35min" comment this replaces.
+        run: python3 scripts/concurrency_queue_lint.py --root .
 
       - name: Lint — Python style, changed files only
         env:
@@ -279,8 +308,8 @@ jobs:
           fi
           echo "linting changed Python files (base=$base):"
           printf '  %s\n' $files
-          python3 -m ruff check --select E9,F63,F7 --output-format=concise $files
-          echo "- **Python style (ruff E9,F63,F7):** ran on $(printf '%s\n' $files | wc -l) changed .py file(s) (base=$base)" >> "$GITHUB_STEP_SUMMARY"
+          python3 -m ruff check --select E9,F63,F7,F821 --output-format=concise $files
+          echo "- **Python style (ruff E9,F63,F7,F821):** ran on $(printf '%s\n' $files | wc -l) changed .py file(s) (base=$base)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Coverage note — what "CI green" does and does not mean
         # Always runs so the reader sees the boundary even when a gate above failed.

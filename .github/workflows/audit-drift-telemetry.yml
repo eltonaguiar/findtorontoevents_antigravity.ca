@@ -99,12 +99,23 @@ jobs:
             -OutputPromPath audit_dashboard/data/drift_metrics.prom
 
       - name: Pending SPA governance check
+        # Warn-only during the 7-day shadow period: the scan's exit 1 means "7
+        # strategies below the WR floor", which is a report, not a pipeline
+        # failure yet. Recorded as a ::warning:: so the log carries the verdict;
+        # continue-on-error used to do this by printing `##[error]` and reporting
+        # the step as success (run 47999406165, stage 412/516).
         run: |
-          python tools/pending_spa_scan.py --fail-on-alert --wr-threshold 25
-        continue-on-error: true   # warn-only; flip to false after 7-day shadow period
+          set -uo pipefail
+          if ! python tools/pending_spa_scan.py --fail-on-alert --wr-threshold 25; then
+            echo "::warning title=SPA governance::pending_spa_scan.py reported drift (non-zero exit) -- warn-only during the shadow period; flip this step to a hard gate to block the pipeline"
+          fi
 
       - name: Data source health check (C-008)
+        # Warn-only by design: an exchange outage must not fail the drift report.
+        # Explicit ::warning:: instead of continue-on-error, which turned the same
+        # failure into a green step with an `##[error]` line in its log.
         run: |
+          set -uo pipefail
           python -c "
           import urllib.request, sys, time
           endpoints = [
@@ -124,8 +135,9 @@ jobs:
           if failures:
               print(f'WARNING: {len(failures)} data source(s) unreachable: {failures}')
               sys.exit(1)
-          "
-        continue-on-error: true   # warn-only; alert via artifact, do not block pipeline
+          " || {
+            echo "::warning title=data-source health::at least one data source is unreachable -- warn-only, the drift report is still published"
+          }
 
       - name: Upload telemetry artifacts
         if: always()

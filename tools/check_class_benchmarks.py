@@ -9,6 +9,7 @@ artifact unpublishable.
 
   python3 tools/check_class_benchmarks.py                     # verify the hub
   python3 tools/check_class_benchmarks.py --hub other.json    # verify a mirror
+  python3 tools/check_class_benchmarks.py --check-panels      # + panels on disk
   python3 tools/check_class_benchmarks.py --json              # machine-readable
 
 Exit 0 = every benchmarked row names a series belonging to its own asset class,
@@ -34,7 +35,7 @@ def load_map(path=MAP):
     return classes, no_class
 
 
-def check(payload, classes, no_class, hub_dir=None):
+def check(payload, classes, no_class, root=None):
     """Return (errors, warnings, summary). errors make the gate exit non-zero."""
     errors, warnings = [], []
     rows = payload.get("strategies")
@@ -61,11 +62,13 @@ def check(payload, classes, no_class, hub_dir=None):
                               % (cls, rec.get("series"), series))
             if not (rec.get("window") or (rec.get("series_start") and rec.get("series_end"))):
                 errors.append("class_benchmarks[%s] publishes no window/series span" % cls)
-            if hub_dir and rec.get("published_panel"):
-                pth = os.path.join(hub_dir, "..", "..", rec["published_panel"])
-                if not os.path.exists(os.path.normpath(pth)):
-                    warnings.append("class_benchmarks[%s].published_panel %s is missing "
-                                    "from the repo" % (cls, rec["published_panel"]))
+            if root and rec.get("published_panel"):
+                # Only verify the file when the caller names the tree that should
+                # hold it: a hub checked out elsewhere (a mirror, a downloaded copy)
+                # must not raise phantom "missing panel" warnings.
+                if not os.path.exists(os.path.join(root, rec["published_panel"])):
+                    errors.append("class_benchmarks[%s].published_panel %s is missing "
+                                  "from %s" % (cls, rec["published_panel"], root))
     counts = {}
     for r in rows:
         cls = str(r.get("asset_class") or "").upper()
@@ -114,12 +117,15 @@ def main():
     ap.add_argument("--hub", default=DEFAULT_HUB)
     ap.add_argument("--map", default=MAP)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--check-panels", action="store_true",
+                    help="also require every class_benchmarks[].published_panel file to "
+                         "exist under the repo root this tool lives in")
     a = ap.parse_args()
     classes, no_class = load_map(a.map)
     with open(a.hub, encoding="utf-8") as fh:
         payload = json.load(fh)
     errors, warnings, summary = check(payload, classes, no_class,
-                                      hub_dir=os.path.dirname(os.path.abspath(a.hub)))
+                                      root=ROOT if a.check_panels else None)
     if a.json:
         print(json.dumps({"ok": not errors, "errors": errors, "warnings": warnings,
                           "summary": summary}, indent=2))

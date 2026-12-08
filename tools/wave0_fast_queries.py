@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Fast Wave 0 queries -- one connection, one query each, using indexes."""
-import pymysql, sys
+import os
+import sys
+
+import pymysql
 
 DB = dict(host="mysql.50webs.com", port=3306, user="ejaguiar1_stocks",
           password=os.environ.get("DB_PASS_STOCKS", ""), database="ejaguiar1_stocks",

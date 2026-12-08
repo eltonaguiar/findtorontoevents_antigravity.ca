@@ -44,6 +44,15 @@ warnings.filterwarnings("ignore")
 
 BINANCE_BASE = "https://api.binance.com"
 BINANCE_FUTURES = "https://fapi.binance.com"
+# Mirrors used when the primary host returns HTTP 451 (US runners). Kept local so
+# this standalone script does not depend on alpha_engine being importable.
+BINANCE_FALLBACK_URLS = [
+    "https://data-api.binance.vision",
+    "https://api.binance.us",
+    "https://api1.binance.com",
+    "https://api2.binance.com",
+    "https://api3.binance.com",
+]
 
 YF_TO_BINANCE = {
     "BTC-USD": "BTCUSDT",  "ETH-USD": "ETHUSDT",  "SOL-USD": "SOLUSDT",

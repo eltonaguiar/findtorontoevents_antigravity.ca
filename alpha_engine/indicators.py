@@ -431,10 +431,10 @@ def stochastic_rsi(close: pd.Series, period: int = 14, smooth_k: int = 3, smooth
     """Stochastic RSI – combines RSI and Stochastic oscillator.
     Returns DataFrame with columns 'k' and 'd'.
     """
-    rsi = ta.rsi(close, period)
-    min_rsi = rsi.rolling(period).min()
-    max_rsi = rsi.rolling(period).max()
-    k = 100 * (rsi - min_rsi) / (max_rsi - min_rsi).replace(0, np.nan)
+    rsi_series = rsi(close, period)
+    min_rsi = rsi_series.rolling(period).min()
+    max_rsi = rsi_series.rolling(period).max()
+    k = 100 * (rsi_series - min_rsi) / (max_rsi - min_rsi).replace(0, np.nan)
     k = k.ewm(alpha=1/ smooth_k, adjust=False).mean()
     d = k.ewm(alpha=1/ smooth_d, adjust=False).mean()
     return pd.DataFrame({"k": k, "d": d})

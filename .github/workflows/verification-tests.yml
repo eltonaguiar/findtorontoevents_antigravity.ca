@@ -17,7 +17,7 @@
 #   3. the claim-retirement change itself (4f740be3a73, PR #1097), merged ungated.
 #
 # WHY THE WORKFLOW IS NAMED "Consistency Guards" AND NOT "Verification Tests"
-# It runs TEN files (the guard set in GUARD_FILES below, ~135 assertions, ~5 s).
+# It runs ELEVEN files (the guard set in GUARD_FILES below, ~135 assertions, ~5 s).
 # The repo holds ~800 tests/test_*.py files and no workflow executed the other
 # ~790; a badge reading "Verification Tests / success" therefore claimed a suite
 # result it never measured (audit 2026-12-08, issue #1551). The rename makes the
@@ -91,6 +91,10 @@ name: Consistency Guards
       # The scope measurement and its own test: editing either must re-run this.
       - 'tools/collect_test_inventory.py'
       - 'tests/test_collect_test_inventory.py'
+      # The audit-dashboard push backoff: its floor test guards the script, so
+      # editing either must re-run the gate (a guard outside CI guards nothing).
+      - '.github/scripts/push_with_cadence_backoff.sh'
+      - 'tests/test_push_with_cadence_backoff.py'
       # Editing this gate must re-run it.
       - '.github/workflows/verification-tests.yml'
   push:
@@ -124,6 +128,8 @@ name: Consistency Guards
       - 'docs/**'
       - 'tools/collect_test_inventory.py'
       - 'tests/test_collect_test_inventory.py'
+      - '.github/scripts/push_with_cadence_backoff.sh'
+      - 'tests/test_push_with_cadence_backoff.py'
       - '.github/workflows/verification-tests.yml'
   workflow_dispatch:
 
@@ -146,10 +152,11 @@ jobs:
       # The guard set, defined ONCE. Both the pytest run and the collect-only
       # measurement expand this variable, so the counts in the job summary can
       # never describe a different list than the one executed.
-      # These ten files are fast (~5 s in CI) and they guard exactly the drift
-      # class this repo keeps finding: claim polarity, capacity model, tally
-      # consistency, PMC promotion flags, dossier citations, coverage labels,
-      # coverage caveats and the excluded-cohort summary + wiring.
+      # These eleven files are fast (~5 s in CI) and they guard exactly the
+      # drift class this repo keeps finding: claim polarity, capacity model,
+      # tally consistency, PMC promotion flags, dossier citations, coverage
+      # labels, coverage caveats, the excluded-cohort summary + wiring, and the
+      # audit-dashboard push backoff's cadence floor.
       GUARD_FILES: >-
         tests/test_verify_peer_claims.py
         tests/test_capacity_model.py
@@ -161,6 +168,7 @@ jobs:
         tests/test_excluded_cohorts_summary.py
         tests/test_excluded_rows_wiring.py
         tests/test_check_excluded_summary.py
+        tests/test_push_with_cadence_backoff.py
     steps:
       - name: Checkout
         # Depth-1 clone. A full-history fetch of this ~500MB repo does not
@@ -168,7 +176,7 @@ jobs:
         # tests build their own throwaway repos in tmp_path, so they need no
         # ancestry from this checkout -- they only need an `origin/main` ref to
         # exist, which the next step provides. Submodules are not needed.
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
         with:
           submodules: false
 
@@ -247,6 +255,11 @@ jobs:
           # Positive evidence that the summary was appended to, even when the
           # tool exited 2: a measurement nobody can read is not a measurement.
           echo "job summary now: $(wc -c < "$GITHUB_STEP_SUMMARY") bytes"
+          # Each step gets its own summary file (GitHub concatenates them for the
+          # run page), so the content must be printed HERE, in the step that
+          # wrote it -- a later step would cat an empty file.
+          echo "--- job summary (as rendered on the run page) ---"
+          cat "$GITHUB_STEP_SUMMARY"
 
       - name: Verdict
         # The guards are the gate; the scope measurement is the published claim.
@@ -267,8 +280,4 @@ jobs:
           if [ "$scope_rc" != "0" ]; then
             echo "::warning::Test-scope measurement was INCOMPLETE (exit ${scope_rc}); the collected count in the summary is NOT the tree total."
           fi
-          # Print what the run page renders: the log then carries the summary
-          # itself, not a promise that one exists.
-          echo "--- job summary written by this run ---"
-          cat "$GITHUB_STEP_SUMMARY" || true
           echo "OK: consistency guards passed; scope counts are in the job summary."

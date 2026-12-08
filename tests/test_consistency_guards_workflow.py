@@ -30,8 +30,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BASH = shutil.which("bash") or "bash"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "verification-tests.yml"
 
-# The ten guards the gate has always run. Pinned here so a future edit that
+# The guards the gate has always run. Pinned here so a future edit that
 # silently drops one (to make room for a full-suite run, say) fails the suite.
+# 2026-12-08: the audit-dashboard push-backoff floor test joined the set, so a
+# revert to the 15/45/120 s schedule now fails CI instead of shipping silently.
 EXPECTED_GUARDS = [
     "tests/test_verify_peer_claims.py",
     "tests/test_capacity_model.py",
@@ -43,6 +45,7 @@ EXPECTED_GUARDS = [
     "tests/test_excluded_cohorts_summary.py",
     "tests/test_excluded_rows_wiring.py",
     "tests/test_check_excluded_summary.py",
+    "tests/test_push_with_cadence_backoff.py",
 ]
 
 
@@ -80,7 +83,7 @@ def test_still_runs_on_push_and_dispatch_on_main(workflow):
     assert on["pull_request"]["branches"] == ["main"]
 
 
-def test_guard_set_is_declared_once_and_is_the_existing_ten(job):
+def test_guard_set_is_declared_once_and_is_the_pinned_list(job):
     guards = job["env"]["GUARD_FILES"].split()
     assert guards == EXPECTED_GUARDS
     for rel in guards:
@@ -97,8 +100,8 @@ def test_guard_step_expands_the_variable_instead_of_inlining_files(job):
     assert "tests/test_" not in run
 
 
-def test_guard_step_keeps_running_the_ten_files(job):
-    """The scope fix must not weaken the gate: the ten guards still execute."""
+def test_guard_step_keeps_running_every_pinned_file(job):
+    """The scope fix must not weaken the gate: every pinned guard still executes."""
     run = next(s["run"] for s in _steps(job) if "pytest $GUARD_FILES" in s.get("run", ""))
     assert "-q" in run
     # Never skip/deselect the guards to make room for the measurement.

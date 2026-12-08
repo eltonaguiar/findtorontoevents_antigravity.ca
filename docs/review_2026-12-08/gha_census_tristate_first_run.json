@@ -1,0 +1,224 @@
+{
+ "schema": "gha-census-tri-state-first-run/v1",
+ "generated_utc": "2026-12-08T13:52:00Z",
+ "card": "t_289092ce",
+ "verdict": "The three-state census ran on main after the fetch_jobs change. RUN_QUERY_FAILED=0 and JOBS_QUERY_FAILED=0 (no unverified queries), SILENT_ERROR=1 (detector live, not silent), no masked_steps key and no MASKED_STEP_FAILURE finding anywhere in the artifact. The third state was proved reachable with a stubbed 500 on the jobs endpoint (2/2 rows jobs_query=failed) and with unit tests. An exhausted quota now exits 3 with an explicit message instead of publishing a census.",
+ "code_landed": {
+  "commits_on_main": [
+   "12dc36a6 (cherry-picked as c1cc8126d10b) fix(gha-audit): abort loudly on an exhausted quota, never publish one failure as hundreds",
+   "6542faec1088 fix(gha-audit): abort on the first exhausted response instead of burning the retry window",
+   "e60f61* feat(gha-audit): publish a per-code finding distribution so a class that stops being reported shows as a delta"
+  ],
+  "changed_files": [
+   "scripts/gha_workflow_audit.py",
+   "tests/test_gha_workflow_audit_quota_abort.py",
+   "tests/test_gha_workflow_audit_jobs_tri_state.py",
+   "updates/2026-12-08-gha-audit-quota-abort-loud.md"
+  ],
+  "tests": {
+   "files": [
+    "tests/test_gha_workflow_audit_jobs_tri_state.py",
+    "tests/test_gha_workflow_audit_never_run.py",
+    "tests/test_gha_workflow_audit_quota_abort.py"
+   ],
+   "passed": 36,
+   "command": "pytest ... -p no:playwright (the repo defines --browser twice)"
+  }
+ },
+ "census": {
+  "source": "actions run 48072901622 (workflow_dispatch, gha-workflow-audit.yml)",
+  "run_url": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/48072901622",
+  "head_sha": "337c6bb44961948548dd33db6a90ab820b786191",
+  "generated_at": "2026-12-08T13:46:12+00:00",
+  "workflows_audited": 432,
+  "api_calls": 633,
+  "budget_exhausted": false,
+  "logs_scanned": 78,
+  "run_query_failed_count": 0,
+  "jobs_query_failed_count": 0,
+  "silent_error_count": 1,
+  "masked_steps_key_present": false,
+  "masked_step_failure_findings": 0,
+  "severity_counts": {
+   "LOW": 60,
+   "OK": 360,
+   "HIGH": 9,
+   "MED": 3
+  },
+  "jobs_query_states": {
+   "ok": 140,
+   "not_queried": 292
+  },
+  "run_query_states": "no RUN_QUERY_FAILED rows; never_run_tier.query_state=verified",
+  "finding_distribution": {
+   "OK": 360,
+   "HEAD_UNCOVERED_PATHFILTERED": 22,
+   "DISABLED": 11,
+   "GHOST_RECORD": 8,
+   "FAILED": 7,
+   "CONCLUSION_FAILURE": 6,
+   "SKIPPED_CONDITIONAL": 5,
+   "GHOST_MANAGED": 4,
+   "PR_ONLY_NEVER_RUN": 4,
+   "NO_RUNS_REUSABLE": 3,
+   "HEAD_UNCOVERED": 2,
+   "RUNNING_LONG": 2,
+   "SUPERSEDED_CANCEL": 2,
+   "CONCLUSION_CANCELLED": 1,
+   "MANUAL_NEVER_RUN": 1,
+   "NEVER_RUN": 1,
+   "ONEOFF_DORMANT": 1,
+   "SILENT_ERROR": 1,
+   "STALE": 1
+  }
+ },
+ "third_state_proof": {
+  "unit_tests": [
+   "test_fetch_jobs_returns_none_on_non_200",
+   "test_stubbed_failed_jobs_query_produces_jobs_query_failed (row jobs_query=failed, severity MED, no masked_steps)",
+   "test_fetch_jobs_reraises_when_budget_exhausted"
+  ],
+  "scratch_run": {
+   "source": "local run of scripts/gha_workflow_audit.py on main with api_json stubbed to return 500 for any /jobs call",
+   "workflows": 2,
+   "stubbed_jobs_calls": 2,
+   "jobs_query_failed_count": 2,
+   "rows": [
+    {
+     "workflow": "gha-quality-framework",
+     "jobs_query": "failed",
+     "severity": "HIGH",
+     "findings": [
+      "CONCLUSION_FAILURE",
+      "FAILED",
+      "JOBS_QUERY_FAILED"
+     ]
+    },
+    {
+     "workflow": "GHA Skipped-Run Gate",
+     "jobs_query": "failed",
+     "severity": "MED",
+     "findings": [
+      "JOBS_QUERY_FAILED"
+     ]
+    }
+   ],
+   "masked_steps_key_present": false,
+   "masked_step_failure_findings": 0
+  }
+ },
+ "quota_abort_proof": {
+  "live": {
+   "when_utc": "2026-12-08T13:07Z",
+   "quota": {
+    "limit": 5000,
+    "used": 5000,
+    "remaining": 0
+   },
+   "command": "python scripts/gha_workflow_audit.py --repo eltonaguiar/findtorontoevents_antigravity.ca --branch main --out <tmp> --no-logs",
+   "exit_code": 3,
+   "elapsed_s": 0.5,
+   "stdout": "",
+   "stderr": [
+    "::warning::audit: rate limit floor reached (remaining=0); stopping the census - no partial census will be published",
+    "::error::audit aborted before publishing a census: rate limit floor reached",
+    "::error::No counts were produced. This is NOT a zero-failure census: the API was not read. Re-run once the GitHub API quota resets."
+   ],
+   "artifact_written": false,
+   "retry_sleep_s": 0
+  },
+  "unit_tests": [
+   "test_exhausted_quota_aborts_the_census_instead_of_marking_rows (aborts on the first runs query, no artifact)",
+   "test_main_exits_3_with_an_explicit_message_when_the_audit_aborts (exit 3, ::error:: text, job summary)",
+   "test_main_still_publishes_counts_on_a_completed_census",
+   "test_api_json_aborts_on_the_first_exhausted_response_without_sleeping",
+   "test_fetch_runs_reraises_when_budget_exhausted",
+   "test_fetch_jobs_reraises_when_budget_exhausted"
+  ]
+ },
+ "delta": {
+  "versus_221_era_census_47765243096": {
+   "generated_at": "2026-12-07T06:41:59+00:00",
+   "workflows": 425,
+   "OK": "355 -> 360",
+   "HEAD_UNCOVERED_PATHFILTERED": "23 -> 22",
+   "DISABLED": "11 -> 11",
+   "SILENT_ERROR": "7 -> 1",
+   "GHOST_RECORD": "7 -> 8",
+   "DEAD_SCHEDULE_GUARD": "6 -> 0",
+   "explanation": {
+    "SILENT_ERROR": "Explained, and the class is provably live: the one remaining hit is Picks NOW Refresh (green run 48061150313, log '##[error]Commit/push budget 480s exhausted before backoff; aborting'). Of the other six, GHA Failure Digest's marker is reporter-quoted (ends in a backtick) and is now counted in silent_error_guard.ignored_rows instead of as a finding; Audit Drift Telemetry, Backfill Missing Audit Trail Sources, Copy Trader Intelligence, DB Freshness Guardian and World-Class Algorithm Pipeline each produced a newer green run (12:5xZ) whose scanned logs contain no error markers; and Weekly Exhaustive Stock Simulation no longer exists on main (its workflow file was retired), so it is no longer audited. SILENT_ERROR is measured on the latest green run only, so it moves with run timing.",
+    "DEAD_SCHEDULE_GUARD": "The six flagged guards were fixed and gated (docs/review_2026-12-08/six_dead_schedule_guards.json); all six workflows now report without that finding.",
+    "GHOST_RECORD": "7 -> 8: one more registry record has no workflow file on the audited branch."
+   }
+  },
+  "versus_previous_post_tristate_census_48004676381": {
+   "generated_at": "2026-12-08T06:49:45+00:00",
+   "workflows": 432,
+   "distribution_prev": {
+    "OK": 363,
+    "HEAD_UNCOVERED_PATHFILTERED": 22,
+    "DISABLED": 11,
+    "FAILED": 8,
+    "GHOST_RECORD": 8,
+    "CONCLUSION_FAILURE": 7,
+    "GHOST_MANAGED": 4,
+    "PR_ONLY_NEVER_RUN": 4,
+    "NO_RUNS_REUSABLE": 3,
+    "SKIPPED_CONDITIONAL": 3,
+    "HEAD_UNCOVERED": 2,
+    "SUPERSEDED_CANCEL": 2,
+    "CONCLUSION_CANCELLED": 1,
+    "MANUAL_NEVER_RUN": 1,
+    "ONEOFF_DORMANT": 1,
+    "STALE": 1
+   },
+   "distribution_now": {
+    "OK": 360,
+    "HEAD_UNCOVERED_PATHFILTERED": 22,
+    "DISABLED": 11,
+    "GHOST_RECORD": 8,
+    "FAILED": 7,
+    "CONCLUSION_FAILURE": 6,
+    "SKIPPED_CONDITIONAL": 5,
+    "GHOST_MANAGED": 4,
+    "PR_ONLY_NEVER_RUN": 4,
+    "NO_RUNS_REUSABLE": 3,
+    "HEAD_UNCOVERED": 2,
+    "RUNNING_LONG": 2,
+    "SUPERSEDED_CANCEL": 2,
+    "CONCLUSION_CANCELLED": 1,
+    "MANUAL_NEVER_RUN": 1,
+    "NEVER_RUN": 1,
+    "ONEOFF_DORMANT": 1,
+    "SILENT_ERROR": 1,
+    "STALE": 1
+   }
+  }
+ },
+ "known_gap_reported_not_fixed": {
+  "what": "A workflow whose latest run is still in flight (status queued/pending/in_progress, conclusion null) is emitted with findings ['OK'] - a fourth state that reads as clean without any measurement. Its logs cannot be scanned either, so SILENT_ERROR silently loses those rows.",
+  "measured_now": {
+   "rows_with_in_flight_latest_run": 19,
+   "of_which_reported_OK": 17,
+   "examples": [
+    "2hour-challenge",
+    "ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds",
+    "Unified Audit Dashboard",
+    "Baby Strat Real Forward Monitor",
+    "CI Tests",
+    "Copy Trader Forward Test",
+    "crypto intraday sim",
+    "Discord Bot  Persistent",
+    "Full-site JS errors (live)",
+    "Gainer Predictor Scanner"
+   ]
+  },
+  "measured_history": {
+   "48004676381_06_49Z": 40,
+   "48002465518_06_32Z": 13,
+   "47998928942_06_06Z": 8
+  },
+  "why_not_fixed_here": "Out of scope for this card (a new finding code and severity decision); filed as a follow-up card with the measured counts."
+ }
+}

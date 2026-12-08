@@ -65,6 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           freshness_ok=true
+          window_ok=true
           if ! python3 tools/panel_freshness_gate.py \
                 --current docs/strategy_hub/strategies_hub.json \
                 --previous git:HEAD \
@@ -94,6 +95,26 @@ jobs:
           else
             echo "Freshness gate restored the previous hub; the anchor gate has nothing new to vet"
           fi
+          # PAGE-LEVEL benchmark-window gate (2026-12-08 defect). The anchor gate above
+          # reads the HUB JSON only; the defect was in the RENDERED page, which said
+          # "Annualised over its own window" and never printed the window - so 33
+          # distinct SPY values (6.7..20.9) and 8 distinct IWC values (5.0..14.3) each
+          # read as "the" class benchmark. Two IWC figures that looked like a
+          # contradiction (10.7 vs 11.9) were simply two rows over two windows.
+          # tools/check_benchmark_windows.py reads the hub AND the page and fails when a
+          # published benchmark figure does not name its window, so a render regression
+          # cannot be committed by this run.
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_benchmark_windows.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --html docs/strategy_hub/strategies.html; then
+              window_ok=false
+              echo "::error title=benchmark-window regression::a published benchmark figure does not name its window; hub + page restored from HEAD and excluded from this run's commit"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html
+              hub_canonical=false
+            fi
+          fi
+          echo "window_ok=${window_ok}" >> "$GITHUB_OUTPUT"
           echo "hub_canonical=${hub_canonical}" >> "$GITHUB_OUTPUT"
 
       # Commit via the shared helper, NOT a bare `git commit && git push`.
@@ -150,5 +171,9 @@ jobs:
         run: |
           if [ "${{ steps.gate.outputs.freshness_ok }}" != "true" ]; then
             echo "::error title=panel freshness::regen moved a row's latest exit backwards; previous hub kept, incident in docs/strategy_hub/panel_freshness.json and updates/strategy_exploration_$(date -u +%F).md"
+            exit 1
+          fi
+          if [ "${{ steps.gate.outputs.window_ok }}" != "true" ]; then
+            echo "::error title=benchmark-window regression::a rendered benchmark figure did not name its window; previous hub + page kept, so nothing unwindowed was published"
             exit 1
           fi

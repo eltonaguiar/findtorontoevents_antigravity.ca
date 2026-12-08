@@ -411,6 +411,86 @@ def save_pick_file(path: Path, picks: list[dict[str, Any]], label: str) -> None:
         json.dump(cleaned, f, indent=2, default=str)
 
 
+def revive_dormant_strategies(
+    *,
+    mutations_per_parent: int = 8,
+    mutation_rate: float = 0.45,
+    mutation_strength: float = 0.35,
+    min_trades: int = 5,
+    min_wr: float = 55.0,
+    min_total_pnl: float = 0.0,
+    limit: int = 8,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Build revival picks for dormant candidates.
+
+    Extracted from main() so genome/revive_stale_systems.py --include-dormant-strategies
+    can call it without shelling out. Returns (picks, per-candidate summary).
+    """
+    candidates = find_dormant_candidates(
+        min_trades=min_trades, min_wr=min_wr,
+        min_total_pnl=min_total_pnl, limit=limit,
+    )
+    if not candidates:
+        return [], []
+    target_names = {c["strategy"] for c in candidates}
+    local_history = load_local_strategy_history(target_names)
+    dashboard_fallback = load_dashboard_strategy_fallback(target_names)
+    pseudo_system = {"name": "dormant_strategies"}
+    all_picks: list[dict[str, Any]] = []
+    summary: list[dict[str, Any]] = []
+    for candidate in candidates:
+        history_rows = build_history_rows(candidate, local_history, dashboard_fallback)
+        if not history_rows:
+            continue
+        mutations, onchain = create_mutations_for_candidate(
+            candidate, history_rows,
+            mutations_per_parent=mutations_per_parent,
+            mutation_rate=mutation_rate,
+            mutation_strength=mutation_strength,
+        )
+        candidate_picks = convert_mutations_to_picks(mutations, pseudo_system)
+        for pick in candidate_picks:
+            pick["source_system"] = "revival_dormant_strategies"
+            pick["revival_target_strategy"] = candidate["strategy"]
+            pick["revival_parent_systems"] = candidate["systems"]
+            pick["revival_reason"] = "dormant_high_track_record"
+            pick["revival_metrics"] = {
+                "fwd_wr": candidate["fwd_wr"],
+                "fwd_trades": candidate["fwd_trades"],
+                "fwd_total_pnl": candidate["fwd_total_pnl"],
+                "fwd_pf": candidate["fwd_pf"],
+            }
+            if candidate["known_variants"]:
+                pick["known_dna_variants"] = candidate["known_variants"][:5]
+        candidate_picks = apply_quality_filters(candidate_picks)
+        candidate_picks.sort(
+            key=lambda row: (
+                row.get("pick_score", 0.0),
+                row.get("confidence", 0.0),
+                row.get("profit_to_risk", 0.0),
+            ),
+            reverse=True,
+        )
+        kept = 0
+        for pick in candidate_picks:
+            if kept >= 5:
+                break
+            all_picks.append(pick)
+            kept += 1
+        summary.append({
+            "strategy": candidate["strategy"],
+            "systems": candidate["systems"],
+            "history_rows": len(history_rows),
+            "mutations_created": len(mutations),
+            "picks_kept": kept,
+            "known_variants": candidate["known_variants"],
+            "onchain_bias_used": bool(onchain),
+            "kind": "dormant_strategy",
+        })
+    all_picks = apply_quality_filters(all_picks)
+    return all_picks, summary
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Revive dormant high-track-record strategies")
     parser.add_argument("--min-trades", type=int, default=5)
