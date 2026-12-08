@@ -107,20 +107,35 @@ def test_end_to_end_writes_both_artifacts_and_leaves_db_untouched(tmp_path):
     assert db.read_bytes() == before, "the mirror must open mode=ro and change nothing"
 
 
-def test_default_database_list_matches_the_files_on_disk():
-    """A path that silently disappears would make the mirror quietly narrower."""
+def test_default_list_is_well_formed():
+    """The list itself must stay checkable without the databases being present.
+
+    These databases are local state and are NOT tracked by git, so a checkout (and CI)
+    legitimately has none of them. A test that demanded they exist would be red on every
+    clean clone; the invariant that holds everywhere is the shape of the list.
+    """
+    assert sqlite_mirror.DEFAULT_DBS, "an empty default list would mirror nothing silently"
     for rel in sqlite_mirror.DEFAULT_DBS:
-        assert (REPO_ROOT / rel).exists(), "DEFAULT_DBS entry no longer exists: %s" % rel
+        p = Path(rel)
+        assert not p.is_absolute(), "DEFAULT_DBS must be repo-relative: %s" % rel
+        assert p.suffix in (".db", ".sqlite", ".sqlite3"), "not a sqlite file: %s" % rel
+    assert len(set(sqlite_mirror.DEFAULT_DBS)) == len(sqlite_mirror.DEFAULT_DBS), "duplicates"
 
 
-@pytest.mark.parametrize("rel", sqlite_mirror.DEFAULT_DBS)
-def test_every_default_database_opens_read_only(rel):
-    """mode=ro must hold even for a 0-byte file: it opens or errors, never writes."""
-    path = REPO_ROOT / rel
-    if path.stat().st_size == 0:
-        pytest.skip("0-byte database has no schema to open")
-    conn = sqlite_mirror.connect_ro(path)
-    try:
-        conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
-    finally:
-        conn.close()
+def test_default_list_entries_that_exist_do_open_read_only():
+    """Where the databases DO exist, mode=ro must hold (opens or errors, never writes)."""
+    present = [rel for rel in sqlite_mirror.DEFAULT_DBS if (REPO_ROOT / rel).exists()]
+    if not present:
+        pytest.skip("no local databases in this checkout (they are untracked state)")
+    checked = 0
+    for rel in present:
+        path = REPO_ROOT / rel
+        if path.stat().st_size == 0:
+            continue          # no schema to open
+        conn = sqlite_mirror.connect_ro(path)
+        try:
+            conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+        finally:
+            conn.close()
+        checked += 1
+    assert checked >= 1
