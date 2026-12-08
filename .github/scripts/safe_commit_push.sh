@@ -54,6 +54,23 @@ export GIT_HTTP_LOW_SPEED_TIME=999999
 # way. On main - the normal case - this is a no-op change.
 TARGET_BRANCH="${SAFE_PUSH_BRANCH:-${GITHUB_REF_NAME:-main}}"
 
+# A pull_request run has GITHUB_REF_NAME=<number>/merge (or /head), which is NOT a
+# branch. Trusting it verbatim made every PR run of every caller fail with
+# "fatal: couldn't find remote ref 1685/merge", burn the whole retry budget, and - in
+# the tests - redden CI for branches that changed nothing. A PR must never push onto its
+# base branch, so this skips instead of guessing: the data workflows that call this
+# helper are scheduled or push-triggered, where the ref really is a branch.
+case "$TARGET_BRANCH" in
+    */merge|*/head)
+        if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME:-}" = "pull_request_target" ]; then
+            echo "::notice::safe_commit_push: '$TARGET_BRANCH' is a pull-request ref, not a branch - skipping the push (generated data is not published from PR runs)"
+            exit 0
+        fi
+        TARGET_BRANCH="${GITHUB_BASE_REF:-main}"
+        echo "safe_commit_push: '$TARGET_BRANCH' looked like a PR ref; targeting '${TARGET_BRANCH}'"
+        ;;
+esac
+
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
 START_EPOCH=$(date +%s)

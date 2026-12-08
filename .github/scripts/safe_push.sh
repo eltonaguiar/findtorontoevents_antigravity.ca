@@ -38,6 +38,22 @@ REMOTE_URL="${1:-}"
 # branch we are actually on; on main this is a no-op change.
 TARGET_BRANCH="${SAFE_PUSH_BRANCH:-${GITHUB_REF_NAME:-main}}"
 
+# A pull_request run has GITHUB_REF_NAME=<number>/merge (or /head), which is NOT a
+# branch: `git ls-remote origin refs/heads/1685/merge` fails, the retry budget burns, and
+# the step reports a push failure for a branch nobody asked it to push. PRs must not
+# publish onto their base branch, so this skips; scheduled and push-triggered callers -
+# the ones that actually publish - always see a real branch name here.
+case "$TARGET_BRANCH" in
+    */merge|*/head)
+        if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME:-}" = "pull_request_target" ]; then
+            echo "::notice::safe_push: '$TARGET_BRANCH' is a pull-request ref, not a branch - skipping the push"
+            exit 0
+        fi
+        TARGET_BRANCH="${GITHUB_BASE_REF:-main}"
+        echo "safe_push: '$TARGET_BRANCH' looked like a PR ref; targeting '${TARGET_BRANCH}'"
+        ;;
+esac
+
 # --- Stale-checkout deletion guard ---
 # 2026-11-26: a bot job with a stale index committed a broad `git add` and staged every
 # file created after its checkout as a DELETION. Commit 808f812f removed 807 paths in one

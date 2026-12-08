@@ -97,7 +97,15 @@ exec "$REAL_GIT" "$@"
     monkeypatch.setenv("CALL_LOG", str(log))
 
     def run(worker, message="", rejects=0, false_success=False):
-        env = dict(os.environ, REJECT_MESSAGE=message, REJECT_COUNT=str(rejects),
+        # Hermetic: a GitHub runner exports GITHUB_REF_NAME=<n>/merge inside the test
+        # process, and passing os.environ straight through made the helper target a
+        # ref that does not exist ("couldn't find remote ref 1685/merge") on every PR.
+        # These tests are about the retry/verify logic, so the ref environment is
+        # cleared here and exercised explicitly by the PR-ref tests instead.
+        env = {k: v for k, v in os.environ.items()
+               if k not in {"GITHUB_REF_NAME", "GITHUB_HEAD_REF", "GITHUB_BASE_REF",
+                            "GITHUB_REF", "GITHUB_EVENT_NAME", "SAFE_PUSH_BRANCH"}}
+        env.update(REJECT_MESSAGE=message, REJECT_COUNT=str(rejects),
                    FALSE_SUCCESS=str(int(false_success)))
         result = subprocess.run(
             ["bash", str(HELPER), "generated update", "generated.json"],
@@ -280,3 +288,25 @@ def test_index_only_mode_is_off_by_default(repositories, runner):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Index-only" not in result.stdout
     assert [line for line in calls.read_text().splitlines() if line.startswith("pull")]
+
+def test_pr_ref_is_not_treated_as_a_branch(repositories, runner, tmp_path):
+    """A pull_request run has GITHUB_REF_NAME=<n>/merge, which is not a branch.
+
+    Before 2026-12-08 the helper trusted it verbatim, so on every PR it ran
+    `git ls-remote origin refs/heads/1685/merge`, failed, burned the whole retry
+    budget and reddened CI for branches that changed nothing. A PR must not publish
+    onto its base branch, so the helper skips with a notice instead.
+    """
+    remote, _, worker = repositories
+    env = {k: v for k, v in os.environ.items()
+           if k not in {"SAFE_PUSH_BRANCH", "GITHUB_BASE_REF", "GITHUB_HEAD_REF"}}
+    env.update(GITHUB_REF_NAME="1685/merge", GITHUB_EVENT_NAME="pull_request",
+               REJECT_COUNT="0", REJECT_MESSAGE="", FALSE_SUCCESS="0")
+    before = git(remote, "rev-parse", "main")
+    result = subprocess.run(
+        ["bash", str(HELPER), "generated update", "generated.json"],
+        cwd=worker, env=env, text=True, capture_output=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pull-request ref" in (result.stdout + result.stderr)
+    assert git(remote, "rev-parse", "main") == before, "a PR run must not move the remote"
