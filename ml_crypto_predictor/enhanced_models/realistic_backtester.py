@@ -15,13 +15,19 @@ References:
 - Bailey & Lopez de Prado (2014) "The Deflated Sharpe Ratio"
 """
 
+import sqlite3
 import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from dataclasses import dataclass, field
 from typing import List, Optional, Callable, Tuple, Dict
 
 from .config import V4_CONFIG, get_slippage
+
+# Repo-root crypto_data.db, the DB every trainer/backtester in this package reads.
+DB_PATH = Path(__file__).resolve().parents[2] / "crypto_data.db"
 
 
 @dataclass

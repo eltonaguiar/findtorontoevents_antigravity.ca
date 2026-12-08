@@ -37,7 +37,10 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:  # pandas is annotation-only here; the module is pure numpy at runtime
+    import pandas as pd
 
 import numpy as np
 

@@ -257,3 +257,33 @@ def test_quoted_only_hit_does_not_raise_silent_error(monkeypatch, tmp_path):
     assert "SILENT_ERROR" not in row["findings"]
     assert row["log_hits"][audit_mod.IGNORED_MARKER_KEY]
     assert result["silent_error_guard"]["ignored_rows"][0]["workflow"] == "Stub Workflow"
+
+def test_markdown_publishes_finding_distribution_so_a_disappearing_class_shows():
+    """A class that stops being reported must be visible on the summary itself.
+
+    MASKED_STEP_FAILURE read 0/425 for months while the text scan saw 7. Only a
+    per-code count on the rendered summary makes that kind of silent loss a
+    number a reader can compare against the previous census.
+    """
+    rows = [
+        {"severity": "OK", "workflow": "A", "state": "active", "findings": ["OK"],
+         "run": {}, "age_hours": 1.0, "cadence_hours": 24.0, "path": "a.yml", "id": 1},
+        {"severity": "MED", "workflow": "B", "state": "active",
+         "findings": ["JOBS_QUERY_FAILED", "SILENT_ERROR"], "run": {}, "age_hours": 1.0,
+         "cadence_hours": 24.0, "path": "b.yml", "id": 2},
+        {"severity": "LOW", "workflow": "C", "state": "active",
+         "findings": ["JOBS_QUERY_FAILED"], "run": {}, "age_hours": 1.0,
+         "cadence_hours": 24.0, "path": "c.yml", "id": 3},
+    ]
+    result = {
+        "generated_at": "2026-12-08T00:00:00+00:00", "repo": "owner/repo", "branch": "main",
+        "head_sha": "deadbeef", "workflow_count": 3, "severity_counts": {"OK": 1, "MED": 1, "LOW": 1},
+        "api_calls": 3, "budget_exhausted": False, "logs_scanned": 0,
+        "run_query_failed_count": 0, "jobs_query_failed_count": 2,
+        "silent_error_guard": {"ignored_rows": []}, "never_run_tier": {}, "workflows": rows,
+    }
+    md = audit_mod.render_markdown(result)
+    dist_line = next(l for l in md.splitlines() if l.startswith("- finding distribution:"))
+    assert "JOBS_QUERY_FAILED=2" in dist_line
+    assert "SILENT_ERROR=1" in dist_line
+    assert "OK=1" in dist_line

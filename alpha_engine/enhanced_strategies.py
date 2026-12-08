@@ -41,12 +41,28 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import numpy as np
-try:
+# pandas is required, not optional: pd.isna / pd.DataFrame / pd.to_numeric are
+# called in six of the ten strategy bodies and in the __main__ demo below (the
+# other four carry pd only in annotations).  Without this import every pd call
+# raised NameError, but the raise was invisible: each strategy
+# wraps its loop in `except Exception: continue`, and crypto_strategies.py merges
+# this registry behind `except ImportError: pass` (a guard a NameError never hits,
+# because `from __future__ import annotations` keeps the pd.Series annotations
+# unevaluated at import time).  pandas==2.1.4 is already pinned in requirements.txt.
+import pandas as pd
+
+try:  # flat layout: `python alpha_engine/scanner.py` puts alpha_engine/ on sys.path
     from config import CRYPTO_SYMBOLS, ALL_SYMBOLS
     from indicators import rsi, sma, ema, atr, adx, bollinger_bands, volume_ratio
-except ImportError:
-    CRYPTO_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "DOGEUSDT", "XRPUSDT", "AVAXUSDT", "LINKUSDT"]
-    ALL_SYMBOLS = CRYPTO_SYMBOLS
+except ImportError:  # package layout: `import alpha_engine.enhanced_strategies`
+    # Previously this branch substituted a hard-coded symbol list and left
+    # rsi/ema/atr/adx/bollinger_bands/volume_ratio undefined -- so under the
+    # package import path all ten strategies NameError'd on `rsi` as well, again
+    # swallowed.  Resolve the same two modules inside the package instead; if they
+    # are missing, let ImportError propagate so crypto_strategies.py's guard can
+    # actually fire instead of registering ten dead callables.
+    from alpha_engine.config import CRYPTO_SYMBOLS, ALL_SYMBOLS
+    from alpha_engine.indicators import rsi, sma, ema, atr, adx, bollinger_bands, volume_ratio
 
 
 # ---------------------------------------------------------------------------
@@ -324,10 +340,11 @@ def anti_confluence_contrarian(data: dict[str, pd.DataFrame],
             low = df["Low"]
 
             # Detect choppy regime via Bollinger Band width
-            bb = bollinger_bands(close, period=20, std_dev=2.0)
+            # indicators.bollinger_bands returns keys upper/middle/lower/bandwidth/pct_b
+            bb = bollinger_bands(close, period=20, num_std=2.0)
             bb_upper = bb["upper"]
             bb_lower = bb["lower"]
-            bb_mid = bb["mid"]
+            bb_mid = bb["middle"]
 
             current_price = float(close.iloc[-1])
             bb_width = float((bb_upper.iloc[-1] - bb_lower.iloc[-1]) / bb_mid.iloc[-1])

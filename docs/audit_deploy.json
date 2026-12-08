@@ -1,0 +1,40 @@
+{
+ "schema": "audit-deploy-ledger/v1",
+ "note": "One record per /audit deploy. Attribute a live page by matching its generated_at against a record's payload.generated_at, then read the run and payload sha256 from that record. A surface with generated_at null either could not be read (error set) or was not probed.",
+ "records": [
+  {
+   "recorded_at": "2026-12-08T12:31:50Z",
+   "run": {
+    "id": null,
+    "sha": null,
+    "run_number": null,
+    "actor": null,
+    "workflow": null
+   },
+   "payload": {
+    "path": "audit_dashboard/data/dashboard_data.json",
+    "bytes": 28558104,
+    "sha256": "8ae6965218704312cd03b05d89abd96a8600ac1292276827fd22dcc5f249e3dd",
+    "generated_at": "2026-12-08T09:58:56.273104+00:00"
+   },
+   "surfaces": [
+    {
+     "url": "https://findtorontoevents.ca/audit/data/dashboard_data.json",
+     "generated_at": "2026-12-08T09:58:56.273104+00:00",
+     "error": null
+    },
+    {
+     "url": "https://torontoevent.net/audit/data/dashboard_data.json",
+     "generated_at": "2026-12-08T09:58:56.273104+00:00",
+     "error": null
+    },
+    {
+     "url": "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json",
+     "generated_at": "2026-12-08T09:58:56.273104+00:00",
+     "error": null
+    }
+   ],
+   "note": "Seed record, written from the live payload when this ledger was introduced. The payload is .gitignored by design (~44MB/run bloated .git), so the ledger records its sha256 rather than the bytes."
+  }
+ ]
+}

@@ -1,0 +1,55 @@
+{
+  "task": "t_c08f035c",
+  "date": "2026-12-08",
+  "host": "https://findtorontoevents.ca",
+  "probe_method": "GET with Chrome UA, 2026-12-08 (urllib + Playwright request fixture)",
+  "finding": "tests/full_site_js_errors.spec.ts asserted HTTP 200-399 for pages that no longer exist; the suite was also unscheduled and un-runnable through playwright.config.ts.",
+  "findstocks": {
+    "removed_404": [
+      "/findstocks/portfolio/",
+      "/findstocks/portfolio/stats.html",
+      "/findstocks/portfolio/report.html",
+      "/findstocks/portfolio2/hub.html",
+      "/findstocks/portfolio2/stats/",
+      "/findstocks/portfolio2/picks.html",
+      "/findstocks/portfolio2/leaderboard.html",
+      "/findstocks/portfolio2/consolidated.html",
+      "/findstocks/portfolio2/stock-intel.html?ticker=AAPL",
+      "/findstocks/portfolio2/learning-lab.html",
+      "/findstocks/portfolio2/daytrader-sim.html"
+    ],
+    "removed_403": [
+      "/findstocks/portfolio2/"
+    ],
+    "kept_200": [
+      "/findstocks/",
+      "/findstocks/research/"
+    ],
+    "note": "The card named portfolio2/picks.html as the real live page; the live probe shows 404. The whole portfolio2 HTML surface is gone, while portfolio2/api/penny_stocks.php and stock_intel.php still return 200 (APIs, not pages)."
+  },
+  "other_dead_entry_removed": {
+    "path": "/findmutualfunds/",
+    "status": 403,
+    "reason": "directory listing disabled and /findmutualfunds/index.html is 404; /findmutualfunds2/portfolio2/ is the live mutual-fund page and stays in the manifest"
+  },
+  "source_check": "git ls-files findstocks/portfolio2 lists only api/*.php and data/*.json; no HTML page was ever tracked there. findstocks/portfolio/ is absent from the repo entirely.",
+  "additional_finding": "playwright.config.ts testMatch never included full_site_js_errors.spec.ts, so `npx playwright test tests/full_site_js_errors.spec.ts` reported 'Total: 0 tests in 0 files'. The suite was unrunnable as well as unscheduled, which is why the stale manifest never went red.",
+  "changes": [
+    "tests/full_site_js_errors.spec.ts: dropped the 13 dead entries (12 findstocks + 1 mutualfunds), added a browser-free HTTP status manifest for every entry, ignored third-party ad-wrapper errors, skipped the browser check for the page that crashes headless Chromium (status still asserted), moved the heavy VR Movies page last, removed the duplicate consolidated re-crawl",
+    "playwright.fullsite.config.ts: dedicated config (the default config does not match the spec), serial worker to survive WebGL pages, 90s runner timeout, retries in CI",
+    ".github/workflows/full-site-js-errors.yml: weekly Mon 06:23 UTC + workflow_dispatch + path-triggered runs; installs @playwright/test 1.58.2 and chromium, runs against production"
+  ],
+  "verification": {
+    "full_suite_command": "VERIFY_REMOTE=1 npx playwright test --config playwright.fullsite.config.ts --project=Desktop Chrome",
+    "full_suite_result": "57 passed, 1 skipped, 0 failed (2.8m)",
+    "findstocks_command": "VERIFY_REMOTE=1 npx playwright test --config playwright.fullsite.config.ts --project=Desktop Chrome --grep /findstocks/",
+    "findstocks_result": "8 passed, 0 failed (2 status + 2 browser tests for module findstocks; 4 + 4 including module findstocks_global). /findstocks/ and /findstocks/research/ both HTTP 200 and 0 JS errors.",
+    "http_status_manifest": "29/29 entries HTTP 200-399",
+    "skipped": "VR Movies TikTok browser check only: headless Chromium renderer crashes ('Object with guid ... was not bound in the connection'). Its HTTP status is asserted 200 by the status manifest. VR Movies passes but closes the renderer after load, so it is ordered last."
+  },
+  "lints": {
+    "actionlint": "1.7.12 clean on .github/workflows/full-site-js-errors.yml (repo config .github/actionlint.yaml, shellcheck disabled as in CI)",
+    "schedule_guard_lint": "rc 0, 420 workflows scanned, 0 findings",
+    "lint_workflow_masking": "rc 0, 0 NEW"
+  }
+}
