@@ -1094,10 +1094,22 @@ jobs:
           # 15-20 s, so all three attempts re-fetched, re-merged and lost the
           # ref-lock race again; 41 of 58 downstream steps were skipped and the
           # payload was never deployed. push_with_cadence_backoff.sh now waits
-          # 15 s, 45 s and 120 s (+/-30 % jitter), re-fetches and re-merges on
+          # 20 s, 60 s and 150 s (jitter +0..+30 %), re-fetches and re-merges on
           # every attempt, and on exhaustion reports the competing sha/commit
           # and exits non-zero. Do not shrink these delays back below the
           # commit cadence: more attempts at 6 s only produce more log lines.
+          #
+          # 2026-12-08 (kanban t_1ffd2b2c): the helper now names the competing
+          # commit on EVERY retry, not only on exhaustion, and publishes
+          # push_attempts / push_collisions / collisions_by_author /
+          # merge_failures into this run's summary. Measured over 700 main
+          # commits in 6.35 h: 110 commits/h, median gap 18 s, 35 distinct
+          # writers, none above 4.7 % of commits — a rejected push is whichever
+          # bot landed in the ~4 s between our merge and our push, so there is
+          # no cron to offset. Attempts that die inside `git pull` (partial
+          # clone promisor fetches) are counted as merge_failures, never as
+          # push_collisions. See
+          # docs/review_2026-12-08/push_collision_competitors_named.json.
           # ---------------------------------------------------------------------------
           PUSH_POST_MERGE_HOOK=.github/scripts/audit_dashboard_post_merge.sh \
             bash .github/scripts/push_with_cadence_backoff.sh main

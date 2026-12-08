@@ -15,6 +15,7 @@ remotes and force the race with a `pre-push` hook in the pipeline clone:
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -179,7 +180,13 @@ def test_forced_race_retries_with_new_policy_and_wins(race_env):
     output = result.stdout + result.stderr
 
     assert result.returncode == 0, output
-    assert "Push attempt 1 failed, retrying in 1s" in output, output
+    # The retry line must name the commit that beat us, on a *successful* retry
+    # too — that is the evidence the pre-2026-12-08 helper discarded.
+    assert re.search(
+        r"Push attempt 1 failed against [0-9a-f]{7,40} by Competing Writer Bot: "
+        r"competing bot workflow: race 1 \[skip ci\], retrying in 1s",
+        output,
+    ), output
     assert "Pushed successfully on attempt 2" in output, output
     assert race_env["count_file"].read_text().strip() == "2"
 
@@ -348,3 +355,170 @@ def test_post_merge_hook_runs_before_every_push(race_env):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert log.read_text().split() == ["1", "2"]
+
+
+# ---------------------------------------------------------------------------
+# Evidence capture (kanban t_1ffd2b2c, 2026-12-08)
+#
+# Two production audit-dashboard runs "collided exactly once then won" and the
+# logs could not say who they collided with, because the helper printed the
+# competing commit only on exhaustion. Worse, both of those attempt-1 failures
+# were partial-clone promisor fetch errors during the merge — never a push
+# rejection — so the missing evidence made a diffuse race look like a periodic
+# competitor. These tests pin both halves of the fix.
+# ---------------------------------------------------------------------------
+
+STATS_PREFIX = "PUSH_BACKOFF_STATS "
+
+
+def parse_stats(output):
+    """Return the PUSH_BACKOFF_STATS JSON object printed by the helper."""
+    for line in output.splitlines():
+        stripped = line.split("Z ", 1)[-1].strip()  # tolerate CI timestamps
+        if stripped.startswith(STATS_PREFIX):
+            return json.loads(stripped[len(STATS_PREFIX):])
+    raise AssertionError(f"helper printed no {STATS_PREFIX}line:\n{output}")
+
+
+def read_summary(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def test_retry_names_competing_commit_before_it_retries(race_env, tmp_path):
+    summary = tmp_path / "step-summary.md"
+    result = run_helper(race_env, GITHUB_STEP_SUMMARY=str(summary))
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+
+    competitor_tip = rev(race_env["competitor"])
+    named = re.search(
+        r"Push attempt 1 failed against ([0-9a-f]{7,40}) by (.+?): (.+?), retrying in \d+s",
+        output,
+    )
+    assert named, output
+    # The sha printed really is the tip that won the race, not our own commit.
+    assert competitor_tip.startswith(named.group(1)), (competitor_tip, output)
+    assert named.group(2) == "Competing Writer Bot", output
+    assert named.group(3).startswith("competing bot workflow: race 1"), output
+    # ...and it is printed BEFORE the retry attempt starts.
+    assert output.index("Push attempt 1 failed against") < output.index("Push attempt 2/")
+
+
+def test_run_summary_publishes_collision_counters(race_env, tmp_path):
+    summary = tmp_path / "step-summary.md"
+    stats_file = tmp_path / "push-stats.json"
+    result = run_helper(
+        race_env,
+        GITHUB_STEP_SUMMARY=str(summary),
+        PUSH_STATS_FILE=str(stats_file),
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+
+    stats = parse_stats(output)
+    assert stats["push_attempts"] == 2, stats
+    assert stats["push_collisions"] == 1, stats
+    assert stats["collisions_by_author"] == {"Competing Writer Bot": 1}, stats
+    assert stats["merge_failures"] == 0, stats
+    assert stats["outcome"] == "success", stats
+
+    # Same facts land in the GitHub run summary, so two or three runs name the
+    # competitor without anyone opening a 2 MB log.
+    markdown = read_summary(summary)
+    assert "| push_collisions | 1 |" in markdown, markdown
+    assert "| collisions_by_author | Competing Writer Bot (1) |" in markdown, markdown
+    assert "| push_attempts | 2/4 |" in markdown, markdown
+    assert "Competing Writer Bot" in markdown
+
+    assert json.loads(stats_file.read_text(encoding="utf-8"))["push_collisions"] == 1
+
+
+def test_clean_run_reports_zero_collisions(race_env, tmp_path):
+    summary = tmp_path / "step-summary.md"
+    result = run_helper(
+        race_env,
+        RACE_EVERY_PUSH_FOR="0",  # no competing commit: first push wins
+        GITHUB_STEP_SUMMARY=str(summary),
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "Pushed successfully on attempt 1" in output, output
+
+    stats = parse_stats(output)
+    assert stats["push_attempts"] == 1, stats
+    assert stats["push_collisions"] == 0, stats
+    assert stats["collisions_by_author"] == {}, stats
+    markdown = read_summary(summary)
+    assert "| push_collisions | 0 |" in markdown, markdown
+    assert "| collisions_by_author | none |" in markdown, markdown
+
+
+def test_merge_failure_is_classified_counted_and_not_called_a_collision(race_env, tmp_path):
+    """A merge that never reaches `git push` is not a competing writer.
+
+    This reproduces the production shape: attempt 1 dies inside `git pull`
+    before any push is attempted. It must be reported as a merge failure with a
+    cause, and it must NOT be counted as a push collision (that mislabel is what
+    sent the original investigation hunting a cron to offset).
+    """
+    competitor = race_env["competitor"]
+    (competitor / "race.txt").write_text("competing writer race 0\n", encoding="utf-8")
+    git_run(competitor, "add", "race.txt")
+    git_run(competitor, "commit", "-m", "competing bot workflow: race 0 [skip ci]")
+    git_run(competitor, "push", "origin", "main")
+    # Untracked file with the same path: `git pull` refuses to overwrite it.
+    (race_env["worker"] / "race.txt").write_text("local scratch\n", encoding="utf-8")
+
+    summary = tmp_path / "step-summary.md"
+    result = run_helper(
+        race_env,
+        RACE_EVERY_PUSH_FOR="0",
+        GITHUB_STEP_SUMMARY=str(summary),
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert re.search(
+        r"Push attempt 1 failed, merging origin/main \(local-changes: .*would be overwritten",
+        output,
+    ), output
+
+    stats = parse_stats(output)
+    assert stats["merge_failures"] == 4, stats
+    assert stats["merge_failure_causes"]["local-changes"] == 4, stats
+    assert stats["push_collisions"] == 0, stats
+    assert stats["outcome"] == "failure", stats
+    markdown = read_summary(summary)
+    assert "| merge_failures | 4 (partial-clone-promisor: 0, local-changes: 4," in markdown, markdown
+
+
+def test_production_partial_clone_failure_is_classified_apart():
+    """Exact lines from audit-dashboard run 48002052899 (2026-12-08T08:13:47Z)."""
+    production_output = (
+        "From https://github.com/eltonaguiar/findtorontoevents_antigravity.ca\n"
+        " * branch                    main       -> FETCH_HEAD\n"
+        "   df9cacecd9d..95454e7a7e3  main       -> origin/main\n"
+        "fatal: remote error: upload-pack: not our ref "
+        "0cb296c904ae525f77779f39361612caf46806e1\n"
+        "fatal: could not fetch b95ca51fd30b30bce00252ca65aeb554babce1d0 "
+        "from promisor remote\n"
+    )
+    result = subprocess.run(
+        [BASH, HELPER.as_posix(), "--classify-merge-error"],
+        input=production_output,
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "partial-clone-promisor", result.stdout
+
+    # A content conflict is a different class, so the counter cannot conflate
+    # "main moved under us" with "our merge is broken".
+    conflict = subprocess.run(
+        [BASH, HELPER.as_posix(), "--classify-merge-error"],
+        input="CONFLICT (content): Merge conflict in audit_dashboard/index.html\n",
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    assert conflict.stdout.strip() == "merge-conflict", conflict.stdout
