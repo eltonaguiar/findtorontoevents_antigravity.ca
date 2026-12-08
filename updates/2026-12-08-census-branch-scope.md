@@ -83,7 +83,8 @@ workflows) and are unaffected by this scope change.
     5  Replay rules, fill panel, emit forward observations   completed success  21:45:11Z
     6  Commit state + observations when materially changed   in_progress        21:45:15Z
 
-The gate passed; the commit step then sat on `git push` for over 25 minutes and
-was only bounded by the job's `timeout-minutes: 25`. Same step runs daily on the
+The gate passed; the commit step then sat on `git push` for over 25 minutes, and
+the run was reported `cancelled` at 22:09:38Z - 25m19s after the job started,
+i.e. the job's `timeout-minutes: 25` is the only thing that ends it. Same step runs daily on the
 cron, so a hang there is recorded as a timeout instead of the green gate result
 it produced. Needs its own investigation.
