@@ -138,7 +138,7 @@ if __name__ == "__main__":
         'close': closes,
     })
     
-    strategy = LiquidationWickCaptureStrategy()
+    strategy = Strategy061LiquidationWickCapture()
     signals = strategy.generate_signals(data)
     print(f"Signals generated: {len(signals)}")
     for sig in signals:

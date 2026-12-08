@@ -6898,7 +6898,7 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
                 pick["_hf_quality_gate_reason"] = "magnitude_implausible"
                 try:
                     if _pll_tracer_m110 and _pll_pick_id_m110:
-                        _pll_tracer_m110.log_filter(_pll_pick_id_m110, "magnitude_sanity", f"magnitude_implausible:{_mag_reason}", rule_id="RULE-SANITY", pick_values={"symbol": symbol})
+                        _pll_tracer_m110.log_filter(_pll_pick_id_m110, "magnitude_sanity", f"magnitude_implausible:{_mag_reason}", rule_id="RULE-SANITY", pick_values={"symbol": pick.get("symbol")})
                 except Exception:
                     pass
                 return False
@@ -7611,14 +7611,15 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
     # comma-separated). Kill-switch: TIMEFRAME_15M_GATE=0. Fail-open always.
     try:
         if os.environ.get("TIMEFRAME_15M_GATE", "0") not in ("0", "false", "FALSE", "False"):
-            if _is_15m_model(strategy):
+            _pick_strategy = str(pick.get("strategy") or "")
+            if _is_15m_model(_pick_strategy):
                 _whitelist_raw = os.environ.get("TIMEFRAME_15M_WHITELIST", "")
                 _whitelist = {s.strip().lower() for s in _whitelist_raw.split(",") if s.strip()}
-                if strategy.lower() not in _whitelist:
+                if _pick_strategy.lower() not in _whitelist:
                     logger.debug(
                         "Pick rejected: M-028 15m timeframe quarantine strategy=%s; "
                         "set TIMEFRAME_15M_WHITELIST=%s to exempt",
-                        strategy, strategy,
+                        _pick_strategy, _pick_strategy,
                     )
                     return False
     except Exception:
@@ -9442,6 +9443,23 @@ def passes_smart_gate(pick: Dict[str, Any]) -> bool:
     """
     if not passes_active_gate(pick):
         return False
+
+    # M-110 lifecycle handles. passes_active_gate() stamped the id on the pick; reuse
+    # it here. These names were referenced by every tracer call below but never bound
+    # in this function, so each call raised NameError inside a fail-open `except` and
+    # smart-gate filter tracing silently never happened.
+    _pll_m110 = None
+    _pll_tracer_m110 = None
+    _pll_pick_id_m110 = str(pick.get("_pick_lifecycle_id", "") or "")
+    try:
+        from alpha_engine.pick_lifecycle_logger import (
+            get_logger as _pll_get_logger_m110,
+            get_tracer as _pll_get_tracer_m110,
+        )
+        _pll_m110 = _pll_get_logger_m110()
+        _pll_tracer_m110 = _pll_get_tracer_m110()
+    except Exception:
+        pass  # fail-soft: tracing never affects gate decisions
 
     # Shadow/monitor lanes (futures stats, baby shadow, rsi5070 lead) pass active_gate
     # for MySQL accrual but must never surface as Smart Picks or receive capital.

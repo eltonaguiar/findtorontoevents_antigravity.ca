@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 # Import Signal dataclass from existing module
-from baby_strategies.hoffman_irb_ema_angle import Signal
+from baby_strategies.hoffman_irb_ema_angle import Signal, _ema, _ema_slope_degrees, _atr
 # Funding rate fetcher
 from alpha_engine.next_gen_strategies import get_binance_funding_rate
 
@@ -81,10 +81,8 @@ def hoffman_new_strategy_signals(data: pd.DataFrame, symbol: str) -> List[Signal
         return rsi
     rsi = _rsi_local(c)
 
-    # Prepare common arrays (open, high, low, close, volume, ema20, angles, atr, irb flags)
-    o, h, l, c, v, ema20, angles, atr, _, _ = _prepare_arrays(data)
-    # Compute ATR percentile rank
-    atr_pct_rank = _atr_percentile_rank(atr)
+    # Compute ATR percentile rank (local helper above)
+    atr_pct_rank = _atr_percentile_rank_local(atr)
 
     i = len(c) - 1
     # Ensure required values are present

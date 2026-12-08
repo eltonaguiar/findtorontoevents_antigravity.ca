@@ -547,10 +547,12 @@ def trix(series: pd.Series, period: int = 15) -> pd.Series:
 
 
 def ichimoku_cloud(
-    high: pd.Series, low: pd.Series,
+    high: pd.Series, low: pd.Series, close: pd.Series | None = None,
     tenkan: int = 9, kijun: int = 26, senkou_b_period: int = 52,
 ) -> Dict[str, pd.Series]:
-    """Ichimoku Cloud components."""
+    """Ichimoku Cloud components (close=None falls back to the candle midpoint)."""
+    if close is None:
+        close = (high + low) / 2.0
     tenkan_sen = (high.rolling(tenkan).max() + low.rolling(tenkan).min()) / 2.0
     kijun_sen = (high.rolling(kijun).max() + low.rolling(kijun).min()) / 2.0
     senkou_span_a = ((tenkan_sen + kijun_sen) / 2.0).shift(kijun)
@@ -700,14 +702,14 @@ class StrategyGenerator:
     @staticmethod
     def _ichimoku_tk_cross(df: pd.DataFrame) -> pd.Series:
         """Tenkan-sen crosses above Kijun-sen."""
-        cloud = ichimoku_cloud(df["high"], df["low"])
+        cloud = ichimoku_cloud(df["high"], df["low"], df["close"])
         tenkan, kijun = cloud["tenkan_sen"], cloud["kijun_sen"]
         return (tenkan > kijun) & (tenkan.shift(1) <= kijun.shift(1))
 
     @staticmethod
     def _ichimoku_price_above_cloud(df: pd.DataFrame) -> pd.Series:
         """Price breaks above the Kumo cloud."""
-        cloud = ichimoku_cloud(df["high"], df["low"])
+        cloud = ichimoku_cloud(df["high"], df["low"], df["close"])
         close = df["close"]
         top = cloud["senkou_span_a"].combine(cloud["senkou_span_b"], max)
         return (close > top) & (close.shift(1) <= top.shift(1))

@@ -1,10 +1,26 @@
-# Style gate for the CI "changed Python files" step.
+# Style gate for the CI "changed Python files" step, plus the whole-tree F821 gate.
 #
 # Deliberately conservative: only rules that are almost never a matter of taste, so the gate
 # catches real breakage (syntax errors, broken format strings, bad __all__/except) without
-# arguing about style across 5,800 existing files.
+# arguing about style across 6,200 existing files.
+#
+# F821 (undefined name) is the one rule py_compile cannot replace: a module that
+# references a name it never binds still parses and still imports, and only fails
+# when the code path runs. tools/f821_gate.py runs F821 over every tracked file.
 target-version = "py311"
 line-length = 120
 
+# Non-runnable reference excerpts, not modules: their headers say they show
+# "relevant sections only" and are "NOT meant to be run directly". ci.yml's
+# compile step excludes the same tree; without this, `ruff check .` reports a
+# syntax error there before it ever reaches a real F821 finding.
+extend-exclude = [
+    "reports/continual_research/6gate_validation/pending_fresh_backtest",
+    # Git symlink (mode 120000) to tools/tests/test_gha_dead_gate_scan.py. On a
+    # Windows checkout it materializes as a text file containing the target path,
+    # which ruff reads as invalid syntax. CI lints the real target at its real path.
+    "tests/test_gha_dead_gate_scan.py",
+]
+
 [lint]
-select = ["E9", "F63", "F7"]
+select = ["E9", "F63", "F7", "F821"]
