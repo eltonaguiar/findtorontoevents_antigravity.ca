@@ -1,5 +1,7 @@
 # Strategy review fixes - 2026-12-07
 
+> **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority.
+
 ## Cycle 45 (06:51-07:15 EST) - cross-row ledger twins disclosed; the 24 "duplicate ledgers" were 5 aliases, 5 dependent ledgers and 11 overlaps (plus 3 false pairs from blank symbols)
 
 **Finding.** The page audit reported "Duplicate ledgers (identical symbol + entry + exit across

@@ -120,7 +120,7 @@ class BTCEdgeResearcher:
                     'Top 5 alts 24h returns',
                     'Alt‑BTC beta (rolling 24h)',
                     'Correlation matrix rank (which alt diverges most)',
-                   DXY and SPX correlations to BTC'
+                    'DXY and SPX correlations to BTC'
                 ],
                 'model_type': 'Pair‑specific dynamic selector (same as existing but BTC‑filtered)',
                 'target': 'next 6‑12 hour relative return vs BTC',

@@ -32,6 +32,14 @@ except ImportError:
 
 # ── Paths ────────────────────────────────────────────────────────────
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# Repo root must be importable when this file is run as a script
+# (`python battleground/export_top_picks.py`). In that mode sys.path[0] is
+# `battleground/`, so the `from alpha_engine.feed_hygiene import …` below raised
+# ModuleNotFoundError, the bare `except ImportError` swapped in a pass-through
+# lambda, and active picks were published WITHOUT feed hygiene -- silently, on
+# every run (issue #1564).
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 DASHBOARD_JSON = REPO_ROOT / "battleground" / "data" / "baby_strats_dashboard.json"
 ACTIVE_OUT = REPO_ROOT / "battleground" / "data" / "active_picks.json"
 CLOSED_OUT = REPO_ROOT / "battleground" / "data" / "closed_picks.json"
@@ -236,6 +244,17 @@ def build_active_picks(qualifying: list[dict]) -> list[dict]:
                 "forward_validated": True,
                 "pick_source": pick.get("source", "forward_live"),
                 "timestamp": pick.get("generated_at", datetime.now(timezone.utc).isoformat()),
+                # These are baby_strategies in `paper_trading` status, measured
+                # forward — not live emission. Say so, because audit3's class
+                # gate blocks every CRYPTO cell that is not CANDIDATE/PROVEN_T2
+                # unless the pick is marked paper (audit3_denylist.py:238, and
+                # AUDIT3_CLASS_GATE_ALLOW_PAPER defaults on precisely so that
+                # measurement continues). Without this flag the picks are
+                # indistinguishable from live ones and all get dropped.
+                # `paper_trade` rather than `paper_only`: the latter also trips
+                # feed_hygiene's is_research exemption and would let an
+                # entry_price<=0 pick through.
+                "paper_trade": True,
             })
     # Dedup active picks: keep highest-confidence pick per symbol+direction
     seen: dict[tuple[str, str], int] = {}

@@ -167,7 +167,7 @@ def fetch_espn_cfl_events() -> List[Dict[str, Any]]:
         state = status.get('state', '').lower()
 
         events_out.append({
-            'event_id': f'espn_cfl_{event.get('id')}',
+            'event_id': f"espn_cfl_{event.get('id')}",
             'commence_time': event.get('date', ''),
             'status': status.get('description', ''),
             'status_state': state,

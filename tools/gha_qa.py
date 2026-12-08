@@ -981,14 +981,21 @@ def cmd_triage(args, gh: Gh) -> Tuple[Dict[str, Any], int]:
             wfs_raw, wf_errs, unreachable = fetch_workflows(gh, repo)
             if wf_errs:
                 incomplete = True
-            workflows = [{"name": w.get("name"), "id": w.get("id"),
-                          "path": w.get("path"),
-                          "_trig": parse_triggers(workflow_local_path(repo, w.get("path") or "")),
-                          "state": canonical_wf_state(w.get("state")),
-                          "has_schedule": _trig["has_schedule"],
-                          "crons": _trig["crons"],
-                          "events": _trig["events"],
-                          "url": w.get("html_url")} for w in wfs_raw]
+            workflows = []
+            for w in wfs_raw:
+                # Bind the trigger parse before building the row: the previous
+                # one-liner referenced _trig inside the same dict literal, where it
+                # is not bound yet (NameError for every workflow).
+                _trig = parse_triggers(workflow_local_path(repo, w.get("path") or ""))
+                workflows.append({
+                    "name": w.get("name"), "id": w.get("id"),
+                    "path": w.get("path"), "_trig": _trig,
+                    "state": canonical_wf_state(w.get("state")),
+                    "has_schedule": _trig["has_schedule"],
+                    "crons": _trig["crons"],
+                    "events": _trig["events"],
+                    "url": w.get("html_url"),
+                })
         if unreachable:
             incomplete = True
 

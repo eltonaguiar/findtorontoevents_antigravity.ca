@@ -45,6 +45,7 @@ def run_backtest(df: pd.DataFrame) -> list:
     entry_date = None
     sl = 0.0
     tp = 0.0
+    entry_idx = 0
 
     for i in range(len(df)):
         row = df.iloc[i]

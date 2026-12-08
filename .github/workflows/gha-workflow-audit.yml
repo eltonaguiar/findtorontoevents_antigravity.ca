@@ -17,7 +17,13 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false  # 2026-12-02: scheduled audit runs must queue, not cancel their predecessor
+  # 2026-12-02: never cancel a running audit mid-scan.
+  # 2026-12-08 CORRECTION: "must queue, not cancel their predecessor" overstated
+  # it. cancel-in-progress: false protects the RUNNING run; the PENDING slot
+  # defaults to `queue: single` (one pending, replaced by the next trigger, zero
+  # jobs, no failure reported). Accepted on purpose: the audit is read-only and
+  # daily, so the newest run is the one worth keeping. No `queue: max` here.
+  cancel-in-progress: false
 
 permissions:
   contents: read

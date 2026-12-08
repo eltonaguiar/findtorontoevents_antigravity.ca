@@ -149,6 +149,58 @@ def test_restatement_is_idempotent():
     assert rec2["measured_applied_bps"] == rec1["measured_applied_bps"]
 
 
+def test_cli_writes_a_blocked_rows_report_and_names_the_row():
+    """The CI step is report-only, so the annotation is the reviewer's only
+    signal. It must name the row, and the report must survive a failing run so
+    "already red on main" is distinguishable from "this PR broke it".
+
+    Takes no argument on purpose. The ``__main__`` runner at the bottom of this
+    file calls every ``test_*`` as ``fn()``, so a pytest fixture here fails the
+    plain-script mode with "missing 1 required positional argument" while pytest
+    mode passes - green locally, red on the CI runner (CI Tests 2026-12-08:
+    "10/11 passed"). tempfile keeps both modes agreeing; see
+    ``test_every_case_takes_no_arguments`` for the guard against recurrence.
+    """
+    import json
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    r = row("R-1", cost=30, applied=10.0)
+    for t in r["evidence"]["trades"]:
+        t.pop("gross_pct")                      # unmeasurable and undeclared
+    with tempfile.TemporaryDirectory() as td:
+        hub = Path(td) / "hub.json"
+        hub.write_text(json.dumps({"strategies": [r]}), encoding="utf-8")
+        rep = Path(td) / "report.json"
+        out = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "tools", "check_cost_basis.py"),
+             "--hub", str(hub), "--report", str(rep), "--github"],
+            cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 1
+        written = json.loads(rep.read_text(encoding="utf-8"))
+        assert written["blocked_rows"] == ["R-1"]
+        assert "::warning title=cost-basis blocked row R-1::" in out.stdout
+
+
+def test_every_case_takes_no_arguments():
+    """The __main__ runner invokes each case as fn(), so ANY case carrying a
+    parameter (a pytest fixture like tmp_path, or a typo'd arg) makes script mode
+    error while pytest mode passes. Bind the rule to the signatures instead of
+    trusting reviewers to keep it."""
+    import inspect
+
+    offenders = sorted(
+        "%s%s" % (name, inspect.signature(fn))
+        for name, fn in globals().items()
+        if name.startswith("test_") and callable(fn)
+        and inspect.signature(fn).parameters)
+    assert not offenders, (
+        "cases must take no arguments (the __main__ runner calls fn()): %s"
+        % offenders)
+
+
 def test_measure_applied_reads_gross_minus_net_not_the_stamp():
     """The stamp said 0 on seven innocent rows; gross - net is the measurement."""
     tr = [{"gross_pct": 1.0, "net_pct": 0.8, "cost_bps_rt": 0},

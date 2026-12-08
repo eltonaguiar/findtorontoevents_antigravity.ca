@@ -94,11 +94,19 @@ jobs:
             cp reports/gha_queue_audit_dryrun.json reports/gha_queue_audit.json
             exit 0
           fi
+          # Test/verification workflows are deliberately NOT reaped: a queued
+          # test run that never ran is indistinguishable from a passing one, and
+          # cancelling it manufactures exactly the blind CI this repo is trying
+          # to escape. A cancelled test run is not a green test run. The reaper
+          # targets writer workflows, where a stale queue entry blocks commits.
           python tools/gha_queue_audit.py \
             --cancel-stale-queued \
             --max-queued-min "${{ inputs.max_queued_min || '30' }}" \
             --max-cancels 20 \
             --self-run-id "${{ github.run_id }}" \
+            --exclude-workflow .github/workflows/ci.yml \
+            --exclude-workflow .github/workflows/verification-tests.yml \
+            --exclude-workflow .github/workflows/sports-smoke-and-e2e.yml \
             --out reports/gha_queue_audit.json \
             || echo "::warning::queue reaper failed (soft-fail)"
 

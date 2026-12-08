@@ -14,9 +14,23 @@ on:
 # 2026-11-16: deploy-fte-events-json.yml declared group fte-ftp-deploy but this
 # file declared nothing, so serialization was one-sided; both STOR
 # next/events.json + last_update.json on every "Scrape events" run.
+#
+# 2026-12-08 SPLIT + QUEUE. The group stays shared with
+# deploy-fte-events-json.yml only, because those two write the SAME remote paths
+# (findtorontoevents.ca/next/events.json and /last_update.json): concurrent STORs
+# there can let a stale run win the last write. deploy-fte-integrations.yml
+# uploads only /integrations/index.html, which overlaps neither, so it moved to
+# its own group instead of waiting behind two unrelated deploys.
+#
+# queue: max — the default `queue: single` keeps ONE pending run and a newer
+# trigger cancels and replaces it. The replaced run never creates a job, so it
+# reports nothing at all; the deploy that was dropped left the site serving the
+# previous JSON. queue: max holds 100 pending runs (FIFO by enqueue time), so a
+# second deploy waits instead of vanishing.
 concurrency:
   group: fte-ftp-deploy
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
