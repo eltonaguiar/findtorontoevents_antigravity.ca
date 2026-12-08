@@ -10,7 +10,12 @@
 #   sub-cadence delay only produce more log lines, so the delay is the fix.
 #
 # Policy (defaults):
-#   4 attempts; waits of 15 s, 45 s and 120 s, each jittered by +/-30 %.
+#   4 attempts; waits of 20 s, 60 s and 150 s, each jittered UPWARD by 0-30 %.
+#   The jitter is one-sided on purpose: the base is a policy floor (20 s is the
+#   top of the measured 15-20 s commit cadence), so jitter must only add wait,
+#   never subtract it. The earlier 15/45/120 s +/-30 % schedule jittered the
+#   first wait down to 11-14 s, i.e. 4 of its 9 possible first waits were still
+#   shorter than the cadence they were meant to clear.
 #   Every attempt re-fetches and re-merges origin/<branch> before pushing.
 #   Exhaustion is fatal and names the ref, every sha git reported, and the
 #   competing commit (author + subject) now at the tip.
@@ -21,8 +26,9 @@
 #
 # Env:
 #   PUSH_MAX_ATTEMPTS        default 4
-#   PUSH_BACKOFF_SCHEDULE    default "15 45 120" (one wait per retry)
-#   PUSH_JITTER_PCT          default 30 (percent, applied in both directions)
+#   PUSH_BACKOFF_SCHEDULE    default "20 60 150" (one wait per retry)
+#   PUSH_JITTER_PCT          default 30 (percent, applied upward only:
+#                            delay = base + [0, +PCT])
 #   PUSH_POST_MERGE_HOOK     optional script run after every merge, pre-push
 #   PUSH_BRANCH / SAFE_PUSH_BRANCH / GITHUB_REF_NAME  branch, default main
 #   TOKEN_FOR_PUSH / GH_PAT  only used to redact output
@@ -42,7 +48,7 @@ export GIT_HTTP_LOW_SPEED_TIME=999999
 
 BRANCH="${1:-${PUSH_BRANCH:-${SAFE_PUSH_BRANCH:-${GITHUB_REF_NAME:-main}}}}"
 MAX_ATTEMPTS="${PUSH_MAX_ATTEMPTS:-4}"
-BACKOFF_SCHEDULE="${PUSH_BACKOFF_SCHEDULE:-15 45 120}"
+BACKOFF_SCHEDULE="${PUSH_BACKOFF_SCHEDULE:-20 60 150}"
 JITTER_PCT="${PUSH_JITTER_PCT:-30}"
 POST_MERGE_HOOK="${PUSH_POST_MERGE_HOOK:-}"
 GIT_PULL_TIMEOUT="${GIT_PULL_TIMEOUT:-120}"
@@ -51,7 +57,7 @@ _TOKEN="${TOKEN_FOR_PUSH:-${GH_PAT:-}}"
 
 read -r -a _SCHEDULE <<< "$BACKOFF_SCHEDULE"
 if [ "${#_SCHEDULE[@]}" -eq 0 ]; then
-  _SCHEDULE=(15 45 120)
+  _SCHEDULE=(20 60 150)
 fi
 _LAST_INDEX=$(( ${#_SCHEDULE[@]} - 1 ))
 
@@ -64,12 +70,16 @@ if [ -n "${GITHUB_RUN_ID:-}" ]; then
 fi
 
 _jittered_delay() {
-  # Sets JITTERED to base +/- JITTER_PCT percent, never below 1 second.
+  # Sets JITTERED to base + [0, JITTER_PCT] percent, never below 1 second.
+  # One-sided on purpose: the base is a floor that must stay above the commit
+  # cadence, so jitter only ever adds wait. Symmetric jitter turned the 15 s
+  # base into 11 s, which is shorter than the 15-20 s cadence it targets.
   local base=$1 span delta
   span=$(( base * JITTER_PCT / 100 ))
+  if [ "$span" -lt 0 ]; then span=0; fi
   delta=0
   if [ "$span" -gt 0 ]; then
-    delta=$(( RANDOM % (2 * span + 1) - span ))
+    delta=$(( RANDOM % (span + 1) ))
   fi
   JITTERED=$(( base + delta ))
   [ "$JITTERED" -lt 1 ] && JITTERED=1
@@ -214,7 +224,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
     [ "$schedule_index" -gt "$_LAST_INDEX" ] && schedule_index=$_LAST_INDEX
     base=${_SCHEDULE[$schedule_index]}
     _jittered_delay "$base"
-    echo "Push attempt ${attempt} failed, retrying in ${JITTERED}s (base ${base}s, jitter +/-${JITTER_PCT}%)..."
+    echo "Push attempt ${attempt} failed, retrying in ${JITTERED}s (base ${base}s, jitter +0..+${JITTER_PCT}%)..."
     sleep "$JITTERED"
   fi
 
