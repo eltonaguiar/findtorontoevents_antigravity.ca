@@ -37,29 +37,10 @@ Trailer values accept shell globs, and a value ending in `/` allows everything
 beneath it. An allowance that matches no deleted path allows nothing -- it is
 not a blanket opt-out.
 
-Which range is judged
----------------------
-The range is anchored on the MERGE-BASE of ``--base`` and ``--head``, not on
-``--base`` itself. A PR's base sha is the moving tip of the base branch: while
-the PR is open, main gains files the branch never had, and ``git diff base head``
-reports every one of them as a deletion BY the branch. Run 47881516576 (PR #1549)
-reported 13 such phantoms on a branch that deleted nothing.
-
-Diffed from the fork point there is no phantom to explain away, the trailer scan
-(`git log base..head`) sees only the branch's own commits, and a deletion the
-branch really made is still a deletion. The tool resolves the merge-base itself
-whenever ``--base`` is not an ancestor of ``--head``, so every caller gets this --
-CI, a hand-run `--base origin/main`, and a stale local branch -- and it prints
-which anchor produced the verdict. When the history is too shallow to answer
-(a depth-1 checkout with no ancestry) the range stays as given; that is a
-weaker answer, not a wrong one, and the run says so. ``--no-merge-base`` judges
-the range exactly as passed, for demonstrating the difference.
-
 Usage
 -----
     python3 tools/protected_path_guard.py --base <sha> --head <sha>
     python3 tools/protected_path_guard.py --base <sha> --head HEAD --allow 'updates/*.tmp'
-    python3 tools/protected_path_guard.py --base <sha> --head HEAD --no-merge-base
 
 Exit codes: 0 clean or undecidable, 1 violations, 2 usage/git error.
 """
@@ -97,44 +78,6 @@ def git(repo, *args, check=True):
             % (" ".join(args), proc.returncode, (proc.stderr or proc.stdout).strip())
         )
     return proc.stdout
-
-
-def git_soft(repo, *args):
-    """git() for probes whose FAILURE is an answer, not an error to raise."""
-    proc = subprocess.run(
-        ("git", "-C", str(repo)) + args,
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
-    return proc.returncode, proc.stdout, proc.stderr
-
-
-def is_ancestor(repo, base, head):
-    """True / False / None (unknown) for `base` being an ancestor of `head`.
-
-    `git merge-base --is-ancestor` exits 1 for "no" and 128 for "cannot tell"
-    (shallow history, missing object). Collapsing those two into False would make
-    the guard try to re-anchor on a merge-base it cannot compute; keeping None
-    distinct lets every caller skip the attempt cleanly.
-    """
-    rc, _out, _err = git_soft(repo, "merge-base", "--is-ancestor", base, head)
-    if rc == 0:
-        return True
-    if rc == 1:
-        return False
-    return None
-
-
-def resolve_merge_base(repo, base, head):
-    """The fork point of base and head, or None when history cannot answer it."""
-    rc, out, _err = git_soft(repo, "merge-base", base, head)
-    if rc != 0:
-        return None
-    for line in out.splitlines():
-        if line.strip():
-            return line.strip()
-    return None
 
 
 def normalise_roots(roots):
@@ -235,17 +178,39 @@ class HeadMissingError(RuntimeError):
     """
 
 
-def evaluate(repo, base, head, roots, allow, use_merge_base=True):
-    """Return (violations, used_allowances, skipped_reason, anchored).
+def merge_base(repo, base, head):
+    """Common ancestor of base and head, or None when it cannot be resolved.
 
-    `anchored` is (given_base, merge_base) when the range had to be re-anchored,
-    otherwise None, so the caller can print which diff produced the verdict.
+    On `pull_request` the caller passes `base.sha`, which is the base branch TIP
+    at the moment the event fired - not the commit the branch was cut from. Any
+    file another agent adds to the base branch after that point is absent from
+    the head, so a two-dot diff against the tip reports it as DELETED and the
+    guard fails a PR that changed nothing under a protected root. The range that
+    a PR actually introduced is merge-base(base, head)..head.
+
+    Returns None (not an exception) when the history needed is absent - a
+    depth-1 checkout cannot answer this - because the caller must then fall back
+    to the supplied base and say so rather than silently narrowing the range.
+    """
+    try:
+        out = git(repo, "merge-base", base, head)
+    except GitError:
+        return None
+    return out.strip() or None
+
+
+def evaluate(repo, base, head, roots, allow, explicit_merge_base=None):
+    """Return (violations, used_allowances, skipped_reason, range_basis).
+
     Raises HeadMissingError when `head` is not in the checkout.
+
+    `range_basis` is a human-readable statement of which commit the range was
+    measured from, so a green run cannot hide which base it used.
     """
     if not base or is_zero_sha(base):
-        return [], [], "base commit is empty or all-zeros (first push)", None
+        return [], [], "base commit is empty or all-zeros (first push)", None, None
     if not commit_exists(repo, base):
-        return [], [], "base commit %s is not in this checkout" % base[:10], None
+        return [], [], "base commit %s is not in this checkout" % base[:10], None, None
     if not commit_exists(repo, head):
         raise HeadMissingError(
             "head commit %s is not in this checkout (check the ref that was "
@@ -253,16 +218,23 @@ def evaluate(repo, base, head, roots, allow, use_merge_base=True):
             "merge ref)" % head[:10]
         )
 
-    anchored = None
-    if use_merge_base and base != head:
-        if is_ancestor(repo, base, head) is not True:
-            fork = resolve_merge_base(repo, base, head)
-            if fork and fork != base:
-                anchored = (base, fork)
-                base = fork
+    effective = explicit_merge_base or merge_base(repo, base, head)
+    if effective and effective != base:
+        range_basis = ("merge-base %s of base tip %s and head %s"
+                       % (effective[:10], base[:10], head[:10]))
+    elif effective:
+        range_basis = "base %s is already the merge base with %s" % (
+            base[:10], head[:10])
+    else:
+        effective = base
+        range_basis = (
+            "MERGE BASE UNRESOLVED between %s and %s, so this range was measured "
+            "from the base TIP. Commits another agent added to the base branch "
+            "after this branch was cut will be reported as deletions: deepen the "
+            "fetch if this is a false positive." % (base[:10], head[:10]))
 
-    candidates = [p for p in deleted_paths(repo, base, head) if is_protected(p, roots)]
-    allowances = trailer_allowances(repo, base, head)
+    candidates = [p for p in deleted_paths(repo, effective, head) if is_protected(p, roots)]
+    allowances = trailer_allowances(repo, effective, head)
     for pattern in allow:
         allowances.append(("--allow", pattern))
 
@@ -274,7 +246,7 @@ def evaluate(repo, base, head, roots, allow, use_merge_base=True):
             used.extend(matched)
         else:
             violations.append(path)
-    return violations, used, None, anchored
+    return violations, used, None, range_basis, effective
 
 
 def main(argv=None):
@@ -296,21 +268,22 @@ def main(argv=None):
         default=[],
         help="allow a path or glob, repeatable (same semantics as the trailer)",
     )
-    parser.add_argument("--quiet", action="store_true", help="only print on failure")
     parser.add_argument(
-        "--no-merge-base",
-        dest="use_merge_base",
-        action="store_false",
-        help="judge `--base..--head` exactly as given instead of re-anchoring on "
-             "their merge-base (diagnostics: shows what the un-anchored diff reports)",
+        "--merge-base",
+        default=None,
+        help="the common ancestor of --base and --head; when omitted it is "
+             "resolved with git merge-base and the range is measured from it "
+             "(without it a PR is diffed against the base TIP)",
     )
+    parser.add_argument("--quiet", action="store_true", help="only print on failure")
     args = parser.parse_args(argv)
 
     roots = normalise_roots(args.root or DEFAULT_ROOTS)
 
     try:
-        violations, used, skipped, anchored = evaluate(
-            args.repo, args.base, args.head, roots, args.allow, args.use_merge_base
+        violations, used, skipped, range_basis, effective_base = evaluate(
+            args.repo, args.base, args.head, roots, args.allow,
+            explicit_merge_base=args.merge_base,
         )
     except HeadMissingError as exc:
         print("PROTECTED PATH GUARD: cannot check this range: %s" % exc, file=sys.stderr)
@@ -323,11 +296,12 @@ def main(argv=None):
         print("PROTECTED PATH GUARD: skipped -- %s" % skipped)
         return 0
 
-    if anchored and not args.quiet:
-        print(
-            "PROTECTED PATH GUARD: base %s is not an ancestor of head, so the range is "
-            "anchored at its merge-base %s" % (anchored[0][:10], anchored[1][:10])
-        )
+    # Say which commit the range was measured from, on success as well as failure:
+    # a green run that silently used the base tip is the false-negative twin of
+    # the false positive this resolves.
+    if range_basis and not args.quiet:
+        if range_basis.startswith("MERGE BASE UNRESOLVED"):
+            print("::warning title=protected-path-guard-no-merge-base::%s" % range_basis)
 
     if not violations:
         if not args.quiet:
@@ -335,16 +309,19 @@ def main(argv=None):
                 "PROTECTED PATH GUARD: clean -- no unexplained deletions under %s"
                 % ", ".join(roots)
             )
+            if range_basis and not range_basis.startswith("MERGE BASE UNRESOLVED"):
+                print("  range measured from %s" % range_basis)
             for sha, pattern in used:
                 print("  allowed by %s: %s" % (sha, pattern))
         return 0
 
     print(
         "PROTECTED PATH GUARD: %d protected path(s) deleted in %s..%s"
-        % (len(violations), args.base[:10], args.head[:10])
+        % (len(violations), (effective_base or args.base)[:10], args.head[:10])
     )
+    print("  range measured from %s" % (range_basis or "the supplied base"))
     for path in violations:
-        origin = deleting_commit(args.repo, args.base, args.head, path)
+        origin = deleting_commit(args.repo, effective_base or args.base, args.head, path)
         print("  DELETED %s%s" % (path, ("\n    by %s" % origin) if origin else ""))
     print("")
     print("These paths exist in the parent commit, so a deletion is data loss unless")

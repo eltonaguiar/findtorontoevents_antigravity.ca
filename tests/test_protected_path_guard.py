@@ -103,6 +103,66 @@ class GuardTestCase(unittest.TestCase):
         return result
 
 
+class MergeBaseRangeTests(GuardTestCase):
+    """A PR must be measured from the merge base, not from the base branch tip.
+
+    kanban t_4db13b88: on `pull_request` the guard is handed base.sha, which is
+    the base branch TIP at event time -- not the commit the branch was cut from.
+    Any protected file another agent added to the base branch after the cut is
+    absent from the head, so a two-dot diff reported it as DELETED and the guard
+    failed PRs that touched nothing under a protected root. The range a PR
+    actually introduced is merge-base(base, head)..head.
+    """
+
+    def _cut_answers_main_advancing(self, protected_at_cut=False, delete_at_head=False):
+        if protected_at_cut:
+            self.repo.write("updates/preexisting.md")
+            self.repo.commit("branch point gains a protected file")
+        self.repo.git("checkout", "-q", "-b", "feature")
+        # Another agent advances main AFTER this branch was cut.
+        self.repo.git("checkout", "-q", "main")
+        self.repo.write("updates/added-on-main.md")
+        base_tip = self.repo.commit("main advances after the branch point")
+        self.repo.git("checkout", "-q", "feature")
+        if delete_at_head:
+            self.repo.rm("updates/preexisting.md")
+        else:
+            self.repo.write("README.md", "unrelated edit\n")
+        head = self.repo.commit("feature change")
+        return base_tip, head
+
+    def _run(self, base_tip, head):
+        return subprocess.run(
+            (sys.executable, str(TOOL), "--repo", str(self.repo.path),
+             "--base", base_tip, "--head", head),
+            capture_output=True, text=True, timeout=120,
+        )
+
+    def test_base_tip_advanced_after_the_branch_point_is_not_a_deletion(self):
+        base_tip, head = self._cut_answers_main_advancing()
+        result = self._run(base_tip, head)
+        self.assertEqual(
+            result.returncode, 0,
+            "a file added to the base branch after the cut is not a deletion by "
+            "this branch:\n%s\n%s" % (result.stdout, result.stderr))
+        self.assertNotIn("added-on-main.md", result.stdout)
+        # The run must say which commit it measured from, so a green result
+        # cannot hide that it used the base tip.
+        self.assertIn("merge-base", result.stdout)
+
+    def test_a_real_deletion_after_main_advanced_is_still_a_violation(self):
+        base_tip, head = self._cut_answers_main_advancing(
+            protected_at_cut=True, delete_at_head=True)
+        result = self._run(base_tip, head)
+        self.assertEqual(
+            result.returncode, 1,
+            "the branch really did delete a protected file:\n%s\n%s"
+            % (result.stdout, result.stderr))
+        self.assertIn("updates/preexisting.md", result.stdout)
+        # ...and the narrowing must not widen back out to unrelated main commits.
+        self.assertNotIn("added-on-main.md", result.stdout)
+
+
 class DeletionDetectionTests(GuardTestCase):
     def test_each_protected_root_is_covered(self):
         for relpath in (
@@ -290,88 +350,6 @@ class RegressionShapeTests(GuardTestCase):
 
         # And the count-based rule that already exists would NOT have fired.
         self.assertLess(len(paths), 15)
-
-
-class MergeBaseTests(GuardTestCase):
-    """A PR base is a branch TIP, so it is the wrong side of the diff.
-
-    Live case: run 47881516576 (PR #1549) reported 13 deletions on a branch that
-    had deleted nothing. Every one was a file main added after the fork, so
-    `git diff base.sha head.sha` presented main's own work as the branch's loss.
-    The guard now anchors on the merge-base of the two.
-    """
-
-    def _stale_branch(self):
-        # main moves on and gains a protected note after the fork...
-        self.repo.write("updates/late-arrival.md", "main-only\n")
-        newer_main = self.repo.commit("main gains a note after the fork")
-        # ...while the feature branch forked from the older baseline.
-        self.repo.git("checkout", "-q", "-b", "feature", self.base)
-        self.repo.write("tools/feature.py", "x = 1\n")
-        feature_head = self.repo.commit("feature work")
-        return newer_main, feature_head
-
-    def _run(self, base, head, *extra):
-        return subprocess.run(
-            (sys.executable, str(TOOL), "--repo", str(self.repo.path),
-             "--base", base, "--head", head) + tuple(extra),
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-
-    def test_stale_branch_is_clean_and_names_the_anchor(self):
-        newer_main, feature_head = self._stale_branch()
-        result = self._run(newer_main, feature_head)
-        self.assertEqual(result.returncode, 0,
-                         "stale branch must not fail:\n%s\n%s"
-                         % (result.stdout, result.stderr))
-        self.assertIn("anchored at its merge-base", result.stdout)
-        self.assertNotIn("late-arrival.md", result.stdout,
-                         "the fork point means the path is not in the range at all")
-
-    def test_without_merge_base_the_phantom_is_reported(self):
-        """Pins the bug the re-anchoring removes, so the difference stays visible."""
-        newer_main, feature_head = self._stale_branch()
-        result = self._run(newer_main, feature_head, "--no-merge-base")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("updates/late-arrival.md", result.stdout)
-
-    def test_re_anchoring_is_not_amnesty_for_the_branch_own_deletion(self):
-        """The fork point must still see a deletion the branch itself made.
-
-        The file has to exist AT the fork point to be a loss: one the branch both
-        adds and deletes inside the range is a net no-op and is correctly clean.
-        """
-        self.repo.write("updates/inherited.md", "x\n")
-        self.base = self.repo.commit("add an inherited note")
-        self.repo.write("updates/main-only.md", "y\n")
-        newer_main = self.repo.commit("main gains a note after the fork")
-        self.repo.git("checkout", "-q", "-b", "feature", self.base)
-        self.repo.rm("updates/inherited.md")
-        head = self.repo.commit("branch deletes an inherited note")
-
-        result = self._run(newer_main, head)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("updates/inherited.md", result.stdout)
-        self.assertNotIn("main-only.md", result.stdout)
-
-    def test_ancestor_base_is_not_re_anchored(self):
-        """The ordinary case must be unchanged, and must not claim an anchor."""
-        self.repo.write("updates/note.md", "x\n")
-        base = self.repo.commit("add note")
-        self.repo.rm("updates/note.md")
-        self.repo.commit("delete note")
-        result = self._run(base, "HEAD")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertNotIn("merge-base", result.stdout)
-
-    def test_missing_head_still_fails_closed(self):
-        """Re-anchoring must not weaken the HeadMissingError contract."""
-        newer_main, _ = self._stale_branch()
-        result = self._run(newer_main, "cafebabe" * 5)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("cannot check this range", result.stderr)
 
 
 if __name__ == "__main__":

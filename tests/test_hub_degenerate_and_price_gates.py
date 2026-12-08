@@ -323,6 +323,40 @@ def test_reclassify_blocks_a_degenerate_row(panel):
     assert rows[0]["evidence"]["degenerate_ledger"]["distinct"] == 3
 
 
+def test_reclassify_stamps_the_cost_disclosure_on_a_degenerate_row(panel, tmp_path):
+    """The degenerate early exit used to skip evidence.cost_basis entirely.
+
+    PC-01 (43 trades, no gross_pct) therefore published cost_basis.status=None,
+    which tools/check_cost_basis.py blocks - the row publishes statistics on a
+    basis its declaration does not describe. That was red on every run of the
+    gate, independently of any PR's diff. The verdict stays BLOCKED_ON_DATA;
+    the disclosure must still be stamped so the gate can tolerate the row as
+    unverifiable instead of blocking it.
+    """
+    panel("SPY", [("2026-01-02", 100.0, 100.0, 100.0, 100.0, 100.0)])
+    tr = []
+    for i in range(12):                 # unique stamp: identical fills would be
+        t = _trade("SPY", "2026-01-%02d" % (i + 1), 100.0)   # deduped before the gate
+        t["net_pct"] = [-1.0, 0.5, 2.0][i % 3]               # 3 distinct over 12
+        tr.append(t)
+    row = _row("PC-01", tr)
+    row["cost_bps_rt"] = 30
+    H.reclassify_from_trades([row])
+    assert row["status"] == "BLOCKED_ON_DATA"
+    cb = row["evidence"]["cost_basis"]
+    assert cb["status"] == "not_restatable_from_ledger"
+    assert cb["gross_available"] is False
+    assert cb["not_restatable_reason"]
+
+    import json
+    from tools.check_cost_basis import check
+    hub = tmp_path / "hub.json"
+    hub.write_text(json.dumps({"strategies": [row]}), encoding="utf-8")
+    rep = check(str(hub))
+    assert rep["violations"] == [], rep["violations"]
+    assert rep["unverifiable"][0]["id"] == "PC-01"
+
+
 def test_reclassify_does_not_block_a_dense_row(panel):
     panel("SPY", [("2026-01-02", 100.0, 100.0, 100.0, 100.0, 100.0)])
     tr = []
