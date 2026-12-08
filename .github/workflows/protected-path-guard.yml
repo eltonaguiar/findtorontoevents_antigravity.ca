@@ -66,11 +66,15 @@ jobs:
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "range: ${base:-<none>}..${head:-<none>}"
 
-      - name: Fetch base commit (single shallow fetch, not a full clone)
+      - name: Fetch base commit and enough history to find the merge base
+        id: mb
         if: ${{ steps.rng.outputs.base != '' }}
         run: |
           set -euo pipefail
           base="${{ steps.rng.outputs.base }}"
+          head="${{ steps.rng.outputs.head }}"
+          base_ref="${{ github.event.pull_request.base.ref || '' }}"
+          head_ref="${{ github.event.pull_request.head.ref || '' }}"
           if [ -z "${base//0/}" ]; then
             echo "Base is the all-zero sha (first push on this ref) -- nothing to compare."
             exit 0
@@ -80,6 +84,31 @@ jobs:
           # undecidable rather than inventing a failure.
           git fetch --no-tags --depth=1 origin "$base" \
             || echo "::warning::base commit $base is not fetchable; guard will skip this range"
+          # On pull_request the range start is base.sha = the base branch TIP at
+          # event time, NOT the commit this branch was cut from. Anything another
+          # agent added to the base branch after the cut is absent from the head,
+          # so a base-tip two-dot diff reports it as DELETED and fails PRs that
+          # touched nothing protected (kanban t_4db13b88). The range a PR really
+          # introduced is merge-base(base, head)..head, which needs shared
+          # history on BOTH sides -- a depth-1 checkout cannot answer it.
+          # Deepen in steps and stop as soon as it resolves: the common case is
+          # one extra fetch, not a 371k-commit clone.
+          if [ -n "$base_ref" ]; then
+            for depth in 50 150 400 1000; do
+              if git merge-base "$base" "$head" >/dev/null 2>&1; then break; fi
+              git fetch --no-tags --deepen="$depth" origin "$base_ref" >/dev/null 2>&1 || true
+              if [ -n "$head_ref" ]; then
+                git fetch --no-tags --deepen="$depth" origin "$head_ref" >/dev/null 2>&1 || true
+              fi
+            done
+          fi
+          mb="$(git merge-base "$base" "$head" 2>/dev/null || true)"
+          echo "merge_base=$mb" >> "$GITHUB_OUTPUT"
+          if [ -n "$mb" ]; then
+            echo "merge base: $mb (base tip $base, head $head)"
+          else
+            echo "::warning title=protected-path-guard-no-merge-base::no merge base between $base and $head, so the range is measured from the base tip and may name files added to the base branch after this PR branched"
+          fi
 
       - name: Unit tests (stdlib only, no install)
         run: python3 tests/test_protected_path_guard.py
@@ -95,4 +124,5 @@ jobs:
           # and an unfetchable base (force-push/deleted ref, warned above).
           python3 tools/protected_path_guard.py \
             --base "${{ steps.rng.outputs.base }}" \
-            --head "${{ steps.rng.outputs.head }}"
+            --head "${{ steps.rng.outputs.head }}" \
+            --merge-base "${{ steps.mb.outputs.merge_base }}"
