@@ -15,7 +15,9 @@ on:
 
 concurrency:
   group: etf-agent
-  cancel-in-progress: true
+  # Do not cancel in progress: this job commits etf_picks.json at L173-178.
+  # A cancelled mid-commit run leaves the ETF row stale until the next weekday tick.
+  cancel-in-progress: false
 
 permissions:
   contents: write
