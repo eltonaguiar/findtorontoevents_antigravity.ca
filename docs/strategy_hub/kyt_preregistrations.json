@@ -1,13 +1,109 @@
 {
   "schema": "strategy-hub-prereg/v1",
-  "note": "M-107: a variation is filed here BEFORE its forward data exists. Each test is a lead shortlisted by tools/hub_variation_lab.py (in-sample), with the forward gate fixed now: n>=100 closed forward trades, net>0 after cost, PF>=1.2, and t>=2.24 because the two z_fade tests are one family (alpha 0.05/2, two-sided). tools/hub_prereg_forward.py refuses a forward_start earlier than registered_at: a registration that post-dates its data is the shortlist again, not pre-registration. Added 2026-12-04: KYT-01..04, a family of four crypto breakout rules that survived the H-301 battery (146 cells, gate fixed before the run). Forward gate uses the battery's 146-cell Bonferroni bar (|t|>=3.02), which is stricter than the hub's own FORWARD ladder. Added 2026-12-05 (R8): KYT-05, the FOREX z_fade test from docs/strategy_hub/forward_tests/KYT-FX-01.json (HEN-Z_FADE_200_10), the only remaining KYT manifest test the prereg engine can measure. KYT-06 (OPTIONS_VXX_CONTANGO_TREND) and KYT-07 (CRYPTO_BB_BREAKOUT) are NOT registered: the engine implements only {z_fade, kyt_breakout}, and a short-side VXX contango rule or a non-candle Bollinger breakout have no conformant family/params in ta_candle_sweep.rule_specs() — registering them would be a lookalike the guard exists to refuse. 2026-12-07 (cycle 48): KYT-05 flagged measurement_void (universe never resolved on yfinance); KYT-05R filed as a new trial with =X spellings, forward_start 2026-12-08. This file is now the single registry all consumers read. 2026-12-07 (cycle 49): KYT-06 registered - the VIX<25 entry filter HEN-Z_FADE_200_09_VIX25 files can now be measured forward, because the runner imports the row's own generator (tools/hermes_z_fade_vix25.z_fade_vix) instead of re-implementing it, and load_defs refuses an unimplemented entry_filter key or a filter filed on a family that has no filter path. The link removed from KYT-05R (strategy_id HEN-Z_FADE_200_09_VIX25) is restored here on the trial that actually carries that rule: threshold 0.90 + VIX<25. 2026-12-08: KYT-05's universe is corrected in place (bare pair names -> =X, the spelling every other z_fade test uses); the correction is recorded on the row and the rule, params, gate, cost and forward_start are unchanged. KYT-05R, filed 2026-12-07 as a workaround, is superseded by that correction and moved to superseded_entries so it cannot double-count the same hypothesis. 2026-12-08 (mirror fast path): the FTE repo now sends a `fte-registry-changed` repository_dispatch to eltonaguiar/antigravity_review_Nov192026 whenever this file changes (.github/workflows/dispatch-registry-changed.yml), so the review mirror is repaired within about a minute instead of waiting for the review side's 6-hourly safety-net schedule. This note is the only change in that commit; no test row, rule, parameter, gate, cost or forward_start moved.",
+  "note": "M-107: a variation is filed here BEFORE its forward data exists. Each test is a lead shortlisted by tools/hub_variation_lab.py (in-sample), with the forward gate fixed now: n>=100 closed forward trades, net>0 after cost, PF>=1.2, and t>=2.24 because the two z_fade tests are one family (alpha 0.05/2, two-sided). tools/hub_prereg_forward.py refuses a forward_start earlier than registered_at: a registration that post-dates its data is the shortlist again, not pre-registration. Added 2026-12-04: KYT-01..04, a family of four crypto breakout rules that survived the H-301 battery (146 cells, gate fixed before the run). Forward gate uses the battery's 146-cell Bonferroni bar (|t|>=3.02), which is stricter than the hub's own FORWARD ladder. Added 2026-12-05 (R8): KYT-05, the FOREX z_fade test from docs/strategy_hub/forward_tests/KYT-FX-01.json (HEN-Z_FADE_200_10), the only remaining KYT manifest test the prereg engine can measure. KYT-06 (OPTIONS_VXX_CONTANGO_TREND) and KYT-07 (CRYPTO_BB_BREAKOUT) are NOT registered: the engine implements only {z_fade, kyt_breakout}, and a short-side VXX contango rule or a non-candle Bollinger breakout have no conformant family/params in ta_candle_sweep.rule_specs() — registering them would be a lookalike the guard exists to refuse. 2026-12-07 (cycle 48): KYT-05 flagged measurement_void (universe never resolved on yfinance); KYT-05R filed as a new trial with =X spellings, forward_start 2026-12-08. This file is now the single registry all consumers read. 2026-12-07 (cycle 49): KYT-06 registered - the VIX<25 entry filter HEN-Z_FADE_200_09_VIX25 files can now be measured forward, because the runner imports the row's own generator (tools/hermes_z_fade_vix25.z_fade_vix) instead of re-implementing it, and load_defs refuses an unimplemented entry_filter key or a filter filed on a family that has no filter path. The link removed from KYT-05R (strategy_id HEN-Z_FADE_200_09_VIX25) is restored here on the trial that actually carries that rule: threshold 0.90 + VIX<25. 2026-12-08: KYT-05's universe is corrected in place (bare pair names -> =X, the spelling every other z_fade test uses); the correction is recorded on the row and the rule, params, gate, cost and forward_start are unchanged. KYT-05R, filed 2026-12-07 as a workaround, is superseded by that correction and moved to superseded_entries so it cannot double-count the same hypothesis. 2026-12-08 (mirror fast path): the FTE repo now sends a `fte-registry-changed` repository_dispatch to eltonaguiar/antigravity_review_Nov192026 whenever this file changes (.github/workflows/dispatch-registry-changed.yml), so the review mirror is repaired within about a minute instead of waiting for the review side's 6-hourly safety-net schedule. This note is the only change in that commit; no test row, rule, parameter, gate, cost or forward_start moved. 2026-12-08 (TD-1): the gate fixed thresholds but never the unit, and two implementations of one rule text produced 56 and 224 trades on the same SPY bars, which flipped min_closed_trades. trade_definition TD-1 is now filed here (one trade = one round trip, timeout exits count, an open episode at the sample end is censored, multi-leg rules report n_legs beside n_round_trips) and every tests[] row carries trade_definition: TD-1. The pinned conformance counts in trade_definition.conformance are enforced by tests/test_trade_unit_conformance.py. No threshold, rule, params, universe, cost or forward_start moved. TD-1 also fixes the return aggregation and the cost basis (sum vs compound, per round trip vs per leg): a count that is pinned while the return is not just moves the free parameter one step.  2026-12-08 (holdout power): HG-1 (holdout_gate) is filed here. The gate's holdout clause (|t| >= min_t on the last 30% of round trips) had two outcomes, so a holdout too thin to resolve the bar and an edge measurably absent were both reported FAIL. A 70/30 split of a 224-trade rule yields 67 holdout trades, and at C3's in-sample effect a 67-trade holdout has 0.518 power against 2.24 - a coin flip. HG-1 files holdout_min_n 100 (the same sample the forward gate already accepts), a 0.80 power floor evaluated at the IN-SAMPLE effect, and a 1000-trade feasibility ceiling, and returns PASS / FAIL / UNDERPOWERED. min_t is unchanged for every test; UNDERPOWERED means UNKNOWN and keeps sizing_allowed false. It does not resurrect C3: at the in-sample n its observed holdout effect projects to t 2.144, still below 2.24. Enforced by tools/holdout_power.py and tools/hub_trade_unit_rescore.py, pinned by tests/test_holdout_power.py.",
   "registered_at": "2026-12-03T20:30:00Z",
   "source": "tools/hub_variation_lab.py shortlist (keep rule fixed before the run: n>=100, positive at 2x cost, best t, max 2 per family)",
   "cost_bps_rt": 3.0,
-  "promotion_rule": "At most ONE of the two z_fade tests may be promoted, and only after it clears the gate on forward data alone. Registering two variants and promoting the better one is the selection trap this file exists to prevent.",
+  "promotion_rule": "At most ONE of the two z_fade tests may be promoted, and only after it clears the gate on forward data alone. Registering two variants and promoting the better one is the selection trap this file exists to prevent. The unit is TD-1 (trade_definition): one trade = one round trip, entry to exit with no overlap, and a signal that fires while the rule is already in that position is ignored. A timeout exit is a closed trade; an episode still open at the sample end is censored and counts in no statistic; a multi-leg rule counts one round trip with its legs reported as n_legs. min_closed_trades is compared to n_round_trips, so a 4-leg rebalance is never compared to a single-leg rule on the same n line. A round trip's return is the weighted sum of its simultaneous legs on different symbols and the compounded return of one held position; cost is charged once per instrument round trip, not per leg.",
+  "trade_definition": {
+    "id": "TD-1",
+    "unit": "round_trip",
+    "statement": "One trade is one round trip: a position's entry through its exit, with no overlap and no re-entry while it is held. min_closed_trades counts ROUND TRIPS, never legs.",
+    "entry_exit": "A trade opens on the bar the rule enters and closes on the bar it exits. Episodes on one symbol may not overlap: a signal that fires while the rule is already in that position is IGNORED, not a second trade. An implementation that takes it produces overlapping episodes, which tools/trade_unit.py reports as a TD-1 violation rather than counting them.",
+    "in_position_signal": "ignored",
+    "timeout_exit": "counted - an exit on the rule's own timeout (hold N bars / N-day time stop) is a CLOSED trade, indistinguishable in the count from a signal exit; exit_reason records which one it was. Dropping timeout exits is the reading that turned 224 trades into 56.",
+    "open_at_sample_end": "censored - an episode still open on the last bar of the sample is NOT a closed trade: it is reported as n_open_censored and enters no statistic (n, mean, t, PF, DSR). It is also not silently closed at the last bar.",
+    "multi_leg": "ONE trade = ONE round trip. A rule that holds several legs at once (a 4-leg cross-sectional rebalance, say) counts one trade per entry->exit episode, with its legs summed into that trade's return and counted separately as n_legs. A rule with 4 legs per rebalance therefore reports n_legs = 4 x n_round_trips and is compared to min_closed_trades on n_round_trips.",
+    "return_aggregation": "A round trip's return is the return of the position actually held: simultaneous legs on DIFFERENT symbols are summed at their weights (each is its own instrument round trip), while legs of ONE held position on one symbol are compounded, because they are marks of that position and not additive trades. Summing sequential legs (or compounding simultaneous ones) is the second free parameter this definition removes.",
+    "cost_basis": "Cost is charged once per instrument round trip - one entry and one exit - and NOT once per leg or per mark. A registry row that charges per leg on a multi-leg book must say so on the row (cost_per: leg); the default is per round trip.",
+    "n_field": "n_round_trips",
+    "legs_field": "n_legs",
+    "group_key": "episode_id",
+    "why_it_is_filed": "The gate fixed its thresholds but not its unit, so two implementations of the same rule text produced 56 and 224 trades on the same SPY bars - and the difference decided whether min_closed_trades passed (docs/review_2026-12-08/strategy_candidates.json -> corroboration, and docs/review_2026-12-08/trade_unit_rescore.json here). n>=100 is a statement about the sample only once the unit is fixed.",
+    "enforced_by": [
+      "tools/trade_unit.py",
+      "tools/hub_prereg_forward.py (load_defs refuses a non-conformant registry; measure() counts round trips)",
+      "tools/hub_forward_progress.py (renders n_round_trips and n_legs)",
+      "tests/test_trade_unit_conformance.py (pinned n)"
+    ],
+    "conformance": {
+      "why": "Two implementations of one written rule must not diverge silently. Each case below is a fixed sample plus a rule text written out in full in tools/trade_unit_fixture.py; the count a conformant implementation produces is pinned here, and the counts the misreadings produce are pinned beside it so a test can prove it would catch them.",
+      "enforced_by": "tests/test_trade_unit_conformance.py",
+      "fixture_module": "tools/trade_unit_fixture.py",
+      "sample": {
+        "builder": "bars()",
+        "bars": 705,
+        "first": "2019-01-01",
+        "last": "2021-09-13",
+        "note": "deterministic price path, no network, byte-identical on every run"
+      },
+      "cases": [
+        {
+          "id": "DIP-TIMEOUT",
+          "builder": "dip_timeout_legs()",
+          "rule": "tools/trade_unit_fixture.RULE_DIP_TIMEOUT: long only, one position at a time, enter at the close when close <= close[t-20]*(1-0.02), exit at the first close >= entry or 10 bars after entry (timeout), a signal while in position is ignored, an episode still open at the end is left open",
+          "n_round_trips": 73,
+          "n_legs": 73,
+          "n_open_censored": 1,
+          "in_position_signals_ignored": 228,
+          "false_counts": {
+            "take_in_position_signals": 301,
+            "signal_exit_only_drops_timeouts": 56,
+            "overlap_in_position": {
+              "n_round_trips": 301,
+              "violations": 282
+            }
+          },
+          "proves": "clause 1 (a signal while held is ignored: 301 vs 73), clause 2 (a timeout exit is closed: dropping timeouts gives 56), clause 3 (the open tail episode is censored, not counted: 1 open, 0 in n). Every trip here is a single leg, so clause 5 is the identity for this rule - the aggregation pin lives on FOUR-LEG-REBAL.",
+          "sum_net_pct": -36.23,
+          "first_trip": {
+            "episode_id": "SYNTH|2019-01-30|0",
+            "net_pct": -6.5041,
+            "combine": "compounded"
+          }
+        },
+        {
+          "id": "FOUR-LEG-REBAL",
+          "builder": "four_leg_rebalance_legs()",
+          "rule": "tools/trade_unit_fixture.RULE_FOUR_LEG_REBAL: 4 synthetic panels, rebalance every 60 bars by 12-bar return, long the top 2 and short the bottom 2 at 0.5 weight, hold 60 bars, ONE trade per rebalance, a rebalance with fewer than 60 bars left is left open",
+          "n_round_trips": 11,
+          "n_legs": 44,
+          "n_open_censored": 2,
+          "false_counts": {
+            "counts_legs_as_trades": 44
+          },
+          "proves": "clause 4 (one trade per round trip: the per-leg reading reports 44 against a pinned 11) and clause 5 (simultaneous legs on different symbols SUM: the compounded reading of the same legs totals -47.9035 against the pinned -57.6026)",
+          "sum_net_pct": -57.6026,
+          "first_trip": {
+            "episode_id": "REBAL-000",
+            "net_pct": -12.7741,
+            "combine": "sum_of_legs"
+          },
+          "false_returns": {
+            "compounded_instead_of_summed": -47.9035
+          }
+        }
+      ],
+      "runner_case": {
+        "row_builder": "dip_timeout_row()",
+        "what": "hub_prereg_forward.measure() end to end on the same sample with fetch stubbed: pins the RUNTIME count, not just trade_unit's arithmetic",
+        "n_round_trips": 32,
+        "n_legs": 32,
+        "note": "forward_start is bar 60 of the sample, so only entries after it are counted; the same 32 is the number the gate reads"
+      },
+      "multi_leg_runner_case": {
+        "row_builder": "four_leg_rebalance_row()",
+        "what": "hub_prereg_forward.measure() with a generator that emits FOUR legs per decision: pins that the runner counts round trips, so a runner reading n_legs fails the gate at 44 instead of 11",
+        "n_round_trips": 11,
+        "n_legs": 44,
+        "note": "the gate on this row is min_closed_trades 100, so both counts are INSUFFICIENT_N - the pin is the count, and n must equal n_round_trips"
+      }
+    }
+  },
   "tests": [
     {
       "id": "PR-2026-12-03-01",
+      "trade_definition": "TD-1",
       "family": "z_fade",
       "asset_class": "FOREX",
       "params": {
@@ -48,6 +144,7 @@
     },
     {
       "id": "PR-2026-12-03-02",
+      "trade_definition": "TD-1",
       "family": "z_fade",
       "asset_class": "FOREX",
       "params": {
@@ -88,6 +185,7 @@
     },
     {
       "id": "KYT-01",
+      "trade_definition": "TD-1",
       "hub_row": "KYT-01",
       "family": "kyt_breakout",
       "asset_class": "CRYPTO",
@@ -126,6 +224,7 @@
     },
     {
       "id": "KYT-02",
+      "trade_definition": "TD-1",
       "hub_row": "KYT-02",
       "family": "kyt_breakout",
       "asset_class": "CRYPTO",
@@ -164,6 +263,7 @@
     },
     {
       "id": "KYT-03",
+      "trade_definition": "TD-1",
       "hub_row": "KYT-03",
       "family": "kyt_breakout",
       "asset_class": "CRYPTO",
@@ -202,6 +302,7 @@
     },
     {
       "id": "KYT-04",
+      "trade_definition": "TD-1",
       "hub_row": "KYT-04",
       "family": "kyt_breakout",
       "asset_class": "CRYPTO",
@@ -240,6 +341,7 @@
     },
     {
       "id": "KYT-05",
+      "trade_definition": "TD-1",
       "family": "z_fade",
       "asset_class": "FOREX",
       "params": {
@@ -310,6 +412,7 @@
     },
     {
       "id": "KYT-06",
+      "trade_definition": "TD-1",
       "strategy_id": "HEN-Z_FADE_200_09_VIX25",
       "family": "z_fade",
       "asset_class": "FOREX",
@@ -424,5 +527,32 @@
       "arithmetic": "bonferroni_t(n) = two-sided t at alpha 0.05 with n trials (tools/hub_variation_lab.py)"
     },
     "enforced_by": "tools/hub_prereg_forward.py adds retired_trials_counted to each family's trial count before bonferroni_t; docs/kyt_preregistrations.json is mirrored into the review repo, where tools/registry_sync.py pins this block so a stale sync cannot drop it"
+  },
+  "holdout_gate": {
+    "id": "HG-1",
+    "scope": "Every candidate scored against a gate block in this registry on a chronological in-sample/holdout split. The screen splits the TD-1 round trips 70/30 by exit date and tests the gate's own min_t on the last 30% (tools/hub_trade_unit_rescore.py; for C3 that cut is 2014-12-18 with 67 holdout round trips).",
+    "screen_gate_test_id": "PR-2026-12-03-01",
+    "holdout_min_n": 100,
+    "power_floor": 0.8,
+    "max_holdout_n": 1000,
+    "power_reference": "in_sample_effect",
+    "min_t_clause": "min_t is unchanged: this block does not lower any bar. It only decides whether a holdout that misses the bar has MEASURED an absence or is too thin to measure one.",
+    "power_method": "non-central t survival function at the bar: T ~ nct(df = n_holdout - 1, ncp = (mean/sd) * sqrt(n_holdout)), power = P(T >= min_t), via scipy.stats.nct.sf. The normal approximation is reported beside it for continuity with the 2026-12-08 diagnosis, which quoted 0.515 where the exact value is 0.518 at n=67.",
+    "verdicts": {
+      "PASS": "t_holdout >= min_t. Cleared at the stated alpha. Power is not required for a positive result (it bounds the chance of missing an effect, not the validity of finding one), so PASS does not require n_holdout >= holdout_min_n.",
+      "FAIL": "t_holdout < min_t with power >= power_floor at the in-sample effect. The test could have resolved an effect the size the rule was selected on and did not - a measured absence, not a lack of data. Power decides this, not holdout_min_n: a powered miss below the n floor is still a FAIL, because the floor must never manufacture an unknown. Also FAIL, with reason effect_below_resolution, when even max_holdout_n could not reach the floor: an effect that small is below what any attainable sample can certify.",
+      "UNDERPOWERED": "t_holdout < min_t with power < power_floor at the in-sample effect (reason power_below_floor), or n_holdout < holdout_min_n with the floor unreachable at an attainable n (reason holdout_below_min_n). The measurement cannot resolve the effect at this n: the verdict is UNKNOWN, and sizing_allowed stays false."
+    },
+    "sizing_rule": "sizing_allowed is true only for PASS; it is false for FAIL and false for UNDERPOWERED. UNDERPOWERED is unknown, never a soft pass: a candidate carrying it stays unsized exactly as if it had failed, and its remedy is more data, not a promotion.",
+    "remedy": "More holdout round trips from a LONGER window: forward paper/live accumulation, or an untouched later period of data. Never a re-split of the same holdout - re-cutting the boundary after seeing the result is the selection trap the preregistration exists to prevent.",
+    "why_holdout_min_n_is_100": "It is not a free number: 100 is this registry's own min_closed_trades, i.e. the smallest sample the gate already accepts as evidence for a forward promotion. Applying it to the holdout means a holdout can never be smaller than a sample the gate would otherwise accept. It is a floor on interpretability, not a power guarantee - the power floor does that job.",
+    "why_power_floor_is_0_80": "0.80 is the conventional floor and the one tools/r4b_power.py already uses for a forward clock's MDE. Below it a FAIL is not evidence of absence: it is a coin flip that landed tails.",
+    "reasoning": [
+      "A 70/30 split cannot be moved to fix n. A ~224-trade rule yields ~67 holdout trades, so for that size of rule the holdout t-test is arithmetically incapable of reaching a 2.24 bar at a true effect near the in-sample one, however real the edge is. The gate reported FAIL and the reader inferred 'no edge'; the correct reading is 'not measurable at this n'.",
+      "C3 SPY-DIP-5D is the worked case: 224 round trips, 157 in-sample, 67 holdout, holdout t 1.400 against a 2.24 bar. Power at its in-sample effect (per-trade mean 0.9021%, sd 3.2405%) and n=67 is 0.518 - a coin flip. It needs 123 holdout trades for 0.80 power at that effect, 171.5 for the effect to be expected to reach the bar at all (power 0.50), and 325 for 0.80 power at its own observed holdout effect. It has 67.",
+      "n is the largest single driver of the collapse: 46.7% of dlog t versus 31.2% from the mean and 22.1% from the sd (tools/c3_regime_diagnosis.py on branch kanban/t_cbf4ae90-c3-regime-diagnosis). A gate whose verdict is dominated by n is reporting on the test, not the strategy.",
+      "This does not resurrect C3 or C2. C3 still misses the bar on the mean even at full power (at the in-sample n of 157 the observed holdout effect projects to t 2.143 < 2.24), and C2 fails the full-sample mean line outright (t 1.624 at n=135). UNDERPOWERED says UNKNOWN, and unknown does not size."
+    ],
+    "enforced_by": "tools/holdout_power.py (classification + required-n) and tools/hub_trade_unit_rescore.py (loads this block, refuses to run without it, and publishes holdout_verdict / holdout_power / required_n for every candidate). tests/test_holdout_power.py pins the three states, the C3 reproduction (power 0.518, n-at-bar 171.5) and the sizing rule."
   }
 }
