@@ -69,6 +69,9 @@ broken environment, not an empty tree.
   exit code, because a failing step would otherwise skip the measurement).
 - No full-suite job. 9,362 tests at 16.7 s for *collection alone* is the first
   measurement; a blocking execution needs a time budget and this number in hand first.
+  Measured 2026-12-08 in `full_suite_runtime_decision_2026-12-08.md`: 3.4-4.7 min of
+  execution, decision **nightly only, non-blocking** — the per-push `ci-tests` job
+  already runs four trees (median 645 s), so no second blocking suite was added.
 - Collection errors do not redden the badge: the measurement is non-blocking by design,
   and an incomplete measurement surfaces as `::warning::` plus `INCOMPLETE` in the
   summary rather than as a silent pass.

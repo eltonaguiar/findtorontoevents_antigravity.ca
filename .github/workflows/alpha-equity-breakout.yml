@@ -1,10 +1,16 @@
 name: ALPHA ENGINE - Equity 52wk High Breakout Scanner
 
 # Serialise against itself to avoid race conditions on active_picks.json.
-# cancel-in-progress: false queues rather than drops (picks are additive).
+# Picks are additive, so a dropped fire is lost work.
+# 2026-12-08 CORRECTION: "cancel-in-progress: false queues rather than drops" was
+# wrong — false protects the RUNNING run only, and the PENDING slot defaults to
+# `single` (one pending, cancelled and replaced by the next trigger, zero jobs,
+# no failure reported). `queue: max` is what keeps 100 pending runs,
+# first-in-first-out by wait start (ordering not guaranteed).
 concurrency:
   group: alpha-equity-breakout-push
   cancel-in-progress: false
+  queue: max
 
 on:
   schedule:

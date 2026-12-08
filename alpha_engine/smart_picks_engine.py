@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import importlib
 from collections import Counter
+from typing import Optional
 
 # Vol-target sidecar (PR #527 → wire-up Step 2). Default-off via
 # CRYPTO_VOL_TARGET_ENABLED env flag; no-op when flag unset OR

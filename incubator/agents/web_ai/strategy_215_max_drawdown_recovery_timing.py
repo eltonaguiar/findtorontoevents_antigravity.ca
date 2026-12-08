@@ -53,7 +53,7 @@ class MaxDrawdownRecoveryTimingStrategy:
             dd_series.append(dd)
             du_series.append(du)
         
-        return dd_series, du_series_series
+        return dd_series, du_series
     
     def _recovery_signal(self, dd_series: List[float], du_series: List[float]) -> str:
         """Detect if we're in recovery phase."""

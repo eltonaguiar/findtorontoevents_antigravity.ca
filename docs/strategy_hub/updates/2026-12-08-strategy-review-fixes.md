@@ -265,3 +265,64 @@ no other byte touched. Verified: `sync_render_rescope_rule.py --check` -> **REND
 Live probes: `trial_registry_summary.json` rows 835 / pairs 305 / trials 119,879 / chain true / sha
 `f934f2c700c7`; `evidence_dedupe__e7b2.json` n_rows 835, n_fp 110; `action_status.json` T5 without the
 drift sentence, summary 14 pass / 1 fail (T4T, pre-existing); `strategies.html` EQ-05 complete.
+
+
+---
+
+## Cycle 72 (2026-12-08 07:49-08:45 EST) — 2,714 fills named their instrument under another key; the flat CSV carried a pre-restatement cost
+
+**Finding 1 (high, published data) — the n/a-symbol population was four different things, and two of
+them were fixable without inventing anything.** 6,934 of 106,981 hub fills published `symbol: n/a`, so
+no price test could ever apply to them (this is the open item (d) "5,747 n/a fills"). Reading the fill
+dicts themselves: 2,345 name their instrument under `proxy` (the series the engine actually traded —
+SPY, NG=F, GC=F, SI=F, HG=F, CL=F, USDJPY=X, GBPUSD=X, EURUSD=X, AUDUSD=X), 187 under `instrument`
+(TLT, IEF, GC=F, NQ=F, ES=F), 43 under `ticker` (GORO, CAPR, APPS, ...) and 139 under a single-token
+`position` (`FXA`, `LONG ES=F`) — 2,714 fills whose instrument was in the row all along. A further
+1,186 recover from `_split_side_symbol()` (a `LONG_ETH`-style side). The exporter read only `symbol`.
+Fix (fte `tools/strategy_hub.py::promote_symbol_aliases`, called from `_normalize_trade` so it travels
+through every regen): symbol -> ticker -> instrument -> proxy -> single-token position, with
+`symbol_source` (and `symbol_role: traded_proxy | position_label`) recording where the name came from.
+Nothing is invented: a pair/direction label (`long_tlt_short_tip`, `short`) keeps `symbol` unset and is
+counted under its own reason.
+
+**Finding 2 (high, published data) — `docs/all_trades.csv` and `docs/all_trades.json` were not the same
+ledger.** The CSV carried the PRE-restatement cost (5 bps flat) while the JSON carried each row's
+declared round-trip cost, so 4,374 fills published a better return in the CSV than in the ledger of
+record (HERMES-N01 44.5455 vs 44.4955 at a declared 10 bps; OP-10 0.826 vs 0.656 at 25 bps; HRV-EQU-1,
+EQ-06, S1-MIMO, HERMES-N03/N07 alike). Against the hub, the JSON agrees on 105,014 of 105,029 keyed
+fills and the CSV on 102,407 — the JSON is the restated ledger, the CSV was stale. Fix (review
+**4a977b4**): `tools/flat_ledger_parity.py --check` is the gate (exits 1 on any net_pct/symbol
+disagreement, resolving identity across `entry_ts`/`entry_date`/`entry_utc` so a key-family difference
+is never reported as a missing row) and `--write` re-mints the CSV from the JSON. Measured: 4,374
+disagreements -> **0**; of 4,139 re-keyed fills the stale CSV overstated the result by a **mean 0.128 pp
+per trade** (4,126 up, 13 down, worst +27.995 pp).
+
+**Applied in the review mirror (review 4a977b4):** hub trades 2,714 promoted, export rows 2,671, CSV
+cells 2,153; n/a fills 6,934 -> 4,220 (3,197 `no_instrument_field` + 1,023 `pair_or_direction_label`,
+399 of which name both legs and are the `legs[]` worklist) — `docs/symbol_attribution.json` carries the
+per-row accounting and the rule. Reconciliation re-measured on the new symbols: fill containment
+86,325 -> 86,502 fills (98.40% inside), `no_symbol_stamped` 1,898 -> 1,711,
+`no_price_file_on_assigned_panel` 105 -> 68, convention fit 89.5% -> 87.4% on the wider population; all
+five gate verdicts unchanged.
+
+**Finding 3 (gate integrity, surfaced by the change) — `PLAN/tools/check_ledger_integrity.py` crashed on
+a list-valued trade field** (`by_sig.setdefault(s, ...)` -> `TypeError: cannot use 'tuple' as a dict
+key (unhashable type: 'list')` at line 90), which skipped EVERY check the gate performs, including the
+cross-symbol fabrication test. `sig()` now hashes list/dict values. After the fix the gate runs and
+reports 0 CRITICAL. The hub trade dicts were kept scalar-only for this reason: the pair instruments a
+label names are recorded in `symbol_attribution.json`, not as a list inside a fill.
+
+**Verification (local + CI):** review Pages run for 4a977b4; publish_gate PASSED, gate_pbo_dsr 18/18
+PASS, render_status_gate --check CLEAN, check_code_links OK, ci_anchor_gate 4/4 anchors OK,
+check_merged_page OK (45 tabs / 45 panes), tests/test_symbol_attribution.py 8/8; fte
+tests/test_symbol_alias_promotion.py 6/6. fte regen NOT run on this host (a workstation render
+rewrites price_reproduction/benchmarks and empties class_baseline_leaderboard) — the promotion takes
+effect at the next full regen from the host checkout.
+
+**Still open:** (a) forward-gate MTM/max-age clause; (c) FU_MULTI_TREND ledger regen — note its trades DO
+carry `instrument` (ES=F), and its `code_path` (`alpha_engine/backtest_batch9_bond_futures.py`) does NOT
+implement it, so "regen" needs a real engine, not a re-run; (e) engines stamping `legs[]` — 1,023 fills
+now have their two legs NAMED in `symbol_pair_hint`; (h) DSR basis contract decision; (i) NEW: the 3,197
+`no_instrument_field` fills split into single-instrument engines whose instrument the code names
+(BOND_IEF_MR -> IEF 394, FU_ES_DONCHIAN -> ES=F 376, BOND_TLT_RSI -> TLT 160, ...) and genuine
+multi-instrument rows — those can be attributed by engine + price containment, next cycle.
