@@ -61,6 +61,26 @@ was avoided because the shared filesystem had only approximately 243 MiB free.
 Fresh GitHub execution after merge is still required to verify permutation,
 quality scoring, promotion and publication end to end.
 
+## Fresh CI found a stale lint exemption
+
+The first validation of this repair in
+[workflow-lint run 48172078816](https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/48172078816)
+passed structural lint but failed the existing queue contract:
+`exempted but unused: ['.github/workflows/ci-tests.yml']`.
+CI Tests no longer sets `concurrency.queue`, but
+[actionlint.yaml](../.github/actionlint.yaml) still exempted it.
+
+Removed only that obsolete three-line exemption. No queue behavior, global
+ignore, self-hosted label or test assertion was changed.
+`python3 -m pytest tests/test_workflow_lint_gate.py -q` reproduced the exact
+failure before the correction (1 failed, 11 passed); it passes all 12 tests
+afterward. `actionlint -no-color -shellcheck= .github/workflows/*.yml` also
+passes across the full workflow inventory. Independent review quoted the
+original exemption and verified the correction.
+
+This repairs the repository-wide gate that blocked fresh validation of the
+Genome fix, rather than waiving its contract.
+
 ## Other checks, not changes
 
 - ETF forward tracking recovered in run
