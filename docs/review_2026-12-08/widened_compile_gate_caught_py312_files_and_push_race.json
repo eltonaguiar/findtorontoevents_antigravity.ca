@@ -1,0 +1,92 @@
+{
+  "record": "widened Python compile gate: two PEP 701 files it caught, and how they were repaired",
+  "card": "t_53ae4d67",
+  "issue": 1551,
+  "issue_comment": 7507290596,
+  "related_card": "t_b96d9c3f",
+  "captured_utc": "2026-12-08T05:49:54Z",
+  "chosen_option": "option 1 - rewrite both lines to be valid under Python 3.11; the lint job stays pinned to 3.11",
+  "premise_correction": {
+    "claim_in_card": "main is red at CI step 8 because of these two files",
+    "measured": "The red run was not on main. Run 47995693389 is a workflow_dispatch run on branch ci/python-syntax-coverage at 71cec8ff. The widened gate reached main in d5d71366 (2026-12-08 05:45:06Z) in the same commit that repaired both files, so the first run of the widened gate on main (47996704941) was green. Main never carried the two 3.12-only lines with the widened gate active."
+  },
+  "red_run": {
+    "run_id": 47995693389,
+    "workflow": "CI (.github/workflows/ci.yml)",
+    "branch": "ci/python-syntax-coverage",
+    "head_sha": "71cec8ffad110cd998cf8045b8d21b5478f88300",
+    "event": "workflow_dispatch",
+    "created_utc": "2026-12-08T05:37:16Z",
+    "conclusion": "failure",
+    "failed_step": "8 - Lint - Python compiles (every tracked file)",
+    "job_log_lines": [
+      "tracked .py files: 6168",
+      "compiled: 6161/6163  (excluded 4, git symlinks 1)",
+      "SYNTAX ERROR genome/import_to_ejaguiar1.py: SyntaxError: f-string: f-string: unmatched '[' (line 130)",
+      "SYNTAX ERROR live-monitor/cfl_odds_scraper.py: SyntaxError: f-string: unmatched '(' (line 170)"
+    ]
+  },
+  "cause": {
+    "pep": "701 (quote reuse inside an f-string), valid only from CPython 3.12",
+    "why_local_hosts_missed_it": "developer hosts run 3.14; the lint job resolves actions/setup-python 'python-version: 3.11' to CPython 3.11.18"
+  },
+  "fix_commit": {
+    "sha": "d5d713663abbc3fe3afa9bdffbcdeb88b3faf5c2",
+    "subject": "ci(syntax): compile every tracked .py, not 41% of them",
+    "files": {
+      "genome/import_to_ejaguiar1.py": {
+        "before": "pick_id = f\"evp_{hashlib.md5(f'{strategy['strategy_id']}_{datetime.now().timestamp()}'.encode()).hexdigest()[:16]}\"",
+        "after": [
+          "_pick_key = f\"{strategy['strategy_id']}_{datetime.now().timestamp()}\"",
+          "pick_id = f\"evp_{hashlib.md5(_pick_key.encode()).hexdigest()[:16]}\""
+        ],
+        "semantics": "unchanged: the md5 input is the same f-string, hoisted to a local; no second timestamp call"
+      },
+      "live-monitor/cfl_odds_scraper.py": {
+        "before": "'event_id': f'espn_cfl_{event.get('id')}',",
+        "after": "'event_id': f\"espn_cfl_{event.get('id')}\",",
+        "semantics": "unchanged: outer delimiter switched to double quotes so the inner 'id' literal no longer reuses it"
+      }
+    },
+    "no_exclusion": "neither file was excluded from the compile walk; the gate still compiles both"
+  },
+  "green_verification_on_main": {
+    "run_id": 47996704941,
+    "head_sha": "56b2509239ec1b62c3605a5e428dcc297ea7638a",
+    "event": "push",
+    "created_utc": "2026-12-08T05:45:13Z",
+    "run_conclusion": "success",
+    "lint_job_id": 147241716591,
+    "interpreter": "CPython 3.11.18 (/opt/hostedtoolcache/Python/3.11.18/x64)",
+    "step_8": "Lint - Python compiles (every tracked file): success",
+    "job_log_lines": [
+      "tracked .py files: 6168",
+      "compiled: 6163/6163  (excluded 4, git symlinks 1)",
+      "excluded tree reports/continual_research/6gate_validation/pending_fresh_backtest/ - reference fragments, not modules",
+      "symlink, not compiled: tests/test_gha_dead_gate_scan.py",
+      "directories covered: 113 (largest: tools 1461, alpha_engine 991, tests 806, incubator 690, <repo root> 419)"
+    ],
+    "later_commits": "between 56b2509 and main HEAD cc7c0993/048688df the only changes are data/meta JSON ([skip ci]) - no tracked .py file was modified, so 6163/6163 still describes main"
+  },
+  "independent_reproduction": {
+    "host": "Windows, detached worktree of 56b2509239",
+    "interpreter": "CPython 3.11.15",
+    "method": "the workflow's own step-8 python body extracted verbatim from .github/workflows/ci.yml and executed against the checkout",
+    "result": "exit 0, compiled 6163/6163 (excluded 4, git symlinks 1), 0 syntax errors",
+    "targeted": "python3.11 py_compile -f genome/import_to_ejaguiar1.py and live-monitor/cfl_odds_scraper.py: both OK"
+  },
+  "regression_proof": {
+    "what": "the same PEP 701 construct re-introduced as incubator/_pep701_probe.py (staged with git add so git ls-files sees it)",
+    "file": "d = {'id': 1}\\neid = f'{d['id']}'\\n",
+    "result": "step body exit 1; 'compiled: 6163/6164'; 'SYNTAX ERROR incubator/_pep701_probe.py: SyntaxError: f-string: unmatched '[' (line 2)'",
+    "after_removal": "exit 0, compiled 6163/6163",
+    "conclusion": "the gate rejects a re-introduced 3.12-only f-string instead of waiting for a 3.11 import to discover it"
+  },
+  "why_not_option_2": "no project-wide floor change was needed: the two lines are correct under every version, and the lint job, which runs these gates, remains the 3.11 contract. Raising the floor to 3.12 would have required auditing every workflow's python-version for a two-line defect.",
+  "related_failures_same_window_observation": {
+    "note": "tracked on a separate card; recorded here only as observed at capture time",
+    "panel-filename-guard": "latest main run 47996133995 at e4bc5981: success",
+    "CI Tests": "run 47996133973 at e4bc5981: still in_progress at capture, no verdict; the failing run named in the card was 47994573976"
+  },
+  "pointer": "docs/review_2026-12-08/ci_syntax_gate_coverage_2026-12-08.md (gate widening narrative, exclusions, the 12 repaired files)"
+}
