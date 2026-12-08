@@ -7148,6 +7148,79 @@
             "verdict": "UNTESTED",
             "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
         }
+    },
+    {
+        "id": "H-323",
+        "asset_class": "EQUITY",
+        "family": "equity_pit_membership_xs_momentum_lb21_top10_h63",
+        "description": "Cross-sectional momentum at breadth k=10 on the point-in-time S&P 500 membership. At the last trading bar of each calendar month, take the constituents in force at that month-end that have 23 bars of history and traded within the last 21 bars, rank them by return over the prior 21 bars, go LONG the top 10 at the NEXT bar's open, and exit at the close 63 bars later (TIME exit). Equal weight, no stop, no target, no signal-flip exit. Round-trip cost 10 bps (EQUITY). Consecutive months overlap by design.",
+        "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters as well as over raw trades; both legs must clear t>=2.69",
+        "acceptance_criteria": {
+            "forward_only": true,
+            "min_entry_month_clusters": 24,
+            "min_forward_trades": 240,
+            "forward_mean_net_pct": "> 0",
+            "forward_t_clustered": ">= 2.69",
+            "forward_t_raw": ">= 2.69",
+            "pf_floor": 0.8,
+            "cost_bps_rt": 10,
+            "universe_rule": "S&P 500 membership in force at each entry month-end, reconstructed from public change records; removed and delisted constituents are ranked while they were members, whenever a price history survives",
+            "verdict_rule": "PASS only on trades that OPEN after 2026-12-08. The historical window that found this cell is consumed and may only be used to REJECT."
+        },
+        "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993; Moskowitz-Ooi-Pedersen 2012) plus a concentration argument: a 21-bar ranking is a noisy estimate of relative strength, so a top-1 or top-2 book is dominated by whichever name had the noisiest 21 bars. Spreading the same signal over ten names averages that estimation error instead of betting the book on it. HONESTY ABOUT THE SELECTION: k=10 was chosen after seeing the sweep grid, and it is NOT the highest-mean cell - the per-trade mean FALLS as breadth rises (k=1: t 1.79 / mean 7.22%, k=2: t 2.3 / mean 5.31%, k=5: t 4.09 / mean 4.83%, k=10: t 5.02 / mean 4.16%). What is claimed is that the t-stat rises because the variance falls, i.e. a portfolio-construction fix, not a better predictor.",
+        "rule_detail": "sweep cell: signal=ret, lookback=21, top_k=10, hold=63, trend_gate=false, side=LONG, cost_bps_rt=10, universe=PIT membership; artefact reports/forward/lb21_rule_sweep.json",
+        "status": "PREREGISTERED_FORWARD",
+        "registered_at": "2026-12-08",
+        "data_sample_lock": "the PIT membership panel through 2026-12-07 was already used to find this cell; forward observations must OPEN after 2026-12-07",
+        "paper_only": true,
+        "m107_status": "POST_HOC_SURVIVOR. Found by a sweep over 64 enumerated cells (64 scored), so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered is the FORWARD test: rule, universe, cost, gate, clock and kill criteria are frozen before the first forward observation. MULTIPLICITY: 27 cells cleared the gate against 0.23 expected under an independence null, but the cells are re-cuts of the same trades by breadth and hold, not independent trials - the pass count is ONE structural signal. INDEPENDENCE: this is a nested variant of the registered lb21 family (H-317/H-318), same signal and hold, wider book, so it adds a portfolio construction, not a new effect; score the family once.",
+        "evaluation": {
+            "key": "lb21_top10_h63_forward",
+            "clock": "tools/lb21_rule_sweep.py --forward-since 2026-12-08",
+            "artefact": "reports/forward/lb21_rule_sweep_forward.json",
+            "not_in_frontier_clock": "tools/forward_clock_frontier.py resolves specs over a fixed AAPL/MSFT/NVDA universe, which cannot rank a top-10 book; filing a spec id there would have produced a MISSING_SPEC row, not a test"
+        },
+        "evidence_at_registration": {
+            "tier": "BACKTEST_SEARCH_ARTEFACT",
+            "source": "reports/forward/lb21_rule_sweep.json",
+            "universe": "PIT S&P 500 membership, 775 priced constituents",
+            "n": 3710,
+            "mean_net_pct": 4.16,
+            "t_raw": 7.66,
+            "t_clustered": 5.02,
+            "entry_month_clusters": 371,
+            "gate_at_search_time": 2.69,
+            "breadth_curve": [
+                {
+                    "top_k": 1,
+                    "t_clustered": 1.79,
+                    "mean_net_pct": 7.22
+                },
+                {
+                    "top_k": 2,
+                    "t_clustered": 2.3,
+                    "mean_net_pct": 5.31
+                },
+                {
+                    "top_k": 5,
+                    "t_clustered": 4.09,
+                    "mean_net_pct": 4.83
+                },
+                {
+                    "top_k": 10,
+                    "t_clustered": 5.02,
+                    "mean_net_pct": 4.16
+                }
+            ],
+            "note": "Not evidence for promotion. Filed so the forward clock starts at zero with the rule it will score."
+        },
+        "falsification": "KILL if, on forward entries after 2026-12-08: (a) mean net per trade <= 0 at >=240 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) forward raw t < 2.69, or (d) PF < 0.8, or (e) fewer than 24 forward entry months within 36 months (data gap -> UNTESTED, never a pass).",
+        "kill_criteria": "Any of: forward mean net <= 0; clustered t < 2.69; raw t < 2.69; PF < 0.8; under 240 forward trades in 36 months.",
+        "result": {
+            "verdict": "UNTESTED",
+            "reason": "Registered 2026-12-08. No forward month-end has closed since the lock, so there are 0 forward trades - and a 63-bar hold means the first one cannot resolve before roughly 2027-03."
+        },
+        "evaluation_key": "lb21_top10_h63_forward"
     }
     ],
     "fork2_new_signals": [

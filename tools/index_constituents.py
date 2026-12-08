@@ -609,6 +609,11 @@ def main():
                     help="fill unpriced ex-members from the keyed source (Tiingo)")
     ap.add_argument("--sleep", type=float, default=75.0,
                     help="seconds between keyed requests (free tier: ~50/hour)")
+    ap.add_argument("--tickers", default=None,
+                    help="with --fetch-keyed: comma-separated tickers to fetch first "
+                         "instead of the alphabetical head of the queue (a named set "
+                         "such as the acquisitions cannot be reached that way, and "
+                         "waiting for the queue to walk to them burns a day of quota)")
     ap.add_argument("--only-missing", action="store_true",
                     help="with --fetch-keyed, restrict to tickers with no cached series",
                     default=True)
@@ -619,7 +624,8 @@ def main():
         reconcile()
         return 0
     if a.fetch_keyed:
-        fetch_prices_keyed(limit=a.limit, sleep=a.sleep)
+        named = [t.strip().upper() for t in (a.tickers or "").split(",") if t.strip()]
+        fetch_prices_keyed(limit=a.limit, sleep=a.sleep, tickers=named or None)
         return 0
     if a.fetch_prices:
         fetch_prices(limit=a.limit, workers=a.workers)

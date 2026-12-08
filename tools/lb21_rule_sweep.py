@@ -117,14 +117,49 @@ def _trend_ok(mkt_closes):
     return mkt_closes[-1] > sum(mkt_closes[-200:]) / 200.0
 
 
-def sweep(series, snapshots):
-    """Every (signal, top_k, hold, trend_gate) candidate, scored like the gate."""
-    mkt = _market_returns(series)
+def _load_market():
+    """SPY daily bars from the instrument panel, or None.
+
+    The constituent manifest holds index MEMBERS, so SPY (an ETF) is never in it.
+    The first sweep therefore ran with an empty market series, and that was not
+    harmless: `resid` degenerates to the raw return when every market return is
+    zero, and all 32 `trend_gate=yes` cells silently scored nothing. The report
+    still claimed 64 candidates when only 32 were distinct computations, and the
+    passing count included phantom duplicate rows. Read SPY from the panel rather
+    than injecting an ETF into the constituent universe (which would corrupt the
+    coverage denominator).
+    """
+    try:
+        from tools.registry_measure import frame
+        d = frame(MARKET)
+    except Exception:
+        return None
+    if d is None or len(d) < 300:
+        return None
+    return {"dates": [x.date() for x in d.index],
+            "open": [float(x) for x in d["open"]],
+            "close": [float(x) for x in d["close"]]}
+
+
+def sweep(series, snapshots, forward_since=None, as_of=None, market=None):
+    """Every (signal, top_k, hold, trend_gate) candidate, scored like the gate.
+
+    `forward_since` keeps only trades that OPENED on/after that date (and closed
+    on/before `as_of`), which is how a pre-registered row gets its forward clock:
+    same code that produced the search evidence, different, untouched sample.
+    """
+    ref = market or series.get(MARKET)
+    mkt = _market_returns({MARKET: ref}) if ref else {}
     cal = sorted({d for f in series.values() for d in f["dates"]})
     ends = month_ends(cal)
-    spy = series.get(MARKET)
+    spy = ref
     results = []
     for kind in SIGNALS:
+        # No market series -> `resid` is arithmetically identical to `ret`. Scoring
+        # it anyway would file the same trades twice and double-count them as
+        # independent evidence, so the signal is skipped and the report says so.
+        if kind == "resid" and not mkt:
+            continue
         for top_k in TOP_KS:
             for hold in HOLDS:
                 for gate in (False, True):
@@ -165,8 +200,13 @@ def sweep(series, snapshots):
                             gross = (f["close"][j] / f["open"][i] - 1.0) * 100.0
                             trades.append({"symbol": t, "side": "LONG",
                                            "entry_ts": str(f["dates"][i]),
+                                           "exit_ts": str(f["dates"][j]),
                                            "signal_ts": str(f["dates"][pos]),
                                            "net_pct": round(gross - COST_BPS / 100.0, 4)})
+                    if forward_since:
+                        trades = [t for t in trades
+                                  if t["entry_ts"] >= forward_since
+                                  and (as_of is None or t["exit_ts"] <= as_of)]
                     results.append(_score(kind, top_k, hold, gate, trades))
     return results
 
@@ -266,7 +306,12 @@ def _verdict(doc):
 
 def _render(doc):
     scored = doc["results"]
-    lines = ["# Can a 21-bar rule clear the PIT gate?", "",
+    fwd = doc.get("forward_since")
+    lines = ["# Can a 21-bar rule clear the PIT gate?" if not fwd else
+             "# Pre-registered 21-bar breadth rule — forward-only clock", "",
+             ("**FORWARD ONLY** — trades must open on/after **%s**; the historical window "
+              "that found this row is excluded, so nothing here can be search evidence."
+              % fwd) if fwd else "",
              "Generated %s UTC · lookback **%d bars** · cost %d bps · gate clustered t ≥ %.2f · "
              "**%d candidates**, %d with ≥24 trades and ≥24 clusters"
              % (doc["generated_at"], doc["lookback"], doc["cost_bps_rt"], doc["gate_t"],
@@ -282,6 +327,15 @@ def _render(doc):
             r["signal"], r["top_k"], r["hold"], "yes" if r["trend_gate"] else "no",
             r["n"], r["mean_net_pct"], r["t_raw"], r["t_clustered"], r["clusters"],
             "YES" if r["passes"] else "no"))
+    if fwd:
+        lines += ["", "## Reading", "",
+                  "A row with n<24 is UNTESTED, not a failure: the forward clock has not "
+                  "accumulated enough trades yet. Never average this table into the search "
+                  "results above.", ""]
+        lines += ["", "PAPER ONLY."]
+        text = "\n".join(lines) + "\n"
+        os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
+        return text
     lines += ["", "## Multiplicity — read this before believing any row", "",
               "* %d cells were scored. Under an independence null about **%s** clear %.2f by "
               "chance; %d did." % (doc["candidates"], doc["expected_false_positives"],
@@ -305,7 +359,18 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--reuse", action="store_true",
                     help="re-render the report from the existing JSON (no 7-minute recompute)")
+    ap.add_argument("--forward-since", default=None, metavar="YYYY-MM-DD",
+                    help="score only trades that opened on/after this date (the "
+                         "pre-registered forward clock for H-323 / k=10); writes a "
+                         "separate _forward report and leaves the search artefact alone")
+    ap.add_argument("--as-of", default=None, metavar="YYYY-MM-DD",
+                    help="with --forward-since, keep only trades that also closed by this date")
     a = ap.parse_args()
+
+    global OUT_JSON, OUT_MD
+    if a.forward_since:
+        OUT_JSON = OUT_JSON.replace(".json", "_forward.json")
+        OUT_MD = OUT_MD.replace(".md", "_forward.md")
 
     if a.reuse:
         if not os.path.exists(OUT_JSON):
@@ -317,7 +382,9 @@ def main():
 
     snaps = ic.load_components()
     series = symbol_series()
-    results = sweep(series, snaps)
+    market = _load_market()
+    results = sweep(series, snaps, forward_since=a.forward_since, as_of=a.as_of,
+                    market=market)
     scored = [r for r in results if r["n"] >= 24]
     scored.sort(key=lambda r: -(r["t_clustered"] or -9))
     best = scored[0] if scored else None
@@ -325,8 +392,13 @@ def main():
     efp, tail = _expected_false_positives(results)
 
     doc = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+           "mode": "FORWARD" if a.forward_since else "SEARCH",
+           "forward_since": a.forward_since, "as_of": a.as_of,
            "lookback": LOOKBACK, "gate_t": GATE_T, "cost_bps_rt": COST_BPS,
            "candidates": len(results), "scored": len(scored),
+           "market_series": ("panel SPY, %d bars" % len(market["close"])) if market
+                             else "NONE - resid and the trend gate were not scored",
+           "signals_scored": sorted({r["signal"] for r in results}),
            "passing": len(passing), "expected_false_positives": efp,
            "tail_probability": tail, "best": best, "results": scored,
            "universe_symbols": len(series),

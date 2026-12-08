@@ -1,6 +1,7 @@
 {
   "_what": "S&P 500 ticker changes where the SAME listed legal entity kept its history under a new symbol. Used by tools/index_constituents.py --fetch-keyed as a fallback when the historical symbol serves no bars.",
   "_why_not_acquisitions": "An acquisition is NOT a rename: holders received cash or the acquirer's stock, so substituting the acquirer's price series would fabricate a return. Only ticker changes of one entity are listed here (same_entity=true).",
+  "_acquisitions_are_priceable": "The same_entity=false rows below are NOT unpriced. They are excluded from MAPPING only: the keyed source serves the target's own bars right up to its last day of trading, which is the return a holder actually earned (the price converges to deal value, so cash/stock terms never have to be modelled). Verified 2026-12-08: ATVI 2321 rows to 2023-10-13, ALXN 2579 to 2021-07-21, XLNX 5880 to 2022-02-14, COL 4390 to 2018-11-26, AGN and ABMD already cached. Do not 'price' an acquisition from the acquirer's series - price the target and stop at its membership end.",
   "_source": "Company press releases and the S&P 500 change records in github.com/fja05680/sp500 (sp500_changes_since_2019.csv); each row states the change date.",
   "_schema": "from, to, changed, same_entity, note",
   "renames": [
@@ -22,7 +23,7 @@
     {"from": "SYMC", "to": "GEN", "changed": "2019-11-04", "same_entity": true, "note": "Symantec renamed NortonLifeLock, later Gen Digital"},
     {"from": "ANDV", "to": "ANDV", "changed": "2017-08-01", "same_entity": true, "note": "Andeavor was ANDV throughout; kept as an identity row, not a mapping"},
     {"from": "ARNC", "to": "HWM", "changed": "2020-04-01", "same_entity": true, "note": "Arconic renamed Howmet Aerospace; the ARNC spin retained the old ticker briefly, so this mapping is only used when ARNC itself serves nothing"},
-    {"from": "COL", "to": "GE", "changed": "2024-04-02", "same_entity": false, "note": "NOT a rename: Collins Aerospace was folded into GE Aerospace; excluded from mapping"},
+    {"from": "COL", "to": "UTX", "changed": "2018-11-26", "same_entity": false, "note": "NOT a rename: United Technologies acquired Rockwell Collins (COL) and folded it into Collins Aerospace; COL left the index 2018-11-27. An earlier row dated this 2024-04-02 as a GE change, which was simply the wrong deal"},
     {"from": "ALXN", "to": "AZN", "changed": "2021-07-21", "same_entity": false, "note": "NOT a rename: AstraZeneca acquired Alexion for cash and stock; excluded"},
     {"from": "AGN", "to": "ABBV", "changed": "2020-05-08", "same_entity": false, "note": "NOT a rename: AbbVie acquired Allergan for cash and stock; excluded"},
     {"from": "ATVI", "to": "MSFT", "changed": "2023-10-13", "same_entity": false, "note": "NOT a rename: Microsoft acquired Activision Blizzard for cash; excluded"},
