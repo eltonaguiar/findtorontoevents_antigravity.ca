@@ -26,7 +26,9 @@ permissions:
 
 concurrency:
   group: protected-path-guard-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Read-only guard, but it must see every push: cancelling would leave the
+  # pushed range unchecked, so runs queue instead of superseding.
+  cancel-in-progress: false
 
 jobs:
   guard:

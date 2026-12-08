@@ -26,7 +26,10 @@ permissions:
 
 concurrency:
   group: workflow-lint-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Read-only lint: seconds long and path-filtered, so newest-commit-wins is the
+  # right intent on every event. Push runs are now superseded too; they used to
+  # queue behind each other.
+  cancel-in-progress: true
 
 jobs:
   actionlint:
