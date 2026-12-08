@@ -7983,11 +7983,49 @@ def recompute_status_from_ledger(r):
         ev["cost_basis"] = _cb_rec
         ev["cost_status"] = _cb_rec.get("status")
     except MissingCostError as _exc:
+        # The same bypass reclassify_from_trades() closed, one level down. This
+        # function exists because the row's evidence was just REPLACED by a
+        # measured ledger, so the status it arrived with is a verdict on evidence
+        # that no longer exists. There is no declared basis to restate to, hence
+        # nothing to measure, price-check, DSR-correct or ladder - so the row may
+        # not keep the submitted word. BLOCKED_ON_DATA is the existing status for
+        # "needs data this hub does not have"; the missing declaration is that
+        # data, and COST_UNDECLARED stays a reason key, not a status.
         ev[COST_UNDECLARED] = True
         ev["cost_undeclared_reason"] = str(_exc)
+        _st_before = r.get("status")
+        _withdraw = _withdrawn_status(r)
+        r["status"] = _withdraw or "BLOCKED_ON_DATA"
+        if _withdraw is None:
+            r["status_before_cost_undeclared"] = _st_before
+            r["status_source"] = "cost basis undeclared"
+            r["status_note"] = (
+                "BLOCKED_ON_DATA: the row declares no cost basis (%s), so its "
+                "trades cannot be restated at a declared cost and no verdict is "
+                "published from them. evidence.cost_undeclared_reason carries "
+                "the missing field." % (_exc,))
+        # When the row shipped evidence, `ev` IS its evidence dict (no copy), so
+        # the reason already reached the row by reference. It is a fresh dict
+        # when the row shipped none (or an empty one) - attach it here, because
+        # this exit skips the `r["evidence"] = ev` further down.
+        r["evidence"] = ev
         return
     nets = [float(x["net_pct"]) for x in tr if isinstance(x.get("net_pct"), (int, float))]
     if not nets:
+        # Trades reached the ledger but not one carries a numeric net_pct: there
+        # is nothing to measure, so the ingest status resting on that evidence is
+        # unsupported and must not be published from it.
+        _st_before = r.get("status")
+        _withdraw = _withdrawn_status(r)
+        r["status"] = _withdraw or "BLOCKED_ON_DATA"
+        if _withdraw is None:
+            r["status_before_no_net_pct"] = _st_before
+            r["status_source"] = "trades carry no numeric net_pct"
+            r["status_note"] = (
+                "BLOCKED_ON_DATA: %d trade(s) reached the ledger but none "
+                "carries a numeric net_pct, so no statistic, price check or "
+                "ladder verdict can be computed from them." % (len(tr),))
+        r["evidence"] = ev
         return
     n = len(nets)
     mean = sum(nets) / n

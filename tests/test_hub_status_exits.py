@@ -1,27 +1,36 @@
 #!/usr/bin/env python3
-"""Every exit from reclassify_from_trades() must classify the row it leaves.
+"""Every exit from the hub's ledger classifiers must classify the row it leaves.
 
 Why this exists
 ---------------
-``reclassify_from_trades()`` re-derives a row's status from its own trades. An
-exit that ``continue``s *without* assigning ``s["status"]`` leaves the status the
-row arrived with - typically the submitter's own CANDIDATE - and skips everything
-after the exit: the price-reproduction gate (E0.4), the deflated-Sharpe demotion
-and the status ladder. That is a verdict nobody measured.
+Two functions re-derive a row's status from its own trades:
+``reclassify_from_trades()`` (ingest, and again after applied ledgers) and
+``recompute_status_from_ledger()`` (a row that gains a measured ledger after
+ingest already laddered it). An exit that leaves either one *without* assigning
+``row["status"]`` keeps the status the row arrived with - typically the
+submitter's own CANDIDATE - and skips everything after the exit: the
+price-reproduction gate (E0.4), the deflated-Sharpe demotion and the status
+ladder. That is a verdict nobody measured.
 
-Two such exits survived the E0.3 ordering fix (MissingCostError at line 2326 and
-``if not nets`` at line 2339); the degenerate-ledger exit got its status in the
-same change. All three are classified now, and this module locks the SHAPE in -
-not with a line window, which is indentation-blind and happily counts an
-``s["status"] =`` in a sibling branch 60 lines up as covering the exit. The check
-walks the AST: for every ``Continue`` inside the function, the block that
-contains it (its own statement list) must contain an ``s["status"] =`` assignment
-*before* the ``continue``.
+Both exit shapes are policed, because a bare ``return`` skips exactly as much as
+a ``continue``. ``reclassify_from_trades`` had three status-less ``continue``s
+(degenerate ledger, ``except MissingCostError``, ``if not nets``);
+``recompute_status_from_ledger`` had two status-less ``return``s under the same
+two guards, one level down - its evidence had already been replaced by a
+measured ledger when it returned.
 
-The behavioural half then proves the two new exits actually block: a row that
-declares no cost, and a row whose trades carry no numeric net_pct, must both come
-out BLOCKED_ON_DATA with the reason attached to the published evidence - and a
-withdrawn row (RETIRED or ELIMINATED) must keep its withdrawal.
+This module locks the SHAPE in - not with a line window, which is
+indentation-blind and happily counts a status assignment in a sibling branch 60
+lines up as covering the exit. The check walks the AST: for every ``Continue``
+and every ``return`` inside a policed function, the block that contains it (its
+own statement list) must contain an assignment to that function's row status
+(``s["status"]`` in reclassify_from_trades, ``r["status"]`` in
+recompute_status_from_ledger) *before* the exit.
+
+The behavioural half then proves the exits actually block: a row that declares
+no cost, and a row whose trades carry no numeric net_pct, must come out
+BLOCKED_ON_DATA with the reason attached to the published evidence - in either
+function - and a withdrawn row (RETIRED or ELIMINATED) must keep its withdrawal.
 
 Run:
   python -m pytest tests/test_hub_status_exits.py -q
@@ -40,14 +49,21 @@ for _p in (ROOT, os.path.join(ROOT, "tools")):
 import strategy_hub as H  # noqa: E402
 
 HUB_SRC = os.path.join(ROOT, "tools", "strategy_hub.py")
-FUNCTION = "reclassify_from_trades"
+
+# function -> the name it assigns the row's status through. Naming the row
+# variable per function is what stops a stray ``ev["status"] =`` (or the other
+# function's row name) from vouching for an exit that classifies nothing.
+POLICED = {
+    "reclassify_from_trades": "s",
+    "recompute_status_from_ledger": "r",
+}
 
 
 # --------------------------------------------------------------------------
 # the structural check (AST, block-scoped - no line windows)
 # --------------------------------------------------------------------------
-def _is_status_assign(node):
-    """True for a statement that assigns to ``s["status"]``."""
+def _is_status_assign(node, row_name):
+    """True for a statement that assigns to ``<row_name>["status"]``."""
     targets = []
     if isinstance(node, ast.Assign):
         targets = node.targets
@@ -55,7 +71,7 @@ def _is_status_assign(node):
         targets = [node.target]
     for tgt in targets:
         if (isinstance(tgt, ast.Subscript)
-                and isinstance(tgt.value, ast.Name) and tgt.value.id == "s"
+                and isinstance(tgt.value, ast.Name) and tgt.value.id == row_name
                 and isinstance(tgt.slice, ast.Constant)
                 and tgt.slice.value == "status"):
             return True
@@ -78,24 +94,26 @@ def _child_blocks(node):
     return blocks
 
 
-def status_less_continues(fn_node):
-    """[(lineno, enclosing-block-kind)] for continues with no status assign in-block.
+def status_less_exits(fn_node, row_name):
+    """[(lineno, enclosing-block-kind, exit-kind)] with no status assign in-block.
 
-    Walks the function's statement lists. A ``Continue`` is covered only by an
-    ``s["status"] = ...`` that sits earlier in the SAME list - an assignment in a
-    nested ``if`` body or in a sibling branch does not count, which is the whole
-    point: reachability by line distance is not reachability.
+    Walks the function's statement lists. A ``continue`` or ``return`` is covered
+    only by an ``<row_name>["status"] = ...`` that sits earlier in the SAME list -
+    an assignment in a nested ``if`` body or in a sibling branch does not count,
+    which is the whole point: reachability by line distance is not reachability.
     """
     bad = []
+    exit_kinds = (ast.Continue, ast.Return)
 
     def walk(body, kind):
         assigned = False
         for stmt in body:
-            if isinstance(stmt, ast.Continue):
+            if isinstance(stmt, exit_kinds):
                 if not assigned:
-                    bad.append((stmt.lineno, kind))
+                    bad.append((stmt.lineno, kind,
+                                "continue" if isinstance(stmt, ast.Continue) else "return"))
                 continue
-            if _is_status_assign(stmt):
+            if _is_status_assign(stmt, row_name):
                 assigned = True
             for child_kind, child_body in _child_blocks(stmt):
                 walk(child_body, child_kind)
@@ -104,7 +122,7 @@ def status_less_continues(fn_node):
     return bad
 
 
-def _parse_function(path=HUB_SRC, name=FUNCTION):
+def _parse_function(name, path=HUB_SRC):
     with open(path, encoding="utf-8") as fh:
         tree = ast.parse(fh.read(), filename=path)
     hits = [n for n in ast.walk(tree)
@@ -113,22 +131,30 @@ def _parse_function(path=HUB_SRC, name=FUNCTION):
     return hits[0]
 
 
-def test_every_continue_in_reclassify_from_trades_classifies_its_row():
-    fn = _parse_function()
-    bad = status_less_continues(fn)
+@pytest.mark.parametrize("name,row_name", sorted(POLICED.items()))
+def test_every_exit_in_a_policed_function_classifies_its_row(name, row_name):
+    fn = _parse_function(name)
+    bad = status_less_exits(fn, row_name)
     assert bad == [], (
-        "status-less exit(s) in reclassify_from_trades at line(s) %s: every "
-        '`continue` must be preceded by `s["status"] = ...` in its own block, '
-        "or the row leaves with the submitted status and skips the price gate, "
-        "the DSR demotion and the ladder" % ([ln for ln, _ in bad],))
+        "status-less exit(s) in %s at line(s) %s: every `continue`/`return` must "
+        'be preceded by `%s["status"] = ...` in its own block, or the row leaves '
+        "with the submitted status and skips the price gate, the DSR demotion "
+        "and the ladder" % (name, [(ln, kind) for ln, _, kind in bad], row_name))
 
 
-def test_the_walker_finds_the_continues_it_is_meant_to_police():
+@pytest.mark.parametrize("name,row_name,min_continues,min_returns", [
+    ("reclassify_from_trades", "s", 3, 0),
+    ("recompute_status_from_ledger", "r", 0, 2),
+])
+def test_the_walker_finds_the_exits_it_is_meant_to_police(name, row_name,
+                                                          min_continues, min_returns):
     """Guard the guard: a walker that finds nothing would pass vacuously."""
-    fn = _parse_function()
-    found = [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Continue)]
-    assert len(found) >= 3, found
-    assert len(status_less_continues(fn)) == 0
+    fn = _parse_function(name)
+    continues = [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Continue)]
+    returns = [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Return)]
+    assert len(continues) >= min_continues, continues
+    assert len(returns) >= min_returns, returns
+    assert status_less_exits(fn, row_name) == []
 
 
 # Shape tests for the walker itself: identical logic, tiny snippets.
@@ -155,26 +181,69 @@ def f(rows):
         if s.get("y"):
             continue
 """
+GOOD_RETURN = """
+def g(r):
+    try:
+        r["status"] = "BLOCKED_ON_DATA"
+        return
+    except ValueError:
+        r["status"] = "RETIRED"
+        return
+"""
+BAD_RETURN = """
+def g(r):
+    try:
+        pass
+    except ValueError:
+        return
+"""
+# Right shape, wrong row name: an assignment to a different dict must not
+# vouch for the exit (this is how `r`/`s` get confused between the functions).
+WRONG_ROW_RETURN = """
+def g(r):
+    try:
+        pass
+    except ValueError:
+        r["evidence"] = {}
+        s = r
+        return
+"""
 
 
-@pytest.mark.parametrize("src,expected", [
-    (GOOD, 0),
-    (BAD_PLAIN, 1),
-    (BAD_SIBLING, 1),
+@pytest.mark.parametrize("src,row_name,expected", [
+    (GOOD, "s", 0),
+    (BAD_PLAIN, "s", 1),
+    (BAD_SIBLING, "s", 1),
+    (GOOD_RETURN, "r", 0),
+    (BAD_RETURN, "r", 1),
+    (WRONG_ROW_RETURN, "r", 1),
 ])
-def test_walker_rejects_a_sibling_branch_assignment(src, expected):
+def test_walker_rules_on_shapes(src, row_name, expected):
     fn = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef))
-    assert len(status_less_continues(fn)) == expected
+    assert len(status_less_exits(fn, row_name)) == expected
+
+
+def test_walker_reports_which_exit_kind_it_saw():
+    fn = next(n for n in ast.walk(ast.parse(BAD_RETURN)) if isinstance(n, ast.FunctionDef))
+    bad = status_less_exits(fn, "r")
+    assert [(kind, block) for _, block, kind in bad] == [("return", "except")]
 
 
 # --------------------------------------------------------------------------
-# behaviour: the two exits that used to be status-less
+# behaviour: the exits that used to be status-less
 # --------------------------------------------------------------------------
 def _trade(i=0, **kw):
     t = {"symbol": "SPY", "entry_ts": "2026-01-%02d" % (i + 1), "entry_px": 100.0,
          "gross_pct": 1.0 + 0.1 * i, "net_pct": 0.9 + 0.1 * i}
     t.update(kw)
     return t
+
+
+def _varied_trades(n=40):
+    """n trades spread over n entry dates with values that actually vary."""
+    return [_trade(i % 19, entry_ts="2026-02-%02d" % (i + 1),
+                   gross_pct=2.0 + 0.1 * (i % 19),
+                   net_pct=1.9 + 0.1 * (i % 19)) for i in range(n)]
 
 
 def _row(trades, status="CANDIDATE", cost=20):
@@ -185,6 +254,7 @@ def _row(trades, status="CANDIDATE", cost=20):
     return row
 
 
+# --- reclassify_from_trades -------------------------------------------------
 def test_undeclared_cost_blocks_and_publishes_the_reason():
     """No declared cost -> BLOCKED_ON_DATA, with the reason on the row."""
     rows = [_row([_trade(i) for i in range(3)], cost=None)]
@@ -263,14 +333,82 @@ def test_a_withdrawn_row_keeps_retired_when_its_trades_carry_no_net_pct():
 
 def test_a_measurable_row_still_gets_a_ladder_status():
     """The new exits must not swallow good rows: 40 trades still reach the ladder."""
-    trades = []
-    for i in range(40):
-        trades.append(_trade(i % 19, entry_ts="2026-02-%02d" % (i + 1),
-                             gross_pct=2.0 + 0.1 * (i % 19),
-                             net_pct=1.9 + 0.1 * (i % 19)))
-    rows = [_row(trades)]
+    rows = [_row(_varied_trades(40))]
     H.reclassify_from_trades(rows)
     s = rows[0]
     assert s["status"] in H.STATUSES
     assert s["status"] not in ("BLOCKED_ON_DATA", "RETIRED")
     assert s["evidence"]["n"] == 40
+
+
+# --- recompute_status_from_ledger -------------------------------------------
+NO_NET = [{"symbol": "SPY", "entry_ts": "2026-01-%02d" % (i + 1), "entry_px": 100.0}
+          for i in range(3)]
+
+
+def test_recompute_blocks_on_undeclared_cost():
+    """The post-ingest re-ladder must not keep the status it arrived with."""
+    r = _row([_trade(i) for i in range(3)], cost=None)
+    ev_before = r["evidence"]
+    H.recompute_status_from_ledger(r)
+    assert r["status"] == "BLOCKED_ON_DATA"
+    assert r["status_before_cost_undeclared"] == "CANDIDATE"
+    assert r["status_source"] == "cost basis undeclared"
+    assert "cost_bps_rt" in r["status_note"]
+    # `ev = r.get("evidence")` is a reference, not a copy: the reason is already
+    # on the row through the same dict, and this exit must not swap in a copy.
+    assert r["evidence"] is ev_before
+    assert r["evidence"][H.COST_UNDECLARED] is True
+    assert "cost_bps_rt" in r["evidence"]["cost_undeclared_reason"]
+
+
+def test_recompute_blocks_when_trades_carry_no_numeric_net_pct():
+    r = _row(list(NO_NET))
+    H.recompute_status_from_ledger(r)
+    assert r["status"] == "BLOCKED_ON_DATA"
+    assert r["status_before_no_net_pct"] == "CANDIDATE"
+    assert r["status_source"] == "trades carry no numeric net_pct"
+    assert "none carries a numeric net_pct" in r["status_note"]
+    # nothing was measured, so no statistic may be published from the ledger
+    assert r["evidence"].get("n") is None
+
+
+def test_recompute_attaches_the_reason_when_the_row_shipped_no_evidence():
+    """`ev` is a fresh dict here, so the exit has to attach it itself."""
+    r = _row([_trade(0)], cost=None)
+    r.pop("evidence")
+    H.recompute_status_from_ledger(r)
+    assert r["status"] == "BLOCKED_ON_DATA"
+    assert r["evidence"][H.COST_UNDECLARED] is True
+    assert r["evidence"]["cost_undeclared_reason"]
+
+
+def test_recompute_keeps_a_retired_row_retired():
+    r = _row([_trade(i) for i in range(3)], status="RETIRED", cost=None)
+    H.recompute_status_from_ledger(r)
+    assert r["status"] == "RETIRED"
+    assert "status_before_cost_undeclared" not in r
+    assert r["evidence"]["cost_undeclared_reason"]
+
+
+def test_recompute_honours_status_submitted_retired():
+    r = _row([_trade(i) for i in range(3)], cost=None)
+    r["status_submitted"] = "RETIRED"
+    H.recompute_status_from_ledger(r)
+    assert r["status"] == "RETIRED"
+
+
+def test_recompute_keeps_a_withdrawn_row_when_trades_carry_no_net_pct():
+    r = _row(list(NO_NET), status="ELIMINATED")
+    H.recompute_status_from_ledger(r)
+    assert r["status"] == "ELIMINATED"
+    assert "status_before_no_net_pct" not in r
+
+
+def test_recompute_still_ladders_a_measurable_row():
+    r = _row(_varied_trades(40))
+    H.recompute_status_from_ledger(r)
+    assert r["status"] in H.STATUSES
+    assert r["status"] not in ("BLOCKED_ON_DATA", "RETIRED")
+    assert r["status_source"] == "computed from ledger (attached after ingest)"
+    assert r["evidence"]["n"] == 40
