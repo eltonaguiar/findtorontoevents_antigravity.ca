@@ -17,6 +17,12 @@ name: Edge stability refresh
 concurrency:
   group: edge-stability-shared
   cancel-in-progress: false
+  # 2026-12-08 QUEUE: the group is shared by this file and its sibling for a
+  # good reason (both regenerate the same per-asset-class JSONs and push to
+  # main). What was missing is depth: with the default `queue: single`, an
+  # ad-hoc dispatch replaced the pending sibling run, so that refresh silently
+  # did not happen. queue: max keeps up to 100 pending runs, FIFO.
+  queue: max
 
 permissions:
   contents: write

@@ -114,6 +114,23 @@ def _save_json(path: Path, data):
         json.dump(_sanitize_for_json(data), f, indent=2, default=str)
 
 
+
+def _quarantine_identity_conflicts(rows):
+    """Drop+record closed-pick rows whose id names another instrument. Fail-soft.
+
+    See alpha_engine/row_identity.py -- kanban t_e3de3c8c.
+    """
+    try:
+        from alpha_engine.row_identity import quarantine_rows
+
+        kept, _dropped = quarantine_rows(
+            rows, label="alpha_engine/data/closed_picks.json"
+        )
+        return kept
+    except Exception as exc:  # pragma: no cover - defensive
+        print(f"  [ROW_IDENTITY] WARNING: guard failed ({exc}); rows untouched")
+        return rows
+
 # ---------------------------------------------------------------------------
 # Symbol normalization
 # ---------------------------------------------------------------------------
@@ -735,6 +752,10 @@ def force_close_all(dry_run: bool = False) -> dict:
             if pid:
                 seen_closed_ids.add(pid)
             deduped_closed.append(p)
+        # t_e3de3c8c: a row whose id embeds a symbol (iso_<src>_<SYM>_<digits>,
+        # <system>::<SYM>::<stamp>) must not carry another instrument's payload.
+        # Quarantine instead of publishing a chimera (fail-soft).
+        deduped_closed = _quarantine_identity_conflicts(deduped_closed)
         _save_json(CLOSED_PICKS_FILE, deduped_closed)
         print(f"  Saved {len(deduped_closed)} total closed picks "
               f"(+{len(newly_closed)} new)")

@@ -16,12 +16,20 @@ Outputs:
 from __future__ import annotations
 
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 
 ROOT = Path(__file__).resolve().parents[2]
+# Repo root must be importable when this file is run as a script
+# (`python incubator/backtest_team/generate_baby_strats_dashboard.py`): in that
+# mode sys.path[0] is the script's own directory, so `from incubator.testing…`
+# below raised ModuleNotFoundError and the EARLY_HATCH promotion check was
+# silently skipped in every CI run (issue #1564).
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 AGENTS_ROOT = ROOT / "incubator" / "agents"
 BABY_ROOT = ROOT / "baby_strategies"
 SWEEP_ROOT = ROOT / "incubator" / "backtest_results"

@@ -38,9 +38,10 @@ name: UEPS Value Screener Weekly
 
 concurrency:
   # Mirrors the PR #436 split-concurrency pattern from audit-dashboard.yml.
-  # Push events (none expected here, but defensive) auto-cancel; cron queues.
+  # Dead expression: this workflow declares no push trigger, so
+  # `github.event_name == 'push'` was always false. Pinned to the literal.
   group: ueps-value-screener-${{ github.event_name == 'push' && 'push' || 'cron' }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

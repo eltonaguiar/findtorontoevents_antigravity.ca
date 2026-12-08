@@ -1,0 +1,130 @@
+{
+  "task": "t_c3908a51",
+  "generated_at": "2026-12-08T12:02:02+00:00",
+  "commit_base": "bd41cdf4d938d6aafd49a53a9f8143a3b620027d",
+  "before": {
+    "scan_text_guards_on_automated_reporting": 0,
+    "scan_text_dead": 0,
+    "note": "the old scanner only matched `github.event.schedule`, so the parsed-field guard was invisible: guards=[] and dead=[] before any check ran"
+  },
+  "after_estate": {
+    "workflows_scanned": 420,
+    "event_schedule_guards": 21,
+    "parsed_field_guards": 20,
+    "parsed_field_comparisons_in_text": 20,
+    "other_output_comparisons": 1,
+    "findings": [],
+    "per_workflow": {
+      ".github/workflows/automated-reporting.yml": {
+        "crons": [
+          "40 8 * * *",
+          "40 9 * * 1"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 2,
+        "parsed_field_comparisons_in_text": 2,
+        "other_output_comparisons": 0,
+        "findings": 0
+      },
+      ".github/workflows/claude-gainer-tracker.yml": {
+        "crons": [
+          "15 */4 * * *",
+          "15 13 * * *",
+          "1 6 * * 0"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 2,
+        "parsed_field_comparisons_in_text": 2,
+        "other_output_comparisons": 0,
+        "findings": 0
+      },
+      ".github/workflows/kimi-feb172026-live.yml": {
+        "crons": [
+          "32 */2 * * *",
+          "32 */4 * * *",
+          "32 0 * * *"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 2,
+        "parsed_field_comparisons_in_text": 2,
+        "other_output_comparisons": 0,
+        "findings": 0
+      },
+      ".github/workflows/scrape-events.yml": {
+        "crons": [
+          "58 4 * * *",
+          "58 3 * * *"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 0,
+        "parsed_field_comparisons_in_text": 0,
+        "other_output_comparisons": 1,
+        "findings": 0
+      },
+      ".github/workflows/smart-money-tracker.yml": {
+        "crons": [
+          "20 11 * * 1-5",
+          "20 14 * * 0"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 6,
+        "parsed_field_comparisons_in_text": 6,
+        "other_output_comparisons": 0,
+        "findings": 0
+      },
+      ".github/workflows/torontoevent-backtest-and-deploy.yml": {
+        "crons": [
+          "22 6 * * *",
+          "7-59/15 14-21 * * 1-5",
+          "22 */4 * * 0,6"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 2,
+        "parsed_field_comparisons_in_text": 2,
+        "other_output_comparisons": 0,
+        "findings": 0
+      },
+      ".github/workflows/worldclass-intelligence.yml": {
+        "crons": [
+          "30 11 * * 1-5",
+          "55 14 * * 0"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 4,
+        "parsed_field_comparisons_in_text": 4,
+        "other_output_comparisons": 0,
+        "findings": 0
+      },
+      ".github/workflows/worldclass-pipeline.yml": {
+        "crons": [
+          "45 20 * * 1-5",
+          "8 15 * * 0"
+        ],
+        "event_schedule_guards": 0,
+        "parsed_field_guards": 2,
+        "parsed_field_comparisons_in_text": 2,
+        "other_output_comparisons": 0,
+        "findings": 0
+      }
+    },
+    "lint_exit_code": 0,
+    "stdout": "schedule guards: 420 workflows scanned, 21 event.schedule guards, 20 outputs-form guards (20 parsed-field comparisons in text, 1 other job-output comparisons), 0 findings"
+  },
+  "mutation": {
+    "edit": "automated-reporting.yml line 72: hour = \"9\" -> hour = \"3\"",
+    "lint_exit_code": 1,
+    "lint_stdout": "schedule guards: 1 workflows scanned, 0 event.schedule guards, 2 outputs-form guards (2 parsed-field comparisons in text, 0 other job-output comparisons), 2 findings\n::error file=.github/workflows/automated-reporting.yml,line=72::[dead-parsed-field] hour = '3' is satisfied by no declared cron (crons checked: ['40 8 * * *', '40 9 * * 1']; hour values: ['8', '9'])\n::error file=.github/workflows/automated-reporting.yml,line=72::[dead-conjunction] no single cron satisfies dow = '1' && hour = '3' (crons checked: ['40 8 * * *', '40 9 * * 1'])"
+  },
+  "deletion": {
+    "edit": "automated-reporting.yml: the whole `elif [ dow = \"1\" ] && [ hour = \"9\" ]` guard line removed",
+    "lint_exit_code": 1,
+    "lint_stdout": "schedule guards: 1 workflows scanned, 0 event.schedule guards, 0 outputs-form guards (0 parsed-field comparisons in text, 0 other job-output comparisons), 1 findings\n::error file=.github/workflows/automated-reporting.yml,line=38::[unused-resolver] calls _schedule-fields.yml but no job branches on a parsed field - the scanner seeing nothing here is a finding, not a pass",
+    "pytest": "test_fixed_workflows_branch_on_parsed_fields[automated-reporting.yml] FAILED - 0 parsed-field guards, expected >= 2"
+  },
+  "tests": {
+    "file": "tests/test_schedule_guard_invariant.py",
+    "result": "36 passed",
+    "mutation_test": "parametrised over all 7 workflows: mutating the first guard to an impossible value must fail audit_text and must make assert_workflow_guards_are_live raise",
+    "deletion_test": "parametrised over all 7 workflows: dropping the guard line must fall below the pinned per-workflow count"
+  }
+}

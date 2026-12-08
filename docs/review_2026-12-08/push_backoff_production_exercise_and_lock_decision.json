@@ -1,0 +1,131 @@
+{
+ "task": "t_582c62ec",
+ "generated_at_utc": "2026-12-08T13:05:00Z",
+ "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
+ "method": {
+  "run_logs": "GET https://api.github.com/repos/{repo}/actions/runs/{id}/logs (run-zip), grepped for 'Push attempt', 'retrying in', 'Pushed successfully', 'push failed after'",
+  "script_version_at_ref": "raw.githubusercontent.com/{repo}/{head_sha}/.github/scripts/push_with_cadence_backoff.sh; schedule default + _jittered_delay() body read from the exact tree",
+  "why_not_git": "audit_dashboard/data/dashboard_data.json is FTP-deployed and untracked, so a completed run leaves no git trace; the runs API is the only source for push outcomes"
+ },
+ "run_4018": {
+  "id": 47999446495,
+  "number": 4018,
+  "event": "workflow_dispatch",
+  "created_at": "2026-12-08T06:06:11Z",
+  "cancelled_at": "2026-12-08T06:25:04Z",
+  "head_sha": "4801971275",
+  "script_in_tree": true,
+  "script_bytes": 8109,
+  "script_schedule_in_tree": "15 45 120",
+  "script_jitter_at_ref": "symmetric +/-30% (delta = RANDOM % (2*span+1) - span)",
+  "jobs_total_count": 0,
+  "attempts": 0,
+  "printed_retry_lines": [],
+  "outcome": "never executed: pending in the dashboard-publish concurrency group behind #4017; replaced one second after the 06:25 schedule tick created #4019 (queue default 'single' keeps only one pending run). queue: max has since been added to the workflow, closing this hazard.",
+  "acceptance_note": "The card's item 1 can only be recorded as a negative result: a run cancelled while pending can produce no attempt count and no delays."
+ },
+ "production_exercises": [
+  {
+   "run": "#4017",
+   "id": 47997445726,
+   "head_sha": "e459a7bc77",
+   "helper_in_tree": false,
+   "retry_loop": "pre-helper inline loop (6 s / 10 s design, 3 attempts)",
+   "attempt_lines": [
+    "2026-12-08T06:48:21.4001618Z  ! [remote rejected]         main -> main (cannot lock ref 'refs/heads/main': is at cbda3f555eae3444796020a219dc7c6f56699194 but expected ad6b93cb9c5be7bae42ca6a550385092a...)",
+    "2026-12-08T06:48:21.4018673Z Push attempt 1 failed, retrying in 11s...",
+    "2026-12-08T06:48:37.2461735Z Pushed successfully on attempt 2"
+   ],
+   "failure_class": "real ref-lock push rejection (a competing writer landed cbda3f555e during the push)",
+   "printed_wait_s": 11,
+   "attempts_used": 2,
+   "exhausted": false
+  },
+  {
+   "run": "#4019",
+   "id": 48002052899,
+   "head_sha": "df9cacecd9",
+   "helper_in_tree": true,
+   "retry_loop": "push_with_cadence_backoff.sh 8103 B, schedule 15 45 120, symmetric jitter",
+   "attempt_lines": [
+    "2026-12-08T08:12:55.2133369Z Push attempt 1/4: re-fetching and re-merging origin/main...",
+    "2026-12-08T08:13:47.8668578Z fatal: remote error: upload-pack: not our ref 0cb296c904ae525f77779f39361612caf46806e1",
+    "2026-12-08T08:13:47.8669220Z fatal: could not fetch b95ca51fd30b30bce00252ca65aeb554babce1d0 from promisor remote",
+    "2026-12-08T08:13:47.8698541Z ##[warning]merge with origin/main failed on attempt 1",
+    "2026-12-08T08:13:47.8700589Z Push attempt 1 failed, retrying in 15s (base 15s, jitter +/-30%)...",
+    "2026-12-08T08:14:02.8740013Z Push attempt 2/4: re-fetching and re-merging origin/main...",
+    "2026-12-08T08:14:18.7833690Z Pushed successfully on attempt 2"
+   ],
+   "failure_class": "partial-clone promisor fetch failure during merge (never reached git push)",
+   "printed_wait_s": 15,
+   "attempts_used": 2,
+   "exhausted": false,
+   "attempt1_to_pushed_seconds": 84
+  },
+  {
+   "run": "#4020",
+   "id": 48027986612,
+   "head_sha": "49553539e6",
+   "helper_in_tree": true,
+   "retry_loop": "push_with_cadence_backoff.sh 8791 B, schedule 20 60 150, one-sided jitter",
+   "attempt_lines": [
+    "2026-12-08T10:05:37.5100742Z Push attempt 1/4: re-fetching and re-merging origin/main...",
+    "2026-12-08T10:06:11.4714798Z fatal: remote error: upload-pack: not our ref b8cd09763b44e5171aeb9f70be3f30903a38fa58",
+    "2026-12-08T10:06:11.4715306Z fatal: could not fetch 2296531d197e9ff5bc9bc605d54a4b06b6506c5d from promisor remote",
+    "2026-12-08T10:06:11.4715306Z ##[warning]merge with origin/main failed on attempt 1",
+    "2026-12-08T10:06:11.4743312Z Push attempt 1 failed, retrying in 22s (base 20s, jitter +0..+30%)...",
+    "2026-12-08T10:06:33.4776551Z Push attempt 2/4: re-fetching and re-merging origin/main...",
+    "2026-12-08T10:06:47.2008424Z Pushed successfully on attempt 2"
+   ],
+   "failure_class": "partial-clone promisor fetch failure during merge (never reached git push)",
+   "printed_wait_s": 22,
+   "attempts_used": 2,
+   "exhausted": false,
+   "attempt1_to_pushed_seconds": 70
+  }
+ ],
+ "excluded_runs": [
+  {
+   "runs": "#4021 48053297636, #4022 48053302183, #4023 48056854627, #4024 48058888350",
+   "reason": "cancelled; log archives are 22-152 bytes (no logs), so no push lines could be read"
+  },
+  {
+   "runs": "#4025 48062767966 (in_progress), #4026 48063705527 (pending)",
+   "reason": "not finished at time of writing"
+  }
+ ],
+ "findings": [
+  "Every run that executed used exactly 2 of 4 attempts; none reached attempt 3 and none exhausted.",
+  "The only genuine ref-lock collision (#4017) was cleared by an 11 s wait - shorter than the new 20 s floor. The 20 s floor is therefore a policy floor justified by the cadence distribution (median gap 17 s, p75 35 s), not an empirically required minimum.",
+  "2 of 3 first-attempt failures were partial-clone promisor fetch failures inside 'git merge', not push rejections; a longer wait is not what fixes them, re-fetching is. 15 s and 22 s both sufficed.",
+  "The current helper prints the failure class and collision author on every rejected attempt, so future runs will label this class instead of calling it a collision."
+ ],
+ "concurrency_group_decision": {
+  "decision": "do not add a ref-keyed concurrency group",
+  "card_rule_applied": "wins on attempt 1-2 => burst hypothesis holds, backoff sufficient, stop here",
+  "observed": "3 of 3 executions won on attempt 2; 0 exhaustions",
+  "justified_by": [
+   "no run has ever needed attempt 3 or 4, so a lock would serialise writers to prevent a race the retry already absorbed in 15-22 s",
+   "a workflow-level ref group cannot remove the dominant observed failure class (promisor fetch during merge, before git push) - the ref still moves between fetch and merge",
+   "GitHub has no step-level concurrency, so a group would queue 60-125 min pipelines to protect a 26 s commit+push step (#4016 commit+push 04:11:29 -> 04:11:55; end-to-end 74-84 min)",
+   "the existing dashboard-publish group already demonstrated the side effect: it cancelled #4018, the run chosen as evidence"
+  ],
+  "reopen_condition": "a run printing 'push failed after 4 attempts' - four consecutive losses against different competing tips with printed delays >= 20 s",
+  "if_reopened": "fix at the push site (re-fetch immediately before git push so the exposure window is seconds), not a workflow-level group",
+  "named_but_not_carded": "merge retry using git fetch --refetch (or dropping the partial-clone filter for this clone) would remove the promisor flake at the source; not worth work while it recovers 100% of the time on attempt 2"
+ },
+ "verification": {
+  "local_green": "python -m pytest tests/test_push_with_cadence_backoff.py -q (main blobs, git 2.56.1, Python 3.14, PYTEST_DISABLE_PLUGIN_AUTOLOAD=1): 11 passed in 79.00s",
+  "local_red_against_15_45_120": "same file with the helper default reverted to '15 45 120': 1 failed, 10 passed - AssertionError: retry wait 18s (base 15s) is below the 20s commit-cadence floor",
+  "ci_gate_run": {
+   "run_id": 48062546887,
+   "run_number": 381,
+   "workflow": "verification-tests.yml",
+   "event": "push",
+   "head_sha": "fc16d2d76a",
+   "conclusion": "success",
+   "guard_files_contains_test": true,
+   "summary_line": "146 passed in 21.99s"
+  }
+ }
+}

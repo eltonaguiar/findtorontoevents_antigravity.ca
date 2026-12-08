@@ -61,3 +61,4 @@ markdown_content += """
 ## Methodology
 - **Equity Calculation**: All equity values are based on an assumed initial capital of **$10,000** for standard portfolios. Proprietary (prop) portfolios have larger initial capital bases.
 - **Unrealized P&L**: Represents the profit/loss on currently open positions
+"""

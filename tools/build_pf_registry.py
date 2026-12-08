@@ -369,8 +369,45 @@ def _trade_date(row) -> str:
     return "UNKNOWN"
 
 
+_NON_CLASS = {"", "UNKNOWN", "NONE", "NULL", "NAN"}
+
+
+def _canonical_symbol_class(symbol) -> str:
+    """Asset class the SYMBOL proves, via the canonical classifier, or "".
+
+    `alpha_engine.asset_class.asset_class_from_symbol` is the same source of
+    truth `audit_trail.dashboard_generator._derive_asset_class` and
+    `audit_trail.backfill_local_sources.derive_asset_class` use.
+    """
+    sym = str(symbol or "").strip()
+    if not sym:
+        return ""
+    try:
+        from alpha_engine.asset_class import asset_class_from_symbol  # type: ignore
+
+        cls = asset_class_from_symbol(sym)
+    except Exception:
+        return ""
+    cls = _norm(cls, default="").upper()
+    return "" if cls in _NON_CLASS else cls
+
+
 def _asset_class(row) -> str:
-    """Resolve asset class via the canonical classifier when missing/UNKNOWN."""
+    """Resolve asset class via the canonical classifier when missing/UNKNOWN.
+
+    2026-12-08: `CRYPTO` is the one label a symbol can *disprove*, so it is
+    vetoed when the canonical classifier resolves the symbol to a different,
+    known class — the same narrow rule
+    `audit_trail/backfill_local_sources.derive_asset_class` has applied since
+    2026-12-06. Without it a buggy emitter stamping `CRYPTO` on `NZDUSD=X`
+    put a forex pair in this registry's CRYPTO book (buffy P5: n=1, pnl
+    0.045068, strategy forex_zscore_200d_fade) and inflated crypto WR/PF.
+
+    Only CRYPTO is vetoed. Every other upstream label is still honoured
+    verbatim (a strategy calling IEF "etf" and one calling it "bond" are both
+    describing a real bond ETF), and bare tickers (`ADA`, `SOL`) keep CRYPTO
+    because the canonical classifier returns "unknown" for them.
+    """
     ac = _norm(row.get("asset_class"), default="")
     if not ac:
         ac = _norm(row.get("category"), default="")
@@ -381,6 +418,10 @@ def _asset_class(row) -> str:
         elif up == "STOCKS":
             return "EQUITY"
         else:
+            if up == "CRYPTO":
+                proved = _canonical_symbol_class(row.get("symbol"))
+                if proved and proved != "CRYPTO":
+                    return proved
             return up
     if not isinstance(row, dict):
         row = {}

@@ -9,6 +9,12 @@ leaves the submitted status in place and skips everything after the exit: the
 price-reproduction gate (E0.4), the deflated-Sharpe demotion and the status
 ladder. Three such exits existed on the 2026-12-07 board (degenerate ledger,
 ``except MissingCostError`` and ``if not nets``); all three now assign a status.
+``tools/strategy_hub.reclassify_from_trades()`` is now the hub's only ledger
+classifier. The post-ingest per-row re-ladder that carried the same two guards as
+bare ``return``s (``recompute_status_from_ledger``) was removed once it proved
+unreachable: 0 rows ever met its guard, and the board-wide pass after
+``apply_measured_ledgers()`` re-laddered the same ledger anyway. This artifact
+check therefore covers every producer, because there is exactly one.
 
 ``tests/test_hub_status_exits.py`` locks the *shape* in at the AST. This check is
 the artifact-level half: it reads the published ``strategies_hub.json`` and fails

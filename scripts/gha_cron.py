@@ -25,21 +25,58 @@ _STEP = re.compile(r"^(?:\d+|\*)/(\d+)$")
 _CRON_VALUE = re.compile(r"""cron:\s*['"]([^'"]+)['"]""")
 
 
-def _dow_days(dow: str) -> int:
-    """Count distinct weekdays in a cron day-of-week field."""
+def dow_set(dow: str) -> set:
+    """The weekdays a cron day-of-week field fires on (0/7 = Sunday).
+
+    Shared with ``parse_fields`` so "is this the Sunday run?" and "how many days
+    a week does this fire?" read the same field the same way. An unparseable
+    field falls back to every day, matching the old counting behaviour.
+    """
     days: set = set()
     for part in dow.split(","):
         part = part.strip()
         if not part:
             continue
+        if part == "*":
+            return set(range(7))
         if "-" in part:
             a, _, b = part.partition("-")
             if a.isdigit() and b.isdigit():
                 lo, hi = int(a), int(b)
                 days.update(range(lo, hi + 1))
         elif part.isdigit():
-            days.add(int(part))
-    return len(days) or 7
+            days.add(7 if int(part) == 7 else int(part))
+    return {0 if d == 7 else d for d in days} or set(range(7))
+
+
+def _dow_days(dow: str) -> int:
+    """Count distinct weekdays in a cron day-of-week field."""
+    return len(dow_set(dow))
+
+
+def parse_fields(expr: str) -> Dict[str, str]:
+    """Split the cron that fired into its five fields, plus branch helpers.
+
+    ``github.event.schedule`` is the raw cron string, so a guard that compares it
+    stops matching the moment the cron is shifted (the six DEAD_SCHEDULE_GUARD
+    workflows all drifted off minute 0). Guards compare these fields instead:
+    ``minute`` moves, ``dow``/``hour`` do not.
+
+    Fields are returned verbatim (``*``, ``*/4``, ``1-5``) because the pattern is
+    what distinguishes schedule entries that fire at the same clock time
+    (``32 */2`` vs ``32 */4``). ``valid`` is false when no cron fired at all
+    (a ``workflow_dispatch`` run), in which case every field is ``*``.
+    """
+    names = ("minute", "hour", "dom", "month", "dow")
+    parts = (expr or "").split()
+    fields: Dict[str, str] = dict(zip(names, parts)) if len(parts) == 5 else {n: "*" for n in names}
+    days = dow_set(fields["dow"])
+    fields["valid"] = "true" if len(parts) == 5 else "false"
+    fields["is_sunday"] = "true" if 0 in days else "false"
+    fields["is_weekend"] = "true" if days & {0, 6} else "false"
+    fields["is_weekday"] = "true" if days & {1, 2, 3, 4, 5} else "false"
+    fields["slot"] = f"dow={fields['dow']}/hour={fields['hour']}"
+    return fields
 
 
 def _n_values(field: str, maxv: int) -> Optional[int]:
