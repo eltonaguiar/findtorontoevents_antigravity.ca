@@ -8,14 +8,9 @@ supposed to come from. Nobody had checked that claim for the whole board — onl
 spot checks. This tool closes that loop for every row at once, read-only:
 
   * it replays each row's complete closed-trade log and re-derives n, mean net %,
-<<<<<<< HEAD
-    profit factor, trade-level t, entry-date-clustered t, n_clusters, design
-    effect and the first/last entry date;
-=======
     profit factor, trade-level (iid) t, entry-date-clustered t, the
     overlap-adjusted t over n_overlap non-overlapping vintages, n_clusters,
     design effect and the first/last entry date;
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   * it compares those against what strategies_hub.json DECLARES in its evidence
     block, with an explicit tolerance, and files each row under exactly one
     verdict: MATCH / DRIFT / NO_LEDGER / SUBSET / NO_CLAIM;
@@ -28,20 +23,12 @@ spot checks. This tool closes that loop for every row at once, read-only:
     drilldown should fetch instead of embedding 5 sample trades per row.
 
 The statistics are NOT reimplemented here. They are imported from the generator
-<<<<<<< HEAD
-(tools/strategy_hub.py:clustered_stats()), on purpose: a re-check that invented
-its own clustering rule would report disagreements that were its own arithmetic
-rather than the hub's. tools/hub_pick_audit.py makes the same choice for the
-ladder (see its LADDER_OF import); this tool copies that pattern. If the import
-fails, the derivation is declared unavailable instead of guessed at.
-=======
 (tools/strategy_hub.py:clustered_stats() and overlap_stats()), on purpose: a
 re-check that invented its own clustering rule would report disagreements that
 were its own arithmetic rather than the hub's. tools/hub_pick_audit.py makes the
 same choice for the ladder (see its LADDER_OF import); this tool copies that
 pattern. If the import fails, the derivation is declared unavailable instead of
 guessed at.
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 What a MATCH proves, and what it does not: it proves the hub's published
 arithmetic agrees with the hub's own exported ledger. It does NOT prove the
@@ -96,32 +83,22 @@ CODE_EXT = (".py", ".pine", ".sh", ".ipynb")
 
 VERDICTS = ("MATCH", "DRIFT", "NO_LEDGER", "SUBSET", "NO_CLAIM")
 
-<<<<<<< HEAD
-# clustered_stats() is imported, never copied. See the module docstring.
-=======
 # clustered_stats() and overlap_stats() are imported, never copied. See the
 # module docstring.
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 try:
     if os.path.join(ROOT, "tools") not in sys.path:
         sys.path.insert(0, os.path.join(ROOT, "tools"))
     import strategy_hub as _hub                                   # noqa: E402
     CLUSTERED_STATS = _hub.clustered_stats
     CLUSTERED_STATS_SRC = "tools/strategy_hub.py:clustered_stats()"
-<<<<<<< HEAD
-=======
     OVERLAP_STATS = _hub.overlap_stats
     OVERLAP_STATS_SRC = "tools/strategy_hub.py:overlap_stats()"
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     CLUSTERED_STATS_IMPORT_ERROR = None
 except Exception as _exc:                                         # noqa: BLE001
     CLUSTERED_STATS = None
     CLUSTERED_STATS_SRC = None
-<<<<<<< HEAD
-=======
     OVERLAP_STATS = None
     OVERLAP_STATS_SRC = None
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     CLUSTERED_STATS_IMPORT_ERROR = "%s: %s" % (type(_exc).__name__, _exc)
 
 
@@ -151,14 +128,11 @@ def _r3(x):
     return None if x is None else round(x, 3)
 
 
-<<<<<<< HEAD
-=======
 def _r2(x):
     """2 dp, the precision the hub mints t_overlap at."""
     return None if x is None else round(x, 2)
 
 
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def safe_name(row_id):
     """row_id -> a filename that cannot escape the sidecar directory."""
     s = re.sub(r"[^A-Za-z0-9._-]", "_", str(row_id or ""))
@@ -249,10 +223,7 @@ def snapshot_of(csv_path, hub_path, header, csv_rows, payload):
                       "bytes": os.path.getsize(csv_path),
                       "rows": csv_rows, "header": header},
         "stats_source": CLUSTERED_STATS_SRC,
-<<<<<<< HEAD
-=======
         "overlap_stats_source": OVERLAP_STATS_SRC,
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "stats_import_error": CLUSTERED_STATS_IMPORT_ERROR,
         "tolerances": {"abs": ABS_TOL, "rel": REL_TOL, "n": "exact"},
     }
@@ -261,8 +232,6 @@ def snapshot_of(csv_path, hub_path, header, csv_rows, payload):
 # --------------------------------------------------------------------------
 # re-derivation
 # --------------------------------------------------------------------------
-<<<<<<< HEAD
-=======
 def overlap_block(recs):
     """The hub's own overlap-adjusted estimate for this ledger: (block, reason).
 
@@ -284,22 +253,15 @@ def overlap_block(recs):
     return ov, None
 
 
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def derive(trades):
     """Re-derive a row's published statistics from its trade records.
 
     n / n_clusters / t_iid / t_clustered / design_effect come straight from the
-<<<<<<< HEAD
-    hub's own clustered_stats(); mean, PF, win rate and the date span are the
-    definitions the hub itself applies to the same list (see stats() in
-    tools/hub_pick_audit.py, which reads the same ledger).
-=======
     hub's own clustered_stats(); t_overlap / n_overlap / overlap_factor /
     hold_days come from the hub's own overlap_stats() over the same records.
     Mean, PF, win rate and the date span are the definitions the hub itself
     applies to the same list (see stats() in tools/hub_pick_audit.py, which reads
     the same ledger).
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     """
     if CLUSTERED_STATS is None:
         return {"error": "clustered_stats import failed: %s"
@@ -316,17 +278,12 @@ def derive(trades):
         return {"n": 0, "csv_rows": len(trades), "mean_net_pct": None,
                 "pf": None, "win_rate_pct": None, "t_iid": None,
                 "t_clustered": None, "n_clusters": 0, "design_effect": None,
-<<<<<<< HEAD
-                "first_entry": None, "last_entry": None, "net_missing": len(trades)}
-    st = CLUSTERED_STATS(recs)
-=======
                 "first_entry": None, "last_entry": None, "net_missing": len(trades),
                 "t_overlap": None, "n_overlap": None, "overlap_factor": None,
                 "hold_days": None, "overlap_reason": "no trades with a net return",
                 "overlap_source": OVERLAP_STATS_SRC}
     st = CLUSTERED_STATS(recs)
     ov, ov_reason = overlap_block(recs)
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     nets = [r["net_pct"] for r in recs]
     wins = [x for x in nets if x > 0]
     loss = -sum(x for x in nets if x <= 0)
@@ -344,62 +301,58 @@ def derive(trades):
         "n_clusters": st.get("n_clusters"),
         "design_effect": st.get("design_effect"),
         "day_source": st.get("day_source"),
-<<<<<<< HEAD
-=======
         "t_overlap": _r2(ov.get("t")) if ov else None,
         "n_overlap": ov.get("n") if ov else None,
         "overlap_factor": ov.get("factor") if ov else None,
         "hold_days": ov.get("hold_days") if ov else None,
         "overlap_reason": ov_reason,
         "overlap_source": OVERLAP_STATS_SRC,
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "first_entry": days[0] if days else None,
         "last_entry": days[-1] if days else None,
     }
 
 
 def published_of(ev):
-    """The statistics the hub actually printed for this row, by name."""
+    """The statistics the hub actually printed for this row, by name.
+
+    Only the fields the mint writes are read. `t_stat` is a submission-era alias
+    strategy_hub never writes: TLT_OVERSOLD_BOUNCE carried t=None beside a
+    legacy t_stat=0.0 on a one-trade book, and falling back to the alias
+    published "measured, no effect" from a single observation. The canonical win
+    rate is `winrate_pct`, derived from the row's own ledger; a surviving legacy
+    alias is carried separately so a disagreement is reported as an alias, never
+    mistaken for the published rate.
+    """
     win = None
-    for k in ("win_rate", "winrate_pct", "wr"):
+    for k in ("winrate_pct", "win_rate", "wr", "win_rate_pct", "win_pct"):
         if isinstance(ev.get(k), (int, float)):
             win = ev[k]
             break
+    aliases = {k: ev[k] for k in ("win_rate", "win_pct", "win_rate_pct", "wr")
+               if isinstance(ev.get(k), (int, float))}
     return {
         "n": ev.get("n") or 0,
         "mean_net_pct": ev.get("mean_net_pct")
         if ev.get("mean_net_pct") is not None else ev.get("mean_pct"),
-        "t": ev.get("t") if ev.get("t") is not None else ev.get("t_stat"),
+        "t": _f(ev.get("t")),
         "t_iid": ev.get("t_iid"),
         "pf": ev.get("pf") if ev.get("pf") is not None else ev.get("PF"),
         "n_clusters": ev.get("n_clusters") if ev.get("n_clusters") is not None
         else ev.get("clusters"),
         "design_effect": ev.get("design_effect"),
         "win_rate_pct": win,
+        "win_rate_aliases": aliases,
+        "win_rate_claim_pct": _f(ev.get("winrate_claim_pct")),
         "t_source": ev.get("t_source"),
-<<<<<<< HEAD
-=======
         # The overlap block the hub minted alongside that t (see
         # strategy_hub.cluster_t_block): the basis is only reconcilable when the
         # number it published is on the record too.
         "t_overlap": ev.get("t_overlap"),
         "n_overlap": ev.get("n_overlap"),
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "trades_embedded": len(ev.get("trades") or []),
     }
 
 
-<<<<<<< HEAD
-def compare(pub, der):
-    """Per-statistic gaps plus which t basis the hub published on.
-
-    t is checked against BOTH bases the ledger supports (entry-date clustered
-    and trade-level iid), because the hub labels rows inconsistently: some rows
-    whose t_source says "entry-date clustered" carry the iid number. Flagging
-    that as drift would bury the real findings, so the tool records which basis
-    the published t matches (t_basis) and only calls it drift when it matches
-    neither. The label disagreement itself is reported separately.
-=======
 def claimed_t_basis(pub):
     """The t estimator a row's own t_source says it published, if it names one."""
     label = str(pub.get("t_source") or "").lower()
@@ -452,7 +405,6 @@ def compare(pub, der):
     "entry-date clustered" carry the iid number), so the tool records every basis
     that reproduces the published t (t_basis) and only calls it drift when none
     does. The label disagreement itself is reported separately.
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     """
     gaps = []
 
@@ -476,16 +428,20 @@ def compare(pub, der):
             gaps.append({"stat": "win_rate", "published": wr_p,
                          "rederived": wr_d})
 
+    # One win rate per row: any legacy alias that survives beside the canonical
+    # rate must be the same number in its own unit (percent, or the 0-1 fraction
+    # some agents submit). A percent-scaled alias that still publishes a claim
+    # is a gap, whether or not the claim also sits in winrate_claim_pct.
+    _wr_canon = pub.get("win_rate_pct")
+    if _wr_canon is not None:
+        for _a, _av in (pub.get("win_rate_aliases") or {}).items():
+            _a_pct = _av * 100.0 if (_av <= 1.0 and _wr_canon >= 5.0) else _av
+            if not agrees(_a_pct, _wr_canon):
+                gaps.append({"stat": "win_rate_alias", "alias": _a,
+                             "published": _av, "published_pct": _a_pct,
+                             "rederived": _wr_canon})
+
     cands = {"clustered": der.get("t_clustered"), "iid": der.get("t_iid")}
-<<<<<<< HEAD
-    t_basis = None
-    if pub["t"] is not None:
-        hits = [k for k, v in cands.items() if v is not None and agrees(pub["t"], v)]
-        t_basis = hits[0] if len(hits) == 1 else ("both" if hits else None)
-        if not hits:
-            gaps.append({"stat": "t", "published": pub["t"],
-                         "rederived": cands["clustered"],
-=======
     claimed = claimed_t_basis(pub)
     if claimed == "overlap":
         # The row says it published the overlap-adjusted t, so that is the
@@ -495,33 +451,28 @@ def compare(pub, der):
         cands["overlap"] = der.get("t_overlap")
     t_basis = None
     if pub["t"] is not None:
-        hits = [k for k, v in cands.items() if v is not None and agrees(pub["t"], v)]
-        t_basis = _basis_label(hits)
-        if not hits:
-            # Report the comparison the row actually claimed, so a mismatch
-            # shows the overlap numbers side by side instead of a clustered
-            # number the row never claimed.
-            primary = claimed if claimed in cands else "clustered"
-            gaps.append({"stat": "t", "published": pub["t"],
-                         "rederived": cands.get(primary),
-                         "claimed_basis": primary,
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
-                         "candidates": cands})
+        # A t needs two observations. A one-trade ledger has no dispersion to
+        # measure, so a published t at n<2 is a claim the ledger cannot support;
+        # report that instead of hunting for the basis it might have come from.
+        if (pub["n"] or 0) < 2:
+            gaps.append({"stat": "t_at_n_lt_2", "published": pub["t"],
+                         "published_n": pub["n"], "rederived": None})
+        else:
+            hits = [k for k, v in cands.items() if v is not None and agrees(pub["t"], v)]
+            t_basis = _basis_label(hits)
+            if not hits:
+                # Report the comparison the row actually claimed, so a mismatch
+                # shows the overlap numbers side by side instead of a clustered
+                # number the row never claimed.
+                primary = claimed if claimed in cands else "clustered"
+                gaps.append({"stat": "t", "published": pub["t"],
+                             "rederived": cands.get(primary),
+                             "claimed_basis": primary,
+                             "candidates": cands})
     return gaps, t_basis, cands
 
 
 def label_disagrees(pub, t_basis):
-<<<<<<< HEAD
-    """True when the row's t_source label contradicts the basis that reproduced it."""
-    if t_basis is None:
-        return False
-    label = str(pub.get("t_source") or "").lower()
-    if "cluster" in label and "single cluster" not in label:
-        return t_basis == "iid"
-    if "trade-level" in label and "single cluster" not in label:
-        return t_basis == "clustered"
-    return False
-=======
     """True when the row's t_source label contradicts the basis that reproduced it.
 
     The label agrees when the basis it names is among the bases that reproduced
@@ -538,7 +489,6 @@ def label_disagrees(pub, t_basis):
     if claimed is None:
         return False
     return claimed not in bases_of(t_basis)
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 def audit_flags(row, ledger_n, root=ROOT, stamp="none"):
@@ -608,10 +558,7 @@ def reconcile(csv_path=None, hub_path=None, ledger=None):
         verdict, _ = verdict_of(pub, der, flags)
         gaps, t_basis, t_cands = ([], None, {}) if verdict in ("NO_CLAIM", "NO_LEDGER") \
             else compare(pub, der)
-<<<<<<< HEAD
-=======
         claimed_basis = claimed_t_basis(pub)
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         drift_kind = None
         if verdict == "MATCH" and gaps:
             verdict = "DRIFT"
@@ -620,8 +567,6 @@ def reconcile(csv_path=None, hub_path=None, ledger=None):
                 # the hub published cannot be reproduced from it at all. That is
                 # not a rounding argument: it is a missing-input finding.
                 drift_kind = "ledger_lost_dates"
-<<<<<<< HEAD
-=======
             elif claimed_basis == "overlap" and any(g["stat"] == "t" for g in gaps):
                 # The row claimed the overlap basis. If the ledger cannot even
                 # produce that estimator the claim was never measurable; if it
@@ -630,7 +575,6 @@ def reconcile(csv_path=None, hub_path=None, ledger=None):
                 # for anything that mentions overlap.
                 drift_kind = ("overlap_t_unreproducible"
                               if der.get("t_overlap") is None else "overlap_t_mismatch")
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         out_rows.append({
             "row_id": rid,
             "name": row.get("name"),
@@ -647,10 +591,7 @@ def reconcile(csv_path=None, hub_path=None, ledger=None):
                               if isinstance(g.get("rederived"), (int, float))),
                              default=0.0),
             "t_basis": t_basis,
-<<<<<<< HEAD
-=======
             "t_claimed_basis": claimed_basis,
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             "t_candidates": t_cands,
             "t_label_disagrees": label_disagrees(pub, t_basis),
             "flags": flags,
@@ -720,13 +661,8 @@ def summary_table(res, top=10):
                  % (snap["trade_log"]["sha256_16"], snap["trade_log"]["bytes"],
                     format(snap["trade_log"]["rows"], ",")))
     lines.append("  csv header: %s" % ",".join(snap["trade_log"]["header"]))
-<<<<<<< HEAD
-    lines.append("  re-derived with: %s%s"
-                 % (snap["stats_source"],
-=======
     lines.append("  re-derived with: %s + %s%s"
                  % (snap["stats_source"], snap.get("overlap_stats_source"),
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                     "" if not snap["stats_import_error"]
                     else "  [IMPORT FAILED: %s]" % snap["stats_import_error"]))
     lines.append("  tolerances: n exact, abs %g, rel %g" % (ABS_TOL, REL_TOL))
@@ -763,8 +699,6 @@ def summary_table(res, top=10):
     lines.append("")
     lines.append("t basis of the published t: %s" % json.dumps(dict(collections.Counter(
         str(r["t_basis"]) for r in res["rows"]))))
-<<<<<<< HEAD
-=======
     ov = [r for r in res["rows"] if r.get("t_claimed_basis") == "overlap"]
     lines.append("rows that claim an overlap-adjusted t: %d (reproduced on that "
                  "basis: %d, still DRIFT: %d, ledger cannot produce it: %d)"
@@ -774,7 +708,6 @@ def summary_table(res, top=10):
                     sum(1 for r in ov if r["drift_kind"] == "overlap_t_unreproducible")))
     lines.append("rows whose t_candidates carry the overlap basis: %d"
                  % sum(1 for r in res["rows"] if "overlap" in (r["t_candidates"] or {})))
->>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     lines.append("rows whose t_source label disagrees with the basis that "
                  "reproduced it: %d" % sum(1 for r in res["rows"]
                                            if r["t_label_disagrees"]))
