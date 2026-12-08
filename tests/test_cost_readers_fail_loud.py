@@ -143,14 +143,22 @@ def test_forward_progress_positive_control_prints_the_declared_cost():
 def test_forward_progress_page_never_says_zero_bps_for_a_null_cost(tmp_path, monkeypatch):
     defs = tmp_path / "kyt_preregistrations.json"
     fwd = tmp_path / "prereg_forward.json"
-    # The registry must be gate-consistent: hub_forward_progress.build() now refuses a
-    # measured gate that disagrees with the declared family denominator.
+    # The registry must be gate-consistent: hub_forward_progress.build() refuses a
+    # measured gate that disagrees with the family denominator AND a test with no
+    # frozen horizon block (d561600b69bb made the horizon mandatory). Freeze the
+    # horizons with the tool that owns the derivation instead of hand-writing
+    # blocks that can drift from it.
+    from tools import forward_horizon as fh
+
     gate = {"min_n": 30, "min_t": 2.0}
-    defs.write_text(json.dumps({
-        "tests": [{"id": "KYT-01", "family": "FUTURES", "rule": "r", "gate": gate},
-                  {"id": "KYT-02", "family": "FUTURES", "rule": "r", "gate": gate}],
+    base = {
+        "tests": [{"id": "KYT-01", "family": "FUTURES", "rule": "r",
+                   "forward_start": "2026-12-01", "gate": gate},
+                  {"id": "KYT-02", "family": "FUTURES", "rule": "r",
+                   "forward_start": "2026-12-01", "gate": gate}],
         "multiple_testing": {"family_trials": {"FUTURES": 2},
-                             "retired_trials_counted": {}}}) + "\n")
+                             "retired_trials_counted": {}}}
+    defs.write_text(json.dumps(fh.stamp(base, declared_at="2026-12-01T00:00:00Z")) + "\n")
     measured = dict(gate, trials=2, t_min=2.24)   # max(filed 2.0, bonferroni_t(2))
     fwd.write_text(json.dumps({"registered_at": "2026-12-01T00:00:00Z", "tests": [
         _prereg("KYT-01", None, measured), _prereg("KYT-02", 20.0, measured)]}) + "\n")
