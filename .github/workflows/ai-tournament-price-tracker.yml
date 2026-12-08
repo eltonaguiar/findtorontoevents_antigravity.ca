@@ -16,7 +16,9 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Writer: this run commits generated data. A cancelled run loses that output
+  # and reports "cancelled" (neither green nor red); queueing costs one run.
+  cancel-in-progress: false
 
 jobs:
   track-prices:
