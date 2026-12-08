@@ -246,6 +246,21 @@ def test_forward_progress_carries_both_counts(tmp_path, monkeypatch):
                 "first": "2026-12-04", "last": "2026-12-08", "max_dd_pct": -3.0,
                 "open_positions": [], "verdict": "INSUFFICIENT_N (11/100)",
                 "cost_status": None, "cost_undeclared_reason": None})
+    # The measured file is written by tools/hub_prereg_forward.py, which stamps the
+    # runner's gate onto each row: `trials` is the family denominator and `t_min` is
+    # max(filed bar, bonferroni_t(trials)). A fixture that carries only the registry's
+    # filed gate has no denominator, and hub_forward_progress.build() now refuses to
+    # publish a bar it cannot verify -- so stamp it here exactly as the runner does.
+    fam = row.get("family")
+    filed = (d.get("multiple_testing") or {}).get("family_trials") or {}
+    trials = int(filed[fam])
+    g = dict(row.get("gate") or {})
+    g.setdefault("min_n", g.get("min_closed_trades"))
+    g.setdefault("pf_min", g.get("min_pf"))
+    g.setdefault("t_min", g.get("min_t"))
+    from hub_variation_lab import bonferroni_t as _bonferroni_t
+    row["gate"] = dict(g, trials=trials,
+                       t_min=max(float(g["t_min"]), _bonferroni_t(trials)))
     fwd = tmp_path / "prereg_forward.json"
     fwd.write_text(json.dumps({"registered_at": d["registered_at"],
                                "tests": [row], "caveats": []}), encoding="utf-8")
