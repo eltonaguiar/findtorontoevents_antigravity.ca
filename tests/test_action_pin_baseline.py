@@ -38,7 +38,7 @@ MIN_MAJOR: dict[str, int] = {
     "actions/setup-node": 6,          # 8 uses
     "actions/setup-python": 6,        # 379 uses
     "actions/upload-artifact": 6,     # 63 uses
-    "actions/upload-pages-artifact": 4,  # 1 use
+    "actions/upload-pages-artifact": 5,  # 1 use
 }
 
 # `- uses: actions/checkout@v4`, `uses: "actions/checkout@v4"`, tabs/newlines.
