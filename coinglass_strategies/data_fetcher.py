@@ -440,10 +440,12 @@ def fetch_funding_rate(symbol: str) -> Optional[float]:
             if rate is not None:
                 return rate
 
-    # Fallback 3: Binance Spot premium index (different domain, usually not blocked)
+    # Fallback 3: Binance premium index. /fapi/* only exists on the FUTURES
+    # hosts; requesting it from the spot bases (api.binance.com /
+    # data-api.binance.vision / api.binance.us) returns 404 on every run.
     if not _is_source_disabled("binance_spot"):
         _rate_limit("binance_spot")
-        for sbase in _BINANCE_SPOT_BASES:
+        for sbase in _BINANCE_FAPI_BASES:
             url = f"{sbase}/fapi/v1/premiumIndex"
             data = _http_get(url, params={"symbol": symbol},
                              source="binance_spot")
