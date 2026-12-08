@@ -1,4 +1,4 @@
-# Sidecar Promotion Status — 2026-12-07T21:56:44.120121+00:00
+# Sidecar Promotion Status — 2026-12-08T04:03:32.068345+00:00
 
 **Summary:** 🟢 PROMOTED: 3 · 🚀 READY_TO_PROMOTE: 0 · 🟡 BELOW_GATE: 0 · 🔵 INCUBATING: 4
 
