@@ -471,7 +471,7 @@ wire the same price test into the fte generator so the aliases never need a revi
   (tools/build_dsr_sensitivity.py; check_dsr_pins OK), and tests/test_dsr_disclosure.py fixtures now
   DERIVE the basis from measurements.canonical_ledger instead of pinning it (55 checks, 0 failed) -
   the old hard-coded literal is why ten acceptance cases failed on the re-mint rather than on a rule.
-  FINAL STATE: hardening gates SUCCESS on 1b56b6a (run 48086528164), Pages deploy SUCCESS, disclosure
+  FINAL STATE: hardening gates SUCCESS on 1b56b6a (run 48086943082), Pages deploy SUCCESS, disclosure
   gate 36 counts across 61 pages, gate_render --stamp CLEAN, T3 PASS (dups=0 == quarantine=0).
   Review commits: 89f128e (data+tooling), 176ecbe (quarantine+dispersion re-mint), 307a785 (basis
   restatement), 1b56b6a (test fixtures). fte: 192a0037d9dd (generator), docs 881cd52996 + this.
