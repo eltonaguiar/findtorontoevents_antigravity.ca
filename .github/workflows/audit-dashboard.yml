@@ -1135,18 +1135,38 @@ jobs:
           python3 tools/sanitize_audit_json.py --report
           python3 tools/sanitize_audit_json.py --check
 
-      - name: Deploy to all 3 FTP sites in parallel
+      - name: Deploy to all 3 FTP sites (sequential, per-target verified)
         # 2026-04-27: ADDED `if: always()` so FTP deploy runs even when the
         # preceding "Commit updated data" step fails. Previously, when commit/push
         # failed (push-lock contention or auth), GitHub Actions auto-skipped this
-        # step despite continue-on-error=true on the prior step — leaving the
-        # live findtorontoevents.ca/audit/ data file STALE while the green check
-        # at the URL gave a false sense of health. Now the FTP path runs
-        # unconditionally, so the freshly-generated dashboard_data.json reaches
-        # the public site even when the GitHub-side commit lost the push race.
-        # See updates/2026-04-27-workflow-health-investigation.md.
+        # step, leaving the live /audit payload STALE while the green check at
+        # the URL gave a false sense of health.
+        #
+        # 2026-12-08 (kanban t_3a114e93): this step no longer reports
+        # all-or-nothing, and it is no longer allowed to fail silently.
+        #   * The three targets used to be pushed in a ThreadPoolExecutor and a
+        #     target's bare return counted as success — so a failed upload of the
+        #     only file that matters (dashboard_data.json, 28 MB) still printed
+        #     "[OK] torontoevent.net: OK" and "3/3 sites succeeded". Combined with
+        #     `continue-on-error: true` the step stayed green while
+        #     torontoevent.net served a 3.3h-old payload, and the only red was the
+        #     downstream freshness gate — which names the symptom (stale surface)
+        #     but not the target that missed the publish.
+        #   * Now: targets are deployed SEQUENTIALLY (parallel FTP to three hosts
+        #     makes partial success the norm when one host is slow), each upload
+        #     is size-verified on the server right after STOR, critical-file
+        #     failures fail their own target, every target is re-read over HTTP
+        #     and compared to the payload this run built, and each failed target
+        #     emits `::error title=audit-deploy-target-failed::[<site>] ...`.
+        #     A failed target fails THIS step (no continue-on-error), so the red
+        #     is attributed at the point of failure instead of inferred
+        #     downstream. Steps below that must still run (`Anti-overfit GATE`,
+        #     freshness, ledger, URL check) carry `if: always()`.
+        #
+        # Deliberately NOT done here: weakening the freshness gate. It stays
+        # fail-hard at --max-age-hours 3; a green run must mean all three
+        # surfaces really are fresh, not that the alarm was muted.
         if: always()
-        continue-on-error: true
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
@@ -1156,9 +1176,9 @@ jobs:
           FTP_GODADDY_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os, sys, traceback, subprocess
+          import ftplib, os, re, sys, time, traceback, subprocess
+          import urllib.request
           from pathlib import Path
-          from concurrent.futures import ThreadPoolExecutor, as_completed
 
           # ---------------------------------------------------------------------------
           # Helper: upload a single file to an FTP connection
@@ -1179,7 +1199,41 @@ jobs:
               except Exception:
                   return True  # node unavailable — do not block deploys
 
-          def ftp_upload(ftp, local_path, remote_dir, remote_name, site_label):
+          # every successful STOR appends here so the per-target summary can print a
+          # real count (the deploy functions do not thread `status` into every call)
+          UPLOAD_LOG = []
+
+          class TargetStatus:
+              """Per-target deploy record — one object per public surface.
+
+              2026-12-08 (kanban t_3a114e93): the old code returned a string from
+              each deploy function and every bare return counted as success, so an
+              upload that failed inside a try/except (the 28 MB
+              dashboard_data.json is the one that actually does) was
+              indistinguishable from a published surface. Failures are keyed so a
+              successful retry can clear the exact failure it repaired.
+              """
+              def __init__(self, label):
+                  self.label = label
+                  self.uploaded = 0
+                  self.failures = {}      # key -> human readable reason
+                  self.meta = {}          # host/user/pwd/payload dir, for the retry
+
+              def fail(self, key, reason):
+                  self.failures[key] = reason
+
+              def clear(self, key):
+                  self.failures.pop(key, None)
+
+              @property
+              def ok(self):
+                  return not self.failures
+
+              def why(self):
+                  return "; ".join(f"{k}: {v}" for k, v in self.failures.items())
+
+          def ftp_upload(ftp, local_path, remote_dir, remote_name, site_label,
+                         status=None, verify_size=True):
               p = Path(local_path)
               if not p.exists():
                   return
@@ -1193,6 +1247,19 @@ jobs:
                   pass
               with open(p, "rb") as f:
                   ftp.storbinary(f"STOR {remote_name}", f)
+              # 2026-12-08: confirm the bytes landed BEFORE calling it a success.
+              # A truncated/aborted STOR raises here instead of leaving the old
+              # file live behind a green deploy.
+              if verify_size:
+                  try:
+                      remote_size = ftp.size(f"{remote_dir.rstrip('/')}/{remote_name}")
+                  except Exception:
+                      remote_size = None   # server exposes no SIZE/MLST — not a failure
+                  if remote_size is not None and remote_size != p.stat().st_size:
+                      raise RuntimeError(
+                          f"uploaded size mismatch for {remote_name}: "
+                          f"remote={remote_size}B local={p.stat().st_size}B")
+              UPLOAD_LOG.append((site_label, remote_name))
               print(f"  [{site_label}] {p.stat().st_size}B -> {remote_dir}/{remote_name}")
 
           def ensure_dir(ftp, path):
@@ -1256,16 +1323,24 @@ jobs:
           # ---------------------------------------------------------------------------
           # Site deploy functions
           # ---------------------------------------------------------------------------
-          def deploy_findtorontoevents():
+          def deploy_findtorontoevents(status):
               """Deploy to findtorontoevents.ca (50webs, SITE_ROOT prefix)."""
               host = os.environ.get("FTP_50WEBS_HOST", "")
               user = os.environ.get("FTP_50WEBS_USER", "")
               pwd  = os.environ.get("FTP_50WEBS_PASS", "")
               if not all([host, user, pwd]):
+                  # 2026-12-08: a missing secret used to count as a SUCCESSFUL
+                  # target ("SKIPPED"), so the surface silently never updated.
+                  status.fail("credentials",
+                              "FTP secrets missing (FTP_HOST / FTP_USERNAME_50WEBS / "
+                              "FTP_PASSWORD_50WEBS) — surface NOT published")
                   return "findtorontoevents.ca: SKIPPED (no credentials)"
 
               SITE_ROOT = "findtorontoevents.ca"
               label = "findtorontoevents.ca"
+              status.meta = {"host": host, "user": user, "pwd": pwd,
+                             "remote_dir": f"/{SITE_ROOT}/audit/data",
+                             "payload_name": "dashboard_data.json"}
               # 2026-06-06: also deploy data/ai_leaderboard/*.json (subdir not in *.json glob)
               # 2026-05-19: timeout 30->300s. The 17-22MB dashboard_data.json
               # upload exceeded the 30s socket timeout -> socket.timeout caught
@@ -1314,6 +1389,12 @@ jobs:
                           ftp_upload(ftp, str(df), f"/{SITE_ROOT}/audit/data", df.name, label)
                       except Exception as e:
                           if df.name in _critical:
+                              # 2026-12-08: a critical file that did not land is a
+                              # FAILED TARGET, not a warning — this is exactly how
+                              # torontoevent.net served a 3.3h-old payload while
+                              # the deploy step printed "3/3 sites succeeded".
+                              status.fail(f"file:{df.name}",
+                                          f"critical file {df.name} failed to upload: {e}")
                               print(f"::warning title=audit-deploy::[{label}] CRITICAL file {df.name} failed to upload: {e}")
                           else:
                               print(f"  [{label}] Failed {df.name}: {e}")
@@ -1399,12 +1480,15 @@ jobs:
               ftp.quit()
               return f"{label}: OK"
 
-          def deploy_torontoevent_net():
+          def deploy_torontoevent_net(status):
               """Deploy to torontoevent.net (GoDaddy, root = /)."""
               host = os.environ.get("FTP_GODADDY_HOST", "")
               user = os.environ.get("FTP_GODADDY_USER", "")
               pwd  = os.environ.get("FTP_GODADDY_PASS", "")
               if not all([host, user, pwd]):
+                  status.fail("credentials",
+                              "FTP secrets missing (FTPGODADDYHOST_TE_DOTNET / "
+                              "FTPGODADDYUSER / FTPGODADDYPASS) — surface NOT published")
                   return "torontoevent.net: SKIPPED (no credentials)"
 
               # 2026-04-17 host-guard: this function uses ROOT-RELATIVE paths
@@ -1413,9 +1497,15 @@ jobs:
               # multi-site host, every file lands at FTP root and corrupts other
               # sites' layouts. Refuse loudly instead of silently corrupting.
               if "50webs" in host.lower() or "ejaguiar" in host.lower():
+                  status.fail("host-guard",
+                              f"FTP_GODADDY_HOST resolved to {host!r}, a multi-tenant "
+                              "50webs host; refused to deploy root-relative paths")
                   return f"torontoevent.net: REFUSED — host {host!r} is multi-tenant 50webs; root-relative deploy would corrupt other sites"
 
               label = "torontoevent.net"
+              status.meta = {"host": host, "user": user, "pwd": pwd,
+                             "remote_dir": "/audit/data",
+                             "payload_name": "dashboard_data.json"}
               ftp = ftplib.FTP(host, timeout=300)
               ftp.login(user, pwd)
               ensure_dir(ftp, "audit")
@@ -1446,6 +1536,12 @@ jobs:
                           ftp_upload(ftp, str(df), "/audit/data", df.name, label)
                       except Exception as e:
                           if df.name in _critical:
+                              # 2026-12-08: a critical file that did not land is a
+                              # FAILED TARGET, not a warning — this is exactly how
+                              # torontoevent.net served a 3.3h-old payload while
+                              # the deploy step printed "3/3 sites succeeded".
+                              status.fail(f"file:{df.name}",
+                                          f"critical file {df.name} failed to upload: {e}")
                               print(f"::warning title=audit-deploy::[{label}] CRITICAL file {df.name} failed to upload: {e}")
                           else:
                               print(f"  [{label}] Failed {df.name}: {e}")
@@ -1517,16 +1613,22 @@ jobs:
               ftp.quit()
               return f"{label}: OK"
 
-          def deploy_tdotevent_ca():
+          def deploy_tdotevent_ca(status):
               """Deploy to tdotevent.ca (50webs, SITE_ROOT prefix)."""
               host = os.environ.get("FTP_50WEBS_HOST", "")
               user = os.environ.get("FTP_50WEBS_USER", "")
               pwd  = os.environ.get("FTP_50WEBS_PASS", "")
               if not all([host, user, pwd]):
+                  status.fail("credentials",
+                              "FTP secrets missing (FTP_HOST / FTP_USERNAME_50WEBS / "
+                              "FTP_PASSWORD_50WEBS) — surface NOT published")
                   return "tdotevent.ca: SKIPPED (no credentials)"
 
               SITE_ROOT = "tdotevent.ca"
               label = "tdotevent.ca"
+              status.meta = {"host": host, "user": user, "pwd": pwd,
+                             "remote_dir": f"/{SITE_ROOT}/audit/data",
+                             "payload_name": "dashboard_data.json"}
               # 2026-06-06: also deploy data/ai_leaderboard/*.json (subdir not in *.json glob)
               ftp = ftplib.FTP(host, timeout=300)
               ftp.login(user, pwd)
@@ -1583,6 +1685,12 @@ jobs:
                           ftp_upload(ftp, str(df), f"/{SITE_ROOT}/audit/data", df.name, label)
                       except Exception as e:
                           if df.name in _critical:
+                              # 2026-12-08: a critical file that did not land is a
+                              # FAILED TARGET, not a warning — this is exactly how
+                              # torontoevent.net served a 3.3h-old payload while
+                              # the deploy step printed "3/3 sites succeeded".
+                              status.fail(f"file:{df.name}",
+                                          f"critical file {df.name} failed to upload: {e}")
                               print(f"::warning title=audit-deploy::[{label}] CRITICAL file {df.name} failed to upload: {e}")
                           else:
                               print(f"  [{label}] Failed {df.name}: {e}")
@@ -1621,39 +1729,171 @@ jobs:
               return f"{label}: OK"
 
           # ---------------------------------------------------------------------------
-          # Run all 3 deploys in parallel
+          # Deploy each target SEQUENTIALLY, verify each, attribute each failure
           # ---------------------------------------------------------------------------
+          # 2026-12-08 (kanban t_3a114e93): parallel FTP to three hosts made
+          # partial success the norm when one host was slow, and a target that
+          # missed a cycle was only visible one step later as a red freshness
+          # gate — which names the stale surface but not the target or the cause.
           src = Path("audit_dashboard/index.html")
           if not src.exists():
               print("index.html not found, skipping all FTP deploys")
               sys.exit(0)
 
-          results = {}
-          with ThreadPoolExecutor(max_workers=3) as pool:
-              futures = {
-                  pool.submit(deploy_findtorontoevents): "findtorontoevents.ca",
-                  pool.submit(deploy_torontoevent_net): "torontoevent.net",
-                  pool.submit(deploy_tdotevent_ca): "tdotevent.ca",
-              }
-              for future in as_completed(futures):
-                  site = futures[future]
-                  try:
-                      msg = future.result()
-                      results[site] = True
-                      print(f"[OK] {msg}")
-                  except Exception as e:
-                      results[site] = False
-                      print(f"[FAIL] {site}: {e}")
-                      traceback.print_exc()
+          PAYLOAD = Path("audit_dashboard/data/dashboard_data.json")
 
-          ok = sum(1 for v in results.values() if v)
-          total = len(results)
-          print(f"\nFTP deploy: {ok}/{total} sites succeeded")
-          # Non-fatal: don't exit(1) even if some fail
+          def local_payload_stamp():
+              try:
+                  with open(PAYLOAD, "rb") as fh:
+                      head = fh.read(256 * 1024).decode("utf-8", "replace")
+              except OSError:
+                  return None
+              found = re.search(r'"generated_at"\s*:\s*"([^"]+)"', head)
+              return found.group(1) if found else None
+
+          def retry_payload_once(status):
+              """One fresh-session retry for the 28 MB file that decides freshness.
+
+              A single dropped STOR of dashboard_data.json leaves that surface
+              hours behind while every small file around it lands, so the target
+              looks healthy. Retry on a NEW FTP session: that repairs the common
+              transient (socket reset / 300s timeout mid-upload) without
+              re-sending the hundreds of small files already published.
+              """
+              key = "file:dashboard_data.json"
+              if key not in status.failures:
+                  return
+              meta = status.meta or {}
+              if not (meta.get("host") and meta.get("user") and meta.get("pwd")):
+                  return
+              if not PAYLOAD.exists():
+                  return
+              print(f"  [{status.label}] retrying dashboard_data.json on a fresh FTP session")
+              try:
+                  ftp2 = ftplib.FTP(meta["host"], timeout=300)
+                  try:
+                      ftp2.login(meta["user"], meta["pwd"])
+                      ftp_upload(ftp2, str(PAYLOAD), meta["remote_dir"],
+                                 meta.get("payload_name", "dashboard_data.json"),
+                                 status.label, status=status)
+                  finally:
+                      try:
+                          ftp2.quit()
+                      except Exception:
+                          pass
+                  status.clear(key)
+                  status.uploaded += 1
+                  print(f"  [{status.label}] payload retry OK — republished")
+              except Exception as e:
+                  print(f"  [{status.label}] payload retry FAILED: {type(e).__name__}: {e}")
+                  status.fail(key, f"dashboard_data.json failed to upload twice: {e}")
+
+          SURFACE_URL = {
+              "findtorontoevents.ca": "https://findtorontoevents.ca/audit/data/dashboard_data.json",
+              "torontoevent.net": "https://torontoevent.net/audit/data/dashboard_data.json",
+              "tdotevent.ca": "https://tdotevent.ca/audit/data/dashboard_data.json",
+          }
+
+          def verify_surface(status, expect_stamp):
+              """Read the surface back over HTTP: does it serve THIS run's payload?
+
+              The freshness gate answers "is some surface stale". This answers
+              "did THIS target publish THIS run", at the point of failure. Retried
+              four times because a host/CDN can lag a few seconds behind STOR.
+              """
+              url = SURFACE_URL.get(status.label)
+              if not url:
+                  return
+              if not expect_stamp:
+                  print(f"  [{status.label}] local payload has no generated_at — surface read-back skipped")
+                  return
+              last = "no attempt"
+              for attempt in range(1, 5):
+                  probe = f"{url}?deploy_probe={int(time.time())}"
+                  request = urllib.request.Request(
+                      probe,
+                      headers={"Range": "bytes=0-262143",
+                               "Cache-Control": "no-cache",
+                               "User-Agent": "audit-deploy-verify/1.0"})
+                  try:
+                      with urllib.request.urlopen(request, timeout=90) as resp:
+                          head = resp.read(262144).decode("utf-8", "replace")
+                      found = re.search(r'"generated_at"\s*:\s*"([^"]+)"', head)
+                      if not found:
+                          last = f"no generated_at in the first 256KB served by {url}"
+                      elif found.group(1) == expect_stamp:
+                          print(f"  [{status.label}] OK — surface serves this run's payload (generated_at {expect_stamp})")
+                          return
+                      else:
+                          last = f"surface serves {found.group(1)}, this run built {expect_stamp}"
+                  except Exception as e:
+                      last = f"{type(e).__name__}: {e}"
+                  print(f"  [{status.label}] surface read-back {attempt}/4 not yet fresh: {last}")
+                  time.sleep(15 * attempt)
+              status.fail("surface", f"public surface did not publish this run's payload — {last}")
+
+          DEPLOY_TARGETS = [
+              ("findtorontoevents.ca", deploy_findtorontoevents),
+              ("torontoevent.net", deploy_torontoevent_net),
+              ("tdotevent.ca", deploy_tdotevent_ca),
+          ]
+
+          expect_stamp = local_payload_stamp()
+          print(f"payload this run built: generated_at={expect_stamp} "
+                f"size={PAYLOAD.stat().st_size if PAYLOAD.exists() else 'missing'}B")
+
+          results = {}
+          for site, deploy_fn in DEPLOY_TARGETS:
+              print(f"\n===== FTP target: {site} =====")
+              target = TargetStatus(site)
+              uploaded_before = len(UPLOAD_LOG)
+              started = time.time()
+              try:
+                  message = deploy_fn(target)
+                  target.uploaded = len(UPLOAD_LOG) - uploaded_before
+                  print(f"[{site}] {message} ({time.time() - started:.0f}s, "
+                        f"files uploaded={target.uploaded})")
+              except Exception as e:
+                  target.fail("deploy", f"deploy raised {type(e).__name__}: {e}")
+                  print(f"[{site}] deploy raised {type(e).__name__}: {e}")
+                  traceback.print_exc()
+              # a dropped 28MB payload upload is the failure that hides for hours
+              retry_payload_once(target)
+              if target.ok:
+                  verify_surface(target, expect_stamp)
+              results[site] = target
+
+          print("\n===== FTP deploy summary (per target) =====")
+          for site, target in results.items():
+              if target.ok:
+                  print(f"  {site}: OK — files uploaded={target.uploaded}, surface verified")
+              else:
+                  print(f"  {site}: FAILED — {target.why()}")
+
+          failed = [t for t in results.values() if not t.ok]
+          if failed:
+              for target in failed:
+                  detail = target.why()
+                  if len(detail) > 900:
+                      detail = detail[:900] + "…"
+                  print(f"::error title=audit-deploy-target-failed::[{target.label}] "
+                        f"this target did not publish this run's payload: {detail}")
+              print(f"\nFTP deploy: {len(results) - len(failed)}/{len(results)} targets OK — "
+                    "failing this step so the red names the target that missed the "
+                    "publish, instead of only surfacing later as a stale freshness gate")
+              sys.exit(1)
+          print(f"\nFTP deploy: {len(results)}/{len(results)} targets OK — every surface "
+                "serves this run's payload")
           PYEOF
 
       - name: Anti-overfit GATE (blocking — fails only on regression vs the previous audit)
         id: anti_overfit_gate
+        # 2026-12-08 (kanban t_3a114e93): now that the FTP deploy step can fail
+        # (it attributes a target instead of swallowing it), this blocking gate
+        # must not be starved by a deploy failure above it — a gate that is
+        # skipped when one mirror lags is a gate nobody reads. Steps in this job
+        # that must run regardless of the deploy verdict all carry `if: always()`.
+        if: always()
         env:
           PYTHONUTF8: '1'
         run: |
