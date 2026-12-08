@@ -1,0 +1,84 @@
+# Undefined-name gate (ruff F821).
+#
+# WHY THIS EXISTS AS ITS OWN WORKFLOW
+# --------------------------------
+# Three gates in this repo cannot see a name that is referenced but never bound:
+#   * `py_compile` / ci.yml's compile step -- the file parses fine;
+#   * ci.yml's style step -- it only lints the .py files a push touched;
+#   * every pytest workflow -- the suites never import most modules.
+# The result was ten ENHANCED_STRATEGIES entries registered into the live
+# CRYPTO_STRATEGIES registry with pandas never imported: every call raised
+# NameError inside a `try/except Exception: continue`, returned [], and left no
+# trace anywhere (issue #1551).  `bx_picks` was the same class of defect.
+#
+# ci.yml's `lint` job runs the same tool, but ci.yml only triggers on push to main
+# -- i.e. after the merge.  This workflow is the pre-merge half: path-filtered to
+# Python changes, it costs seconds and fails a PR that adds an undefined name.
+#
+# TRIAGE, NOT ZERO TOLERANCE
+# --------------------------
+# `.github/f821_baseline.json` pins every current finding by (file, symbol) count.
+# A new pair or an increase fails; a fixed finding prints a STALE notice so the
+# pin shrinks instead of rotting.  Regenerate after fixing with:
+#     python3 tools/f821_gate.py --write-baseline
+# Do NOT add `except NameError` to silence this gate: the names are undefined,
+# not conditionally defined, so the guard hides the bug instead of fixing it.
+name: F821 undefined names
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**.py'
+      - '.github/f821_baseline.json'
+      - 'tools/f821_gate.py'
+      - 'tests/test_f821_gate.py'
+      - '.github/workflows/f821-gate.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**.py'
+      - '.github/f821_baseline.json'
+      - 'tools/f821_gate.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: f821-gate-${{ github.ref }}
+  # Read-only lint: newest commit wins on every event.
+  cancel-in-progress: true
+
+jobs:
+  f821:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # Shallow: the gate reads the working tree, not history.
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install ruff
+        # A lint tool, not a runtime dependency: nothing in requirements.txt pins it.
+        run: python3 -m pip install --quiet ruff
+
+      - name: Gate -- no new undefined names
+        run: python3 tools/f821_gate.py --check
+
+      - name: Publish the counts (even when the gate failed)
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "**Undefined names (ruff F821):** whole-tree scan compared against"
+            echo ".github/f821_baseline.json. New or increased (file, name) pairs fail"
+            echo "this job; stale entries are reported so the pinned baseline shrinks."
+          } >> "$GITHUB_STEP_SUMMARY"

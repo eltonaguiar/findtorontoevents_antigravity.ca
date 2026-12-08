@@ -128,7 +128,9 @@ check in the repo that sees a name that is referenced but never bound, so:
   `(file, symbol)` **count** (line numbers churn, so they are not part of the key).
   A new pair or an increase fails; fixed findings print a `STALE` notice so the pin
   cannot rot. `--write-baseline` regenerates it.
-* `ci.yml` runs it as a blocking step in the `lint` job.
+* `ci.yml` runs it as a blocking step in the `lint` job (push to main), and
+  `.github/workflows/f821-gate.yml` runs it on every PR that touches Python, so a
+  new undefined name is caught before merge rather than after.
 * `tests/test_f821_gate.py` pins the gate's three decisions (grouping, new vs
   stale, missing baseline).
 * `tests/test_enhanced_strategies_registry_callable.py` (added to the Consistency
