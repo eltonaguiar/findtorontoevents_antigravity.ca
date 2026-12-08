@@ -256,7 +256,10 @@ jobs:
           # workflow_dispatch / force-push / unfetchable base: fall back to HEAD~1
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+            # --verify --quiet: a bare `git rev-parse HEAD~1` on a depth-1 clone prints
+            # "HEAD~1" on stdout before failing, which the shell used to glue onto the
+            # fallback sha and hand to `git diff` as a two-line revision.
+            base="$(git rev-parse --verify --quiet 'HEAD~1^{commit}' 2>/dev/null || git rev-parse HEAD)"
           fi
           # --diff-filter excludes deleted files: passing a removed .py to ruff fails the gate with "E902 No such file directory".
           # if-assignment form: errexit does not abort on a condition, so the
