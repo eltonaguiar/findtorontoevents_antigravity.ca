@@ -255,7 +255,10 @@ def parse_guard_log(path: str) -> dict:
 
 def _print_report(rec: dict) -> None:
     print("=== Test scope: collect-only (nothing executed) ===")
-    print(f"test files under {rec['tests_dir']}/  : {rec['test_files_on_disk']}")
+    label = rec["tests_dir"].rstrip("/")
+    if Path(label).is_file():
+        label = str(Path(label).parent).rstrip("/") or "."
+    print(f"test files under {label}/  : {rec['test_files_on_disk']}")
     print(f"tests collected         : {rec['collected']}")
     print(f"collection errors       : {rec['errors']} "
           f"({rec['error_line_count']} ERROR lines printed by pytest)")
