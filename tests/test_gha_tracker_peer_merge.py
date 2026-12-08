@@ -148,6 +148,13 @@ def test_peer_log_paths_are_not_imported(env):
         cx.close()
 
 
+def test_once_flag_is_accepted(env):
+    """`--once` is documented in the module header; argparse must accept it."""
+    peer(env)
+    assert run(env, "--once") == 0
+    assert counts(env["db"])[0] == 3
+
+
 def test_dry_run_changes_nothing(env):
     peer(env)
     before = counts(env["db"])

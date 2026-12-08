@@ -342,6 +342,8 @@ def main() -> int:
                     help="skip snapshots this host produced")
     ap.add_argument("--include-own", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--once", action="store_true",
+                    help="merge the first unmerged snapshot and exit (the default)")
     ap.add_argument("--watch", action="store_true", help="poll instead of exiting")
     ap.add_argument("--interval", type=int, default=300)
     args = ap.parse_args()
