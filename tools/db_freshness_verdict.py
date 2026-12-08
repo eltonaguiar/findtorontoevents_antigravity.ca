@@ -151,11 +151,31 @@ def main(argv: List[str]) -> int:
         return 0
 
     if v["should_fail"]:
-        detail = "; ".join(
-            f"{c.get('check')}: minutes_stale={c.get('minutes_stale')} "
-            f"(last={c.get('last_pick_at') or c.get('last_resolved_at') or c.get('last_trade_at') or c.get('last_intrabar_resolved_at')})"
-            for c in v["data_reds"]
-        )
+        def _detail(c: dict) -> str:
+            """One line per data red, in that check's own terms.
+
+            Not every RED is a staleness finding: status_standardization fails when
+            trading_picks holds non-canonical statuses, and it has no timestamp to
+            report. Printing "minutes_stale=None (last=None)" for it read like a
+            missing measurement instead of what it is - rows that need standardising
+            (run 48168663358). Describe the check by the evidence it actually carries.
+            """
+            name = c.get("check")
+            n_non_canonical = c.get("n_non_canonical")
+            if n_non_canonical:
+                sample = ", ".join(
+                    f"{k}={v}" for k, v in
+                    sorted((c.get("non_canonical") or {}).items())[:6])
+                return (f"{name}: {n_non_canonical} non-canonical status row(s) in "
+                        f"{c.get('table')} ({sample}) - run tools/standardize_statuses.py "
+                        f"--apply and find the writer that reintroduced them")
+            if c.get("minutes_stale") is None:
+                return f"{name}: {c.get('table')} is RED with no staleness figure - read the check's own evidence"
+            last = (c.get("last_pick_at") or c.get("last_resolved_at")
+                    or c.get("last_trade_at") or c.get("last_intrabar_resolved_at"))
+            return f"{name}: minutes_stale={c.get('minutes_stale')} (last={last})"
+
+        detail = "; ".join(_detail(c) for c in v["data_reds"])
         _emit("error", f"DB freshness RED -- {v['reason']}. {detail}")
         return 1
 
