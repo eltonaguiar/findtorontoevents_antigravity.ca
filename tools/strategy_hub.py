@@ -6072,6 +6072,13 @@ def render(rows, errors, agents):
         detail = {
             "id": s["id"], "name": s["name"], "agent": s["agent"],
             "class": s["asset_class"], "status": s["status"], "tier": _label,
+            # The DSR travels with the dispersion that set its hurdle, the trade
+            # count and the implementation version, so a reader can reproduce it
+            # and tell which admissible basis it used (docs/DSR_PBO_CONTRACT.md).
+            "dsr": {k: evd.get(k) for k in (
+                "dsr", "dsr_sr0", "dsr_trials", "dsr_basis", "dsr_v", "dsr_sd",
+                "dsr_n", "dsr_impl", "dsr_at_n", "dsr_class", "dsr_class_trials",
+                "dsr_indeterminate") if evd.get(k) is not None},
             "side": s["side"], "rule": s["rule"], "falsifier": s["falsifier"],
             "hold": s.get("hold"), "cost_bps_rt": s.get("cost_bps_rt"), "horizon": _hz,
             "required_n": s.get("required_n"), "data_source": s.get("data_source"),
