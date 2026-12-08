@@ -22,6 +22,22 @@ name: dispatch fte-registry-changed
 # no extra condition to add inside the job. A failed dispatch is retried twice
 # with backoff; after that the review repo's schedule still repairs the mirror,
 # so this job must not loop forever waiting on it.
+#
+# A RED RUN HERE IS A PAGE, NOT A LOG LINE (added 2026-12-08)
+# The fast path's failure mode is silence: the review repo repairs its mirror on
+# a 6-hourly schedule and every gate there stays green, so a revoked PAT looks
+# exactly like a registry that did not change. In a repository with 400+
+# workflows one more red run is invisible, so this job now
+#
+#   * writes the HTTP answer to ${RUNNER_TEMP}/dispatch_failure.txt and opens (or
+#     comments on) a sticky `[fast-path]` issue when the POST fails, and
+#   * closes that issue on the next accepted dispatch.
+#
+# The credential's expiry is watched separately: `GH_PAT` is recorded with an
+# owner and a declared expiry in docs/secret_rotation_registry.json, and
+# .github/workflows/secret-rotation-check.yml fails daily once the date is
+# inside its warning window. Nothing here retries a 4xx: a revoked PAT does not
+# fix itself, and a retry storm only hides the cause.
 
 on:
   push:
@@ -31,6 +47,9 @@ on:
 
 permissions:
   contents: read
+  # The pager below opens/comments/closes the sticky [fast-path] issue. A red
+  # run alone is what this path looked like before the issue existed.
+  issues: write
 
 # One dispatch per registry commit, in order. The review side serialises the
 # syncs it receives on its own concurrency group.
@@ -52,9 +71,22 @@ jobs:
           set -euo pipefail
           TARGET="eltonaguiar/antigravity_review_Nov192026"
 
-          if [ -z "${REVIEW_DISPATCH_TOKEN:-}" ]; then
-            echo "::error::the GH_PAT repo secret is not provisioned (or is empty); a cross-repo repository_dispatch needs a PAT with access to ${TARGET}"
+          # One place to record WHY the dispatch died, so the pager step can put
+          # the HTTP answer in the issue instead of "see the log".
+          fail() {
+            {
+              echo "reason=$1"
+              echo "http_code=${2:-none}"
+              echo "response=$(head -c 800 /tmp/dispatch_response.json 2>/dev/null || true)"
+              echo "target=${TARGET}"
+              echo "source_commit=${SOURCE_COMMIT}"
+            } > "${RUNNER_TEMP}/dispatch_failure.txt"
+            echo "::error::$1"
             exit 1
+          }
+
+          if [ -z "${REVIEW_DISPATCH_TOKEN:-}" ]; then
+            fail "the GH_PAT repo secret is not provisioned (or is empty); a cross-repo repository_dispatch needs a PAT with access to ${TARGET}"
           fi
 
           payload=$(printf '{"event_type":"fte-registry-changed","client_payload":{"source_commit":"%s","source_repo":"%s"}}' \
@@ -87,9 +119,65 @@ jobs:
             echo "::warning::dispatch attempt ${attempt} returned HTTP ${code}: $(head -c 500 /tmp/dispatch_response.json 2>/dev/null || true)"
             case "${code}" in
               5*|429|000) sleep $((attempt == 1 ? 5 : 15)) ;;
-              *) echo "::error::dispatch rejected with HTTP ${code}; not retrying a non-transient answer"; exit 1 ;;
+              *) fail "dispatch rejected with HTTP ${code}; not retrying a non-transient answer (a revoked or mis-scoped PAT does not fix itself)" "${code}" ;;
             esac
           done
 
-          echo "::error::could not dispatch fte-registry-changed after 3 attempts; the review repo's 6-hourly schedule will repair the mirror instead"
-          exit 1
+          fail "could not dispatch fte-registry-changed after 3 attempts; the review repo's 6-hourly schedule will repair the mirror instead" "${code:-none}"
+
+      # The issue is the signal; the red run is the durable record of it. Both,
+      # because neither alone was enough: a red run in a 400-workflow repository
+      # is a log line, and an issue with no run attached is unactionable.
+      - name: Page the operator (a failed dispatch must not be a log line)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          TITLE="[fast-path] fte-registry-changed dispatch failed"
+          DETAIL="${RUNNER_TEMP}/dispatch_failure.txt"
+          {
+            echo "## The registry fast path is not dispatching"
+            echo ""
+            echo "The sender run failed, so \`repository_dispatch\` will not reach the review"
+            echo "repo. Its 6-hourly schedule still repairs the mirror from the source of"
+            echo "record, which is why every gate there can stay green while this path is dead."
+            echo ""
+            echo "- run: ${RUN_URL}"
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo ""
+            echo "\`\`\`"
+            cat "${DETAIL}" 2>/dev/null || echo "no failure detail was captured"
+            echo "\`\`\`"
+            echo ""
+            echo "First thing to check: \`GH_PAT\` is rotated, revoked or expired. Its declared"
+            echo "expiry and owner are recorded in \`docs/secret_rotation_registry.json\`."
+            echo ""
+            echo "This issue closes itself the next time the sender succeeds."
+          } > "${RUNNER_TEMP}/issue_body.md"
+          EXISTING=$(gh issue list --repo "${REPO}" --state open --limit 200 \
+            --json number,title \
+            --jq 'map(select(.title | startswith("[fast-path]"))) | .[0].number // empty')
+          if [ -n "${EXISTING}" ]; then
+            echo "commenting on the open [fast-path] issue #${EXISTING}"
+            gh issue comment "${EXISTING}" --repo "${REPO}" --body-file "${RUNNER_TEMP}/issue_body.md"
+          else
+            gh issue create --repo "${REPO}" --title "${TITLE}" --body-file "${RUNNER_TEMP}/issue_body.md"
+          fi
+
+      - name: Clear the page (the dispatch reached the review repo again)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          for num in $(gh issue list --repo "${REPO}" --state open --limit 200 \
+              --json number,title \
+              --jq 'map(select(.title | startswith("[fast-path]"))) | .[].number'); do
+            echo "closing [fast-path] issue #${num}: a dispatch was accepted again"
+            gh issue close "${num}" --repo "${REPO}" \
+              --comment "Cleared: the review repo accepted \`fte-registry-changed\` (sender run ${GITHUB_RUN_ID})."
+          done
