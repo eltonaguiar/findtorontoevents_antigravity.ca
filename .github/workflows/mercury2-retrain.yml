@@ -7,7 +7,9 @@ on:
 
 concurrency:
   group: mercury2-retrain-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Dead expression: there is no push trigger, so `github.event_name == 'push'` was
+  # always false. Pin the literal and let overlapping runs queue.
+  cancel-in-progress: false
 
 permissions:
   contents: write

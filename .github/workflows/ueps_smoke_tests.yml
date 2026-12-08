@@ -38,7 +38,9 @@ name: UEPS Smoke Tests
 
 concurrency:
   group: ueps-smoke-${{ github.event_name == 'push' && 'push' || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Triggered only by pull_request and workflow_dispatch, so this expression was
+  # always true; pin the literal (no behaviour change).
+  cancel-in-progress: true
 
 permissions:
   contents: read

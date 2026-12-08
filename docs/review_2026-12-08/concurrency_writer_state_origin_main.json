@@ -1,0 +1,1281 @@
+{
+  "schema": "concurrency_writer_state/v1",
+  "title": "All writer workflows on origin/main whose cancel-in-progress is true or a conditional expression",
+  "base_commit": "14f145c69765958fcd9782439d3e5603569b953d",
+  "base_commit_short": "14f145c69765",
+  "measured_at_utc": "2026-12-08T02:37:04Z",
+  "writer_definition": "workflow or job declares permissions.contents: write AND a non-comment line invokes git commit/push, .github/scripts/safe_commit_push.sh, safe_push.sh, git-auto-commit, or create-pull-request",
+  "method": "PyYAML parse of all 415 .github/workflows/*.yml read from the base commit; every concurrency block enumerated (not just the first match); triggers from the on: block; disabled state from the Actions workflows API",
+  "counts": {
+    "workflow_yml_files": 415,
+    "writer_workflows": 250,
+    "writers_true_or_expression_at_base": 61,
+    "literal_true_workflow_level": 55,
+    "expressions_workflow_level": 6,
+    "flipped_to_false": 60,
+    "deliberate_exceptions": 1,
+    "remaining_on_true": 1,
+    "expressions_remaining": 0,
+    "disabled_manually": 2
+  },
+  "entries": [
+    {
+      "file": "ai-tournament-price-tracker.yml",
+      "path": ".github/workflows/ai-tournament-price-tracker.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "alpha-verify-predictions.yml",
+      "path": ".github/workflows/alpha-verify-predictions.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "analyst-tracker.yml",
+      "path": ".github/workflows/analyst-tracker.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "asterdex-paper-trading.yml",
+      "path": ".github/workflows/asterdex-paper-trading.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {
+        "trade": {
+          "old": "${{ github.event_name == 'push' }}",
+          "new": false
+        }
+      },
+      "disposition": "flipped-to-false",
+      "classification": "behaviour-change",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Workflow-level true AND job-level `${{ github.event_name == 'push' }}` both -> false. A job-level concurrency block does not inherit the workflow flag, so both must be pinned; the workflow has no push trigger, so the expression was dead anyway."
+    },
+    {
+      "file": "auto-retire-daily.yml",
+      "path": ".github/workflows/auto-retire-daily.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "autonomous_trading.yml",
+      "path": ".github/workflows/autonomous_trading.yml",
+      "triggers": [
+        "schedule",
+        "push",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule, push and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "baby-strat-forward-paper.yml",
+      "path": ".github/workflows/baby-strat-forward-paper.yml",
+      "triggers": [
+        "push",
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": "${{ github.event_name == 'push' }}",
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "behaviour-change",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "`${{ github.event_name == 'push' }}` -> false: push runs no longer cancel; a cancelled forward-paper run leaves a hole in the ledger."
+    },
+    {
+      "file": "battle_test.yml",
+      "path": ".github/workflows/battle_test.yml",
+      "triggers": [
+        "schedule",
+        "push",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "disabled_manually",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule, push and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "bond-agent.yml",
+      "path": ".github/workflows/bond-agent.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "breakout-arena.yml",
+      "path": ".github/workflows/breakout-arena.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "claude-gainer-ml-live.yml",
+      "path": ".github/workflows/claude-gainer-ml-live.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "coinglass-scanner.yml",
+      "path": ".github/workflows/coinglass-scanner.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "commodities-agent.yml",
+      "path": ".github/workflows/commodities-agent.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "contested-pick-checker.yml",
+      "path": ".github/workflows/contested-pick-checker.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "continuous-improvement-monitor.yml",
+      "path": ".github/workflows/continuous-improvement-monitor.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "cross-aggregator.yml",
+      "path": ".github/workflows/cross-aggregator.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": "${{ github.event_name == 'schedule' }}",
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "behaviour-change",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Live `${{ github.event_name == 'schedule' }}` -> false: the scheduled run commits aggregated_picks.json, so it was cancelling its own predecessor."
+    },
+    {
+      "file": "crypto-ml-tracker.yml",
+      "path": ".github/workflows/crypto-ml-tracker.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "daily-scrutiny-engine.yml",
+      "path": ".github/workflows/daily-scrutiny-engine.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "dashboard-pick-trader.yml",
+      "path": ".github/workflows/dashboard-pick-trader.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "deploy-riseoftheclaw.yml",
+      "path": ".github/workflows/deploy-riseoftheclaw.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": true
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "deliberate-exception",
+      "classification": "deliberate-exception",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "DELIBERATE EXCEPTION: its header documents why cancel-in-progress must stay true - with false a queued run never expires and starves the shared github-pages group (run 36580338652 sat queued 5 days from 2026-09-29; 193/200 runs cancelled). The deploy is idempotent; true is the self-healing setting."
+    },
+    {
+      "file": "dxy-state-update.yml",
+      "path": ".github/workflows/dxy-state-update.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "equities-agent.yml",
+      "path": ".github/workflows/equities-agent.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "etf-agent.yml",
+      "path": ".github/workflows/etf-agent.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "feature-signals-hourly.yml",
+      "path": ".github/workflows/feature-signals-hourly.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "forex-agent.yml",
+      "path": ".github/workflows/forex-agent.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "forward-test-new-strategies.yml",
+      "path": ".github/workflows/forward-test-new-strategies.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "forward-tracking-v2.yml",
+      "path": ".github/workflows/forward-tracking-v2.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "futures-agent.yml",
+      "path": ".github/workflows/futures-agent.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "gha-queue-audit.yml",
+      "path": ".github/workflows/gha-queue-audit.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "growth-stock-screener-daily.yml",
+      "path": ".github/workflows/growth-stock-screener-daily.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": "${{ github.event_name == 'push' }}",
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "dead-expression",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "hourly-master-picks.yml",
+      "path": ".github/workflows/hourly-master-picks.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "hub-sync.yml",
+      "path": ".github/workflows/hub-sync.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "live_tracker.yml",
+      "path": ".github/workflows/live_tracker.yml",
+      "triggers": [
+        "workflow_dispatch",
+        "push",
+        "schedule"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule, push and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "macd-rsi-m048-shadow-daily.yml",
+      "path": ".github/workflows/macd-rsi-m048-shadow-daily.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "master-automation-scheduler.yml",
+      "path": ".github/workflows/master-automation-scheduler.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "mercury2-retrain.yml",
+      "path": ".github/workflows/mercury2-retrain.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": "${{ github.event_name == 'push' }}",
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "dead-expression",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "missed-opportunity-scan.yml",
+      "path": ".github/workflows/missed-opportunity-scan.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "ml-battleground-f.yml",
+      "path": ".github/workflows/ml-battleground-f.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "ml-battleground-retrain.yml",
+      "path": ".github/workflows/ml-battleground-retrain.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": "${{ github.event_name == 'push' }}",
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "dead-expression",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "money-ready-snapshot.yml",
+      "path": ".github/workflows/money-ready-snapshot.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "multi-asset-scanner.yml",
+      "path": ".github/workflows/multi-asset-scanner.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "obi-snapshot.yml",
+      "path": ".github/workflows/obi-snapshot.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "optimize-score-thresholds.yml",
+      "path": ".github/workflows/optimize-score-thresholds.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "paper-pilot-daily.yml",
+      "path": ".github/workflows/paper-pilot-daily.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "penny-skyrocket-runner.yml",
+      "path": ".github/workflows/penny-skyrocket-runner.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "polymarket-signals.yml",
+      "path": ".github/workflows/polymarket-signals.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "pre-spike-scan.yml",
+      "path": ".github/workflows/pre-spike-scan.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "prediction-quality-tracker.yml",
+      "path": ".github/workflows/prediction-quality-tracker.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "qa-market-validation.yml",
+      "path": ".github/workflows/qa-market-validation.yml",
+      "triggers": [
+        "schedule",
+        "push",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule, push and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "quant-auditor-deep-nightly.yml",
+      "path": ".github/workflows/quant-auditor-deep-nightly.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "recommended-portfolio.yml",
+      "path": ".github/workflows/recommended-portfolio.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "research-orchestrator.yml",
+      "path": ".github/workflows/research-orchestrator.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "signal-quality-monitor.yml",
+      "path": ".github/workflows/signal-quality-monitor.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "signal_tracking.yml",
+      "path": ".github/workflows/signal_tracking.yml",
+      "triggers": [
+        "schedule",
+        "push",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule, push and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "smart-picks-tracker.yml",
+      "path": ".github/workflows/smart-picks-tracker.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "social-prediction-tracker.yml",
+      "path": ".github/workflows/social-prediction-tracker.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "sports-betting-refresh.yml",
+      "path": ".github/workflows/sports-betting-refresh.yml",
+      "triggers": [
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "disabled_manually",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "test-portfolios.yml",
+      "path": ".github/workflows/test-portfolios.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "top-gainers-scan.yml",
+      "path": ".github/workflows/top-gainers-scan.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "ueps-pick-runner.yml",
+      "path": ".github/workflows/ueps-pick-runner.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": "${{ github.event_name == 'push' }}",
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "dead-expression",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": true,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    },
+    {
+      "file": "winner-pattern-scanner.yml",
+      "path": ".github/workflows/winner-pattern-scanner.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": false
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "flipped-to-false",
+      "classification": "writer",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "Writer workflow: schedule and manual runs commit generated data; a cancelled run loses that output and reports 'cancelled' (neither green nor red). Queue instead."
+    }
+  ],
+  "deliberate_exceptions": [
+    {
+      "file": "deploy-riseoftheclaw.yml",
+      "path": ".github/workflows/deploy-riseoftheclaw.yml",
+      "triggers": [
+        "schedule",
+        "workflow_dispatch"
+      ],
+      "writer_evidence": "permissions.contents: write + non-comment git commit/push via .github/scripts/safe_commit_push.sh",
+      "workflow_cancel_in_progress": {
+        "old": true,
+        "new": true
+      },
+      "job_cancel_in_progress": {},
+      "disposition": "deliberate-exception",
+      "classification": "deliberate-exception",
+      "workflow_state": "active",
+      "also_touched_by_open_pr_1566": false,
+      "rationale": "DELIBERATE EXCEPTION: its header documents why cancel-in-progress must stay true - with false a queued run never expires and starves the shared github-pages group (run 36580338652 sat queued 5 days from 2026-09-29; 193/200 runs cancelled). The deploy is idempotent; true is the self-healing setting."
+    }
+  ],
+  "notes": [
+    "61 equals the writer population whose workflow-level cancel-in-progress is literal true (55) or a ${{ }} expression (6) at the base commit.",
+    "The source card said test-portfolios.yml already reads false on main and should be dropped. It reads true at the base commit; this patch flips it.",
+    "asterdex-paper-trading.yml has two concurrency blocks. Both become false; leaving the job-level expression would still allow cancellation because a job-level block does not inherit the workflow flag.",
+    "deploy-riseoftheclaw.yml is the only writer intentionally left true; its own header documents a 5-day github-pages starvation incident when set false.",
+    "Open PR #1566 touches 19 of these 61 files; this branch is standalone off main and supersedes that partial patch."
+  ],
+  "companion_non_writer_changes": [
+    {
+      "file": "growth-stock-screener-daily.yml",
+      "note": "writer; dead push expression -> false (already in entries)"
+    },
+    {
+      "file": "swing_screener_daily.yml",
+      "old": "${{ github.event_name == 'push' }}",
+      "new": false,
+      "classification": "dead-expression",
+      "note": "non-writer; no push trigger, always false"
+    },
+    {
+      "file": "value_resolver_quarterly.yml",
+      "old": "${{ github.event_name == 'push' }}",
+      "new": false,
+      "classification": "dead-expression",
+      "note": "non-writer; no push trigger, always false"
+    },
+    {
+      "file": "value_screener_weekly.yml",
+      "old": "${{ github.event_name == 'push' }}",
+      "new": false,
+      "classification": "dead-expression",
+      "note": "non-writer; no push trigger, always false"
+    },
+    {
+      "file": "ci-tests.yml",
+      "old": "${{ github.event_name == 'pull_request' }}",
+      "new": false,
+      "classification": "behaviour-change",
+      "note": "read-only test gate; PR runs queue instead of superseding"
+    },
+    {
+      "file": "workflow-lint.yml",
+      "old": "${{ github.event_name == 'pull_request' }}",
+      "new": true,
+      "classification": "behaviour-change",
+      "note": "read-only lint; newest commit wins on push too"
+    },
+    {
+      "file": "ueps_smoke_tests.yml",
+      "old": "${{ github.event_name == 'pull_request' }}",
+      "new": true,
+      "classification": "no-behaviour-change",
+      "note": "pull_request+workflow_dispatch only, so always true"
+    },
+    {
+      "file": "protected-path-guard.yml",
+      "old": true,
+      "new": true,
+      "classification": "not-in-patch",
+      "note": "read-only guard touched by PR #1566; not a writer and not part of the card's 4 behaviour files, so left to that PR"
+    }
+  ],
+  "behaviour_change_files": [
+    "ci-tests.yml",
+    "baby-strat-forward-paper.yml",
+    "workflow-lint.yml",
+    "cross-aggregator.yml"
+  ]
+}

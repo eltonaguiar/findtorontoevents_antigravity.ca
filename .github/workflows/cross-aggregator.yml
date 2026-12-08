@@ -14,7 +14,9 @@ permissions:
 concurrency:
   group: cross-system-signal-aggregator
   # Keep only the freshest scheduled run so a hung run does not block the pipeline.
-  cancel-in-progress: ${{ github.event_name == 'schedule' }}
+  # Writer: the scheduled run commits aggregated_picks.json, so the live `== 'schedule'`
+  # expression was cancelling its own predecessor. Queue instead.
+  cancel-in-progress: false
 
 jobs:
   aggregate:

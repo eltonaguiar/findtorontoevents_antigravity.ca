@@ -81,11 +81,9 @@ permissions:
 # Storm-commit repo: a newer push supersedes the in-flight test run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Supersede only on pull_request. On main this used to kill the in-flight
-  # suite whenever another commit landed, so a red main reported as
-  # "cancelled" instead of failing (4 of the last 20 runs). main runs now
-  # queue and are allowed to finish.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A cancelled suite is no verdict: a rapid second commit queues instead of
+  # destroying the first run, so a red main cannot hide as "cancelled".
+  cancel-in-progress: false
 
 jobs:
   test:

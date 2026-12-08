@@ -28,7 +28,9 @@ permissions:
 
 concurrency:
   group: baby-strat-forward-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Writer: push, schedule and manual runs commit the forward-paper ledger; a cancelled
+  # push run leaves a hole and reports neither green nor red. Queue instead.
+  cancel-in-progress: false
 
 jobs:
   forward-monitor:

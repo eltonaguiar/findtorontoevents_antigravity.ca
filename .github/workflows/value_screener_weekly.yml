@@ -40,7 +40,9 @@ concurrency:
   # Mirrors the PR #436 split-concurrency pattern from audit-dashboard.yml.
   # Push events (none expected here, but defensive) auto-cancel; cron queues.
   group: ueps-value-screener-${{ github.event_name == 'push' && 'push' || 'cron' }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Dead expression: there is no push trigger, so `github.event_name == 'push'` was
+  # always false. Pin the literal and let overlapping runs queue.
+  cancel-in-progress: false
 
 permissions:
   contents: read

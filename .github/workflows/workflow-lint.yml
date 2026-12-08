@@ -26,7 +26,9 @@ permissions:
 
 concurrency:
   group: workflow-lint-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Read-only lint, path-filtered and seconds long: newest commit wins on push
+  # and pull_request, so cancelling an in-flight run is safe and cheap.
+  cancel-in-progress: true
 
 jobs:
   actionlint:
