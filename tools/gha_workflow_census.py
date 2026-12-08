@@ -31,6 +31,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -42,6 +43,9 @@ NEVER_RUN = "never_run"
 # Below this many calls left, the census would starve every other job on the
 # account token, so it refuses to start rather than half-finishing.
 MIN_QUOTA = 500
+# Scheduled and push workflows are judged on the branch that deploys them. A
+# run on a feature branch says nothing about whether the workflow is red.
+DEFAULT_BRANCH = os.environ.get("AUDIT_BRANCH") or "main"
 
 
 def parse_ts(value: str | None) -> datetime | None:
@@ -114,10 +118,25 @@ def list_workflows(gh: Gh, repo: str) -> list[dict[str, Any]]:
     return out
 
 
-def latest_run(gh: Gh, repo: str, workflow_id: int) -> dict[str, Any] | None:
-    data, _ = gh.get(
-        f"/repos/{repo}/actions/workflows/{workflow_id}/runs?per_page=1&exclude_pull_requests=false"
-    )
+def latest_run(
+    gh: Gh, repo: str, workflow_id: int, branch: str | None = None
+) -> dict[str, Any] | None:
+    """Latest run of one workflow, scoped to `branch` when given.
+
+    The branch scope is not cosmetic. Without it this endpoint returns the
+    newest run on ANY branch, so a push run on an open pull-request branch -
+    including one whose workflow file is invalid there - becomes the
+    "latest run" of a scheduled workflow and is reported as an ACTIVE red.
+    On 2026-12-08 that turned four green scheduled workflows
+    (automated-reporting, smart-money-tracker, worldclass-intelligence,
+    worldclass-pipeline) into failures in the census, because the newest runs
+    were failed push runs on fix/gha-scheduled-failures-20261208 while every
+    scheduled run on main succeeded.
+    """
+    qs = "per_page=1&exclude_pull_requests=false"
+    if branch:
+        qs += f"&branch={urllib.parse.quote(branch, safe='')}"
+    data, _ = gh.get(f"/repos/{repo}/actions/workflows/{workflow_id}/runs?{qs}")
     runs = data.get("workflow_runs") or []
     return runs[0] if runs else None
 
@@ -183,7 +202,13 @@ def summarize(records: Iterable[dict[str, Any]], stale_days: float) -> dict[str,
     }
 
 
-def fetch_census(repo: str, token: str, workers: int = 8, min_quota: int = MIN_QUOTA) -> dict[str, Any]:
+def fetch_census(
+    repo: str,
+    token: str,
+    workers: int = 8,
+    min_quota: int = MIN_QUOTA,
+    branch: str | None = DEFAULT_BRANCH,
+) -> dict[str, Any]:
     gh = Gh(token)
     me, _ = gh.get("/rate_limit")
     remaining = ((me.get("resources") or {}).get("core") or {}).get("remaining")
@@ -196,7 +221,9 @@ def fetch_census(repo: str, token: str, workers: int = 8, min_quota: int = MIN_Q
     workflows = list_workflows(gh, repo)
     runs: dict[int, dict[str, Any] | None] = {}
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(latest_run, gh, repo, w["id"]): w["id"] for w in workflows}
+        futures = {
+            pool.submit(latest_run, gh, repo, w["id"], branch): w["id"] for w in workflows
+        }
         for fut in as_completed(futures):
             runs[futures[fut]] = fut.result()
 
@@ -205,6 +232,7 @@ def fetch_census(repo: str, token: str, workers: int = 8, min_quota: int = MIN_Q
         "workflows": workflows,
         "runs": runs,
         "calls": gh.calls,
+        "scope_branch": branch,
         "quota_start": remaining,
         "quota_end": gh.remaining,
     }
@@ -218,6 +246,9 @@ def build_report(raw: dict[str, Any], now: datetime, stale_days: float) -> dict[
     return {
         "generated_at": now.isoformat().replace("+00:00", "Z"),
         "repo": raw["repo"],
+        # Which branch the "latest run" of every workflow was read from. A
+        # report scoped to `any branch` is not a statement about main.
+        "scope_branch": raw.get("scope_branch"),
         "api_calls": raw.get("calls"),
         "core_quota_start": raw.get("quota_start"),
         "core_quota_end": raw.get("quota_end"),
@@ -232,6 +263,7 @@ def build_report(raw: dict[str, Any], now: datetime, stale_days: float) -> dict[
 def print_summary(report: dict[str, Any]) -> None:
     s = report["summary"]
     print(f"repo: {report['repo']}")
+    print(f"scope: latest run on branch {report.get('scope_branch') or 'ANY'}")
     print(
         f"workflows: {s['total']} (active {s['active']}, disabled {s['disabled']})"
         f" | api calls: {report['api_calls']} | quota {report['core_quota_start']} -> {report['core_quota_end']}"
@@ -255,6 +287,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=None, help="write JSON report here")
     ap.add_argument("--stale-days", type=float, default=14.0)
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument(
+        "--branch",
+        default=DEFAULT_BRANCH,
+        help="branch whose latest run defines the workflow's state (default: main; '' = any branch)",
+    )
     ap.add_argument("--min-quota", type=int, default=MIN_QUOTA)
     ap.add_argument("--print-summary", action="store_true")
     ap.add_argument("--token-env", default="GH_TOKEN")
@@ -269,7 +306,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     now = datetime.now(timezone.utc)
-    raw = fetch_census(args.repo, token, workers=args.workers, min_quota=args.min_quota)
+    raw = fetch_census(
+        args.repo,
+        token,
+        workers=args.workers,
+        min_quota=args.min_quota,
+        branch=args.branch or None,
+    )
     report = build_report(raw, now, args.stale_days)
 
     if args.out:
