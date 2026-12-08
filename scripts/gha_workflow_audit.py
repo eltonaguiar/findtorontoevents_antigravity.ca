@@ -64,7 +64,7 @@ BAD_CONCLUSIONS = {
 }
 # `stale` is a real API value but is assigned by GitHub, not a freshness policy.
 HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "MASKED_STEP_FAILURE", "FALSE_GREEN_JOBS", "DEAD_SCHEDULE_GUARD"}
-MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED"}
+MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED", "RUN_QUERY_FAILED"}
 # A workflow record with no YAML on the branch can never be fixed in the repo: its
 # red badge is permanent history. Keep it out of the failure counts.
 GHOST_CODES = {"GHOST_RECORD", "GHOST_MANAGED"}
@@ -75,6 +75,10 @@ INFO_CODES = {"SKIPPED_CONDITIONAL", "SUPERSEDED_CANCEL", "ONEOFF_DORMANT",
 # Runner log lines are prefixed with an ISO timestamp, so anchored patterns only
 # match after the prefix is stripped (see scan_logs).
 TIMESTAMP_PREFIX = re.compile(r"^\[?\d{4}-\d{2}-\d{2}T[\d:.]+Z?\]?\s*")
+# The top-level trigger key may be quoted in YAML: `on:`, `'on':` and `"on":`
+# are all valid, and `quant-auditor-fast-pr.yml` uses the single-quoted form.
+# An unparsed key silently downgraded that PR-only workflow to NEVER_RUN.
+ON_KEY = r"^['\"]?on['\"]?\s*:"
 LOG_PATTERNS = [
     ("workflow_command_error", re.compile(r"^::error\b")),
     ("runner_error_marker", re.compile(r"^##\[error\]")),
@@ -204,7 +208,7 @@ def parse_definition(path: str) -> Dict[str, Any]:
     info["found"] = True
 
     # Triggers: keys nested under the top-level `on:`.
-    on_match = re.search(r"^on:\s*$", text, re.M)
+    on_match = re.search(rf"{ON_KEY}\s*$", text, re.M)
     if on_match:
         block = []
         for line in text[on_match.end() :].splitlines():
@@ -215,15 +219,15 @@ def parse_definition(path: str) -> Dict[str, Any]:
             else:
                 break
         for line in block:
-            m = re.match(r"^  ([A-Za-z_]+):", line)
+            m = re.match(r"^  ['\"]?([A-Za-z_]+)['\"]?:", line)
             if m and m.group(1) not in info["triggers"]:
                 info["triggers"].append(m.group(1))
     else:
-        inline = re.search(r"^on:\s*\[([^\]]*)\]", text, re.M)
+        inline = re.search(rf"{ON_KEY}\s*\[([^\]]*)\]", text, re.M)
         if inline:
-            info["triggers"] = [t.strip() for t in inline.group(1).split(",") if t.strip()]
+            info["triggers"] = [t.strip().strip("'\"") for t in inline.group(1).split(",") if t.strip()]
         else:
-            m = re.search(r"^on:\s*([A-Za-z_]+)\s*$", text, re.M)
+            m = re.search(rf"{ON_KEY}\s*([A-Za-z_]+)\s*$", text, re.M)
             if m:
                 info["triggers"] = [m.group(1)]
 
@@ -349,16 +353,33 @@ def hours_since(value: Optional[str]) -> Optional[float]:
     return (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0
 
 
-def fetch_runs(session, repo: str, wf_id: int, branch: str, budget: Budget) -> List[Dict[str, Any]]:
-    status, body = api_json(
-        session,
-        f"/repos/{repo}/actions/workflows/{wf_id}/runs",
-        budget,
-        {"branch": branch, "per_page": 5},
-    )
-    if status != 200 or not body:
-        return []
-    return body.get("workflow_runs") or []
+def fetch_runs(session, repo: str, wf_id: int, branch: str, budget: Budget) -> Optional[List[Dict[str, Any]]]:
+    """Return the latest runs, or None when the query itself did not succeed.
+
+    `None` and `[]` are different facts: `[]` is a successful query that measured
+    zero runs, `None` is an unverified query (non-200, empty body, or a body with
+    no `workflow_runs` key). Collapsing them is what let a transient API result
+    become a permanent NEVER_RUN claim.
+    """
+    try:
+        status, body = api_json(
+            session,
+            f"/repos/{repo}/actions/workflows/{wf_id}/runs",
+            budget,
+            {"branch": branch, "per_page": 5},
+        )
+    except RuntimeError:
+        # One failed query must not abort the census of the other 426 workflows
+        # (or turn into a never-ran claim). Rate-limit exhaustion still stops it.
+        if budget.exhausted:
+            raise
+        return None
+    if status != 200 or not isinstance(body, dict):
+        return None
+    runs = body.get("workflow_runs")
+    if runs is None:
+        return None
+    return runs
 
 
 def fetch_jobs(session, repo: str, run_id: int, budget: Budget) -> List[Dict[str, Any]]:
@@ -465,6 +486,8 @@ def audit(
         head_sha = body.get("sha")
 
     rows: List[Dict[str, Any]] = []
+    # Unverified run queries: recorded separately and never reported as never-ran.
+    failed_run_queries: List[Dict[str, Any]] = []
     # Deterministic subsample of green runs so the log scan spreads across workflows.
     green_candidates: List[Dict[str, Any]] = []
 
@@ -487,6 +510,7 @@ def audit(
             "skipped_jobs": [],
             "masked_steps": [],
             "log_hits": {},
+            "run_query": "not_queried",
             "run_count_considered": 0,
             # set below once the YAML is parsed; ghost/disabled rows never get that far
             "tolerates_failure": False,
@@ -512,6 +536,15 @@ def audit(
             row["findings"].append("DEAD_SCHEDULE_GUARD")
 
         runs = fetch_runs(session, repo, int(wf["id"]), branch, budget)
+        if runs is None:
+            # The query failed, so we have no measurement. This is its own state:
+            # a third tier, not a never-ran claim and not a zero.
+            row["run_query"] = "failed"
+            row["findings"].append("RUN_QUERY_FAILED")
+            failed_run_queries.append({"workflow": name, "path": path, "id": wf.get("id")})
+            rows.append(row)
+            continue
+        row["run_query"] = "ok"
         row["run_count_considered"] = len(runs)
         if not runs:
             # A `workflow_call`-only template is expected to have no runs of its own.
@@ -711,6 +744,18 @@ def audit(
     for row in rows:
         counts[row["severity"]] = counts.get(row["severity"], 0) + 1
 
+    never_run_tier = {
+        # Which tier was re-derived, and on what evidence. A row only lands in
+        # NEVER_RUN when a 200 response actually returned an empty run list.
+        "re_derived": "MED never-ran (never_run / pr_only_never_run / manual_never_run / no_runs_reusable)",
+        "query_state": "verified" if not failed_run_queries else "partial",
+        "never_run": sum(1 for r in rows if "NEVER_RUN" in r["findings"]),
+        "pr_only_never_run": sum(1 for r in rows if "PR_ONLY_NEVER_RUN" in r["findings"]),
+        "manual_never_run": sum(1 for r in rows if "MANUAL_NEVER_RUN" in r["findings"]),
+        "no_runs_reusable": sum(1 for r in rows if "NO_RUNS_REUSABLE" in r["findings"]),
+        "run_query_failed": len(failed_run_queries),
+    }
+
     result = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "repo": repo,
@@ -721,6 +766,9 @@ def audit(
         "workflow_count": len(rows),
         "severity_counts": counts,
         "logs_scanned": len(log_targets),
+        "never_run_tier": never_run_tier,
+        "run_query_failed_count": len(failed_run_queries),
+        "run_query_failed": failed_run_queries[:50],
         "workflows": rows,
     }
 
@@ -754,6 +802,10 @@ def render_markdown(result: Dict[str, Any]) -> str:
         f"- severity: " + ", ".join(f"{k}={v}" for k, v in sorted(result["severity_counts"].items())),
         f"- API calls: {result['api_calls']} (budget exhausted: {result['budget_exhausted']})",
         f"- runs log-scanned: {result['logs_scanned']}",
+        f"- run-query failures: **{result.get('run_query_failed_count', 0)}** "
+        "(MED, state `RUN_QUERY_FAILED` — unverified, never counted as never-ran)",
+        "- re-derived tier: **" + str((result.get("never_run_tier") or {}).get("re_derived", "never-ran")) + "**"
+        f" (query state: {(result.get('never_run_tier') or {}).get('query_state', 'n/a')})",
         "",
         "## Flagged workflows",
         "",
@@ -778,6 +830,27 @@ def render_markdown(result: Dict[str, Any]) -> str:
         )
     if not flagged:
         lines.append("| OK | _none_ | - | - | - | - | - | - |")
+
+    tier = result.get("never_run_tier") or {}
+    if tier:
+        lines += [
+            "",
+            "## Never-ran tier (re-derived)",
+            "",
+            "A row is `NEVER_RUN` only when a successful run query returned zero runs.",
+            "Rows whose query did not return are `RUN_QUERY_FAILED` (MED, unverified) instead.",
+            "",
+            f"- never_run: **{tier.get('never_run', 0)}**",
+            f"- pr_only_never_run: **{tier.get('pr_only_never_run', 0)}**",
+            f"- manual_never_run: **{tier.get('manual_never_run', 0)}**",
+            f"- no_runs_reusable: **{tier.get('no_runs_reusable', 0)}**",
+            f"- run_query_failed: **{tier.get('run_query_failed', 0)}**",
+        ]
+        failed = [r for r in rows if "RUN_QUERY_FAILED" in r["findings"]]
+        if failed:
+            lines += ["", "Unverified run queries (not never-ran):", ""]
+            for r in failed[:30]:
+                lines.append(f"- {r['workflow']} (`{r['path']}`, id `{r['id']}`)")
 
     silent = [r for r in rows if "SILENT_ERROR" in r["findings"]]
     if silent:
@@ -829,6 +902,7 @@ def main() -> int:
         f"AUDIT workflows={result['workflow_count']} "
         f"HIGH={counts.get('HIGH', 0)} MED={counts.get('MED', 0)} "
         f"LOW={counts.get('LOW', 0)} OK={counts.get('OK', 0)} "
+        f"RUN_QUERY_FAILED={result.get('run_query_failed_count', 0)} "
         f"api_calls={result['api_calls']}"
     )
     for row in sorted(

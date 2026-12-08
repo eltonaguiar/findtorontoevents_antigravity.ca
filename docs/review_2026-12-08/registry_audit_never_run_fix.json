@@ -1,0 +1,142 @@
+{
+ "tier_re_derived": "MED never-ran (never_run / pr_only_never_run / manual_never_run / no_runs_reusable)",
+ "before": {
+  "generated_at": "2026-12-07T06:41:59+00:00",
+  "head_sha": "48aa2895415ed8731a605a666eb5d41e2cd7230d",
+  "workflow_count": 425,
+  "severity_counts": {
+   "OK": 355,
+   "LOW": 51,
+   "HIGH": 16,
+   "MED": 3
+  },
+  "api_calls": 631,
+  "logs_scanned": 82,
+  "never_run_tier": null,
+  "run_query_failed_count": 0,
+  "source": "actions run 47765243096 artifact gha-audit"
+ },
+ "after": {
+  "generated_at": "2026-12-08T06:00:08+00:00",
+  "head_sha": "1b1d5065e74a56db33afc06c6415f9ddf3f4b85e",
+  "workflow_count": 427,
+  "severity_counts": {
+   "OK": 354,
+   "LOW": 56,
+   "HIGH": 16,
+   "MED": 1
+  },
+  "api_calls": 633,
+  "logs_scanned": 81,
+  "never_run_tier": {
+   "re_derived": "MED never-ran (never_run / pr_only_never_run / manual_never_run / no_runs_reusable)",
+   "query_state": "verified",
+   "never_run": 0,
+   "pr_only_never_run": 4,
+   "manual_never_run": 1,
+   "no_runs_reusable": 2,
+   "run_query_failed": 0
+  },
+  "run_query_failed_count": 0,
+  "source": "local re-run of scripts/gha_workflow_audit.py against origin/main 1b1d5065 (same args as the workflow)"
+ },
+ "before_med_rows": [
+  {
+   "workflow": "Audit Hourly Update",
+   "path": ".github/workflows/audit-hourly-update.yml",
+   "findings": [
+    "NEVER_RUN"
+   ],
+   "run_count_considered": 0,
+   "triggers": [
+    "schedule",
+    "workflow_dispatch"
+   ]
+  },
+  {
+   "workflow": "GHA Skipped-Run Gate",
+   "path": ".github/workflows/gha-skipped-run-gate.yml",
+   "findings": [
+    "NEVER_RUN"
+   ],
+   "run_count_considered": 0,
+   "triggers": [
+    "schedule",
+    "workflow_dispatch"
+   ]
+  },
+  {
+   "workflow": "Quant Auditor (fast PR check)",
+   "path": ".github/workflows/quant-auditor-fast-pr.yml",
+   "findings": [
+    "NEVER_RUN"
+   ],
+   "run_count_considered": 0,
+   "triggers": []
+  }
+ ],
+ "after_rows_for_the_three": [
+  {
+   "workflow": "Audit Hourly Update",
+   "severity": "OK",
+   "findings": [
+    "OK"
+   ],
+   "run_query": "ok",
+   "run_count_considered": 5,
+   "triggers": [
+    "schedule",
+    "workflow_dispatch"
+   ],
+   "latest_run": 47994031968,
+   "latest_conclusion": "success"
+  },
+  {
+   "workflow": "GHA Skipped-Run Gate",
+   "severity": "OK",
+   "findings": [
+    "OK"
+   ],
+   "run_query": "ok",
+   "run_count_considered": 5,
+   "triggers": [
+    "schedule",
+    "workflow_dispatch"
+   ],
+   "latest_run": 47986703707,
+   "latest_conclusion": "success"
+  },
+  {
+   "workflow": "Quant Auditor (fast PR check)",
+   "severity": "LOW",
+   "findings": [
+    "PR_ONLY_NEVER_RUN"
+   ],
+   "run_query": "ok",
+   "run_count_considered": 0,
+   "triggers": [
+    "pull_request"
+   ],
+   "latest_run": null,
+   "latest_conclusion": null
+  }
+ ],
+ "measured_totals_on_main": {
+  "Audit Hourly Update": 2500,
+  "GHA Skipped-Run Gate": 11,
+  "Quant Auditor (fast PR check)": 0
+ },
+ "stubbed_404_check": {
+  "workflow_id": 999999999,
+  "result_findings": [
+   "RUN_QUERY_FAILED"
+  ],
+  "severity": "MED",
+  "never_run_tier_query_state": "partial",
+  "never_run": 0
+ },
+ "tests": {
+  "file": "tests/test_gha_workflow_audit_never_run.py",
+  "passed": 15
+ }
+}
