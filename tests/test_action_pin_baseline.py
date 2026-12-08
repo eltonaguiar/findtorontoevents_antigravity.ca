@@ -1,4 +1,5 @@
-"""No workflow may pin a tracked action below its fleet-wide major version.
+"""No workflow may pin a tracked action below its stated floor, and the floor
+must move when the fleet moves.
 
 Every job in this repo runs on a GitHub runner whose Node runtime is tied to
 the action major. `actions/checkout@v4` and `actions/setup-python@v5` both run
@@ -8,37 +9,78 @@ A stale pin in one workflow is invisible until that workflow happens to run,
 so the drift is cheap to reintroduce and expensive to notice. This test is the
 ratchet: it reads every workflow file and fails on any pin below the floor.
 
-Only actions that actually publish a v6 major are held to it. `actions/cache@v5`
-and `actions/deploy-pages@v4` are current on their own version lines, so a
-blanket "everything must say v6" check would be wrong and would have to be
-deleted the first time it fired. Extend MIN_MAJOR when an action moves up.
+TWO FAILURES, TWO DIFFERENT DEFECTS
+-----------------------------------
+1. A pin BELOW the floor (`v4` while the floor is `v6`). Someone downgraded a
+   workflow. The message names the file and line: "a pin is below the floor".
+2. A FLOOR THAT LAGS THE FLEET (`MAX_FLOOR_LAG` or more majors behind the
+   highest major any workflow pins). Nobody downgraded anything; the floor was
+   simply not turned when the fleet moved. The message says exactly that --
+   "the floor has not been turned since the fleet moved" -- because the remedy
+   is to raise `MIN_MAJOR[action]`, not to hunt for a bad pin.
+
+Without (2) the ratchet is decorative. A Dependabot major bump lands, every
+pin moves to the new major, the floor keeps the old value, and the exact
+regression this file exists to catch -- setting a workflow back to the old
+major -- passes, because the old major is still `>= MIN_MAJOR`. That happened
+with the seven 2026-12-08 major PRs (#1597..#1603).
+
+TURNING THE RATCHET
+-------------------
+A pin upgrade and a floor upgrade travel together. When a Dependabot PR (or a
+hand bump) raises an action's major, raise `MIN_MAJOR[slug]` in the same change
+-- or in a follow-up commit immediately after, which is why one major of lag is
+tolerated (`MAX_FLOOR_LAG = 1`) and two are not.
+
+COVERAGE
+--------
+Every action that any workflow pins by major (`uses: owner/action@vN`) is either
+in `MIN_MAJOR` or listed in `EXEMPT` with a reason. An action that is in neither
+is a hole in the guard, so `test_every_major_pinned_action_is_covered` fails.
+`UPLOAD_PAGES_ARTIFACT`/`DEPLOY_PAGES` were that hole until 2026-12-08: they
+were pinned in the Pages deploy workflow and held to no floor at all.
 
 Unpinned `uses:` entries (a branch name, a `docker://` image, a local `./` path)
 and SHA-pinned third-party actions are out of scope: a SHA cannot be compared
 to a major number, and third-party majors are not ours to enforce.
 """
 import re
-import sys
+import tempfile
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
 # action slug -> lowest acceptable major version.
 MIN_MAJOR: dict[str, int] = {
+    "actions/cache": 5,
     "actions/checkout": 6,
+    "actions/deploy-pages": 4,
+    "actions/download-artifact": 6,
+    "actions/github-script": 8,
+    "actions/setup-node": 6,
     "actions/setup-python": 6,
     "actions/upload-artifact": 6,
-    "actions/download-artifact": 6,
-    "actions/setup-node": 6,
+    "actions/upload-pages-artifact": 4,
 }
+
+# How many majors the floor may sit behind the highest major in use. One covers
+# the window in which a pin bump has landed and its floor bump is the very next
+# commit; two means it was forgotten.
+MAX_FLOOR_LAG = 1
+
+# slug -> why this action is held to no floor. Empty today: every major-pinned
+# action in the fleet is covered. An entry here is a promise the guard does not
+# protect that action, so it needs a reason, not a shrug.
+EXEMPT: dict[str, str] = {}
 
 # `- uses: actions/checkout@v4`, `uses: "actions/checkout@v4"`, tabs/newlines.
 USES_RE = re.compile(
     r"""^\s*(?:-\s*)?uses:\s*["']?(?P<slug>[\w.-]+/[\w.-]+?)@v(?P<major>\d+)[\w.]*["']?\s*$"""
 )
+
+BELOW_FLOOR = "a pin is below the floor"
+FLOOR_NOT_TURNED = "the floor has not been turned since the fleet moved"
 
 
 def parse_pins(text: str) -> list[tuple[str, int, int]]:
@@ -51,20 +93,110 @@ def parse_pins(text: str) -> list[tuple[str, int, int]]:
     return pins
 
 
-def violations(text: str) -> list[tuple[str, int, int]]:
+def violations(
+    text: str, min_major: dict[str, int] | None = None
+) -> list[tuple[str, int, int]]:
     """Pins in `text` that sit below their floor, as [(slug, major, lineno)]."""
+    floors = MIN_MAJOR if min_major is None else min_major
     return [
         (slug, major, lineno)
         for slug, major, lineno in parse_pins(text)
-        if slug in MIN_MAJOR and major < MIN_MAJOR[slug]
+        if slug in floors and major < floors[slug]
     ]
 
 
-def workflow_files() -> list[Path]:
+def fleet_majors(texts) -> dict[str, int]:
+    """Highest major pinned per action across `texts` (the fleet in use)."""
+    fleet: dict[str, int] = {}
+    for text in texts:
+        for slug, major, _lineno in parse_pins(text):
+            if major > fleet.get(slug, 0):
+                fleet[slug] = major
+    return fleet
+
+
+def stale_floors(
+    fleet: dict[str, int],
+    min_major: dict[str, int] | None = None,
+    max_lag: int = MAX_FLOOR_LAG,
+) -> list[str]:
+    """Floors that lag the fleet by more than `max_lag` majors, as messages."""
+    floors = MIN_MAJOR if min_major is None else min_major
+    stale: list[str] = []
+    for slug, used in sorted(fleet.items()):
+        floor = floors.get(slug)
+        if floor is None:
+            continue  # uncovered: reported by the coverage test, not this one
+        if used - floor > max_lag:
+            stale.append(
+                f"{slug}: floor v{floor} but the fleet pins v{used} "
+                f"({used - floor} majors behind) -- {FLOOR_NOT_TURNED}"
+            )
+    return stale
+
+
+def uncovered_actions(
+    fleet: dict[str, int],
+    min_major: dict[str, int] | None = None,
+    exempt: dict[str, str] | None = None,
+) -> list[str]:
+    """Major-pinned actions held to neither a floor nor a documented exemption."""
+    floors = MIN_MAJOR if min_major is None else min_major
+    exempted = EXEMPT if exempt is None else exempt
+    return [
+        f"{slug}@v{used} is held to no floor and is not in EXEMPT"
+        for slug, used in sorted(fleet.items())
+        if slug not in floors and slug not in exempted
+    ]
+
+
+def workflow_files(workflow_dir: Path | None = None) -> list[Path]:
+    d = WORKFLOW_DIR if workflow_dir is None else Path(workflow_dir)
     return sorted(
-        list(WORKFLOW_DIR.glob("*.yml")) + list(WORKFLOW_DIR.glob("*.yaml")),
+        list(d.glob("*.yml")) + list(d.glob("*.yaml")),
         key=lambda p: p.name.lower(),
     )
+
+
+def workflow_texts(workflow_dir: Path | None = None) -> list[str]:
+    return [
+        p.read_text(encoding="utf-8", errors="replace")
+        for p in workflow_files(workflow_dir)
+    ]
+
+
+def pin_offenders(
+    workflow_dir: Path | None = None, min_major: dict[str, int] | None = None
+) -> list[str]:
+    """Every pin below its floor, as `<relpath>:<line> ... -- a pin is below the floor`."""
+    d = Path(WORKFLOW_DIR if workflow_dir is None else workflow_dir)
+    floors = MIN_MAJOR if min_major is None else min_major
+    out: list[str] = []
+    for path in workflow_files(d):
+        for slug, major, lineno in violations(
+            path.read_text(encoding="utf-8", errors="replace"), floors
+        ):
+            out.append(
+                f"{path.name}:{lineno} pins {slug}@v{major} (floor v{floors[slug]}) "
+                f"-- {BELOW_FLOOR}"
+            )
+    return out
+
+
+def stale_floor_offenders(
+    workflow_dir: Path | None = None,
+    min_major: dict[str, int] | None = None,
+    max_lag: int = MAX_FLOOR_LAG,
+) -> list[str]:
+    return stale_floors(fleet_majors(workflow_texts(workflow_dir)), min_major, max_lag)
+
+
+def coverage_offenders(
+    workflow_dir: Path | None = None,
+    min_major: dict[str, int] | None = None,
+    exempt: dict[str, str] | None = None,
+) -> list[str]:
+    return uncovered_actions(fleet_majors(workflow_texts(workflow_dir)), min_major, exempt)
 
 
 # --- parser behaviour -------------------------------------------------------
@@ -107,8 +239,9 @@ def test_violation_reported_below_floor_and_clean_at_or_above():
 
 
 def test_untracked_action_is_not_held_to_a_floor():
-    # actions/cache is current on v5; it must not be flagged for being below 6.
-    assert violations("      - uses: actions/cache@v4\n") == []
+    # Only slugs in MIN_MAJOR (or with no entry at all) are ignored here; a
+    # third-party action is never floor-checked.
+    assert violations("      - uses: acme/deploy@v1\n") == []
 
 
 def test_patch_and_prerelease_suffixes_still_compare_on_major():
@@ -116,20 +249,89 @@ def test_patch_and_prerelease_suffixes_still_compare_on_major():
     assert violations("      - uses: actions/checkout@v6-beta\n") == []
 
 
-# --- the ratchet ------------------------------------------------------------
+# --- the ratchet: pins below the floor --------------------------------------
 
 
 def test_no_workflow_pins_a_tracked_action_below_its_floor():
-    offenders: list[str] = []
-    for path in workflow_files():
-        for slug, major, lineno in violations(path.read_text(encoding="utf-8", errors="replace")):
-            offenders.append(
-                f"{path.relative_to(REPO_ROOT)}:{lineno} pins {slug}@v{major} "
-                f"(floor v{MIN_MAJOR[slug]})"
-            )
+    offenders = pin_offenders()
     assert not offenders, (
         "Workflow action pins below the fleet floor:\n  " + "\n  ".join(offenders)
     )
+
+
+def test_downgrade_after_the_floor_moved_fails_the_pin_test():
+    """The ratchet protects the CURRENT value: a v6 pin fails once the floor is v7.
+
+    Recorded live on 2026-12-08: `MIN_MAJOR["actions/checkout"]` moved 6 -> 7 with
+    PR #1597; reverting one workflow's `actions/checkout@v7` to `@v6` must fail.
+    This case reproduces that in a scratch workflow tree so the repo is untouched.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        Path(tmp, "downgraded.yml").write_text(
+            "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v6\n",
+            encoding="utf-8",
+        )
+        offenders = pin_offenders(Path(tmp), {"actions/checkout": 7})
+        assert len(offenders) == 1, offenders
+        assert "pins actions/checkout@v6 (floor v7)" in offenders[0]
+        assert BELOW_FLOOR in offenders[0]
+        # ... and the same pin is clean while the floor is still v6, which is
+        # exactly why the floor has to move with the bump.
+        assert pin_offenders(Path(tmp), {"actions/checkout": 6}) == []
+
+
+# --- the ratchet: floors that do not move with the fleet --------------------
+
+
+def test_no_floor_lags_the_fleet():
+    offenders = stale_floor_offenders()
+    assert not offenders, (
+        "MIN_MAJOR has not been turned since the fleet moved:\n  "
+        + "\n  ".join(offenders)
+    )
+
+
+def test_staleness_check_bites_on_a_floor_two_majors_behind():
+    """Acceptance case: scratch MIN_MAJOR["actions/checkout"] = 4 while pins say v6."""
+    scratch = dict(MIN_MAJOR)
+    scratch["actions/checkout"] = 4
+    offenders = stale_floor_offenders(min_major=scratch)
+    hits = [o for o in offenders if o.startswith("actions/checkout:")]
+    assert hits, offenders
+    # The witness comes from the real workflows: this repo pins checkout v6+.
+    assert "floor v4" in hits[0] and "the fleet pins v" in hits[0]
+    assert FLOOR_NOT_TURNED in hits[0]
+    assert BELOW_FLOOR not in hits[0], "a stale floor is not a bad pin"
+
+
+def test_one_major_of_lag_is_tolerated_and_two_are_not():
+    fleet = {"actions/checkout": 7}
+    assert stale_floors(fleet, {"actions/checkout": 6}) == []
+    assert len(stale_floors(fleet, {"actions/checkout": 5})) == 1
+    assert FLOOR_NOT_TURNED in stale_floors(fleet, {"actions/checkout": 5})[0]
+
+
+# --- coverage ---------------------------------------------------------------
+
+
+def test_every_major_pinned_action_is_covered():
+    offenders = coverage_offenders()
+    assert not offenders, (
+        "Workflow actions outside the pin guard (add to MIN_MAJOR or EXEMPT "
+        "with a reason):\n  " + "\n  ".join(offenders)
+    )
+
+
+def test_exemptions_carry_a_reason():
+    for slug, reason in EXEMPT.items():
+        assert reason.strip(), f"EXEMPT[{slug!r}] needs a reason"
+        assert slug not in MIN_MAJOR, f"{slug} is both floored and exempt"
+
+
+def test_exempt_action_is_not_required_in_min_major():
+    fleet = fleet_majors(["      - uses: acme/deploy@v3\n"])
+    assert uncovered_actions(fleet) == ["acme/deploy@v3 is held to no floor and is not in EXEMPT"]
+    assert uncovered_actions(fleet, {}, {"acme/deploy": "vendor action, majors are the vendor's"}) == []
 
 
 def test_workflow_dir_is_actually_scanned():
