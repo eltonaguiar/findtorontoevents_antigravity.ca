@@ -41,6 +41,14 @@ jobs:
           Write-Host "   or executed locally with: gh workflow run wsl-runner-manager.yml -f action=$action" -ForegroundColor Yellow
           
           # Check WSL status
+          # Hosted runners have no WSL: skip with a warning instead of failing (same as check-status).
+          $wslCmd = Get-Command wsl.exe -ErrorAction SilentlyContinue
+          $installed = @()
+          if ($wslCmd) { $installed = @(wsl -l -q 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+          if (-not $installed) {
+            Write-Host "::warning::No WSL distribution on this runner - skipping WSL status (not a failure)"
+            exit 0
+          }
           $wslList = wsl -l -v 2>&1
           Write-Host "`nWSL Status:" -ForegroundColor Cyan
           Write-Host $wslList
