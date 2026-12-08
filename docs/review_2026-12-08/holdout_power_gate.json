@@ -1,0 +1,396 @@
+{
+ "schema": "holdout-power-gate/v1",
+ "generated_utc": "2026-12-08T13:42:58Z",
+ "generator": "tools/holdout_power_report.py",
+ "gate_read_from": "docs/strategy_hub/kyt_preregistrations.json -> holdout_gate (HG-1)",
+ "screen_gate": {
+  "min_closed_trades": 100,
+  "min_net_pct": 0,
+  "min_pf": 1.2,
+  "min_t": 2.24,
+  "cost_bps_rt": 3.0,
+  "source": "docs/strategy_hub/kyt_preregistrations.json -> tests[PR-2026-12-03-01].gate"
+ },
+ "holdout_gate": {
+  "id": "HG-1",
+  "scope": "Every candidate scored against a gate block in this registry on a chronological in-sample/holdout split. The screen splits the TD-1 round trips 70/30 by exit date and tests the gate's own min_t on the last 30% (tools/hub_trade_unit_rescore.py; for C3 that cut is 2014-12-18 with 67 holdout round trips).",
+  "screen_gate_test_id": "PR-2026-12-03-01",
+  "holdout_min_n": 100,
+  "power_floor": 0.8,
+  "max_holdout_n": 1000,
+  "power_reference": "in_sample_effect",
+  "min_t_clause": "min_t is unchanged: this block does not lower any bar. It only decides whether a holdout that misses the bar has MEASURED an absence or is too thin to measure one.",
+  "power_method": "non-central t survival function at the bar: T ~ nct(df = n_holdout - 1, ncp = (mean/sd) * sqrt(n_holdout)), power = P(T >= min_t), via scipy.stats.nct.sf. The normal approximation is reported beside it for continuity with the 2026-12-08 diagnosis, which quoted 0.515 where the exact value is 0.518 at n=67.",
+  "verdicts": {
+   "PASS": "t_holdout >= min_t. Cleared at the stated alpha. Power is not required for a positive result (it bounds the chance of missing an effect, not the validity of finding one), so PASS does not require n_holdout >= holdout_min_n.",
+   "FAIL": "t_holdout < min_t with power >= power_floor at the in-sample effect. The test could have resolved an effect the size the rule was selected on and did not - a measured absence, not a lack of data. Power decides this, not holdout_min_n: a powered miss below the n floor is still a FAIL, because the floor must never manufacture an unknown. Also FAIL, with reason effect_below_resolution, when even max_holdout_n could not reach the floor: an effect that small is below what any attainable sample can certify.",
+   "UNDERPOWERED": "t_holdout < min_t with power < power_floor at the in-sample effect (reason power_below_floor), or n_holdout < holdout_min_n with the floor unreachable at an attainable n (reason holdout_below_min_n). The measurement cannot resolve the effect at this n: the verdict is UNKNOWN, and sizing_allowed stays false."
+  },
+  "sizing_rule": "sizing_allowed is true only for PASS; it is false for FAIL and false for UNDERPOWERED. UNDERPOWERED is unknown, never a soft pass: a candidate carrying it stays unsized exactly as if it had failed, and its remedy is more data, not a promotion.",
+  "remedy": "More holdout round trips from a LONGER window: forward paper/live accumulation, or an untouched later period of data. Never a re-split of the same holdout - re-cutting the boundary after seeing the result is the selection trap the preregistration exists to prevent.",
+  "why_holdout_min_n_is_100": "It is not a free number: 100 is this registry's own min_closed_trades, i.e. the smallest sample the gate already accepts as evidence for a forward promotion. Applying it to the holdout means a holdout can never be smaller than a sample the gate would otherwise accept. It is a floor on interpretability, not a power guarantee - the power floor does that job.",
+  "why_power_floor_is_0_80": "0.80 is the conventional floor and the one tools/r4b_power.py already uses for a forward clock's MDE. Below it a FAIL is not evidence of absence: it is a coin flip that landed tails.",
+  "reasoning": [
+   "A 70/30 split cannot be moved to fix n. A ~224-trade rule yields ~67 holdout trades, so for that size of rule the holdout t-test is arithmetically incapable of reaching a 2.24 bar at a true effect near the in-sample one, however real the edge is. The gate reported FAIL and the reader inferred 'no edge'; the correct reading is 'not measurable at this n'.",
+   "C3 SPY-DIP-5D is the worked case: 224 round trips, 157 in-sample, 67 holdout, holdout t 1.400 against a 2.24 bar. Power at its in-sample effect (per-trade mean 0.9021%, sd 3.2405%) and n=67 is 0.518 - a coin flip. It needs 123 holdout trades for 0.80 power at that effect, 171.5 for the effect to be expected to reach the bar at all (power 0.50), and 325 for 0.80 power at its own observed holdout effect. It has 67.",
+   "n is the largest single driver of the collapse: 46.7% of dlog t versus 31.2% from the mean and 22.1% from the sd (tools/c3_regime_diagnosis.py on branch kanban/t_cbf4ae90-c3-regime-diagnosis). A gate whose verdict is dominated by n is reporting on the test, not the strategy.",
+   "This does not resurrect C3 or C2. C3 still misses the bar on the mean even at full power (at the in-sample n of 157 the observed holdout effect projects to t 2.143 < 2.24), and C2 fails the full-sample mean line outright (t 1.624 at n=135). UNDERPOWERED says UNKNOWN, and unknown does not size."
+  ],
+  "enforced_by": "tools/holdout_power.py (classification + required-n) and tools/hub_trade_unit_rescore.py (loads this block, refuses to run without it, and publishes holdout_verdict / holdout_power / required_n for every candidate). tests/test_holdout_power.py pins the three states, the C3 reproduction (power 0.518, n-at-bar 171.5) and the sizing rule."
+ },
+ "worked_examples": [
+  {
+   "case": "PASS: bar cleared on a full-size holdout",
+   "expected_verdict": "PASS",
+   "observed_verdict": "PASS",
+   "in_sample": {
+    "n": 200,
+    "mean_net_pct": 1.2,
+    "sd_pct": 4.01,
+    "t": 4.232
+   },
+   "holdout": {
+    "n": 200,
+    "mean_net_pct": 1.2,
+    "sd_pct": 4.01,
+    "t": 4.232
+   },
+   "holdout_power": {
+    "verdict": "PASS",
+    "reason_code": "cleared_bar",
+    "reason": "t 4.232 >= 2.24 on 200 holdout round trips: the bar is cleared at the stated alpha.",
+    "sizing_allowed": true,
+    "remedy": null,
+    "t_holdout": 4.232,
+    "n_holdout": 200,
+    "min_t": 2.24,
+    "holdout_min_n": 100,
+    "power_floor": 0.8,
+    "max_holdout_n": 1000,
+    "power_reference": "in_sample_effect",
+    "power_at_reference_effect": 0.9763,
+    "power_at_observed_effect": 0.9763,
+    "power_normal_approx_at_reference": 0.9768,
+    "required_n": {
+     "for_power_floor_at_reference_effect": 107,
+     "for_power_floor_at_observed_effect": 107,
+     "for_expected_t_at_bar_reference_effect": 56.0,
+     "for_expected_t_at_bar_observed_effect": 56.0
+    },
+    "projection": {
+     "basis": "the observed holdout effect (mean/sd) held constant, t scales with sqrt(n)",
+     "n": 107,
+     "t_projected": 3.095,
+     "clears_bar": true,
+     "meaning": "at the n that gives 80% power at the observed effect, a holdout that kept that effect would clear the 2.24 bar"
+    }
+   }
+  },
+  {
+   "case": "PASS: bar cleared on a holdout below holdout_min_n",
+   "expected_verdict": "PASS",
+   "observed_verdict": "PASS",
+   "in_sample": {
+    "n": 120,
+    "mean_net_pct": 3.0,
+    "sd_pct": 4.0168,
+    "t": 8.182
+   },
+   "holdout": {
+    "n": 40,
+    "mean_net_pct": 3.0,
+    "sd_pct": 4.051,
+    "t": 4.684
+   },
+   "holdout_power": {
+    "verdict": "PASS",
+    "reason_code": "cleared_bar",
+    "reason": "t 4.684 >= 2.24 on 40 holdout round trips: the bar is cleared at the stated alpha. n=40 is below holdout_min_n=100, but a cleared bar is still a rejection: the floor keeps a FAILURE from reading as an absence.",
+    "sizing_allowed": true,
+    "remedy": null,
+    "t_holdout": 4.684,
+    "n_holdout": 40,
+    "min_t": 2.24,
+    "holdout_min_n": 100,
+    "power_floor": 0.8,
+    "max_holdout_n": 1000,
+    "power_reference": "in_sample_effect",
+    "power_at_reference_effect": 0.9922,
+    "power_at_observed_effect": 0.9914,
+    "power_normal_approx_at_reference": 0.9935,
+    "required_n": {
+     "for_power_floor_at_reference_effect": 18,
+     "for_power_floor_at_observed_effect": 18,
+     "for_expected_t_at_bar_reference_effect": 9.0,
+     "for_expected_t_at_bar_observed_effect": 9.1
+    },
+    "projection": {
+     "basis": "the observed holdout effect (mean/sd) held constant, t scales with sqrt(n)",
+     "n": 18,
+     "t_projected": 3.142,
+     "clears_bar": true,
+     "meaning": "at the n that gives 80% power at the observed effect, a holdout that kept that effect would clear the 2.24 bar"
+    }
+   }
+  },
+  {
+   "case": "FAIL: adequate power, effect below the bar",
+   "expected_verdict": "FAIL",
+   "observed_verdict": "FAIL",
+   "in_sample": {
+    "n": 280,
+    "mean_net_pct": 1.0,
+    "sd_pct": 4.0072,
+    "t": 4.176
+   },
+   "holdout": {
+    "n": 400,
+    "mean_net_pct": 0.2,
+    "sd_pct": 4.005,
+    "t": 0.999
+   },
+   "holdout_power": {
+    "verdict": "FAIL",
+    "reason_code": "effect_measured_absent",
+    "reason": "t 0.999 < 2.24 on 400 holdout round trips with power 0.997 (floor 0.80) at the in-sample effect: the test could have resolved an effect that size and did not, so the holdout effect is below the bar.",
+    "sizing_allowed": false,
+    "remedy": null,
+    "t_holdout": 0.999,
+    "n_holdout": 400,
+    "min_t": 2.24,
+    "holdout_min_n": 100,
+    "power_floor": 0.8,
+    "max_holdout_n": 1000,
+    "power_reference": "in_sample_effect",
+    "power_at_reference_effect": 0.997,
+    "power_at_observed_effect": 0.1082,
+    "power_normal_approx_at_reference": 0.997,
+    "required_n": {
+     "for_power_floor_at_reference_effect": 153,
+     "for_power_floor_at_observed_effect": null,
+     "for_expected_t_at_bar_reference_effect": 80.6,
+     "for_expected_t_at_bar_observed_effect": 2012.1
+    },
+    "projection": null
+   }
+  },
+  {
+   "case": "FAIL: effect below resolution even at max_holdout_n",
+   "expected_verdict": "FAIL",
+   "observed_verdict": "FAIL",
+   "in_sample": {
+    "n": 400,
+    "mean_net_pct": 0.02,
+    "sd_pct": 5.0063,
+    "t": 0.08
+   },
+   "holdout": {
+    "n": 400,
+    "mean_net_pct": 0.02,
+    "sd_pct": 5.0063,
+    "t": 0.08
+   },
+   "holdout_power": {
+    "verdict": "FAIL",
+    "reason_code": "effect_below_resolution",
+    "reason": "t 0.080 < 2.24 on 400 holdout round trips, and the in-sample effect needs more than max_holdout_n=1000 holdout round trips for 80% power: no attainable holdout can certify an effect this small, so this is a failure of resolution, not an unknown.",
+    "sizing_allowed": false,
+    "remedy": null,
+    "t_holdout": 0.08,
+    "n_holdout": 400,
+    "min_t": 2.24,
+    "holdout_min_n": 100,
+    "power_floor": 0.8,
+    "max_holdout_n": 1000,
+    "power_reference": "in_sample_effect",
+    "power_at_reference_effect": 0.0157,
+    "power_at_observed_effect": 0.0157,
+    "power_normal_approx_at_reference": 0.0154,
+    "required_n": {
+     "for_power_floor_at_reference_effect": null,
+     "for_power_floor_at_observed_effect": null,
+     "for_expected_t_at_bar_reference_effect": 314390.8,
+     "for_expected_t_at_bar_observed_effect": 314390.8
+    },
+    "projection": null
+   }
+  },
+  {
+   "case": "UNDERPOWERED: C3 SPY-DIP-5D's own holdout",
+   "expected_verdict": "UNDERPOWERED",
+   "observed_verdict": "UNDERPOWERED",
+   "in_sample": {
+    "n": 157,
+    "mean_net_pct": 0.9021,
+    "sd_pct": 3.2405,
+    "t": 3.488
+   },
+   "holdout": {
+    "n": 67,
+    "mean_net_pct": 0.6785,
+    "sd_pct": 3.9662,
+    "t": 1.4
+   },
+   "holdout_power": {
+    "verdict": "UNDERPOWERED",
+    "reason_code": "holdout_below_min_n",
+    "reason": "t 1.400 < 2.24 on 67 holdout round trips, but the test has only 0.518 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 123.",
+    "sizing_allowed": false,
+    "remedy": "needs 56 more holdout round trips (123 in total at the in-sample effect; 325 at the observed effect) from a LONGER window - forward paper/live accumulation or an untouched later period. Do not re-split this holdout: re-cutting the boundary after seeing it is the selection trap the preregistration exists to prevent.",
+    "t_holdout": 1.4,
+    "n_holdout": 67,
+    "min_t": 2.24,
+    "holdout_min_n": 100,
+    "power_floor": 0.8,
+    "max_holdout_n": 1000,
+    "power_reference": "in_sample_effect",
+    "power_at_reference_effect": 0.5185,
+    "power_at_observed_effect": 0.2073,
+    "power_normal_approx_at_reference": 0.5154,
+    "required_n": {
+     "for_power_floor_at_reference_effect": 123,
+     "for_power_floor_at_observed_effect": 325,
+     "for_expected_t_at_bar_reference_effect": 64.7,
+     "for_expected_t_at_bar_observed_effect": 171.5
+    },
+    "projection": {
+     "basis": "the observed holdout effect (mean/sd) held constant, t scales with sqrt(n)",
+     "n": 325,
+     "t_projected": 3.084,
+     "clears_bar": true,
+     "meaning": "at the n that gives 80% power at the observed effect, a holdout that kept that effect would clear the 2.24 bar"
+    }
+   }
+  }
+ ],
+ "checks": [
+  {
+   "check": "every worked case returns the verdict it was built to show",
+   "pass": true
+  },
+  {
+   "check": "all three states are reachable in one run",
+   "pass": true
+  },
+  {
+   "check": "no UNDERPOWERED or FAIL case allows sizing",
+   "pass": true
+  },
+  {
+   "check": "the PASS cases do allow sizing",
+   "pass": true
+  },
+  {
+   "check": "min_t is the registry's bar for every case",
+   "pass": true
+  }
+ ],
+ "real_candidates": {
+  "C1": {
+   "name": "XS-MOM-7",
+   "n_round_trips": 139,
+   "holdout": {
+    "n": 42,
+    "mean_net_pct": 2.0715,
+    "sd_pct": 7.5032,
+    "t": 1.789
+   },
+   "holdout_verdict": "UNDERPOWERED",
+   "power_at_reference_effect": 0.15,
+   "required_n": {
+    "for_power_floor_at_reference_effect": 298,
+    "for_power_floor_at_observed_effect": 125,
+    "for_expected_t_at_bar_reference_effect": 156.9,
+    "for_expected_t_at_bar_observed_effect": 65.8
+   },
+   "failed_requirements": [],
+   "blocked_requirements": [
+    "min_t on the 30% holdout (exit-date split): t 1.789 < 2.24 on 42 holdout round trips, but the test has only 0.150 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 298."
+   ],
+   "ceiling": {
+    "what": "the observed holdout effect held constant at the in-sample n",
+    "n": 97,
+    "t_projected": 2.719,
+    "clears_bar": true,
+    "meaning": "At the in-sample sample size the observed holdout effect projects to t 2.719 against the 2.24 bar, so more data AT THIS EFFECT would clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed."
+   },
+   "verdict": "FAIL",
+   "sizing_allowed": false
+  },
+  "C2": {
+   "name": "TSMOM-200",
+   "n_round_trips": 135,
+   "holdout": {
+    "n": 41,
+    "mean_net_pct": 4.6536,
+    "sd_pct": 22.0177,
+    "t": 1.353
+   },
+   "holdout_verdict": "UNDERPOWERED",
+   "power_at_reference_effect": 0.1204,
+   "required_n": {
+    "for_power_floor_at_reference_effect": 377,
+    "for_power_floor_at_observed_effect": 213,
+    "for_expected_t_at_bar_reference_effect": 198.7,
+    "for_expected_t_at_bar_observed_effect": 112.3
+   },
+   "failed_requirements": [
+    "min_t (full sample, TD-1 round trips): 1.624 < 2.24"
+   ],
+   "blocked_requirements": [
+    "min_t on the 30% holdout (exit-date split): t 1.353 < 2.24 on 41 holdout round trips, but the test has only 0.120 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 377."
+   ],
+   "ceiling": {
+    "what": "the observed holdout effect held constant at the in-sample n",
+    "n": 94,
+    "t_projected": 2.049,
+    "clears_bar": false,
+    "meaning": "At the in-sample sample size the observed holdout effect projects to t 2.049 against the 2.24 bar, so more data AT THIS EFFECT would not clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed."
+   },
+   "verdict": "FAIL",
+   "sizing_allowed": false
+  },
+  "C3": {
+   "name": "SPY-DIP-5D",
+   "n_round_trips": 224,
+   "holdout": {
+    "n": 67,
+    "mean_net_pct": 0.6785,
+    "sd_pct": 3.9662,
+    "t": 1.4
+   },
+   "holdout_verdict": "UNDERPOWERED",
+   "power_at_reference_effect": 0.5185,
+   "required_n": {
+    "for_power_floor_at_reference_effect": 123,
+    "for_power_floor_at_observed_effect": 325,
+    "for_expected_t_at_bar_reference_effect": 64.7,
+    "for_expected_t_at_bar_observed_effect": 171.5
+   },
+   "failed_requirements": [],
+   "blocked_requirements": [
+    "min_t on the 30% holdout (exit-date split): t 1.400 < 2.24 on 67 holdout round trips, but the test has only 0.518 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 123."
+   ],
+   "ceiling": {
+    "what": "the observed holdout effect held constant at the in-sample n",
+    "n": 157,
+    "t_projected": 2.144,
+    "clears_bar": false,
+    "meaning": "At the in-sample sample size the observed holdout effect projects to t 2.144 against the 2.24 bar, so more data AT THIS EFFECT would not clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed."
+   },
+   "verdict": "UNDERPOWERED",
+   "sizing_allowed": false
+  }
+ },
+ "what_this_proves": [
+  "The holdout clause has three reachable states in one run: a cleared bar (PASS), a bar missed with the power to resolve it (FAIL), and a bar the sample cannot resolve (UNDERPOWERED).",
+  "UNDERPOWERED carries the required-n figure and never sets sizing_allowed: it is UNKNOWN, not a soft pass.",
+  "A cleared bar is not blocked by holdout_min_n: the floor exists so that a FAILURE cannot be read as an absence, not to refuse a rejection.",
+  "An effect too small for any attainable sample is FAIL (effect_below_resolution), not UNDERPOWERED for ever: the feasibility ceiling stops 'unknown' becoming a permanent maybe."
+ ],
+ "what_this_does_not_prove": [
+  "It does not make C3 pass. The observed holdout effect projects to t 2.143 at the in-sample n, still below the 2.24 bar, and C3 stays unsized.",
+  "It does not relax min_t for anyone: every case is scored against the registry's filed bar, read at run time.",
+  "Synthetic cases exercise the classifier, not an edge: they show the arithmetic and the state machine, not that any strategy works."
+ ]
+}
