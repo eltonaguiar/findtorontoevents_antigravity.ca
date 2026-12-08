@@ -1051,7 +1051,8 @@ jobs:
           #   - No re-generation needed — our commit is never thrown away
           #     (exception: conflict-marker hatch on lines ~516-521 can regenerate)
           #   - Retries are fast (~5s instead of ~5min) since no regeneration
-          #   - More retries (10) with shorter backoff since each attempt is cheap
+          #   - Retry policy lives in push_with_cadence_backoff.sh: the delay is
+          #     deliberately LONGER than main's 15-20 s bot-commit cadence.
           # ---------------------------------------------------------------------------
           # PHASE 2a: Park unstaged tracked changes so `git pull` can run.
           # Some sibling steps in this workflow (and code they invoke) write to files
@@ -1067,116 +1068,21 @@ jobs:
           # (untracked artifacts like __pycache__ never block pull and we don't want
           # to hide them from the FTP deploy step that runs after this).
           git stash push -m "audit-dashboard: park out-of-scope changes before merge" 2>&1 || true
-          push_ok=false
-          merge_attempts=0
-          # Was 10 attempts. A merge that conflicts on attempt 1 conflicts identically on
-          # attempt 10 - run 45768151436 spent 1h14m proving that, and its own log shows
-          # "Automatic merge failed" on attempts 1-6 before the job died. Three attempts
-          # is enough for a transient git/network blip; beyond that the answer is no.
-          for i in 1 2 3; do
-            # Merge: combine our local commit with latest origin/main
-            # --no-rebase: use merge (not rebase) — avoids replaying our commit
-            # -X ours: on conflict, prefer our local (generated) data files
-            # --no-edit: auto-generate merge commit message
-            # --allow-unrelated-histories: the checkout is shallow and the deepen fetch can
-            # fail ("upload-pack: not our ref", seen in 45768151436), which leaves git unable
-            # to prove shared ancestry. Without this flag that condition is fatal instead of
-            # mergeable, and it is indistinguishable from a real conflict in the log.
-            git pull --no-rebase --no-recurse-submodules --allow-unrelated-histories -X ours --no-edit origin main || {
-              merge_attempts=$((merge_attempts+1))
-            echo "::warning::Merge failed on attempt $i of 3, aborting..."
-              # `git merge --abort` can legitimately fail with "no merge to abort"
-              # when the pull failed at the working-tree check rather than during
-              # an actual merge — that's not an error worth surfacing.
-              git merge --abort 2>&1 || true
-              # Rare edge case: if merge fails even with -X ours, just retry
-              delay=$((2 ** i + RANDOM % 10)); [ $delay -gt 120 ] && delay=$((120 + RANDOM % 10))
-              echo "Retrying after merge failure in ${delay}s..."
-              sleep "$delay"
-              continue
-            }
-            # Safety check: conflict markers in generated files (belt-and-suspenders)
-            if grep -rq '<<<<<<' audit_dashboard/index.html; then
-              echo "Conflict markers found in index.html after merge — regenerating"
-              # Must not swallow generator failure (S0): a green push with conflict
-              # markers still in HTML is worse than failing this attempt and retrying.
-              python -m audit_trail.dashboard_generator 2>&1
-              # dashboard_data.json / dashboard_payload.json intentionally NOT
-              # re-added here — see the repo-bloat note on the PHASE 1 git-add
-              # loop above. They are .gitignored and FTP-deployed, not committed.
-              git add audit_dashboard/index.html || true
-              bash .github/scripts/assert_no_conflict_markers.sh || exit 1
-              git commit --amend --no-edit
-            fi
-            # The pull above is a LINE-BASED three-way merge of generated JSON
-            # (-X ours, resolved hunk by hunk), so it can hybridise this payload:
-            # 2026-11-20T20:46 produced 81 rows / 77 labelled from two 80-row
-            # sides, one strategy emitted twice, four rows stripped of labels
-            # they already carried on main. The sidecar step far above verified
-            # the labels *before* this commit and pull, so nothing caught it and
-            # the hybrid was pushed. Verify again here, then commit the repair
-            # as part of this same push.
-            if [ -f audit_dashboard/data/anti_overfit_audit.json ]; then
-              python3 tools/apply_dsr_probation_labels.py --apply || exit 1
-              python3 tools/apply_dsr_probation_labels.py --check || exit 1
-              if ! git diff --quiet -- audit_dashboard/data/anti_overfit_audit.json; then
-                git add audit_dashboard/data/anti_overfit_audit.json
-                git commit -m "chore(audit-dashboard): re-stamp publication labels after merge [skip ci]" || true
-              fi
-            fi
-            # A line-based merge can hybridise ANY generated artifact, not just the
-            # labelled one above. Bound the check to the directories this job
-            # commits, so another bot's payload can never block a clean run.
-            python3 tools/detect_merge_hybrid.py --rev-range HEAD^..HEAD \
-              --under audit_dashboard/data alpha_engine/data audit_trail/data \
-                      copy_trader_intel/data prediction_market_agents/data \
-                      ml_gatekeeper/data reports \
-              --report audit_dashboard/data/hybrid_gate_report.json || exit 1
-            # Commit the post-merge entry before the push, so the trail describes
-            # THIS run. The entry carries no timestamp: a retry that sees the same
-            # numbers writes identical bytes and this guard creates no commit.
-            if [ -f audit_dashboard/data/hybrid_gate_report.json ] \
-               && ! git diff --quiet -- audit_dashboard/data/hybrid_gate_report.json; then
-              git add audit_dashboard/data/hybrid_gate_report.json
-              git commit -m "chore(audit-dashboard): hybrid gate report [skip ci]" || true
-            fi
-            # Verify publish consistency — still non-fatal for the push loop, but
-            # surface a visible ::warning instead of silent `|| true` (S0 soft-mask).
-            if ! python3 .github/scripts/verify_dashboard_publish_consistency.py; then
-              echo "::warning title=publish consistency check failed::verify_dashboard_publish_consistency.py exited non-zero; push continues but published HTML may disagree with FTP/data"
-            fi
-            # Push attempt (sanitize output to avoid leaking PAT in error messages).
-            # NOTE: `set -e` (default in GHA shell: bash) exits the step on a failed
-            # command-substitution assignment BEFORE `push_rc=$?` runs. Without the
-            # `|| push_rc=$?` guard the entire 10-attempt retry loop is dead code on
-            # any push failure (verified in run 25002175275: zero "Push attempt N
-            # failed" lines between "Publish consistency OK" and the step error).
-            push_rc=0
-            push_output=$(git push origin main 2>&1) || push_rc=$?
-            echo "$push_output" | sed "s|${TOKEN_FOR_PUSH}|***|g"
-            if [ $push_rc -eq 0 ]; then
-              echo "Pushed successfully on attempt $i"
-              push_ok=true
-              break
-            fi
-            # Permanent rejection: branch protection / pre-receive hook / GitHub
-            # error codes (GH001 large file, GH006 protected branch, GH007 signed
-            # commits, etc). Retrying produces identical rejection but burns
-            # ~20min across 10 attempts, so fail fast (mirrors safe_push.sh:185).
-            if echo "$push_output" | grep -qiE "pre-receive hook declined|push declined due to|protected branch|GH[0-9]{3}|refusing to (allow|update)"; then
-              echo "ERROR: Push permanently rejected by remote (branch protection / pre-receive hook) — aborting retry loop"
-              break
-            fi
-            # Exponential backoff with jitter: 2s, 4s, 8s, 16s... capped at 120s
-            # Jitter preserved at cap to avoid synchronized retries colliding
-            delay=$((2 ** i + RANDOM % 10)); [ $delay -gt 120 ] && delay=$((120 + RANDOM % 10))
-            echo "Push attempt $i failed, retrying in ${delay}s..."
-            sleep "$delay"
-          done
-          if [ "$push_ok" = false ]; then
-            echo "ERROR: All push attempts failed — another workflow likely has the lock"
-            exit 1
-          fi
+          # ---------------------------------------------------------------------------
+          # PHASE 2b: merge + push with cadence-aware backoff
+          #
+          # 2026-12-08 (issue #1551 / run 47819508641): the old loop retried after
+          # 2-11 s and gave up after 3 attempts. main takes a bot commit every
+          # 15-20 s, so all three attempts re-fetched, re-merged and lost the
+          # ref-lock race again; 41 of 58 downstream steps were skipped and the
+          # payload was never deployed. push_with_cadence_backoff.sh now waits
+          # 15 s, 45 s and 120 s (+/-30 % jitter), re-fetches and re-merges on
+          # every attempt, and on exhaustion reports the competing sha/commit
+          # and exits non-zero. Do not shrink these delays back below the
+          # commit cadence: more attempts at 6 s only produce more log lines.
+          # ---------------------------------------------------------------------------
+          PUSH_POST_MERGE_HOOK=.github/scripts/audit_dashboard_post_merge.sh \
+            bash .github/scripts/push_with_cadence_backoff.sh main
 
       # 2026-11-16: the FTP deploy below globs audit_dashboard/data/*.json straight
       # to the live site, bypassing deploy_audit_files.py's sanitizer. One bare
