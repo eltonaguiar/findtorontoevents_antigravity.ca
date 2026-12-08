@@ -7935,6 +7935,36 @@ def _half(xs):
     return (len(v), round(m, 3), round(m / ((var / len(v)) ** 0.5), 2) if var > 0 else None)
 
 
+def _split_half_text(n, m, t):
+    """One half of the IS/OOS cell, with the trade-level t floored.
+
+    A two-mark ratio agrees with itself to four decimals and says nothing about
+    the edge: T-ETF-01 published `oos.t = -17.89` on n=2 while its row withheld
+    `t_iid` on the same sample. The split uses the same floor as `t_iid`, so the
+    page cannot publish in one block what the other block withholds.
+    """
+    if m is None:
+        return "n=%d" % n
+    if t is not None:
+        return "%+.2f (t%.2f, n%d)" % (m, t, n)
+    if n < T_IID_MIN_N:
+        return "%+.2f (t withheld: n%d&lt;%d)" % (m, n, T_IID_MIN_N)
+    return "%+.2f (t-, n%d)" % (m, n)
+
+
+def _split_detail(is_n, is_mean, is_t, oos_n, oos_mean, oos_t):
+    """The drilldown's split payload, with the t withheld below the floor."""
+    det = {"is": {"n": is_n, "mean": is_mean, "t": is_t},
+           "oos": {"n": oos_n, "mean": oos_mean, "t": oos_t}}
+    for side, n, t in (("is", is_n, is_t), ("oos", oos_n, oos_t)):
+        if t is not None and n < T_IID_MIN_N:
+            det[side]["t"] = None
+            det[side]["t_suppressed"] = (
+                "n=%d < %d: a trade-level t is not published on a sample this small"
+                % (n, T_IID_MIN_N))
+    return det
+
+
 def row_split(trades):
     """IS/OOS halves computed from a row's OWN trades.
 
@@ -7944,34 +7974,47 @@ def row_split(trades):
     two halves from the ledger the hub already holds puts the split on the row and
     gives every other row the same treatment, instead of a hand-written claim
     pasted into one cell.
+
+    Both halves read the same entry-day family as `clustered_stats()`. Reading
+    `entry_ts` alone dumped every `entry_date`-stamped ledger into one half
+    (HERMES-CRYPTO-ALT-CROSS-MOM rendered IS n=0 / OOS n=361 while all 361 of its
+    trades entered before 2019), which published an out-of-sample t over the
+    in-sample trades.
     """
     if not trades:
         return "", None
-    is_ = [t.get("net_pct") for t in trades if str(t.get("entry_ts") or "") <= IS_END]
-    oos = [t.get("net_pct") for t in trades if str(t.get("entry_ts") or "") >= OOS_START]
+    is_, oos = [], []
+    for t in trades:
+        day = next((str(t[k])[:10] for k in _HUB_ENTRY_DAY_KEYS if t.get(k)), "")
+        if not day:
+            continue                      # undated: neither half can claim it
+        if day <= IS_END:
+            is_.append(t.get("net_pct"))
+        elif day >= OOS_START:
+            oos.append(t.get("net_pct"))
     ni, mi, ti = _half(is_)
     no, mo, to = _half(oos)
     if ni < 2 and no < 2:
         return "", None
+    det = _split_detail(ni, mi, ti, no, mo, to)
+    note = ("; a trade-level t is withheld on a half below %d trades"
+            % T_IID_MIN_N
+            if any(det[s].get("t_suppressed") for s in ("is", "oos")) else "")
     # "IS n=0 . OOS +0.39" is not a split: the whole ledger is post-2019, so there
     # is nothing to compare it against. Print the fact instead of a decorative
     # in-sample label (26 rows had this shape).
     if ni == 0:
         cell = ("<br><span class='rule' title='no trade entered on or before %s, so there "
-                "is no earlier history to compare against'>"
+                "is no earlier history to compare against%s'>"
                 "no earlier history &middot; all %d trades entered after %s</span>"
-                % (IS_END, no, OOS_START))
-        return cell, {"is": {"n": 0, "mean": None, "t": None},
-                      "oos": {"n": no, "mean": mo, "t": to}}
+                % (IS_END, note, no, OOS_START))
+        return cell, det
 
-    def f(n, m, t):
-        return "n=%d" % n if m is None else "%+.2f (t%s, n%d)" % (
-            m, ("%.2f" % t) if t is not None else "-", n)
-
-    cell = ("<br><span class='rule' title='IS &lt;= %s, OOS &gt;= %s'>IS %s &middot; OOS %s</span>"
-            % (IS_END, OOS_START, f(ni, mi, ti), f(no, mo, to)))
-    return cell, {"is": {"n": ni, "mean": mi, "t": ti},
-                  "oos": {"n": no, "mean": mo, "t": to}}
+    cell = ("<br><span class='rule' title='IS &lt;= %s, OOS &gt;= %s%s'>IS %s &middot; OOS %s</span>"
+            % (IS_END, OOS_START, note,
+               _split_half_text(ni, mi, det["is"]["t"]),
+               _split_half_text(no, mo, det["oos"]["t"])))
+    return cell, det
 
 
 def apply_measured_ledgers(rows):
