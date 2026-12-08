@@ -1145,3 +1145,34 @@ documentary check ledger-vintage aware.
 - Delegation note: two children (fr-ds1017 -> auto:reliable, fr-luna) were dispatched for review + independent
   per-class recompute; both died on transport (Agnes stream interrupted after 316 s; gpt-6-luna response truncation
   after 87 s), so both units were completed in the parent. No child result is cited anywhere above.
+
+## Cycle 67 (2026-12-08 04:00-04:35 UTC) - composite / pair fills: 675 spread-symbol fills measured instead of silently dropped
+
+- Defect. 675 of 105,028 canonical fills carry a symbol that names a SPREAD, not an instrument: `NQ=F/ES=F`
+  464 (FU-04), `GLD/SLV` 136 (COMMODITY-GOLD-SILVER-Z60-MR), and the crypto ratio pair 75 under two spellings
+  (`ETH/BTC (pair LONG SHORT)` 40 + `BTC/ETH (pair LONG SHORT)` 35, both HERMES-CRYPTO-ETHBTC-RATIO-MR). Such a
+  symbol has no panel of its own, so every fill left the fill-containment denominator as `no_price_file` -
+  indistinguishable from an unknown ticker. A second, larger class was also unnamed: 5,747 fills carry the
+  placeholder `n/a` (FX-05 933, CM-02 894, OP-10 518, BOND_IEF_MR 394, FU_CRUDE_MR 390 ...).
+- Convention (new `tools/composite_symbols.py`, review repo). Parse `A/B` with an optional trailing parenthetical;
+  resolve both legs through the panel (documented aliases, e.g. `ETH` -> `ETH-USD`); return = difference of leg
+  returns `(A_x/A_e - 1) - (B_x/B_e - 1)`; `diff_verified` requires >=90% of fills within 0.25 pp AND median within
+  0.25 pp AND p90 within 1.0 pp; price basis = the leg or ratio level whose exact stamped-bar closes reproduce BOTH
+  stamps (median within 2%); two bases fitting is published as `composite_basis_ambiguous`; direction is recovered
+  only at >=95% and otherwise reported unstamped, never guessed.
+- Measured. FU-04 `NQ=F/ES=F`: `diff_verified`, median error 0.0000 pp, p90 0.0000, 464/464 within 0.25 pp, stamp
+  = the NQ leg price on the stamped bars (median ratio 1.0000; 0/464 match ES, 0/464 the ratio), direction
+  long NQ / short ES 464/464 - fully auditable. GLD/SLV: `not_reproducible` (best median 1.9384 pp, 32.4% within
+  0.25) even though the stamp IS the ratio level exactly (5.0706 = GLD/SLV close on 2006-08-16); direction
+  alternates 62/74 with `side: BOTH`, so the sign is unknowable - `<uncertain>`. Crypto ratio pair:
+  `not_reproducible` in both spellings (best 1.1998 / 1.5801 pp) and the rows stamp no prices at all.
+- Accounting. `no_price_file` 2,777 -> 279; the rest are named - 1,898 `no_symbol_stamped`, 136
+  `composite_ratio_basis_not_leg_price`, 464 measured on the NQ leg. Containment denominator 85,860 -> 86,325
+  fills (+465), inside share 98.39% -> 98.40%, and no gate verdict changes (in-process A/B against the previous
+  tool on the same tree and panels).
+- Engine requirement. A composite row must stamp `legs: [{symbol, side, entry_px, exit_px}, ...]` or declare
+  `composite_convention`. A pair's direction and leg weights are not recoverable from a spread-level stamp.
+- Files. review repo: `tools/composite_symbols.py`, `tools/ledger_reconcile.py` (composite pre-pass + named
+  exclusion reasons + `fill_containment.composite` block), `tests/test_composite_symbols.py` (28 tests),
+  `docs/fill_convention.md` (normative section), `docs/ledger_reconciliation.json` (regenerated; inputs now pin
+  repo-relative paths beside the sha256). Deploy: review 92f3c8e, Pages run success.
