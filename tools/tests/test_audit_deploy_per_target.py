@@ -82,8 +82,25 @@ def test_deploy_step_still_runs_after_an_upstream_failure(deploy_step):
 def test_deploy_step_runs_sequentially(deploy_code):
     assert "ThreadPoolExecutor" not in deploy_code and "as_completed" not in deploy_code, (
         "parallel FTP to three hosts makes partial success the norm when one host is slow")
-    assert "for site, deploy_fn in DEPLOY_TARGETS:" in deploy_code
+    assert deploy_code.count("for spec in TARGET_SPECS:") == 2, (
+        "one sequential pass for the payload, one for the bulk files")
     assert deploy_code.count("deploy_fn(target)") == 1
+
+
+def test_critical_payload_is_published_before_the_bulk_deploy(deploy_code):
+    """Run 48053297636 was cancelled mid-push and left two mirrors stale.
+
+    dashboard_data.json is uploaded last inside every target (deferred 2026-05-19
+    so 28 MB cannot exhaust the session before the small critical files), so a
+    cancel anywhere in the ~10 minute push leaves the freshness-critical file
+    for last. It must therefore be published to every target FIRST.
+    """
+    priority = deploy_code.index("Phase 1 — priority publish")
+    bulk = deploy_code.index("Phase 2 — full per-target deploy")
+    assert priority < bulk, "the payload pass must run before the bulk deploy"
+    assert "PRIORITY payload published" in deploy_code
+    assert "already published by the priority pass" in deploy_code, (
+        "the bulk deploy must skip the duplicate 28 MB upload")
 
 
 def test_failed_target_emits_a_named_error(deploy_code):

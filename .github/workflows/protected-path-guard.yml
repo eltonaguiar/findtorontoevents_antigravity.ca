@@ -12,6 +12,10 @@ name: Protected Path Guard
 #
 # Tool: tools/protected_path_guard.py   Tests: tests/test_protected_path_guard.py
 #
+# Range: a PR is judged from the MERGE-BASE of its base and head. The base sha is
+# a branch tip that moves while the PR is open, so it reports main's own later
+# additions as deletions by the branch (13 phantoms on run 47881516576).
+#
 # This never blocks a push retroactively -- the bad commit already landed. It
 # turns a silent deletion into a red check that names the paths and the commit.
 
@@ -53,24 +57,65 @@ jobs:
 
       - name: Resolve the range this push or PR introduced
         id: rng
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
+            event_base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
           else
-            base="${{ github.event.before }}"
+            event_base="${{ github.event.before }}"
             head="${{ github.event.after }}"
           fi
+
+          base="$event_base"
+
+          # Anchor a PR on the MERGE-BASE, not on pull_request.base.sha.
+          # base.sha is the tip of the base branch and it keeps moving while the PR
+          # is open, so it reports every file main gained after the fork as a
+          # deletion by the branch -- 13 phantoms on run 47881516576 (PR #1549).
+          #
+          # The checkout is depth-1 and has already materialised the PR head (the
+          # `ref:` above), so try `git merge-base` first and fall back to the
+          # compare API, which returns merge_base_commit without needing ancestry
+          # or a deep clone of a 371k-commit repo.
+          # tools/protected_path_guard.py re-anchors on its own too; this step is
+          # what makes that resolution POSSIBLE in a shallow checkout, not what
+          # performs it.
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${event_base//0/}" ]; then
+            fork="$(git merge-base "$event_base" "$head" 2>/dev/null || true)"
+            if [ -z "$fork" ] && command -v gh >/dev/null 2>&1; then
+              fork="$(gh api \
+                "repos/${{ github.repository }}/compare/${event_base}...${head}" \
+                --jq .merge_base_commit.sha 2>/dev/null || true)"
+            fi
+            if [ -n "$fork" ]; then
+              echo "fork point $fork (pull_request.base.sha is the branch tip $event_base)"
+              base="$fork"
+            else
+              echo "::warning::no merge-base for ${event_base:0:10}...${head:0:10}; judging from the base tip, which is the un-anchored range"
+            fi
+          fi
+
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "range: ${base:-<none>}..${head:-<none>}"
 
-      - name: Fetch base commit (single shallow fetch, not a full clone)
+      - name: Fetch base commit and enough history to find the merge base
+        id: mb
         if: ${{ steps.rng.outputs.base != '' }}
         run: |
           set -euo pipefail
           base="${{ steps.rng.outputs.base }}"
+          head="${{ steps.rng.outputs.head }}"
+          # Shas only: `github.event.pull_request.head.ref` is attacker-controlled
+          # (a fork may name its branch anything), so it must never be interpolated
+          # into a shell script - actionlint flags it and it is a real injection path.
+          # Deepening by sha needs no ref at all.
+          case "$base$head" in
+            *[!0-9a-f]*) echo "::error::range endpoints are not hex shas"; exit 2 ;;
+          esac
           if [ -z "${base//0/}" ]; then
             echo "Base is the all-zero sha (first push on this ref) -- nothing to compare."
             exit 0
@@ -80,6 +125,27 @@ jobs:
           # undecidable rather than inventing a failure.
           git fetch --no-tags --depth=1 origin "$base" \
             || echo "::warning::base commit $base is not fetchable; guard will skip this range"
+          # On pull_request the range start is base.sha = the base branch TIP at
+          # event time, NOT the commit this branch was cut from. Anything another
+          # agent added to the base branch after the cut is absent from the head,
+          # so a base-tip two-dot diff reports it as DELETED and fails PRs that
+          # touched nothing protected (kanban t_4db13b88). The range a PR really
+          # introduced is merge-base(base, head)..head, which needs shared
+          # history on BOTH sides -- a depth-1 checkout cannot answer it.
+          # Deepen in steps and stop as soon as it resolves: the common case is
+          # one extra fetch, not a 371k-commit clone.
+          for depth in 50 150 400 1000; do
+            if git merge-base "$base" "$head" >/dev/null 2>&1; then break; fi
+            git fetch --no-tags --deepen="$depth" origin "$base" >/dev/null 2>&1 || true
+            git fetch --no-tags --deepen="$depth" origin "$head" >/dev/null 2>&1 || true
+          done
+          mb="$(git merge-base "$base" "$head" 2>/dev/null || true)"
+          echo "merge_base=$mb" >> "$GITHUB_OUTPUT"
+          if [ -n "$mb" ]; then
+            echo "merge base: $mb (base tip $base, head $head)"
+          else
+            echo "::warning title=protected-path-guard-no-merge-base::no merge base between $base and $head, so the range is measured from the base tip and may name files added to the base branch after this PR branched"
+          fi
 
       - name: Unit tests (stdlib only, no install)
         run: python3 tests/test_protected_path_guard.py
@@ -95,4 +161,5 @@ jobs:
           # and an unfetchable base (force-push/deleted ref, warned above).
           python3 tools/protected_path_guard.py \
             --base "${{ steps.rng.outputs.base }}" \
-            --head "${{ steps.rng.outputs.head }}"
+            --head "${{ steps.rng.outputs.head }}" \
+            --merge-base "${{ steps.mb.outputs.merge_base }}"
