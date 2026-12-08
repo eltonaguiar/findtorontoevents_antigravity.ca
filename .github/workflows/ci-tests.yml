@@ -20,8 +20,14 @@ name: CI Tests
       - 'alpha_engine/**/*.py'
       - 'audit_trail/*.py'
       - 'audit_trail/**/*.py'
-      - 'audit_dashboard/template.html'
-      - 'audit_dashboard/dashboard_enhancements.js'
+      # Any dashboard page or script, not just the two filenames that existed
+      # when this filter was written: audit2.html and hc_filter.js were invisible
+      # to this gate, so tests policing them never re-ran on their edits (t_87762ba5).
+      # SINGLE-LEVEL on purpose - audit_dashboard/data/*.json is committed hourly by
+      # the dashboard itself, and a recursive glob would re-trigger this suite on
+      # every one of those commits (the storm this filter exists to prevent).
+      - 'audit_dashboard/*.html'
+      - 'audit_dashboard/*.js'
       - 'tests/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
@@ -52,8 +58,14 @@ name: CI Tests
       - 'alpha_engine/**/*.py'
       - 'audit_trail/*.py'
       - 'audit_trail/**/*.py'
-      - 'audit_dashboard/template.html'
-      - 'audit_dashboard/dashboard_enhancements.js'
+      # Any dashboard page or script, not just the two filenames that existed
+      # when this filter was written: audit2.html and hc_filter.js were invisible
+      # to this gate, so tests policing them never re-ran on their edits (t_87762ba5).
+      # SINGLE-LEVEL on purpose - audit_dashboard/data/*.json is committed hourly by
+      # the dashboard itself, and a recursive glob would re-trigger this suite on
+      # every one of those commits (the storm this filter exists to prevent).
+      - 'audit_dashboard/*.html'
+      - 'audit_dashboard/*.js'
       - 'tests/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
