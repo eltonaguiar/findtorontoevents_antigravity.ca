@@ -452,6 +452,68 @@ def test_a_row_that_claims_no_basis_gets_no_overlap_candidate(tmp_path, monkeypa
     assert row["t_claimed_basis"] is None
 
 
+def test_published_t_never_falls_back_to_a_legacy_t_stat():
+    """t_stat is a submission-era alias the mint never writes. A row with no
+    admissible t must publish none, not the alias's 0.0."""
+    assert X.published_of({"n": 1, "t": None, "t_stat": 0.0})["t"] is None
+    assert X.published_of({"n": 6, "t": None, "t_stat": 3.0})["t"] is None
+    # ... and the canonical field is still read when it exists.
+    assert X.published_of({"n": 6, "t": 3.0, "t_stat": 9.9})["t"] == 3.0
+
+
+def test_published_win_rate_is_the_minted_field_not_a_legacy_alias():
+    ev = {"n": 841, "winrate_pct": 60.64, "win_rate": 61.2,
+          "winrate_claim_pct": 61.2}
+    got = X.published_of(ev)
+    assert got["win_rate_pct"] == 60.64
+    assert got["win_rate_claim_pct"] == 61.2
+    assert got["win_rate_aliases"] == {"win_rate": 61.2}
+
+
+def test_t_at_n_lt_2_is_drift_even_though_a_number_is_published(tmp_path, monkeypatch):
+    """A one-trade ledger has no dispersion: a published t there is a claim the
+    ledger cannot support, and it is reported as its own gap."""
+    tr = [trade(row_id="ONE-1", net=1.0, entry="2026-01-01T14:30:00Z",
+                exit_utc="2026-01-01T20:00:00Z")]
+    hr = hub_row("ONE-1", n=1, mean=1.0, t=0.0, pf=None, n_clusters=1,
+                 design_effect=1.0, win_rate=100.0)
+    patch(tmp_path, monkeypatch, tr, [hr])
+    row = X.reconcile()["rows"][0]
+    assert row["verdict"] == "DRIFT"
+    assert [g["stat"] for g in row["gaps"]] == ["t_at_n_lt_2"]
+
+
+def test_a_legacy_win_rate_alias_disagreeing_with_the_minted_rate_is_a_gap(
+        tmp_path, monkeypatch):
+    """One win rate per row: the canonical winrate_pct reconciles, but a legacy
+    alias still publishing the submission's claim must be reported."""
+    tr = clustered_trades()
+    d = X.derive(tr)
+    hr = hub_row(n=6, mean=d["mean_net_pct"], t=d["t_clustered"], pf=d["pf"],
+                 n_clusters=d["n_clusters"], design_effect=d["design_effect"],
+                 win_rate=61.2,
+                 extra_ev={"winrate_pct": d["win_rate_pct"],
+                           "winrate_claim_pct": 61.2})
+    patch(tmp_path, monkeypatch, tr, [hr])
+    row = X.reconcile()["rows"][0]
+    assert row["verdict"] == "DRIFT"
+    assert [g["stat"] for g in row["gaps"]] == ["win_rate_alias"]
+    gap = row["gaps"][0]
+    assert gap["alias"] == "win_rate" and gap["published"] == 61.2
+    assert gap["rederived"] == pytest.approx(d["win_rate_pct"])
+
+
+def test_a_fraction_alias_that_is_the_same_rate_is_not_a_gap(tmp_path, monkeypatch):
+    tr = clustered_trades()
+    d = X.derive(tr)
+    hr = hub_row(n=6, mean=d["mean_net_pct"], t=d["t_clustered"], pf=d["pf"],
+                 n_clusters=d["n_clusters"], design_effect=d["design_effect"],
+                 win_rate=round(d["win_rate_pct"] / 100.0, 3),
+                 extra_ev={"winrate_pct": d["win_rate_pct"]})
+    patch(tmp_path, monkeypatch, tr, [hr])
+    assert X.reconcile()["rows"][0]["verdict"] == "MATCH"
+
+
 def test_win_rate_accepts_fraction_or_percent_units(tmp_path, monkeypatch):
     tr = clustered_trades()
     d = X.derive(tr)

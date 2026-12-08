@@ -116,6 +116,14 @@ Built directly from the hub (`strategy_hub.trade_records`) and compared row by r
 > 29 of the 31 moved to MATCH; `HERMES-N01` and `HERMES-N04` stay DRIFT on the
 > win rate that their t gap had masked. The four remaining rows are named in
 > [`updates/2026-12-08-overlap-adjusted-t-basis.md`](2026-12-08-overlap-adjusted-t-basis.md).
+>
+> **5b/5c resolved (2026-12-08, card t_08de36e6):** the three claimed win rates
+> and the n=1 `t=0.0` are fixed - the legacy aliases publish the ledger's rate,
+> the submission's number stays as `winrate_claim_pct`, and `t_stat` is gone
+> from the data and from the mint. On top of this PR the census is **MATCH 238 /
+> DRIFT 0**. See
+> [`updates/2026-12-08-publish-one-winrate-per-row.md`](2026-12-08-publish-one-winrate-per-row.md).
+>
 > Everything below is the state this PR left behind, kept as written.
 
 At the time this PR was cut, `python tools/hub_ledger_export.py --check` exited 2
@@ -178,12 +186,20 @@ re-derived from the ledger.
 `HERMES-N07` - published 56.8 %, ledger 56.02 % (`winrate_claim_pct` vs
 `winrate_pct`). Its clustered t reproduces exactly; only the win rate differs.
 
+**Fixed** (card `t_08de36e6`): the legacy `win_rate` alias now publishes the
+ledger's 56.02 %, the submission's 56.8 % stays as `winrate_claim_pct`, and the
+mint refuses to carry an alias that disagrees. The row reconciles MATCH.
+
 ### 5c. 1 row publishes a t where no statistic exists
 
 `TLT_OVERSOLD_BOUNCE` - `n=1`, `evidence.t = None`, `t_source = "undefined
 (single entry-date cluster)"`, yet the row carries a legacy `evidence.t_stat =
 0.0` and the reconciler reads the published t as **0.0**. A one-trade ledger has
 no t; publishing 0.0 says "measured, no effect".
+
+**Fixed** (card `t_08de36e6`): `t_stat` is removed from the row and from the
+mint, `published_of()` no longer falls back to it, and a published t at n<2 is
+now its own reported gap (`t_at_n_lt_2`). The row reconciles MATCH.
 
 These three groups are pre-existing and out of this card's scope (they are not
 flat-export drift). They are named here so the canary's remaining red is
@@ -199,7 +215,8 @@ explained row by row.
   submissions, which now carry the four bond ledgers, so the page catches up on
   its next run with the same content.
 * **Win-rate claims** (5a/5b) and the `t=0.0` single-trade row (5c) are recorded
-  here, not changed.
+  here; card `t_08de36e6` then fixed them (see
+  `updates/2026-12-08-publish-one-winrate-per-row.md`).
 
 ## 7. Verification
 

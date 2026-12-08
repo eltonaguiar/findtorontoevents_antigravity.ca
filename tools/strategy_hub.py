@@ -638,6 +638,159 @@ def cluster_t_block(trades, row_id=None, use_overlap=True):
     return out
 
 
+#: Submission-era aliases for the win rate. The mint publishes exactly one rate
+#: (`winrate_pct`); an alias may survive only when it reproduces that rate in its
+#: own unit.
+WIN_RATE_ALIASES = ("win_rate", "win_pct", "win_rate_pct", "wr")
+
+#: An alias is judged with the same tolerance hub_ledger_export applies to any
+#: published statistic (1e-3 relative, 0.005 absolute): a 1-decimal display
+#: rounding agrees, a submission's claim does not. test_hub_published_stats.py
+#: pins these two numbers against the reconciler's so they cannot drift apart.
+WIN_RATE_REL_TOL = 1e-3
+WIN_RATE_ABS_TOL = 0.005
+
+
+def publish_t_block(ev, tb):
+    """Publish cluster_t_block()'s answer as the row's ONLY significance number.
+
+    `t` is None when the ledger cannot carry one (n<2, or every entry on one
+    date). `t_stat` is a submission-era alias this mint never wrote:
+    TLT_OVERSOLD_BOUNCE published t=None beside a legacy t_stat=0.0 for a n=1
+    book, and any reader that fell back to the alias published "measured, no
+    effect" from a single trade. Drop the alias here so a regen cannot resurrect
+    it, and never publish a t from a sample smaller than two observations.
+    """
+    ev["t"] = tb.get("t") if (tb.get("n") or 0) >= 2 else None
+    ev["t_iid"] = tb.get("t_iid")
+    if tb.get("t_iid_suppressed"):
+        ev["t_iid_suppressed"] = tb["t_iid_suppressed"]
+    else:
+        ev.pop("t_iid_suppressed", None)
+    ev["t_source"] = tb.get("t_source")
+    ev["n_clusters"] = tb.get("n_clusters")
+    ev["distinct_entry_dates"] = tb.get("distinct_entry_dates")
+    ev["design_effect"] = tb.get("design_effect")
+    ev.pop("t_stat", None)
+
+
+def win_rate_alias_agrees(v, wr):
+    """Does a legacy alias publish `wr` in its own unit, within rounding?
+
+    Fractions (<=1.0 against a percent rate >=5) are converted before the
+    comparison. The tolerance is the reconciler's, so an alias this function
+    accepts can never be a DRIFT row.
+    """
+    if not isinstance(v, (int, float)) or wr is None:
+        return False
+    vp = float(v) * 100.0 if (float(v) <= 1.0 and wr >= 5.0) else float(v)
+    d = abs(vp - wr)
+    return d <= WIN_RATE_ABS_TOL + 1e-9 or d <= WIN_RATE_REL_TOL * max(abs(vp), abs(wr))
+
+
+def reconcile_win_rate_aliases(ev, wr):
+    """Keep every surviving win-rate alias equal to the ledger rate.
+
+    An alias that already reproduces `wr` in its own unit (percent, or the 0-1
+    fraction some agents submit) is left byte-identical - a 1-decimal display
+    rounding is the same published rate, not a second claim. One that publishes
+    a different number was a submission claim: it is replaced here with the
+    ledger's rate at the mint's precision. The submitted number is not lost -
+    it lives in winrate_claim_pct / winrate_note / headline_winrate_pct.
+    """
+    for k in WIN_RATE_ALIASES:
+        v = ev.get(k)
+        if not isinstance(v, (int, float)):
+            continue
+        if win_rate_alias_agrees(v, wr):
+            continue
+        ev[k] = round(wr / 100.0, 3) if (float(v) <= 1.0 and wr >= 5.0) else wr
+
+
+def publish_win_rate(ev, row, nets):
+    """Derive and publish the row's one win rate from its own net ledger.
+
+    A submitter's winrate_pct can be computed on GROSS returns, over a
+    different sample, or left over from a pre-dedupe ledger. Observed
+    2026-12-07: 3 of the 5 rows that shipped one disagree with their own trades
+    by up to 7.1 pp, and R6_crypto_rp_mom_top3 published exactly its GROSS rate
+    (55.42%) while every other statistic on the row is net. Derive the canonical
+    rate from the deduped net ledger; keep the submission's number, when it
+    existed, as winrate_claim_pct so the withdrawal is auditable.
+    """
+    n = len(nets)
+    if not n:
+        return None
+    _wr_claim = None
+    _wv_prev = ev.get("winrate_claim_pct")
+    if isinstance(_wv_prev, (int, float)):
+        _wr_claim = float(_wv_prev)
+    if _wr_claim is None:
+        for _wk in ("winrate_pct", "win_pct", "win_rate_pct", "win_rate", "wr"):
+            _wv = ev.get(_wk)
+            if isinstance(_wv, (int, float)):
+                _wr_claim = float(_wv)
+                break
+    wr = round(100.0 * sum(1 for v in nets if v > 0) / n, 2)
+    ev["winrate_pct"] = wr
+    # One win rate per row: the claim is captured above, so no legacy alias may
+    # keep publishing the number it came from.
+    reconcile_win_rate_aliases(ev, wr)
+    if _wr_claim is not None:
+        ev["winrate_claim_pct"] = round(_wr_claim, 2)
+        if abs(_wr_claim - wr) > 0.5:
+            ev["headline_winrate_pct"] = round(_wr_claim, 2)
+            ev["ledger_vs_headline_winrate"] = round(wr - _wr_claim, 2)
+            # 28 rows shipped a 0-1 FRACTION into a field this hub reads as a
+            # percentage (0.37 meaning 37%), so the note names the unit error
+            # instead of implying the submitter measured something different.
+            if _wr_claim <= 1.0 and wr >= 5.0:
+                ev["winrate_unit_error"] = True
+                ev["winrate_note"] = (
+                    "submitted win rate %s is a 0-1 fraction, not a percentage - "
+                    "this field is read as percent, so it would have shown %.2f%%; "
+                    "the ledger's %.2f%% over %d net trades is published"
+                    % (_wr_claim, _wr_claim, wr, n))
+            else:
+                ev["winrate_note"] = (
+                    "submitted win rate %.2f%% disagrees with the ledger's %.2f%% "
+                    "(net, %d trades); the ledger rate is published"
+                    % (_wr_claim, wr, n))
+        # Normalise the unit BEFORE judging the claim (see
+        # HEADLINE_WINRATE_TOL_PP): a 0-1 fraction and a percentage that agree
+        # are NOT a disagreement, and flagging them would put 28 false chips on
+        # the page. Only a genuine gap beyond the tolerance is published.
+        _wr_is_frac = (_wr_claim <= 1.0 and wr >= 5.0)
+        _wr_norm = round(_wr_claim * 100.0, 2) if _wr_is_frac else round(_wr_claim, 2)
+        _wr_delta = round(wr - _wr_norm, 2)
+        if abs(_wr_delta) <= HEADLINE_WINRATE_TOL_PP and row is not None:
+            row.pop("winrate_mismatch", None)
+        if abs(_wr_delta) > HEADLINE_WINRATE_TOL_PP and row is not None:
+            row["winrate_mismatch"] = {
+                "submitted_pct": round(_wr_claim, 2),
+                "submitted_unit": ("fraction" if _wr_is_frac else "percent"),
+                "submitted_pct_normalized": _wr_norm,
+                "ledger_pct": wr,
+                "ledger_n": n,
+                "delta_pp": _wr_delta,
+                "tolerance_pp": HEADLINE_WINRATE_TOL_PP,
+            }
+    # A submitted Wilson lower bound inherits the same claim's error; recompute
+    # it from the ledger rate so the two published numbers cannot disagree.
+    if "wilson95_lower_winrate_pct" in ev and n > 0:
+        _p = wr / 100.0
+        _z = 1.959963984540054
+        _den = 1.0 + _z * _z / n
+        _cen = (_p + _z * _z / (2.0 * n)) / _den
+        _half = _z * ((_p * (1 - _p) / n + _z * _z / (4.0 * n * n)) ** 0.5) / _den
+        _wold = ev.get("wilson95_lower_winrate_pct")
+        _wnew = round(max(0.0, _cen - _half) * 100, 2)
+        ev["wilson95_lower_winrate_pct"] = _wnew
+        if isinstance(_wold, (int, float)) and abs(_wold - _wnew) > 0.05:
+            ev["wilson95_lower_claim_pct"] = _wold
+    return wr
+
+
 def clustered_stats(trades, row_id=None):
     """Trade-level t, entry-date clustered t, and the cluster count.
 
@@ -2528,16 +2681,10 @@ def reclassify_from_trades(rows, default_tier=None):
             headline_mean = _sub.get("mean_net_pct")
             headline_n = _sub.get("n")
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
-            ev["t"] = _tb.get("t")
-            ev["t_iid"] = _tb.get("t_iid")
-            if _tb.get("t_iid_suppressed"):
-                ev["t_iid_suppressed"] = _tb["t_iid_suppressed"]
-            else:
-                ev.pop("t_iid_suppressed", None)
-            ev["t_source"] = _tb.get("t_source")
-            ev["n_clusters"] = _tb.get("n_clusters")
-            ev["distinct_entry_dates"] = _tb.get("distinct_entry_dates")
-            ev["design_effect"] = _tb.get("design_effect")
+            # One publisher for the significance block, shared with
+            # recompute_status_from_ledger(): t is the only field a reader may
+            # trust, t_stat is never written and never resurrected.
+            publish_t_block(ev, _tb)
             # The declared analysis window is a submission claim; the ledger is
             # evidence. Publish the ledger span for every row, and when a DATED
             # declared window contradicts it by more than a month, show the ledger
@@ -2574,78 +2721,10 @@ def reclassify_from_trades(rows, default_tier=None):
             _l = abs(sum(v for v in nets if v <= 0))
             pf = round(_w / _l, 2) if _l else None
             ev["pf"] = pf
-            # Win rate is the same kind of claim as the headline mean: a submitter's
-            # winrate_pct can be computed on GROSS returns, over a different sample, or
-            # left over from a pre-dedupe ledger. Observed 2026-12-07: 3 of the 5 rows
-            # that shipped one disagree with their own trades by up to 7.1 pp, and
-            # R6_crypto_rp_mom_top3 published exactly its GROSS rate (55.42%) while
-            # every other statistic on the row is net. Derive the canonical rate from
-            # the deduped net ledger and keep the submission's number, when it existed,
-            # as winrate_claim_pct so the withdrawal is auditable.
-            _wr_claim = None
-            _wv_prev = ev.get("winrate_claim_pct")
-            if isinstance(_wv_prev, (int, float)):
-                _wr_claim = float(_wv_prev)
-            if _wr_claim is None:
-                for _wk in ("winrate_pct", "win_pct", "win_rate_pct", "win_rate", "wr"):
-                    _wv = ev.get(_wk)
-                    if isinstance(_wv, (int, float)):
-                        _wr_claim = float(_wv)
-                        break
-            wr = round(100.0 * sum(1 for v in nets if v > 0) / n, 2)
-            ev["winrate_pct"] = wr
-            if _wr_claim is not None:
-                ev["winrate_claim_pct"] = round(_wr_claim, 2)
-                if abs(_wr_claim - wr) > 0.5:
-                    ev["headline_winrate_pct"] = round(_wr_claim, 2)
-                    ev["ledger_vs_headline_winrate"] = round(wr - _wr_claim, 2)
-                    # 28 rows shipped a 0-1 FRACTION into a field this hub reads as a
-                    # percentage (0.37 meaning 37%), so the note names the unit error
-                    # instead of implying the submitter measured something different.
-                    if _wr_claim <= 1.0 and wr >= 5.0:
-                        ev["winrate_unit_error"] = True
-                        ev["winrate_note"] = (
-                            "submitted win rate %s is a 0-1 fraction, not a percentage - "
-                            "this field is read as percent, so it would have shown %.2f%%; "
-                            "the ledger's %.2f%% over %d net trades is published"
-                            % (_wr_claim, _wr_claim, wr, n))
-                    else:
-                        ev["winrate_note"] = (
-                            "submitted win rate %.2f%% disagrees with the ledger's %.2f%% "
-                            "(net, %d trades); the ledger rate is published"
-                            % (_wr_claim, wr, n))
-                # Normalise the unit BEFORE judging the claim (see
-                # HEADLINE_WINRATE_TOL_PP): a 0-1 fraction and a percentage that agree
-                # are NOT a disagreement, and flagging them would put 28 false chips on
-                # the page. Only a genuine gap beyond the tolerance is published.
-                _wr_is_frac = (_wr_claim <= 1.0 and wr >= 5.0)
-                _wr_norm = round(_wr_claim * 100.0, 2) if _wr_is_frac else round(_wr_claim, 2)
-                _wr_delta = round(wr - _wr_norm, 2)
-                if abs(_wr_delta) <= HEADLINE_WINRATE_TOL_PP:
-                    s.pop("winrate_mismatch", None)
-                if abs(_wr_delta) > HEADLINE_WINRATE_TOL_PP:
-                    s["winrate_mismatch"] = {
-                        "submitted_pct": round(_wr_claim, 2),
-                        "submitted_unit": ("fraction" if _wr_is_frac else "percent"),
-                        "submitted_pct_normalized": _wr_norm,
-                        "ledger_pct": wr,
-                        "ledger_n": n,
-                        "delta_pp": _wr_delta,
-                        "tolerance_pp": HEADLINE_WINRATE_TOL_PP,
-                    }
-            # A submitted Wilson lower bound inherits the same claim's error; recompute
-            # it from the ledger rate so the two published numbers cannot disagree.
-            if "wilson95_lower_winrate_pct" in ev and n > 0:
-                _p = wr / 100.0
-                _z = 1.959963984540054
-                _den = 1.0 + _z * _z / n
-                _cen = (_p + _z * _z / (2.0 * n)) / _den
-                _half = _z * ((_p * (1 - _p) / n + _z * _z / (4.0 * n * n)) ** 0.5) / _den
-                _wold = ev.get("wilson95_lower_winrate_pct")
-                _wnew = round(max(0.0, _cen - _half) * 100, 2)
-                ev["wilson95_lower_winrate_pct"] = _wnew
-                if isinstance(_wold, (int, float)) and abs(_wold - _wnew) > 0.05:
-                    ev["wilson95_lower_claim_pct"] = _wold
+            # One win rate per row (see publish_win_rate): the ledger-derived
+            # rate is published; the submission's number survives only as a
+            # labelled claim. Same function recompute_status_from_ledger() calls.
+            wr = publish_win_rate(ev, s, nets)
             ev["headline"] = {"n": headline_n, "mean_net_pct": headline_mean,
                               "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None,
                               "pf": headline_pf}
@@ -8089,16 +8168,11 @@ def recompute_status_from_ledger(r):
     _w = sum(v for v in nets if v > 0)
     _l = abs(sum(v for v in nets if v <= 0))
     ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
-    ev["t"] = _tb.get("t")
-    ev["t_iid"] = _tb.get("t_iid")
-    if _tb.get("t_iid_suppressed"):
-        ev["t_iid_suppressed"] = _tb["t_iid_suppressed"]
-    else:
-        ev.pop("t_iid_suppressed", None)
-    ev["t_source"] = _tb.get("t_source")
-    ev["n_clusters"] = _tb.get("n_clusters")
-    ev["distinct_entry_dates"] = _tb.get("distinct_entry_dates")
-    ev["design_effect"] = _tb.get("design_effect")
+    # Same publisher as reclassify_from_trades(): a row that gains its ledger
+    # after ingest must publish the same one t and one win rate as a freshly
+    # minted row, including the legacy-alias cleanup.
+    publish_t_block(ev, _tb)
+    publish_win_rate(ev, r, nets)
     ev["pf"] = round(_w / _l, 2) if _l else None
     r["evidence"] = ev
     st = ladder(n, mean, t, ev["pf"])
@@ -8462,6 +8536,8 @@ def apply_evidence_hygiene(rows):
             ev["mean_net_pct"] = None
             ev["t"] = None
             ev["pf"] = None
+            # A rejected ledger publishes no significance number, legacy or not.
+            ev.pop("t_stat", None)
             ev["rejected_reason"] = ("placeholder ledger: %d identical trades, no "
                                      "variance to test" % len(nets))
             r["evidence"] = ev

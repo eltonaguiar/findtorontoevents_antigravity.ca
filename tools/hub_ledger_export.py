@@ -313,23 +313,36 @@ def derive(trades):
 
 
 def published_of(ev):
-    """The statistics the hub actually printed for this row, by name."""
+    """The statistics the hub actually printed for this row, by name.
+
+    Only the fields the mint writes are read. `t_stat` is a submission-era alias
+    strategy_hub never writes: TLT_OVERSOLD_BOUNCE carried t=None beside a
+    legacy t_stat=0.0 on a one-trade book, and falling back to the alias
+    published "measured, no effect" from a single observation. The canonical win
+    rate is `winrate_pct`, derived from the row's own ledger; a surviving legacy
+    alias is carried separately so a disagreement is reported as an alias, never
+    mistaken for the published rate.
+    """
     win = None
-    for k in ("win_rate", "winrate_pct", "wr"):
+    for k in ("winrate_pct", "win_rate", "wr", "win_rate_pct", "win_pct"):
         if isinstance(ev.get(k), (int, float)):
             win = ev[k]
             break
+    aliases = {k: ev[k] for k in ("win_rate", "win_pct", "win_rate_pct", "wr")
+               if isinstance(ev.get(k), (int, float))}
     return {
         "n": ev.get("n") or 0,
         "mean_net_pct": ev.get("mean_net_pct")
         if ev.get("mean_net_pct") is not None else ev.get("mean_pct"),
-        "t": ev.get("t") if ev.get("t") is not None else ev.get("t_stat"),
+        "t": _f(ev.get("t")),
         "t_iid": ev.get("t_iid"),
         "pf": ev.get("pf") if ev.get("pf") is not None else ev.get("PF"),
         "n_clusters": ev.get("n_clusters") if ev.get("n_clusters") is not None
         else ev.get("clusters"),
         "design_effect": ev.get("design_effect"),
         "win_rate_pct": win,
+        "win_rate_aliases": aliases,
+        "win_rate_claim_pct": _f(ev.get("winrate_claim_pct")),
         "t_source": ev.get("t_source"),
         # The overlap block the hub minted alongside that t (see
         # strategy_hub.cluster_t_block): the basis is only reconcilable when the
@@ -415,6 +428,19 @@ def compare(pub, der):
             gaps.append({"stat": "win_rate", "published": wr_p,
                          "rederived": wr_d})
 
+    # One win rate per row: any legacy alias that survives beside the canonical
+    # rate must be the same number in its own unit (percent, or the 0-1 fraction
+    # some agents submit). A percent-scaled alias that still publishes a claim
+    # is a gap, whether or not the claim also sits in winrate_claim_pct.
+    _wr_canon = pub.get("win_rate_pct")
+    if _wr_canon is not None:
+        for _a, _av in (pub.get("win_rate_aliases") or {}).items():
+            _a_pct = _av * 100.0 if (_av <= 1.0 and _wr_canon >= 5.0) else _av
+            if not agrees(_a_pct, _wr_canon):
+                gaps.append({"stat": "win_rate_alias", "alias": _a,
+                             "published": _av, "published_pct": _a_pct,
+                             "rederived": _wr_canon})
+
     cands = {"clustered": der.get("t_clustered"), "iid": der.get("t_iid")}
     claimed = claimed_t_basis(pub)
     if claimed == "overlap":
@@ -425,17 +451,24 @@ def compare(pub, der):
         cands["overlap"] = der.get("t_overlap")
     t_basis = None
     if pub["t"] is not None:
-        hits = [k for k, v in cands.items() if v is not None and agrees(pub["t"], v)]
-        t_basis = _basis_label(hits)
-        if not hits:
-            # Report the comparison the row actually claimed, so a mismatch
-            # shows the overlap numbers side by side instead of a clustered
-            # number the row never claimed.
-            primary = claimed if claimed in cands else "clustered"
-            gaps.append({"stat": "t", "published": pub["t"],
-                         "rederived": cands.get(primary),
-                         "claimed_basis": primary,
-                         "candidates": cands})
+        # A t needs two observations. A one-trade ledger has no dispersion to
+        # measure, so a published t at n<2 is a claim the ledger cannot support;
+        # report that instead of hunting for the basis it might have come from.
+        if (pub["n"] or 0) < 2:
+            gaps.append({"stat": "t_at_n_lt_2", "published": pub["t"],
+                         "published_n": pub["n"], "rederived": None})
+        else:
+            hits = [k for k, v in cands.items() if v is not None and agrees(pub["t"], v)]
+            t_basis = _basis_label(hits)
+            if not hits:
+                # Report the comparison the row actually claimed, so a mismatch
+                # shows the overlap numbers side by side instead of a clustered
+                # number the row never claimed.
+                primary = claimed if claimed in cands else "clustered"
+                gaps.append({"stat": "t", "published": pub["t"],
+                             "rederived": cands.get(primary),
+                             "claimed_basis": primary,
+                             "candidates": cands})
     return gaps, t_basis, cands
 
 
