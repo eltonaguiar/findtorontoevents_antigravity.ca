@@ -174,3 +174,28 @@ def test_main_still_publishes_counts_on_a_completed_census(monkeypatch, tmp_path
     assert "AUDIT workflows=2" in out
     assert "RUN_QUERY_FAILED=0" in out
     assert "JOBS_QUERY_FAILED=0" in out
+
+def test_api_json_aborts_on_the_first_exhausted_response_without_sleeping(monkeypatch, capsys):
+    """A 403 with no remaining quota must not burn the retry window.
+
+    Previously the first 403 slept the advertised reset (up to 300 s) before the
+    next loop iteration noticed the budget was gone - wall-clock spent to learn
+    what the response had already said.
+    """
+    sleeps = []
+    monkeypatch.setattr(audit_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    class _Sess:
+        calls = 0
+
+        def get(self, url, params=None, timeout=None):
+            _Sess.calls += 1
+            return _Resp(403, {"message": "API rate limit exceeded"},
+                         {"x-ratelimit-remaining": "0"})
+
+    budget = audit_mod.Budget()
+    with pytest.raises(RuntimeError, match="rate limit floor reached"):
+        audit_mod.api_json(_Sess(), "/repos/owner/repo/actions/workflows", budget)
+    assert _Sess.calls == 1
+    assert sleeps == []
+    assert "no partial census will be published" in capsys.readouterr().err

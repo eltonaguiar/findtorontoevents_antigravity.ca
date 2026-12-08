@@ -146,7 +146,7 @@ class Budget:
             self.exhausted = True
             print(
                 f"::warning::audit: rate limit floor reached (remaining={remaining}); "
-                "stopping new requests and reporting partial results",
+                "stopping the census - no partial census will be published",
                 file=sys.stderr,
             )
 
@@ -171,6 +171,12 @@ def api_json(
             budget.note(int(resp.headers.get("x-ratelimit-remaining", "")))
         except (TypeError, ValueError):
             pass
+        if budget.exhausted:
+            # The quota is gone, so a retry window cannot help: waiting out the
+            # advertised reset (up to 300 s) and then aborting only makes the run
+            # longer while telling the reader nothing new. Abort on this response
+            # instead - the census is re-run once quota is available.
+            raise RuntimeError("rate limit floor reached")
         if resp.status_code in (200, 404, 410, 451):
             try:
                 return resp.status_code, resp.json()
