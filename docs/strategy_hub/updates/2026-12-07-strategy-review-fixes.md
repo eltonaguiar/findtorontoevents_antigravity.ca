@@ -1089,3 +1089,38 @@ documentary check ledger-vintage aware.
   (b) pair/composite convention for the 834 two-leg fills; (c) FU_MULTI_TREND ledger regen; (d) V-convention
   AND dedupe-N (110 vs 790, survivors 3 vs 8) decision for the gate author; (e) T1 forward flip 2026-12-08;
   (f) make the containment documentary check ledger-vintage aware.
+
+### Cycle 66 (2026-12-07 22:12-22:40 EST) - lead (f) CLOSED: the containment harness judged a fixed count on a moving ledger, and could not measure outside $HOME
+
+- Finding. `tools/verify_fill_containment_basis.py` check C asserted that the PRE-FIX ratio formula reproduces
+  exactly 42,161 exclusions. That count belongs to a 78,585-fill vintage; the ledger and the local price panel both
+  move daily, so the assertion failed on every run after the vintage moved. Measured on this tree: rc 1,
+  `recomputed=47154 published=42161` over 84,179 stamped adjusted-basis fills. A grown ledger and a formula
+  regression produced the SAME verdict, so the check could not answer its own question.
+- Second defect, same family. `tools/ledger_reconcile.py` resolved its panels as
+  `dirname(ROOT)/diag/edge/data{,_raw}`, so only a checkout directly under the user's home could measure. Run from a
+  worktree: every symbol resolved to None, all 7 harness checks reported FAIL (the old code printed
+  `recomputed=0 published=42161`), and `os.listdir(DATA)` would raise inside `main()`. The verdict depended on where
+  the checkout sat, not on the data - the same class as the T5 rounds-path defect closed in 5c0d95b.
+- Fix. `_panel_dir(panel)`: env `LEDGER_PANEL_DIR` / `LEDGER_PANEL_DIR_RAW` -> checkout sibling -> home.
+  `price_panel` gains `available` and no longer raises on a missing dir; `fill_containment` gains `panel_available`
+  and an `unmeasurable` note so a 0/0 block cannot read as a 0% violation. Check C is vintage-aware through
+  `c_basis_check()`: exact count when the stamped-fill count matches the recorded 78,585, otherwise the RATIO form
+  (the pre-fix formula must exclude a majority and stay within 10 pp of the recorded 0.5365 share); zero stamped
+  fills returns UNMEASURABLE (exit 3), a third outcome distinct from FAIL.
+- Proof, both ways, on this tree. Pre-patch tool rc 1 (`47154` vs `42161`, reproduced). Post-patch rc 0, ratio form:
+  84,179 stamped vs 78,585 recorded, recomputed share 0.5602 vs recorded 0.5365. Simulated formula regression
+  (`old_ratio` returns 1.0): rc 1, share 0.0000 - the check still bites. Empty panel dir: new code rc 3
+  UNMEASURABLE naming the path, old code 7 FAILs. New `tests/test_verify_fill_containment_basis.py` 9/9 pass.
+- Gates on the pushed tree: publish_gate PASS, render_status_gate PASS, gate_pbo_dsr PASS, check_code_links OK
+  (296 rows / 69 paths / 0 missing), check_ledger_integrity OK (0 critical), snapshot_banner 11/13,
+  check_dsr_disclosure --strict PASS (39 counts / 61 pages). `tools/ledger_reconcile.py` re-run end-to-end from a
+  worktree reproduces 98.39% containment (84,480/85,860) and wrote no artifact.
+- Recurring item (a), rounds snapshot: ran `tools/build_trial_registry.py --from-live`. Live rounds == committed
+  snapshot (790 rows / 106,385 trials / 287 (round_id,family) pairs / 48 rounds / 0 appended), so nothing was
+  committed - the registry is current as of this run.
+- Deploy: review repo `b8f8059` on main.
+- Next: (b) pair/composite convention for 834 two-leg fills; (c) FU_MULTI_TREND ledger regen; (d) V-convention +
+  dedupe-N (110 vs 790; survivors 3 vs 8) decision; (e) T1 forward flip 2026-12-08; (g) the containment harness is
+  host-only by design (local panels) - keep it out of CI, but cite its exit code in reviews so UNMEASURABLE is
+  never reported as a failure.
