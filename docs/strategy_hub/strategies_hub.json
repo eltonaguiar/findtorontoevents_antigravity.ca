@@ -75553,7 +75553,20 @@
           "previous_dsr_sr0": null,
           "n": 43,
           "n_trials": 237
-        }
+        },
+        "cost_basis": {
+          "basis_bps_rt": 30.0,
+          "declared_bps_rt": 30.0,
+          "declared_from": "row.cost_bps_rt",
+          "measured_applied_bps": null,
+          "applied_source": "gross_pct absent on 43/43 trades - the applied cost is not measurable",
+          "status": "not_restatable_from_ledger",
+          "gross_available": false,
+          "restatement": "net_pct = gross_pct - 30/100 on every trade (43 trades)",
+          "not_restatable_reason": "gross_pct absent on 43/43 trades - the applied cost is not measurable",
+          "checked_by": "tools/check_cost_basis.py --check"
+        },
+        "cost_status": "not_restatable_from_ledger"
       },
       "status": "BLOCKED_ON_DATA",
       "status_note": "BLOCKED_ON_DATA: 43 trades carry only 6 distinct net returns (14% distinct, floors are 20 and 35%); the value -5.2846 appears 20 times, so the ledger is one number accidentally repeated rather than a measurement. No verdict is published from it - not a promotion and not a kill.",

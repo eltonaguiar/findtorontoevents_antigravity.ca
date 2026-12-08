@@ -30,11 +30,11 @@ WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 # Every action used anywhere under .github/workflows must appear here; a slug
 # that is absent is not guarded at all (see test_every_action_in_use_declares_a_floor).
 MIN_MAJOR: dict[str, int] = {
-    "actions/cache": 5,               # 11 uses
+    "actions/cache": 6,               # 11 uses  (raised 2026-12-08: #1599 moved the fleet to v6)
     "actions/checkout": 6,            # 434 uses
     "actions/deploy-pages": 4,        # 2 uses
     "actions/download-artifact": 6,   # 7 uses
-    "actions/github-script": 8,       # 6 uses
+    "actions/github-script": 9,       # 6 uses  (raised 2026-12-08: #1598 moved the fleet to v9)
     "actions/setup-node": 6,          # 8 uses
     "actions/setup-python": 6,        # 379 uses
     "actions/upload-artifact": 6,     # 63 uses
@@ -168,3 +168,33 @@ def test_workflow_dir_is_actually_scanned():
     files = workflow_files()
     assert len(files) > 100, f"expected the full workflow set, found {len(files)}"
     assert any(parse_pins(p.read_text(encoding="utf-8", errors="replace")) for p in files)
+
+
+def test_floor_tracks_the_highest_major_in_use():
+    """The floor must not fall behind usage - this is what makes it a ratchet.
+
+    test_no_workflow_pins_a_tracked_action_below_its_floor only rejects pins BELOW
+    the floor. On its own it accepts a fleet that has moved up while the floor
+    stayed put, and then accepts a later downgrade back to the old major: with a
+    floor of v6, both v7 usage and a v6 downgrade pass. This assertion closes that
+    - when a major lands, MIN_MAJOR must be raised in the same change.
+
+    The floor stays an explicit number rather than max(in use) on purpose: a
+    derived floor would let a fleet-wide downgrade lower its own guard, whereas an
+    explicit floor that is only asserted against usage can only be raised.
+    """
+    used: dict[str, int] = {}
+    for path in workflow_files():
+        for slug, major, _lineno in parse_pins(
+            path.read_text(encoding="utf-8", errors="replace")
+        ):
+            if slug in MIN_MAJOR:
+                used[slug] = max(used.get(slug, 0), major)
+    behind = [
+        f"{slug}: floor v{MIN_MAJOR[slug]} but v{mx} is in use - raise MIN_MAJOR[{slug!r}] to {mx}"
+        for slug, mx in sorted(used.items())
+        if MIN_MAJOR[slug] < mx
+    ]
+    assert not behind, (
+        "Workflow action floors are behind current usage:\n  " + "\n  ".join(behind)
+    )

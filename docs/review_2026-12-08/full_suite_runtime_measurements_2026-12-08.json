@@ -1,6 +1,6 @@
 {
   "schema": "full_suite_runtime_measurements/v1",
-  "recorded_at": "2026-12-08T13:00:00Z",
+  "recorded_at": "2026-12-08T14:10:00Z",
   "card": "t_0929fede",
   "decision_doc": "docs/review_2026-12-08/full_suite_runtime_decision_2026-12-08.md",
   "workflow": ".github/workflows/full-suite-timing.yml",
@@ -112,6 +112,58 @@
         }
       },
       "url": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/48005754053"
+    },
+    {
+      "run_id": 48063604497,
+      "sha": "24f8cbe623add8f4f3ebdc9fadc3819614ed7bfd",
+      "started_at": "2026-12-08T12:49:27Z",
+      "pytest_summary": "3 failed, 9594 passed, 74 skipped, 2 xfailed, 3 warnings in 248.49s (0:04:08)",
+      "counts": {
+        "failed": 3,
+        "passed": 9594,
+        "skipped": 74,
+        "xfailed": 2,
+        "warnings": 3
+      },
+      "selected_total": 9673,
+      "wall_clock_s": 251.5,
+      "pytest_reported_s": 248.49,
+      "job_total_s": 305,
+      "checkout_s": 23,
+      "install_s": 27,
+      "exit_code": 1,
+      "timed_out": false,
+      "failures": {
+        "buckets": {
+          "environment": 0,
+          "assertion": 2,
+          "other": 1
+        },
+        "classes": {
+          "AssertionError": {
+            "bucket": "assertion",
+            "count": 2,
+            "nodeids": [
+              "tests/test_hub_dsr_remint.py::test_published_hub_reproduces_from_its_own_ledger",
+              "tests/test_pf_registry_tournament_db.py::test_tournament_loader_transforms_db_rows"
+            ],
+            "examples": [
+              "AssertionError: 224 (assert 224 == 220)",
+              "assert 0 == 2"
+            ]
+          },
+          "ValueError": {
+            "bucket": "other",
+            "count": 1,
+            "nodeids": [
+              "tests/test_combined_book_reproduction.py::test_research_dataset_reproducible_subset"
+            ],
+            "detail": "ValueError: Invalid frequency: ME"
+          }
+        },
+        "note": "summary dedupes examples by exception class (max 20); the third nodeid comes from the full_suite_timing.log artifact"
+      },
+      "url": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/48063604497"
     }
   ],
   "comparison": {
@@ -125,11 +177,21 @@
     "per_push_gating": {
       "run_id": 48001550409,
       "sha": "49a6123",
+      "collected": 9812,
+      "deselected": 87,
+      "selected": 9725,
       "counts": {
         "passed": 9666,
         "skipped": 67,
-        "deselected": 87,
-        "xfailed": 2
+        "xfailed": 2,
+        "warnings": {
+          "py3.11": 1,
+          "py3.12": 4
+        }
+      },
+      "pytest_reported_s": {
+        "py3.11": 503.71,
+        "py3.12": 498.85
       },
       "trees": [
         "tests/",
@@ -138,10 +200,7 @@
         "tools/tests/"
       ],
       "marker_filter": "not integration and not network",
-      "wall_clock_s": [
-        498.85,
-        503.71
-      ]
+      "known_drift_deselect_entries": 69
     },
     "per_push_duration_history": {
       "source": "docs/ci_duration_history.json",
@@ -164,7 +223,8 @@
     "implemented": {
       "cron_before": "38 9 * * 1",
       "cron_after": "38 9 * * *",
-      "contract_test_updated": "tests/test_full_suite_timing_workflow.py pins daily recurrence"
+      "contract_test_updated": "tests/test_full_suite_timing_workflow.py pins daily recurrence",
+      "contract_test_verified": "46 passed locally; reverting cron to '38 9 * * 1' turns the daily-recurrence assertion red"
     },
     "revisit_triggers": [
       "timing run reports timed_out=true or hits the 1440 s budget",
@@ -175,5 +235,29 @@
       "test_pf_registry_tournament_db::test_tournament_loader_transforms_db_rows (quarantined drift, ci-tests.yml L225)",
       "test_combined_book_reproduction::test_research_dataset_reproducible_subset (pandas ME vs 2.1.4 pin, follow-up card t_02050878)"
     ]
+  },
+  "runs_analysis": {
+    "wall_clock_s": [
+      201.2,
+      279.6,
+      251.5
+    ],
+    "selected_totals": [
+      9487,
+      9506,
+      9673
+    ],
+    "spread": 1.39,
+    "conclusion": "runtime is not a function of test count (+2% tests, 201->280->252 s); single-sample timeouts are wrong by ~40%",
+    "environment_failures_total": 0,
+    "failure_population": {
+      "gate_invisible_stable": [
+        "tests/test_combined_book_reproduction.py::test_research_dataset_reproducible_subset (pytest.mark.network + integration)",
+        "tests/test_pf_registry_tournament_db.py::test_tournament_loader_transforms_db_rows (ci-tests known-drift L225)"
+      ],
+      "appeared_between_runs": [
+        "tests/test_hub_dsr_remint.py::test_published_hub_reproduces_from_its_own_ledger - AssertionError: 224 (assert 224 == 220): green at 07:01Z, red at 12:49Z; inside the gating population"
+      ]
+    }
   }
 }

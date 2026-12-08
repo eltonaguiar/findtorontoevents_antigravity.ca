@@ -165,7 +165,6 @@ def shuffle_control(price_levels: pd.DataFrame, strat_fn, n_shuffles: int = 100,
     for _ in range(n_shuffles):
         shuffled = pd.DataFrame(
             {c: rng.permutation(rets[c].dropna().values) for c in rets.columns},
-            index=rets.index[: len(rets[c].dropna())] if False else None,
         )
         # build price paths from shuffled returns, aligned to original index
         idx = price_levels.index[1:1 + len(shuffled)]

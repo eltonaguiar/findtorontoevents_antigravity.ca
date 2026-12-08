@@ -12,6 +12,7 @@ Run:  py -m audit_trail.backfill_missing_sources
 
 import json
 import sys
+import time
 from pathlib import Path
 
 try:
@@ -289,6 +290,44 @@ def backfill_predictions(cur):
     return count
 
 
+# A lost connection to the shared MySQL host is the canonical transient: the job
+# runs every two hours, so one 30-second read timeout used to red the whole run
+# and then wait two hours for the next attempt (run #2372, 2026-12-08:
+# pymysql.err.OperationalError (2013, 'Lost connection to MySQL server during
+# query (timed out)')). The backfill only INSERT IGNOREs missing rows, so
+# re-running the session is safe.
+TRANSIENT_DB_ERRORS = frozenset({2006, 2013})   # server gone away / lost connection
+DB_RETRY_ATTEMPTS = 3
+
+
+def _db_error_code(exc):
+    """The MySQL error number carried by a driver exception, or None."""
+    args = getattr(exc, "args", ()) or ()
+    return args[0] if args and isinstance(args[0], int) else None
+
+
+def _is_transient_db_error(exc):
+    return _db_error_code(exc) in TRANSIENT_DB_ERRORS
+
+
+def _with_transient_retry(fn, attempts=DB_RETRY_ATTEMPTS, sleeper=time.sleep):
+    """Run `fn()`, retrying only on a transient connection loss.
+
+    A non-transient error (auth, unknown column, syntax) is raised on the first
+    attempt: retrying those turns a clear failure into a slow one.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except Exception as exc:                      # noqa: BLE001
+            if not _is_transient_db_error(exc) or attempt == attempts:
+                raise
+            wait = 5 * attempt
+            print("  transient MySQL %s on attempt %d/%d (%s) - retrying in %ds"
+                  % (_db_error_code(exc), attempt, attempts, exc, wait))
+            sleeper(wait)
+
+
 def main():
     # Resolve credentials via tools.db_env so the 2026-05-13 rotation
     # (DB_PASS_STOCKS) is picked up. Previous hardcoded password="stocks123"
@@ -307,9 +346,15 @@ def main():
             password="", database="ejaguiar1_stocks",
         )
     creds.setdefault("connect_timeout", 30)
-    creds.setdefault("read_timeout", 30)
-    creds.setdefault("write_timeout", 30)
+    # 30s was tight for a backfill query against a remote shared host; 60s keeps
+    # a hung query from blocking forever while not tripping on a slow minute.
+    creds.setdefault("read_timeout", 60)
+    creds.setdefault("write_timeout", 60)
     creds.setdefault("autocommit", True)
+    _with_transient_retry(lambda: _run_session(creds))
+
+
+def _run_session(creds):
     conn = pymysql.connect(**creds)
     cur = conn.cursor()
 

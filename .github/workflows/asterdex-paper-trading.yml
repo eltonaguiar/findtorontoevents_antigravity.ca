@@ -23,7 +23,9 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Writer: schedule and manual runs commit generated trade data; a cancelled run loses
+  # that output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
 
 jobs:
   trade:
@@ -39,7 +41,9 @@ jobs:
     timeout-minutes: 12
     concurrency:
       group: asterdex-paper-trading-${{ github.event_name }}
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+      # Job-level block does not inherit the workflow flag; keep both false so a
+      # peer run queues instead of cancelling this one mid-commit.
+      cancel-in-progress: false
 
     steps:
       - name: Checkout repository
