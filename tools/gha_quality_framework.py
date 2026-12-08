@@ -83,7 +83,13 @@ NON_GATE_ACTION_RE = re.compile(r"^(commit|deploy|push|upload|download|mirror|pr
 # an explicit declaration that failure is tolerated: not "silent", so not a Q7 hit
 TOLERANT_DECL_RE = re.compile(
     r"optional|non[- ]fatal|non[- ]blocking|best[- ]effort|advisory|informational|"
-    r"preview|verification only|\(loud|soft[- ]fail|continue", re.I)
+    r"preview|verification only|\(loud|soft[- ]fail|continue|"
+    # 2026-12-08: a step that declares itself a measurement in its own name is a
+    # measurement, not a gate - "Time the full suite (measurement, not a gate)" and
+    # "Measure the test tree (collect-only, nothing executed)" both carry
+    # `continue-on-error: true` BY DESIGN and were reported as silent gates
+    # (2 of the 10 NEW findings in run 48129000161).
+    r"measurement|not a gate|collect-only", re.I)
 # first-party action owners: a major tag is the documented convention for them
 FIRST_PARTY_OWNERS = {"actions", "github"}
 
@@ -108,6 +114,7 @@ class Workflow:
     silent_gate_steps: List[str] = field(default_factory=list)
     has_timeout: bool = False
     job_timeouts: Dict[str, Optional[int]] = field(default_factory=dict)
+    reusable_jobs: Set[str] = field(default_factory=set)   # jobs that `uses:` a reusable workflow
     push_steps: List[str] = field(default_factory=list)
     push_has_skip_ci: bool = False
     produces: Set[str] = field(default_factory=set)
@@ -177,6 +184,15 @@ def inventory(wf: Workflow) -> None:
         for jname, job in jobs.items():
             if not isinstance(job, dict):
                 continue
+            # A job that calls a reusable workflow (`uses:`) cannot declare
+            # `timeout-minutes` - GitHub rejects the key - so its timeout lives in
+            # the callee's own job. Invoicing it as "missing" reddened the gate on
+            # every caller of ./.github/workflows/_schedule-fields.yml (7 of the 10
+            # NEW findings in run 48129000161). Reusable-call jobs are excluded from
+            # Q8; the callee is linted as its own workflow file.
+            if job.get("uses"):
+                wf.reusable_jobs.add(str(jname))
+                continue
             tmo = job.get("timeout-minutes")
             wf.job_timeouts[str(jname)] = tmo
             for step in _as_list(job.get("steps")):
@@ -214,6 +230,13 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
         # artifact producers / consumers / push detection
         for m in ARTIFACT_RE.finditer(run):
             tok = m.group(1)
+            # An absolute path is runner-local scratch (${RUNNER_TEMP}/x.md,
+            # /tmp/x.md): every run gets its own directory, so two workflows writing
+            # "the same" absolute path cannot collide. Treating them as repo
+            # artifacts produced a phantom Q5 ("2 workflows write /issue_body.md" -
+            # both are ${RUNNER_TEMP}/issue_body.md, one per run).
+            if tok.startswith("/"):
+                continue
             esc = re.escape(tok)
             # producer: the file is written or staged, e.g. `> out.json`, `>> out.json`, `git add out.json`
             if re.search(r">>?\s*\S*" + esc, run) or re.search(r"git\s+add\s+\S*" + esc, run):
@@ -668,6 +691,58 @@ jobs:
 NO_SHADOW_WF = SHADOW_WF.replace('default: "367"', 'default: ""').replace("shadow-wf", "noshadow-wf")
 
 
+# 2026-12-08 regression fixtures: the three shapes the rules misread in run
+# 48129000161. Each one is a legitimate pattern that must produce NO finding.
+REUSABLE_CALL_WF = """
+name: reusable-call
+on:
+  schedule:
+    - cron: '7 5 * * *'
+jobs:
+  fields:
+    uses: ./.github/workflows/_schedule-fields.yml
+    with:
+      schedule: ${{ github.event.schedule }}
+  work:
+    needs: [fields]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: echo hi
+"""
+
+# two workflows "writing the same" absolute path: runner scratch, not an artifact
+TEMP_WRITE_WF = """
+name: temp-wf
+on:
+  workflow_dispatch:
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compose body
+        run: |
+          { echo hello; } > "${RUNNER_TEMP}/issue_body.md"
+"""
+
+MEASUREMENT_WF = """
+name: measurement-wf
+on:
+  workflow_dispatch:
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Measure the test tree (collect-only, nothing executed)
+        continue-on-error: true
+        run: |
+          set +e
+          python3 tools/collect_test_inventory.py --collect-only tests/
+"""
+
+
 def _wf_from_text(text: str, name: str) -> Workflow:
     wf = Workflow(path=f"<fixture:{name}>")
     wf.data = yaml.safe_load(text) or {}
@@ -718,6 +793,25 @@ def self_test() -> Tuple[bool, List[str]]:
         else:
             ok = False
             log.append(f"{rule}: FAIL fired={fired} good_hit={good_hit} findings={found[:2]}")
+    # ---- regression pins for the 2026-12-08 false-positive classes.
+    # These are the exact shapes that produced "10 NEW blocking violations" in run
+    # 48129000161 while nothing was actually wrong. A rule that re-grows one of
+    # these gaps fails the self-test instead of reddening the scheduled gate.
+    guards = {
+        "PIN Q8 reusable-call job is not 'missing a timeout'":
+            not q8_missing_timeout([_wf_from_text(REUSABLE_CALL_WF, "reusable-call")]),
+        "PIN Q5 $RUNNER_TEMP scratch is not a shared artifact":
+            not q5_duplicate_producer([
+                _wf_from_text(TEMP_WRITE_WF, "temp1"),
+                _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
+            ]),
+        "PIN Q7 declared measurement is not a silent gate":
+            not q7_silent_failure([_wf_from_text(MEASUREMENT_WF, "measurement")]),
+    }
+    for name, passed in guards.items():
+        ok = ok and bool(passed)
+        log.append(f"{name}: {'PASS' if passed else 'FAIL'}")
+
     # Q3 intentionally cannot fire on GOOD_WF (it has permissions)
     return ok, log
 
