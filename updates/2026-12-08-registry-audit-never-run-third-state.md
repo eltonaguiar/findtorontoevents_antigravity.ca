@@ -53,16 +53,20 @@ The never-ran class was not deleted: a 200 with an empty run list still emits
 
 ## Before / after (re-derived tier)
 
-| | before (run 47765243096) | after (origin/main `1b1d5065`) |
+| | before (run 47765243096) | after (run 47998928942, main `3c0752ed`) |
 |---|---|---|
 | workflows inspected | 425 | **427** |
 | HIGH | 16 | 16 |
 | MED | 3 (all three `NEVER_RUN`) | **1** (`HEAD_UNCOVERED`) |
-| LOW | 51 | 56 |
-| OK | 355 | 354 |
+| LOW | 51 | 57 |
+| OK | 355 | 353 |
 | `RUN_QUERY_FAILED` | n/a (no such state) | 0 |
 | never-ran tier | `NEVER_RUN`=3 | `NEVER_RUN`=0, `PR_ONLY_NEVER_RUN`=4, `MANUAL_NEVER_RUN`=1, `NO_RUNS_REUSABLE`=2, `RUN_QUERY_FAILED`=0 (query state `verified`) |
-| API calls / logs scanned | 631 / 82 | 633 / 81 |
+| API calls / logs scanned | 631 / 82 | 633 / 80 |
+
+The production run was dispatched on the fix commit after it landed on `main`.
+A pre-push re-run at `1b1d5065` measured the same 427 workflows as OK=354/LOW=56;
+the difference is main advancing between the two, not a classification change.
 
 After rows for the three workflows:
 
@@ -88,3 +92,7 @@ Machine-readable evidence: `docs/review_2026-12-08/registry_audit_never_run_fix.
   exit code 1.`).
 * Full re-run against `origin/main` with the workflow's own arguments
   (`--log-sample 10 --job-sample 60`) completed with 427 workflow objects.
+* Production run `47998928942` (`workflow_dispatch`, head `3c0752ed73f`,
+  `conclusion: success`) published the artifact this table's "after" column is
+  taken from: never-ran tier `never_run=0`, `pr_only_never_run=4`,
+  `run_query_failed=0`, query state `verified`.
