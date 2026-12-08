@@ -46,7 +46,14 @@ permissions:
 # re-run redeploys the same content idempotently.
 concurrency:
   group: "github-pages"
-  cancel-in-progress: true
+  # Was cancel-in-progress: true in a group SHARED with deploy-bestiejob-page,
+  # so a riseoftheclaw deploy could kill a bestiejob deploy already running -
+  # measured 2026-12-08: deploy-bestiejob-page cancelled 1 of its last 5 runs.
+  # Superseding your own deploy is a choice; superseding a sibling's is not.
+  # Both publish to the same `github-pages` environment, so they must stay in
+  # one group; queue: max gives each trigger a turn instead of discarding it.
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:

@@ -1054,6 +1054,9 @@ jobs:
           # Commit the audit trail with the payload it describes.
           [ -f audit_dashboard/data/hybrid_gate_report.json ] && \
             git add audit_dashboard/data/hybrid_gate_report.json || true
+          # The deploy ledger: one record per run, attributing the published page to a
+          # payload sha256 + run id. Small by design (it holds hashes, not the payload).
+          [ -f docs/audit_deploy.json ] && git add docs/audit_deploy.json || true
           git commit -m "chore(audit-dashboard): refresh payload [skip ci]"
           # ---------------------------------------------------------------------------
           # PHASE 2: Push with merge — commit-first-then-merge (replaces rebase)
@@ -1681,6 +1684,21 @@ jobs:
           python tools/verify_audit_deploy_freshness.py \
             --max-age-hours "${{ github.event.inputs.deploy_freshness_max_age_hours || '3' }}" \
             --expect-newer-than audit_dashboard/data/dashboard_data.json
+
+      - name: Record what was deployed, where (deploy ledger)
+        # The payload bytes are .gitignored on purpose (~44MB/run would bloat history),
+        # so nothing in git could attribute a live page to a run or a payload hash. This
+        # writes the SHA256 + generated_at of what was just deployed, the run identity,
+        # and the generated_at each surface serves after the deploy. Committed below with
+        # the rest of the audit trail. Never fails the deploy: attribution that blocks a
+        # publish is worse than attribution that is one run late.
+        if: always()
+        run: |
+          set -euo pipefail
+          python tools/record_audit_deploy.py \
+            --payload audit_dashboard/data/dashboard_data.json \
+            --out docs/audit_deploy.json \
+            || echo "::warning title=audit-deploy-ledger::no payload to record for this run"
 
       - name: Verify URLs
         if: always()

@@ -45,10 +45,39 @@ self-hosted-runner:
 # the two workflows that use the key: a blanket `-ignore` would also swallow a
 # genuinely invalid `concurrency` key everywhere else, which is the failure this
 # gate exists to catch. Drop an entry when actionlint models the key.
+# This `paths` list is the ONLY `queue` exemption in the repo. It used to be
+# duplicated by a global `-ignore 'unexpected key "queue"'` flag on the lint
+# command in workflow-lint.yml; that flag was removed on 2026-12-08 because the
+# config entries already cover every file that uses the key, and the flag would
+# equally have suppressed a genuine `concurrency.queue` mistake in the other
+# 400+ workflows. `tests/test_workflow_lint_gate.py` asserts this set equals the
+# set of workflows that actually use `concurrency.queue` - an entry with no user,
+# or a user with no entry, fails the test rather than the CI run.
 paths:
   ".github/workflows/audit-dashboard.yml":
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
   ".github/workflows/copy-trader-intelligence.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/ci-tests.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-movieshows-all.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/fetch-movies-v3.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/fetch-movies.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/kimi-fetch-movies.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-riseoftheclaw.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-bestiejob-page.yml":
     ignore:
       - 'unexpected key "queue" for "concurrency" section'

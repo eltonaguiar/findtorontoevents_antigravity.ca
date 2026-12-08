@@ -1,8 +1,18 @@
 # 2026-12-02: the repo had 391 workflow files and no lint. actionlint found
-# three workflows carrying `queue: max` under `concurrency` — a GitLab key that
-# GitHub tolerates today and documents as invalid. It also found no other
-# structural error, which is why this gate can be turned on green rather than
-# shipped red: a gate that fails on day one gets disabled within a week.
+# three workflows carrying `queue: max` under `concurrency`. `queue` is a real
+# GitHub Actions key (`queue: single|max`, added 2026-05-07; `max` raises the
+# pending-run budget for the group from 1 to 100 and is invalid alongside
+# `cancel-in-progress: true`). actionlint has no schema entry for it - see
+# rhysd/actionlint#657 and #746, still open in 1.7.12 - so 1.7.7 reports it as
+# `unexpected key "queue" for "concurrency" section`.
+#
+# The exemption for the workflows that legitimately use the key lives in
+# .github/actionlint.yaml as a per-file `paths:` -> `ignore:` entry, NOT in a
+# `-ignore` flag on the command below. A `-ignore` flag is global: it would
+# swallow the same message in all 400+ files, including one where `queue` really
+# is a typo or an invalid value. The config file names the files. Adding a new
+# `concurrency.queue` user therefore needs an entry there, and
+# tests/test_workflow_lint_gate.py fails if the two sets disagree.
 #
 # shellcheck is disabled (`-shellcheck=`) on purpose. It reports 1,131 style
 # notes across these workflows (SC2086 unquoted vars, SC2015 a && b || c). Those
@@ -14,10 +24,19 @@ on:
   push:
     paths:
       - '.github/workflows/**'
+      # actionlint.yaml carries the per-file `queue` exemptions and the
+      # self-hosted labels, so editing it changes this gate's verdict: it has to
+      # re-lint. (It did on 2026-12-08 - e9863fa3 flipped the same tree from red
+      # to green without touching a workflow file.)
+      - '.github/actionlint.yaml'
+      # The contract test below asserts the exemption set and the file floor.
+      - 'tests/test_workflow_lint_gate.py'
       - 'tools/gha_*.py'
   pull_request:
     paths:
       - '.github/workflows/**'
+      - '.github/actionlint.yaml'
+      - 'tests/test_workflow_lint_gate.py'
       - 'tools/gha_*.py'
   workflow_dispatch: {}
 
@@ -49,8 +68,36 @@ jobs:
           set -euo pipefail
           bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
 
+      # 2026-12-08: this step used to print nothing on success, which made a
+      # green verdict unfalsifiable. Two runs over what looked like one tree read
+      # as identical input producing two answers - red at 07:01 (run 48007045545,
+      # commit 7ccda8b1) and silent green at 12:13 (run 48057337907, commit
+      # ebf63a8e). They were not the same input: .github/actionlint.yaml gained
+      # the scoped `queue` exemption in e9863fa3 at 07:21, 20 minutes after the
+      # red run started. Nothing in either log could say so, because the passing
+      # log was empty: "checked 420 files, clean" and "matched no files and
+      # linted empty stdin" look exactly alike.
+      #
+      # So the step now states what it inspected - binary version, file count,
+      # and a sentinel line - and fails below MIN_FILES. An empty glob is the one
+      # failure mode that is byte-identical to success; a gate that cannot rule it
+      # out is not evidence of anything.
       - name: actionlint (structural errors only)
-        run: ./actionlint -no-color -shellcheck= .github/workflows/*.yml
+        run: |
+          set -euo pipefail
+          MIN_FILES=300
+          shopt -s nullglob
+          files=(.github/workflows/*.yml)
+          shopt -u nullglob
+          count=${#files[@]}
+          echo "actionlint: $(./actionlint --version | head -n1)"
+          echo "workflow files matched: ${count} (minimum ${MIN_FILES})"
+          if (( count < MIN_FILES )); then
+            echo "::error title=actionlint-glob::expected at least ${MIN_FILES} workflow files, matched ${count} - refusing to report a green lint over (almost) nothing."
+            exit 1
+          fi
+          ./actionlint -no-color -shellcheck= "${files[@]}"
+          echo "actionlint OK on ${count} files"
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -59,6 +106,20 @@ jobs:
 
       - name: Install PyYAML
         run: pip install --quiet pyyaml
+
+      - name: No step swallows its failure silently (ratchet)
+        # 242 of the 293 `continue-on-error: true` steps in this repo emit no
+        # annotation, so a permanent breakage looks exactly like a healthy run. A
+        # step must either emit ::warning/::error/::notice, or carry an explicit
+        # `# silent-ok: <reason>` on the continue-on-error line. The existing 242
+        # are pinned in the baseline, so this gate starts GREEN and fails only on
+        # NEW silent steps; --verify also reports baseline entries that no longer
+        # match, so the debt has to shrink instead of being forgiven. Never add a
+        # baseline entry for new code.
+        run: |
+          set -euo pipefail
+          python3 tools/silent_continue_on_error.py \
+            --baseline docs/silent_continue_on_error_baseline.json --verify
 
       # HARD failure, unscoped. Minute 0 is the slot GitHub documents as the
       # busiest, so a scheduled run there is the most likely to be dropped or
