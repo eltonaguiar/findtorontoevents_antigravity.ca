@@ -1,0 +1,34 @@
+name: Queue reaper self-test (deliberate starvation harness)
+
+# Diagnostic only, workflow_dispatch only, no schedule. Dispatching it twice in
+# quick succession reproduces the starvation shape the reaper exists to end:
+# the second run enters the `queue-reaper-selftest` group and waits behind the
+# first, exactly like run 36580338652 waiting behind the `github-pages` group.
+# The reaper's force-cancel is then pointed at the waiting run to prove it ends
+# the starvation (see updates/2026-12-08-gha-queue-reaper.md).
+#
+# It does no work beyond holding a concurrency slot. `cancel-in-progress: false`
+# is deliberate: that is the configuration under test.
+on:
+  workflow_dispatch:
+    inputs:
+      hold_seconds:
+        description: 'Seconds to hold the concurrency slot'
+        required: false
+        default: '300'
+
+permissions: {}
+
+concurrency:
+  group: queue-reaper-selftest
+  cancel-in-progress: false
+
+jobs:
+  hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Hold the group
+        run: |
+          echo "run $GITHUB_RUN_ID holds queue-reaper-selftest for ${{ inputs.hold_seconds }}s"
+          sleep "${{ inputs.hold_seconds }}"
