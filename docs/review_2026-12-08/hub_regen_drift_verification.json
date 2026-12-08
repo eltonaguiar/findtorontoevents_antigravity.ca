@@ -1,0 +1,177 @@
+{
+  "schema": "hub-regen-drift-verification/v1",
+  "task": "t_b77ff146",
+  "verified_at": "2026-12-08T03:26:06Z",
+  "subject": "served strategies hub (:8099 / :8098, host 192.168.2.52) vs the committed origin/main hub",
+  "peer_claim_reviewed": {
+    "topic": "notes/2026-12-08/hermes-hub-regen-drift-verified",
+    "claim": "committed origin/main hub (00:26:58Z) keeps BD-02/04/08/10 evidence while the served hub (01:22:32Z) shows all four BLOCKED_ON_DATA n=0; the drift is committed-vs-served",
+    "verdict": "MISLEADING IN ONE FACT, CORRECT IN SUBSTANCE",
+    "correction": "No committed origin/main blob carries generated_at 2026-12-08T00:26:58Z. Enumerating every commit that touched docs/strategy_hub/strategies_hub.json since 2026-12-07T22:00Z returns exactly two payload stamps: 2026-12-07T23:06:41Z, 2026-12-08T00:01:02Z (good, BD evidence intact) and 2026-12-08T01:22:32Z (blanked). The 00:26:58Z stamp is a local regen, not a committed one. The substance holds: the committed record before the blanking carries n=105/85/143/122."
+  },
+  "served_payload": {
+    "endpoints": [
+      "http://192.168.2.52:8099/strategies_hub.json",
+      "http://192.168.2.52:8098/strategies_hub.json"
+    ],
+    "service": {
+      "unit": "strategy-hub-8099.service (systemd --user)",
+      "exec": "/usr/bin/python3 tools/serve_strategy_hub.py 8099",
+      "working_directory": "/home/eaguiar2015/findtorontoevents_antigravity.ca/.kb/hub-serve-main",
+      "refresh": "hub-serve-main-refresh.timer every 10 min -> ~/hub-serve-main-refresh.sh (fetch + checkout --detach origin/main)"
+    },
+    "before": {
+      "observed_last_modified": "Tue, 08 Dec 2026 01:24:45 GMT",
+      "generated_at": "2026-12-08T01:22:32.258004+00:00",
+      "rows": 296,
+      "served_hub_commit": "55c23c2d0d70d463a811034221160ed782b35e3b",
+      "bd_rows": {
+        "BD-02": {
+          "status": "BLOCKED_ON_DATA",
+          "n": 0
+        },
+        "BD-04": {
+          "status": "BLOCKED_ON_DATA",
+          "n": 0
+        },
+        "BD-08": {
+          "status": "BLOCKED_ON_DATA",
+          "n": 0
+        },
+        "BD-10": {
+          "status": "BLOCKED_ON_DATA",
+          "n": 0
+        }
+      },
+      "status_counts": {
+        "ELIMINATED": 96,
+        "OBSERVE": 70,
+        "ACCUMULATING": 56,
+        "BLOCKED_ON_DATA": 39,
+        "CANDIDATE": 21,
+        "RETIRED": 6,
+        "GATE": 4,
+        "QUARANTINED": 4
+      },
+      "blob_sha1": "660c0e240009e1626748a897ac8068acc12a0481",
+      "sha256": "39d0fca880cebc54b95aaa791c2bd6df56a60d039db36a4ad7e455b79d733c85"
+    },
+    "after": {
+      "generated_at": "2026-12-08T00:01:02.285207+00:00",
+      "rows": 296,
+      "served_hub_commit": "66d7c0a3dc34b9759d58384417c1a93a08fc2aae",
+      "bd_rows": {
+        "BD-02": {
+          "status": "ELIMINATED",
+          "n": 105,
+          "evidence_trades": 105,
+          "status_source": "out-of-sample split"
+        },
+        "BD-04": {
+          "status": "RETIRED",
+          "n": 85,
+          "evidence_trades": 85,
+          "status_source": "retired (auto): last closed trade 2021-01-14, 5y ago"
+        },
+        "BD-08": {
+          "status": "RETIRED",
+          "n": 143,
+          "evidence_trades": 143,
+          "status_source": "retired (auto): last closed trade 2021-12-23, 4y ago"
+        },
+        "BD-10": {
+          "status": "ELIMINATED",
+          "n": 122,
+          "evidence_trades": 122,
+          "status_source": "out-of-sample split"
+        }
+      },
+      "status_counts": {
+        "ELIMINATED": 98,
+        "OBSERVE": 70,
+        "ACCUMULATING": 56,
+        "BLOCKED_ON_DATA": 35,
+        "CANDIDATE": 21,
+        "RETIRED": 8,
+        "GATE": 4,
+        "QUARANTINED": 4
+      },
+      "blob_sha1": "4cac8661842370f13ade84afe4f7440c4f2801d1",
+      "sha256": "0d4fb58e439cf31af8b927622335b50c80e68e6a8fa5a30532a4c0bc8314a0fb"
+    },
+    "pin_state_file": "/home/eaguiar2015/findtorontoevents_antigravity.ca/.kb/hub-serve-pin.json (also served as /HUB_PAYLOAD_PIN.json)"
+  },
+  "root_cause": {
+    "generator": ".github/workflows/strategy-exploration.yml (cron '12 */6 * * *', workflow_dispatch) -> tools/cron_explore_strategies.py",
+    "sequence": [
+      "The workflow refreshes data/cache/hub_scan via yfinance period='max' on a cache-less ubuntu runner. The in-progress last bar downloads with a NaN close, which pandas writes to TLT_1d.csv as an empty field.",
+      "tools/unblock_rules.py: tlt_bars() did float(r['open']) / float(r['close']) with no guard -> 'ValueError: could not convert string to float: ''' for every bond rule.",
+      "The four rules (BD-02/04/08/10) returned no trades, so tools/unblock_rules.py rewrote docs/strategy_hub/submissions/buffy_unblocked.json from 7 rows / 243,193 B to 3 rows / 44,621 B and research/theory_lab/unblocked_ledger.json shrank by 6,428 lines.",
+      "The hub generator's dedupe keeps the highest-n copy of an id, so BD-02/04/08/10 fell back to the n=0 buffy.json copies (status BLOCKED_ON_DATA, evidence keys only {n, window}).",
+      "tools/ci_anchor_gate.py only asserts four benchmark anchor stamps, ann_method, fwd_window, OOS rows and bench method - none of which moved - so the gate passed and the workflow committed the blanked hub as 55c23c2d ('chore: strategy exploration 2026-12-08T01:23:30Z [skip ci]').",
+      "strategy-hub-8099.service served that commit verbatim, so the blanked board was published while the committed record one commit earlier still held the evidence."
+    ],
+    "ci_log_evidence": {
+      "source": "updates/strategy_exploration_2026-12-08.md at commit 55c23c2d, section '3. Previously-blocked rules on free feeds'",
+      "lines": [
+        "BD-02  ERROR ValueError: could not convert string to float: ''",
+        "BD-04  ERROR ValueError: could not convert string to float: ''",
+        "BD-08  ERROR ValueError: could not convert string to float: ''",
+        "BD-10  ERROR ValueError: could not convert string to float: ''"
+      ]
+    }
+  },
+  "fixes": {
+    "served_payload_restored": {
+      "what": "hub-serve-main-refresh.sh now fetches origin/main, force-checks out the tree, then runs $HOME/hub-serve-pin.py: if origin/main's hub fails the BD evidence check it serves the newest origin/main commit whose hub passes and records why.",
+      "why_not_regenerate_on_host": "A host regen is not a faithful reproduction of origin/main (no pbo_cscv.json -> CANDIDATEs capped to OBSERVE; different cache horizon), so it would publish a third variant instead of the committed record. The committed blob is the source of record.",
+      "self_healing": "When origin/main carries a hub that passes (e.g. after the tools/unblock_rules.py panel fix lands) the next 10-minute tick serves it and writes pinned=false.",
+      "state": "/home/eaguiar2015/findtorontoevents_antigravity.ca/.kb/hub-serve-pin.json"
+    },
+    "silent_divergence_gate": {
+      "what": "tools/ci_anchor_gate.py --check-evidence-regression [--baseline-git HEAD|--baseline-file F]: fails when a regen blanks (n -> 0) or drops a row that carried baseline evidence n >= 25, and fails closed when the baseline cannot be read.",
+      "wired_into": ".github/workflows/strategy-exploration.yml gate step (before and after the canonical-hub restore), so a blanked hub cannot be committed; the same step now also leaves the unblock artifacts out of the commit that failed the gate.",
+      "test": "tests/test_ci_anchor_gate_evidence_regression.py (7 tests, all pass)"
+    },
+    "upstream_data_fix": {
+      "pr": "#1569 fix(unblock): resolve the TLT panel via panel_paths, keep a row per rule (455 bond trades restored) - OPEN, not merged",
+      "note": "That PR's panel_bars() skips rows whose close is non-numeric, which is the line that raised here. Until it merges, main's unblock_rules.py still blanks the four bond rules on a bad panel row; the new gate is what stops that blanking from being published."
+    }
+  },
+  "verification": {
+    "served_payload_after": {
+      "command": "curl -s http://192.168.2.52:8099/strategies_hub.json | (generated_at, len(strategies), BD evidence)",
+      "generated_at": "2026-12-08T00:01:02.285207+00:00",
+      "rows": 296,
+      "bd": {
+        "BD-02": 105,
+        "BD-04": 85,
+        "BD-08": 143,
+        "BD-10": 122
+      }
+    },
+    "refresh_idempotence": {
+      "command": "systemctl --user start hub-serve-main-refresh.service (twice, incl. one timer-driven run)",
+      "result": "first run pinned to 66d7c0a3; second run logged 're-applied pin to 66d7c0a3dc34'; served payload unchanged and still carries n=105/85/143/122"
+    },
+    "gate_catches_the_defect": {
+      "command": "python tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-evidence-regression --baseline-git 66d7c0a3dc34b",
+      "result": "rc=1, 'LEDGER EVIDENCE LOST on 4 row(s)', naming BD-02 n 105 -> 0 ... BD-10 n 122 -> 0 with source buffy_unblocked.json -> buffy.json"
+    },
+    "gate_passes_the_good_hub": {
+      "command": "python tools/ci_anchor_gate.py <good-hub> --check-evidence-regression --baseline-git 66d7c0a3dc34b",
+      "result": "rc=0, '207 baseline row(s) with n>=25 examined' / 'OK (no committed ledger evidence was blanked)'"
+    },
+    "tests": "7/7 pass (python harness over tests/test_ci_anchor_gate_evidence_regression.py)"
+  },
+  "acceptance": {
+    "rows_296": true,
+    "bd_evidence_present": true,
+    "generated_at_at_least_2026_12_08T00_26_58Z": false,
+    "generated_at_note": "No committed origin/main blob carries a 00:26:58Z stamp; the newest committed payload that still holds the evidence is 2026-12-08T00:01:02Z (66d7c0a3). Serving a newer stamp would mean synthesising a payload, not republishing the committed record."
+  },
+  "not_done": [
+    "Not pushed to main (task restriction). The gate + test change is on branch fix/hub-evidence-regression-gate, PR opened.",
+    "#1569 (the tools/unblock_rules.py panel fix that stops the blanking at its source) is still open; until it merges, main's hub stays at the pre-blanking payload and the served page stays pinned."
+  ]
+}
