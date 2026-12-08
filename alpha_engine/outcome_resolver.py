@@ -89,6 +89,40 @@ except ImportError:
     _HAS_FAILOVER = False
     _failover_fetch_price = None
 
+
+# ---------------------------------------------------------------------------
+# Row identity (t_e3de3c8c)
+# ---------------------------------------------------------------------------
+def _identity_conflict(row) -> str:
+    """Reason string when the row's id names a different symbol than its payload.
+
+    Thin fail-soft wrapper over ``alpha_engine.row_identity`` so every closed-pick
+    write path in this module applies the same rule: a row whose id embeds a
+    symbol (``iso_<src>_<SYM>_<digits>`` or ``<system>::<SYM>::<stamp>``) may not
+    carry a payload for another instrument. Returns "" when the row is fine, no
+    id is embedded, or the guard cannot be imported.
+    """
+    try:
+        from alpha_engine.row_identity import identity_conflict
+
+        return identity_conflict(row)
+    except Exception:
+        return ""
+
+
+def _quarantine_identity_conflicts(rows):
+    """Drop+record identity-conflicted rows before persisting. Fail-soft."""
+    try:
+        from alpha_engine.row_identity import quarantine_rows
+
+        kept, _dropped = quarantine_rows(
+            rows, label="alpha_engine/data/closed_picks.json"
+        )
+        return kept
+    except Exception as exc:  # pragma: no cover - defensive
+        log.warning("row_identity guard failed: %s", exc)
+        return rows
+
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
@@ -2393,6 +2427,13 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                 merged = 0
                 for pick in recent_closed:
                     pid = pick.get("id", "")
+                    # Row identity (t_e3de3c8c): a payload row whose id names a
+                    # different instrument than its own payload is a chimera
+                    # from an upstream merge. Never import one into the book --
+                    # merging by id alone is what let an ARBUSDT short's exit
+                    # price publish under an NZDUSD=X label.
+                    if _identity_conflict(pick):
+                        continue
                     if pid and pid not in existing_ids:
                         # P0-A (2026-05-06): preserve score fields so
                         # closed_picks.json inherits scoring metadata.
@@ -2559,6 +2600,10 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                         closed_picks, label="closed_picks.json")
                 except Exception as _a9_err:
                     log.warning("EMITTER_DEDUP guard failed: %s", _a9_err)
+
+                # t_e3de3c8c: never persist a row whose id names another
+                # instrument than its payload carries.
+                closed_picks = _quarantine_identity_conflicts(closed_picks)
 
                 with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
                     json.dump(_sanitize(closed_picks), f, indent=2)
@@ -3053,6 +3098,8 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
         if _a9_blocked:
             log.info("EMITTER_DEDUP blocked %d duplicate re-emission(s) "
                      "(non-crypto resolved)", _a9_blocked)
+
+        closed_picks = _quarantine_identity_conflicts(closed_picks)
 
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(closed_picks, f, indent=2, default=str)
@@ -3689,6 +3736,9 @@ def _triple_barrier_save_closed_picks(picks: list[dict]) -> bool:
         else:
             existing["picks"] = picks  # type: ignore[index]
             payload = existing
+        if isinstance(payload, list):
+            payload = _quarantine_identity_conflicts(payload)
+
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, default=str)
         return True
