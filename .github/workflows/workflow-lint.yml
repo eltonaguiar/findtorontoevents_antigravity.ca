@@ -50,7 +50,12 @@ jobs:
           bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
 
       - name: actionlint (structural errors only)
-        run: ./actionlint -no-color -shellcheck= .github/workflows/*.yml
+        # actionlint has no schema entry for GitHub's concurrency `queue` key
+        # (shipped 2026-05-07). rhysd/actionlint#657 and #746 are open and 1.7.12
+        # still rejects it, so without this the gate is permanently red on a VALID
+        # key - and a permanently red lint is an absent lint. Scoped to that one
+        # message; remove when actionlint learns the key.
+        run: ./actionlint -no-color -shellcheck= -ignore 'unexpected key "queue"' .github/workflows/*.yml
 
       - name: Set up Python
         uses: actions/setup-python@v6
