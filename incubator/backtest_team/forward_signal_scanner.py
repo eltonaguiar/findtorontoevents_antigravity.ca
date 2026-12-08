@@ -2393,14 +2393,16 @@ def load_strategy_class(class_name: str, file_path: str):
     """Dynamically load a strategy class from its file"""
     full_path = ROOT / file_path
     if not full_path.exists():
-        print(f"  [ERROR] File not found: {full_path}")
+        print(f"  [SKIP] strategy file not in repo (stale registry entry): {file_path}")
         return None
 
+    mod_name = f"fwd_{class_name}"
     try:
-        spec = importlib.util.spec_from_file_location(
-            f"fwd_{class_name}", str(full_path)
-        )
+        spec = importlib.util.spec_from_file_location(mod_name, str(full_path))
         module = importlib.util.module_from_spec(spec)
+        # @dataclass/typing resolve cls.__module__ via sys.modules; without this
+        # they crash with "'NoneType' object has no attribute '__dict__'".
+        sys.modules[mod_name] = module
         spec.loader.exec_module(module)
 
         cls = getattr(module, class_name, None)
@@ -2413,6 +2415,7 @@ def load_strategy_class(class_name: str, file_path: str):
                     break
         return cls
     except Exception as e:
+        sys.modules.pop(mod_name, None)
         print(f"  [ERROR] Loading {class_name}: {e}")
         return None
 
