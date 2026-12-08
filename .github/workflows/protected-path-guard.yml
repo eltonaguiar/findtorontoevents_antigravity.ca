@@ -50,7 +50,7 @@ jobs:
         # On pull_request, the default checkout is the MERGE ref, so
         # event.pull_request.head.sha is not in the tree and the guard would
         # have nothing to resolve on the head side. Pin the head explicitly.
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}

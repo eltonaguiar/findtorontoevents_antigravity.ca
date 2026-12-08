@@ -16,7 +16,7 @@ Date: 2026-02-16
 
 import sys
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import logging
 
@@ -220,7 +220,7 @@ class LiveTradingPipeline:
                 'startDate': '2026-02-16',
                 'startingCapital': 10000,
                 'status': 'ACTIVE',
-                'lastUpdated': datetime.now().isoformat() + 'Z',
+                'lastUpdated': datetime.now(timezone.utc).isoformat(),
                 'updateFrequency': 'Every 15 minutes'
             },
             'algorithms': algorithms_output,

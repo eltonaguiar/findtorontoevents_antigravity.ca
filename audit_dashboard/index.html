@@ -1036,7 +1036,15 @@ a:hover { text-decoration: underline; }
       // mistaken for each other again (external review v3, "H-119 two vintages").
       var vt = document.getElementById('rsi5070-vintage');
       if (vt) vt.textContent = d.generated_at
-        ? 'live \u00b7 sidecar ' + String(d.generated_at).slice(0,16).replace('T',' ') + 'Z'
+        ? 'live \u00b7 sidecar ' + (function (iso) {
+            // The sidecar stamp may carry an offset (+00:00, -05:00).
+            // Slicing 16 chars and appending 'Z' would print a LOCAL wall
+            // clock labelled UTC (kanban t_808df6f2). Convert, then print.
+            var s = String(iso).trim();
+            if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) s += 'Z';
+            var t = Date.parse(s);
+            return isNaN(t) ? s : new Date(t).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
+          })(d.generated_at)
         : 'live \u00b7 sidecar (undated)';
     })
     .catch(function(){

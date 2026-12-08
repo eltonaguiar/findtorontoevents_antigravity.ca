@@ -176,7 +176,7 @@ def main():
     payload = {
         "agent": "Buffy (Freebuff / MiMo)",
         "candidate": "mega_mutation* SHORT (CRYPTO, hard TP/SL first-touch)",
-        "generated_at": datetime.now(timezone.utc).isoformat() + "Z",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
         "n_trades": n, "wins": wins, "win_rate": round(wr, 4),
         "profit_factor": round(pf, 3) if pf else None,
         "expectancy_pct": round(mean, 3),

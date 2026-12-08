@@ -444,6 +444,23 @@ def badge(t):
     return "<span class='%s'>%s</span>" % (tone, html.escape(v))
 
 
+def horizon_line(t):
+    """The FROZEN deadline for this test, as page text.
+
+    One derivation for every renderer: `rows_html` (the table) and `render()` (the
+    cards the published page actually uses) must print the same string, and a test
+    with no filed block must say so instead of silently showing only the pace date.
+    Measured 2026-12-08: the block was published in the JSON but `render()` printed
+    nothing, so the page a reader sees still had only the realized-pace projection.
+    """
+    hz = t.get("horizon") or {}
+    if hz.get("end_date"):
+        return ("<span class='sub'>fixed horizon %s (%s d, %s)</span>"
+                % (html.escape(str(hz["end_date"])), hz.get("horizon_days"),
+                   html.escape(str(hz.get("method")))))
+    return "<span class='lag'>fixed horizon UNKNOWN &mdash; no filed horizon block</span>"
+
+
 def rows_html(tests):
     out = []
     for t in tests:
@@ -457,16 +474,9 @@ def rows_html(tests):
                 pr["eta_days"], pr.get("rate_per_day"))
         if pr.get("pace_note"):
             eta = "<span class='lag'>%s</span>" % html.escape(pr["pace_note"])
-        hz = t.get("horizon") or {}
-        if hz.get("end_date"):
-            # The pace date above MOVES with realized progress; this one is filed and
-            # frozen. Printed together so a reader can tell a projection from a deadline.
-            eta += ("<br><span class='sub'>fixed horizon %s (%s d, %s)</span>"
-                    % (html.escape(str(hz["end_date"])), hz.get("horizon_days"),
-                       html.escape(str(hz.get("method")))))
-        else:
-            eta += ("<br><span class='lag'>fixed horizon UNKNOWN &mdash; no filed "
-                    "horizon block</span>")
+        # The pace date above MOVES with realized progress; this one is filed and
+        # frozen. Printed together so a reader can tell a projection from a deadline.
+        eta += "<br>" + horizon_line(t)
         p = t.get("params") or {}
         gate_cells = "".join(
             "<span class='%s'>%s</span>" % (
@@ -526,7 +536,7 @@ def render(doc):
             "%s<div class='grid'><div><b>Expected</b> (in-sample, selection-inflated)%s</div>"
             "<div><b>Realized</b> (forward, the only out-of-sample read)</div>"
             "<div><b>Pace</b><br>started %s &middot; open %d d &middot; last closed %s<br>"
-            "%s</div><div><b>Verdict</b><br>%s</div></div></div>"
+            "%s<br>%s</div><div><b>Verdict</b><br>%s</div></div></div>"
             % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
                html.escape(str(t.get("asset_class"))),
                html.escape(cost_label(t)),
@@ -542,7 +552,7 @@ def render(doc):
                 if pr.get("pace_note") else
                 ("n gate projected <b>%s</b>" % pr.get("eta_date"))
                 if pr.get("eta_date") else "&mdash;"),
-               badge(t)))
+               horizon_line(t), badge(t)))
     caveat = "".join("<li>%s</li>" % html.escape(c) for c in doc.get("caveats") or [])
     page = PAGE.replace("__GEN__", html.escape(str(doc.get("generated_at"))))
     page = page.replace("__REG__", html.escape(str(doc.get("registered_at"))))

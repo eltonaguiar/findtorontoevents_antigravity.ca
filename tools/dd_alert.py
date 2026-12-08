@@ -16,7 +16,7 @@ import os
 import subprocess
 import sys
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_PATH = os.path.join(REPO, "audit_dashboard", "data", "dashboard_data.json")
@@ -128,7 +128,7 @@ def main():
 
     # Write summary (no separate JSON needed, but useful for automation)
     output = {
-        "generated": datetime.now().isoformat() + "Z",
+        "generated": datetime.now(timezone.utc).isoformat(),
         "portfolio": {
             "cum_pnl_pct": round(port_cum, 2),
             "current_dd_pct": round(port_cur_dd, 2),

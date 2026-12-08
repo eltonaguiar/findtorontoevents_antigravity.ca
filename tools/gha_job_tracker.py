@@ -25,8 +25,11 @@ Tables: `workflows`, `runs`, `run_jobs`, `findings`, `meta`. Logs are gzipped on
 disk and referenced from `run_jobs.log_path`; the log text is never stored in
 SQLite (it would bloat the file past usefulness).
 
-Re-running is safe and resumable: workflows already having N runs recorded are
-skipped, and per-run log extraction is keyed on `run_id`.
+Re-running is safe and resumable, and a second pass is cheap: a run already
+stored as completed, on the same `run_attempt`, with every job's log text on disk
+is skipped without fetching its jobs page or its log zip (`--force` overrides).
+A rerun bumps `run_attempt`, so it is collected again; an in-progress run is
+recorded but not downloaded until it settles.
 
 Usage
 -----
@@ -507,8 +510,33 @@ def record_run_level_finding(store: Store, run_id: int, workflow: str,
          run_id, category, sample))
 
 
+def run_is_fresh(store: Store, run_id: int, attempt: int | None) -> bool:
+    """True when this run is already stored complete, with every job's log text,
+    on the same attempt.
+
+    Why each clause exists:
+    * `status != 'completed'` - an in-progress run has no final log artefact;
+      downloading it spends a call to get a redirect or a 404.
+    * `attempt` mismatch - a rerun keeps `run_id` and bumps `run_attempt`, and the
+      new attempt produces new logs. Skipping on run_id alone would keep the
+      superseded attempt's findings forever.
+    * `with_logs < total` - a partial download (log expired upstream, zip split,
+      interrupted pass) must be retried, not frozen as "done".
+    """
+    row = store.q("SELECT status, attempt FROM runs WHERE run_id=?", (run_id,))
+    if not row:
+        return False
+    status, stored_attempt = row[0]
+    if status != "completed" or (attempt or 1) != (stored_attempt or 1):
+        return False
+    total, with_logs = store.q(
+        "SELECT COUNT(*), SUM(CASE WHEN log_path IS NOT NULL THEN 1 ELSE 0 END)"
+        " FROM run_jobs WHERE run_id=?", (run_id,))[0]
+    return bool(total) and (with_logs or 0) == total
+
+
 def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
-                   logs_dir: Path) -> tuple[str, int]:
+                   logs_dir: Path, args_force: bool = False) -> tuple[str, int]:
     """Record the last `runs_per` runs of one workflow, logs and findings included."""
     runs = api.get(f"/repos/{REPO}/actions/workflows/{urllib.parse.quote(wf['path'].split('/')[-1])}"
                    f"/runs?per_page={runs_per}")
@@ -517,6 +545,11 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
     recorded = 0
     for run in runs["workflow_runs"][:runs_per]:
         run_id = run["id"]
+        # Ask BEFORE the row is replaced: this check compares the incoming
+        # attempt against the stored one, and the upsert below would overwrite
+        # the stored attempt first, making a rerun look unchanged.
+        fresh = (not args_force
+                 and run_is_fresh(store, run_id, run.get("run_attempt")))
         store.w(
             "INSERT OR REPLACE INTO runs (run_id, path, event, status, conclusion,"
             " created_at, head_sha, attempt, duration_s) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -525,6 +558,13 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
              run.get("run_attempt"),
              _duration(run.get("run_started_at"), run.get("updated_at"))),
         )
+        # Already collected on this attempt: jobs are stored and every job has
+        # its log text. Re-fetching the jobs page and the log zip costs 2 API
+        # calls and the same I/O to produce the same rows. The stored log text is
+        # the authority here; the conclusion is not.
+        if fresh:
+            recorded += 1
+            continue
         # filter=all, not the default: the default is the latest attempt only.
         jobs_payload = api.get(
             f"/repos/{REPO}/actions/runs/{run_id}/jobs?filter=all&per_page=100")
@@ -550,7 +590,12 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
                 "medium",
                 "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
                 + " -> final attempt passed after a retry")
-        extract_logs(api, run_id, jobs, logs_dir, store, wf["path"], run.get("conclusion"))
+        if run.get("status") == "completed":
+            extract_logs(api, run_id, jobs, logs_dir, store, wf["path"],
+                         run.get("conclusion"))
+        else:
+            # Nothing to download yet. Re-checked next pass, when the run settles.
+            print(f"  [skip] run {run_id} is {run.get('status')}, no log yet", flush=True)
         recorded += 1
     return wf["path"], recorded
 
@@ -751,6 +796,9 @@ def main() -> int:
     ap.add_argument("--report", action="store_true", help="rewrite SUMMARY.md only")
     ap.add_argument("--backfill-attempts", action="store_true",
                     help="re-fetch attempt numbers for rows written before filter=all")
+    ap.add_argument("--force", action="store_true",
+                    help="re-fetch jobs and logs even when the run is already "
+                         "stored complete on the same attempt")
     ap.add_argument("--remine", action="store_true",
                     help="re-scan stored logs with the current patterns, no API calls")
     args = ap.parse_args()
@@ -805,7 +853,8 @@ def main() -> int:
     logs_dir.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         futures = {pool.submit(track_workflow, api, store, wf,
-                               args.runs_per_workflow, logs_dir): wf["path"]
+                               args.runs_per_workflow, logs_dir,
+                               getattr(args, "force", False)): wf["path"]
                    for wf in targets}
         for fut in as_completed(futures):
             path = futures[fut]

@@ -72,9 +72,9 @@ jobs:
       # it or the census cannot flag the workflow it was written for.
       CROSS_REPOS: ${{ github.event.inputs.repos || vars.GHA_CENSUS_CROSS_REPOS || 'eltonaguiar/antigravity_review_Nov192026' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -150,6 +150,10 @@ jobs:
 
       - name: Commit the census and the ledger
         if: always()
+        env:
+          # safe_push.sh reads TOKEN_FOR_PUSH/GH_PAT to authenticate the push; without
+          # it a contents:write job can still be rejected on a busy repo.
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -159,4 +163,12 @@ jobs:
             exit 0
           fi
           git commit -m "chore(gha): job census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
-          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh
+          # 2026-12-08: this line called safe_commit_push.sh with NO ARGUMENTS. That
+          # helper's first check is `if [ $# -eq 0 ]; then ... exit 2` ("No commit
+          # message given ... it is not a push-only tool"), so the first-ever census
+          # run (48160136216) went red in this step after 0 seconds - with the census
+          # itself green - and never published an artifact. The step already did the
+          # add+commit, so it needs the PUSH-ONLY helper (same pattern as
+          # gha-quality-framework.yml). BUDGET knob on this script is
+          # SAFE_PUSH_BUDGET_SEC, not MAX_TOTAL_SECONDS.
+          SAFE_PUSH_BUDGET_SEC=480 bash .github/scripts/safe_push.sh
