@@ -475,3 +475,64 @@ wire the same price test into the fte generator so the aliases never need a revi
   gate 36 counts across 61 pages, gate_render --stamp CLEAN, T3 PASS (dups=0 == quarantine=0).
   Review commits: 89f128e (data+tooling), 176ecbe (quarantine+dispersion re-mint), 307a785 (basis
   restatement), 1b56b6a (test fixtures). fte: 192a0037d9dd (generator), docs 881cd52996 + this.
+
+
+---
+
+### Cycle 75 (2026-12-08 10:31-16:0x EST) - the instrument was in `side`: 1,111 fills stop publishing n/a; the 674 "unpriced" fills are labelled rejections, not a gap
+
+FINDING 1 (published data; hub vs flat export disagree about one fill). The symbol
+resolver's rule 5 consulted only `position`. Six ledger rows name their instrument in
+`side` instead (`LONG_HYG`, `LONG_TLT`, `LONG_ETH`, `LONG_USDCHF=X`, `LONG IEF`), and the
+flat export's own render path (`_split_side_symbol`) resolves exactly those labels - so
+the hub (the ledger of record) published `symbol: n/a` for 1,111 fills whose instrument
+the export names on the same fill. Two publications of one ledger disagreed about the
+instrument on 1,111 fills, and every audit that reads the hub saw no instrument at all.
+
+FIX: rule 5b reads `side` with the same single-token parser used for `position`
+(`tools/symbol_attribution.py`), mirrored in `tools/strategy_hub.py`
+`promote_symbol_aliases` so both implementations share one vocabulary. A pair side
+(`LONG_ETH_SHORT_BTC`, 75 fills) still names no ONE instrument: symbol stays unset and
+both legs are recorded as a pair hint for engines that must stamp `legs[]`. A bare
+direction (`LONG`) resolves to nothing. Promoted 1,111 fills across 6 rows:
+ETH 335, USDCHF=X 207, USDJPY=X 207, HYG 167, TLT 160, IEF 19, IWC 11, EURGBP 5.
+Hub fills without a symbol: 2,473 -> 1,362 (478 no_instrument_field + 884
+pair/direction labels). The flat export's n/a count is unchanged at 1,287: the 75 pair
+fills there carry the export's composite convention (`ETH/BTC (pair LONG SHORT)`), which
+is a deliberate representation difference, not a defect.
+
+FINDING 2 (a hypothesis I had to withdraw after measuring it). I first extended the same
+alias logic to prices: `entry_price`/`exit_price` -> `entry_px`/`exit_px` (674 fills
+across OPTIONS_PC_CONTRARIAN 40, COMMODITY_USO_RSI2_MR 254, FOREX_ZSCORE_REVERSION 244,
+OPTIONS_VXX_CONTANGO_TREND 136). `tools/publish_gate.py` refused the result:
+"price_coverage.n_priced=0 but the embedded ledger re-prices 254 of 254 fill(s)". The
+generator had already labelled those families REJECTED, and the block says why:
+the alias prices reproduce the row's own recorded return on only 65.0% / 46.5% / 59.4% /
+5.1% of fills (threshold 90%), median gaps 0.71 / 1.42 / 0.18 / 12.84 pp. Promoting them
+would have published fill prices that the row's own returns contradict on 35-95% of
+fills, and every price test built on them would have been testing a different trade.
+REVERTED in both repos: no price column was stamped anywhere. Backlog item "2,376
+unpriced fills" is therefore partly ANSWERED - for 674 of them the engine did publish
+prices and the exporter is not dropping them: the prices do not reconcile with the row's
+own returns, which is an engine/provenance question, not an export bug.
+
+GATES (regenerated artifacts, review worktree off origin/main): publish_gate PASSED
+(fill prices 93.22% re-priced; 27 rows / 7,239 fills labelled unpriced); code links OK;
+ledger integrity 0 CRITICAL; canonicalize duplicates 0, identity=True (raw 106,785 =
+canonical 105,033 + undated 1,752 + duplicates 0); render_status CLEAN; reconcile OK;
+gate_pbo_dsr 18/18 valid; flat-ledger parity 106,785/106,785 with 0 net_pct and 0 symbol
+disagreements.
+TESTS: review 12/12 (2 new), fte 8/8 (1 new). Each new test was proven to fail on the
+origin/main code: the old resolver returns `no_instrument_field` for `{"side": "LONG_ETH"}`
+and the old `promote_symbol_aliases` returns no symbol.
+DEPLOY: review d585dff -> main (4 files: hub 1,111 trade stamps, symbol_attribution.json,
+tool, tests). fte: tools/strategy_hub.py + tests + this document.
+PROOF PER CLASS: diag/proof_per_class_cycle75.json - per-class n / mean net_pct / t_iid /
+PF, per-row capital-scaled max drawdown (median per class), and the published gated
+holdout verdicts (OOS_FAILS 55, OOS_WEAK 97, OOS_HOLDS 30 across 182 rows). A class-level
+compounded return is deliberately NOT published: rows overlap on the same capital, so a
+pooled curve reads in the millions of percent and is not a portfolio return.
+STILL OPEN: (a) forward-gate MTM/max-age clause; (c) FU_MULTI_TREND needs a real engine;
+(d) residual 1,362 hub fills with no single instrument (478 no field + 884 pair labels);
+(e) engines stamping legs[] for pair rows; (h) DSR basis contract decision; (k) unpriced
+fills - 674 explained as non-reconciling, the rest carry no price field at all.

@@ -65,3 +65,18 @@ def test_normalize_trade_is_idempotent():
     once = _normalize_trade({"proxy": "SPY", "entry_ts": "2020-01-02"})
     twice = _normalize_trade(dict(once))
     assert once == twice
+
+def test_side_label_names_one_instrument():
+    # Measured 2026-12-08: 1,186 fills across 7 rows published `symbol: n/a` in the hub
+    # while the export's _split_side_symbol resolved the same `side` label. The alias
+    # promotion never read `side`.
+    promoted = promote_symbol_aliases({"side": "LONG_ETH"})
+    assert (promoted["symbol"], promoted["symbol_source"], promoted["symbol_role"]) == (
+        "ETH", "side", "side_label")
+    assert promote_symbol_aliases({"side": "LONG USDCHF=X"})["symbol"] == "USDCHF=X"
+    assert promote_symbol_aliases({"position": "long", "side": "LONG_HYG"})["symbol"] == "HYG"
+    # a position that names an instrument still wins over the side field
+    assert promote_symbol_aliases({"position": "TLT", "side": "LONG_HYG"})["symbol"] == "TLT"
+    for label in ("LONG", "short"):
+        assert "symbol" not in promote_symbol_aliases({"side": label}), label
+    assert "symbol" not in promote_symbol_aliases({"side": "LONG_ETH_SHORT_BTC"})

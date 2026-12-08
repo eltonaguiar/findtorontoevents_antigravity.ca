@@ -4479,8 +4479,8 @@ def promote_symbol_aliases(x):
     single-token `position` (139). write_all_trades() read only `symbol`, so the flat
     ledger published them as n/a and no price test could ever apply to them. The rule
     mirrors the date-key fallback (`_ts -> _date -> _utc`) that already lives here:
-    symbol -> ticker -> instrument -> proxy -> single-token position, and nothing is
-    invented. `symbol_source` records where the name came from so a reader can tell a
+    symbol -> ticker -> instrument -> proxy -> single-token position -> single-token
+    side (`LONG_ETH`, `LONG USDCHF=X`), and nothing is invented. `symbol_source` records where the name came from so a reader can tell a
     traded proxy from the instrument itself.
     """
     if _clean_symbol(x.get("symbol")):
@@ -4493,13 +4493,16 @@ def promote_symbol_aliases(x):
             if key == "proxy":
                 x["symbol_role"] = "traded_proxy"
             return x
-    label = x.get("position")
-    if label is not None and str(label).strip():
+    for key in ("position", "side"):
+        label = x.get(key)
+        if label is None or not str(label).strip():
+            continue
         token = _symbol_from_position(label)
         if token:
             x["symbol"] = token
-            x["symbol_source"] = "position"
-            x["symbol_role"] = "position_label"
+            x["symbol_source"] = key
+            x["symbol_role"] = "position_label" if key == "position" else "side_label"
+            break
     return x
 
 
