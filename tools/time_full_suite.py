@@ -470,6 +470,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="wall-clock budget; pytest is killed at this point (default 1440, under `timeout 1500`)")
     ap.add_argument("--json", default="full_suite_timing.json", help="machine-readable result path")
     ap.add_argument("--summary-file", default="", help="append the markdown to this file (GITHUB_STEP_SUMMARY)")
+    ap.add_argument("--markdown-file", default="",
+                    help="also write the markdown here; a LATER step cannot read the "
+                         "previous step's $GITHUB_STEP_SUMMARY (it is per-step)")
     ap.add_argument("--log-file", default="", help="captured pytest output (default: alongside --json)")
     ap.add_argument("--max-examples", type=int, default=20)
     ap.add_argument("--pytest-arg", action="append", default=[], help="extra pytest argument (repeatable)")
@@ -494,6 +497,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.summary_file:
         append_summary(args.summary_file, markdown)
         print(f"[timing] job summary appended ({len(markdown)} bytes)")
+    if args.markdown_file:
+        with open(args.markdown_file, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(markdown)
+        print(f"[timing] markdown copy: {args.markdown_file} ({len(markdown)} bytes)")
     return result["status_rc"]
 
 

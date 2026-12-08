@@ -92,6 +92,7 @@ jobs:
             --target tests/ \
             --budget-seconds "$BUDGET_SECONDS" \
             --json full_suite_timing.json \
+            --markdown-file full_suite_timing_summary.md \
             --summary-file "$GITHUB_STEP_SUMMARY" 2>&1 | tee full_suite_timing.log
           rc=${PIPESTATUS[0]}
           set -e
@@ -104,9 +105,13 @@ jobs:
 
       - name: Publish the measurement in the log
         if: always()
+        # NOT `cat "$GITHUB_STEP_SUMMARY"`: the step summary is a per-step file, so
+        # this step sees an empty one. The tool writes a copy for exactly this
+        # reason (verified: run 48003845131 printed 1945 bytes in the timing step
+        # and only the section header here).
         run: |
-          echo "--- job summary (as rendered on the run page) ---"
-          cat "$GITHUB_STEP_SUMMARY"
+          echo "--- job summary (markdown copy written by the timing step) ---"
+          cat full_suite_timing_summary.md 2>/dev/null || echo "(no summary copy)"
           if [ -f full_suite_timing.json ]; then
             echo "--- machine-readable result ---"
             python3 -m json.tool full_suite_timing.json
