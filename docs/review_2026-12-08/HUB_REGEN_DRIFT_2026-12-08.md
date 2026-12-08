@@ -120,6 +120,10 @@ tests: 7/7 pass
   blanking; the new gate stops it from being published, and the served page stays on
   the last good payload.
 - Nothing was pushed to `main`. The gate + test + this artifact live on
-  `fix/hub-evidence-regression-gate`.
+  `fix/hub-evidence-regression-gate` — **PR #1576**, head `55d9daecebb5`, all 15 checks SUCCESS
+  including `test (3.11)` / `test (3.12)` (the full ~9.4k-test suite).
+- The served guard needs no follow-up: an unattended 10-minute tick at `03:32:46Z`
+  (origin/main had moved to `5a7636ee`) re-applied the pin and the payload stayed at
+  `generated_at 2026-12-08T00:01:02Z`, 296 rows, BD `n=105/85/143/122`.
 
 Machine-readable companion: `docs/review_2026-12-08/hub_regen_drift_verification.json`.

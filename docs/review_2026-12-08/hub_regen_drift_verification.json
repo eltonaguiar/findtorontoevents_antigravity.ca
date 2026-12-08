@@ -131,7 +131,14 @@
     "silent_divergence_gate": {
       "what": "tools/ci_anchor_gate.py --check-evidence-regression [--baseline-git HEAD|--baseline-file F]: fails when a regen blanks (n -> 0) or drops a row that carried baseline evidence n >= 25, and fails closed when the baseline cannot be read.",
       "wired_into": ".github/workflows/strategy-exploration.yml gate step (before and after the canonical-hub restore), so a blanked hub cannot be committed; the same step now also leaves the unblock artifacts out of the commit that failed the gate.",
-      "test": "tests/test_ci_anchor_gate_evidence_regression.py (7 tests, all pass)"
+      "test": "tests/test_ci_anchor_gate_evidence_regression.py (7 tests, all pass)",
+      "pr": {
+        "number": 1576,
+        "url": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/pull/1576",
+        "head": "55d9daecebb5",
+        "state": "OPEN (not merged; main untouched per task restriction)",
+        "checks": "15/15 SUCCESS incl. test (3.11) and test (3.12) - the full ~9.4k-test suite - plus actionlint and verification-tests"
+      }
     },
     "upstream_data_fix": {
       "pr": "#1569 fix(unblock): resolve the TLT panel via panel_paths, keep a row per rule (455 bond trades restored) - OPEN, not merged",
@@ -152,7 +159,8 @@
     },
     "refresh_idempotence": {
       "command": "systemctl --user start hub-serve-main-refresh.service (twice, incl. one timer-driven run)",
-      "result": "first run pinned to 66d7c0a3; second run logged 're-applied pin to 66d7c0a3dc34'; served payload unchanged and still carries n=105/85/143/122"
+      "result": "first run pinned to 66d7c0a3; second run logged 're-applied pin to 66d7c0a3dc34'; served payload unchanged and still carries n=105/85/143/122",
+      "timer_tick": "unattended hub-serve-main-refresh.timer tick at 2026-12-08T03:32:46Z re-applied the pin (origin/main had moved to 5a7636ee); served payload unchanged: generated_at 2026-12-08T00:01:02Z, 296 rows, BD n=105/85/143/122"
     },
     "gate_catches_the_defect": {
       "command": "python tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-evidence-regression --baseline-git 66d7c0a3dc34b",
