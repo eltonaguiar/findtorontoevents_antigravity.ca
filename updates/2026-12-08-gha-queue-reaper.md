@@ -31,8 +31,10 @@ not have cancelled even if asked.
 | `--dry-run` | report `would_cancel`, issue **no** writes |
 | `--max-cancels N` | hard cap per run, default 20 (safety valve) |
 | `--self-run-id` | never reaps this run (workflow passes `${{ github.run_id }}`) |
+| `--only-workflow PATH` | restrict reaping to one workflow file (targeted remediation) |
 | `--queue-timeout-margin-min N` | margin added to a workflow's own job timeout, default 15 |
 | `--verify-write-permission` | non-destructive `actions: write` probe (see below) |
+| `--no-timeout-floor` | diagnostics only: ignore the per-workflow timeout floor |
 
 Behavioural detail that matters:
 
@@ -42,8 +44,18 @@ Behavioural detail that matters:
   and `?status=pending`; that filter is not time-bounded, which is the only way a
   5-day-old zombie is visible at all. `load_queued_runs()` is the function, and
   `test_queue_scan_is_status_filtered_not_recency_bounded` pins it.
+- **Pagination does not stop on a short page.** During a 109-run queue burst
+  GitHub answered page 2 with a single item while the old entries sat on page 3.
+  Stopping at the first short page (the usual REST idiom) hid three of the four
+  stale runs — the exact failure the reaper exists to prevent. The loader pages
+  until `total_count` is reached (bounded by `--max-pages` defaults) and reports
+  `api_reported_total` / `queue_listing_truncated` when GitHub still returns
+  fewer runs than it counts, with a `::warning::` in the log.
 - **Force-cancel, not cancel.** A queued run has no runner to receive the polite
-  cancel; the reaper POSTs `/repos/{owner}/{repo}/actions/runs/{id}/force-cancel`.
+  cancel. The reaper POSTs `/repos/{owner}/{repo}/actions/runs/{id}/force-cancel`
+  and treats **HTTP 202 Accepted as success** (force-cancel answers 202; plain
+  cancel answers 204). Missing 202 from the success set was a real bug in the
+  first implementation — the deliberate-starvation experiment below caught it.
 - **Re-check immediately before cancelling.** Between the scan and the cancel a
   run can start; force-cancelling it then would kill a running job. Each
   candidate is re-read and skipped (`started_since_scan`) if it is no longer
@@ -55,9 +67,27 @@ Behavioural detail that matters:
   `timeout-minutes:` (largest value + margin; GitHub's 360-minute default when
   unreadable) and never fires before the blocking run could have ended. This is
   why the live dry-run below excludes the Discord Bot pending run at 279 minutes
-  but keeps the 10-hour writers.
+  but keeps the ~10-hour writers.
 - **Nothing is cancelled blind.** A run without a parseable `created_at` is
   skipped, and every cancellation is written to the report.
+
+## Two variants of a stale queue entry (measured, not assumed)
+
+The API's `status` field alone does not say whether a stale entry is starving a
+group:
+
+| observed | meaning | cancel/force-cancel | blocks its group? |
+| --- | --- | --- | --- |
+| `pending` + zero jobs | waiting behind its concurrency group | **202 Accepted**, run ends | yes — this is the starvation the reaper ends |
+| `queued` + zero jobs | GitHub's *orphaned-run* variant: the record never entered the scheduler queue | **409** "Cannot cancel a workflow run that has not been queued yet" (both endpoints; `DELETE` is 403 while queued) | no — proven by newer runs of the same workflow completing afterwards |
+| `queued` + jobs | queued for a runner | not observed on this repo today | n/a |
+
+The reaper therefore records both, differently:
+
+- real cancellations -> `cancelled`;
+- orphaned variants -> `orphaned`, with `jobs: 0`, the 409 status, and
+  `newer_run_completed_after` / `non_blocking` computed from the run history —
+  and **not** counted as failures, so the reaper does not cry wolf every cycle.
 
 ## The report is auditable
 
@@ -68,14 +98,18 @@ Behavioural detail that matters:
             "timeout_margin_minutes": 15, "max_cancels": 20,
             "statuses": ["queued","waiting","pending"], "self_run_id": "...",
             "excluded_workflows": [".github/workflows/gha-queue-audit.yml"],
-            "queued_scanned": 5, "stale_found": 4, "cancelled_count": 4, ... },
+            "only_workflows": [],
+            "queued_scanned": 5, "stale_found": 4, "cancelled_count": 0,
+            "orphaned_count": 4, "failed_count": 0, ... },
 "cancelled": [ { "run_id": ..., "workflow": ..., "workflow_path": ...,
-                 "status_before": "queued", "created_at": ...,
-                 "queued_age_minutes": 600.5, "effective_threshold_minutes": 30.0,
-                 "mode": "force-cancel", "http_status": 204, "ok": true,
+                 "status_before": "pending", "created_at": ...,
+                 "queued_age_minutes": 0.2, "effective_threshold_minutes": 0.0,
+                 "mode": "force-cancel", "http_status": 202, "ok": true,
                  "reaped_at": ... } ],
-"would_cancel": [ ... same shape, dry-run only ... ],
-"cancel_failures": [ ... 403/409 detail ... ]
+"orphaned":  [ ... same shape + "jobs": 0, "orphan_reason": ...,
+                "newer_run_completed_after": ..., "non_blocking": true ... ],
+"would_cancel": [ ... dry-run only ... ],
+"cancel_failures": [ ... 403/unknown detail ... ]
 ```
 
 A reaper with no record is indistinguishable from a queue that never starved, so
@@ -103,7 +137,7 @@ every force-cancel lands in `cancelled` with run id, workflow and queued age.
   next 4-hourly cycle ends it; a starved writer group blocks commits.
 - The reaper's own workflow path is excluded from reaping.
 
-## How the reaper-would-have-caught-run-36580338652 claim was verified (not asserted)
+## Verification 1 — the 5-day run would have been caught (from its live payload)
 
 1. The live API payload was fetched and committed as
    `tests/fixtures/gha_run_36580338652.json`:
@@ -125,43 +159,90 @@ every force-cancel lands in `cancelled` with run id, workflow and queued age.
    selected, `queued_age_minutes == 7200.0`, workflow name
    `Deploy Rise of the Claw Dashboard`. `test_recorded_run_proves_github_did_not_expire_it`
    pins the lifespan/`cancelled` conclusion.
-4. `test_live_reap_force_cancels_and_records_run_workflow_queued_age` asserts the
-   exact request: `POST /repos/{owner}/{repo}/actions/runs/36580338652/force-cancel`,
-   and that the report's `cancelled` entry carries run id, workflow and age.
-5. The status filter is the load-bearing part: had the reaper scanned only the
-   newest 400 runs (the audit's existing window), a 5-day-old queued run on this
-   repo would already be off the page. `load_queued_runs` asks for status instead,
-   which is time-unbounded.
+4. The status filter is load-bearing: a recency scan of the newest 400 runs (the
+   audit's existing window) no longer contains a 5-day-old run on this repo.
 
-A POST to force-cancel `36580338652` today answers `409 Cannot cancel a workflow
-run that is completed.` — the same response the permission probe relies on.
+## Verification 2 — a deliberate starvation, ended by the reaper (live run ids)
 
-## Live dry-run (real queue, 2026-12-08T05:1xZ, no writes)
+Harness: `.github/workflows/queue-reaper-selftest.yml` (merged in #1585,
+`workflow_dispatch` only, no schedule, no real work) with
+`concurrency: {group: queue-reaper-selftest, cancel-in-progress: false}` and a
+`hold_seconds` input.
 
-```
-[DRY-RUN] queued=5 stale>30m=4 cancelled=0 failed=0 started_since_scan=0
-  - run 47899532422 CI                          600.5m (queued, created 2026-12-07T19:12:20Z)
-  - run 47899532172 Verification Tests          600.5m (queued, created 2026-12-07T19:12:20Z)
-  - run 47899650191 Swarm State Sync            599.4m (queued, created 2026-12-07T19:13:26Z)
-  - run 47900249436 Multi-Asset Copytrader ...  590.5m (queued, created 2026-12-07T19:22:24Z)
-  (excluded) 47954708149 Discord Bot Persistent 279.1m pending, floor 370m from its 355m timeout
-```
+1. Dispatch A `47993339051` (`hold_seconds=420`) at `05:19:20Z`; it went
+   `in_progress` at `05:19:42Z`.
+2. Dispatch B `47993367631` at `05:19:33Z`; it sat `pending` — blocked in the
+   same group, zero jobs. This is the reproduction of 36580338652's shape.
+3. First reap attempt `05:20:29Z`: `POST .../runs/47993367631/force-cancel`
+   returned **202 Accepted** and GitHub moved B to `completed/cancelled` at
+   `05:20:38Z` **while A kept running**. That attempt exposed our own bug: the
+   code only accepted 200/204, so it logged the 202 as a failure. Fixed, and
+   `test_live_reap_force_cancels_and_records_run_workflow_queued_age` now asserts
+   `http_status == 202`.
+4. Dispatch C `47993546618` at `05:20:53Z` (`pending`, same group). Reaper at
+   `05:21:03Z` with `--max-queued-min 0 --no-timeout-floor --only-workflow
+   .github/workflows/queue-reaper-selftest.yml`:
 
-Four runs have been queued for ~10 hours with 10-30 minute job timeouts: the
-starvation is not hypothetical, it is the current state of the repo.
+   ```
+   [REAP] queued=40 stale>0m=1 cancelled=1 orphaned=0 failed=0 started_since_scan=0
+     - run 47993546618 Queue reaper self-test (...) queued 0.2m (pending, created 2026-12-08T05:20:53Z)
+   ```
+
+   POST force-cancel -> `202`; the record landed in `cancelled` with run id,
+   workflow and queued age. C became `completed/cancelled` at `05:21:14Z`; A
+   `47993339051` stayed `in_progress`. The reaper ended the starvation without
+   touching the run holding the group.
+
+   The same harness also proves the threshold path: at `--max-queued-min 30` B/C
+   (age < 1 min) are not selected; at `0` they are.
+
+## Verification 3 — the orphan variant, measured on the live queue
+
+At `05:1xZ` four runs had been `queued` for 590-600 minutes with zero jobs
+(`47899532422` CI, `47899532172` Verification Tests, `47899650191` Swarm State
+Sync, `47900249436` Multi-Asset Copytrader Scanner). `cancel` and `force-cancel`
+both returned `409 Cannot cancel a workflow run that has not been queued yet`;
+`DELETE /actions/runs/{id}` returned `403 Could not delete the workflow run`.
+
+They are not starving anything: each workflow completed newer runs while they sat
+there (Swarm `47992604615` 05:13:44Z, Verification `47992279169` 05:11:16Z,
+Multi-Asset `47989125852` 04:46:34Z, CI `47992824168` 05:15:20Z). The reaper
+therefore records them under `orphaned` with `jobs: 0`, `http_status: 409`,
+`newer_run_completed_after` and `non_blocking: true`, instead of four failures
+every cycle.
+
+The orphans also exposed the pagination hazard above: in one cycle with 109 runs
+queued, GitHub's list endpoint returned a 1-item second page and only 101 of 109
+runs, hiding all four. After fixing the loader to page until `total_count`, a
+later cycle recovered three of the four (612/611/602 minutes) and the fourth
+appeared in other cycles — GitHub's listing of orphaned records is itself
+eventually consistent. `queue_listing_truncated` makes that visible instead of
+silently reporting an empty queue.
+
+## Verification 4 — production run on `main`
+
+PR #1583 merged the reaper; `workflow_dispatch` run `47992688128` completed
+`success` with every step green, including
+`Verify actions: write permission (non-destructive probe)` and
+`Reap stale queued runs`. Its committed report is what exposed the 202/409
+handling above (four `cancel_failures`), which this follow-up fixes; the next
+scheduled/dispatched run rewrites `reports/gha_queue_audit.json` with
+`cancelled`/`orphaned` and `failed_count: 0`.
 
 ## Tests
 
-`tests/test_gha_queue_audit_reaper.py` — 16 tests, all green:
+`tests/test_gha_queue_audit_reaper.py` — 19 tests, all green:
 
 - the recorded 5-day zombie is selected at 7200 minutes from the real payload;
 - the real payload proves no GitHub expiry (4.6-day life, `cancelled`);
 - status-filtered queue scan (not recency) is asserted on the request params;
-- fresh runs, missing `created_at`, own run/workflow exclusion;
+- fresh runs, missing `created_at`, own run/workflow exclusion, `--only-workflow`;
 - long serialized workflow is not reaped before its own timeout;
 - dry-run posts nothing and fills `would_cancel`;
-- live reap force-cancels and records run/workflow/queued age;
+- live reap force-cancels (202) and records run/workflow/queued age;
 - started-since-scan skip, `--max-cancels` cap, 403 surfaced as failure;
+- orphaned queued run recorded (not a failure) with zero jobs, and marked
+  `non_blocking` when a newer run of the same workflow completed;
 - permission probe: 409 = authorized (exit 0), 403 = missing scope (exit 1).
 
 ## Not done (deliberately)

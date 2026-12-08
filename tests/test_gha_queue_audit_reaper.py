@@ -28,6 +28,7 @@ FIXTURE = Path(__file__).with_name("fixtures") / "gha_run_36580338652.json"
 REPO = "eltonaguiar/findtorontoevents_antigravity.ca"
 ZOMBIE_ID = 36580338652
 RUN_RE = re.compile(r"^/repos/[^/]+/[^/]+/actions/runs/(\d+)$")
+JOBS_RE = re.compile(r"^/repos/[^/]+/[^/]+/actions/runs/(\d+)/jobs$")
 CANCEL_RE = re.compile(r"^/repos/[^/]+/[^/]+/actions/runs/(\d+)/force-cancel$")
 
 
@@ -62,10 +63,11 @@ class FakeResponse:
 class FakeGitHub:
     """Routes the reaper's calls to an in-memory queue."""
 
-    def __init__(self, runs, live_status=None, deny_write=False):
+    def __init__(self, runs, live_status=None, deny_write=False, orphan_ids=()):
         self.runs = list(runs)
         self.live_status = dict(live_status or {})
         self.deny_write = deny_write
+        self.orphan_ids = set(orphan_ids)
         self.calls = []
 
     def __call__(self, method, path, token, **kwargs):
@@ -74,7 +76,12 @@ class FakeGitHub:
         if method == "GET" and path.endswith("/actions/runs"):
             status = params.get("status")
             chunk = [r for r in self.runs if status is None or r["status"] == status]
-            return FakeResponse(200, {"workflow_runs": chunk})
+            return FakeResponse(200, {"total_count": len(chunk), "workflow_runs": chunk})
+        m = JOBS_RE.match(path)
+        if method == "GET" and m:
+            rid = int(m.group(1))
+            count = 0 if rid in self.orphan_ids else 1
+            return FakeResponse(200, {"total_count": count, "jobs": []})
         m = RUN_RE.match(path)
         if method == "GET" and m:
             rid = int(m.group(1))
@@ -87,9 +94,11 @@ class FakeGitHub:
             if self.deny_write:
                 return FakeResponse(403, {"message": "Resource not accessible by integration"})
             rid = int(m.group(1))
+            if rid in self.orphan_ids:
+                return FakeResponse(409, {"message": "Cannot cancel a workflow run that has not been queued yet."})
             if self.live_status.get(rid) == "completed" or rid not in {r["id"] for r in self.runs}:
                 return FakeResponse(409, {"message": "Cannot cancel a workflow run that is completed."})
-            return FakeResponse(204, None, text="")
+            return FakeResponse(202, None, text="")
         return FakeResponse(500, {"message": f"unexpected {method} {path}"})
 
     def posted(self):
@@ -136,6 +145,16 @@ def test_recorded_run_proves_github_did_not_expire_it():
     lifetime = _dt(data["updated_at"]) - _dt(data["created_at"])
     assert lifetime > timedelta(days=4, hours=14)
     assert data["conclusion"] == "cancelled"
+
+
+def test_queue_scan_reports_when_the_listing_is_truncated(env):
+    gh = FakeGitHub([zombie_run()])
+    env.setattr(reaper, "gh_request", gh)
+    meta = {}
+    runs = reaper.load_queued_runs(REPO, "test-token", meta=meta)
+    assert len(runs) == 1
+    assert meta["api_reported_total"] == 1
+    assert meta["listing_truncated"] is False
 
 
 def test_queue_scan_is_status_filtered_not_recency_bounded(env):
@@ -215,6 +234,21 @@ def test_reaper_own_run_and_workflow_are_excluded():
     assert picked == []
 
 
+def test_only_workflow_restricts_reaping(env, tmp_path):
+    target = zombie_run(id=11, workflow_id=12, path=".github/workflows/bot.yml")
+    other = zombie_run(id=13, workflow_id=14, path=".github/workflows/other.yml")
+    gh = FakeGitHub([target, other])
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(
+        gh, tmp_path, ["--cancel-stale-queued", "--max-queued-min", "0", "--only-workflow", ".github/workflows/bot.yml"]
+    )
+    assert rc == 0
+    assert [c["run_id"] for c in report["cancelled"]] == [11]
+    assert [(m, p) for m, p, _ in gh.posted()] == [
+        ("POST", f"/repos/{REPO}/actions/runs/11/force-cancel")
+    ]
+
+
 # ---------------------------------------------------------------------------
 # dry-run vs live
 # ---------------------------------------------------------------------------
@@ -247,7 +281,7 @@ def test_live_reap_force_cancels_and_records_run_workflow_queued_age(env, tmp_pa
     assert record["workflow"] == "Deploy Rise of the Claw Dashboard"
     assert record["queued_age_minutes"] > 30
     assert record["mode"] == "force-cancel"
-    assert record["http_status"] == 204
+    assert record["http_status"] == 202
     assert record["ok"] is True
     assert report["reaper"]["cancelled_count"] == 1
 
@@ -271,6 +305,42 @@ def test_max_cancels_is_a_hard_cap(env, tmp_path):
     assert len(gh.posted()) == 1
     assert report["reaper"]["cancelled_count"] == 1
     assert report["reaper"]["skipped_max_cancels"] == 2
+
+
+def test_orphaned_queued_run_is_recorded_not_counted_as_failure(env, tmp_path):
+    """GitHub's phantom variant: record says queued, never entered the queue.
+
+    Both cancel and force-cancel answer 409 "has not been queued yet", and the
+    only other documented remedy (delete) is refused while queued. Such a run
+    cannot starve a concurrency group, so the reaper records it with the proof
+    instead of crying failure every four hours.
+    """
+    gh = FakeGitHub([zombie_run()], orphan_ids={ZOMBIE_ID})
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--cancel-stale-queued", "--max-queued-min", "30"])
+    assert rc == 0
+    assert report["cancelled"] == []
+    assert report["cancel_failures"] == []
+    assert report["reaper"]["orphaned_count"] == 1
+    assert report["reaper"]["failed_count"] == 0
+    orphan = report["orphaned"][0]
+    assert orphan["run_id"] == ZOMBIE_ID
+    assert orphan["workflow"] == "Deploy Rise of the Claw Dashboard"
+    assert orphan["queued_age_minutes"] > 30
+    assert orphan["jobs"] == 0
+    assert orphan["http_status"] == 409
+
+
+def test_orphan_is_marked_non_blocking_when_a_newer_run_completed(env, tmp_path):
+    newer = zombie_run(id=9, status="completed", conclusion="success", created_at="2026-12-08T01:00:00Z")
+    gh = FakeGitHub([zombie_run()], orphan_ids={ZOMBIE_ID})
+    env.setattr(reaper, "gh_request", gh)
+    env.setattr(reaper, "load_runs", lambda *a, **k: [newer])
+    rc, report = _run_main(gh, tmp_path, ["--cancel-stale-queued", "--max-queued-min", "30"])
+    assert rc == 0
+    orphan = report["orphaned"][0]
+    assert orphan["non_blocking"] is True
+    assert orphan["newer_run_completed_after"] == "2026-12-08T01:00:00Z"
 
 
 def test_permission_denied_is_reported_not_swallowed(env, tmp_path):

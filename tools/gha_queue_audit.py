@@ -12,9 +12,20 @@ expires on GitHub, so one zombie that enters a `cancel-in-progress: false`
 concurrency group blocks every later run in that group forever. This repo has
 already paid for that once: run 36580338652 sat queued from 2026-09-29T14:07:55Z
 to 2026-10-04T04:55:26Z (4.6 days) and starved the `github-pages` group; only an
-explicit cancel ended it. The reaper force-cancels queued/waiting runs older
-than `--max-queued-min` (default 30) and records every cancellation in the
-report so the reaper's own effect is auditable.
+explicit cancel ended it. The reaper force-cancels queued/waiting/pending runs
+older than `--max-queued-min` (default 30) and records every cancellation in the
+report so the reaper's own effect is auditable. force-cancel answers 202
+Accepted, not 204 — both are success.
+
+Two measured variants of a stale queue entry exist on this repo:
+- `pending` (blocked behind its concurrency group, zero jobs): force-cancel
+  answers 202 and the run ends — proven by the deliberate-starvation harness in
+  updates/2026-12-08-gha-queue-reaper.md.
+- `queued` with zero jobs (GitHub's orphaned-run variant): the record never
+  entered the scheduler queue, so cancel and force-cancel both answer 409
+  "has not been queued yet" and delete is refused while queued. These do not
+  block a group; they are recorded under `orphaned` with non-blocking proof,
+  not retried as failures every cycle.
 
 Reuses scripts/actions_failure_guardian.py helpers (load_runs, gh_request).
 
@@ -290,6 +301,7 @@ def load_queued_runs(
     statuses: Sequence[str] = QUEUE_STATUSES,
     per_page: int = 100,
     max_pages: int = 20,
+    meta: Dict[str, Any] | None = None,
 ) -> List[Dict[str, Any]]:
     """List runs by *status*, not by recency.
 
@@ -302,8 +314,11 @@ def load_queued_runs(
     """
     seen: set = set()
     out: List[Dict[str, Any]] = []
+    reported_total = 0
     for status in statuses:
-        for page in range(1, max_pages + 1):
+        status_seen = 0
+        page = 1
+        while page <= max_pages:
             resp = gh_request(
                 "GET",
                 f"/repos/{repo}/actions/runs",
@@ -318,17 +333,34 @@ def load_queued_runs(
                     f"Failed to list status={status} runs (page {page}): "
                     f"{resp.status_code} {resp.text[:300]}"
                 )
-            chunk = resp.json().get("workflow_runs", [])
+            payload = resp.json()
+            page_total = int(payload.get("total_count") or 0)
+            reported_total = max(reported_total, page_total)
+            chunk = payload.get("workflow_runs", [])
             if not chunk:
                 break
+            status_seen += len(chunk)
             for raw in chunk:
                 rid = raw.get("id")
                 if rid is None or rid in seen:
                     continue
                 seen.add(rid)
                 out.append(raw)
-            if len(chunk) < per_page:
+            # Do NOT stop on a short page: GitHub returned a 1-item page for a
+            # 109-run queue during a burst (page 2 short, items on page 3), which
+            # would hide exactly the old entry the reaper is looking for. Page
+            # until total_count is reached (bounded by max_pages).
+            if page_total and status_seen >= page_total:
                 break
+            if not page_total and len(chunk) < per_page:
+                break
+            page += 1
+    if meta is not None:
+        meta["api_reported_total"] = reported_total
+        # GitHub can omit runs that its record still reports as queued (the
+        # orphaned variant, seen during queue bursts). Never let that look like
+        # an empty queue: expose it so the report and the log say so.
+        meta["listing_truncated"] = reported_total > len(out)
     return out
 
 
@@ -356,6 +388,7 @@ def select_stale_queued(
     *,
     exclude_workflow_paths: Sequence[str] = (),
     exclude_run_ids: Sequence[str] = (),
+    only_workflow_paths: Sequence[str] = (),
     repo_root: Path | None = None,
     timeout_margin_min: float = QUEUE_TIMEOUT_MARGIN_MIN,
 ) -> List[Dict[str, Any]]:
@@ -369,6 +402,7 @@ def select_stale_queued(
     floors: Dict[str, float] = {}
     excluded_paths = {p for p in exclude_workflow_paths if p}
     excluded_ids = {str(i) for i in exclude_run_ids if str(i)}
+    only_paths = {p for p in only_workflow_paths if p}
     stale: List[Dict[str, Any]] = []
     for raw in runs:
         run = _normalize_run(raw)
@@ -377,6 +411,8 @@ def select_stale_queued(
         if run["id"] is None or str(run["id"]) in excluded_ids:
             continue
         if run["workflow_path"] in excluded_paths:
+            continue
+        if only_paths and run["workflow_path"] not in only_paths:
             continue
         created = _iso_to_dt(run["created_at"])
         if created is None:
@@ -395,6 +431,29 @@ def select_stale_queued(
     return stale
 
 
+def _jobs_count(repo: str, token: str, run_id: Any) -> Any:
+    resp = gh_request("GET", f"/repos/{repo}/actions/runs/{run_id}/jobs", token, params={"per_page": 1})
+    if resp.status_code != 200:
+        return None
+    try:
+        return resp.json().get("total_count")
+    except Exception:
+        return None
+
+
+def _latest_completed_by_workflow(runs: Sequence[Dict[str, Any]]) -> Dict[Any, str]:
+    latest: Dict[Any, str] = {}
+    for raw in runs:
+        run = _normalize_run(raw)
+        if run["status"] != "completed":
+            continue
+        wid = run["workflow_id"]
+        ts = run["created_at"] or ""
+        if wid is not None and ts > latest.get(wid, ""):
+            latest[wid] = ts
+    return latest
+
+
 def reap_stale_queued(
     candidates: Sequence[Dict[str, Any]],
     repo: str,
@@ -403,6 +462,7 @@ def reap_stale_queued(
     *,
     dry_run: bool,
     max_cancels: int,
+    recent_runs: Sequence[Dict[str, Any]] = (),
 ) -> Dict[str, List[Dict[str, Any]]]:
     """Force-cancel stale queued runs (or just report them in dry-run mode).
 
@@ -415,8 +475,10 @@ def reap_stale_queued(
     """
     cancelled: List[Dict[str, Any]] = []
     would_cancel: List[Dict[str, Any]] = []
+    orphaned: List[Dict[str, Any]] = []
     failed: List[Dict[str, Any]] = []
     skipped: List[Dict[str, Any]] = []
+    latest_completed = _latest_completed_by_workflow(recent_runs)
 
     for cand in candidates:
         if not dry_run and (len(cancelled) + len(failed)) >= max_cancels:
@@ -454,17 +516,48 @@ def reap_stale_queued(
             "mode": "force-cancel",
             "http_status": resp.status_code,
             "reaped_at": now.isoformat(),
-            "ok": resp.status_code in (200, 204),
+            "ok": resp.status_code in (200, 202, 204),
         }
-        if resp.status_code not in (200, 204):
-            record["error"] = resp.text[:300]
-            failed.append(record)
-        else:
+        # force-cancel answers 202 Accepted (cancel answers 204); both mean the
+        # queue entry is gone. 200 is accepted defensively.
+        if resp.status_code in (200, 202, 204):
             cancelled.append(record)
+            continue
+
+        body = (resp.text or "").lower()
+        if resp.status_code == 409 and "has not been queued yet" in body:
+            # Known GitHub variant: the run record reports `queued` but never
+            # entered the scheduler queue (zero jobs), so there is nothing for
+            # cancel or force-cancel to remove and both answer 409. GitHub's
+            # only suggested remedy (delete) is refused with 403 while the run
+            # is queued. Such a phantom cannot starve a group: record it, prove
+            # non-blocking from the run history, and stop calling it a failure
+            # so the reaper does not cry wolf every cycle.
+            jobs = _jobs_count(repo, token, rid)
+            newer = latest_completed.get(cand.get("workflow_id"), "")
+            non_blocking = bool(newer and newer > (cand.get("created_at") or ""))
+            orphaned.append({
+                **record,
+                "ok": False,
+                "jobs": jobs,
+                "orphan_reason": "record says queued but it never entered the scheduler queue (zero jobs); "
+                                 "cancel and force-cancel both answer 409 'has not been queued yet'",
+                "delete_http_status": None,
+                "newer_run_completed_after": newer or None,
+                "non_blocking": non_blocking,
+            })
+            continue
+        if resp.status_code == 409 and "completed" in body:
+            # Raced with the run finishing between the re-check and the POST.
+            skipped.append({**cand, "skip_reason": "became_terminal", "http_status": 409})
+            continue
+        record["error"] = resp.text[:300]
+        failed.append(record)
 
     return {
         "cancelled": cancelled,
         "would_cancel": would_cancel,
+        "orphaned": orphaned,
         "failed": failed,
         "skipped": skipped,
     }
@@ -496,7 +589,7 @@ def verify_write_permission(repo: str, token: str) -> Dict[str, Any]:
         return {"ok": False, "error": "no completed run available to probe"}
     probe_id = runs[0]["id"]
     probe = gh_request("POST", f"/repos/{repo}/actions/runs/{probe_id}/force-cancel", token)
-    authorized = probe.status_code in (200, 204, 409, 422)
+    authorized = probe.status_code in (200, 202, 204, 409, 422)
     return {
         "ok": authorized,
         "probe_run_id": probe_id,
@@ -541,6 +634,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="minutes added to a workflow's own job timeout when deriving its queue threshold",
     )
     ap.add_argument(
+        "--no-timeout-floor",
+        action="store_true",
+        help="diagnostics only: ignore each workflow's own job timeout when deriving the queue threshold",
+    )
+    ap.add_argument(
         "--max-cancels",
         type=int,
         default=int(os.getenv("GHA_REAPER_MAX_CANCELS", "20")),
@@ -556,6 +654,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="append",
         default=list(DEFAULT_EXCLUDED_WORKFLOWS),
         help="workflow file path to never reap (repeatable)",
+    )
+    ap.add_argument(
+        "--only-workflow",
+        action="append",
+        default=[],
+        help="restrict reaping to this workflow file path (repeatable; default: every workflow)",
     )
     ap.add_argument(
         "--verify-write-permission",
@@ -614,20 +718,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "statuses": list(QUEUE_STATUSES),
         "self_run_id": args.self_run_id or None,
         "excluded_workflows": list(args.exclude_workflow),
+        "only_workflows": list(args.only_workflow),
         "queued_scanned": 0,
         "stale_found": 0,
         "cancelled_count": 0,
+        "orphaned_count": 0,
         "failed_count": 0,
         "skipped_started_since_scan": 0,
         "skipped_max_cancels": 0,
     }
     cancelled: List[Dict[str, Any]] = []
     would_cancel: List[Dict[str, Any]] = []
+    orphaned: List[Dict[str, Any]] = []
     cancel_failures: List[Dict[str, Any]] = []
     reap_skipped: List[Dict[str, Any]] = []
 
     if args.cancel_stale_queued:
-        queued = load_queued_runs(repo, token)
+        queue_meta: Dict[str, Any] = {}
+        queued = load_queued_runs(repo, token, meta=queue_meta)
+        reaper["api_reported_total"] = queue_meta.get("api_reported_total")
+        reaper["queue_listing_truncated"] = queue_meta.get("listing_truncated")
+        if queue_meta.get("listing_truncated"):
+            print(
+                "::warning::queue reaper: GitHub reported "
+                f"{queue_meta.get('api_reported_total')} queued/waiting/pending runs but only "
+                f"{len(queued)} were listable; an old entry may be hidden by the queue burst"
+            )
         exclude_ids = [args.self_run_id] if args.self_run_id else []
         candidates = select_stale_queued(
             queued,
@@ -635,7 +751,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             args.max_queued_min,
             exclude_workflow_paths=args.exclude_workflow,
             exclude_run_ids=exclude_ids,
-            repo_root=REPO_ROOT,
+            only_workflow_paths=args.only_workflow,
+            repo_root=None if args.no_timeout_floor else REPO_ROOT,
             timeout_margin_min=args.queue_timeout_margin_min,
         )
         reaper["queued_scanned"] = len(queued)
@@ -647,12 +764,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             now,
             dry_run=args.dry_run,
             max_cancels=args.max_cancels,
+            recent_runs=runs,
         )
         cancelled = outcome["cancelled"]
         would_cancel = outcome["would_cancel"]
+        orphaned = outcome["orphaned"]
         cancel_failures = outcome["failed"]
         reap_skipped = outcome["skipped"]
         reaper["cancelled_count"] = len(cancelled)
+        reaper["orphaned_count"] = len(orphaned)
         reaper["failed_count"] = len(cancel_failures)
         reaper["skipped_started_since_scan"] = sum(
             1 for s in reap_skipped if s.get("skip_reason") == "started_since_scan"
@@ -660,6 +780,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         reaper["skipped_max_cancels"] = sum(
             1 for s in reap_skipped if s.get("skip_reason") == "max_cancels"
         )
+        for o in orphaned:
+            print(
+                f"::warning::reaper: run {o.get('run_id')} ({o.get('workflow')}) reports queued but never "
+                f"entered the scheduler queue (jobs={o.get('jobs')}); cancel/force-cancel 409, "
+                f"non_blocking={o.get('non_blocking')} (newer run {o.get('newer_run_completed_after')})"
+            )
         for f in cancel_failures:
             print(f"::error::reaper: force-cancel of run {f.get('run_id')} failed: {f.get('error')}")
 
@@ -679,6 +805,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # run id, workflow, queued age, and the API answer.
         "cancelled": cancelled,
         "would_cancel": would_cancel,
+        "orphaned": orphaned,
         "cancel_failures": cancel_failures,
         "reap_skipped": reap_skipped,
     }
@@ -703,7 +830,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(
             f"[{mode}] queued={reaper['queued_scanned']} stale>{args.max_queued_min:.0f}m="
             f"{reaper['stale_found']} cancelled={reaper['cancelled_count']} "
-            f"failed={reaper['failed_count']} started_since_scan={reaper['skipped_started_since_scan']}"
+            f"orphaned={reaper['orphaned_count']} failed={reaper['failed_count']} "
+            f"started_since_scan={reaper['skipped_started_since_scan']}"
         )
         for e in (would_cancel or cancelled)[:20]:
             print(
