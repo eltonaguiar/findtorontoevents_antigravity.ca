@@ -56,9 +56,11 @@ fi
 _LAST_INDEX=$(( ${#_SCHEDULE[@]} - 1 ))
 
 # Concurrent runners that start on the same cron minute must not share a
-# jitter sequence. Seed from the run id when GitHub provides one.
+# jitter sequence. Seed from the run id when GitHub provides one, mixed with
+# the shell PID so two invocations in the same job (and two jobs in the same
+# run on different runners) do not draw identical waits.
 if [ -n "${GITHUB_RUN_ID:-}" ]; then
-  RANDOM=$(( GITHUB_RUN_ID % 32768 ))
+  RANDOM=$(( (GITHUB_RUN_ID + $$) % 32768 ))
 fi
 
 _jittered_delay() {

@@ -205,9 +205,17 @@ def test_unpublishable_ref_reports_competing_sha_and_fails(race_env):
 def test_default_schedule_is_cadence_sized_and_jittered():
     runs = []
     for _ in range(20):
+        # Unset GITHUB_RUN_ID: the helper seeds RANDOM from it in CI, which
+        # would make all invocations inside this test draw the same delay.
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("GITHUB_RUN_ID", "PUSH_BACKOFF_SCHEDULE", "PUSH_JITTER_PCT")
+        }
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
         result = subprocess.run(
             [BASH, HELPER.as_posix(), "--print-schedule"],
-            env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"},
+            env=env,
             text=True,
             capture_output=True,
             timeout=30,
