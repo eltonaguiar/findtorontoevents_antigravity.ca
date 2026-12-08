@@ -107,6 +107,22 @@ jobs:
       - name: Install PyYAML
         run: pip install --quiet pyyaml
 
+      - name: Contract test - the queue exemption set equals the queue users
+        # 2026-12-08: this test already existed and was already correct, but nothing
+        # ran it where it mattered. It lives in tests/ and is executed by ci-tests,
+        # whose `paths:` filter does NOT include `.github/workflows/**` - so the one
+        # edit that breaks the invariant (adding `concurrency.queue` to a workflow)
+        # never triggered the suite that checks it. Eight workflows gained `queue:`
+        # with no exemption; actionlint caught them in this workflow, while the test
+        # that names them precisely ("uses queue, not exempted: [...]") never ran.
+        # Listing the file in `paths:` below only makes THIS workflow re-run when the
+        # test changes - it does not execute the test. Run it, so the gate fires on
+        # exactly the edits it is meant to police.
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest pyyaml
+          python3 -m pytest tests/test_workflow_lint_gate.py -q
+
       - name: No step swallows its failure silently (ratchet)
         # 242 of the 293 `continue-on-error: true` steps in this repo emit no
         # annotation, so a permanent breakage looks exactly like a healthy run. A
