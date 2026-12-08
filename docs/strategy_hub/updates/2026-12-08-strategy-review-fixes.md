@@ -693,3 +693,46 @@ instrument field at all.
   writer"). STILL OPEN: (a) horizon-level MTM/max-age; (c) FU_MULTI_TREND engine; (e) engines stamping
   legs[]; (h) DSR basis contract; (k) unpriced fills; (m) the deployed hub's forward artifact now needs
   one scheduled writer run to carry `gate_provenance`.
+## Cycle 79 (2026-12-08 14:50-20:0x EST) - the mirror gate could not tell a stale forward artifact from a fresh one
+
+- FINDING (published artifact): the FTE writer started publishing `gate_provenance` at
+  2026-12-08T19:29:09Z (cycle 78), but the review mirror at 18:33:08Z and the live site at
+  17:29:13Z carried no such block -- and `tools/forward_progress_parity.py --check` returned
+  rc 0 / "PASS (8 tests)" on that stale artifact. The gate compared trials, hurdle, marks and
+  verdict state, all of which the stale copy satisfied; nothing required the writer's own
+  reconciliation, so a mirror one writer-run behind was indistinguishable from a fresh one
+  and the family denominator the bar was derived from stayed unpublished.
+- FIX (review `tools/forward_progress_parity.py`): new `check_gate_provenance()` wired into
+  `check()` -- requires the block, requires `family_trials[family].declared == computed`,
+  requires the computed count to equal the registry's denominator for that family, requires
+  every registry test to appear (and no unknown test to appear), and requires each row's
+  `trials` / `t_min` to equal the gate the runner enforces. `--sync` validates the authority
+  through the same check, so a pre-contract upstream artifact is refused rather than adopted.
+- BOTH-WAYS PROOF: on the stale 18:33:08Z artifact the gate exits 1 naming the missing block
+  (and `test_clean_artifact_passes` fails, since the fixture was the stale copy); after
+  `--sync` to 19:29:09Z it exits 0. `tests/test_forward_progress_parity.py` 11/11, including
+  three new cases: missing block (I), block certifying a 2.50 bar while the runner enforces
+  2.58 (J), declared 9 != computed 4 inside `family_trials` (K).
+- SYNC: `python tools/forward_progress_parity.py --sync` adopted the 19:29:09Z artifact and
+  page and re-rendered the tables; z_fade declared 5 / computed 5, KYT-05 and PR-01/02 publish
+  `t_min 2.58` (filed 2.24-2.50), KYT-01..04 3.02. `docs/prereg_forward_audit.json` refreshed
+  to the registry sha actually read (e673..., LF-normalised 273ff2f4..., 8 tests, IN SYNC).
+- GATES local: forward_progress_parity rc0 (8 tests); publish_gate PASSED; js-lint PASSED
+  (69 files); code-links OK (296 rows, 69 staged, 0 missing); merged page OK 45 tabs/panes;
+  render_status CLEAN; reconcile OK (5 quarantined); registry_sync IN SYNC;
+  refresh_forward_tables --check OK (8 forward tests).
+- DEPLOY: review 6583f53 -> main; Pages run 48146914423 SUCCESS and hardening gates
+  48146914491 SUCCESS. Live verified: docs/forward_progress.json generated_at
+  2026-12-08T19:29:09Z WITH `gate_provenance` (z_fade 5/5, KYT-05 2.58); strategies.html
+  carries "Generated 2026-12-08T19:29:09" and `need 2.58` on the three z_fade rows.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; CRYPTO
+  17,511 +3.889 PF 2.05; EQUITY 13,202 +1.375 PF 1.69; FUTURES 24,236 +0.095 PF 1.10;
+  FOREX 19,483 -0.016 PF 0.97; ETF 16,070 +0.691 PF 1.57; BOND 6,025 +0.061 PF 1.07;
+  COMMODITY 4,241 +0.591 PF 1.23; PENNY 4,165 +0.563 PF 1.15; OPTIONS 1,234 +0.219 PF 1.08;
+  MEMECOIN 618 +3.993 PF 1.96 -> diag/proof_per_class_cycle79.json.
+- CLOSES (m). STILL OPEN: (a) horizon-level MTM/max-age for FORWARD_CLAIM_RULES; (c)
+  FU_MULTI_TREND real engine; (e) engines stamping legs[] on pair rows; (h) DSR basis
+  contract; (k) unpriced fills (674 explained as non-reconciling).
+- NEXT: re-run `tools/forward_progress_parity.py --check` each cycle (the 6-hourly sync can
+  move the artifact); (e) legs[] stamping is the largest remaining hub-data item.
+
