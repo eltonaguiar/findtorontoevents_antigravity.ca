@@ -48,11 +48,29 @@ concurrency:
   # gone (see the `on:` block above). Only `schedule` and `workflow_dispatch`
   # remain — the prior event-type split (`dashboard-publish-{push|cron}`) and
   # the cancel-cascade workarounds it carried are no longer needed.
-  # cancel-in-progress=false: scheduled/dispatch runs QUEUE and finish in order
-  # so a long pipeline (30-35min, Stage-A active_picks_sync -> Stage B) is never
-  # cut off mid-flight.
+  #
+  # 2026-12-08 CORRECTION: this block used to say "cancel-in-progress=false:
+  # scheduled/dispatch runs QUEUE and finish in order so a long pipeline
+  # (30-35min) is never cut off mid-flight". That was wrong, and it is what sent
+  # an investigation hunting a phantom canceller. What GitHub actually does:
+  # cancel-in-progress=false protects only the RUNNING run. The PENDING slot is
+  # governed by `queue`, which defaults to `single` — exactly ONE pending run is
+  # kept, and a newer trigger CANCELS and REPLACES it. The replaced run never
+  # creates a job, so it reports no failure: it is invisible in the UI.
+  #   run #4018 queued 2026-12-08T06:06:11Z -> cancelled 06:25:04Z, one second
+  #   after the 06:25 cron created #4019 (06:25:03Z); jobs_total_count = 0.
+  # `queue: max` raises that to 100 pending runs for this group, started
+  # first-in-first-out by the time each run began waiting (GitHub does NOT
+  # guarantee that order). `queue: max` is rejected when combined with
+  # cancel-in-progress: true, so the two keys below must stay together.
+  #
+  # The duration in the old comment (30-35 min) was Stage A only. The measured
+  # end-to-end run is 74-84 min (run #4016: 03:18:39Z -> 04:42:39Z = 84 min),
+  # which is why cancel-in-progress stays FALSE: cancelling in progress would
+  # truncate a deploy that is mid-generator / mid-FTP.
   group: dashboard-publish
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: write

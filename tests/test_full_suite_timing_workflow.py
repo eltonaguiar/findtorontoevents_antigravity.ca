@@ -9,7 +9,7 @@ they are pinned here rather than trusted to review:
     that cannot fire at minute 0, and a hard stop under the job timeout;
   * it measures the suite the same way CI collects it -- `requirements.txt`
     installed first, `timeout 1500` around a smaller inner budget;
-  * `verification-tests.yml` keeps running its ten guards and its collect-only
+  * `verification-tests.yml` keeps running its pinned guards and its collect-only
     measurement: the timing job sits BESIDE the green path, never inside it.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ def _steps(job) -> list[dict]:
 
 def _step(job, needle: str) -> dict:
     for s in _steps(job):
-        blob = (s.get("name", "") + "\n" + str(s.get("run", "")))
+        blob = (s.get("name", "") + "\n" + str(s.get("run", "")) + "\n" + str(s.get("uses", "")))
         if needle in blob:
             return s
     raise AssertionError(f"no step mentions {needle!r}")
@@ -137,6 +137,7 @@ def test_the_tool_is_invoked_with_the_published_outputs(job):
     assert "--target tests/" in run
     assert "--budget-seconds" in run
     assert "--json full_suite_timing.json" in run
+    assert "--markdown-file full_suite_timing_summary.md" in run
     assert '--summary-file "$GITHUB_STEP_SUMMARY"' in run
     assert "tee full_suite_timing.log" in run
 
@@ -144,7 +145,11 @@ def test_the_tool_is_invoked_with_the_published_outputs(job):
 def test_the_workflow_prints_the_summary_into_its_own_log(job):
     publish = _step(job, "Publish the measurement")
     assert publish.get("if") == "always()"
-    assert 'cat "$GITHUB_STEP_SUMMARY"' in publish["run"]
+    # $GITHUB_STEP_SUMMARY is a PER-STEP file: a later step's copy is empty, which
+    # is what run 48003845131 printed ("job summary now: 1945 bytes" in the timing
+    # step, then a bare section header here). Read the tool's own copy instead.
+    assert "full_suite_timing_summary.md" in publish["run"]
+    assert 'cat "$GITHUB_STEP_SUMMARY"' not in publish["run"]
 
 
 def test_action_pins_meet_the_fleet_floor():
@@ -157,9 +162,16 @@ def test_action_pins_meet_the_fleet_floor():
 
 
 # --- the green path is untouched ------------------------------------------- #
+def test_the_artifact_upload_covers_both_published_outputs(job):
+    upload = _step(job, "actions/upload-artifact")
+    assert "full_suite_timing.log" in str(upload["with"]["path"])
+    assert "full_suite_timing.json" in str(upload["with"]["path"])
+    assert upload.get("if") == "always()"
+
+
 def test_guards_still_run_their_ten_files_and_the_measurement():
     guards = yaml.safe_load(GUARDS.read_text(encoding="utf-8"))
     job = guards["jobs"]["consistency-guards"]
-    assert len(job["env"]["GUARD_FILES"].split()) == 10
+    assert len(job["env"]["GUARD_FILES"].split()) == 11
     assert any("pytest $GUARD_FILES" in str(s.get("run", "")) for s in job["steps"])
     assert any("--collect-only tests/" in str(s.get("run", "")) for s in job["steps"])

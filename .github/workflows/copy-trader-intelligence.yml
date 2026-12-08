@@ -2,13 +2,34 @@ name: "Copy Trader Intelligence  Scrape + Analyze + Track"
 
 on:
   schedule:
-    # Every 45 minutes — runs take ~35min, 15min cron caused cancellation cascade
-    - cron: '53 * * * *'  # hourly; runs take 28-43m so 38+53 caused pending-run cancellations
+    # Hourly at :53 only. The "every 45 minutes" line that used to sit here was
+    # stale — no 45-min cron exists. Runs take 28-43 min, so the old :38 + :53
+    # pair left the second fire waiting on the first; with one hourly cron an
+    # overlapping fire is queued by the concurrency block below instead of
+    # being discarded.
+    - cron: '53 * * * *'
   workflow_dispatch:
 
 concurrency:
-  group: main-data-commit
+  # 2026-12-08: own group. `main-data-commit` was the repo-wide "one data
+  # committer at a time" group (30+ workflows joined it until 2026-12-04). This
+  # workflow is its only remaining member today, but the NAME is still a shared
+  # one — raising the pending ceiling on it would silently change queuing for
+  # any workflow that re-adopts the group, so the group is renamed BEFORE the
+  # ceiling goes up.
+  #
+  # Why queue: max — `queue` defaults to `single`: cancel-in-progress: false
+  # protects the RUNNING run only, and the single PENDING slot is cancelled and
+  # replaced by the next trigger (zero jobs, so no failure is reported).
+  #   run #6920 queued 2026-12-08T06:46:30Z -> cancelled 06:54:38Z, one second
+  #   after the 06:54:37Z run #6921 was created; jobs_total_count = 0.
+  # `queue: max` keeps up to 100 pending runs for this group and starts them
+  # first-in-first-out by the time each began waiting (order not guaranteed).
+  # `queue: max` + cancel-in-progress: true is a validation error, so this pair
+  # must stay together.
+  group: copy-trader-intelligence
   cancel-in-progress: false
+  queue: max
 
 env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}

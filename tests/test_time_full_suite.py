@@ -8,6 +8,7 @@ timeout path is real without running pytest.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -251,6 +252,29 @@ def test_json_round_trips_without_the_raw_output(tmp_path):
     assert payload["counts"]["passed"] == 1
     assert "output" not in payload
     assert payload["schema_version"] == 1
+
+
+def test_markdown_copy_is_written_for_a_later_step(tmp_path):
+    """A later step cannot read the previous step's $GITHUB_STEP_SUMMARY.
+
+    Driven through `main()` with a target that cannot be collected: this asserts
+    the FILES the workflow reads, not a suite result, so it stays honest and fast
+    without nesting one pytest session inside another.
+    """
+    md_path = tmp_path / "summary.md"
+    summary_path = tmp_path / "step_summary.md"
+    rc = tfs.main([
+        "--target", str(tmp_path / "no_such_suite"),
+        "--json", str(tmp_path / "t.json"),
+        "--log-file", str(tmp_path / "t.log"),
+        "--markdown-file", str(md_path),
+        "--summary-file", str(summary_path),
+    ])
+    markdown = md_path.read_text(encoding="utf-8")
+    assert markdown.startswith("## Full-suite timing")
+    assert summary_path.read_text(encoding="utf-8") == markdown
+    assert json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))["status_rc"] in (1, 3)
+    assert rc in (1, 3)
 
 
 def test_human_duration_formats_seconds_minutes_and_hours():

@@ -33,3 +33,22 @@ self-hosted-runner:
   # Labels of self-hosted runner in array of strings.
   labels:
     - gx10
+
+# 2026-12-08: actionlint (1.7.7 pinned in workflow-lint.yml; still true in
+# 1.7.12) does not model GitHub's `concurrency.queue` key, which GitHub added
+# in May 2026 (`queue: single|max`, up to 100 pending runs per group; `max`
+# cannot be combined with `cancel-in-progress: true`).
+# https://github.com/rhysd/actionlint/issues/657
+#
+# A workflow that uses a documented GitHub feature therefore fails the gate as
+# `unexpected key "queue" for "concurrency" section`. Scope the exemption to
+# the two workflows that use the key: a blanket `-ignore` would also swallow a
+# genuinely invalid `concurrency` key everywhere else, which is the failure this
+# gate exists to catch. Drop an entry when actionlint models the key.
+paths:
+  ".github/workflows/audit-dashboard.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/copy-trader-intelligence.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
