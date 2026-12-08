@@ -31,8 +31,15 @@ permissions:
 concurrency:
   group: protected-path-guard-${{ github.event.pull_request.number || github.ref }}
   # Read-only guard, but it must see every push: cancelling would leave the
-  # pushed range unchecked, so runs queue instead of superseding.
+  # pushed range unchecked.
+  # 2026-12-08 CORRECTION: "runs queue instead of superseding" was not true of
+  # the default. cancel-in-progress: false protects the RUNNING guard; the
+  # PENDING slot defaults to `queue: single`, so the next push cancelled and
+  # replaced it (zero jobs, no failure) - exactly the unchecked range this group
+  # exists to prevent. `queue: max` holds up to 100 pending, first-in-first-out
+  # by wait start (ordering not guaranteed).
   cancel-in-progress: false
+  queue: max
 
 jobs:
   guard:

@@ -146,7 +146,7 @@ class Budget:
             self.exhausted = True
             print(
                 f"::warning::audit: rate limit floor reached (remaining={remaining}); "
-                "stopping new requests and reporting partial results",
+                "stopping the census - no partial census will be published",
                 file=sys.stderr,
             )
 
@@ -171,6 +171,12 @@ def api_json(
             budget.note(int(resp.headers.get("x-ratelimit-remaining", "")))
         except (TypeError, ValueError):
             pass
+        if budget.exhausted:
+            # The quota is gone, so a retry window cannot help: waiting out the
+            # advertised reset (up to 300 s) and then aborting only makes the run
+            # longer while telling the reader nothing new. Abort on this response
+            # instead - the census is re-run once quota is available.
+            raise RuntimeError("rate limit floor reached")
         if resp.status_code in (200, 404, 410, 451):
             try:
                 return resp.status_code, resp.json()
@@ -975,17 +981,41 @@ def main() -> int:
         print("--repo or GITHUB_REPOSITORY is required", file=sys.stderr)
         return 2
 
-    result = audit(
-        repo=args.repo,
-        token=token,
-        branch=args.branch,
-        log_sample=args.log_sample,
-        job_sample=args.job_sample,
-        do_logs=not args.no_logs,
-        limit=args.limit,
-        out_dir=Path(args.out),
-        only=args.only,
-    )
+    try:
+        result = audit(
+            repo=args.repo,
+            token=token,
+            branch=args.branch,
+            log_sample=args.log_sample,
+            job_sample=args.job_sample,
+            do_logs=not args.no_logs,
+            limit=args.limit,
+            out_dir=Path(args.out),
+            only=args.only,
+        )
+    except RuntimeError as exc:
+        # An abort is a measurement failure, not a census. Writing counts here
+        # would publish one exhausted quota as hundreds of `RUN_QUERY_FAILED`
+        # rows, which reads as hundreds of defects. Fail loudly and say why.
+        print(f"::error::audit aborted before publishing a census: {exc}", file=sys.stderr)
+        print(
+            "::error::No counts were produced. This is NOT a zero-failure census: the API "
+            "was not read. Re-run once the GitHub API quota resets.",
+            file=sys.stderr,
+        )
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            try:
+                Path(summary_path).write_text(
+                    "## gha-workflow-audit aborted\n\n"
+                    f"No census was written: `{exc}`.\n\n"
+                    "This is a measurement failure, not a clean estate. "
+                    "Re-run once the GitHub API quota resets.\n",
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+        return 3
 
     counts = result["severity_counts"]
     print(

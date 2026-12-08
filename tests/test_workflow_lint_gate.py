@@ -64,15 +64,35 @@ def _workflow_files() -> list[Path]:
     return sorted(WORKFLOW_DIR.glob("*.yml"))
 
 
+def _blocks_with_queue(doc: dict) -> bool:
+    """True when `queue` appears in ANY `concurrency:` block in the document.
+
+    actionlint validates both the workflow-level block and every job-level
+    block, so the exemption set has to cover both. deploy-fte-events-json.yml
+    and deploy-fte-integrations.yml set `queue` on a job, not at the top level:
+    scanning only `doc["concurrency"]` would call their per-file exemption
+    "unused" and fail here while CI was legitimately green.
+    """
+    top = doc.get("concurrency")
+    if isinstance(top, dict) and "queue" in top:
+        return True
+    jobs = doc.get("jobs")
+    if isinstance(jobs, dict):
+        for job in jobs.values():
+            concurrency = (job or {}).get("concurrency") if isinstance(job, dict) else None
+            if isinstance(concurrency, dict) and "queue" in concurrency:
+                return True
+    return False
+
+
 def _queue_users() -> set[str]:
-    """Workflows whose top-level `concurrency:` mapping sets `queue`."""
+    """Workflows whose workflow- or job-level `concurrency:` sets `queue`."""
     users: set[str] = set()
     for path in _workflow_files():
         doc = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
         if not isinstance(doc, dict):
             continue
-        concurrency = doc.get("concurrency")
-        if isinstance(concurrency, dict) and "queue" in concurrency:
+        if _blocks_with_queue(doc):
             users.add(f".github/workflows/{path.name}")
     return users
 

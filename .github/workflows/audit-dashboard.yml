@@ -10,11 +10,18 @@ name: Unified Audit Dashboard
     # compute was wasted). Widening to every 3h (180 min > worst-case runtime)
     # guarantees each fire actually lands. Cost: /audit data fresh within 3h
     # instead of 1h; use workflow_dispatch for an on-demand refresh.
+    #
+    # 2026-12-08: the "one pending run" sentence above is the `single` default.
+    # This workflow no longer uses that default — `queue: max` in the
+    # concurrency block below holds up to 100 pending runs. The 3h cadence stays
+    # anyway: the measured end-to-end run is 74-84 min, so the cadence also
+    # keeps a new fire from starting while the previous run still owns the
+    # push/FTP slot.
     - cron: '10 */3 * * *'
   # 2026-05-19: push trigger REMOVED entirely (4-AI consensus — Grok + swarm
   # deepseek/xai/kilo). In this storm-commit repo, push-triggered runs piled
-  # into the `dashboard-publish-push` concurrency group faster than the ~35-min
-  # job could drain, so GitHub auto-cancelled the intermediate queued runs
+  # into the `dashboard-publish-push` concurrency group faster than the 74-84 min
+  # job could drain (the old 35-min figure was Stage A only; corrected 2026-12-08), so GitHub auto-cancelled the intermediate queued runs
   # (cancelled runs verified with jobs_executed=0 — never started). That waste
   # had zero correctness benefit: the hourly cron above already guarantees a
   # full refresh within the hour, and any merged source-code change is picked

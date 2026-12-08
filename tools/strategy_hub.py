@@ -4413,13 +4413,78 @@ def _split_side_symbol(x):
     return x
 
 
+_SYMBOL_PLACEHOLDERS = {"", "n/a", "na", "none", "null", "nan", "-"}
+_SYMBOL_DIRECTION_WORDS = {"LONG", "SHORT", "BUY", "SELL", "FLAT", "HOLD", "NONE", "CASH", "L", "S"}
+_SYMBOL_TOKEN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}(?:=F|=X)?$")
+
+
+def _clean_symbol(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return None if text.lower() in _SYMBOL_PLACEHOLDERS else text.upper()
+
+
+def _symbol_from_position(label):
+    """A single-instrument position label: `FXA` -> FXA, `LONG ES=F` -> ES=F.
+
+    A pair or direction label (`long_tlt_short_tip`, `short`) names no ONE
+    instrument, so it returns None: the row needs legs[], not a guess.
+    """
+    text = str(label).strip()
+    if "_" in text:
+        return None
+    upper = text.upper()
+    match = re.match(r"^(LONG|SHORT)[ _]+(.+)$", upper)
+    if match:
+        upper = match.group(2).strip()
+    if upper in _SYMBOL_DIRECTION_WORDS or not _SYMBOL_TOKEN.match(upper):
+        return None
+    return upper
+
+
+def promote_symbol_aliases(x):
+    """Give a fill the instrument it names, whichever key it named it under.
+
+    Measured 2026-12-08: 6,934 of 106,981 hub fills published `symbol: n/a`, and
+    2,714 of those named their instrument in the SAME dict under `ticker` (43),
+    `instrument` (187), `proxy` (2,345 - the series the engine actually traded) or a
+    single-token `position` (139). write_all_trades() read only `symbol`, so the flat
+    ledger published them as n/a and no price test could ever apply to them. The rule
+    mirrors the date-key fallback (`_ts -> _date -> _utc`) that already lives here:
+    symbol -> ticker -> instrument -> proxy -> single-token position, and nothing is
+    invented. `symbol_source` records where the name came from so a reader can tell a
+    traded proxy from the instrument itself.
+    """
+    if _clean_symbol(x.get("symbol")):
+        return x
+    for key in ("ticker", "instrument", "proxy"):
+        value = _clean_symbol(x.get(key))
+        if value:
+            x["symbol"] = value
+            x["symbol_source"] = key
+            if key == "proxy":
+                x["symbol_role"] = "traded_proxy"
+            return x
+    label = x.get("position")
+    if label is not None and str(label).strip():
+        token = _symbol_from_position(label)
+        if token:
+            x["symbol"] = token
+            x["symbol_source"] = "position"
+            x["symbol_role"] = "position_label"
+    return x
+
+
 def _normalize_trade(x):
     """Canonicalise one trade dict in place; idempotent.
 
     Reuses _split_side_symbol() so the symbol/side convention is exactly the
-    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG) and
-    promotes date-only stamps (entry_date/exit_date) into the entry_ts/
-    exit_ts fields the hub reads, so every consumer sees a parseable timestamp.
+    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG), promotes
+    date-only stamps (entry_date/exit_date) into the entry_ts/exit_ts fields the
+    hub reads, and promotes the instrument when a fill named it under ticker /
+    instrument / proxy / a single-token position instead of `symbol`, so every
+    consumer sees a parseable timestamp AND an attributable instrument.
     """
     if not isinstance(x, dict):
         return x
@@ -4428,6 +4493,7 @@ def _normalize_trade(x):
         x["entry_ts"] = x["entry_date"]
     if not x.get("exit_ts") and x.get("exit_date"):
         x["exit_ts"] = x["exit_date"]
+    x = promote_symbol_aliases(x)
     return x
 
 
