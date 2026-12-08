@@ -13,8 +13,12 @@ on:
 permissions:
   contents: read
 
+# One FTP-write lock. Same literal group as deploy-fte-index.yml and
+# deploy-fte-integrations.yml, so the three deploys serialize instead of
+# interleaving FTP writes. The former job-level copy of this group was
+# removed: a workflow file declares at most one concurrency block (H6).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: fte-ftp-deploy
   cancel-in-progress: false
   # This top-level group is constant per ref, so a second `workflow_run` trigger
   # (one per successful "Scrape events") replaced the pending one under the
