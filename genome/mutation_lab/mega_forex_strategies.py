@@ -52,8 +52,8 @@ def signal_forex_macd(df: pd.DataFrame) -> dict:
     ema_26 = df["Close"].ewm(span=26, adjust=False).mean()
     df["macd"] = ema_12 - ema_26
     df["signal"] = df["macd"].ewm(span=9, adjust=False).mean()
-    df["long"] = (df["macd"] > df["signal"]]) & (df["macd"].shift(1) <= df["signal"].shift(1))
-    df["short"] = (df["macd"] < df["signal"]]) & (df["macd"].shift(1) >= df["signal"].shift(1))
+    df["long"] = (df["macd"] > df["signal"]) & (df["macd"].shift(1) <= df["signal"].shift(1))
+    df["short"] = (df["macd"] < df["signal"]) & (df["macd"].shift(1) >= df["signal"].shift(1))
     return {"long": df["long"], "short": df["short"], "tp": 0.005, "sl": 0.003}
 
 

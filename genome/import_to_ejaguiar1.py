@@ -127,7 +127,8 @@ def import_strategy_to_audit(strategy: Dict, create_pick: bool = True) -> Option
         
         if create_pick:
             # Create a forward pick
-            pick_id = f"evp_{hashlib.md5(f'{strategy['strategy_id']}_{datetime.now().timestamp()}'.encode()).hexdigest()[:16]}"
+            _pick_key = f"{strategy['strategy_id']}_{datetime.now().timestamp()}"
+            pick_id = f"evp_{hashlib.md5(_pick_key.encode()).hexdigest()[:16]}"
             
             conn.execute(
                 """INSERT INTO evolved_strategy_picks

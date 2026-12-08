@@ -17,6 +17,7 @@ import pytest
 from datetime import timezone
 
 from crypto_ml_edge.labeler import (
+    Labels,
     build_labels,
     apply_embargo,
     embargo_from_datetimes,

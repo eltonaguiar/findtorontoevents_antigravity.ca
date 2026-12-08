@@ -20,8 +20,14 @@ name: CI Tests
       - 'alpha_engine/**/*.py'
       - 'audit_trail/*.py'
       - 'audit_trail/**/*.py'
-      - 'audit_dashboard/template.html'
-      - 'audit_dashboard/dashboard_enhancements.js'
+      # Any dashboard page or script, not just the two filenames that existed
+      # when this filter was written: audit2.html and hc_filter.js were invisible
+      # to this gate, so tests policing them never re-ran on their edits (t_87762ba5).
+      # SINGLE-LEVEL on purpose - audit_dashboard/data/*.json is committed hourly by
+      # the dashboard itself, and a recursive glob would re-trigger this suite on
+      # every one of those commits (the storm this filter exists to prevent).
+      - 'audit_dashboard/*.html'
+      - 'audit_dashboard/*.js'
       - 'tests/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
@@ -52,8 +58,14 @@ name: CI Tests
       - 'alpha_engine/**/*.py'
       - 'audit_trail/*.py'
       - 'audit_trail/**/*.py'
-      - 'audit_dashboard/template.html'
-      - 'audit_dashboard/dashboard_enhancements.js'
+      # Any dashboard page or script, not just the two filenames that existed
+      # when this filter was written: audit2.html and hc_filter.js were invisible
+      # to this gate, so tests policing them never re-ran on their edits (t_87762ba5).
+      # SINGLE-LEVEL on purpose - audit_dashboard/data/*.json is committed hourly by
+      # the dashboard itself, and a recursive glob would re-trigger this suite on
+      # every one of those commits (the storm this filter exists to prevent).
+      - 'audit_dashboard/*.html'
+      - 'audit_dashboard/*.js'
       - 'tests/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
@@ -80,12 +92,23 @@ permissions:
 
 # Storm-commit repo: a newer push supersedes the in-flight test run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Supersede only on pull_request. On main this used to kill the in-flight
-  # suite whenever another commit landed, so a red main reported as
-  # "cancelled" instead of failing (4 of the last 20 runs). main runs now
-  # queue and are allowed to finish.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Push/PR: one queue per ref, tip always gets a verdict (cancel-in-progress:false).
+  # Dispatch: keyed per sha so a manual verification run can neither cancel a
+  # pending push run for the tip nor be cancelled by the next push.
+  group: ci-tests-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  # Queue on every event. Superseding on pull_request meant a rapid second
+  # commit cancelled the first suite before it finished, so the check reported
+  # "cancelled" -- which is no verdict at all. main runs used to be killed the
+  # same way (4 of the last 20 reported "cancelled" instead of their result).
+  # Queueing costs one run, but with the default `queue: single` it does NOT
+  # always yield a verdict: a newer push replaces the PENDING run, so its commit
+  # is never tested. Measured 2026-12-08: three consecutive commits of one patch
+  # series (8199ea69, a781e26e, 754ed7f3) all had this job CANCELLED, and 22 of
+  # its last 60 runs were cancellations - bots push every 1-2 minutes against an
+  # 8.3-8.4 minute suite, so the pending slot is nearly always displaced.
+  # `queue: max` holds up to 100 pending runs per group instead of one.
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   test:
@@ -112,7 +135,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Cache pip packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-ci-${{ matrix.python-version }}-${{ hashFiles('requirements.txt', 'alpha_engine/requirements.txt') }}
@@ -164,13 +187,26 @@ jobs:
         # artifact, and names the condition instead of masking it silently.
         continue-on-error: true
         run: |
+          # --github names every blocked row in its own annotation, and --report
+          # keeps the machine-readable list as an artifact. Both are needed:
+          # this step is report-only, so a reviewer without log access can
+          # otherwise not tell "the hub already carried this row" from "this PR
+          # added it" (PC-01 sat here blocking the gate on every run).
           set +e
-          python tools/check_cost_basis.py
+          python tools/check_cost_basis.py --github --report cost_basis_blocked_rows.json
           rc=$?
           if [ "$rc" -ne 0 ]; then
-            echo "::warning title=cost-basis::tools/check_cost_basis.py found rows whose published statistics are not on their declared cost basis. Regenerate the hub with tools/strategy_hub.py (this is the pre-fix artifact); the blocking gate runs on the published artifact in the review repo."
+            echo "::warning title=cost-basis::tools/check_cost_basis.py found rows whose published statistics are not on their declared cost basis (row ids in the 'cost-basis blocked row' annotations and the cost-basis-blocked-rows artifact). Regenerate the hub with tools/strategy_hub.py (this is the pre-fix artifact); the blocking gate runs on the published artifact in the review repo."
           fi
           exit 0
+
+      - name: Upload cost-basis blocked rows
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cost-basis-blocked-rows-py${{ matrix.python-version }}
+          path: cost_basis_blocked_rows.json
+          if-no-files-found: ignore
 
       - name: Cost-basis acceptance tests
         run: python tests/test_cost_basis.py
@@ -282,6 +318,11 @@ jobs:
           # a bare `--deselect=# 2026-10-04: ...` would word-split into a stray
           # pytest path arg ("file or directory not found: 2026-10-04:").
           DESELECTS=$(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*/--deselect=/' | tr '\n' ' ')
+          # --cov-fail-under is 0 on purpose: 10% was unreachable from the measured
+          # 8.22% on a 446,638-line base (main run 48098715352), so this job was red on
+          # every run. The "Coverage ratchet" step below enforces "must not go
+          # backwards" against ci/coverage_baseline.json instead. Do not put a comment
+          # inside this backslash-continued command - it swallows the rest of the args.
           python -m pytest tests/ paper_trading/tests/ alpha_engine/tests/ tools/tests/ \
             -v \
             --tb=short \
@@ -291,10 +332,20 @@ jobs:
             --cov=alpha_engine --cov=audit_trail --cov=tools \
             --cov-report=xml:coverage.xml \
             --cov-report=term-missing:skip-covered \
-            --cov-fail-under=10 \
+            --cov-fail-under=0 \
             --no-cov-on-fail \
             -m "not integration and not network" \
             $DESELECTS
+
+      - name: Coverage ratchet (gating)
+        # Fails on a DROP against ci/coverage_baseline.json instead of on a constant
+        # nobody can reach. Measured 2026-12-08 from main run 48098715352's artifact:
+        # 8.22% (36,704 of 446,638 lines) against a --cov-fail-under=10 floor, i.e.
+        # ~7,950 covered lines short — 15 of the last 16 completed runs were red, which
+        # is how a gate stops being read. Raise the baseline only via --update.
+        run: |
+          python3 tools/coverage_ratchet.py --xml coverage.xml \
+            --baseline ci/coverage_baseline.json
 
       - name: Known-drift tests (non-blocking visibility run)
         # Runs ONLY the quarantined tests so their status stays on the radar

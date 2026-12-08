@@ -10,7 +10,13 @@ permissions:
 
 concurrency:
   group: feature-signals-hourly
-  cancel-in-progress: true
+  # Writer: this run commits generated data. cancel-in-progress: false keeps a
+  # RUNNING commit from being cut off mid-flight. It does NOT preserve a pending
+  # run: the pending slot defaults to `queue: single`, so a newer trigger cancels
+  # and REPLACES the pending run (zero jobs, no failure reported, output silently
+  # dropped). Accepted here because the replacement runs on a newer commit and
+  # supersedes this one's output; add `queue: max` if every trigger must land.
+  cancel-in-progress: false
 
 jobs:
   emit:

@@ -10,6 +10,7 @@ import pandas as pd
 import numpy as np
 import requests
 from datetime import datetime, timedelta
+from typing import Optional
 from championship_hoffman_elite import generate_signals, Signal, SYMBOLS
 from backtest_framework import Strategy, BacktestEngine, BacktestConfig, PositionSide, Signal as BacktestSignal
 

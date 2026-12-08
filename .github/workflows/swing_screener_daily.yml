@@ -35,7 +35,9 @@ name: UEPS Swing Screener Daily
 
 concurrency:
   group: ueps-swing-screener-${{ github.event_name == 'push' && 'push' || 'cron' }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Dead expression: no push trigger is declared below, so
+  # `github.event_name == 'push'` was always false. Pinned to the literal.
+  cancel-in-progress: false
 
 permissions:
   contents: read

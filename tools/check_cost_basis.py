@@ -25,6 +25,9 @@ does not describe.
 
     python tools/check_cost_basis.py            # check, exit 1 on violation
     python tools/check_cost_basis.py --json     # machine-readable report
+    python tools/check_cost_basis.py --report out.json
+                                                # write the report even when it fails
+    python tools/check_cost_basis.py --github   # name each blocked row in a CI annotation
 """
 from __future__ import annotations
 
@@ -111,16 +114,43 @@ def check(hub_path=HUB):
     return {"hub": hub_path, "rows_with_trades": sum(
         1 for r in rows if (r.get("evidence") or {}).get("trades")),
         "verified": len(records), "unverifiable": unverifiable,
+        # The ids alone, so a reviewer (or a CI annotation) can compare this
+        # run's blockers with the ones already red on main without parsing prose.
+        "blocked_rows": [v.split(":", 1)[0].strip() for v in violations],
         "violations": violations,
         "tolerance_bps": DECLARED_COST_IDENTITY_TOL_BPS}
+
+
+def _github_escape(text):
+    return str(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--hub", default=HUB)
+    ap.add_argument("--report", default=None, metavar="PATH",
+                    help="write the machine-readable report here even when the check fails, "
+                         "so a blocking run leaves the exact rows behind as an artifact")
+    ap.add_argument("--github", action="store_true",
+                    help="emit a GitHub Actions warning annotation per blocked row, naming it")
     a = ap.parse_args()
     rep = check(a.hub)
+    if a.report:
+        with open(a.report, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(rep, fh, indent=1, sort_keys=True)
+            fh.write("\n")
+    if a.github:
+        # The step that runs this is report-only, so its annotation is the only
+        # thing a reviewer sees without log access. Name the rows: "rows are off
+        # their declared basis" is indistinguishable from a PR regression, while
+        # "PC-01" is the same blocker main already carries.
+        for v in rep["violations"]:
+            rid = v.split(":", 1)[0].strip()
+            print("::warning title=cost-basis blocked row %s::%s"
+                  % (rid, _github_escape(v)))
+        if not rep["violations"]:
+            print("::notice title=cost-basis::every measured row is on its declared cost basis")
     if a.json:
         print(json.dumps(rep, indent=1))
     else:
@@ -134,6 +164,7 @@ def main():
               % len(rep["violations"]))
         for v in rep["violations"][:20]:
             print("  - " + v)
+        print("blocked rows: %s" % ", ".join(rep["blocked_rows"]))
         return 1
     print("OK: every measured row's statistics are on its declared cost basis")
     return 0

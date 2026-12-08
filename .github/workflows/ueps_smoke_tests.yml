@@ -38,7 +38,9 @@ name: UEPS Smoke Tests
 
 concurrency:
   group: ueps-smoke-${{ github.event_name == 'push' && 'push' || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PR gate: only the newest commit is worth testing. No push trigger is
+  # declared, so `github.event_name == 'pull_request'` was always true -- pinned.
+  cancel-in-progress: true
 
 permissions:
   contents: read

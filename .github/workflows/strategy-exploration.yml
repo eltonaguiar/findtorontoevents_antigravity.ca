@@ -45,29 +45,77 @@ jobs:
           python3 tools/cron_explore_strategies.py
 
       - id: gate
-        name: Anchor gate — refuse stale-hub commits
+        name: Freshness + anchor gates — refuse history rewrites and stale hubs
         if: always()
-        # A cache-less regen silently falls back to a 10y yfinance series and
-        # deflates the canonical anchors (N07 8.6 LAGS -> 3.6 BEATS etc).
-        # Runs even when exploration fails (the hub may be partial/stale); if
-        # the regenerated hub fails the gate, restore the canonical hub from
-        # HEAD so this run cannot commit a stale hub.
+        # Two independent reasons to refuse this regen's hub:
+        #
+        # 1. PANEL FRESHNESS (tools/panel_freshness_gate.py). A regen may not move
+        #    any row's latest exit backwards. On 2026-12-08T01:23Z six ETF rows
+        #    did exactly that (SPY/TLT/GLD panels ended 2026-12-04 while FX
+        #    advanced to 2026-12-08), two closed trades vanished and four rows
+        #    silently re-dated the same trade. Nothing failed. The gate names the
+        #    row AND the symbol, writes docs/strategy_hub/panel_freshness.json
+        #    (committed with the hub as the incident record) and exits non-zero.
+        #    The previous hub is restored so the older history is not published
+        #    as the new board, and the final step fails the run.
+        #
+        # 2. ANCHOR GATE (tools/ci_anchor_gate.py). A cache-less regen silently
+        #    falls back to a 10y yfinance series and deflates the canonical
+        #    anchors (N07 8.6 LAGS -> 3.6 BEATS etc).
         run: |
           set -euo pipefail
-          if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method; then
-            echo "Anchor gate PASS — hub is canonical"
-            echo "hub_canonical=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=stale-hub blocked::anchor gate failed — restoring canonical hub artifacts from HEAD; regen was cache-less or pre-P1"
-            git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json
+          freshness_ok=true
+          window_ok=true
+          if ! python3 tools/panel_freshness_gate.py \
+                --current docs/strategy_hub/strategies_hub.json \
+                --previous git:HEAD \
+                --panel-dir data/cache/hub_scan \
+                --table-out docs/strategy_hub/panel_freshness.json; then
+            freshness_ok=false
+            echo "::error title=panel-freshness regression::a row's latest exit moved backwards; previous hub kept, incident recorded in docs/strategy_hub/panel_freshness.json"
+            git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html
+          fi
+          echo "freshness_ok=${freshness_ok}" >> "$GITHUB_OUTPUT"
+
+          hub_canonical=false
+          if [ "$freshness_ok" = "true" ]; then
             if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method; then
-              echo "Restore verified — hub canonical again; stale hub excluded from this run's commit"
-              echo "hub_canonical=false" >> "$GITHUB_OUTPUT"
+              echo "Anchor gate PASS — hub is canonical"
+              hub_canonical=true
             else
-              echo "::error title=stale-hub restore failed::could not restore canonical hub from HEAD; refusing to proceed"
-              exit 1
+              echo "::warning title=stale-hub blocked::anchor gate failed — restoring canonical hub artifacts from HEAD; regen was cache-less or pre-P1"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json
+              if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method; then
+                echo "Restore verified — hub canonical again; stale hub excluded from this run's commit"
+              else
+                echo "::error title=stale-hub restore failed::could not restore canonical hub from HEAD; refusing to proceed"
+                exit 1
+              fi
+            fi
+          else
+            echo "Freshness gate restored the previous hub; the anchor gate has nothing new to vet"
+          fi
+          # PAGE-LEVEL benchmark-window gate (2026-12-08 defect). The anchor gate above
+          # reads the HUB JSON only; the defect was in the RENDERED page, which said
+          # "Annualised over its own window" and never printed the window - so 33
+          # distinct SPY values (6.7..20.9) and 8 distinct IWC values (5.0..14.3) each
+          # read as "the" class benchmark. Two IWC figures that looked like a
+          # contradiction (10.7 vs 11.9) were simply two rows over two windows.
+          # tools/check_benchmark_windows.py reads the hub AND the page and fails when a
+          # published benchmark figure does not name its window, so a render regression
+          # cannot be committed by this run.
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_benchmark_windows.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --html docs/strategy_hub/strategies.html; then
+              window_ok=false
+              echo "::error title=benchmark-window regression::a published benchmark figure does not name its window; hub + page restored from HEAD and excluded from this run's commit"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html
+              hub_canonical=false
             fi
           fi
+          echo "window_ok=${window_ok}" >> "$GITHUB_OUTPUT"
+          echo "hub_canonical=${hub_canonical}" >> "$GITHUB_OUTPUT"
 
       # Commit via the shared helper, NOT a bare `git commit && git push`.
       # Bare push lost the whole exploration on run 47548872059 (2026-12-05):
@@ -100,6 +148,10 @@ jobs:
             research/theory_lab/*.json
             docs/strategy_hub/submissions/buffy_*.json
             "${hub_files[@]}"
+            # The per-symbol panel max-date census + the freshness verdict go with
+            # the hub on every run - including a refused one, where it is the
+            # incident record (the hub itself was restored from HEAD above).
+            docs/strategy_hub/panel_freshness.json
             updates/strategy_exploration_*.md
           )
           if [ ${#files[@]} -eq 0 ]; then
@@ -109,3 +161,19 @@ jobs:
           bash .github/scripts/safe_commit_push.sh \
             "chore: strategy exploration $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]" \
             "${files[@]}"
+
+      # Run-level verdict. The commit above still runs under `if: always()` so the
+      # incident record (panel_freshness.json + the run summary) reaches main; the
+      # job then fails, which is the acceptance condition: a regen that would move
+      # any row's latest exit backwards exits non-zero.
+      - name: Fail the run when a latest exit moved backwards
+        if: always()
+        run: |
+          if [ "${{ steps.gate.outputs.freshness_ok }}" != "true" ]; then
+            echo "::error title=panel freshness::regen moved a row's latest exit backwards; previous hub kept, incident in docs/strategy_hub/panel_freshness.json and updates/strategy_exploration_$(date -u +%F).md"
+            exit 1
+          fi
+          if [ "${{ steps.gate.outputs.window_ok }}" != "true" ]; then
+            echo "::error title=benchmark-window regression::a rendered benchmark figure did not name its window; previous hub + page kept, so nothing unwindowed was published"
+            exit 1
+          fi

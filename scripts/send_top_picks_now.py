@@ -12,6 +12,8 @@ Hardened behavior:
 import sys
 import json
 import hashlib
+
+import numpy as np  # bootstrap + Sharpe helpers below call np.*; was never imported
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 sys.path.insert(0, '.')

@@ -1,0 +1,186 @@
+{
+  "task": "t_1ffd2b2c",
+  "generated_utc": "2026-12-08T11:46:44Z",
+  "question": "Every audit-dashboard publish 'collides exactly once then wins' (2/2). Which periodic competitor holds the ref, and which trigger should be offset?",
+  "answer": "No periodic competitor exists. The race is diffuse: ~35 bot writers put ~110 commits/hour on main (median gap 18 s) and the publish instant itself moves by up to an hour between runs, so no cron offset can target it. And in the two runs that produced the '2/2' claim, attempt 1 never reached `git push` at all - it died inside `git pull` on a partial-clone promisor fetch. Calling that a 'collision' is what sent this investigation looking for a cron. Therefore: keep the 20/60/150 s backoff with 4 attempts, and let every run name its own competitor/cause instead of scheduling around a phantom.",
+  "run_inventory": [
+    {
+      "run": 47819508641,
+      "event": "schedule",
+      "attempts_used": null,
+      "attempt_1_failure": "inline loop (6 s / 10 s) exhausted - 41 of 58 downstream steps skipped",
+      "note": "incident that created push_with_cadence_backoff.sh"
+    },
+    {
+      "run": 47852162733,
+      "event": "schedule",
+      "attempts_used": 2,
+      "attempt_1_failure": "merge",
+      "merge_class": "partial-clone-promisor",
+      "merge_evidence": "could not fetch 2bcb19aaad48a3b8bc34df4d7b7d5690038c68e0 from promisor remote",
+      "competitor": "none - no push was attempted"
+    },
+    {
+      "run": 47889309975,
+      "event": "schedule",
+      "attempts_used": 2,
+      "attempt_1_failure": "merge",
+      "merge_class": "partial-clone-promisor",
+      "merge_evidence": "could not fetch 07a47de5bb681c0905d1907d1b0428447e509e42 from promisor remote",
+      "competitor": "none - no push was attempted"
+    },
+    {
+      "run": 47920695350,
+      "event": "schedule",
+      "attempts_used": 3,
+      "attempt_1_failure": "push-rejected",
+      "competitor_sha": "842dcf9e1d1f00cd5e58332711a1e9635545818f",
+      "competitor_author": "github-actions[bot]",
+      "competitor_subject": "Copy trader intelligence scan 2026-12-07 22:04 UTC [skip ci]",
+      "competitor_landed_at": "2026-12-07T22:04:21Z",
+      "our_rejection_at": "2026-12-07T22:04:26Z",
+      "attempt_2_failure": "merge (partial-clone-promisor)"
+    },
+    {
+      "run": 47997445726,
+      "event": "workflow_dispatch",
+      "attempts_used": 2,
+      "attempt_1_failure": "push-rejected",
+      "competitor_sha": "cbda3f555eae3444796020a219dc7c6f56699194",
+      "competitor_author": "github-actions",
+      "competitor_subject": "Update DNA picks 2026-12-08-06:47 [skip ci]",
+      "competitor_landed_at": "2026-12-08T06:48:17Z",
+      "our_rejection_at": "2026-12-08T06:48:21Z"
+    },
+    {
+      "run": 48002052899,
+      "event": "schedule",
+      "push_attempt_at": "2026-12-08T08:12:55Z",
+      "attempts_used": 2,
+      "attempt_1_failure": "merge",
+      "merge_class": "partial-clone-promisor",
+      "merge_evidence": "upload-pack: not our ref 0cb296c904ae525f77779f39361612caf46806e1 / could not fetch b95ca51fd30b30bce00252ca65aeb554babce1d0 from promisor remote",
+      "competitor": "none - no push was attempted",
+      "cited_by_card_as": "collision 1, wait 15 s, success on attempt 2"
+    },
+    {
+      "run": 48027986612,
+      "event": "schedule",
+      "push_attempt_at": "2026-12-08T10:05:37Z",
+      "attempts_used": 2,
+      "attempt_1_failure": "merge",
+      "merge_class": "partial-clone-promisor",
+      "merge_evidence": "upload-pack: not our ref b8cd09763b44e5171aeb9f70be3f30903a38fa58 / could not fetch 2296531d197e9ff5bc9bc605d54a4b06b6506c5d from promisor remote",
+      "competitor": "none - no push was attempted",
+      "cited_by_card_as": "collision 1, wait 22 s, success on attempt 2"
+    },
+    {
+      "run": 47789153057,
+      "event": "schedule",
+      "attempts_used": 1,
+      "attempt_1_failure": null
+    },
+    {
+      "run": 47955106038,
+      "event": "schedule",
+      "attempts_used": 1,
+      "attempt_1_failure": null
+    },
+    {
+      "run": 47977797196,
+      "event": "schedule",
+      "attempts_used": 1,
+      "attempt_1_failure": null
+    }
+  ],
+  "finding_1_no_periodic_competitor": {
+    "commit_stream": {
+      "window": "2026-12-07T12:00Z .. 2026-12-08T11:39Z",
+      "commits_sampled": 700,
+      "span_hours": 6.35,
+      "commits_per_hour": 110.2,
+      "median_interval_s": 18.0,
+      "p90_interval_s": 67.0,
+      "mean_interval_s": 32.7,
+      "distinct_authors": 35,
+      "distinct_subject_prefixes": 180,
+      "largest_single_writer_share_pct": 4.7
+    },
+    "collision_window": {
+      "description": "a push only loses when a competing commit lands between the moment our merge completes and the moment our push is accepted - ~4-5 s, not the whole attempt",
+      "measured_land_to_rejection_gap_s": [
+        5,
+        4
+      ],
+      "commits_inside_rejection_windows": [
+        {
+          "run": 47920695350,
+          "window": "22:04:00Z..22:04:27Z",
+          "commits": 3
+        },
+        {
+          "run": 47997445726,
+          "window": "06:47:50Z..06:48:22Z",
+          "commits": 6
+        }
+      ]
+    },
+    "verdict": "2 named push collisions, 2 different workflows (Copy trader intelligence scan; Update DNA picks). No writer dominates (max 4.7 % of commits). The ref is won by whichever of ~35 writers lands in a ~5 s window - random with respect to our schedule."
+  },
+  "finding_2_no_offset_can_work": {
+    "publish_instant_is_not_a_clock_constant": true,
+    "run_start_to_push_attempt_minutes": {
+      "47852162733": 54,
+      "47889309975": 52,
+      "47920695350": 49,
+      "47955106038": 45,
+      "47977797196": 53,
+      "47997445726": 57,
+      "48002052899": 108,
+      "48027986612": 48
+    },
+    "range_minutes": "45-108",
+    "why": "the push happens 45-108 min into a generator run, so its wall-clock minute moves with runtime; shifting audit-dashboard's cron minute shifts nothing relative to a competitor. The refresh-sources :17 trick works because that job publishes at a fixed offset from a fixed-length step; this one does not.",
+    "counterexample_note": "the two observed competitors fire on their own fixed cadence (Copy trader scan at :04, DNA picks at :47), yet audit-dashboard collided with one on 2026-12-07 and a different one on 2026-12-08 - the identity changed because our publish minute drifted, not because their cron changed."
+  },
+  "finding_3_the_2of2_collisions_were_not_collisions": {
+    "summary": "In both runs the card cites (#4019 48002052899, #4020 48027986612) attempt 1 failed inside `git pull`, before `git push` was ever invoked.",
+    "mechanism": "actions/checkout uses `filter: blob:none`. When origin/main advances mid-merge, git lazily asks the promisor remote for missing objects and GitHub answers `upload-pack: not our ref <sha>`; the merge aborts. `git merge --abort` cleans up and the next attempt re-fetches a settled tip and wins. This is a partial-clone artefact of a 19 GB repo whose main moves every 18 s - not a competing writer.",
+    "count": "5 of the 10 audited runs hit this mode at least once (47852162733, 47889309975, 47920695350 attempt 2, 48002052899, 48027986612).",
+    "consequence": "retrying past it costs one backoff interval and leaves the 4-attempt headroom intact, but it must never be reported as push_collisions or the next investigation hunts a cron that does not exist."
+  },
+  "instrumentation_landed": {
+    "script": ".github/scripts/push_with_cadence_backoff.sh",
+    "retry_line": "Push attempt <n> failed against <sha> by <author>: <subject>, retrying in <Ns> (base <Bs>, jitter +0..+<P>%)...",
+    "merge_retry_line": "Push attempt <n> failed, merging origin/<branch> (<class>: <first fatal line>), retrying in <Ns> ...",
+    "classes": [
+      "partial-clone-promisor",
+      "local-changes",
+      "merge-conflict"
+    ],
+    "step_summary_fields": [
+      "push_attempts",
+      "push_collisions",
+      "collisions_by_author",
+      "merge_failures",
+      "merge_failure_causes",
+      "outcome"
+    ],
+    "machine_readable": "one `PUSH_BACKOFF_STATS {json}` line per run; optional PUSH_STATS_FILE",
+    "policy_unchanged": {
+      "PUSH_MAX_ATTEMPTS": 4,
+      "PUSH_BACKOFF_SCHEDULE": "20 60 150",
+      "PUSH_JITTER_PCT": "30 (upward only)"
+    }
+  },
+  "followups": [
+    "Remove the partial-clone promisor merge failure (the dominant attempt-1 failure) instead of paying a 20 s retry for it: a git/checkout configuration question, not a scheduling one. Candidates to test against a blob:none clone: `git fetch --refetch --filter=blob:none` before the first push, or serving the merge from a non-partial fetch of the tip.",
+    "When reading a future run: `push_collisions` counts ref-lock races; `merge_failure_causes` counts everything else. merge_failures>0 with push_collisions=0 means the run never met a competitor."
+  ],
+  "evidence_files": [
+    "docs/review_2026-12-08/push_backoff_4018_superseded_queued_run.json",
+    "docs/review_2026-12-08/widened_compile_gate_caught_py312_files_and_push_race.json",
+    "GitHub Actions job logs: 48002052899, 48027986612, 47920695350, 47997445726, 47889309975, 47852162733, 47977797196, 47955106038, 47789153057"
+  ],
+  "tests": "tests/test_push_with_cadence_backoff.py - 11 tests (5 new): retry names the competing commit before it sleeps; run summary publishes push_collisions/collisions_by_author; a clean run reports zeros; a merge failure is classified+counted and NOT called a collision; production promisor output classifies as partial-clone-promisor. All 5 new tests fail against the pre-fix helper and pass against the new one."
+}

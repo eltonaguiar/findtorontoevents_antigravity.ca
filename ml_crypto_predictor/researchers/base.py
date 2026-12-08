@@ -12,7 +12,11 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Any, Optional, Union
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 import json
+
+if TYPE_CHECKING:  # pandas appears only in return annotations
+    import pandas as pd
 
 # Import data access types (with fallbacks for type hints)
 try:
