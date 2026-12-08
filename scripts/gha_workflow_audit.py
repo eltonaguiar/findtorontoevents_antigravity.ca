@@ -654,6 +654,15 @@ def audit(
 
         conclusion = latest.get("conclusion")
         if latest.get("status") in ("queued", "in_progress", "waiting", "pending", "requested"):
+            # t_158bcd32: an in-flight latest run has NO conclusion to read, so it can
+            # never be "OK". Before this, an in-flight run younger than an hour added
+            # no finding at all and `findings` fell back to ["OK"] below - which
+            # reported 17 of 19 busy rows clean in the 13:46Z census, with no
+            # measurement and no log scan. RUN_IN_FLIGHT is its own state: the query
+            # succeeded and returned a run, so it is NOT RUN_QUERY_FAILED, and the run
+            # has no conclusion, so it is not a pass either. It scores LOW on its own;
+            # STUCK / RUNNING_LONG still add once it outlives its cadence.
+            row["findings"].append("RUN_IN_FLIGHT")
             if age is not None and age > 6:
                 row["findings"].append("STUCK")
             elif age is not None and age > 1:
@@ -841,6 +850,12 @@ def audit(
         "run_query_failed": failed_run_queries[:50],
         "jobs_query_failed_count": len(failed_job_queries),
         "jobs_query_failed": failed_job_queries[:50],
+        # t_158bcd32: the fourth state. An in-flight run is unverified - neither a
+        # pass nor a failed query - so its size must be published next to the two
+        # query-failure counts or the OK total silently absorbs it.
+        "run_in_flight_count": sum(
+            1 for r in rows if "RUN_IN_FLIGHT" in (r.get("findings") or [])
+        ),
         "silent_error_guard": {
             "rule": "ignore markers ending in a backtick or prefixed by a path:line: annotation",
             "ignored_rows": [
@@ -901,6 +916,8 @@ def render_markdown(result: Dict[str, Any]) -> str:
         "(MED, state `RUN_QUERY_FAILED` — unverified, never counted as never-ran)",
         f"- jobs-query failures: **{result.get('jobs_query_failed_count', 0)}** "
         "(MED, state `JOBS_QUERY_FAILED` — unverified, never read as \"all jobs fine\")",
+        f"- latest runs in flight: **{result.get('run_in_flight_count', 0)}** "
+        "(LOW, state `RUN_IN_FLIGHT` — no conclusion to read yet, never counted as OK)",
         f"- quoted markers ignored: **{len((result.get('silent_error_guard') or {}).get('ignored_rows') or [])}** "
         "(reporter output, not runner events)",
         "- finding distribution: " + _finding_distribution_line(rows),
@@ -1041,6 +1058,7 @@ def main() -> int:
         f"LOW={counts.get('LOW', 0)} OK={counts.get('OK', 0)} "
         f"RUN_QUERY_FAILED={result.get('run_query_failed_count', 0)} "
         f"JOBS_QUERY_FAILED={result.get('jobs_query_failed_count', 0)} "
+        f"RUN_IN_FLIGHT={result.get('run_in_flight_count', 0)} "
         f"api_calls={result['api_calls']}"
     )
     for row in sorted(
