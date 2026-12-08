@@ -284,6 +284,40 @@ class Store:
             except sqlite3.OperationalError:
                 pass  # already present
         self.cx.commit()
+        self.dedupe_findings()
+
+    def dedupe_findings(self) -> int:
+        """Collapse duplicate finding rows, then make run-level ones impossible.
+
+        `flaky_retry_pass` is a property of the RUN, not of a job, so it is
+        written with `job_id IS NULL`. Nothing guarded that insert, so every
+        collection pass re-inserted it: a run collected three times carried
+        three identical rows. Undistinguished duplicate rows make the
+        per-category counts in the report (and in any peer cross-compare)
+        overstate the number of distinct problems.
+
+        Dedupe key is (run_id, job_id, category, sample) with NULL job_id folded
+        to -1, because a UNIQUE index would otherwise treat NULLs as distinct.
+        A sample is the mined log line, so two genuinely different findings in
+        the same run never collide; only byte-identical repeats collapse.
+        Returns the number of rows removed (0 on an already-clean DB).
+        """
+        with self.lock:
+            before = self.cx.execute("SELECT COUNT(*) FROM findings").fetchone()[0]
+            self.cx.execute(
+                "DELETE FROM findings WHERE id NOT IN ("
+                "  SELECT MIN(id) FROM findings"
+                "  GROUP BY run_id, COALESCE(job_id, -1), category, sample)")
+            removed = before - self.cx.execute("SELECT COUNT(*) FROM findings").fetchone()[0]
+            # Only run-level rows are unique per (run, category, sample); a
+            # job-scoped duplicate is legitimate (two jobs hitting one 404).
+            self.cx.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_find_runlevel"
+                " ON findings(run_id, category, sample) WHERE job_id IS NULL")
+            self.cx.commit()
+        if removed:
+            print(f"deduped findings: removed {removed} duplicate row(s)")
+        return removed
 
     def w(self, sql: str, args=()):
         with self.lock:
@@ -455,6 +489,24 @@ def fail_then_pass(verdicts: dict[int, int], run_conclusion: str | None) -> bool
     return ordered[-1] == 0 and any(v > 0 for v in ordered[:-1])
 
 
+def record_run_level_finding(store: Store, run_id: int, workflow: str,
+                             run_conclusion: str | None, category: str,
+                             severity: str, sample: str) -> None:
+    """Insert a finding that belongs to the run rather than to one job.
+
+    Written once per run. Without this guard a second collection pass added a
+    duplicate: the job-scoped cleanup in `extract_logs` deletes only
+    `WHERE job_id=?`, which never touches a `job_id IS NULL` row.
+    """
+    store.w(
+        "INSERT OR IGNORE INTO findings (run_id, job_id, workflow, run_conclusion,"
+        " category, severity, sample)"
+        " SELECT ?,NULL,?,?,?,?,? WHERE NOT EXISTS ("
+        "  SELECT 1 FROM findings WHERE run_id=? AND category=? AND sample=?)",
+        (run_id, workflow, run_conclusion, category, severity, sample,
+         run_id, category, sample))
+
+
 def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
                    logs_dir: Path) -> tuple[str, int]:
     """Record the last `runs_per` runs of one workflow, logs and findings included."""
@@ -493,12 +545,11 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
             "INSERT OR REPLACE INTO run_jobs (job_id, run_id, name, status, conclusion,"
             " steps_failed, attempt, steps) VALUES (?,?,?,?,?,?,?,?)", rows)
         if fail_then_pass(verdicts, run.get("conclusion")):
-            store.w(
-                "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
-                " category, severity, sample) VALUES (?,NULL,?,?,?,?,?)",
-                (run_id, wf["path"], run.get("conclusion"), "flaky_retry_pass", "medium",
-                 "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
-                 + " -> final attempt passed after a retry"))
+            record_run_level_finding(
+                store, run_id, wf["path"], run.get("conclusion"), "flaky_retry_pass",
+                "medium",
+                "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
+                + " -> final attempt passed after a retry")
         extract_logs(api, run_id, jobs, logs_dir, store, wf["path"], run.get("conclusion"))
         recorded += 1
     return wf["path"], recorded
@@ -527,16 +578,10 @@ def backfill_attempts(api: Api, store: Store) -> int:
         conclusion = store.q("SELECT conclusion FROM runs WHERE run_id=?", (run_id,))
         wf = store.q("SELECT path FROM runs WHERE run_id=?", (run_id,))
         if wf and fail_then_pass(verdicts, conclusion[0][0] if conclusion else None):
-            exists = store.q(
-                "SELECT 1 FROM findings WHERE run_id=? AND category='flaky_retry_pass'",
-                (run_id,))
-            if not exists:
-                store.w(
-                    "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
-                    " category, severity, sample) VALUES (?,NULL,?,?,?,?,?)",
-                    (run_id, wf[0][0], conclusion[0][0], "flaky_retry_pass", "medium",
-                     "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
-                     + " -> final attempt passed after a retry"))
+            record_run_level_finding(
+                store, run_id, wf[0][0], conclusion[0][0], "flaky_retry_pass", "medium",
+                "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
+                + " -> final attempt passed after a retry")
     print(f"backfilled attempts for {updated} jobs across {len(run_ids)} runs")
     return updated
 

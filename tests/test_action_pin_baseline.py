@@ -52,16 +52,18 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
 # action slug -> lowest acceptable major version.
+# Every action used anywhere under .github/workflows must appear here; a slug
+# that is absent is not guarded at all (see test_every_action_in_use_declares_a_floor).
 MIN_MAJOR: dict[str, int] = {
-    "actions/cache": 5,
-    "actions/checkout": 6,
-    "actions/deploy-pages": 4,
-    "actions/download-artifact": 6,
-    "actions/github-script": 8,
-    "actions/setup-node": 6,
-    "actions/setup-python": 6,
-    "actions/upload-artifact": 6,
-    "actions/upload-pages-artifact": 4,
+    "actions/cache": 6,               # 11 uses  (raised 2026-12-08: #1599 bumped the fleet to v6)
+    "actions/checkout": 6,            # 434 uses
+    "actions/deploy-pages": 4,        # 2 uses
+    "actions/download-artifact": 6,   # 7 uses
+    "actions/github-script": 9,       # 6 uses  (raised 2026-12-08: #1598 bumped the fleet to v9)
+    "actions/setup-node": 6,          # 8 uses
+    "actions/setup-python": 6,        # 379 uses
+    "actions/upload-artifact": 6,     # 63 uses
+    "actions/upload-pages-artifact": 4,  # 1 use
 }
 
 # How many majors the floor may sit behind the highest major in use. One covers
@@ -239,9 +241,33 @@ def test_violation_reported_below_floor_and_clean_at_or_above():
 
 
 def test_untracked_action_is_not_held_to_a_floor():
-    # Only slugs in MIN_MAJOR (or with no entry at all) are ignored here; a
-    # third-party action is never floor-checked.
-    assert violations("      - uses: acme/deploy@v1\n") == []
+    # The skip is a property of the MECHANISM, so it is pinned with a slug this
+    # repo does not use. Naming a real action here made the test rot: it asserted
+    # actions/cache@v4 was clean, which stopped being true the moment cache was
+    # given a floor.
+    assert violations("      - uses: some-org/never-used-here@v1\n") == []
+    # ...and the action that test used to exempt is now caught.
+    assert violations("      - uses: actions/cache@v4\n") == [("actions/cache", 4, 1)]
+
+
+def test_every_action_in_use_declares_a_floor():
+    """A slug used in any workflow must appear in MIN_MAJOR.
+
+    The floor test below only visits slugs it already knows about, so an action
+    nobody declared is silently unguarded: it can be downgraded to any major and
+    the suite stays green. This is the assertion that closes the set.
+    """
+    used: dict[str, int] = {}
+    for path in workflow_files():
+        for slug, _major, _lineno in parse_pins(
+            path.read_text(encoding="utf-8", errors="replace")
+        ):
+            used[slug] = used.get(slug, 0) + 1
+    undeclared = sorted(slug for slug in used if slug not in MIN_MAJOR)
+    assert not undeclared, (
+        "Workflow actions with no declared floor - add them to MIN_MAJOR:\n  "
+        + "\n  ".join(f"{slug} ({used[slug]} uses)" for slug in undeclared)
+    )
 
 
 def test_patch_and_prerelease_suffixes_still_compare_on_major():
@@ -339,3 +365,33 @@ def test_workflow_dir_is_actually_scanned():
     files = workflow_files()
     assert len(files) > 100, f"expected the full workflow set, found {len(files)}"
     assert any(parse_pins(p.read_text(encoding="utf-8", errors="replace")) for p in files)
+
+
+def test_floor_tracks_the_highest_major_in_use():
+    """The floor must not fall behind usage - this is what makes it a ratchet.
+
+    test_no_workflow_pins_a_tracked_action_below_its_floor only rejects pins BELOW
+    the floor. On its own it accepts a fleet that has moved up while the floor
+    stayed put, and then accepts a later downgrade back to the old major: with a
+    floor of v6, both v7 usage and a v6 downgrade pass. This assertion closes that
+    - when a major lands, MIN_MAJOR must be raised in the same change.
+
+    The floor stays an explicit number rather than max(in use) on purpose: a
+    derived floor would let a fleet-wide downgrade lower its own guard, whereas an
+    explicit floor that is only asserted against usage can only be raised.
+    """
+    used: dict[str, int] = {}
+    for path in workflow_files():
+        for slug, major, _lineno in parse_pins(
+            path.read_text(encoding="utf-8", errors="replace")
+        ):
+            if slug in MIN_MAJOR:
+                used[slug] = max(used.get(slug, 0), major)
+    behind = [
+        f"{slug}: floor v{MIN_MAJOR[slug]} but v{mx} is in use - raise MIN_MAJOR[{slug!r}] to {mx}"
+        for slug, mx in sorted(used.items())
+        if MIN_MAJOR[slug] < mx
+    ]
+    assert not behind, (
+        "Workflow action floors are behind current usage:\n  " + "\n  ".join(behind)
+    )

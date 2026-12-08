@@ -1,11 +1,18 @@
 name: ALPHA ENGINE - ETF Emitter
 
 # Serialize against itself — cron every 6h, but a manual dispatch can overlap
-# and a slow run would otherwise race another on push. cancel-in-progress:false
-# queues rather than drops (data is additive and welcome).
+# and a slow run would otherwise race another on push. Picks are additive, so a
+# dropped fire is lost work.
+#
+# 2026-12-08 CORRECTION: this used to say "cancel-in-progress:false queues rather
+# than drops". False protects only the RUNNING run; the PENDING slot follows
+# `queue`, which defaults to `single` (one pending, replaced by the next
+# trigger, zero jobs -> invisible). `queue: max` is what keeps up to 100 pending
+# runs, first-in-first-out by wait start (ordering not guaranteed).
 concurrency:
   group: alpha-engine-etf-push
   cancel-in-progress: false
+  queue: max
 
 on:
   schedule:

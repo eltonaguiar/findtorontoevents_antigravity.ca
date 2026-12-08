@@ -456,10 +456,26 @@ def append_to_closed_picks_json(transitions: list[dict]) -> dict:
         except Exception:
             existing = []
     seen = {str(p.get("id")) for p in existing if isinstance(p, dict) and p.get("id") is not None}
+    # t_e3de3c8c: rows and the ids we stamp embed the instrument, so a transition
+    # whose id names a different symbol than the row it closes would publish a
+    # chimera (id says ARBUSDT, payload says NZDUSD=X). Refuse those; record them
+    # in the row-identity quarantine registry instead.
+    try:
+        from alpha_engine.row_identity import identity_conflict as _id_conflict
+    except Exception:  # pragma: no cover - defensive
+        def _id_conflict(_row):
+            return ""
+
     appended = 0
+    skipped_identity = 0
     for t in transitions:
         tid = str(t.get("id"))
         if tid in seen:
+            continue
+        if _id_conflict({"id": t.get("id"), "symbol": t.get("symbol")}):
+            skipped_identity += 1
+            print(f"  [ROW_IDENTITY] skipping transition {tid}: id names a "
+                  f"different symbol than {t.get('symbol')}")
             continue
         entry = {
             "id": t.get("id"),
@@ -494,7 +510,8 @@ def append_to_closed_picks_json(transitions: list[dict]) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps(existing, indent=2, default=str), encoding="utf-8")
     tmp.replace(path)
-    return {"appended": appended, "total_after": len(existing)}
+    return {"appended": appended, "total_after": len(existing),
+            "skipped_identity_conflict": skipped_identity}
 
 
 def main():

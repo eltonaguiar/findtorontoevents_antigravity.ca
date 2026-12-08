@@ -20,13 +20,6 @@ verdict = IS_BENCHMARK  if the row id starts with BH-
 window and the windows the class's rows used. Classes with no buy-and-hold
 series (OPTIONS) are absent here and publish a suppressed verdict.
 
-`strategies.json -> class_performance[<CLASS>].benchmark` repeats each class's
-identity (`series`, `label`) together with `ann_pct` — this panel's own
-annualised return over `ann_window` — and the verdict/suppression counts, so the
-summary answers "what is BOND measured against?" with no other file open. The
-series and label there are read from `tools/class_benchmarks.json`, the same map
-this directory is generated from.
-
 | class | series | panel |
 |---|---|---|
 | BOND | TLT | TLT_1d.csv |

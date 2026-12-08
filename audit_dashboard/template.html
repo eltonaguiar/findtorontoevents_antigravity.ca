@@ -75,6 +75,7 @@ a:hover { text-decoration: underline; }
 /* 2026-12-08: headline coverage badge — how much of the closed book the
    headline WR/PF is computed on. Amber = caveat, not an error. */
 .stat-card .headline-coverage { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 9px; background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.45); color: #fbbf24; font-size: 10px; font-weight: 600; line-height: 1.4; cursor: help; letter-spacing: 0; text-transform: none; }
+.stat-card .headline-coverage-mix { margin-top: 2px; background: rgba(251,191,36,0.06); border-color: rgba(251,191,36,0.3); color: #fcd34d; white-space: normal; max-width: 100%; text-align: left; }
 /* Performance alert banners */
 .perf-alerts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; max-height: 160px; overflow: hidden; position: relative; transition: max-height 0.3s ease; }
 .perf-alerts.expanded { max-height: 2000px; }
@@ -5678,12 +5679,11 @@ function renderSummary() {
   // measurement. Use thousands separators for every count in the badge.
   const _fmtCount = (v) => (v == null || isNaN(Number(v))) ? '?' : Number(v).toLocaleString('en-US');
   // "40% excluded" alone implies a random 40%. It is not random: the excluded
-  // cohort is asset-class-skewed (measured 2026-12-08: ~82% CRYPTO), so publish
+  // cohort is asset-class-skewed (four fifths crypto on 2026-12-08), so publish
   // the mix the generator measures (summary.closed_excluded_mix) with the %.
-  // Prefer the generator's measured summary.closed_excluded_mix. Until that
-  // field ships in the payload (2026-12-08: still null live), derive the same
-  // numbers from D._excluded_cohort_rows, which the payload already carries -
-  // a class-skew claim must never be asserted without a measurement.
+  // Prefer the measured field; fall back to D._excluded_cohort_rows only for a
+  // payload that predates it - a class-skew claim must never be asserted
+  // without a measurement.
   const _mixFromCohorts = function() {
     const cohorts = (typeof D !== 'undefined' && D && D._excluded_cohort_rows) ? D._excluded_cohort_rows : null;
     if (!cohorts || typeof cohorts !== 'object') return null;
@@ -5722,16 +5722,56 @@ function renderSummary() {
   const _excludedMix = (s.closed_excluded_mix && typeof s.closed_excluded_mix === 'object')
     ? s.closed_excluded_mix
     : _mixFromCohorts();
-  const _excludedMixTip = _excludedMix ? (
-    '\n\nExcluded rows are NOT loser-biased'
-    + (_excludedMix.negative_pct != null ? ' (' + fmt(_excludedMix.negative_pct, 1) + '% negative' : ' (')
-    + (_excludedMix.mean_pnl_pct != null ? ', mean ' + (Number(_excludedMix.mean_pnl_pct) >= 0 ? '+' : '') + fmt(_excludedMix.mean_pnl_pct, 2) + '%' : '')
-    + '), but '
-    + (_excludedMix.crypto_pct != null
-        ? fmt(_excludedMix.crypto_pct, 1) + '% CRYPTO (' + _fmtCount(_excludedMix.crypto_n) + ' of ' + _fmtCount(_excludedMix.n_rows) + ' enumerated)'
-        : 'the class mix is not the book\'s class mix')
-    + ' - the headline\'s class mix is not the book\'s class mix.'
-  ) : '';
+  // BEGIN _coverageMixTexts (tests/test_headline_coverage_badge.py extracts and runs this)
+  // Pure: mix + counts in, rendered strings out. The test executes this exact
+  // source under node, so dropping the payload-driven mix from the page fails
+  // the suite instead of shipping a coverage badge that hides the class skew.
+  function _coverageMixTexts(mix, excludedCount, closedCount) {
+    const out = { badge: '', tip: '' };
+    if (!mix || mix.available === false) return out;
+    const n = Number(mix.n_rows);
+    if (!isFinite(n) || n <= 0) return out;
+    const byClass = (mix.by_class && typeof mix.by_class === 'object') ? mix.by_class : {};
+    const classes = Object.keys(byClass)
+      .map(function(c) { return { cls: String(c), n: Number(byClass[c]) || 0 }; })
+      .filter(function(e) { return e.n > 0; })
+      .sort(function(a, b) { return b.n - a.n; });
+    if (!classes.length) return out;
+    const pct = function(p) { return (Math.round(100 * Number(p)) / 100).toFixed(2); };
+    const count = function(v) { return Number(v).toLocaleString('en-US'); };
+    const shares = classes.map(function(e) { return pct(100 * e.n / n) + '% ' + e.cls; });
+    const exc = (excludedCount == null || excludedCount === '' || !isFinite(Number(excludedCount)))
+      ? null : Number(excludedCount);
+    const closed = (closedCount == null || closedCount === '' || !isFinite(Number(closedCount)))
+      ? null : Number(closedCount);
+    // Visible line: the excluded count and its share of the closed book, then
+    // the largest classes. The full distribution goes in the tooltip.
+    let head = 'excluded ' + (exc != null ? count(exc) : count(n)) + ' rows';
+    if (exc != null && closed) {
+      head = 'excluded ' + count(exc) + ' of ' + count(closed)
+        + ' (' + pct(100 * exc / closed) + '%)';
+    }
+    out.badge = head + ' \u2014 ' + shares.slice(0, 4).join(', ')
+      + (shares.length > 4 ? ' (+' + (shares.length - 4) + ' more)' : '');
+    const loser = (mix.negative_pct != null)
+      ? ' (' + pct(Number(mix.negative_pct)) + '% negative'
+        + (mix.mean_pnl_pct != null
+          ? ', mean ' + (Number(mix.mean_pnl_pct) >= 0 ? '+' : '') + pct(Number(mix.mean_pnl_pct)) + '%'
+          : '')
+        + ')'
+      : '';
+    out.tip = '\n\nExcluded rows are NOT loser-biased' + loser
+      + ', but they are class-skewed - the class mix is not the book\'s class mix.'
+      + '\nExcluded mix (' + count(n) + ' enumerated rows'
+      + (exc != null ? ', ' + count(exc) + ' excluded from the headline' : '') + '): '
+      + classes.map(function(e) {
+          return e.cls + ' ' + count(e.n) + ' (' + pct(100 * e.n / n) + '%)';
+        }).join(', ') + '.';
+    return out;
+  }
+  // END _coverageMixTexts
+  const _coverageMix = _coverageMixTexts(_excludedMix, _headlineExcluded, _closedBook);
+  const _excludedMixTip = _coverageMix.tip;
   const _headlineCoverageTip = 'Headline basis: ' + _headlineBasis + '\n\n'
     + 'Covered: ' + _fmtCount(_headlineDenom) + ' scored of ' + _fmtCount(_closedBook) + ' closed picks'
     + (_headlineCoverPct != null ? ' (' + fmt(_headlineCoverPct, 2) + '%)' : '')
@@ -5739,6 +5779,9 @@ function renderSummary() {
     + '.' + _excludedMixTip;
   const _headlineCoverageBadge = (_headlineCoverPct != null)
     ? '<span class="headline-coverage" title="' + _headlineCoverageTip.replace(/"/g, '&quot;') + '">headline covers ' + fmt(_headlineCoverPct, 2) + '% of ' + _fmtCount(_closedBook) + ' closed</span>'
+      + (_coverageMix.badge
+        ? '<br><span class="headline-coverage headline-coverage-mix" title="' + _headlineCoverageTip.replace(/"/g, '&quot;') + '">' + _coverageMix.badge + '</span>'
+        : '')
     : '';
   const displayExpectancy = statsFiltered ? expectancy : (s.expectancy || 0);
   const displayAvgWin = statsFiltered ? avgWin : (s.avg_win || 0);
@@ -5839,8 +5882,8 @@ function renderSummary() {
   // be a temporal-dead-zone ReferenceError that kills the whole summary grid
   // (measured on live 2026-12-08: #summary-cards rendered 0 cards). Build it
   // after cardTips instead.
-  const _headlineWrTip = cardTips.winRate + ' - Scored: ' + fmt(_headlineDenom) + ' picks'
-    + (_headlineExcluded != null ? '; excluded from headline: ' + fmt(_headlineExcluded) : '')
+  const _headlineWrTip = cardTips.winRate + ' - Scored: ' + _fmtCount(_headlineDenom) + ' picks'
+    + (_headlineExcluded != null ? '; excluded from headline: ' + _fmtCount(_headlineExcluded) : '')
     + (_headlineZeroShare != null ? '; flat share: ' + fmt(_headlineZeroShare) + '%' : '')
     + '\n\n' + _headlineCoverageTip
     + '\n\nClick for drill-down by system, month, and score tier.';
@@ -6048,7 +6091,7 @@ function renderSummary() {
       }];
     })() : []),
     { label: 'Median Trade (n=' + (displayWins + displayLosses + displayFlat) + ')', value: medianPnl != null ? fmtPct(medianPnl) : '\u2014', cls: medianPnl != null ? (medianPnl >= 0 ? 'positive' : 'negative') : '', tip: 'Median PnL per trade. Unlike average, the median is NOT affected by outliers. If median is negative but total PnL is positive, a few big winners are masking many small losses. This is the most honest single metric.' },
-    { label: 'Profit Factor (n=' + (displayWins + displayLosses + displayFlat) + ')', value: (displayPF != null && isFinite(displayPF)) ? fmt(displayPF, 2) : 'n/a', cls: (displayPF != null && isFinite(displayPF) && displayPF >= 1.0) ? 'positive' : ((displayPF != null && isFinite(displayPF)) ? 'negative' : ''), tip: cardTips.profitFactor, sub: _headlineCoverageBadge },
+    { label: 'Profit Factor (n=' + (displayWins + displayLosses + displayFlat) + ')', value: (displayPF != null && isFinite(displayPF)) ? fmt(displayPF, 2) : 'n/a', cls: (displayPF != null && isFinite(displayPF) && displayPF >= 1.0) ? 'positive' : ((displayPF != null && isFinite(displayPF)) ? 'negative' : ''), tip: cardTips.profitFactor + '\n\n' + _headlineCoverageTip, sub: _headlineCoverageBadge },
     { label: 'Expectancy (n=' + (displayWins + displayLosses + displayFlat) + ')', value: displayExpectancy != null ? (displayExpectancy >= 0 ? '+' : '') + fmt(displayExpectancy, 2) + '%' : '\u2014', cls: displayExpectancy >= 0 ? 'positive' : 'negative', tip: cardTips.expectancy },
     { label: 'Avg Win / Loss', value: `+${fmt(displayAvgWin, 2)}% / -${fmt(displayAvgLoss, 2)}%`, tip: cardTips.avgWinLoss,
       sub: winLossRatio != null ? `<span style="color:var(--text-dim);font-size:10px">W/L Ratio: <span style="color:${winLossRatio >= 1 ? 'var(--green)' : 'var(--red)'}; font-weight:600">${fmt(winLossRatio, 2)}</span></span>` : '' },
