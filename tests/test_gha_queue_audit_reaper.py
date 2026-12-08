@@ -1,0 +1,308 @@
+"""Tests for the stale-queue reaper in tools/gha_queue_audit.py.
+
+Why these tests exist: a run that enters a `cancel-in-progress: false` group and
+never starts is never expired by GitHub. Run 36580338652 sat in `queued` from
+2026-09-29T14:07:55Z until an explicit cancel at 2026-10-04T04:55:26Z (4.6 days)
+and starved the `github-pages` group. The reaper is the only automatic remedy,
+so these tests pin its two load-bearing properties:
+
+1. It finds the zombie from a *status-filtered* query (not a recency window), so
+   a run older than any page of recent runs is still seen.
+2. It only writes when asked: `--dry-run` posts nothing, and a live reap
+   force-cancels exactly the stale run and records id/workflow/queued-age in the
+   report's `cancelled` section.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from tools import gha_queue_audit as reaper
+
+FIXTURE = Path(__file__).with_name("fixtures") / "gha_run_36580338652.json"
+REPO = "eltonaguiar/findtorontoevents_antigravity.ca"
+ZOMBIE_ID = 36580338652
+RUN_RE = re.compile(r"^/repos/[^/]+/[^/]+/actions/runs/(\d+)$")
+CANCEL_RE = re.compile(r"^/repos/[^/]+/[^/]+/actions/runs/(\d+)/force-cancel$")
+
+
+def _fixture_payload():
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def zombie_run(**overrides):
+    """The real run as it looked while queued: never started, never expired."""
+    data = _fixture_payload()
+    data.pop("_provenance", None)
+    data["status"] = "queued"
+    data["conclusion"] = None
+    data.update(overrides)
+    return data
+
+
+def _dt(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+class FakeResponse:
+    def __init__(self, status_code, payload=None, text=""):
+        self.status_code = status_code
+        self._payload = payload
+        self.text = text if text else json.dumps(payload or {})
+
+    def json(self):
+        return self._payload
+
+
+class FakeGitHub:
+    """Routes the reaper's calls to an in-memory queue."""
+
+    def __init__(self, runs, live_status=None, deny_write=False):
+        self.runs = list(runs)
+        self.live_status = dict(live_status or {})
+        self.deny_write = deny_write
+        self.calls = []
+
+    def __call__(self, method, path, token, **kwargs):
+        params = kwargs.get("params") or {}
+        self.calls.append((method, path, params))
+        if method == "GET" and path.endswith("/actions/runs"):
+            status = params.get("status")
+            chunk = [r for r in self.runs if status is None or r["status"] == status]
+            return FakeResponse(200, {"workflow_runs": chunk})
+        m = RUN_RE.match(path)
+        if method == "GET" and m:
+            rid = int(m.group(1))
+            run = next((r for r in self.runs if r["id"] == rid), None)
+            if run is None:
+                return FakeResponse(404, {"message": "Not Found"})
+            return FakeResponse(200, {**run, "status": self.live_status.get(rid, run["status"])})
+        m = CANCEL_RE.match(path)
+        if method == "POST" and m:
+            if self.deny_write:
+                return FakeResponse(403, {"message": "Resource not accessible by integration"})
+            rid = int(m.group(1))
+            if self.live_status.get(rid) == "completed" or rid not in {r["id"] for r in self.runs}:
+                return FakeResponse(409, {"message": "Cannot cancel a workflow run that is completed."})
+            return FakeResponse(204, None, text="")
+        return FakeResponse(500, {"message": f"unexpected {method} {path}"})
+
+    def posted(self):
+        return [c for c in self.calls if c[0] == "POST"]
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    # main() must not fall back to the real recent-runs scan in tests.
+    monkeypatch.setattr(reaper, "load_runs", lambda *a, **k: [])
+    return monkeypatch
+
+
+def _run_main(gh, tmp_path, argv):
+    gh_module = reaper
+    out = tmp_path / "gha_queue_audit.json"
+    rc = gh_module.main(["--out", str(out)] + argv)
+    return rc, json.loads(out.read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# the recorded starvation
+# ---------------------------------------------------------------------------
+
+def test_reaper_would_have_caught_run_36580338652_five_days_queued():
+    run = zombie_run()
+    created = _dt(run["created_at"])
+    picked = reaper.select_stale_queued([run], created + timedelta(days=5), 30)
+    assert [p["run_id"] for p in picked] == [ZOMBIE_ID]
+    assert picked[0]["queued_age_minutes"] == pytest.approx(5 * 24 * 60, abs=0.1)
+    assert picked[0]["workflow"] == "Deploy Rise of the Claw Dashboard"
+    assert picked[0]["status_before"] == "queued"
+
+
+def test_recorded_run_proves_github_did_not_expire_it():
+    """The payload shows a 4.6-day lifetime that ended as `cancelled`, not `stale`.
+
+    GitHub has no queued-run TTL: the run sat until something cancelled it. That
+    is the defect the reaper closes.
+    """
+    data = _fixture_payload()
+    lifetime = _dt(data["updated_at"]) - _dt(data["created_at"])
+    assert lifetime > timedelta(days=4, hours=14)
+    assert data["conclusion"] == "cancelled"
+
+
+def test_queue_scan_is_status_filtered_not_recency_bounded(env):
+    gh = FakeGitHub([zombie_run()])
+    env.setattr(reaper, "gh_request", gh)
+    runs = reaper.load_queued_runs(REPO, "test-token")
+    assert [r["id"] for r in runs] == [ZOMBIE_ID]
+    assert any((params or {}).get("status") == "queued" for _m, _p, params in gh.calls)
+
+
+# ---------------------------------------------------------------------------
+# selection rules
+# ---------------------------------------------------------------------------
+
+def test_fresh_queued_run_is_not_selected():
+    run = zombie_run()
+    created = _dt(run["created_at"])
+    assert reaper.select_stale_queued([run], created + timedelta(minutes=29), 30) == []
+
+
+def test_waiting_status_is_reaped_too():
+    run = zombie_run(status="waiting")
+    created = _dt(run["created_at"])
+    picked = reaper.select_stale_queued([run], created + timedelta(hours=2), 30)
+    assert picked and picked[0]["status_before"] == "waiting"
+
+
+def test_run_without_created_at_is_never_cancelled_blind():
+    run = zombie_run(created_at=None)
+    assert reaper.select_stale_queued([run], datetime.now(timezone.utc), 0) == []
+
+
+def test_long_serialized_workflow_is_not_reaped_before_its_own_timeout(tmp_path):
+    """discord-bot.yml runs 355 min with cancel-in-progress: false.
+
+    A newer trigger sitting `pending` behind it is by design. The reaper must
+    wait for job timeout + margin before calling that a zombie, otherwise it
+    would kill legitimate serialized runs every cycle.
+    """
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "bot.yml").write_text("jobs:\n  bot:\n    timeout-minutes: 355\n", encoding="utf-8")
+    run = zombie_run(path=".github/workflows/bot.yml")
+    created = _dt(run["created_at"])
+
+    early = reaper.select_stale_queued(
+        [run], created + timedelta(minutes=300), 30, repo_root=tmp_path
+    )
+    assert early == []
+
+    late = reaper.select_stale_queued(
+        [run], created + timedelta(minutes=371), 30, repo_root=tmp_path
+    )
+    assert [p["run_id"] for p in late] == [ZOMBIE_ID]
+    assert late[0]["effective_threshold_minutes"] == 370.0
+
+
+def test_deploy_workflow_floor_reflects_its_declared_timeout():
+    floor = reaper.workflow_queue_floor(
+        ".github/workflows/deploy-riseoftheclaw.yml", reaper.REPO_ROOT
+    )
+    # The deploy job declares timeout-minutes: 45; margin is 15.
+    assert floor >= 60.0
+
+
+def test_reaper_own_run_and_workflow_are_excluded():
+    own = zombie_run(id=1, workflow_id=2, path=".github/workflows/gha-queue-audit.yml")
+    self_run = zombie_run(id=2, workflow_id=3, path=".github/workflows/ci.yml")
+    now = _dt(own["created_at"]) + timedelta(hours=5)
+    picked = reaper.select_stale_queued(
+        [own, self_run],
+        now,
+        30,
+        exclude_workflow_paths=[".github/workflows/gha-queue-audit.yml"],
+        exclude_run_ids=["2"],
+    )
+    assert picked == []
+
+
+# ---------------------------------------------------------------------------
+# dry-run vs live
+# ---------------------------------------------------------------------------
+
+def test_dry_run_posts_nothing_and_reports_would_cancel(env, tmp_path):
+    gh = FakeGitHub([zombie_run()])
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--cancel-stale-queued", "--max-queued-min", "30", "--dry-run"])
+    assert rc == 0
+    assert gh.posted() == []
+    assert report["cancelled"] == []
+    assert [e["run_id"] for e in report["would_cancel"]] == [ZOMBIE_ID]
+    assert report["reaper"]["enabled"] is True
+    assert report["reaper"]["dry_run"] is True
+
+
+def test_live_reap_force_cancels_and_records_run_workflow_queued_age(env, tmp_path):
+    gh = FakeGitHub([zombie_run()])
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--cancel-stale-queued", "--max-queued-min", "30"])
+    assert rc == 0
+    posts = gh.posted()
+    assert [(m, p) for m, p, _params in posts] == [
+        ("POST", f"/repos/{REPO}/actions/runs/{ZOMBIE_ID}/force-cancel")
+    ]
+    cancelled = report["cancelled"]
+    assert len(cancelled) == 1
+    record = cancelled[0]
+    assert record["run_id"] == ZOMBIE_ID
+    assert record["workflow"] == "Deploy Rise of the Claw Dashboard"
+    assert record["queued_age_minutes"] > 30
+    assert record["mode"] == "force-cancel"
+    assert record["http_status"] == 204
+    assert record["ok"] is True
+    assert report["reaper"]["cancelled_count"] == 1
+
+
+def test_live_reap_skips_a_run_that_started_while_scanning(env, tmp_path):
+    gh = FakeGitHub([zombie_run()], live_status={ZOMBIE_ID: "in_progress"})
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--cancel-stale-queued", "--max-queued-min", "30"])
+    assert rc == 0
+    assert gh.posted() == []
+    assert report["cancelled"] == []
+    assert report["reaper"]["skipped_started_since_scan"] == 1
+
+
+def test_max_cancels_is_a_hard_cap(env, tmp_path):
+    runs = [zombie_run(id=100 + i, workflow_id=900 + i, name=f"wf-{i}") for i in range(3)]
+    gh = FakeGitHub(runs)
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--cancel-stale-queued", "--max-cancels", "1"])
+    assert rc == 0
+    assert len(gh.posted()) == 1
+    assert report["reaper"]["cancelled_count"] == 1
+    assert report["reaper"]["skipped_max_cancels"] == 2
+
+
+def test_permission_denied_is_reported_not_swallowed(env, tmp_path):
+    gh = FakeGitHub([zombie_run()], deny_write=True)
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--cancel-stale-queued", "--max-queued-min", "30"])
+    assert rc == 0
+    assert report["cancelled"] == []
+    failure = report["cancel_failures"][0]
+    assert failure["http_status"] == 403
+    assert failure["ok"] is False
+
+
+# ---------------------------------------------------------------------------
+# write-permission probe
+# ---------------------------------------------------------------------------
+
+def test_permission_probe_treats_409_as_authorized(env, tmp_path):
+    done = zombie_run(status="completed", conclusion="cancelled")
+    gh = FakeGitHub([done], live_status={ZOMBIE_ID: "completed"})
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--verify-write-permission"])
+    assert rc == 0
+    assert report["permission_check"]["ok"] is True
+    assert report["permission_check"]["http_status"] == 409
+
+
+def test_permission_probe_fails_when_actions_write_missing(env, tmp_path):
+    done = zombie_run(status="completed", conclusion="cancelled")
+    gh = FakeGitHub([done], live_status={ZOMBIE_ID: "completed"}, deny_write=True)
+    env.setattr(reaper, "gh_request", gh)
+    rc, report = _run_main(gh, tmp_path, ["--verify-write-permission"])
+    assert rc == 1
+    assert report["permission_check"]["ok"] is False
+    assert report["permission_check"]["http_status"] == 403
