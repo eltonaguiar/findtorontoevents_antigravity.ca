@@ -317,6 +317,15 @@ jobs:
           # Skip comment/blank lines: the list keeps explanatory `#` comments, and
           # a bare `--deselect=# 2026-10-04: ...` would word-split into a stray
           # pytest path arg ("file or directory not found: 2026-10-04:").
+          # Issue #1564 item D: this file is written by the step above, so it is absent only
+          # when that step failed or was skipped. Without this guard, grep prints
+          # "No such file or directory", DESELECTS is empty, and the suite then runs the
+          # quarantined known-drift tests — failing for a reason that has nothing to do with
+          # the change under review. Name the real cause instead.
+          if [ ! -s /tmp/known_drift_tests.txt ]; then
+            echo "::error::/tmp/known_drift_tests.txt is missing or empty — the 'Write known-drift quarantine list' step did not complete. Refusing to run the suite without the quarantine list."
+            exit 1
+          fi
           DESELECTS=$(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*/--deselect=/' | tr '\n' ' ')
           # --cov-fail-under is 0 on purpose: 10% was unreachable from the measured
           # 8.22% on a 446,638-line base (main run 48098715352), so this job was red on
@@ -354,6 +363,12 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
+          # This step is if:always(), so it can run after a failure that left no list.
+          # Saying so beats an empty array and a silently skipped visibility run.
+          if [ ! -s /tmp/known_drift_tests.txt ]; then
+            echo "::notice::known-drift list absent — visibility run skipped (the gating step already reported why)"
+            exit 0
+          fi
           mapfile -t DRIFT < <(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*//')
           # 2026-12-02: a payload-gated suite (module-level pytest.skip while
           # audit_dashboard/data/dashboard_data.json is absent — it is gitignored,
