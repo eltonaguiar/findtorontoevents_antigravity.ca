@@ -2325,7 +2325,27 @@ def reclassify_from_trades(rows, default_tier=None):
                                _deg_early.get("modal_count") or 0))
                     # `ev` can be a fresh dict when the row shipped no evidence key, and this
                     # early continue skips the later assignment - attach it before leaving, or
-                    # the gate fires with its reason missing from the row (KeyError, test line 323)
+                    # the gate fires with its reason missing from the row (KeyError, test line 323).
+                    #
+                    # It also skips the cost restatement below, which is where
+                    # evidence.cost_basis is stamped. A degenerate ledger that carries no
+                    # gross_pct then published its trades with cost_basis.status=None, and
+                    # tools/check_cost_basis.py correctly blocks that as a statistic on a
+                    # basis the row's declaration contradicts (PC-01: 43 net-only trades, so
+                    # the gate exited 1 on every run). The row still publishes no verdict, but
+                    # the disclosure belongs in its evidence, so stamp it here as well. The
+                    # ledger is left exactly as emitted: this branch must not reprice what the
+                    # degenerate verdict was measured on.
+                    try:
+                        _deg_cb = cost_basis_restate_row(
+                            tr, s, source="strategies_hub.json",
+                            existing=ev.get("cost_basis"))[1]
+                    except MissingCostError as _exc:
+                        ev[COST_UNDECLARED] = True
+                        ev["cost_undeclared_reason"] = str(_exc)
+                    else:
+                        ev["cost_basis"] = _deg_cb
+                        ev["cost_status"] = _deg_cb.get("status")
                     s["evidence"] = ev
                     continue
             # One declared cost, applied to every trade BEFORE any statistic reads

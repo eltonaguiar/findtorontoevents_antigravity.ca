@@ -149,6 +149,30 @@ def test_restatement_is_idempotent():
     assert rec2["measured_applied_bps"] == rec1["measured_applied_bps"]
 
 
+def test_cli_writes_a_blocked_rows_report_and_names_the_row(tmp_path):
+    """The CI step is report-only, so the annotation is the reviewer's only
+    signal. It must name the row, and the report must survive a failing run so
+    "already red on main" is distinguishable from "this PR broke it"."""
+    import json
+    import subprocess
+    import sys
+
+    r = row("R-1", cost=30, applied=10.0)
+    for t in r["evidence"]["trades"]:
+        t.pop("gross_pct")                      # unmeasurable and undeclared
+    hub = tmp_path / "hub.json"
+    hub.write_text(json.dumps({"strategies": [r]}), encoding="utf-8")
+    rep = tmp_path / "report.json"
+    out = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "tools", "check_cost_basis.py"),
+         "--hub", str(hub), "--report", str(rep), "--github"],
+        cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 1
+    written = json.loads(rep.read_text(encoding="utf-8"))
+    assert written["blocked_rows"] == ["R-1"]
+    assert "::warning title=cost-basis blocked row R-1::" in out.stdout
+
+
 def test_measure_applied_reads_gross_minus_net_not_the_stamp():
     """The stamp said 0 on seven innocent rows; gross - net is the measurement."""
     tr = [{"gross_pct": 1.0, "net_pct": 0.8, "cost_bps_rt": 0},

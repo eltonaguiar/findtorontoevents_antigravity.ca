@@ -175,13 +175,26 @@ jobs:
         # artifact, and names the condition instead of masking it silently.
         continue-on-error: true
         run: |
+          # --github names every blocked row in its own annotation, and --report
+          # keeps the machine-readable list as an artifact. Both are needed:
+          # this step is report-only, so a reviewer without log access can
+          # otherwise not tell "the hub already carried this row" from "this PR
+          # added it" (PC-01 sat here blocking the gate on every run).
           set +e
-          python tools/check_cost_basis.py
+          python tools/check_cost_basis.py --github --report cost_basis_blocked_rows.json
           rc=$?
           if [ "$rc" -ne 0 ]; then
-            echo "::warning title=cost-basis::tools/check_cost_basis.py found rows whose published statistics are not on their declared cost basis. Regenerate the hub with tools/strategy_hub.py (this is the pre-fix artifact); the blocking gate runs on the published artifact in the review repo."
+            echo "::warning title=cost-basis::tools/check_cost_basis.py found rows whose published statistics are not on their declared cost basis (row ids in the 'cost-basis blocked row' annotations and the cost-basis-blocked-rows artifact). Regenerate the hub with tools/strategy_hub.py (this is the pre-fix artifact); the blocking gate runs on the published artifact in the review repo."
           fi
           exit 0
+
+      - name: Upload cost-basis blocked rows
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cost-basis-blocked-rows-py${{ matrix.python-version }}
+          path: cost_basis_blocked_rows.json
+          if-no-files-found: ignore
 
       - name: Cost-basis acceptance tests
         run: python tests/test_cost_basis.py
