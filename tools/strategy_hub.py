@@ -2137,6 +2137,25 @@ def mint_evidence_dsr(ev, n_trials, class_trials=None):
     ev["dsr"] = round(board["dsr"], 4)
     ev["dsr_sr0"] = round(board["sr0"], 5)
     ev["dsr_trials"] = board["n_trials"]
+    # A DSR is unreadable without the dispersion that set its hurdle and the
+    # number of trades it was measured over. Publish both beside the number,
+    # plus the implementation that produced it (docs/DSR_PBO_CONTRACT.md).
+    ev["dsr_impl"] = board["impl"]
+    ev["dsr_basis"] = board["basis"]
+    ev["dsr_v"] = round(board["v"], 10)
+    ev["dsr_sd"] = round(board["sd"], 10)
+    ev["dsr_n"] = board["n"]
+    # The promotion gate binds N=110 (evidence payloads) and N=296 (published
+    # rows), so every row carries the number it is judged on at each count.
+    _at_n = {}
+    for _N in (110, 296):
+        _alt = (board if board["n_trials"] == _N
+                else deflated_sharpe(nets, _N))
+        if _alt:
+            _at_n[str(_N)] = round(_alt["dsr"], 6)
+    if ev["dsr_trials"] not in (110, 296):
+        _at_n[str(ev["dsr_trials"])] = ev["dsr"]
+    ev["dsr_at_n"] = _at_n
     cls = None
     if class_trials and int(class_trials) >= 2 and int(class_trials) != board["n_trials"]:
         cls = deflated_sharpe(nets, int(class_trials))
@@ -2601,25 +2620,53 @@ def reclassify_from_trades(rows, default_tier=None):
                 # pass/fail at 0.95 hides that the answer can flip between them.
                 # So compute both, store both, and when they straddle the
                 # threshold say INDETERMINATE instead of pretending to a verdict.
-                ev["dsr_convention"] = "V = all board variants (%d)" % _dsr["n_trials"]
+                # N and V are different objects. This string used to call the
+                # trial count "V"; it now states the dispersion (V_row = 1/n)
+                # and the trial count separately, so a reader cannot mistake
+                # one for the other (docs/DSR_PBO_CONTRACT.md, two-bases rule).
+                ev["dsr_convention"] = ("SR0 = bracket(N)*sqrt(V_row); V_row = 1/n = %.8f; "
+                                        "N = %d; n = %d"
+                                        % (_dsr["v"], _dsr["n_trials"], _dsr["n"]))
                 if _dsr_cls:
-                    ev["dsr_convention"] = ("V = %d board variants (strict) / "
-                                            "%d same-class variants (permissive)"
-                                            % (_dsr["n_trials"], _dsr_cls["n_trials"]))
+                    ev["dsr_convention"] += (" / same-class N = %d"
+                                             % _dsr_cls["n_trials"])
                     if ((_dsr["dsr"] < DSR_THRESHOLD)
                             != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
                         s["dsr_indeterminate"] = True
                         ev["dsr_indeterminate"] = True
-                if (_dsr["dsr"] < DSR_THRESHOLD
+                # The contract binds the gate at N=110 AND N=296; a row that
+                # clears only its own board count (233) has picked the
+                # friendlier denominator and may not stay promoted.
+                _fail_at = [N for N in (110, 296)
+                            if (ev.get("dsr_at_n") or {}).get(str(N), 0.0) < DSR_THRESHOLD]
+                if ((_dsr["dsr"] < DSR_THRESHOLD or _fail_at)
                         and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
                     s["status_before_dsr"] = s["status"]
                     s["status"] = "OBSERVE"
-                    s["status_source"] = ("deflated Sharpe %.3f < %.2f over %d trials"
-                                          % (_dsr["dsr"], DSR_THRESHOLD, _dsr["n_trials"]))
-                    s["status_note"] = (
-                        "deflated Sharpe %.3f does not survive the %d variants this "
-                        "board has tested (threshold %.2f), so the row is not ranked"
-                        % (_dsr["dsr"], _dsr["n_trials"], DSR_THRESHOLD))
+                    if _fail_at:
+                        s["status_source"] = (
+                            "deflated Sharpe %.4f at N=%d, %.4f at N=%d, "
+                            "%d trials: below %.2f at N=%s"
+                            % (_dsr["dsr"], _dsr["n_trials"],
+                               (ev.get("dsr_at_n") or {}).get("110", 0.0), 110,
+                               _dsr["n_trials"], DSR_THRESHOLD,
+                               ",".join(map(str, _fail_at))))
+                    else:
+                        s["status_source"] = ("deflated Sharpe %.3f < %.2f over %d trials"
+                                              % (_dsr["dsr"], DSR_THRESHOLD, _dsr["n_trials"]))
+                    if _fail_at:
+                        s["status_note"] = (
+                            "deflated Sharpe %.4f at N=%d and %.4f at N=%d (V_row = 1/n = %.8f, "
+                            "n = %d, %s); the contract binds both N=110 and N=296, so the row is "
+                            "not ranked"
+                            % (_dsr["dsr"], _dsr["n_trials"],
+                               (ev.get("dsr_at_n") or {}).get("296", float("nan")), 296,
+                               _dsr["v"], _dsr["n"], _dsr["impl"]))
+                    else:
+                        s["status_note"] = (
+                            "deflated Sharpe %.3f does not survive the %d variants this "
+                            "board has tested (threshold %.2f), so the row is not ranked"
+                            % (_dsr["dsr"], _dsr["n_trials"], DSR_THRESHOLD))
                     if s.get("dsr_indeterminate") and _dsr_cls:
                         s["status_note"] += (
                             " - INDETERMINATE: the same ledger reads %.3f when V is "
@@ -2707,6 +2754,11 @@ def reclassify_from_trades(rows, default_tier=None):
             # must not be re-described as "computed from ledger" (nor downgraded to a
             # mere proxy OBSERVE), because that erases the reason it is unranked.
             if _gate:
+                pass
+            elif s.get("status_before_dsr"):
+                # Keep the DSR demotion's own reason: it names the count at which
+                # the row failed. Re-labelling it "computed from ledger" erases
+                # exactly the fact the gate was added to publish.
                 pass
             elif str(ev.get("measure_note") or "").startswith("family-proxy"):
                 s["status"] = "OBSERVE"
@@ -4654,8 +4706,13 @@ def audit3_gates_for_row(s: dict) -> dict:
     n_trials = GLOBAL_TRIAL_FLOOR
     dsr_result = deflated_sharpe(nets, n_trials)
     dsr = dsr_result["dsr"] if dsr_result else None
+    # A DSR is not reproducible without the dispersion that set its hurdle, the
+    # trade count and the implementation. Carry all three beside the number.
     g4 = {"dsr": dsr, "sharpe": dsr_result["sharpe"] if dsr_result else None,
           "sr0": dsr_result["sr0"] if dsr_result else None, "n_trials": n_trials,
+          "v": dsr_result["v"] if dsr_result else None,
+          "n": dsr_result["n"] if dsr_result else None,
+          "impl": dsr_result["impl"] if dsr_result else None,
           "pass": dsr is not None and dsr >= DSR_THRESHOLD}
 
     # G5: Split-half stability
@@ -6590,7 +6647,10 @@ def render(rows, errors, agents):
                  "DSR &lt; %.2f against %d trials and were demoted out of the ranking; "
                  "%d of those straddle the threshold when V is the same-asset-class "
                  "trial count instead of the whole board, and are labelled "
-                 "INDETERMINATE rather than counted as a measured fail. "
+                 "INDETERMINATE rather than counted as a measured fail. Every "
+                 "published DSR prints its dispersion V_row = 1/n, its trade count n "
+                 "and its implementation version (dsr-v2.0.0), and the promotion gate "
+                 "binds both N=110 and N=296 rather than whichever count is friendlier. "
                  "%d of %d published row(s) carry trades and therefore contribute a "
                  "null draw, so the count above is a FLOOR: variants this pipeline "
                  "has discarded are not visible to it, and the hurdle can only be "
