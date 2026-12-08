@@ -176,3 +176,119 @@ def test_panel_check_is_opt_in_and_errors_when_the_file_is_missing(tmp_path):
     assert errs == [] and not [w for w in warns if "published_panel" in w]
     errs, _warns, _ = gate.check(payload, classes, no_class, root=str(tmp_path))
     assert any("published_panel" in e for e in errs)
+
+
+# ---------------------------------------------------------------------------
+# the summary must answer "measured against what?" with no other file open
+# ---------------------------------------------------------------------------
+SUMMARY = REPO_ROOT / "docs" / "strategy_hub" / "strategies.json"
+
+
+def _benchmark_map():
+    with open(REPO_ROOT / "tools" / "class_benchmarks.json", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def test_summary_names_the_benchmark_for_every_class():
+    """Every class in class_performance states its series, from the one map.
+
+    A class with no series must still carry the key with series null and a
+    label; a class with no decision at all fails here, so a future asset class
+    cannot be published without a benchmark choice.
+    """
+    with open(SUMMARY, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    cb = _benchmark_map()
+    declared = {c: v["series"] for c, v in cb["classes"].items()}
+    no_class = cb.get("no_class_benchmark") or {}
+    perf = doc.get("class_performance") or {}
+    assert perf, "strategies.json has no class_performance block"
+    for cls, rec in perf.items():
+        assert "benchmark" in rec, ("class %s has no benchmark descriptor: a reader "
+                                    "cannot tell what it is measured against" % cls)
+        desc = rec["benchmark"]
+        if cls in declared:
+            assert desc["series"] == declared[cls], (
+                "class %s is measured against %r in the summary but %r in "
+                "tools/class_benchmarks.json" % (cls, desc.get("series"), declared[cls]))
+            assert desc["label"], "class %s has a series but no label" % cls
+            assert desc["label"] != "no class benchmark available"
+            assert isinstance(desc["rows_with_verdict"], int)
+            assert isinstance(desc["rows_suppressed"], int)
+            assert desc.get("ann_pct") is None or isinstance(desc["ann_pct"], (int, float))
+            if desc.get("ann_pct") is not None:
+                assert desc.get("ann_window"), (
+                    "class %s publishes an annualised benchmark with no window" % cls)
+        elif cls in no_class:
+            assert desc["series"] is None, (
+                "class %s has no buy-and-hold series but states %r"
+                % (cls, desc.get("series")))
+            assert desc["label"] == "no class benchmark available"
+            assert desc.get("reason"), "class %s suppresses verdicts with no reason" % cls
+            assert desc["rows_suppressed"] >= 0
+        else:
+            raise AssertionError(
+                "class %s is published in class_performance but has no entry in "
+                "tools/class_benchmarks.json - decide its benchmark first" % cls)
+
+
+def test_options_is_published_as_an_explicit_absence_not_a_missing_key():
+    with open(SUMMARY, encoding="utf-8") as fh:
+        perf = json.load(fh)["class_performance"]
+    if "OPTIONS" not in perf:
+        pytest.skip("OPTIONS is not in this snapshot's class_performance")
+    desc = perf["OPTIONS"].get("benchmark")
+    assert desc is not None, "OPTIONS must carry a benchmark key, not omit it"
+    assert desc["series"] is None
+    assert desc["label"] == "no class benchmark available"
+    assert desc["reason"]
+    assert desc["rows_suppressed"] >= 0
+
+
+def test_bond_answers_what_it_is_measured_against_from_the_summary_alone():
+    with open(SUMMARY, encoding="utf-8") as fh:
+        perf = json.load(fh)["class_performance"]
+    assert "BOND" in perf
+    desc = perf["BOND"]["benchmark"]
+    assert desc["series"] == "TLT"
+    assert "TLT" in desc["label"]
+
+
+def test_descriptor_is_built_from_the_shared_map(monkeypatch):
+    monkeypatch.setattr(hub, "close_series", lambda sym: _series())
+    bond = _row("BOND")
+    bond["benchmark"] = {"verdict": "BEATS_BENCHMARK",
+                         "window": "2024-01-02 to 2024-12-31"}
+    opt = _row("OPTIONS", "O1")
+    opt["benchmark"] = {"verdict": None, "bench_series": None}
+    descs = hub.class_benchmark_descriptors([bond, opt])
+    assert descs["BOND"]["series"] == hub.CLASS_BENCH["BOND"][0]
+    assert descs["BOND"]["label"] == hub.CLASS_BENCH["BOND"][1]
+    assert descs["BOND"]["rows_with_verdict"] == 1
+    assert descs["BOND"]["rows_suppressed"] == 0
+    assert descs["OPTIONS"]["series"] is None
+    assert descs["OPTIONS"]["label"] == "no class benchmark available"
+    assert descs["OPTIONS"]["reason"] == hub.NO_CLASS_BENCH["OPTIONS"]
+    assert descs["OPTIONS"]["rows_suppressed"] == 1
+
+
+def test_an_undeclared_class_is_null_with_a_reason_not_a_silent_series(monkeypatch):
+    monkeypatch.setattr(hub, "close_series", lambda sym: _series())
+    desc = hub.class_benchmark_descriptors([_row("BRAND_NEW")])["BRAND_NEW"]
+    assert desc["series"] is None
+    assert desc["label"] == "no class benchmark available"
+    assert "class_benchmarks.json" in desc["reason"]
+
+
+def test_ann_pct_is_the_panels_own_return_over_the_rows_window(monkeypatch):
+    # 100 -> 200 across 365 days is ~+100%/yr, whatever the class's own return is.
+    start = dt.date(2024, 1, 1)
+    series = {(start + dt.timedelta(days=i)).isoformat(): 100.0 * 2 ** (i / 365.0)
+              for i in range(366)}
+    monkeypatch.setattr(hub, "close_series", lambda sym: series)
+    row = _row("BOND")
+    row["benchmark"] = {"verdict": "BEATS_BENCHMARK", "window": "2024-01-01 to 2024-12-31"}
+    desc = hub.class_benchmark_descriptors([row])["BOND"]
+    assert desc["ann_window"] == "2024-01-01 to 2024-12-31"
+    assert 99.0 < desc["ann_pct"] < 101.0
+    assert "TLT" in desc["ann_basis"]
