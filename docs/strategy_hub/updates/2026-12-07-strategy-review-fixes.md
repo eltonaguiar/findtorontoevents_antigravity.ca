@@ -1041,3 +1041,51 @@ documentary check ledger-vintage aware.
   (f) NEW - the committed status records the host-only T5 FAIL (CI regenerates it to PASS), so a local
   `gate_render.py` reports 3 reasons where CI reports 2: decide whether T5 should publish MANUAL/absent rather than
   a host-specific FAIL.
+
+### Cycle 65 (2026-12-07 21:32-21:55 EST) - lead (f) CLOSED: the T5 "dispute" was a real 19.8% trial understatement plus a machine-dependent check
+- Measurement first. The committed registry claimed 81,911 reported trials; the live rounds ledger in
+  C:/Users/zerou/diag/edge/rounds summed to 102,073 over 281 (round_id, family) pairs and 47 rounds, and
+  106,385 over 287 pairs by the end of the cycle. 281 rows / 281 distinct pairs / 0 duplicates, so this was
+  not an aggregation artifact: the registry simply had not been rebuilt (5 rounds / 20,162 trials behind).
+  An understated N inflates every DSR on the board, so this was a substantive defect, not a stale stamp.
+- Why the "dispute" existed. check_T5 read results.jsonl from a host-only path and skipped the
+  reconciliation when that path was absent. It therefore PASSED in CI (blind) and FAILED on the host
+  (informed): the same status flipped verdict by machine, and the state page recorded the difference as a
+  dispute rather than a defect. EDGE was also dirname(ROOT)/diag/edge, so generating the status from a
+  worktree turned T2 from PASS into MANUAL for the same reason (measured: `round_runner.py not found at
+  ...\cache\scratch\diag\edge\round_runner.py`).
+- Fix shipped (review 5c0d95b). The rounds ledger (results.jsonl + the 60 queue_*.json grids) is committed
+  under data/edge_rounds; build_trial_registry.py reads that snapshot by default and --from-live refreshes
+  it; check_T5 reconciles registry -> snapshot, FAILS CLOSED when the snapshot is missing (so CI actually
+  re-derives the number), and reports live drift in the evidence line instead of as a fail. Drift cannot
+  gate: the exploration cron appends ~4.3k trials per 10 minutes measured, so a drift rule would be
+  permanently red - the same chronic-reason defect cycle 64 removed. EDGE resolution is now
+  env -> checkout sibling -> home, so a worktree no longer changes a verdict.
+- Registry rebuilt append-only and verified: 680 -> 790 enumerated variants, 251 -> 287 round/family pairs,
+  42 -> 48 rounds, 81,911 -> 106,385 reported trials, hash chain recomputed and re-verified
+  (last_hash 15b3cdba...). Deterministic rebuild from the committed snapshot alone reproduces rows, trials
+  and last_hash exactly.
+- Both-ways proof of the check: host with live dir PASS (drift reported); CI mode with EDGE_ROUNDS_DIR
+  pointed at a missing dir PASS (snapshot reconciliation only); tampered summary (81,911) FAIL naming
+  "committed snapshot sums to 102073"; snapshot removed FAIL asking for a rebuild. CI's own run
+  (47972391903) confirms the second case for real.
+- DSR gate effect measured, bounded: N 680 -> 790, gated rows 97, failures 94 -> 94, survivors 3 -> 3.
+  Separately measured and NOT applied: docs/evidence_dedupe__e7b2.json is stale (n_rows 536 vs 790), so the
+  gate falls back to n_enumerated; re-running the dedupe tool yields n_distinct_family_params = 110
+  (unchanged), i.e. applying the evidence-based N would move N 790 -> 110 and survivors 3 -> 8. That is a
+  gate-policy decision (same class as the V-convention item), so it is reported, not flipped.
+- Status now 12 pass / 2 fail, and the two surfaces agree: static docs/action_status.json lists T1 and T4;
+  CI render gate 47972391903 lists exactly T1 and T4. The state page's "T5 is therefore disputed" prose is
+  replaced by the measured resolution (tools/build_state.py patched, state.html rebuilt).
+- Deploy + live verification: review 5c0d95b -> Pages run SUCCESS. Live probes: action_status.json
+  generated_at 02:37:04Z, summary 12/2/0, T5 PASS; trial_registry_summary.json rows 790 / trials 106,385 /
+  pairs 287 / snapshot sha 72e634942aa3; state.html carries the new clause and no longer contains the old
+  dispute sentence; raw data/edge_rounds/results.jsonl serves 287 rows.
+- Gates on the exact tree pushed: publish_gate PASS, render_status_gate PASS, gate_pbo_dsr PASS (claims=0),
+  check_code_links OK (296 rows / 69 paths / 0 missing), check_ledger_integrity OK (0 critical),
+  snapshot_banner 11/13, check_dsr_disclosure --strict PASS (39 counts / 61 pages), gate acceptance tests
+  19/19. Hardening gates fail only on the pre-existing P0s T1 and T4.
+- Next: (a) refresh the rounds snapshot each loop run so registry drift stays under one cron interval;
+  (b) pair/composite convention for the 834 two-leg fills; (c) FU_MULTI_TREND ledger regen; (d) V-convention
+  AND dedupe-N (110 vs 790, survivors 3 vs 8) decision for the gate author; (e) T1 forward flip 2026-12-08;
+  (f) make the containment documentary check ledger-vintage aware.
