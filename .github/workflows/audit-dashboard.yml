@@ -37,6 +37,11 @@ name: Unified Audit Dashboard
         required: false
         default: false
         type: boolean
+      deploy_freshness_max_age_hours:
+        description: 'Fail the deploy-freshness step when the live /audit payload generated_at is older than this many hours (default 3 = the schedule cadence). Lower it to prove the check can fail; the check also fails when the live payload is older than the one this run built.'
+        required: false
+        default: '3'
+        type: string
 
 concurrency:
   # 2026-05-19: collapsed to a single group now that the `push:` trigger is
@@ -1720,6 +1725,27 @@ jobs:
           # absolute number is still printed on every run, pass or fail.
           python tools/anti_overfit_audit_sidecar.py --check-only --gate \
             --dsr-threshold 0.95 --regression-tolerance 1.0 --coverage-tolerance 0.25
+      - name: Verify deploy freshness (payload generated_at, not rendered prose)
+        # 2026-12-08 (kanban t_bfd108f9). Two independent facts, both read from
+        # the published payload itself:
+        #   1. live generated_at is within --max-age-hours (default 3, matching
+        #      the 3-hourly schedule and the 63-125 min runtime) -> site fresh;
+        #   2. live generated_at is not older than the payload THIS run built
+        #      -> the FTP deploy published this run's payload.
+        # (2) is not redundant: on a 3-hourly workflow the previous run's
+        # payload is still inside the age threshold, so an age check alone
+        # cannot see a SINGLE failed deploy — which is exactly what the old
+        # rendered-HTML marker claimed to catch.
+        # Fresh -> exit 0, one PASS line, no annotation. Stale -> ::error
+        # title=audit-deploy-stale:: and a red step. Payload unreadable -> ::error
+        # title=audit-deploy-unverifiable:: (never silently treated as healthy).
+        # Tests: pytest tools/tests/test_verify_audit_deploy_freshness.py (run by ci-tests.yml)
+        if: always()
+        run: |
+          python tools/verify_audit_deploy_freshness.py \
+            --max-age-hours "${{ github.event.inputs.deploy_freshness_max_age_hours || '3' }}" \
+            --expect-newer-than audit_dashboard/data/dashboard_data.json
+
       - name: Verify URLs
         if: always()
         run: |
@@ -1735,14 +1761,22 @@ jobs:
           s4=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "https://findtorontoevents.ca/investments/all-dashboards.html" 2>/dev/null || echo "000")
           echo "findtorontoevents.ca/investments: $s4"
 
-          # Freshness content check for the primary public site (catches silent FTP partial failures)
-          echo "=== Freshness content check (findtorontoevents.ca/audit) ==="
-          banner=$(curl -sL --max-time 15 "https://findtorontoevents.ca/audit/" 2>/dev/null | grep -oE 'Static data updated [0-9-]+' | head -1 || echo "no-banner")
-          echo "Live banner: $banner"
-          today_utc=$(date -u +%Y-%m-%d)
-          yesterday_utc=$(date -u -d '1 day ago' +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)
-          if echo "$banner" | grep -qE "(${today_utc}|${yesterday_utc})"; then
-            echo "Freshness: OK (recent banner date)"
-          else
-            echo "::warning title=audit-deploy-stale::Live findtorontoevents.ca/audit still shows old banner: $banner (expected ${today_utc} or ${yesterday_utc}). FTP deploy likely partial or failed for the main site."
-          fi
+          # 2026-12-08 (kanban t_bfd108f9): the freshness check that used to
+          # live here grepped the RENDERED page for the phrase
+          #   "Static data updated <date>"
+          # That phrase occurs ZERO times anywhere in the live HTML, any case,
+          # with or without a date — while the current date occurs 2,578 times
+          # in the same 1.4 MB document. So the marker was permanently
+          # "no-banner", the else-branch always fired, and every green deploy
+          # carried
+          #   ::warning title=audit-deploy-stale::... FTP deploy likely partial
+          #   or failed
+          # Run 47977797196 (schedule, success) emitted 32 ::warning:: lines
+          # like that. An alarm that cannot pass is worse than none: it was the
+          # loudest line in a run whose six genuine findings (Polymarket /
+          # Kalshi / PM-consensus fetches failing, empty forward board, failed
+          # promotion gate) went unread.
+          #
+          # Freshness is now read from the payload's own generated_at — see the
+          # "Verify deploy freshness" step below. The URL status codes above
+          # are unchanged, and so is every other check in this workflow.

@@ -514,6 +514,17 @@ def main():
     trials_by_family = {}
     for t in tests:
         trials_by_family[t["family"]] = trials_by_family.get(t["family"], 0) + 1
+    # A RETIRED test was still a filed hypothesis, so it stays in its family's Bonferroni
+    # denominator even though it is no longer measured. Retiring KYT-05R took z_fade from 5
+    # filed trials to 4, which moved bonferroni_t from 2.58 to 2.50 for the tests that filed a
+    # 2.24 bar - i.e. a smaller denominator would have lowered the significance bar for the
+    # survivors of the very trial it replaced. The registry declares the retired entries in
+    # multiple_testing.retired_trials_counted; count them back in.
+    retired = (d.get("multiple_testing") or {}).get("retired_trials_counted") or {}
+    for rid, fam in retired.items():
+        if rid in {t["id"] for t in tests}:
+            continue          # still live: already counted above
+        trials_by_family[fam] = trials_by_family.get(fam, 0) + 1
     out = {"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "schema": "strategy-hub-prereg-forward/v1",
            "registered_at": d.get("registered_at"),
