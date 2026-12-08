@@ -497,7 +497,148 @@ def ladder(n, mean, t, pf, hurdle=None):
     return "ACCUMULATING"
 
 
-def clustered_stats(trades):
+# Every date-stamp family a hub ledger uses, declared ONCE so the cluster
+# counter, the invariant below and the OOS split cannot disagree about which key
+# carries the date. entry_date was absent from clustered_stats for weeks: every
+# date-stamped ledger fell through to one empty-day bucket, so 24 published rows
+# reported n_clusters=1 while their trades spanned up to 361 distinct dates,
+# lost their clustered t, and sat capped at OBSERVE.
+_HUB_ENTRY_DAY_KEYS = ("entry_ts", "signal_ts", "entry_utc", "entry_date")
+_HUB_EXIT_DAY_KEYS = ("exit_ts", "exit_utc", "exit_date")
+_HUB_DAY_KEYS = _HUB_ENTRY_DAY_KEYS + _HUB_EXIT_DAY_KEYS
+
+# An INDEPENDENT witness of every date field a hub trade can carry. Deliberately
+# written out again instead of derived from _HUB_DAY_KEYS: the defect was a
+# hand-written key list that had fallen behind the ledgers, and a witness derived
+# from that same list could never have caught it. Every witness day must equal the
+# day the clustering used, or the build names the row and the field it missed.
+_LEDGER_DATE_WITNESS = ("entry_ts", "signal_ts", "entry_utc", "entry_date",
+                        "exit_ts", "exit_utc", "exit_date")
+
+# Below this many closed trades a trade-level t is arithmetic, not a
+# measurement. T-ETF-01 published t_iid = -17.89 on n = 2.
+T_IID_MIN_N = 30
+
+
+class ClusterInvariantError(Exception):
+    """A row reports fewer entry-date clusters than its ledger has dates."""
+
+    def __init__(self, row_id, n_clusters, distinct_entry_dates, n=0):
+        self.row_id = row_id
+        self.n_clusters = n_clusters
+        self.distinct_entry_dates = distinct_entry_dates
+        self.n = n
+        super().__init__(
+            "row %s: n_clusters=%s but the ledger holds %s distinct entry "
+            "dates (n=%s trades) - the cluster key missed the date stamp"
+            % (row_id, n_clusters, distinct_entry_dates, n))
+
+
+class ClusterKeyMismatch(ClusterInvariantError):
+    """A trade's date sits in a field the clustering key list does not read."""
+
+    def __init__(self, row_id, idx, witness_key, cluster_key, witness_day,
+                 cluster_day):
+        self.row_id = row_id
+        self.idx = idx
+        self.witness_key = witness_key
+        self.cluster_key = cluster_key
+        self.n_clusters = None
+        self.distinct_entry_dates = None
+        self.n = 0
+        Exception.__init__(
+            self,
+            "row %s: trade %d is dated %r by %s but the cluster key %s produced "
+            "%r - the cluster key list has fallen behind the ledger's date stamps"
+            % (row_id, idx, witness_day, witness_key, cluster_key, cluster_day))
+
+
+def assert_cluster_invariant(row_id, n_clusters, distinct_entry_dates, n=0,
+                            undated=0):
+    """n_clusters <= distinct_entry_dates, enforced per row.
+
+    Two failure modes, both named after the row so the build says WHICH row is
+    wrong instead of shipping a silently deflated cluster count:
+
+    * more clusters than dates - impossible unless the day key is fabricated;
+    * one cluster over several dates - the defect that shipped (a date family
+      absent from the key list collapsed 24 rows / 3,145 trades into one bucket).
+    """
+    if n_clusters is None:
+        return
+    _dates = int(distinct_entry_dates or 0)
+    _bucket_allowance = 1 if undated else 0
+    if n_clusters > _dates + _bucket_allowance:
+        raise ClusterInvariantError(row_id, n_clusters, _dates, n)
+    if n_clusters <= 1 and _dates > 1:
+        raise ClusterInvariantError(row_id, n_clusters, _dates, n)
+
+
+def cluster_t_block(trades, row_id=None, use_overlap=True):
+    """Every published significance statistic for one ledger, minted once.
+
+    reclassify_from_trades() (the generator) and tools/remint_hub_clusters.py
+    (the repair applied to already-published rows) both call THIS, so the t
+    convention cannot be fixed in one place and left broken in the other.
+    """
+    nets = [float(t["net_pct"]) for t in trades
+            if isinstance(t.get("net_pct"), (int, float))]
+    if not nets:
+        return {}
+    n = len(nets)
+    mean = sum(nets) / n
+    var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
+    t_iid = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
+    _cs = clustered_stats(trades, row_id=row_id)
+    _ov = overlap_stats(trades) if use_overlap else None
+    out = {"n": n, "mean_net_pct": round(mean, 4),
+           "n_clusters": _cs.get("n_clusters"),
+           "design_effect": _cs.get("design_effect"),
+           "distinct_entry_dates": _cs.get("distinct_entry_dates"),
+           "t_clustered": _cs.get("t_clustered"),
+           "day_source": _cs.get("day_source")}
+    if _ov and _ov.get("t") is not None:
+        t = _ov["t"]
+        t_source = ("overlap-adjusted (n_eff=%d of %d, hold %dd vs %dd entry "
+                    "gap)" % (_ov["n"], n, _ov["hold_days"],
+                              _ov["entry_gap_days"]))
+        out.update({
+            "t_overlap": round(_ov["t"], 2), "n_overlap": _ov["n"],
+            "mean_overlap": round(_ov["mean"], 4),
+            "overlap_factor": _ov["factor"], "hold_days": _ov["hold_days"],
+            "t_clustered_published": (
+                round(_cs["t_clustered"], 2)
+                if _cs.get("t_clustered") is not None else None),
+        })
+    elif _cs.get("t_clustered") is not None:
+        t = _cs["t_clustered"]
+        t_source = (("entry-date clustered (%s)" % _cs["day_source"])
+                    if _cs.get("day_source") else "entry-date clustered")
+    else:
+        # No clustered t. Say WHY, and never claim "single cluster" when the
+        # ledger visibly holds several dates.
+        t = None
+        if (_cs.get("distinct_entry_dates") or 0) == 0:
+            t_source = "trade-level (no trade carries a date)"
+        elif _cs.get("n_clusters") == 1:
+            t_source = "undefined (single entry-date cluster)"
+        else:
+            t_source = ("undefined (no variance across %s entry-date clusters)"
+                        % _cs.get("distinct_entry_dates"))
+    out["t"] = round(t, 2) if t is not None else None
+    out["t_exact"] = t
+    out["t_source"] = t_source
+    if n >= T_IID_MIN_N:
+        out["t_iid"] = round(t_iid, 2) if t_iid is not None else None
+    else:
+        out["t_iid"] = None
+        out["t_iid_suppressed"] = (
+            "n=%d < %d: a trade-level t is not published on a sample this small"
+            % (n, T_IID_MIN_N))
+    return out
+
+
+def clustered_stats(trades, row_id=None):
     """Trade-level t, entry-date clustered t, and the cluster count.
 
     Six FX pairs opened on the same day are one dollar bet, not six observations.
@@ -508,21 +649,26 @@ def clustered_stats(trades):
     """
     pairs = []
     day_keys = []
-    for t in trades:
+    days = []
+    witness_days = []
+    for _i, t in enumerate(trades):
         if not isinstance(t.get("net_pct"), (int, float)):
             continue
-        # entry_utc/exit_utc come last: some ledgers (R6, R18, R2, R13) are
-        # stamped only in UTC, and without these keys every trade collapsed
-        # into one empty-day cluster, so the hub displayed the iid t under a
-        # clustering label.
-        for _k in ("entry_ts", "signal_ts", "exit_ts", "entry_utc", "exit_utc"):
-            if t.get(_k):
-                day_keys.append(_k)
-                break
-        else:
-            day_keys.append(None)
-        day = str(t.get("entry_ts") or t.get("signal_ts") or t.get("exit_ts")
-                  or t.get("entry_utc") or t.get("exit_utc") or "")[:10]
+        # ENTRY families first, EXIT families only when the ledger carries no
+        # entry date at all. The previous order read exit_ts before entry_utc and
+        # read no date key that it did not list: a ledger stamped entry_date
+        # collapsed into one "" cluster even though every trade had a date. A
+        # trade with no date in ANY family gets its own undated bucket rather
+        # than being silently folded in with the dated ones.
+        _k = next((k for k in _HUB_DAY_KEYS if t.get(k)), None)
+        _w = next((k for k in _LEDGER_DATE_WITNESS if t.get(k)), None)
+        day_keys.append(_k)
+        day = str(t.get(_k))[:10] if _k else ""
+        wday = str(t.get(_w))[:10] if _w else ""
+        if day != wday:
+            raise ClusterKeyMismatch(row_id, _i, _w, _k, wday, day)
+        days.append(day)
+        witness_days.append(wday)
         pairs.append((day, float(t["net_pct"])))
     if not pairs:
         return {}
@@ -544,9 +690,15 @@ def clustered_stats(trades):
     # key produced the dates.
     _known = [x for x in day_keys if x]
     day_source = max(set(_known), key=_known.count) if _known else None
+    distinct_entry_dates = len({d for d in witness_days if d})
+    undated = sum(1 for d in witness_days if not d)
+    # n_clusters <= distinct_entry_dates, per row, with the row id in the error.
+    assert_cluster_invariant(row_id, k, distinct_entry_dates, n, undated)
     return {"n": n, "n_clusters": k,
             "t_iid": _t([v for _, v in pairs]), "t_clustered": _t(day_means),
             "day_source": day_source,
+            "distinct_entry_dates": distinct_entry_dates,
+            "undated_trades": undated,
             "design_effect": round(n / k, 2) if k else None}
 
 
@@ -2349,35 +2501,19 @@ def reclassify_from_trades(rows, default_tier=None):
             mean = sum(nets) / n
             var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
             t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
-            # The ladder reads the CLUSTERED t: trades that enter on the same day
-            # are one bet (six USD pairs = one dollar view), so the trade-level t
-            # overstates significance by roughly sqrt(trades per date).
-            _cs = clustered_stats(tr)
-            t_iid = t
-            # Overlapping-hold ledgers: distinct entry dates but shared holding
-            # windows. Entry-date clustering reads these as independent (design
-            # effect 1.0) and publishes a t inflated by ~sqrt(hold/gap). Use the
-            # non-overlapping effective sample instead, and keep the clustered
-            # number for transparency.
-            _ov = overlap_stats(tr)
-            if _ov and _ov.get("t") is not None:
-                ev["t_overlap"] = round(_ov["t"], 2)
-                ev["n_overlap"] = _ov["n"]
-                ev["mean_overlap"] = round(_ov["mean"], 4)
-                ev["overlap_factor"] = _ov["factor"]
-                ev["hold_days"] = _ov["hold_days"]
-                ev["t_clustered_published"] = round(_cs["t_clustered"], 2) if _cs.get("t_clustered") is not None else None
-                t = _ov["t"]
-            elif _cs.get("t_clustered") is not None:
-                t = _cs["t_clustered"]
-            elif _cs.get("n_clusters") == 1:
-                # One entry-date cluster means the trades are one bet, not n
-                # observations: a t across them is arithmetic, not evidence.
-                # Publish no t at all rather than the iid one under a label
-                # that says it was clustered (CR_BTC_DOMINANCE_ROTATION and
-                # OPTIONS_VXX_CONTANGO_TREND were promoted to CANDIDATE on
-                # exactly this number). t_iid is kept for diagnostics.
-                t = None
+            # One source of truth for the significance of this ledger. The ladder
+            # reads the CLUSTERED t (trades entering on one day are one bet, so
+            # the trade-level t overstates by ~sqrt(trades per date)); the
+            # overlap-adjusted t wins when the ledger re-enters daily into shared
+            # holding windows. cluster_t_block() also owns the n_clusters /
+            # distinct-date invariant and the n<30 suppression of t_iid, so the
+            # repair tool that re-mints published rows mints the same numbers.
+            _tb = cluster_t_block(tr, row_id=s.get("id"))
+            for _k in ("t_overlap", "n_overlap", "mean_overlap", "overlap_factor",
+                       "hold_days", "t_clustered_published"):
+                if _k in _tb:
+                    ev[_k] = _tb[_k]
+            t = _tb.get("t_exact")
             # reclassify_from_trades() runs more than once per render (the DSR /
             # multiplicity pass calls it again). On the second call ev["n"] and
             # ev["mean_net_pct"] already hold THIS hub's recompute, so reading them
@@ -2392,20 +2528,16 @@ def reclassify_from_trades(rows, default_tier=None):
             headline_mean = _sub.get("mean_net_pct")
             headline_n = _sub.get("n")
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
-            ev["t"] = round(t, 2) if t is not None else None
-            ev["t_iid"] = round(t_iid, 2) if t_iid is not None else None
-            ev["t_source"] = (
-                "overlap-adjusted (n_eff=%d of %d, hold %dd vs %dd entry gap)"
-                % (_ov["n"], n, _ov["hold_days"], _ov["entry_gap_days"])
-                if _ov and _ov.get("t") is not None
-                else "entry-date clustered (%s)" % _cs["day_source"]
-                if _cs.get("t_clustered") is not None and _cs.get("day_source")
-                else "entry-date clustered" if _cs.get("t_clustered") is not None
-                else "undefined (single entry-date cluster)"
-                if _cs.get("n_clusters") == 1
-                else "trade-level (no trade carries a date)")
-            ev["n_clusters"] = _cs.get("n_clusters")
-            ev["design_effect"] = _cs.get("design_effect")
+            ev["t"] = _tb.get("t")
+            ev["t_iid"] = _tb.get("t_iid")
+            if _tb.get("t_iid_suppressed"):
+                ev["t_iid_suppressed"] = _tb["t_iid_suppressed"]
+            else:
+                ev.pop("t_iid_suppressed", None)
+            ev["t_source"] = _tb.get("t_source")
+            ev["n_clusters"] = _tb.get("n_clusters")
+            ev["distinct_entry_dates"] = _tb.get("distinct_entry_dates")
+            ev["design_effect"] = _tb.get("design_effect")
             # The declared analysis window is a submission claim; the ledger is
             # evidence. Publish the ledger span for every row, and when a DATED
             # declared window contradicts it by more than a month, show the ledger
@@ -3903,14 +4035,36 @@ def _norm_side(x):
     return s
 
 
+def _entry_stamp(x):
+    """The trade's entry date across every stamp family the ledgers use.
+
+    Reading only entry_ts/signal_ts here wrote an EMPTY entry_utc and
+    stamp_kind 'unknown' into trade_log.csv for all 26 date-stamped ledgers
+    (3,284 trades), so the reconciliation tool could not re-derive their
+    clusters from the flat log even though the hub held the dates.
+    """
+    for _k in _HUB_ENTRY_DAY_KEYS:
+        if x.get(_k):
+            return x.get(_k)
+    return None
+
+
+def _exit_stamp(x):
+    for _k in _HUB_EXIT_DAY_KEYS:
+        if x.get(_k):
+            return x.get(_k)
+    return None
+
+
 def _trade_row(s, x, idx=0):
     """One closed trade, normalised for display and for trade_log.csv."""
-    _kind = _stamp_kind(x.get("entry_ts") or x.get("signal_ts"), x.get("exit_ts"))
+    _ein, _eout = _entry_stamp(x), _exit_stamp(x)
+    _kind = _stamp_kind(_ein, _eout)
     _date_only = (_kind == "date_only")
-    eu, ee = _stamp(x.get("entry_ts") or x.get("signal_ts"), _date_only)
-    xu, xe = _stamp(x.get("exit_ts"), _date_only)
-    a = _dts(x.get("entry_ts") or x.get("signal_ts"))
-    b = _dts(x.get("exit_ts"))
+    eu, ee = _stamp(_ein, _date_only)
+    xu, xe = _stamp(_eout, _date_only)
+    a = _dts(_ein)
+    b = _dts(_eout)
     _x = _split_side_symbol(x)
     return {
         "trade_id": "%s:%s:%d" % (s.get("agent"), s.get("id"), idx),
@@ -6063,6 +6217,8 @@ def render(rows, errors, agents):
             "code_path": s.get("code_path"), "code_ok": code_ok,
             "n_clusters": evd.get("n_clusters"), "t_iid": evd.get("t_iid"),
             "t_source": evd.get("t_source"), "design_effect": evd.get("design_effect"),
+            "distinct_entry_dates": evd.get("distinct_entry_dates"),
+            "t_iid_suppressed": evd.get("t_iid_suppressed"),
             "falsifier_state": s.get("falsifier_state"),
             "falsifier_caveat": s.get("falsifier_caveat"),
             "falsifier_source": s.get("falsifier_source"),
@@ -7409,7 +7565,7 @@ __NAV_JS__
     if(d.ladder){h+=k('ladder (recomputed)',d.status==='RETIRED'?'ladder would say '+d.ladder+'; RETIRED overrides it because the ledger stopped over 2 years ago':(d.ladder===d.status?d.ladder+' - agrees with the status column':d.ladder+' - differs from the status column ('+d.status+')'));}
     h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
-    if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
+    if(d.n_clusters){var _ti=(d.t_iid==null?(d.t_iid_suppressed?'withheld':\'n/a'):d.t_iid+' trade-level');h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+(d.t==null?'n/a':d.t)+' clustered vs '+_ti);}
     if(d.winrate_pct!=null){h+=k('win rate',d.winrate_pct+'% of '+d.n+' ledger trades win net of cost'+(d.headline_winrate_pct!=null?(' - the submitted '+d.headline_winrate_pct+'% is withdrawn: '+d.winrate_note):''));}
     if(d.leverage_note){h+='<div><span class="k">leverage</span><span class="stale">'+esc(d.leverage_note)+'</span></div>';}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
@@ -7925,17 +8081,24 @@ def recompute_status_from_ledger(r):
     mean = sum(nets) / n
     var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
     t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
-    _cs = clustered_stats(tr)
-    if _cs.get("t_clustered") is not None:
-        t = _cs["t_clustered"]
-    elif _cs.get("n_clusters") == 1:
-        # Same rule as reclassify_from_trades: a single entry-date cluster has
-        # no defined t, so this path must not re-publish the iid one either.
-        t = None
+    # Same source of truth as reclassify_from_trades(): this path used to read
+    # clustered_stats() on its own, so the n_clusters invariant and the n<30
+    # t_iid suppression only existed on the ingest path.
+    _tb = cluster_t_block(tr, row_id=r.get("id"))
+    t = _tb.get("t_exact")
     _w = sum(v for v in nets if v > 0)
     _l = abs(sum(v for v in nets if v <= 0))
     ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
-    ev["t"] = round(t, 2) if t is not None else None
+    ev["t"] = _tb.get("t")
+    ev["t_iid"] = _tb.get("t_iid")
+    if _tb.get("t_iid_suppressed"):
+        ev["t_iid_suppressed"] = _tb["t_iid_suppressed"]
+    else:
+        ev.pop("t_iid_suppressed", None)
+    ev["t_source"] = _tb.get("t_source")
+    ev["n_clusters"] = _tb.get("n_clusters")
+    ev["distinct_entry_dates"] = _tb.get("distinct_entry_dates")
+    ev["design_effect"] = _tb.get("design_effect")
     ev["pf"] = round(_w / _l, 2) if _l else None
     r["evidence"] = ev
     st = ladder(n, mean, t, ev["pf"])
