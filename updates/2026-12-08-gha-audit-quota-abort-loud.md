@@ -45,3 +45,19 @@ came back clean".
 Waiting longer hides an API problem behind a longer wall-clock run and still
 publishes nothing measurable. The abort states the measurement failure; the census
 is re-run when quota is available.
+
+## Follow-on: the census now publishes its finding distribution
+
+`render_markdown` gained a `- finding distribution: CODE=n, ...` line. Without it the
+per-code counts only existed inside the JSON, so a class that *stopped being reported*
+(e.g. `MASKED_STEP_FAILURE` reading 0/425 for months while the text scan saw 7) showed
+up as silence rather than as a delta. The line is pinned by
+`test_markdown_publishes_finding_distribution_so_a_disappearing_class_shows`.
+
+## Census run after the change
+
+`gha-workflow-audit.yml` run **48072901622** (dispatch, head `337c6bb4`, generated
+2026-12-08T13:46:12Z): 432 workflows, 633 API calls, budget not exhausted,
+`RUN_QUERY_FAILED=0`, `JOBS_QUERY_FAILED=0`, `SILENT_ERROR=1`, no `masked_steps` key and
+no `MASKED_STEP_FAILURE` finding. Full delta and the third-state/quota proofs are in
+`docs/review_2026-12-08/gha_census_tristate_first_run.json`.
