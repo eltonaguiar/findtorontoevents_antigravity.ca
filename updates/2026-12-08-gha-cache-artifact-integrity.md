@@ -50,3 +50,19 @@ The snapshot result confirms valid current caches retain their behavior; it does
 not certify the semantic correctness of those workflows or complete the
 all-workflow/all-attempt audit. GitHub CI evidence is recorded separately in the
 pull request; the local checks above are not substituted for remote CI.
+
+## Remote follow-up
+
+The first PR checks were not green: lint found four inherited v6 action pins,
+and full test run `48177711635` reported 26 failures in existing safe-push,
+cost-reader, action-pin and deploy tests. The complete test archive is retained;
+the targeted cache/miner tests passed separately and none of the listed failing
+test files is changed by this repair.
+
+Peer main commit `453ff99b31c3` swept the action pins to v7. Our redundant
+pin proposal #1690 was closed when its remaining diff became documentation-only,
+rather than claiming another agent's fix. Exact-head read-only lint run
+`48182189557` passed all 420 files, 12 queue tests and 9 pin-floor tests.
+
+Fresh checks against current main are required before this cache PR can be
+called CI-verified; the older full-suite failures are not silently discounted.
