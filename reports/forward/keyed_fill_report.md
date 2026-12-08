@@ -1,28 +1,29 @@
 # Keyed delisting fill — progress and verdict movement
 
-Generated 2026-12-08T12:05:02+00:00 UTC · baseline 2026-12-07T22:30:16+00:00
+Generated 2026-12-08T12:36:05+00:00 UTC · baseline 2026-12-07T22:30:16+00:00
 
 | metric | now | change vs baseline |
 |---|---|---|
-| priced constituents | 808 | +34 |
-| unpriced ex-members | 402 | -33 |
+| priced constituents | 821 | +47 |
+| unpriced ex-members | 389 | -46 |
 | of those, rename-mappable | 0 | -11 |
-| priced via a rename | 7 | +7 |
-| median monthly coverage | 79.3% | +5.5% |
-| worst month | 59.5% | +3.4% |
+| priced via a rename | 8 | +8 |
+| failed on a stale pre-keyed verdict | 263 | — |
+| median monthly coverage | 81.9% | +8.1% |
+| worst month | 61.6% | +5.5% |
 
-Manifest state: **808** priced · **111** pending · **292** failed (a pending record is one the keyed source never answered, usually the hourly quota; a failed record is an answer that carried no bars).
+Manifest state: **821** priced · **110** pending · **280** failed (a pending record is one the keyed source never answered, usually the hourly quota; a failed record is an answer that carried no bars, and **263** of those failures were issued before the keyed source was ever asked - `--stale-failed N` requeues them).
 
 ## Published verdicts
 
 | spec | clustered t | n | mean % | verdict | change |
 |---|---|---|---|---|---|
-| `lb21_top1` | 1.78 | 371 | 7.23 | **UNIVERSE_DEPENDENT** | UNIVERSE_DEPENDENT -> UNIVERSE_DEPENDENT (t 1.79 -> 1.78) |
-| `lb21_top2` | 2.23 | 742 | 5.18 | **UNIVERSE_DEPENDENT** | UNIVERSE_DEPENDENT -> UNIVERSE_DEPENDENT (t 2.3 -> 2.23) |
-| `lb63_top1` | 3.12 | 371 | 6.09 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 3.44 -> 3.12) |
-| `lb63_top2` | 4.7 | 742 | 5.8 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 4.68 -> 4.7) |
-| `lb126_top1` | 3.7 | 371 | 6.66 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 3.68 -> 3.7) |
-| `lb126_top2` | 5.29 | 742 | 6.82 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 5.54 -> 5.29) |
+| `lb21_top1` | 1.69 | 371 | 6.83 | **UNIVERSE_DEPENDENT** | UNIVERSE_DEPENDENT -> UNIVERSE_DEPENDENT (t 1.79 -> 1.69) |
+| `lb21_top2` | 2.14 | 742 | 4.94 | **UNIVERSE_DEPENDENT** | UNIVERSE_DEPENDENT -> UNIVERSE_DEPENDENT (t 2.3 -> 2.14) |
+| `lb63_top1` | 3.32 | 371 | 6.42 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 3.44 -> 3.32) |
+| `lb63_top2` | 4.58 | 742 | 5.7 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 4.68 -> 4.58) |
+| `lb126_top1` | 3.63 | 371 | 6.6 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 3.68 -> 3.63) |
+| `lb126_top2` | 5.29 | 742 | 6.66 | **HOLDS_ON_PIT_UNIVERSE** | HOLDS_ON_PIT_UNIVERSE -> HOLDS_ON_PIT_UNIVERSE (t 5.54 -> 5.29) |
 
 ## Reading
 

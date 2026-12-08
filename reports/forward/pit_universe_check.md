@@ -1,6 +1,6 @@
 # Point-in-time universe check — equity momentum frontier entries
 
-Generated 2026-12-08T11:35:05+00:00 UTC · universe: **membership** · 16 panel symbols (808 priced constituents) · cost 10 bps · hold 63 bars · gate clustered t ≥ 2.69
+Generated 2026-12-08T12:36:04+00:00 UTC · universe: **membership** · 16 panel symbols (821 priced constituents) · cost 10 bps · hold 63 bars · gate clustered t ≥ 2.69
 
 The registered specs rank a fixed AAPL/MSFT/NVDA set chosen in 2026. This re-runs the same rule on the names that were actually eligible at each entry date, so the ranking cannot use hindsight.
 
@@ -8,12 +8,12 @@ The registered specs rank a fixed AAPL/MSFT/NVDA set chosen in 2026. This re-run
 
 | spec | fixed-3 clustered t | n | mean | clustered t | clusters | priced constituents | verdict |
 |---|---|---|---|---|---|---|---|
-| `lb21_top1` | 8.93 | 371 | 7.23 | 1.78 | 371 | 79.3% (min 59.5%) | **UNIVERSE_DEPENDENT** |
-| `lb21_top2` | 8.08 | 742 | 5.18 | 2.23 | 371 | 79.3% (min 59.5%) | **UNIVERSE_DEPENDENT** |
-| `lb63_top1` | 9.25 | 371 | 6.09 | 3.12 | 371 | 79.3% (min 59.5%) | **HOLDS_ON_PIT_UNIVERSE** |
-| `lb63_top2` | 8.32 | 742 | 5.8 | 4.7 | 371 | 79.3% (min 59.5%) | **HOLDS_ON_PIT_UNIVERSE** |
-| `lb126_top1` | 8.66 | 371 | 6.66 | 3.7 | 371 | 79.3% (min 59.5%) | **HOLDS_ON_PIT_UNIVERSE** |
-| `lb126_top2` | 8.18 | 742 | 6.82 | 5.29 | 371 | 79.3% (min 59.5%) | **HOLDS_ON_PIT_UNIVERSE** |
+| `lb21_top1` | 8.93 | 371 | 6.83 | 1.69 | 371 | 81.9% (min 61.6%) | **UNIVERSE_DEPENDENT** |
+| `lb21_top2` | 8.08 | 742 | 4.94 | 2.14 | 371 | 81.9% (min 61.6%) | **UNIVERSE_DEPENDENT** |
+| `lb63_top1` | 9.25 | 371 | 6.42 | 3.32 | 371 | 81.9% (min 61.6%) | **HOLDS_ON_PIT_UNIVERSE** |
+| `lb63_top2` | 8.32 | 742 | 5.7 | 4.58 | 371 | 81.9% (min 61.6%) | **HOLDS_ON_PIT_UNIVERSE** |
+| `lb126_top1` | 8.66 | 371 | 6.6 | 3.63 | 371 | 81.9% (min 61.6%) | **HOLDS_ON_PIT_UNIVERSE** |
+| `lb126_top2` | 8.18 | 742 | 6.66 | 5.29 | 371 | 81.9% (min 61.6%) | **HOLDS_ON_PIT_UNIVERSE** |
 
 ## Panel universe (comparison)
 
@@ -28,8 +28,8 @@ The registered specs rank a fixed AAPL/MSFT/NVDA set chosen in 2026. This re-run
 
 ## Delisting coverage — what the membership test still cannot see
 
-* Monthly coverage of the index: median **79.3%** of constituents priced (worst month **59.5%**), across 372 month-ends.
-* **402** tickers that were index members and are no longer are still unpriced (delisted or acquired, no free history): ABKFQ, ABS, ACKH, ADS, AFS.A, AGC, AHM, AL, ALTR, ANDW, ANTM, APCC ….
+* Monthly coverage of the index: median **81.9%** of constituents priced (worst month **61.6%**), across 372 month-ends.
+* **389** tickers that were index members and are no longer are still unpriced (delisted or acquired, no free history): ABKFQ, ABS, ACKH, ADS, AFS.A, AGC, AHM, AL, ALTR, ANDW, ANTM, APCC ….
 * Those missing names are disproportionately the losers, so whatever edge survives here is an **upper bound**: coverage reduces the bias, it does not remove it.
 * Pessimistic bound (a missing name displaces one pick per month and returns -25.0% per hold): see the table above; the per-spec break-even return is in `pit_universe_check.json`.
 * Membership is reconstructed from public change records (`github.com/fja05680/sp500`), not official S&P data.
@@ -37,11 +37,11 @@ The registered specs rank a fixed AAPL/MSFT/NVDA set chosen in 2026. This re-run
 | spec (membership) | most-used symbols |
 |---|---|
 | `lb21_top1` | EP×23, AMD×10, CPWR×10, MU×7, DDS×7, QCOM×7 |
-| `lb21_top2` | EP×30, AMD×25, MU×16, NVDA×13, CPWR×11, NFLX×11 |
-| `lb63_top1` | EP×25, AMD×22, ATI×12, NVDA×12, NFLX×10, AAPL×9 |
-| `lb63_top2` | AMD×36, EP×30, NVDA×26, NFLX×16, AAPL×15, MU×14 |
-| `lb126_top1` | AMD×18, EP×18, NVDA×18, NFLX×12, AAPL×10, MU×8 |
-| `lb126_top2` | NVDA×34, AMD×29, EP×21, NFLX×20, AAPL×16, MU×16 |
+| `lb21_top2` | EP×30, AMD×22, MU×16, NVDA×11, CPWR×11, NFLX×10 |
+| `lb63_top1` | EP×25, AMD×22, ATI×12, NVDA×12, NFLX×10, AAPL×8 |
+| `lb63_top2` | AMD×35, EP×28, NVDA×26, NFLX×16, AAPL×14, ATI×14 |
+| `lb126_top1` | EP×18, NVDA×18, AMD×17, NFLX×12, AAPL×10, MU×8 |
+| `lb126_top2` | NVDA×34, AMD×27, EP×20, NFLX×20, MU×16, AAPL×15 |
 
 ## What this does and does not fix
 

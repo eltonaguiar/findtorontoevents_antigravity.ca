@@ -333,3 +333,33 @@ def test_gate_verdict_requires_positive_mean_and_clustered_t():
     assert pit.gate_verdict(weak) == "UNIVERSE_DEPENDENT"
     assert pit.gate_verdict(negative) == "UNIVERSE_DEPENDENT"
     assert pit.gate_verdict(empty) == "CANNOT_MEASURE"
+
+
+def test_stale_failed_only_counts_verdicts_issued_before_the_keyed_source():
+    """A FAILED record with no `source` is a yfinance-era guess, not a data fact.
+
+    BK, MMC, GPS and TMK were all filed "no rows (likely delisted)" by the retired
+    fetcher and all four priced once the keyed source was asked, so the absence of
+    a `source` field is what separates a stale verdict from an answer.
+    """
+    man = {
+        "AAA": {"status": "OK", "source": "tiingo"},
+        "BBB": {"status": "FAILED", "reason": "no rows (likely delisted)"},
+        "CCC": {"status": "FAILED", "source": "tiingo",
+                "reason": "no bars served for this symbol"},
+        "DDD": {"status": "PENDING"},
+        "EEE": {"status": "FAILED", "reason": "no rows (likely delisted)"},
+    }
+    assert ic.stale_failed(man) == ["BBB", "EEE"]
+
+
+def test_stale_failed_ranked_keeps_the_largest_blocks_first(monkeypatch):
+    man = {t: {"status": "FAILED", "reason": "no rows (likely delisted)"}
+           for t in ("BIG", "SMALL", "OTHER")}
+    monkeypatch.setattr(ic, "unpriced_ranked",
+                        lambda snapshots=None, manifest=None: [("BIG", 350),
+                                                               ("SMALL", 4)])
+    # Ranked names first (weight order), then the rest alphabetically - a name
+    # that is still an index member must not fall out of the requeue.
+    assert ic.stale_failed_ranked(manifest=man) == ["BIG", "SMALL", "OTHER"]
+    assert ic.stale_failed_ranked(2, manifest=man) == ["BIG", "SMALL"]

@@ -449,6 +449,39 @@ def unpriced_ranked(snapshots=None, manifest=None):
     return sorted(weight.items(), key=lambda kv: (-kv[1], kv[0]))
 
 
+def stale_failed(manifest=None):
+    """Ex-members whose FAILED verdict predates the keyed source.
+
+    The retired yfinance fetcher wrote `no rows (likely delisted)` for every
+    symbol it could not serve - including symbols the keyed source serves fine
+    (BK, MMC, GPS and TMK were all filed that way, and three of the four priced
+    fully once they were asked under the right symbol). Absence of a `source`
+    field is the tell: a keyed attempt always records the source that answered,
+    so a FAILED record with no source is a stale verdict, not a data fact.
+    """
+    man = manifest if manifest is not None else load_manifest()
+    return sorted(t for t, r in man.items()
+                  if (r or {}).get("status") == "FAILED" and "source" not in (r or {}))
+
+
+def stale_failed_ranked(n=None, manifest=None, snapshots=None):
+    """Stale failures ordered by unpriced member-months, largest block first.
+
+    Requeueing 276 names alphabetically spends the first hours of quota on
+    names that sat in the index for a quarter. The weight makes the order an
+    allocation policy: a long-tenured ex-member restores far more months.
+    Names that are still index members (no removal on record) have no weight in
+    `unpriced_ranked`, so they follow the ranked ones alphabetically rather than
+    dropping out of the queue.
+    """
+    man = manifest if manifest is not None else load_manifest()
+    stale = stale_failed(man)
+    rank = {t: i for i, (t, _w) in
+            enumerate(unpriced_ranked(snapshots=snapshots, manifest=man))}
+    ordered = sorted(stale, key=lambda t: (rank.get(t, 10 ** 6), t))
+    return ordered[:n] if n is not None else ordered
+
+
 def adopt_local_renames(manifest=None, iv=None):
     """Price a renamed ex-member from its successor's CACHED series - no request.
 
@@ -771,6 +804,11 @@ def main():
                     help="with --fetch-keyed: take the next N from the queue ORDERED "
                          "by unpriced member-months instead of the alphabetical head "
                          "(see unpriced_ranked)")
+    ap.add_argument("--stale-failed", type=int, default=None, metavar="N",
+                    help="with --fetch-keyed: requeue N records whose FAILED status "
+                         "came from the retired yfinance fetcher (no 'source' field) "
+                         "instead of trusting a verdict issued before the keyed "
+                         "source was ever asked; ordered by member-months")
     ap.add_argument("--only-missing", action="store_true",
                     help="with --fetch-keyed, restrict to tickers with no cached series",
                     default=True)
@@ -786,6 +824,13 @@ def main():
         return 0
     if a.fetch_keyed:
         named = [t.strip().upper() for t in (a.tickers or "").split(",") if t.strip()]
+        if not named and a.stale_failed is not None:
+            named = stale_failed_ranked(a.stale_failed)
+            print("stale-failed queue: %d of %d yfinance-era FAILED record(s), largest "
+                  "block first" % (len(named), len(stale_failed())), flush=True)
+            if named:
+                print("  queue: %s%s" % (
+                    ", ".join(named[:8]), " ..." if len(named) > 8 else ""), flush=True)
         if not named and a.ranked:
             # An explicit --tickers list always wins: it encodes a judgement about
             # what matters (e.g. a specific rename) that a weight cannot.

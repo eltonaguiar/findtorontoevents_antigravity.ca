@@ -67,6 +67,11 @@ def snapshot():
     priced = {t for t, r in man.items() if r.get("status") == "OK"}
     pending = sorted(t for t, r in man.items() if r.get("status") == "PENDING")
     failed = sorted(t for t, r in man.items() if r.get("status") == "FAILED")
+    # FAILED records written before the keyed source existed carry no `source`
+    # field, and "no rows (likely delisted)" from that fetcher was wrong often
+    # enough (BK, MMC, GPS, TMK) that the count belongs in the report rather
+    # than in a footnote.
+    stale_failed = ic.stale_failed(man)
     ever = {t for _, members in snaps for t in members}
     current = set(snaps[-1][1])
     missing = sorted(t for t in ever if t not in current and t not in priced)
@@ -92,6 +97,7 @@ def snapshot():
             "priced": len(priced),
             "pending": len(pending),
             "failed": len(failed),
+            "failed_stale": len(stale_failed),
             "unpriced_ex_members": len(missing),
             "rename_mappable": len([t for t in missing if t in renames]),
             "rename_attempted": len([t for t, r in man.items()
@@ -108,7 +114,7 @@ def _delta(cur, base):
         return {}
     out = {}
     for k in ("priced", "unpriced_ex_members", "rename_mappable", "rename_attempted",
-              "median_priced_pct", "min_priced_pct"):
+              "failed_stale", "median_priced_pct", "min_priced_pct"):
         a, b = base.get(k), cur.get(k)
         if isinstance(a, (int, float)) and isinstance(b, (int, float)) and a != b:
             out[k] = round(b - a, 1)
@@ -138,12 +144,16 @@ def render(doc, base):
     row("unpriced ex-members", "unpriced_ex_members")
     row("of those, rename-mappable", "rename_mappable")
     row("priced via a rename", "rename_attempted")
+    row("failed on a stale pre-keyed verdict", "failed_stale")
     row("median monthly coverage", "median_priced_pct", "%")
     row("worst month", "min_priced_pct", "%")
     lines += ["", "Manifest state: **%d** priced · **%d** pending · **%d** failed "
               "(a pending record is one the keyed source never answered, usually the "
-              "hourly quota; a failed record is an answer that carried no bars)."
-              % (doc["priced"], doc["pending"], doc["failed"]), "",
+              "hourly quota; a failed record is an answer that carried no bars, and "
+              "**%d** of those failures were issued before the keyed source was ever "
+              "asked - `--stale-failed N` requeues them)."
+              % (doc["priced"], doc["pending"], doc["failed"],
+                 doc.get("failed_stale") or 0), "",
               "## Published verdicts", "",
               "| spec | clustered t | n | mean % | verdict | change |", "|---|---|---|---|---|---|"]
     for key, rec in doc["pit"].items():

@@ -11,6 +11,7 @@
    that selected the row.
 """
 import datetime as dt
+import json
 import os
 import sys
 
@@ -72,3 +73,39 @@ def test_forward_since_excludes_every_earlier_entry():
     assert any(r["n"] for r in full), "fixture produced no trades to filter"
     assert all(r["n"] == 0 for r in later), (
         "trades opening before the lock date leaked into the forward run")
+
+
+def test_lb63_preregistration_is_paired_with_the_same_universe():
+    """H-325 must cite the 63-bar grid and a sibling from the SAME 808 names.
+
+    The first draft filed the 21-bar sibling from the older 775-name artifact, so
+    a matched comparison (t 5.68 on 808 names) would have been quoted as 6.03 on
+    775 names. Both numbers are real; mixing them inside one paired test is not.
+    """
+    from tools import preregister_pit_breadth as pr
+
+    v = pr.VARIANTS["resid_gate_lb63"]
+    assert (v["signal"], v["lookback"], v["top_k"], v["hold"], v["trend_gate"]) == \
+        ("resid", 63, 10, 63, True)
+    cell = pr._cell(pr._sweep(v["sweep"]), v)
+    assert cell["n"] == 2790 and cell["t_clustered"] == 7.59
+    assert pr._sibling(v)["t_clustered"] == 5.68, \
+        "the sibling must be read from the matched 808-name grid"
+
+    entry = pr._entry("H-999", v)
+    assert entry["acceptance_criteria"]["beats_sibling"]["evaluation_key"] == \
+        "lb21_top10_h63_resid_gate_forward"
+    assert entry["nested_variant_of"]["sibling_registered_evidence"]["t_clustered"] == 6.03
+    assert "63-bar LOOKBACK" in entry["m107_status"]
+    assert "21-bar resid+gate rule" in entry["falsification"]
+
+
+def test_h325_is_registered_exactly_once():
+    from tools import preregister_pit_breadth as pr
+
+    with open(pr.REGISTRY) as fh:
+        doc = json.load(fh)
+    hits = [h for h in doc["hypotheses"]
+            if h.get("evaluation_key") == pr.LB63_RESID_GATE_KEY]
+    assert len(hits) == 1, "re-running the filer must not mint a second id"
+    assert hits[0]["id"] == "H-325" and hits[0]["status"] == "PREREGISTERED_FORWARD"

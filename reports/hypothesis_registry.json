@@ -7307,6 +7307,100 @@
                 "t_clustered": 5.02
             }
         }
+    },
+    {
+        "id": "H-325",
+        "asset_class": "EQUITY",
+        "family": "equity_pit_membership_xs_momentum_lb63_top10_h63_resid_gate",
+        "description": "At the last trading bar of each calendar month, IF SPY's close is above its own 200-bar average, take the constituents in force at that month-end with 65 bars of history, score each by its 63-bar return MINUS beta times the market's 63-bar return (beta is an OLS slope on the same 63-bar window), go LONG the top 10 at the NEXT bar's open, exit at the close 63 bars later (TIME exit). Equal weight, no stop, no target, no signal-flip exit. Round-trip cost 10 bps (EQUITY). Consecutive months overlap by design.",
+        "test_statistic": "forward only: per-trade mean net return after round-trip cost, clustered t over entry months (both legs >= 2.69), AND a paired comparison against the 21-bar resid+gate rule (H-324) on the SAME forward month-ends - a longer window that does not beat the shorter one forward has not earned the retirement",
+        "acceptance_criteria": {
+            "forward_only": true,
+            "min_entry_month_clusters": 24,
+            "min_forward_trades": 240,
+            "forward_mean_net_pct": "> 0",
+            "forward_t_clustered": ">= 2.69",
+            "forward_t_raw": ">= 2.69",
+            "pf_floor": 0.8,
+            "cost_bps_rt": 10,
+            "universe_rule": "S&P 500 membership in force at each entry month-end, reconstructed from public change records; removed and delisted constituents are ranked while they were members, whenever a price history survives",
+            "verdict_rule": "PASS only on trades that OPEN after 2026-12-08. The historical window that found this cell is consumed and may only be used to REJECT.",
+            "beats_sibling": {
+                "evaluation_key": "lb21_top10_h63_resid_gate_forward",
+                "rule": "on the SAME forward month-ends, this rule's mean net must exceed the sibling's mean net, at >= 24 paired entry-month clusters; a higher backtest t is not a substitute"
+            }
+        },
+        "economic_prior": "A 21-bar ranking is a noisy estimate of relative strength; a 63-bar window averages three times as many daily returns into the same rank and therefore estimates the SAME quantity with less noise. On a matched 808-name universe the k=10/h=63 cell rises from t 5.45 to 7.08 when the window lengthens from 21 to 63 bars, and the resid+gate cell from 5.68 (4.04%) to 7.59 (5.60%) on IDENTICAL month-ends and gate days (279 clusters, 2790 positions in both). HONESTY ABOUT THE SELECTION: this is the maximum cell of a 64-cell grid on a window chosen after seeing the 21-bar result, so it is a post-hoc survivor; what the forward test asks is whether the longer window adds anything to the 21-bar book it would replace, not whether it beats zero.",
+        "rule_detail": "sweep cell: signal=resid, lookback=63, top_k=10, hold=63, trend_gate=true, side=LONG, cost_bps_rt=10, universe=PIT membership; artefact reports/forward/lb_rule_sweep_lb63_u808.json",
+        "status": "PREREGISTERED_FORWARD",
+        "registered_at": "2026-12-08",
+        "data_sample_lock": "the PIT membership panel through 2026-12-07 was already used to find this cell; forward observations must OPEN after 2026-12-07",
+        "paper_only": true,
+        "m107_status": "POST_HOC_SURVIVOR and DELIBERATELY NON-INDEPENDENT. The maximum cell of the 64-cell grid re-run at a 63-bar LOOKBACK (43 cells cleared the gate against 0.23 expected under an independence null), selected on the data it is scored on. Its window was chosen after the 21-bar result was known, and it shares every entry month-end and gate day with H-324 (lb21_top10_h63_resid_gate_forward), so it is one portfolio compared under two windows - never two pieces of evidence. Filed only to test the window forward, scored against H-324, and killable without touching H-323/H-324. NESTED AGAINST H-324, NOT INDEPENDENT: identical entry month-ends and identical gate days as the 21-bar resid+gate cell, differing only in the ranking window, so the two books can hold overlapping names and cannot count as two samples. It is filed to test the WINDOW against H-324 forward and must never be cited as separate evidence for the family.",
+        "evaluation": {
+            "key": "lb63_top10_h63_resid_gate_forward",
+            "clock": "tools/lb21_rule_sweep.py --forward-since 2026-12-08 --lookback 63",
+            "artefact": "reports/forward/lb_rule_sweep_lb63_forward.json",
+            "not_in_frontier_clock": "tools/forward_clock_frontier.py resolves specs over a fixed AAPL/MSFT/NVDA universe, which cannot rank a top-10 book; filing a spec id there would have produced a MISSING_SPEC row, not a test"
+        },
+        "evidence_at_registration": {
+            "tier": "BACKTEST_SEARCH_ARTEFACT",
+            "source": "reports/forward/lb_rule_sweep_lb63_u808.json",
+            "universe": "PIT S&P 500 membership, 808 priced constituents",
+            "n": 2790,
+            "mean_net_pct": 5.6,
+            "t_raw": 10.6,
+            "t_clustered": 7.59,
+            "entry_month_clusters": 279,
+            "gate_at_search_time": 2.69,
+            "breadth_curve": [
+                {
+                    "top_k": 1,
+                    "t_clustered": 3.12,
+                    "mean_net_pct": 6.09
+                },
+                {
+                    "top_k": 2,
+                    "t_clustered": 4.7,
+                    "mean_net_pct": 5.8
+                },
+                {
+                    "top_k": 5,
+                    "t_clustered": 5.81,
+                    "mean_net_pct": 5.25
+                },
+                {
+                    "top_k": 10,
+                    "t_clustered": 6.52,
+                    "mean_net_pct": 4.65
+                }
+            ],
+            "note": "Not evidence for promotion. Filed so the forward clock starts at zero with the rule it will score."
+        },
+        "falsification": "KILL if, on forward entries after 2026-12-08: (a) mean net per trade <= 0 at >=240 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) forward raw t < 2.69, or (d) PF < 0.8, or (e) fewer than 24 forward entry months within 36 months (data gap -> UNTESTED, never a pass). (f) forward mean net fails to exceed the 21-bar resid+gate rule (lb21_top10_h63_resid_gate_forward) on the same forward month-ends at >=24 paired clusters - a longer window that does not pay forward has not earned the retirement.",
+        "kill_criteria": "Any of: forward mean net <= 0; clustered t < 2.69; raw t < 2.69; PF < 0.8; under 240 forward trades in 36 months. Also: does not beat its 21-bar counterpart forward on identical month-ends.",
+        "result": {
+            "verdict": "UNTESTED",
+            "reason": "Registered 2026-12-08. No forward month-end has closed since the lock, so there are 0 forward trades - and a 63-bar hold means the first one cannot resolve before roughly 2027-03."
+        },
+        "evaluation_key": "lb63_top10_h63_resid_gate_forward",
+        "nested_variant_of": {
+            "evaluation_key": "lb21_top10_h63_resid_gate_forward",
+            "why_not_independent": "same entry month-ends and same gate days as the 21-bar resid+gate book, same hold and same top-10 breadth; only the ranking window differs, so the two books can hold overlapping names and are not independent samples",
+            "sibling_at_registration": {
+                "n": 2790,
+                "mean_net_pct": 4.04,
+                "t_clustered": 5.68,
+                "artefact": "reports/forward/lb_rule_sweep_u808.json"
+            },
+            "sibling_registered_evidence": {
+                "artefact": "reports/forward/lb21_rule_sweep.json",
+                "n": 2790,
+                "mean_net_pct": 4.27,
+                "t_clustered": 6.03,
+                "note": "the numbers the sibling was REGISTERED on, from a 775-name universe; the matched-universe row above is what the paired forward comparison must be read against"
+            }
+        }
     }
     ],
     "fork2_new_signals": [

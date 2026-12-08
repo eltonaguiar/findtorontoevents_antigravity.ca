@@ -46,6 +46,13 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REGISTRY = os.path.join(ROOT, "reports", "hypothesis_registry.json")
 SWEEP = os.path.join(ROOT, "reports", "forward", "lb21_rule_sweep.json")
+# The 63-bar-lookback grid, re-run on the SAME 808-name universe as the 21-bar
+# one. It is a separate artefact because the 21-bar file is what H-323/H-324 cite.
+SWEEP_LB63 = os.path.join(ROOT, "reports", "forward", "lb_rule_sweep_lb63_u808.json")
+# The 21-bar grid re-run on the SAME 808 names, used ONLY so the at-registration
+# sibling numbers come from one universe. H-324's own row still cites the 775-name
+# file it was registered on; both are recorded when they differ.
+SWEEP_U808 = os.path.join(ROOT, "reports", "forward", "lb_rule_sweep_u808.json")
 
 GATE_T = 2.69
 FORWARD_START = "2026-12-08"
@@ -56,10 +63,12 @@ MIN_FORWARD_TRADES = 10 * FORWARD_MONTHS        # one month of entries = k trade
 
 BREADTH_KEY = "lb21_top10_h63_forward"
 RESID_GATE_KEY = "lb21_top10_h63_resid_gate_forward"
+LB63_RESID_GATE_KEY = "lb63_top10_h63_resid_gate_forward"
 
 VARIANTS = {
     "breadth": {
         "signal": "ret", "top_k": 10, "trend_gate": False, "variant": "breadth",
+        "hold": HOLD, "lookback": 21, "sweep": SWEEP,
         "eval_key": BREADTH_KEY,
         "family": "equity_pit_membership_xs_momentum_lb21_top10_h63",
         "sibling": None,
@@ -87,6 +96,7 @@ VARIANTS = {
     },
     "resid_gate": {
         "signal": "resid", "top_k": 10, "trend_gate": True, "variant": "resid_gate",
+        "hold": HOLD, "lookback": 21, "sweep": SWEEP,
         "eval_key": RESID_GATE_KEY,
         "family": "equity_pit_membership_xs_momentum_lb21_top10_h63_resid_gate",
         "sibling": BREADTH_KEY,
@@ -121,27 +131,125 @@ VARIANTS = {
             "evidence. It is filed to test the gate, and must be scored against "
             "H-323 forward, not against zero."),
     },
+    # The retirement decision this files: does the 63-bar ranking window beat the
+    # 21-bar one it is meant to replace? Same signal, same gate, same 63-bar hold,
+    # identical entry month-ends - only the lookback differs, which makes it a
+    # clean paired comparison instead of a new claim.
+    "resid_gate_lb63": {
+        "signal": "resid", "top_k": 10, "trend_gate": True,
+        "variant": "resid_gate_lb63", "sweep": SWEEP_LB63,
+        "hold": HOLD, "lookback": 63, "sibling_sweep": SWEEP_U808,
+        "eval_key": LB63_RESID_GATE_KEY,
+        "family": "equity_pit_membership_xs_momentum_lb63_top10_h63_resid_gate",
+        "sibling": RESID_GATE_KEY,
+        "rule": (
+            "At the last trading bar of each calendar month, IF SPY's close is above "
+            "its own 200-bar average, take the constituents in force at that "
+            "month-end with 65 bars of history, score each by its 63-bar return MINUS "
+            "beta times the market's 63-bar return (beta is an OLS slope on the same "
+            "63-bar window), go LONG the top 10 at the NEXT bar's open, exit at the "
+            "close 63 bars later (TIME exit). Equal weight, no stop, no target, no "
+            "signal-flip exit."),
+        "prior": (
+            "A 21-bar ranking is a noisy estimate of relative strength; a 63-bar "
+            "window averages three times as many daily returns into the same rank "
+            "and therefore estimates the SAME quantity with less noise. On a matched "
+            "808-name universe the k=10/h=63 cell rises from t 5.45 to 7.08 when the "
+            "window lengthens from 21 to 63 bars, and the resid+gate cell from 5.68 "
+            "(4.04%) to 7.59 (5.60%) on IDENTICAL month-ends and gate days (279 "
+            "clusters, 2790 positions in both). HONESTY ABOUT THE SELECTION: this is "
+            "the maximum cell of a 64-cell grid on a window chosen after seeing the "
+            "21-bar result, so it is a post-hoc survivor; what the forward test asks "
+            "is whether the longer window adds anything to the 21-bar book it would "
+            "replace, not whether it beats zero."),
+        "statistic": (
+            "forward only: per-trade mean net return after round-trip cost, clustered "
+            "t over entry months (both legs >= 2.69), AND a paired comparison against "
+            "the 21-bar resid+gate rule (H-324) on the SAME forward month-ends - a "
+            "longer window that does not beat the shorter one forward has not earned "
+            "the retirement"),
+        "m107_extra": (
+            " NESTED AGAINST H-324, NOT INDEPENDENT: identical entry month-ends and "
+            "identical gate days as the 21-bar resid+gate cell, differing only in the "
+            "ranking window, so the two books can hold overlapping names and cannot "
+            "count as two samples. It is filed to test the WINDOW against H-324 "
+            "forward and must never be cited as separate evidence for the family."),
+    },
 }
+
+
+_SWEEP_CACHE = {}
+
+
+def _sweep(path):
+    """One loaded sweep artefact per path; a variant names the grid it came from."""
+    if path not in _SWEEP_CACHE:
+        with open(path) as fh:
+            _SWEEP_CACHE[path] = json.load(fh)
+    return _SWEEP_CACHE[path]
 
 
 def _cell(doc, v):
     for r in doc.get("results") or []:
         if (r.get("signal") == v["signal"] and r.get("top_k") == v["top_k"]
-                and r.get("hold") == HOLD and r.get("trend_gate") is v["trend_gate"]):
+                and r.get("hold") == v["hold"] and r.get("trend_gate") is v["trend_gate"]):
             return r
     raise SystemExit("sweep artefact has no %s/top_k=%d/hold=%d/gate=%s cell - "
                      "re-run tools/lb21_rule_sweep.py first"
-                     % (v["signal"], v["top_k"], HOLD, v["trend_gate"]))
+                     % (v["signal"], v["top_k"], v["hold"], v["trend_gate"]))
 
 
-def _sibling(doc, v):
+def _sibling(v):
+    """The registered cell this variant is scored against, read from ITS artifact.
+
+    A sibling is looked up by evaluation_key, not by assuming it is the ungated
+    `ret` cell: the 63-bar variant's honest benchmark is the 21-bar version of the
+    same rule, so the comparison is paired on month-ends rather than across grids.
+    """
     if not v["sibling"]:
         return None
-    for r in doc.get("results") or []:
-        if (r.get("signal") == "ret" and r.get("top_k") == v["top_k"]
-                and r.get("hold") == HOLD and r.get("trend_gate") is False):
-            return r
-    return None
+    sib = next(x for x in VARIANTS.values() if x["eval_key"] == v["sibling"])
+    return _cell(_sweep(v.get("sibling_sweep") or sib["sweep"]), sib)
+
+
+def _m107(v, sweep_doc):
+    """Why this cell is a survivor and not a finding - one paragraph per variant."""
+    if v["variant"] == "breadth":
+        return (
+            "POST_HOC_SURVIVOR. Found by a sweep over %d enumerated cells (%d scored), "
+            "so it is NOT an ex-ante pre-registration and must never be cited as one. "
+            "What is pre-registered is the FORWARD test: rule, universe, cost, gate, "
+            "clock and kill criteria are frozen before the first forward observation. "
+            "MULTIPLICITY: %d cells cleared the gate against %s expected under an "
+            "independence null, but the cells are re-cuts of the same trades by breadth "
+            "and hold, not independent trials - the pass count is ONE structural "
+            "signal. INDEPENDENCE: this is a nested variant of the registered lb21 "
+            "family (H-317/H-318), same signal and hold, wider book, so it adds a "
+            "portfolio construction, not a new effect; score the family once."
+            % (sweep_doc.get("candidates") or 0, sweep_doc.get("scored") or 0,
+               sweep_doc.get("passing") or 0,
+               sweep_doc.get("expected_false_positives")))
+    if v["variant"] == "resid_gate":
+        return (
+            "POST_HOC_SURVIVOR and DELIBERATELY NON-INDEPENDENT. This is the maximum "
+            "cell of a %d-cell grid, selected on the data it is scored on. It is "
+            "nested inside H-323 (%s): every trade here is a trade H-323 would have "
+            "taken on the same month-ends, a subset, not a new sample. It is filed "
+            "ONLY to test whether the regime gate and the market residual add anything "
+            "forward, judged by the differential criterion, and it must never be "
+            "counted as separate evidence for the lb21 family."
+            % (sweep_doc.get("candidates") or 0, BREADTH_KEY))
+    return (
+        "POST_HOC_SURVIVOR and DELIBERATELY NON-INDEPENDENT. The maximum cell of the "
+        "%d-cell grid re-run at a 63-bar LOOKBACK (%d cells cleared the gate against "
+        "%s expected under an independence null), selected on the data it is scored "
+        "on. Its window was chosen after the 21-bar result was known, and it shares "
+        "every entry month-end and gate day with H-324 (%s), so it is one portfolio "
+        "compared under two windows - never two pieces of evidence. Filed only to "
+        "test the window forward, scored against H-324, and killable without "
+        "touching H-323/H-324."
+        % (sweep_doc.get("candidates") or 0, sweep_doc.get("passing") or 0,
+           sweep_doc.get("expected_false_positives"), RESID_GATE_KEY))
 
 
 def _breadth_curve(doc):
@@ -171,9 +279,15 @@ def _max_id(doc):
     return max(ids) if ids else 0
 
 
-def _entry(sweep_doc, hid, v):
+def _rel(path):
+    """Repo-relative path for anything written into the registry."""
+    return os.path.relpath(path, ROOT).replace(os.sep, "/")
+
+
+def _entry(hid, v):
+    sweep_doc = _sweep(v["sweep"])
     cell = _cell(sweep_doc, v)
-    sib = _sibling(sweep_doc, v)
+    sib = _sibling(v)
     curve = _breadth_curve(sweep_doc)
     curve_txt = ", ".join("k=%d: t %s / mean %s%%" % (k, t, m) for k, t, m in curve)
     acceptance = {
@@ -213,43 +327,24 @@ def _entry(sweep_doc, hid, v):
         "acceptance_criteria": acceptance,
         "economic_prior": v["prior"],
         "rule_detail": (
-            "sweep cell: signal=%s, lookback=21, top_k=%d, hold=%d, trend_gate=%s, "
+            "sweep cell: signal=%s, lookback=%d, top_k=%d, hold=%d, trend_gate=%s, "
             "side=LONG, cost_bps_rt=%d, universe=PIT membership; artefact %s"
-            % (v["signal"], v["top_k"], HOLD, str(v["trend_gate"]).lower(), COST_BPS,
-               "reports/forward/lb21_rule_sweep.json")),
+            % (v["signal"], v["lookback"], v["top_k"], v["hold"],
+               str(v["trend_gate"]).lower(), COST_BPS, _rel(v["sweep"]))),
         "status": "PREREGISTERED_FORWARD",
         "registered_at": FORWARD_START,
         "data_sample_lock": (
             "the PIT membership panel through 2026-12-07 was already used to find this "
             "cell; forward observations must OPEN after 2026-12-07"),
         "paper_only": True,
-        "m107_status": (
-            "POST_HOC_SURVIVOR. Found by a sweep over %d enumerated cells (%d scored), "
-            "so it is NOT an ex-ante pre-registration and must never be cited as one. "
-            "What is pre-registered is the FORWARD test: rule, universe, cost, gate, "
-            "clock and kill criteria are frozen before the first forward observation. "
-            "MULTIPLICITY: %d cells cleared the gate against %s expected under an "
-            "independence null, but the cells are re-cuts of the same trades by breadth "
-            "and hold, not independent trials - the pass count is ONE structural "
-            "signal. INDEPENDENCE: this is a nested variant of the registered lb21 "
-            "family (H-317/H-318), same signal and hold, wider book, so it adds a "
-            "portfolio construction, not a new effect; score the family once."
-            % (sweep_doc.get("candidates") or 0, sweep_doc.get("scored") or 0,
-               sweep_doc.get("passing") or 0,
-               sweep_doc.get("expected_false_positives"))
-            if v["variant"] == "breadth" else
-            "POST_HOC_SURVIVOR and DELIBERATELY NON-INDEPENDENT. This is the maximum "
-            "cell of a %d-cell grid, selected on the data it is scored on. It is "
-            "nested inside H-323 (%s): every trade here is a trade H-323 would have "
-            "taken on the same month-ends, a subset, not a new sample. It is filed "
-            "ONLY to test whether the regime gate and the market residual add anything "
-            "forward, judged by the differential criterion, and it must never be "
-            "counted as separate evidence for the lb21 family."
-            % (sweep_doc.get("candidates") or 0, BREADTH_KEY)) + v["m107_extra"],
+        "m107_status": _m107(v, sweep_doc) + v["m107_extra"],
         "evaluation": {
             "key": v["eval_key"],
-            "clock": "tools/lb21_rule_sweep.py --forward-since %s" % FORWARD_START,
-            "artefact": "reports/forward/lb21_rule_sweep_forward.json",
+            "clock": ("tools/lb21_rule_sweep.py --forward-since %s" % FORWARD_START
+                      + ("" if v["lookback"] == 21 else " --lookback %d" % v["lookback"])),
+            "artefact": ("reports/forward/lb21_rule_sweep_forward.json"
+                         if v["lookback"] == 21 else
+                         "reports/forward/lb_rule_sweep_lb%d_forward.json" % v["lookback"]),
             "not_in_frontier_clock": (
                 "tools/forward_clock_frontier.py resolves specs over a fixed "
                 "AAPL/MSFT/NVDA universe, which cannot rank a top-%d book; filing a "
@@ -258,7 +353,7 @@ def _entry(sweep_doc, hid, v):
         },
         "evidence_at_registration": {
             "tier": "BACKTEST_SEARCH_ARTEFACT",
-            "source": "reports/forward/lb21_rule_sweep.json",
+            "source": _rel(v["sweep"]),
             "universe": "PIT S&P 500 membership, %s priced constituents"
                        % sweep_doc.get("universe_symbols"),
             "n": cell.get("n"),
@@ -292,21 +387,50 @@ def _entry(sweep_doc, hid, v):
         "evaluation_key": v["eval_key"],
     }
     if sib:
+        if v["lookback"] != 21:
+            why = ("same entry month-ends and same gate days as the 21-bar resid+gate "
+                   "book, same hold and same top-10 breadth; only the ranking window "
+                   "differs, so the two books can hold overlapping names and are not "
+                   "independent samples")
+            tail_f = ("forward mean net fails to exceed the 21-bar resid+gate rule (%s) on "
+                      "the same forward month-ends at >=%d paired clusters - a longer "
+                      "window that does not pay forward has not earned the retirement"
+                      % (v["sibling"], FORWARD_MONTHS))
+            tail_k = (" Also: does not beat its 21-bar counterpart forward on identical "
+                      "month-ends.")
+        else:
+            why = ("same month-ends, same hold, same 21-bar rank; the gated book holds "
+                   "a subset of the ungated book's positions, so the two share trades")
+            tail_f = ("forward mean net fails to exceed the ungated breadth rule (%s) on "
+                      "the same forward month-ends at >=%d paired clusters - a regime "
+                      "gate that does not pay forward is noise"
+                      % (v["sibling"], FORWARD_MONTHS))
+            tail_k = " Also: does not beat the ungated rule forward on identical month-ends."
         entry["nested_variant_of"] = {
             "evaluation_key": v["sibling"],
-            "why_not_independent": (
-                "same month-ends, same hold, same 21-bar rank; the gated book holds a "
-                "subset of the ungated book's positions, so the two share trades"),
+            "why_not_independent": why,
             "sibling_at_registration": {
                 "n": sib.get("n"), "mean_net_pct": sib.get("mean_net_pct"),
                 "t_clustered": sib.get("t_clustered")},
         }
-        entry["falsification"] += (
-            " (f) forward mean net fails to exceed the ungated breadth rule (%s) on "
-            "the same forward month-ends at >=%d paired clusters - a regime gate that "
-            "does not pay forward is noise." % (v["sibling"], FORWARD_MONTHS))
-        entry["kill_criteria"] += (
-            " Also: does not beat the ungated rule forward on identical month-ends.")
+        if v.get("sibling_sweep"):
+            # Compare like with like: the sibling's own row was registered on an
+            # older price universe, so quote both instead of letting one silently
+            # stand in for the other in the paired comparison.
+            sibv = next(x for x in VARIANTS.values() if x["eval_key"] == v["sibling"])
+            reg = _cell(_sweep(sibv["sweep"]), sibv)
+            entry["nested_variant_of"]["sibling_at_registration"]["artefact"] = \
+                _rel(v["sibling_sweep"])
+            entry["nested_variant_of"]["sibling_registered_evidence"] = {
+                "artefact": _rel(sibv["sweep"]), "n": reg.get("n"),
+                "mean_net_pct": reg.get("mean_net_pct"),
+                "t_clustered": reg.get("t_clustered"),
+                "note": ("the numbers the sibling was REGISTERED on, from a "
+                         "%s-name universe; the matched-universe row above is what "
+                         "the paired forward comparison must be read against"
+                         % _sweep(sibv["sweep"]).get("universe_symbols"))}
+        entry["falsification"] += " (f) " + tail_f + "."
+        entry["kill_criteria"] += tail_k
     return entry
 
 
@@ -324,8 +448,6 @@ def main():
                     help="which sweep survivor to file (default: every unfiled one)")
     a = ap.parse_args()
 
-    with open(SWEEP) as fh:
-        sweep_doc = json.load(fh)
     with open(REGISTRY) as fh:
         text = fh.read()
     doc = json.loads(text)
@@ -343,7 +465,7 @@ def main():
     if not todo or a.check:
         if todo and a.check:
             for v in todo:
-                c = _cell(sweep_doc, v)
+                c = _cell(_sweep(v["sweep"]), v)
                 print("would file %s <- %s  n=%s t_clustered=%s mean=%s"
                       % (v["eval_key"], v["family"], c.get("n"),
                          c.get("t_clustered"), c.get("mean_net_pct")))
@@ -356,7 +478,7 @@ def main():
     blocks = []
     for v in todo:
         hid = "H-%03d" % (_max_id(json.loads(text)) + 1 + len(blocks))
-        entry = _entry(sweep_doc, hid, v)
+        entry = _entry(hid, v)
         print("%s <- %s  %s  n=%s t_clustered=%s" % (
             hid, v["eval_key"], entry["family"],
             entry["evidence_at_registration"]["n"],
