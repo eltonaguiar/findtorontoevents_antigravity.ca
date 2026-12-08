@@ -51,11 +51,18 @@ permissions:
   # run alone is what this path looked like before the issue existed.
   issues: write
 
-# One dispatch per registry commit, in order. The review side serialises the
-# syncs it receives on its own concurrency group.
+# Every registry commit must reach the review repo: a dropped dispatch leaves
+# its mirror stale until the 6-hourly net runs. `queue: max` is what guarantees
+# that. By default `queue` is `single`, so a second commit arriving while the
+# first dispatch is running or pending would CANCEL AND REPLACE the pending one
+# (zero jobs, no failure reported). With `max`, up to 100 pending dispatches
+# wait, processed first-in-first-out by the time each began waiting (ordering
+# not guaranteed). The review side serialises the syncs it receives on its own
+# concurrency group.
 concurrency:
   group: fte-registry-dispatch
   cancel-in-progress: false
+  queue: max
 
 jobs:
   dispatch:
