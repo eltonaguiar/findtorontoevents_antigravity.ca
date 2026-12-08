@@ -193,6 +193,11 @@ Harness: `.github/workflows/queue-reaper-selftest.yml` (merged in #1585,
    `47993339051` stayed `in_progress`. The reaper ended the starvation without
    touching the run holding the group.
 
+   The full report of that run is committed as
+   `reports/gha_queue_reaper_selftest.json` (its `cancelled[0]` carries run id
+   47993546618, workflow, `queued_age_minutes: 0.2`, `http_status: 202`,
+   `ok: true`).
+
    The same harness also proves the threshold path: at `--max-queued-min 30` B/C
    (age < 1 min) are not selected; at `0` they are.
 
