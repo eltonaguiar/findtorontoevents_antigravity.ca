@@ -42,10 +42,10 @@ jobs:
         run: |
           git config user.name "Superpowers Bot"
           git config user.email "superpowers@findtorontoevents.ca"
-          git add ml_battleground/system_a_filter/models/ || true
-          git add ml_battleground/system_b_regime/models/ || true
-          git add ml_battleground/system_c_deeplearn/models/ || true
-          git add ml_battleground/retrain_summary.json || true
+          [ -d ml_battleground/system_a_filter/models ] && git add ml_battleground/system_a_filter/models/ || true
+          [ -d ml_battleground/system_b_regime/models ] && git add ml_battleground/system_b_regime/models/ || true
+          [ -d ml_battleground/system_c_deeplearn/models ] && git add ml_battleground/system_c_deeplearn/models/ || true
+          [ -f ml_battleground/retrain_summary.json ] && git add ml_battleground/retrain_summary.json || true
           git diff --cached --quiet && echo "No model changes" && exit 0
           git commit -m "ML Battleground retrain $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
           for i in 1 2 3; do
