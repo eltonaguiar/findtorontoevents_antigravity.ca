@@ -73,8 +73,13 @@ jobs:
           set -euo pipefail
           base="${{ steps.rng.outputs.base }}"
           head="${{ steps.rng.outputs.head }}"
-          base_ref="${{ github.event.pull_request.base.ref || '' }}"
-          head_ref="${{ github.event.pull_request.head.ref || '' }}"
+          # Shas only: `github.event.pull_request.head.ref` is attacker-controlled
+          # (a fork may name its branch anything), so it must never be interpolated
+          # into a shell script - actionlint flags it and it is a real injection path.
+          # Deepening by sha needs no ref at all.
+          case "$base$head" in
+            *[!0-9a-f]*) echo "::error::range endpoints are not hex shas"; exit 2 ;;
+          esac
           if [ -z "${base//0/}" ]; then
             echo "Base is the all-zero sha (first push on this ref) -- nothing to compare."
             exit 0
@@ -93,15 +98,11 @@ jobs:
           # history on BOTH sides -- a depth-1 checkout cannot answer it.
           # Deepen in steps and stop as soon as it resolves: the common case is
           # one extra fetch, not a 371k-commit clone.
-          if [ -n "$base_ref" ]; then
-            for depth in 50 150 400 1000; do
-              if git merge-base "$base" "$head" >/dev/null 2>&1; then break; fi
-              git fetch --no-tags --deepen="$depth" origin "$base_ref" >/dev/null 2>&1 || true
-              if [ -n "$head_ref" ]; then
-                git fetch --no-tags --deepen="$depth" origin "$head_ref" >/dev/null 2>&1 || true
-              fi
-            done
-          fi
+          for depth in 50 150 400 1000; do
+            if git merge-base "$base" "$head" >/dev/null 2>&1; then break; fi
+            git fetch --no-tags --deepen="$depth" origin "$base" >/dev/null 2>&1 || true
+            git fetch --no-tags --deepen="$depth" origin "$head" >/dev/null 2>&1 || true
+          done
           mb="$(git merge-base "$base" "$head" 2>/dev/null || true)"
           echo "merge_base=$mb" >> "$GITHUB_OUTPUT"
           if [ -n "$mb" ]; then
