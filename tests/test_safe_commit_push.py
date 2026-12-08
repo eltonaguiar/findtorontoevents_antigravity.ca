@@ -42,7 +42,12 @@ def repositories(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_COUNT", "0")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for key in ("TOKEN_FOR_PUSH", "GH_PAT", "GITHUB_REPOSITORY"):
+    # GITHUB_REF_NAME/GITHUB_EVENT_NAME leak from the Actions runner into these tests; on a
+    # pull_request run they are "<n>/merge" and "pull_request", which made the helper push to
+    # a non-existent ref and turned 20 tests red on main. The helper must never infer its
+    # target branch from a PR ref, and the tests must not inherit runner state either.
+    for key in ("TOKEN_FOR_PUSH", "GH_PAT", "GITHUB_REPOSITORY",
+                "GITHUB_REF_NAME", "GITHUB_EVENT_NAME", "GITHUB_REF", "SAFE_PUSH_BRANCH"):
         monkeypatch.delenv(key, raising=False)
     remote = tmp_path / "remote.git"
     seed = tmp_path / "seed"
