@@ -1,17 +1,33 @@
 #!/usr/bin/env python3
-"""GHA Queue & Duration Audit (Phase 3)
+"""GHA Queue & Duration Audit + stale-queue reaper (Phase 3)
 
-Surfaces, without auto-fixing:
-- Jobs/runs stuck `queued` or `pending` beyond a threshold (phantom queue)
+Surfaces, without auto-fixing by default:
+- Runs stuck `queued`/`waiting`/`pending` beyond a threshold (phantom queue)
 - `in_progress` jobs running beyond a duration threshold (runner hogs)
 - Workflows whose latest completed run is a failure AND no success after it
 - Per-workflow duration p50/p90 from recent completed runs
+
+Optionally reaps the phantom queue (`--cancel-stale-queued`): a queued run never
+expires on GitHub, so one zombie that enters a `cancel-in-progress: false`
+concurrency group blocks every later run in that group forever. This repo has
+already paid for that once: run 36580338652 sat queued from 2026-09-29T14:07:55Z
+to 2026-10-04T04:55:26Z (4.6 days) and starved the `github-pages` group; only an
+explicit cancel ended it. The reaper force-cancels queued/waiting runs older
+than `--max-queued-min` (default 30) and records every cancellation in the
+report so the reaper's own effect is auditable.
 
 Reuses scripts/actions_failure_guardian.py helpers (load_runs, gh_request).
 
 Usage:
   python tools/gha_queue_audit.py
   python tools/gha_queue_audit.py --out reports/gha_queue_audit.json
+  # what the reaper would do (safe in CI, issues no writes):
+  python tools/gha_queue_audit.py --cancel-stale-queued --max-queued-min 30 --dry-run
+  # actually reap:
+  python tools/gha_queue_audit.py --cancel-stale-queued --max-queued-min 30 \
+      --self-run-id "$GITHUB_RUN_ID" --out reports/gha_queue_audit.json
+  # prove the token has actions: write (hard-fails on 401/403):
+  python tools/gha_queue_audit.py --verify-write-permission
 
 Env:
   GITHUB_TOKEN / GH_TOKEN / GIT_PAT_CLASSIC
@@ -21,17 +37,20 @@ Env:
   GHA_AUDIT_QUEUE_MINUTES (default 30)
   GHA_AUDIT_LONG_MINUTES (default 90)
   GHA_AUDIT_P90_MINUTES (default 60)  # flag workflows whose p90 exceeds this
+  GHA_REAPER_MAX_QUEUED_MIN (default 30)   # CLI --max-queued-min wins
+  GHA_REAPER_MAX_CANCELS (default 20)      # CLI --max-cancels wins
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -41,6 +60,25 @@ from scripts.actions_failure_guardian import (  # noqa: E402
     gh_request,
     load_runs,
 )
+
+# A run in any of these states has not been handed to a runner yet. `pending` is
+# the legacy/CDP spelling of `queued`; `waiting` appears when a run is parked on
+# a concurrency group or an environment gate.
+QUEUE_STATUSES: Tuple[str, ...] = ("queued", "waiting", "pending")
+
+# The reaper's own workflow is excluded from reaping: its concurrency group is
+# dedicated and uses cancel-in-progress: true, so GitHub already supersedes a
+# stale queued reaper run; force-cancelling ourselves adds no safety.
+DEFAULT_EXCLUDED_WORKFLOWS: Tuple[str, ...] = (".github/workflows/gha-queue-audit.yml",)
+
+# A queued run can be *legitimately* waiting behind a long job in its concurrency
+# group (discord-bot.yml runs 355 min with cancel-in-progress: false, so a newer
+# trigger sitting `pending` for hours is by design, not starvation). The reaper
+# therefore never fires before the blocking run could have ended: a workflow's
+# own job timeout plus a margin sets the floor. GitHub's default job timeout is
+# 360 min, used when the workflow file or its timeout cannot be read.
+DEFAULT_WORKFLOW_TIMEOUT_MIN = 360
+QUEUE_TIMEOUT_MARGIN_MIN = 15
 
 
 def _iso_to_dt(value: str | None) -> datetime | None:
@@ -103,7 +141,7 @@ def _normalize_run(run: Dict[str, Any]) -> Dict[str, Any]:
         "run_number": run.get("runNumber") or run.get("run_number"),
         "workflow_id": wf_key,
         "workflow_name": run.get("name") or run.get("workflowName"),
-        "workflow_path": run.get("workflowFilePath"),
+        "workflow_path": run.get("workflowFilePath") or run.get("path"),
         "status": status,
         "conclusion": conclusion,
         "created_at": _ts("created_at", "createdAt"),
@@ -141,13 +179,14 @@ def audit(
                     latest_by_wf[wid] = run
             continue
 
-        if status in ("queued", "pending"):
+        if status in ("queued", "pending", "waiting"):
             age = _duration_minutes(run["created_at"], None, now)
             if age >= queue_minutes:
                 queued_stuck.append({
                     "run_id": run["id"],
                     "run_number": run["run_number"],
                     "workflow_name": run["workflow_name"],
+                    "workflow_path": run["workflow_path"],
                     "workflow_id": wid,
                     "status": status,
                     "branch": run["branch"],
@@ -210,10 +249,320 @@ def audit(
     }
 
 
-def main() -> int:
+# ---------------------------------------------------------------------------
+# stale-queue reaper
+# ---------------------------------------------------------------------------
+
+def workflow_queue_floor(
+    workflow_path: str | None,
+    repo_root: Path,
+    margin_min: float = QUEUE_TIMEOUT_MARGIN_MIN,
+) -> float:
+    """Minutes a run may legitimately sit queued behind the workflow's own job.
+
+    Reads the workflow file's `timeout-minutes:` values (plain regex, no PyYAML
+    dependency in the Actions runner) and returns the largest plus a margin. If
+    the file is absent or declares no timeout, GitHub's 360-minute default is
+    assumed — conservative, but it still catches multi-hour/day zombies.
+    """
+    if not workflow_path:
+        return DEFAULT_WORKFLOW_TIMEOUT_MIN + margin_min
+    candidate = (repo_root / workflow_path.lstrip("/")).resolve()
+    try:
+        candidate.relative_to(repo_root.resolve())
+    except ValueError:
+        return DEFAULT_WORKFLOW_TIMEOUT_MIN + margin_min
+    if not candidate.is_file():
+        return DEFAULT_WORKFLOW_TIMEOUT_MIN + margin_min
+    try:
+        text = candidate.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return DEFAULT_WORKFLOW_TIMEOUT_MIN + margin_min
+    timeouts = [int(m) for m in re.findall(r"^\s*timeout-minutes:\s*['\"]?(\d+)", text, re.MULTILINE)]
+    if not timeouts:
+        return DEFAULT_WORKFLOW_TIMEOUT_MIN + margin_min
+    return float(max(timeouts)) + margin_min
+
+
+def load_queued_runs(
+    repo: str,
+    token: str,
+    statuses: Sequence[str] = QUEUE_STATUSES,
+    per_page: int = 100,
+    max_pages: int = 20,
+) -> List[Dict[str, Any]]:
+    """List runs by *status*, not by recency.
+
+    `GET /actions/runs` with no filter returns the newest runs first, so a run
+    that has been queued for days drops out of any fixed page window as soon as
+    the repo produces enough newer runs. That is precisely how a silent
+    multi-day starvation hides. The status filter is not time-bounded: GitHub
+    keeps returning a queued run until it is cancelled, however old it is, so
+    this call sees a 5-day-old zombie that a recency scan would miss.
+    """
+    seen: set = set()
+    out: List[Dict[str, Any]] = []
+    for status in statuses:
+        for page in range(1, max_pages + 1):
+            resp = gh_request(
+                "GET",
+                f"/repos/{repo}/actions/runs",
+                token,
+                params={"status": status, "per_page": per_page, "page": page},
+            )
+            if resp.status_code != 200:
+                if resp.status_code == 403 and "rate limit" in resp.text.lower():
+                    print(f"::warning::queue reaper: rate limit listing status={status} — using what was fetched")
+                    break
+                raise RuntimeError(
+                    f"Failed to list status={status} runs (page {page}): "
+                    f"{resp.status_code} {resp.text[:300]}"
+                )
+            chunk = resp.json().get("workflow_runs", [])
+            if not chunk:
+                break
+            for raw in chunk:
+                rid = raw.get("id")
+                if rid is None or rid in seen:
+                    continue
+                seen.add(rid)
+                out.append(raw)
+            if len(chunk) < per_page:
+                break
+    return out
+
+
+def _queue_candidate(run: Dict[str, Any], age_minutes: float, threshold_minutes: float | None = None) -> Dict[str, Any]:
+    return {
+        "run_id": run["id"],
+        "run_number": run["run_number"],
+        "workflow": run["workflow_name"],
+        "workflow_name": run["workflow_name"],
+        "workflow_path": run["workflow_path"],
+        "workflow_id": run["workflow_id"],
+        "branch": run["branch"],
+        "status_before": run["status"],
+        "created_at": run["created_at"],
+        "queued_age_minutes": round(age_minutes, 1),
+        "effective_threshold_minutes": round(threshold_minutes, 1) if threshold_minutes is not None else None,
+        "html_url": run["html_url"],
+    }
+
+
+def select_stale_queued(
+    runs: Sequence[Dict[str, Any]],
+    now: datetime,
+    max_queued_min: float,
+    *,
+    exclude_workflow_paths: Sequence[str] = (),
+    exclude_run_ids: Sequence[str] = (),
+    repo_root: Path | None = None,
+    timeout_margin_min: float = QUEUE_TIMEOUT_MARGIN_MIN,
+) -> List[Dict[str, Any]]:
+    """Runs still queued/waiting past the threshold after creation.
+
+    Threshold = max(max_queued_min, workflow job timeout + margin) when
+    `repo_root` is given, so a run parked behind a deliberately long job is not
+    mistaken for a zombie. A run with no parseable created_at is skipped rather
+    than cancelled blind.
+    """
+    floors: Dict[str, float] = {}
+    excluded_paths = {p for p in exclude_workflow_paths if p}
+    excluded_ids = {str(i) for i in exclude_run_ids if str(i)}
+    stale: List[Dict[str, Any]] = []
+    for raw in runs:
+        run = _normalize_run(raw)
+        if run["status"] not in QUEUE_STATUSES:
+            continue
+        if run["id"] is None or str(run["id"]) in excluded_ids:
+            continue
+        if run["workflow_path"] in excluded_paths:
+            continue
+        created = _iso_to_dt(run["created_at"])
+        if created is None:
+            continue
+        age = max(0.0, (now - created).total_seconds() / 60.0)
+        threshold = max_queued_min
+        if repo_root is not None:
+            path = run["workflow_path"] or ""
+            if path not in floors:
+                floors[path] = workflow_queue_floor(path, repo_root, timeout_margin_min)
+            threshold = max(max_queued_min, floors[path])
+        if age < threshold:
+            continue
+        stale.append(_queue_candidate(run, age, threshold))
+    stale.sort(key=lambda x: -x["queued_age_minutes"])
+    return stale
+
+
+def reap_stale_queued(
+    candidates: Sequence[Dict[str, Any]],
+    repo: str,
+    token: str,
+    now: datetime,
+    *,
+    dry_run: bool,
+    max_cancels: int,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Force-cancel stale queued runs (or just report them in dry-run mode).
+
+    `force-cancel` is used instead of `cancel` because a queued run has no runner
+    to receive the polite cancel request; GitHub's own docs note plain cancel can
+    be a no-op there.
+
+    Immediately before each cancel the run is re-read: if it started while we
+    were scanning, we must NOT force-cancel it (that would kill a running job).
+    """
+    cancelled: List[Dict[str, Any]] = []
+    would_cancel: List[Dict[str, Any]] = []
+    failed: List[Dict[str, Any]] = []
+    skipped: List[Dict[str, Any]] = []
+
+    for cand in candidates:
+        if not dry_run and (len(cancelled) + len(failed)) >= max_cancels:
+            skipped.append({**cand, "skip_reason": "max_cancels", "max_cancels": max_cancels})
+            continue
+
+        rid = cand["run_id"]
+        check = gh_request("GET", f"/repos/{repo}/actions/runs/{rid}", token)
+        if check.status_code != 200:
+            failed.append({
+                **cand,
+                "mode": "force-cancel",
+                "http_status": check.status_code,
+                "ok": False,
+                "reaped_at": now.isoformat(),
+                "error": f"status re-check failed: {check.status_code} {check.text[:200]}",
+            })
+            continue
+        live = _normalize_run(check.json())
+        if live["status"] not in QUEUE_STATUSES:
+            skipped.append({
+                **cand,
+                "skip_reason": "started_since_scan",
+                "status_now": live["status"],
+            })
+            continue
+
+        if dry_run:
+            would_cancel.append({**cand, "mode": "dry-run", "reaped_at": now.isoformat()})
+            continue
+
+        resp = gh_request("POST", f"/repos/{repo}/actions/runs/{rid}/force-cancel", token)
+        record = {
+            **cand,
+            "mode": "force-cancel",
+            "http_status": resp.status_code,
+            "reaped_at": now.isoformat(),
+            "ok": resp.status_code in (200, 204),
+        }
+        if resp.status_code not in (200, 204):
+            record["error"] = resp.text[:300]
+            failed.append(record)
+        else:
+            cancelled.append(record)
+
+    return {
+        "cancelled": cancelled,
+        "would_cancel": would_cancel,
+        "failed": failed,
+        "skipped": skipped,
+    }
+
+
+def verify_write_permission(repo: str, token: str) -> Dict[str, Any]:
+    """Prove the token can call the write endpoint without cancelling anything.
+
+    Picks an already-completed run and POSTs force-cancel. A terminal run can
+    never be cancelled, so GitHub answers 409 ("Cannot cancel a workflow run
+    that is completed") — that is proof the write scope was accepted. A token
+    without `actions: write` gets 403 ("Resource not accessible by
+    integration") before the run state is even considered.
+    """
+    listing = gh_request(
+        "GET",
+        f"/repos/{repo}/actions/runs",
+        token,
+        params={"status": "completed", "per_page": 1, "page": 1},
+    )
+    if listing.status_code != 200:
+        return {
+            "ok": False,
+            "http_status": listing.status_code,
+            "error": f"could not list completed runs: {listing.status_code} {listing.text[:200]}",
+        }
+    runs = listing.json().get("workflow_runs", [])
+    if not runs:
+        return {"ok": False, "error": "no completed run available to probe"}
+    probe_id = runs[0]["id"]
+    probe = gh_request("POST", f"/repos/{repo}/actions/runs/{probe_id}/force-cancel", token)
+    authorized = probe.status_code in (200, 204, 409, 422)
+    return {
+        "ok": authorized,
+        "probe_run_id": probe_id,
+        "http_status": probe.status_code,
+        "detail": probe.text[:300],
+        "interpretation": (
+            "write scope accepted (terminal run rejected the cancel)"
+            if authorized and probe.status_code == 409
+            else "write scope accepted" if authorized
+            else "write scope missing — declare `actions: write` in the workflow permissions block"
+        ),
+    }
+
+
+def _empty_audit() -> Dict[str, Any]:
+    return {"queued_stuck": [], "long_running": [], "duration_stats": [], "failed_no_success": []}
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="reports/gha_queue_audit.json")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--cancel-stale-queued",
+        action="store_true",
+        help="force-cancel queued/waiting runs older than --max-queued-min",
+    )
+    ap.add_argument(
+        "--max-queued-min",
+        type=float,
+        default=float(os.getenv("GHA_REAPER_MAX_QUEUED_MIN", "30")),
+        help="queued age after which a run is reaped (default 30)",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="with --cancel-stale-queued: report what would be cancelled, issue no writes",
+    )
+    ap.add_argument(
+        "--queue-timeout-margin-min",
+        type=float,
+        default=QUEUE_TIMEOUT_MARGIN_MIN,
+        help="minutes added to a workflow's own job timeout when deriving its queue threshold",
+    )
+    ap.add_argument(
+        "--max-cancels",
+        type=int,
+        default=int(os.getenv("GHA_REAPER_MAX_CANCELS", "20")),
+        help="hard cap on cancellations per run (safety valve, default 20)",
+    )
+    ap.add_argument(
+        "--self-run-id",
+        default=os.getenv("GITHUB_RUN_ID", ""),
+        help="this run's id, never reaped",
+    )
+    ap.add_argument(
+        "--exclude-workflow",
+        action="append",
+        default=list(DEFAULT_EXCLUDED_WORKFLOWS),
+        help="workflow file path to never reap (repeatable)",
+    )
+    ap.add_argument(
+        "--verify-write-permission",
+        action="store_true",
+        help="probe actions: write with a force-cancel of a completed run; exit 1 on 401/403",
+    )
+    args = ap.parse_args(argv)
 
     token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN") or os.getenv("GIT_PAT_CLASSIC")
     if not token:
@@ -227,13 +576,92 @@ def main() -> int:
     long_minutes = float(os.getenv("GHA_AUDIT_LONG_MINUTES", "90"))
     p90_minutes = float(os.getenv("GHA_AUDIT_P90_MINUTES", "60"))
 
-    runs = load_runs(repo, token, pages=pages, per_page=100)
-    if not runs:
-        print("::warning::queue audit: no runs returned (rate limit?) — skipping")
-        return 0
-
     now = datetime.now(timezone.utc)
-    result = audit(runs, now, queue_minutes, long_minutes, p90_minutes)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    if args.verify_write_permission:
+        check = verify_write_permission(repo, token)
+        report = {
+            "generated_at": now.isoformat(),
+            "repo": repo,
+            "permission_check": check,
+        }
+        out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        if check.get("ok"):
+            print(
+                "OK actions: write — force-cancel probe returned "
+                f"{check.get('http_status')} on completed run {check.get('probe_run_id')} "
+                f"({check.get('interpretation')})"
+            )
+            return 0
+        print(f"::error::actions: write check failed: {check}")
+        return 1
+
+    runs = load_runs(repo, token, pages=pages, per_page=100)
+    if runs:
+        result = audit(runs, now, queue_minutes, long_minutes, p90_minutes)
+    else:
+        print("::warning::queue audit: no runs returned (rate limit?) — audit section empty, reaper still runs")
+        result = _empty_audit()
+
+    reaper: Dict[str, Any] = {
+        "enabled": bool(args.cancel_stale_queued),
+        "dry_run": bool(args.dry_run),
+        "max_queued_minutes": args.max_queued_min,
+        "timeout_margin_minutes": args.queue_timeout_margin_min,
+        "max_cancels": args.max_cancels,
+        "statuses": list(QUEUE_STATUSES),
+        "self_run_id": args.self_run_id or None,
+        "excluded_workflows": list(args.exclude_workflow),
+        "queued_scanned": 0,
+        "stale_found": 0,
+        "cancelled_count": 0,
+        "failed_count": 0,
+        "skipped_started_since_scan": 0,
+        "skipped_max_cancels": 0,
+    }
+    cancelled: List[Dict[str, Any]] = []
+    would_cancel: List[Dict[str, Any]] = []
+    cancel_failures: List[Dict[str, Any]] = []
+    reap_skipped: List[Dict[str, Any]] = []
+
+    if args.cancel_stale_queued:
+        queued = load_queued_runs(repo, token)
+        exclude_ids = [args.self_run_id] if args.self_run_id else []
+        candidates = select_stale_queued(
+            queued,
+            now,
+            args.max_queued_min,
+            exclude_workflow_paths=args.exclude_workflow,
+            exclude_run_ids=exclude_ids,
+            repo_root=REPO_ROOT,
+            timeout_margin_min=args.queue_timeout_margin_min,
+        )
+        reaper["queued_scanned"] = len(queued)
+        reaper["stale_found"] = len(candidates)
+        outcome = reap_stale_queued(
+            candidates,
+            repo,
+            token,
+            now,
+            dry_run=args.dry_run,
+            max_cancels=args.max_cancels,
+        )
+        cancelled = outcome["cancelled"]
+        would_cancel = outcome["would_cancel"]
+        cancel_failures = outcome["failed"]
+        reap_skipped = outcome["skipped"]
+        reaper["cancelled_count"] = len(cancelled)
+        reaper["failed_count"] = len(cancel_failures)
+        reaper["skipped_started_since_scan"] = sum(
+            1 for s in reap_skipped if s.get("skip_reason") == "started_since_scan"
+        )
+        reaper["skipped_max_cancels"] = sum(
+            1 for s in reap_skipped if s.get("skip_reason") == "max_cancels"
+        )
+        for f in cancel_failures:
+            print(f"::error::reaper: force-cancel of run {f.get('run_id')} failed: {f.get('error')}")
 
     report = {
         "generated_at": now.isoformat(),
@@ -246,9 +674,14 @@ def main() -> int:
             "p90_minutes": p90_minutes,
         },
         **result,
+        "reaper": reaper,
+        # Every cancellation, with the data needed to audit the reaper itself:
+        # run id, workflow, queued age, and the API answer.
+        "cancelled": cancelled,
+        "would_cancel": would_cancel,
+        "cancel_failures": cancel_failures,
+        "reap_skipped": reap_skipped,
     }
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     print(f"Scanned {len(runs)} runs")
@@ -264,6 +697,19 @@ def main() -> int:
     print(f"Latest-failed-no-subsequent-success: {len(result['failed_no_success'])}")
     for e in result["failed_no_success"][:15]:
         print(f"  - {e['workflow_name']} #{e['run_number']} {e['conclusion']} {e['created_at']}")
+
+    if args.cancel_stale_queued:
+        mode = "DRY-RUN" if args.dry_run else "REAP"
+        print(
+            f"[{mode}] queued={reaper['queued_scanned']} stale>{args.max_queued_min:.0f}m="
+            f"{reaper['stale_found']} cancelled={reaper['cancelled_count']} "
+            f"failed={reaper['failed_count']} started_since_scan={reaper['skipped_started_since_scan']}"
+        )
+        for e in (would_cancel or cancelled)[:20]:
+            print(
+                f"  - run {e['run_id']} {e['workflow']} queued {e['queued_age_minutes']}m "
+                f"({e['status_before']}, created {e['created_at']})"
+            )
 
     return 0
 
