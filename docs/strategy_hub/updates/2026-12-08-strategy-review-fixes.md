@@ -643,3 +643,53 @@ instrument field at all.
   "evidence kill at the fixed horizon" in docs/FORWARD_CLAIM_RULES.md remains unevaluable - the mark-age
   clause added this cycle bounds price staleness, not the clock); (c) FU_MULTI_TREND engine; (e) engines
   stamping legs[]; (h) DSR basis contract; (k) unpriced fills.
+
+### Cycle 78 (2026-12-08 14:10 EST) — the writer now refuses to publish a forward gate the registry does not declare
+
+- FINDING (source side, published artifact). `docs/strategy_hub/forward_progress.json` is written by
+  `tools/hub_forward_progress.py`, which copied each measured `gate` block out of `prereg_forward.json`
+  verbatim and never checked it against `kyt_preregistrations.json`. Cycle 77 fixed the MIRROR (review
+  `tools/forward_progress_parity.py`) after the deployed copy published z_fade `t_min 2.50 / trials 4`
+  while the runner enforced 2.58 over 5 trials — but the source writer still had no assertion, so a
+  stale or hand-edited measurement could republish the weak bar and only be caught ~6h later by the
+  mirror sync. Two further defects were live in the writer:
+  1. it published RETIRED trials as if they were running: measured on origin/main (9050397f7448),
+     `hub_forward_progress.py --check` prints 9 test(s) and the artifact it would write includes
+     `KYT-05R` (superseded) — the review parity gate rejects precisely that row.
+  2. nothing bounded an open leg's mark age at write time, so an old measurement's prices could be
+     advertised as "open now" (the defect cycle 77 added a check for downstream).
+- FIX (`tools/hub_forward_progress.py`):
+  * `family_denominators()` / `expected_gates()` compute the Bonferroni denominator per family (live
+    tests + `multiple_testing.retired_trials_counted`) and refuse when `multiple_testing.family_trials`
+    disagrees with it, or when a family has no declared entry (UNKNOWN, never a default). The hurdle is
+    `max(filed t_min, bonferroni_t(trials))` via `hub_variation_lab.bonferroni_t` — the ONE derivation
+    the runner uses, imported rather than re-implemented.
+  * `audit_measured_gates()` refuses to publish when `prereg_forward.json`'s own `gate.trials` or
+    `gate.t_min` disagrees with the registry. It does NOT silently restamp: a measurement made against
+    a different bar carries a verdict computed against that bar, so re-stamping would publish a verdict
+    contradicting its own gate. The message names the test, both values and the repair
+    (`re-run tools/hub_prereg_forward.py`).
+  * Superseded / retired ids are excluded from the published rows (they stay in the denominator).
+  * `audit_marks()` refuses an open leg with no mark/mark_date/unrealized_pct, an unparsable mark_date,
+    or a mark older than `--max-mark-age-days` (default 3) relative to the artifact's own generated_at.
+  * New `gate_provenance` block in the artifact (registry path, measured path, per-family declared vs
+    computed trials, per-test filed/enforced hurdle, max mark age) so a reader can audit the bar without
+    re-deriving it; JSON/HTML are written with `newline="\n"` so the Windows write cannot CRLF a blob.
+- TESTS: `tests/test_forward_progress_source_gate.py` 7/7 (weak measured hurdle, declared-vs-computed
+  mismatch, missing denominator, stale mark, retired-trial leak, and the live registry bound to 5 z_fade
+  trials / 2.58). Proven on origin/main code: the old module publishes 9 rows including KYT-05R, has no
+  `expected_gates`, and rejects the new signature (`TypeError`). `tests/test_cost_readers_fail_loud.py`
+  fixture updated to a gate-consistent registry (its old fixture carried no `multiple_testing` at all);
+  30/30 pass across both files.
+- NOT REGENERATED HERE: this host's `prereg_forward.json` (2026-12-07T14:52Z) is one measurement day
+  behind the deployed artifact (marks 2026-12-07 vs 2026-12-08). Writing it from this checkout would
+  regress the published marks by a day, so the artifact/page were left untouched; the scheduled writer
+  emits `gate_provenance` on its next run and the review mirror (`--sync`) adopts it.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; FUTURES 24,236
+  +0.095 t3.35; FOREX 19,483 -0.016 t-0.90; CRYPTO 17,511 +3.889 t22.52; ETF 16,070 +0.691 t17.63;
+  EQUITY 13,202 +1.375 t18.08; BOND 6,025 +0.061 t1.57; COMMODITY 4,241 +0.591 t3.42; PENNY 4,165
+  +0.563 t2.09; OPTIONS 1,234 +0.219 t0.80; MEMECOIN 618 +3.993 t3.46 -> diag/proof_per_class_cycle78.json.
+- CLOSES the upstream item recorded in the cycle-77 block ("port the same assertion into the upstream
+  writer"). STILL OPEN: (a) horizon-level MTM/max-age; (c) FU_MULTI_TREND engine; (e) engines stamping
+  legs[]; (h) DSR basis contract; (k) unpriced fills; (m) the deployed hub's forward artifact now needs
+  one scheduled writer run to carry `gate_provenance`.

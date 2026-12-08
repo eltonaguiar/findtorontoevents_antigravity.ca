@@ -119,10 +119,10 @@ def test_hub_page_positive_control_renders_the_net_mark(tmp_path, monkeypatch):
 
 # --- tools/hub_forward_progress.py ----------------------------------------
 
-def _prereg(test_id, cost):
+def _prereg(test_id, cost, gate=None):
     t = {"id": test_id, "family": "FUTURES", "asset_class": "FUTURES",
          "rule": "r", "forward_start": "2026-12-01", "registered_at": "2026-12-01T00:00:00Z",
-         "n": 0, "gate": {"min_n": 30}, "in_sample": {"n": 0},
+         "n": 0, "gate": gate or {"min_n": 30}, "in_sample": {"n": 0},
          "verdict": "PENDING", "params": {"lookback": 20, "threshold": 1}}
     if cost is not ...:
         t["cost_bps_rt"] = cost
@@ -143,9 +143,17 @@ def test_forward_progress_positive_control_prints_the_declared_cost():
 def test_forward_progress_page_never_says_zero_bps_for_a_null_cost(tmp_path, monkeypatch):
     defs = tmp_path / "kyt_preregistrations.json"
     fwd = tmp_path / "prereg_forward.json"
-    defs.write_text(json.dumps({"tests": [{"id": "KYT-01", "rule": "r"}]}) + "\n")
+    # The registry must be gate-consistent: hub_forward_progress.build() now refuses a
+    # measured gate that disagrees with the declared family denominator.
+    gate = {"min_n": 30, "min_t": 2.0}
+    defs.write_text(json.dumps({
+        "tests": [{"id": "KYT-01", "family": "FUTURES", "rule": "r", "gate": gate},
+                  {"id": "KYT-02", "family": "FUTURES", "rule": "r", "gate": gate}],
+        "multiple_testing": {"family_trials": {"FUTURES": 2},
+                             "retired_trials_counted": {}}}) + "\n")
+    measured = dict(gate, trials=2, t_min=2.24)   # max(filed 2.0, bonferroni_t(2))
     fwd.write_text(json.dumps({"registered_at": "2026-12-01T00:00:00Z", "tests": [
-        _prereg("KYT-01", None), _prereg("KYT-02", 20.0)]}) + "\n")
+        _prereg("KYT-01", None, measured), _prereg("KYT-02", 20.0, measured)]}) + "\n")
     monkeypatch.setattr(fp, "DEFS", str(defs))
     monkeypatch.setattr(fp, "FWD", str(fwd))
     doc = fp.build(fp.today())
