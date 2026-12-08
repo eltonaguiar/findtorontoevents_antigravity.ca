@@ -71,16 +71,14 @@ def test_every_historical_anchor_log_carries_the_superseded_notice(repo_scan):
 
 def test_the_check_bites_when_a_current_file_is_reverted(tmp_path):
     """Reverting progress_strategy_review.md to 11.9 must fail, not pass quietly."""
+    # Re-derive the pre-fix document from today's file without depending on its
+    # line wrapping: swap each canonical stamp back for the retired one.
     reverted = PROGRESS.read_text(encoding="utf-8")
-    # reconstruct the pre-fix line verbatim, whatever today's file says
-    reverted = reverted.replace(
-        "anchors as then\n  computed under the SPY fallback (N07 8.6 LAGS; PC-09 and "
-        "BOND_TLT_TREND both read LAGS\n  then — retired 2026-12-08 / 2026-12-06. Canon "
-        "today: PC-09 10.7 BEATS,\n  BOND_TLT_TREND −0.1 BEATS; authority: "
-        "`tools/ci_anchor_gate.py`); live",
-        "anchors canonical\n  (N07 8.6 LAGS / PC-09 11.9 / BOND_TLT_TREND 8.7 / "
-        "ETF-SWEEP-1 9.0 BEATS); live")
-    assert "11.9" in reverted, "could not reconstruct the retired line from the current file"
+    reverted = (reverted
+                .replace("PC-09 10.7 BEATS", "PC-09 11.9 LAGS")
+                .replace("BOND_TLT_TREND −0.1 BEATS", "BOND_TLT_TREND 8.7 LAGS"))
+    assert "PC-09 11.9 LAGS" in reverted and "BOND_TLT_TREND 8.7 LAGS" in reverted, (
+        "the progress file no longer states both canon stamps, so the revert cannot be built")
     copy = tmp_path / "progress_strategy_review.md"
     copy.write_text(reverted, encoding="utf-8")
 
