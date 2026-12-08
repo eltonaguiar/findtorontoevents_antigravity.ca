@@ -238,6 +238,21 @@ jobs:
         # the workflow does not declare, or `contains()` a literal no cron contains.
         run: python3 scripts/schedule_guard_lint.py --root .
 
+      - name: Lint — concurrency queue (shared groups / runs longer than their cron)
+        # Two failures, both invisible in the UI until now:
+        #   * one constant (non-templated) `group:` name declared by more than one
+        #     workflow where any declaration lacks `queue: max` — the default
+        #     one-deep queue cancels and REPLACES the pending run, so the dropped
+        #     trigger never creates a job and reports nothing at all;
+        #   * `queue: max` next to `cancel-in-progress: true`, which GitHub rejects
+        #     as a workflow validation error (the workflow then never runs).
+        # Warnings compare each workflow's measured median duration against its own
+        # shortest cron interval. Those medians are real `actions/runs` data from
+        # docs/review_2026-12-08/concurrency_durations.json (produced by
+        # scripts/measure_workflow_durations.py) — no network call in CI, and no
+        # guessed duration like the "30-35min" comment this replaces.
+        run: python3 scripts/concurrency_queue_lint.py --root .
+
       - name: Lint — Python style, changed files only
         env:
           # Passed via env, never interpolated into the shell: a push payload is
