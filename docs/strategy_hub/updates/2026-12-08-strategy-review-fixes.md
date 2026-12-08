@@ -586,3 +586,60 @@ FU_NQ_TREND 14, FU_ES_TREND 11, TREASURY_DURATION_MOMENTUM 2, COPPER_GOLD_RATIO_
 <uncertain> for the last six: the row NAME names an instrument, but no field in the ledger does, and
 inference from a name is not evidence. 410 of these fills are bare direction labels; 478 carry no
 instrument field at all.
+
+## Cycle 77 (2026-12-08 13:22-18:40 EST) - the published forward hurdle was 2.50 while the runner enforced 2.58
+
+- FINDING (published gate number, plus a stale mirror): `docs/forward_progress.json` in the review repo
+  is a MIRROR of this repo's `docs/strategy_hub/forward_progress.json` (written by
+  `tools/hub_forward_progress.py` from `prereg_forward.json`). Nothing in the review repo regenerated it
+  and nothing synced or checked it. On the deployed copy:
+  * z_fade's gate read `t_min 2.50` over `trials 4` while the registry mirror - gated byte-for-byte
+    against this repo by `tools/registry_sync_gate.py` - declares five z_fade trials (KYT-05R retired but
+    counted in `multiple_testing.retired_trials_counted`) and `tools/hub_prereg_forward.py` enforces
+    `max(filed, bonferroni_t(5)) = 2.58`. A forward t of 2.52-2.57 was published as a PASS there and
+    measured as FORWARD_FAILED here.
+  * the same weak hurdle had propagated into the review repo's `docs/preregistry.json` (the
+    pre-registration chain of record) for PR-2026-12-03-01, PR-2026-12-03-02 and KYT-05.
+  * the mirror was a day stale: every open leg's `mark_date` was 2026-12-07 while this repo's artifact
+    was at 2026-12-08T17:29:13Z, and the "open now" rows showed yesterday's prices with no age disclosure.
+- FIX (review repo, `antigravity_review_Nov192026` commit b265f20):
+  * `tools/forward_progress_parity.py` - `--check` gates the artifact against the registry-derived
+    denominator and enforced hurdle, requires mark/mark_date/unrealized_pct on every open leg with no mark
+    older than 3 days relative to the artifact's own clock, refuses a frozen verdict (n >= min_n still
+    reading INSUFFICIENT_N), and checks the `preregistry.json` chain built from it. `--sync` adopts the
+    source of record (refusing an authority artifact that fails its own checks) and re-renders the two
+    forward tables. Hurdle helpers are imported from `tools/refresh_forward_tables.py`, so the page and
+    the artifact cannot disagree by construction.
+  * `tools/preregistry.py` - a hurdle that moved because the family denominator GAINED a retired-but-counted
+    trial is now published as CORRECTED with that reason (the old code could only explain a family LOSS and
+    stamped MUTATED with no explanation). Both that record and an unexplained `moved` diff are carried
+    across publishes instead of being overwritten with UNCHANGED on the next run.
+  * `gates.yml` runs the parity gate; new `forward-progress-sync.yml` repairs the mirror every 6h and
+    commits only the three forward paths.
+- RESULT: artifact re-synced to 17:29:13Z (marks 2026-12-08); z_fade hurdle 2.50 -> 2.58 at 5 trials;
+  chain regenerated (176 UNCHANGED / 3 CORRECTED with attribution / 1 SUPERSEDED / 1 MUTATED, the last
+  being KYT-06's upstream-restated `expected.t` block, recorded with its moved fields and `moved_at`).
+  Pins re-recorded deliberately (`preregistry.py --update`), so publish_gate's registry-integrity check
+  passes on the new hashes.
+- TESTS: `tests/test_forward_progress_parity.py` 8/8 (weak hurdle, dropped test, unpriced leg, stale mark,
+  frozen verdict, chain, bad-authority refusal) and `tests/test_preregistry_retired_attribution.py` 3/3
+  (retired gain named, unexplained move NOT attributed, record sticky). Case A of the attribution test was
+  proven to fail on the pre-fix tool (it returned MUTATED).
+- GATES (local, on the pushed tree): publish_gate PASSED; ledger integrity 0 CRITICAL; code links OK;
+  render_status CLEAN; reconcile OK; merged page OK; js-lint PASSED; gate_pbo_dsr 18/18; cluster remint 0
+  violations; DSR remint 224/224; drilldown 296 cards 0 problems; refresh_forward_tables --check OK;
+  registry_sync_gate IN SYNC.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; FUTURES 24,236 +0.095
+  med -0.060 t3.35; FOREX 19,483 -0.016 med +0.002 t-0.90; CRYPTO 17,511 +3.889 med +0.006 t22.52;
+  ETF 16,070 +0.691 med +0.204 t17.63; EQUITY 13,202 +1.375 med +0.456 t18.08; BOND 6,025 +0.061 med
+  -0.026 t1.57; COMMODITY 4,241 +0.591 med -0.041 t3.42; PENNY 4,165 +0.563 med -0.300 t2.10;
+  OPTIONS 1,234 +0.219 med +0.094 t0.80; MEMECOIN 618 +3.993 med +0.041 t3.46. Negative medians in
+  BOND/COMMODITY/FUTURES/PENNY -> class means are outlier-carried (<uncertain>).
+- UPSTREAM ITEM (this repo): `tools/hub_forward_progress.py` still writes whatever gate values it is
+  handed; the parity derivation lives review-side. Porting the same assertion into the upstream writer
+  (or into the exploration workflow's gate step) would catch the drift at the source instead of one repo
+  later.
+- STILL OPEN: (a) forward-gate MTM/max-age clause at the HORIZON level (no test declares a horizon, so
+  "evidence kill at the fixed horizon" in docs/FORWARD_CLAIM_RULES.md remains unevaluable - the mark-age
+  clause added this cycle bounds price staleness, not the clock); (c) FU_MULTI_TREND engine; (e) engines
+  stamping legs[]; (h) DSR basis contract; (k) unpriced fills.
