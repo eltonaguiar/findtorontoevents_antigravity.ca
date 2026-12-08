@@ -12,6 +12,10 @@ name: Protected Path Guard
 #
 # Tool: tools/protected_path_guard.py   Tests: tests/test_protected_path_guard.py
 #
+# Range: a PR is judged from the MERGE-BASE of its base and head. The base sha is
+# a branch tip that moves while the PR is open, so it reports main's own later
+# additions as deletions by the branch (13 phantoms on run 47881516576).
+#
 # This never blocks a push retroactively -- the bad commit already landed. It
 # turns a silent deletion into a red check that names the paths and the commit.
 
@@ -53,15 +57,47 @@ jobs:
 
       - name: Resolve the range this push or PR introduced
         id: rng
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
+            event_base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
           else
-            base="${{ github.event.before }}"
+            event_base="${{ github.event.before }}"
             head="${{ github.event.after }}"
           fi
+
+          base="$event_base"
+
+          # Anchor a PR on the MERGE-BASE, not on pull_request.base.sha.
+          # base.sha is the tip of the base branch and it keeps moving while the PR
+          # is open, so it reports every file main gained after the fork as a
+          # deletion by the branch -- 13 phantoms on run 47881516576 (PR #1549).
+          #
+          # The checkout is depth-1 and has already materialised the PR head (the
+          # `ref:` above), so try `git merge-base` first and fall back to the
+          # compare API, which returns merge_base_commit without needing ancestry
+          # or a deep clone of a 371k-commit repo.
+          # tools/protected_path_guard.py re-anchors on its own too; this step is
+          # what makes that resolution POSSIBLE in a shallow checkout, not what
+          # performs it.
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${event_base//0/}" ]; then
+            fork="$(git merge-base "$event_base" "$head" 2>/dev/null || true)"
+            if [ -z "$fork" ] && command -v gh >/dev/null 2>&1; then
+              fork="$(gh api \
+                "repos/${{ github.repository }}/compare/${event_base}...${head}" \
+                --jq .merge_base_commit.sha 2>/dev/null || true)"
+            fi
+            if [ -n "$fork" ]; then
+              echo "fork point $fork (pull_request.base.sha is the branch tip $event_base)"
+              base="$fork"
+            else
+              echo "::warning::no merge-base for ${event_base:0:10}...${head:0:10}; judging from the base tip, which is the un-anchored range"
+            fi
+          fi
+
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "range: ${base:-<none>}..${head:-<none>}"
