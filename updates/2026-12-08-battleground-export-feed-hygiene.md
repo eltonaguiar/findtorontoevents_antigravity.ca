@@ -96,6 +96,27 @@ Generated artefacts touched by the local runs (`battleground/data/closed_picks.j
 `alpha_engine/data/audit3_denylist_hits.jsonl`) were restored; `active_picks.json` is
 gitignored. Only the one source file is in this change.
 
+## Regression tests
+
+`tests/test_script_mode_imports.py` (3 tests). Each one executes the script module
+in a subprocess with `sys.path[0]` forced to the script's own directory — the same
+condition `python <script>` creates — and asserts the property the fix adds:
+
+- `export_top_picks.py` leaves the repo root on `sys.path`, and the real
+  `alpha_engine.feed_hygiene.sanitize_active_picks` resolves in that process (not a
+  local shim — a lambda has the same call signature, so a callable check is not
+  enough).
+- `generate_baby_strats_dashboard.py` does the same, and `EARLY_HATCH` resolves to
+  an `EarlyHatchCriteria` instance.
+
+**Both tests were proven to fail without the fix** rather than assumed to:
+removing each `sys.path` bootstrap in turn fails the corresponding test
+(`2 failed, 1 passed`, then `1 failed, 2 passed` after the second is removed), and
+restoring the bootstrap returns `3 passed`. The first attempt at these tests was
+wrong — it imported the *target package* directly, which cannot prove anything
+about a script's own path setup — which is why they were rewritten to execute the
+script.
+
 ## Caveats for review
 
 - `paper_trade: True` is now present in `battleground/data/active_picks.json`, which
