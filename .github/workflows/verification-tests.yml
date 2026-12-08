@@ -247,6 +247,11 @@ jobs:
           # Positive evidence that the summary was appended to, even when the
           # tool exited 2: a measurement nobody can read is not a measurement.
           echo "job summary now: $(wc -c < "$GITHUB_STEP_SUMMARY") bytes"
+          # Each step gets its own summary file (GitHub concatenates them for the
+          # run page), so the content must be printed HERE, in the step that
+          # wrote it -- a later step would cat an empty file.
+          echo "--- job summary (as rendered on the run page) ---"
+          cat "$GITHUB_STEP_SUMMARY"
 
       - name: Verdict
         # The guards are the gate; the scope measurement is the published claim.
@@ -267,8 +272,4 @@ jobs:
           if [ "$scope_rc" != "0" ]; then
             echo "::warning::Test-scope measurement was INCOMPLETE (exit ${scope_rc}); the collected count in the summary is NOT the tree total."
           fi
-          # Print what the run page renders: the log then carries the summary
-          # itself, not a promise that one exists.
-          echo "--- job summary written by this run ---"
-          cat "$GITHUB_STEP_SUMMARY" || true
           echo "OK: consistency guards passed; scope counts are in the job summary."
