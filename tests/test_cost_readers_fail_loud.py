@@ -147,8 +147,10 @@ def test_forward_progress_page_never_says_zero_bps_for_a_null_cost(tmp_path, mon
     # measured gate that disagrees with the declared family denominator.
     gate = {"min_n": 30, "min_t": 2.0}
     defs.write_text(json.dumps({
-        "tests": [{"id": "KYT-01", "family": "FUTURES", "rule": "r", "gate": gate},
-                  {"id": "KYT-02", "family": "FUTURES", "rule": "r", "gate": gate}],
+        "tests": [{"id": "KYT-01", "family": "FUTURES", "rule": "r", "gate": gate,
+                  "horizon": {"forward_start": "2026-12-01", "horizon_days": 30, "end_date": "2026-12-31", "min_closed_trades": 30, "method": "default_cap"}},
+                  {"id": "KYT-02", "family": "FUTURES", "rule": "r", "gate": gate,
+                  "horizon": {"forward_start": "2026-12-01", "horizon_days": 30, "end_date": "2026-12-31", "min_closed_trades": 30, "method": "default_cap"}}],
         "multiple_testing": {"family_trials": {"FUTURES": 2},
                              "retired_trials_counted": {}}}) + "\n")
     measured = dict(gate, trials=2, t_min=2.24)   # max(filed 2.0, bonferroni_t(2))
