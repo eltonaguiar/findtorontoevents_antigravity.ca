@@ -267,3 +267,46 @@ scheduled/dispatched run rewrites `reports/gha_queue_audit.json` with
   scan and a markdown hint).
 - `deploy-riseoftheclaw.yml` is not flipped (shared `github-pages` group; reason
   already in the file).
+
+## Follow-up 2026-12-08 — the report no longer contradicts the reaper
+
+Run `47995160750` printed both numbers for the same queue:
+
+```
+Queued stuck >30m: 0
+[REAP]    queued=5 stale>30m=2  cancelled=0 orphaned=2 failed=0
+```
+
+The audit counted `queued_stuck` from the 400-run recency scan while the reaper
+counted by status. The two 11-hour-old zero-job phantoms were outside the window,
+so the committed report advertised a clean queue. PR #1609 (merge `9bd40677`)
+makes `queued_stuck` the reaper's own selection — the status-scoped listing
+unioned with the recency scan, same threshold, timeout floor, exclusions and
+self-run-id — and adds `queued_stuck_summary` plus `queue_scan` to the report. A
+failed status listing now exits 1 and is marked incomplete instead of
+publishing zero.
+
+Production run `47998242025` (`workflow_dispatch`, `main`):
+
+```
+Scanned 404 runs (400 by recency + 5 by status)
+Queued stuck >30m: 2
+[REAP] queued=5 stale>30m=2 cancelled=0 orphaned=2 failed=0 started_since_scan=0
+Queued stuck split: 2 total = 2 orphaned (zero-job phantoms, non-cancellable) + 0 cancellable [cancelled=0 failed=0 unresolved=0]
+```
+
+The dry-run step in the same run printed `Queued stuck >30m: 4` and
+`[DRY-RUN] stale>30m=4` (dry-run keeps test workflows in scope), so the equality
+holds on both paths. The committed `reports/gha_queue_audit.json` (commit
+`8ff5c6149`) now carries `queued_stuck_summary` with `total: 2`, `orphaned: 2`,
+`orphaned_run_ids: [47899650191, 47900249436]`, `cancellable: 0`,
+`split_known: true`, `incomplete: false`, and `queue_scan.status_loader_ok: true`.
+
+Exclusions and the 409 -> `orphaned` + `non_blocking` handling are unchanged:
+`excluded_workflows` still lists `ci.yml`, `verification-tests.yml` and
+`sports-smoke-and-e2e.yml`, and both orphans still record `http_status: 409`,
+`jobs: 0`, `non_blocking: true`.
+
+Tests: `tests/test_gha_queue_audit_reaper.py` — 24 passed. Four new tests use
+`tests/fixtures/gha_queued_orphan_11h.json`; all four fail against the previous
+tool and pass on the fix.

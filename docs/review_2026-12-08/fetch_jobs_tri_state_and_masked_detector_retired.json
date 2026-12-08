@@ -1,0 +1,323 @@
+{
+ "schema": "jobs-query-third-state-and-retired-masked-detector/v1",
+ "generated_utc": "2026-12-08T06:55:00Z",
+ "card": "t_77c7f9fd",
+ "verdict": "fetch_jobs now has the same None/[] contract as fetch_runs and reports JOBS_QUERY_FAILED; MASKED_STEP_FAILURE/masked_steps are deleted because the API reports success for the class; SILENT_ERROR keeps its anchored scan and now ignores quoted/cited markers, so gha-failure-digest is clean while the six real masked failures are still detected on their own logs.",
+ "changed_files": [
+  "scripts/gha_workflow_audit.py",
+  "tests/test_gha_workflow_audit_jobs_tri_state.py",
+  "updates/2026-12-08-jobs-query-third-state-and-retired-masked-detector.md"
+ ],
+ "tests": {
+  "file": "tests/test_gha_workflow_audit_jobs_tri_state.py",
+  "new_tests": 14,
+  "suite": "tests/test_gha_workflow_audit_jobs_tri_state.py + tests/test_gha_workflow_audit_never_run.py",
+  "passed": 30,
+  "network": "none (api_json, fetch_log_zip and fetch_jobs are stubbed)"
+ },
+ "stubbed_jobs_query_check": {
+  "row": {
+   "workflow": "Stub Workflow",
+   "findings": [
+    "JOBS_QUERY_FAILED",
+    "LOG_UNAVAILABLE"
+   ],
+   "severity": "MED",
+   "jobs_query": "failed",
+   "run_query": "ok",
+   "skipped_jobs": []
+  },
+  "jobs_query_failed_count": 1,
+  "jobs_query_failed": [
+   {
+    "workflow": "Stub Workflow",
+    "path": ".github/workflows/stub.yml",
+    "run_id": 555
+   }
+  ],
+  "run_query_failed_count": 0,
+  "masked_steps_key_present": false,
+  "masked_finding_present": false
+ },
+ "census_before_fix_production_run_48002465518": {
+  "source": "actions run 48002465518 (scheduled 06:28Z, pre-fix code)",
+  "code_state": "pre-fix",
+  "generated_at": "2026-12-08T06:32:52+00:00",
+  "head_sha": "ddc67743daf9c17f3c8692c3c2be34bf197bd070",
+  "workflow_count": 430,
+  "api_calls": 636,
+  "logs_scanned": 83,
+  "severity_counts": {
+   "OK": 359,
+   "LOW": 58,
+   "HIGH": 11,
+   "MED": 2
+  },
+  "finding_distribution": {
+   "HEAD_UNCOVERED_PATHFILTERED": 22,
+   "DISABLED": 11,
+   "GHOST_RECORD": 7,
+   "FAILED": 6,
+   "CONCLUSION_FAILURE": 5,
+   "SKIPPED_CONDITIONAL": 4,
+   "SILENT_ERROR": 4,
+   "PR_ONLY_NEVER_RUN": 4,
+   "GHOST_MANAGED": 4,
+   "NO_RUNS_REUSABLE": 3,
+   "SUPERSEDED_CANCEL": 2,
+   "NEVER_RUN": 1,
+   "CONCLUSION_CANCELLED": 1,
+   "ONEOFF_DORMANT": 1,
+   "MANUAL_NEVER_RUN": 1,
+   "HEAD_UNCOVERED": 1,
+   "STALE": 1
+  },
+  "run_query_failed_count": 0,
+  "jobs_query_failed_count": null,
+  "masked_step_failure_count": 0,
+  "rows_with_masked_steps": 0,
+  "rows_with_masked_steps_key": 430,
+  "silent_error_rows": [
+   {
+    "workflow": "Copy Trader Intelligence  Scrape + Analyze + Track",
+    "run": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/47997918529",
+    "hits": {
+     "runner_error_marker": [
+      "0_copy-trader-scan.txt: ##[error]Process completed with exit code 1.",
+      "copy-trader-scan/6_Step 2a Scrape + analyze (main pipeline).txt: ##[error]Process completed with exit code 1."
+     ]
+    }
+   },
+   {
+    "workflow": "GHA Failure Digest",
+    "run": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/47988207044",
+    "hits": {
+     "runner_error_marker": [
+      "0_digest.txt: ##[error]The operation was canceled.`",
+      "0_digest.txt: ##[error]The operation was canceled.`"
+     ]
+    }
+   },
+   {
+    "workflow": "Weekly Exhaustive Stock Simulation",
+    "run": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/47620477854",
+    "hits": {
+     "runner_error_marker": [
+      "0_run-exhaustive-simulation.txt: ##[error]Batch 0 failed after retry"
+     ]
+    }
+   },
+   {
+    "workflow": "World-Class Algorithm Pipeline",
+    "run": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/47915052033",
+    "hits": {
+     "runner_error_marker": [
+      "1_intelligence.txt: ##[error]Process completed with exit code 1."
+     ]
+    }
+   }
+  ],
+  "silent_error_guard": null,
+  "digest_row": {
+   "workflow": "GHA Failure Digest",
+   "severity": "HIGH",
+   "findings": [
+    "SILENT_ERROR"
+   ],
+   "log_hits": {
+    "runner_error_marker": [
+     "0_digest.txt: ##[error]The operation was canceled.`",
+     "0_digest.txt: ##[error]The operation was canceled.`"
+    ]
+   }
+  }
+ },
+ "census_after_fix_local": {
+  "source": "local run of scripts/gha_workflow_audit.py on main d71f98bd, same args as the workflow (log-sample 10, job-sample 60)",
+  "code_state": "post-fix",
+  "generated_at": "2026-12-08T06:42:24+00:00",
+  "head_sha": "d71f98bdef799be096d445c034928e339bdfd3bd",
+  "workflow_count": 430,
+  "api_calls": 634,
+  "logs_scanned": 78,
+  "severity_counts": {
+   "OK": 361,
+   "LOW": 59,
+   "HIGH": 9,
+   "MED": 1
+  },
+  "finding_distribution": {
+   "HEAD_UNCOVERED_PATHFILTERED": 23,
+   "DISABLED": 11,
+   "FAILED": 8,
+   "CONCLUSION_FAILURE": 7,
+   "GHOST_RECORD": 7,
+   "PR_ONLY_NEVER_RUN": 4,
+   "GHOST_MANAGED": 4,
+   "NO_RUNS_REUSABLE": 3,
+   "SKIPPED_CONDITIONAL": 3,
+   "SUPERSEDED_CANCEL": 2,
+   "CONCLUSION_CANCELLED": 1,
+   "ONEOFF_DORMANT": 1,
+   "MANUAL_NEVER_RUN": 1,
+   "HEAD_UNCOVERED": 1,
+   "STALE": 1
+  },
+  "run_query_failed_count": 0,
+  "jobs_query_failed_count": 0,
+  "masked_step_failure_count": 0,
+  "rows_with_masked_steps": 0,
+  "rows_with_masked_steps_key": 0,
+  "silent_error_rows": [],
+  "silent_error_guard": {
+   "rule": "ignore markers ending in a backtick or prefixed by a path:line: annotation",
+   "ignored_rows": [
+    {
+     "workflow": "GHA Failure Digest",
+     "samples": [
+      "0_digest.txt: ##[error]The operation was canceled.`"
+     ]
+    }
+   ]
+  },
+  "digest_row": {
+   "workflow": "GHA Failure Digest",
+   "severity": "OK",
+   "findings": [
+    "OK"
+   ],
+   "log_hits": {
+    "quoted_marker_ignored": [
+     "0_digest.txt: ##[error]The operation was canceled.`"
+    ]
+   }
+  }
+ },
+ "census_after_fix_production_run_48004676381": {
+  "source": "actions run 48004676381 (workflow_dispatch on main 9e62db68)",
+  "code_state": "post-fix",
+  "generated_at": "2026-12-08T06:49:45+00:00",
+  "head_sha": "9e62db683a51cebc3bb1f7f1e0881e5c39569b11",
+  "workflow_count": 432,
+  "api_calls": 642,
+  "logs_scanned": 79,
+  "severity_counts": {
+   "OK": 363,
+   "LOW": 58,
+   "HIGH": 9,
+   "MED": 2
+  },
+  "finding_distribution": {
+   "HEAD_UNCOVERED_PATHFILTERED": 22,
+   "DISABLED": 11,
+   "FAILED": 8,
+   "GHOST_RECORD": 8,
+   "CONCLUSION_FAILURE": 7,
+   "PR_ONLY_NEVER_RUN": 4,
+   "GHOST_MANAGED": 4,
+   "NO_RUNS_REUSABLE": 3,
+   "SKIPPED_CONDITIONAL": 3,
+   "SUPERSEDED_CANCEL": 2,
+   "HEAD_UNCOVERED": 2,
+   "CONCLUSION_CANCELLED": 1,
+   "ONEOFF_DORMANT": 1,
+   "MANUAL_NEVER_RUN": 1,
+   "STALE": 1
+  },
+  "run_query_failed_count": 0,
+  "jobs_query_failed_count": 0,
+  "masked_step_failure_count": 0,
+  "rows_with_masked_steps": 0,
+  "rows_with_masked_steps_key": 0,
+  "silent_error_rows": [],
+  "silent_error_guard": {
+   "rule": "ignore markers ending in a backtick or prefixed by a path:line: annotation",
+   "ignored_rows": []
+  },
+  "digest_row": {
+   "workflow": "GHA Failure Digest",
+   "severity": "OK",
+   "findings": [
+    "OK"
+   ],
+   "log_hits": {}
+  }
+ },
+ "silent_error_historical_run_check": {
+  "why": "the census log sample only scans green latest runs; at 06:42-06:50Z the six real workflows' latest runs were red or in progress, so the class could not be sampled. The detector itself is unchanged, so it was re-run against the exact logs cited for the 7 hits.",
+  "result": {
+   "audit-drift-telemetry": {
+    "run": 47957595062,
+    "real": {
+     "runner_error_marker": [
+      "0_drift.txt: ##[error]Process completed with exit code 1."
+     ]
+    },
+    "ignored": []
+   },
+   "backfill": {
+    "run": 47988088965,
+    "real": {
+     "runner_error_marker": [
+      "0_backfill.txt: ##[error]Process completed with exit code 1."
+     ]
+    },
+    "ignored": []
+   },
+   "weekly-stock-simulation": {
+    "run": 47620477854,
+    "real": {
+     "runner_error_marker": [
+      "0_run-exhaustive-simulation.txt: ##[error]Batch 0 failed after retry"
+     ]
+    },
+    "ignored": []
+   },
+   "worldclass-pipeline": {
+    "run": 47915052033,
+    "real": {
+     "runner_error_marker": [
+      "1_intelligence.txt: ##[error]Process completed with exit code 1."
+     ]
+    },
+    "ignored": []
+   },
+   "db-freshness-guardian": {
+    "run": 47764851843,
+    "real": {
+     "runner_error_marker": [
+      "0_DB Freshness Check.txt: ##[error]Process completed with exit code 1."
+     ]
+    },
+    "ignored": []
+   },
+   "gha-failure-digest": {
+    "run": 47988207044,
+    "real": {},
+    "ignored": [
+     "0_digest.txt: ##[error]The operation was canceled.`"
+    ]
+   },
+   "copy-trader-intelligence": {
+    "run": 47997918529,
+    "conclusion": "success",
+    "created_at": "2026-12-08T05:54:35Z",
+    "real": {
+     "runner_error_marker": [
+      "0_copy-trader-scan.txt: ##[error]Process completed with exit code 1.",
+      "copy-trader-scan/6_Step 2a Scrape + analyze (main pipeline).txt: ##[error]Process completed with exit code 1."
+     ]
+    },
+    "ignored": []
+   }
+  },
+  "summary": "6/6 real markers still detected (audit-drift-telemetry, backfill, weekly-stock-simulation, worldclass-pipeline, db-freshness-guardian, copy-trader-intelligence); gha-failure-digest produces no real hit and its one quoted marker is recorded under quoted_marker_ignored."
+ },
+ "acceptance": {
+  "failed_fetch_jobs_produces_JOBS_QUERY_FAILED": "yes - stubbed 404 through api_json: row findings ['JOBS_QUERY_FAILED','LOG_UNAVAILABLE'], severity MED, jobs_query failed, jobs_query_failed_count 1 (see stubbed_jobs_query_check)",
+  "masked_steps_gone": "yes - key absent from every row in both post-fix censuses and from HIGH_SEVERITY; MASKED_STEP_FAILURE count 0 because the class is deleted",
+  "silent_error_six_real_one_false": "yes - historical run check: 6/6 real, digest ignored; in the local 06:42Z census the digest row was sampled and came back OK with log_hits.quoted_marker_ignored",
+  "query_counts_published": "yes - jobs_query_failed_count and run_query_failed_count in the JSON, markdown header and CLI summary (both 0 in the 432-workflow production run: every query verified)"
+ },
+ "ranking_note": "MASKED_STEP_FAILURE was 0/425 before the change and is deleted after; it never provided coverage. SILENT_ERROR 4 -> 0 in the censuses is a sampling effect (the six real workflows' latest runs were red/in-progress at scan time), not a detector regression: the 6/6 historical check above is the detector's proof."
+}
