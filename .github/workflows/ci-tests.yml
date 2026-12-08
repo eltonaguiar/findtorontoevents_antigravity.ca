@@ -80,7 +80,10 @@ permissions:
 
 # Storm-commit repo: a newer push supersedes the in-flight test run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Push/PR: one queue per ref, tip always gets a verdict (cancel-in-progress:false).
+  # Dispatch: keyed per sha so a manual verification run can neither cancel a
+  # pending push run for the tip nor be cancelled by the next push.
+  group: ci-tests-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
   # Queue on every event. Superseding on pull_request meant a rapid second
   # commit cancelled the first suite before it finished, so the check reported
   # "cancelled" -- which is no verdict at all. main runs used to be killed the

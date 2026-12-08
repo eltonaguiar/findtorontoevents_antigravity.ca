@@ -1,0 +1,95 @@
+name: dispatch fte-registry-changed
+
+# docs/strategy_hub/kyt_preregistrations.json is the source of record. The
+# review repo (eltonaguiar/antigravity_review_Nov192026) keeps a mirror of it
+# and gates every commit against that mirror, so a registry change here makes
+# the review repo red until the mirror catches up.
+#
+# The review repo already listens for `repository_dispatch` of type
+# `fte-registry-changed` and repairs the mirror from the source of record; its
+# 6-hourly schedule is only a net for a dispatch that never arrived. Nothing
+# sent that event, so the net was the fast path and a registry change could sit
+# stale for up to six hours. This workflow is the sender, and it does exactly
+# one thing: one POST. It holds no mirror logic and no copy of the review
+# repo's tools, and it never runs `registry_sync.py` - the gate stays the
+# verifier on the review side.
+#
+# `GITHUB_TOKEN` cannot be used: a dispatch targets a DIFFERENT repository and
+# the token GitHub injects is scoped to this one, so the API rejects it. The
+# secret below is a repo PAT with access to antigravity_review_Nov192026.
+#
+# The `paths:` filter is the throttle: one run per registry change, so there is
+# no extra condition to add inside the job. A failed dispatch is retried twice
+# with backoff; after that the review repo's schedule still repairs the mirror,
+# so this job must not loop forever waiting on it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/strategy_hub/kyt_preregistrations.json
+
+permissions:
+  contents: read
+
+# One dispatch per registry commit, in order. The review side serialises the
+# syncs it receives on its own concurrency group.
+concurrency:
+  group: fte-registry-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch fte-registry-changed to the review repo
+        env:
+          REVIEW_DISPATCH_TOKEN: ${{ secrets.GH_PAT }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TARGET="eltonaguiar/antigravity_review_Nov192026"
+
+          if [ -z "${REVIEW_DISPATCH_TOKEN:-}" ]; then
+            echo "::error::the GH_PAT repo secret is not provisioned (or is empty); a cross-repo repository_dispatch needs a PAT with access to ${TARGET}"
+            exit 1
+          fi
+
+          payload=$(printf '{"event_type":"fte-registry-changed","client_payload":{"source_commit":"%s","source_repo":"%s"}}' \
+            "${SOURCE_COMMIT}" "${SOURCE_REPO}")
+          echo "dispatching fte-registry-changed for source_commit=${SOURCE_COMMIT} (${SOURCE_REPO})"
+
+          # 204 is the only success. 5xx/429/connection failures are worth a
+          # retry; a 4xx from a bad or under-scoped token will not fix itself.
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o /tmp/dispatch_response.json -w '%{http_code}' \
+              -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${REVIEW_DISPATCH_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${TARGET}/dispatches" \
+              -d "${payload}" || echo "000")
+            if [ "${code}" = "204" ]; then
+              echo "dispatch accepted by ${TARGET}: HTTP ${code} on attempt ${attempt}"
+              {
+                echo "### registry dispatch"
+                echo ""
+                echo "- target: \`${TARGET}\`"
+                echo "- event: \`fte-registry-changed\`"
+                echo "- source_commit: \`${SOURCE_COMMIT}\`"
+                echo "- source_repo: \`${SOURCE_REPO}\`"
+                echo "- HTTP: \`${code}\` (attempt ${attempt})"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::warning::dispatch attempt ${attempt} returned HTTP ${code}: $(head -c 500 /tmp/dispatch_response.json 2>/dev/null || true)"
+            case "${code}" in
+              5*|429|000) sleep $((attempt == 1 ? 5 : 15)) ;;
+              *) echo "::error::dispatch rejected with HTTP ${code}; not retrying a non-transient answer"; exit 1 ;;
+            esac
+          done
+
+          echo "::error::could not dispatch fte-registry-changed after 3 attempts; the review repo's 6-hourly schedule will repair the mirror instead"
+          exit 1
