@@ -38,9 +38,12 @@ Runs (both `push` on `main`, success):
 - `47997168216` at `1a509ae` — 135 passed in 3.64 s; 9,331 collected, 0 errors, 12.63 s.
 - `47998695358` at `d52ce105` — 135 passed in 5.60 s; 9,362 collected, 0 errors, 16.74 s;
   the step log carries the rendered summary (`job summary now: 509 bytes`).
+- `47999063999` at `81d85d1` — the tip that carries this document: 135 passed in 5.72 s;
+  9,377 collected, 0 errors, 21.18 s, 806 test files.
 
-The collected count moves as `main` grows (9,331 → 9,348 → 9,362 across three runs in
-thirteen minutes), which is why it is published per run rather than pinned in a doc.
+The collected count moves as `main` grows (9,331 → 9,348 → 9,362 → 9,377 across four
+runs in twenty minutes), which is why it is published per run rather than pinned in a
+doc — **the number to quote is the one in the latest job summary**, not this table.
 
 **135 of 9,362 = 1.44 %.** That is the number the badge now sits next to.
 
