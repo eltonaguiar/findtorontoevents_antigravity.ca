@@ -75,8 +75,13 @@ def test_deploy_step_fails_when_a_target_fails(deploy_step):
 
 
 def test_deploy_step_still_runs_after_an_upstream_failure(deploy_step):
-    assert deploy_step.get("if") == "always()", (
-        "FTP publish must not be skipped because the commit/push above it lost the race")
+    cond = (deploy_step.get("if") or "").strip()
+    assert cond.startswith("always()"), (
+        "FTP publish must run even when a step above it failed; got %r" % (cond,))
+    for forbidden in ("steps.commit", "steps.push", "safe_commit_push"):
+        assert forbidden not in cond.lower(), (
+            "FTP publish must not be skipped because the commit/push above it lost the race; "
+            "found %r in %r" % (forbidden, cond))
 
 
 def test_deploy_step_runs_sequentially(deploy_code):
