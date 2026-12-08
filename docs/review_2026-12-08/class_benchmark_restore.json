@@ -1,0 +1,425 @@
+{
+ "schema": "class-benchmark-restore/v1",
+ "generated_utc": "2026-12-08T05:31:04.247712+00:00",
+ "defect": "Every class benchmarked against SPY: 223 rows retagged '<CLASS> buy-and-hold unavailable - SPY used', 0 of 8 windows varied by class, 46 verdicts flipped (BEATS 85->79).",
+ "drift_identified": {
+  "regeneration": "commit d5f1fd671f1b 'DSR: one versioned implementation, V/n/impl on every row, gate at N=110 and N=296 (#1579)'",
+  "hub_generated_at_at_that_commit": "2026-12-08T03:39:24.443913+00:00",
+  "parent_commit": "55c23c2d0d70 'chore: strategy exploration 2026-12-08T01:23:30Z' hub generated_at 2026-12-08T01:22:32.258004+00:00",
+  "evidence": "parent hub: 0 of 296 rows carried 'unavailable'; hub at d5f1fd67: 223. The regen ran where data/cache/hub_scan/ (gitignored) was absent, so close_series() returned empty and benchmark_vs_spy() fell back to SPY - the fallback was printed but the ranking kept the substituted verdict.",
+  "note": "802f4cf86a79 (04:40Z signal tracker) and f6d939654279 (04:12Z render) both carried the already-broken hub; neither introduced it."
+ },
+ "before": {
+  "hub": "main docs/strategy_hub/strategies_hub.json generated_at 2026-12-08T04:10:54.204315+00:00",
+  "retagged_rows": 223,
+  "class_benchmarks_key": false,
+  "verdict_counts": {
+   "LAGS_BENCHMARK": 135,
+   "BEATS_BENCHMARK": 79,
+   "IS_BENCHMARK": 9
+  },
+  "per_class": {
+   "CRYPTO": {
+    "rows": 50,
+    "beats": 22,
+    "lags": 15,
+    "is_benchmark": 1,
+    "suppressed": 12,
+    "series": []
+   },
+   "MEMECOIN": {
+    "rows": 15,
+    "beats": 3,
+    "lags": 3,
+    "is_benchmark": 0,
+    "suppressed": 9,
+    "series": []
+   },
+   "COMMODITY": {
+    "rows": 24,
+    "beats": 6,
+    "lags": 12,
+    "is_benchmark": 0,
+    "suppressed": 6,
+    "series": []
+   },
+   "BOND": {
+    "rows": 36,
+    "beats": 0,
+    "lags": 27,
+    "is_benchmark": 2,
+    "suppressed": 7,
+    "series": []
+   },
+   "FOREX": {
+    "rows": 31,
+    "beats": 3,
+    "lags": 21,
+    "is_benchmark": 0,
+    "suppressed": 7,
+    "series": []
+   },
+   "EQUITY": {
+    "rows": 49,
+    "beats": 15,
+    "lags": 23,
+    "is_benchmark": 2,
+    "suppressed": 9,
+    "series": []
+   },
+   "ETF": {
+    "rows": 37,
+    "beats": 17,
+    "lags": 14,
+    "is_benchmark": 3,
+    "suppressed": 3,
+    "series": []
+   },
+   "FUTURES": {
+    "rows": 22,
+    "beats": 9,
+    "lags": 8,
+    "is_benchmark": 1,
+    "suppressed": 4,
+    "series": []
+   },
+   "PENNY": {
+    "rows": 16,
+    "beats": 2,
+    "lags": 6,
+    "is_benchmark": 0,
+    "suppressed": 8,
+    "series": []
+   },
+   "OPTIONS": {
+    "rows": 16,
+    "beats": 2,
+    "lags": 6,
+    "is_benchmark": 0,
+    "suppressed": 8,
+    "series": []
+   }
+  }
+ },
+ "after": {
+  "hub": "docs/strategy_hub/strategies_hub.json generated_at 2026-12-08T05:31:04.247712+00:00",
+  "retagged_rows": 0,
+  "class_benchmarks_key": true,
+  "verdict_counts": {
+   "LAGS_BENCHMARK": 123,
+   "BEATS_BENCHMARK": 83,
+   "IS_BENCHMARK": 9
+  },
+  "suppressed_verdicts": 81,
+  "per_class": {
+   "CRYPTO": {
+    "rows": 50,
+    "beats": 19,
+    "lags": 18,
+    "is_benchmark": 1,
+    "suppressed": 12,
+    "series": [
+     "BTC-USD"
+    ]
+   },
+   "MEMECOIN": {
+    "rows": 15,
+    "beats": 3,
+    "lags": 3,
+    "is_benchmark": 0,
+    "suppressed": 9,
+    "series": [
+     "BTC-USD"
+    ]
+   },
+   "COMMODITY": {
+    "rows": 24,
+    "beats": 5,
+    "lags": 13,
+    "is_benchmark": 0,
+    "suppressed": 6,
+    "series": [
+     "GLD"
+    ]
+   },
+   "BOND": {
+    "rows": 36,
+    "beats": 19,
+    "lags": 8,
+    "is_benchmark": 2,
+    "suppressed": 7,
+    "series": [
+     "TLT"
+    ]
+   },
+   "FOREX": {
+    "rows": 31,
+    "beats": 10,
+    "lags": 14,
+    "is_benchmark": 0,
+    "suppressed": 7,
+    "series": [
+     "EURUSD=X"
+    ]
+   },
+   "EQUITY": {
+    "rows": 49,
+    "beats": 11,
+    "lags": 27,
+    "is_benchmark": 2,
+    "suppressed": 9,
+    "series": [
+     "SPY"
+    ]
+   },
+   "ETF": {
+    "rows": 37,
+    "beats": 8,
+    "lags": 23,
+    "is_benchmark": 3,
+    "suppressed": 3,
+    "series": [
+     "SPY"
+    ]
+   },
+   "FUTURES": {
+    "rows": 22,
+    "beats": 6,
+    "lags": 11,
+    "is_benchmark": 1,
+    "suppressed": 4,
+    "series": [
+     "ES=F"
+    ]
+   },
+   "PENNY": {
+    "rows": 16,
+    "beats": 2,
+    "lags": 6,
+    "is_benchmark": 0,
+    "suppressed": 8,
+    "series": [
+     "IWC"
+    ]
+   },
+   "OPTIONS": {
+    "rows": 16,
+    "beats": 0,
+    "lags": 0,
+    "is_benchmark": 0,
+    "suppressed": 16,
+    "series": []
+   }
+  },
+  "class_benchmarks": {
+   "CRYPTO": {
+    "series": "BTC-USD",
+    "label": "BTC buy-and-hold",
+    "rows_with_verdict": 38,
+    "rows_suppressed": 0,
+    "rows_without_window": 12,
+    "published_panel": "docs/strategy_hub/class_benchmarks/BTC-USD_1d.csv",
+    "series_start": "2014-09-17",
+    "series_end": "2026-12-06",
+    "window": "2014-11-06 to 2026-12-05"
+   },
+   "EQUITY": {
+    "series": "SPY",
+    "label": "SPY buy-and-hold",
+    "rows_with_verdict": 40,
+    "rows_suppressed": 0,
+    "rows_without_window": 9,
+    "published_panel": "docs/strategy_hub/class_benchmarks/SPY_1d.csv",
+    "series_start": "1993-01-29",
+    "series_end": "2026-12-04",
+    "window": "1981-01-07 to 2026-12-04"
+   },
+   "ETF": {
+    "series": "SPY",
+    "label": "SPY buy-and-hold",
+    "rows_with_verdict": 34,
+    "rows_suppressed": 0,
+    "rows_without_window": 3,
+    "published_panel": "docs/strategy_hub/class_benchmarks/SPY_1d.csv",
+    "series_start": "1993-01-29",
+    "series_end": "2026-12-04",
+    "window": "1993-01-29 to 2026-12-07"
+   },
+   "FOREX": {
+    "series": "EURUSD=X",
+    "label": "EUR/USD buy-and-hold",
+    "rows_with_verdict": 24,
+    "rows_suppressed": 0,
+    "rows_without_window": 7,
+    "published_panel": "docs/strategy_hub/class_benchmarks/EURUSD_X_1d.csv",
+    "series_start": "2003-12-01",
+    "series_end": "2026-12-06",
+    "window": "1996-10-30 to 2026-12-08"
+   },
+   "COMMODITY": {
+    "series": "GLD",
+    "label": "GLD buy-and-hold",
+    "rows_with_verdict": 18,
+    "rows_suppressed": 0,
+    "rows_without_window": 6,
+    "published_panel": "docs/strategy_hub/class_benchmarks/GLD_1d.csv",
+    "series_start": "2004-11-18",
+    "series_end": "2026-12-04",
+    "window": "1996-10-30 to 2026-12-07"
+   },
+   "BOND": {
+    "series": "TLT",
+    "label": "TLT buy-and-hold",
+    "rows_with_verdict": 29,
+    "rows_suppressed": 0,
+    "rows_without_window": 7,
+    "published_panel": "docs/strategy_hub/class_benchmarks/TLT_1d.csv",
+    "series_start": "2002-07-30",
+    "series_end": "2026-12-04",
+    "window": "2002-07-30 to 2026-12-04"
+   },
+   "FUTURES": {
+    "series": "ES=F",
+    "label": "ES futures buy-and-hold",
+    "rows_with_verdict": 18,
+    "rows_suppressed": 0,
+    "rows_without_window": 4,
+    "published_panel": "docs/strategy_hub/class_benchmarks/ES_F_1d.csv",
+    "series_start": "2000-09-18",
+    "series_end": "2026-12-08",
+    "window": "2000-09-06 to 2026-12-07"
+   },
+   "PENNY": {
+    "series": "IWC",
+    "label": "IWC micro-cap buy-and-hold",
+    "rows_with_verdict": 8,
+    "rows_suppressed": 0,
+    "rows_without_window": 8,
+    "published_panel": "docs/strategy_hub/class_benchmarks/IWC_1d.csv",
+    "series_start": "2005-08-16",
+    "series_end": "2026-12-07",
+    "window": "2009-04-06 to 2026-12-03"
+   },
+   "MEMECOIN": {
+    "series": "BTC-USD",
+    "label": "BTC buy-and-hold",
+    "rows_with_verdict": 6,
+    "rows_suppressed": 0,
+    "rows_without_window": 9,
+    "published_panel": "docs/strategy_hub/class_benchmarks/BTC-USD_1d.csv",
+    "series_start": "2014-09-17",
+    "series_end": "2026-12-06",
+    "window": "2017-11-23 to 2026-12-05"
+   },
+   "OPTIONS": {
+    "series": null,
+    "label": "no class benchmark available",
+    "rows_with_verdict": 0,
+    "rows_suppressed": 8,
+    "rows_without_window": 8,
+    "reason": "an option position has no buy-and-hold series to hold"
+   }
+  }
+ },
+ "class_benchmark_map": {
+  "BOND": [
+   "series",
+   "label"
+  ],
+  "COMMODITY": [
+   "series",
+   "label"
+  ],
+  "CRYPTO": [
+   "series",
+   "label"
+  ],
+  "EQUITY": [
+   "series",
+   "label"
+  ],
+  "ETF": [
+   "series",
+   "label"
+  ],
+  "FOREX": [
+   "series",
+   "label"
+  ],
+  "FUTURES": [
+   "series",
+   "label"
+  ],
+  "MEMECOIN": [
+   "series",
+   "label"
+  ],
+  "PENNY": [
+   "series",
+   "label"
+  ]
+ },
+ "no_class_benchmark": {
+  "OPTIONS": {
+   "reason": "an option position has no buy-and-hold series to hold"
+  },
+  "PREDICTION": {
+   "reason": "a prediction-market contract has no buy-and-hold series to hold"
+  }
+ },
+ "handcheck_pc09": {
+  "why": "a published verdict must be recomputable from the published panel alone",
+  "row_id": "PC-09",
+  "class": "PENNY",
+  "series": "IWC",
+  "window": "2009-12-28 to 2026-01-30",
+  "panel_file": "docs/strategy_hub/class_benchmarks/IWC_1d.csv",
+  "first_date": "2009-12-28",
+  "first_close": 32.208759,
+  "last_date": "2026-01-30",
+  "last_close": 165.78334,
+  "years": 16.09,
+  "hand_bench_ann_pct": 10.7193,
+  "stored_bench_ann_pct": 10.7,
+  "stored_strat_ann_pct": 11.2,
+  "stored_verdict": "BEATS_BENCHMARK",
+  "hand_verdict": "BEATS_BENCHMARK",
+  "match": true
+ },
+ "gates": {
+  "render_gate": "tools/strategy_hub.py:class_benchmark_gate() runs inside render() before any artifact is written; it fails when a class with a declared panel carries 'unavailable'/'SPY used', a suppressed verdict, or a different series. benchmark_vs_spy() no longer substitutes SPY at all.",
+  "published_artifact_gate": "tools/check_class_benchmarks.py (reads only the hub JSON, so it runs in CI without panels)",
+  "tests": "tests/test_class_benchmark_gate.py (17 tests): fallback string rejected, suppressed verdict rejected for mapped classes, OPTIONS exempt, render() raises before writing, artifact gate rejects a substituted hub",
+  "anchors": "tools/ci_anchor_gate.py 4/4 OK: N07 8.6 LAGS, PC-09 10.7 BEATS (IWC), BOND_TLT_TREND -0.1 BEATS (TLT), ETF-SWEEP-1 9.0 BEATS",
+  "panel_freshness": "PASS (0 trades lost, 0 re-dated backwards)",
+  "hub_check": "python tools/strategy_hub.py --check -> 296 strategies, 0 errors"
+ },
+ "regen_fidelity": {
+  "row_count_before": 296,
+  "row_count_after": 296,
+  "rows_added": 0,
+  "rows_removed": 0,
+  "status_changes": 1,
+  "status_change_detail": "exactly one row ELIMINATED -> ACCUMULATING (data-driven ladder pass); CANDIDATE preserved at 19",
+  "pbo_artifact_repair": "the committed docs/strategy_hub/pbo_cscv_matrix.csv did not match its own artifact's sha256 (c7e37f02... vs 88a91e22...), so the regen aborted at the PBO gate; python tools/pbo_cscv_artifact.py --write restored the matrix to the sha the artifact already declared (no pbo change, pbo=0.0)"
+ },
+ "decision_record": {
+  "futures": "FUTURES -> ES=F buy-and-hold (the class trades ES/NQ index futures; ES=F is the instrument itself, not a proxy)",
+  "penny": "PENNY -> IWC micro-cap buy-and-hold (micro-cap equity is the class; SPY was a large-cap index substitution)",
+  "options": "OPTIONS -> no class benchmark. An option position expires; there is nothing to buy and hold, so the verdict is SUPPRESSED and the page says so rather than inventing an excess against SPY.",
+  "source_of_truth": "tools/class_benchmarks.json is read by both the generator and the artifact gate so the mapping cannot drift between them"
+ },
+ "out_of_scope_and_handoff": {
+  "review_site_mirror": "antigravity_review_Nov192026 docs/strategies_hub.json is generated_at 2026-12-07T12:03:56Z, has a review-only status vocabulary (INSUFFICIENT_EVIDENCE) and its own PBO/quarantine gates. It does NOT carry the 223-retag (0 fallback rows), so it was not overwritten here. On its next sync it must (a) be built by this gated generator, (b) copy docs/strategy_hub/class_benchmarks/ (panels + README), and (c) update PLAN/tools/ci_anchor_gate.py PC-09 to 10.7 BEATS and PLAN/tools/verify_anchor_parity.py's TLT/IWC expected values, or its deploy gate will reject the new baseline.",
+  "windows_checkout_quirk": "on a Windows checkout with core.autocrlf=true the committed LF pbo_cscv_matrix.csv is checked out as CRLF, so pbo_gate's raw-byte sha256 rejects it and every local regen aborts at the PBO gate. tools/pbo_cscv_artifact.py --write rewrites the matrix with LF and the regen proceeds. Nothing is committed by that step (content is byte-identical to HEAD). CI/Linux is unaffected because the checkout keeps LF.",
+  "panel_filename_guard": "the new code builds no panel filename from a symbol; the published copy name is declared per class in tools/class_benchmarks.json. tests/test_panel_filename_guard.py::test_repository_is_clean fails only on Windows, because the guard compares Path.relative_to() strings (backslashes) with forward-slash allowlist keys; the panel-filename-guard workflow passes on Linux."
+ },
+ "restoration_parity_vs_pre_drift_hub": {
+  "pre_drift_hub": "commit 55c23c2d docs/strategy_hub/strategies_hub.json generated_at 2026-12-08T01:22:32Z (0 fallback rows)",
+  "classes": "the 7 classes that had panels before the drift (CRYPTO, MEMECOIN, COMMODITY, BOND, FOREX, EQUITY, ETF)",
+  "rows_compared": 189,
+  "verdict_changes": 0,
+  "benchmark_values_moved_over_0_1pp": 29,
+  "why_values_moved": "29 rows have a window that starts before their class panel's first price (the oldest equity rows start 1981; SPY starts 1993). The pre-drift code divided the covered return by the row's LONGER span, deflating the baseline (EQ-01 bench 6.3 vs 8.6 now). The benchmark is now annualised over the span it actually covers and the row stamps bench_window when that differs. No verdict flips: 0 changes across 189 rows."
+ }
+}
