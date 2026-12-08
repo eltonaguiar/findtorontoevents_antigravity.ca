@@ -1,46 +1,36 @@
 {
-  "generated_at": "2026-12-07T22:59:17.650532+00:00",
+  "generated_at": "2026-12-08T01:24:00.938525+00:00",
   "model_type": "xgboost",
-  "training_samples": 271,
+  "training_samples": 274,
   "all_zero_warning": false,
   "importances": {
-    "strategy_forward_n": 0.566008,
-    "volume_ratio": 0.254437,
-    "confidence": 0.117203,
-    "strategy_forward_wr": 0.062352,
+    "tp_distance_pct": 0.553856,
+    "volume_ratio": 0.227867,
+    "confidence": 0.139511,
+    "sl_distance_pct": 0.078766,
     "direction_market_alignment": 0.0,
-    "sl_distance_pct": 0.0,
-    "tp_distance_pct": 0.0,
     "rr_asymmetry": 0.0,
-    "hour_utc": 0.0
+    "strategy_forward_wr": 0.0
   },
   "top_10": [
     {
-      "feature": "strategy_forward_n",
-      "importance": 0.566008
+      "feature": "tp_distance_pct",
+      "importance": 0.553856
     },
     {
       "feature": "volume_ratio",
-      "importance": 0.254437
+      "importance": 0.227867
     },
     {
       "feature": "confidence",
-      "importance": 0.117203
-    },
-    {
-      "feature": "strategy_forward_wr",
-      "importance": 0.062352
-    },
-    {
-      "feature": "direction_market_alignment",
-      "importance": 0.0
+      "importance": 0.139511
     },
     {
       "feature": "sl_distance_pct",
-      "importance": 0.0
+      "importance": 0.078766
     },
     {
-      "feature": "tp_distance_pct",
+      "feature": "direction_market_alignment",
       "importance": 0.0
     },
     {
@@ -48,19 +38,25 @@
       "importance": 0.0
     },
     {
-      "feature": "hour_utc",
+      "feature": "strategy_forward_wr",
       "importance": 0.0
     }
   ],
   "low_importance": [
     "direction_market_alignment",
-    "sl_distance_pct",
-    "tp_distance_pct",
     "rr_asymmetry",
-    "hour_utc"
+    "strategy_forward_wr"
   ],
-  "redundant_pairs": [],
-  "drop_candidates": [],
+  "redundant_pairs": [
+    {
+      "feature_a": "direction_market_alignment",
+      "feature_b": "sl_distance_pct",
+      "correlation": 0.8545
+    }
+  ],
+  "drop_candidates": [
+    "direction_market_alignment"
+  ],
   "boruta_selection": {
     "applied": false,
     "selected_features": null,
