@@ -72,3 +72,32 @@ A monitor reporting a failure is not a masked failure.
 - Full census re-run against `main`: see
   `docs/review_2026-12-08/fetch_jobs_tri_state_and_masked_detector_retired.json`
   for the before/after distribution and the per-row evidence.
+
+## Census, before and after (same args as `gha-workflow-audit.yml`)
+
+| run | code | workflows | HIGH | MED | MASKED_STEP_FAILURE | `masked_steps` rows | SILENT_ERROR |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| production `48002465518` (06:32Z) | pre-fix | 430 | 11 | 2 | 0 | 0 | 4 |
+| local 06:42Z on `d71f98bd` | post-fix | 430 | 9 | 1 | deleted | key absent | 0 |
+| production `48004676381` (06:49Z) | post-fix | 432 | 9 | 2 | deleted | key absent | 0 |
+
+- **`masked_steps` is gone** from every row in both post-fix censuses (and from
+  `HIGH_SEVERITY`); the key does not exist any more, so nobody can read it as
+  "0 masked failures".
+- **`JOBS_QUERY_FAILED` and `RUN_QUERY_FAILED` are both published** as
+  `*_query_failed_count` in the JSON, the markdown header and the CLI summary.
+  Both were 0 in the 432-workflow production run: every query verified.
+- **The digest false positive is fixed in production terms.** In the pre-fix
+  census `GHA Failure Digest` was HIGH `SILENT_ERROR` with two hits of
+  `0_digest.txt: ##[error]The operation was canceled.` (trailing backtick). In the
+  post-fix local census the same row is **OK** and the marker is recorded under
+  `log_hits.quoted_marker_ignored`.
+- **`SILENT_ERROR` is 0 in both post-fix censuses because the class was not
+  sampleable at scan time, not because the detector weakened.** The census only
+  log-scans green latest runs; at 06:42-06:50Z the six real workflows' latest runs
+  were red or still in progress. Re-running the unchanged detector against the
+  exact logs cited for the 7 hits gives **6/6 real** (audit-drift-telemetry,
+  backfill, weekly-stock-simulation, worldclass-pipeline, db-freshness-guardian,
+  copy-trader-intelligence) and **0 real + 1 ignored** for gha-failure-digest.
+
+Evidence JSON: `docs/review_2026-12-08/fetch_jobs_tri_state_and_masked_detector_retired.json`.

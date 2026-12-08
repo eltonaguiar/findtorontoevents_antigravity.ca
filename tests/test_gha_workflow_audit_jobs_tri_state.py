@@ -61,7 +61,7 @@ def _failed_run(run_id=555):
     }
 
 
-def _run_audit(monkeypatch, tmp_path, *, runs_result, jobs_result, do_logs=False, log_sample=0):
+def _run_audit(monkeypatch, tmp_path, *, runs_result, jobs_result, do_logs=False, log_sample=0, log_zip=None):
     wf = {
         "id": 42,
         "name": "Stub Workflow",
@@ -85,6 +85,9 @@ def _run_audit(monkeypatch, tmp_path, *, runs_result, jobs_result, do_logs=False
         return jobs_result
 
     monkeypatch.setattr(audit_mod, "fetch_jobs", fake_fetch_jobs)
+    # No network: a flagged row is log-scanned even with do_logs=False, so the
+    # download must be stubbed (None = log unavailable).
+    monkeypatch.setattr(audit_mod, "fetch_log_zip", lambda *a, **k: log_zip)
 
     return audit_mod.audit(
         repo="owner/repo",
@@ -245,10 +248,10 @@ def test_quoted_only_hit_does_not_raise_silent_error(monkeypatch, tmp_path):
     run["conclusion"] = "success"
 
     zf = _log_zip(TS + "##[error]Process completed with exit code 1.`")
-    monkeypatch.setattr(audit_mod, "fetch_log_zip", lambda *a, **k: zf)
 
     result = _run_audit(
-        monkeypatch, tmp_path, runs_result=[run], jobs_result=[], do_logs=True, log_sample=1
+        monkeypatch, tmp_path, runs_result=[run], jobs_result=[], do_logs=True, log_sample=1,
+        log_zip=zf,
     )
     row = result["workflows"][0]
     assert "SILENT_ERROR" not in row["findings"]
