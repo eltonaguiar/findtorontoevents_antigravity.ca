@@ -216,14 +216,6 @@ jobs:
           pip install yfinance 2>/dev/null || true
           python genome/dna_winner_mutations.py --interval 1h --output genome/data/dna_winner_picks.json || echo "::warning::DNA winner mutations failed"
 
-      - name: Run MACD DNA Mutations
-        run: |
-          python genome/dna_macd_mutations.py --interval 1h --output genome/data/macd_mutation_picks.json || echo "::warning::MACD mutations failed"
-
-      - name: Run DNA Pumpwatch Mutations
-        run: |
-          python genome/dna_pumpwatch_mutations.py --interval 1h --output genome/data/pumpwatch_mutation_picks.json || echo "::warning::Pumpwatch mutations failed"
-
       - name: Run DNA Signal Engine Mutations
         run: |
           python genome/dna_signal_engine_mutations.py --interval 1h --output genome/data/signal_engine_mutation_picks.json || echo "::warning::Signal engine mutations failed"

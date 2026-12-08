@@ -41,6 +41,12 @@ INVERSE_CONFIDENCE_HIGH = 0.65
 
 def load_closed_picks() -> list[dict]:
     """Load recent_closed picks from dashboard payload."""
+    if not DASHBOARD_PAYLOAD.exists():
+        # audit_trail/data/dashboard_payload.json is gitignored live state
+        # (.gitignore:223), so it is absent on a fresh CI checkout. Say so
+        # explicitly instead of raising FileNotFoundError into the caller.
+        print(f"[INFO] {DASHBOARD_PAYLOAD} not in checkout (gitignored live state) - no closed picks to invert")
+        return []
     with open(DASHBOARD_PAYLOAD, "r", encoding="utf-8") as f:
         data = json.load(f)
     picks = data.get("picks", {}).get("recent_closed", [])
