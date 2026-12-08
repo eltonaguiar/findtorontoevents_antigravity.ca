@@ -31,9 +31,24 @@ commit in that window went red.
 The sender holds no mirror logic, never runs `registry_sync.py`, and never
 writes to the review repo's files: the review gate stays the verifier.
 
-## How it was verified
+## How it was verified (production, 2026-12-08)
 
-See the kanban card `t_54119c32` and the run ids recorded there — the dispatch
-workflow's own run, the review-repo `registry sync` run with
-`event=repository_dispatch` it produced, and the review `hardening gates` run
-that followed the sync commit.
+| step | run / commit | result |
+|------|--------------|--------|
+| FTE push touching the registry | `062ed43` committed 06:39:06Z | also added this workflow, so the push was the live test |
+| sender workflow | [48003982338](https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/48003982338) | green; log prints `dispatching fte-registry-changed for source_commit=062ed430741c36f096b0bcbfd03bb9013ef7e31d` then `dispatch accepted by eltonaguiar/antigravity_review_Nov192026: HTTP 204 on attempt 1` at 06:39:13Z |
+| review `registry sync` | [48003997065](https://github.com/eltonaguiar/antigravity_review_Nov192026/actions/runs/48003997065), `event=repository_dispatch`, created 06:39:17Z | green in 24 s; `- FTE dispatch says its registry moved to: 062ed430…`; mirror 22,225 B -> 22,679 B, gate **IN SYNC** before the commit and again after the push; pushed `7a6fa89` |
+| review `hardening gates` | [48004219492](https://github.com/eltonaguiar/antigravity_review_Nov192026/actions/runs/48004219492) on `aae02a33` (one commit after the sync) | green |
+
+End to end: commit -> review-repo sync run created in 11 s, well inside the
+"~1 min" target.
+
+Note on the "following gates run": a push made with `GITHUB_TOKEN` does not
+create workflow runs (GitHub's recursion guard), so the sync commit `7a6fa89`
+itself triggers no `hardening gates` run. The sync job therefore gates the
+pushed tree in-job (step 9, `IN SYNC`), and the first separate `hardening gates`
+run is the next human push, which is green above. That is the same behaviour the
+review card relied on when it proved the repair.
+
+The commit that added this note (touching only `updates/`) produced no
+`dispatch fte-registry-changed` run — the `paths:` filter is the throttle.
