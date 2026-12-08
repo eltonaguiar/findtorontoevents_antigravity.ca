@@ -1,0 +1,139 @@
+{
+  "card": "t_112f90fe",
+  "issue": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/issues/1551",
+  "base_sha": "e2cda92b5d29",
+  "date": "2026-12-08",
+  "defect": "enhanced_strategies.py calls pd.* with pandas never imported; 10 strategies merged into live CRYPTO_STRATEGIES",
+  "method": "sys.settrace('exception') records exceptions a handler swallows; stub OHLCV frames",
+  "before_fix": {
+    "pandas_imported_in_module": false,
+    "pd_in_callable_globals": false,
+    "registry_size": 10,
+    "nameerror_events_swallowed": 33,
+    "per_strategy": {
+      "rsi_mean_reversion_optimized": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 8,
+        "first_line": 142
+      },
+      "connors_rsi2": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 8,
+        "first_line": 237
+      },
+      "anti_confluence_contrarian": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 0,
+        "first_line": null
+      },
+      "keltner_chop_scalper": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 8,
+        "first_line": 425
+      },
+      "time_filtered_momentum": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 0,
+        "first_line": null
+      },
+      "star_symbol_tracker": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 1,
+        "first_line": 624
+      },
+      "fear_greed_roc_spike": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 0,
+        "first_line": null
+      },
+      "volatility_contraction_breakout": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 8,
+        "first_line": 820
+      },
+      "cme_gap_fill": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 0,
+        "first_line": null
+      },
+      "stop_hunt_reversal": {
+        "returned": 0,
+        "raised_to_caller": null,
+        "swallowed_nameerror_events": 0,
+        "first_line": null
+      }
+    },
+    "silent_zero_with_hidden_nameerror": [
+      "connors_rsi2",
+      "keltner_chop_scalper",
+      "rsi_mean_reversion_optimized",
+      "star_symbol_tracker",
+      "volatility_contraction_breakout"
+    ]
+  },
+  "after_fix": {
+    "pandas_imported_in_module": true,
+    "nameerror_events_swallowed": 0,
+    "per_strategy_returns": {
+      "rsi_mean_reversion_optimized": 0,
+      "connors_rsi2": 0,
+      "anti_confluence_contrarian": 0,
+      "keltner_chop_scalper": 0,
+      "time_filtered_momentum": 0,
+      "star_symbol_tracker": 0,
+      "fear_greed_roc_spike": 0,
+      "volatility_contraction_breakout": 0,
+      "cme_gap_fill": 0,
+      "stop_hunt_reversal": 0
+    }
+  },
+  "scanner_behaviour": {
+    "verdict": "silently skipped, not crashed",
+    "path": [
+      "alpha_engine/crypto_strategies.py:4384-4388 merges ENHANCED_STRATEGIES into CRYPTO_STRATEGIES behind except ImportError: pass (cannot fire: annotations deferred)",
+      "alpha_engine/scanner.py:2321-2322 calls func(data, context=context)",
+      "alpha_engine/enhanced_strategies.py:141-142 (and the same pattern in every strategy) wraps each symbol in try/except Exception: continue",
+      "alpha_engine/scanner.py:2376 prints '[<name>] -> 0 signal(s)'; the ERROR branch at 2377-2378 never fires because nothing propagates"
+    ],
+    "observed_artifact": "[<strategy>] -> 0 signal(s) for each of the ten"
+  },
+  "coverage": {
+    "picks_attributed_to_any_of_the_ten": 0,
+    "expired_picks_archive_rows": 29689,
+    "closed_picks_rows": 502,
+    "active_picks_rows": 59,
+    "note": "raw-string matches for 'time_filtered_momentum' are confluence_reason metadata; 'connors_rsi2' matches are futures_connors_rsi2 / connors_williams_hybrid"
+  },
+  "ruff_f821": {
+    "before_total": 224,
+    "after_total": 170,
+    "enhanced_strategies_before": 32,
+    "enhanced_strategies_after": 0,
+    "scanner_before": 22,
+    "scanner_after": 0,
+    "baseline": ".github/f821_baseline.json"
+  },
+  "extra_defects_fixed": [
+    "package-layout ImportError fallback left rsi/ema/atr/adx/sma/bollinger_bands/volume_ratio unbound and ALL_SYMBOLS a list",
+    "anti_confluence_contrarian: bollinger_bands(std_dev=...) -> TypeError (param is num_std)",
+    "anti_confluence_contrarian: bb['mid'] -> KeyError (indicator returns 'middle')",
+    "scanner.py: undefined logger (5), log (2), symbol (2), urllib (8), _HAS_STRATEGY_LEADERBOARD/_update_leaderboard/_apply_leaderboard (5)"
+  ],
+  "gate": {
+    "tool": "tools/f821_gate.py",
+    "ci": ".github/workflows/ci.yml step 'Lint \u2014 undefined names (ruff F821, pinned baseline)'",
+    "tests": [
+      "tests/test_enhanced_strategies_registry_callable.py",
+      "tests/test_f821_gate.py"
+    ]
+  }
+}

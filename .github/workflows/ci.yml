@@ -7,6 +7,7 @@
 #          Python compiles — every tracked .py except a short, commented exclusion list
 #          all workflow YAMLs are valid YAML with a trigger and jobs
 #          Python style (ruff E9/F63/F7) on the .py files a push touched, when it touched any
+#          undefined names (ruff F821) across the whole tree, against a pinned baseline
 #
 # Every lint gate writes its own count to the run summary, and a closing step states the
 # boundary. "CI green" therefore means "these gates ran and these are their counts", never
@@ -286,6 +287,25 @@ jobs:
           printf '  %s\n' $files
           python3 -m ruff check --select E9,F63,F7 --output-format=concise $files
           echo "- **Python style (ruff E9,F63,F7):** ran on $(printf '%s\n' $files | wc -l) changed .py file(s) (base=$base)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lint — undefined names (ruff F821, pinned baseline)
+        # The only gate here that can see a name that is referenced but never bound.
+        # py_compile passes it (the file parses), the style gate only looks at the files
+        # a push touched, and the pytest suites never import most modules -- so a
+        # NameError inside a `try/except Exception: continue` is invisible to all three.
+        #
+        # That is how ten ENHANCED_STRATEGIES entries shipped dead (issue #1551): pandas
+        # was never imported, every call returned [] silently, and the module imported
+        # cleanly because `from __future__ import annotations` keeps the pd annotations
+        # unevaluated. Same shape: `bx_picks`, and scanner.py's undefined `logger` /
+        # `_HAS_STRATEGY_LEADERBOARD` (the latter a bare `if`, so it aborted main()).
+        #
+        # Baseline, not zero tolerance: ~170 findings remain across ~8,000 tracked .py
+        # files and a handful are annotation/scope artefacts. `.github/f821_baseline.json`
+        # pins them by (file, name) count; any NEW pair or any increase fails the job.
+        # Fix findings, then `python3 tools/f821_gate.py --write-baseline`; stale entries
+        # are printed as a notice so the pin cannot rot silently.
+        run: python3 tools/f821_gate.py --check
 
       - name: Coverage note — what "CI green" does and does not mean
         # Always runs so the reader sees the boundary even when a gate above failed.

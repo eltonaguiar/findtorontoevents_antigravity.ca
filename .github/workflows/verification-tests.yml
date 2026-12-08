@@ -17,7 +17,9 @@
 #   3. the claim-retirement change itself (4f740be3a73, PR #1097), merged ungated.
 #
 # WHY THE WORKFLOW IS NAMED "Consistency Guards" AND NOT "Verification Tests"
-# It runs ELEVEN files (the guard set in GUARD_FILES below, ~135 assertions, ~5 s).
+# It runs THIRTEEN files (the guard set in GUARD_FILES below); the job
+# summary publishes the executed list, the collected count and the
+# pass/deselect counts.
 # The repo holds ~800 tests/test_*.py files and no workflow executed the other
 # ~790; a badge reading "Verification Tests / success" therefore claimed a suite
 # result it never measured (audit 2026-12-08, issue #1551). The rename makes the
@@ -95,6 +97,17 @@ name: Consistency Guards
       # editing either must re-run the gate (a guard outside CI guards nothing).
       - '.github/scripts/push_with_cadence_backoff.sh'
       - 'tests/test_push_with_cadence_backoff.py'
+      # The undefined-name guard: ten ENHANCED_STRATEGIES entries shipped dead because
+      # nothing exercised them and pandas was never imported. Re-run on the module, the
+      # indicators/config it resolves, the registry it merges into, and the F821 gate.
+      - 'tests/test_enhanced_strategies_registry_callable.py'
+      - 'alpha_engine/enhanced_strategies.py'
+      - 'alpha_engine/indicators.py'
+      - 'alpha_engine/config.py'
+      - 'alpha_engine/crypto_strategies.py'
+      - 'tests/test_f821_gate.py'
+      - 'tools/f821_gate.py'
+      - '.github/f821_baseline.json'
       # Editing this gate must re-run it.
       - '.github/workflows/verification-tests.yml'
   push:
@@ -130,6 +143,14 @@ name: Consistency Guards
       - 'tests/test_collect_test_inventory.py'
       - '.github/scripts/push_with_cadence_backoff.sh'
       - 'tests/test_push_with_cadence_backoff.py'
+      - 'tests/test_enhanced_strategies_registry_callable.py'
+      - 'alpha_engine/enhanced_strategies.py'
+      - 'alpha_engine/indicators.py'
+      - 'alpha_engine/config.py'
+      - 'alpha_engine/crypto_strategies.py'
+      - 'tests/test_f821_gate.py'
+      - 'tools/f821_gate.py'
+      - '.github/f821_baseline.json'
       - '.github/workflows/verification-tests.yml'
   workflow_dispatch:
 
@@ -152,11 +173,13 @@ jobs:
       # The guard set, defined ONCE. Both the pytest run and the collect-only
       # measurement expand this variable, so the counts in the job summary can
       # never describe a different list than the one executed.
-      # These eleven files are fast (~5 s in CI) and they guard exactly the
-      # drift class this repo keeps finding: claim polarity, capacity model,
-      # tally consistency, PMC promotion flags, dossier citations, coverage
-      # labels, coverage caveats, the excluded-cohort summary + wiring, and the
-      # audit-dashboard push backoff's cadence floor.
+      # These thirteen files are fast (~9 s in CI) and they guard exactly the drift
+      # class this repo keeps finding: claim polarity, capacity model, tally
+      # consistency, PMC promotion flags, dossier citations, coverage labels,
+      # coverage caveats, the excluded-cohort summary + wiring, the audit-dashboard
+      # push backoff's cadence floor, and (2026-12-08) undefined names in the live
+      # strategy registry -- ten ENHANCED_STRATEGIES entries called pd.* without
+      # importing pandas and were dead on every call.
       GUARD_FILES: >-
         tests/test_verify_peer_claims.py
         tests/test_capacity_model.py
@@ -169,6 +192,8 @@ jobs:
         tests/test_excluded_rows_wiring.py
         tests/test_check_excluded_summary.py
         tests/test_push_with_cadence_backoff.py
+        tests/test_enhanced_strategies_registry_callable.py
+        tests/test_f821_gate.py
     steps:
       - name: Checkout
         # Depth-1 clone. A full-history fetch of this ~500MB repo does not
