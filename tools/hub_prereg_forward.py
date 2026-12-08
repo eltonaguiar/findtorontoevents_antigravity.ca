@@ -38,6 +38,7 @@ import pandas as pd  # noqa: E402
 
 import ta_candle_sweep as sweep  # noqa: E402
 from hub_variation_lab import COST, bonferroni_t, fetch, metrics, z_fade  # noqa: E402
+import trade_unit  # noqa: E402  TD-1: the ONE place a trade is counted
 import hermes_z_fade_vix25 as vixfade  # noqa: E402  the exact generator behind HEN-Z_FADE_200_09_VIX25
 
 #: Families this runner can measure. An unknown family is REFUSED rather than skipped:
@@ -54,6 +55,13 @@ def load_defs(path=DEFS):
     """Load and validate the registry; refuse a registration that trails its data."""
     with open(path) as fh:
         d = json.load(fh)
+    # The gate fixes thresholds; TD-1 fixes what one trade is. Measuring under an
+    # undeclared unit is the defect this guard closes: the same rule text produced 56
+    # and 224 trades under two readings, which flipped min_closed_trades.
+    unit_errors = trade_unit.validate_registry(d)
+    if unit_errors:
+        raise SystemExit("registry is not TD-1 conformant:\n  - "
+                         + "\n  - ".join(unit_errors))
     tests = d.get("tests") or []
     if not tests:
         raise SystemExit("no registered tests in %s" % path)
@@ -164,14 +172,32 @@ def _check_entry_filter(test):
                          % (test["id"], test["family"]))
 
 
+def trade_unit_fields(unit):
+    """The TD-1 block every forward row carries.
+
+    n_round_trips is the count the gate reads; n_legs is printed beside it so a
+    multi-leg rule is never compared to a single-leg rule on one n line; the open
+    count says how many episodes were censored rather than silently dropped.
+    """
+    return {"trade_definition": unit["trade_definition"],
+            "n_round_trips": unit["n_round_trips"],
+            "n_legs": unit["n_legs"],
+            "n_open_censored": unit["n_open_censored"],
+            "legs_per_trip": unit["legs_per_trip"],
+            "trade_unit_violations": unit["violations"],
+            "n_trade_unit_violations": unit.get("n_violations", len(unit["violations"]))}
+
+
 def _verdict(n, mean, t, pf, gate, trials):
     """Read the gate that was filed before the data. This never invents a threshold."""
     gate = normalize_gate(gate)
     t_min = max(float(gate["t_min"]), bonferroni_t(trials))
     if n == 0:
-        return "INSUFFICIENT_N (0/%d closed forward trades)" % gate["min_n"]
+        return ("INSUFFICIENT_N (0/%d closed forward round trips, %s)"
+                % (gate["min_n"], trade_unit.TRADE_DEFINITION_ID))
     if n < gate["min_n"]:
-        return "INSUFFICIENT_N (%d/%d closed forward trades)" % (n, gate["min_n"])
+        return ("INSUFFICIENT_N (%d/%d closed forward round trips, %s)"
+                % (n, gate["min_n"], trade_unit.TRADE_DEFINITION_ID))
     fails = []
     if (mean or 0) <= float(gate.get("min_net_pct", 0)):
         fails.append("net %+.3f%% is not above cost" % (mean or 0))
@@ -386,11 +412,14 @@ def measure(test, cache, trials):
             if vix is None:
                 continue
             for x in vixfade.z_fade_vix(df, vix, lb, th, cost, vix_cap, after=start):
-                trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
+                # A generator that names its own instrument keeps it: overwriting the
+                # symbol would merge the legs of a multi-leg rule into one instrument and
+                # silently turn its round trips into a compound of unrelated legs.
+                trades.append(dict(x, symbol=x.get("symbol") or sym, cost_bps_rt=cost))
             st = forward_state_vix(df, vix, lb, th, start, vix_cap)
         else:
             for x in z_fade(df, lb, th, cost, after=start):
-                trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
+                trades.append(dict(x, symbol=x.get("symbol") or sym, cost_bps_rt=cost))
             st = forward_state(df, lb, th, start)
         if st:
             opens.append(dict(st, symbol=sym))
@@ -399,10 +428,12 @@ def measure(test, cache, trials):
     # the row's ledger (entry-date sorted) and -26.6% in symbol order. Compounded return
     # is order-invariant; drawdown is not.
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
-    m = metrics(trades)
+    unit = trade_unit.summarize(trades)
+    # The gate reads ROUND TRIPS (TD-1), not legs: a 4-leg rebalance is one trade.
+    m = metrics(unit["metric_rows"])
     g = normalize_gate(test['gate'])
     t_min = max(float(g['t_min']), bonferroni_t(trials))
-    n = m.get('n') or 0
+    n = unit["n_round_trips"]
     mean, t, pf = m.get('mean_net_pct'), m.get('t'), m.get('pf')
     verdict = _verdict(n, mean, t, pf, g, trials)
     return {'id': test['id'], 'family': test['family'], 'params': test['params'],
@@ -417,6 +448,7 @@ def measure(test, cache, trials):
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
             "first": m.get("first"), "last": m.get("last"),
+            **trade_unit_fields(unit),
             "open_positions": opens, "verdict": verdict, "errors": errors,
             "trades": trades}
 
@@ -454,9 +486,10 @@ def measure_kyt(test, cache, trials):
         except Exception as e:  # a missing symbol must not silently shrink the test
             errors.append("%s: %s" % (sym, e))
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
-    m = metrics(trades)
+    unit = trade_unit.summarize(trades)
+    m = metrics(unit["metric_rows"])
     g = normalize_gate(test["gate"])
-    n = m.get("n") or 0
+    n = unit["n_round_trips"]
     mean, t, pf = m.get("mean_net_pct"), m.get("t"), m.get("pf")
     return {"id": test["id"], "family": test["family"], "params": p,
             "asset_class": test.get("asset_class"), "universe": test["universe"],
@@ -469,6 +502,7 @@ def measure_kyt(test, cache, trials):
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
             "first": m.get("first"), "last": m.get("last"),
+            **trade_unit_fields(unit),
             "open_positions": opens, "verdict": _verdict(n, mean, t, pf, g, trials),
             "errors": errors, "trades": trades}
 
@@ -490,6 +524,34 @@ def publish(entries):
         s = {"agent": "prereg", "id": test["id"], "name": _label(test)}
         recs.append(hub._trade_row(s, x, i))
     return hub.publish_db(recs, [])
+
+
+def check_family_trials(trials_by_family, declared):
+    """Bind the COMPUTED Bonferroni denominator to the DECLARED one.
+
+    `multiple_testing.family_trials` is published in the registry but nothing else in
+    the tree reads it, so the two derivations of one quantity could diverge silently -
+    the renderer would keep publishing a bar the registry does not claim. Compare them
+    per family and refuse to render on any disagreement.
+
+    Raises SystemExit naming every family that disagrees, with both numbers.
+    """
+    problems = []
+    declared = declared or {}
+    for fam in sorted(set(trials_by_family) | set(declared)):
+        computed = trials_by_family.get(fam, 0)
+        want = declared.get(fam)
+        if want is None:
+            problems.append("%s: computed %d, but the registry declares no family_trials "
+                            "entry" % (fam, computed))
+        elif int(want) != computed:
+            problems.append("%s: family_trials=%s but active_tests_per_family + "
+                            "retired_trials_counted = %d" % (fam, want, computed))
+    if problems:
+        raise SystemExit(
+            "multiple_testing.family_trials disagrees with the computed denominator "
+            "(fix the registry, or the retired map, before publishing):\n  "
+            + "\n  ".join(problems))
 
 
 def main():
@@ -514,6 +576,22 @@ def main():
     trials_by_family = {}
     for t in tests:
         trials_by_family[t["family"]] = trials_by_family.get(t["family"], 0) + 1
+    # A RETIRED test was still a filed hypothesis, so it stays in its family's Bonferroni
+    # denominator even though it is no longer measured. Retiring KYT-05R took z_fade from 5
+    # filed trials to 4, which moved bonferroni_t from 2.58 to 2.50 for the tests that filed a
+    # 2.24 bar - i.e. a smaller denominator would have lowered the significance bar for the
+    # survivors of the very trial it replaced. The registry declares the retired entries in
+    # multiple_testing.retired_trials_counted; count them back in.
+    retired = (d.get("multiple_testing") or {}).get("retired_trials_counted") or {}
+    for rid, fam in retired.items():
+        if rid in {t["id"] for t in tests}:
+            continue          # still live: already counted above
+        trials_by_family[fam] = trials_by_family.get(fam, 0) + 1
+    # Two derivations of one number is a defect waiting to happen: this file computes
+    # the denominator, the registry declares it, and nothing else reads the declaration.
+    # Refuse to render when they disagree.
+    check_family_trials(trials_by_family,
+                        (d.get("multiple_testing") or {}).get("family_trials"))
     out = {"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "schema": "strategy-hub-prereg-forward/v1",
            "registered_at": d.get("registered_at"),
@@ -528,9 +606,15 @@ def main():
         for i, x in enumerate(trades):
             entries.append((r, x, i))
         out["tests"].append(r)
-        print("%s %s: n=%d open=%d mean=%s t=%s PF=%s -> %s"
-              % (r["id"], r["family"], r["n"], len(r["open_positions"]),
+        print("%s %s: n_round_trips=%d n_legs=%d censored=%d open=%d mean=%s t=%s "
+              "PF=%s -> %s"
+              % (r["id"], r["family"], r["n_round_trips"], r["n_legs"],
+                 r["n_open_censored"], len(r["open_positions"]),
                  r["mean_net_pct"], r["t"], r["pf"], r["verdict"]))
+        for v in r["trade_unit_violations"]:
+            print("   TD-1 VIOLATION overlapping episodes on %s: %s exits %s, %s enters %s"
+                  % (v["symbol"], v["first"], v["first_exit"], v["second"],
+                     v["second_entry"]))
         for e in r["errors"]:
             print("   FETCH FAILED", e)
     fams = sorted({t["family"] for t in tests})
@@ -540,6 +624,13 @@ def main():
                                 if t['family'] == f),
                              bonferroni_t(trials_by_family[f]))) for f in fams)
     out["caveats"] = [
+        "The trade unit is %s (registry trade_definition): one trade = one round trip "
+        "(entry to exit, no overlap; a signal while in a position is ignored), a timeout "
+        "exit is a closed trade, an episode still open at the sample end is censored and "
+        "counts in no statistic, and a multi-leg rule counts ONE round trip with its legs "
+        "reported as n_legs. min_closed_trades is compared to n_round_trips, so a 4-leg "
+        "rebalance is never compared to a single-leg rule on the same n line."
+        % d.get("trade_definition", {}).get("id", "TD-1"),
         "This is the only out-of-sample read on the page: the rule, the universe and the gate were filed before the first forward bar.",
         "An empty row is not a negative result. Up to %d closed forward trades are needed before a gate can say anything; a position that is open now contributes nothing to any number." % min_n,
         "The t gate is Bonferroni-corrected within each family (%s), not across the page: a FOREX z-fade test and a crypto breakout test are not competing variants of one idea." % ", ".join("%s %.2f" % kv for kv in fam_bar),

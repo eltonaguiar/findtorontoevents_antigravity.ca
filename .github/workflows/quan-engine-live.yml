@@ -35,6 +35,11 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
+          # NOTE: `audit_trail` and `paper_trading` MUST stay in this list.
+          # Omitting them is not a slow path, it is a silent no-op: audit_push
+          # catches the ImportError, logs `status: skip`, exits 0, and the run
+          # commits nothing (see issue #1564). paper_trading feeds the
+          # CorrHMATrend/mean-reversion strategies in quan_engine/strategy_pool.py.
           sparse-checkout: |
             .github
             quan_engine
@@ -42,6 +47,8 @@ jobs:
             baby_strategies
             ml_battleground
             alpha_engine
+            audit_trail
+            paper_trading
             data
 
       - name: Set up Python
@@ -52,7 +59,9 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: pip install numpy pandas scipy requests yfinance
+        # pymysql is required by the audit-trail MySQL dual-write; installing it here
+        # keeps the verify step deterministic instead of pip-installing at runtime.
+        run: pip install numpy pandas scipy requests yfinance pymysql
 
       - name: Run QuanEngine scanner
         run: |
@@ -64,6 +73,7 @@ jobs:
 
       - name: Push picks to audit trail
         env:
+          PYTHONPATH: ${{ github.workspace }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python quan_engine/audit_push.py
@@ -95,7 +105,11 @@ jobs:
           git add quan_engine/data/active_signals.json quan_engine/data/market_analysis.json || true
           git add quan_engine/data/*.json || true
           git add quan_engine/data/quan_engine.db || true
-          git add data/audit_trail.db data/audit_trail.db-wal data/audit_trail.db-shm || true
+          # data/audit_trail.db is gitignored (**/*.db in .gitignore) — `git add` on it
+          # stages nothing, so the old line here was a permanent no-op (issue #1564 E).
+          # Persistence is MySQL (audit_trail/recorder.py dual-write); the dedicated
+          # verify step below proves each cycle's rows landed. See
+          # docs/AUDIT_TRAIL_PERSISTENCE_DECISION_2026-12-08.md.
 
           if git diff --cached --quiet; then
             echo "No changes to commit"
@@ -122,6 +136,23 @@ jobs:
             # (replaces the inline 7-retry loop with manual conflict resolution)
             bash .github/scripts/safe_push.sh
           fi
+
+      - name: Verify audit trail persisted to MySQL
+        # Issue #1564 item E: the audit trail cannot live in git (data/audit_trail.db
+        # matches **/*.db), so "Commit results" never carried it. The chosen option is
+        # (b): persist to MySQL via audit_trail/recorder.py's dual-write, and PROVE the
+        # run landed. This step reads quan_engine/data/last_audit_run.json written by the
+        # push step, rejects a stale file (this cycle pushed nothing) and queries
+        # at_raw_picks/at_aggregation_runs for the run_id. A red job here means the
+        # cycle's picks exist nowhere durable - which is the failure item E describes.
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          AUDIT_DB_HOST: mysql.50webs.com
+          AUDIT_DB_USER: ejaguiar1_stocks
+          AUDIT_DB_NAME: ejaguiar1_stocks
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+        run: python -m quan_engine.audit_push --verify-last-run --require-mysql
 
       - name: Print summary
         if: always()

@@ -1,0 +1,190 @@
+name: dispatch fte-registry-changed
+
+# docs/strategy_hub/kyt_preregistrations.json is the source of record. The
+# review repo (eltonaguiar/antigravity_review_Nov192026) keeps a mirror of it
+# and gates every commit against that mirror, so a registry change here makes
+# the review repo red until the mirror catches up.
+#
+# The review repo already listens for `repository_dispatch` of type
+# `fte-registry-changed` and repairs the mirror from the source of record; its
+# 6-hourly schedule is only a net for a dispatch that never arrived. Nothing
+# sent that event, so the net was the fast path and a registry change could sit
+# stale for up to six hours. This workflow is the sender, and it does exactly
+# one thing: one POST. It holds no mirror logic and no copy of the review
+# repo's tools, and it never runs `registry_sync.py` - the gate stays the
+# verifier on the review side.
+#
+# `GITHUB_TOKEN` cannot be used: a dispatch targets a DIFFERENT repository and
+# the token GitHub injects is scoped to this one, so the API rejects it. The
+# secret below is a repo PAT with access to antigravity_review_Nov192026.
+#
+# The `paths:` filter is the throttle: one run per registry change, so there is
+# no extra condition to add inside the job. A failed dispatch is retried twice
+# with backoff; after that the review repo's schedule still repairs the mirror,
+# so this job must not loop forever waiting on it.
+#
+# A RED RUN HERE IS A PAGE, NOT A LOG LINE (added 2026-12-08)
+# The fast path's failure mode is silence: the review repo repairs its mirror on
+# a 6-hourly schedule and every gate there stays green, so a revoked PAT looks
+# exactly like a registry that did not change. In a repository with 400+
+# workflows one more red run is invisible, so this job now
+#
+#   * writes the HTTP answer to ${RUNNER_TEMP}/dispatch_failure.txt and opens (or
+#     comments on) a sticky `[fast-path]` issue when the POST fails, and
+#   * closes that issue on the next accepted dispatch.
+#
+# The credential's expiry is watched separately: `GH_PAT` is recorded with an
+# owner and a declared expiry in docs/secret_rotation_registry.json, and
+# .github/workflows/secret-rotation-check.yml fails daily once the date is
+# inside its warning window. Nothing here retries a 4xx: a revoked PAT does not
+# fix itself, and a retry storm only hides the cause.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/strategy_hub/kyt_preregistrations.json
+
+permissions:
+  contents: read
+  # The pager below opens/comments/closes the sticky [fast-path] issue. A red
+  # run alone is what this path looked like before the issue existed.
+  issues: write
+
+# Every registry commit must reach the review repo: a dropped dispatch leaves
+# its mirror stale until the 6-hourly net runs. `queue: max` is what guarantees
+# that. By default `queue` is `single`, so a second commit arriving while the
+# first dispatch is running or pending would CANCEL AND REPLACE the pending one
+# (zero jobs, no failure reported). With `max`, up to 100 pending dispatches
+# wait, processed first-in-first-out by the time each began waiting (ordering
+# not guaranteed). The review side serialises the syncs it receives on its own
+# concurrency group.
+concurrency:
+  group: fte-registry-dispatch
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch fte-registry-changed to the review repo
+        env:
+          REVIEW_DISPATCH_TOKEN: ${{ secrets.GH_PAT }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TARGET="eltonaguiar/antigravity_review_Nov192026"
+
+          # One place to record WHY the dispatch died, so the pager step can put
+          # the HTTP answer in the issue instead of "see the log".
+          fail() {
+            {
+              echo "reason=$1"
+              echo "http_code=${2:-none}"
+              echo "response=$(head -c 800 /tmp/dispatch_response.json 2>/dev/null || true)"
+              echo "target=${TARGET}"
+              echo "source_commit=${SOURCE_COMMIT}"
+            } > "${RUNNER_TEMP}/dispatch_failure.txt"
+            echo "::error::$1"
+            exit 1
+          }
+
+          if [ -z "${REVIEW_DISPATCH_TOKEN:-}" ]; then
+            fail "the GH_PAT repo secret is not provisioned (or is empty); a cross-repo repository_dispatch needs a PAT with access to ${TARGET}"
+          fi
+
+          payload=$(printf '{"event_type":"fte-registry-changed","client_payload":{"source_commit":"%s","source_repo":"%s"}}' \
+            "${SOURCE_COMMIT}" "${SOURCE_REPO}")
+          echo "dispatching fte-registry-changed for source_commit=${SOURCE_COMMIT} (${SOURCE_REPO})"
+
+          # 204 is the only success. 5xx/429/connection failures are worth a
+          # retry; a 4xx from a bad or under-scoped token will not fix itself.
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o /tmp/dispatch_response.json -w '%{http_code}' \
+              -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${REVIEW_DISPATCH_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${TARGET}/dispatches" \
+              -d "${payload}" || echo "000")
+            if [ "${code}" = "204" ]; then
+              echo "dispatch accepted by ${TARGET}: HTTP ${code} on attempt ${attempt}"
+              {
+                echo "### registry dispatch"
+                echo ""
+                echo "- target: \`${TARGET}\`"
+                echo "- event: \`fte-registry-changed\`"
+                echo "- source_commit: \`${SOURCE_COMMIT}\`"
+                echo "- source_repo: \`${SOURCE_REPO}\`"
+                echo "- HTTP: \`${code}\` (attempt ${attempt})"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::warning::dispatch attempt ${attempt} returned HTTP ${code}: $(head -c 500 /tmp/dispatch_response.json 2>/dev/null || true)"
+            case "${code}" in
+              5*|429|000) sleep $((attempt == 1 ? 5 : 15)) ;;
+              *) fail "dispatch rejected with HTTP ${code}; not retrying a non-transient answer (a revoked or mis-scoped PAT does not fix itself)" "${code}" ;;
+            esac
+          done
+
+          fail "could not dispatch fte-registry-changed after 3 attempts; the review repo's 6-hourly schedule will repair the mirror instead" "${code:-none}"
+
+      # The issue is the signal; the red run is the durable record of it. Both,
+      # because neither alone was enough: a red run in a 400-workflow repository
+      # is a log line, and an issue with no run attached is unactionable.
+      - name: Page the operator (a failed dispatch must not be a log line)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          TITLE="[fast-path] fte-registry-changed dispatch failed"
+          DETAIL="${RUNNER_TEMP}/dispatch_failure.txt"
+          {
+            echo "## The registry fast path is not dispatching"
+            echo ""
+            echo "The sender run failed, so \`repository_dispatch\` will not reach the review"
+            echo "repo. Its 6-hourly schedule still repairs the mirror from the source of"
+            echo "record, which is why every gate there can stay green while this path is dead."
+            echo ""
+            echo "- run: ${RUN_URL}"
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo ""
+            echo "\`\`\`"
+            cat "${DETAIL}" 2>/dev/null || echo "no failure detail was captured"
+            echo "\`\`\`"
+            echo ""
+            echo "First thing to check: \`GH_PAT\` is rotated, revoked or expired. Its declared"
+            echo "expiry and owner are recorded in \`docs/secret_rotation_registry.json\`."
+            echo ""
+            echo "This issue closes itself the next time the sender succeeds."
+          } > "${RUNNER_TEMP}/issue_body.md"
+          EXISTING=$(gh issue list --repo "${REPO}" --state open --limit 200 \
+            --json number,title \
+            --jq 'map(select(.title | startswith("[fast-path]"))) | .[0].number // empty')
+          if [ -n "${EXISTING}" ]; then
+            echo "commenting on the open [fast-path] issue #${EXISTING}"
+            gh issue comment "${EXISTING}" --repo "${REPO}" --body-file "${RUNNER_TEMP}/issue_body.md"
+          else
+            gh issue create --repo "${REPO}" --title "${TITLE}" --body-file "${RUNNER_TEMP}/issue_body.md"
+          fi
+
+      - name: Clear the page (the dispatch reached the review repo again)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          for num in $(gh issue list --repo "${REPO}" --state open --limit 200 \
+              --json number,title \
+              --jq 'map(select(.title | startswith("[fast-path]"))) | .[].number'); do
+            echo "closing [fast-path] issue #${num}: a dispatch was accepted again"
+            gh issue close "${num}" --repo "${REPO}" \
+              --comment "Cleared: the review repo accepted \`fte-registry-changed\` (sender run ${GITHUB_RUN_ID})."
+          done

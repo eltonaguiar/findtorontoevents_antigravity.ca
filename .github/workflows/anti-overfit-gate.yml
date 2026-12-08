@@ -52,7 +52,14 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false  # 2026-12-02: scheduled gate runs must queue behind their predecessor, not cancel it
+  # 2026-12-02: never cancel a running gate mid-analysis.
+  # 2026-12-08 CORRECTION: the old text said runs "queue behind their
+  # predecessor". cancel-in-progress: false protects the RUNNING run only; the
+  # pending slot defaults to `queue: single`, which keeps ONE pending run and
+  # lets the next trigger replace it (zero jobs, no failure reported). That is
+  # accepted here on purpose: this gate is read-only and a newer commit is the
+  # run worth keeping, so no `queue: max`.
+  cancel-in-progress: false
 
 jobs:
   gate:

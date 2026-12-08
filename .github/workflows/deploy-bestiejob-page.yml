@@ -17,7 +17,11 @@ permissions:
 
 concurrency:
   group: "github-pages"
+  # Shared with deploy-riseoftheclaw (same `github-pages` environment). With the
+  # default queue: single a second trigger replaces the pending one; queue: max
+  # holds up to 100 so neither deploy is silently dropped.
   cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:

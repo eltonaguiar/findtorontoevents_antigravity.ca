@@ -1,0 +1,226 @@
+{
+  "card": "t_112f90fe",
+  "issue": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/issues/1551",
+  "measured_at_base_sha": "f383dae39327 (pre-fix main)",
+  "fix_landed": "74f8efe18544 fix(f821): gate undefined names repo-wide and clear all 197 findings (PR #1628)",
+  "date": "2026-12-08",
+  "defect": "alpha_engine/enhanced_strategies.py called pd.* with pandas never imported; its ten strategies are merged into the live CRYPTO_STRATEGIES registry behind an ImportError guard that a NameError can never trigger",
+  "method": "sys.settrace('exception') records the NameError events each strategy's own `except Exception: continue` swallows; 260-bar stub OHLCV frames over 12 symbols; both import layouts measured",
+  "layout_note": "package = `import alpha_engine.enhanced_strategies` (what crypto_strategies.py does); flat = `cd alpha_engine && import enhanced_strategies` (what `python alpha_engine/scanner.py` does)",
+  "before_fix": {
+    "pandas_imported_in_module": false,
+    "pd_in_strategy_globals": false,
+    "registry_size": 10,
+    "package_layout": {
+      "crypto_symbols_type": "list",
+      "indicator_primitives_bound": [],
+      "swallowed_nameerror_events": 40,
+      "per_strategy": {
+        "rsi_mean_reversion_optimized": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 8,
+          "first": [
+            "rsi_mean_reversion_optimized: name 'rsi' is not defined @L140"
+          ]
+        },
+        "connors_rsi2": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 8,
+          "first": [
+            "connors_rsi2_strategy: name 'sma' is not defined @L234"
+          ]
+        },
+        "anti_confluence_contrarian": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 8,
+          "first": [
+            "anti_confluence_contrarian: name 'bollinger_bands' is not defined @L327"
+          ]
+        },
+        "keltner_chop_scalper": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 8,
+          "first": [
+            "keltner_chop_scalper: name 'adx' is not defined @L424"
+          ]
+        },
+        "time_filtered_momentum": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "star_symbol_tracker": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "fear_greed_roc_spike": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "volatility_contraction_breakout": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 8,
+          "first": [
+            "volatility_contraction_breakout: name 'atr' is not defined @L814"
+          ]
+        },
+        "cme_gap_fill": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "stop_hunt_reversal": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        }
+      }
+    },
+    "flat_layout": {
+      "crypto_symbols_type": "dict",
+      "indicator_primitives_bound": [
+        "rsi",
+        "sma",
+        "ema",
+        "atr",
+        "adx",
+        "bollinger_bands",
+        "volume_ratio"
+      ],
+      "swallowed_nameerror_events": 49,
+      "per_strategy": {
+        "rsi_mean_reversion_optimized": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 12,
+          "first": [
+            "rsi_mean_reversion_optimized: name 'pd' is not defined @L142"
+          ]
+        },
+        "connors_rsi2": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 12,
+          "first": [
+            "connors_rsi2_strategy: name 'pd' is not defined @L237"
+          ]
+        },
+        "anti_confluence_contrarian": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "keltner_chop_scalper": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 12,
+          "first": [
+            "keltner_chop_scalper: name 'pd' is not defined @L425"
+          ]
+        },
+        "time_filtered_momentum": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "star_symbol_tracker": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 1,
+          "first": [
+            "star_symbol_tracker: name 'pd' is not defined @L624"
+          ]
+        },
+        "fear_greed_roc_spike": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "volatility_contraction_breakout": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 12,
+          "first": [
+            "volatility_contraction_breakout: name 'pd' is not defined @L820"
+          ]
+        },
+        "cme_gap_fill": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        },
+        "stop_hunt_reversal": {
+          "returned": 0,
+          "raised_to_caller": null,
+          "swallowed_nameerror_events": 0,
+          "first": []
+        }
+      }
+    },
+    "note": "no strategy raised to its caller in either layout -- every one returned [] with the NameError eaten"
+  },
+  "after_fix": {
+    "pandas_imported_in_module": true,
+    "package_layout": {
+      "swallowed_nameerror_events": 0,
+      "callables_executed": 10
+    },
+    "flat_layout": {
+      "swallowed_nameerror_events": 0,
+      "callables_executed": 10
+    }
+  },
+  "scanner_behaviour": {
+    "verdict": "silently skipped, not crashed",
+    "evidence": "in both layouts every strategy returned [] with the exception swallowed, so the scanner took its success branch and printed '[<name>] -> 0 signal(s)' for all ten. Its ERROR branch never ran.",
+    "path": [
+      "alpha_engine/crypto_strategies.py:4384-4388 merges ENHANCED_STRATEGIES into CRYPTO_STRATEGIES behind `except ImportError: pass` -- unreachable for a NameError, and unable to fire at import time because `from __future__ import annotations` keeps the pd.Series annotations unevaluated",
+      "alpha_engine/scanner.py:2309 loops strategies; L2346-2347 route the ten through Pattern 3 `signals = func(data, context=context)` inside the try opened at L2319",
+      "alpha_engine/enhanced_strategies.py:142-147 iterates CRYPTO_SYMBOLS and opens `try:` before the first rsi()/pd call, with `except Exception: continue`",
+      "alpha_engine/scanner.py:2401 prints '[<name>] -> N signal(s)' on success; L2402-2403 is the `except Exception as e: print(f'  [{name}] ERROR: {e}')` branch that never fired",
+      "alpha_engine/scanner.py:2404-2405 `finally: _strategy_timings[name] = ...` and L2409 `_n_strategies_run = len(_strategy_timings)` count a dead strategy as one that ran"
+    ]
+  },
+  "coverage": {
+    "retained_pick_rows_scanned": {
+      "active_picks.json": 67,
+      "closed_picks.json": 494,
+      "expired_picks_archive.json": 29689
+    },
+    "rows_attributed_to_any_of_the_ten": 0,
+    "note": "exact strategy-name match; 0 of 30,250 rows -- nothing was lost because nothing was ever produced"
+  },
+  "extra_defects_fixed_with_the_import": [
+    "package-layout ImportError fallback left rsi/sma/ema/atr/adx/bollinger_bands/volume_ratio unbound and ALL_SYMBOLS a list -- a second swallowed NameError that fired before any pd call under `import alpha_engine.enhanced_strategies`",
+    "anti_confluence_contrarian passed std_dev= to bollinger_bands (parameter is num_std) and read bb['mid'] (key is 'middle') -- TypeError and KeyError, both swallowed",
+    "alpha_engine/scanner.py: undefined logger (5 uses) and log (2), module-level urllib (8 uses only ever imported inside other functions), _HAS_STRATEGY_LEADERBOARD/_update_leaderboard/_apply_leaderboard (the bare `if` was not inside a try, so main() aborted before the hard-WR gate and db.close()), and symbol in the P3 sizing block"
+  ],
+  "ruff_f821": {
+    "at_measurement_base": 204,
+    "after_this_card_fix": 150,
+    "on_main_after_74f8efe": 0,
+    "note": "the gate that landed with 74f8efe is zero-tolerance (exit 1 on any finding) and the tree is at 0, so the pinned-baseline variant this card proposed is no longer needed"
+  },
+  "this_pr": {
+    "adds": "tests/test_enhanced_strategies_registry_callable.py",
+    "why": "the card's acceptance requires a test that loops ENHANCED_STRATEGIES.items(), calls each with a stub frame and asserts no NameError. 74f8efe fixed the module but shipped no test, so a regression would be silent again -- exactly how this defect survived.",
+    "fails_on_prefix_main": "6 failed in 1.92s at f383dae (module_imports_pandas, indicator_primitives, registry_globals, never_raise_nameerror, reaches_pandas, still_emits)",
+    "passes_on_main": "6 passed in 3.42s at fb285e1"
+  }
+}

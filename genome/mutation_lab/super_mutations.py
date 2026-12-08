@@ -1095,7 +1095,7 @@ def regime_filtered_obv_divergence(
             f"OBV accumulating while price flat",
             take_profit=tp,
             stop_loss=sl,
-            risk_reward=round(tp_mult if 'tp_mult' in dir() else 2.0, 2),
+            risk_reward=2.0,
             source_system="genome_mutations_v2",
             dna_hash=_dna_hash("regime_filtered_obv_divergence", {
                 "adx": round(cur_adx), "rsi": round(cur_rsi),

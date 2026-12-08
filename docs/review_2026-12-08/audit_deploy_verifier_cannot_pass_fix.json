@@ -1,0 +1,36 @@
+{
+  "task": "kanban t_bfd108f9",
+  "captured_at": "2026-12-08T05:47:41.519684+00:00",
+  "payload_url": "https://findtorontoevents.ca/audit/data/dashboard_data.json",
+  "defect": {
+    "old_check": "banner=$(curl -sL https://findtorontoevents.ca/audit/ | grep -oE 'Static data updated [0-9-]+' | head -1 || echo no-banner)",
+    "occurrences_of_marker_on_live_page": 0,
+    "occurrences_of_2026-12-08_on_live_page": 2578,
+    "consequence": "banner always no-banner -> the else branch always warned 'FTP deploy likely partial or failed' on every green run (run 47977797196: 32 ::warning:: lines incl. this one, six genuine findings alongside)"
+  },
+  "fix": {
+    "tool": "tools/verify_audit_deploy_freshness.py",
+    "tests": "tools/tests/test_verify_audit_deploy_freshness.py (47 pytest cases, collected by ci-tests.yml via tools/tests/)",
+    "workflow_step": "Verify deploy freshness (payload generated_at, not rendered prose)",
+    "signals": {
+      "live_generated_at_age": "--max-age-hours (default 3h, dispatch input deploy_freshness_max_age_hours)",
+      "deploy_identity": "--expect-newer-than audit_dashboard/data/dashboard_data.json (live must not be older than the payload this run built)",
+      "unreadable_payload": "exit 2 / ::error title=audit-deploy-unverifiable::"
+    },
+    "ranged_read": "Range: bytes=0-262143 against the 28,339,594 B payload; generated_at is the document's first key (match at byte 2)"
+  },
+  "demonstration": {
+    "fresh_live_payload": {
+      "exit": 0,
+      "output": "audit-deploy-freshness: PASS \u2014 published payload generated_at 2026-12-08T04:03:32.068345+00:00 is 1.7h old <= 3.0h threshold"
+    },
+    "forced_stale_now_plus_5h": {
+      "exit": 1,
+      "output": "[error] audit-deploy-stale: published payload generated_at 2026-12-08T04:03:32.068345+00:00 is 6.7h old > 3.0h threshold\naudit-deploy-freshness: FAIL \u2014 published payload generated_at 2026-12-08T04:03:32.068345+00:00 is 6.7h old > 3.0h threshold"
+    },
+    "deploy_identity_when_live_is_previous_run": {
+      "exit": 1,
+      "output": "[error] audit-deploy-stale: live payload is 104 min OLDER than the payload this run generated (2026-12-08T04:03:32.068345+00:00 < 2026-12-08T05:47:41.519684+00:00) \u2014 the FTP deploy did not publish this run's payload\naudit-deploy-freshness: FAIL \u2014 live payload is 104 min OLDER than the payload this run generated (2026-12-08T04:03:32.068345+00:00 < 2026-12-08T05:47:41.519684+00:00) \u2014 the FTP deploy did not publish this run's payload"
+    }
+  }
+}
