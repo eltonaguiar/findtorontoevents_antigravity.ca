@@ -9,8 +9,9 @@
 # green while touching nothing.
 #
 # No consumer is lost: nothing in this tree reads the tracked_portfolios table
-# (0 rows, schema-only; no PHP/JS/Python reader), nothing reads or renders the
-# quick-pick cache, and findstocks/portfolio/ is absent from the live host.
+# (schema-only, 0 rows in the 2026-05-15 schema dump; no PHP/JS/Python reader),
+# nothing reads or renders the quick-pick cache, and findstocks/portfolio/ is
+# absent from the live host.
 # Evidence: docs/review_2026-12-08/dead_findstocks_api_workflows_retired.md
 # Revive with: git revert <commit>, but only after the endpoints answer 200 with
 # a real payload and the step fails (not warns) when they do not.
