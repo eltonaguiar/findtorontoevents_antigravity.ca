@@ -12,7 +12,11 @@ run-name: "${{ github.workflow }} · ${{ github.event_name }} · ${{ github.sha 
 
 on:
   schedule:
-    - cron: '32 */4 * * *'
+    # 2026-12-08 schedule hygiene: was :32, the most colliding minute (8
+    # hourly+ entries). Phase is arbitrary after the crc32 stagger; :47 is
+    # a low-load minute. Frequency unchanged. (The header comment's ":07"
+    # predates the crc32 stagger and was already stale.)
+    - cron: '47 */4 * * *'
   workflow_dispatch:
 
 permissions:

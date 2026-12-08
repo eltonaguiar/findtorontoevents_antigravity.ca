@@ -2,7 +2,9 @@ name: Copy Trader Forward Test
 
 on:
   schedule:
-    - cron: '32 * * * *'  # Staggered far from :00-:10 push contention zone
+    # 2026-12-08 schedule hygiene: was :32, the most colliding minute (8
+    # hourly+ entries). :17 is still far from the :00-:10 push contention zone.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
