@@ -3,7 +3,16 @@
 A DSR baseline of 1 applies no multiple-testing correction; a baseline larger
 than the number of strategy cells actually tested invents trials that were never
 run. Both are wrong, in opposite directions, so the map is checked against the
-canonical registry view that money_ready_verdict itself reads.
+measured search space: the policy-UNFILTERED strategy book union the audit3
+search-space ledger.
+
+Regression pinned here (2026-12-08). The first measurement read the canonical
+``by_asset_class_strategy_policy_clean_net`` view. That view drops a strategy's
+rows for policy reasons and only holds cells with a surviving closed pick, so
+the trial denominator shrank as the book moved: BOND read 3 cells on
+2026-11-21 and 1 on 2026-12-08, ETF 12 then 9, and the map was reported OVER for
+both. A banned strategy was still tested; a shrinking performance book is not a
+narrower search.
 """
 import json
 from pathlib import Path
@@ -45,3 +54,57 @@ def test_a_class_with_no_tested_cell_still_skips():
     r = _dsr_gate(RETURNS, "MUTUAL_FUND")
     assert r["ok"] is None and r["skipped"] is True
     assert r["nb_trials"] is None
+
+
+# --------------------------------------------------------- measurement sources
+def _row(cls, strategy, n=1):
+    return {"asset_class": cls, "strategy": strategy, "n": n}
+
+
+def test_measurement_does_not_read_the_policy_clean_book():
+    """A policy-hidden cell is still a trial: the denominator must not shrink."""
+    registry = {
+        "by_asset_class_strategy": [_row("BOND", "a"), _row("BOND", "b"),
+                                    _row("BOND", "c")],
+        # The canonical performance view hides two of the three.
+        "by_asset_class_strategy_policy_clean_net": [_row("BOND", "a")],
+    }
+    m = measure(registry, ledger={})
+    assert m["BOND"]["cells"] == 3
+    assert [r["state"] for r in audit(m) if r["class"] == "BOND"] == ["ok"]
+
+
+def test_search_ledger_cells_count_when_no_closed_pick_survived():
+    """Cells the battery evaluated but that never entered the book were still run."""
+    ledger = {"cells": [_row("ETF", "s%d" % i) for i in range(12)]}
+    m = measure({"by_asset_class_strategy": []}, ledger=ledger)
+    assert m["ETF"]["cells"] == 12
+    assert m["ETF"]["ledger_cells"] == 12
+
+
+def test_over_still_fires_when_the_baseline_exceeds_every_evidence():
+    """The gate keeps its teeth: 12 > the one cell anything evidences."""
+    m = measure({"by_asset_class_strategy": [_row("ETF", "only-one")]},
+                ledger={"cells": []})
+    bad = {r["class"]: r for r in audit(m) if r["state"] == "OVER"}
+    assert "ETF" in bad
+    assert "exceeds 1 tested strategy cells" in bad["ETF"]["problems"][0]
+
+
+def test_shipped_registry_evidences_the_bond_and_etf_baselines():
+    """The exact classes CI red on: their baselines are inside the measured space."""
+    registry = json.loads(REGISTRY.read_text())
+    m = measure(registry)
+    for cls in ("BOND", "ETF"):
+        assert NB_TRIALS_BY_CLASS[cls] >= 2
+        assert m[cls]["cells"] >= NB_TRIALS_BY_CLASS[cls], (cls, m[cls])
+    # Proof the fixture still exercises the defect: the policy-clean view of the
+    # shipped registry holds fewer BOND cells than the unfiltered book.
+    bond_book = {str(r.get("strategy")).lower()
+                 for r in registry["by_asset_class_strategy"]
+                 if str(r.get("asset_class")).upper() == "BOND"}
+    bond_clean = {str(r.get("strategy")).lower()
+                  for r in registry["by_asset_class_strategy_policy_clean_net"]
+                  if str(r.get("asset_class")).upper() == "BOND"}
+    assert bond_book - bond_clean, "no policy-hidden BOND cell left to regress on"
+    assert m["BOND"]["cells"] >= len(bond_book)
