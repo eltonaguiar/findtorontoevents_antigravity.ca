@@ -4,8 +4,13 @@
 # from what measurably exists, and every check below was run green against main before landing:
 #
 #   lint   JavaScript parses (acorn — already a devDependency, no new tool needed)
-#          Python compiles (compileall over tools/, alpha_engine/, audit_trail/)
-#          all 374 workflow YAMLs are valid YAML with a trigger and jobs
+#          Python compiles — every tracked .py except a short, commented exclusion list
+#          all workflow YAMLs are valid YAML with a trigger and jobs
+#          Python style (ruff E9/F63/F7) on the .py files a push touched, when it touched any
+#
+# Every lint gate writes its own count to the run summary, and a closing step states the
+# boundary. "CI green" therefore means "these gates ran and these are their counts", never
+# "everything passed": this workflow runs NO tests. That is verification-tests.yml's job.
 #   build  the deployable static tree is internally consistent: required pages exist and parse,
 #          and every payload in audit_dashboard/data/*.json is STRICT JSON (no NaN/Infinity), which
 #          is the exact defect class that previously made live panels render "no data" while
@@ -91,19 +96,114 @@ jobs:
             if (!files.includes(f)) console.log("stale allowlist entry, file no longer tracked: " + f);
           }
           console.log("JavaScript parsed: " + files.length + " files, " + bad.length + " unexpected failure(s)");
+          console.log("::notice title=js-parse::JavaScript parsed " + files.length + " files, " + bad.length + " unexpected failure(s)");
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+              "- **JavaScript parsed:** " + files.length + " files, " + bad.length + " unexpected parse failure(s)\n");
+          }
           if (bad.length) {
             for (const b of bad) console.error("  " + b);
             process.exit(1);
           }
           JS
 
-      - name: Lint — Python compiles
-        run: python3 -m compileall -q tools alpha_engine audit_trail
+      - name: Lint — Python compiles (every tracked file)
+        # Coverage, not a three-directory guess. The previous command was
+        # `compileall -q tools alpha_engine audit_trail`: 2,540 of 6,167 tracked .py files
+        # (41.2%). Nothing anywhere parsed the 690 files in incubator/, the 419 scripts at the
+        # repo root, baby_strategies/ (230) or the ml_* packages, so a syntax error there
+        # reached main with a green CI.
+        #
+        # The file list is computed from git, so a new directory is covered the moment it is
+        # tracked - there is no list to maintain. The only exclusions are the ones below, each
+        # with the reason it is not Python source, and git symlinks (mode 120000), whose blob
+        # is a target path rather than source. A syntax error anywhere else fails the job.
+        # Files are compiled in memory (compile()) rather than with compileall so the checkout
+        # is not littered with __pycache__; the parse is identical.
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, sys, warnings
+
+          # Excluded trees: (prefix, why it is not compilable Python source).
+          # Keep this list short; "it is currently broken" is not a reason - fix the file.
+          EXCLUDED = [
+              ("reports/continual_research/6gate_validation/pending_fresh_backtest/",
+               "reference fragments, not modules: their own headers say they show 'relevant "
+               "sections only' of a patch and are 'NOT meant to be run directly'"),
+          ]
+
+          def exclusion_for(path):
+              for prefix, _why in EXCLUDED:
+                  if path.startswith(prefix):
+                      return prefix
+              return None
+
+          listing = subprocess.run(
+              ["git", "ls-files", "-s", "-z", "--", "*.py"],
+              capture_output=True, check=True,
+          ).stdout.decode("utf-8", "surrogateescape")
+
+          tracked, symlinks, excluded = [], [], []
+          for record in listing.split("\0"):
+              if not record:
+                  continue
+              meta, path = record.split("\t", 1)
+              if meta.split()[0] == "120000":
+                  symlinks.append(path)          # blob is the link target, not source
+              elif exclusion_for(path):
+                  excluded.append(path)
+              else:
+                  tracked.append(path)
+
+          failures = []
+          with warnings.catch_warnings():
+              warnings.simplefilter("ignore", SyntaxWarning)  # syntax gate, not a lint gate
+              for path in tracked:
+                  try:
+                      with open(path, "rb") as fh:
+                          compile(fh.read(), path, "exec")
+                  except SyntaxError as e:
+                      failures.append((path, f"{type(e).__name__}: {e.msg} (line {e.lineno})"))
+                  except ValueError as e:      # e.g. source with null bytes
+                      failures.append((path, f"{type(e).__name__}: {e}"))
+                  except OSError as e:
+                      failures.append((path, f"unreadable: {e}"))
+
+          by_dir = {}
+          for path in tracked:
+              top = path.split("/")[0] if "/" in path else "<repo root>"
+              by_dir[top] = by_dir.get(top, 0) + 1
+          top5 = ", ".join(f"{d} {n}" for d, n in sorted(by_dir.items(), key=lambda kv: -kv[1])[:5])
+
+          total = len(tracked) + len(symlinks) + len(excluded)
+          print(f"tracked .py files: {total}")
+          print(f"compiled: {len(tracked) - len(failures)}/{len(tracked)}"
+                f"  (excluded {len(excluded)}, git symlinks {len(symlinks)})")
+          for prefix, why in EXCLUDED:
+              print(f"  excluded tree {prefix} - {why}")
+          for path in symlinks:
+              print(f"  symlink, not compiled: {path}")
+          print(f"directories covered: {len(by_dir)} (largest: {top5})")
+          for path, why in failures:
+              print(f"  SYNTAX ERROR {path}: {why}")
+
+          print("::notice title=python-syntax::compiled "
+                f"{len(tracked) - len(failures)}/{len(tracked)} tracked .py files, "
+                f"{len(failures)} syntax error(s); excluded {len(excluded)}, symlinks {len(symlinks)}")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(f"- **Python compiled:** {len(tracked) - len(failures)}/{len(tracked)} "
+                           f"tracked .py files, {len(failures)} syntax error(s) "
+                           f"({len(excluded)} excluded, {len(symlinks)} git symlink) — "
+                           f"{len(by_dir)} directories\n")
+          sys.exit(1 if failures else 0)
+          PY
 
       - name: Lint — workflow YAML is valid
         run: |
           python3 - <<'PY'
-          import glob, sys, yaml
+          import glob, os, sys, yaml
 
           files = sorted(glob.glob(".github/workflows/*.yml"))
           bad = []
@@ -124,6 +224,12 @@ jobs:
           print(f"workflows parsed: {len(files)}, invalid: {len(bad)}")
           for f, why in bad:
               print(f"  INVALID {f}: {why}")
+          print(f"::notice title=workflow-yaml::workflows parsed: {len(files)}, invalid: {len(bad)}")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(f"- **Workflow YAML validated:** {len(files)} workflows, "
+                           f"{len(bad)} invalid\n")
           sys.exit(1 if bad else 0)
           PY
 
@@ -150,7 +256,10 @@ jobs:
           # workflow_dispatch / force-push / unfetchable base: fall back to HEAD~1
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+            # --verify --quiet: a bare `git rev-parse HEAD~1` on a depth-1 clone prints
+            # "HEAD~1" on stdout before failing, which the shell used to glue onto the
+            # fallback sha and hand to `git diff` as a two-line revision.
+            base="$(git rev-parse --verify --quiet 'HEAD~1^{commit}' 2>/dev/null || git rev-parse HEAD)"
           fi
           # --diff-filter excludes deleted files: passing a removed .py to ruff fails the gate with "E902 No such file directory".
           # if-assignment form: errexit does not abort on a condition, so the
@@ -163,11 +272,26 @@ jobs:
           fi
           if [ -z "${files// /}" ]; then
             echo "no Python files changed in this push - style gate skipped (base=$base)"
+            # A data-only push must not let "CI green" imply style was checked.
+            echo "::notice title=style-gate::no Python files changed (base=$base) - ruff style gate skipped"
+            echo "- **Python style (ruff E9,F63,F7):** skipped - this push changed no .py file (base=$base)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "linting changed Python files (base=$base):"
           printf '  %s\n' $files
           python3 -m ruff check --select E9,F63,F7 --output-format=concise $files
+          echo "- **Python style (ruff E9,F63,F7):** ran on $(printf '%s\n' $files | wc -l) changed .py file(s) (base=$base)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Coverage note — what "CI green" does and does not mean
+        # Always runs so the reader sees the boundary even when a gate above failed.
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "**Tests are not run by this workflow** (jobs: lint, build only). A green CI"
+            echo "badge says the gates above ran and reported their counts; test passage is"
+            echo "reported by verification-tests.yml and by no badge on this workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: build
