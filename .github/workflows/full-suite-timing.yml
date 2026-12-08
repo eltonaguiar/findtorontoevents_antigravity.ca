@@ -8,7 +8,7 @@
 # only number that decides whether a full-suite job can block a merge (issue
 # #1551; docs/review_2026-12-08/consistency_guards_scope_2026-12-08.md).
 #
-# This job measures it weekly (and on demand) and publishes, in the job summary
+# This job measures it nightly (and on demand) and publishes, in the job summary
 # and in the log: the wall-clock duration, pytest's own summary line, and every
 # failure bucketed environment / assertion / other, deduped by exception class.
 #
@@ -32,10 +32,15 @@ name: Full Suite Timing (non-blocking)
         required: false
         default: '1440'
   schedule:
-    # Weekly, Monday morning. The minute is deliberately NOT 0:
-    # tools/gha_stagger_minute_zero.py --verify (workflow-lint.yml) fails the
-    # build on any cron that can fire at :00.
-    - cron: '38 9 * * 1'
+    # NIGHTLY, and deliberately not blocking. Decision (2026-12-08):
+    # docs/review_2026-12-08/full_suite_runtime_decision_2026-12-08.md -- "nightly
+    # only". `ci-tests` already executes four trees on every push (median 645 s,
+    # max 982 s vs its 1800 s cap), so a second blocking full run would buy no
+    # verdict; what no per-push job executes is the UNFILTERED tree (every marker,
+    # every known-drift-quarantined test), and that is this job's single purpose.
+    # The minute is deliberately NOT 0: tools/gha_stagger_minute_zero.py --verify
+    # (workflow-lint.yml) fails the build on any cron that can fire at :00.
+    - cron: '38 9 * * *'
 
 permissions:
   contents: read

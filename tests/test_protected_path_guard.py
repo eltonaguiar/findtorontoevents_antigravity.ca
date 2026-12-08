@@ -103,6 +103,66 @@ class GuardTestCase(unittest.TestCase):
         return result
 
 
+class MergeBaseRangeTests(GuardTestCase):
+    """A PR must be measured from the merge base, not from the base branch tip.
+
+    kanban t_4db13b88: on `pull_request` the guard is handed base.sha, which is
+    the base branch TIP at event time -- not the commit the branch was cut from.
+    Any protected file another agent added to the base branch after the cut is
+    absent from the head, so a two-dot diff reported it as DELETED and the guard
+    failed PRs that touched nothing under a protected root. The range a PR
+    actually introduced is merge-base(base, head)..head.
+    """
+
+    def _cut_answers_main_advancing(self, protected_at_cut=False, delete_at_head=False):
+        if protected_at_cut:
+            self.repo.write("updates/preexisting.md")
+            self.repo.commit("branch point gains a protected file")
+        self.repo.git("checkout", "-q", "-b", "feature")
+        # Another agent advances main AFTER this branch was cut.
+        self.repo.git("checkout", "-q", "main")
+        self.repo.write("updates/added-on-main.md")
+        base_tip = self.repo.commit("main advances after the branch point")
+        self.repo.git("checkout", "-q", "feature")
+        if delete_at_head:
+            self.repo.rm("updates/preexisting.md")
+        else:
+            self.repo.write("README.md", "unrelated edit\n")
+        head = self.repo.commit("feature change")
+        return base_tip, head
+
+    def _run(self, base_tip, head):
+        return subprocess.run(
+            (sys.executable, str(TOOL), "--repo", str(self.repo.path),
+             "--base", base_tip, "--head", head),
+            capture_output=True, text=True, timeout=120,
+        )
+
+    def test_base_tip_advanced_after_the_branch_point_is_not_a_deletion(self):
+        base_tip, head = self._cut_answers_main_advancing()
+        result = self._run(base_tip, head)
+        self.assertEqual(
+            result.returncode, 0,
+            "a file added to the base branch after the cut is not a deletion by "
+            "this branch:\n%s\n%s" % (result.stdout, result.stderr))
+        self.assertNotIn("added-on-main.md", result.stdout)
+        # The run must say which commit it measured from, so a green result
+        # cannot hide that it used the base tip.
+        self.assertIn("merge-base", result.stdout)
+
+    def test_a_real_deletion_after_main_advanced_is_still_a_violation(self):
+        base_tip, head = self._cut_answers_main_advancing(
+            protected_at_cut=True, delete_at_head=True)
+        result = self._run(base_tip, head)
+        self.assertEqual(
+            result.returncode, 1,
+            "the branch really did delete a protected file:\n%s\n%s"
+            % (result.stdout, result.stderr))
+        self.assertIn("updates/preexisting.md", result.stdout)
+        # ...and the narrowing must not widen back out to unrelated main commits.
+        self.assertNotIn("added-on-main.md", result.stdout)
+
+
 class DeletionDetectionTests(GuardTestCase):
     def test_each_protected_root_is_covered(self):
         for relpath in (

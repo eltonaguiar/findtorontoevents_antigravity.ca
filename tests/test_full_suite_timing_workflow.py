@@ -62,13 +62,19 @@ def test_name_says_it_is_a_timing_job(workflow):
     assert workflow["name"] == "Full Suite Timing (non-blocking)"
 
 
-def test_only_dispatch_and_a_weekly_schedule_can_trigger_it(on_block):
+def test_only_dispatch_and_a_nightly_schedule_can_trigger_it(on_block):
     assert set(on_block) == {"workflow_dispatch", "schedule"}, (
         "a push/pull_request trigger would add a full suite to every commit"
     )
     crons = [entry["cron"] for entry in on_block["schedule"]]
     assert len(crons) == 1
-    minute_field = crons[0].split()[0]
+    fields = crons[0].split()
+    # Decision 2026-12-08 ("nightly only"): the unfiltered tree -- every marker and
+    # every known-drift-quarantined test, none of which the per-push gate executes --
+    # must be measured every day, not once a week. Pin the recurrence, not just the
+    # trigger set, so a silent regression to weekly fails a test.
+    assert fields[2:] == ["*", "*", "*"], f"schedule must recur daily, got {crons[0]!r}"
+    minute_field = fields[0]
     # workflow-lint.yml runs tools/gha_stagger_minute_zero.py --verify, which
     # fails the build on any cron that can fire at minute 0.
     assert minute_field != "0" and not re.fullmatch(r"\*/(\d{1,2})", minute_field)

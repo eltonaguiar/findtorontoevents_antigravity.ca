@@ -2325,7 +2325,27 @@ def reclassify_from_trades(rows, default_tier=None):
                                _deg_early.get("modal_count") or 0))
                     # `ev` can be a fresh dict when the row shipped no evidence key, and this
                     # early continue skips the later assignment - attach it before leaving, or
-                    # the gate fires with its reason missing from the row (KeyError, test line 323)
+                    # the gate fires with its reason missing from the row (KeyError, test line 323).
+                    #
+                    # It also skips the cost restatement below, which is where
+                    # evidence.cost_basis is stamped. A degenerate ledger that carries no
+                    # gross_pct then published its trades with cost_basis.status=None, and
+                    # tools/check_cost_basis.py correctly blocks that as a statistic on a
+                    # basis the row's declaration contradicts (PC-01: 43 net-only trades, so
+                    # the gate exited 1 on every run). The row still publishes no verdict, but
+                    # the disclosure belongs in its evidence, so stamp it here as well. The
+                    # ledger is left exactly as emitted: this branch must not reprice what the
+                    # degenerate verdict was measured on.
+                    try:
+                        _deg_cb = cost_basis_restate_row(
+                            tr, s, source="strategies_hub.json",
+                            existing=ev.get("cost_basis"))[1]
+                    except MissingCostError as _exc:
+                        ev[COST_UNDECLARED] = True
+                        ev["cost_undeclared_reason"] = str(_exc)
+                    else:
+                        ev["cost_basis"] = _deg_cb
+                        ev["cost_status"] = _deg_cb.get("status")
                     s["evidence"] = ev
                     continue
             # One declared cost, applied to every trade BEFORE any statistic reads
@@ -4408,8 +4428,131 @@ def _split_side_symbol(x):
     if pm and not sym:
         out = dict(x)
         out["side"] = "LONG"
+        # The composite is a display label, not a symbol any join can use; publish the
+        # two legs machine-readably beside it (LONG|SHORT) so both surfaces agree.
         out["symbol"] = "%s/%s (pair %s %s)" % (pm.group(2), pm.group(4), pm.group(1), pm.group(3))
+        out.setdefault("symbol_legs", "%s|%s" % (pm.group(2).upper(), pm.group(4).upper()))
+        out.setdefault("legs_source", "pair_label")
+        out.setdefault("symbol_role", "pair")
         return out
+    return x
+
+
+_SYMBOL_PLACEHOLDERS = {"", "n/a", "na", "none", "null", "nan", "-"}
+_SYMBOL_DIRECTION_WORDS = {"LONG", "SHORT", "BUY", "SELL", "FLAT", "HOLD", "NONE", "CASH", "L", "S"}
+_SYMBOL_TOKEN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}(?:=F|=X)?$")
+
+
+def _clean_symbol(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return None if text.lower() in _SYMBOL_PLACEHOLDERS else text.upper()
+
+
+def _symbol_from_position(label):
+    """A single-instrument position label: `FXA` -> FXA, `LONG ES=F` -> ES=F.
+
+    An underscore after a direction prefix SEPARATES a side from ONE instrument,
+    exactly like the space in `LONG ES=F`: `long_tlt` -> TLT, `short_vxx` -> VXX.
+    Measured 2026-12-08: 370 fills published as n/a carried such a label through the
+    old `"_" in text` refusal, although the engine had named its instrument. A pair
+    label (`long_tlt_short_tip`) still names no ONE instrument and returns None: the
+    row needs legs[], not a guess.
+    """
+    text = str(label).strip()
+    upper = text.upper()
+    match = re.match(r"^(LONG|SHORT)[ _]+(.+)$", upper)
+    if match:
+        rest = match.group(2).strip()
+        if "_" in rest:
+            return None
+        upper = rest
+    elif "_" in text:
+        return None
+    if upper in _SYMBOL_DIRECTION_WORDS or not _SYMBOL_TOKEN.match(upper):
+        return None
+    return upper
+
+
+def _pair_legs(x):
+    """(symbol_legs, source) when a fill's OWN record names two instruments.
+
+    Measured 2026-12-08: 835 hub fills published no instrument while their own dict
+    named both legs - `long`/`short` fields (361, e.g. XRP-USD/DOGE-USD) or a pair
+    label in `position`/`side` (474, e.g. `long_tlt_short_tip`, `LONG_BTC_SHORT_ETH`).
+    A pair has no single symbol, so the disclosure belongs in `symbol_legs` =
+    LONG|SHORT: two scalar tokens, CSV-safe, ordered by side rather than by however
+    the label happened to be written.
+    """
+    long_leg = _clean_symbol(x.get("long"))
+    short_leg = _clean_symbol(x.get("short"))
+    if long_leg and short_leg and long_leg != short_leg \
+            and _SYMBOL_TOKEN.match(long_leg) and _SYMBOL_TOKEN.match(short_leg):
+        return "%s|%s" % (long_leg, short_leg), "long_short_fields"
+    for key in ("position", "side"):
+        label = x.get(key)
+        if label is None or not str(label).strip():
+            continue
+        longs, shorts, pending = [], [], None
+        for part in re.split(r"[_\s]+", str(label).strip().lower()):
+            if not part:
+                continue
+            if part in ("long", "buy"):
+                pending = longs
+                continue
+            if part in ("short", "sell"):
+                pending = shorts
+                continue
+            token = part.upper()
+            if pending is None or token in _SYMBOL_DIRECTION_WORDS or not _SYMBOL_TOKEN.match(token):
+                continue
+            if token not in pending:
+                pending.append(token)
+        if len(longs) == 1 and len(shorts) == 1 and longs[0] != shorts[0]:
+            return "%s|%s" % (longs[0], shorts[0]), "pair_label"
+    return None, None
+
+
+def promote_symbol_aliases(x):
+    """Give a fill the instrument it names, whichever key it named it under.
+
+    Measured 2026-12-08: 6,934 of 106,981 hub fills published `symbol: n/a`, and
+    2,714 of those named their instrument in the SAME dict under `ticker` (43),
+    `instrument` (187), `proxy` (2,345 - the series the engine actually traded) or a
+    single-token `position` (139). write_all_trades() read only `symbol`, so the flat
+    ledger published them as n/a and no price test could ever apply to them. The rule
+    mirrors the date-key fallback (`_ts -> _date -> _utc`) that already lives here:
+    symbol -> ticker -> instrument -> proxy -> single-token position -> single-token
+    side (`LONG_ETH`, `LONG USDCHF=X`), and nothing is invented. `symbol_source` records where the name came from so a reader can tell a
+    traded proxy from the instrument itself.
+    """
+    if _clean_symbol(x.get("symbol")):
+        return x
+    for key in ("ticker", "instrument", "proxy"):
+        value = _clean_symbol(x.get(key))
+        if value:
+            x["symbol"] = value
+            x["symbol_source"] = key
+            if key == "proxy":
+                x["symbol_role"] = "traded_proxy"
+            return x
+    for key in ("position", "side"):
+        label = x.get(key)
+        if label is None or not str(label).strip():
+            continue
+        token = _symbol_from_position(label)
+        if token:
+            x["symbol"] = token
+            x["symbol_source"] = key
+            x["symbol_role"] = "position_label" if key == "position" else "side_label"
+            break
+    if not _clean_symbol(x.get("symbol")) and not x.get("symbol_legs"):
+        legs, legs_source = _pair_legs(x)
+        if legs:
+            x["symbol_legs"] = legs
+            x["legs_source"] = legs_source
+            x["symbol_role"] = "pair"
     return x
 
 
@@ -4417,9 +4560,11 @@ def _normalize_trade(x):
     """Canonicalise one trade dict in place; idempotent.
 
     Reuses _split_side_symbol() so the symbol/side convention is exactly the
-    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG) and
-    promotes date-only stamps (entry_date/exit_date) into the entry_ts/
-    exit_ts fields the hub reads, so every consumer sees a parseable timestamp.
+    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG), promotes
+    date-only stamps (entry_date/exit_date) into the entry_ts/exit_ts fields the
+    hub reads, and promotes the instrument when a fill named it under ticker /
+    instrument / proxy / a single-token position instead of `symbol`, so every
+    consumer sees a parseable timestamp AND an attributable instrument.
     """
     if not isinstance(x, dict):
         return x
@@ -4428,6 +4573,7 @@ def _normalize_trade(x):
         x["entry_ts"] = x["entry_date"]
     if not x.get("exit_ts") and x.get("exit_date"):
         x["exit_ts"] = x["exit_date"]
+    x = promote_symbol_aliases(x)
     return x
 
 
@@ -4571,9 +4717,12 @@ def trade_tier_counts(trades):
 
 # `tier` is appended (not inserted) so every existing positional consumer of the
 # 13 identity/diagnostic columns keeps reading the same offsets.
+# `symbol_legs` / `legs_source` are appended for the same reason `tier` was: a pair fill
+# has no single symbol, and the export must not publish it as if the instruments were
+# unknown when the fill's own record names both legs (LONG|SHORT).
 ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct",
                    "gross_pct", "cost_bps_rt", "exit_reason", "hold_days",
-                   "entry_px", "exit_px", "lev", "tier"]
+                   "entry_px", "exit_px", "lev", "tier", "symbol_legs", "legs_source"]
 
 
 def write_all_trades(rows, hub_dir=None):
@@ -4618,6 +4767,10 @@ def write_all_trades(rows, hub_dir=None):
                 # Always a canonical tier - see export_tier(). Never blank, so a
                 # ledger audit can split backtest from forward/paper per row.
                 "tier": export_tier(x),
+                # Both legs of a pair fill, in side order (LONG|SHORT); empty for a
+                # fill that names one instrument.
+                "symbol_legs": nx.get("symbol_legs"),
+                "legs_source": nx.get("legs_source"),
             })
     recs.sort(key=lambda r: (str(r["strategy_id"] or ""), str(r["entry_ts"] or ""),
                              str(r["exit_ts"] or "")))

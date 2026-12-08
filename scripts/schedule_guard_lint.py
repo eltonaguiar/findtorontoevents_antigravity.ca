@@ -27,6 +27,10 @@ Parsed-field form, per ``needs.<job>.outputs.<field>`` comparison:
 * the field must be one of the outputs the resolver publishes, and the producing
   job must be a call to ``_schedule-fields.yml`` fed ``github.event.schedule`` -
   otherwise the comparison is unresolvable and fails
+* a comparison on any *other* field name of a job that calls the resolver is a
+  finding (a typo such as ``outputs.hours``), never an "other job-output"
+  comparison; genuinely foreign outputs (``needs.gate.outputs.run`` on a job
+  that does not call the resolver) stay in that bucket
 * at least one cron of the *calling* workflow must resolve to the compared value
   (for ``hour``/``dow``/... that is the raw cron fragment, exactly what the
   resolver hands the guard at run time)
@@ -405,9 +409,29 @@ def audit_text(path: str, text: str) -> dict:
         )
 
     blocks = job_blocks(text)
+    # A job calling `_schedule-fields.yml` runs no steps of its own, so the resolver's
+    # outputs are all it has: any other field name on it is a typo, not a foreign output.
+    resolver_jobs = {
+        job for job, body in blocks.items() if any("_schedule-fields.yml" in line for line in body)
+    }
+    declared = ", ".join(sorted(SCHEDULE_OUTPUTS))
+    unknown_field_guards: list[FieldGuard] = []
     producers: dict[str, tuple[list[str] | None, str]] = {}
     for g in output_guards:
         if not g.is_schedule_field:
+            if g.job in resolver_jobs:
+                unknown_field_guards.append(g)
+                add(
+                    "unknown-output-field",
+                    g.line,
+                    f"{g.job}.outputs.{g.field} {g.op} {g.value!r}: job {g.job!r} calls "
+                    f"_schedule-fields.yml, so its outputs are [{declared}] - "
+                    f"{g.field!r} is not one of them",
+                    field=g.field,
+                    compared=g.value,
+                    op=g.op,
+                    declared=sorted(SCHEDULE_OUTPUTS),
+                )
             continue
         if g.job not in producers:
             producers[g.job] = resolve_producer(text, g.job, blocks)
@@ -463,6 +487,7 @@ def audit_text(path: str, text: str) -> dict:
 
     schedule_guards = [g for g in output_guards if g.is_schedule_field]
     census_schedule = [c for c in census if c[2] in SCHEDULE_OUTPUTS]
+    census_unknown = [c for c in census if c[2] not in SCHEDULE_OUTPUTS and c[1] in resolver_jobs]
 
     # A workflow that wires the resolver in and then branches on nothing is either
     # mid-refactor or lost its guard; both mean the parsed fields are decorative.
@@ -488,6 +513,8 @@ def audit_text(path: str, text: str) -> dict:
         "schedule_guards": schedule_guards,
         "census": census,
         "census_schedule": census_schedule,
+        "census_unknown": census_unknown,
+        "unknown_field_guards": unknown_field_guards,
         "findings": findings,
     }
 
@@ -497,7 +524,7 @@ def audit_root(root: str) -> dict:
     files = sorted(glob.glob(os.path.join(wfdir, "*.yml")))
     findings: list[dict] = []
     per_workflow: dict[str, dict] = {}
-    event_total = schedule_total = census_total = other_total = 0
+    event_total = schedule_total = census_total = other_total = unknown_total = 0
     for path in files:
         text = open(path, encoding="utf-8", errors="replace").read()
         result = audit_text(path, text)
@@ -508,13 +535,23 @@ def audit_root(root: str) -> dict:
         event_total += len(result["event_guards"])
         schedule_total += len(result["schedule_guards"])
         census_total += len(result["census_schedule"])
-        other_total += len(result["output_guards"]) - len(result["schedule_guards"])
+        unknown_total += len(result["unknown_field_guards"])
+        other_total += (
+            len(result["output_guards"])
+            - len(result["schedule_guards"])
+            - len(result["unknown_field_guards"])
+        )
         per_workflow[rel] = {
             "crons": result["crons"],
             "event_schedule_guards": len(result["event_guards"]),
             "parsed_field_guards": len(result["schedule_guards"]),
             "parsed_field_comparisons_in_text": len(result["census_schedule"]),
-            "other_output_comparisons": len(result["output_guards"]) - len(result["schedule_guards"]),
+            "unknown_output_fields": len(result["unknown_field_guards"]),
+            "other_output_comparisons": (
+                len(result["output_guards"])
+                - len(result["schedule_guards"])
+                - len(result["unknown_field_guards"])
+            ),
             "findings": len(result["findings"]),
         }
     return {
@@ -522,6 +559,7 @@ def audit_root(root: str) -> dict:
         "event_schedule_guards": event_total,
         "parsed_field_guards": schedule_total,
         "parsed_field_comparisons": census_total,
+        "unknown_output_fields": unknown_total,
         "other_output_comparisons": other_total,
         "findings": findings,
         "per_workflow": per_workflow,
@@ -544,6 +582,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{report['event_schedule_guards']} event.schedule guards, "
         f"{report['parsed_field_guards']} outputs-form guards "
         f"({report['parsed_field_comparisons']} parsed-field comparisons in text, "
+        f"{report['unknown_output_fields']} unknown schedule-output fields, "
         f"{report['other_output_comparisons']} other job-output comparisons), "
         f"{len(report['findings'])} findings"
     )
