@@ -28,6 +28,8 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 WORKSPACE = Path(__file__).resolve().parent.parent
+if str(WORKSPACE) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE))
 DEFAULT_OUTPUT = WORKSPACE / "audit_dashboard" / "data" / "hyrotrader_picks.json"
 DEFAULT_DASHBOARD_LOCAL = WORKSPACE / "audit_dashboard" / "data" / "dashboard_data.json"
 DEFAULT_JOURNAL = WORKSPACE / "audit_dashboard" / "data" / "hyrotrader_journal.json"
