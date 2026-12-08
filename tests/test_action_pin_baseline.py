@@ -33,7 +33,7 @@ MIN_MAJOR: dict[str, int] = {
     "actions/cache": 6,               # 11 uses  (raised 2026-12-08: #1599 moved the fleet to v6)
     "actions/checkout": 6,            # 434 uses
     "actions/deploy-pages": 4,        # 2 uses
-    "actions/download-artifact": 6,   # 7 uses
+    "actions/download-artifact": 8,   # 7 uses
     "actions/github-script": 9,       # 6 uses  (raised 2026-12-08: #1598 moved the fleet to v9)
     "actions/setup-node": 7,          # 8 uses
     "actions/setup-python": 6,        # 379 uses
