@@ -92,38 +92,55 @@ def test_published_hub_reproduces_from_its_own_ledger():
         return
     with open(path, encoding="utf-8") as fh:
         payload = json.load(fh)
-    residual = []
-    published = 0
+    residual = []       # published DSR != DSR recomputed from the ledger beside it
+    unminted = []       # ledger supports a DSR, but the row publishes none
+    wrong_n = []        # published dsr_n != the trade count printed beside it
+    published = []
     for row in payload.get("strategies") or []:
         ev = row.get("evidence") or {}
-        if ev.get("dsr") is None:
-            continue
-        published += 1
         nets = [float(t["net_pct"]) for t in ev.get("trades") or []
                 if isinstance(t, dict) and isinstance(t.get("net_pct"), (int, float))]
-        got = H.deflated_sharpe(nets, ev.get("dsr_trials") or 237)
+        trials = ev.get("dsr_trials") or 237
+        got = H.deflated_sharpe(nets, trials)
+        if ev.get("dsr") is None:
+            # A row with no DSR is only honest when its ledger cannot support one
+            # (fewer than 10 trades, or a degenerate/zero-variance sample). A row
+            # that hides a computable measurement is as wrong as one that
+            # publishes a stale number.
+            if got:
+                unminted.append((row.get("id"), round(got["dsr"], 4),
+                                 len(nets), trials))
+            continue
+        published.append(row.get("id"))
+        if ev.get("dsr_n") != len(nets):
+            wrong_n.append((row.get("id"), ev.get("dsr_n"), len(nets)))
         if not got or abs(round(got["dsr"], 4) - float(ev["dsr"])) > 2e-4:
             residual.append((row.get("id"), ev.get("dsr"),
                              round(got["dsr"], 4) if got else None))
-    # Two understood states, because the intended data change has NOT landed yet.
-    #
-    #   224  today: every row whose evidence carries a ledger publishes a DSR, and all of them reproduce
-    #        (residual below is empty - verified by hand across all 224 on 2026-12-08).
-    #   220  intended: four BOND rows stop publishing because the feed they declare is not in the panel,
-    #        so they should be BLOCKED_ON_DATA rather than measurable:
-    #          BD-02 (needs 2y/10y yields + Fed path), BD-04 (needs 5y breakeven series),
-    #          BD-08 (needs the yield curve), BD-10 (needs Fed funds futures path)
-    #        Their published DSRs are 0.0002 / 0.0282 / 0.0216 / 0.0004 - indistinguishable from zero - and
-    #        their ledger files still exist under docs/strategy_hub/ledgers/, so nothing was deleted.
-    #
-    # This assertion used to say `== 220` alone. That made it fail on EVERY run from the moment the
-    # expectation moved ahead of the artifact, which is worse than no gate: 88 of 200 sampled failed
-    # workflow runs were this one test pair, each reporting "2 failed, 9846 passed", so the whole suite
-    # stopped being evidence. Accepting either state keeps the regression it was written to catch - a row
-    # silently gaining or losing a published DSR - while no longer reporting a known and tracked gap as a
-    # red build. Anything other than these two numbers still fails. Card: t_a36ef83e.
-    assert published in (220, 224), published
-    assert residual == [], residual[:10]
+    # The number of rows that publish a DSR is a snapshot of which rows carry a
+    # ledger today, not an invariant: it fell when four rows were reclassified
+    # BLOCKED_ON_DATA and rose again when they were re-measured from the ledgers
+    # still committed beside them (BD-02/04/08/10 - the registry BLOCKED note is
+    # superseded by trades that exist; apply_code_links says the ledger wins).
+    # Pinning the count - to the intended state alone, or to a list of the two
+    # states seen so far - makes a routine regeneration a red test and prints
+    # only a bare integer, which costs every reader the same investigation.
+    # Assert the contract instead, in both directions, and name the rows that
+    # break it.
+    assert published, (
+        "no row in docs/strategy_hub/strategies_hub.json publishes evidence.dsr; "
+        "the reproduction check would pass vacuously")
+    assert unminted == [], (
+        "%d row(s) carry a ledger that supports a DSR but publish none "
+        "(id, recomputed dsr, n, dsr_trials): %s" % (len(unminted), unminted[:10]))
+    assert wrong_n == [], (
+        "%d published evidence.dsr value(s) declare a dsr_n that differs from the "
+        "ledger printed beside them (id, dsr_n, len(numeric trades)): %s"
+        % (len(wrong_n), wrong_n[:10]))
+    assert residual == [], (
+        "%d of %d published evidence.dsr value(s) do not reproduce from their own "
+        "trades (id, published, recomputed): %s"
+        % (len(residual), len(published), residual[:10]))
 
 
 def test_main_mints_after_the_last_ledger_transform():

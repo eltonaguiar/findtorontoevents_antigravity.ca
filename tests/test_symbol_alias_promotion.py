@@ -1,0 +1,67 @@
+"""A fill that names its instrument under another key must not export as n/a.
+
+Measured 2026-12-08 on the published hub: 6,934 of 106,981 fills carried
+`symbol: n/a`, and 2,714 of those named the instrument in the same dict under
+`ticker` (43), `instrument` (187), `proxy` (2,345) or a single-token `position`
+(139). write_all_trades() read only `symbol`, so those fills were published with
+no instrument and no price test could apply to them.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from tools.strategy_hub import _normalize_trade, promote_symbol_aliases  # noqa: E402
+
+
+def test_symbol_is_never_overwritten():
+    trade = promote_symbol_aliases({"symbol": "TLT", "instrument": "IEF", "proxy": "SPY"})
+    assert trade["symbol"] == "TLT"
+    assert "symbol_source" not in trade
+
+
+def test_aliases_promote_in_documented_order():
+    assert promote_symbol_aliases({"symbol": "n/a", "ticker": "goro"})["symbol"] == "GORO"
+    assert promote_symbol_aliases({"symbol": None, "instrument": "ES=F"})["symbol"] == "ES=F"
+    proxy = promote_symbol_aliases({"proxy": "NG=F"})
+    assert (proxy["symbol"], proxy["symbol_source"], proxy["symbol_role"]) == (
+        "NG=F", "proxy", "traded_proxy")
+
+
+def test_single_token_position_promotes_and_direction_words_do_not():
+    assert promote_symbol_aliases({"position": "FXA"})["symbol"] == "FXA"
+    assert promote_symbol_aliases({"position": "LONG ES=F"})["symbol"] == "ES=F"
+    for label in ("short", "long", "LONG"):
+        assert "symbol" not in promote_symbol_aliases({"position": label}), label
+
+
+def test_pair_label_is_not_guessed():
+    for label in ("long_tlt_short_tip", "long_hyg_short_lqd", "long_slv_short_uso"):
+        assert "symbol" not in promote_symbol_aliases({"position": label}), label
+
+
+def test_underscore_direction_label_names_one_instrument():
+    # 370 published fills carried `long_tlt` (209), `short_vxx` (136) or `short_tlt` (25):
+    # a side plus ONE instrument, which the old `"_" in text` refusal threw away as a
+    # pair label. Two tokens after the prefix still name two legs and stay unguessed.
+    promoted = promote_symbol_aliases({"position": "long_tlt"})
+    assert (promoted["symbol"], promoted["symbol_source"]) == ("TLT", "position")
+    assert promote_symbol_aliases({"position": "short_vxx"})["symbol"] == "VXX"
+    assert promote_symbol_aliases({"position": "SHORT_TLT"})["symbol"] == "TLT"
+    for label in ("long_tlt_short_tip", "long_cper_short_slv", "tlt_short"):
+        assert "symbol" not in promote_symbol_aliases({"position": label}), label
+
+
+def test_normalize_trade_promotes_both_date_and_symbol_aliases():
+    trade = _normalize_trade({"entry_date": "2004-09-30", "exit_date": "2005-06-06",
+                              "instrument": "ES=F", "net_pct": 1.76})
+    assert trade["entry_ts"] == "2004-09-30"
+    assert trade["exit_ts"] == "2005-06-06"
+    assert trade["symbol"] == "ES=F"
+    assert trade["symbol_source"] == "instrument"
+
+
+def test_normalize_trade_is_idempotent():
+    once = _normalize_trade({"proxy": "SPY", "entry_ts": "2020-01-02"})
+    twice = _normalize_trade(dict(once))
+    assert once == twice

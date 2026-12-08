@@ -47,8 +47,18 @@ import logging
 import math
 import os
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+# Module-level logger.  Six call sites (open_new_picks emission-gate / ADV shadow-tag /
+# P3 sizing, the WR hard-kill loop, and the pick-score strip) called a bare `logger`
+# that was never defined, so each of those log lines raised NameError inside one of the
+# fail-open `except Exception: pass` blocks: the message was lost AND the surrounding
+# behaviour (e.g. the P3 sizing rules) was skipped without a trace.  `log` at the two
+# feed-hygiene sites was the same mistake, spelled differently.
+logger = logging.getLogger(__name__)
 
 # Import standardized win rate calculation
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root for shared/
@@ -277,6 +287,22 @@ try:
 except ImportError:
     _score_winner_indicators = None
     _HAS_WINNER_INDICATORS = False
+
+# Strategy Leaderboard: rank strategies by forward record, apply confidence modifiers.
+# main() ends with `if _HAS_STRATEGY_LEADERBOARD and _update_leaderboard:` but neither that
+# flag nor either function was ever imported -- the bare `if` (not inside any try) raised
+# NameError on every scan that reached it, aborting main() before the hard-WR gate, the
+# pick-score strip and the final `db.close()` / "Done" report.
+try:
+    from strategy_leaderboard import (
+        apply_leaderboard_to_picks as _apply_leaderboard,
+        update_leaderboard as _update_leaderboard,
+    )
+    _HAS_STRATEGY_LEADERBOARD = True
+except ImportError:
+    _update_leaderboard = None
+    _apply_leaderboard = None
+    _HAS_STRATEGY_LEADERBOARD = False
 
 # Exit reason normalizer (issue #186 -- canonical buckets for downstream consumers)
 try:
@@ -3797,8 +3823,9 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
                 _regime = (context or {}).get("regime_sentinel", {}).get("regime",
                            (context or {}).get("hmm_regime", {}).get("aggregate", {}).get("market_regime"))
                 _active = open_picks_all or []
+                _symbol = signal.get("symbol", "")
                 _p3_sizing = compute_regime_position_size(
-                    symbol=symbol,
+                    symbol=_symbol,
                     direction=_direction,
                     asset_class=_asset_class,
                     entry_price=_price,
@@ -3827,7 +3854,7 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
                     if _delta_pct > 20:
                         logger.info(
                             "[P3_sizing] %s allocation %s → %s (Δ%.0f%%, rules=%s)",
-                            symbol, round(_old_alloc, 2), round(allocation, 2),
+                            _symbol, round(_old_alloc, 2), round(allocation, 2),
                             _delta_pct, _p3_sizing.get("rules_applied", [])
                         )
             except Exception:
@@ -3878,7 +3905,7 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
         if os.environ.get("ALPHA_FEED_HYGIENE_DISABLED", "0") != "1":
             _sym = (signal.get("symbol") or "").upper()
             if _sym in _DEAD_SYMBOLS:
-                log.info("[feed-hygiene] skip %s — dead symbol", _sym)
+                logger.info("[feed-hygiene] skip %s — dead symbol", _sym)
                 continue
             if market_data and signal["symbol"] in market_data:
                 _mdf2 = market_data[signal["symbol"]]
@@ -3886,7 +3913,7 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
                     try:
                         _recent = _mdf2["Close"].iloc[-10:].tolist()
                         if has_deterministic_loss_pattern(_sym, _recent):
-                            log.info("[feed-hygiene] skip %s — stale/deterministic price pattern", _sym)
+                            logger.info("[feed-hygiene] skip %s — stale/deterministic price pattern", _sym)
                             continue
                     except Exception:
                         pass

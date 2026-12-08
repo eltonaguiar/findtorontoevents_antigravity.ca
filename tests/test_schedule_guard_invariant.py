@@ -225,6 +225,20 @@ def _mutate_first_guard(text: str) -> str:
     return "".join(lines)
 
 
+def _mutate_first_guard_field(text: str) -> tuple[str, str]:
+    """Rewrite the first parsed-field guard's field name (``hour`` -> ``hourx``)."""
+    guard = _schedule_guards(text)[0]
+    line = guard.text_line
+    marker = f"outputs.{guard.field}"
+    assert marker in line, f"could not find {marker} on line {guard.line}"
+    typo = f"{guard.field}x"
+    mutated = line.replace(marker, f"outputs.{typo}", 1)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    lines[guard.line - 1] = mutated + newline
+    return "".join(lines), typo
+
+
 @pytest.mark.parametrize("name", FIXED)
 def test_mutating_a_guard_to_an_unsatisfiable_value_fails_both(name):
     """The earlier test passed this: guards=0 made dead=[] before any check ran."""
@@ -239,6 +253,68 @@ def test_mutating_a_guard_to_an_unsatisfiable_value_fails_both(name):
     # And the invariant assertion the test above uses must fail, not pass.
     with pytest.raises(AssertionError):
         assert_workflow_guards_are_live(name, mutated)
+
+
+def test_lint_alone_rejects_a_misspelled_schedule_output_field(tmp_path, capsys):
+    """A field typo must fail the lint itself, not only the invariant assertions.
+
+    Before the field check, ``outputs.hours`` on a resolver-calling job was demoted
+    to an "other job-output" comparison: rc 0, "0 findings", and only
+    ``assert_workflow_guards_are_live`` (the suite around this lint) noticed the
+    parsed-field count drifting 20 -> 19.
+    """
+    name = "claude-gainer-tracker.yml"
+    text = (WORKFLOWS / name).read_text(encoding="utf-8")
+    mutated, typo = _mutate_first_guard_field(text)
+    assert f"outputs.{typo}" in mutated
+
+    wfdir = tmp_path / ".github" / "workflows"
+    wfdir.mkdir(parents=True)
+    (wfdir / name).write_text(mutated, encoding="utf-8")
+
+    # The lint's own exit code, exactly what the three lint-only call sites read.
+    rc = schedule_guard_lint.main(["--root", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert rc != 0, out
+    assert "unknown-output-field" in out, out
+    assert f"outputs.{typo}" in out, out  # names the offending field
+    assert "is not one of them" in out, out  # names the declared set
+
+    result = schedule_guard_lint.audit_text(name, mutated)
+    assert [f["kind"] for f in result["findings"]] == ["unknown-output-field"]
+    finding = result["findings"][0]
+    assert finding["field"] == typo
+    assert finding["declared"] == sorted(schedule_guard_lint.SCHEDULE_OUTPUTS)
+    # The typo is reported, not silently re-bucketed as a foreign job output.
+    assert len(result["unknown_field_guards"]) == 1
+    assert len(result["census_unknown"]) == 1
+
+
+def test_unknown_output_field_on_a_non_resolver_job_stays_other():
+    """Genuinely foreign outputs (``needs.gate.outputs.run``) must stay non-findings."""
+    text = """
+on:
+  schedule:
+    - cron: '40 8 * * *'
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - run: echo hi
+  a:
+    needs: [gate]
+    if: needs.gate.outputs.run == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+"""
+    result = schedule_guard_lint.audit_text("other.yml", text)
+    assert result["findings"] == []
+    assert result["unknown_field_guards"] == []
+    assert result["census_unknown"] == []
+    assert len(result["output_guards"]) == 1
 
 
 @pytest.mark.parametrize("name", FIXED)

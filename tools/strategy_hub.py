@@ -2325,7 +2325,27 @@ def reclassify_from_trades(rows, default_tier=None):
                                _deg_early.get("modal_count") or 0))
                     # `ev` can be a fresh dict when the row shipped no evidence key, and this
                     # early continue skips the later assignment - attach it before leaving, or
-                    # the gate fires with its reason missing from the row (KeyError, test line 323)
+                    # the gate fires with its reason missing from the row (KeyError, test line 323).
+                    #
+                    # It also skips the cost restatement below, which is where
+                    # evidence.cost_basis is stamped. A degenerate ledger that carries no
+                    # gross_pct then published its trades with cost_basis.status=None, and
+                    # tools/check_cost_basis.py correctly blocks that as a statistic on a
+                    # basis the row's declaration contradicts (PC-01: 43 net-only trades, so
+                    # the gate exited 1 on every run). The row still publishes no verdict, but
+                    # the disclosure belongs in its evidence, so stamp it here as well. The
+                    # ledger is left exactly as emitted: this branch must not reprice what the
+                    # degenerate verdict was measured on.
+                    try:
+                        _deg_cb = cost_basis_restate_row(
+                            tr, s, source="strategies_hub.json",
+                            existing=ev.get("cost_basis"))[1]
+                    except MissingCostError as _exc:
+                        ev[COST_UNDECLARED] = True
+                        ev["cost_undeclared_reason"] = str(_exc)
+                    else:
+                        ev["cost_basis"] = _deg_cb
+                        ev["cost_status"] = _deg_cb.get("status")
                     s["evidence"] = ev
                     continue
             # One declared cost, applied to every trade BEFORE any statistic reads
@@ -4413,13 +4433,85 @@ def _split_side_symbol(x):
     return x
 
 
+_SYMBOL_PLACEHOLDERS = {"", "n/a", "na", "none", "null", "nan", "-"}
+_SYMBOL_DIRECTION_WORDS = {"LONG", "SHORT", "BUY", "SELL", "FLAT", "HOLD", "NONE", "CASH", "L", "S"}
+_SYMBOL_TOKEN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}(?:=F|=X)?$")
+
+
+def _clean_symbol(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return None if text.lower() in _SYMBOL_PLACEHOLDERS else text.upper()
+
+
+def _symbol_from_position(label):
+    """A single-instrument position label: `FXA` -> FXA, `LONG ES=F` -> ES=F.
+
+    An underscore after a direction prefix SEPARATES a side from ONE instrument,
+    exactly like the space in `LONG ES=F`: `long_tlt` -> TLT, `short_vxx` -> VXX.
+    Measured 2026-12-08: 370 fills published as n/a carried such a label through the
+    old `"_" in text` refusal, although the engine had named its instrument. A pair
+    label (`long_tlt_short_tip`) still names no ONE instrument and returns None: the
+    row needs legs[], not a guess.
+    """
+    text = str(label).strip()
+    upper = text.upper()
+    match = re.match(r"^(LONG|SHORT)[ _]+(.+)$", upper)
+    if match:
+        rest = match.group(2).strip()
+        if "_" in rest:
+            return None
+        upper = rest
+    elif "_" in text:
+        return None
+    if upper in _SYMBOL_DIRECTION_WORDS or not _SYMBOL_TOKEN.match(upper):
+        return None
+    return upper
+
+
+def promote_symbol_aliases(x):
+    """Give a fill the instrument it names, whichever key it named it under.
+
+    Measured 2026-12-08: 6,934 of 106,981 hub fills published `symbol: n/a`, and
+    2,714 of those named their instrument in the SAME dict under `ticker` (43),
+    `instrument` (187), `proxy` (2,345 - the series the engine actually traded) or a
+    single-token `position` (139). write_all_trades() read only `symbol`, so the flat
+    ledger published them as n/a and no price test could ever apply to them. The rule
+    mirrors the date-key fallback (`_ts -> _date -> _utc`) that already lives here:
+    symbol -> ticker -> instrument -> proxy -> single-token position, and nothing is
+    invented. `symbol_source` records where the name came from so a reader can tell a
+    traded proxy from the instrument itself.
+    """
+    if _clean_symbol(x.get("symbol")):
+        return x
+    for key in ("ticker", "instrument", "proxy"):
+        value = _clean_symbol(x.get(key))
+        if value:
+            x["symbol"] = value
+            x["symbol_source"] = key
+            if key == "proxy":
+                x["symbol_role"] = "traded_proxy"
+            return x
+    label = x.get("position")
+    if label is not None and str(label).strip():
+        token = _symbol_from_position(label)
+        if token:
+            x["symbol"] = token
+            x["symbol_source"] = "position"
+            x["symbol_role"] = "position_label"
+    return x
+
+
 def _normalize_trade(x):
     """Canonicalise one trade dict in place; idempotent.
 
     Reuses _split_side_symbol() so the symbol/side convention is exactly the
-    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG) and
-    promotes date-only stamps (entry_date/exit_date) into the entry_ts/
-    exit_ts fields the hub reads, so every consumer sees a parseable timestamp.
+    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG), promotes
+    date-only stamps (entry_date/exit_date) into the entry_ts/exit_ts fields the
+    hub reads, and promotes the instrument when a fill named it under ticker /
+    instrument / proxy / a single-token position instead of `symbol`, so every
+    consumer sees a parseable timestamp AND an attributable instrument.
     """
     if not isinstance(x, dict):
         return x
@@ -4428,6 +4520,7 @@ def _normalize_trade(x):
         x["entry_ts"] = x["entry_date"]
     if not x.get("exit_ts") and x.get("exit_date"):
         x["exit_ts"] = x["exit_date"]
+    x = promote_symbol_aliases(x)
     return x
 
 
