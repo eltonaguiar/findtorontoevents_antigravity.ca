@@ -71,7 +71,7 @@ jobs:
 
       - name: Checkout
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.drop_leakage == matrix.arm.drop }}
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0  # full clone avoids `git fetch --unshallow` (16+ min on this repo) in commit step
           filter: blob:none

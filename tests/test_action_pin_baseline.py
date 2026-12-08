@@ -31,7 +31,7 @@ WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 # that is absent is not guarded at all (see test_every_action_in_use_declares_a_floor).
 MIN_MAJOR: dict[str, int] = {
     "actions/cache": 6,               # 11 uses  (raised 2026-12-08: #1599 moved the fleet to v6)
-    "actions/checkout": 6,            # 434 uses
+    "actions/checkout": 7,            # 434 uses
     "actions/deploy-pages": 4,        # 2 uses
     "actions/download-artifact": 8,   # 7 uses
     "actions/github-script": 9,       # 6 uses  (raised 2026-12-08: #1598 moved the fleet to v9)
@@ -104,10 +104,11 @@ def test_parser_ignores_unpinned_sha_and_composite_and_docker():
 
 
 def test_violation_reported_below_floor_and_clean_at_or_above():
-    below = "      - uses: actions/checkout@v5\n"
-    at = "      - uses: actions/checkout@v6\n"
-    above = "      - uses: actions/checkout@v7\n"
-    assert violations(below) == [("actions/checkout", 5, 1)]
+    floor = MIN_MAJOR["actions/checkout"]
+    below = f"      - uses: actions/checkout@v{floor - 1}\n"
+    at = f"      - uses: actions/checkout@v{floor}\n"
+    above = f"      - uses: actions/checkout@v{floor + 1}\n"
+    assert violations(below) == [("actions/checkout", floor - 1, 1)]
     assert violations(at) == []
     assert violations(above) == []
 
