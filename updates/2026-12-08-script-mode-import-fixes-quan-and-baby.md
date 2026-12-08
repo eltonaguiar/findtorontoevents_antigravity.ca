@@ -126,12 +126,34 @@ the workflow.
    EARLY_HATCH` raises `ModuleNotFoundError`; with `ROOT` inserted it returns
    `<class EarlyHatchCriteria>`.
 
+## Confirmed in production runs (added after merge)
+
+**`quan-engine-live`, merge `94e3a34b` → run `48002280944`, 06:26Z:**
+
+```
+06:28:05 [INFO] quan_engine.audit_push: Pushing 6 signals to audit trail...
+06:28:07 [INFO] quan_engine.audit_push: Audit push complete: 6 recorded, 0 skipped (run_id=8debe53a-…)
+06:28:07 [INFO] quan_engine.audit_push: Result: {'status': 'ok', 'recorded': 6, 'skipped': 0, …}
+```
+
+The last pre-merge run (`47996955331`, 05:47Z) on the same workflow logged
+`Pushing 6 signals…` → `audit_trail package not available` → `{'status': 'skip', …}`.
+
+**`baby-strat-forward-paper`, same merge → run `47998894401`, 06:02Z** (push
+trigger on `incubator/**`): `Wrote 449 strategies` with **no**
+`[WARN] Early hatch check skipped` line. The check ran and found no qualifying
+strategies (no `EARLY HATCH:` output), which is the expected result at that
+moment — the point is that it executed instead of being swallowed.
+
 ## Residual / not done here
 
-- The next scheduled `quan-engine-live` run (cron `13,43 * * * *`) is the proof
-  that the audit push now reports `status: pushed` instead of `status: skip` and
-  that `data/audit_trail.db` exists for the commit step. Nobody is notified when
-  it finishes; check the run list or the tracker DB.
+- **The audit DB still does not persist (new item E on #1564).** `data/audit_trail.db`
+  is matched by `.gitignore:278` (`**/*.db`), so it is untracked
+  (`git log --all -- data/audit_trail.db` is empty), and `git add` on an ignored
+  path exits 1 having staged nothing — reproduced in a scratch repo. The
+  "Commit results" step wraps each add in `|| true`, so it has always been a
+  no-op: the 6 recorded picks die with the runner. Persisting them is a design
+  decision (force-add vs MySQL sync vs artifact), not part of this fix.
 - `audit_trail` pulls in `alpha_engine` in unrelated modules; `alpha_engine` was
   already in the sparse set, so no further paths are needed for `audit_push`.
   No new pip dependency is required (`audit_trail.db` is stdlib `sqlite3`).
