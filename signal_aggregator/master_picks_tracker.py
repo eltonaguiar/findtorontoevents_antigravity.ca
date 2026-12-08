@@ -126,6 +126,32 @@ def format_pnl(pnl: float) -> str:
         return "N/A"
     sign = "+" if pnl >= 0 else ""
     return f"{sign}{pnl:.2f}%"
+
+
+def get_pnl_percent(pick: Dict) -> Optional[float]:
+    """Return a pick's realized P/L as a float, or ``None`` when it is unknown.
+
+    ``MasterPick.pnl_percent`` is ``Optional[float]``: an active pick has
+    ``None`` until it closes, and a closed pick with no exit price keeps
+    ``None``. ``dict.get("pnl_percent", 0)`` returns that ``None`` (the key
+    exists), so any ``> 0`` comparison against it raises
+    ``TypeError: '>' not supported between instances of 'NoneType' and 'int'``.
+    Every metric calculation must go through this coercion, and must treat
+    ``None`` as "unscored", never as a 0% trade.
+    """
+    raw = pick.get("pnl_percent")
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    # Reject NaN / inf: they poison sums and look like data in an embed
+    if value != value or value in (float("inf"), float("-inf")):
+        return None
+    return value
+
+
 TRACKER_FILE = DATA_DIR / "master_picks_tracker.json"
 HISTORY_FILE = DATA_DIR / "master_picks_history.json"
 
@@ -267,12 +293,19 @@ class MasterPicksTracker:
                     self.history_data.append(pick)
                     self.tracker_data["active_picks"].remove(pick)
                     
-                    # Update stats
-                    if pick.get("pnl_percent", 0) > 0:
-                        self.tracker_data["stats"]["winning_picks"] += 1
+                    # Update stats — a close with no exit price has an unknown
+                    # P/L (None); count it separately instead of comparing it
+                    # with 0 (TypeError) or silently booking it as 0%.
+                    pnl = get_pnl_percent(pick)
+                    if pnl is None:
+                        stats = self.tracker_data["stats"]
+                        stats["unscored_picks"] = stats.get("unscored_picks", 0) + 1
                     else:
-                        self.tracker_data["stats"]["losing_picks"] += 1
-                    self.tracker_data["stats"]["total_pnl"] += pick.get("pnl_percent", 0)
+                        if pnl > 0:
+                            self.tracker_data["stats"]["winning_picks"] += 1
+                        else:
+                            self.tracker_data["stats"]["losing_picks"] += 1
+                        self.tracker_data["stats"]["total_pnl"] += pnl
                 
                 self._save_tracker()
                 self._save_history()
@@ -314,37 +347,54 @@ class MasterPicksTracker:
             except:
                 continue
         
-        if not recent_picks:
+        # Active picks carry pnl_percent=None until they close, so split the
+        # sample into picks with a known realized P/L and picks without one.
+        # Unknown P/L is reported honestly rather than coerced to 0% or
+        # compared with an int (which raised TypeError before this split).
+        scored_picks = []
+        for pick in recent_picks:
+            pnl = get_pnl_percent(pick)
+            if pnl is not None:
+                scored_picks.append((pick, pnl))
+
+        tracked_picks = len(recent_picks)
+        unscored_picks = tracked_picks - len(scored_picks)
+
+        if not scored_picks:
+            # No fabricated neutral score: the embed says "n/a" instead of
+            # claiming a 50/100 grade it cannot support.
             return {
-                "overall_score": 50,  # Neutral when no data
-                "grade": "N/A (No Data)",
-                "win_rate": 0,
-                "profit_factor": 0,
-                "avg_trade": 0,
+                "overall_score": None,
+                "grade": "N/A (no realized P/L yet)",
+                "win_rate": None,
+                "profit_factor": None,
+                "avg_trade": None,
                 "total_trades": 0,
+                "tracked_picks": tracked_picks,
+                "unscored_picks": unscored_picks,
                 "gross_profit": 0,
                 "gross_loss": 0,
                 "period_days": days,
                 "components": {
-                    "win_rate_score": 50,
-                    "profit_factor_score": 50,
-                    "consistency_score": 50,
-                    "recency_score": 50
+                    "win_rate_score": None,
+                    "profit_factor_score": None,
+                    "consistency_score": None,
+                    "recency_score": None
                 }
             }
+
+        # Calculate metrics from the picks whose P/L is actually known
+        winning_trades = [pnl for _, pnl in scored_picks if pnl > 0]
+        losing_trades = [pnl for _, pnl in scored_picks if pnl <= 0]
         
-        # Calculate metrics
-        winning_trades = [p for p in recent_picks if p.get("pnl_percent", 0) > 0]
-        losing_trades = [p for p in recent_picks if p.get("pnl_percent", 0) <= 0]
+        total_trades = len(scored_picks)
+        win_rate = len(winning_trades) / total_trades * 100
         
-        total_trades = len(recent_picks)
-        win_rate = len(winning_trades) / total_trades * 100 if total_trades > 0 else 0
-        
-        gross_profit = sum(p.get("pnl_percent", 0) for p in winning_trades)
-        gross_loss = abs(sum(p.get("pnl_percent", 0) for p in losing_trades))
+        gross_profit = sum(winning_trades)
+        gross_loss = abs(sum(losing_trades))
         profit_factor = gross_profit / gross_loss if gross_loss > 0 else float('inf')
         
-        avg_trade = sum(p.get("pnl_percent", 0) for p in recent_picks) / total_trades
+        avg_trade = sum(pnl for _, pnl in scored_picks) / total_trades
         
         # Calculate component scores (0-100)
         # Win rate: 50%+ is good (100 score), <30% is bad (0 score)
@@ -357,9 +407,9 @@ class MasterPicksTracker:
             profit_factor_score = min(100, max(0, (profit_factor - 0.5) / 1.5 * 100))
         
         # Consistency: Standard deviation of returns (lower is better)
-        if len(recent_picks) > 1:
+        if len(scored_picks) > 1:
             import statistics
-            returns = [p.get("pnl_percent", 0) for p in recent_picks]
+            returns = [pnl for _, pnl in scored_picks]
             try:
                 std_dev = statistics.stdev(returns)
                 # Lower std dev is better, target <5% std dev
@@ -400,6 +450,8 @@ class MasterPicksTracker:
             "profit_factor": round(profit_factor, 2) if profit_factor != float('inf') else "∞",
             "avg_trade": round(avg_trade, 2),
             "total_trades": total_trades,
+            "tracked_picks": tracked_picks,
+            "unscored_picks": unscored_picks,
             "period_days": days,
             "gross_profit": round(gross_profit, 2),
             "gross_loss": round(gross_loss, 2),
@@ -432,76 +484,121 @@ class MasterPicksTracker:
         return active
     
     def get_closed_picks_summary(self, days: int = 30) -> Dict:
-        """Get summary of closed picks performance"""
+        """Get summary of closed picks performance.
+
+        Closed picks without a recorded P/L are counted but excluded from the
+        win-rate / profit-factor maths, which would raise TypeError on a
+        ``None`` comparison otherwise.
+        """
         recent_closed = self.get_recent_history(days)
-        
-        if not recent_closed:
+        scored = []
+        for pick in recent_closed:
+            pnl = get_pnl_percent(pick)
+            if pnl is not None:
+                scored.append((pick, pnl))
+
+        unscored_closed = len(recent_closed) - len(scored)
+
+        if not scored:
             return {
-                "total_closed": 0,
+                "total_closed": len(recent_closed),
+                "scored_closed": 0,
+                "unscored_closed": unscored_closed,
                 "winners": 0,
                 "losers": 0,
-                "win_rate": 0,
-                "avg_realized_pnl": 0,
+                "win_rate": None,
+                "avg_realized_pnl": None,
                 "total_realized_pnl": 0,
-                "profit_factor": 0,
+                "profit_factor": None,
+                "gross_profit": 0,
+                "gross_loss": 0,
                 "best_trade": None,
                 "worst_trade": None
             }
-        
-        winners = [p for p in recent_closed if p.get("pnl_percent", 0) > 0]
-        losers = [p for p in recent_closed if p.get("pnl_percent", 0) <= 0]
-        
-        total_pnl = sum(p.get("pnl_percent", 0) for p in recent_closed)
-        gross_profit = sum(p.get("pnl_percent", 0) for p in winners)
-        gross_loss = abs(sum(p.get("pnl_percent", 0) for p in losers))
-        
-        best = max(recent_closed, key=lambda x: x.get("pnl_percent", -999)) if recent_closed else None
-        worst = min(recent_closed, key=lambda x: x.get("pnl_percent", 999)) if recent_closed else None
-        
+
+        winners = [pnl for _, pnl in scored if pnl > 0]
+        losers = [pnl for _, pnl in scored if pnl <= 0]
+
+        total_pnl = sum(pnl for _, pnl in scored)
+        gross_profit = sum(winners)
+        gross_loss = abs(sum(losers))
+
+        best_pick, best_pnl = max(scored, key=lambda item: item[1])
+        worst_pick, worst_pnl = min(scored, key=lambda item: item[1])
+
         return {
             "total_closed": len(recent_closed),
+            "scored_closed": len(scored),
+            "unscored_closed": unscored_closed,
             "winners": len(winners),
             "losers": len(losers),
-            "win_rate": round(len(winners) / len(recent_closed) * 100, 1),
-            "avg_realized_pnl": round(total_pnl / len(recent_closed), 2),
+            "win_rate": round(len(winners) / len(scored) * 100, 1),
+            "avg_realized_pnl": round(total_pnl / len(scored), 2),
             "total_realized_pnl": round(total_pnl, 2),
             "profit_factor": round(gross_profit / gross_loss, 2) if gross_loss > 0 else float('inf'),
             "gross_profit": round(gross_profit, 2),
             "gross_loss": round(gross_loss, 2),
             "best_trade": {
-                "symbol": best["symbol"],
-                "pnl": round(best.get("pnl_percent", 0), 2)
-            } if best else None,
+                "symbol": best_pick["symbol"],
+                "pnl": round(best_pnl, 2)
+            },
             "worst_trade": {
-                "symbol": worst["symbol"],
-                "pnl": round(worst.get("pnl_percent", 0), 2)
-            } if worst else None
+                "symbol": worst_pick["symbol"],
+                "pnl": round(worst_pnl, 2)
+            }
         }
-    
+
     def format_health_embed(self) -> Dict:
-        """Format health score as Discord embed with active picks"""
+        """Format health score as Discord embed with active picks.
+
+        Degrades honestly when there is nothing to score: a tracker holding
+        only unclosed picks (every one carries ``pnl_percent=None``) renders as
+        "n/a" with a grey embed instead of raising TypeError or inventing a
+        neutral 50/100 score.
+        """
         health = self.calculate_health_score(days=7)
-        
-        # Color based on score
-        if health["overall_score"] >= 70:
-            color = 0x00ff00  # Green
-            emoji = "[HEALTHY]"
-        elif health["overall_score"] >= 50:
-            color = 0xffaa00  # Orange
-            emoji = "[CAUTION]"
-        else:
-            color = 0xff0000  # Red
-            emoji = "[WARNING]"
-        
-        # Progress bar
         score = health["overall_score"]
-        filled = int(score / 10)
-        empty = 10 - filled
-        progress_bar = "█" * filled + "░" * empty
-        
+        tracked_picks = health.get("tracked_picks", 0)
+        unscored_picks = health.get("unscored_picks", 0)
+
+        if score is None:
+            color = 0x95a5a6  # Grey: nothing scored yet
+            emoji = "[NO DATA]"
+            if tracked_picks:
+                score_line = (
+                    f"**n/a — {tracked_picks} tracked pick(s), none with a "
+                    f"realized P/L yet**"
+                )
+            else:
+                score_line = "**n/a — no tracked picks yet**"
+        else:
+            # Color based on score
+            if score >= 70:
+                color = 0x00ff00  # Green
+                emoji = "[HEALTHY]"
+            elif score >= 50:
+                color = 0xffaa00  # Orange
+                emoji = "[CAUTION]"
+            else:
+                color = 0xff0000  # Red
+                emoji = "[WARNING]"
+
+            # Progress bar (clamped so an out-of-range score can't break it)
+            filled = max(0, min(10, int(score / 10)))
+            empty = 10 - filled
+            progress_bar = "█" * filled + "░" * empty
+            score_line = f"**{progress_bar} {score}/100**"
+
+        description = f"{score_line}\nGrade: **{health['grade']}**"
+        if score is not None and unscored_picks:
+            description += (
+                f"\n*{unscored_picks} of {tracked_picks} tracked pick(s) have "
+                f"no realized P/L yet*"
+            )
+
         embed = {
             "title": f"{emoji} Master-Picks Health Score",
-            "description": f"**{progress_bar} {score}/100**\nGrade: **{health['grade']}**",
+            "description": description,
             "color": color,
             "fields": [],
             "footer": {
@@ -552,15 +649,22 @@ class MasterPicksTracker:
         # Add Closed Picks Rollup Summary
         closed_summary = self.get_closed_picks_summary(days=7)
         if closed_summary["total_closed"] > 0:
+            win_rate = closed_summary["win_rate"]
+            avg_realized = closed_summary["avg_realized_pnl"]
+            profit_factor = closed_summary["profit_factor"]
             closed_value = (
                 f"```\n"
                 f"Closed Trades:   {closed_summary['total_closed']}\n"
-                f"Win Rate:        {closed_summary['win_rate']}% ({closed_summary['winners']}W/{closed_summary['losers']}L)\n"
-                f"Profit Factor:   {closed_summary['profit_factor']}\n"
-                f"Avg Realized:    {closed_summary['avg_realized_pnl']}%\n"
+                f"Win Rate:        {win_rate if win_rate is not None else 'n/a'}% ({closed_summary['winners']}W/{closed_summary['losers']}L)\n"
+                f"Profit Factor:   {profit_factor if profit_factor is not None else 'n/a'}\n"
+                f"Avg Realized:    {avg_realized if avg_realized is not None else 'n/a'}%\n"
                 f"Total Realized:  {format_pnl(closed_summary['total_realized_pnl'])}\n"
                 f"```"
             )
+            if closed_summary.get("unscored_closed"):
+                closed_value += (
+                    f"\n*{closed_summary['unscored_closed']} closed pick(s) have no recorded P/L*"
+                )
             if closed_summary.get("best_trade"):
                 closed_value += (
                     f"```diff\n"
@@ -576,14 +680,18 @@ class MasterPicksTracker:
             })
         
         # Add Component Scores (collapsed)
+        def _score_str(value: Optional[float]) -> str:
+            """Render a component score, or 'n/a' when it is unscored."""
+            return "n/a" if value is None else f"{value:.0f}/100"
+
         embed["fields"].append({
             "name": "Component Scores",
             "value": (
                 f"```\n"
-                f"Win Rate:     {health['components']['win_rate_score']:.0f}/100\n"
-                f"Profit Factor: {health['components']['profit_factor_score']:.0f}/100\n"
-                f"Consistency:  {health['components']['consistency_score']:.0f}/100\n"
-                f"Sample Size:  {health['components']['recency_score']:.0f}/100\n"
+                f"Win Rate:     {_score_str(health['components']['win_rate_score'])}\n"
+                f"Profit Factor: {_score_str(health['components']['profit_factor_score'])}\n"
+                f"Consistency:  {_score_str(health['components']['consistency_score'])}\n"
+                f"Sample Size:  {_score_str(health['components']['recency_score'])}\n"
                 f"```"
             ),
             "inline": True
@@ -633,7 +741,10 @@ class MasterPicksTracker:
         
         embed = {
             "title": f"Closed Master-Picks (Last {days}d)",
-            "description": f"**Total Realized P/L: {total_pnl_str}** | Win Rate: {summary['win_rate']}%",
+            "description": (
+                f"**Total Realized P/L: {total_pnl_str}** | "
+                f"Win Rate: {summary['win_rate'] if summary['win_rate'] is not None else 'n/a'}%"
+            ),
             "color": 0x3498db if summary['total_realized_pnl'] >= 0 else 0xe74c3c,
             "fields": [
                 {
@@ -645,7 +756,7 @@ class MasterPicksTracker:
                     "name": "Statistics",
                     "value": (
                         f"```\n"
-                        f"Win Rate:       {summary['win_rate']}%\n"
+                        f"Win Rate:       {summary['win_rate'] if summary['win_rate'] is not None else 'n/a'}%\n"
                         f"Win/Loss:       {summary['winners']}/{summary['losers']}\n"
                         f"Profit Factor:  {summary['profit_factor']}\n"
                         f"Avg Trade:      {summary['avg_realized_pnl']}%\n"

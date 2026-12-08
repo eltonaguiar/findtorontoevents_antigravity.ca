@@ -1084,8 +1084,11 @@ class PicksRouter:
                 logger.error(f"Failed to send health score: {response.status_code}")
                 return False
                 
-        except Exception as e:
-            logger.error(f"Error sending master-picks health score: {e}")
+        except Exception:
+            # Deliberately NOT widened or swallowed: log the full traceback so a
+            # broken health score is a named, visible failure in the run log
+            # instead of an anonymous False the caller treats as non-fatal.
+            logger.exception("Error sending master-picks health score")
             return False
     
     def send_closed_picks_summary(self, days: int = 30) -> bool:
