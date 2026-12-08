@@ -49,7 +49,7 @@ Scope: `tools/gha_job_tracker.py`, `tools/gha_tracker_refresh_cron.sh` (new),
 - `tools/gha_tracker_refresh_cron.sh`: cron wrapper. Resolves `GH_TOKEN` via
   `gh auth token` (nothing secret in the crontab or the log), takes
   `/tmp/gha_tracker_db.lock` so the peer-merge cron never writes mid-collection,
-  skips (with a log line) when the lock is held, and passes extra args through.
+  waits up to 10 minutes for the lock, and passes extra args through.
 
 ## Evidence
 
@@ -105,6 +105,18 @@ The peer-merge line's lock was moved from `/tmp/gha_peer_merge.lock` to
 Verified the cron *environment*, not just the command: a temporary
 `* * * * *` entry firing the wrapper with `--report` ran at 13:54:01 as
 `pid 3327680` and wrote SUMMARY.md (rc 0); the temporary entry was then removed.
+
+The first real hourly tick at 14:20:01 was **skipped**, because the peer-merge cron
+happened to hold the shared lock one second in (`flock -n`). Losing a whole hour to
+a merge that takes seconds is the wrong trade, so the collector now waits
+(`flock -w 600`) while the 5-minute merge keeps skipping. Verified by holding the
+lock for 6 seconds:
+
+```
+2026-12-08T14:52:53Z waited 5s for /tmp/gha_tracker_db.lock
+2026-12-08T14:52:53Z collector start (--report) pid 3495316
+2026-12-08T14:52:53Z collector exit 0
+```
 
 ## Tests
 

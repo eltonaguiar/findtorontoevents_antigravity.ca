@@ -34,11 +34,18 @@ cd "$WORKTREE" || exit 1
 
 # The lock is held on fd 9 for the whole run and inherited by the collector, so
 # the peer-merge cron sees it as busy and skips its 5-minute tick.
+#
+# The asymmetry is deliberate: the merge fires every 5 minutes and can afford to
+# skip, while this run is the only refresh in the hour. A plain -n skipped the
+# 14:20 tick because a merge happened to hold the lock one second in, so wait for
+# it instead (10 minutes is far longer than any merge) and say that we waited.
+t0=$SECONDS
 exec 9>"$LOCK" || exit 1
-if ! flock -n 9; then
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) skipped: another collector/merge holds $LOCK" >> "$LOG"
+if ! flock -w 600 9; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) skipped: $LOCK still held after 600s" >> "$LOG"
     exit 0
 fi
+WAITED=$((SECONDS - t0))
 
 if [ -z "${GH_TOKEN:-}" ]; then
     GH_TOKEN=$(/usr/bin/gh auth token 2>/dev/null)
@@ -49,6 +56,9 @@ if [ -z "${GH_TOKEN:-}" ]; then
     exit 2
 fi
 
+if [ "$WAITED" -gt 2 ]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) waited ${WAITED}s for $LOCK" >> "$LOG"
+fi
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) collector start (${*:-}) pid $$" >> "$LOG"
 /usr/bin/python3 -u tools/gha_job_tracker.py \
     --db "$DB" --logs-dir "$LOGS" --runs-per-workflow 2 \
