@@ -162,3 +162,17 @@ def test_published_artifact_gate_accepts_a_class_correct_hub(panels):
                                        "class_benchmarks": block}, classes, no_class)
     assert errs == [], errs
     assert summary["benchmarked_rows"] == 2
+
+
+def test_panel_check_is_opt_in_and_errors_when_the_file_is_missing(tmp_path):
+    classes, no_class = gate.load_map()
+    block = {c: {"series": s, "series_start": "2000-01-01", "series_end": "2026-01-01",
+                 "published_panel": "docs/strategy_hub/class_benchmarks/%s_1d.csv" % s}
+             for c, (s, _l) in classes.items()}
+    payload = {"strategies": [{"id": "X", "asset_class": "BOND", "status": "OBSERVE"}],
+               "class_benchmarks": block}
+    # A hub checked somewhere else must not raise phantom missing-panel warnings.
+    errs, warns, _ = gate.check(payload, classes, no_class)
+    assert errs == [] and not [w for w in warns if "published_panel" in w]
+    errs, _warns, _ = gate.check(payload, classes, no_class, root=str(tmp_path))
+    assert any("published_panel" in e for e in errs)
