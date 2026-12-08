@@ -177,23 +177,33 @@ def _binance_to_cryptocompare(symbol: str) -> Optional[str]:
     return None
 
 
-# Delisted / rebranded yfinance tickers -- map old ticker to working one
-_YF_TICKER_REMAP = {
-    "RNDR-USD": "RENDER-USD", "FTM-USD": "S-USD", "COMP-USD": "COMP1-USD",
-    "ZK-USD": "ZKSYNC-USD", "THE-USD": "THE1-USD", "TAO-USD": "TAO22974-USD",
-    "HIFI-USD": "HIFI1-USD", "IMX-USD": "IMX1-USD", "MEW-USD": "MEW1-USD",
-    "ZRO-USD": "ZRO1-USD", "SUI-USD": "SUI20947-USD", "POPCAT-USD": "POPCAT1-USD",
-    "ROBO-USD": "ROBO1-USD", "PEPE-USD": "PEPE24478-USD", "HYPE-USD": "HYPE32196-USD",
-    "PIXEL-USD": "PORTAL-USD", "TON-USD": "TON11419-USD",
-}
+# Delisted / rebranded yfinance tickers.
+# The mapping itself now lives in shared/symbol_aliases.json +
+# shared/delisted_symbols.json so every price path (this one, the KIMI fetcher,
+# forward executor, audit dashboard) shares one verified answer. The literal
+# `1`-suffixed remaps that used to live here (HIFI1-USD, IMX1-USD, ZRO1-USD,
+# POPCAT1-USD, ROBO1-USD, THE1-USD, COMP1-USD) were all measured 404 on
+# 2026-12-08, so they are gone rather than copied forward.
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - imported from a subdirectory
+    import pathlib as _pathlib
+    import sys as _sys
+
+    _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
 
 
 def _binance_to_yfinance(symbol: str) -> Optional[str]:
-    """BTCUSDT -> BTC-USD (with delisted ticker remap)"""
+    """BTCUSDT -> BTC-USD, with alias remap and dead-symbol rejection."""
     if symbol.endswith("USDT") or symbol.endswith("BUSD"):
         base = symbol.replace("USDT", "").replace("BUSD", "")
-        yf_sym = f"{base}-USD"
-        return _YF_TICKER_REMAP.get(yf_sym, yf_sym)
+        # normalize_symbol returns None for delisted/unsupported tickers, so the
+        # caller makes no request at all.
+        return _normalize_symbol(f"{base}-USD")
+    # Already a Yahoo-shaped ticker (BTC-USD / SUI20947-USD): still verify.
+    if symbol.endswith("-USD"):
+        return _normalize_symbol(symbol)
     return None
 
 

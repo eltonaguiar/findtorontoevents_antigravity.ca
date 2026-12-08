@@ -19,6 +19,14 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from collections import defaultdict
 
+# Shared symbol hygiene: drop delisted tickers before the batch request and
+# translate aliases to the ticker Yahoo actually carries.
+try:
+    from shared.symbol_hygiene import normalize_symbol
+except ImportError:  # pragma: no cover - run from KIMI_RISEOFTHECLAW/
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = SCRIPT_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
@@ -552,14 +560,23 @@ def main():
     for cat, syms in SYMBOLS.items():
         all_syms.extend(syms)
     all_syms = list(set(all_syms))  # de-dupe
-    
+
+    # symbol -> Yahoo ticker; delisted names (NKLA, MULN, HLBZ, ...) drop out here
+    # so no batch request ever contains them.
+    ticker_map = {s: normalize_symbol(s) for s in all_syms}
+    dead = sorted(s for s, t in ticker_map.items() if not t)
+    if dead:
+        print(f"  Symbol hygiene: skipping {len(dead)} delisted ticker(s): {dead[:8]}")
+    all_syms = [s for s in all_syms if ticker_map[s]]
+    yf_tickers = list(dict.fromkeys(ticker_map[s] for s in all_syms))
+
     yf_data = {}
     try:
-        batch = yf.download(all_syms, period="6mo", group_by="ticker",
+        batch = yf.download(yf_tickers, period="6mo", group_by="ticker",
                             auto_adjust=True, progress=False, threads=True)
         for sym in all_syms:
             try:
-                df = batch[sym].dropna() if len(all_syms) > 1 else batch.dropna()
+                df = batch[ticker_map[sym]].dropna() if len(yf_tickers) > 1 else batch.dropna()
                 if len(df) >= 60:
                     yf_data[sym] = df
             except Exception:
@@ -568,7 +585,7 @@ def main():
         print(f"  Batch error: {e}, falling back to individual downloads...")
         for sym in all_syms:
             try:
-                df = yf.Ticker(sym).history(period="6mo", auto_adjust=True)
+                df = yf.Ticker(ticker_map[sym]).history(period="6mo", auto_adjust=True)
                 if df is not None and len(df) >= 60:
                     yf_data[sym] = df
             except Exception:

@@ -616,7 +616,7 @@ CRYPTO_SYMBOLS: dict[str, dict] = {
     
     # -- Added 2026-03-16: Expanding crypto universe (missed top gainers + top 30 gaps) --
     "ZRO-USD":      {"name": "LayerZero","tier": "alt", "cat": "crypto",
-                     "binance": "ZROUSDT", "yf_ticker": "ZRO1-USD"},  # ZRO-USD delisted; rebranded ticker
+                     "binance": "ZROUSDT", "yf_skip": True},  # measured 2026-12-08: ZRO1-USD 404s (bare ZRO is an unrelated equity)
     # NOTE: "HYPE-USD" on yfinance is wrong. Hyperliquid = HYPE32196-USD.
     "HYPE-USD":     {"name": "Hyperliquid","tier": "major", "cat": "crypto",
                      "binance": "HYPEUSDT", "yf_ticker": "HYPE32196-USD"},  # Top-15 by market cap ($9B)
@@ -688,7 +688,7 @@ CRYPTO_SYMBOLS: dict[str, dict] = {
     "STRK-USD":     {"name": "StarkNet",   "tier": "alt", "cat": "crypto",
                      "binance": "STRKUSDT"},
     "ZK-USD":       {"name": "ZKsync",     "tier": "alt", "cat": "crypto",
-                     "binance": "ZKUSDT", "yf_ticker": "ZKSYNC-USD"},  # ZK-USD delisted; rebranded
+                     "binance": "ZKUSDT", "yf_skip": True},  # measured 2026-12-08: ZK-USD and ZKSYNC-USD both 404 on Yahoo
     "CHZ-USD":      {"name": "Chiliz",     "tier": "alt", "cat": "crypto",
                      "binance": "CHZUSDT"},
     "W-USD":        {"name": "Wormhole",   "tier": "alt", "cat": "crypto",
@@ -700,7 +700,7 @@ CRYPTO_SYMBOLS: dict[str, dict] = {
 
     # -- Added 2026-03-18 Wave 40: Expanded to full top-100 coverage --
     "FTM-USD":      {"name": "Fantom/Sonic","tier": "alt", "cat": "crypto", "binance": "FTMUSDT",
-                     "yf_ticker": "S-USD"},  # Fantom rebranded to Sonic; FTM-USD delisted on yfinance
+                     "yf_skip": True},  # measured 2026-12-08: S-USD 404s on Yahoo
     "THETA-USD":    {"name": "Theta",      "tier": "alt", "cat": "crypto", "binance": "THETAUSDT"},
     "VET-USD":      {"name": "VeChain",    "tier": "alt", "cat": "crypto", "binance": "VETUSDT"},
     "EOS-USD":      {"name": "EOS",        "tier": "alt", "cat": "crypto", "binance": "EOSUSDT"},
@@ -713,7 +713,7 @@ CRYPTO_SYMBOLS: dict[str, dict] = {
     "LDO-USD":      {"name": "Lido",       "tier": "defi", "cat": "crypto", "binance": "LDOUSDT"},
     "MKR-USD":      {"name": "Maker",      "tier": "defi", "cat": "crypto", "binance": "MKRUSDT"},
     "COMP-USD":     {"name": "Compound",   "tier": "defi", "cat": "crypto", "binance": "COMPUSDT",
-                     "yf_ticker": "COMP1-USD"},  # COMP-USD delisted on yfinance; rebranded ticker
+                     "yf_skip": True},  # measured 2026-12-08: COMP1-USD 404s on Yahoo
     "SNX-USD":      {"name": "Synthetix",  "tier": "defi", "cat": "crypto", "binance": "SNXUSDT"},
     "ENS-USD":      {"name": "ENS",        "tier": "alt", "cat": "crypto", "binance": "ENSUSDT"},
     "1INCH-USD":    {"name": "1inch",      "tier": "defi", "cat": "crypto", "binance": "1INCHUSDT"},
@@ -721,7 +721,7 @@ CRYPTO_SYMBOLS: dict[str, dict] = {
     "BAT-USD":      {"name": "Basic Attention","tier": "alt", "cat": "crypto", "binance": "BATUSDT"},
     "ZRX-USD":      {"name": "0x",         "tier": "defi", "cat": "crypto", "binance": "ZRXUSDT"},
     "IMX-USD":      {"name": "ImmutableX", "tier": "alt", "cat": "crypto", "binance": "IMXUSDT",
-                     "yf_ticker": "IMX1-USD"},  # IMX-USD delisted on yfinance; rebranded ticker
+                     "yf_skip": True},  # measured 2026-12-08: IMX1-USD 404s on Yahoo
     "EGLD-USD":     {"name": "MultiversX", "tier": "alt", "cat": "crypto", "binance": "EGLDUSDT"},
     "FLOW-USD":     {"name": "Flow",       "tier": "alt", "cat": "crypto", "binance": "FLOWUSDT"},
     "MINA-USD":     {"name": "Mina",       "tier": "alt", "cat": "crypto", "binance": "MINAUSDT"},
@@ -731,23 +731,23 @@ CRYPTO_SYMBOLS: dict[str, dict] = {
     "BLUR-USD":     {"name": "Blur",       "tier": "alt", "cat": "crypto", "binance": "BLURUSDT"},
     "JASMY-USD":    {"name": "JasmyCoin",  "tier": "alt", "cat": "crypto", "binance": "JASMYUSDT"},
     "POPCAT-USD":   {"name": "Popcat",     "tier": "meme", "cat": "meme", "binance": "POPCATUSDT",
-                     "yf_ticker": "POPCAT1-USD"},  # POPCAT-USD delisted on yfinance; rebranded ticker
+                     "yf_skip": True},  # measured 2026-12-08: POPCAT-USD and POPCAT1-USD both 404 on Yahoo
     "MEW-USD":      {"name": "cat in a dogs world","tier": "meme", "cat": "meme", "binance": "MEWUSDT",
-                     "yf_ticker": "MEW1-USD"},  # MEW-USD delisted on yfinance; rebranded ticker
+                     "yf_skip": True},  # measured 2026-12-08: MEW-USD and MEW1-USD both 404 on Yahoo
     "NEIRO-USD":    {"name": "Neiro",      "tier": "meme", "cat": "meme", "binance": "NEIROUSDT"},
     "PYTH-USD":     {"name": "Pyth",       "tier": "alt", "cat": "crypto", "binance": "PYTHUSDT"},
 
     # -- Added 2026-03-19: Hindsight learner most-missed symbols (17 evals) --
     "ROBO-USD":     {"name": "Robo",       "tier": "alt", "cat": "crypto", "binance": "ROBOUSDT",
-                     "yf_ticker": "ROBO1-USD"},  # ROBO-USD delisted; rebranded ticker
+                     "yf_skip": True},  # measured 2026-12-08: ROBO1-USD 404s on Yahoo
     "JTO-USD2":     {"name": "Jito",       "tier": "alt", "cat": "crypto", "binance": "JTOUSDT",
                      "yf_ticker": "JTO-USD"},  # Duplicate key; maps to real JTO-USD on yfinance
     "PIXEL-USD":    {"name": "Pixels",     "tier": "alt", "cat": "crypto", "binance": "PIXELUSDT",
-                     "yf_ticker": "PORTAL-USD"},  # PIXEL-USD delisted; rebranded to Portal
+                     "yf_skip": True},  # measured 2026-12-08: PORTAL-USD 404s on Yahoo
     "DEGO-USD":     {"name": "Dego",       "tier": "alt", "cat": "crypto", "binance": "DEGOUSDT", "yf_skip": True},
     "ENJ-USD":      {"name": "Enjin",      "tier": "alt", "cat": "crypto", "binance": "ENJUSDT"},
     "THE-USD":      {"name": "Thena",      "tier": "alt", "cat": "crypto", "binance": "THEUSDT",
-                     "yf_ticker": "THE1-USD"},  # THE-USD delisted; rebranded ticker
+                     "yf_skip": True},  # measured 2026-12-08: THE1-USD 404s on Yahoo
     "HOT-USD":      {"name": "Holo",       "tier": "alt", "cat": "crypto", "binance": "HOTUSDT"},
     "SAHARA-USD":   {"name": "Sahara AI",  "tier": "alt", "cat": "crypto", "binance": "SAHARAUSDT", "yf_skip": True},
     # BARD-USD removed -- not a real token (fake/non-existent on exchanges)
@@ -772,7 +772,7 @@ CRYPTO_SYMBOLS: dict[str, dict] = {
                      "risk_warning": "BSC DeFi micro-cap, extreme volatility, +12% 1h swings common"},
     "HIFI-USD":     {"name": "Hifi Finance","tier": "defi", "cat": "crypto", "binance": "HIFIUSDT",
                      "risk_warning": "Sub-$1M volume, fixed-rate lending protocol, illiquid",
-                     "yf_ticker": "HIFI1-USD"},  # HIFI-USD delisted on yfinance; rebranded ticker
+                     "yf_skip": True},  # measured 2026-12-08: HIFI-USD and HIFI1-USD both 404 on Yahoo
 
     # -- Tier 7: Top Gainers Discovery (Mar 23, 2026) --
     "KITE-USD":     {"name": "Kite",       "tier": "alt", "cat": "crypto", "binance": "KITEUSDT", "yf_skip": True},

@@ -55,6 +55,16 @@ from typing import Callable, Optional
 
 logger = logging.getLogger("alpha_engine.commodity_price_failover")
 
+# Shared symbol hygiene — a metal quoted as `XAUUSD` becomes `GC=F`, which is
+# the ticker Yahoo actually carries (XAUUSD and XAUUSD=X both 404).
+try:
+    from shared.symbol_hygiene import normalize_symbol as _hygiene_symbol
+except ImportError:  # pragma: no cover - imported from a subdirectory
+    import sys as _sys
+
+    _sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _hygiene_symbol
+
 # ---------------------------------------------------------------------------
 # Cache
 # ---------------------------------------------------------------------------
@@ -404,6 +414,11 @@ def fetch_commodity_price(symbol: str, *, use_cache: bool = True) -> Optional[di
         {"price": float, "symbol": str, "currency": str, "asof": str, "source": str}
         or None if all sources fail.
     """
+    key = _hygiene_symbol(symbol)
+    if not key:
+        logger.warning("commodity %s is delisted/unsupported — no fetch made", symbol)
+        return None
+    symbol = key
     key = _normalize_symbol(symbol)
     if use_cache:
         cached = _cache_read(key)

@@ -5686,6 +5686,18 @@ try:
 except ImportError:
     _HAS_YFINANCE = False
 
+# One shared answer for "what Yahoo ticker is this symbol, and can it exist".
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - script run from a subdirectory
+    import pathlib as _pathlib
+    import sys as _sys
+
+    _ROOT = str(_pathlib.Path(__file__).resolve().parents[1])
+    if _ROOT not in _sys.path:
+        _sys.path.insert(0, _ROOT)
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
 
 class CorrelationEngine:
     """Compute pairwise correlation matrices and identify correlated clusters."""
@@ -5698,57 +5710,16 @@ class CorrelationEngine:
     # ── data fetching ──────────────────────────────────────────
 
     def _symbol_to_yf_ticker(self, symbol: str) -> str:
-        """Convert internal symbol format to yfinance ticker."""
-        s = symbol.replace("-", "").replace("/", "").upper()
-        # Equities – pass through
-        equities = {
-            "SPY",
-            "QQQ",
-            "GME",
-            "COIN",
-            "AAPL",
-            "MSFT",
-            "NVDA",
-            "AMD",
-            "TSLA",
-            "AMZN",
-            "GOOGL",
-            "META",
-            "MA",
-            "V",
-            "JPM",
-            "BAC",
-            "WMT",
-            "DIS",
-            "NFLX",
-            "PLTR",
-            "SOFI",
-            "RIVN",
-            "AMC",
-            "MSTR",
-        }
-        if s in equities:
-            return s
-        # Forex pairs
-        forex_map = {
-            "EURUSD": "EURUSD=X",
-            "GBPUSD": "GBPUSD=X",
-            "USDJPY": "USDJPY=X",
-            "AUDUSD": "AUDUSD=X",
-            "USDCAD": "USDCAD=X",
-            "USDCHF": "USDCHF=X",
-            "NZDUSD": "NZDUSD=X",
-            "EURJPY": "EURJPY=X",
-            "GBPJPY": "GBPJPY=X",
-        }
-        for key, yf_sym in forex_map.items():
-            if key in s:
-                return yf_sym
-        # Crypto – strip USDT/USD suffix, add -USD for yfinance
-        base = s.replace("USDT", "").replace("USD", "").replace("BUSD", "")
-        if base:
-            return f"{base}-USD"
-        return s
+        """Convert internal symbol format to a Yahoo ticker.
+
+        Delegates to shared.symbol_hygiene: metals become futures (`XAUUSD` ->
+        `GC=F`), renamed tickers follow their alias (`SQ` -> `XYZ`), and
+        delisted symbols return "" so the caller makes no request at all.
+        """
+        ticker = _normalize_symbol(symbol)
+        if ticker is None:
+            return ""
+        return ticker
 
     def _fetch_prices_yfinance(
         self, symbol: str, lookback_days: int = 90
@@ -5757,6 +5728,8 @@ class CorrelationEngine:
         if not _HAS_YFINANCE or not _HAS_NUMPY_PANDAS:
             return None
         ticker = self._symbol_to_yf_ticker(symbol)
+        if not ticker:
+            return None
         try:
             data = _yf.download(
                 ticker,

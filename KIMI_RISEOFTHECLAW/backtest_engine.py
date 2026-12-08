@@ -35,6 +35,16 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
+# Shared symbol hygiene: decides the Yahoo ticker for a symbol and refuses
+# delisted/unsupported ones before any request (NKLA, SQ->XYZ, ...).
+try:
+    from shared.symbol_hygiene import filter_delisted, normalize_symbol
+except ImportError:  # pragma: no cover - run from KIMI_RISEOFTHECLAW/
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import filter_delisted, normalize_symbol
+
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
@@ -862,11 +872,20 @@ def run_backtest(period: str = "5y", strategies: list[str] | None = None):
             all_syms.update(STRAT_DEFS[sid]["syms"])
     all_syms.add("SPY")  # needed for BAB benchmark
 
+    # Drop delisted/renamed tickers before fetching: NKLA/SQ here used to emit
+    # one `Quote not found` each per backtest run (torontoevent-backtest, 32+24
+    # findings/48h) and contributed no bars.
+    _requested = len(all_syms)
+    all_syms = {s for s in all_syms if normalize_symbol(s) is not None}
+    if len(all_syms) != _requested:
+        print(f"  Symbol hygiene: skipped {_requested - len(all_syms)} delisted/renamed ticker(s)")
+
     print(f"Fetching {len(all_syms)} symbols ({period}) ...")
     all_data: dict[str, pd.DataFrame] = {}
     for sym in sorted(all_syms):
+        ticker = normalize_symbol(sym) or sym
         try:
-            df = yf.Ticker(sym).history(period=period, auto_adjust=True)
+            df = yf.Ticker(ticker).history(period=period, auto_adjust=True)
             if df is not None and not df.empty and len(df) >= 30:
                 all_data[sym] = df
         except Exception:

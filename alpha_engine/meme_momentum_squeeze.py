@@ -16,6 +16,17 @@ from typing import Any
 import pandas as pd
 import yfinance as yf
 
+# Shared symbol hygiene: normalize to the Yahoo ticker and refuse delisted
+# symbols before the request (NKLA/MULN/GOEV/HLBZ in this universe).
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - package imported from a subdirectory
+    import pathlib as _pathlib
+    import sys as _sys
+
+    _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
 logger = logging.getLogger(__name__)
 
 # Proxy universe — highly retail-traded names (expandable)
@@ -29,8 +40,11 @@ def _fetch_snapshot(tickers: list[str]) -> pd.DataFrame:
     """Fetch last-5d OHLCV for meme universe via yfinance."""
     rows = []
     for t in tickers:
+        ticker = _normalize_symbol(t)
+        if not ticker:
+            continue
         try:
-            hist = yf.Ticker(t).history(period="5d", interval="1d")
+            hist = yf.Ticker(ticker).history(period="5d", interval="1d")
             if len(hist) >= 2:
                 prev = hist.iloc[-2]
                 last = hist.iloc[-1]
