@@ -39,6 +39,125 @@ PERM_MANAGE_MESSAGES = 0x2000          # delete other users' messages / bulk-del
 PERM_VIEW_CHANNEL = 0x400
 PERM_READ_MESSAGE_HISTORY = 0x10000
 
+PERM_ADMINISTRATOR = 0x8
+def get_bot_user(bot_token: str) -> Optional[dict]:
+    """GET /users/@me as the bot (needed for guild-member role lookups)."""
+    headers = {'Authorization': f'Bot {bot_token}'}
+    try:
+        response = requests.get(f"{DISCORD_API_BASE}/users/@me", headers=headers, timeout=10)
+        if response.status_code == 200:
+            return response.json()
+        logger.error(f"GET /users/@me failed: {response.status_code} - {response.text}")
+        return None
+    except Exception as e:
+        logger.error(f"Error fetching bot user: {e}")
+        return None
+
+
+def _get_json(bot_token: str, path: str) -> Optional[object]:
+    headers = {'Authorization': f'Bot {bot_token}'}
+    try:
+        response = requests.get(f"{DISCORD_API_BASE}{path}", headers=headers, timeout=10)
+        if response.status_code == 200:
+            return response.json()
+        logger.error(f"GET {path} failed: {response.status_code} - {response.text}")
+        return None
+    except Exception as e:
+        logger.error(f"Error fetching {path}: {e}")
+        return None
+
+
+def compute_channel_permissions(guild_roles: List[dict], member_role_ids: List[str],
+                                channel: dict, guild_id: str,
+                                bot_user_id: str) -> Optional[int]:
+    """Discord permission math: role perms, then @everyone/role/member overwrites.
+
+    Returns the bot's effective permission bitmask on the channel, or ``None``
+    when the data needed is missing. Mirrors Discord's documented algorithm
+    (https://discord.com/developers/docs/topics/permissions#permission-hierarchy).
+    """
+    if not guild_roles:
+        return None
+    everyone = next((r for r in guild_roles if str(r.get('id')) == str(guild_id)), None)
+    if everyone is None:
+        return None
+
+    perms = int(everyone.get('permissions') or 0)
+    role_by_id = {str(r.get('id')): r for r in guild_roles}
+    for rid in member_role_ids:
+        role = role_by_id.get(str(rid))
+        if role is not None:
+            perms |= int(role.get('permissions') or 0)
+
+    if perms & PERM_ADMINISTRATOR:
+        # Administrator grants every permission and bypasses overwrites.
+        return (1 << 62) - 1
+
+    overwrites = channel.get('permission_overwrites') or []
+    everyone_id = str(guild_id)
+    member_ids = {str(bot_user_id)}
+
+    def apply(ow: dict, current: int) -> int:
+        allow = int(ow.get('allow') or 0)
+        deny = int(ow.get('deny') or 0)
+        return (current & ~deny) | allow
+
+    for ow in overwrites:
+        if str(ow.get('id')) == everyone_id and ow.get('type') == 0:
+            perms = apply(ow, perms)
+
+    role_allow = 0
+    role_deny = 0
+    for ow in overwrites:
+        if ow.get('type') == 0 and str(ow.get('id')) in {str(r) for r in member_role_ids}:
+            role_allow |= int(ow.get('allow') or 0)
+            role_deny |= int(ow.get('deny') or 0)
+    perms = (perms & ~role_deny) | role_allow
+
+    for ow in overwrites:
+        if ow.get('type') == 1 and str(ow.get('id')) in member_ids:
+            perms = apply(ow, perms)
+
+    return perms
+
+
+def resolve_bot_permissions(bot_token: str, channel: dict) -> tuple:
+    """Best-effort authoritative bitmask for the bot on ``channel``.
+
+    Preferred: the ``permissions`` field Discord puts on GET /channels/{id} for
+    the invoking bot. Fallback: fetch roles + member and compute the bitmask,
+    because Discord omits that field in some responses.
+    Returns ``(bitmask_or_None, source)`` where source is 'channel' | 'computed'.
+    """
+    raw = channel.get('permissions')
+    if raw is not None:
+        try:
+            return int(raw), 'channel'
+        except (TypeError, ValueError):
+            pass
+
+    guild_id = channel.get('guild_id')
+    if not guild_id:
+        return None, 'no-guild'
+    bot_user = get_bot_user(bot_token)
+    if not bot_user or not bot_user.get('id'):
+        return None, 'no-bot-user'
+    member = _get_json(bot_token, f"/guilds/{guild_id}/members/{bot_user['id']}")
+    if not member:
+        return None, 'no-member'
+    roles = _get_json(bot_token, f"/guilds/{guild_id}/roles")
+    if not roles:
+        return None, 'no-roles'
+    perms = compute_channel_permissions(
+        roles, [str(r) for r in (member.get('roles') or [])], channel,
+        str(guild_id), str(bot_user['id'])
+    )
+    if perms is None:
+        return None, 'incomplete'
+    return perms, 'computed'
+
+
+
 
 def emit_gha_error(message: str) -> None:
     """Emit a digest-visible GitHub Actions error annotation.
@@ -231,6 +350,7 @@ def probe_permissions(channel_name: str) -> dict:
         'channel': channel_name,
         'channel_id': '',
         'manage_messages': 'unknown',  # true | false | unknown
+        'source': '',
         'bitmask': '',
         'detail': '',
     }
@@ -250,16 +370,19 @@ def probe_permissions(channel_name: str) -> dict:
         out['detail'] = f'GET /channels/{channel_id} failed (404/403/transport)'
         return out
 
-    raw = channel.get('permissions')
     out['status'] = 'ok'
     out['channel_name'] = channel.get('name') or ''
-    if raw is None:
-        # Discord omits the field in rare cases (e.g. DM channels). Do not guess
-        # "denied": the workflow falls back to a real delete attempt.
-        out['detail'] = 'Discord did not report a permissions bitmask for this channel'
+    perms, source = resolve_bot_permissions(bot_token, channel)
+    out['source'] = source
+    if perms is None:
+        # Could not establish the bitmask (no guild, missing member/roles). Do not
+        # guess "denied": the workflow falls back to a real delete attempt.
+        out['detail'] = (
+            f'could not determine bot permissions on this channel (source={source}); '
+            f'proceeding without a permission verdict'
+        )
         return out
 
-    perms = int(raw)
     out['bitmask'] = str(perms)
     out['manage_messages'] = 'true' if has_perm(perms, PERM_MANAGE_MESSAGES) else 'false'
     out['view_channel'] = 'true' if has_perm(perms, PERM_VIEW_CHANNEL) else 'false'
@@ -282,6 +405,7 @@ def probe_main(channel_name: str) -> None:
     print(f"PROBE_STATUS={result['status']}")
     print(f"PERM_MANAGE_MESSAGES={result['manage_messages']}")
     print(f"PROBE_BITMASK={result['bitmask']}")
+    print(f"PROBE_SOURCE={result.get('source', '')}")
     print(f"PROBE_DETAIL={result['detail'].replace(chr(10), ' ')}")
     logger.info(
         f"permission probe: #{result['channel']} manage_messages={result['manage_messages']} "
