@@ -51,6 +51,7 @@ def connors_rsi2_prop(data: Dict[str, pd.DataFrame]) -> List[Dict]:
         vol_ok = volume_confirm(df['Volume'])
         if pd.isna(r2.iloc[-1]) or pd.isna(hs.iloc[-1]): continue
         entry, tp_long, sl_long = _atr_tp_sl(df)
+        _rr_long = (tp_long - entry) / max(entry - sl_long, 1e-9)
         if r2.iloc[-1] < 10 and hs.iloc[-1] > 0 and vol_ok:
             signals.append({
                 'strategy': 'connors_rsi2_prop',
@@ -60,7 +61,7 @@ def connors_rsi2_prop(data: Dict[str, pd.DataFrame]) -> List[Dict]:
                 'take_profit': tp_long,
                 'stop_loss': sl_long,
                 'confidence': 0.82,
-                'risk_reward': tp_mult / sl_mult,
+                'risk_reward': round(_rr_long, 2),
                 'reason': f'RSI2={r2.iloc[-1]:.1f} oversold + HMA up + vol on {symbol}',
                 'timestamp': _now_iso()
             })

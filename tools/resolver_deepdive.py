@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Deep-dive into resolver + DB to diagnose the pipeline integrity crisis."""
-import mysql.connector
 import json
+import os
+
+import mysql.connector
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
