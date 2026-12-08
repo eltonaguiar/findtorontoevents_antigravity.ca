@@ -92,7 +92,7 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10; do
             delay=$((i * i * 5 + RANDOM % 30))
             [ $delay -gt 120 ] && delay=$((120 + RANDOM % 30))
-            git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
               echo "Rebase failed on attempt $i (next delay ${delay}s)"
               git rebase --abort 2>/dev/null || true
               sleep "$delay"

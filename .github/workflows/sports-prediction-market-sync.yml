@@ -55,9 +55,9 @@ jobs:
 
         pushed=0
         for i in 1 2 3 4 5; do
-          git pull --rebase -X theirs origin main 2>/dev/null || {
+          timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase -X theirs origin main 2>/dev/null || {
             git rebase --abort 2>/dev/null || true
-            git pull --no-rebase -X theirs origin main 2>/dev/null || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
           }
           if bash .github/scripts/safe_push.sh; then
             pushed=1

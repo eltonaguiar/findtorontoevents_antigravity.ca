@@ -52,7 +52,18 @@ export GIT_HTTP_LOW_SPEED_TIME=999999
 # whole retry budget burned. money-ready-snapshot run 48159745867 (dispatched on
 # PR #1644's branch, 2026-12-08) spent the full 360 s budget failing exactly that
 # way. On main - the normal case - this is a no-op change.
-TARGET_BRANCH="${SAFE_PUSH_BRANCH:-${GITHUB_REF_NAME:-main}}"
+# The branch to integrate with and push to. An explicit override wins; otherwise only a
+# workflow_dispatch run takes the branch it was started from. GITHUB_REF_NAME alone is not
+# enough: on pull_request runs it is "<n>/merge", and the helper then pushes to a ref that
+# does not exist on the remote.
+TARGET_BRANCH="${SAFE_PUSH_BRANCH:-}"
+if [ -z "$TARGET_BRANCH" ]; then
+    if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && [ -n "${GITHUB_REF_NAME:-}" ]; then
+        TARGET_BRANCH="$GITHUB_REF_NAME"
+    else
+        TARGET_BRANCH="main"
+    fi
+fi
 
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
@@ -275,7 +286,9 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         _commit=$(git commit-tree "$_tree" -p "$_base" -m "$commit_msg")
         git update-ref -m "safe_commit_push index-only" HEAD "$_commit" 2>/dev/null || true
 
-        push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/$TARGET_BRANCH" ); push_rc=$?
+        # `var=$(cmd); rc=$?` aborts under `set -e` the instant the push fails, so the auth
+        # and retry classification below never runs - that is what turned 20 push tests red.
+        push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/$TARGET_BRANCH" ) && push_rc=0 || push_rc=$?
         echo "$push_output" | _sanitize
 
         if [ $push_rc -eq 0 ]; then
@@ -447,7 +460,9 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     git diff --cached --quiet || git commit -m "$commit_msg" 2>/dev/null || true
 
     # Push — capture exit code for retry logic (bounded so hangs don't burn job time)
-    push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push origin "HEAD:$TARGET_BRANCH" ); push_rc=$?
+    # Same `set -e` trap as the index-only path: a rejected push must reach the
+    # classification below instead of killing the script with an invisible exit 1.
+    push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push origin "HEAD:$TARGET_BRANCH" ) && push_rc=0 || push_rc=$?
     echo "$push_output" | _sanitize
 
     if [ $push_rc -eq 0 ]; then
