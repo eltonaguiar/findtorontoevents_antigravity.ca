@@ -16,7 +16,9 @@ on:
 
 concurrency:
   group: optimize-scores
-  cancel-in-progress: true
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
 
 # Required for the Commit updates step to push with GITHUB_TOKEN.
 # Without this, safe_push got HTTP 403 on all 8 attempts (run 47027143974).
