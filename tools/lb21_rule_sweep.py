@@ -53,7 +53,7 @@ from tools.strategy_frontier_loop import _clustered_t  # noqa: E402
 OUT_JSON = os.path.join(ROOT, "reports", "forward", "lb21_rule_sweep.json")
 OUT_MD = os.path.join(ROOT, "reports", "forward", "lb21_rule_sweep.md")
 
-LOOKBACK = 21
+LOOKBACK = 21  # default horizon; --lookback re-runs the same grid at another
 TOP_KS = (1, 2, 5, 10)
 HOLDS = (21, 63)
 SIGNALS = ("ret", "vol_adj", "resid", "rev")
@@ -86,11 +86,11 @@ def _beta(name_ret, mkt_ret):
     return sum((xs[i] - mx) * (ys[i] - my) for i in range(n)) / var
 
 
-def _signal(kind, dates, closes, mkt):
-    """One 21-bar score. Higher is better for every kind (rev is negated)."""
-    if len(closes) < LOOKBACK + 2:
+def _signal(kind, dates, closes, mkt, lookback=LOOKBACK):
+    """One `lookback`-bar score. Higher is better for every kind (rev is negated)."""
+    if len(closes) < lookback + 2:
         return None
-    win = closes[-LOOKBACK - 1:]
+    win = closes[-lookback - 1:]
     base = win[0]
     if base <= 0:
         return None
@@ -104,7 +104,7 @@ def _signal(kind, dates, closes, mkt):
         sd = statistics.pstdev(rets) if len(rets) > 2 else 0.0
         return ret / sd if sd > 1e-9 else None
     if kind == "resid":
-        m = [mkt.get(d, 0.0) for d in dates[-LOOKBACK:]]
+        m = [mkt.get(d, 0.0) for d in dates[-lookback:]]
         b = _beta(rets, m)
         return ret - b * sum(m)
     return None
@@ -141,7 +141,8 @@ def _load_market():
             "close": [float(x) for x in d["close"]]}
 
 
-def sweep(series, snapshots, forward_since=None, as_of=None, market=None):
+def sweep(series, snapshots, forward_since=None, as_of=None, market=None,
+          lookback=LOOKBACK):
     """Every (signal, top_k, hold, trend_gate) candidate, scored like the gate.
 
     `forward_since` keeps only trades that OPENED on/after that date (and closed
@@ -180,12 +181,12 @@ def sweep(series, snapshots, forward_since=None, as_of=None, market=None):
                             if not f:
                                 continue
                             pos = bisect_right(f["dates"], m) - 1
-                            if pos < LOOKBACK + 2 or pos + 1 >= len(f["dates"]):
+                            if pos < lookback + 2 or pos + 1 >= len(f["dates"]):
                                 continue
                             if (m - f["dates"][pos]).days > 31:
                                 continue
                             s = _signal(kind, f["dates"][:pos + 1],
-                                        f["close"][:pos + 1], mkt)
+                                        f["close"][:pos + 1], mkt, lookback)
                             if s is None:
                                 continue
                             scores.append((s, t, f, pos))
@@ -259,16 +260,17 @@ def _verdict(doc):
     of a structure, never of eleven separate discoveries.
     """
     scored, passing, best = doc["results"], [r for r in doc["results"] if r["passes"]], doc["best"]
+    lb = doc.get("lookback", LOOKBACK)
     out = []
     if not best:
         return ["No candidate reached 24 trades; the universe is too thin to judge."]
     if not passing:
-        out.append("**No 21-bar variant clears the gate.** The best is `%s` top_k=%d hold=%d "
+        out.append("**No %d-bar variant clears the gate.** The best is `%s` top_k=%d hold=%d "
                    "(market gate %s) at clustered t %s with n=%d. Combined with the published "
                    "`lb21_top1` 1.79 / `lb21_top2` 2.30, the 21-bar horizon on the PIT universe "
                    "does not carry the effect the registered specs showed on a hindsight-picked "
                    "three-name set, so `lb21` should be retired as a promotion candidate."
-                   % (best["signal"], best["top_k"], best["hold"],
+                   % (lb, best["signal"], best["top_k"], best["hold"],
                       "on" if best["trend_gate"] else "off", best["t_clustered"], best["n"]))
         return out
 
@@ -280,10 +282,26 @@ def _verdict(doc):
     series_mean = [plain[k]["mean_net_pct"] for k in ks]
     monotone = all(series_t[i] < series_t[i + 1] for i in range(len(series_t) - 1))
 
-    out.append("**%d of %d candidates clear the gate, and they are not scattered.** All %d "
-               "pass with hold=%s; the only 21-bar cell that clears at hold=21 is the "
-               "widest one. That ordering is what a structural effect looks like."
-               % (len(passing), doc["scored"], len(passing), ", ".join(map(str, holds))))
+    # The original text hard-coded "the only cell that clears at hold=21 is the
+    # widest one". That was true of the 21-bar grid and false of the 63/126 grids
+    # (which had 16 and 22 passing cells at hold=21, spread across every top_k), so
+    # it is now counted rather than asserted.
+    short = holds[0]
+    at_short = [r for r in passing if r["hold"] == short]
+    if at_short:
+        out.append("**%d of %d candidates clear the gate, and they are not scattered.** "
+                   "All %d pass with hold=%s; %d clear at hold=%d, spanning top_k %s "
+                   "(best %s). That ordering is what a structural effect looks like."
+                   % (len(passing), doc["scored"], len(passing),
+                      ", ".join(map(str, holds)), len(at_short), short,
+                      sorted({r["top_k"] for r in at_short}),
+                      max(r["t_clustered"] for r in at_short)))
+    else:
+        out.append("**%d of %d candidates clear the gate.** All %d pass with hold=%s; "
+                   "none clears at hold=%d, so the effect needs the longer holding "
+                   "period to show up."
+                   % (len(passing), doc["scored"], len(passing),
+                      ", ".join(map(str, holds)), short))
     out.append("")
     out.append("**Breadth, not horizon, is what was broken.** On the plain return signal at "
                "hold=%d the clustered t goes **%s** across top_k %s while the mean per trade "
@@ -307,8 +325,9 @@ def _verdict(doc):
 def _render(doc):
     scored = doc["results"]
     fwd = doc.get("forward_since")
-    lines = ["# Can a 21-bar rule clear the PIT gate?" if not fwd else
-             "# Pre-registered 21-bar breadth rule — forward-only clock", "",
+    lb = doc.get("lookback", LOOKBACK)
+    lines = ["# Can a %d-bar rule clear the PIT gate?" % lb if not fwd else
+             "# Pre-registered %d-bar breadth rule — forward-only clock" % lb, "",
              ("**FORWARD ONLY** — trades must open on/after **%s**; the historical window "
               "that found this row is excluded, so nothing here can be search evidence."
               % fwd) if fwd else "",
@@ -318,7 +337,7 @@ def _render(doc):
                 doc["candidates"], doc["scored"]), "",
              "Same universe and scoring as `pit_universe_check.md` (point-in-time S&P 500 "
              "membership, %d priced constituents). Only the signal, breadth, hold and market "
-             "gate vary; the lookback is fixed at 21 bars." % doc.get("universe_symbols", 0), "",
+             "gate vary; the lookback is fixed at %d bars." % (doc.get("universe_symbols", 0), lb), "",
              "| signal | top_k | hold | market gate | n | mean %% | raw t | clustered t | clusters | clears %.2f |"
              % doc["gate_t"],
              "|---|---|---|---|---|---|---|---|---|---|"]
@@ -365,9 +384,26 @@ def main():
                          "separate _forward report and leaves the search artefact alone")
     ap.add_argument("--as-of", default=None, metavar="YYYY-MM-DD",
                     help="with --forward-since, keep only trades that also closed by this date")
+    ap.add_argument("--lookback", type=int, default=LOOKBACK, metavar="N",
+                    help="bars of the ranking window (default 21). A non-default value "
+                         "writes lb_rule_sweep_lb<N>.{json,md} so the 21-bar artefact "
+                         "cited by H-323/H-324 is never overwritten")
+    ap.add_argument("--tag", default=None, metavar="NAME",
+                    help="extra filename tag. Use it to keep a re-run on a newer "
+                         "price universe from replacing the artefact a registered "
+                         "hypothesis cites (e.g. --lookback 21 --tag u808)")
     a = ap.parse_args()
 
     global OUT_JSON, OUT_MD
+    parts = []
+    if a.lookback != LOOKBACK:
+        parts.append("lb%d" % a.lookback)
+    if a.tag:
+        parts.append(a.tag)
+    if parts:
+        stem = "lb_rule_sweep" + "".join("_" + p for p in parts)
+        OUT_JSON = os.path.join(os.path.dirname(OUT_JSON), stem + ".json")
+        OUT_MD = os.path.join(os.path.dirname(OUT_MD), stem + ".md")
     if a.forward_since:
         OUT_JSON = OUT_JSON.replace(".json", "_forward.json")
         OUT_MD = OUT_MD.replace(".md", "_forward.md")
@@ -384,7 +420,7 @@ def main():
     series = symbol_series()
     market = _load_market()
     results = sweep(series, snaps, forward_since=a.forward_since, as_of=a.as_of,
-                    market=market)
+                    market=market, lookback=a.lookback)
     scored = [r for r in results if r["n"] >= 24]
     scored.sort(key=lambda r: -(r["t_clustered"] or -9))
     best = scored[0] if scored else None
@@ -394,7 +430,7 @@ def main():
     doc = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
            "mode": "FORWARD" if a.forward_since else "SEARCH",
            "forward_since": a.forward_since, "as_of": a.as_of,
-           "lookback": LOOKBACK, "gate_t": GATE_T, "cost_bps_rt": COST_BPS,
+           "lookback": a.lookback, "gate_t": GATE_T, "cost_bps_rt": COST_BPS,
            "candidates": len(results), "scored": len(scored),
            "market_series": ("panel SPY, %d bars" % len(market["close"])) if market
                              else "NONE - resid and the trend gate were not scored",

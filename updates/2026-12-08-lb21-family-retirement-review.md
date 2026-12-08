@@ -94,4 +94,14 @@ Run the same 64-cell grid at `lookback` 63 and 126 (the sweep is parameterised o
 
 Either outcome is more informative than retiring on a k=1/k=2 comparison.
 
+## 7. RESOLVED (same day) — both horizons clear 6.03
+
+The grid was run. On one shared 808-name universe, `lb63_top10` reads **t 7.08**
+(resid+gate 7.59) and `lb126_top10` reads **t 6.22** (resid+gate 6.29), against
+**5.45** (resid+gate 5.68) for the same cell at 21 bars. Under the rule above, the
+21-bar horizon is **retired as a promotion candidate**; the family, the registry
+rows and the forward clocks are not. Full comparison, the coverage-induced shift
+in the registered evidence (6.03 → 5.68 as the universe went 775 → 808), and what
+would overturn it: `updates/2026-12-08-lb21-horizon-retirement-verdict.md`.
+
 PAPER ONLY.

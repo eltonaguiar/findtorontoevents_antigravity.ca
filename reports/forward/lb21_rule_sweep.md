@@ -44,7 +44,7 @@ Same universe and scoring as `pit_universe_check.md` (point-in-time S&P 500 memb
 
 ## Verdict
 
-**27 of 64 candidates clear the gate, and they are not scattered.** All 27 pass with hold=21, 63; the only 21-bar cell that clears at hold=21 is the widest one. That ordering is what a structural effect looks like.
+**27 of 64 candidates clear the gate, and they are not scattered.** All 27 pass with hold=21, 63; 3 clear at hold=21, spanning top_k [10] (best 2.93). That ordering is what a structural effect looks like.
 
 **Breadth, not horizon, is what was broken.** On the plain return signal at hold=63 the clustered t goes **1.79 -> 2.3 -> 4.09 -> 5.02** across top_k [1, 2, 5, 10] while the mean per trade FALLS (7.22% -> 4.16%). A t-stat that rises while the per-name edge shrinks is diversification, not a better prediction - monotone in breadth, so it is not one lucky cell.
 

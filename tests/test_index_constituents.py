@@ -237,6 +237,44 @@ def test_empty_csv_is_no_bars_and_falls_back_to_the_rename(cache, monkeypatch):
         "the series is filed under the historical ticker the snapshots use"
 
 
+def test_alias_is_asked_instead_of_the_colliding_symbol(cache, monkeypatch):
+    """A bare ticker that resolves to a foreign listing must be asked by alias.
+
+    Tiingo has no exchange disambiguation on the daily endpoint: `BK` is Canadian
+    Banc Corp (TSX) and `MMC` is an ASX shell, so both answered with no bars and
+    the manifest filed the two heaviest unpriced names as FAILED - a delisting
+    verdict for companies that never stopped trading. The alias names the US line
+    and no rename cutoff applies (it is the same series, filed differently).
+    """
+    import urllib.request
+    import json as _json
+    real = ic.TIINGO_ALIASES
+    alias_path = os.path.join(os.path.dirname(real), "_test_aliases.json")
+    with open(alias_path, "w") as fh:
+        _json.dump({"aliases": [{"symbol": "AAA", "tiingo": "ZZZA", "verified": "test"}]}, fh)
+    monkeypatch.setattr(ic, "TIINGO_ALIASES", alias_path)
+    csv_body = ("date,close,high,low,open,volume,adjClose,adjHigh,adjLow,adjOpen,adjVolume,divCash,splitFac\n"
+                "2020-02-03,20,21,19,20,100,20,21,19,20,100,0,1\n")
+    seen = []
+
+    def fake(url, *a, **k):
+        u = getattr(url, "full_url", url)
+        seen.append(u)
+        return _FakeResponse("[]" if "/AAA/" in u else csv_body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    try:
+        rec = ic.fetch_one_keyed("AAA", token="tok", retries=0)
+    finally:
+        os.remove(alias_path)
+        monkeypatch.setattr(ic, "TIINGO_ALIASES", real)
+    assert not any("/AAA/" in u for u in seen), \
+        "the colliding symbol must not be asked at all"
+    assert any("/ZZZA/" in u for u in seen)
+    assert rec["status"] == "OK" and rec.get("mapped_to") == "ZZZA" and rec.get("alias") is True
+    assert os.path.exists(ic.price_path("AAA")) and not os.path.exists(ic.price_path("ZZZA"))
+
+
 def test_missing_key_is_a_config_fault_not_a_data_verdict(cache, monkeypatch):
     monkeypatch.delenv("TIINGO_API_KEY", raising=False)
     rec = ic.fetch_one_keyed("AAA", token=None, retries=0)
@@ -266,6 +304,24 @@ def test_keyed_prices_are_clipped_to_the_membership_window(cache, monkeypatch):
     assert "startDate=2018-11-28" in seen["url"] and "endDate=2020-03-02" in seen["url"]
     bars = ic.load_prices("AAA")
     assert [str(b[0]) for b in bars] == ["2020-02-03", "2020-03-02"]
+
+
+def test_shipped_alias_table_is_well_formed():
+    """The alias file is hand-curated: a self-mapping or a missing target is a bug."""
+    import json as _json
+    with open(ic.TIINGO_ALIASES) as fh:
+        doc = _json.load(fh)
+    rows = doc["aliases"]
+    assert rows, "the collision table is not empty - BK/MMC/GPS were verified"
+    for rec in rows:
+        assert rec["symbol"] != rec["tiingo"], rec
+        assert rec["symbol"] and rec["tiingo"] and rec["verified"], rec
+    aliases = ic.load_tiingo_aliases()
+    assert aliases == {r["symbol"]: r["tiingo"] for r in rows}
+    # A rename must not also be an alias: two mechanisms citing one ticker means
+    # one of them has the wrong cutoff semantics.
+    assert not (set(aliases) & set(ic.load_renames())), \
+        "aliases and same-entity renames overlap: %s" % sorted(set(aliases) & set(ic.load_renames()))
 
 
 def test_gate_verdict_requires_positive_mean_and_clustered_t():

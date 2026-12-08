@@ -75,6 +75,8 @@ META = os.path.join(CACHE, "meta.json")
 PRICES = os.path.join(CACHE, "prices")
 MANIFEST = os.path.join(CACHE, "price_manifest.json")
 RENAMES = os.path.join(ROOT, "data", "index_constituents", "ticker_renames.json")
+TIINGO_ALIASES = os.path.join(ROOT, "data", "index_constituents",
+                              "tiingo_aliases.json")
 
 SOURCE_REPO = "https://github.com/fja05680/sp500"
 SOURCE_COMPONENTS = ("https://raw.githubusercontent.com/fja05680/sp500/master/"
@@ -308,6 +310,37 @@ def load_renames():
     return out
 
 
+def load_tiingo_aliases():
+    """{dataset_symbol: vendor_symbol} for companies the vendor files elsewhere.
+
+    Tiingo resolves a bare ticker in a global namespace with no exchange
+    disambiguation, so a US ticker reassigned abroad silently returns the foreign
+    listing's bars - or, more often, an empty CSV that the manifest then records
+    as FAILED. `BK` came back as Canadian Banc Corp (TSX) and `MMC` as Mitre
+    Mining (ASX), which is how the two heaviest unpriced names in the ranking
+    (364 and 360 member-months) looked like delistings while both still trade.
+
+    This is NOT the rename table: a rename changes the symbol of the same listed
+    line at a known date, so it needs a cutoff. An alias is the same series filed
+    under a different vendor key, so it needs no cutoff - only the membership
+    window clip that every keyed fetch already applies.
+    """
+    if not os.path.exists(TIINGO_ALIASES):
+        return {}
+    try:
+        with open(TIINGO_ALIASES) as fh:
+            doc = json.load(fh)
+    except Exception:
+        return {}
+    out = {}
+    for rec in doc.get("aliases", []):
+        sym = (rec.get("symbol") or "").strip().upper()
+        vendor = (rec.get("tiingo") or "").strip().upper()
+        if sym and vendor and sym != vendor:
+            out.setdefault(sym, vendor)
+    return out
+
+
 def membership_window(ticker, iv=None):
     """(start, end) a series may cover: index membership ± slack, no post-exit bars."""
     table = iv if iv is not None else intervals()
@@ -328,7 +361,8 @@ def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
     # A renamed entity keeps its history under the new symbol, so the old symbol
     # is priced from the new one - still clipped to the OLD ticker's window, so a
     # successor that kept trading after the index exit contributes nothing extra.
-    sym = ticker
+    sym = load_tiingo_aliases().get(ticker, ticker)
+    aliased = sym != ticker
     last = None
     for attempt in range(retries + 1):
         try:
@@ -337,7 +371,9 @@ def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
                 last = "no TIINGO_API_KEY in env"
             elif not rows:
                 last = "no bars served for this symbol"
-                ren = load_renames().get(ticker) if sym == ticker else None
+                # A rename fallback is only meaningful when the symbol asked was
+                # the dataset's own; an alias already names the surviving line.
+                ren = load_renames().get(ticker) if not aliased else None
                 if ren:
                     # One extra request, and only once: the mapped symbol must not
                     # map again or the retry budget is spent re-asking the same URL.
@@ -352,6 +388,8 @@ def fetch_one_keyed(ticker, token=None, retries=3, backoff=90, iv=None):
                        "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
                 if sym != ticker:
                     rec["mapped_to"] = sym
+                    if aliased:
+                        rec["alias"] = True
                 return rec
         except BudgetExhausted as e:
             # Do not record a status: the ticker was never asked. The caller stops.
