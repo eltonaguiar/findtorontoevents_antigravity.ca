@@ -543,7 +543,7 @@
       "_slippage_gate_enabled": true,
       "_slippage_recommend": null,
       "_ml_enhanced_quarantine_enabled": true,
-      "_ml_enhanced_quarantine_n": 525,
+      "_ml_enhanced_quarantine_n": 5,
       "_ml_enhanced_quarantine_recommend": null,
       "_mdd_gate_enforce": true,
       "mdd": 1.0009,
@@ -554,14 +554,14 @@
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
       "fdr_ok": true,
-      "n_fdr_pass": 24,
-      "n_bonferroni_pass": 21,
-      "n_fdr_tested": 87,
+      "n_fdr_pass": 1,
+      "n_bonferroni_pass": 1,
+      "n_fdr_tested": 3,
       "_fdr_recommend": null,
       "_single_source_gate_enforce": true,
-      "single_source_ok": true,
-      "n_profitable_multi_source": 1,
-      "n_profitable_single_source": 31,
+      "single_source_ok": false,
+      "n_profitable_multi_source": 0,
+      "n_profitable_single_source": 2,
       "_single_source_recommend": null,
       "recency_ok": true,
       "recency_gate_48h": true,
@@ -650,7 +650,7 @@
       "top_symbol_share": 0.1144,
       "concentration_capped": false,
       "top_source": "UNKNOWN",
-      "top_source_share": 0.9982,
+      "top_source_share": 0.9191,
       "source_concentration_capped": true,
       "high_conviction_rate": 1.0,
       "long_term_stability_rate": 1.0,
@@ -662,16 +662,16 @@
           "nb_trials": 14
         },
         "pbo": {
-          "ok": true,
-          "pbo": 0.0,
-          "n_strategies": 87,
-          "note": ""
+          "ok": null,
+          "note": "n_strategies=3 < 5 \u2014 PBO statistically unreliable (N/A)",
+          "pbo": null,
+          "n_strategies": 3
         },
         "spa": {
-          "ok": true,
-          "spa_p": 0.0,
-          "n_spa_pass": 30,
-          "n_strategies_tested": 87,
+          "ok": false,
+          "spa_p": 0.454,
+          "n_spa_pass": 1,
+          "n_strategies_tested": 3,
           "note": ""
         },
         "expectancy": {
@@ -692,12 +692,12 @@
         },
         "fdr": {
           "ok": true,
-          "n_tested": 87,
-          "n_fdr_pass": 24,
-          "n_bonferroni_pass": 21,
-          "min_p": 0.0,
+          "n_tested": 3,
+          "n_fdr_pass": 1,
+          "n_bonferroni_pass": 1,
+          "min_p": 0.01953,
           "fdr_q": 0.1,
-          "bonferroni_threshold": 0.001149,
+          "bonferroni_threshold": 0.033333,
           "note": ""
         },
         "single_source": {
@@ -766,11 +766,11 @@
       "sizing_wr_ok": true,
       "verdict_basis": "intrabar_truth",
       "pf_ok": false,
-      "dsr_ok": false,
-      "dsr_score": 0.0,
+      "dsr_ok": null,
+      "dsr_score": null,
       "dsr_nb_trials": 3,
       "dsr_skipped": false,
-      "dsr_note": "",
+      "dsr_note": "n=2 too small for DSR",
       "pbo_ok": null,
       "pbo": null,
       "spa_ok": null,
@@ -828,9 +828,9 @@
       "long_term_stability_rate": 0.625,
       "details": {
         "dsr": {
-          "ok": false,
-          "dsr_score": 0.0,
-          "note": "",
+          "ok": null,
+          "note": "n=2 too small for DSR",
+          "dsr_score": null,
           "nb_trials": 3
         },
         "pbo": {
@@ -1693,6 +1693,10 @@
         "pf_delta": -0.2159,
         "n_delta": 0,
         "gate_flips": {
+          "dsr_ok": [
+            false,
+            null
+          ],
           "spa_ok": [
             false,
             null
@@ -1713,12 +1717,12 @@
           ]
         }
       },
-      "MEME": {
+      "BOND": {
         "verdict_from": "INSUFFICIENT_DATA",
         "verdict_to": "INSUFFICIENT_DATA",
         "verdict_changed": false,
-        "wr_delta": 0.0,
-        "pf_delta": 0.0,
+        "wr_delta": 0.8333,
+        "pf_delta": -0.0251,
         "n_delta": 0,
         "gate_flips": {}
       },

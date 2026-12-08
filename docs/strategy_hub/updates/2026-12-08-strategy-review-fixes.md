@@ -795,3 +795,65 @@ instrument field at all.
   (e) engines stamping legs[] on pair rows; (h) DSR basis contract; (k) unpriced fills.
 - NEXT: verify docs/strategy_hub/forward_progress.json carries horizon/horizon_state after one
   writer run, then turn on --require-upstream-horizon in gates.yml and in --sync.
+
+## Cycle 81 (2026-12-08 16:19-16:45 EST) — the frozen horizon was published to JSON and to nobody's eyes
+
+**CLOSES (b) and a defect behind it.** Two findings, both measured on today's artifacts:
+
+1. **The review gate could not require the horizon block it had just declared mandatory.** The
+   registry files a frozen horizon per test (cycle 80) and `tools/forward_progress_parity.py`
+   grew `--require-upstream-horizon`, but `gates.yml` and `forward-progress-sync.yml` still ran
+   plain `--check`/`--sync`, and `--sync` had no way to pass the posture at all. A mirror that
+   dropped the block therefore read as "pending adoption" while the evidence kill had no date.
+   Measured before the change: `--check` rc0 with 8 `PENDING` notes, `--check
+   --require-upstream-horizon` rc1 naming all 8 rows, and `--sync` accepting a pre-horizon
+   authority.
+2. **The writer printed the horizon into a function nobody calls.** Cycle 80 added the horizon
+   line to `rows_html()` in `tools/hub_forward_progress.py`, but `render()` — the function that
+   writes `docs/strategy_hub/forward_progress.html` — builds its own cards and never calls
+   `rows_html`. Same JSON in, same JSON out: the pre-fix run at `2026-12-08T21:22:54Z` produced
+   an HTML with **0** occurrences of "horizon"; the fixed renderer produces **8**, one per test,
+   plus the explicit `fixed horizon UNKNOWN` marker for a test with no filed block. So the
+   claim "the page prints the fixed horizon" held for the review-side table and was false for
+   the page the writer itself publishes.
+
+**Fixes**
+- review `5813042`: `--sync` applies `require_artifact_horizon` (a pre-horizon authority is
+  refused, not mirrored); `gates.yml` runs `--check --require-upstream-horizon`;
+  `forward-progress-sync.yml` runs both `--sync` and the re-check with the flag; two new
+  acceptance cases — L (missing artifact horizon is a named `PENDING` note by default and a
+  per-row FAIL when required) and M (`--sync` refuses a pre-horizon authority). tests 13/13.
+- fte `9a726766622e` (rebased onto main): one derivation `horizon_line(t)` used by **both**
+  `rows_html()` and `render()`, so the table and the cards cannot disagree about the deadline or
+  about its absence; new `test_render_prints_the_frozen_horizon` (HTML carries the filed date;
+  the UNKNOWN marker appears when the block is removed). fte forward suite 10/10.
+- mirror synced `19:29:09Z -> 21:30:17Z` (8 horizon blocks, all `PRE_HORIZON`), `strategies.html`
+  re-rendered: every forward row now prints e.g. `2031-10-15 | 1777 d, rate_derived · PRE_HORIZON`
+  beside the pace projection.
+
+**Verification (all run in a clean worktree off `origin/main`)**
+- `forward_progress_parity --check --require-upstream-horizon` rc0 (8 tests);
+  `forward_horizon --check` 8/8 reproduce; `refresh_forward_tables --check` rc0;
+  publish_gate PASSED; js-lint PASSED; code-links OK (296 rows / 69 staged / 0 missing);
+  render_status CLEAN; reconcile OK; merged page 45 tabs/45 panes; DSR disclosure PASS
+  (36 counts / 61 pages); anchors 4/4 OK (N07 8.6 LAGS, PC-09 10.7 BEATS, BOND_TLT_TREND
+  -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS).
+- Upstream writer: `--check` rc0; write mode in a throwaway worktree regenerated the artifact
+  with `horizon` on all 8 rows and `gate_provenance.horizons` populated.
+- DEPLOY PROOF BY CONTENT, not by run status (the GitHub API answered 403 rate-limit for the
+  whole verification window): the live `forward_progress.json` is **byte-identical** (30,210 B,
+  sha256 `5a44fbc97adf…`) to the committed file, `generated_at 2026-12-08T21:30:17Z`, 8
+  `PRE_HORIZON` cells and the date+method strings are live in `strategies.html`.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; CRYPTO
+  17,511 +3.889 t22.52; EQUITY 13,202 +1.375 t18.08; FUTURES 24,236 +0.095 t3.35; FOREX 19,483
+  -0.016 t-0.90; ETF 16,070 +0.691 t17.63; BOND 6,025 +0.061 t1.57; COMMODITY 4,241 +0.591
+  t3.42; PENNY 4,165 +0.563 t2.10; OPTIONS 1,234 +0.219 t0.80; MEMECOIN 618 +3.993 t3.46 ->
+  `diag/proof_per_class_cycle81.json`.
+
+**Still open**
+- (n) the writer's horizon-printing HTML reaches the upstream artifact only on its NEXT hourly
+  run, and the review mirror adopts it on the next 6-hourly sync — until then the mirrored
+  `docs/forward_progress.html` still lacks the line while the review table has it.
+- (e) engines stamping `legs[]` on pair rows (largest remaining hub-data item); (h) DSR basis
+  contract; (k) unpriced fills (7,239 / 106,769 fills labelled unpriced, 93.22 % re-priced).
+- (c) FU_MULTI_TREND engine.
