@@ -2106,6 +2106,85 @@ def _price_reproduction(trades):
             "blocked": bool(priced and mismatch / float(priced) > PRICE_REPRO_MAX_MISMATCH_SHARE)}
 
 
+def mint_evidence_dsr(ev, n_trials, class_trials=None):
+    """(Re)mint evidence.dsr / evidence.dsr_sr0 from the row's own ledger.
+
+    The deflated Sharpe is a measurement of ``evidence.trades``, not a property
+    of the row. ``net_pct`` can be republished after the first mint - by a
+    cost-basis restatement, a gap-through-stop fill correction or a ledger
+    merge - and the published number then measures a ledger the file no longer
+    carries. ``reclassify_from_trades`` calls this after every statistic has
+    been recomputed from the same ``nets``; ``remint_dsr_rows`` re-runs it over
+    a published hub or at the end of a render, so a row's DSR is always minted
+    from the ledger beside it. Population moments, sr0 = bracket(N)/sqrt(n).
+
+    Returns ``{"board": <deflated_sharpe dict>, "class": <dict or None>,
+    "n": <trade count>}`` or None when the ledger cannot support a DSR.
+    """
+    tr = ev.get("trades") or []
+    nets = [float(t["net_pct"]) for t in tr
+            if isinstance(t, dict) and isinstance(t.get("net_pct"), (int, float))
+            and not isinstance(t.get("net_pct"), bool)]
+    if len(nets) < 10 or not n_trials or int(n_trials) < 2:
+        return None
+    board = deflated_sharpe(nets, max(2, int(n_trials)))
+    if not board:
+        return None
+    ev["dsr"] = round(board["dsr"], 4)
+    ev["dsr_sr0"] = round(board["sr0"], 5)
+    ev["dsr_trials"] = board["n_trials"]
+    cls = None
+    if class_trials and int(class_trials) >= 2 and int(class_trials) != board["n_trials"]:
+        cls = deflated_sharpe(nets, int(class_trials))
+        if cls:
+            ev["dsr_class"] = round(cls["dsr"], 4)
+            ev["dsr_class_trials"] = cls["n_trials"]
+    return {"board": board, "class": cls, "n": len(nets)}
+
+
+def remint_dsr_rows(rows, n_trials=None, reason=None):
+    """Re-mint DSR on every row from the ledger it publishes right now.
+
+    The hub mints a row's DSR while it recomputes that row's statistics, but a
+    later writer can republish ``net_pct`` (cost basis, gap-through-stop fills,
+    a ledger merge) without re-running the mint. The row then publishes a
+    measurement of a ledger that no longer exists: 14 rows did exactly that on
+    2026-12-07. Any writer that republishes a ledger must call this after its
+    last write; ``main()`` also runs it as the final data transform before the
+    page and machine artifact are written. Idempotent - the same ledgers
+    produce an empty change list on a second call.
+    """
+    if n_trials is None:
+        carried = [int((r.get("evidence") or {}).get("dsr_trials") or 0)
+                   for r in rows if ((r.get("evidence") or {}).get("trades") or [])]
+        carried = [x for x in carried if x >= 2]
+        n_trials = max(carried) if carried else max(
+            2, sum(1 for r in rows if ((r.get("evidence") or {}).get("trades") or [])))
+    changed = []
+    for r in rows:
+        ev = r.get("evidence") or {}
+        if not (ev.get("trades") or []):
+            continue
+        before = (ev.get("dsr"), ev.get("dsr_sr0"))
+        got = mint_evidence_dsr(ev, ev.get("dsr_trials") or n_trials,
+                                ev.get("dsr_class_trials"))
+        if not got:
+            continue
+        after = (ev.get("dsr"), ev.get("dsr_sr0"))
+        if before != after:
+            ev["dsr_remint"] = {
+                "at": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "reason": reason or "ledger republished after the first mint",
+                "previous_dsr": before[0], "previous_dsr_sr0": before[1],
+                "n": got["n"], "n_trials": got["board"]["n_trials"],
+            }
+            changed.append({"id": r.get("id") or r.get("name"),
+                            "before_dsr": before[0], "after_dsr": after[0],
+                            "before_dsr_sr0": before[1], "after_dsr_sr0": after[1],
+                            "n": got["n"]})
+    return changed
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -2445,11 +2524,11 @@ def reclassify_from_trades(rows, default_tier=None):
             # survive the number of variants tried. deflated_sharpe() already
             # returns the number (it is imported from audit3_tribunal and was
             # only being reported); this makes it bind.
-            _dsr = deflated_sharpe(nets, max(2, TRIAL_COUNT)) if len(nets) >= 10 else None
-            if _dsr:
-                ev["dsr"] = round(_dsr["dsr"], 4)
-                ev["dsr_sr0"] = round(_dsr["sr0"], 5)
-                ev["dsr_trials"] = _dsr["n_trials"]
+            _cl = s.get("asset_class")
+            _cl_trials = _CLASS_TRIALS.get(_cl, 0) if isinstance(_CLASS_TRIALS, dict) else 0
+            _mint = mint_evidence_dsr(ev, max(2, TRIAL_COUNT), _cl_trials)
+            if _mint:
+                _dsr, _dsr_cls = _mint["board"], _mint["class"]
                 # The DSR is not one number: V (how many trials the Sharpe is
                 # deflated against) is a CHOICE. Counting every variant on the
                 # board is the strict reading; counting only the row's own asset
@@ -2458,21 +2537,14 @@ def reclassify_from_trades(rows, default_tier=None):
                 # So compute both, store both, and when they straddle the
                 # threshold say INDETERMINATE instead of pretending to a verdict.
                 ev["dsr_convention"] = "V = all board variants (%d)" % _dsr["n_trials"]
-                _dsr_cls = None
-                _cl = s.get("asset_class")
-                _cl_trials = _CLASS_TRIALS.get(_cl, 0) if isinstance(_CLASS_TRIALS, dict) else 0
-                if _cl_trials >= 2 and _cl_trials != _dsr["n_trials"]:
-                    _dsr_cls = deflated_sharpe(nets, _cl_trials)
-                    if _dsr_cls:
-                        ev["dsr_class"] = round(_dsr_cls["dsr"], 4)
-                        ev["dsr_class_trials"] = _dsr_cls["n_trials"]
-                        ev["dsr_convention"] = ("V = %d board variants (strict) / "
-                                                "%d same-class variants (permissive)"
-                                                % (_dsr["n_trials"], _dsr_cls["n_trials"]))
-                        if ((_dsr["dsr"] < DSR_THRESHOLD)
-                                != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
-                            s["dsr_indeterminate"] = True
-                            ev["dsr_indeterminate"] = True
+                if _dsr_cls:
+                    ev["dsr_convention"] = ("V = %d board variants (strict) / "
+                                            "%d same-class variants (permissive)"
+                                            % (_dsr["n_trials"], _dsr_cls["n_trials"]))
+                    if ((_dsr["dsr"] < DSR_THRESHOLD)
+                            != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
+                        s["dsr_indeterminate"] = True
+                        ev["dsr_indeterminate"] = True
                 if (_dsr["dsr"] < DSR_THRESHOLD
                         and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
                     s["status_before_dsr"] = s["status"]
@@ -8515,6 +8587,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--seed-self", action="store_true")
+    ap.add_argument("--remint-dsr", action="store_true",
+                    help="re-mint evidence.dsr / dsr_sr0 on the published hub from "
+                         "docs/strategy_hub/strategies_hub.json's own trades and exit")
     ap.add_argument("--publish-db", action="store_true",
                     help="upsert closed trades + open picks into MySQL")
     ap.add_argument("--db-only", action="store_true",
@@ -8523,6 +8598,22 @@ def main():
                     help="with --check, exit 2 when a code_path is not a file "
                          "in this repo (default: warn)")
     a = ap.parse_args()
+    if a.remint_dsr:
+        _hub_path = os.path.join(HUB, "strategies_hub.json")
+        with open(_hub_path, encoding="utf-8") as _fh:
+            _payload = json.load(_fh)
+        _rows = _payload.get("strategies") or []
+        _changed = remint_dsr_rows(
+            _rows, reason="--remint-dsr: re-mint from the hub's own published ledger")
+        if _changed:
+            _write_atomic(_hub_path, json.dumps(_json_safe(_payload), indent=2,
+                                                allow_nan=False))
+        print("re-minted evidence.dsr: %d row(s) changed of %d carrying a ledger"
+              % (len(_changed),
+                 sum(1 for _r in _rows if ((_r.get("evidence") or {}).get("trades") or []))))
+        for _c in _changed[:20]:
+            print("  %-30s %s -> %s" % (_c["id"], _c["before_dsr"], _c["after_dsr"]))
+        return
     if a.seed_self:
         seed_self()
     rows, errors, agents = ingest()
@@ -8569,6 +8660,16 @@ def main():
     rows = apply_staleness(rows)
     rows = apply_code_links(rows)
     rows = apply_variants_provenance(rows)
+    # Mint DSR LAST: every transform above may republish a ledger, and a DSR
+    # minted before the last repricing measures a ledger the file no longer
+    # carries. Idempotent in the normal case (reclassify already minted from
+    # these nets); a change here means some later pass moved net_pct and the
+    # row's published number needed to follow it.
+    _dsr_changed = remint_dsr_rows(
+        rows, reason="final publish pass: re-mint DSR from the ledger being written")
+    if _dsr_changed:
+        print("re-minted evidence.dsr on %d row(s) after the final ledger transform"
+              % len(_dsr_changed))
     n_bad_links = report_code_links(rows)
     # Produce the PBO CSCV artifact from the SAME ledgers this regen publishes,
     # then judge with it. Without a producer every plain regen demoted all
