@@ -14,6 +14,7 @@ import logging
 import os
 import pathlib
 import sys
+from datetime import datetime, timezone
 
 logging.basicConfig(
     level=logging.INFO,
@@ -32,6 +33,10 @@ SIGNALS_PATH = os.path.join(
 )
 
 SOURCE_SYSTEM = "QuanEngine"
+
+# Written by every push so the workflow can verify MySQL persistence by run_id
+# without re-deriving it from the SQLite file (which is ephemeral on runners).
+LAST_RUN_PATH = os.path.join(os.path.dirname(__file__), "data", "last_audit_run.json")
 
 
 def refresh_active_signals() -> dict:
@@ -142,6 +147,16 @@ def push_to_audit(signals: list) -> dict:
         recorded, skipped, run_id,
     )
 
+    try:
+        _write_last_run(
+            run_id=run_id,
+            recorded=recorded,
+            skipped=skipped,
+            signal_count=len(signals),
+        )
+    except Exception as e:  # never fail the push over the evidence file
+        log.warning("Could not write %s: %s", LAST_RUN_PATH, e)
+
     # Flush WAL so git can pick up changes
     try:
         from audit_trail.db import get_connection, close as audit_close
@@ -156,28 +171,274 @@ def push_to_audit(signals: list) -> dict:
     return {"status": "ok", "recorded": recorded, "skipped": skipped, "run_id": run_id}
 
 
-def main():
+# ---------------------------------------------------------------------------
+# MySQL persistence verification
+#
+# Decision (issue #1564 item E): the audit trail persists to MySQL, not to git.
+# The SQLite file at data/audit_trail.db matches .gitignore's `**/*.db`, so
+# `git add data/audit_trail.db` can never stage it — the old "Commit results"
+# line was a permanent no-op. audit_trail/recorder.py already dual-writes every
+# row through audit_trail.mysql_client, so this module now *proves* that the
+# write landed instead of trusting a fire-and-forget path.
+# See docs/AUDIT_TRAIL_PERSISTENCE_DECISION_2026-12-08.md.
+# ---------------------------------------------------------------------------
+
+
+def _write_last_run(run_id: str, recorded: int, skipped: int, signal_count: int) -> dict:
+    """Persist the run_id + counts so CI can verify this exact run later."""
+    payload = {
+        "run_id": run_id,
+        "source_system": SOURCE_SYSTEM,
+        "recorded": recorded,
+        "skipped": skipped,
+        "signals": signal_count,
+        "pushed_at": datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    path = pathlib.Path(LAST_RUN_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    log.info("Wrote run evidence to %s", path)
+    return payload
+
+
+def _resolve_mysql_creds():
+    """Return pymysql kwargs for the audit DB, or None when unconfigured.
+
+    Uses tools.db_env so this path honours the same canonical resolution as the
+    rest of the pipeline (DB_PASSWORDS_JSON -> MYSQL_PASSWORD -> DB_PASS_STOCKS
+    -> ...). Returns None instead of raising so callers can distinguish
+    "not configured" from "configured but broken".
+    """
+    try:
+        from tools.db_env import get_stocks_creds
+    except ImportError as e:
+        log.warning("tools.db_env not importable (PYTHONPATH?): %s", e)
+        return None
+    try:
+        creds = get_stocks_creds(raise_on_missing=False) or {}
+    except Exception as e:
+        log.warning("Could not resolve MySQL credentials: %s", e)
+        return None
+    return creds if creds.get("password") else None
+
+
+def verify_mysql_persistence(run_id: str, expected: int = None,
+                             connect=None, creds: dict = None) -> dict:
+    """Confirm this run's picks exist in MySQL at_raw_picks + at_aggregation_runs.
+
+    Parameters
+    ----------
+    run_id   : aggregation run id returned by start_run().
+    expected : number of picks the SQLite push recorded (None = skip the count check).
+    connect  : injectable callable(creds) -> DB connection (tests use a fake).
+    creds    : pre-resolved pymysql kwargs (None = resolve from the environment).
+
+    Returns
+    -------
+    dict with ``status`` in {"ok", "missing", "partial", "error", "skipped"}.
+    Anything other than "ok" means the audit trail did NOT persist as intended.
+    """
+    if not run_id:
+        return {"status": "error", "reason": "no run_id supplied"}
+
+    creds = _resolve_mysql_creds() if creds is None else creds
+    if not creds or not creds.get("password"):
+        return {
+            "status": "skipped",
+            "run_id": run_id,
+            "reason": (
+                "no MySQL credentials resolved — set DB_PASSWORDS_JSON, "
+                "MYSQL_PASSWORD, DB_STOCKS_PASSWORD or DB_PASS_STOCKS"
+            ),
+        }
+
+    conn = None
+    try:
+        if connect is None:
+            import pymysql  # imported lazily: SQLite-only runs do not need it
+            conn = pymysql.connect(**creds)
+        else:
+            conn = connect(creds)
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT COUNT(*) FROM at_raw_picks WHERE aggregation_run_id=%s",
+            (run_id,),
+        )
+        row = cur.fetchone()
+        rows = int(row[0]) if row and row[0] is not None else 0
+        cur.execute(
+            "SELECT status, raw_picks_count FROM at_aggregation_runs WHERE run_id=%s",
+            (run_id,),
+        )
+        run_row = cur.fetchone()
+    except Exception as e:
+        return {
+            "status": "error",
+            "run_id": run_id,
+            "reason": "%s: %s" % (type(e).__name__, e),
+        }
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    run_status = str(run_row[0]) if run_row else None
+    problems = []
+    if rows == 0:
+        problems.append("no at_raw_picks rows carry this aggregation_run_id")
+    if expected is not None and rows != expected:
+        problems.append("expected %d rows, found %d" % (expected, rows))
+    if not run_row:
+        problems.append("no at_aggregation_runs row for this run_id")
+    elif run_status.upper() != "COMPLETED":
+        problems.append("run status is %r, not COMPLETED" % (run_status,))
+
+    if rows == 0:
+        status = "missing"
+    elif problems:
+        status = "partial"
+    else:
+        status = "ok"
+
+    return {
+        "status": status,
+        "run_id": run_id,
+        "rows": rows,
+        "expected": expected,
+        "run_status": run_status,
+        "reasons": problems,
+    }
+
+
+def read_run_evidence(target: str) -> dict:
+    """Read a run reference: a raw run_id or a JSON file from _write_last_run.
+
+    Returns a dict with at least ``run_id`` (plus ``recorded``/``pushed_at``
+    when the target is a JSON evidence file), or an empty dict.
+    """
+    if not target:
+        return {}
+    path = pathlib.Path(target)
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            log.warning("Could not read run evidence %s: %s", path, e)
+            return {}
+        return data if isinstance(data, dict) else {}
+    return {"run_id": str(target).strip()}
+
+
+def load_run_reference(target: str):
+    """Resolve a run reference into (run_id, expected_row_count)."""
+    data = read_run_evidence(target)
+    if not data:
+        return None, None
+    return data.get("run_id"), data.get("recorded")
+
+
+def _evidence_age_minutes(pushed_at):
+    """Minutes since a run evidence file was written, or None if unparseable."""
+    try:
+        stamped = datetime.strptime(str(pushed_at), "%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError):
+        return None
+    stamped = stamped.replace(tzinfo=timezone.utc)
+    return (datetime.now(tz=timezone.utc) - stamped).total_seconds() / 60.0
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Push QuanEngine signals into the central audit trail")
     parser.add_argument(
         "--refresh-only",
         action="store_true",
         help="Refresh active_signals.json without pushing anything to audit_trail",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--verify-last-run",
+        action="store_true",
+        help="Verify the most recent pushed run is present in MySQL (reads %s)" % LAST_RUN_PATH,
+    )
+    parser.add_argument(
+        "--verify-run",
+        metavar="RUN_ID_OR_JSON",
+        help="Verify a specific run id, or a JSON file written by a previous push",
+    )
+    parser.add_argument(
+        "--max-age-minutes",
+        type=float,
+        default=120.0,
+        help=(
+            "With --verify-last-run, fail when the evidence file is older than this "
+            "many minutes (default 120) — a stale file means this cycle pushed nothing"
+        ),
+    )
+    parser.add_argument(
+        "--require-mysql",
+        action="store_true",
+        help="Exit non-zero when MySQL verification does not come back ok",
+    )
+    args = parser.parse_args(argv)
+
+    if args.verify_last_run or args.verify_run:
+        target = args.verify_run or LAST_RUN_PATH
+        evidence = read_run_evidence(target)
+        run_id, expected = evidence.get("run_id"), evidence.get("recorded")
+        if not run_id:
+            log.error("No run_id resolved from %s", target)
+            return 2 if args.require_mysql else 0
+        if args.verify_last_run:
+            age = _evidence_age_minutes(evidence.get("pushed_at"))
+            if age is None or age > args.max_age_minutes:
+                log.error(
+                    "Audit run evidence %s is stale (pushed_at=%s, age=%s min); "
+                    "this cycle did not push any picks.",
+                    target, evidence.get("pushed_at"), "?" if age is None else round(age, 1),
+                )
+                return 2 if args.require_mysql else 0
+        result = verify_mysql_persistence(run_id, expected=expected)
+        log.info("MySQL verification: %s", result)
+        if result["status"] == "ok":
+            return 0
+        if not args.require_mysql:
+            return 0
+        log.error(
+            "AUDIT TRAIL NOT PERSISTED: %s (run_id=%s)",
+            result.get("reasons") or result.get("reason") or result["status"],
+            run_id,
+        )
+        return 2
 
     refresh_active_signals()
     if args.refresh_only:
-        return
+        return 0
 
     signals = load_signals(refresh=False)
     if not signals:
         log.info("No active signals to push to audit trail")
-        return
+        return 0
 
     log.info("Pushing %d signals to audit trail...", len(signals))
     result = push_to_audit(signals)
     log.info("Result: %s", result)
 
+    if result.get("status") != "ok":
+        return 3 if args.require_mysql else 0
+
+    if args.require_mysql:
+        verification = verify_mysql_persistence(
+            result["run_id"], expected=result["recorded"]
+        )
+        log.info("MySQL verification: %s", verification)
+        if verification["status"] != "ok":
+            log.error("AUDIT TRAIL NOT PERSISTED: %s", verification)
+            return 2
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
