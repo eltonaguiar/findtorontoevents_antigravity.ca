@@ -1,41 +1,50 @@
 #!/usr/bin/env python3
-"""Every exit from the hub's ledger classifiers must classify the row it leaves.
+"""Every exit from the hub's ledger classifier must classify the row it leaves.
 
 Why this exists
 ---------------
-Two functions re-derive a row's status from its own trades:
-``reclassify_from_trades()`` (ingest, and again after applied ledgers) and
-``recompute_status_from_ledger()`` (a row that gains a measured ledger after
-ingest already laddered it). An exit that leaves either one *without* assigning
-``row["status"]`` keeps the status the row arrived with - typically the
-submitter's own CANDIDATE - and skips everything after the exit: the
-price-reproduction gate (E0.4), the deflated-Sharpe demotion and the status
+``reclassify_from_trades()`` re-derives a row's status from its own trades. It is
+the hub's ONLY ledger classifier: ingest calls it, ``apply_measured_ledgers()``
+calls it on the rows it attaches a measured ledger to, and ``main()`` calls it
+once more over the whole board after every merge. An exit that leaves it
+*without* assigning ``row["status"]`` keeps the status the row arrived with -
+typically the submitter's own CANDIDATE - and skips everything after the exit:
+the price-reproduction gate (E0.4), the deflated-Sharpe demotion and the status
 ladder. That is a verdict nobody measured.
 
 Both exit shapes are policed, because a bare ``return`` skips exactly as much as
 a ``continue``. ``reclassify_from_trades`` had three status-less ``continue``s
-(degenerate ledger, ``except MissingCostError``, ``if not nets``);
-``recompute_status_from_ledger`` had two status-less ``return``s under the same
-two guards, one level down - its evidence had already been replaced by a
-measured ledger when it returned.
+(degenerate ledger, ``except MissingCostError``, ``if not nets``); all three now
+assign a status before leaving.
+
+A second, per-row classifier used to exist: ``recompute_status_from_ledger()``,
+called from a post-ingest loop whose guard was ``status_source is None`` and
+``evidence.trades``. That loop had zero candidates on every build - ingest and
+``apply_measured_ledgers`` both stamp ``status_source`` - and the board-wide
+``reclassify_from_trades(rows)`` pass at the end of ``main()`` overwrote any
+verdict it could have produced from the same ledger. The function and its loop
+were removed rather than kept as an unreachable utility (decision recorded in
+``updates/2026-12-08-remove-dead-post-ingest-reladder.md``). The last section of
+this file locks that decision in: one post-merge ladder, fed by
+``apply_measured_ledgers``, with no second per-row pass.
 
 This module locks the SHAPE in - not with a line window, which is
 indentation-blind and happily counts a status assignment in a sibling branch 60
 lines up as covering the exit. The check walks the AST: for every ``Continue``
 and every ``return`` inside a policed function, the block that contains it (its
 own statement list) must contain an assignment to that function's row status
-(``s["status"]`` in reclassify_from_trades, ``r["status"]`` in
-recompute_status_from_ledger) *before* the exit.
+(``s["status"]`` in reclassify_from_trades) *before* the exit.
 
 The behavioural half then proves the exits actually block: a row that declares
 no cost, and a row whose trades carry no numeric net_pct, must come out
-BLOCKED_ON_DATA with the reason attached to the published evidence - in either
-function - and a withdrawn row (RETIRED or ELIMINATED) must keep its withdrawal.
+BLOCKED_ON_DATA with the reason attached to the published evidence, and a
+withdrawn row (RETIRED or ELIMINATED) must keep its withdrawal.
 
 Run:
   python -m pytest tests/test_hub_status_exits.py -q
 """
 import ast
+import json
 import os
 import sys
 
@@ -51,11 +60,10 @@ import strategy_hub as H  # noqa: E402
 HUB_SRC = os.path.join(ROOT, "tools", "strategy_hub.py")
 
 # function -> the name it assigns the row's status through. Naming the row
-# variable per function is what stops a stray ``ev["status"] =`` (or the other
+# variable per function is what stops a stray ``ev["status"] =`` (or another
 # function's row name) from vouching for an exit that classifies nothing.
 POLICED = {
     "reclassify_from_trades": "s",
-    "recompute_status_from_ledger": "r",
 }
 
 
@@ -144,7 +152,6 @@ def test_every_exit_in_a_policed_function_classifies_its_row(name, row_name):
 
 @pytest.mark.parametrize("name,row_name,min_continues,min_returns", [
     ("reclassify_from_trades", "s", 3, 0),
-    ("recompute_status_from_ledger", "r", 0, 2),
 ])
 def test_the_walker_finds_the_exits_it_is_meant_to_police(name, row_name,
                                                           min_continues, min_returns):
@@ -198,7 +205,7 @@ def g(r):
         return
 """
 # Right shape, wrong row name: an assignment to a different dict must not
-# vouch for the exit (this is how `r`/`s` get confused between the functions).
+# vouch for the exit (this is how row names get confused between functions).
 WRONG_ROW_RETURN = """
 def g(r):
     try:
@@ -254,7 +261,6 @@ def _row(trades, status="CANDIDATE", cost=20):
     return row
 
 
-# --- reclassify_from_trades -------------------------------------------------
 def test_undeclared_cost_blocks_and_publishes_the_reason():
     """No declared cost -> BLOCKED_ON_DATA, with the reason on the row."""
     rows = [_row([_trade(i) for i in range(3)], cost=None)]
@@ -341,74 +347,92 @@ def test_a_measurable_row_still_gets_a_ladder_status():
     assert s["evidence"]["n"] == 40
 
 
-# --- recompute_status_from_ledger -------------------------------------------
-NO_NET = [{"symbol": "SPY", "entry_ts": "2026-01-%02d" % (i + 1), "entry_px": 100.0}
-          for i in range(3)]
+# --------------------------------------------------------------------------
+# the removal decision: ONE post-merge ladder, no per-row re-ladder utility
+# --------------------------------------------------------------------------
+def _module_tree():
+    with open(HUB_SRC, encoding="utf-8") as fh:
+        return ast.parse(fh.read(), filename=HUB_SRC)
 
 
-def test_recompute_blocks_on_undeclared_cost():
-    """The post-ingest re-ladder must not keep the status it arrived with."""
-    r = _row([_trade(i) for i in range(3)], cost=None)
-    ev_before = r["evidence"]
-    H.recompute_status_from_ledger(r)
-    assert r["status"] == "BLOCKED_ON_DATA"
-    assert r["status_before_cost_undeclared"] == "CANDIDATE"
-    assert r["status_source"] == "cost basis undeclared"
-    assert "cost_bps_rt" in r["status_note"]
-    # `ev = r.get("evidence")` is a reference, not a copy: the reason is already
-    # on the row through the same dict, and this exit must not swap in a copy.
-    assert r["evidence"] is ev_before
-    assert r["evidence"][H.COST_UNDECLARED] is True
-    assert "cost_bps_rt" in r["evidence"]["cost_undeclared_reason"]
+def test_the_post_ingest_re_ladder_utility_is_gone():
+    """`recompute_status_from_ledger` had 0 candidates on every build: remove it."""
+    tree = _module_tree()
+    defs = [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
+    assert "recompute_status_from_ledger" not in defs
+    refs = [n for n in ast.walk(tree)
+            if (isinstance(n, ast.Name) and n.id == "recompute_status_from_ledger")
+            or (isinstance(n, ast.Attribute)
+                and n.attr == "recompute_status_from_ledger")]
+    assert refs == [], "removed utility still has a reference at line(s) %s" % (
+        [n.lineno for n in refs],)
 
 
-def test_recompute_blocks_when_trades_carry_no_numeric_net_pct():
-    r = _row(list(NO_NET))
-    H.recompute_status_from_ledger(r)
-    assert r["status"] == "BLOCKED_ON_DATA"
-    assert r["status_before_no_net_pct"] == "CANDIDATE"
-    assert r["status_source"] == "trades carry no numeric net_pct"
-    assert "none carries a numeric net_pct" in r["status_note"]
-    # nothing was measured, so no statistic may be published from the ledger
-    assert r["evidence"].get("n") is None
+def test_apply_measured_ledgers_reclassifies_the_rows_it_attaches():
+    """The measured-ledger merge IS a ladder pass - no second per-row pass needed."""
+    fn = _parse_function("apply_measured_ledgers")
+    calls = [n for n in ast.walk(fn)
+             if isinstance(n, ast.Call)
+             and isinstance(n.func, ast.Name)
+             and n.func.id == "reclassify_from_trades"]
+    assert len(calls) == 1, "expected exactly one reclassify call, found %d" % len(calls)
+    call = calls[0]
+    assert call.args and isinstance(call.args[0], ast.Name) and call.args[0].id == "attached"
+    kw = {k.arg: k.value for k in call.keywords}
+    assert isinstance(kw.get("default_tier"), ast.Constant)
+    assert kw["default_tier"].value == "BACKTEST"
 
 
-def test_recompute_attaches_the_reason_when_the_row_shipped_no_evidence():
-    """`ev` is a fresh dict here, so the exit has to attach it itself."""
-    r = _row([_trade(0)], cost=None)
-    r.pop("evidence")
-    H.recompute_status_from_ledger(r)
-    assert r["status"] == "BLOCKED_ON_DATA"
-    assert r["evidence"][H.COST_UNDECLARED] is True
-    assert r["evidence"]["cost_undeclared_reason"]
+def test_main_has_exactly_one_ladder_and_it_runs_after_the_measured_ledger_merge():
+    """main() has one board-wide reclassify, after apply_measured_ledgers()."""
+    main = _parse_function("main")
+    seq = []
+    for stmt in main.body:
+        for node in ast.walk(stmt):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                seq.append((node.func.id, node.lineno))
+    names = [n for n, _ in seq]
+    assert names.count("apply_measured_ledgers") == 1, names
+    assert names.count("reclassify_from_trades") == 1, (
+        "main() must have exactly one ladder pass (the final board-wide one); "
+        "found %d: %s" % (names.count("reclassify_from_trades"),
+                          [ln for n, ln in seq if n == "reclassify_from_trades"]))
+    assert (names.index("apply_measured_ledgers")
+            < names.index("reclassify_from_trades")), names
 
 
-def test_recompute_keeps_a_retired_row_retired():
-    r = _row([_trade(i) for i in range(3)], status="RETIRED", cost=None)
-    H.recompute_status_from_ledger(r)
-    assert r["status"] == "RETIRED"
-    assert "status_before_cost_undeclared" not in r
-    assert r["evidence"]["cost_undeclared_reason"]
+def test_a_measured_ledger_attached_at_n0_is_laddered_without_the_removed_utility(tmp_path,
+                                                                                  monkeypatch):
+    """End-to-end replacement path: attach -> ingest's n=0 -> board-wide ladder.
 
+    ``apply_measured_ledgers`` must take a row that shipped n=0, attach the
+    measured ledger, and hand it to ``reclassify_from_trades``; the later
+    board-wide pass must then publish a ladder source from that same evidence.
+    This is the behaviour the removed re-ladder loop claimed to provide.
+    """
+    lab = tmp_path / "research" / "theory_lab"
+    lab.mkdir(parents=True)
+    trades = _varied_trades(40)
+    (lab / "futures_ledger.json").write_text(json.dumps({
+        "rules": {"T1": {"code_path": "tools/fake.py", "window": "2026-02",
+                         "universe": "SPY", "trades": trades,
+                         "summary": {"mean_net_pct": 2.9, "t": 20.0, "pf": 99.0}}}
+    }), encoding="utf-8")
+    monkeypatch.setattr(H, "ROOT", str(tmp_path))
 
-def test_recompute_honours_status_submitted_retired():
-    r = _row([_trade(i) for i in range(3)], cost=None)
-    r["status_submitted"] = "RETIRED"
-    H.recompute_status_from_ledger(r)
-    assert r["status"] == "RETIRED"
-
-
-def test_recompute_keeps_a_withdrawn_row_when_trades_carry_no_net_pct():
-    r = _row(list(NO_NET), status="ELIMINATED")
-    H.recompute_status_from_ledger(r)
-    assert r["status"] == "ELIMINATED"
-    assert "status_before_no_net_pct" not in r
-
-
-def test_recompute_still_ladders_a_measurable_row():
-    r = _row(_varied_trades(40))
-    H.recompute_status_from_ledger(r)
-    assert r["status"] in H.STATUSES
-    assert r["status"] not in ("BLOCKED_ON_DATA", "RETIRED")
-    assert r["status_source"] == "computed from ledger (attached after ingest)"
-    assert r["evidence"]["n"] == 40
+    row = {"id": "T1", "name": "T1", "agent": "zoo", "asset_class": "EQUITY",
+           "side": "LONG", "status": "OBSERVE", "cost_bps_rt": 20,
+           "data_source": "yahoo", "evidence": {"n": 0}}
+    H.apply_measured_ledgers([row])
+    assert row["evidence"]["n"] == 40
+    # apply_measured_ledgers classified on the attached ledger and stamped the
+    # source it used; the board-wide pass then publishes the canonical source.
+    assert row["status_source"] == "computed from measured ledger (attached at n=0)"
+    assert row["status"] in H.STATUSES
+    H.reclassify_from_trades([row])
+    assert row["evidence"]["n"] == 40
+    assert row["status"] in H.STATUSES
+    # Any other source proves the board-wide pass re-read the attached ledger:
+    # it overwrites the attachment stamp, a DSR demotion names its own source,
+    # and an integrity gate names the gate.
+    assert row["status_source"] != "computed from measured ledger (attached at n=0)"

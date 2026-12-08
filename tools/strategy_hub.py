@@ -7965,96 +7965,6 @@ def apply_measured_ledgers(rows):
     return rows
 
 
-def recompute_status_from_ledger(r):
-    """Re-apply the ladder to a row that gained its ledger AFTER ingest ran.
-
-    `apply_measured_ledgers` merges theory-lab ledgers after ingest has already
-    laddered every row. Thirteen rows were left holding a submission status the
-    new ledger contradicted: cot_extreme_fade sat at OBSERVE with 933 trades and
-    a negative mean, stablecoin_supply_expansion at OBSERVE with 488 trades and
-    t=2.64. The ladder has to be re-read whenever the evidence changes hands.
-    """
-    ev = r.get("evidence") or {}
-    tr = ev.get("trades") or []
-    try:
-        tr, _cb_rec = cost_basis_restate_row(
-            tr, r, source="strategies_hub.json", existing=ev.get("cost_basis"))
-        ev["trades"] = tr
-        ev["cost_basis"] = _cb_rec
-        ev["cost_status"] = _cb_rec.get("status")
-    except MissingCostError as _exc:
-        # The same bypass reclassify_from_trades() closed, one level down. This
-        # function exists because the row's evidence was just REPLACED by a
-        # measured ledger, so the status it arrived with is a verdict on evidence
-        # that no longer exists. There is no declared basis to restate to, hence
-        # nothing to measure, price-check, DSR-correct or ladder - so the row may
-        # not keep the submitted word. BLOCKED_ON_DATA is the existing status for
-        # "needs data this hub does not have"; the missing declaration is that
-        # data, and COST_UNDECLARED stays a reason key, not a status.
-        ev[COST_UNDECLARED] = True
-        ev["cost_undeclared_reason"] = str(_exc)
-        _st_before = r.get("status")
-        _withdraw = _withdrawn_status(r)
-        r["status"] = _withdraw or "BLOCKED_ON_DATA"
-        if _withdraw is None:
-            r["status_before_cost_undeclared"] = _st_before
-            r["status_source"] = "cost basis undeclared"
-            r["status_note"] = (
-                "BLOCKED_ON_DATA: the row declares no cost basis (%s), so its "
-                "trades cannot be restated at a declared cost and no verdict is "
-                "published from them. evidence.cost_undeclared_reason carries "
-                "the missing field." % (_exc,))
-        # When the row shipped evidence, `ev` IS its evidence dict (no copy), so
-        # the reason already reached the row by reference. It is a fresh dict
-        # when the row shipped none (or an empty one) - attach it here, because
-        # this exit skips the `r["evidence"] = ev` further down.
-        r["evidence"] = ev
-        return
-    nets = [float(x["net_pct"]) for x in tr if isinstance(x.get("net_pct"), (int, float))]
-    if not nets:
-        # Trades reached the ledger but not one carries a numeric net_pct: there
-        # is nothing to measure, so the ingest status resting on that evidence is
-        # unsupported and must not be published from it.
-        _st_before = r.get("status")
-        _withdraw = _withdrawn_status(r)
-        r["status"] = _withdraw or "BLOCKED_ON_DATA"
-        if _withdraw is None:
-            r["status_before_no_net_pct"] = _st_before
-            r["status_source"] = "trades carry no numeric net_pct"
-            r["status_note"] = (
-                "BLOCKED_ON_DATA: %d trade(s) reached the ledger but none "
-                "carries a numeric net_pct, so no statistic, price check or "
-                "ladder verdict can be computed from them." % (len(tr),))
-        r["evidence"] = ev
-        return
-    n = len(nets)
-    mean = sum(nets) / n
-    var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
-    t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
-    _cs = clustered_stats(tr)
-    if _cs.get("t_clustered") is not None:
-        t = _cs["t_clustered"]
-    elif _cs.get("n_clusters") == 1:
-        # Same rule as reclassify_from_trades: a single entry-date cluster has
-        # no defined t, so this path must not re-publish the iid one either.
-        t = None
-    _w = sum(v for v in nets if v > 0)
-    _l = abs(sum(v for v in nets if v <= 0))
-    ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
-    ev["t"] = round(t, 2) if t is not None else None
-    ev["pf"] = round(_w / _l, 2) if _l else None
-    r["evidence"] = ev
-    st = ladder(n, mean, t, ev["pf"])
-    _tiers = {x.get("tier") for x in tr if x.get("tier")}
-    tier = list(_tiers)[0] if len(_tiers) == 1 else None
-    if st in ("FORWARD", "PROVEN") and str(tier).upper() not in ("PAPER_FORWARD", "LIVE_PAPER"):
-        st = "CANDIDATE"
-        r["status_note"] = ("capped: %s evidence cannot be FORWARD/PROVEN"
-                            % (str(tier).upper() if tier else "unstated"))
-    r["status"] = st
-    r["status_source"] = "computed from ledger (attached after ingest)"
-
-
 STALE_FLAG_DAYS = 365      # chip on the row, still ranked
 STALE_RETIRE_DAYS = 730    # no closed trade in 2 years: not current evidence
 
@@ -8803,16 +8713,13 @@ def main():
     rows, errors, agents = ingest()
     rows = pin_data_snapshots(rows)
     rows = apply_measured_ledgers(rows)
-    # A row that arrives from a submission never went through ingest's ladder pass,
-    # so status_source is unset even after a ledger is merged onto it. Re-ladder
-    # exactly those; anything ingest already computed is left alone.
-    _reladdered = 0
-    for _r in rows:
-        if _r.get("status_source") is None and ((_r.get("evidence") or {}).get("trades")):
-            recompute_status_from_ledger(_r)
-            _reladdered += 1
-    if _reladdered:
-        print("reladdered %d row(s) whose ledger arrived after ingest" % _reladdered)
+    # Every ledger this build can merge has arrived by here: apply_measured_ledgers()
+    # attaches the measured n=0 ledgers just above, and the board-wide pass at the
+    # end of this function re-ladders every row that carries trades. A per-row
+    # re-ladder at this point was dead code - 0 rows ever met its guard, and the
+    # final pass would have overwritten its verdict from the same ledger anyway.
+    # A new ledger source must attach its trades BEFORE that pass, not add a second
+    # ladder of its own (tests/test_hub_status_exits.py locks this shape in).
     # ACCUMULATING is defined as "has closed trades, n<30". A row with n=0 cannot
     # be accumulating; control_spy_index_sleeve shipped that label from its
     # submission and would have sat there claiming a sample it never had.
@@ -8827,12 +8734,14 @@ def main():
             _obs += 1
     if _obs:
         print("moved %d row(s) with n=0 to OBSERVE" % _obs)
-    # Final board-wide pass, after every ledger merge. The ingest pass and the
+    # The ONLY post-merge ladder: every ledger this build can attach has arrived
+    # by here (apply_measured_ledgers() is the last merge). The ingest pass and the
     # measured-ledger pass each saw a different subset, so the last laddered rows
     # were graded against a hurdle computed from fewer hypotheses than the board
     # actually tests. Running once over all rows fixes the count and re-grades
     # those rows. Idempotent: same evidence in, same status out. Runs before
-    # hygiene/falsifiers so their demotions still win.
+    # hygiene/falsifiers so their demotions still win. There is no per-row
+    # re-ladder: this pass reads the merged evidence for every row that has it.
     reclassify_from_trades(rows)
     print("multiplicity: %d hypothesis row(s), hurdle t>=%.2f"
           % (TRIAL_COUNT, max(3.0, trial_hurdle(TRIAL_COUNT))))
