@@ -392,3 +392,62 @@ upstream so its ES=F stamp can land.
 **Next candidates.** Re-run `tools/symbol_engine_attribution.py` each cycle (a regen changes fingerprints
 and the stamps then stop applying); price-prove the 3 probable TLT rows once a total-return panel exists;
 wire the same price test into the fte generator so the aliases never need a review-side pass.
+
+### Cycle 74 (2026-12-08 09:24-10:30 EST) - 370 fills named their instrument in the label; 181 more price-proved TLT; the flat-ledger key was date-family blind
+- FINDING 1 (published data): rule 5 of the symbol resolver refused every position label containing
+  an underscore, so `long_tlt` (209 fills), `short_vxx` (136) and `short_tlt` (25) shipped as
+  `symbol: n/a` although the engine named ONE instrument and a side. "pair_or_direction_label" was
+  the wrong bucket: an underscore after LONG/SHORT separates a side from one ticker exactly like the
+  space in `LONG ES=F`, while two tokens after the prefix (`long_tlt_short_tip`) still name two legs.
+  FIX: review tools/symbol_attribution.py `_single_token_from_position` + fte tools/strategy_hub.py
+  `_symbol_from_position` (mirror, so a regen stamps the same fills upstream; fte 192a0037d9dd).
+  370 fills promoted from `position` (TLT 234, VXX 136); residual pair_or_direction_label 1,023 -> 653.
+- FINDING 2 (published data, gate integrity): `hub_index()` keyed the hub side of the export bridge
+  on `entry_ts`/`signal_ts` only, while the generator's `_trade_row()` promotes `entry_date` into
+  `entry_ts`. Measured: 0 of the 1,881 export `n/a` rows matched on the old key; the date-family key
+  (`_ts -> _date -> _utc`) matched 413. Every date-stamped promotion had stayed `n/a` in
+  docs/all_trades.json and docs/all_trades.csv. FIX: `_fill_stamp()` + date-family key in
+  `hub_index()`; export n/a 1,881 -> 1,287 and the CSV re-minted in the same pass.
+- FINDING 3 (measurement scope): rule 6 (price proof) was unscoped, so the artifact counted fills a
+  FIELD already resolves. 195 of the 376 fills in four TLT rows carried `long_tlt`, so
+  docs/engine_symbol_attribution.json claimed 376 price-proven fills while rule 6 could only stamp
+  181. FIX: the engine tool now scopes with `symbol_attribution.resolve` itself (one resolver, no
+  drift) and reports `resolved_by_field_rows` (4) separately.
+- PRICE PROOF left standing: BOND_TLT_RSI 160 + BOND_TLT_TREND 21 = 181 fills, 100% level AND return
+  contained in the ADJUSTED TLT bars (raw basis 3.8% / 0.0% level) - the engines traded total-return
+  TLT. Re-derived independently in the parent, not taken from the tool's own verdict; no ledger twins
+  created (BOND_TLT_RSI/TREND share 0 fills with any other row; 1 of 139/56 coincidental between
+  BOND_YIELD_TREND and BOND_FOMC_POSTMEETING_DRIFT).
+- TOTALS (live): hub no-symbol 3,024 -> 2,473 (-551); symbol_source position 139 -> 509,
+  price_containment 1,196 -> 1,377; export n/a 1,881 -> 1,287 (-594), CSV re-minted with it.
+- REGRESSION SWEEP: hub and export semantically identical outside the symbol fields (asserted
+  parsed-equal with symbol/symbol_source/symbol_role stripped); flat parity 106,785 = 106,785,
+  0 net_pct/symbol disagreements.
+- GATES: publish_gate PASSED (21 disclosed ledger twins unchanged, 0 new); ledger integrity 0
+  CRITICAL; code links OK (69 with code_path, 0 missing); render_status_gate --check CLEAN;
+  reconcile_strategies_status --check OK; check_merged_page OK (45/45); ci_anchor_gate 4/4
+  (N07 8.6 LAGS, PC-09 10.7 BEATS, BOND_TLT_TREND -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS);
+  snapshot_banner 11/13 pages ok. Tests: review 17/17 (2 new, each proven to FAIL on the old code),
+  fte 7/7 (1 new, same negative control).
+- DEPLOY: review 89f128e -> Deploy GitHub Pages run 48083947631 SUCCESS; fte 192a0037d9dd.
+- LIVE VERIFIED: symbol_attribution.json applied {hub 551, export 594, csv 594}; engine artifact
+  {attributable_rows 2, fills 181, resolved_by_field_rows 4, ambiguous 0}; live hub 296 rows,
+  gen_at 13:21:17Z, closed 106,785, no-symbol 2,473, and the four TLT rows +
+  OPTIONS_VXX_CONTANGO_TREND + BOND_FOMC_RATE_DIRECTION_DRIFT carry their instrument.
+- PROOF PER CLASS (diag/proof_per_class_cycle74.json, 106,785 fills): FUTURES 24,236 +0.095 med
+  -0.060 t3.35 PF1.10; FOREX 19,483 -0.016 med +0.002 t-0.90 PF0.97; CRYPTO 17,511 +3.889 med +0.006
+  t22.52 PF2.05; ETF 16,070 +0.691 med +0.204 t17.63 PF1.57; EQUITY 13,202 +1.375 med +0.456 t18.08
+  PF1.69; BOND 6,025 +0.061 med -0.026 t1.57 PF1.07; COMMODITY 4,241 +0.591 med -0.041 t3.42 PF1.23;
+  PENNY 4,165 +0.563 med -0.300 t2.10 PF1.15; OPTIONS 1,234 +0.219 med +0.094 t0.80 PF1.08;
+  MEMECOIN 618 +3.993 med +0.041 t3.46 PF1.96. Negative medians in BOND/COMMODITY/FUTURES/PENNY ->
+  class means are outlier-carried (<uncertain>); a compounded class NAV is not a portfolio statement.
+- NO CHILDREN DISPATCHED: every number recomputed in the parent.
+- CLOSED: the cycle-73 lead "price-prove the 3 probable TLT rows" - closed by BOTH paths (195 fills
+  by their own label, 181 by price). No new panel was needed: the TLT panel already carried raw OHLC
+  + adjclose, so the earlier 87% readings were the RAW basis failing on adjusted-price fills.
+- STILL OPEN: (a) forward-gate MTM/max-age clause; (c) FU_MULTI_TREND needs a real engine;
+  (d) residual 1,820 no-instrument fills + 653 pair labels (399 pair hints); (e) engines stamping
+  legs[]; (h) DSR basis contract decision; (k) NEW: 2,376 fills across 16 rows carry no entry_px/
+  exit_px at all (FX_CARRY_LONG_HIGH_YIELD 414, HERMES-CRYPTO-ALT-CROSS-MOM 361,
+  CR_BTC_DOMINANCE_ROTATION 335, BOND_CREDIT_MOMENTUM 254, COMMODITY_USO_RSI2_MR 254), so no price
+  test can ever apply to them.
