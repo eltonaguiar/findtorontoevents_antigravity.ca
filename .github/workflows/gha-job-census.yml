@@ -16,10 +16,17 @@ name: GHA Job Census
 # repo per run, so 6-hourly keeps it around 1% of the account's hourly budget.
 # The tool refuses to start below --min-quota rather than starving other jobs.
 #
-# Cross-repo: `github.token` cannot read another repository's Actions. To include
-# the review repo (where `hardening gates` lives), add a GH_PAT secret and pass
-# `repos` as `owner/name,owner/other` — the run then uses it. Without a PAT the
-# extra repo is skipped with a warning instead of failing the job.
+# Cross-repo (why the schedule needs GH_PAT):
+#   `hardening gates` — the workflow this census exists to flag — lives in
+#   `eltonaguiar/antigravity_review_Nov192026`, not in this repository, and
+#   `github.token` cannot read another repository's Actions. The schedule used to
+#   census only this repo, so the one chronic flapper it was built for could never
+#   appear in a scheduled report. It is now censused on every run with the GH_PAT
+#   secret; set the `GHA_CENSUS_CROSS_REPOS` repository variable to override the
+#   list, or trigger `workflow_dispatch` with `repos` to name repos explicitly.
+#   If the PAT is missing or cannot read the extra repo, that repo is named under
+#   SKIPPED REPOS in the report and a warning is raised — never silently dropped,
+#   and never reported as healthy.
 
 on:
   schedule:
@@ -39,7 +46,7 @@ on:
         required: false
         default: '5'
       repos:
-        description: 'comma-separated owner/name list (blank = this repository)'
+        description: 'comma-separated owner/name list (blank = this repo + the cross-repo default)'
         required: false
         default: ''
 
@@ -54,14 +61,16 @@ concurrency:
 jobs:
   census:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       GITHUB_REPOSITORY: ${{ github.repository }}
       GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
       LIMIT: ${{ github.event.inputs.limit || '60' }}
       THRESHOLD: ${{ github.event.inputs.threshold || '0.5' }}
       MIN_RUNS: ${{ github.event.inputs.min_runs || '5' }}
-      EXTRA_REPOS: ${{ github.event.inputs.repos || '' }}
+      # The review repo is where `hardening gates` lives; the schedule must include
+      # it or the census cannot flag the workflow it was written for.
+      CROSS_REPOS: ${{ github.event.inputs.repos || vars.GHA_CENSUS_CROSS_REPOS || 'eltonaguiar/antigravity_review_Nov192026' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -77,36 +86,53 @@ jobs:
           # Boolean, not the secret: a `secrets.*` expression inside a run: block
           # would put the token on the command line. Only its presence is needed.
           HAVE_PAT: ${{ secrets.GH_PAT != '' }}
-        run: |
+        run: |-
           set -euo pipefail
-          REPOS="$EXTRA_REPOS"
+          REPOS="$CROSS_REPOS"
           case ",$REPOS," in
             *",$GITHUB_REPOSITORY,"*) ;;
             *) REPOS="${REPOS:+$REPOS,}$GITHUB_REPOSITORY" ;;
           esac
 
           args=()
+          cross=()
           IFS=',' read -ra NAMES <<< "$REPOS"
           for repo in "${NAMES[@]}"; do
             repo="$(echo "$repo" | xargs)"
             [ -n "$repo" ] || continue
-            if [ "$repo" != "$GITHUB_REPOSITORY" ] && [ "$HAVE_PAT" != "true" ]; then
-              echo "::warning::skipping $repo -- cross-repo needs a GH_PAT secret (github.token cannot read it)"
-              continue
+            if [ "$repo" != "$GITHUB_REPOSITORY" ]; then
+              if [ "$HAVE_PAT" != "true" ]; then
+                echo "::warning::skipping $repo -- cross-repo needs a GH_PAT secret (github.token cannot read it)"
+                continue
+              fi
+              cross+=("$repo")
             fi
             args+=(--repo "$repo")
           done
+
+          echo "censusing: ${args[*]}"
+          if [ "${#cross[@]}" -gt 0 ]; then
+            echo "cross-repo (via GH_PAT): ${cross[*]}"
+          fi
 
           python3 tools/gha_job_census.py \
             "${args[@]}" \
             --limit "$LIMIT" \
             --threshold "$THRESHOLD" \
             --min-runs "$MIN_RUNS" \
+            --tolerate-repo-errors \
             --jobs-json reports/gha_jobs_ledger.json \
             --ledger-out reports/gha_jobs_ledger.json \
             --previous reports/gha_job_census.json \
             --out reports/gha_job_census.json \
             --print-summary | tee /tmp/census.txt
+
+          # A repo the PAT could not read is a named hole, not a pass. Surface it on
+          # the run so a green census over one repo cannot look like a green census
+          # over the fleet.
+          if grep -q "SKIPPED REPOS" /tmp/census.txt; then
+            echo "::warning::one or more repos could not be read -- see SKIPPED REPOS in the summary"
+          fi
 
       # The flag is a record, not a new permanent red: this repository already has
       # standing fail-closed gates, and a chronic-flapper report that fails its own

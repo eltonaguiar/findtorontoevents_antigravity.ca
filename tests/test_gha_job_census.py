@@ -9,11 +9,15 @@ regression in the rate arithmetic shows up as a changed flag on a workflow we
 already know the answer for.
 """
 
+import contextlib
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -317,6 +321,80 @@ class CliTests(unittest.TestCase):
             capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(proc.returncode, 2)
+
+
+class CrossRepoTests(unittest.TestCase):
+    """`hardening gates` lives in ANOTHER repo, so the census has to reach it and say when it cannot."""
+
+    REVIEW = "eltonaguiar/antigravity_review_Nov192026"
+
+    def test_each_repo_keeps_its_own_rate(self):
+        runs = [run("hardening gates", "failure", i, repo=self.REVIEW) for i in range(1, 7)]
+        runs += [run("CI", "success", 100 + i, repo="o/r") for i in range(6)]
+        report = census.analyse(runs, {})
+        self.assertEqual(
+            [(r["repo"], r["workflow"]) for r in report["flagged"]],
+            [(self.REVIEW, "hardening gates")],
+        )
+        self.assertEqual(report["window"]["runs"], 12)
+
+    def _fake(self, unreadable):
+        def collect(gh, repo, limit, workers=8, min_quota=200, ledger=None):
+            if repo in unreadable:
+                raise SystemExit("GET /repos/%s/actions/runs -> HTTP 404: Not Found" % repo)
+            return [run("CI", "success", 1, repo=repo)], dict(ledger or {})
+
+        return collect
+
+    def _run_main(self, argv, unreadable):
+        buf = io.StringIO()
+        with unittest.mock.patch.object(census, "collect_live", side_effect=self._fake(unreadable)):
+            with unittest.mock.patch.dict(os.environ, {"GH_TOKEN": "test-token"}):
+                with contextlib.redirect_stdout(buf):
+                    rc = census.main(argv)
+        return rc, buf.getvalue()
+
+    def test_an_unreadable_repo_is_fatal_without_the_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit):
+                self._run_main(
+                    ["--repo", "o/r", "--repo", self.REVIEW, "--out", str(Path(tmp) / "c.json")],
+                    {self.REVIEW},
+                )
+
+    def test_tolerate_records_the_skipped_repo_instead_of_dropping_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "census.json"
+            rc, stdout = self._run_main(
+                ["--repo", "o/r", "--repo", self.REVIEW, "--tolerate-repo-errors",
+                 "--out", str(out), "--print-summary"],
+                {self.REVIEW},
+            )
+            self.assertEqual(rc, 0)
+            report = json.loads(out.read_text())
+            self.assertEqual([s["repo"] for s in report["repos_skipped"]], [self.REVIEW])
+            self.assertIn("HTTP 404", report["repos_skipped"][0]["reason"])
+            self.assertEqual(report["repos"], ["o/r"])
+            self.assertIn("SKIPPED REPOS", stdout)
+            self.assertIn("repos: o/r", stdout)
+
+    def test_every_repo_unreadable_is_a_usage_error_not_an_empty_census(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rc, _ = self._run_main(
+                ["--repo", self.REVIEW, "--tolerate-repo-errors",
+                 "--out", str(Path(tmp) / "census.json")],
+                {self.REVIEW},
+            )
+            self.assertEqual(rc, 2)
+            self.assertFalse((Path(tmp) / "census.json").exists())
+
+    def test_the_schedule_itself_censuses_the_review_repo_with_the_pat(self):
+        """The point of the flag: the CHRONIC flapper must appear in the scheduled report."""
+        wf = (ROOT / ".github" / "workflows" / "gha-job-census.yml").read_text(encoding="utf-8")
+        self.assertIn(self.REVIEW, wf)
+        self.assertIn("secrets.GH_PAT", wf)
+        self.assertIn("--tolerate-repo-errors", wf)
+        self.assertIn("schedule:", wf)
 
 
 if __name__ == "__main__":

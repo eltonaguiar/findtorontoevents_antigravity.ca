@@ -38,10 +38,21 @@ Live (what the scheduled workflow uses):
     python3 tools/gha_job_census.py --repo owner/name --limit 60 --out reports/gha_job_census.json
 
 Auth: GH_TOKEN (or GITHUB_TOKEN) with `actions: read`. Cross-repo needs a token
-that can read that repo's Actions — `github.token` cannot reach another repo.
+that can read that repo's Actions — `github.token` cannot reach another repo, so the
+scheduled workflow passes a GH_PAT. Pass `--repo` once per repository:
+
+    python3 tools/gha_job_census.py --repo owner/self \
+        --repo owner/antigravity_review_Nov192026 --limit 60
+
+`--tolerate-repo-errors` keeps one unreadable repo from killing the whole census: its
+HTTP error is printed as a warning and recorded in `repos_skipped`, and the remaining
+repos are still measured. A skipped repo is named in the report and in the summary; it
+is never silently dropped, because "no row for that workflow" reads as "healthy".
+Without the flag the first unreadable repo is fatal (the pre-2026-12-08 behaviour).
 
 Exit codes: 0 report written (flagged or not), 1 `--fail-on-flagged` and
-something was flagged, 2 usage/auth/quota error.
+something was flagged, 2 usage/auth/quota error (including "no repository could be
+read").
 """
 
 from __future__ import annotations
@@ -451,6 +462,13 @@ def print_summary(report: dict[str, Any]) -> None:
         "flag: failure_rate > %.0f%% and >= %d verdicts (cancelled runs excluded from the rate)"
         % (report["threshold"] * 100, report["min_runs"])
     )
+    if report.get("repos"):
+        print("repos: %s" % ", ".join(report["repos"]))
+    skipped = report.get("repos_skipped") or []
+    if skipped:
+        print("\nSKIPPED REPOS (unreadable, not measured - this is not a pass):")
+        for row in skipped:
+            print("  %s: %s" % (row.get("repo"), row.get("reason")))
     if not report["flagged"]:
         print("\nFLAGGED WORKFLOWS: none")
         return
@@ -496,6 +514,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--ledger-out", type=Path, default=None, help="write the job ledger here")
     ap.add_argument("--print-summary", action="store_true")
+    ap.add_argument(
+        "--tolerate-repo-errors",
+        action="store_true",
+        help="when one --repo cannot be read, warn and measure the rest (recorded in repos_skipped)",
+    )
     ap.add_argument("--fail-on-flagged", action="store_true")
     ap.add_argument("--token-env", default="GH_TOKEN")
     args = ap.parse_args(argv)
@@ -508,6 +531,8 @@ def main(argv: list[str] | None = None) -> int:
             previous = None
 
     ledger = load_ledger(args.jobs_json)
+    # Offline analysis never skips a repo; the live branch fills this in.
+    skipped: list[dict[str, str]] = []
 
     if args.runs_json or ledger:
         runs = []
@@ -542,13 +567,29 @@ def main(argv: list[str] | None = None) -> int:
         gh = Gh(token)
         runs = []
         for repo in repos:
-            repo_runs, ledger = collect_live(
-                gh, repo, args.limit, args.workers, args.min_quota, ledger
-            )
+            try:
+                repo_runs, ledger = collect_live(
+                    gh, repo, args.limit, args.workers, args.min_quota, ledger
+                )
+            except SystemExit as exc:
+                if not args.tolerate_repo_errors:
+                    raise
+                why = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else "unreadable"
+                skipped.append({"repo": repo, "reason": why})
+                print("warning: skipped %s -- %s" % (repo, why), file=sys.stderr)
+                continue
             runs.extend(repo_runs)
+        if not runs:
+            print(
+                "error: no repository could be read (%d skipped: %s)"
+                % (len(skipped), ", ".join(s["repo"] for s in skipped) or "none requested"),
+                file=sys.stderr,
+            )
+            return 2
 
     report = analyse(runs, ledger, args.threshold, args.min_runs, previous)
     report["repos"] = sorted({r["repo"] for r in runs if r.get("repo")})
+    report["repos_skipped"] = skipped
 
     if args.ledger_out:
         args.ledger_out.parent.mkdir(parents=True, exist_ok=True)
