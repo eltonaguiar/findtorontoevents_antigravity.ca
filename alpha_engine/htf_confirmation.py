@@ -41,6 +41,50 @@ except ImportError:
     np = None  # type: ignore[assignment]
 
 # ---------------------------------------------------------------------------
+# API resilience config (throttle + mirror failover + CoinGecko symbol map)
+# ---------------------------------------------------------------------------
+# Without these three names the module imports fine and then fails on the three
+# paths that exist to survive a rate limit or an exchange outage:
+#   _rate_limit()            -> RATE_LIMIT_SECONDS
+#   _fetch_daily_klines()    -> BINANCE_MIRRORS
+#   _fetch_coingecko_ohlc()-> _COINGECKO_IDS
+# 4-mirror Binance failover per CLAUDE.md's API-Failover rule: api.binance.com
+# answers HTTP 451 to GitHub Actions runner IPs, so the mirrors are tried in
+# order before the CoinGecko and Bybit tiers take over.
+BINANCE_MIRRORS = [
+    "https://api.binance.com",
+    "https://api1.binance.com",
+    "https://api2.binance.com",
+    "https://api3.binance.com",
+]
+
+RATE_LIMIT_SECONDS = 0.5  # minimum spacing between outbound requests
+_last_api_call: float = 0.0  # epoch seconds of the previous request (module state)
+
+# Base asset -> CoinGecko id.  _to_binance_symbol() hands callers Binance pairs
+# (BTCUSDT), so _COINGECKO_IDS is keyed by pair -- the same shape
+# alpha_engine/high_accuracy_strategies.py uses, built from the same seed set as
+# alpha_engine/crypto_data_failover.py::_COINGECKO_ID_SEED.
+_COINGECKO_ID_SEED: dict[str, str] = {
+    "BTC": "bitcoin", "ETH": "ethereum", "SOL": "solana", "BNB": "binancecoin",
+    "XRP": "ripple", "ADA": "cardano", "AVAX": "avalanche-2", "LINK": "chainlink",
+    "DOT": "polkadot", "ATOM": "cosmos", "NEAR": "near", "MATIC": "matic-network",
+    "DOGE": "dogecoin", "SHIB": "shiba-inu", "LTC": "litecoin", "UNI": "uniswap",
+    "AAVE": "aave", "ARB": "arbitrum", "OP": "optimism", "SUI": "sui",
+    "FIL": "filecoin", "APT": "aptos", "INJ": "injective-protocol", "FET": "fetch-ai",
+    "PEPE": "pepe", "WIF": "dogwifcoin", "RENDER": "render-token",
+    "TON": "the-open-network", "TRX": "tron", "XLM": "stellar",
+    "BCH": "bitcoin-cash", "ETC": "ethereum-classic", "HBAR": "hedera-hashgraph",
+    "SEI": "sei-network", "TIA": "celestia", "BONK": "bonk", "FLOKI": "floki",
+    "STX": "blockstack", "CAKE": "pancakeswap-token", "TAO": "bittensor",
+    "KAS": "kaspa", "ONDO": "ondo-finance", "ICP": "internet-computer",
+    "HYPE": "hyperliquid",
+}
+_COINGECKO_IDS: dict[str, str] = {
+    f"{base}USDT": coin_id for base, coin_id in _COINGECKO_ID_SEED.items()
+}
+
+# ---------------------------------------------------------------------------
 # Shared API failover (Binance -> Bybit -> CoinGecko -> KuCoin -> CryptoCompare)
 # ---------------------------------------------------------------------------
 try:

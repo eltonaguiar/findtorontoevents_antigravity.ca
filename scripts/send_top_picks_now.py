@@ -14,6 +14,15 @@ import json
 import hashlib
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+
+# The bootstrap confidence interval (_bootstrap_confidence_interval) and the
+# GARCH/historical volatility fallback (_compute_garch_volatility) are written
+# against numpy array ops -- np.random.randint, np.std, np.mean, np.percentile,
+# np.sqrt.  The import was missing, so both raised NameError the moment they were
+# reached: the publisher could render picks but could never quote a Sharpe
+# confidence interval or a volatility forecast.
+import numpy as np
+
 sys.path.insert(0, '.')
 
 from signal_aggregator.picks_router import PicksRouter, SIGNAL_FRESHNESS_MAX_SECONDS
