@@ -1,0 +1,136 @@
+name: GHA Job Census
+
+# Records a job-level ledger for a run window and flags every workflow whose
+# failure rate is above 50%.
+#
+# Why this exists next to `gha-workflow-census.yml`:
+#   that workflow answers "does every workflow have a current conclusion?" with
+#   one call per workflow, so a workflow is only ever "red right now" or not.
+#   This one answers "how often does each workflow fail?", which needs a window
+#   of runs and a jobs call per run. On 2026-12-08 the window was 291 runs /
+#   387 jobs and `hardening gates` failed 31 of 38 verdicts (81.6%) while every
+#   per-workflow latest-run view showed a single red — which is exactly the
+#   difference between the two tools.
+#
+# Cost: 1 listing call + 1 jobs call per run. At --limit 60 that is ~61 calls per
+# repo per run, so 6-hourly keeps it around 1% of the account's hourly budget.
+# The tool refuses to start below --min-quota rather than starving other jobs.
+#
+# Cross-repo: `github.token` cannot read another repository's Actions. To include
+# the review repo (where `hardening gates` lives), add a GH_PAT secret and pass
+# `repos` as `owner/name,owner/other` — the run then uses it. Without a PAT the
+# extra repo is skipped with a warning instead of failing the job.
+
+on:
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'runs to sample per repo'
+        required: false
+        default: '60'
+      threshold:
+        description: 'failure-rate threshold (0-1)'
+        required: false
+        default: '0.5'
+      min_runs:
+        description: 'minimum verdicts before a workflow can be flagged'
+        required: false
+        default: '5'
+      repos:
+        description: 'comma-separated owner/name list (blank = this repository)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: gha-job-census
+  cancel-in-progress: false
+
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+      LIMIT: ${{ github.event.inputs.limit || '60' }}
+      THRESHOLD: ${{ github.event.inputs.threshold || '0.5' }}
+      MIN_RUNS: ${{ github.event.inputs.min_runs || '5' }}
+      EXTRA_REPOS: ${{ github.event.inputs.repos || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Unit tests
+        run: python3 tests/test_gha_job_census.py
+
+      - name: Run the census
+        env:
+          # Boolean, not the secret: a `secrets.*` expression inside a run: block
+          # would put the token on the command line. Only its presence is needed.
+          HAVE_PAT: ${{ secrets.GH_PAT != '' }}
+        run: |
+          set -euo pipefail
+          REPOS="$EXTRA_REPOS"
+          case ",$REPOS," in
+            *",$GITHUB_REPOSITORY,"*) ;;
+            *) REPOS="${REPOS:+$REPOS,}$GITHUB_REPOSITORY" ;;
+          esac
+
+          args=()
+          IFS=',' read -ra NAMES <<< "$REPOS"
+          for repo in "${NAMES[@]}"; do
+            repo="$(echo "$repo" | xargs)"
+            [ -n "$repo" ] || continue
+            if [ "$repo" != "$GITHUB_REPOSITORY" ] && [ "$HAVE_PAT" != "true" ]; then
+              echo "::warning::skipping $repo -- cross-repo needs a GH_PAT secret (github.token cannot read it)"
+              continue
+            fi
+            args+=(--repo "$repo")
+          done
+
+          python3 tools/gha_job_census.py \
+            "${args[@]}" \
+            --limit "$LIMIT" \
+            --threshold "$THRESHOLD" \
+            --min-runs "$MIN_RUNS" \
+            --jobs-json reports/gha_jobs_ledger.json \
+            --ledger-out reports/gha_jobs_ledger.json \
+            --previous reports/gha_job_census.json \
+            --out reports/gha_job_census.json \
+            --print-summary | tee /tmp/census.txt
+
+      # The flag is a record, not a new permanent red: this repository already has
+      # standing fail-closed gates, and a chronic-flapper report that fails its own
+      # workflow every 6 hours would train everyone to ignore it. Uncomment
+      # --fail-on-flagged above to make it blocking once the flagged set is empty.
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## GHA job census"
+            echo '```'
+            cat /tmp/census.txt 2>/dev/null || echo "(census produced no output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit the census and the ledger
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/gha_job_census.json reports/gha_jobs_ledger.json
+          if git diff --cached --quiet; then
+            echo "census unchanged"
+            exit 0
+          fi
+          git commit -m "chore(gha): job census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
+          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh

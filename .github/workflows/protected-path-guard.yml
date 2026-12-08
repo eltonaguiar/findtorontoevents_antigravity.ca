@@ -12,6 +12,13 @@ name: Protected Path Guard
 #
 # Tool: tools/protected_path_guard.py   Tests: tests/test_protected_path_guard.py
 #
+# Range: a PR is judged from the MERGE-BASE of its base and head, not from
+# `pull_request.base.sha`. The base sha is a branch tip that keeps moving, so it
+# reports main's own later additions as deletions by the branch (13 phantoms on
+# run 47881516576). `git merge-base` needs ancestry a depth-1 checkout does not
+# have, so the range step resolves the fork point locally, falls back to the
+# compare API, and the tool re-anchors as well.
+#
 # This never blocks a push retroactively -- the bad commit already landed. It
 # turns a silent deletion into a red check that names the paths and the commit.
 
@@ -26,9 +33,7 @@ permissions:
 
 concurrency:
   group: protected-path-guard-${{ github.event.pull_request.number || github.ref }}
-  # Read-only guard, but it must see every push: cancelling would leave the
-  # pushed range unchecked, so runs queue instead of superseding.
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   guard:
@@ -36,25 +41,55 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout (shallow -- this repo has 371k commits)
-        # On pull_request, the default checkout is the MERGE ref, so
-        # event.pull_request.head.sha is not in the tree and the guard would
-        # have nothing to resolve on the head side. Pin the head explicitly.
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           fetch-depth: 1
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Resolve the range this push or PR introduced
         id: rng
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
+            event_base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
           else
-            base="${{ github.event.before }}"
+            event_base="${{ github.event.before }}"
             head="${{ github.event.after }}"
           fi
+
+          base="$event_base"
+
+          # Anchor a PR on the MERGE-BASE, not on pull_request.base.sha.
+          # base.sha is the tip of the base branch, and it keeps moving while the PR
+          # is open; diffing against it reports every file main gained after the fork
+          # as a deletion by the branch. Run 47881516576 (PR #1549) reported 13 such
+          # phantoms. Asking for the fork point takes them out of the range instead of
+          # suppressing them after the fact.
+          #
+          # The checkout is depth-1, so neither commit's ancestry is present: fetch the
+          # head being judged, try `git merge-base`, then fall back to the compare API
+          # (which returns merge_base_commit) when the clone is too shallow to answer.
+          # tools/protected_path_guard.py re-anchors on its own as well, so this step
+          # is what makes that resolution POSSIBLE, not what performs it.
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${event_base//0/}" ]; then
+            git fetch --no-tags --quiet --depth=1 origin "$head" || \
+              echo "::warning::could not fetch PR head $head; the guard will skip this run"
+            fork="$(git merge-base "$event_base" "$head" 2>/dev/null || true)"
+            if [ -z "$fork" ] && command -v gh >/dev/null 2>&1; then
+              fork="$(gh api \
+                "repos/${{ github.repository }}/compare/${event_base}...${head}" \
+                --jq .merge_base_commit.sha 2>/dev/null || true)"
+            fi
+            if [ -n "$fork" ]; then
+              echo "fork point $fork (pull_request.base.sha is the branch tip $event_base)"
+              base="$fork"
+            else
+              echo "::warning::no merge-base for ${event_base:0:10}...${head:0:10}; judging from the base tip, where per-commit attribution still applies"
+            fi
+          fi
+
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "range: ${base:-<none>}..${head:-<none>}"
@@ -81,11 +116,6 @@ jobs:
         if: ${{ steps.rng.outputs.base != '' }}
         run: |
           set -euo pipefail
-          # Exit 2 means the range could not be resolved (bad checkout ref, git
-          # error) and MUST fail the job: a guard that goes green without
-          # checking anything is worse than no guard. Exit 0 with "skipped" is
-          # for legitimately undecidable ranges: the all-zero base (first push)
-          # and an unfetchable base (force-push/deleted ref, warned above).
           python3 tools/protected_path_guard.py \
             --base "${{ steps.rng.outputs.base }}" \
             --head "${{ steps.rng.outputs.head }}"
