@@ -5839,8 +5839,8 @@ function renderSummary() {
   // be a temporal-dead-zone ReferenceError that kills the whole summary grid
   // (measured on live 2026-12-08: #summary-cards rendered 0 cards). Build it
   // after cardTips instead.
-  const _headlineWrTip = cardTips.winRate + ' - Scored: ' + fmt(_headlineDenom) + ' picks'
-    + (_headlineExcluded != null ? '; excluded from headline: ' + fmt(_headlineExcluded) : '')
+  const _headlineWrTip = cardTips.winRate + ' - Scored: ' + _fmtCount(_headlineDenom) + ' picks'
+    + (_headlineExcluded != null ? '; excluded from headline: ' + _fmtCount(_headlineExcluded) : '')
     + (_headlineZeroShare != null ? '; flat share: ' + fmt(_headlineZeroShare) + '%' : '')
     + '\n\n' + _headlineCoverageTip
     + '\n\nClick for drill-down by system, month, and score tier.';
