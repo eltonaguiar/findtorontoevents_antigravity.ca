@@ -28,6 +28,10 @@ import hashlib
 import random
 import numpy as np
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pandas is annotation-only in this module
+    import pandas as pd
 from typing import Dict, List, Optional, Tuple, Any
 from dataclasses import dataclass, field, asdict
 from enum import Enum

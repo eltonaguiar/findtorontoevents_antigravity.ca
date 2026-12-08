@@ -10,6 +10,7 @@ Walk-forward backtesting for DNA strategy combinations with:
 
 import json
 import logging
+import random
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path

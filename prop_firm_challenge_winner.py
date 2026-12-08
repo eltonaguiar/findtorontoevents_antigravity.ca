@@ -10,6 +10,7 @@ Features account growth tracking, drawdown protection, and compliance monitoring
 import csv
 import json
 import os
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict
 import pandas as pd

@@ -6,24 +6,48 @@ on:
     # stale-workflows audit (05:09) so the three monitors do not collide.
     - cron: '17 */4 * * *'
   workflow_dispatch:
+    inputs:
+      max_queued_min:
+        description: 'Force-cancel queued/waiting runs older than this many minutes'
+        required: false
+        default: '30'
+      dry_run:
+        description: 'Report what would be cancelled without cancelling anything'
+        type: boolean
+        default: false
 
 # contents: write — this job commits reports/gha_queue_audit.json back to main.
 # It was `read`, so every run did all the work and then burned 8 push attempts
 # on `fatal: ... returned error: 403` before exiting 0 (run 47748921478,
 # 2026-12-07 04:23Z). The report never landed.
+#
+# actions: write — this workflow is the queue reaper: it force-cancels runs that
+# have been queued/waiting past the threshold. With `read`, every
+# POST /actions/runs/{id}/force-cancel returns 403 and the reaper silently does
+# nothing, which is exactly the failure mode it exists to prevent. The first
+# step probes the write scope against an already-completed run (expects 409,
+# hard-fails on 401/403) so a permission regression is loud, not silent.
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
-  # output and reports "cancelled" (neither green nor red). Queue instead.
-  cancel-in-progress: false
+  # Dedicated group. It must NOT be shared with any writer workflow: the reaper
+  # has to be able to clear a starved writer group, so it cannot itself be
+  # parked behind one. `cancel-in-progress: true` is deliberate here (and only
+  # here): a superseded reaper run is useless because the newer run re-scans the
+  # whole queue, and `true` means GitHub clears a stale queued reaper instead of
+  # leaving a zombie in this group. If the group is nonetheless starved by an
+  # outside cause, that is tolerable: the run is short (2-4 min, timeout 20) and
+  # the next 4-hourly cycle — or the reaper itself — ends it. A 30-minute
+  # starvation here delays a report; a 30-minute starvation of a writer group
+  # blocks commits.
+  group: "gha-queue-reaper"
+  cancel-in-progress: true
 
 jobs:
   audit:
-    name: Queue + duration audit
+    name: Queue audit + stale-queue reaper
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,13 +63,52 @@ jobs:
       - name: Install requests
         run: pip install requests
 
-      - name: Run queue & duration audit
+      - name: "Verify actions: write permission (non-destructive probe)"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        # POSTs force-cancel at an already-completed run: 409 proves the write
+        # scope was accepted; 401/403 means the permissions block regressed and
+        # the reaper would be a no-op. Never targets a live run.
+        run: |
+          python tools/gha_queue_audit.py \
+            --verify-write-permission \
+            --out reports/gha_queue_permission.json
+
+      - name: Preview stale queue (dry run, no writes)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           python tools/gha_queue_audit.py \
+            --cancel-stale-queued \
+            --max-queued-min "${{ inputs.max_queued_min || '30' }}" \
+            --dry-run \
+            --out reports/gha_queue_audit_dryrun.json \
+            || echo "::warning::queue reaper dry-run failed (soft-fail)"
+
+      - name: Reap stale queued runs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "dry_run input set — promoting the dry-run report, cancelling nothing"
+            cp reports/gha_queue_audit_dryrun.json reports/gha_queue_audit.json
+            exit 0
+          fi
+          # Test/verification workflows are deliberately NOT reaped: a queued
+          # test run that never ran is indistinguishable from a passing one, and
+          # cancelling it manufactures exactly the blind CI this repo is trying
+          # to escape. A cancelled test run is not a green test run. The reaper
+          # targets writer workflows, where a stale queue entry blocks commits.
+          python tools/gha_queue_audit.py \
+            --cancel-stale-queued \
+            --max-queued-min "${{ inputs.max_queued_min || '30' }}" \
+            --max-cancels 20 \
+            --self-run-id "${{ github.run_id }}" \
+            --exclude-workflow .github/workflows/ci.yml \
+            --exclude-workflow .github/workflows/verification-tests.yml \
+            --exclude-workflow .github/workflows/sports-smoke-and-e2e.yml \
             --out reports/gha_queue_audit.json \
-            || echo "::warning::queue audit failed (soft-fail)"
+            || echo "::warning::queue reaper failed (soft-fail)"
 
       - name: Commit audit report
         run: |

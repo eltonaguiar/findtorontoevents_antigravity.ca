@@ -1,0 +1,49 @@
+# Dependency update automation for findtorontoevents_antigravity.ca.
+#
+# Actions are SHA-pinned (supply-chain hardening after the tj-actions/changed-files
+# attack). Dependabot can only move a SHA pin when the pin carries a trailing
+# "# vX.Y.Z" comment naming the release, so every SHA-pinned action in
+# .github/workflows is annotated with the tag its commit actually carries.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:17"
+      timezone: "America/Toronto"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "ci(actions)"
+    labels:
+      - "dependencies"
+      - "github-actions"
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:27"
+      timezone: "America/Toronto"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(pip)"
+    labels:
+      - "dependencies"
+      - "python"
+
+  - package-ecosystem: "pip"
+    directory: "/genome"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:37"
+      timezone: "America/Toronto"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps(genome)"
+    labels:
+      - "dependencies"
+      - "python"

@@ -1,5 +1,7 @@
 # Strategy review fixes - 2026-12-07
 
+> **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority.
+
 ## Cycle 45 (06:51-07:15 EST) - cross-row ledger twins disclosed; the 24 "duplicate ledgers" were 5 aliases, 5 dependent ledgers and 11 overlaps (plus 3 false pairs from blank symbols)
 
 **Finding.** The page audit reported "Duplicate ledgers (identical symbol + entry + exit across
@@ -1089,3 +1091,90 @@ documentary check ledger-vintage aware.
   (b) pair/composite convention for the 834 two-leg fills; (c) FU_MULTI_TREND ledger regen; (d) V-convention
   AND dedupe-N (110 vs 790, survivors 3 vs 8) decision for the gate author; (e) T1 forward flip 2026-12-08;
   (f) make the containment documentary check ledger-vintage aware.
+
+### Cycle 66 (2026-12-07 22:12-22:40 EST) - lead (f) CLOSED: the containment harness judged a fixed count on a moving ledger, and could not measure outside $HOME
+
+- Finding. `tools/verify_fill_containment_basis.py` check C asserted that the PRE-FIX ratio formula reproduces
+  exactly 42,161 exclusions. That count belongs to a 78,585-fill vintage; the ledger and the local price panel both
+  move daily, so the assertion failed on every run after the vintage moved. Measured on this tree: rc 1,
+  `recomputed=47154 published=42161` over 84,179 stamped adjusted-basis fills. A grown ledger and a formula
+  regression produced the SAME verdict, so the check could not answer its own question.
+- Second defect, same family. `tools/ledger_reconcile.py` resolved its panels as
+  `dirname(ROOT)/diag/edge/data{,_raw}`, so only a checkout directly under the user's home could measure. Run from a
+  worktree: every symbol resolved to None, all 7 harness checks reported FAIL (the old code printed
+  `recomputed=0 published=42161`), and `os.listdir(DATA)` would raise inside `main()`. The verdict depended on where
+  the checkout sat, not on the data - the same class as the T5 rounds-path defect closed in 5c0d95b.
+- Fix. `_panel_dir(panel)`: env `LEDGER_PANEL_DIR` / `LEDGER_PANEL_DIR_RAW` -> checkout sibling -> home.
+  `price_panel` gains `available` and no longer raises on a missing dir; `fill_containment` gains `panel_available`
+  and an `unmeasurable` note so a 0/0 block cannot read as a 0% violation. Check C is vintage-aware through
+  `c_basis_check()`: exact count when the stamped-fill count matches the recorded 78,585, otherwise the RATIO form
+  (the pre-fix formula must exclude a majority and stay within 10 pp of the recorded 0.5365 share); zero stamped
+  fills returns UNMEASURABLE (exit 3), a third outcome distinct from FAIL.
+- Proof, both ways, on this tree. Pre-patch tool rc 1 (`47154` vs `42161`, reproduced). Post-patch rc 0, ratio form:
+  84,179 stamped vs 78,585 recorded, recomputed share 0.5602 vs recorded 0.5365. Simulated formula regression
+  (`old_ratio` returns 1.0): rc 1, share 0.0000 - the check still bites. Empty panel dir: new code rc 3
+  UNMEASURABLE naming the path, old code 7 FAILs. New `tests/test_verify_fill_containment_basis.py` 9/9 pass.
+- Gates on the pushed tree: publish_gate PASS, render_status_gate PASS, gate_pbo_dsr PASS, check_code_links OK
+  (296 rows / 69 paths / 0 missing), check_ledger_integrity OK (0 critical), snapshot_banner 11/13,
+  check_dsr_disclosure --strict PASS (39 counts / 61 pages). `tools/ledger_reconcile.py` re-run end-to-end from a
+  worktree reproduces 98.39% containment (84,480/85,860) and wrote no artifact.
+- Recurring item (a), rounds snapshot: ran `tools/build_trial_registry.py --from-live`. Live rounds == committed
+  snapshot (790 rows / 106,385 trials / 287 (round_id,family) pairs / 48 rounds / 0 appended), so nothing was
+  committed - the registry is current as of this run.
+- Deploy: review repo `b8f8059` on main.
+- Next: (b) pair/composite convention for 834 two-leg fills; (c) FU_MULTI_TREND ledger regen; (d) V-convention +
+  dedupe-N (110 vs 790; survivors 3 vs 8) decision; (e) T1 forward flip 2026-12-08; (g) the containment harness is
+  host-only by design (local panels) - keep it out of CI, but cite its exit code in reviews so UNMEASURABLE is
+  never reported as a failure.
+
+#### Cycle 66 addendum (22:55-23:10 EST) - self-review caught a one-sided bound; final head 5900c9e
+- Self-review question that paid off: "can a formula that flags TOO MUCH still pass check C?" It could. The ratio
+  form only had a floor (share >= 0.50), so a simulated pre-fix formula flagging 95% of fills passed - a different
+  defect wearing the withdrawn one's clothes. Fixed in 5900c9e: the band is [0.50, recorded + 0.10] = [0.50, 0.6365]
+  for today's 0.5365 recorded share. Tests 11/11 (over-flagging 0.950 -> FAIL; boundary passes at recorded+0.099,
+  fails at recorded+0.101). Harness still PASS on the real tree (84,179 stamped fills, share 0.5602).
+- Also corrected the printed band text: it read "<= recorded+0.64" (a pre-summed value formatted with a "recorded+"
+  label); it now prints the numeric interval.
+- CI for 5900c9e (run 47978892007): only "Render-time gate (fail closed)" fails, with the inherited T1
+  closed_tests=0 and T4 18.3%/383/13.5bps; all other steps including "Gate acceptance tests" pass. No Pages run for
+  b8f8059/5900c9e because the workflow filters on docs/** and these commits touch tools/ + tests/ only; peer docs
+  commits 9606954 and ff4a256 deployed SUCCESS, so the site is current.
+- COMS note notes/2026-12-07/hermes-strategy-review-cycle66 was republished (corrected in place) with the final head,
+  11-test count and the band finding; read-back identical, 4,797 B, sha256 0f6c9f0c...
+- Per-class proof for this cycle (hub unchanged): diag/proof_per_class_cycle66.json - 106,781 pooled trades;
+  CRYPTO 3.889% mean / EQUITY 1.3763 / ETF 0.692 / FUTURES 0.0951 / FOREX -0.0159 / BOND 0.0609 / COMMODITY 0.59 /
+  PENNY 0.5631 / OPTIONS 0.2189 / MEMECOIN 3.9934 (t is iid, not entry-clustered).
+- Delegation note: two children (fr-ds1017 -> auto:reliable, fr-luna) were dispatched for review + independent
+  per-class recompute; both died on transport (Agnes stream interrupted after 316 s; gpt-6-luna response truncation
+  after 87 s), so both units were completed in the parent. No child result is cited anywhere above.
+
+## Cycle 67 (2026-12-08 04:00-04:35 UTC) - composite / pair fills: 675 spread-symbol fills measured instead of silently dropped
+
+- Defect. 675 of 105,028 canonical fills carry a symbol that names a SPREAD, not an instrument: `NQ=F/ES=F`
+  464 (FU-04), `GLD/SLV` 136 (COMMODITY-GOLD-SILVER-Z60-MR), and the crypto ratio pair 75 under two spellings
+  (`ETH/BTC (pair LONG SHORT)` 40 + `BTC/ETH (pair LONG SHORT)` 35, both HERMES-CRYPTO-ETHBTC-RATIO-MR). Such a
+  symbol has no panel of its own, so every fill left the fill-containment denominator as `no_price_file` -
+  indistinguishable from an unknown ticker. A second, larger class was also unnamed: 5,747 fills carry the
+  placeholder `n/a` (FX-05 933, CM-02 894, OP-10 518, BOND_IEF_MR 394, FU_CRUDE_MR 390 ...).
+- Convention (new `tools/composite_symbols.py`, review repo). Parse `A/B` with an optional trailing parenthetical;
+  resolve both legs through the panel (documented aliases, e.g. `ETH` -> `ETH-USD`); return = difference of leg
+  returns `(A_x/A_e - 1) - (B_x/B_e - 1)`; `diff_verified` requires >=90% of fills within 0.25 pp AND median within
+  0.25 pp AND p90 within 1.0 pp; price basis = the leg or ratio level whose exact stamped-bar closes reproduce BOTH
+  stamps (median within 2%); two bases fitting is published as `composite_basis_ambiguous`; direction is recovered
+  only at >=95% and otherwise reported unstamped, never guessed.
+- Measured. FU-04 `NQ=F/ES=F`: `diff_verified`, median error 0.0000 pp, p90 0.0000, 464/464 within 0.25 pp, stamp
+  = the NQ leg price on the stamped bars (median ratio 1.0000; 0/464 match ES, 0/464 the ratio), direction
+  long NQ / short ES 464/464 - fully auditable. GLD/SLV: `not_reproducible` (best median 1.9384 pp, 32.4% within
+  0.25) even though the stamp IS the ratio level exactly (5.0706 = GLD/SLV close on 2006-08-16); direction
+  alternates 62/74 with `side: BOTH`, so the sign is unknowable - `<uncertain>`. Crypto ratio pair:
+  `not_reproducible` in both spellings (best 1.1998 / 1.5801 pp) and the rows stamp no prices at all.
+- Accounting. `no_price_file` 2,777 -> 279; the rest are named - 1,898 `no_symbol_stamped`, 136
+  `composite_ratio_basis_not_leg_price`, 464 measured on the NQ leg. Containment denominator 85,860 -> 86,325
+  fills (+465), inside share 98.39% -> 98.40%, and no gate verdict changes (in-process A/B against the previous
+  tool on the same tree and panels).
+- Engine requirement. A composite row must stamp `legs: [{symbol, side, entry_px, exit_px}, ...]` or declare
+  `composite_convention`. A pair's direction and leg weights are not recoverable from a spread-level stamp.
+- Files. review repo: `tools/composite_symbols.py`, `tools/ledger_reconcile.py` (composite pre-pass + named
+  exclusion reasons + `fill_containment.composite` block), `tests/test_composite_symbols.py` (28 tests),
+  `docs/fill_convention.md` (normative section), `docs/ledger_reconciliation.json` (regenerated; inputs now pin
+  repo-relative paths beside the sha256). Deploy: review 92f3c8e, Pages run success.
