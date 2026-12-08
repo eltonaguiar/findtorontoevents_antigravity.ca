@@ -5680,7 +5680,48 @@ function renderSummary() {
   // "40% excluded" alone implies a random 40%. It is not random: the excluded
   // cohort is asset-class-skewed (measured 2026-12-08: ~82% CRYPTO), so publish
   // the mix the generator measures (summary.closed_excluded_mix) with the %.
-  const _excludedMix = (s.closed_excluded_mix && typeof s.closed_excluded_mix === 'object') ? s.closed_excluded_mix : null;
+  // Prefer the generator's measured summary.closed_excluded_mix. Until that
+  // field ships in the payload (2026-12-08: still null live), derive the same
+  // numbers from D._excluded_cohort_rows, which the payload already carries -
+  // a class-skew claim must never be asserted without a measurement.
+  const _mixFromCohorts = function() {
+    const cohorts = (typeof D !== 'undefined' && D && D._excluded_cohort_rows) ? D._excluded_cohort_rows : null;
+    if (!cohorts || typeof cohorts !== 'object') return null;
+    const seen = {}, rows = [];
+    Object.keys(cohorts).forEach(function(k) {
+      const list = Array.isArray(cohorts[k]) ? cohorts[k] : [];
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        if (!r || typeof r !== 'object') continue;
+        // Same dedupe key the generator uses: a row can sit in two cohorts.
+        const key = [r.symbol, r.asset_class, r.direction, r.pnl_pct, r.closed_at, r.won].join('|');
+        if (seen[key]) continue;
+        seen[key] = 1; rows.push(r);
+      }
+    });
+    const n = rows.length;
+    if (!n) return null;
+    const byClass = {}, pnls = [];
+    rows.forEach(function(r) {
+      const c = String(r.asset_class || 'UNKNOWN');
+      byClass[c] = (byClass[c] || 0) + 1;
+      const v = Number(r.pnl_pct);
+      if (isFinite(v)) pnls.push(v);
+    });
+    const cryptoN = byClass.CRYPTO || 0, np = pnls.length;
+    let neg = 0, sum = 0;
+    pnls.forEach(function(v) { if (v < 0) neg++; sum += v; });
+    return {
+      available: true, n_rows: n, by_class: byClass, crypto_n: cryptoN,
+      crypto_pct: Math.round(10000 * cryptoN / n) / 100,
+      negative_pct: np ? Math.round(10000 * neg / np) / 100 : null,
+      mean_pnl_pct: np ? Math.round(10000 * (sum / np)) / 10000 : null,
+      source: 'client-derived from _excluded_cohort_rows'
+    };
+  };
+  const _excludedMix = (s.closed_excluded_mix && typeof s.closed_excluded_mix === 'object')
+    ? s.closed_excluded_mix
+    : _mixFromCohorts();
   const _excludedMixTip = _excludedMix ? (
     '\n\nExcluded rows are NOT loser-biased'
     + (_excludedMix.negative_pct != null ? ' (' + fmt(_excludedMix.negative_pct, 1) + '% negative' : ' (')

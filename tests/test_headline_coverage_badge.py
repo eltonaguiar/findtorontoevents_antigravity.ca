@@ -84,6 +84,28 @@ def test_excluded_class_mix_is_stated_not_implied(template_text: str) -> None:
     assert "class mix is not the book" in template_text
 
 
+# -- The badge can measure the mix itself, not just quote the generator ------
+@pytest.mark.parametrize("path", [TEMPLATE, INDEX], ids=["template", "index"])
+def test_badge_falls_back_to_the_payloads_own_cohort_rows(path: Path) -> None:
+    # 2026-12-08 live: summary.closed_excluded_mix is null until the next
+    # generator run ships it, but the payload already carries the raw cohorts
+    # (D._excluded_cohort_rows). Without this fallback the live badge would state
+    # the coverage % and say nothing about the class skew - a half-truth again.
+    text = _read(path)
+    assert "D._excluded_cohort_rows" in text, (
+        "the coverage tooltip has no way to measure the excluded class mix "
+        "before summary.closed_excluded_mix ships."
+    )
+    assert "const _mixFromCohorts" in text
+    assert ": _mixFromCohorts();" in text, "the fallback is defined but never used."
+    # Dedupe key must match audit_trail.headline_basis.excluded_mix, or the two
+    # paths report different percentages for the same payload.
+    assert "[r.symbol, r.asset_class, r.direction, r.pnl_pct, r.closed_at, r.won]" in text
+    # Same rounding as the generator (2dp for shares, 4dp for the mean).
+    assert "Math.round(10000 * cryptoN / n) / 100" in text
+    assert "Math.round(10000 * neg / np) / 100" in text
+
+
 # -- Never hard-code the percentage ------------------------------------------
 @pytest.mark.parametrize("path", [TEMPLATE, INDEX], ids=["template", "index"])
 def test_no_pasted_coverage_percentage(path: Path) -> None:
