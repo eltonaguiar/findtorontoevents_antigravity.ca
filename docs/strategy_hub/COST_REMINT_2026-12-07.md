@@ -48,7 +48,8 @@ changed.
 `DSR@296` is the row-variance convention the hub itself publishes
 (`sr0 = bracket(296)/sqrt(n)`, `denom = sqrt(1 - skew*sr + (kurt-1)/4*sr²)`), recomputed
 independently from each surface's embedded ledger by
-`tools/verify_hub_cost_remint.py --n 296`. HERMES-N04's declaration was itself stale (6 bps
+`tools/verify_hub_cost_remint.py --n 296`; the artifact pins the exact bytes verified by
+sha256 because the review hub is re-rendered several times an hour. HERMES-N04's declaration was itself stale (6 bps
 declared, 10 measured); the emitter's rule corrects a declaration **up** to the measured
 cost, so it now declares 10.
 

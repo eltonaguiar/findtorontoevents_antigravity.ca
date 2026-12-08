@@ -96,12 +96,19 @@ def _nets(row):
             if isinstance(t, dict) and t.get("net_pct") is not None]
 
 
-def _sha(path):
-    h = hashlib.sha256()
+def _read(path):
+    """(parsed json, sha256) for one file, read ONCE.
+
+    The digest is taken over the same bytes that are parsed, so the recorded sha
+    cannot drift from the vintage it describes (the review hub is re-rendered by a
+    bot several times an hour). CRLF is normalised to LF first: the same artifact
+    is checked out with CRLF on a Windows workstation and LF in the repository/CI,
+    and a digest that moves with the checkout's line endings proves nothing.
+    """
     with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        raw = fh.read()
+    digest = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+    return json.loads(raw.decode("utf-8")), digest
 
 
 def main():
@@ -119,10 +126,8 @@ def main():
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    with open(args.hub, encoding="utf-8") as fh:
-        hub = json.load(fh)
-    with open(args.review_hub, encoding="utf-8") as fh:
-        rev = json.load(fh)
+    hub, hub_sha = _read(args.hub)
+    rev, rev_sha = _read(args.review_hub)
     H, R = _rows(hub), _rows(rev)
 
     def entry(rid):
@@ -160,10 +165,10 @@ def main():
                            "+ (kurt-1)/4*sr^2)"),
         "n_trials": args.n,
         "tolerance": args.tol,
-        "hub": {"path": args.hub, "sha256": _sha(args.hub),
+        "hub": {"path": args.hub, "sha256": hub_sha,
                 "generated_at": hub.get("generated_at"), "rows": len(H),
                 "ledger_rows": sum(len(_nets(r)) for r in H.values()), "remint": hub.get("remint")},
-        "review_hub": {"path": args.review_hub, "sha256": _sha(args.review_hub),
+        "review_hub": {"path": args.review_hub, "sha256": rev_sha,
                        "generated_at": rev.get("generated_at"), "rows": len(R)},
         "focus_ids": focused,
         "focus_max_abs_delta": max((e["abs_delta"] for e in focused), default=None),
