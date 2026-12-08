@@ -451,3 +451,27 @@ wire the same price test into the fte generator so the aliases never need a revi
   exit_px at all (FX_CARRY_LONG_HIGH_YIELD 414, HERMES-CRYPTO-ALT-CROSS-MOM 361,
   CR_BTC_DOMINANCE_ROTATION 335, BOND_CREDIT_MOMENTUM 254, COMMODITY_USO_RSI2_MR 254), so no price
   test can ever apply to them.
+
+- CYCLE 74 ADDENDUM (same cycle, after the first deploy): the deploy's own gates caught two
+  consequences of the symbol fix that could not be seen before it landed, and both were fixed inside
+  this cycle rather than deferred.
+  (1) T3 failed closed in hardening run 48083947713: PC-01's two 2025-04-02 fills are NOT duplicates
+  - they are SPWH (entry 1.91) and TTEC (entry 4.99), both published `n/a`. Stamping their tickers
+  dropped the ledger's duplicate count 1 -> 0 against a quarantine artifact that still counted one.
+  Re-minted docs/quarantine/duplicate_trades.json (tools/canonicalize_ledger.py: raw=106785
+  canonical=105033 undated=1752 duplicates=0 identity=True) in the same commit as the dispersion
+  measurement the coupling gate requires (tools/measure_dsr_dispersion.py: tracked-flat SD
+  0.1734994090294762/106,781 -> 0.17357989880435423/106,785, V 0.030130).
+  (2) The re-mint moved the published DSR basis (canonical SD 0.1651132 -> 0.1652035, V 0.0272624 ->
+  0.0272922) and five surfaces still quoted the superseded figures, so the disclosure gate went red
+  (18 of 36 counts). Restated: docs/DSR_PBO_CONTRACT.md (source of the binding block),
+  docs/contracts.html (rebuilt by tools/build_contracts_html.py, never hand-edited),
+  strategies_audit.html + strategies_financial_audit.html (2 x 3 lines), strategies_quality_picks.html
+  (SD=0.1651 -> 0.1652, SD=0.1735 -> 0.1736), docs/dsr_sensitivity.json rebuilt
+  (tools/build_dsr_sensitivity.py; check_dsr_pins OK), and tests/test_dsr_disclosure.py fixtures now
+  DERIVE the basis from measurements.canonical_ledger instead of pinning it (55 checks, 0 failed) -
+  the old hard-coded literal is why ten acceptance cases failed on the re-mint rather than on a rule.
+  FINAL STATE: hardening gates SUCCESS on 1b56b6a (run 48086528164), Pages deploy SUCCESS, disclosure
+  gate 36 counts across 61 pages, gate_render --stamp CLEAN, T3 PASS (dups=0 == quarantine=0).
+  Review commits: 89f128e (data+tooling), 176ecbe (quarantine+dispersion re-mint), 307a785 (basis
+  restatement), 1b56b6a (test fixtures). fte: 192a0037d9dd (generator), docs 881cd52996 + this.
