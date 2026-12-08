@@ -492,6 +492,34 @@ def publish(entries):
     return hub.publish_db(recs, [])
 
 
+def check_family_trials(trials_by_family, declared):
+    """Bind the COMPUTED Bonferroni denominator to the DECLARED one.
+
+    `multiple_testing.family_trials` is published in the registry but nothing else in
+    the tree reads it, so the two derivations of one quantity could diverge silently -
+    the renderer would keep publishing a bar the registry does not claim. Compare them
+    per family and refuse to render on any disagreement.
+
+    Raises SystemExit naming every family that disagrees, with both numbers.
+    """
+    problems = []
+    declared = declared or {}
+    for fam in sorted(set(trials_by_family) | set(declared)):
+        computed = trials_by_family.get(fam, 0)
+        want = declared.get(fam)
+        if want is None:
+            problems.append("%s: computed %d, but the registry declares no family_trials "
+                            "entry" % (fam, computed))
+        elif int(want) != computed:
+            problems.append("%s: family_trials=%s but active_tests_per_family + "
+                            "retired_trials_counted = %d" % (fam, want, computed))
+    if problems:
+        raise SystemExit(
+            "multiple_testing.family_trials disagrees with the computed denominator "
+            "(fix the registry, or the retired map, before publishing):\n  "
+            + "\n  ".join(problems))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--defs", default=DEFS)
@@ -514,6 +542,22 @@ def main():
     trials_by_family = {}
     for t in tests:
         trials_by_family[t["family"]] = trials_by_family.get(t["family"], 0) + 1
+    # A RETIRED test was still a filed hypothesis, so it stays in its family's Bonferroni
+    # denominator even though it is no longer measured. Retiring KYT-05R took z_fade from 5
+    # filed trials to 4, which moved bonferroni_t from 2.58 to 2.50 for the tests that filed a
+    # 2.24 bar - i.e. a smaller denominator would have lowered the significance bar for the
+    # survivors of the very trial it replaced. The registry declares the retired entries in
+    # multiple_testing.retired_trials_counted; count them back in.
+    retired = (d.get("multiple_testing") or {}).get("retired_trials_counted") or {}
+    for rid, fam in retired.items():
+        if rid in {t["id"] for t in tests}:
+            continue          # still live: already counted above
+        trials_by_family[fam] = trials_by_family.get(fam, 0) + 1
+    # Two derivations of one number is a defect waiting to happen: this file computes
+    # the denominator, the registry declares it, and nothing else reads the declaration.
+    # Refuse to render when they disagree.
+    check_family_trials(trials_by_family,
+                        (d.get("multiple_testing") or {}).get("family_trials"))
     out = {"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "schema": "strategy-hub-prereg-forward/v1",
            "registered_at": d.get("registered_at"),

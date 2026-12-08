@@ -5,6 +5,14 @@ on:
 concurrency:
   group: movies-database-refresh
   cancel-in-progress: false
+  # `queue: max` holds up to 100 pending runs for the group. With the default
+  # `queue: single`, a member starting while another is queued REPLACES the
+  # pending run, so that trigger is never executed. Measured 2026-12-08 over
+  # the last 20 runs of each member: fetch-movies-v3 3 cancelled, fetch-movies
+  # 2, kimi-fetch-movies 1, deploy-movieshows-all 0 - six lost runs, and every
+  # member is cancel-in-progress: false, so none of them was intentional.
+  # Keeps the serialisation these four share the group for.
+  queue: max
 
 jobs:
   deploy:

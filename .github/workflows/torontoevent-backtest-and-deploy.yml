@@ -27,7 +27,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Parsed-field resolver: the daily 06:00 branch used to test the raw cron string
+  # '0 6 * * *' against a schedule shifted to '22 6 * * *', so it never ran.
+  # dow/hour are immune to that minute shift.
+  schedule-fields:
+    uses: ./.github/workflows/_schedule-fields.yml
+    with:
+      schedule: ${{ github.event.schedule }}
+
   backtest:
+    needs: [schedule-fields]
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
@@ -55,7 +64,9 @@ jobs:
           pip install yfinance pandas numpy "ccxt>=4.3.80,<4.4" requests statsmodels
 
       - name: Run Tier 1 backtests
-        if: github.event.schedule == '0 6 * * *' || github.event_name != 'schedule'
+        # Daily 06:00 run only. dow/hour come from the resolver, so shifting the
+        # cron off minute 0 cannot disable this step again.
+        if: (needs.schedule-fields.outputs.dow == '*' && needs.schedule-fields.outputs.hour == '6') || github.event_name != 'schedule'
         working-directory: KIMI_CLAW_RESEARCH_FEB162026
         run: |
           echo " Running Tier 1 strategy backtests..."

@@ -30,7 +30,7 @@ jobs:
 
       - name: Restore previous compat matrix
         id: cache_prev
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: mutation_artifacts/compat_matrix_prev.csv
           key: mutation-compat-${{ github.run_id }}
@@ -62,7 +62,7 @@ jobs:
         run: cp mutation_artifacts/compat_matrix.csv mutation_artifacts/compat_matrix_prev.csv
 
       - name: Save compat matrix cache
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: mutation_artifacts/compat_matrix_prev.csv
           key: mutation-compat-${{ github.run_id }}

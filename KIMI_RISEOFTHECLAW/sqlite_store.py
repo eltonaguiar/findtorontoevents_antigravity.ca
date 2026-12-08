@@ -16,7 +16,10 @@ import logging
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:  # pandas is only a return annotation; the method imports it locally
+    import pandas as pd
 
 logger = logging.getLogger(__name__)
 
