@@ -1,0 +1,59 @@
+{
+ "schema": "class-benchmarks/v1",
+ "note": "The buy-and-hold series each asset class is judged against. One source of truth: tools/strategy_hub.py loads this file and tools/check_class_benchmarks.py reads the published artifact against it. A class listed under no_class_benchmark has no defensible buy-and-hold series; its rows publish a suppressed verdict and never inherit another class's series. The 'panel' field names the copy published under docs/strategy_hub/class_benchmarks/; it is declared here so no tool has to build a filename from a symbol.",
+ "classes": {
+  "BOND": {
+   "series": "TLT",
+   "label": "TLT buy-and-hold",
+   "panel": "TLT_1d.csv"
+  },
+  "COMMODITY": {
+   "series": "GLD",
+   "label": "GLD buy-and-hold",
+   "panel": "GLD_1d.csv"
+  },
+  "CRYPTO": {
+   "series": "BTC-USD",
+   "label": "BTC buy-and-hold",
+   "panel": "BTC-USD_1d.csv"
+  },
+  "EQUITY": {
+   "series": "SPY",
+   "label": "SPY buy-and-hold",
+   "panel": "SPY_1d.csv"
+  },
+  "ETF": {
+   "series": "SPY",
+   "label": "SPY buy-and-hold",
+   "panel": "SPY_1d.csv"
+  },
+  "FOREX": {
+   "series": "EURUSD=X",
+   "label": "EUR/USD buy-and-hold",
+   "panel": "EURUSD_X_1d.csv"
+  },
+  "FUTURES": {
+   "series": "ES=F",
+   "label": "ES futures buy-and-hold",
+   "panel": "ES_F_1d.csv"
+  },
+  "MEMECOIN": {
+   "series": "BTC-USD",
+   "label": "BTC buy-and-hold",
+   "panel": "BTC-USD_1d.csv"
+  },
+  "PENNY": {
+   "series": "IWC",
+   "label": "IWC micro-cap buy-and-hold",
+   "panel": "IWC_1d.csv"
+  }
+ },
+ "no_class_benchmark": {
+  "OPTIONS": {
+   "reason": "an option position has no buy-and-hold series to hold"
+  },
+  "PREDICTION": {
+   "reason": "a prediction-market contract has no buy-and-hold series to hold"
+  }
+ }
+}
