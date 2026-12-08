@@ -151,10 +151,15 @@ except ImportError as _e:
 
 # v11.6 — Transaction cost model for realistic P&L
 try:
-    # Try importing from ALPHA_ENGINE (sibling directory)
-    _alpha_engine_dir = Path(__file__).resolve().parent.parent / "ALPHA_ENGINE"
-    if str(_alpha_engine_dir) not in sys.path:
-        sys.path.insert(0, str(_alpha_engine_dir))
+    # Try importing from the sibling alpha_engine package. The directory is
+    # lowercase `alpha_engine` on the repo; `python KIMI_RISEOFTHECLAW/x.py`
+    # only puts the script dir on sys.path (so the repo root is not importable
+    # and, on case-sensitive Linux runners, "ALPHA_ENGINE" never resolved at
+    # all -- every run silently fell back to the 0.7% default cost model).
+    _repo_root = Path(__file__).resolve().parent.parent
+    for _cand in (_repo_root / "alpha_engine", _repo_root / "ALPHA_ENGINE"):
+        if _cand.is_dir() and str(_cand) not in sys.path:
+            sys.path.insert(0, str(_cand))
     from transaction_costs import (
         get_round_trip_cost as _tc_get_round_trip_cost,
         apply_costs as _tc_apply_costs,
