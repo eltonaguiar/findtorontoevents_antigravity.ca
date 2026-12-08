@@ -65,8 +65,7 @@
       "excluded tree reports/continual_research/6gate_validation/pending_fresh_backtest/ - reference fragments, not modules",
       "symlink, not compiled: tests/test_gha_dead_gate_scan.py",
       "directories covered: 113 (largest: tools 1461, alpha_engine 991, tests 806, incubator 690, <repo root> 419)"
-    ],
-    "later_commits": "between 56b2509 and main HEAD cc7c0993/048688df the only changes are data/meta JSON ([skip ci]) - no tracked .py file was modified, so 6163/6163 still describes main"
+    ]
   },
   "independent_reproduction": {
     "host": "Windows, detached worktree of 56b2509239",
@@ -88,5 +87,26 @@
     "panel-filename-guard": "latest main run 47996133995 at e4bc5981: success",
     "CI Tests": "run 47996133973 at e4bc5981: still in_progress at capture, no verdict; the failing run named in the card was 47994573976"
   },
-  "pointer": "docs/review_2026-12-08/ci_syntax_gate_coverage_2026-12-08.md (gate widening narrative, exclusions, the 12 repaired files)"
+  "pointer": "docs/review_2026-12-08/ci_syntax_gate_coverage_2026-12-08.md (gate widening narrative, exclusions, the 12 repaired files)",
+  "count_drift_after_the_fix": {
+    "observed": "6163/6163 on 56b2509 -> 6166/6166 on 9ff7d97",
+    "new_tracked_py_files": [
+      "tests/test_collect_test_inventory.py",
+      "tools/collect_test_inventory.py",
+      "tests/test_consistency_guards_workflow.py"
+    ],
+    "run": {
+      "run_id": 47997333061,
+      "head_sha": "9ff7d97d538876addaa699697a17372b3854c887",
+      "created_utc": "2026-12-08T05:50:04Z",
+      "run_conclusion": "success",
+      "step_8": "Lint - Python compiles (every tracked file): success",
+      "job_log_lines": [
+        "tracked .py files: 6171",
+        "compiled: 6166/6166  (excluded 4, git symlinks 1)",
+        "directories covered: 113 (largest: tools 1462, alpha_engine 991, tests 808, incubator 690, <repo root> 419)"
+      ]
+    },
+    "why_the_denominator_moves": "the walk is git ls-files, so a newly tracked .py file is compiled by the next push with no list to maintain; the number to hold constant is failures=0, not the total"
+  }
 }

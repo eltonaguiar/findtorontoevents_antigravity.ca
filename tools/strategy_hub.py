@@ -3190,13 +3190,35 @@ _SERIES = {}
 # A crypto rule judged against SPY is measured against the wrong instrument: it can
 # "beat the index" while losing to simply holding the coin it trades. Same-asset
 # buy-and-hold is the only baseline that answers "was the rule worth running?".
-CLASS_BENCH = {"CRYPTO": ("BTC-USD", "BTC buy-and-hold"),
-               "MEMECOIN": ("BTC-USD", "BTC buy-and-hold"),
-               "COMMODITY": ("GLD", "GLD buy-and-hold"),
-               "BOND": ("TLT", "TLT buy-and-hold"),
-               "FOREX": ("EURUSD=X", "EUR/USD buy-and-hold"),
-               "EQUITY": ("SPY", "SPY buy-and-hold"),
-               "ETF": ("SPY", "SPY buy-and-hold")}
+# The class -> buy-and-hold series map lives in tools/class_benchmarks.json so the
+# generator and the published-artifact gate (tools/check_class_benchmarks.py) read
+# ONE declaration. A missing file is a build failure, never an excuse to fall back
+# to SPY: that silent fallback retagged 223 rows on 2026-12-08T03:39Z.
+CLASS_BENCH_MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "class_benchmarks.json")
+try:
+    with open(CLASS_BENCH_MAP, encoding="utf-8") as _cb_fh:
+        _CB = json.load(_cb_fh)
+except (OSError, ValueError) as _cb_exc:
+    raise RuntimeError("class benchmark map %s unreadable: %r"
+                       % (CLASS_BENCH_MAP, _cb_exc))
+CLASS_BENCH = {c: (v["series"], v["label"]) for c, v in _CB["classes"].items()}
+# Published copy per series, DECLARED in the map: building a filename from a symbol
+# is the pattern panel-filename-guard banned (EURUSD_X vs EURUSD=X resolved to a
+# 2021-only file). Series -> published filename.
+CLASS_PANELS = {v["series"]: v["panel"] for v in _CB["classes"].values()
+                if v.get("panel")}
+# Classes with no defensible buy-and-hold series at all. An option position has
+# nothing to hold, so any "excess" for an OPTIONS row is invented by the choice of
+# baseline. Those rows publish the absence and SUPPRESS the verdict instead of
+# defaulting it to a substituted series.
+NO_CLASS_BENCH = {c: v["reason"]
+                  for c, v in _CB.get("no_class_benchmark", {}).items()}
+# data/cache/ is gitignored, so a verdict whose panel lives only there cannot be
+# re-derived from a checkout. publish_class_panels() writes the exact series the
+# run used here, and class_benchmarks_block() names the file + window per class.
+CLASS_PANEL_DIR = os.path.join(HUB, "class_benchmarks")
+_SERIES_SRC = {}
 
 
 def close_series(sym):
@@ -3246,6 +3268,7 @@ def close_series(sym):
             continue
         if got:
             out = got
+            _SERIES_SRC[sym] = p
             break
     _SERIES[sym] = out
     return out
@@ -3288,27 +3311,14 @@ def benchmark_vs_spy(s):
     if len(rows) < 5:
         return None
     rows.sort(key=lambda r: (r[0], r[1]))
-    sym, bench_label = CLASS_BENCH.get(str(s.get("asset_class") or "").upper(),
-                                       ("SPY", "SPY buy-and-hold"))
-    base = close_series(sym)
-    if base:
-        spy = base
-    else:
-        # Never present a substitute as the named class baseline: an empty TLT
-        # series once made a bond row read as "lags SPY" with no trace of why.
-        spy = spy_series()
-        print("WARN class baseline %s unavailable for %s; falling back to SPY"
-              % (sym, s.get("id")))
-        bench_label = "%s unavailable - SPY used" % bench_label
-    if not spy:
-        return None
+    cls = str(s.get("asset_class") or "").upper()
+    spec = CLASS_BENCH.get(cls)
     # Window: first ENTRY to last EXIT (was first exit, which silently shifted the
     # start later than the strategy actually committed capital).
     a = rows[0][0].date().isoformat()
     b = rows[-1][1].date().isoformat()
-    ks = [k for k in spy if a <= k <= b]
     yrs = (rows[-1][1] - rows[0][0]).days / 365.25
-    if len(ks) < 2 or yrs <= 0.12:
+    if yrs <= 0.12:
         return None
     # Vintage-cohort compounding: group legs by rebalance vintage (entry date).
     # Overlapping-hold rows (e.g. ETF-SWEEP-1: hold 42d over 21d steps => 6 legs
@@ -3346,23 +3356,345 @@ def benchmark_vs_spy(s):
     # A ledger with a sub -100% cohort drives compounded equity to zero or below;
     # a fractional power of a negative base is complex, so clamp to a total loss.
     strat = -100.0 if eq <= 0 else (eq ** (1 / yrs) - 1) * 100
-    bench = ((spy[ks[-1]] / spy[ks[0]]) ** (1 / yrs) - 1) * 100
     # A row that IS the benchmark cannot beat it. BH-SPY reported "beats SPY
     # +2.6%/yr" because its own returns come from its buyhold cache while the
     # right-hand side comes from the SPY series - same instrument, two sources.
     # That number has to be zero by construction, so say what the row is instead
-    # of inventing an excess for it.
-    # Every BH-* row IS a buy-and-hold baseline, so measuring it against the
-    # class baseline is measuring it against itself: BH-BTC read "LAGS BTC
-    # buy-and-hold -0.9%/yr" once the per-class baselines landed. Only BH-SPY
-    # was special-cased before, because SPY was the only baseline in use.
+    # of inventing an excess for it. Every BH-* row is a buy-and-hold baseline, so
+    # measuring it against the class baseline is measuring it against itself
+    # (BH-BTC read "LAGS BTC buy-and-hold -0.9%/yr" once per-class baselines landed).
     is_bench = str(s.get("id") or "").upper().startswith("BH-")
-    return {"benchmark": bench_label, "window": "%s to %s" % (a, b),
-            "ann_method": method, "overlapping_holds": _ovl,
-            "strat_ann_pct": round(strat, 1), "bench_ann_pct": round(bench, 1),
-            "excess_ann_pct": 0.0 if is_bench else round(strat - bench, 1),
-            "verdict": "IS_BENCHMARK" if is_bench else
-                       ("LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK")}
+    out = {"window": "%s to %s" % (a, b), "ann_method": method,
+           "overlapping_holds": _ovl, "strat_ann_pct": round(strat, 1),
+           "bench_class": cls, "bench_series": None, "bench_ann_pct": None,
+           "excess_ann_pct": None, "benchmark": None, "verdict": None}
+    if spec is None:
+        # No class series exists at all (e.g. OPTIONS: a position that expires has
+        # nothing to hold). Do NOT substitute SPY - the substitution is the defect
+        # this field exists to expose. Name the absence and suppress the verdict.
+        out["benchmark"] = ("no class benchmark available for %s - verdict suppressed"
+                            % cls)
+        out["bench_suppressed"] = (NO_CLASS_BENCH.get(cls)
+                                   or "no class buy-and-hold series defined for %s" % cls)
+        return out
+    sym, bench_label = spec
+    base = close_series(sym)
+    if not base:
+        # A class mapping whose panel is missing FAILS CLOSED: it may never publish
+        # another class's series under this class's name. The render gate escalates
+        # this state to a hard render failure; on a publish host the fix is to seed
+        # data/cache/hub_scan/<SYM>_1d.csv, not to let SPY through.
+        out["bench_series"] = sym
+        out["benchmark"] = ("no class benchmark available for %s - panel %s missing - "
+                            "verdict suppressed" % (cls, sym))
+        out["bench_suppressed"] = "class panel %s is not loadable on this host" % sym
+        return out
+    ks = sorted(k for k in base if a <= k <= b)
+    if len(ks) < 2:
+        out["bench_series"] = sym
+        out["benchmark"] = ("no class benchmark available for %s - %s has no prices in "
+                            "this window - verdict suppressed" % (cls, sym))
+        out["bench_suppressed"] = ("class panel %s has no rows between %s and %s"
+                                   % (sym, a, b))
+        return out
+    # Annualise the baseline over the span it actually covers. When a panel starts
+    # after the row's first trade the two spans differ; say so instead of measuring
+    # 26 years of strategy against 10 years of holding and calling it an excess.
+    _ba = _dt.date.fromisoformat(ks[0][:10])
+    _bb = _dt.date.fromisoformat(ks[-1][:10])
+    bench_yrs = max((_bb - _ba).days / 365.25, 1.0 / 365.25)
+    bench = ((base[ks[-1]] / base[ks[0]]) ** (1 / bench_yrs) - 1) * 100
+    out.update({"benchmark": bench_label, "bench_series": sym,
+                "bench_ann_pct": round(bench, 1),
+                "excess_ann_pct": 0.0 if is_bench else round(strat - bench, 1),
+                "verdict": "IS_BENCHMARK" if is_bench else
+                           ("LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK")})
+    if ks[0][:10] != a or ks[-1][:10] != b:
+        out["bench_window"] = "%s to %s" % (ks[0][:10], ks[-1][:10])
+    return out
+
+
+def class_benchmark_gate(rows):
+    """Fail-closed: a class with a panel may never publish a substituted series.
+
+    THE defect this closes: a 2026-12-08T03:39Z regen ran on a host without the
+    class panels, retagged 223 rows "<CLASS> buy-and-hold unavailable - SPY used"
+    and flipped 46 verdicts. The substitute was visible in a text field but
+    UNQUALIFIED in the ranking, so `render()` must refuse rather than ship it.
+
+    A violation is any row whose class has a declared panel (CLASS_BENCH) but
+      * carries "unavailable"/"SPY used" in its benchmark string, or
+      * has a suppressed verdict (the panel was not loadable at run time), or
+      * names a different series than its class panel.
+    Classes with no buy-and-hold series (NO_CLASS_BENCH) are exempt: they publish
+    "no class benchmark available ..." and a null verdict by design.
+    """
+    bad = []
+    for s in rows:
+        cls = str(s.get("asset_class") or "").upper()
+        spec = CLASS_BENCH.get(cls)
+        if spec is None:
+            continue
+        b = s.get("benchmark") or {}
+        if not b:
+            continue  # no window (<5 dated trades): nothing was judged
+        rid = s.get("id")
+        label = str(b.get("benchmark") or "")
+        low = label.lower()
+        if "unavailable" in low or "spy used" in low:
+            bad.append("%s (%s): benchmark still carries the fallback string %r"
+                       % (rid, cls, label))
+        if b.get("verdict") is None:
+            bad.append("%s (%s): class panel %s exists but the verdict is suppressed (%s)"
+                       % (rid, cls, spec[0], b.get("bench_suppressed") or "no reason stamped"))
+        elif b.get("bench_series") != spec[0]:
+            bad.append("%s (%s): benchmarked against %r, class panel is %r"
+                       % (rid, cls, b.get("bench_series"), spec[0]))
+    return bad
+
+
+def class_benchmarks_block(rows):
+    """Per-class baseline series actually used, with the window it was measured over.
+
+    Published so ONE verdict can be recomputed by hand from the repository: the
+    series id, the panel file (docs/strategy_hub/class_benchmarks/), its coverage
+    window, the union of the windows the class's rows used, and how many rows carry
+    a verdict vs a suppression. A class with no buy-and-hold series says so
+    (series null + reason) - it never inherits another class's series.
+    """
+    per = {}
+    for s in rows:
+        per.setdefault(str(s.get("asset_class") or "").upper(), []).append(s)
+    order = [c for c in CLASSES if c in per] + sorted(c for c in per if c not in CLASSES)
+    out = {}
+    for cls in order:
+        rs = per[cls]
+        spec = CLASS_BENCH.get(cls)
+        rec = {"class": cls, "series": None, "label": None, "rows": len(rs),
+               "rows_with_verdict": 0, "rows_suppressed": 0, "rows_without_window": 0}
+        if spec is None:
+            rec["label"] = "no class benchmark available"
+            rec["reason"] = (NO_CLASS_BENCH.get(cls)
+                             or "no class buy-and-hold series defined for %s" % cls)
+            for s in rs:
+                b = s.get("benchmark") or {}
+                if not b:
+                    rec["rows_without_window"] += 1
+                elif b.get("verdict") is None:
+                    rec["rows_suppressed"] += 1
+                else:
+                    rec["rows_with_verdict"] += 1
+            out[cls] = rec
+            continue
+        sym, label = spec
+        series = close_series(sym)
+        dates = sorted(series)
+        src = _SERIES_SRC.get(sym) or os.path.join(
+            ROOT, "data", "cache", "hub_scan", "%s_1d.csv" % sym)
+        rec.update({"series": sym, "label": label,
+                    "panel_file": os.path.relpath(src, ROOT).replace(os.sep, "/"),
+                    "published_panel": "docs/strategy_hub/class_benchmarks/%s"
+                                       % CLASS_PANELS.get(sym, ""),
+                    "series_start": dates[0][:10] if dates else None,
+                    "series_end": dates[-1][:10] if dates else None,
+                    "basis": "close column of the panel the run loaded"})
+        used = []
+        for s in rs:
+            b = s.get("benchmark") or {}
+            if not b:
+                rec["rows_without_window"] += 1
+            elif b.get("verdict") is None:
+                rec["rows_suppressed"] += 1
+            else:
+                rec["rows_with_verdict"] += 1
+                if b.get("window"):
+                    used.append(b["window"])
+        if used:
+            rec["used_first"] = min(u.split(" to ")[0] for u in used)
+            rec["used_last"] = max(u.split(" to ")[-1] for u in used)
+            rec["window"] = "%s to %s" % (rec["used_first"], rec["used_last"])
+        out[cls] = rec
+    return out
+
+
+def _published_panel_series(sym):
+    """Date -> close from the published class panel, or {} when it is absent.
+
+    data/cache/ is gitignored, so a checkout (or a mirror) holds only the panel
+    copies under docs/strategy_hub/class_benchmarks/. This is the fallback when
+    the run loaded no in-memory series, never a substitute series.
+    """
+    name = CLASS_PANELS.get(sym)
+    if not name:
+        return {}
+    p = os.path.join(CLASS_PANEL_DIR, name)
+    if not os.path.exists(p):
+        return {}
+    out = {}
+    try:
+        rr = list(csv.reader(open(p)))
+        hdr = [h.strip().lower() for h in rr[0]]
+        di = next(i for i, h in enumerate(hdr) if "date" in h)
+        ci = hdr.index("close")
+        for r in rr[1:]:
+            try:
+                out[r[di][:10]] = float(r[ci])
+            except (ValueError, IndexError):
+                pass
+    except (OSError, StopIteration, ValueError):
+        return {}
+    return out
+
+
+def _class_panel_ann(sym, lo, hi):
+    """Annualised buy-and-hold return of a class panel over [lo, hi].
+
+    Returns {ann_pct, ann_window, ann_basis} on success or {ann_pct: None,
+    ann_reason} when no honest number exists: a panel that is not loadable, has
+    fewer than two prices inside the class's declared window, or carries a
+    non-positive close (a return cannot be compounded from it). A descriptor
+    with no number beats a number with no basis.
+    """
+    series = close_series(sym)
+    source = "the panel this run loaded"
+    if not series:
+        series = _published_panel_series(sym)
+        source = ("the published panel docs/strategy_hub/class_benchmarks/%s"
+                  % CLASS_PANELS.get(sym, ""))
+    if not series:
+        return {"ann_pct": None,
+                "ann_reason": ("class panel %s is not loadable on this host and no "
+                               "published copy exists" % sym)}
+    ks = sorted(k for k in series if lo <= k <= hi)
+    if len(ks) < 2:
+        return {"ann_pct": None,
+                "ann_reason": ("class panel %s has no prices between %s and %s"
+                               % (sym, lo, hi))}
+    p0, p1 = series[ks[0]], series[ks[-1]]
+    if p0 <= 0 or p1 <= 0:
+        return {"ann_pct": None,
+                "ann_reason": ("class panel %s carries a non-positive close (%s -> %s); "
+                               "an annualised return is undefined" % (sym, p0, p1))}
+    a = _dt.date.fromisoformat(ks[0][:10])
+    b = _dt.date.fromisoformat(ks[-1][:10])
+    days = (b - a).days
+    yrs = max(days / 365.25, 1.0 / 365.25)
+    ann = ((p1 / p0) ** (1 / yrs) - 1) * 100
+    return {"ann_pct": round(ann, 2),
+            "ann_window": "%s to %s" % (ks[0][:10], ks[-1][:10]),
+            "ann_basis": ("close of %s in %s at the window bounds, compounded and "
+                          "annualised over %d days" % (sym, source, days))}
+
+
+def class_benchmark_descriptors(rows):
+    """Which buy-and-hold series each asset class is judged against.
+
+    Identity, not a verdict: the series and label come from
+    tools/class_benchmarks.json (the one map the generator and the artifact gate
+    share), so the summary can answer "what is BOND measured against?" with no
+    other file open. A class with no defensible series publishes series null,
+    label "no class benchmark available" and the map's reason - never a missing
+    key (indistinguishable from "not yet fixed") and never another class's
+    series. A class that is not declared at all also publishes series null with
+    a reason naming the missing decision.
+
+    ann_pct is the class panel's own annualised return over the union of the
+    windows the class's rows were measured on, clipped to the prices the panel
+    actually holds; ann_window names the span the number is built from, because
+    a row window can predate the panel. Without an honest basis ann_pct is null
+    and ann_reason says why. The per-row benchmark_ann_pct_per_year values stay
+    the per-row measurement; this adds class identity and a stated basis.
+    """
+    per = {}
+    for s in rows:
+        cls = str(s.get("asset_class") or "").upper()
+        if cls:
+            per.setdefault(cls, []).append(s)
+    out = {}
+    for cls, rs in per.items():
+        verdict = suppressed = no_window = 0
+        used = []
+        for s in rs:
+            b = s.get("benchmark") or {}
+            if not b:
+                no_window += 1
+            elif b.get("verdict") is None:
+                suppressed += 1
+            else:
+                verdict += 1
+                if b.get("window"):
+                    used.append(b["window"])
+        counts = {"rows_with_verdict": verdict, "rows_suppressed": suppressed,
+                  "rows_without_window": no_window}
+        spec = CLASS_BENCH.get(cls)
+        if spec is None:
+            desc = {"series": None, "label": "no class benchmark available",
+                    "reason": (NO_CLASS_BENCH.get(cls)
+                               or ("class %s has no entry in tools/class_benchmarks.json "
+                                   "- declare its benchmark before publishing it" % cls))}
+            desc.update(counts)
+            out[cls] = desc
+            continue
+        sym, label = spec
+        desc = {"series": sym, "label": label}
+        desc.update(counts)
+        if not used:
+            desc["window"] = None
+            desc["ann_pct"] = None
+            desc["ann_reason"] = ("no row in this class carries a benchmark verdict, "
+                                  "so there is no declared window to annualise over")
+            out[cls] = desc
+            continue
+        lo = min(u.split(" to ")[0] for u in used)
+        hi = max(u.split(" to ")[-1] for u in used)
+        desc["window"] = "%s to %s" % (lo, hi)
+        desc.update(_class_panel_ann(sym, lo, hi))
+        out[cls] = desc
+    return out
+
+
+def publish_class_panels():
+    """Copy the class baseline panels a run used into the published artifact tree.
+
+    data/cache/ is gitignored, so a verdict whose baseline lives only there cannot
+    be re-derived from a checkout. Write Date,Close for every mapped series the run
+    loaded, plus a README with the recompute formula, under
+    docs/strategy_hub/class_benchmarks/.
+    """
+    os.makedirs(CLASS_PANEL_DIR, exist_ok=True)
+    written = []
+    for sym, name in sorted(CLASS_PANELS.items()):
+        series = close_series(sym)
+        if not series:
+            continue
+        lines = ["Date,Close"]
+        for d in sorted(series):
+            lines.append("%s,%s" % (d[:10], repr(float(series[d]))))
+        _write_atomic(os.path.join(CLASS_PANEL_DIR, name), "\n".join(lines) + "\n")
+        written.append(name)
+    rows = ["# Class benchmark panels", "",
+            "Copies of the daily close series each asset class is judged against.",
+            "`data/cache/` is gitignored, so these copies are what makes a published",
+            "verdict re-derivable from the repository.", "",
+            "Recompute one row:",
+            "",
+            "```",
+            "p0 = close[first date in the row's benchmark window]",
+            "p1 = close[last  date in the row's benchmark window]",
+            "years = (last - first).days / 365.25",
+            "bench_ann_pct = ((p1 / p0) ** (1 / years) - 1) * 100",
+            "verdict = IS_BENCHMARK  if the row id starts with BH-",
+            "          BEATS_BENCHMARK if strat_ann_pct >= bench_ann_pct",
+            "          LAGS_BENCHMARK  otherwise",
+            "```", "",
+            "`class_benchmarks` in `strategies_hub.json` names the file, the coverage",
+            "window and the windows the class's rows used. Classes with no buy-and-hold",
+            "series (OPTIONS) are absent here and publish a suppressed verdict.", "",
+            "| class | series | panel |", "|---|---|---|"]
+    for cls, (sym, _lbl) in sorted(CLASS_BENCH.items()):
+        rows.append("| %s | %s | %s |" % (cls, sym, CLASS_PANELS.get(sym, "-")))
+    _write_atomic(os.path.join(CLASS_PANEL_DIR, "README.md"), "\n".join(rows) + "\n")
+    return written
 
 
 def last_closed_trade(s):
@@ -5617,6 +5949,16 @@ def render(rows, errors, agents):
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
         _s["horizon"] = horizon_of(_s)
+    # Fail the render, not the reader: a class with a panel must never publish a
+    # substituted ("... unavailable - SPY used") baseline or a suppressed verdict.
+    # This is the gate the 2026-12-08T03:39Z regen would have tripped (223 rows).
+    _cb_gate = class_benchmark_gate(rows)
+    if _cb_gate:
+        raise SystemExit(
+            "class benchmark gate: %d row(s) would publish a substituted class "
+            "baseline; seed data/cache/hub_scan/ for the class panels named in "
+            "CLASS_BENCH and re-run\n  %s"
+            % (len(_cb_gate), "\n  ".join(_cb_gate[:20])))
     # A row claiming a result at n>=100 must carry a condition it can fail.
     _defaulted = apply_falsifier_defaults(rows)
     if _defaulted:
@@ -5690,6 +6032,7 @@ def render(rows, errors, agents):
         "class_performance": class_performance(rows),
         "quarantine": price_identity_quarantine_block(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
+        "class_benchmarks": class_benchmarks_block(rows),
         "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"],
                         "asset_class": s.get("asset_class"),
                         "code_path": s.get("code_path"),
@@ -5702,6 +6045,10 @@ def render(rows, errors, agents):
         "strategies": rows,
         "audit3_summary": audit3_summary,
     }
+    _panels = publish_class_panels()
+    if _panels:
+        print("published %d class benchmark panel(s): %s"
+              % (len(_panels), ", ".join(_panels)))
     _write_atomic(os.path.join(HUB, "strategies_hub.json"),
                   json.dumps(_json_finite(payload), indent=2, allow_nan=False))
     write_trade_log(_recs)
@@ -5838,14 +6185,22 @@ def render(rows, errors, agents):
                           html.escape(str(_ibc.get("verdict") or "").replace("_", " ").lower())))
         _cel = _lb_by_id.get(s["id"])
         if _bench:
-            _blabel = _bench["benchmark"].replace(" buy-and-hold", "")
-            _bex, _bver = _bench["excess_ann_pct"], _bench["verdict"]
-            if _cel and _bench["verdict"] != "IS_BENCHMARK":
+            _blabel = str(_bench.get("benchmark") or "").replace(" buy-and-hold", "")
+            _bex, _bver = _bench.get("excess_ann_pct"), _bench.get("verdict")
+            if _cel and _bver is not None and _bver != "IS_BENCHMARK":
                 _blabel = "buy-and-hold " + str(_cel["baseline_symbol"])
                 _bex = _cel["excess_pct"]
                 _bver = "LAGS_BENCHMARK" if _bex < 0 else "BEATS_BENCHMARK"
+        # A suppressed verdict is a STATUS, not a missing number: the row's class has
+        # no buy-and-hold series (or its panel was absent at run time), and the page
+        # must say which. Printing nothing would let a reader assume a default.
         lag_html = ("" if not _bench else
-                    ("<br><span class='ext'>IS the benchmark - no excess to report</span>"
+                    ("<br><span class='stale' title='%s'>no class benchmark - verdict "
+                     "suppressed</span>"
+                     % html.escape(str(_bench.get("bench_suppressed")
+                                       or "no class buy-and-hold series for this class"))
+                     if _bver is None else
+                     "<br><span class='ext'>IS the benchmark - no excess to report</span>"
                      if _bver == "IS_BENCHMARK" else
                      "<br><span class='lag'>LOSES %+.1f%%/yr</span>" % _bench["strat_ann_pct"]
                      if _bench["strat_ann_pct"] <= 0 else
@@ -6771,9 +7126,16 @@ def render(rows, errors, agents):
         _pred += "This is a <b>conditional</b> rule over a fixed holding period, not a price target. "
         if isinstance((top.get("benchmark") or {}).get("strat_ann_pct"), (int, float)):
             _bk = top["benchmark"]
-            _pred += ("Annualised over its own window: <b>%+.1f%%/yr</b> vs %s <b>%+.1f%%/yr</b> (%s). "
-                      % (_bk["strat_ann_pct"], html.escape(str(_bk.get("benchmark"))),
-                         _bk.get("bench_ann_pct") or 0.0, _bk.get("verdict")))
+            if _bk.get("verdict") is None:
+                # Suppressed: say the number and why it stands alone, never print a
+                # 0.0 baseline beside it (that would read as "matched the benchmark").
+                _pred += ("Annualised over its own window: <b>%+.1f%%/yr</b>. %s. "
+                          % (_bk["strat_ann_pct"],
+                             html.escape(str(_bk.get("benchmark") or ""))))
+            else:
+                _pred += ("Annualised over its own window: <b>%+.1f%%/yr</b> vs %s <b>%+.1f%%/yr</b> (%s). "
+                          % (_bk["strat_ann_pct"], html.escape(str(_bk.get("benchmark"))),
+                             _bk.get("bench_ann_pct") or 0.0, _bk.get("verdict")))
         if tev.get("t_overlap") is not None:
             _pred += ("<b>Overlapping holds:</b> %s legs on distinct entry dates but a %sd hold, "
                       "so consecutive legs are the same bet. Non-overlapping t is <b>%s</b> "
@@ -7709,6 +8071,30 @@ a{color:#58a6ff}
     _write_atomic(os.path.join(HUB, "drilldown_v4.html"), page)
 
 
+def _class_performance_summary(payload):
+    """payload["class_performance"] with the per-class benchmark identity attached.
+
+    The class block is where a reader looks for "measured against what", and it
+    used to publish only pooled statistics while the series lived in
+    strategies_hub.json. The pool keeps owning the class numbers; the identity
+    and the stated annualised basis come from class_benchmark_descriptors().
+    """
+    descs = class_benchmark_descriptors(payload.get("strategies") or [])
+    out = {}
+    for cls, rec in (payload.get("class_performance") or {}).items():
+        rec = dict(rec)
+        desc = descs.get(cls)
+        if desc is None:
+            desc = {"series": None, "label": "no class benchmark available",
+                    "reason": ("class %s has no entry in tools/class_benchmarks.json "
+                               "- declare its benchmark before publishing it" % cls),
+                    "rows_with_verdict": 0, "rows_suppressed": 0,
+                    "rows_without_window": 0}
+        rec["benchmark"] = desc
+        out[cls] = rec
+    return out
+
+
 def write_units_summary(payload):
     """A machine-readable summary that carries the unit of every field.
 
@@ -7812,6 +8198,16 @@ def write_units_summary(payload):
                 "meaning": "round-trip cost already deducted from mean_net_pct_per_trade"},
             "ladder_recomputed": {"unit": "status",
                 "meaning": "the published ladder re-applied to this row's own evidence"},
+            "class_performance.benchmark": {"unit": "object",
+                "meaning": "the buy-and-hold series this class is judged against: series/label from tools/class_benchmarks.json; series is null with a reason when the class has no defensible series"},
+            "class_performance.benchmark.ann_pct": {"unit": "percent per year",
+                "meaning": "annualised return of the class's buy-and-hold panel over benchmark.ann_window; this is the BENCHMARK's return, not the class's own (see class_performance.capital_ann_return_pct); null when no honest basis exists"},
+            "class_performance.benchmark.ann_window": {"unit": "date span",
+                "meaning": "the prices benchmark.ann_pct was computed from; it can differ from benchmark.window when the panel starts later or ends earlier"},
+            "class_performance.benchmark.rows_with_verdict": {"unit": "count",
+                "meaning": "rows in this class that carry a benchmark verdict"},
+            "class_performance.benchmark.rows_suppressed": {"unit": "count",
+                "meaning": "rows whose class has no buy-and-hold series, so the verdict is suppressed"},
             "quarantined": {"unit": "boolean",
                 "meaning": "true when the row failed price identity; retained for audit, never as evidence"},
             "counts_as_evidence": {"unit": "boolean",
@@ -7824,7 +8220,7 @@ def write_units_summary(payload):
                 "meaning": "when the quarantine was decided"},
         },
         "counts": payload["status_counts"],
-        "class_performance": payload["class_performance"],
+        "class_performance": _class_performance_summary(payload),
         "rows": rows,
     }
     _write_atomic(os.path.join(HUB, "strategies.json"),
@@ -8893,6 +9289,9 @@ def main():
         for _s in counted:
             _s["benchmark"] = benchmark_vs_spy(_s)
             _s["horizon"] = horizon_of(_s)
+        for _p in class_benchmark_gate(counted):
+            print("ERROR", _p)
+            errors.append(_p)
         apply_falsifier_defaults(counted)
         apply_falsifiers(counted)
         unfalsifiable = [s for s in counted

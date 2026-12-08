@@ -61,6 +61,11 @@ _COLLECTED_RE = re.compile(r"(\d+)\s+tests?\s+collected\b", re.I)
 # Matches both absolute frames (C:\...\tests\test_x.py) and relative ones
 # (tests/test_x.py) -- the printed form depends on rootdir vs cwd.
 _INTERNAL_FILE_RE = re.compile(r'File "((?:[^"]*[\\/])?tests[\\/][^"]+\.py)"')
+# pytest reports a module-level SystemExit two ways depending on where it is
+# raised: as INTERNALERROR (session abort) or as a plain collection ERROR with
+# "SystemExit" in the message -- and in the second shape collection simply stops,
+# so a count of "0 collected, 1 error" would otherwise look like an honest result.
+_ERROR_FILE_RE = re.compile(r"^ERROR\s+(\S+\.py)\b", re.M)
 
 
 def parse_pytest_counts(text: str) -> dict:
@@ -120,22 +125,29 @@ def error_lines(text: str) -> list[str]:
 
 
 def find_aborting_file(text: str) -> str | None:
-    """The test file whose import killed the session, or None.
+    """The test file whose import killed collection, or None.
 
-    pytest's INTERNALERROR traceback imports the offending test module first and
-    the module that calls sys.exit *from* it, so the first ``tests/*.py`` frame
-    is the file to exclude.
+    Two shapes, both produced by a module-level ``sys.exit()``:
+      * ``INTERNALERROR`` -- a session abort; the first ``tests/*.py`` frame in
+        the traceback is the module pytest was importing, so that is the file to
+        exclude;
+      * ``ERROR tests/test_x.py - SystemExit: 2`` -- pytest caught the exit as a
+        collection error and stopped collecting, which is why a bare run can
+        report "0 collected" and look honest.
     """
-    if "INTERNALERROR" not in text:
-        return None
-    region = text[text.find("INTERNALERROR"):]
-    m = _INTERNAL_FILE_RE.search(region)
-    if not m:
-        return None
-    # Return the path exactly as pytest printed it: it is what `--ignore=` must
-    # receive, and pytest prints it relative to the invocation cwd or absolute,
-    # both of which --ignore accepts.
-    return m.group(1)
+    if "INTERNALERROR" in text:
+        region = text[text.find("INTERNALERROR"):]
+        m = _INTERNAL_FILE_RE.search(region)
+        if m:
+            # Return the path exactly as pytest printed it: it is what
+            # `--ignore=` must receive, and pytest prints it relative to the
+            # invocation cwd or absolute, both of which --ignore accepts.
+            return m.group(1)
+    if "SystemExit" in text:
+        m = _ERROR_FILE_RE.search(text)
+        if m:
+            return m.group(1)
+    return None
 
 
 def _display_path(path: str) -> str:
@@ -184,21 +196,33 @@ def collect_tree(python: str, tests_dir: str, max_aborts: int, budget: float) ->
             status = "INCOMPLETE"
             status_reason = f"collect-only exceeded its {budget:.0f}s budget"
             break
-        if rc == _INTERNAL_ERROR:
-            offender = find_aborting_file(out)
-            if not offender or offender in ignores:
-                status_reason = "pytest aborted the session (INTERNALERROR) with no new test file to exclude"
-                status = "INCOMPLETE"
-                break
+        offender = find_aborting_file(out) if (rc == _INTERNAL_ERROR or "SystemExit" in out) else None
+        if offender and offender not in ignores:
             aborted.append({"file": _display_path(offender),
                             "path": offender,
-                            "reason": "import called sys.exit(); aborts the whole pytest session"})
+                            "reason": ("import called sys.exit(); aborts the whole pytest session"
+                                       if "INTERNALERROR" in out else
+                                       "import called sys.exit(); pytest stopped collecting and reported it as a collection error")})
             ignores.append(offender)
             continue
+        if rc == _INTERNAL_ERROR:
+            status_reason = "pytest aborted the session (INTERNALERROR) with no new test file to exclude"
+            status = "INCOMPLETE"
+            break
         status_reason = None
         status = "COMPLETE" if rc in (_OK, 1, 2, _NO_TESTS) else "INCOMPLETE"
         if rc not in (_OK, 1, 2, _NO_TESTS):
             status_reason = f"pytest exited {rc} (usage/internal error) with no identifiable offender"
+        elif rc in (1, 2) and last.get("collected", 0) == 0:
+            # pytest failed before it collected anything *and* the error names no
+            # test file (e.g. "ERROR ..\\..\\..\\.. - FileNotFoundError"): the
+            # measurement did not happen, so 0 must not be published as the count.
+            errs = error_lines(out)
+            names_a_file = any(re.search(r"\.py\b", ln) for ln in errs)
+            if errs and not names_a_file:
+                status = "INCOMPLETE"
+                status_reason = ("pytest could not collect the session (error names no test file): "
+                                 + errs[0])
         break
 
     out = last.pop("_output", "")
@@ -255,7 +279,10 @@ def parse_guard_log(path: str) -> dict:
 
 def _print_report(rec: dict) -> None:
     print("=== Test scope: collect-only (nothing executed) ===")
-    print(f"test files under {rec['tests_dir']}/  : {rec['test_files_on_disk']}")
+    label = rec["tests_dir"].rstrip("/")
+    if Path(label).is_file():
+        label = str(Path(label).parent).rstrip("/") or "."
+    print(f"test files under {label}/  : {rec['test_files_on_disk']}")
     print(f"tests collected         : {rec['collected']}")
     print(f"collection errors       : {rec['errors']} "
           f"({rec['error_line_count']} ERROR lines printed by pytest)")
