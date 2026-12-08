@@ -135,7 +135,14 @@ every force-cancel lands in `cancelled` with run id, workflow and queued age.
   stale queued reaper instead of leaving a zombie in this group. If the group is
   starved anyway that is tolerable — the run is 2-4 minutes (timeout 20) and the
   next 4-hourly cycle ends it; a starved writer group blocks commits.
-- The reaper's own workflow path is excluded from reaping.
+- The reaper's own workflow path is excluded from reaping, and the live reap
+  additionally excludes `ci.yml`, `verification-tests.yml` and
+  `sports-smoke-and-e2e.yml`. **A queued test run that never ran is not a passing
+  test run**: force-cancelling it turns "no signal" into a cancelled check that
+  looks done, which is the blind CI this repo is trying to escape. The reaper
+  therefore targets *writer* workflows, where a stale queue entry blocks
+  commits; test/verification workflows are left to the failure guardian and to
+  their own concurrency settings.
 
 ## Verification 1 — the 5-day run would have been caught (from its live payload)
 
