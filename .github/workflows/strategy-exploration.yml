@@ -79,13 +79,13 @@ jobs:
 
           hub_canonical=false
           if [ "$freshness_ok" = "true" ]; then
-            if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method; then
+            if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method --check-evidence-regression; then
               echo "Anchor gate PASS — hub is canonical"
               hub_canonical=true
             else
               echo "::warning title=stale-hub blocked::anchor gate failed — restoring canonical hub artifacts from HEAD; regen was cache-less or pre-P1"
               git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json
-              if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method; then
+              if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method --check-evidence-regression; then
                 echo "Restore verified — hub canonical again; stale hub excluded from this run's commit"
               else
                 echo "::error title=stale-hub restore failed::could not restore canonical hub from HEAD; refusing to proceed"
@@ -159,7 +159,13 @@ jobs:
             # calls QUARANTINED, so all four generated artifacts move together.
             hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html)
           else
-            echo "Stale hub blocked from this commit (anchor gate did not pass)"
+            echo "Stale hub blocked from this commit (anchor/evidence gate did not pass)"
+            # The regen that blanked the hub also rewrote the unblock artifacts from
+            # the same broken input (buffy_unblocked.json 7 rows -> 3). Committing them
+            # would leave the board and its source of record disagreeing and re-blank
+            # the next regen, so they stay out of this commit too.
+            git checkout -- research/theory_lab/unblocked_ledger.json \
+                            docs/strategy_hub/submissions/buffy_unblocked.json 2>/dev/null || true
           fi
           files=(
             research/theory_lab/*.json
