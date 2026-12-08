@@ -140,6 +140,20 @@ PROVIDERS: dict[str, dict] = {
         "max_tokens_field": "max_tokens",
         "max_tokens": 4000,
     },
+    # Local model served on this box (:8082, an Ollama-compatible endpoint). No key,
+    # no network egress. The endpoint only exists while that server is up — probe
+    # http://127.0.0.1:8082/v1/models first.
+    # Measured 2026-12-08: the server ignores the model name we send and answers from
+    # whatever is resident (it reported qwen3-4b-q4_k_m.gguf while we asked for
+    # qwen4-35b-a3b-ultra), so the "model" here is a label, not a selection. Do not quote
+    # a parameter count or context size that the server did not report.
+    "qwen4": {
+        "url": "http://127.0.0.1:8082/v1/chat/completions",
+        "model": "qwen4-35b-a3b-ultra",
+        "key_envs": (),  # local server, no auth
+        "max_tokens_field": "max_tokens",
+        "max_tokens": 4000,
+    },
     # OFOX AI — OpenAI-compatible gateway; free model: z-ai/glm-4.7-flash:free
     # Key env: OFOX_AI_KEY (set via: setx OFOX_AI_KEY "..." in admin CMD)
     # Model override: OFOX_MODEL env var
@@ -168,6 +182,7 @@ SAMPLING_DEFAULTS: dict[str, dict] = {
     "cerebras":     {"temperature": 0.2, "max_completion_tokens": 4000, "top_p": 1.0},
     "ollama_cloud": {"temperature": 0.2, "num_predict": 4000, "top_p": 1.0},
     "ollama_local": {"temperature": 0.2, "num_predict": 2500, "top_p": 1.0},
+    "qwen4":        {"temperature": 0.2, "max_tokens": 4000, "top_p": 1.0},
     "openrouter":   {"temperature": 0.2, "max_tokens": 4000, "top_p": 1.0},
     "groq":         {"temperature": 0.2, "max_tokens": 4000, "top_p": 1.0},
     "huggingface":  {"temperature": 0.2, "max_tokens": 4000, "top_p": 1.0},

@@ -5,6 +5,14 @@ description: Unified multi-provider AI consult tool. Wraps 11 LLM providers (NVI
 
 # consult-multi
 
+> **Read `--probe` before trusting anything below (2026-12-08).** The provider table in this
+> file and the status column of `--list` are **dated snapshots**, not live checks — groq sat
+> labelled "live" for a day while both of its notebook keys returned 401. Run
+> `python3 tools/consult_multi.py --probe [names]` (exit 0 only if every probed peer answered)
+> and believe that. Defaults also drift: `gemini-flash-latest` began returning 503 while
+> `gemini-2.5-flash` answered, and `reasoning4` shipped two 404 peers. See
+> `updates/2026-12-08-consult-multi-live-probe-and-defaults.md`.
+
 One CLI, 11 providers, one source of truth for keys. Built 2026-05-25 to consolidate the 9+ per-provider consult scripts and resolve the stale-env-var bug that made multi-provider fan-outs flaky.
 
 ## Why this exists

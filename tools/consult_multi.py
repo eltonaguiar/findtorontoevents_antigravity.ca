@@ -21,6 +21,8 @@ a fallback parser. The dbpasses.txt file is gitignored and stays in
 
 Usage:
     python3 tools/consult_multi.py --list
+    python3 tools/consult_multi.py --probe            # live health, all providers
+    python3 tools/consult_multi.py --probe nvidia,nous
     python3 tools/consult_multi.py --provider groq --model llama-3.3-70b-versatile \
         --prompt "What is 2+2?"
     python3 tools/consult_multi.py --provider nvidia --model moonshotai/kimi-k2.6 \
@@ -46,6 +48,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Optional
@@ -55,6 +58,10 @@ from typing import Optional
 # Key loading
 # ---------------------------------------------------------------------------
 _KEYS_FILE = Path.home() / "dbpasses.txt"
+
+# Probe prompt: short enough that a 32-token budget is a real answer even for a reasoning
+# model, so "empty completion" here means the provider is broken, not that we starved it.
+PROBE_PROMPT = "Reply with the single word: ok"
 
 # PATTERNS, not label strings. ~/dbpasses.txt is a human notebook: entries get renamed
 # between sessions ("TOGETHER API KEY- DEC52026 (keyid_...)",
@@ -385,8 +392,19 @@ def _call_gemini_api(model, prompt, max_tokens=1500, timeout=90):
         headers={"Content-Type": "application/json",
                  "User-Agent": "consult-multi/1.0 (curl-compat)"},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    # Free-tier Gemini answers 503 — not 429 — when the per-minute window is spent, so a
+    # fan-out lost this peer at random: measured 2026-12-08, 5/5 isolated calls succeeded at 1s
+    # spacing while the same model 503'd twice as the 5th call of a fan-out. One retry after a
+    # pause separates "busy for a second" from "blocked", without masking a real refusal.
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            if attempt or exc.code not in (429, 503):
+                raise
+            time.sleep(3)
     cands = data.get("candidates") or []
     if not cands:
         raise RuntimeError("no candidates (blocked=%s): %s" % (
@@ -439,7 +457,7 @@ PROVIDERS = {
     "fireworks":     (_call_fireworks,     "accounts/fireworks/models/kimi-k2p5"),
     "github_models": (_call_github_models, "gpt-4o-mini"),
     "huggingface":   (_call_huggingface,   "openai/gpt-oss-20b"),
-    "gemini_api":    (_call_gemini_api,    "gemini-flash-latest"),
+    "gemini_api":    (_call_gemini_api,    "gemini-2.5-flash"),
     "cloudflare":    (_call_cloudflare,    "@cf/meta/llama-3.1-8b-instruct"),
     "deepinfra":     (_call_deepinfra,     "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"),
     "nous":          (_call_nous,          "qwen/qwen4-35b-a3b"),
@@ -448,14 +466,18 @@ PROVIDERS = {
     "hypereal":      (_call_hypereal,      "gpt-5.5-instant"),
 }
 
-# Why a provider with a key can still fail. Maintained from the 2026-12-07 completion sweep
-# so the next reader does not re-diagnose an account block as a bad key or a bad model name.
+# Why a provider with a key can still fail. A DATED SNAPSHOT of the last completion sweep —
+# it is not re-measured on `--list`, so treat it as the last known diagnosis and run
+# `--probe` (or one real call) before believing any line here. Measured 2026-12-08: groq was
+# still listed as live from the 12-07 sweep while both of its notebook keys returned 401, i.e.
+# the column asserted health instead of measuring it — the exact defect this tool exists to
+# avoid. Keep the diagnosis, drop the word "live" unless the date is today's.
 _PROVIDER_STATUS = {
     "nvidia":        "live (completion verified)",
-    "groq":          "live (completion verified)",
+    "groq":          "key REVOKED upstream: 401 on both notebook entries (2026-12-08) — needs a new key, not a parser fix",
     "together":      "live (completion verified, key only parsed after the regex fix)",
     "nous":          "live (completion verified)",
-    "gemini_api":    "live (completion verified, key only sanitised after the '# note' fix)",
+    "gemini_api":    "live — but NOT via `gemini-flash-latest`: that alias returned 503 while gemini-2.5-flash answered, so the default was switched 2026-12-08 (key only sanitised after the '# note' fix)",
     "mistral":       "key valid; free tier returns 429 under load, retry later",
     "cerebras":      "account: 402 payment required (free quota gone) — key is fine",
     "huggingface":   "account: 402 pre-paid credits required for Inference Providers",
@@ -480,19 +502,22 @@ FANOUTS = {
         ("groq",       "openai/gpt-oss-20b"),
         ("together",   "openai/gpt-oss-120b"),
         ("nous",       "qwen/qwen4-35b-a3b"),
-        ("gemini_api", "gemini-flash-latest"),
+        ("gemini_api", "gemini-2.5-flash"),
     ],
     "fast4": [
         ("groq",       "openai/gpt-oss-20b"),
         ("nvidia",     "nvidia/nemotron-3.5-bolt-e4b"),
         ("together",   "openai/gpt-oss-120b"),
-        ("gemini_api", "gemini-flash-latest"),
+        ("gemini_api", "gemini-2.5-flash"),
     ],
     "reasoning4": [
-        ("nvidia",     "nvidia/nemotron-3.5-ultra-550b-a55b"),
+        # 2026-12-08: this preset shipped two 404s. nvidia/nemotron-3.5-ultra-550b-a55b is not
+        # served on our NIM tier, and gemini-pro-latest 429s on the free key, so a "reasoning"
+        # panel returned 2 of 4. Both replaced with models that answered a real completion.
+        ("nvidia",     "nvidia/nemotron-3.5-bolt-e4b"),
         ("together",   "deepseek-ai/DeepSeek-V4.1-Flash"),
         ("nous",       "qwen/qwen4-35b-a3b"),
-        ("gemini_api", "gemini-pro-latest"),
+        ("gemini_api", "gemini-2.5-flash"),
     ],
     # The full panel includes quota-blocked providers — they'll record ERROR
     # entries but the run continues. Use this when you want maximum diversity
@@ -513,6 +538,10 @@ def main() -> int:
     ap.add_argument("--prompt", help="Prompt string (use --prompt-file for longer)")
     ap.add_argument("--prompt-file", help="Path to prompt file")
     ap.add_argument("--fanout", help="Fan-out preset: " + ",".join(FANOUTS))
+    ap.add_argument("--probe", nargs="?", const="all", metavar="PROVIDERS",
+                    help="Live 1-line completion per provider (comma-separated, or omit for "
+                         "all). The only honest source for provider health — _PROVIDER_STATUS "
+                         "is a dated snapshot.")
     ap.add_argument("--out-dir", default="/tmp/consult_multi",
                      help="Where fan-out writes per-peer responses (default /tmp/consult_multi)")
     ap.add_argument("--max-tokens", type=int, default=1500)
@@ -521,7 +550,10 @@ def main() -> int:
 
     if args.list:
         _load_keys()
+        # has_key is LIVE (the key is read now); the trailing column is a DATED SNAPSHOT.
+        # Do not read "live" here as a measurement of today — --probe does that.
         print(f"{'provider':<14}{'has_key':>9}  default_model")
+        print(f"  (has_key is live; status is the last-known snapshot — run --probe to measure)")
         print("-" * 78)
         key_for_provider = {
             "nvidia": ("NVIDIA_API_KEY",), "groq": ("GROQ_API_KEY",),
@@ -563,6 +595,25 @@ def main() -> int:
         else:
             ap.error("provide --prompt, --prompt-file, or pipe to stdin")
 
+    if args.probe:
+        names = list(PROVIDERS) if args.probe == "all" else [
+            n.strip() for n in args.probe.split(",") if n.strip()]
+        bad = [n for n in names if n not in PROVIDERS]
+        if bad:
+            ap.error(f"unknown provider(s) {bad!r}")
+        print(f"# live probe · {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}")
+        live = 0
+        for name in names:
+            fn, model = PROVIDERS[name]
+            try:
+                text = fn(model, PROBE_PROMPT, 32, 45)
+                live += 1
+                print(f"{name:<14} LIVE     {len(text):>4} chars  {model}")
+            except Exception as exc:
+                print(f"{name:<14} ERROR    {type(exc).__name__}: {str(exc)[:110]}")
+        print(f"\n{live}/{len(names)} answered a real completion")
+        return 0 if live == len(names) else 1
+
     if args.provider:
         if args.provider not in PROVIDERS:
             ap.error(f"unknown provider {args.provider!r}")
@@ -575,8 +626,10 @@ def main() -> int:
         if args.fanout not in FANOUTS:
             ap.error(f"unknown fanout preset {args.fanout!r}")
         out = Path(args.out_dir); out.mkdir(parents=True, exist_ok=True)
-        print(f"# fan-out {args.fanout} → {out}")
-        for provider, model in FANOUTS[args.fanout]:
+        peers = FANOUTS[args.fanout]
+        print(f"# fan-out {args.fanout} ({len(peers)} peers) → {out}")
+        answered, failed = [], []
+        for provider, model in peers:
             fn, _ = PROVIDERS[provider]
             slug = f"{provider}__{model.replace('/', '_').replace('@', '')}"[:90]
             path = out / f"{slug}.md"
@@ -584,12 +637,18 @@ def main() -> int:
             try:
                 text = fn(model, prompt, args.max_tokens, args.timeout)
                 path.write_text(text, encoding="utf-8")
+                answered.append(provider)
                 print(f"  -> {path} ({len(text)} chars)")
             except Exception as exc:
                 err = f"ERROR: {type(exc).__name__}: {exc}"
                 path.write_text(err, encoding="utf-8")
+                failed.append(provider)
                 print(f"  -> {path} ({err[:200]})")
             time.sleep(0.5)
+        # The peer count in the preset is what was ASKED for; only this line is what came back.
+        # A preset whose real yield is 3/5 must not read as a 5-way consensus.
+        print(f"\n{len(answered)}/{len(peers)} peers answered"
+              + (f" — failed: {', '.join(failed)}" if failed else ""))
         return 0
 
     ap.error("provide --list, --provider, or --fanout")
