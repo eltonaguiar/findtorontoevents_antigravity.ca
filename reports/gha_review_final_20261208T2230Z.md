@@ -198,3 +198,16 @@ All 13 scheduled workflows listed above have a cron fire inside the next 24h, so
 estate defects. Two of the cycle's fixes are verified green on `main` with executed gate output
 (`gha-quality-framework`, `gha-summary-report`, plus `gha-job-census`), five are green only through
 branch verification because their PR is unmerged (#1644), and one (`ci-tests`) is unfixed on `main`.
+
+---
+
+## Addendum (22:45Z, post-publication re-check)
+
+- `workflow-lint`'s queued run **48176360093 concluded `failure` at 22:26:20Z** — after the
+  snapshot used above. Its newest concluded run is therefore a failure (not the 22:25:34Z
+  cancellation), and the "red again after being fixed" finding stands with a second red run.
+- `ci-tests` run 48178353667 (push, 22:37:26Z) was in progress at 22:45Z; there has been **no green
+  `ci-tests` run on `main` since 21:43Z**. The red finding is unchanged.
+- `eq-forward-tracker` still has **no run on `main` after the 22:03:06Z merge** (API check 22:45Z);
+  its newest main run is the 05:48:36Z failure. First post-fix observation remains 12-09T05:47Z.
+- `quan-engine-live` unchanged: 48174648881 `failure` 22:16:56Z.
