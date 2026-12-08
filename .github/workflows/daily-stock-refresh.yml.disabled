@@ -1,3 +1,27 @@
+# RETIRED 2026-12-08 -- every endpoint it calls returns HTTP 404.
+#
+# The legacy `findstocks/api/` PHP backend has never existed in this repository
+# (`git log -- findstocks/api` on main is empty) and is gone from the live host:
+# import_picks.php, fetch_prices.php, daily_refresh.php and get_report.php all
+# answer 404, and the report page it summarises
+# (/findstocks/portfolio/report.html, plus the whole /findstocks/portfolio/
+# directory) is 404 as well. Both crons ran twice a weekday, downgraded every
+# failure to ::warning:: / continue-on-error: true, and reported success while
+# writing nothing.
+#
+# No consumer is lost:
+#   * daily_prices -- still read by findstocks/portfolio2/api/stock_intel.php and
+#     findstocks/kimis_claw/api/*.php -- is refreshed by
+#     daily-prices-yf-refresh.yml (tools/refresh_daily_prices_yf.py), which was
+#     written to replace the dead fetch_prices.php in 2026-11.
+#   * stock_picks is fed by stock-picks-writer.yml from the in-repo stocksunify2
+#     ledger; the legacy table had no writer in this tree.
+#   * the report cache and the pages this workflow printed do not exist.
+# Evidence: docs/review_2026-12-08/dead_findstocks_api_workflows_retired.md
+# Revive with: git revert <commit>, but only after the endpoints answer 200 with
+# a real payload and the step fails (not warns) when they do not.
+# tools/gha_dead_endpoint_guard.py fails the build if an active workflow
+# references this dead surface again.
 name: Daily Stock Data Refresh
 
 on:

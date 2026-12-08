@@ -1,3 +1,21 @@
+# RETIRED 2026-12-08 -- every endpoint it calls returns HTTP 404.
+#
+# The legacy `findstocks/api/` PHP backend has never existed in this repository
+# (`git log -- findstocks/api` on main is empty) and is gone from the live host:
+# tracked_portfolios.php (setup / refresh_all / list) and quick_picks.php all
+# answer 404, and the page it verified (/findstocks/portfolio/quick-picks.html)
+# is 404 too. Each step piped curl into `python3 -c` with a bare `except:`, so a
+# 404 HTML body was swallowed as "not JSON" and the step exited 0 -- the job went
+# green while touching nothing.
+#
+# No consumer is lost: nothing in this tree reads the tracked_portfolios table
+# (0 rows, schema-only; no PHP/JS/Python reader), nothing reads or renders the
+# quick-pick cache, and findstocks/portfolio/ is absent from the live host.
+# Evidence: docs/review_2026-12-08/dead_findstocks_api_workflows_retired.md
+# Revive with: git revert <commit>, but only after the endpoints answer 200 with
+# a real payload and the step fails (not warns) when they do not.
+# tools/gha_dead_endpoint_guard.py fails the build if an active workflow
+# references this dead surface again.
 name: Track Quick Pick Portfolios
 
 on:

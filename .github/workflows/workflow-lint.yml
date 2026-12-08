@@ -133,6 +133,18 @@ jobs:
       - name: No cron fires at minute 0
         run: python3 tools/gha_stagger_minute_zero.py --verify
 
+      # Dead-surface guard. A scheduled workflow that calls a URL returning 404
+      # still reports success as long as every failure is downgraded to
+      # ::warning:: or swallowed by `python3 -c "... except: ..."`.
+      # daily-stock-refresh.yml and track-quick-picks.yml did exactly that twice
+      # a weekday until they were retired on 2026-12-08 (see
+      # docs/review_2026-12-08/dead_findstocks_api_workflows_retired.md). This
+      # fails on any active workflow that references the retired surface again,
+      # and - like the actionlint step above - refuses to pass over an empty or
+      # collapsed workflow dir.
+      - name: No active workflow calls the dead findstocks/api surface
+        run: python3 tools/gha_dead_endpoint_guard.py
+
       # Warning only, deliberately. Cancelling a superseded run is correct for a
       # pure CI job; it is only wrong for a scheduled writer. This repo's own
       # history (127 workflows, patch 2026-12-02) shows the failure mode is
