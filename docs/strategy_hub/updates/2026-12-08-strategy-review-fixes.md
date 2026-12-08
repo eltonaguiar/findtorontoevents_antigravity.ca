@@ -62,3 +62,55 @@ passing while `tools/derive_status.py` demotes 17 of 18 (survivor: HERMES-N02). 
 side by side on their own artifacts; this cycle does not pick a winner. T1 also remains FAIL by
 its own acceptance: no registered forward test has closed a trade — 13 legs are open, and
 KYT-05R / KYT-06 started 2026-12-08.
+
+## Cycle 69 - the retired filing is in the bar, and the prose now says so
+
+The cycle-68 blocker (FTE `d04ad904bf` replaced filed `KYT-05R` with an in-place
+`tests.KYT-05.universe_correction`, moving z_fade 5 -> 4 filed trials and the bar 2.58 -> 2.50)
+was answered correctly by FTE `e4bc598`: `multiple_testing.retired_trials_counted` declares
+`KYT-05R: z_fade`, `family_trials.z_fade` is 5, and `tools/hub_prereg_forward.py` adds the retired
+entry back before `bonferroni_t`. The enforced bar is 2.58. **Decision: keep it** - a filed
+hypothesis keeps its slot in the multiplicity count.
+
+What was still wrong was the document answering its own question twice:
+
+| field | said | enforced |
+|---|---|---|
+| `tests.KYT-05.universe_correction.why_in_place` | "superseded ... and is **not counted as a separate trial**" | counted: z_fade 5, bar 2.58 |
+| `superseded_entries[KYT-05R].superseded_reason` | "would double-count ... in the trial denominator. Preserved here for the record; **not a trial**" | counted once, via `retired_trials_counted` |
+
+No verdict moves today (every z_fade test is `INSUFFICIENT_N`), but a reader or a tool keyed on
+the sentence quotes 2.50 while the runner judges at 2.58.
+
+**Fix (this repo, `b9a7957f60bc`):** both sentences now say the filing is no longer *measured*
+but stays in the z_fade denominator (2.58, not 2.50), and the superseded entry carries the
+machine-checkable `counts_in_bonferroni_denominator: true`. **Guard (review repo):**
+`tools/registry_sync.reregistration_invariants()` now requires that flag on every retired entry
+and scans every string field of the retired entry and of the correcting row for exclusion
+phrasing (`not counted`, `does not count`, `excluded from the denominator`, `not a separate
+trial`, `not in the denominator`), naming the field that disagrees; `tests/test_registry_sync.py`
+adds five cases and the shipped mirror must pass its own invariant. Guard proved both ways:
+pre-fix document -> `ok=False` naming both fields; fixed -> `ok=True`, 27 tests pass.
+
+Mirror re-synced from FTE `b9a7957f60bc` (sha256 `95700bf6...`, 22,225 B, 8 tests) and the audit
+re-measured (`registry_in_sync` true, registry sha == source sha). Deployed: review `83f3d92`;
+hardening gates step 4 green where the peer's run at 05:57:05 had correctly failed on the drift my
+FTE push created mid-run.
+
+### Measured while closing it: KYT-05 now has a forward record, and it is not what it looks like
+
+`docs/forward_progress.json` (05:18Z) shows KYT-05 runnable with **9 closed forward trades,
+mean +1.93%, 100% wins, t 14.18**, first 2026-07-07 last 2026-11-04, and **5 open legs all
+underwater** (-1.67% to -6.06%, marked 2026-12-08). Independent parent recompute (yfinance daily
+closes, z=(close-SMA200)/std200, entry at |z|>=1.0, exit when z crosses 0, entries strictly after
+2026-06-19) reproduces the direction and magnitude: **6 closed trades, mean +1.88%, 6/6 winners**
+(the count differs by bar/std convention, not by verdict).
+
+The 100% win rate is not a data defect - it is what the exit rule guarantees: a position closes
+only when z returns to 0, which from an extreme entry *is* the profit. Losers do not close, they
+stay open, and the open book is where the drawdown is. Consequence for the forward gate: a
+closed-trade sample of this rule is endogenous, so `n>=100 closed, net>0, PF>=1.2` can be met by a
+rule that never closes a loser. T1's new `closed_tests=1` means one registered test has at least
+one closed trade - not that any gate passed. Open item (not fixed here): the forward gate needs a
+mark-to-market or maximum-age clause before a high-win-rate mean-reversion rule can be promoted on
+closed trades alone.
