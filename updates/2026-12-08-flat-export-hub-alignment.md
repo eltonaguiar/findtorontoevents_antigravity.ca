@@ -108,7 +108,18 @@ Built directly from the hub (`strategy_hub.trade_records`) and compared row by r
 
 ## 5. The 33 remaining DRIFT rows, named
 
-`python tools/hub_ledger_export.py --check` still exits 2 with 33 DRIFT rows.
+> **Superseded in part (2026-12-08, card t_057ee09d):** the 31 overlap-adjusted
+> rows below were never disagreements. `tools/hub_ledger_export.py` now imports
+> the hub's own `overlap_stats()` and reconciles a row that claims that basis
+> against its `t_overlap`; the census is **MATCH 234 / DRIFT 4**, with
+> `t basis of the published t: {"clustered": 80, "None": 66, "both": 119, "overlap": 31}`.
+> 29 of the 31 moved to MATCH; `HERMES-N01` and `HERMES-N04` stay DRIFT on the
+> win rate that their t gap had masked. The four remaining rows are named in
+> [`updates/2026-12-08-overlap-adjusted-t-basis.md`](2026-12-08-overlap-adjusted-t-basis.md).
+> Everything below is the state this PR left behind, kept as written.
+
+At the time this PR was cut, `python tools/hub_ledger_export.py --check` exited 2
+with 33 DRIFT rows.
 None of them is a flat-export/hub disagreement: in every one the hub's published
 `t` is a number the reconciler *cannot* derive because it is a different
 estimator, and the ledger reproduces the hub's own `t_overlap` field exactly.
@@ -117,9 +128,10 @@ estimator, and the ledger reproduces the hub's own `t_overlap` field exactly.
 
 These rows carry `t_source = "overlap-adjusted (n_eff=... hold Xd vs Yd entry
 gap)"`. The published `t` equals `evidence.t_overlap` (an estimate over
-`n_overlap` non-overlapping vintages) in all 31 cases. `hub_ledger_export.py`
-re-derives only the entry-date-clustered t and the trade-level iid t, so it
-reports the published t as drift. Published `t` vs the two bases it can derive:
+`n_overlap` non-overlapping vintages) in all 31 cases. At the time this PR was
+cut, `hub_ledger_export.py` re-derived only the entry-date-clustered t and the
+trade-level iid t, so it reported the published t as drift - closed by card
+t_057ee09d (see the note at the top of this section). Published `t` vs the two bases it can derive:
 
 | row | n | published t | n_overlap | t_overlap | recon: clustered t | recon: iid t | win rate (claim / ledger) |
 |---|---|---|---|---|---|---|---|
