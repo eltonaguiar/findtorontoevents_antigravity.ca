@@ -165,7 +165,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          python tools/check_cost_basis.py --check
+          python tools/check_cost_basis.py
           rc=$?
           if [ "$rc" -ne 0 ]; then
             echo "::warning title=cost-basis::tools/check_cost_basis.py found rows whose published statistics are not on their declared cost basis. Regenerate the hub with tools/strategy_hub.py (this is the pre-fix artifact); the blocking gate runs on the published artifact in the review repo."

@@ -807,8 +807,7 @@ Files: tools/pbo_cscv_artifact.py (new), tools/strategy_hub.py (hook + message),
 (new), docs/strategy_hub/pbo_cscv_matrix.csv (new).
 
 ## Cycle 60 (2026-12-07 18:05-19:10 EST) - PBO gate applied on a full-cache regen; the review-surface mirror is BLOCKED by that repo's own DSR basis
-- Closed cycle-59 lead (a): the PBO<=0.05 gate was on main but no hub had been regenerated with it, and this
-  checkout's 15-symbol panel cannot regen safely (cycle 59 measured 83 benchmark blocks dropped / 159 rows blanked).
+- Closed cycle-59 lead (a): the PBO<=0.05 gate was on main but no hub had been regenerated with it, and this  checkout's 15-symbol panel cannot regen safely (cycle 59 measured 83 benchmark blocks dropped / 159 rows blanked).
   Ran the regen on gx10 in a DETACHED origin/main worktree (`~/.kb/hub-regen-c60`) with the full 59-CSV hub_scan
   cache copied in (36 MB): `python3 tools/strategy_hub.py`, 53 s, exit 0, generated 2026-12-07T23:06:41Z.
 - Result vs the previous origin hub (296 rows both): closed_trade_count 106,781 both; ann_method 227/227;
@@ -917,3 +916,36 @@ QUARANTINED, live hub `status_counts` QUARANTINED 5, live `status_gate_report.js
 `pbo {present: true, valid: true, pbo: 0.0}`, `pbo_cscv.json` and `pbo_cscv_matrix.csv` both HTTP 200.
 Hardening gates remain red only at the render gate for the two pre-existing P0s (T1 closed_tests=0, T4
 within 17.6%) - identical on the parent commit, neither introduced here.
+## Cycle 62 (2026-12-07 19:31-20:40 EST) — price coverage: strategy-suffixed symbols resolved; identity gate re-derived
+- Honest price-coverage denominator on the canonical ledger (105,026 fills in `docs/all_trades_canonical.json`): with the
+  panel as published (75 files) **92,653 fills resolve (88.2%)**, 6,626 unresolved (6.3%) across 185 symbols (after the
+  tool's own `=X`/`=F` -> `_X`/`_F` normalisation). This recount supersedes the earlier "8,375 no-price-file fills" figure.
+- Two classes were unmappable only by SPELLING, both proven on prices rather than assumed:
+  (a) strategy-parameter suffixes `NVDA10`/`TSLA20`/`LLY14`/`PM14` — entry_px equals the RAW close of NVDA/TSLA/LLY/PM on
+      120/120 sampled fills per symbol (max gap < 1e-4 %), so the suffix is a lookback parameter, not another instrument;
+  (b) PC-* penny rows (`TRX`,`HIVE`,`VFF`,`RLX`) — entry_px equals the entry-day **open** on 117/117, 111/111, 110/110,
+      108/108. Comparing them to the close is what made them look 2-3 % "inconsistent"; the measurement, not the data, was wrong.
+- Data acquisition (local cache, not committed by design): panel 75 -> 162 symbols via yfinance in BOTH bases
+  (adjusted for return series, raw for fill checks). Full-ledger resolution 92,653 -> **98,267 (93.56 %)**; unresolved
+  1,012 (0.96 %): **834 are pair/composite notation** (`NQ=F/ES=F`, `GLD/SLV`, `QQQ+SPY`, `BTC/ETH PAIR`) and 178 are a
+  100-symbol tail at <=11 fills each.
+- Code fix (review `eaabe5f`): `tools/ledger_reconcile.py::path_for()` strips a trailing 1-2 digit strategy suffix only when
+  the base symbol owns a panel (`ABCD123`/`ZZZZ9` stay unmapped — tested); `EURGBP -> EURGBP_X` alias added. Sampled
+  reconciliation at seed 7 on the SAME 600 trades: matched 349 -> 379, excluded `no_price_file` 79 -> 46, `no_bar` 172 -> 175,
+  `within_25bps` 67 (19.2 %) -> 65 (17.2 %). **Published as measured: the 30 newly judged fills are no better than the
+  existing ones, so the convention-match RATE falls when the denominator grows.** A smaller exclusion count is not an
+  improvement in return reproducibility.
+- Second defect, fixed in the same commit: the accounting-identity gate echoed the canonical builder's own `identity_holds`
+  stamp instead of re-deriving it. The shared checkout's canonical ledger is **3 dated rows behind `docs/all_trades.json`**
+  (BD-06 TLT 2026-12-04, ET-05 SPY 2026-12-01, ET-12 GLD 2026-12-07): 106,781 - 1,752 undated - 1 dupe = 105,028 expected vs
+  105,026 scored, yet the stamp said True. `identity_check()` now computes `raw = canonical + undated + dupes` from the files
+  on disk and the gate fails closed — verified both ways ((True,105026) on a consistent fixture, (False,105028) on the live
+  stale input; the live run now reports `identity_stamped true / identity_rederived false / gate FAIL`).
+  The regenerated `ledger_reconciliation.json` was **not pushed**: publishing numbers computed on a stale canonical would
+  repeat the defect in a newer artifact.
+- Deploy state: review `eaabe5f` on main. Hardening gates fail at "Render-time gate (fail closed)" with the SAME two
+  pre-existing P0s as every recent commit — T1 closed_tests=0, T4 within=19.2 matched=349 — verified identical on parent
+  `ee9f773`. Pages deploy does not trigger for a tool-only commit.
+- Next: (a) rebuild the canonical ledger from the current export (105,029 dated rows) and only then regenerate
+  `ledger_reconciliation.json`; (b) a pair/composite convention for the 834 two-leg fills (equal-weight of leg panels) —
+  currently unverifiable by design, not by data gap; (c) FU_MULTI_TREND ledger regen; (d) the V-convention decision.

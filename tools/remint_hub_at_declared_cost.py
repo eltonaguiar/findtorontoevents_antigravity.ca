@@ -208,7 +208,7 @@ def main():
     })
     payload["strategies"] = rows
     tmp = args.hub + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(payload, fh, indent=2, allow_nan=False)
     os.replace(tmp, args.hub)
     print("wrote %s" % args.hub)

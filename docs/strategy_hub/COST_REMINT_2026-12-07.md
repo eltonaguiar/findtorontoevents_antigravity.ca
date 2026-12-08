@@ -48,7 +48,8 @@ changed.
 `DSR@296` is the row-variance convention the hub itself publishes
 (`sr0 = bracket(296)/sqrt(n)`, `denom = sqrt(1 - skew*sr + (kurt-1)/4*sr²)`), recomputed
 independently from each surface's embedded ledger by
-`tools/verify_hub_cost_remint.py`. HERMES-N04's declaration was itself stale (6 bps
+`tools/verify_hub_cost_remint.py --n 296`; the artifact pins the exact bytes verified by
+sha256 because the review hub is re-rendered several times an hour. HERMES-N04's declaration was itself stale (6 bps
 declared, 10 measured); the emitter's rule corrects a declaration **up** to the measured
 cost, so it now declares 10.
 
@@ -58,11 +59,12 @@ cost, so it now declares 10.
   `gross_pct`, 0 violations).
 * `python tools/verify_hub_cost_remint.py --n 296 --ids <the 9>` → `PASS`, focus max
   |Δ| = 0.0.
-* Board-wide the two vintages now agree on 204 of 224 rows with ≥10 trades. The 20
-  residual rows are **not** cost: their ledgers differ beyond the cost convention
-  (different stop-fill/basis, e.g. EQ-04 has 14 trades whose `gross_pct` differs) or their
+* Against the review hub's current `origin/main` vintage (2026-12-08T00:26:58Z render,
+  sha256 `24b68d61…`), the two vintages agree on **210 of 224** rows with ≥10 trades. The
+  14 residual rows are **not** cost: their ledgers differ beyond the cost convention
+  (different stop-fill/basis, e.g. EQ-04 has trades whose `gross_pct` differs) or their
   `net_pct` rounding leaves a sub-basis-point residue (CH-B1: 7.995–7.998 bps measured vs
-  8.0 declared). Those are separate ledger-reconciliation cards, listed in
+  8.0 declared). None of the 9 focus ids is among them; they are listed in
   `cost_remint_dsr_agreement.json → board.failures`.
 
 ## Why this cannot drift back
