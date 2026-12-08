@@ -67,3 +67,62 @@ passwords must be treated as compromised:
    values stop being served.
 4. Optional: scrub the values from git history (`git filter-repo`) once rotation is done —
    history rewriting is not done here because it rewrites the whole repo.
+
+---
+
+## Follow-up: why the leak survived 199 days — the scanner was blind to it
+
+A peer (hermes, 21:50Z) confirmed the leak on `origin/main` and found the mechanism:
+`.gitleaks.toml` excluded the **entire workflow tree** from secret scanning:
+
+```toml
+  # Workflow YAML files contain shell commands (git add, echo, etc.) that
+  # trigger false-positive generic-api-key detections on command syntax
+  '''.github/workflows/.*\.yml''',
+```
+
+So the daily M-043 gitleaks job could never see any workflow file, and the keys sat
+there since the 2026-05-23 history reset.
+
+### What the false positives actually were (measured, gitleaks 8.30.1)
+
+Scanning `.github/workflows` with the exclusion removed produced 44 findings:
+
+| Class | Count | What it is |
+|---|---|---|
+| `${{ secrets.X || 'fallback' }}` | 40 | fallbacks are a DB **name** (`ejaguiar1_stocks`), a DB **user**, and an FTP **host** — not credentials |
+| the two leaked API keys | 4 | real (scrubbed in this PR) |
+| `key=cryptoscan2026` in a URL | 2 | public endpoint magic string, no privilege |
+
+The existing allowlist regex matched only the **bare** `${{ secrets.X }}` form, so every
+*defaulted* reference fired. The allowlist also matches the captured **secret**, not the
+line, which is why the template expression itself was invisible to it.
+
+### Fix
+
+`.gitleaks.toml` is restructured into scoped `[[allowlists]]` blocks:
+
+1. **GitHub Actions secret expressions** — `regexTarget = "line"`, matching
+   `${{ secrets.X }}` *and* `${{ secrets.X || 'fallback' }}`. Scoped to this one
+   pattern on purpose: applying line-targeting to the existing
+   `PLACEHOLDER|DUMMY|FAKE|EXAMPLE` rule suppressed **98 unrelated findings** (fixture
+   hashes in `ideas/bestiejob/prototypes/*.jsonl`) in a control run, so that rule keeps
+   its original secret-targeted semantics.
+2. **Repo-wide safe patterns** — unchanged behaviour, plus one exact-value entry for
+   `cryptoscan2026` with a TODO to replace it with a rotated server-side token.
+3. **Path allowlist** — identical to before **minus the workflow-tree exclusion**.
+
+### Verification (measured, not asserted)
+
+```
+# config only, keys still in place: 369 findings = the previous 365 + the 4 real
+# ones, 0 previously-reported findings lost
+gitleaks detect --no-git --source . --config <new .gitleaks.toml>
+
+# after this PR's scrub, the workflow tree is clean:
+gitleaks detect --no-git --source .github/workflows --config .gitleaks.toml
+-> no leaks found
+```
+
+The delta proves the change is scoped: nothing that was reported before disappears, and
+the only additions are the real keys this PR removes.
