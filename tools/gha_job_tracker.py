@@ -129,6 +129,7 @@ MAX_LOG_BYTES = 25 * 1024 * 1024      # cap uncompressed per run
 MAX_LINE_SAMPLES = 3                   # evidence lines stored per (job, category)
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 DIFF_NOISE = re.compile(
     r"^\s*(?:\d+\s+\||\+{3}|-{3}|@@|diff --git|\d+ files? changed)|^\s*[+-]\s*$")
 TIMESTAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z\s?")
@@ -142,10 +143,16 @@ def useful_line(line: str) -> bool:
       - `git diff --stat` rows, where `| 429 ++` is a line count, not a status
       - pytest skip lines (`SKIPPED [1] ... could not import 'pydantic'`), which
         describe a deliberately skipped test, not a broken workflow
+
+    ANSI escapes come first: GitHub's runner colourises echoed shell with
+    `\x1b[36;1m`, so the comment check saw ESC instead of `#` and every
+    colourised comment line became a finding (`# ModuleNotFoundError when run by
+    path ...` in mysql-trading-sync, `# On API error (e.g. 403 rate limit ...)`
+    in deploy-riseoftheclaw).
     """
     # Strip before and after the timestamp: some log streams indent the line,
     # so anchoring TIMESTAMP at ^ alone would miss `  2026-...Z # comment`.
-    body = TIMESTAMP.sub("", line.strip()).lstrip()
+    body = ANSI.sub("", TIMESTAMP.sub("", line.strip())).lstrip()
     if not body:
         return False
     if body[0] in "#>":
@@ -167,7 +174,7 @@ def mine_log(text: str) -> dict[str, list[str]]:
             if len(samples) >= MAX_LINE_SAMPLES:
                 break
             if rx.search(line):
-                samples.append(line.strip()[:400])
+                samples.append(ANSI.sub("", line.strip())[:400])
 
     return {k: v for k, v in hits.items() if v}
 
@@ -395,12 +402,40 @@ def refresh_workflow_rows(store: Store) -> tuple[list[dict], list[str]]:
     """
     static = workflow_rows()
     changed = changed_workflow_files(store, {wf["path"]: wf["yaml_sha"] for wf in static})
+    # ON CONFLICT rather than INSERT OR REPLACE: REPLACE deletes the row first,
+    # so it reset `state`/`wf_id` (written by the API pass) to NULL on every
+    # pass. That made a disabled scheduled workflow indistinguishable from an
+    # active one until the API step happened to run again after it.
     for wf in static:
-        store.w("INSERT OR REPLACE INTO workflows (path, name, crons, job_names, uses,"
-                " coe_jobs, yaml_job_count, yaml_sha) VALUES (?,?,?,?,?,?,?,?)",
+        store.w("INSERT INTO workflows (path, name, crons, job_names, uses,"
+                " coe_jobs, yaml_job_count, yaml_sha) VALUES (?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(path) DO UPDATE SET name=excluded.name,"
+                " crons=excluded.crons, job_names=excluded.job_names,"
+                " uses=excluded.uses, coe_jobs=excluded.coe_jobs,"
+                " yaml_job_count=excluded.yaml_job_count, yaml_sha=excluded.yaml_sha",
                 (wf["path"], wf["name"], wf["crons"], wf["job_names"], wf["uses"],
                  wf["coe_jobs"], wf["yaml_job_count"], wf["yaml_sha"]))
     return static, changed
+
+
+def upsert_registry_workflows(store: Store, by_path: dict[str, dict]) -> list[str]:
+    """Record every workflow GitHub knows about, including ones with no local file.
+
+    The file scan can only see this checkout. A workflow that exists on the
+    default branch but not here (deleted/renamed locally, or never pulled) was
+    invisible: no row, no runs, no cron, so "is every scheduled job tracked?"
+    could not be answered. These rows come from the API and carry the GitHub
+    state; `yaml_sha` stays NULL because there is no file to hash, which is how
+    the report tells them apart from file-backed rows.
+    """
+    file_backed = {r[0] for r in store.q(
+        "SELECT path FROM workflows WHERE yaml_sha IS NOT NULL")}
+    for path, w in sorted(by_path.items()):
+        store.w("INSERT INTO workflows (path, name, wf_id, state) VALUES (?,?,?,?)"
+                " ON CONFLICT(path) DO UPDATE SET name=excluded.name,"
+                " wf_id=excluded.wf_id, state=excluded.state",
+                (path, w.get("name") or path.rsplit("/", 1)[-1], w.get("id"), w.get("state")))
+    return sorted(p for p in by_path if p not in file_backed)
 
 
 def workflow_rows(workflow_dir: Path | None = None) -> list[dict]:
@@ -497,12 +532,9 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
 
         hits = mine_log(text)
         steps = job.get("steps") or []
-        failed = sum(1 for s in steps if s.get("conclusion") == "failure")
-        # Only the final attempt decides whether a failure is masked: a step
-        # that failed in a superseded attempt is a flake, not a mask.
         attempt = job.get("run_attempt") or 1
-        masked = failed if (job.get("conclusion") == "success"
-                            and attempt == final_attempt) else 0
+        masked = masked_step_count(steps, job.get("conclusion"), attempt,
+                                   final_attempt)
 
         store.w(
             "UPDATE run_jobs SET log_path=?, log_bytes=?, log_truncated=?, "
@@ -693,6 +725,26 @@ def backfill_attempts(api: Api, store: Store) -> int:
     return updated
 
 
+def masked_step_count(steps: list[dict], job_conclusion: str | None,
+                      attempt: int, final_attempt: int) -> int:
+    """Steps that failed while the job still reported success.
+
+    Steps reach here in two shapes: the API's `{"name", "conclusion"}` and the
+    compact `{"n", "c"}` written to `run_jobs.steps`. Only the second shape is
+    stored, and reading `.get("conclusion")` off it is always None - which is
+    why every job recorded masked_step_failures=0 and the report section never
+    showed anything, while 254 stored jobs carried a "failure" step.
+
+    Only the final attempt decides whether a failure is masked: a step that
+    failed in a superseded attempt is a flake, not a mask.
+    """
+    failed = sum(1 for s in steps
+                 if (s.get("c") or s.get("conclusion")) == "failure")
+    if job_conclusion != "success" or attempt != final_attempt:
+        return 0
+    return failed
+
+
 def log_file_path(log_path: str, logs_dir: Path | None = None) -> Path:
     """Resolve `run_jobs.log_path` to a file on disk.
 
@@ -747,6 +799,20 @@ def _remine_job(store: Store, job_id: int, run_id: int, log_path: str,
         store.w_many(
             "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
             " category, severity, sample, yaml_sha) VALUES (?,?,?,?,?,?,?,?)", out)
+    # Re-mine is also the repair path for the stored step summary, so history is
+    # fixed on the next pass instead of only for jobs collected from now on.
+    row = store.q("SELECT steps, conclusion, COALESCE(attempt, 1) FROM run_jobs"
+                  " WHERE job_id=?", (job_id,))
+    if row and row[0][0]:
+        try:
+            steps = json.loads(row[0][0])
+        except (TypeError, ValueError):
+            steps = []
+        final = store.q("SELECT MAX(COALESCE(attempt, 1)) FROM run_jobs WHERE run_id=?",
+                        (run_id,))
+        final_attempt = (final[0][0] if final else 1) or 1
+        store.w("UPDATE run_jobs SET masked_step_failures=? WHERE job_id=?",
+                (masked_step_count(steps, row[0][1], row[0][2], final_attempt), job_id))
     return len(out)
 
 
@@ -922,11 +988,20 @@ def write_report(store: Store, out: Path) -> None:
 
     lines += ["", "## Coverage and limitations", ""]
     disabled = store.q("SELECT COUNT(*) FROM workflows WHERE state LIKE 'disabled%'")[0][0]
+    def _on_disk(path: str) -> bool:
+        return (WORKFLOW_DIR / path.rsplit("/", 1)[-1]).exists()
+
+    all_paths = [r[0] for r in store.q("SELECT path FROM workflows")]
+    registry_only = len([p for p in all_paths if not _on_disk(p)])
+    unregistered = store.q(
+        "SELECT COUNT(*) FROM workflows WHERE state IS NULL")[0][0]
     no_runs = store.q(
         "SELECT COUNT(*) FROM workflows WHERE path NOT IN (SELECT DISTINCT path FROM runs)")[0][0]
     no_log = store.q("SELECT COUNT(*) FROM run_jobs WHERE log_path IS NULL")[0][0]
     lines += [
         f"- Workflows disabled on GitHub: **{disabled}**",
+        f"- Workflows known only from the API (no local file, schedule not read): **{registry_only}**",
+        f"- Workflows declared in a local file but unknown to GitHub (state NULL, never runs): **{unregistered}**",
         f"- Workflows with no run in the window: **{no_runs}** (never triggered, or disabled)",
         f"- Jobs with **no log retained**: **{no_log}** (GitHub expires run logs; a 410 means gone)",
         "",
@@ -946,6 +1021,20 @@ def write_report(store: Store, out: Path) -> None:
         "SELECT path, MAX(created_at), conclusion FROM runs GROUP BY path "
         "HAVING conclusion != 'success' ORDER BY path")
     lines += [f"- `{p}` ({c}, {t})" for p, t, c in rows] or ["_None._"]
+
+    lines += ["", "## Scheduled workflows that are disabled on GitHub", "",
+              "These declare a cron but will never fire until re-enabled. They look",
+              "scheduled in a file-only inventory; `state` comes from the API.", ""]
+    dormant = store.q(
+        "SELECT w.path, w.crons, MAX(r.created_at) FROM workflows w"
+        " LEFT JOIN runs r ON r.path = w.path"
+        " WHERE w.state LIKE 'disabled%' AND w.crons NOT IN ('', '[]')"
+        " GROUP BY w.path ORDER BY MAX(r.created_at)")
+    if dormant:
+        lines += ["| Workflow | Cron | Last run |", "|---|---|---|"]
+        lines += [f"| `{p}` | `{json.loads(c)[0]}` | {t or 'never'} |" for p, c, t in dormant]
+    else:
+        lines.append("_None: every scheduled workflow is active._")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -1023,13 +1112,17 @@ def main() -> int:
         page += 1
     print(f"{len(by_path)} workflows visible via API")
 
-    targets = [wf for wf in static if wf["path"] in by_path]
+    registry_only = upsert_registry_workflows(store, by_path)
+    if registry_only:
+        print(f"  {len(registry_only)} registered workflow(s) with no local file "
+              f"added from the API", flush=True)
+
+    # Track everything the API lists, not just the files on disk: a workflow
+    # that only exists on the default branch has runs to record.
+    sha_by_path = {wf["path"]: wf.get("yaml_sha") for wf in static}
+    targets = [{"path": p, "yaml_sha": sha_by_path.get(p)} for p in sorted(by_path)]
     if args.only:
         targets = [wf for wf in targets if args.only in wf["path"]]
-    for wf in targets:
-        api_wf = by_path[wf["path"]]
-        store.w("UPDATE workflows SET wf_id=?, state=? WHERE path=?",
-                (api_wf["id"], api_wf.get("state"), wf["path"]))
 
     done = 0
     logs_dir = Path(args.logs_dir)

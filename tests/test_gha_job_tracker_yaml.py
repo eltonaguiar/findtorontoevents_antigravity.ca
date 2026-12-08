@@ -215,3 +215,58 @@ def test_cli_remine_yaml_changed_uses_no_api(tmp_path, monkeypatch):
     meta = dict(store.q("SELECT key, value FROM meta"))
     assert meta["yaml_changed_paths"] == '["%s"]' % YML_A
     assert meta["yaml_changed_remine"] == '{"jobs": 1, "findings": 1}'
+
+
+# ------------------------------------------------- workflow state / registry
+# A file-only inventory cannot answer "is every scheduled job covered?": a
+# workflow disabled on GitHub still declares its cron on disk, and a workflow
+# that lives only on the default branch has no file here at all. Both were
+# invisible or actively misleading before these tests.
+
+def test_refresh_preserves_the_api_state(tmp_path, monkeypatch):
+    d = _workflow_dir(tmp_path)
+    monkeypatch.setattr(T, "WORKFLOW_DIR", d)
+    store = T.Store(tmp_path / "t.sqlite3")
+    T.refresh_workflow_rows(store)
+    store.w("UPDATE workflows SET state=?, wf_id=? WHERE path=?",
+            ("disabled_manually", 42, YML_A))
+    T.refresh_workflow_rows(store)          # INSERT OR REPLACE used to wipe both
+    assert store.q("SELECT state, wf_id FROM workflows WHERE path=?", (YML_A,))[0] \
+        == ("disabled_manually", 42)
+
+
+def test_registry_only_workflow_is_recorded_without_inventing_a_schedule(
+        tmp_path, monkeypatch):
+    d = _workflow_dir(tmp_path)
+    monkeypatch.setattr(T, "WORKFLOW_DIR", d)
+    store = T.Store(tmp_path / "t.sqlite3")
+    T.refresh_workflow_rows(store)
+    only = ".github/workflows/ghost.yml"
+    added = T.upsert_registry_workflows(store, {
+        YML_A: {"id": 1, "state": "active", "name": "alpha"},
+        only: {"id": 7, "state": "disabled_manually", "name": "ghost"},
+    })
+    assert added == [only]
+    state, crons, sha = store.q(
+        "SELECT state, crons, yaml_sha FROM workflows WHERE path=?", (only,))[0]
+    assert (state, crons, sha) == ("disabled_manually", None, None)
+    # The file-backed row keeps its disk-derived crons and gains the API state.
+    assert store.q("SELECT state, yaml_sha IS NOT NULL FROM workflows WHERE path=?",
+                   (YML_A,))[0] == ("active", 1)
+
+
+def test_disabled_scheduled_workflow_is_reported(tmp_path, monkeypatch):
+    d = _workflow_dir(tmp_path)
+    (d / "alpha.yml").write_text(
+        "name: alpha\non:\n  schedule:\n    - cron: '5 * * * *'\njobs:\n  a:\n    steps: []\n")
+    monkeypatch.setattr(T, "WORKFLOW_DIR", d)
+    store = T.Store(tmp_path / "t.sqlite3")
+    T.refresh_workflow_rows(store)
+    store.w("UPDATE workflows SET state='disabled_manually' WHERE path=?", (YML_A,))
+    store.w("INSERT OR REPLACE INTO runs (run_id, path, status, conclusion, created_at)"
+            " VALUES (?,?,?,?,?)", (1, YML_A, "completed", "success", "2026-06-04T12:33:00Z"))
+    out = tmp_path / "SUMMARY.md"
+    T.write_report(store, out)
+    text = out.read_text()
+    assert "Scheduled workflows that are disabled on GitHub" in text
+    assert f"| `{YML_A}` | `5 * * * *` | 2026-06-04T12:33:00Z |" in text
