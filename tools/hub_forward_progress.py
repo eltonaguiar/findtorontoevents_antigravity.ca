@@ -54,6 +54,22 @@ def today():
     return pd.Timestamp(date.today())
 
 
+def unit_n(t):
+    """Closed ROUND TRIPS (TD-1) for one forward row.
+
+    prereg_forward.json written before TD-1 carried only `n`, which was the leg count of
+    a single-leg rule - the same number. Reading `n` as the fallback keeps an older file
+    renderable without pretending a multi-leg rule was ever counted as round trips.
+    """
+    v = t.get("n_round_trips")
+    return int(v if v is not None else (t.get("n") or 0))
+
+
+def unit_legs(t):
+    v = t.get("n_legs")
+    return int(v if v is not None else (t.get("n") or 0))
+
+
 def gate_state(t):
     """Which gate components the realized numbers already meet, and which are unknown.
 
@@ -61,7 +77,7 @@ def gate_state(t):
     as a failure, and printing True would read as a pass. Both would be wrong.
     """
     g = t.get("gate") or {}
-    n = int(t.get("n") or 0)
+    n = unit_n(t)
     min_n = int(g.get("min_n") or g.get("min_closed_trades") or 0)
     if n < min_n:
         return {"n": False, "net": None, "pf": None, "t": None}
@@ -75,7 +91,7 @@ def gate_state(t):
 def progress(t, now):
     """Closed-trade progress, pace since forward_start, and the projected n-gate date."""
     g = t.get("gate") or {}
-    n = int(t.get("n") or 0)
+    n = unit_n(t)
     min_n = int(g.get("min_n") or g.get("min_closed_trades") or 0)
     fs = pd.Timestamp(str(t.get("forward_start"))[:10])
     last = pd.Timestamp(str(t["last"])[:10]) if t.get("last") else None
@@ -86,7 +102,10 @@ def progress(t, now):
     eta_days = int(round(remaining / rate)) if rate > 0 and remaining else (
         0 if remaining == 0 else None)
     eta = (end + pd.Timedelta(days=eta_days)) if eta_days is not None else None
-    return {"min_n": min_n, "n": n, "n_pct": round(100.0 * n / min_n, 1) if min_n else None,
+    return {"min_n": min_n, "n": n, "n_legs": unit_legs(t),
+            "n_open_censored": t.get("n_open_censored"),
+            "trade_definition": t.get("trade_definition"),
+            "n_pct": round(100.0 * n / min_n, 1) if min_n else None,
             "days_open": max((now - fs).days, 0),
             "span_days": span, "rate_per_day": round(rate, 4),
             "remaining": remaining,
@@ -140,7 +159,9 @@ def build(now):
             "gate": t.get("gate"),
             "expected": t.get("in_sample"),
             "realized": {k: t.get(k) for k in
-                         ("n", "mean_net_pct", "t", "pf", "win_pct", "first", "last",
+                         ("n", "n_round_trips", "n_legs", "n_open_censored",
+                          "trade_definition", "trade_unit_violations",
+                          "mean_net_pct", "t", "pf", "win_pct", "first", "last",
                           "max_dd_pct", "open_positions")},
             "progress": pr,
             "gates": gate_state(t),
@@ -232,7 +253,8 @@ def rows_html(tests):
             "<td>%s</td><td>%s</td></tr>"
             % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
                p.get("lookback"), p.get("threshold"),
-               pr.get("n"), pr.get("min_n"), "<span class='sub'> (%.0f%%)</span>" % pct,
+               pr.get("n"), pr.get("min_n"),
+               "<span class='sub'> (%.0f%%) &middot; %d legs</span>" % (pct, pr.get("n_legs") or 0),
                bar(pct, tone), html.escape(str(t.get("forward_start"))),
                html.escape(str(t.get("registered_at"))[:10]),
                html.escape(str(t.get("realized", {}).get("first") or "&mdash;")),
@@ -269,7 +291,8 @@ def render(doc):
         blocks.append(
             "<div class='testcard'><b>%s</b> &middot; %s &middot; %s &middot; cost "
             "%s<br><span class='sub'>%s</span>"
-            "<div style='margin:8px 0 2px'>closed forward trades: <b>%d of %d</b> (%.0f%%)</div>"
+            "<div style='margin:8px 0 2px'>closed forward round trips (TD-1): "
+            "<b>%d of %d</b> (%.0f%%)%s</div>"
             "%s<div class='grid'><div><b>Expected</b> (in-sample, selection-inflated)%s</div>"
             "<div><b>Realized</b> (forward, the only out-of-sample read)</div>"
             "<div><b>Pace</b><br>started %s &middot; open %d d &middot; last closed %s<br>"
@@ -279,6 +302,8 @@ def render(doc):
                html.escape(cost_label(t)),
                html.escape(str(t.get("rule"))),
                pr.get("n"), pr.get("min_n"), pr.get("n_pct") or 0,
+               " &middot; %d legs &middot; %s censored"
+               % (pr.get("n_legs"), pr.get("n_open_censored")),
                bar(pr.get("n_pct") or 0, "beat" if pr.get("remaining") == 0 else "mut"),
                ev_table(t), html.escape(str(t.get("forward_start"))),
                pr.get("days_open"),

@@ -1,0 +1,214 @@
+{
+ "schema": "strategy-candidates-td1-rescore/v1",
+ "generated_utc": "2026-12-08T12:23:38Z",
+ "trade_definition": "TD-1 (docs/strategy_hub/kyt_preregistrations.json -> trade_definition): one trade = one round trip; a signal while in position is ignored; a timeout exit is closed; an episode open at the sample end is censored; multi-leg rules report n_legs beside n_round_trips",
+ "gate": {
+  "min_closed_trades": 100,
+  "min_net_pct": 0.0,
+  "min_pf": 1.2,
+  "min_t": 2.24,
+  "cost_bps_rt": 3.0
+ },
+ "source_data": "docs/strategy_hub/class_benchmarks/{PANEL}_1d.csv (committed, daily close)",
+ "method": {
+  "holdout": "the round trips are ordered by exit date and split 70/30; the full-sample figures are shown beside the holdout",
+  "cost": "3.0 bps per round trip per leg, charged at the leg's weight",
+  "counting": "tools/trade_unit.py (TD-1), the same code the forward runner uses",
+  "dsr": "not recomputed here: DSR is a function of period returns and the declared N, not of the trade count, so the unit fix cannot move it. The evidence file's DSR figures are carried verbatim and labelled."
+ },
+ "divergence_table": [
+  {
+   "candidate": "C1",
+   "name": "XS-MOM-7",
+   "td1_round_trips": 139,
+   "td1_legs": 556,
+   "evidence_this_seat": 528,
+   "evidence_subagent": 532,
+   "ratio_seat_over_subagent": 0.99,
+   "agrees_with_seat": false,
+   "agrees_with_subagent": false,
+   "verdict": "FAIL"
+  },
+  {
+   "candidate": "C2",
+   "name": "TSMOM-200",
+   "td1_round_trips": 135,
+   "td1_legs": 1222,
+   "evidence_this_seat": 135,
+   "evidence_subagent": 95,
+   "ratio_seat_over_subagent": 1.42,
+   "agrees_with_seat": true,
+   "agrees_with_subagent": false,
+   "verdict": "FAIL"
+  },
+  {
+   "candidate": "C3",
+   "name": "SPY-DIP-5D",
+   "td1_round_trips": 224,
+   "td1_legs": 224,
+   "evidence_this_seat": 224,
+   "evidence_subagent": 56,
+   "ratio_seat_over_subagent": 4.0,
+   "agrees_with_seat": true,
+   "agrees_with_subagent": false,
+   "verdict": "FAIL"
+  }
+ ],
+ "candidates": {
+  "C1": {
+   "name": "XS-MOM-7",
+   "rule": "cross-sectional 12-1 momentum, top 2 long / bottom 2 short, 0.5 weight per leg, monthly rebalance, 3 bps round trip",
+   "td1": {
+    "n_round_trips": 139,
+    "n_legs": 556,
+    "n_open_censored": 0,
+    "legs_per_trip": 4.0,
+    "violations": []
+   },
+   "full_sample": {
+    "n": 139,
+    "mean_net_pct": 2.1201,
+    "t": 2.316,
+    "pf": 1.6707,
+    "win_pct": 54.68,
+    "positives": 76
+   },
+   "holdout": {
+    "n": 42,
+    "mean_net_pct": 2.0715,
+    "t": 1.789,
+    "pf": 1.9972,
+    "win_pct": 59.52,
+    "positives": 25
+   },
+   "holdout_cut_round_trip": 97,
+   "first": "2015-05-28",
+   "last": "2026-12-04",
+   "verdict": "FAIL",
+   "failed_requirements": [
+    "min_t on the 30% holdout (exit-date split): 1.789 < 2.24 (42 round trips)"
+   ],
+   "carried_from_evidence": [
+    "min_dsr: 0.771 at N=3, 0.508 at N=10, 0.143 at N=146 - all below 0.95 (evidence, carried)",
+    "risk: max drawdown -83.64 percent on a gross-2.0 dollar-neutral book - the gate has no drawdown requirement, but it is recorded (evidence, carried)"
+   ],
+   "why_carried": "not recomputed here: DSR is a function of the period returns and the declared N, and the drawdown is a path statistic - neither depends on the trade unit, so the unit fix cannot move them. They are carried verbatim from docs/review_2026-12-08/strategy_candidates.json so the failed-requirement list stays complete.",
+   "passed_requirements": [
+    "min_closed_trades: 139 round trips >= 100 (n_legs 556)",
+    "min_net_pct: +2.120% per round trip > 0",
+    "min_pf: 1.671 >= 1.2",
+    "min_t (full sample, TD-1 round trips): 2.316 >= 2.24"
+   ],
+   "min_dsr": "not recomputed: unit-independent (evidence: 0.771 at N=3, 0.143 at N=146)",
+   "misreadings": {
+    "legs_as_trades": 556,
+    "round_trips_td1": 139
+   }
+  },
+  "C2": {
+   "name": "TSMOM-200",
+   "rule": "per panel close>SMA200 monthly, held to the next month, pooled; one episode = one contiguous run in position; legs are monthly marks, compounded, one round-trip cost per episode",
+   "td1": {
+    "n_round_trips": 135,
+    "n_legs": 1222,
+    "n_open_censored": 0,
+    "legs_per_trip": 9.052,
+    "violations": []
+   },
+   "full_sample": {
+    "n": 135,
+    "mean_net_pct": 25.8567,
+    "t": 1.624,
+    "pf": 10.6847,
+    "win_pct": 45.19,
+    "positives": 61
+   },
+   "holdout": {
+    "n": 41,
+    "mean_net_pct": 4.6536,
+    "t": 1.353,
+    "pf": 2.3407,
+    "win_pct": 39.02,
+    "positives": 16
+   },
+   "holdout_cut_round_trip": 94,
+   "first": "1993-11-30",
+   "last": "2026-11-30",
+   "verdict": "FAIL",
+   "failed_requirements": [
+    "min_t (full sample, TD-1 round trips): 1.624 < 2.24",
+    "min_t on the 30% holdout (exit-date split): 1.353 < 2.24 (41 round trips)"
+   ],
+   "carried_from_evidence": [],
+   "why_carried": "not recomputed here: DSR is a function of the period returns and the declared N, and the drawdown is a path statistic - neither depends on the trade unit, so the unit fix cannot move them. They are carried verbatim from docs/review_2026-12-08/strategy_candidates.json so the failed-requirement list stays complete.",
+   "passed_requirements": [
+    "min_closed_trades: 135 round trips >= 100 (n_legs 1222)",
+    "min_net_pct: +25.857% per round trip > 0",
+    "min_pf: 10.685 >= 1.2"
+   ],
+   "min_dsr": "not recomputed: unit-independent (evidence: 0.99996 at N=3, 0.983 at N=146)",
+   "misreadings": {
+    "months_as_trades": 1222,
+    "round_trips_td1": 135
+   }
+  },
+  "C3": {
+   "name": "SPY-DIP-5D",
+   "rule": "SPY 5-day return <= -3% entry, exit on first positive 5-day return or 10 trading days, one position at a time",
+   "td1": {
+    "n_round_trips": 224,
+    "n_legs": 224,
+    "n_open_censored": 0,
+    "legs_per_trip": 1.0,
+    "violations": []
+   },
+   "full_sample": {
+    "n": 224,
+    "mean_net_pct": 0.8352,
+    "t": 3.607,
+    "pf": 1.971,
+    "win_pct": 76.34,
+    "positives": 171
+   },
+   "holdout": {
+    "n": 67,
+    "mean_net_pct": 0.6785,
+    "t": 1.4,
+    "pf": 1.6026,
+    "win_pct": 76.12,
+    "positives": 51
+   },
+   "holdout_cut_round_trip": 157,
+   "first": "1993-02-16",
+   "last": "2026-11-27",
+   "verdict": "FAIL",
+   "failed_requirements": [
+    "min_t on the 30% holdout (exit-date split): 1.400 < 2.24 (67 round trips)"
+   ],
+   "carried_from_evidence": [
+    "min_dsr under a wider trial count: 0.983 at N=3 but 0.917 at N=10 and 0.618 at N=146, so the pass depends on the declared N (evidence, carried)"
+   ],
+   "why_carried": "not recomputed here: DSR is a function of the period returns and the declared N, and the drawdown is a path statistic - neither depends on the trade unit, so the unit fix cannot move them. They are carried verbatim from docs/review_2026-12-08/strategy_candidates.json so the failed-requirement list stays complete.",
+   "passed_requirements": [
+    "min_closed_trades: 224 round trips >= 100 (n_legs 224)",
+    "min_net_pct: +0.835% per round trip > 0",
+    "min_pf: 1.971 >= 1.2",
+    "min_t (full sample, TD-1 round trips): 3.607 >= 2.24"
+   ],
+   "min_dsr": "not recomputed: unit-independent (evidence: 0.983 at N=3, 0.618 at N=146)",
+   "misreadings": {
+    "timeouts_dropped": 204,
+    "take_in_position_signals": 642,
+    "round_trips_td1": 224
+   }
+  }
+ },
+ "what_changed": [
+  "The counts are now reproducible from the rule text and the committed CSVs: the same script, the same data and the same unit give the same n on every run, which is what the gate could not do before.",
+  "C3 is reproduced exactly - 224 round trips, mean +0.8352%, PF 1.971, t 3.607, holdout t 1.400 over 67 round trips - all four figures equal to the seat's to the last digit. TD-1 is not a new reading of C3; it is the reading that was already being used, written down. The subagent's 56 is a different reading of the same bars, not a different sample.",
+  "C2's count is reproduced exactly at 135 round trips (the seat's number); the subagent's 95 is 1.42x lower and is the only one of the two that fails min_closed_trades. The mean and t differ from the seat's because of the RETURN AGGREGATION, not the count: legs of one held position are compounded here and one round-trip cost is charged per episode, while the seat's 31.363% per episode is a price move from first entry to final exit. Both land on the same failed line (min_t, full sample and holdout).",
+  "C1's 528 was a LEG count: 4 legs per monthly rebalance. TD-1 counts 139 round trips (556 legs), so 'n >= 100' was being read against a number 4x inflated by the unit. On round trips C1's full-sample t is 2.316 and it clears min_t for the first time; it still fails on the holdout (t 1.789 over 42 round trips) and still fails DSR and the drawdown line. The residual difference between 528 legs and 556 is the rebalance calendar (panel intersection and bar-based 12-1 lookbacks), not the unit.",
+  "Every verdict stays FAIL: 3 of 3, as in the evidence. What changes is the list - the n line is decided by a filed definition now instead of by each implementation's reading, and the two clauses that decide the RETURN (sum vs compound, cost per round trip vs per leg) are filed beside it so the mean, t and PF are pinned too."
+ ],
+ "honest_scope": "This is a THIRD implementation, written against TD-1. It is not evidence that the candidates were measured correctly the first time, and it is not a claim that TD-1 is the only defensible unit - only that it is now the filed one, so a disagreement is a test failure instead of a silent difference of opinion."
+}
