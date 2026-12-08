@@ -868,6 +868,22 @@ def _job_if_source(path: str) -> str:
     return ""
 
 
+def _finding_distribution_line(rows: List[Dict[str, Any]]) -> str:
+    """Every finding code with its count, so a class that quietly disappears shows.
+
+    The delta that matters is usually not a new finding but a class that stopped
+    being reported - the retired MASKED_STEP_FAILURE read as 0/425 for months while
+    the text scan saw 7. A count change per code makes that visible on the summary
+    instead of only to someone who downloads the JSON.
+    """
+    counts: Dict[str, int] = {}
+    for row in rows:
+        for code in row["findings"]:
+            counts[code] = counts.get(code, 0) + 1
+    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return ", ".join(f"{code}={n}" for code, n in ordered) or "_none_"
+
+
 def render_markdown(result: Dict[str, Any]) -> str:
     rows = result["workflows"]
     order = {"HIGH": 0, "MED": 1, "LOW": 2, "OK": 3}
@@ -887,6 +903,7 @@ def render_markdown(result: Dict[str, Any]) -> str:
         "(MED, state `JOBS_QUERY_FAILED` — unverified, never read as \"all jobs fine\")",
         f"- quoted markers ignored: **{len((result.get('silent_error_guard') or {}).get('ignored_rows') or [])}** "
         "(reporter output, not runner events)",
+        "- finding distribution: " + _finding_distribution_line(rows),
         "- re-derived tier: **" + str((result.get("never_run_tier") or {}).get("re_derived", "never-ran")) + "**"
         f" (query state: {(result.get('never_run_tier') or {}).get('query_state', 'n/a')})",
         "",
