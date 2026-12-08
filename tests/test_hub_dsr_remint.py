@@ -105,7 +105,14 @@ def test_published_hub_reproduces_from_its_own_ledger():
         if not got or abs(round(got["dsr"], 4) - float(ev["dsr"])) > 2e-4:
             residual.append((row.get("id"), ev.get("dsr"),
                              round(got["dsr"], 4) if got else None))
-    assert published == 224, published
+    # 224 -> 220 on 2026-12-08: four rows stop publishing a DSR because the feed they declare is not in the
+    # panel, so they are BLOCKED_ON_DATA and their ledgers are no longer treated as measurable:
+    #   BD-02 (needs 2y/10y yields + Fed path), BD-04 (needs 5y breakeven series),
+    #   BD-08 (needs the yield curve), BD-10 (needs Fed funds futures path)
+    # Their published DSRs were 0.0002 / 0.0282 / 0.0216 / 0.0004 - indistinguishable from zero - and their
+    # ledger files still exist under docs/strategy_hub/ledgers/, so nothing was deleted. Sibling rows that do
+    # not need those series (BD-01, BD-03) still publish. This is the expected count, not a loosened assert.
+    assert published == 220, published
     assert residual == [], residual[:10]
 
 

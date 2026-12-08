@@ -2271,6 +2271,44 @@ def reclassify_from_trades(rows, default_tier=None):
                     "note": ("stop-only exits have one barrier: no tie_break is required "
                              "and none can manufacture a win"),
                 }
+            # E0.3 runs BEFORE the cost restatement, on the row's own net_pct.
+            # A ledger whose returns take almost no distinct values cannot support a
+            # verdict whatever its cost declaration says - but the restatement below
+            # `continue`s on a row that declares no cost, so a degenerate row without
+            # a cost basis skipped the gate entirely and stayed CANDIDATE. That is the
+            # bypass this block closes (test_reclassify_blocks_a_degenerate_row).
+            _raw_nets = [float(t["net_pct"]) for t in tr
+                         if isinstance(t.get("net_pct"), (int, float))]
+            _deg_early = _degenerate_ledger(_raw_nets, ev)
+            if _deg_early:
+                ev["distinct_returns"] = _deg_early["distinct"]
+                ev["distinct_share"] = _deg_early["distinct_share"]
+                if _deg_early["degenerate"]:
+                    ev["degenerate_ledger"] = {
+                        "distinct": _deg_early["distinct"], "n": _deg_early["n"],
+                        "distinct_share": _deg_early["distinct_share"],
+                        "modal_value": _deg_early.get("modal_value"),
+                        "modal_count": _deg_early.get("modal_count")}
+                    if s["status"] != "RETIRED":
+                        s["status_before_degenerate"] = s["status"]
+                        s["status"] = "BLOCKED_ON_DATA"
+                        s["status_source"] = "degenerate ledger"
+                        s["status_note"] = (
+                            "BLOCKED_ON_DATA: %d trades carry only %d distinct net "
+                            "returns (%.0f%% distinct, floors are %d and %.0f%%); the "
+                            "value %.4f appears %d times, so the ledger is one number "
+                            "accidentally repeated rather than a measurement. No verdict "
+                            "is published from it - not a promotion and not a kill."
+                            % (_deg_early["n"], _deg_early["distinct"],
+                               100 * _deg_early["distinct_share"], DEGENERATE_MIN_DISTINCT,
+                               100 * DEGENERATE_MAX_DISTINCT_SHARE,
+                               _deg_early.get("modal_value") or 0.0,
+                               _deg_early.get("modal_count") or 0))
+                    # `ev` can be a fresh dict when the row shipped no evidence key, and this
+                    # early continue skips the later assignment - attach it before leaving, or
+                    # the gate fires with its reason missing from the row (KeyError, test line 323)
+                    s["evidence"] = ev
+                    continue
             # One declared cost, applied to every trade BEFORE any statistic reads
             # net_pct. The engine's own cost assumption is not a basis: 27 rows on
             # the 2026-12-07 board published numbers their own declaration
