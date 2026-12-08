@@ -233,6 +233,11 @@ jobs:
           sys.exit(1 if bad else 0)
           PY
 
+      - name: Lint — no dead github.event.schedule guard
+        # Same scanner the registry audit uses; fails when a guard compares a cron
+        # the workflow does not declare, or `contains()` a literal no cron contains.
+        run: python3 scripts/schedule_guard_lint.py --root .
+
       - name: Lint — Python style, changed files only
         env:
           # Passed via env, never interpolated into the shell: a push payload is

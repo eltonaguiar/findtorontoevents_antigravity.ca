@@ -54,6 +54,14 @@ except ImportError:  # pragma: no cover - CI installs it
     print("requests is required: pip install requests", file=sys.stderr)
     raise
 
+# One implementation of "which cron does this guard compare against", shared with
+# the PR gate (scripts/schedule_guard_lint.py). Importable both as a script
+# (scripts/ on sys.path) and as `scripts.gha_workflow_audit` from a test.
+try:  # pragma: no cover - exercised by both import paths
+    from schedule_guard_lint import scan_text
+except ImportError:  # pragma: no cover
+    from scripts.schedule_guard_lint import scan_text
+
 API = "https://api.github.com"
 BAD_CONCLUSIONS = {
     "failure",
@@ -253,19 +261,14 @@ def parse_definition(path: str) -> Dict[str, Any]:
         info["expected_interval_h"] = min(intervals)
 
     # A job or step guarded on `github.event.schedule` only runs when the trigger's
-    # exact cron string matches. Editing the cron without editing the guard leaves a
-    # job that silently never runs. Collect both and diff them.
-    guards = []
-    for raw in text.splitlines():
-        line = raw.lstrip()
-        if line.startswith("#"):
-            continue
-        for m in re.finditer(r"github\.event\.schedule\s*==\s*['\"]([^'\"]+)['\"]", line):
-            guards.append(m.group(1).strip())
-        for m in re.finditer(r"github\.event\.schedule[^\n]*?=\s*\"([^\"]+)\"", line):
-            guards.append(m.group(1).strip())
-    info["guards"] = sorted(set(guards))
-    info["dead_guards"] = sorted(g for g in set(guards) if g not in info["cron"])
+    # cron string matches. Editing the cron without editing the guard leaves a job
+    # that silently never runs. The comparison serves two audiences, so it lives in
+    # one place: the audit reports it daily, the PR gate (schedule-guard-gate.yml)
+    # fails on it. Both spellings are collected - `==` in expressions and `= "..."`
+    # in shell - and `contains(...)` is treated as the partial match it is.
+    refs = scan_text(path, text)
+    info["guards"] = sorted({g.literal for g in refs})
+    info["dead_guards"] = sorted({g.literal for g in refs if not g.matches(info["cron"])})
     return info
 
 
