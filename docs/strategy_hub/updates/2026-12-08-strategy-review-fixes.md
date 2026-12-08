@@ -248,3 +248,20 @@ method in the maintenance skill). `<uncertain>`: these are in-sample backtest le
 (d) 5,747 n/a-symbol fills; (e) engines stamping `legs[]`; (h) DSR basis contract decision. Item (f)
 rounds-snapshot refresh is now done once (this cycle) and must be re-run each cycle. Item (g) is closed
 by finding 1 above.
+
+**Finding 3 (high, published surface) — found by finding 2, because the gate finally ran: EQ-05's visible
+rule cell was truncated mid-word.** `docs/strategies.html` published EQ-05's rule as **170 of its 309
+characters**, ending `... This row does not t`. The row's `data-detail` payload already carried the full
+text and its `data-q` search index was correct, which proves the visible cell was a TRUNCATION of the
+hub's text rather than a competing claim. `tools/sync_render_rescope_rule.py` refuses to overwrite a third
+text by design, so the gate could not self-repair and 2 of its own 11 acceptance tests failed. Fix
+(review **9ceb8dd**): restored the `<span class='rule'>` cell to the hub's rule text verbatim (escaped),
+no other byte touched. Verified: `sync_render_rescope_rule.py --check` -> **RENDER: OK**, its suite
+**11/11**, `eq05_sector_proxy_audit.py --check` -> CLAIMS OK, `publish_gate.py` PASSED,
+`gate_render.py --stamp` CLEAN, live page shows the complete sentence.
+
+**Hardening gates are GREEN for the first time in days: run 48057641369 SUCCESS, 33 steps, 0 failures**
+(first full chain — everything after the old step 22 now executes); Pages run 48057641363 SUCCESS.
+Live probes: `trial_registry_summary.json` rows 835 / pairs 305 / trials 119,879 / chain true / sha
+`f934f2c700c7`; `evidence_dedupe__e7b2.json` n_rows 835, n_fp 110; `action_status.json` T5 without the
+drift sentence, summary 14 pass / 1 fail (T4T, pre-existing); `strategies.html` EQ-05 complete.
