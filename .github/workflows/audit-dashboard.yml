@@ -1135,6 +1135,25 @@ jobs:
           python3 tools/sanitize_audit_json.py --report
           python3 tools/sanitize_audit_json.py --check
 
+      # kanban t_808df6f2: a page can pin a recording stamp ("vintage ...Z")
+      # composed from a local clock with a literal Z appended - 5h in the future
+      # while real UTC was 12:29Z - and nothing objected. Event times
+      # (expires_ts / stale_after / next_run / maturity) ARE legitimately in the
+      # future and are NOT judged here. The same gate runs at the producer
+      # (strategy-exploration.yml) so a future-dated vintage cannot reach the hub,
+      # the page or the payload. It runs before the FTP deploy, and the deploy's
+      # condition below refuses to publish when this step failed.
+      - id: recording_stamps
+        name: Reject future recording-time (vintage/provenance) stamps
+        run: |
+          python3 tools/check_recording_stamps.py \
+            --payload audit_dashboard/data/dashboard_data.json \
+            --hub docs/strategy_hub/strategies_hub.json \
+            --html docs/strategy_hub/strategies.html \
+            --manifest docs/strategy_hub/strategies_hub.json \
+            --require-page-stamp \
+            --scan-emitters
+
       - name: Deploy to all 3 FTP sites (sequential, per-target verified)
         # 2026-04-27: ADDED `if: always()` so FTP deploy runs even when the
         # preceding "Commit updated data" step fails. Previously, when commit/push
@@ -1166,7 +1185,10 @@ jobs:
         # Deliberately NOT done here: weakening the freshness gate. It stays
         # fail-hard at --max-age-hours 3; a green run must mean all three
         # surfaces really are fresh, not that the alarm was muted.
-        if: always()
+        # kanban t_808df6f2: 'skipped' is allowed too (it only happens when an
+        # earlier step already failed and the recording-stamp gate never ran),
+        # but a gate that ran and failed must not publish a future-dated vintage.
+        if: always() && steps.recording_stamps.outcome != 'failure'
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}

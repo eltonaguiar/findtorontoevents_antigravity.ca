@@ -23,7 +23,7 @@ import math
 import os
 import sys
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 
 # ── Windows UTF-8 fix ────────────────────────────────────────────────
 if sys.platform == "win32":
@@ -569,7 +569,7 @@ def run():
 
     # Assemble output
     metrics = {
-        "generated_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
         "total_closed_picks": len(picks),
         "total_valid_returns": len(returns),
         "expected_shortfall": {
