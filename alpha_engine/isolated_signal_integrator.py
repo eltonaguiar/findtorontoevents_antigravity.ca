@@ -592,6 +592,7 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
                 continue
 
     new_picks: list[dict] = []
+    _stale_ids = 0  # ids discarded because they named a different symbol
     stats: dict[str, dict[str, int]] = {}
     _capped_total = 0  # picks rejected by the per-symbol concurrency cap
 
@@ -723,6 +724,24 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
             normalized.setdefault("entry_time", _emit_ts)
             normalized.setdefault("timestamp", _emit_ts)
 
+            # Row identity (t_e3de3c8c): the id must name the symbol we are
+            # emitting. A passthrough normalizer can keep an upstream id while
+            # _normalize_symbol() rewrites the symbol (-USD -> USDT, or a
+            # rename), so the emitted row's id names one instrument and its
+            # payload another -- downstream that row is unmatchable, and a
+            # later merge grafts a foreign payload onto it. Drop a stale id so
+            # it is re-derived from this row's own symbol below.
+            _existing_id = str(normalized.get("id") or "").strip()
+            if _existing_id:
+                try:
+                    from alpha_engine.row_identity import identity_conflict as _id_conflict
+
+                    if _id_conflict(normalized):
+                        normalized.pop("id", None)
+                        _stale_ids += 1
+                except Exception:
+                    pass
+
             # Generate an ID if missing
             if not normalized.get("id"):
                 # Avoid nested-quote f-string syntax (Python 3.11 incompatible
@@ -747,6 +766,9 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
     total_filtered = sum(s["filtered"] for s in stats.values())
     total_dupes = sum(s["dupes"] for s in stats.values())
 
+    if _stale_ids:
+        print(f"  [INTEGRATOR] Re-derived {_stale_ids} stale id(s) whose embedded "
+              f"symbol disagreed with the pick's own symbol")
     print(f"  [INTEGRATOR] Scanned {len(SOURCES)} sources: "
           f"{total_loaded} loaded, {total_passed} passed, "
           f"{total_filtered} filtered, {total_dupes} dupes")

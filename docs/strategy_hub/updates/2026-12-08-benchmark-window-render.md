@@ -1,5 +1,8 @@
 # Benchmark window render fix — 2026-12-08
 
+> **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority (`AUTHORITY_CHANGED` 2026-12-08).
+
+
 The page printed `Annualised over its own window: +49.9%/yr vs SPY buy-and-hold
 +8.7%/yr (BEATS_BENCHMARK)` and never printed the window. Every row's `benchmark`
 block already carried `window` and `ann_method`, so 223 rows quoting 33 distinct
