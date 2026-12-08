@@ -186,6 +186,27 @@ def test_live_registry_declares_the_denominator_the_runner_computes():
     assert "KYT-05R" not in gates, "a retired trial must not be a published gate"
 
 
+def test_render_prints_the_frozen_horizon(tmp_path):
+    """The published page must print the filed deadline, not just the pace date.
+
+    Measured 2026-12-08: the writer put `horizon` in the JSON but `render()` (the
+    function that writes forward_progress.html) never called `rows_html()`, where the
+    horizon text lived -- so the page a reader sees still showed only the realized-pace
+    projection, which moves with progress. A test with no filed block must SAY so.
+    """
+    reg = _registry()
+    fwd = {"generated_at": "2026-12-08T00:00:00Z", "registered_at": "2026-12-03",
+           "tests": [_test(trials=1)]}
+    doc = _build(tmp_path, reg, fwd)
+    page = HFP.render(doc)
+    end = doc["tests"][0]["horizon"]["end_date"]
+    assert "fixed horizon %s" % end in page, page[:500]
+    assert "fixed horizon 2031" in page or "fixed horizon 20" in page
+    without = json.loads(json.dumps(doc))
+    without["tests"][0].pop("horizon")
+    assert "fixed horizon UNKNOWN" in HFP.render(without)
+
+
 def test_refuses_a_test_with_no_filed_horizon(tmp_path):
     """The evidence kill needs a fixed date; a registry that files none cannot publish."""
     reg = _registry()
