@@ -7,6 +7,7 @@ database.
 """
 
 import json
+import sys
 
 import pytest
 
@@ -220,3 +221,40 @@ def test_verify_last_run_respects_max_age_override(tmp_path, monkeypatch):
         )
         == 0
     )
+
+
+def test_env_creds_fallback_uses_db_stocks_password(monkeypatch):
+    for name in ("DB_PASSWORDS_JSON", "MYSQL_PASSWORD", "DB_STOCKS_PASSWORD",
+                 "DB_PASS_STOCKS", "DB_PASSWORD", "AUDIT_DB_PASS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DB_STOCKS_PASSWORD", "secret-pw")
+    creds = audit_push._resolve_mysql_creds_from_env()
+    assert creds["password"] == "secret-pw"
+    assert creds["host"] == "mysql.50webs.com"
+    assert creds["user"] == "ejaguiar1_stocks"
+    assert creds["database"] == "ejaguiar1_stocks"
+
+
+def test_env_creds_fallback_prefers_db_passwords_json(monkeypatch):
+    for name in ("MYSQL_PASSWORD", "DB_STOCKS_PASSWORD", "DB_PASS_STOCKS",
+                 "DB_PASSWORD", "AUDIT_DB_PASS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DB_PASSWORDS_JSON", json.dumps({"stocks": "json-pw"}))
+    monkeypatch.setenv("DB_STOCKS_PASSWORD", "legacy-pw")
+    assert audit_push._resolve_mysql_creds_from_env()["password"] == "json-pw"
+
+
+def test_env_creds_fallback_none_when_unconfigured(monkeypatch):
+    for name in ("DB_PASSWORDS_JSON", "MYSQL_PASSWORD", "DB_STOCKS_PASSWORD",
+                 "DB_PASS_STOCKS", "DB_PASSWORD", "AUDIT_DB_PASS"):
+        monkeypatch.delenv(name, raising=False)
+    assert audit_push._resolve_mysql_creds_from_env() is None
+
+
+def test_resolve_creds_falls_back_when_tools_package_absent(monkeypatch):
+    # quan-engine-live.yml's sparse checkout has no tools/ package; `from tools.db_env
+    # import ...` must degrade to the inline resolver rather than skip verification.
+    monkeypatch.setitem(sys.modules, "tools", None)
+    monkeypatch.setitem(sys.modules, "tools.db_env", None)
+    monkeypatch.setenv("AUDIT_DB_PASS", "env-pw")
+    assert audit_push._resolve_mysql_creds()["password"] == "env-pw"

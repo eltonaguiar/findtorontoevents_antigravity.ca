@@ -206,22 +206,69 @@ def _write_last_run(run_id: str, recorded: int, skipped: int, signal_count: int)
 def _resolve_mysql_creds():
     """Return pymysql kwargs for the audit DB, or None when unconfigured.
 
-    Uses tools.db_env so this path honours the same canonical resolution as the
-    rest of the pipeline (DB_PASSWORDS_JSON -> MYSQL_PASSWORD -> DB_PASS_STOCKS
-    -> ...). Returns None instead of raising so callers can distinguish
-    "not configured" from "configured but broken".
+    Prefers tools.db_env so this path honours the canonical resolution used by
+    the rest of the pipeline (DB_PASSWORDS_JSON -> MYSQL_PASSWORD ->
+    DB_STOCKS_PASSWORD -> DB_PASS_STOCKS -> AUDIT_DB_PASS). Falls back to the
+    same order inline because quan-engine-live.yml checks out a sparse tree that
+    does not include tools/ — the verify step must still work there.
+    Returns None instead of raising so callers can distinguish "not configured"
+    from "configured but broken".
     """
     try:
         from tools.db_env import get_stocks_creds
-    except ImportError as e:
-        log.warning("tools.db_env not importable (PYTHONPATH?): %s", e)
+    except ImportError:
+        log.info("tools.db_env not on PYTHONPATH (sparse checkout); resolving DB creds from env")
+    except Exception as e:
+        log.warning("tools.db_env failed (%s); resolving DB creds from env", e)
+    else:
+        try:
+            creds = get_stocks_creds(raise_on_missing=False) or {}
+        except Exception as e:
+            log.warning("Could not resolve MySQL credentials via tools.db_env: %s", e)
+            creds = {}
+        if creds.get("password"):
+            return creds
+    return _resolve_mysql_creds_from_env()
+
+
+def _resolve_mysql_creds_from_env():
+    """Inline mirror of tools.db_env's stocks-credential order (no tools/ needed)."""
+    password = None
+    raw = (os.environ.get("DB_PASSWORDS_JSON") or "").strip()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = {}
+        if isinstance(parsed, dict):
+            password = (parsed.get("stocks") or "").strip() or None
+    for name in (
+        "MYSQL_PASSWORD",
+        "DB_STOCKS_PASSWORD",
+        "DB_PASS_STOCKS",
+        "DB_PASSWORD",
+        "AUDIT_DB_PASS",
+    ):
+        if password:
+            break
+        value = (os.environ.get(name) or "").strip()
+        if value:
+            password = value
+    if not password:
         return None
     try:
-        creds = get_stocks_creds(raise_on_missing=False) or {}
-    except Exception as e:
-        log.warning("Could not resolve MySQL credentials: %s", e)
-        return None
-    return creds if creds.get("password") else None
+        port = int((os.environ.get("AUDIT_DB_PORT") or os.environ.get("DB_PORT_STOCKS") or "3306").strip())
+    except ValueError:
+        port = 3306
+    return {
+        "host": (os.environ.get("AUDIT_DB_HOST") or os.environ.get("DB_HOST_STOCKS") or "mysql.50webs.com").strip(),
+        "user": (os.environ.get("AUDIT_DB_USER") or os.environ.get("DB_USER_STOCKS") or "ejaguiar1_stocks").strip(),
+        "password": password,
+        "database": (os.environ.get("AUDIT_DB_NAME") or os.environ.get("DB_NAME_STOCKS") or "ejaguiar1_stocks").strip(),
+        "port": port,
+        "connect_timeout": 30,
+        "read_timeout": 60,
+    }
 
 
 def verify_mysql_persistence(run_id: str, expected: int = None,

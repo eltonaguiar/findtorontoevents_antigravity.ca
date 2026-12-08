@@ -56,9 +56,13 @@ would have looked exactly like success.
      `--max-age-minutes` (default 120, rejects a stale evidence file so a cycle
      that pushed nothing cannot borrow the previous cycle's run),
      `--require-mysql` (exit 2 when not persisted).
-   - Credentials resolve through `tools.db_env.get_stocks_creds` so this path
-     honours `DB_PASSWORDS_JSON` → `MYSQL_PASSWORD` → `DB_PASS_STOCKS` → …
-     instead of a literal fallback password.
+   - Credentials resolve through `tools.db_env.get_stocks_creds` when it is
+     importable, and through an inline mirror of the same order
+     (`DB_PASSWORDS_JSON` → `MYSQL_PASSWORD` → `DB_STOCKS_PASSWORD` →
+     `DB_PASS_STOCKS` → `DB_PASSWORD` → `AUDIT_DB_PASS`) when it is not — the
+     workflow's sparse checkout has no `tools/` directory, which is exactly how
+     the first run of the verify step failed (`No module named 'tools'`). No
+     literal fallback password.
 2. `.github/workflows/quan-engine-live.yml`
    - installs `pymysql` explicitly (the dual-write no longer pip-installs at
      runtime);
