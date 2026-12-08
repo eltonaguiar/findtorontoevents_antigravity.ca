@@ -258,6 +258,17 @@ def test_forward_progress_carries_both_counts(tmp_path, monkeypatch):
                 "first": "2026-12-04", "last": "2026-12-08", "max_dd_pct": -3.0,
                 "open_positions": [], "verdict": "INSUFFICIENT_N (11/100)",
                 "cost_status": None, "cost_undeclared_reason": None})
+    # The measured row must publish the gate it was verified against: `trials`
+    # (the family denominator) and `t_min` (max of the filed bar and bonferroni_t).
+    # build() refuses a measured gate that omits either, because a bar nobody can
+    # recompute is not evidence. The registry files the bar as `min_t`; the runner
+    # stamps the enforced one.
+    _fam = row.get("family")
+    _trials = hfp.family_denominators(d).get(_fam)
+    _filed = float((row.get("gate") or {}).get("min_t") or 0.0)
+    row["gate"] = dict(row.get("gate") or {}, trials=_trials,
+                       t_min=max(_filed, hfp.bonferroni_t(_trials)))
+
     fwd = tmp_path / "prereg_forward.json"
     fwd.write_text(json.dumps({"registered_at": d["registered_at"],
                                "tests": [row], "caveats": []}), encoding="utf-8")
