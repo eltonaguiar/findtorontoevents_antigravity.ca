@@ -75,8 +75,24 @@ def test_deploy_step_fails_when_a_target_fails(deploy_step):
 
 
 def test_deploy_step_still_runs_after_an_upstream_failure(deploy_step):
-    assert deploy_step.get("if") == "always()", (
-        "FTP publish must not be skipped because the commit/push above it lost the race")
+    """Publish is not collateral damage from the step above it losing a push race.
+
+    The condition must start from `always()` so a failed upstream step cannot
+    suppress the deploy by default. It MAY carry an additional guard on a gate
+    step's outcome (audit-dashboard gates the deploy on
+    `steps.recording_stamps.outcome != 'failure'`, so a page that cannot prove its
+    stamps is not published) - but it must not depend on the commit/push step,
+    which is the specific failure this test exists to prevent.
+    """
+    cond = (deploy_step.get("if") or "").strip()
+    assert cond.startswith("always()"), (
+        "FTP publish must run even when a step above it failed; the condition must start "
+        "from always(), got %r" % (cond,))
+    lowered = cond.lower()
+    for forbidden in ("steps.commit", "steps.push", "safe_commit_push"):
+        assert forbidden not in lowered, (
+            "FTP publish must not be skipped because the commit/push above it lost the "
+            "race; found %r in %r" % (forbidden, cond))
 
 
 def test_deploy_step_runs_sequentially(deploy_code):
