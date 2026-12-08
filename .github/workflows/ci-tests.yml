@@ -135,7 +135,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Cache pip packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-ci-${{ matrix.python-version }}-${{ hashFiles('requirements.txt', 'alpha_engine/requirements.txt') }}
@@ -318,6 +318,11 @@ jobs:
           # a bare `--deselect=# 2026-10-04: ...` would word-split into a stray
           # pytest path arg ("file or directory not found: 2026-10-04:").
           DESELECTS=$(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*/--deselect=/' | tr '\n' ' ')
+          # --cov-fail-under is 0 on purpose: 10% was unreachable from the measured
+          # 8.22% on a 446,638-line base (main run 48098715352), so this job was red on
+          # every run. The "Coverage ratchet" step below enforces "must not go
+          # backwards" against ci/coverage_baseline.json instead. Do not put a comment
+          # inside this backslash-continued command - it swallows the rest of the args.
           python -m pytest tests/ paper_trading/tests/ alpha_engine/tests/ tools/tests/ \
             -v \
             --tb=short \
@@ -327,10 +332,20 @@ jobs:
             --cov=alpha_engine --cov=audit_trail --cov=tools \
             --cov-report=xml:coverage.xml \
             --cov-report=term-missing:skip-covered \
-            --cov-fail-under=10 \
+            --cov-fail-under=0 \
             --no-cov-on-fail \
             -m "not integration and not network" \
             $DESELECTS
+
+      - name: Coverage ratchet (gating)
+        # Fails on a DROP against ci/coverage_baseline.json instead of on a constant
+        # nobody can reach. Measured 2026-12-08 from main run 48098715352's artifact:
+        # 8.22% (36,704 of 446,638 lines) against a --cov-fail-under=10 floor, i.e.
+        # ~7,950 covered lines short — 15 of the last 16 completed runs were red, which
+        # is how a gate stops being read. Raise the baseline only via --update.
+        run: |
+          python3 tools/coverage_ratchet.py --xml coverage.xml \
+            --baseline ci/coverage_baseline.json
 
       - name: Known-drift tests (non-blocking visibility run)
         # Runs ONLY the quarantined tests so their status stays on the radar

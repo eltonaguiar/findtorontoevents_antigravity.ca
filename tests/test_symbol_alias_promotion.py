@@ -80,3 +80,36 @@ def test_side_label_names_one_instrument():
     for label in ("LONG", "short"):
         assert "symbol" not in promote_symbol_aliases({"side": label}), label
     assert "symbol" not in promote_symbol_aliases({"side": "LONG_ETH_SHORT_BTC"})
+
+
+def test_pair_fill_publishes_both_legs_instead_of_one_symbol():
+    # 835 hub fills named both legs in their own dict and still exported with no
+    # instrument: long/short fields (361) and pair labels (474). A pair has no single
+    # symbol; symbol stays unset and symbol_legs carries LONG|SHORT.
+    fields = promote_symbol_aliases({"long": "XRP-USD", "short": "DOGE-USD"})
+    assert "symbol" not in fields
+    assert (fields["symbol_legs"], fields["legs_source"], fields["symbol_role"]) == (
+        "XRP-USD|DOGE-USD", "long_short_fields", "pair")
+    label = promote_symbol_aliases({"position": "long_tlt_short_tip"})
+    assert "symbol" not in label and label["symbol_legs"] == "TLT|TIP"
+    # side order is read, not assumed: the reversed label must not flip LONG|SHORT
+    assert promote_symbol_aliases({"position": "short_tlt_long_tip"})["symbol_legs"] == "TIP|TLT"
+    assert promote_symbol_aliases({"side": "LONG_BTC_SHORT_ETH"})["symbol_legs"] == "BTC|ETH"
+
+
+def test_single_leg_and_bare_direction_publish_no_legs():
+    for trade in ({"position": "long_tlt"}, {"side": "LONG"}, {"position": "long"},
+                  {"entry_ts": "2020-01-02"}):
+        out = promote_symbol_aliases(dict(trade))
+        assert "symbol_legs" not in out, trade
+
+
+def test_composite_pair_label_also_carries_the_legs():
+    out = _normalize_trade({"side": "LONG_ETH_SHORT_BTC", "net_pct": 1.0})
+    assert out["symbol"] == "ETH/BTC (pair LONG SHORT)"
+    assert out["symbol_legs"] == "ETH|BTC" and out["legs_source"] == "pair_label"
+
+
+def test_leg_disclosure_does_not_relabel_a_named_symbol():
+    out = promote_symbol_aliases({"symbol": "TLT", "position": "long_tlt_short_tip"})
+    assert out["symbol"] == "TLT" and "symbol_legs" not in out
