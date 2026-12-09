@@ -58,4 +58,18 @@ jobs:
             echo "No changes to commit."
           fi
 
+      - name: Fail if reconciliation is vacuous (mostly NO_LIVE_DATA)
+        run: |
+          python -c "
+          import json, sys
+          d = json.load(open('audit_dashboard/data/blacklist_reconciliation.json'))
+          rows = d.get('rows', [])
+          n = len(rows)
+          nld = sum(1 for r in rows if r.get('verdict') == 'NO_LIVE_DATA')
+          print(f'NO_LIVE_DATA {nld}/{n}')
+          if n == 0 or nld > 0.5 * n:
+              print(f'::error::Vacuous reconciliation: {nld}/{n} rows NO_LIVE_DATA (live systems block missing/empty)')
+              sys.exit(1)
+          "
+
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)
