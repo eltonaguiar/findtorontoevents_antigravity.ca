@@ -244,7 +244,15 @@ def evaluate(meta: dict, stale_hours: float,
         # is not proof of "never ran".
         return None, "no runs returned by the API query", {}
 
-    latest = runs[0]
+    # DESIGN §4 says "latest COMPLETED run". runs[0] can be in-flight (conclusion
+    # null), and reporting that as "no terminal conclusion" left two workflows RED
+    # for hours after three straight successes on main (clear-channel-command,
+    # torontoevent-deploy-live-monitor).
+    TERMINAL = {"success", "failure", "skipped", "cancelled"}
+    completed_runs = [r for r in runs if (r.get("conclusion") or "") in TERMINAL]
+    if not completed_runs:
+        return None, f"no completed run among the last {len(runs)} (all in flight)", {}
+    latest = completed_runs[0]
     conclusion = latest.get("conclusion") or ""
     last = {
         "id": latest.get("databaseId"),
@@ -271,7 +279,8 @@ def evaluate(meta: dict, stale_hours: float,
         # in this window to be clean. DESIGN.md §4 only says "latest completed run
         # success", but ci-tests is 60% failures with occasional 4-hourly greens --
         # promoting it would repeat the exact "green-ish" error §4 warns about.
-        completed = [r.get("conclusion") for r in runs if r.get("conclusion") in ("success", "failure")]
+        completed = [r.get("conclusion") for r in completed_runs
+                     if r.get("conclusion") in ("success", "failure")]
         if "failure" in completed:
             prior = meta.get("verdict") or "RED"
             nfail = completed.count("failure")
