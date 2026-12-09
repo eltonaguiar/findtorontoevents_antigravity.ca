@@ -930,3 +930,42 @@ Three fixes, each with a real run behind it. No statistic, gate or threshold was
 ### Proof per asset class (published 14:16:30Z hub, 106,790 fills, per-fill net %)
 Unchanged by these fixes - see `diag/proof_per_class_cycle99.json`. Medians still show the same
 outlier inflation (CRYPTO mean +3.889 vs median +0.006); nothing here is an edge claim.
+
+## Cycle 100 (2026-12-09 ~16:00Z) — the "no instrument" count was two different numbers wearing one name
+
+**Finding.** The board-wide figure "fills with no instrument" has been quoted from three
+sessions as 2,739 -> 1,119 of 106,790. It is produced by an ad-hoc reader, not by the hub, and
+it counts every fill whose own `symbol` is blank. Measured on the published 14:16:30Z hub:
+
+| state | fills | meaning |
+|---|---|---|
+| named | 105,671 | fill carries its own symbol |
+| pair_legs | 835 | no single symbol, but `symbol_legs`/`legs` names BOTH legs — instrument known |
+| unknown | 284 | neither field; instrument unrecoverable from the ledger |
+
+The 835 pair fills live in 5 rows (HERMES-CRYPTO-ALT-CROSS-MOM 361,
+BOND_TIPS_BREAKEVEN_MOMENTUM 195, BOND_AGGREGATE_CREDIT_MOMENTUM 125,
+COMMODITY_CROSS_SECTIONAL_MOMENTUM 79, HERMES-CRYPTO-ETHBTC-RATIO-MR 75) and were being
+reported as "no instrument" when their own record carries `symbol_role=pair`, `symbol_legs`
+and a per-leg price list. The genuinely unknown population is 284 fills in 6 rows:
+BOND_RATE_ANTICIPATION 156, BD-CREDIT-SPREAD-V2 72, HERMES-N08 36, VIX_MEAN_REVERSION_SPY 16,
+COPPER_GOLD_RATIO_MR 2, TREASURY_DURATION_MOMENTUM 2 — each naming two or more series (or none)
+in `data_source`, which the single-series `derive_symbol_from_data_source()` rule correctly
+refuses instead of guessing.
+
+**Fix.** `tools/strategy_hub.py::instrument_coverage(rows)` publishes
+`hub["instrument_coverage"]` next to `class_performance`: `fills_total`, `named`, `pair_legs`,
+`unknown`, `rows_unknown`, `unknown_by_row`, and the state definitions. Counts only — no
+statistic, gate, status, benchmark or ledger row is touched. `tests/test_instrument_coverage.py`
+(4 cases: the three states, whitespace symbol, empty/malformed ledgers, named-wins-over-legs).
+
+**Consequence.** The number a reviewer quotes becomes readable from the artifact instead of
+recomputed by hand, and the remaining source-side work is exactly 284 fills in 6 named rows
+rather than 1,119 in 19.
+
+**Not done / next.** The publish of this block depends on the exploration run actually landing;
+the cycle-99 dispatch queued behind an older in-flight run (concurrency group
+`auto-commit-main-Strategy Exploration (Scheduled)`, `cancel-in-progress: false`), so 48336878543
+sat `pending` from 15:29Z. Cycle 101 verifies `instrument_coverage` on the published hub.
+<uncertain>: whether the CI regen's `unknown` figure matches 284 exactly — the local measurement
+is against the 14:16:30Z board; the next regen re-derives it.
