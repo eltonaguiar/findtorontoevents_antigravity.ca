@@ -170,7 +170,24 @@ jobs:
         # i.e. one test's fixture mutates the shared strategy blocklist that another
         # worker reads. This suite assumes a single process; any parallel run needs those
         # files serialised or made hermetic first. Serial is the working configuration.
-        python-version: ['3.11', '3.12']
+        # 2026-12-09: PR runs use ONE leg.
+        #
+        # The export window shows 849 runs / 14,106 min / 60.73% failure =
+        # 8,566 wasted minutes, which makes this the repo's single largest cost
+        # item. It is not a main-branch regression: the last 12 `main` runs are
+        # 5 success + 7 cancelled (latest-wins concurrency) and 0 failures; the
+        # RED verdict came from run 48284241552 on branch
+        # fix/forward-trackers-20261209. The cost is PR churn.
+        #
+        # 3.11 and 3.12 are both still run on main/push/schedule, where a
+        # genuine interpreter incompatibility would land. On a PR the 3.11 leg
+        # duplicates the same assertions against the same code, so it is the
+        # cheapest 50% of PR cost to remove.
+        #
+        # Safe against merge blocking: the active `protect main` ruleset has no
+        # required_status_checks (verified via /repos/.../rulesets), so a PR
+        # that never reports `test (3.11)` cannot be blocked by its absence.
+        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.12"]') || fromJSON('["3.11", "3.12"]') }}
 
     steps:
       - name: Checkout
