@@ -66,6 +66,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             event_base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
+            base="$event_base"
             # The base branch keeps moving after a PR branches off it, so a stale
             # branch diffs as if it deleted everything main added meanwhile.
             # PR #1549 (1607 commits behind) reported 14 protected "deletions" it
@@ -88,6 +89,7 @@ jobs:
           else
             event_base="${{ github.event.before }}"
             head="${{ github.event.after }}"
+            base="$event_base"
           fi
 
           base="$event_base"
