@@ -58,6 +58,17 @@ jobs:
       - name: Install dependencies
         run: pip install pymysql yfinance numpy
 
+      - name: Fetch dashboard_data.json from production
+        # tools/verify_system_pf.py reads audit_dashboard/data/dashboard_data.json, which is
+        # gitignored (.gitignore:222) and produced hourly by audit-dashboard.yml. Without this
+        # fetch the step printed "ERROR: .../dashboard_data.json missing" and exited 0 on every
+        # run (run 48277590561, 2026-12-09): the dashboard-vs-DB PF/WR/n verification never ran.
+        # Same fetch pattern as pick-funnel-nightly.yml / hc-parity.yml / monthly-calibrator-refit.yml.
+        run: |
+          curl -fsS --max-time 180 "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
+            -o audit_dashboard/data/dashboard_data.json \
+            || echo "::warning::dashboard_data.json fetch failed — verify_system_pf will skip this run"
+
       - name: Run Zero-PnL Detector
         env:
           DB_STOCKS_HOST: ${{ secrets.DB_STOCKS_HOST || 'mysql.50webs.com' }}
