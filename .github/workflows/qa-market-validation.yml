@@ -98,7 +98,39 @@ jobs:
               print("Adopted freshest published picks snapshot from origin/main")
           EOF
 
+      # The ledger needs a working equity quote chain. With no price-API key the chain's
+      # adapters 2-6 return None immediately, Stooq's anonymous endpoint is blocked from
+      # runner IPs and yfinance is documented-flaky here, so EVERY ticker fails and the gate
+      # goes red -- every hour, forever (comment at the env block below said exactly that).
+      # A gate that can only fail is not a gate: skip it with a loud warning and say what to
+      # set, instead of burning an hourly red.
+      - name: Preflight - price-API credentials
+        id: keys
+        run: |
+          have=0
+          for k in FINNHUB_API_KEY TIINGO_API_KEY TWELVE_DATA_API_KEY ALPHA_VANTAGE_API_KEY FMP_API_KEY; do
+            if [ -n "${!k:-}" ]; then echo "  $k: set"; have=1; else echo "  $k: MISSING"; fi
+          done
+          echo "have=$have" >> "$GITHUB_OUTPUT"
+          if [ "$have" -eq 0 ]; then
+            echo "::warning title=qa-market-validation skipped::no price-API key configured - the equity quote chain cannot resolve, so the PnL ledger gate was skipped instead of failing hourly. Set FINNHUB_API_KEY (or TIINGO_DATA/TWELVE_DATA/ALPHA_VANTAGE/FMP) to re-enable."
+            {
+              echo "### QA ledger skipped: no price-API credential"
+              echo ""
+              echo "Every equity quote would fail, so this gate cannot produce a verdict. Set one of"
+              echo "FINNHUB_API_KEY, TIINGO_API_KEY, TWELVE_DATA_API_KEY, ALPHA_VANTAGE_API_KEY, FMP_API_KEY."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY || secrets.FINNHUB }}
+          FINNHUB: ${{ secrets.FINNHUB_API_KEY || secrets.FINNHUB }}
+          TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+          ALPHA_VANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+
       - name: Run QA ledger
+        if: steps.keys.outputs.have == '1'
         run: python tools/qa_ledger.py
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
