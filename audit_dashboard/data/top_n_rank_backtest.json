@@ -1,55 +1,57 @@
 {
-  "generated_at": "2026-12-08T21:50:07.725647+00:00",
+  "generated_at": "2026-12-09T01:19:00.528118+00:00",
   "asset_class": "EQUITY",
   "top_n": 10,
   "lookback_days": 90,
   "method": "hindsight replay: rank each day's closed picks by score, take top-N, measure mean realized pnl_pct. Answers 'if I bought top-N T days ago by score, would I have been profitable?' on REALIZED outcomes only.",
   "windows": {
     "today": {
+      "days": 0,
+      "n_total_picks": 0
+    },
+    "yesterday": {
       "days": 1,
       "n_total_picks": 2,
       "mean_daily_pnl_pct": 0.058,
       "cum_pnl_pct_if_held_daily_topn": 0.058,
       "wr_pct_across_topn_picks": 100.0
     },
-    "yesterday": {
-      "days": 1,
-      "n_total_picks": 2,
-      "mean_daily_pnl_pct": 0.043,
-      "cum_pnl_pct_if_held_daily_topn": 0.043,
-      "wr_pct_across_topn_picks": 100.0
-    },
     "day_before_yesterday": {
       "days": 1,
       "n_total_picks": 3,
-      "mean_daily_pnl_pct": -0.002,
-      "cum_pnl_pct_if_held_daily_topn": -0.002,
-      "wr_pct_across_topn_picks": 33.33
+      "mean_daily_pnl_pct": 0.063,
+      "cum_pnl_pct_if_held_daily_topn": 0.063,
+      "wr_pct_across_topn_picks": 100.0
     },
     "last_7d": {
-      "days": 8,
-      "n_total_picks": 19,
-      "mean_daily_pnl_pct": 0.022,
-      "cum_pnl_pct_if_held_daily_topn": 0.173,
-      "wr_pct_across_topn_picks": 73.68
+      "days": 7,
+      "n_total_picks": 17,
+      "mean_daily_pnl_pct": 0.027,
+      "cum_pnl_pct_if_held_daily_topn": 0.192,
+      "wr_pct_across_topn_picks": 76.47
     },
     "last_30d": {
-      "days": 28,
+      "days": 27,
       "n_total_picks": 67,
-      "mean_daily_pnl_pct": 0.573,
-      "cum_pnl_pct_if_held_daily_topn": 16.049,
+      "mean_daily_pnl_pct": 0.539,
+      "cum_pnl_pct_if_held_daily_topn": 14.559,
       "wr_pct_across_topn_picks": 71.64
     },
     "all_lookback": {
       "days": 72,
-      "n_total_picks": 142,
+      "n_total_picks": 143,
       "mean_daily_pnl_pct": 1.053,
-      "cum_pnl_pct_if_held_daily_topn": 75.786,
-      "wr_pct_across_topn_picks": 72.54
+      "cum_pnl_pct_if_held_daily_topn": 75.806,
+      "wr_pct_across_topn_picks": 72.73
     }
   },
   "per_day_detail": {
     "today": {
+      "date": "2026-12-09",
+      "n_picked": 0,
+      "note": "no closed picks created on this day"
+    },
+    "yesterday": {
       "date": "2026-12-08",
       "n_picked": 2,
       "n_wins": 2,
@@ -79,16 +81,25 @@
         }
       ]
     },
-    "yesterday": {
+    "day_before_yesterday": {
       "date": "2026-12-07",
-      "n_picked": 2,
-      "n_wins": 2,
+      "n_picked": 3,
+      "n_wins": 3,
       "n_losses": 0,
       "wr_pct": 100.0,
-      "mean_pnl_pct": 0.043,
-      "cum_pnl_pct": 0.086,
+      "mean_pnl_pct": 0.063,
+      "cum_pnl_pct": 0.19,
       "profit_factor": null,
       "picks": [
+        {
+          "symbol": "TSLA",
+          "strategy": "regime_mild_bear",
+          "direction": "SHORT",
+          "score": 57.0,
+          "pnl_pct": 0.1036,
+          "status": "TP_HIT",
+          "id": "iso_regime_terminal_TSLA_5646613645"
+        },
         {
           "symbol": "TSLA",
           "strategy": "regime_mild_bear",
@@ -106,45 +117,6 @@
           "pnl_pct": 0.0136,
           "status": "TP_HIT",
           "id": "vt_equity_two_day_rsi_reversal::AAPL::2026-12-07"
-        }
-      ]
-    },
-    "day_before_yesterday": {
-      "date": "2026-12-06",
-      "n_picked": 3,
-      "n_wins": 1,
-      "n_losses": 2,
-      "wr_pct": 33.33,
-      "mean_pnl_pct": -0.002,
-      "cum_pnl_pct": -0.006,
-      "profit_factor": 0.68,
-      "picks": [
-        {
-          "symbol": "AMZN",
-          "strategy": "regime_mild_bear",
-          "direction": "SHORT",
-          "score": 57.0,
-          "pnl_pct": -0.01,
-          "status": "LOST",
-          "id": "iso_regime_terminal_AMZN_7102186808"
-        },
-        {
-          "symbol": "AMZN",
-          "strategy": "regime_mild_bear",
-          "direction": "SHORT",
-          "score": 56.0,
-          "pnl_pct": -0.01,
-          "status": "LOST",
-          "id": "iso_regime_terminal_AMZN_8817274577"
-        },
-        {
-          "symbol": "AAPL",
-          "strategy": "vt_equity_two_day_rsi_reversal",
-          "direction": "LONG",
-          "score": 47.0,
-          "pnl_pct": 0.0136,
-          "status": "TP_HIT",
-          "id": "vt_equity_two_day_rsi_reversal::AAPL::2026-12-06"
         }
       ]
     }

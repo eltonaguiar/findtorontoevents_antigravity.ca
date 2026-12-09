@@ -421,7 +421,14 @@ class PicksGenerator:
     def _save_picks(self, output: Dict):
         """Save picks to JSON file."""
         try:
-            os.makedirs(os.path.dirname(self.output_path), exist_ok=True)
+            # output_path may be a bare filename ("active_picks.json" when the
+            # GHA step runs with working-directory: genome): dirname is '' and
+            # os.makedirs('') raises FileNotFoundError: ''. That was swallowed
+            # below, so the daily picks were never written and the job stayed
+            # green. Only create a directory when there is one.
+            out_dir = os.path.dirname(self.output_path)
+            if out_dir:
+                os.makedirs(out_dir, exist_ok=True)
             try:
                 from alpha_engine.feed_hygiene import sanitize_active_picks
             except ImportError:

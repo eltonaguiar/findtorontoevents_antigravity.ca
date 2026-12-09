@@ -1,0 +1,56 @@
+name: prereg-denominator-guard
+
+# docs/strategy_hub/kyt_preregistrations.json states each family's Bonferroni
+# denominator twice: multiple_testing.family_trials, which people and gates read, and
+# the count tools/hub_prereg_forward.py derives at run time from the live test rows plus
+# multiple_testing.retired_trials_counted. They agree today (z_fade 5 = 4 active +
+# KYT-05R retired). If the retired map is dropped, renamed or goes stale while
+# family_trials stays 5, the runner derives 4, bonferroni_t moves 2.58 -> 2.50 and every
+# z_fade bar loosens by 0.08 -- with nothing failing, because no job compared the two.
+# The hourly measurement run asserts the equality too, but that fires after a registry
+# edit has landed; this fires on the edit.
+on:
+  push:
+    paths:
+      - "docs/strategy_hub/kyt_preregistrations.json"
+      - "tools/hub_prereg_forward.py"
+      - "tests/test_prereg_family_trials_binding.py"
+      - ".github/workflows/prereg-denominator-guard.yml"
+  pull_request:
+    paths:
+      - "docs/strategy_hub/kyt_preregistrations.json"
+      - "tools/hub_prereg_forward.py"
+      - "tests/test_prereg_family_trials_binding.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per edit, queued rather than cancelled: a cancelled gate is not a verdict.
+concurrency:
+  group: prereg-denominator-guard
+  cancel-in-progress: false
+
+jobs:
+  denominators:
+    runs-on: ubuntu-latest
+    # Q8 in tools/gha_quality_framework.py: every job carries a timeout.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install the runner's imports
+        # --check fetches no prices; it reads the registry, so pandas (imported here
+        # and by hub_variation_lab, which pulls yfinance at module scope) is the whole
+        # dependency set.
+        run: python3 -m pip install --quiet --disable-pip-version-check pandas yfinance pytest
+
+      - name: Declared denominator equals the computed one, per family
+        run: python3 tools/hub_prereg_forward.py --check
+
+      - name: The binding's own tests
+        run: python3 -m pytest tests/test_prereg_family_trials_binding.py -q

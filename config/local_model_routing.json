@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "updated": "2026-12-07",
+  "box": "gx10 (GB10, unified memory, Ollama :11434)",
+  "comment": [
+    "Single source of truth for which local model a role resolves to on this box.",
+    "Ollama has no global 'default model' setting, so 'default' means this file.",
+    "Read it with tools/local_model_defaults.py; gate a candidate with",
+    "tools/model_promotion_preflight.py before changing a role's model.",
+    "Evidence: updates/2026-12-07-fastest-smartest-local-model.md (gate v2, same box, same seed)."
+  ],
+  "default_role": "small_fast",
+  "roles": {
+    "small_fast": {
+      "model": "granite4:micro",
+      "title": "memory-constrained agent work",
+      "why": "Only sub-3 GB model measured to clear BUILD-READY: 11/16 knowledge, 24/27 executed code, strict JSON, both format checks, needle recovered, no degeneracy. 2.10 GB resident versus 18.56 GB for the coder - an 8.8x reduction for 4 knowledge items and 3 code asserts.",
+      "footprint_gb": 2.1,
+      "measured": {
+        "tok_s": 118.7,
+        "composite": 88.9,
+        "knowledge": "11/16",
+        "code": "24/27",
+        "json": 1,
+        "format": "2/2",
+        "needle": 1,
+        "tier": "BUILD-READY",
+        "gate_report": "reports/localmodelbench_2026-12-07/gate_v2_smart1b.json"
+      },
+      "use_for": [
+        "agent loops under memory pressure",
+        "many concurrent workers on one box",
+        "tool-calling subagents (native tool support)",
+        "summarise / classify / extract / rewrite"
+      ],
+      "not_for": [
+        "arithmetic or date reasoning (11/16 knowledge)",
+        "long multi-file refactors (2.10 GB of weights, 24/27 code)"
+      ],
+      "gate_thresholds": {
+        "tier_min": "USABLE",
+        "tok_s_min": 60.0,
+        "knowledge_min": 8,
+        "code_min": 20,
+        "json_min": 1,
+        "needle_min": 1,
+        "footprint_gb_max": 4.0
+      }
+    },
+    "balanced": {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "title": "one model for small work and decent code",
+      "why": "Best capability-per-second measured under 4 GB: composite 91.5, 12/16 knowledge, 25/27 executed code, both format checks, strict JSON, IN 3 TOKENS PER ANSWER (0.06 s). Beats granite4:micro on every capability axis at 3.3 vs 3.0 GB resident. Same family as qwen3:4b, which scored 69.1 only because thinking mode spent 468 tokens per answer - the thinking tax was the whole problem.",
+      "footprint_gb": 2.5,
+      "measured": {
+        "tok_s": 94.3,
+        "composite": 91.5,
+        "knowledge": "12/16",
+        "code": "25/27",
+        "json": 1,
+        "format": "2/2",
+        "needle": 1,
+        "tier": "BUILD-READY",
+        "gate_report": "reports/localmodelbench_2026-12-07/gate_v2_qwen4b_instruct.json"
+      },
+      "use_for": [
+        "when granite4:micro's 11/16 is not enough but a 19 GB coder is not affordable",
+        "structured extraction and classification that must be exactly right on format",
+        "code completion short of full multi-file refactors"
+      ],
+      "not_for": [
+        "strict memory budgets (3.3 GB resident vs 3.0 GB for the default)",
+        "anything already answered correctly by the 2.10 GB default"
+      ],
+      "gate_thresholds": {
+        "tier_min": "BUILD-READY",
+        "tok_s_min": 60.0,
+        "knowledge_min": 10,
+        "code_min": 22,
+        "json_min": 1,
+        "needle_min": 1,
+        "footprint_gb_max": 6.0
+      }
+    },
+    "heavy_code": {
+      "model": "qwen3-coder:30b-top6",
+      "title": "heavy coding",
+      "why": "Top-6-expert build of the 30B coder: +15.2% throughput over the stock 8-expert tag (99.6 -> 114.8 tok/s) for one knowledge item, with all 27 code asserts still passing. Same 18.56 GB blob size as the stock tag.",
+      "footprint_gb": 18.56,
+      "measured": {
+        "tok_s": 114.8,
+        "composite": null,
+        "knowledge": "15/16",
+        "code": "27/27",
+        "json": 1,
+        "format": "2/2",
+        "needle": 1,
+        "tier": "BUILD-READY",
+        "gate_report": "reports/localmodelbench_2026-12-07/gate_v2.json"
+      },
+      "use_for": [
+        "multi-file edits and refactors",
+        "code review where exactness matters",
+        "anything where 27/27 executed asserts is the bar"
+      ],
+      "not_for": [
+        "many concurrent workers (18.56 GB per resident copy)",
+        "cases where the 2.10 GB model already answers correctly"
+      ],
+      "gate_thresholds": {
+        "tier_min": "BUILD-READY",
+        "tok_s_min": 80.0,
+        "knowledge_min": 13,
+        "code_min": 27,
+        "json_min": 1,
+        "needle_min": 1,
+        "footprint_gb_max": 24.0
+      }
+    }
+  },
+  "rejected": {
+    "qwen3.5:35b-a3b": "Ties top-6 exactly (98.4 composite, 15/16, 27/27) but costs 22 GB instead of 18.56 GB and runs 87.9 vs 114.8 tok/s. Strictly dominated.",
+    "qwen3:30b-a3b": "85.2 tok/s, 14/16, 24/27, and 0/2 on format compliance with 265 tokens per answer - thinking-bound.",
+    "gpt-oss:20b": "60.5 tok/s, 14/16, 27/27, but 0/2 format and 1.39 s per answered question.",
+    "llama3.2:1b": "209.0 tok/s but 5/16 knowledge and 22/27 code - fast and wrong on arithmetic.",
+    "gemma3:1b": "235.0 tok/s, 7/16 knowledge, fails strict JSON - TOY.",
+    "qwen3:4b": "14/16 knowledge but thinking-bound: 468 tokens and 6.5 s per answered question, 0 on strict JSON. Superseded by qwen3:4b-instruct-2507 (role balanced), which is the same size without the thinking tax: 91.5 composite at 0.06 s/answer.",
+    "qwen3-coder:30b": "Superseded by the top-6 tag on the same blob size; kept only as the 16/16 knowledge option."
+  }
+}

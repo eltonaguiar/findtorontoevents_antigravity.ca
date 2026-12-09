@@ -13,6 +13,10 @@ on:
 
 # Serialize overlapping runs — back-to-back pushes to quality_gates.py
 # otherwise spawn racing emit jobs that collide on `git push`.
+
+permissions:
+  contents: read
+
 concurrency:
   group: gate-config-emit
   cancel-in-progress: false

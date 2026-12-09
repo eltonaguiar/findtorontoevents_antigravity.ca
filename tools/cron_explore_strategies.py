@@ -114,15 +114,37 @@ def main():
     run([
         sys.executable, "-c",
         """
-import yfinance as yf, urllib.request, csv, os
+import yfinance as yf, urllib.request, csv, os, json
 # ETFs / equities / forex / crypto
-for sym, name in [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT','TLT'),
-                   ('HYG','HYG'),('LQD','LQD'),('IEF','IEF'),('SHY','SHY'),
-                   ('AAPL','AAPL'),('MSFT','MSFT'),('NVDA','NVDA'),
-                   ('EURUSD=X','EURUSD=X'),('GBPUSD=X','GBPUSD=X'),('USDJPY=X','USDJPY=X'),('AUDUSD=X','AUDUSD=X'),
-                   ('BTC-USD','BTC-USD'),('ETH-USD','ETH-USD'),('SOL-USD','SOL-USD'),('DOGE-USD','DOGE-USD'),
-                   ('CL=F','CL_F'),('GC=F','GC_F'),('HG=F','HG_F'),('NG=F','NG_F'),('SI=F','SI_F'),
-                   ('^VIX','VIX'),('^VIX3M','VIX3M'),('VXX','VXX'),('^GSPC','SPX')]:
+_pairs = [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT','TLT'),
+          ('HYG','HYG'),('LQD','LQD'),('IEF','IEF'),('SHY','SHY'),
+          ('AAPL','AAPL'),('MSFT','MSFT'),('NVDA','NVDA'),
+          ('EURUSD=X','EURUSD=X'),('GBPUSD=X','GBPUSD=X'),('USDJPY=X','USDJPY=X'),('AUDUSD=X','AUDUSD=X'),
+          ('BTC-USD','BTC-USD'),('ETH-USD','ETH-USD'),('SOL-USD','SOL-USD'),('DOGE-USD','DOGE-USD'),
+          ('CL=F','CL_F'),('GC=F','GC_F'),('HG=F','HG_F'),('NG=F','NG_F'),('SI=F','SI_F'),
+          ('^VIX','VIX'),('^VIX3M','VIX3M'),('VXX','VXX'),('^GSPC','SPX')]
+# Every buy-and-hold series DECLARED in tools/class_benchmarks.json must be fetched here,
+# because tools/strategy_hub.py's class_benchmark_gate is fail-closed: an unloadable class
+# panel makes the regen exit 1 BEFORE writing the hub. 2026-12-08T12:15Z..2026-12-09T01:23Z
+# ES=F (FUTURES) and IWC (PENNY) were declared in the map but absent from this hand-written
+# list, so every scheduled regen failed, no hub was written, and the gates above read the
+# unchanged file as canonical - the published board froze for 13h while runs reported success.
+# Derive the remainder from the map so a new class can never be added without its panel.
+_have = set(_s for _s, _n in _pairs)
+try:
+    with open('tools/class_benchmarks.json', encoding='utf-8') as _fh:
+        _cbmap = json.load(_fh)
+    for _cls, _v in (_cbmap.get('classes') or {}).items():
+        _sym = _v.get('series')
+        if not _sym or _sym in _have:
+            continue
+        _panel = str(_v.get('panel') or ('%s_1d.csv' % _sym)).replace('_1d.csv', '')
+        _pairs.append((_sym, _panel))
+        _have.add(_sym)
+        print('  class panel added from map: %s -> %s_1d.csv' % (_cls, _panel))
+except Exception as _e:
+    print('  class_benchmarks.json unreadable: %s' % _e)
+for sym, name in _pairs:
     try:
         d = yf.download(sym, period='max', interval='1d', progress=False, auto_adjust=False)
         if d is not None and len(d):

@@ -6,6 +6,9 @@ on:
     - cron: '3 15 * * 1,4'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

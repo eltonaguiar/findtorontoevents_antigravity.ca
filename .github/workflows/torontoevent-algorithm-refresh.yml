@@ -1,9 +1,20 @@
 # Auto-refresh Algorithm Competition data and deploy to torontoevent.net
+#
+# 2026-12-08: the backtester this workflow exists for,
+# STOCKS/competition/run_competition.py, is NOT on main. It was lost in the
+# 2026-05-23 history strip (INCIDENT #126) and only survives in
+# findtorontoevents_antigravity.ca-archive-2026-05-23. The old guard
+# (`if [ -f ... ]` + ::warning) made every scheduled run a green no-op that
+# still claimed a runner slot, and the missing results file then skipped the
+# slim-JSON and FTP steps as well - three green steps that published nothing.
+# The cron is off and a hard preflight now fails a dispatch in seconds.
+# Revive: restore the script from the pre-strip archive, then uncomment the
+# schedule below.
 name: "[torontoevent.net] Algorithm Competition Refresh"
 
 on:
-  schedule:
-    - cron: '58 10 * * 0'  # Every Sunday at 10:00 UTC (5:00 AM EST)
+  # schedule:
+  #   - cron: '58 10 * * 0'  # Every Sunday at 10:00 UTC (5:00 AM EST)
   workflow_dispatch:       # Manual trigger
 
 permissions:
@@ -23,6 +34,15 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
+      # Fail in seconds, before pip, if the only script this workflow runs is
+      # absent. Replaces a shell guard that turned the run green-but-empty.
+      - name: Preflight - the backtester script must exist
+        run: |
+          if [ ! -f STOCKS/competition/run_competition.py ]; then
+            echo "::error title=missing-script::STOCKS/competition/run_competition.py is not in this repo (lost in the 2026-05-23 history strip, INCIDENT #126). Nothing here can refresh competition data without it. Restore it from findtorontoevents_antigravity.ca-archive-2026-05-23 and re-enable the schedule, or delete this workflow."
+            exit 1
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -33,19 +53,14 @@ jobs:
         run: pip install yfinance pandas numpy
 
       - name: Run competition backtester
-        run: |
-          if [ -f STOCKS/competition/run_competition.py ]; then
-            python3 STOCKS/competition/run_competition.py
-          else
-            echo "::warning title=missing-script::STOCKS/competition/run_competition.py was lost in the 2026-05-23 history strip (INCIDENT #126) — restore from a pre-strip clone. Skipping backtest so this scheduled workflow stops hard-failing daily."
-          fi
+        run: python3 STOCKS/competition/run_competition.py
         timeout-minutes: 10
 
       - name: Create slim JSON for dashboard
         run: |
           if [ ! -f STOCKS/competition/competition-results.json ]; then
-            echo "::warning title=missing-results::competition-results.json absent (backtester skipped) — keeping existing competition-slim.json"
-            exit 0
+            echo "::error title=missing-results::the backtester ran but produced no competition-results.json, so there is nothing to publish. Failing instead of keeping the stale competition-slim.json and reporting green."
+            exit 1
           fi
           python3 -c "
           import json, os, math

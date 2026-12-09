@@ -14,6 +14,9 @@ concurrency:
   group: hyro-daily
   cancel-in-progress: true
 
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
 jobs:
   hyro:
     runs-on: ubuntu-latest
@@ -29,6 +32,7 @@ jobs:
       - name: Hyro filter (live dashboard → hyrotrader_picks.json)
         env:
           GITHUB_ACTIONS: 'true'
+          PYTHONPATH: '.'
         run: |
           python tools/hyro_filter_from_dashboard.py \
             --daily-used 0 --overall-used 0 --trading-days 0 \

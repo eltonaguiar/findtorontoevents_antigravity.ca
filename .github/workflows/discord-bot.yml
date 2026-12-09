@@ -1,16 +1,29 @@
 name: Discord Bot  Persistent
 # Keeps the Discord bot alive so !fc-pro and other commands work on-demand.
 # GitHub Actions max is 6h per job. We run 5h 50m then dispatch a restart.
+#
+# PAUSED 2026-12-09T01:10Z by owner request.
+# This workflow is an always-on Discord gateway client implemented as a chain of 5h40m
+# GitHub-hosted sessions. Measured cost: 343.6 minutes PER RUN, 33 runs in the window,
+# 11,338 minutes = 7.2% of the whole fleet's runner time, at 0% failure rate - so no
+# failure metric ever surfaces it. It also has a blind window on every hand-off.
+#
+# Paused two ways, both reversible without a code change:
+#   1. the cron is commented out, so it no longer chains sessions by itself, and
+#   2. the job is gated on the repository variable DISCORD_BOT_ENABLED.
+# To resume: set the repo variable DISCORD_BOT_ENABLED=true (Settings -> Variables) and
+# re-enable the cron below. To keep it off but still runnable on demand, leave the cron
+# commented and set the variable only while you manually dispatch.
 
 on:
   workflow_dispatch:
-  schedule:
-    # Restart every 6 hours as safety net (in case self-restart fails)
-    - cron: '7 */6 * * *'
+  # schedule:
+  #   # Restart every 6 hours as safety net (in case self-restart fails)
+  #   - cron: '7 */6 * * *'
 
 concurrency:
   group: discord-bot
-  cancel-in-progress: false  # was true — bot runs 6h but kept getting killed by the next cron trigger
+  cancel-in-progress: false  # was true - bot runs 6h but kept getting killed by the next cron trigger
 
 permissions:
   actions: write
@@ -18,6 +31,9 @@ permissions:
 
 jobs:
   run-bot:
+    # Paused: unset repo variable -> job is skipped, no runner is allocated, and the
+    # self-restart step below never fires because it lives inside this job.
+    if: ${{ vars.DISCORD_BOT_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355  # 5h 55m (under GitHub's 6h limit)
 
