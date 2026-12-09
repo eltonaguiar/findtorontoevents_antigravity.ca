@@ -321,6 +321,12 @@ def test_index_only_fetch_is_shallow(repositories, runner, monkeypatch):
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
 
     # The knob must actually reach git: two values, two different calls.
+    # The git wrapper appends to ONE log for the whole test (CALL_LOG is wired once
+    # in the fixture), so without truncating it the second run's fetch list still
+    # carries the first run's --depth=1 call and the negative assertion below can
+    # never hold. Observed on ci-tests run 48336853557 (attempt 1 and 2): the list
+    # contained both '--depth=1 ... origin main' and '--depth=2 ... origin main'.
+    calls.write_text("", encoding="utf-8")
     result2, _, calls2 = runner(worker, SAFE_COMMIT_FETCH_DEPTH="2")
     assert result2.returncode == 0, result2.stdout + result2.stderr
     fetch2 = [line for line in calls2.read_text().splitlines() if line.startswith("fetch")]
