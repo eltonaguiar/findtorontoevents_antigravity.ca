@@ -1,4 +1,4 @@
-# `now-scanner.yml`: duplicate top-level `env:` key (main red)
+# Two `main` reds: duplicated `env:` in now-scanner.yml, and stale action pins
 
 Date: 2026-12-09
 Commit under repair: `4097f5d3807a8` — "fix(gha): put the repo root on sys.path for `python path/to/script.py` steps (v2) (#1728)"
@@ -66,6 +66,26 @@ $ python3 tools/check_workflow_pythonpath.py
 repo-package-as-script guard: 640 invocation(s) checked, 0 violation(s)
 $ python3 -m pytest tests/test_workflow_pythonpath.py -q
 13 passed
+```
+
+## Second, previously masked red: pin floor ratchet
+
+With the YAML syntax error gone, `actionlint`'s next step ran for the first time in three
+commits and failed:
+
+```
+E  AssertionError: Workflow action pins below the fleet floor:
+E      .github/workflows/prereg-denominator-guard.yml:40 pins actions/checkout@v6 (floor v7)
+E      .github/workflows/prereg-denominator-guard.yml:42 pins actions/setup-python@v6 (floor v7)
+```
+
+`tests/test_action_pin_baseline.py` ratchets every `uses:` to `MIN_MAJOR`
+(`actions/checkout: 7`, `actions/setup-python: 7`); that one workflow was never bumped. Both
+pins are now `@v7`, matching the 434 other `actions/checkout` uses in the fleet.
+
+```
+$ python3 -m pytest tests/test_action_pin_baseline.py -q
+9 passed
 ```
 
 ## Note on the earlier pythonpath red
