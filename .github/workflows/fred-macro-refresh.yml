@@ -5,6 +5,14 @@ on:
   schedule:
     - cron: '57 */6 * * *'  # every 6 hours
   workflow_dispatch:
+    inputs:
+      probe_fred_csv:
+        description: >-
+          Measure the Actions-egress round-trip of the keyless FRED endpoints
+          (fredgraph.csv and data/<SERIES>.txt) before the refresh, then stop.
+          Used to tune FRED_CSV_PROBE_RETRY_TIMEOUT_S from a measurement.
+        type: boolean
+        default: false
 
 # The default GITHUB_TOKEN is read-only without this, so the "Commit if
 # changed" git push fails 403. (The FRED API 400s in the fetch step are
@@ -29,14 +37,40 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
+        if: ${{ !inputs.probe_fred_csv }}
         run: pip install requests
 
+      - name: Measure keyless FRED round-trip from Actions egress
+        # Tuning aid for FRED_CSV_PROBE_RETRY_TIMEOUT_S: the 2026-12-09 03:19Z
+        # scheduled scan probed fredgraph.csv at 8s, retried at 30s, and timed
+        # out both times, so "slow" vs "blocked" cannot be told apart from the
+        # scan log alone. Dispatch with probe_fred_csv=true to print the real
+        # timings; the refresh steps below are skipped in that mode.
+        if: inputs.probe_fred_csv
+        run: |
+          urls=(
+            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10Y2Y&cosd=2025-12-01&coed=2026-12-09"
+            "https://fred.stlouisfed.org/data/T10Y2Y.txt"
+            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL&cosd=2025-12-01&coed=2026-12-09"
+          )
+          for url in "${urls[@]}"; do
+            for i in 1 2; do
+              out=$(curl -sS -o /dev/null --max-time 120 \
+                -w 'http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} ttfb=%{time_starttransfer} total=%{time_total} bytes=%{size_download}' \
+                -H 'User-Agent: Mozilla/5.0' "$url" 2>&1)
+              rc=$?
+              echo "PROBE try${i} rc=${rc} :: ${url} :: ${out}"
+            done
+          done
+
       - name: Fetch FRED macro indicators
+        if: ${{ !inputs.probe_fred_csv }}
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python tools/fred_macro_sidecar.py
 
       - name: Commit if changed
+        if: ${{ !inputs.probe_fred_csv }}
         run: |
           if [ -f .github/scripts/safe_commit_push.sh ]; then
             bash .github/scripts/safe_commit_push.sh "auto: FRED macro context refresh $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" tools/data/fred_macro_context.json
