@@ -24,17 +24,20 @@ jobs:
       - name: Install lftp
         run: sudo apt-get install -y lftp
 
+      - name: Compute weekly mirror cache bucket
+        id: mirror-week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Restore previous mirror tree (incremental pulls)
-        # 2026-11-15: every run began with an EMPTY /tmp/site_mirror on a fresh
-        # runner, so each 6-hourly run re-downloaded the entire tree from FTP and
-        # could never catch up (run 43695030179: 15,225 transfers in 30 min =
-        # 507 files/min; 23,898 files need ~47 min). Caching the tree makes every
-        # pull after the first an incremental one. Key includes run_id so a new
-        # cache entry is always saved; restore-keys picks the newest previous one.
+        # 2026-11-15: caching /tmp/site_mirror makes pulls incremental instead of
+        # re-downloading 23k+ files from FTP.
+        # 2026-12-09: switched key from github.run_id (539 MB written 4x/day =
+        # 15 GB/week churn evicting main pip caches under the 10 GB repo cap) to
+        # an ISO-week bucket (1 write/week; restore-keys still picks the newest).
         uses: actions/cache@v6
         with:
           path: /tmp/site_mirror
-          key: site-mirror-${{ github.run_id }}
+          key: site-mirror-${{ steps.mirror-week.outputs.week }}
           restore-keys: |
             site-mirror-
 
