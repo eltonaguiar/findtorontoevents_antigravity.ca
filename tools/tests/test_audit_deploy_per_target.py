@@ -62,9 +62,15 @@ def deploy_code(deploy_step):
     """The embedded python3 heredoc, exactly as GitHub will run it."""
     body = deploy_step["run"]
     lines = body.splitlines()
-    assert lines[0].strip() == "python3 - <<'PYEOF'", lines[0]
+    # Locate the heredoc opener instead of assuming line 0. A wall-clock budget
+    # comment was added above it on 2026-12-09 and all eight tests in this module
+    # then failed at setup -- the fixture was asserting on a comment, not on the
+    # thing it means to assert (that the step body is a python3 heredoc).
+    openers = [i for i, line in enumerate(lines) if line.strip() == "python3 - <<'PYEOF'"]
+    assert len(openers) == 1, f"expected one heredoc opener, found {len(openers)}"
+    start = openers[0]
     end = max(i for i, line in enumerate(lines) if line == "PYEOF")
-    return "\n".join(lines[1:end])
+    return "\n".join(lines[start + 1:end])
 
 
 def test_deploy_step_fails_when_a_target_fails(deploy_step):
