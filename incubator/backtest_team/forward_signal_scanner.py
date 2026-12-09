@@ -2562,6 +2562,11 @@ def scan_for_signals():
     enforce_registry_files()
 
     new_signals = 0
+    # 2026-12-09 (t_83bd24c8): "SKIP — could not load" used to drop a registry
+    # entry with no class name, no path and no count, so a run that loaded 0 of N
+    # strategies still printed SCAN COMPLETE and exited 0. Name every skip and
+    # make a total load failure fatal.
+    skipped_load = []
 
     for class_name, info in TIER1_STRATEGIES.items():
         print(f"\n[{class_name}]")
@@ -2569,7 +2574,8 @@ def scan_for_signals():
         # Load strategy
         cls = load_strategy_class(class_name, info["file"])
         if cls is None:
-            print("  SKIP — could not load")
+            skipped_load.append((class_name, info.get("file", "?")))
+            print(f"  SKIP — could not load {class_name} ({info.get('file', '?')})")
             continue
 
         # Determine which symbols to scan (best pair + all passed pairs)
@@ -2680,6 +2686,20 @@ def scan_for_signals():
                 f"           TP: ${tp:,.2f} (+{tp_pct:.2f}%)  SL: ${sl:,.2f} (-{sl_pct:.2f}%)"
             )
             print(f"           Confidence: {confidence:.0%}  Reason: {reason[:60]}")
+
+    loaded = len(TIER1_STRATEGIES) - len(skipped_load)
+    if skipped_load:
+        print(
+            f"::warning::forward-signal-scanner skipped {len(skipped_load)}/{len(TIER1_STRATEGIES)} "
+            "registered strategies: "
+            + ", ".join(f"{c} ({f})" for c, f in skipped_load)
+        )
+    if loaded == 0:
+        print(
+            f"::error::forward-signal-scanner loaded 0/{len(TIER1_STRATEGIES)} registered strategies "
+            "- registry paths do not match this checkout; a run that scans nothing must not be green"
+        )
+        raise SystemExit(1)
 
     print(f"\n{'=' * 70}")
     print(f"SCAN COMPLETE — {new_signals} new signals recorded")
