@@ -49,6 +49,17 @@ jobs:
           update-environment: true
           python-version: "3.11"
 
+      # torch is a ~200 MB wheel and this workflow had NO pip cache, so every one of
+      # its 199 runs re-downloaded it. Keyed on the package spec below, not on run_id:
+      # bump the -v1 suffix when the install line changes.
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-baby-strat-${{ runner.os }}-torch-cpu-py311-v1
+          restore-keys: |
+            pip-baby-strat-${{ runner.os }}-
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
