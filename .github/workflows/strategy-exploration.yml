@@ -35,6 +35,19 @@ jobs:
         run: |
           pip install -q yfinance pandas numpy requests
 
+      - name: Class panel basis pins — a panel may not change price basis
+        # Every benchmark on the board is measured on ONE price basis (price-only
+        # closes, yfinance auto_adjust=False). A dividend-adjusted panel is a
+        # different basis and lifts a dividend payer's annualised baseline by ~its
+        # yield, which is not visible in the row - only in the benchmark number.
+        # On 2026-12-09 the IWC panel was the one adjusted panel among seven; the
+        # PC-09 anchor had been pinned to it (10.7 vs 9.41 price-only), so every
+        # regen produced 9.4, the anchor gate refused the hub, and the board froze
+        # at 2026-12-08T12:15:39Z for 12h while runs concluded green. This check is
+        # offline (it reads the committed panels) and fails in a second, before the
+        # 30-minute regen, naming the panel whose first bar moved.
+        run: python3 tools/check_class_panel_pins.py
+
       - name: Run exploration
         # No secrets needed: FRED and Binance are public endpoints. An `env:`
         # key with only comments under it is not a mapping, which makes the
