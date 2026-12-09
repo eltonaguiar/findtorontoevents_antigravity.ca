@@ -250,3 +250,16 @@ jobs:
             echo "::error title=hub not regenerated::strategies_hub.json was not rewritten this run - the regen step failed before writing and the gates masked it; the published board did not move"
             exit 1
           fi
+          # 2026-12-09: the commit step publishes the hub only when the gate
+          # certifies it (hub_canonical). When it does not, the commit step says
+          # "Stale hub blocked" and publishes everything else - and this verdict
+          # read that as a pass. Measured: runs 48129038238 (18:20Z), 48197535595
+          # (00:36Z) and 48222099705 (03:35Z) all concluded SUCCESS with
+          # hub_canonical=false, so the board sat at 2026-12-08T13:44Z for 19h
+          # across three green runs. regen_ok only says the file was rewritten;
+          # it does not say it was published. Fail on the flag that decides
+          # publication.
+          if [ "${{ steps.gate.outputs.hub_canonical }}" != "true" ]; then
+            echo "::error title=hub not published::the regen rewrote strategies_hub.json but the anchor/evidence gate did not certify it, so the commit step refused to publish it and the board stayed on its previous commit. A green run here means the board froze, not that it advanced."
+            exit 1
+          fi
