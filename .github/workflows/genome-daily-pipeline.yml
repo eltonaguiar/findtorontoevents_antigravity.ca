@@ -216,13 +216,16 @@ jobs:
           pip install yfinance 2>/dev/null || true
           python genome/dna_winner_mutations.py --interval 1h --output genome/data/dna_winner_picks.json || echo "::warning::DNA winner mutations failed"
 
-      - name: Run MACD DNA Mutations
-        run: |
-          python genome/dna_macd_mutations.py --interval 1h --output genome/data/macd_mutation_picks.json || echo "::warning::MACD mutations failed"
-
-      - name: Run DNA Pumpwatch Mutations
-        run: |
-          python genome/dna_pumpwatch_mutations.py --interval 1h --output genome/data/pumpwatch_mutation_picks.json || echo "::warning::Pumpwatch mutations failed"
+      # 2026-12-08: the "MACD DNA Mutations" and "DNA Pumpwatch Mutations" steps
+      # were REMOVED. Both named scripts that have never existed on main
+      # (genome/dna_macd_mutations.py, genome/dna_pumpwatch_mutations.py) and
+      # were masked with `|| echo "::warning::..."`, so each of the ~8 runs/day
+      # reported green while genome/data/macd_mutation_picks.json and
+      # genome/data/pumpwatch_mutation_picks.json stayed frozen. No replacement
+      # producer exists in the tree, so there is nothing to point the steps at.
+      # They are still staged by "Commit picks" and still consumed by
+      # forward-tracking-v2.yml; failing loudly here would turn a 3-hourly
+      # pipeline red 8x/day over work nobody has written.
 
       - name: Run DNA Signal Engine Mutations
         run: |
