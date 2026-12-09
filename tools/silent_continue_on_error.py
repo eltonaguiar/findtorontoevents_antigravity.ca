@@ -40,8 +40,24 @@ def opt_out_lines(raw: str) -> set[int]:
     return {i for i, line in enumerate(raw.splitlines(), 1) if OPT_OUT.search(line)}
 
 
-def silence_key(path: str, job: str, idx: int) -> str:
-    return f"{path}::{job}::{idx}"
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")[:60]
+
+
+def silence_key(path: str, job: str, name: str, idx: int, duplicate: bool = False) -> str:
+    """Identity of a silent step.
+
+    Keyed on the step NAME, not its index: inserting a step above a pinned one used to
+    shift every later index, so the baseline went stale and the gate failed on a change
+    that introduced no new silent step at all (2026-12-09: adding two cache steps to
+    baby-strat-forward-paper invalidated five pins). A name is stable across insertions.
+    Steps with no name, or jobs that repeat a name, fall back to the index so the key
+    stays unique - those are the only cases that can still shift.
+    """
+    slug = _slug(name)
+    if slug and not duplicate:
+        return f"{path}::{job}::{slug}"
+    return f"{path}::{job}::{'#' + slug if slug else 'unnamed'}::{idx}"
 
 
 def step_annotates(step: dict) -> bool:
@@ -58,6 +74,7 @@ def scan(root: str):
     silent entries are dicts: {key, file, job, idx, name, uses}.
     """
     silent, annotated, errors = [], 0, []
+    cand = []
     if not os.path.isdir(root):
         return silent, annotated, [f"{root} is not a directory"]
     for name in sorted(os.listdir(root)):
@@ -92,10 +109,17 @@ def scan(root: str):
                     # debt, but it is never inferred.
                     annotated += 1
                     continue
-                silent.append({"key": silence_key(name, job_name, idx),
-                               "file": name, "job": job_name, "idx": idx,
-                               "name": str(step.get("name") or "")[:80],
-                               "uses": str(step.get("uses") or "")[:60]})
+                cand.append({"file": name, "job": job_name, "idx": idx,
+                             "name": str(step.get("name") or "")[:80],
+                             "uses": str(step.get("uses") or "")[:60]})
+    seen = {}
+    for c in cand:
+        k = (c["file"], c["job"], _slug(c["name"]))
+        seen[k] = seen.get(k, 0) + 1
+    for c in cand:
+        dup = bool(_slug(c["name"])) and seen[(c["file"], c["job"], _slug(c["name"]))] > 1
+        c["key"] = silence_key(c["file"], c["job"], c["name"], c["idx"], duplicate=dup)
+        silent.append(c)
     return silent, annotated, errors
 
 
