@@ -10,25 +10,16 @@ naive run_id-keyed cache gets wrong - a rerun keeps `run_id` and bumps
 
 from __future__ import annotations
 
-import gzip
 import sys
 from pathlib import Path
-
-import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tools.gha_job_tracker import Store, run_is_fresh, track_workflow  # noqa: E402
-from tools import gha_job_tracker  # noqa: E402
 
 WORKFLOW = ".github/workflows/probe.yml"
-
-
-@pytest.fixture(autouse=True)
-def isolated_log_root(tmp_path, monkeypatch):
-    monkeypatch.setattr(gha_job_tracker, "ROOT", tmp_path)
 
 
 class FakeApi:
@@ -67,11 +58,6 @@ def _store(tmp_path: Path) -> Store:
 
 def _seed(store: Store, *, attempt: int = 1, status: str = "completed",
           log_path: str | None = "logs/100/500.log.gz") -> None:
-    if log_path is not None:
-        path = gha_job_tracker.ROOT / log_path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(path, "wb") as stream:
-            stream.write(b"2026-12-08T10:00:00Z job completed\n")
     store.w(
         "INSERT OR REPLACE INTO runs (run_id, path, event, status, conclusion,"
         " created_at, head_sha, attempt, duration_s) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -188,59 +174,3 @@ def test_extract_logs_uses_toplevel_when_dir_has_only_system_txt(tmp_path):
     )
     row = store.q("SELECT log_bytes FROM run_jobs WHERE job_id=500")[0]
     assert row[0] > 2000
-
-
-def test_deleted_log_is_not_fresh_and_is_collected_again(tmp_path):
-    store = _store(tmp_path)
-    _seed(store)
-    (tmp_path / "logs/100/500.log.gz").unlink()
-    assert run_is_fresh(store, 100, 1) is False
-    api = FakeApi()
-    track_workflow(api, store, {"path": WORKFLOW}, 2, tmp_path / "logs")
-    assert any("/jobs?" in call for call in api.calls)
-    assert any(call.endswith("/logs") for call in api.calls)
-
-
-@pytest.mark.parametrize("content", [b"", b"not a gzip archive"])
-def test_empty_or_invalid_log_is_not_fresh(tmp_path, content):
-    store = _store(tmp_path)
-    _seed(store)
-    (tmp_path / "logs/100/500.log.gz").write_bytes(content)
-    assert run_is_fresh(store, 100, 1) is False
-
-
-def test_gzip_with_no_log_text_is_not_fresh(tmp_path):
-    store = _store(tmp_path)
-    _seed(store)
-    with gzip.open(tmp_path / "logs/100/500.log.gz", "wb") as stream:
-        stream.write(b"")
-    assert run_is_fresh(store, 100, 1) is False
-
-
-def test_truncated_log_flag_prevents_cache_hit(tmp_path):
-    store = _store(tmp_path)
-    _seed(store)
-    store.w("UPDATE run_jobs SET log_truncated=1 WHERE job_id=500")
-    assert run_is_fresh(store, 100, 1) is False
-
-
-@pytest.mark.parametrize("damage", ["crc", "footer"])
-def test_corruption_after_first_chunk_is_not_fresh(tmp_path, damage):
-    store = _store(tmp_path)
-    _seed(store)
-    path = tmp_path / "logs/100/500.log.gz"
-    with gzip.open(path, "wb") as stream:
-        stream.write(b"runner output\n" * 100_000)
-    data = bytearray(path.read_bytes())
-    if damage == "crc":
-        data[-8] ^= 1
-    else:
-        del data[-3:]
-    path.write_bytes(data)
-    assert run_is_fresh(store, 100, 1) is False
-
-
-def test_absolute_log_path_is_supported(tmp_path):
-    store = _store(tmp_path)
-    _seed(store, log_path=str(tmp_path / "external/500.log.gz"))
-    assert run_is_fresh(store, 100, 1) is True

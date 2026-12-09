@@ -2010,11 +2010,18 @@ def _panel_ohlc(symbol):
     except Exception:
         path = None
     if not path:
-        for cand in (sym, sym.replace("=", "_"), sym.replace("=", "")):
-            q = os.path.join(_PANEL_DIR, cand + "_1d.csv")  # panel-filename-ok: fallback only when panel_file finds nothing
-            if os.path.exists(q):
-                path = q
-                break
+        # Do NOT re-derive a filename here. panel_paths.candidates() already tries the
+        # sanitised `sym.replace("=", "_")` spelling and panel_file() returns the one with
+        # the MOST history, so guessing a name by existence order can only select a
+        # shorter panel (EURUSD_X_1d.csv, 1,300 rows, 2021+ instead of EURUSD=X_1d.csv,
+        # 5,971 rows, 2003+) and silently mis-price the fill. The one spelling the
+        # resolver does not generate is the `=`-stripped one, so ask it for that.
+        stripped = sym.replace("=", "")
+        if stripped and stripped != sym:
+            try:
+                path = panel_file(stripped, _PANEL_DIR)
+            except Exception:
+                path = None
     series = None
     if path:
         series = {}
@@ -6056,51 +6063,6 @@ def money_readiness(rows):
     return out
 
 
-def _row_data_source(s):
-    """The instrument declaration a row makes OUTSIDE its per-trade ledger.
-
-    Submissions routinely declare `data_source` ("yfinance daily OHLC (TLT, HYG,
-    IEF, SHY, ^TNX)") while the ledger rows carry no symbol, so the instrument is
-    stated by the row and merely unstamped per fill. That distinction is what the
-    coverage block lost: it called such fills "unrecoverable from the ledger" even
-    when the row itself named the instruments. This returns the declaration text
-    verbatim (never parsed, never turned into symbols) or None.
-    """
-    for holder in (s, s.get("evidence") or {}):
-        if not isinstance(holder, dict):
-            continue
-        for key in ("instrument", "instruments", "universe", "data_source"):
-            v = holder.get(key)
-            if isinstance(v, (list, tuple)):
-                v = ", ".join(str(x) for x in v if str(x).strip())
-            if isinstance(v, str) and v.strip():
-                return v.strip()
-    return None
-
-
-_INSTR_RE = re.compile(r"\^?[A-Z]{1,6}(?:=[A-Z]{1,2})?")
-_INSTR_STOP = {"OHLC", "YAHOO", "YFINANCE", "CACHED", "REAL", "EXCHANGE",
-               "BARS", "DAILY", "DATA", "PRICE", "CLOSE", "OPEN", "HIGH", "LOW"}
-
-
-def _declared_tickers(text):
-    """Ticker-like tokens named by a row's instrument declaration.
-
-    Pattern-matched only - these are NOT validated symbols and nothing is priced
-    from them. They exist so a reader can see which instruments a row claims
-    without the claim being mistaken for a per-fill stamp.
-    """
-    out = []
-    for m in _INSTR_RE.finditer(text or ""):
-        tok = m.group(0)
-        base = tok.lstrip("^").split("=")[0]
-        if len(base) < 2 or base in _INSTR_STOP:
-            continue
-        if tok not in out:
-            out.append(tok)
-    return out
-
-
 def instrument_coverage(rows):
     """How many per-trade fills carry a resolvable instrument, in three states.
 
@@ -6110,25 +6072,15 @@ def instrument_coverage(rows):
     whose own record names BOTH legs in `symbol_legs` - the instrument is known,
     it is simply not a single ticker. Naming the states in the artifact is what
     stops that ambiguity: a fill is `named` (its own symbol), `pair_legs` (no
-    single symbol but symbol_legs/legs names both legs), or `unknown` (neither, so
-    the ledger alone cannot price it).
-
-    An `unknown` fill is NOT automatically unattributed: its row may declare its
-    instruments (data_source / instrument / universe). Those fills are still
-    `unknown` for price testing - a declaration is not a fill stamp, and this
-    block never turns a declaration into a symbol - but they are counted and named
-    separately (`unknown_row_declared` + `unknown_row_declarations`) so a reader
-    can tell "the engine states its instruments, it just does not stamp them" from
-    "nothing on the board says what this traded".
+    single symbol but symbol_legs/legs names both legs), or `unknown` (neither,
+    so the instrument is unrecoverable from the ledger and the fix belongs in the
+    producing engine).
 
     Counts only. No statistic, gate, status or benchmark reads this block.
     """
-    named = pair = unknown = declared = total = 0
+    named = pair = unknown = total = 0
     unknown_rows = {}
-    declarations = {}
     for s in rows:
-        ds = _row_data_source(s)
-        tickers = _declared_tickers(ds or "")
         for t in ((s.get("evidence") or {}).get("trades") or []):
             if not isinstance(t, dict):
                 continue
@@ -6141,30 +6093,19 @@ def instrument_coverage(rows):
                 unknown += 1
                 _rid = s.get("id")
                 unknown_rows[_rid] = unknown_rows.get(_rid, 0) + 1
-                if tickers:
-                    declared += 1
-                    declarations[_rid] = {"text": ds, "tickers": tickers}
     return {
         "fills_total": total,
         "named": named,
         "pair_legs": pair,
         "unknown": unknown,
-        "unknown_row_declared": declared,
-        "unknown_row_undeclared": unknown - declared,
         "rows_unknown": len(unknown_rows),
         "unknown_by_row": dict(sorted(unknown_rows.items(),
                                       key=lambda kv: (-kv[1], str(kv[0])))),
-        "unknown_row_declarations": dict(sorted(declarations.items())),
         "definition": ("fills_total = every per-trade ledger row on the board; "
                        "named = the fill carries its own symbol; pair_legs = no "
                        "single symbol but symbol_legs/legs names both legs, so "
                        "the instrument is known; unknown = neither field, so the "
-                       "ledger alone cannot price the fill; unknown_row_declared "
-                       "= unknown fills whose row's declaration names at least one "
-                       "ticker-like token (pattern-matched, NOT a validated symbol "
-                       "and never priced from) - a declaration is not a fill "
-                       "stamp; unknown_row_undeclared = unknown fills whose row "
-                       "names no ticker (a cache path or no declaration at all)"),
+                       "instrument cannot be recovered from the ledger"),
     }
 
 

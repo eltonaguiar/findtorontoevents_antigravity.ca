@@ -215,25 +215,6 @@ def fetch_price(symbol: str, asset_class: str) -> tuple[float | None, str]:
         except Exception as exc:            # noqa: BLE001
             log.warning("[live_pnl] forex failover failed for %s: %s", sym, exc)
 
-    # Equity/ETF: cross-checked against the equity failover feed.
-    # 2026-12-09: yfinance on GHA ubuntu runners intermittently returns
-    # None/0 or a previousClose-stale tick for equities/ETFs (the forex leg
-    # got the same treatment 2026-11-21). Mirror that bounded cross-check:
-    # failover wins only for staleness-sized gaps or when yfinance has no
-    # usable price; implausible gaps keep yfinance for QA to report.
-    eq_failover_px = None
-    eq_failover_src = None
-    if ac in ("EQUITY", "ETF", "STOCK", "STOCKS"):
-        try:
-            from alpha_engine.equity_price_failover import fetch_quote
-            q = fetch_quote(sym, use_cache=False) or {}
-            raw = q.get("price")
-            if raw and float(raw) > 0:
-                eq_failover_px = float(raw)
-                eq_failover_src = q.get("source") or "equity_failover"
-        except Exception as exc:            # noqa: BLE001
-            log.warning("[live_pnl] equity failover failed for %s: %s", sym, exc)
-
     # ── Equities / ETFs / Commodities / Forex: yfinance ──
     yf_sym = sym
     if ac == "FOREX":
@@ -281,26 +262,6 @@ def fetch_price(symbol: str, asset_class: str) -> tuple[float | None, str]:
         if px:
             return (px, "yfinance")
         return (None, "yfinance failed")
-    if ac in ("EQUITY", "ETF", "STOCK", "STOCKS"):
-        if px and eq_failover_px:
-            drift = abs(px - eq_failover_px) / eq_failover_px
-            if drift > 0.05:
-                log.warning(
-                    "[live_pnl] %s: yfinance %.4f vs equity_failover %.4f (%.1f%% apart) "
-                    "-- too wide to be staleness; keeping yfinance",
-                    sym, px, eq_failover_px, drift * 100.0)
-                return (px, "yfinance")
-            if drift > 0.0025:
-                log.warning(
-                    "[live_pnl] %s: yfinance %.4f vs equity_failover %.4f (%.2f%% apart) "
-                    "-- using equity_failover", sym, px, eq_failover_px, drift * 100.0)
-                return (eq_failover_px, f"equity_failover:{eq_failover_src}")
-            return (px, "yfinance")
-        if eq_failover_px:
-            return (eq_failover_px, f"equity_failover:{eq_failover_src}")
-        if px:
-            return (px, "yfinance")
-        return (None, "yfinance+equity_failover failed")
     if px:
         return (px, "yfinance")
     return (None, "yfinance failed")

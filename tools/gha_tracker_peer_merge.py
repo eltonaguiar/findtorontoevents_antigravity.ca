@@ -177,16 +177,10 @@ def merge(db: Path, snapshot: Path, dry_run: bool = False) -> dict:
             " created_at, head_sha, attempt, duration_s)"
             " SELECT run_id, path, event, status, conclusion, created_at, head_sha,"
             " attempt, duration_s FROM peer.runs")
-        # log_path is a local path in the peer's tree; importing it would point
-        # this host's remine at files it does not have. But INSERT OR REPLACE
-        # used to DELETE the local row and reinsert log_path NULL, so every
-        # 5-minute merge wiped the pointer for every job the peer also held -
-        # measured 0 of 4203 rows pointing at 3317 log files still on disk.
-        # Upsert instead: insert jobs we do not have, and on conflict refresh
-        # only the peer-owned columns, leaving log_path / log_bytes /
-        # log_truncated (local facts about local files) untouched.
+        # log_path is a local absolute path in the peer's tree; importing it would
+        # point this host's remine at files it does not have.
         cx.execute(
-            "INSERT INTO main.run_jobs (job_id, run_id, name, status,"
+            "INSERT OR REPLACE INTO main.run_jobs (job_id, run_id, name, status,"
             " conclusion, steps_failed, masked_step_failures, log_path, log_bytes,"
             " log_truncated, steps, findings, attempt)"
             " SELECT job_id, run_id, name, status, conclusion, steps_failed,"
