@@ -1020,3 +1020,18 @@ no row-level declaration). The 17:08:02Z board predates that code and still carr
 single-number shape (unknown 284). Run 48365616983 on `847583222a` is the first whose CI output
 should carry both keys.
 <uncertain>: whether CI reproduces 248/36 exactly — submissions move the population between runs.
+**CORRECTION + second fix (18:10Z).** The regen dispatched after the guard landed
+(run 48365616983) published `generated_at 2026-12-09T18:04:02Z / 106,791 fills`, which
+restored the board from the reverted 14:16 blob — but `instrument_coverage` still had the
+single `unknown: 284` number. Cause: `origin/main`'s `tools/strategy_hub.py` no longer
+contained `da43b9bb`'s split at all (blob compare: `da43b9bb` 572,579 B with
+`_declared_tickers` vs main 569,821 B without), and `tests/test_instrument_coverage.py`
+had fallen back to its 4-case version — the 17:09-17:14 merges (`e61c7985`, PR #1784 /
+`3408b42a`) took the older copy from a branch cut before that commit. The same reversion
+class as the hub, one layer deeper. Fix `2acf694574` re-applies the split onto current
+main (keeping the region's only main-side change, the `_panel_ohlc` filename fix) and
+restores the 8-case test; the cases pass against the patched functions, and HERMES-N08's
+cache-path declaration still yields no ticker tokens (248 declared / 36 undeclared stands
+on the 16:30:58Z board). Run 48370332029 on `2acf694574` (18:09Z) is the one expected to
+carry both keys. <uncertain>: the guard protects only the generated family — a stale merge
+can still revert a source file, which is now on record as the next gap to close.
