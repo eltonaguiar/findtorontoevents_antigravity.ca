@@ -74,6 +74,18 @@ fi
 
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
+
+# Resolve a working python for the hub vintage guard. On some hosts `python3` is an
+# app-execution alias the shell cannot spawn; probe before trusting it.
+_hub_guard_python() {
+    local cand
+    for cand in "${PYTHON_BIN:-}" python3 python; do
+        [ -n "$cand" ] || continue
+        if "$cand" -c "import sys" >/dev/null 2>&1; then printf '%s' "$cand"; return 0; fi
+    done
+    return 1
+}
+
 START_EPOCH=$(date +%s)
 # 2026-12-04 (theorylab / #1389): default 300→360 — room for jittered retries
 # without overrunning common 5–10m jobs. Heavy writers already override higher
@@ -376,9 +388,28 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             echo "::error::could not read the tree of $_base into a temporary index"
             exit 1
         fi
+        # Hub vintage guard (index-only): the working copy of a generated board can be
+        # older than the tip this tree is built on. Keep origin's copy for those paths
+        # instead of overlaying a stale hub - the same reversion that moved main's hub
+        # backwards on 2026-12-09 (commit e61c7985).
+        _stale_hub_paths=""
+        if [ -f tools/hub_vintage_guard.py ]; then
+            _hg_py=$( _hub_guard_python || true )
+            if [ -n "$_hg_py" ]; then
+                _stale_hub_paths=$( "$_hg_py" tools/hub_vintage_guard.py --stale-paths --ref "$_base" 2>/dev/null || true )
+                if [ -n "$_stale_hub_paths" ]; then
+                    echo "hub vintage guard: working copy is older than $_base; keeping origin's copy of:"
+                    printf '%s\n' "$_stale_hub_paths" | sed 's/^/  /'
+                fi
+            fi
+        fi
         for f in "${files_to_add[@]}"; do
             if [ ! -e "$f" ]; then
                 echo "::warning::path missing from the working tree, leaving origin's version: $f"
+                continue
+            fi
+            if [ -n "$_stale_hub_paths" ] && printf '%s\n' "$_stale_hub_paths" | grep -qxF -- "$f"; then
+                echo "  keeping origin's copy of $f (hub vintage guard)"
                 continue
             fi
             timeout -k 10 "$GIT_LOCAL_TIMEOUT" env GIT_INDEX_FILE="$_idx_file" git add -f -- "$f" 2>/dev/null || \
@@ -570,6 +601,22 @@ for attempt in $(seq 1 $MAX_RETRIES); do
 
     # Only commit if HEAD doesn't already have our message (avoid duplicate commits)
     git diff --cached --quiet || timeout -k 10 "$GIT_LOCAL_TIMEOUT" git commit -m "$commit_msg" 2>/dev/null || true
+
+    # Hub vintage guard: never publish an older generated board than origin's tip.
+    # Measured 2026-12-09 (commit e61c7985): a stale checkout's merge took the older
+    # hub, moving main from 16:30:58Z / 106,791 fills back to 14:16:30Z / 106,790 and
+    # dropping instrument_coverage. Restore the remote family and amend.
+    if [ -f tools/hub_vintage_guard.py ]; then
+        _hg_py=$( _hub_guard_python || true )
+        if [ -n "$_hg_py" ]; then
+            if ! "$_hg_py" tools/hub_vintage_guard.py --ref "origin/${TARGET_BRANCH}"; then
+                echo "::error::hub vintage guard failed (unreadable hub); refusing to publish a stale or corrupt board"
+                exit 1
+            fi
+        else
+            echo "::warning::hub vintage guard skipped: no working python interpreter on PATH"
+        fi
+    fi
 
     # Push — capture exit code for retry logic (bounded so hangs don't burn job time)
     # Same `set -e` trap as the index-only path: a rejected push must reach the
