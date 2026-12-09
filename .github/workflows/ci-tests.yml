@@ -124,6 +124,12 @@ concurrency:
   # pins that exemption set to exactly the workflows that use the key.
   cancel-in-progress: true
 
+env:
+  # Repo root on sys.path: steps run `python path/to/script.py`, so sys.path[0] is
+  # the script's own directory and repo-root packages (tools/, alpha_engine/, ...)
+  # were invisible -- the step printed 'No module named ...' and silently skipped.
+  PYTHONPATH: ${{ github.workspace }}
+
 jobs:
   test:
     runs-on: ubuntu-latest

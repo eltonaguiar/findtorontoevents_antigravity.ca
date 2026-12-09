@@ -325,9 +325,19 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
             print("# yfinance not installed; cannot fetch prices for "
                   f"{asset_class}", file=sys.stderr)
             return prices
+        # Map spot-metal codes (which Yahoo Finance returns 404 for) to live
+        # Yahoo futures tickers while preserving the original DB symbol keys.
+        _YF_SPOT_METAL_ALIAS = {
+            "XAUUSD": "GC=F",
+            "XAGUSD": "SI=F",
+            "XPTUSD": "PL=F",
+            "XPDUSD": "PA=F",
+        }
+        yf_map = {sym: _YF_SPOT_METAL_ALIAS.get(sym.upper(), sym) for sym in symbols}
+        yf_tickers = list(dict.fromkeys(yf_map.values()))
         try:
             data = yf.download(
-                tickers=" ".join(symbols),
+                tickers=" ".join(yf_tickers),
                 period="1d",
                 interval="1m",
                 group_by="ticker",
@@ -339,13 +349,14 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
             if data is None or getattr(data, "empty", True):
                 raise ValueError("yf.download returned empty data")
             for sym in symbols:
+                yf_sym = yf_map[sym]
                 try:
-                    if len(symbols) == 1:
+                    if len(yf_tickers) == 1:
                         # single-symbol download -> flat-column frame
                         closes = data["Close"].dropna()
                     else:
-                        # multi-symbol -> per-ticker MultiIndex (sym, field)
-                        closes = data[sym]["Close"].dropna()
+                        # multi-symbol -> per-ticker MultiIndex (yf_sym, field)
+                        closes = data[yf_sym]["Close"].dropna()
                     if len(closes):
                         prices[sym] = float(closes.iloc[-1])
                 except Exception:
