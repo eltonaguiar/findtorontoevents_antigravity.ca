@@ -133,37 +133,33 @@ jobs:
 
     #  Step 10: Signal Bundle Consolidation 
     - name: Signal Bundle Consolidation
-      continue-on-error: true
       working-directory: scripts
       run: |
         echo "=== Signal Bundle Consolidation (23 algos  5 bundles) ==="
-        python3 signal_bundles.py || echo "Signal bundles: completed with warnings"
+        if ! python3 signal_bundles.py; then echo "::warning title=worldclass signal_bundles::signal_bundles.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10a: FinBERT Sentiment Analysis (Sprint 1.1) 
     - name: FinBERT Sentiment Analysis
-      continue-on-error: true
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== FinBERT Sentiment Analysis ==="
-        python3 finbert_sentiment.py || echo "FinBERT: completed with warnings"
+        if ! python3 finbert_sentiment.py; then echo "::warning title=worldclass finbert_sentiment::finbert_sentiment.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10b: CUSUM Change-Point Detection (Sprint 1.2) 
     - name: CUSUM Change-Point Detection
-      continue-on-error: true
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== CUSUM Change-Point Decay Detection ==="
-        python3 cusum_detector.py || echo "CUSUM: completed with warnings"
+        if ! python3 cusum_detector.py; then echo "::warning title=worldclass cusum_detector::cusum_detector.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10c: Bayesian Hyperparameter Optimization (Sprint 1.3) 
     - name: Bayesian Hyperparameter Optimization
-      continue-on-error: true
       if: (needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') || github.event_name == 'workflow_dispatch'
       working-directory: scripts
       env:
@@ -171,33 +167,30 @@ jobs:
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== Bayesian Hyperparameter Optimization ==="
-        python3 hyperparam_optimizer.py || echo "Optimizer: completed with warnings"
+        if ! python3 hyperparam_optimizer.py; then echo "::warning title=worldclass hyperparam_optimizer::hyperparam_optimizer.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10d: Congressional Trading Tracker (Sprint 1.5) 
     - name: Congressional Trading Tracker
-      continue-on-error: true
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== Congressional Trading Tracker ==="
-        python3 congress_tracker.py || echo "Congress: completed with warnings"
+        if ! python3 congress_tracker.py; then echo "::warning title=worldclass congress_tracker::congress_tracker.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10e: Options Flow / GEX (Sprint 2.1) 
     - name: Options Flow / Gamma Exposure
-      continue-on-error: true
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== Options Flow / Gamma Exposure (GEX) ==="
-        python3 options_flow.py || echo "Options: completed with warnings"
+        if ! python3 options_flow.py; then echo "::warning title=worldclass options_flow::options_flow.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10f: On-Chain Analytics (Sprint 2.2) 
     - name: On-Chain Crypto Analytics
-      continue-on-error: true
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
@@ -209,38 +202,35 @@ jobs:
         if ! pip install --quiet mysql-connector-python web3; then
           echo "::warning title=worldclass on-chain::pip install of mysql-connector-python/web3 failed"
         fi
-        python3 onchain_analytics.py || echo "On-chain: completed with warnings"
+        if ! python3 onchain_analytics.py; then echo "::warning title=worldclass onchain_analytics::onchain_analytics.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10g: Portfolio Optimizer (Sprint 2.3+2.4) 
     - name: Portfolio Optimizer (Black-Litterman + Risk Parity)
-      continue-on-error: true
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== Portfolio Optimizer: Black-Litterman + Risk Parity ==="
-        python3 portfolio_optimizer.py || echo "Portfolio: completed with warnings"
+        if ! python3 portfolio_optimizer.py; then echo "::warning title=worldclass portfolio_optimizer::portfolio_optimizer.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 10h: Transfer Entropy Analysis (Sprint 2.5) 
     - name: Transfer Entropy Causal Analysis
-      continue-on-error: true
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== Transfer Entropy: Causal Signal Detection ==="
-        python3 transfer_entropy_analyzer.py || echo "Entropy: completed with warnings"
+        if ! python3 transfer_entropy_analyzer.py; then echo "::warning title=worldclass transfer_entropy_analyzer::transfer_entropy_analyzer.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 11: Purged Walk-Forward Validation (Sunday only) 
     - name: Purged Walk-Forward Validation
-      continue-on-error: true
       if: (needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') || github.event_name == 'workflow_dispatch'
       working-directory: scripts
       run: |
         echo "=== Purged Walk-Forward Validation ==="
-        python3 walk_forward_validator.py || echo "Validation: completed with warnings"
+        if ! python3 walk_forward_validator.py; then echo "::warning title=worldclass walk_forward_validator::walk_forward_validator.py failed -- optional enrichment, pipeline continues (see log)"; fi
 
     #  Step 12: Intelligence dashboard summary 
     - name: Intelligence Dashboard Summary
