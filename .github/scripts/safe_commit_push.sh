@@ -213,10 +213,11 @@ _run_capped() {
 
 # --- Integrate the remote tip into the current branch ----------------------
 # Three strategies, each capped, each reporting rc + elapsed so a timeout is
-# never mistaken for a lost race. The last one is the one that actually works on
-# a long-running job: `git pull` performs a FULL fetch, and on this repo the gap
-# a 20-40 min job accumulates (main takes a commit every ~10 s) exceeds any
-# sane per-op cap. Measured 2026-12-09 on strategy-exploration run 48286478196:
+# never mistaken for a lost race. 2026-12-09: the blobless fetch + local rebase
+# now runs FIRST - it is the one that actually works on a long-running job,
+# because `git pull` performs a FULL fetch and on this repo the gap a 20-40 min
+# job accumulates (main takes a commit every ~10 s) exceeds any sane per-op cap.
+# The two pull strategies remain as fallbacks for servers that refuse the filter. Measured 2026-12-09 on strategy-exploration run 48286478196:
 # 4/4 pulls -- and the pre-push rebase -- died at exactly 75 s, so HEAD was
 # never integrated, every push was rejected "fetch first", and the hub did not
 # publish for the whole 480 s budget. A blobless fetch of the same gap is ~1.8 MB
@@ -251,32 +252,45 @@ _integrate_remote() {
         exit 1
     fi
     local _t0 _rc
+
+    # Strategy 1 (cheapest first): blobless fetch + LOCAL rebase.
+    # 2026-12-09: this used to be strategy 3, reached only after TWO full `git pull`
+    # attempts that each burn GIT_PULL_TIMEOUT. Runs 48412095589 / 48412215685 spent
+    # their whole budget there (rebase pull rc=124 at 150s, merge pull rc=124 at 150s,
+    # then "! [rejected] ... (fetch first)") and never reached this path at all.
+    # The blobless fetch moves ~1.8 MB for the whole gap and returns in seconds, and the
+    # rebase it feeds is local work bounded by GIT_LOCAL_TIMEOUT, so trying it first
+    # removes up to 2 x GIT_PULL_TIMEOUT of guaranteed-dead time per attempt.
+    # Same semantics as the rebase pull below (rebase onto the remote tip, autostash),
+    # so ordering changes only which transport is tried first.
+    _t0=$(date +%s)
+    if _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH"; then
+        echo "blobless fetch of origin/${TARGET_BRANCH} took $(( $(date +%s) - _t0 ))s"
+        _t0=$(date +%s)
+        if timeout -k 10 "${GIT_LOCAL_TIMEOUT}" git rebase --autostash FETCH_HEAD; then
+            echo "local rebase onto FETCH_HEAD took $(( $(date +%s) - _t0 ))s"
+            return 0
+        fi
+        echo "::warning::local rebase onto FETCH_HEAD failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_LOCAL_TIMEOUT}s): trying rebase pull"
+        git rebase --abort 2>/dev/null || true
+    else
+        echo "::warning::blobless fetch of origin/${TARGET_BRANCH} failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_NET_TIMEOUT}s): trying rebase pull"
+    fi
+
+    # Strategy 2: `git pull --rebase` performs a FULL fetch of the gap. Kept as the
+    # fallback for repos/servers that refuse the blob filter.
     _t0=$(date +%s)
     _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" && return 0
     _rc=$?
     echo "::warning::rebase pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying merge strategy"
     git rebase --abort 2>/dev/null || true
 
+    # Strategy 3: merge with caller-wins conflict resolution.
     _t0=$(date +%s)
     _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" && return 0
     _rc=$?
-    echo "::warning::merge pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying blobless fetch + local rebase"
+    echo "::warning::merge pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): no integrate strategy left"
     git merge --abort 2>/dev/null || true
-
-    _t0=$(date +%s)
-    if ! _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH"; then
-        echo "::warning::blobless fetch of origin/${TARGET_BRANCH} failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_NET_TIMEOUT}s)"
-        return 1
-    fi
-    echo "blobless fetch of origin/${TARGET_BRANCH} took $(( $(date +%s) - _t0 ))s"
-
-    _t0=$(date +%s)
-    if timeout -k 10 "${GIT_LOCAL_TIMEOUT}" git rebase --autostash FETCH_HEAD; then
-        echo "local rebase onto FETCH_HEAD took $(( $(date +%s) - _t0 ))s"
-        return 0
-    fi
-    echo "::warning::local rebase onto FETCH_HEAD failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_LOCAL_TIMEOUT}s)"
-    git rebase --abort 2>/dev/null || true
     return 1
 }
 
