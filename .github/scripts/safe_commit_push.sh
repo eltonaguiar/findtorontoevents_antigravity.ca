@@ -425,6 +425,9 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
                 fi
             fi
         fi
+        # Source paths need no guard here: this tree is built from origin's own tree, so a
+        # protected source file keeps origin's copy unless the caller names it in
+        # files_to_add - and naming it IS the intent the reversion guard would look for.
         for f in "${files_to_add[@]}"; do
             if [ ! -e "$f" ]; then
                 echo "::warning::path missing from the working tree, leaving origin's version: $f"
@@ -637,6 +640,32 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             fi
         else
             echo "::warning::hub vintage guard skipped: no working python interpreter on PATH"
+        fi
+    fi
+
+    # --- Source reversion guard: never publish an OLDER source file than origin's ---
+    # Companion to the hub vintage guard above: the same stale-branch merge that reverts a
+    # generated board also reverts the code that generates it (measured 2026-12-09 at
+    # e61c7985: tools/strategy_hub.py came back without the instrument-coverage split).
+    # Only paths this commit never touched since the merge base are restored, so a genuine
+    # edit survives; a path both sides edited fails the step closed (exit 3). Paths this
+    # run authored are passed as --intent for the no-merge-base (shallow) case.
+    if [ -f tools/source_reversion_guard.py ]; then
+        _sr_py=$( _hub_guard_python || true )
+        if [ -n "$_sr_py" ]; then
+            _sr_intent=()
+            for _f in "${files_to_add[@]}"; do _sr_intent+=(--intent "$_f"); done
+            _sr_rc=0
+            "$_sr_py" tools/source_reversion_guard.py --ref "origin/${TARGET_BRANCH}" "${_sr_intent[@]}" || _sr_rc=$?
+            if [ "$_sr_rc" -eq 3 ]; then
+                echo "::error::source reversion guard: a protected source path was edited on both sides; refusing to choose (rebase and resolve by hand)"
+                exit 1
+            elif [ "$_sr_rc" -ne 0 ]; then
+                echo "::error::source reversion guard failed (unreadable ref, rc=$_sr_rc); refusing to publish a possibly reverted source file"
+                exit 1
+            fi
+        else
+            echo "::warning::source reversion guard skipped: no working python interpreter on PATH"
         fi
     fi
 
