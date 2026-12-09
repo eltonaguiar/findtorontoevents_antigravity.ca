@@ -1167,10 +1167,11 @@ def fetch_ohlcv_failover(sym: str) -> tuple[pd.DataFrame | None, dict]:
         if df is not None and len(df) >= 60:
             # Normalize column names to lowercase
             df.columns = [c.lower() for c in df.columns]
-            try:
-                info = tk.info or {}
-            except Exception:
-                pass
+            if cls == "equity":  # quoteSummary 404s for crypto/forex/futures symbols
+                try:
+                    info = tk.info or {}
+                except Exception:
+                    pass
             info["source"] = "yfinance"
             return df, info
     except Exception:
@@ -1216,7 +1217,7 @@ def fetch_analyst_info_failover(sym: str) -> dict:
     cls = _class_for_symbol(sym)
 
     # Skip analyst data for forex/commodity/crypto (no Wall St coverage)
-    if cls in ("forex", "commodity"):
+    if cls in ("forex", "commodity", "crypto"):
         return {}
 
     # ── Primary: yfinance ────────────────────────────────────────────────
