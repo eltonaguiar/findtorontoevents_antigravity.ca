@@ -865,3 +865,107 @@ now survive the logger, and the `reason=` token names the exact gate (`nopanel:<
 `skipped:...`, `ambiguous_tie`); (2) fix that gate (only then is the 4,762 unpriced fills figure actionable);
 (3) mirror the review site once the price verdicts settle; (4) `pbo_cscv` sha256 CRLF mismatch blocking a local
 full render; (5) FU-06 lineage decision.
+
+## Cycle 99 (2026-12-09 15:10-15:45Z) — panel-derived provenance, dividend-basis ties, and a publish fetch that asked for 371k commits
+
+Three fixes, each with a real run behind it. No statistic, gate or threshold was relaxed.
+
+### F1 (P1, FIXED) `evidence.price_coverage.panel_derived` was DROPPED on the second reclassify pass
+- Measured on the 14:16:30Z board: `panel_derived` present on **0/296** rows while CH-A2 published
+  1,602 fills with `entry_px` null. Local regen with the same code and a raw panel stamps
+  **1,602/1,602** SPY fills (`open_to_close`, tolerance 0.02 pp) — so the derivation worked and the
+  PROVENANCE was thrown away.
+- Cause: `reclassify_from_trades()` runs twice (ingest, then after measured ledgers). Pass 1 derives
+  prices and records the block; pass 2 finds every fill already priced, so `_derive_panel_prices()`
+  returns None and `ev["price_coverage"] = _cov` REPLACED the dict that carried the block.
+  A successful derivation was indistinguishable from one that never ran.
+- Fix (`tools/strategy_hub.py`): `_panel_derived_carried()` re-derives the provenance from the fills'
+  own `px_source` when a later pass finds them priced; the deriving pass's own block is preserved
+  verbatim while its fill count still agrees.
+- Verified: regen in a worktree off `origin/main` -> `panel_derived` on **2 rows** (CH-A2 1,602
+  `open_to_close`; OP-10 518 `open_to_open`), `generated_at 15:18:46Z`, 296 rows, 106,790 fills.
+  `tests/test_panel_derived_carried.py` (3 cases) fails if the second pass drops the key.
+
+### F2 (P1, FIXED) a dividend-adjusted twin was read as an "ambiguous" price convention
+- Read from run 48325909864's own log (cycle-98's carried check):
+  `price-derive: CH-A2 unpriced=1602 reason=ambiguous_tie:open_to_close~adj_open`.
+- Cause: CI's yfinance panel carries `Adj Close` (auto_adjust=False), so `open_to_close` and
+  `adj_open_to_adj_close` reproduce the same gross return on every fill. The tie check compared
+  PRICES, saw one constant dividend factor, and aborted - rejecting a fully determined derivation.
+  Locally (raw close-only panel) the same row derived 100%.
+- Fix: a tied convention whose prices are a CONSTANT multiple of the winner's on every fill is the
+  same trade on another price basis. The board's basis is price-only, so the raw convention is
+  published and the tie is disclosed as `basis_tied` (`{convention, price_multiple}`) with the note
+  naming it. A NON-constant multiple still aborts as `ambiguous_tie`.
+- Verified: `tests/test_panel_price_basis_tie.py` - constant factor 0.8 -> derived with
+  `basis_tied = adj_open_to_adj_close x0.8` and raw levels published; varying factor -> still
+  `ambiguous_tie`.
+
+### F3 (P1, FIXED) the publish step fetched the whole 371k-commit history and timed out
+- Run 48325909864 regenerated a canonical hub at 15:00:28Z (gates: "hub regeneration: ADVANCED",
+  "ledger artifacts: PASS", 106,791 fills) and then could not publish it: the index-only path's
+  blobless fetch was capped out at 300s and its FULL fallback also died at 300s - two attempts,
+  1200s of network, `Commit/push budget 900s exhausted`. The board stayed on the 14:16 hub.
+- Cause: `safe_commit_push.sh` index-only mode fetched `origin main` WITHOUT `--depth`, so git walked
+  the entire history. Measured from a client against the same repo:
+  `git clone --depth=1 --filter=blob:none --no-checkout` = 0.8s; a shallow index-only commit on that
+  tip pushed in 30s (probe branch created and deleted).
+- Fix (`.github/scripts/safe_commit_push.sh`): `SAFE_COMMIT_FETCH_DEPTH` (default 1) applied to BOTH
+  index-only fetches, with the depth echoed in the fetch log line. The mode only needs the tip's TREE
+  and parent, so the shallow boundary is sound.
+- Verified end-to-end against disposable local remotes: `fetch --quiet --depth=1 --filter=blob:none
+  ...` -> `Pushed <sha> on index-only attempt 1`, unowned file kept at origin's version; with
+  `SAFE_COMMIT_FETCH_DEPTH=2` the call becomes `--depth=2` (two values, two different calls).
+  `tests/test_safe_commit_push.py::test_index_only_fetch_is_shallow` added (the whole file cannot run
+  on this Windows host - its runner passes a native path to bash, a host limitation, not this change).
+
+### F4 (P2, FIXED) `pbo_cscv` sha256 mismatch blocked every local full render
+- `tools/pbo_cscv_artifact.py --check` failed on this host: recorded sha
+  `ae99036e...` (LF) vs the working CSV hashed raw with `core.autocrlf` CRLF `f8f1ce4c...`.
+- Fix: the writer and the gate hash newline-normalised content (`matrix_sha256()` /
+  `_file_sha256_lf()`); a genuine content edit still fails. `tools/pbo_cscv_artifact.py --check` now
+  prints `PASS` + `digest parity with strategies_hub.json: OK`; `tests/test_pbo_matrix_crlf.py`
+  covers CRLF-accept and content-change-reject.
+
+### Proof per asset class (published 14:16:30Z hub, 106,790 fills, per-fill net %)
+Unchanged by these fixes - see `diag/proof_per_class_cycle99.json`. Medians still show the same
+outlier inflation (CRYPTO mean +3.889 vs median +0.006); nothing here is an edge claim.
+
+## Cycle 100 (2026-12-09 ~16:00Z) — the "no instrument" count was two different numbers wearing one name
+
+**Finding.** The board-wide figure "fills with no instrument" has been quoted from three
+sessions as 2,739 -> 1,119 of 106,790. It is produced by an ad-hoc reader, not by the hub, and
+it counts every fill whose own `symbol` is blank. Measured on the published 14:16:30Z hub:
+
+| state | fills | meaning |
+|---|---|---|
+| named | 105,671 | fill carries its own symbol |
+| pair_legs | 835 | no single symbol, but `symbol_legs`/`legs` names BOTH legs — instrument known |
+| unknown | 284 | neither field; instrument unrecoverable from the ledger |
+
+The 835 pair fills live in 5 rows (HERMES-CRYPTO-ALT-CROSS-MOM 361,
+BOND_TIPS_BREAKEVEN_MOMENTUM 195, BOND_AGGREGATE_CREDIT_MOMENTUM 125,
+COMMODITY_CROSS_SECTIONAL_MOMENTUM 79, HERMES-CRYPTO-ETHBTC-RATIO-MR 75) and were being
+reported as "no instrument" when their own record carries `symbol_role=pair`, `symbol_legs`
+and a per-leg price list. The genuinely unknown population is 284 fills in 6 rows:
+BOND_RATE_ANTICIPATION 156, BD-CREDIT-SPREAD-V2 72, HERMES-N08 36, VIX_MEAN_REVERSION_SPY 16,
+COPPER_GOLD_RATIO_MR 2, TREASURY_DURATION_MOMENTUM 2 — each naming two or more series (or none)
+in `data_source`, which the single-series `derive_symbol_from_data_source()` rule correctly
+refuses instead of guessing.
+
+**Fix.** `tools/strategy_hub.py::instrument_coverage(rows)` publishes
+`hub["instrument_coverage"]` next to `class_performance`: `fills_total`, `named`, `pair_legs`,
+`unknown`, `rows_unknown`, `unknown_by_row`, and the state definitions. Counts only — no
+statistic, gate, status, benchmark or ledger row is touched. `tests/test_instrument_coverage.py`
+(4 cases: the three states, whitespace symbol, empty/malformed ledgers, named-wins-over-legs).
+
+**Consequence.** The number a reviewer quotes becomes readable from the artifact instead of
+recomputed by hand, and the remaining source-side work is exactly 284 fills in 6 named rows
+rather than 1,119 in 19.
+
+**Not done / next.** The publish of this block depends on the exploration run actually landing;
+the cycle-99 dispatch queued behind an older in-flight run (concurrency group
+`auto-commit-main-Strategy Exploration (Scheduled)`, `cancel-in-progress: false`), so 48336878543
+sat `pending` from 15:29Z. Cycle 101 verifies `instrument_coverage` on the published hub.
+<uncertain>: whether the CI regen's `unknown` figure matches 284 exactly — the local measurement
+is against the 14:16:30Z board; the next regen re-derives it.

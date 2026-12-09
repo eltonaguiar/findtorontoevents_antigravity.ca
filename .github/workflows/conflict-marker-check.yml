@@ -7,7 +7,12 @@ name: Conflict Marker Check
 
 'on':
   push:
-    branches: [main, 'copilot/**', 'codebuff/**']
+    # 2026-12-09: was [main, 'copilot/**', 'codebuff/**']. Everything else was unscanned, and a
+    # conflicted merge on fix/forward-trackers-20261209 left 20 workflow files with unresolved
+    # markers: every push to that branch fired those workflows, each died at YAML parse time with
+    # zero jobs, and nothing flagged the cause because this gate never ran there. There are 115
+    # fix/* branches and 96 claude/* branches today, so an allow-list of prefixes cannot cover it.
+    branches: ['**']
     paths:
       - '*.py'
       - '*.php'
