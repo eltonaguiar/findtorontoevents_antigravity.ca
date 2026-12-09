@@ -39,9 +39,10 @@ jobs:
       run: |
         if ! curl -fsS "https://findtorontoevents.ca/findstocks/portfolio2/api/consolidated_picks.php?limit=100" \
           -o data/goldmine/stock_picks.json; then
-          echo '{"consensus_picks":[]}' > data/goldmine/stock_picks.json
+          echo '{"ok":false,"error":"consolidated_picks.php endpoint 404 or unreachable","consensus_picks":[]}' > data/goldmine/stock_picks.json
+          echo "::warning::consolidated_picks.php endpoint returned 404 — stock picks will be empty until endpoint is deployed"
         fi
-        python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); json.loads(t) if not t.startswith('<') else open(p,'w').write('{\"consensus_picks\":[]}')"
+        python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); d=json.loads(t) if not t.startswith('<') else {'ok':False,'error':'non-JSON response','consensus_picks':[]}; open(p,'w').write(json.dumps(d))"
 
     - name: Collect Meme Coins
       run: |
@@ -72,8 +73,8 @@ jobs:
         $timestamp = date('Y-m-d H:i:s');
         
         // Process stock picks
-        if (!empty($stockData['picks'])) {
-            foreach ($stockData['picks'] as $pick) {
+        if (!empty($stockData['consensus_picks'])) {
+            foreach ($stockData['consensus_picks'] as $pick) {
                 $allPicks[] = [
                     'uuid' => 'stock_' . ($pick['id'] ?? uniqid()),
                     'symbol' => $pick['ticker'] ?? $pick['symbol'] ?? 'UNKNOWN',
