@@ -52,7 +52,18 @@ export GIT_HTTP_LOW_SPEED_TIME=999999
 # whole retry budget burned. money-ready-snapshot run 48159745867 (dispatched on
 # PR #1644's branch, 2026-12-08) spent the full 360 s budget failing exactly that
 # way. On main - the normal case - this is a no-op change.
-TARGET_BRANCH="${SAFE_PUSH_BRANCH:-${GITHUB_REF_NAME:-main}}"
+# The branch to integrate with and push to. An explicit override wins; otherwise only a
+# workflow_dispatch run takes the branch it was started from. GITHUB_REF_NAME alone is not
+# enough: on pull_request runs it is "<n>/merge", and the helper then pushes to a ref that
+# does not exist on the remote.
+TARGET_BRANCH="${SAFE_PUSH_BRANCH:-}"
+if [ -z "$TARGET_BRANCH" ]; then
+    if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && [ -n "${GITHUB_REF_NAME:-}" ]; then
+        TARGET_BRANCH="$GITHUB_REF_NAME"
+    else
+        TARGET_BRANCH="main"
+    fi
+fi
 
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
@@ -226,14 +237,17 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         # cheap half first and fall back to a full fetch if the server or the
         # local git refuses the filter.
         if [ "${SAFE_COMMIT_BLOBLESS_FETCH:-1}" = "1" ]; then
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ); _fetch_rc=$?
+            # Same `set -e` trap as the push sites below: `var=$(cmd); rc=$?` kills the
+            # script when the fetch fails, so the blobless->full fallback and the retry
+            # would be dead code. Fetch failures are expected on a lost race.
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             if [ "$_fetch_rc" -eq 0 ]; then
                 _fetch_mode="blobless"
             fi
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
             _fetch_rc=0
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ); _fetch_rc=$?
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             _fetch_mode="full (blobless refused)"
         fi
         _fetch_took=$(( $(date +%s) - _fetch_start ))
@@ -241,11 +255,11 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             printf '%s\n' "$_fetch_out" | _sanitize
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
-            echo "::warning::fetch of origin/main failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
+            echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
             _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
             continue
         fi
-        echo "fetched origin/main in ${_fetch_took}s (${_fetch_mode})"
+        echo "fetched origin/${TARGET_BRANCH} in ${_fetch_took}s (${_fetch_mode})"
         _base=$(git rev-parse --verify -q FETCH_HEAD || true)
         if [ -z "$_base" ]; then
             echo "::warning::no FETCH_HEAD after fetch on index-only attempt $_attempt"
@@ -268,14 +282,16 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         done
         _tree=$(GIT_INDEX_FILE="$_idx_file" git write-tree)
         if [ "$_tree" = "$(git rev-parse "${_base}^{tree}")" ]; then
-            echo "origin/main already holds these file contents — nothing to push"
+            echo "origin/${TARGET_BRANCH} already holds these file contents — nothing to push"
             exit 0
         fi
 
         _commit=$(git commit-tree "$_tree" -p "$_base" -m "$commit_msg")
         git update-ref -m "safe_commit_push index-only" HEAD "$_commit" 2>/dev/null || true
 
-        push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/$TARGET_BRANCH" ); push_rc=$?
+        # `var=$(cmd); rc=$?` aborts under `set -e` the instant the push fails, so the auth
+        # and retry classification below never runs - that is what turned 20 push tests red.
+        push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/$TARGET_BRANCH" ) && push_rc=0 || push_rc=$?
         echo "$push_output" | _sanitize
 
         if [ $push_rc -eq 0 ]; then
@@ -283,7 +299,7 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
                 echo "Pushed $(git rev-parse --short "$_commit") on index-only attempt $_attempt"
                 exit 0
             fi
-            echo "::warning::push returned success but origin/main does not contain $_commit — retrying"
+            echo "::warning::push returned success but origin/${TARGET_BRANCH} does not contain $_commit — retrying"
         fi
 
         if echo "$push_output" | grep -qiE "(^|[[:space:](])(401|403)([[:space:])]|$)|Authentication failed|Permission denied|remote: Permission to|could not read Username|terminal prompts disabled|could not read Password|invalid credentials|bad credentials"; then
@@ -292,7 +308,7 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         fi
 
         _prior_rejected=true
-        echo "index-only attempt $_attempt lost the race to main — retrying from a fresh base"
+        echo "index-only attempt $_attempt lost the race to ${TARGET_BRANCH} — retrying from a fresh base"
         _backoff_sleep "$_backoff" $((RANDOM % 4))
         _backoff=$((_backoff * 2))
     done
@@ -398,10 +414,10 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         # common push/auth/retry path below, then prove that HEAD reached origin.
         if [ "$prior_push_rejected" = true ]; then
             if _remote_has_head; then
-                echo "Verified: origin/main contains local HEAD $(git rev-parse --short HEAD)"
+                echo "Verified: origin/${TARGET_BRANCH} contains local HEAD $(git rev-parse --short HEAD)"
                 exit 0
             fi
-            echo "No new diff, but local HEAD is ahead of origin/main - retrying push of existing commit"
+            echo "No new diff, but local HEAD is ahead of origin/${TARGET_BRANCH} - retrying push of existing commit"
             # Re-integrate the latest remote tip NOW, immediately before the push.
             # With dozens of workflows writing to main, the base can move again
             # between the loop-top pull and this push; pushing a stale base is the
@@ -447,7 +463,9 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     git diff --cached --quiet || git commit -m "$commit_msg" 2>/dev/null || true
 
     # Push — capture exit code for retry logic (bounded so hangs don't burn job time)
-    push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push origin "HEAD:$TARGET_BRANCH" ); push_rc=$?
+    # Same `set -e` trap as the index-only path: a rejected push must reach the
+    # classification below instead of killing the script with an invisible exit 1.
+    push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push origin "HEAD:$TARGET_BRANCH" ) && push_rc=0 || push_rc=$?
     echo "$push_output" | _sanitize
 
     if [ $push_rc -eq 0 ]; then
@@ -455,7 +473,7 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             echo "Pushed successfully on attempt $attempt"
             exit 0
         fi
-        echo "::warning::Push returned success but origin/main does not contain local HEAD — retrying"
+        echo "::warning::Push returned success but origin/${TARGET_BRANCH} does not contain local HEAD — retrying"
     fi
 
     # Ref-lock/non-fast-forward races are retryable, even when a SHA contains

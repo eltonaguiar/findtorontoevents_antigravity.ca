@@ -70,6 +70,27 @@ def _encode_symbol(sym: str) -> int:
     return SYM_MAP.get(sym, 99)
 
 
+class MLTrainingFailure(RuntimeError):
+    """Hard ML failure that must NOT be silently swallowed by callers.
+
+    Raised when the RandomForest signal ranker cannot produce a real ML model
+    for a reason that indicates a broken environment or a broken training run:
+
+    * scikit-learn / joblib (hard dependencies) failed to import, or
+    * RF training raised an error and there is no previously trained model to
+      keep.
+
+    In either case the dashboard would otherwise ship with degraded heuristic
+    weights and no alert. Callers (e.g. live_scanner) must let this exception
+    propagate so the CI step fails loudly.
+
+    This is intentionally distinct from the *designed* heuristic fallbacks,
+    which do NOT raise: too few closed picks (< MIN_SAMPLES_FOR_ML), class
+    imbalance, CV AUC below MIN_AUC_FOR_ML, or keeping a valid prior model
+    after a retraining failure.
+    """
+
+
 class MLSignalRanker:
     """
     Two-mode signal ranker:
@@ -336,11 +357,33 @@ class MLSignalRanker:
         return self._train_model(df, had_model)
 
     def _train_model(self, df: pd.DataFrame, had_prior_model: bool = False) -> bool:
-        """Train RandomForest on closed picks + optional mega dataset augmentation."""
+        """Train RandomForest on closed picks + optional mega dataset augmentation.
+
+        Hard dependencies (scikit-learn, joblib) are imported up front in a
+        dedicated gate and raise MLTrainingFailure if missing, so a broken
+        environment fails loudly instead of silently degrading to heuristic
+        weights. A genuine training failure likewise raises MLTrainingFailure
+        when there is no previously trained model to keep (see the except
+        block at the end of this method); with a valid prior model, a
+        retraining failure keeps that model and returns success.
+        """
+        # --- Hard-dependency gate: fail loudly if sklearn/joblib are missing.
+        # Kept OUTSIDE the training try/except below so this failure is never
+        # swallowed.
         try:
             from sklearn.ensemble import RandomForestClassifier
             from sklearn.model_selection import cross_val_score, TimeSeriesSplit
             import joblib
+        except ImportError as _imp_err:
+            raise MLTrainingFailure(
+                "scikit-learn and joblib are required to train the RandomForest "
+                f"signal ranker, but the import failed: {_imp_err}. Add "
+                "`scikit-learn` and `joblib` to the CI 'Install dependencies' "
+                "step (pip install scikit-learn joblib). Failing loudly instead "
+                "of silently degrading to heuristic weights."
+            ) from _imp_err
+
+        try:
             t_stats = self._load_tournament_stats()
             X = self._build_features(df, t_stats)
             y = df["won"].values
@@ -487,15 +530,31 @@ class MLSignalRanker:
             logger.info(f"RF model trained: {len(df)} samples, AUC={avg_auc:.3f}")
             self._compute_ml_weights(t_stats)
             return True
+        except MLTrainingFailure:
+            # Never downgrade a hard ML failure to a silent heuristic fallback.
+            raise
         except Exception as e:
-            logger.warning(f"RF training failed: {e}")
+            # Genuine training failure (bad data, fit error, AUC computation,
+            # etc.). With a valid prior model, keep it -- the dashboard still
+            # uses a real RF model, so this is not a degradation. Without a
+            # prior model, fail loudly instead of silently shipping heuristic
+            # weights (the exact silent-degradation bug this guards against).
             if had_prior_model:
-                # Keep the existing model -- don't overwrite ML weights
-                logger.info("Keeping previously loaded RF model after training failure")
-            else:
-                logger.info("No prior model, falling back to heuristic weights")
-                self._compute_heuristic_weights()
-            return had_prior_model
+                logger.warning(
+                    "RF retraining failed (%s); keeping previously loaded RF "
+                    "model (AUC=%.3f)", e, self.cv_auc,
+                )
+                return True
+            logger.error(
+                "RF training failed and no previously trained model is available "
+                "to fall back on: %s", e,
+            )
+            raise MLTrainingFailure(
+                "RF training failed and there is no previously trained model to "
+                "keep, so the dashboard would ship with degraded (heuristic) "
+                f"weights. Failing loudly instead of silently degrading. "
+                f"Original error: {e}"
+            ) from e
 
     def _compute_heuristic_weights(self):
         """Heuristic weights based on Sharpe + WR + tier (no ML)."""
