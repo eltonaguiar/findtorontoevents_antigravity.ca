@@ -217,9 +217,16 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
+          # promoter -> super_mutations puts <repo>/ml_battleground on sys.path and
+          # imports shared.indicators from there. With only .github+genome checked
+          # out that import raised ModuleNotFoundError('shared'), super_mutations
+          # swallowed it, and promoter ran every schedule WITHOUT the five blended
+          # strategies while the job stayed green. ml_battleground/shared is a hard
+          # dependency of this stage, not an optional extra.
           sparse-checkout: |
             .github
             genome
+            ml_battleground/shared
 
       - uses: actions/setup-python@v7
         with:

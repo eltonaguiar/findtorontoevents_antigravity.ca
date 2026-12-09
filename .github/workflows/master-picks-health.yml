@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
 
 env:
+  # One PYTHONPATH key only. The duplicate `PYTHONPATH: '.'` added here on
+  # 2026-12-08 made the whole workflow file invalid, so GitHub refused to start
+  # any job ("failure", 0 jobs) instead of running the health score at all.
+  # `python signal_aggregator/send_health_score.py` needs the repo root so its
+  # `from signal_aggregator.picks_router import PicksRouter` resolves.
   PYTHONPATH: ${{ github.workspace }}
   PYTHONUNBUFFERED: 1
-  PYTHONPATH: '.'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
