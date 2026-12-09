@@ -32,6 +32,14 @@ jobs:
           update-environment: true
           python-version: '3.12'
 
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-gainer-predictor-py312-v1
+          restore-keys: |
+            ${{ runner.os }}-pip-gainer-predictor-py312-
+
       - name: Install dependencies
         run: pip install requests numpy pandas
 
