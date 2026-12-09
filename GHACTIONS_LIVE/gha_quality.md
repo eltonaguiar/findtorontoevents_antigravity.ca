@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 417 (parse errors: 0)
-- aggregate score: 96.5/100
-- blocking violations: 54
+- workflows scanned: 418 (parse errors: 0)
+- aggregate score: 95.6/100
+- blocking violations: 52
 - runtime signals merged: True
 
 ## Findings by rule
@@ -15,10 +15,10 @@
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 19 |
 | Q6 | orphan-artifact | P2 | 162 |
-| Q7 | silent-failure | P0 | 29 |
+| Q7 | silent-failure | P0 | 27 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 26 |
+| Q10 | dead-schedule | P2 | 25 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
 
 ## Blocking findings
@@ -52,8 +52,6 @@
 | Q5 | (repo) | 2 workflows write validation_results.json |
 | Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Verify all Tier-2 winners DB vs dashboard PF/WR/n |
 | Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Run CT=F friction-adjusted ROR MC + DSR gate |
-| Q7 | ALPHA ENGINE - Live Autonomous Scanner | gate-shaped step swallows failure: Verify audit sources staleness |
-| Q7 | Unified Audit Dashboard | gate-shaped step swallows failure: Run Hyro QuanBridge (refresh regime + ensemble + risk gate) |
 | Q7 | Cross-System Signal Aggregator | gate-shaped step swallows failure: Forward-test top picks |
 | Q7 | Daily Miracle DayTrades Scan | gate-shaped step swallows failure: Verify miracle dashboard |
 | Q7 | Daily Picks Snapshot  Crypto, Forex & Stocks | gate-shaped step swallows failure: Verify crypto picks |
@@ -85,27 +83,27 @@
 | Workflow | Score |
 |---|---|
 | Deals & Freebies  Verify & Refresh | 0 |
-| Daily Picks Snapshot  Crypto, Forex & Stocks | 25 |
-| Cross-System Signal Aggregator | 48 |
+| Daily Picks Snapshot  Crypto, Forex & Stocks | 15 |
+| Cross-System Signal Aggregator | 38 |
 | A/B Analysis + Zero-PnL Audit | 50 |
 | Meta-Strategy Permutation Engine | 50 |
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
-| ALPHA ENGINE - Live Autonomous Scanner | 60 |
-| Unified Audit Dashboard | 69 |
+| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 62 |
+| [torontoevent.net] Deploy Rise of the Claw | 62 |
+| Claude Code Gainer ML Tracker | 65 |
 | Verified pilot daily | 70 |
 | Meme Coin Scanner v2  Fixed & Monitored | 72 |
-| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
-| [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
-| Claude Code Gainer ML Tracker | 75 |
 | Daily Miracle DayTrades Scan | 75 |
+| DB Sync: findtorontoevents.ca  torontoevent.net | 75 |
+| Deploy Battleground to FTP | 75 |
 
 ## Advisory findings (P2)
 
 - Q1 (repo): 13 workflows share cron minute :1
 - Q1 (repo): 6 workflows share cron minute :10
-- Q1 (repo): 6 workflows share cron minute :11
-- Q1 (repo): 5 workflows share cron minute :12
+- Q1 (repo): 7 workflows share cron minute :11
+- Q1 (repo): 6 workflows share cron minute :12
 - Q1 (repo): 6 workflows share cron minute :13
 - Q1 (repo): 11 workflows share cron minute :14
 - Q1 (repo): 8 workflows share cron minute :15
@@ -127,18 +125,18 @@
 - Q1 (repo): 11 workflows share cron minute :3
 - Q1 (repo): 5 workflows share cron minute :30
 - Q1 (repo): 4 workflows share cron minute :31
-- Q1 (repo): 7 workflows share cron minute :32
+- Q1 (repo): 5 workflows share cron minute :32
 - Q1 (repo): 6 workflows share cron minute :33
-- Q1 (repo): 7 workflows share cron minute :34
+- Q1 (repo): 8 workflows share cron minute :34
 - Q1 (repo): 2 workflows share cron minute :34,4
 - Q1 (repo): 13 workflows share cron minute :35
 - Q1 (repo): 3 workflows share cron minute :36
 - Q1 (repo): 5 workflows share cron minute :37
-- Q1 (repo): 4 workflows share cron minute :38
+- Q1 (repo): 3 workflows share cron minute :38
 - Q1 (repo): 4 workflows share cron minute :39
-- Q1 (repo): 6 workflows share cron minute :4
+- Q1 (repo): 5 workflows share cron minute :4
 - Q1 (repo): 9 workflows share cron minute :40
-- Q1 (repo): 15 workflows share cron minute :41
+- Q1 (repo): 14 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42
 - Q1 (repo): 12 workflows share cron minute :43
 - Q1 (repo): 3 workflows share cron minute :44
