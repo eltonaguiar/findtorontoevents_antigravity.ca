@@ -1179,12 +1179,12 @@ jobs:
       # that has a healthy byte count. Rewrite non-finite floats to null first, then
       # assert every sidecar is browser-parseable before publishing.
       # 2026-12-09: `if: always()` is load-bearing. Without it this guard is auto-skipped whenever any
-      # earlier step fails - and the FTP deploy below runs on `if: always() &&
-      # steps.recording_stamps.outcome != 'failure'`, where a SKIPPED step is not a failure. So a failed
+      # earlier step fails. The old FTP condition accepted a skipped recording-stamp check, so a failed
       # step upstream silently converted both content guards into no-ops and the deploy published anyway:
       # in run 48269989336 'Commit updated data' failed at 11:38:04 and the deploy started 11:39:17 without
       # either guard having run. Same class as the 2026-04-27 fix on the deploy itself, one layer up.
       - name: Enforce strict JSON on audit data sidecars
+        id: strict_audit_json
         if: always()
         run: |
           python3 tools/sanitize_audit_json.py --report
@@ -1200,7 +1200,7 @@ jobs:
       # condition below refuses to publish when this step failed.
       #
       # 2026-12-09: that guarantee needed `if: always()`. A step with no condition is skipped the moment
-      # anything earlier fails, and the deploy condition reads `steps.recording_stamps.outcome !=
+      # anything earlier fails, and the old deploy condition read `steps.recording_stamps.outcome !=
       # 'failure'` - skipped passes that test. So the one case the gate exists for (a run that has already
       # gone wrong) was the case where it did not run and could not veto the publish. Live evidence: run
       # 48269989336, 'Commit updated data' failed 11:38:04, this step skipped, deploy started 11:39:17.
@@ -1215,6 +1215,11 @@ jobs:
             --manifest docs/strategy_hub/strategies_hub.json \
             --require-page-stamp \
             --scan-emitters
+
+      - name: Verify final sidecar publication labels
+        id: publication_labels
+        if: always()
+        run: python3 tools/apply_dsr_probation_labels.py --check
 
       - name: Deploy to all 3 FTP sites (sequential, per-target verified)
         # 2026-04-27: ADDED `if: always()` so FTP deploy runs even when the
@@ -1247,10 +1252,13 @@ jobs:
         # Deliberately NOT done here: weakening the freshness gate. It stays
         # fail-hard at --max-age-hours 5; a green run must mean all three
         # surfaces really are fresh, not that the alarm was muted.
-        # kanban t_808df6f2: 'skipped' is allowed too (it only happens when an
-        # earlier step already failed and the recording-stamp gate never ran),
-        # but a gate that ran and failed must not publish a future-dated vintage.
-        if: always() && steps.recording_stamps.outcome != 'failure'
+        # A Git-only push failure must not block a verified bundle, but failed
+        # or skipped final content checks must never make that bundle eligible.
+        if: >-
+          always() &&
+          steps.strict_audit_json.outcome == 'success' &&
+          steps.recording_stamps.outcome == 'success' &&
+          steps.publication_labels.outcome == 'success'
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
