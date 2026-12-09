@@ -46,7 +46,32 @@ jobs:
           -o data/goldmine/stock_picks.json; then
           echo '{"picks":[]}' > data/goldmine/stock_picks.json
         fi
-        python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); json.loads(t) if not t.startswith('<') else open(p,'w').write('{\"picks\":[]}')"
+        # 2026-12-09: parse-only validation let an upstream SHAPE change through. The feed
+        # returned a bare list of 19 picks at 02:22Z where consumers
+        # (audit_trail/dashboard_generator.py::collect_all_picks) read a dict carrying
+        # "consensus_picks"; the payload build died on .get() of a list and /audit sat four
+        # hours stale. Record the shape on every run and warn when it is not the object form,
+        # so the next change is visible here instead of three steps downstream. Non-blocking
+        # on purpose: an upstream schema change should be noticed, not silently swallowed
+        # and not allowed to stop data collection.
+        python3 - <<'PY'
+        import json, pathlib
+        p = pathlib.Path('data/goldmine/stock_picks.json')
+        t = p.read_text(encoding='utf-8').lstrip()
+        if t.startswith('<'):
+            p.write_text('{"picks":[]}', encoding='utf-8')
+            raise SystemExit(0)
+        d = json.loads(t)
+        if isinstance(d, dict):
+            n = len(d.get('consensus_picks') or d.get('picks') or [])
+            print('goldmine stock picks: object, %d rows, keys=%s' % (n, sorted(d)[:6]))
+        elif isinstance(d, list):
+            print('::warning title=goldmine-shape::stock_picks.json is a bare LIST (%d rows); '
+                  'consumers expect an object with "consensus_picks"' % len(d))
+        else:
+            print('::error title=goldmine-shape::unexpected JSON type %s' % type(d).__name__)
+            raise SystemExit(1)
+        PY
 
     - name: Collect Meme Coins
       run: |

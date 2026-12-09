@@ -49,24 +49,38 @@ jobs:
         if: inputs.probe_fred_csv
         run: |
           urls=(
-            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10Y2Y&cosd=2025-12-01&coed=2026-12-09"
-            "https://fred.stlouisfed.org/data/T10Y2Y.txt"
-            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL&cosd=2025-12-01&coed=2026-12-09"
+            "fredgraph:T10Y2Y|https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10Y2Y&cosd=2025-12-01&coed=2026-12-09"
+            "fred_data:T10Y2Y|https://fred.stlouisfed.org/data/T10Y2Y.txt"
+            "h41_current|https://www.federalreserve.gov/releases/h41/current/h41.htm"
+            "h41_ddp|https://www.federalreserve.gov/datadownload/Output.aspx?rel=H41&series=f52e72511be65e16f71d4f5858951312&lastobs=10&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package"
+            "nyfed_rrp|https://markets.newyorkfed.org/api/rp/reverserepo/propositions/search.json?startDate=2026-11-01&endDate=2026-12-09"
+            "treasury_tga|https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance?filter=account_type:eq:Treasury%20General%20Account%20(TGA)%20Closing%20Balance&sort=-record_date&page%5Bsize%5D=5"
+            "stlouis_api|https://api.stlouisfed.org/fred/series/observations?series_id=WALCL&file_type=json"
           )
           # The step runs under `bash -e`, so a failing curl would abort the
           # loop before rc is printed (exit 92 = HTTP/2 stream error was the
-          # first attempt's verdict on 2026-12-09): capture rc explicitly and
-          # also try --http1.1 to separate a protocol problem from a timeout.
-          for url in "${urls[@]}"; do
-            for mode in "" "--http1.1"; do
+          # first attempt's verdict on 2026-12-09): capture rc explicitly.
+          # The fredgraph URL is retried in both HTTP modes to tell a protocol
+          # problem from a timeout; the other (candidate keyless) hosts are
+          # measured once per mode. This probe is what decides whether the
+          # keyless-mirror rung in alpha_engine/bond_data_fred.py is reachable
+          # from Actions egress at all.
+          for entry in "${urls[@]}"; do
+            label="${entry%%|*}"
+            url="${entry#*|}"
+            modes=("")
+            case "$label" in
+              fredgraph:*) modes=("" "--http1.1") ;;
+            esac
+            for mode in "${modes[@]}"; do
               for i in 1 2; do
                 set +e
-                out=$(curl -sS -o /dev/null --max-time 60 ${mode} \
+                out=$(curl -sS -o /dev/null --max-time 45 ${mode} \
                   -w 'http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} ttfb=%{time_starttransfer} total=%{time_total} bytes=%{size_download}' \
                   -H 'User-Agent: Mozilla/5.0' "$url" 2>&1)
                 rc=$?
                 set -e
-                echo "PROBE mode=${mode:-default} try${i} rc=${rc} :: ${url} :: ${out}"
+                echo "PROBE ${label} mode=${mode:-default} try${i} rc=${rc} :: ${url} :: ${out}"
               done
             done
           done

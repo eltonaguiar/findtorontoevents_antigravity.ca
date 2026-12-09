@@ -73,7 +73,7 @@ jobs:
           done
 
       - name: Discord notification
-        if: always()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
         run: |
           STATUS="${{ job.status }}"
           if [ "$STATUS" = "success" ]; then

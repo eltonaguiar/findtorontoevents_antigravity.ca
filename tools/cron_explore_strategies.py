@@ -155,6 +155,26 @@ for sym, name in _pairs:
             print(f'  {name}: {len(d)} rows')
     except Exception as e:
         print(f'  {name} FAILED: {e}')
+# Record the PRICE BASIS once, here, because every benchmark figure downstream is
+# measured on it. auto_adjust=False = price-only closes (dividends excluded). A
+# dividend-adjusted (auto_adjust=True) panel compounds dividends into the price and
+# annualises a dividend payer ~1-3 pp/yr higher; on 2026-12-09 the IWC panel was the
+# one adjusted panel among seven, which moved PC-09's baseline from 10.7 to 9.41 and
+# made every regen fail the anchor gate (the published hub froze 13h). Publishing the
+# basis with the panels lets tools/strategy_hub.py stamp it into the hub and stops the
+# next silent basis change.
+try:
+    import json as _json, datetime as _dt
+    with open('data/cache/hub_scan/PANEL_BASIS.json', 'w', encoding='utf-8') as _bfh:
+        _json.dump({'basis': 'price_only_close', 'auto_adjust': False,
+                    'adjusted': False,
+                    'note': ('Dividends excluded. Every class panel and every strategy return '
+                             'is measured on this basis; a total-return panel is a different basis '
+                             'and changes a dividend payer annualised baseline by roughly its yield.'),
+                    'fetched_at': _dt.datetime.now(_dt.timezone.utc).isoformat()}, _bfh, indent=2)
+    print('  panel basis: price_only_close (auto_adjust=False) -> data/cache/hub_scan/PANEL_BASIS.json')
+except Exception as _e:
+    print(f'  PANEL_BASIS write FAILED: {_e}')
 """
     ], "yfinance refresh", 300, tail=0)
 

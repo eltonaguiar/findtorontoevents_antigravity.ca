@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "purpose": "Basis pin for the published class-benchmark panels. A buy-and-hold baseline is only comparable across classes if every panel is on the SAME price basis; on 2026-12-09 the IWC panel alone was dividend-adjusted (auto_adjust=True) while the fetch path and the other six panels were price-only, which moved PC-09's benchmark by 1.3 pp/yr and made every regen fail the anchor gate. Pinning each panel's first close makes a basis change loud instead of silent: total-return vs price-only differs on the FIRST bar, never only in the middle.",
+  "basis": "price_only_close (yfinance auto_adjust=False)",
+  "tolerance_pct": 0.5,
+  "panels": {
+    "BTC-USD_1d.csv": {
+      "first_date": "2014-09-17",
+      "first_close": 457.334015,
+      "rows": 4464
+    },
+    "ES_F_1d.csv": {
+      "first_date": "2000-09-18",
+      "first_close": 1467.5,
+      "rows": 6621
+    },
+    "EURUSD_X_1d.csv": {
+      "first_date": "2003-12-01",
+      "first_close": 1.196501,
+      "rows": 5972
+    },
+    "GLD_1d.csv": {
+      "first_date": "2004-11-18",
+      "first_close": 44.380001,
+      "rows": 5546
+    },
+    "IWC_1d.csv": {
+      "first_date": "2005-08-16",
+      "first_close": 49.84,
+      "rows": 5362
+    },
+    "SPY_1d.csv": {
+      "first_date": "1993-01-29",
+      "first_close": 43.9375,
+      "rows": 8521
+    },
+    "TLT_1d.csv": {
+      "first_date": "2002-07-30",
+      "first_close": 81.519997,
+      "rows": 6128
+    }
+  }
+}

@@ -23,6 +23,7 @@ jobs:
           python-version: '3.11'
       - run: pip install requests
       - name: Run ML health monitor
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
         run: python scripts/ml_system_health.py

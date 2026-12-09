@@ -2,7 +2,9 @@ name: Strategy Exploration (Scheduled)
 
 on:
   schedule:
-    - cron: '12 */6 * * *'   # every 6 hours
+    # 2026-12-09: widened from */6 (753m/window, 37.6m/run) to */12 and switched
+    # checkout from fetch-depth:0 (371k commits!) to fetch-depth:1 (only git:HEAD used).
+    - cron: '12 */12 * * *'   # every 12 hours
   workflow_dispatch:        # manual trigger
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
@@ -34,6 +36,19 @@ jobs:
       - name: Install deps
         run: |
           pip install -q yfinance pandas numpy requests
+
+      - name: Class panel basis pins — a panel may not change price basis
+        # Every benchmark on the board is measured on ONE price basis (price-only
+        # closes, yfinance auto_adjust=False). A dividend-adjusted panel is a
+        # different basis and lifts a dividend payer's annualised baseline by ~its
+        # yield, which is not visible in the row - only in the benchmark number.
+        # On 2026-12-09 the IWC panel was the one adjusted panel among seven; the
+        # PC-09 anchor had been pinned to it (10.7 vs 9.41 price-only), so every
+        # regen produced 9.4, the anchor gate refused the hub, and the board froze
+        # at 2026-12-08T12:15:39Z for 12h while runs concluded green. This check is
+        # offline (it reads the committed panels) and fails in a second, before the
+        # 30-minute regen, naming the panel whose first bar moved.
+        run: python3 tools/check_class_panel_pins.py
 
       - name: Run exploration
         # No secrets needed: FRED and Binance are public endpoints. An `env:`
