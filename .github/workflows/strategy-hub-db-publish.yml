@@ -6,12 +6,16 @@ name: strategy-hub-db-publish
 # is what stops docs/strategy_hub/forward_progress.html from sitting on last week's
 # numbers while the DB moves hourly.
 #
-# The only git write is docs/strategy_hub/forward_progress.{json,html}; the `[skip ci]`
-# on that commit is what keeps the write from re-triggering anything (this workflow has
-# no push trigger at all - schedule + dispatch only).
+# The git writes are docs/strategy_hub/prereg_forward.json (the measurement) and the page
+# built from it, forward_progress.{json,html}. The measurement is committed WITH the page
+# because the page's open-leg marks are copied straight out of it: publishing only the
+# derived page leaves numbers no reader can reproduce from the repository (measured
+# 2026-12-08 - two consecutive hourly pages disagreed on 57 mark fields with the committed
+# input). `[skip ci]` on that commit is what keeps the write from re-triggering anything
+# (this workflow has no push trigger at all - schedule + dispatch only).
 on:
   schedule:
-    - cron: "25 * * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -89,6 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! git status --porcelain -- \
+              docs/strategy_hub/prereg_forward.json \
               docs/strategy_hub/forward_progress.json \
               docs/strategy_hub/forward_progress.html | grep -q .; then
             echo "forward-progress page unchanged; nothing to commit"
@@ -96,6 +101,7 @@ jobs:
           fi
           if ! bash .github/scripts/safe_commit_push.sh \
             "chore(hub): refresh the forward-progress page [skip ci]" \
+            docs/strategy_hub/prereg_forward.json \
             docs/strategy_hub/forward_progress.json \
             docs/strategy_hub/forward_progress.html; then
             echo "::warning title=forward-progress push blocked::safe_commit_push failed (contention/budget); DB publish above succeeded; next hour's run rebuilds the page"
