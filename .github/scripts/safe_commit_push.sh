@@ -177,6 +177,19 @@ _sanitize() {
 # for `timeout`, which exits as soon as the git it started is dead.
 _run_capped() {
     local _secs=$1; shift
+    # Never let one operation outlive the step's wall budget. The retry loops used
+    # to check MAX_TOTAL_SECONDS only BETWEEN attempts, so a stalled fetch could
+    # overshoot it by a whole attempt: run 48325909864 spent 600 s on attempt 1 and
+    # 600 s on attempt 2, then aborted at 1203 s against a 900 s budget. Clamp to
+    # what is actually left (and refuse to start an op with nothing left).
+    local _remaining=$(( MAX_TOTAL_SECONDS - ( $(date +%s) - START_EPOCH ) ))
+    if [ "$_remaining" -le 0 ]; then
+        echo "::warning::commit/push budget ${MAX_TOTAL_SECONDS}s is spent - not starting '$1'"
+        return 124
+    fi
+    if [ "$_secs" -gt "$_remaining" ]; then
+        _secs=$_remaining
+    fi
     local _out
     _out=$(mktemp 2>/dev/null || echo "/tmp/run_capped_$$.log")
     timeout -k 10 "$_secs" "$@" >"$_out" 2>&1
@@ -343,7 +356,16 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
                 _fetch_mode="blobless"
             fi
         fi
-        if [ "$_fetch_rc" -ne 0 ]; then
+        if [ "$_fetch_rc" -eq 124 ]; then
+            # A timeout is congestion, not the server refusing the blob filter.
+            # Retrying a stalled connection with a FULL fetch moves strictly more
+            # data and burns a second whole cap: run 48325909864 spent 300 s
+            # blobless + 300 s full on attempt 1, 600 s more on attempt 2, then
+            # aborted 303 s past MAX_TOTAL_SECONDS=900 without reaching the cheap
+            # retry that recovered copy-trader-intelligence minutes later
+            # (48330152609: blobless fetch 421 s, then 0 s and a clean push).
+            _fetch_mode="blobless (timed out)"
+        elif [ "$_fetch_rc" -ne 0 ]; then
             _fetch_rc=0
             _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --depth="${SAFE_COMMIT_FETCH_DEPTH}" --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             _fetch_mode="full (blobless refused)"
