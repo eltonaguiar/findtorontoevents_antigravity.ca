@@ -2265,6 +2265,12 @@ def stamp_multi_leg_ledger(trades):
                          "leg_return_pct": round(ret, 4),
                          "signed_return_pct": round(sign * ret, 4)})
             fam_seen.add(sym)
+        # Publish the legs in a STABLE order. They were emitted in whatever order the
+        # fill's own price keys happened to be read, so two consecutive regens on
+        # identical input flipped ETHBTC's legs (LONG/SHORT swapped): a no-op for every
+        # number, but a diff on every mirror and a nondeterministic ledger. Order by
+        # SIDE then symbol - the same convention _pair_legs() publishes for symbol_legs.
+        legs.sort(key=lambda l: (0 if l["side"] == "LONG" else 1, l["symbol"]))
         resolved.append((t, legs))
     if not resolved and not unresolved:
         return None
@@ -2725,6 +2731,17 @@ def reclassify_from_trades(rows, default_tier=None):
             # Fill prices the ledger does not publish can still be RECOVERED when the
             # row's own panel reproduces its recorded return (never guessed). Derive
             # before coverage so the recovered fills count as priced.
+            # The LEDGER OF RECORD keeps engine-shaped fill dicts, so an instrument the
+            # engine named under `ticker` / `instrument` / `proxy` or a single-token
+            # `position`/`side` never reached it: write_all_trades() promoted those
+            # names through _normalize_trade(), while evidence.trades still published
+            # `symbol: n/a` on 6,891 of 106,790 fills (6.45%). Those fills are then
+            # unattributable on every per-symbol view and no price test can apply.
+            # Promote exactly the way the export does - never invented, and only
+            # before the price work reads the symbol.
+            for _t in tr:
+                if isinstance(_t, dict):
+                    promote_symbol_aliases(_t)
             _pd = _derive_panel_prices(tr)
             _cov = _fill_price_coverage(tr)
             if _pd:
@@ -5077,6 +5094,19 @@ def promote_symbol_aliases(x):
     traded proxy from the instrument itself.
     """
     if _clean_symbol(x.get("symbol")):
+        # A name the engine already stamped is never replaced, but it IS normalised:
+        # ' gld ' and 'gld' both join to the panel's GLD, and the recorded spelling is
+        # kept beside it so the change is visible rather than silent. Measured
+        # 2026-12-09: 0 of 106,790 board fills needed this, so it is a guard for the
+        # next submission, not a restatement of published data.
+        _existing = _clean_symbol(x.get("symbol"))
+        # Only a real TICKER shape is normalised: a composite display label such as
+        # `ETH/BTC (pair LONG SHORT)` is prose, and upper-casing it would rewrite the
+        # label rather than the instrument.
+        if _existing and _SYMBOL_TOKEN.match(_existing) \
+                and _existing != str(x.get("symbol")).strip():
+            x["symbol_as_recorded"] = str(x.get("symbol")).strip()
+            x["symbol"] = _existing
         return x
     for key in ("ticker", "instrument", "proxy"):
         value = _clean_symbol(x.get(key))

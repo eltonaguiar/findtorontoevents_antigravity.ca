@@ -414,3 +414,53 @@ the mirror reports "21 fills merged" while 1,382 records changed, because
 **Next.** (b) the 5,641 no-symbol no-price fills and the `_panel_series` layout fix;
 (c) probe the 12 */12Z exploration run to confirm it ships the ledger triple; and decide
 whether the mirror should disclose its full record-level diff instead of "N fills merged".
+
+---
+
+# Cycle 93 — the hub's own ledger was the surface that lost the instrument (and legs[] order was set-ordered)
+
+**Finding.** `write_all_trades()` has promoted an instrument named under `ticker` / `instrument` /
+`proxy` / a single-token `position`/`side` into `symbol` since 2026-12-08, but that promotion lives in
+`_normalize_trade()`, which only the FLAT export calls. The hub's `evidence.trades` — the ledger of
+record, the thing every gate and page reads — kept the raw engine dicts, so **6,934 of 106,790 fills
+(6.49%) published `symbol: n/a`** while the CSV for the same fills carried a name. A fill that names no
+instrument can never be price-tested, is dropped from every per-symbol view, and makes the two surfaces
+disagree about one observation.
+
+**Fix (generator, `tools/strategy_hub.py`).** `reclassify_from_trades()` now calls
+`promote_symbol_aliases()` on each fill **before** `_derive_panel_prices()` / `_fill_price_coverage()`
+read the symbol. Same rule as the export, nothing invented: `symbol -> ticker -> instrument -> proxy ->
+single-token position -> single-token side -> pair legs (symbol_legs)`. A pair label still publishes no
+single symbol. A name the engine already stamped is never replaced; it is only case-normalised when it
+parses as a ticker token (0 of 106,790 board fills needed that — it is a guard for the next submission,
+and a composite display label such as `ETH/BTC (pair LONG SHORT)` is left verbatim).
+
+**Second fix (same file).** `stamp_multi_leg_ledger()` emitted `legs[]` in the order the fill's own price
+keys happened to be read, so two consecutive regenerations of `HERMES-CRYPTO-ETHBTC-RATIO-MR` swapped
+LONG/SHORT. Legs are now sorted by SIDE then symbol — the convention `_pair_legs()` already documents.
+No number moves; the artifact becomes byte-stable.
+
+**Proof (in-process A/B on the published 296-row hub, HEAD generator vs patched, same panels).**
+- **0** differences in `status`, `status_source`, `n`, `mean_net_pct`, `t`, `pf`, `winrate_pct`, `t_iid`,
+  `dsr`, `dsr_sr0` on all 296 rows. The change is attribution only.
+- Fills carrying a single symbol: **99,856 -> 104,051** of 106,790. By source: `proxy` 2,345,
+  `side` 1,111, `position` 509, `instrument` 187, `ticker` 43.
+- Residual, stated honestly: **835** fills carry `symbol_legs` (pair, disclosed) and **1,904** (14 rows:
+  BOND_IEF_MR 394, FU_CRUDE_MR 390, FU_ES_DONCHIAN 376, COMMODITY_USO_RSI2_MR 254, BOND_TLT_RSI 160,
+  BOND_RATE_ANTICIPATION 156, ...) carry **no instrument at all** — the engine stamped none, and deriving
+  one from the row name or the price level would be a guess. That is a source-side requirement: an engine
+  must stamp its instrument per fill.
+- Fills with no price key: **5,641 -> 5,123**. The 518 recovered are OP-10's, whose `proxy` is SPY:
+  `price_coverage` goes `n_priced 0 / n_unpriced 518`, note "no price column at all" -> `n_priced 518`,
+  panel-derived at `open_to_open`, 100.0% of 518 fills within the 0.02 pp tolerance (labelled
+  `panel_derived`, never engine-stamped).
+
+**Tests.** `tests/test_hub_symbol_promotion.py` (8 cases: each alias key, single-token labels, pair
+labels never guessing a symbol, placeholder `n/a`, idempotence, a reclassify integration that asserts the
+hub ledger gains the name **and** that no statistic moves, and legs[] order independent of the fill's own
+key order). With `tests/test_multi_leg_ledger.py`, `tests/test_symbol_alias_promotion.py` and
+`tests/test_symbol_concentration_index.py`: **44 passed**.
+
+**Not done, deliberately.** `_panel_series()`'s positional read of raw-layout panels (13 EQUITY rows flip
+to `BLOCKED_ON_DATA` in this local store at HEAD, patch or no patch) still needs the by-name reader; it
+moves published verdicts and must be measured against CI's own panels.
