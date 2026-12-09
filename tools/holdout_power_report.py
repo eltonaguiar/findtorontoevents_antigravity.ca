@@ -25,6 +25,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -146,8 +147,14 @@ def build(registry_path=None):
         for k, c in cands.items()
     }
 
+    # The live block is a snapshot of a ledger other workflows append to, so the
+    # artifact carries the digest of the state it was built from. That is what lets
+    # a reader (and the test) tell "the numbers moved because the ledger grew" apart
+    # from "somebody edited the numbers".
+    ledger_blob = json.dumps(real, sort_keys=True, separators=(",", ":")).encode("utf-8")
     doc = {
         "schema": "holdout-power-gate/v1",
+        "ledger_digest": hashlib.sha256(ledger_blob).hexdigest(),
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generator": "tools/holdout_power_report.py",
         "gate_read_from": "docs/strategy_hub/kyt_preregistrations.json -> holdout_gate (HG-1)",
