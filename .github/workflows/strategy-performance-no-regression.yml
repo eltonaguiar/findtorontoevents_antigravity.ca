@@ -8,6 +8,19 @@ name: strategy_performance.json no-regression guard
 # by the 30-day cron (tools/prune_strategy_performance.py). A PR that drops
 # the count below max(previous, 5) indicates the writer regression has
 # returned. Ref: PR #257/#258.
+#
+# 2026-12-09 CORRECTION - THIS WORKFLOW CANNOT FIRE, EVER.
+# `alpha_engine/data/strategy_performance.json` is listed in .gitignore (line 678), so it
+# is never in a git diff: a `pull_request` `paths:` filter naming it can only match if
+# someone force-adds the file. Measured: the workflow's last completed run was 196 days
+# ago, and it has no runs in the corpus window at all - not because the guard passes,
+# but because it is never triggered. The protection it describes does not exist.
+#
+# Where the guard CAN live: at write time, inside the producer that owns the file
+# (alpha_engine/forward_validator.py -> save_strategy_performance()). A CI job cannot
+# read an ignored file, so moving this trigger cannot fix it - either un-ignore the path
+# (and then this PR guard becomes real) or move the comparison into the writer. Both are
+# owner decisions; the file is left in place so the intent and the reasoning survive.
 
 on:
   pull_request:

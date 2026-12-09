@@ -84,11 +84,51 @@ fi
 _AUTH_TMP=$(mktemp 2>/dev/null || echo "/tmp/auth_check_$$.json")
 chmod 600 "$_AUTH_TMP" 2>/dev/null || true
 if [ -z "$REMOTE_URL" ] && [ -n "$_TOKEN" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    # --- Free quota probe first (2026-12-09) ---
+    # GET /rate_limit is documented as NOT counting against the core limit, while
+    # GET /repos/{repo} costs 1. Asking /repos first meant this preflight SPENT quota to
+    # decide whether quota existed: when the shared PAT was drained it answered 403
+    # "API rate limit exceeded", the classifier below called it RATELIMIT, and every
+    # pushing workflow emitted "::warning::Token preflight bypassed" - 46 events across
+    # 24 workflows in the 2026-12-09 log survey, the single most common annotation in
+    # this repo. Probing /rate_limit first costs nothing and states the real number.
+    _quota_remaining=""
+    _RL_TMP=$(mktemp 2>/dev/null || echo "/tmp/rl_check_$$.json")
+    chmod 600 "$_RL_TMP" 2>/dev/null || true
+    _rl_code=$(curl -s --max-time 10 -o "$_RL_TMP" -w "%{http_code}" \
+        -H "Authorization: Bearer $_TOKEN" \
+        -H "Accept: application/vnd.github+json" \
+        "https://api.github.com/rate_limit" 2>/dev/null || echo "000")
+    if [ "$_rl_code" = "200" ]; then
+        _quota_remaining=$(python3 -c "
+import json, sys
+try:
+    with open(sys.argv[1], encoding='utf-8', errors='replace') as fh:
+        d = json.load(fh)
+    core = (d.get('resources') or {}).get('core') or {}
+    r = core.get('remaining')
+    print('' if r is None else int(r))
+except Exception:
+    print('')
+" "$_RL_TMP" 2>/dev/null || echo "")
+    fi
+    rm -f "$_RL_TMP" 2>/dev/null || true
+
+    if [ "$_quota_remaining" = "0" ]; then
+        # The token is not in question here - the repo check would have answered 403 for
+        # quota, not for auth. Skip it, say so at notice level, and let git push run:
+        # the git protocol does not draw on REST quota, so the push still works.
+        echo "::notice::Token preflight skipped: core REST quota exhausted (0 remaining). Proceeding with git push; git does not draw on REST quota."
+        _auth_check="SKIP"
+    else
     _auth_check=$(curl -s --max-time 15 -o "$_AUTH_TMP" -w "%{http_code}" \
         -H "Authorization: Bearer $_TOKEN" \
         -H "Accept: application/vnd.github+json" \
         "https://api.github.com/repos/${GITHUB_REPOSITORY}" 2>/dev/null || echo "000")
-    if [ "$_auth_check" != "200" ]; then
+    fi
+    if [ "$_auth_check" = "SKIP" ]; then
+        : # quota-exhausted skip: nothing to validate, push proceeds below
+    elif [ "$_auth_check" != "200" ]; then
         _auth_status=$(_AUTH_CODE="$_auth_check" python3 -c "
 import json, sys, os
 code = os.environ.get('_AUTH_CODE', '?')

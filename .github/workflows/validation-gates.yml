@@ -77,6 +77,18 @@ jobs:
         run: |
           python -m pytest tests/test_profit_program_math_2026_11_20.py tests/test_profit_program_policies_2026_11_20.py tests/test_purge_zero_pnl_picks.py -v
 
+      - name: Fetch dashboard_data.json from production
+        # The anti-overfit audit below reads audit_dashboard/data/dashboard_data.json, which is
+        # gitignored and generated hourly by audit-dashboard.yml. Its own warning text already says
+        # it "requires audit_dashboard/data/dashboard_data.json" — so on every scheduled run it
+        # emitted that warning instead of auditing (run 48245607758: FileNotFoundError, exit 0).
+        # Fetch it first; same pattern as pick-funnel-nightly.yml.
+        if: github.event_name != 'pull_request'
+        run: |
+          curl -fsS --max-time 180 "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
+            -o audit_dashboard/data/dashboard_data.json \
+            || echo "::warning::dashboard_data.json fetch failed — anti-overfit audit will degrade to its skip path"
+
       - name: Run anti-overfit audit (informational on push/cron)
         if: github.event_name != 'pull_request'
         continue-on-error: true
@@ -85,10 +97,16 @@ jobs:
           # cannot run, so the mask is named rather than silent -- scripts/lint_workflow_masking.py
           # treats a bare continue-on-error with no ::warning as a NEW silent masker.
           set +e
-          python tools/run_anti_overfit_audit.py --json 2>&1 | head -50
-          rc=${PIPESTATUS[0]}
+          # Two independent defects were hidden behind this one line (runs 48318576360, 48320341998):
+          #  1. no --top / no source_system, so argparse-exits 2 before reading any input;
+          #  2. piping into `head -50` makes Python exit 120 when its stdout flush hits the closed
+          #     pipe, so a successful audit reports a nonzero rc.
+          # Capture to a file, take the rc from the audit itself, then show the head of the file.
+          python tools/run_anti_overfit_audit.py --json --top 50 > /tmp/anti_overfit_audit.json 2>&1
+          rc=$?
+          head -50 /tmp/anti_overfit_audit.json
           if [ "$rc" -ne 0 ]; then
-            echo "::warning title=anti-overfit-audit::audit exited ${rc}. It requires audit_dashboard/data/dashboard_data.json, a generated artifact that is absent from a clean checkout. Non-blocking here; the PR gates are the pytest and PBO/CSCV steps."
+            echo "::warning title=anti-overfit-audit::audit exited ${rc}. See its own first 50 lines above. Non-blocking here; the PR gates are the pytest and PBO/CSCV steps."
           fi
           exit 0
 

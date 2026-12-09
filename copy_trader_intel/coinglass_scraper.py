@@ -122,24 +122,49 @@ CG_ID_MAP = {
 }
 
 # -- Source health tracking --
+# A failing source is skipped, but only for a cooldown. The previous version set
+# `_source_disabled[source] = True` and never cleared it, while every caller gates on
+# `_is_disabled(...)` BEFORE requesting - so `_record_success` could never run for a
+# disabled source and the latch was a one-way door. Three transient errors early in the
+# 20-symbol loop therefore killed that source for the remainder of the run: run #6949
+# (2026-12-09) disabled binance_spot at symbol 4/20 and coingecko at 13/20, after which
+# every later symbol analysed a single surviving source and printed "no signals
+# (neutral)". The warning also re-printed on every later failure ("disabled after 3",
+# then "4", then "5"), so the message count over-stated the number of disable events.
 _source_failures: Dict[str, int] = {}
-_source_disabled: Dict[str, bool] = {}
+_disabled_until: Dict[str, float] = {}
 _FAILURE_THRESHOLD = 3
+_DISABLE_COOLDOWN_S = float(os.environ.get("COPYSIGNAL_DISABLE_COOLDOWN_S", "120"))
 
 
 def _record_failure(source: str) -> None:
     _source_failures[source] = _source_failures.get(source, 0) + 1
     if _source_failures[source] >= _FAILURE_THRESHOLD:
-        _source_disabled[source] = True
-        print(f"    [WARN] Source '{source}' disabled after {_source_failures[source]} failures")
+        first_transition = source not in _disabled_until
+        _disabled_until[source] = time.time() + _DISABLE_COOLDOWN_S
+        if first_transition:
+            print(
+                f"    [WARN] Source '{source}' disabled for {_DISABLE_COOLDOWN_S:.0f}s "
+                f"after {_source_failures[source]} failures"
+            )
 
 
 def _record_success(source: str) -> None:
     _source_failures[source] = 0
+    _disabled_until.pop(source, None)
 
 
 def _is_disabled(source: str) -> bool:
-    return _source_disabled.get(source, False)
+    until = _disabled_until.get(source)
+    if until is None:
+        return False
+    if time.time() < until:
+        return True
+    # Cooldown elapsed: half-open, let the next call try the source again.
+    _disabled_until.pop(source, None)
+    _source_failures[source] = 0
+    print(f"    [INFO] Source '{source}' cooldown elapsed, retrying")
+    return False
 
 
 # ======================================================================
@@ -168,11 +193,32 @@ def _get_coinglass_key() -> str:
 
 def _http_get(url: str, params: dict = None, headers: dict = None,
               source: str = None, timeout: int = REQUEST_TIMEOUT) -> Optional[dict]:
-    """GET with single retry. No retry on 4xx."""
+    """GET with one retry. 4xx other than 429 is permanent; 429 and 5xx are transient.
+
+    2026-12-09: a 429 used to fall into the `400 <= status < 500` branch, which recorded a
+    failure and returned with no retry - so three throttle responses in the 20-symbol loop
+    disabled a live source for the rest of the run. Runs #6949 and #48286534990 both show
+    it: binance disabled at symbol 1/20, binance_spot at 4/20, coingecko at 13-17/20, and
+    the remaining 16 symbols analysed on okx alone. Throttling is not the source being
+    gone, so 429/5xx now retry once (honouring Retry-After up to 10 s) and only count a
+    failure when the retry also fails.
+    """
     for attempt in range(2):
         try:
             resp = requests.get(url, params=params, headers=headers or HEADERS,
                                 timeout=timeout)
+            if resp.status_code == 429 or 500 <= resp.status_code < 600:
+                if attempt == 0:
+                    retry_after = resp.headers.get("Retry-After")
+                    try:
+                        delay = min(10.0, float(retry_after)) if retry_after else 1.5
+                    except (TypeError, ValueError):
+                        delay = 1.5
+                    time.sleep(delay)
+                    continue
+                if source:
+                    _record_failure(source)
+                return None
             if 400 <= resp.status_code < 500:
                 if source:
                     _record_failure(source)
@@ -972,8 +1018,9 @@ def scan_coinglass(symbols: List[str] = None, max_picks: int = 20) -> Tuple[List
     print(f"\n  Scan complete: {len(all_profiles)} symbols analyzed, "
           f"{len(all_picks)} raw signals, {len(picks)} picks (deduped)")
     print(f"  Sources used: {', '.join(sorted(sources_used)) if sources_used else 'none'}")
-    if _source_disabled:
-        print(f"  Sources disabled: {', '.join(k for k, v in _source_disabled.items() if v)}")
+    still_down = sorted(s for s, until in _disabled_until.items() if time.time() < until)
+    if still_down:
+        print(f"  Sources cooling down at end of scan: {', '.join(still_down)}")
 
     return all_profiles, picks
 

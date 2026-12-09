@@ -90,6 +90,15 @@ GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT:-120}  # per-op cap. The low-speed guard no lo
 # ~50 MB hub plus ~84 MB of ledger exports is the other way this step can overrun
 # its budget, and MAX_TOTAL_SECONDS is only checked BETWEEN attempts.
 GIT_LOCAL_TIMEOUT=${GIT_LOCAL_TIMEOUT:-300}
+# Index-only mode asks for the TIP only. A plain `git fetch origin main` on this
+# repo walks 371k commits and exceeded the 300s per-op cap twice in a row on
+# run 48325909864 (2026-12-09): blobless fetch timed out, the full fallback timed
+# out, the 900s budget died after 2 attempts, and the board stayed frozen at the
+# 14:16 hub even though the regen and every gate had passed. Measured on the same
+# repo from a client: `git clone --depth=1 --filter=blob:none --no-checkout` = 0.8s,
+# and an index-only commit built on that shallow tip pushed in 30s. The shallow
+# boundary is harmless here because the mode only needs the tip's TREE and parent.
+SAFE_COMMIT_FETCH_DEPTH=${SAFE_COMMIT_FETCH_DEPTH:-1}
 
 # Seed bash RANDOM from the run id so concurrent runners do not share the
 # same jitter sequence when they finish a cron minute together.
@@ -177,6 +186,75 @@ _run_capped() {
     return $_rc
 }
 
+# --- Integrate the remote tip into the current branch ----------------------
+# Three strategies, each capped, each reporting rc + elapsed so a timeout is
+# never mistaken for a lost race. The last one is the one that actually works on
+# a long-running job: `git pull` performs a FULL fetch, and on this repo the gap
+# a 20-40 min job accumulates (main takes a commit every ~10 s) exceeds any
+# sane per-op cap. Measured 2026-12-09 on strategy-exploration run 48286478196:
+# 4/4 pulls -- and the pre-push rebase -- died at exactly 75 s, so HEAD was
+# never integrated, every push was rejected "fetch first", and the hub did not
+# publish for the whole 480 s budget. A blobless fetch of the same gap is ~1.8 MB
+# and returns in about a second (see the index-only notes above); the rebase it
+# feeds is LOCAL work bounded by GIT_LOCAL_TIMEOUT.
+# --- A target ref that cannot exist ----------------------------------------
+# A workflow_dispatch run pushes to the branch it was started from. When that
+# branch is deleted while the job runs - a PR branch merged and cleaned up - every
+# retry gets the same unanswerable answer:
+#   fatal: couldn't find remote ref fix/gha-strategy-push-retries   (rc 128)
+# On strategy-exploration run 48309938625 (2026-12-09) that burned all 8 index-only
+# attempts and 186 s of a 900 s budget re-asking it. `ls-remote --exit-code`
+# separates the two cases: rc 2 = no such ref (permanent), rc 128 = transport or
+# auth problem (worth retrying). One round trip, so it is cheap to re-check.
+_target_branch_missing() {
+    local _rc=0
+    timeout -k 10 "${GIT_NET_TIMEOUT}" git ls-remote --exit-code --heads origin \
+        "refs/heads/${TARGET_BRANCH}" >/dev/null 2>&1 || _rc=$?
+    [ "$_rc" -eq 2 ]
+}
+
+# Same fact, read off a git command's own output (fetch/push already told us).
+_is_missing_ref_error() {
+    printf '%s' "${1:-}" | grep -qiE "couldn't find remote ref|remote ref does not exist|Repository not found|not our ref|no such remote branch"
+}
+
+_integrate_remote() {
+    # Deleted mid-run: nothing below can succeed, so stop instead of paying for
+    # three capped network strategies on every remaining attempt.
+    if _target_branch_missing; then
+        echo "::error::origin has no branch '${TARGET_BRANCH}' - the ref this run pushes to was deleted; aborting without retrying (non-retryable)"
+        exit 1
+    fi
+    local _t0 _rc
+    _t0=$(date +%s)
+    _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" && return 0
+    _rc=$?
+    echo "::warning::rebase pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying merge strategy"
+    git rebase --abort 2>/dev/null || true
+
+    _t0=$(date +%s)
+    _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" && return 0
+    _rc=$?
+    echo "::warning::merge pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying blobless fetch + local rebase"
+    git merge --abort 2>/dev/null || true
+
+    _t0=$(date +%s)
+    if ! _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH"; then
+        echo "::warning::blobless fetch of origin/${TARGET_BRANCH} failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_NET_TIMEOUT}s)"
+        return 1
+    fi
+    echo "blobless fetch of origin/${TARGET_BRANCH} took $(( $(date +%s) - _t0 ))s"
+
+    _t0=$(date +%s)
+    if timeout -k 10 "${GIT_LOCAL_TIMEOUT}" git rebase --autostash FETCH_HEAD; then
+        echo "local rebase onto FETCH_HEAD took $(( $(date +%s) - _t0 ))s"
+        return 0
+    fi
+    echo "::warning::local rebase onto FETCH_HEAD failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_LOCAL_TIMEOUT}s)"
+    git rebase --abort 2>/dev/null || true
+    return 1
+}
+
 # Helper: prove that a prior rejected push actually landed before exiting 0.
 # Checks the remote tip first; if it moved, fetches and checks ancestry.
 _remote_has_head() {
@@ -211,6 +289,15 @@ _remote_has_head() {
 # Semantics match the -X ours merge it replaces: caller-owned paths win, every
 # other path keeps origin's content. A file deleted from disk is left at
 # origin's version, so this mode is for producers that only add or modify.
+# Fail fast when the target branch never existed on this remote (SAFE_PUSH_BRANCH
+# typo, or a dispatch from a branch that was already deleted). main is the default
+# and not worth the round trip; _integrate_remote also re-checks per attempt for the
+# branch-deleted-mid-run case.
+if [ "$TARGET_BRANCH" != "main" ] && _target_branch_missing; then
+    echo "::error::origin has no branch '${TARGET_BRANCH}' - cannot push to a ref that does not exist; aborting without retrying (non-retryable)"
+    exit 1
+fi
+
 if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
     _idx_file=$(mktemp "${TMPDIR:-/tmp}/safe-commit-index.XXXXXX") || {
         echo "::error::could not create a temporary index file"; exit 1;
@@ -251,14 +338,14 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             # Same `set -e` trap as the push sites below: `var=$(cmd); rc=$?` kills the
             # script when the fetch fails, so the blobless->full fallback and the retry
             # would be dead code. Fetch failures are expected on a lost race.
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --depth="${SAFE_COMMIT_FETCH_DEPTH}" --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             if [ "$_fetch_rc" -eq 0 ]; then
                 _fetch_mode="blobless"
             fi
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
             _fetch_rc=0
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --depth="${SAFE_COMMIT_FETCH_DEPTH}" --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             _fetch_mode="full (blobless refused)"
         fi
         _fetch_took=$(( $(date +%s) - _fetch_start ))
@@ -266,11 +353,17 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             printf '%s\n' "$_fetch_out" | _sanitize
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
-            echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
+            # A missing ref is final: attempt 2 asks the same question and gets the
+            # same rc 128. Only transport/auth failures deserve the backoff.
+            if _is_missing_ref_error "$_fetch_out"; then
+                echo "::error::origin/${TARGET_BRANCH} does not exist (${_fetch_mode}, rc=${_fetch_rc}) - aborting without retrying (non-retryable)"
+                exit 1
+            fi
+            echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, depth=${SAFE_COMMIT_FETCH_DEPTH}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
             _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
             continue
         fi
-        echo "fetched origin/${TARGET_BRANCH} in ${_fetch_took}s (${_fetch_mode})"
+        echo "fetched origin/${TARGET_BRANCH} in ${_fetch_took}s (${_fetch_mode}, depth=${SAFE_COMMIT_FETCH_DEPTH})"
         _base=$(git rev-parse --verify -q FETCH_HEAD || true)
         if [ -z "$_base" ]; then
             echo "::warning::no FETCH_HEAD after fetch on index-only attempt $_attempt"
@@ -370,11 +463,8 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # changes", the remote tip is never integrated, and every retry push is rejected
     # "fetch first" → all MAX_RETRIES fail (copy-trader run 46856040081, 2026-12-02).
     # autostash stashes those unstaged files, rebases, and restores them.
-    _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" || {
-        echo "Rebase failed or timed out, trying merge strategy..."
-        git rebase --abort 2>/dev/null || true
-        _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" || true
-    }
+    # Bounded integration with three strategies (see _integrate_remote above).
+    _integrate_remote || true
 
     # Restore our stashed changes
     if [ "$attempt" -eq 1 ]; then
@@ -446,11 +536,7 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             # between the loop-top pull and this push; pushing a stale base is the
             # #1 cause of "! [rejected] main -> main (fetch first)" rejections.
             # Rebasing here closes that window.
-            _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" || {
-                echo "Pre-push rebase failed or timed out, trying merge strategy..."
-                git rebase --abort 2>/dev/null || true
-                _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" || true
-            }
+            _integrate_remote || true
         else
             echo "No changes after pull — already up to date"
             exit 0
@@ -497,6 +583,13 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             exit 0
         fi
         echo "::warning::Push returned success but origin/${TARGET_BRANCH} does not contain local HEAD — retrying"
+    fi
+
+    # A deleted target ref is not a race: the next attempt cannot succeed, so do
+    # not spend the remaining budget on it.
+    if _is_missing_ref_error "$push_output"; then
+        echo "ERROR: origin/${TARGET_BRANCH} does not exist - aborting (no retry)"
+        exit 1
     fi
 
     # Ref-lock/non-fast-forward races are retryable, even when a SHA contains

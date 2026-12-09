@@ -11,13 +11,22 @@ name: Unified Audit Dashboard
     # guarantees each fire actually lands. Cost: /audit data fresh within 3h
     # instead of 1h; use workflow_dispatch for an on-demand refresh.
     #
-    # 2026-12-08: the "one pending run" sentence above is the `single` default.
-    # This workflow no longer uses that default — `queue: max` in the
-    # concurrency block below holds up to 100 pending runs. The 3h cadence stays
-    # anyway: the measured end-to-end run is 74-84 min, so the cadence also
-    # keeps a new fire from starting while the previous run still owns the
-    # push/FTP slot.
-    - cron: '10 */3 * * *'
+    # 2026-12-08: the "one pending run" sentence above is the `single` default,
+    # and the workflow is back on it as of 2026-12-09 (`queue: max` removed — see
+    # the concurrency block below). The measured end-to-end run is 72-112 min, so
+    # the 240-min cadence also keeps a new fire from starting while the previous
+    # run still owns the push/FTP slot.
+    #  2026-12-09: 8/day -> 6/day. Successful scheduled runs measure 104-113 min
+    #  (runs 48197484764=113, 48128876395=110, 48163039009=104), so a 180-min
+    #  interval left only ~67 min of slack; run 48244247771 was created at 06:30
+    #  and still had NO job object 156 min later, queued behind
+    #  `concurrency: dashboard-publish` (cancel-in-progress:false, then queue:max —
+    #  removed 2026-12-09 because that queueing is what built the backlog).
+    #  240 min gives the observed max a 2x margin. The deploy-freshness threshold
+    #  MUST move in the same commit (see deploy_freshness_max_age_hours below):
+    #  it is defined as "the schedule cadence", so a 4-hour cadence with a 3-hour
+    #  threshold would turn every late-window run red.
+    - cron: '10 */4 * * *'
   # 2026-05-19: push trigger REMOVED entirely (4-AI consensus — Grok + swarm
   # deepseek/xai/kilo). In this storm-commit repo, push-triggered runs piled
   # into the `dashboard-publish-push` concurrency group faster than the 74-84 min
@@ -45,9 +54,9 @@ name: Unified Audit Dashboard
         default: false
         type: boolean
       deploy_freshness_max_age_hours:
-        description: 'Fail the deploy-freshness step when the live /audit payload generated_at is older than this many hours (default 3 = the schedule cadence). Lower it to prove the check can fail; the check also fails when the live payload is older than the one this run built.'
+        description: 'Fail the deploy-freshness step when the live /audit payload generated_at is older than this many hours (default 5 = 4-hour schedule cadence + 1h of deploy/queue slack). Lower it to prove the check can fail; the check also fails when the live payload is older than the one this run built.'
         required: false
-        default: '3'
+        default: '5'
         type: string
 
 concurrency:
@@ -56,28 +65,27 @@ concurrency:
   # remain — the prior event-type split (`dashboard-publish-{push|cron}`) and
   # the cancel-cascade workarounds it carried are no longer needed.
   #
-  # 2026-12-08 CORRECTION: this block used to say "cancel-in-progress=false:
-  # scheduled/dispatch runs QUEUE and finish in order so a long pipeline
-  # (30-35min) is never cut off mid-flight". That was wrong, and it is what sent
-  # an investigation hunting a phantom canceller. What GitHub actually does:
-  # cancel-in-progress=false protects only the RUNNING run. The PENDING slot is
-  # governed by `queue`, which defaults to `single` — exactly ONE pending run is
-  # kept, and a newer trigger CANCELS and REPLACES it. The replaced run never
-  # creates a job, so it reports no failure: it is invisible in the UI.
+  # 2026-12-08: cancel-in-progress=false protects only the RUNNING run. The
+  # PENDING slot is governed by `queue`, whose default is `single`: exactly ONE
+  # pending run is kept, and a newer trigger CANCELS and REPLACES it. The
+  # replaced run never creates a job, so it reports nothing — invisible in the UI.
   #   run #4018 queued 2026-12-08T06:06:11Z -> cancelled 06:25:04Z, one second
   #   after the 06:25 cron created #4019 (06:25:03Z); jobs_total_count = 0.
-  # `queue: max` raises that to 100 pending runs for this group, started
-  # first-in-first-out by the time each run began waiting (GitHub does NOT
-  # guarantee that order). `queue: max` is rejected when combined with
-  # cancel-in-progress: true, so the two keys below must stay together.
   #
-  # The duration in the old comment (30-35 min) was Stage A only. The measured
-  # end-to-end run is 74-84 min (run #4016: 03:18:39Z -> 04:42:39Z = 84 min),
-  # which is why cancel-in-progress stays FALSE: cancelling in progress would
-  # truncate a deploy that is mid-generator / mid-FTP.
+  # 2026-12-09 REMOVED `queue: max` (it sat on this line). It raised
+  # the pending limit to 100 for this group, and since one run takes 72-112 min
+  # every extra fire PARKED behind the running one instead of being collapsed:
+  # run 48244247771 was created 06:30Z and still had NO job object 156 min
+  # later, and the group drained as a ~7.5h serial backlog while /audit sat
+  # stale — the opposite of what the key was added for. The `single` default is
+  # correct at the 240-min cadence above: a fire that lands mid-run is
+  # superseded, and the next fire is never more than 4h away.
+  #
+  # cancel-in-progress stays FALSE: measured job duration is 72-112 min (14 runs
+  # through 2026-12-09), so cancelling in progress would truncate a deploy that
+  # is mid-generator / mid-FTP.
   group: dashboard-publish
   cancel-in-progress: false
-  queue: max
 
 permissions:
   contents: write
@@ -97,7 +105,11 @@ jobs:
     # past 115m was cancelled mid-FTP. Run 48236155786 was killed at 115m inside
     # "Deploy to all 3 FTP sites" with 53/60 steps done - a truncated deploy is precisely the
     # stale /audit the 90->115 bump was meant to prevent. 145 clears the observed 125m max.
-    # Public repo: runner minutes are not billed, so the only cost is a longer job on a hang.
+    # 2026-12-09 re-measured over the last 14 runs (job durations, not queue time):
+    # 72.4-111.5 min; max SUCCESS 110.2 (run 48128876395), max failure 111.5 (48269989336).
+    # So 145 = measured max + 33 min buffer (> the 15-20 min floor). NOT lowered to the
+    # measured+20 value: the 125m figure above is this workflow's own worst case and 145 is
+    # its +20. Public repo: runner minutes are not billed, so the only cost is a longer job on a hang.
     timeout-minutes: 145
     # `runner` is a free-text input, so this job can land on a Windows runner.
     # The steps are bash (`if [ ... ]`, `for ... do`); Windows would default to
@@ -158,7 +170,7 @@ jobs:
         # Round 6+ (2026-04-18): LLM tournament ended, but predictable &
         # scanner curators are data-driven and can be regenerated from
         # alpha_engine/data/active_picks.json. Failure is non-blocking.
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — this writes the AI-Challenge picks the page renders; a crash must fail the run.
         run: python tools/regenerate_predictable_scanner_picks.py --write --verbose
 
       - name: Merge AI Challenge round picks into per-curator files
@@ -227,17 +239,17 @@ jobs:
 
       - name: Fetch stock prices (server-side)
         id: fetch_stock_prices
+        # 2026-12-09: no continue-on-error — the single fetch command below stays best-effort (::warning), but a pip/step crash must fail the run.
         run: |
           # Quick batch fetch  dashboard_generator also fetches equity prices,
           # but this pre-populates data/stock_prices.json for other consumers.
           pip install yfinance -q
-          timeout 60 python audit_trail/fetch_stock_prices.py || echo "Stock price fetch skipped (timeout/error)"
-        continue-on-error: true
+          timeout 60 python audit_trail/fetch_stock_prices.py || echo "::warning title=stock-prices::Stock price fetch skipped (timeout/error)"
         timeout-minutes: 2
 
       - name: Run pre-scanners in parallel (regime flip, regime detection, funding rate, BTC breakout)
         id: regime_check
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — each scanner already reports its own rc, but a crash of the driver itself must fail the run.
         run: |
           python3 - <<'PYEOF'
           import subprocess, sys, os
@@ -371,12 +383,12 @@ jobs:
         id: research_sidecars
         env:
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — each sidecar degrades to a ::warning; a step-level crash (import/pip) must fail the run.
         run: |
-          python tools/research/commodity_carry_momo.py || echo "commodity_carry_momo failed (non-fatal)"
-          python tools/research/sector_dual_momentum.py || echo "sector_dual_momentum failed (non-fatal)"
-          python tools/research/ust_tsmom.py || echo "ust_tsmom failed (non-fatal)"
-          python tools/research/overnight_intraday_reversal.py || echo "overnight_intraday_reversal failed (non-fatal)"
-        continue-on-error: true
+          python tools/research/commodity_carry_momo.py || echo "::warning title=research-sidecar::commodity_carry_momo failed (non-fatal)"
+          python tools/research/sector_dual_momentum.py || echo "::warning title=research-sidecar::sector_dual_momentum failed (non-fatal)"
+          python tools/research/ust_tsmom.py || echo "::warning title=research-sidecar::ust_tsmom failed (non-fatal)"
+          python tools/research/overnight_intraday_reversal.py || echo "::warning title=research-sidecar::overnight_intraday_reversal failed (non-fatal)"
 
       - name: Run COT paper pilot (cot_positioning + CT=F SHADOW state tracker)
         id: cot_paper_pilot
@@ -388,18 +400,18 @@ jobs:
           DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — the pilot degrades to a ::warning, but a crash must fail the run.
         run: |
           pip install pymysql -q 2>/dev/null || true
-          python alpha_engine/strategies/cot_paper_pilot.py --window-days 90 || echo "cot_paper_pilot failed (non-fatal)"
-        continue-on-error: true
+          python alpha_engine/strategies/cot_paper_pilot.py --window-days 90 || echo "::warning title=cot-paper-pilot::cot_paper_pilot failed (non-fatal)"
 
       - name: Run Crypto paper pilot (mega_mutation CRYPTO SHADOW forward-tracker)
         id: crypto_paper_pilot
         env:
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — the pilot degrades to a ::warning, but a crash must fail the run.
         run: |
-          python alpha_engine/strategies/crypto_paper_pilot.py || echo "crypto_paper_pilot failed (non-fatal)"
-        continue-on-error: true
+          python alpha_engine/strategies/crypto_paper_pilot.py || echo "::warning title=crypto-paper-pilot::crypto_paper_pilot failed (non-fatal)"
 
       - name: Run Top-N rank backtest (EQUITY hindsight replay — answers "would top-10 have been profitable")
         id: top_n_rank_backtest
@@ -429,15 +441,15 @@ jobs:
           DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — the MC degrades to a ::warning, but a crash must fail the run.
         run: |
           pip install pymysql -q 2>/dev/null || true
-          python tools/cot_step7_risk_of_ruin_mc.py --sims 10000 --seq-trades 50 || echo "cot_step7_ror_mc failed (non-fatal)"
-        continue-on-error: true
+          python tools/cot_step7_risk_of_ruin_mc.py --sims 10000 --seq-trades 50 || echo "::warning title=cot-step7-ror-mc::cot_step7_ror_mc failed (non-fatal)"
 
       - name: Effective-N reporter (Newey-West autocorrelation correction per Renaissance + Two Sigma R3 blind spots)
         id: effective_n_reporter
-        run: python tools/effective_n_reporter.py --min-n 30 || echo "effective_n non-fatal"
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — the reporter degrades to a ::warning, but a crash must fail the run.
+        run: python tools/effective_n_reporter.py --min-n 30 || echo "::warning title=effective-n::effective_n_reporter failed (non-fatal)"
 
       # Quoted: the unquoted ` #2)` was a YAML comment - the parenthesised
       # suffix never made it into the step name (and Q7 reads only the name).
@@ -480,20 +492,24 @@ jobs:
             python -m alpha_engine.active_picks_sync --asset-class "$AC" --max-symbols 200 --max-rows 20000 --apply \
               || { echo "::error::active_picks_sync $AC failed — picks sync did not complete"; exit 1; }
           done
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. The loop body exits 1 on the first asset
+        # class that fails, with ::error::active_picks_sync — the flag turned that
+        # into a green run, and this step is not in pipeline_health.json, so the
+        # failure had no other surfacing path at all.
 
       - name: Run Hyro QuanBridge (refresh regime + ensemble + risk gate)
         id: hyro_quan_bridge
-        run: python tools/hyro_quan_bridge.py --symbols BTCUSDT ETHUSDT SOLUSDT AVAXUSDT XRPUSDT BNBUSDT DOGEUSDT LINKUSDT ADAUSDT DOTUSDT NEARUSDT SUIUSDT ARBUSDT APTUSDT PEPEUSDT --save --verbose || echo "Hyro QuanBridge failed (non-fatal)"
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — a bridge failure degrades to a ::warning, but a crash must fail the run.
+        run: python tools/hyro_quan_bridge.py --symbols BTCUSDT ETHUSDT SOLUSDT AVAXUSDT XRPUSDT BNBUSDT DOGEUSDT LINKUSDT ADAUSDT DOTUSDT NEARUSDT SUIUSDT ARBUSDT APTUSDT PEPEUSDT --save --verbose || echo "::warning title=hyro-quan-bridge::Hyro QuanBridge failed (non-fatal)"
 
       - name: Run Hyro pick performance validator (signal strength scoring)
         id: hyro_pick_perf
-        run: python tools/hyro_pick_performance_validator.py --save --lookback-days 30 || echo "Hyro pick perf validator failed (non-fatal)"
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — failure degrades to a ::warning, but a crash must fail the run.
+        run: python tools/hyro_pick_performance_validator.py --save --lookback-days 30 || echo "::warning title=hyro-pick-perf::Hyro pick perf validator failed (non-fatal)"
 
       - name: Run Hyro ML pick optimizer (adaptive edge scoring + drift detection)
         id: hyro_ml_optimizer
+        # 2026-12-09: no continue-on-error — this step exits 1 on its own dep probe (::error); masking that with coe is exactly the bug it was written to catch.
         run: |
           # Pin a coherent WHEEL-ONLY set. Previously this line was
           #   pip install 'scikit-learn==1.3.2' -q 2>/dev/null || true
@@ -508,13 +524,12 @@ jobs:
             || { echo "::error title=hyro deps::pip could not install the pinned wheel set (numpy/pandas/sklearn)"; exit 1; }
           python -c "import numpy, pandas, sklearn; print('hyro deps ok: numpy', numpy.__version__, 'pandas', pandas.__version__, 'sklearn', sklearn.__version__)" \
             || { echo "::error title=hyro deps::pandas/numpy import broken (ABI mismatch between numpy and pandas wheels)"; exit 1; }
-          python tools/hyro_ml_pick_optimizer.py --save || echo "Hyro ML optimizer failed (non-fatal)"
-        continue-on-error: true
+          python tools/hyro_ml_pick_optimizer.py --save || echo "::warning title=hyro-ml-optimizer::Hyro ML optimizer failed (non-fatal)"
 
       - name: Run Hyro enhanced scoring (technical indicators on picks)
         id: hyro_enhanced_scoring
+        # 2026-12-09: no continue-on-error — bare python, no fallback: a crash must fail the run.
         run: python alpha_engine/hyrotrader_enhanced_scoring.py
-        continue-on-error: true
 
       - name: Hyro pipeline outcome (must not silently look healthy when steps fail)
         if: always()
@@ -537,27 +552,38 @@ jobs:
             echo "::warning::Hyro sub-step(s) non-success: $failed — /audit Hyro JSON or ML rankings may be stale; see pipeline_health.json and step logs."
             exit 1
           fi
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. The step name is the argument: it exists to
+        # turn a failed Hyro sub-step into a red run, and the flag made it emit a
+        # ::warning:: and then pass. Leave the four sub-steps above masked (this
+        # step is their surfacing path) — but do not mask the surfacing path.
 
       - name: Run technical analyzer
         id: technical_analyzer
-        run: python copy_trader_intel/technical_analyzer.py || echo "Technical analyzer warning (non-fatal)"
-        continue-on-error: true
+        run: python copy_trader_intel/technical_analyzer.py
+        # 2026-12-09: no continue-on-error, and the `|| echo` tail is gone with it.
+        # Another double mask: the echo turned a crash into exit 0, and the flag
+        # would have hidden it even without the echo.
 
       - name: Run non-crypto consensus engine
         id: non_crypto_consensus
-        run: python -m copy_trader_intel.non_crypto_consensus || echo "Non-crypto consensus warning (non-fatal)"
-        continue-on-error: true
+        run: python -m copy_trader_intel.non_crypto_consensus
+        # 2026-12-09: no continue-on-error, and the `|| echo` tail is gone with it.
+        # Consensus output is merged into the published book; a crashed engine must
+        # not read as "no consensus today".
 
       - name: Enhance non-crypto picks with TA + whale validation
         id: non_crypto_quality
-        run: python copy_trader_intel/non_crypto_quality_enhancer.py || echo "Non-crypto quality enhancer warning (non-fatal)"
-        continue-on-error: true
+        run: python copy_trader_intel/non_crypto_quality_enhancer.py
+        # 2026-12-09: no continue-on-error, and the `|| echo` tail is gone with it.
+        # The enhancer rewrites the rows that get published; a swallowed crash
+        # shipped unenhanced rows as enhanced.
 
       - name: Run contrarian consensus scanner
         id: contrarian_consensus
-        run: python alpha_engine/contrarian_consensus.py || echo "Contrarian consensus warning (non-fatal)"
-        continue-on-error: true
+        run: python alpha_engine/contrarian_consensus.py
+        # 2026-12-09: no continue-on-error, and the `|| echo` tail is gone with it.
+        # Its picks are published alongside the consensus ones; a crash is not a
+        # quiet market.
 
       # NOTE: walk-forward validation MOVED to run AFTER `Generate dashboard
       # payload and build HTML` (below) — it reads audit_trail/data/dashboard_payload.json
@@ -583,22 +609,28 @@ jobs:
           ML_GATE_AB_ENABLED: "1"
         run: |
           pip install 'scikit-learn==1.3.2' 'scipy>=1.10.0,<1.14' -q 2>/dev/null || true
-          python ml_gatekeeper/gatekeeper.py || echo "ML Gatekeeper warning (non-fatal)"
-        continue-on-error: true
+          python ml_gatekeeper/gatekeeper.py
+        # 2026-12-09: no continue-on-error, and the `|| echo` tail is gone with it.
+        # This re-ranks the picks the dashboard publishes; reporting success while
+        # it crashed is the exact "0 picks, need 100+, n_ab_tagged=0 forever"
+        # failure #134 already had to chase once.
 
       - name: Run ML Consensus (multi-system agreement)
         id: ml_consensus
-        run: python ml_consensus/consensus.py || echo "ML Consensus warning (non-fatal)"
-        continue-on-error: true
+        run: python ml_consensus/consensus.py
+        # 2026-12-09: no continue-on-error, and the `|| echo` tail is gone with it.
+        # Consensus rows are published; a crashed consensus must not look like an
+        # agreed-by-all consensus.
 
       - name: Accumulate A/B history (INCIDENT#134 — durable A/B data)
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. This is the durable record #134 exists for;
+        # a green run that appended nothing is indistinguishable from a quiet day.
         run: python tools/ab_history_accumulator.py
 
       - name: ML metrics summary (gatekeeper + audit consensus artifacts)
         if: always()
+        # 2026-12-09: no continue-on-error — bare python, no fallback: a crash must fail the run.
         run: python tools/ml_metrics_ci_summary.py
-        continue-on-error: true
 
       - name: Run MA strategy forward-tracker (walk-forward leaderboard)
         # Incident #31 (P2): audit_dashboard/data/ma_strategy_leaderboard.json
@@ -792,8 +824,11 @@ jobs:
         # "...non-fatal"`), which is why alpha_engine/data/walkforward_results.json
         # has had no `by_class` key since 2026-04-15.
         run: |
-          python -m alpha_engine.walkforward_validator || echo "::warning title=walkforward validator failed::see log; alpha_engine/data/walkforward_results.json by_class panel will go stale (INCIDENT_OVERALL #45)"
-        continue-on-error: true
+          python -m alpha_engine.walkforward_validator
+        # 2026-12-09: no continue-on-error, and the `|| echo` tail is gone with it.
+        # That tail is what hid the FileNotFoundError for six weeks (INCIDENT #45):
+        # the validator ran before its payload existed, crashed every cycle, and
+        # reported success, so walkforward_results.json silently lost `by_class`.
 
       - name: Freshness tripwire — anti_overfit + walkforward (INCIDENT #45)
         if: always()
@@ -847,9 +882,9 @@ jobs:
         # (continue-on-error) — the divergence table is surfaced in the CI log
         # so drift is visible; flip to a hard gate once AUDIT_HEALTH_SOURCE=
         # registry is the default and verdict == registry by construction.
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — divergence degrades to a ::warning, but a crash must fail the run.
         run: |
-          python tools/reconcile_pf_registry.py || echo "PF reconciliation divergence — see table above (non-fatal until verdict aligns)"
+          python tools/reconcile_pf_registry.py || echo "::warning title=pf-registry::PF reconciliation divergence — see table above (non-fatal until verdict aligns)"
 
       - name: Validate per-asset quality gates
         env:
@@ -864,11 +899,15 @@ jobs:
           MULTI_ASSET_MIRROR: multi_asset/data/active_picks.json
           # Optional: STRICT_PICK_CLASS_COUNTS=1 and PICK_COUNT_MIN_* to fail the job
         run: python tools/non_crypto_pick_audit.py audit_trail/data/dashboard_payload.json
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. A crash here means the mirror diff was
+        # never computed, which is the one thing that catches a desynced mirror.
 
       - name: Sync portfolio data to MySQL (ejaguiar1_stocks)
         id: mysql_sync
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. The step body already exits 1 with
+        # ::error::audit_sync.py failed — the flag downgraded that to a green run.
+        # MySQL is the ledger 40 workflows and 39 pages read, so a swallowed
+        # failure here means the published board is stale while CI says OK.
         env:
           # 2026-04-17 v2: PREVIOUS revision exported MYSQL_HOST/USER/DB from stale
           # DB_HOST/DB_USER/DB_NAME secrets (last updated 2026-02-16, point to a
@@ -889,7 +928,8 @@ jobs:
       - name: Run system trend detector
         id: system_trend_detector
         run: python alpha_engine/system_trend_detector.py
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. This writes the trend block the dashboard
+        # renders; a swallowed crash published a stale trend as current.
 
       - name: Run pick-flow funnel snapshot (DB → per-class raw/gated/forward-test counts) — non-fatal
         id: pick_flow_snapshot
@@ -1141,7 +1181,14 @@ jobs:
       # reject the whole document, so the panel shows "no data" on an HTTP-200 file
       # that has a healthy byte count. Rewrite non-finite floats to null first, then
       # assert every sidecar is browser-parseable before publishing.
+      # 2026-12-09: `if: always()` is load-bearing. Without it this guard is auto-skipped whenever any
+      # earlier step fails. The old FTP condition accepted a skipped recording-stamp check, so a failed
+      # step upstream silently converted both content guards into no-ops and the deploy published anyway:
+      # in run 48269989336 'Commit updated data' failed at 11:38:04 and the deploy started 11:39:17 without
+      # either guard having run. Same class as the 2026-04-27 fix on the deploy itself, one layer up.
       - name: Enforce strict JSON on audit data sidecars
+        id: strict_audit_json
+        if: always()
         run: |
           python3 tools/sanitize_audit_json.py --report
           python3 tools/sanitize_audit_json.py --check
@@ -1154,8 +1201,15 @@ jobs:
       # (strategy-exploration.yml) so a future-dated vintage cannot reach the hub,
       # the page or the payload. It runs before the FTP deploy, and the deploy's
       # condition below refuses to publish when this step failed.
+      #
+      # 2026-12-09: that guarantee needed `if: always()`. A step with no condition is skipped the moment
+      # anything earlier fails, and the old deploy condition read `steps.recording_stamps.outcome !=
+      # 'failure'` - skipped passes that test. So the one case the gate exists for (a run that has already
+      # gone wrong) was the case where it did not run and could not veto the publish. Live evidence: run
+      # 48269989336, 'Commit updated data' failed 11:38:04, this step skipped, deploy started 11:39:17.
       - id: recording_stamps
         name: Reject future recording-time (vintage/provenance) stamps
+        if: always()
         run: |
           python3 tools/check_recording_stamps.py \
             --payload audit_dashboard/data/dashboard_data.json \
@@ -1164,6 +1218,11 @@ jobs:
             --manifest docs/strategy_hub/strategies_hub.json \
             --require-page-stamp \
             --scan-emitters
+
+      - name: Verify final sidecar publication labels
+        id: publication_labels
+        if: always()
+        run: python3 tools/apply_dsr_probation_labels.py --check
 
       - name: Deploy to all 3 FTP sites (sequential, per-target verified)
         # 2026-04-27: ADDED `if: always()` so FTP deploy runs even when the
@@ -1194,12 +1253,15 @@ jobs:
         #     freshness, ledger, URL check) carry `if: always()`.
         #
         # Deliberately NOT done here: weakening the freshness gate. It stays
-        # fail-hard at --max-age-hours 3; a green run must mean all three
+        # fail-hard at --max-age-hours 5; a green run must mean all three
         # surfaces really are fresh, not that the alarm was muted.
-        # kanban t_808df6f2: 'skipped' is allowed too (it only happens when an
-        # earlier step already failed and the recording-stamp gate never ran),
-        # but a gate that ran and failed must not publish a future-dated vintage.
-        if: always() && steps.recording_stamps.outcome != 'failure'
+        # A Git-only push failure must not block a verified bundle, but failed
+        # or skipped final content checks must never make that bundle eligible.
+        if: >-
+          always() &&
+          steps.strict_audit_json.outcome == 'success' &&
+          steps.recording_stamps.outcome == 'success' &&
+          steps.publication_labels.outcome == 'success'
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
@@ -2051,8 +2113,8 @@ jobs:
       - name: Verify deploy freshness (payload generated_at, not rendered prose)
         # 2026-12-08 (kanban t_bfd108f9). Two independent facts, both read from
         # the published payload itself:
-        #   1. live generated_at is within --max-age-hours (default 3, matching
-        #      the 3-hourly schedule and the 63-125 min runtime) -> site fresh;
+        #   1. live generated_at is within --max-age-hours (default 5, matching
+        #      the 4-hourly schedule and the 63-125 min runtime) -> site fresh;
         #   2. live generated_at is not older than the payload THIS run built
         #      -> the FTP deploy published this run's payload.
         # (2) is not redundant: on a 3-hourly workflow the previous run's
@@ -2066,7 +2128,7 @@ jobs:
         if: always()
         run: |
           python tools/verify_audit_deploy_freshness.py \
-            --max-age-hours "${{ github.event.inputs.deploy_freshness_max_age_hours || '3' }}" \
+            --max-age-hours "${{ github.event.inputs.deploy_freshness_max_age_hours || '5' }}" \
             --expect-newer-than audit_dashboard/data/dashboard_data.json
 
       - name: Record what was deployed, where (deploy ledger)

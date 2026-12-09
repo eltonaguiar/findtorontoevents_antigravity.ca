@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -522,3 +523,81 @@ def test_production_partial_clone_failure_is_classified_apart():
         timeout=30,
     )
     assert conflict.stdout.strip() == "merge-conflict", conflict.stdout
+
+
+# --- partial-clone promisor recovery ----------------------------------------
+# Production lines from audit-dashboard run 48269989336 (2026-12-09T11:38:46Z),
+# the run that failed "Commit updated data" after all four retries and skipped
+# the FTP deploy. The object genuinely is gone from the remote, so re-fetching
+# the same way can never succeed — the retry schedule was being spent on an
+# impossible operation.
+PRODUCTION_PROMISOR_LINES = (
+    "From https://github.com/eltonaguiar/findtorontoevents_antigravity.ca\n"
+    "   df9cacecd9d..95454e7a7e3  main       -> origin/main\n"
+    "fatal: remote error: upload-pack: not our ref "
+    "282cfd4e2a7a1eb556732364928cea0eea38299a\n"
+    "fatal: could not fetch 3cc4e8cf77a78e1d04e30146eafe784e62c9518d "
+    "from promisor remote\n"
+)
+
+
+def _install_pull_shim(tmp_path):
+    """A `git` that fails only `pull`, with the production promisor lines."""
+    bindir = tmp_path / "shim-bin"
+    bindir.mkdir(exist_ok=True)
+    shim = bindir / "git"
+    shim.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "pull" ]; then\n'
+        "  cat >/dev/null 2>&1 || true\n"
+        "  printf '%s\\n' " + shlex.quote(PRODUCTION_PROMISOR_LINES) + "\n"
+        "  exit 1\n"
+        "fi\n"
+        'exec ' + shlex.quote(GIT) + ' "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+    return bindir
+
+
+def test_promisor_gap_recovers_instead_of_burning_every_retry(race_env, tmp_path):
+    """A promisor gap must be merged around on attempt 1, not retried 4x.
+
+    The fallback fetches depth 1 (no history walk, so no missing object) and
+    merges FETCH_HEAD, which still records the live tip as the parent — the push
+    stays a fast-forward and the payload is published.
+    """
+    # file:// makes the remote a smart-server target, so --depth is honoured.
+    git_run(
+        race_env["worker"],
+        "remote",
+        "set-url",
+        "origin",
+        "file://" + race_env["remote"].as_posix(),
+        env=race_env["env"],
+    )
+    bindir = _install_pull_shim(tmp_path)
+    summary = tmp_path / "step-summary.md"
+
+    result = run_helper(
+        race_env,
+        RACE_EVERY_PUSH_FOR="0",
+        GITHUB_STEP_SUMMARY=str(summary),
+        PATH=str(bindir) + os.pathsep + os.environ.get("PATH", ""),
+    )
+    output = result.stdout + result.stderr
+
+    assert result.returncode == 0, output
+    assert "Recovered from the promisor gap on attempt 1" in output, output
+    assert "depth-1 fetch" in output, output
+
+    # The recovery is not a merge failure: nothing was abandoned.
+    stats = parse_stats(output)
+    assert stats["merge_failures"] == 0, stats
+    assert stats["merge_failure_causes"]["partial-clone-promisor"] == 0, stats
+    assert stats["outcome"] == "success", stats
+
+    # The payload actually reached the remote.
+    assert rev(race_env["remote"], "main", env=race_env["env"]) == rev(
+        race_env["worker"], env=race_env["env"]
+    )

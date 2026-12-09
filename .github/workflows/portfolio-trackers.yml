@@ -22,6 +22,7 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
+          filter: blob:none
 
       - uses: actions/setup-python@v7
         with:
@@ -51,6 +52,13 @@ jobs:
       - name: Commit and push results
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          # 2026-12-09: run 48275147897 failed with "Commit/push budget 360s
+          # exhausted" during a push storm (rebase and merge both timed out).
+          # 360s is the script default; the data is regenerated hourly so a
+          # longer retry window costs less than a red run.
+          MAX_TOTAL_SECONDS: "600"
+          # from main (#1786): index-only publish, cheap retries on a busy tree
+          SAFE_COMMIT_INDEX_ONLY: "1"
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "Portfolio tracker update $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]" \

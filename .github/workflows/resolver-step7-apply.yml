@@ -16,6 +16,22 @@
 #     ACTIVE_PICKS_SYNC_APPLY=1 is set (double opt-in, see script line ~418)
 #   - --max-rows caps how many at_raw_picks rows are read per run
 #   - the OPEN/ACTIVE-only WHERE clause in apply_transition is a no-reopen guard
+#
+# 2026-12-09 - SUPERSEDED, DO NOT RUN. Stage B was executed another way: the
+# scheduled audit-dashboard job now runs this same sync in LIVE mode every 3 hours.
+# Its step 22 'Active picks sync (LIVE - reads at_raw_picks, applies TP/SL/time-exit
+# transitions)' carries the note 'Stage B (2026-05-18): flip to live writer. Dry-run ran
+# cleanly for 6 days (Stage A). User-approved 2026-05-18.' So the flip happened there,
+# and this workflow has never been dispatched - 0 runs in the corpus window.
+#
+# Why it matters that it is still enabled: this is a second APPLY writer against the
+# same production MySQL, reachable by anyone with dispatch rights. The OPEN/ACTIVE-only
+# guard means it cannot reopen a closed row, but a manual run still appends to
+# alpha_engine/data/closed_picks.json alongside the scheduled writer, so a transition
+# handled by both would be appended twice unless the DB side already moved it out of
+# OPEN/ACTIVE. It is kept (not deleted) so the record of Stage B survives - delete it only
+# after confirming the scheduled writer is the sole authority and this path is retired
+# on purpose.
 # =============================================================================
 
 name: Resolver Step 7 — active_picks_sync APPLY

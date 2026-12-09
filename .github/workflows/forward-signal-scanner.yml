@@ -37,6 +37,9 @@ jobs:
         run: pip install requests numpy pandas scipy
 
       - name: Run forward signal scanner
+        # Exits 1 when any TIER1_STRATEGIES entry points at a file missing from
+        # the repo (enforce_registry_files): a dead registry entry used to be
+        # skipped with exit 0, hiding an 8.3% smaller scan universe.
         run: python incubator/backtest_team/forward_signal_scanner.py --full
 
       - name: Send freshpicks to Discord
@@ -44,7 +47,8 @@ jobs:
         env:
           DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
           DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
-        run: python discord_freshpicks_baby.py --send || echo "Freshpicks notification skipped"
+        # No `|| echo` here: a dropped freshpicks notification was invisible.
+        run: python discord_freshpicks_baby.py --send
 
       - name: Commit results
         run: |

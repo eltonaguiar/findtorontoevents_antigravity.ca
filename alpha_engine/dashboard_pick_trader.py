@@ -149,8 +149,11 @@ def load_dashboard_picks():
 
     active_picks = payload.get("picks", {}).get("active", [])
     if not active_picks:
-        print("[DASHBOARD TRADER] No active picks in dashboard payload")
-        return []
+        # An empty dashboard payload is not a trading decision: every scheduled
+        # run used to log "No active picks" and exit 0, so a broken upstream
+        # looked identical to a quiet market.
+        print("::error::[DASHBOARD TRADER] dashboard_payload.json has an empty picks.active list - no pick source")
+        raise SystemExit(1)
 
     print(f"[DASHBOARD TRADER] {len(active_picks)} total active picks in dashboard")
 
@@ -357,8 +360,10 @@ def run_trader():
     portfolio_20x = load_json(PORTFOLIO_20X_FILE)
 
     if not portfolio_1x or not portfolio_20x:
-        print("[DASHBOARD TRADER] Could not load portfolio files")
-        return
+        # Same rule: a missing portfolio file means no state to trade, which is
+        # a failure of this job, not a quiet no-op.
+        print("::error::[DASHBOARD TRADER] Could not load portfolio files - no portfolio state to trade")
+        raise SystemExit(1)
 
     # Check cooldowns
     cooldown_1x = check_cooldown(portfolio_1x)

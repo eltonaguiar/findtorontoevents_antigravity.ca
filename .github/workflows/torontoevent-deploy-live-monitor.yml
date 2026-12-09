@@ -119,14 +119,21 @@ jobs:
 
           echo "=== Deploying live-monitor/api/ to torontoevent.net ==="
 
-          # Deploy each PHP file individually (create-dirs on first upload)
+          # Deploy each PHP file individually (create-dirs on first upload).
+          # A failed upload used to print "WARNING" and continue, so the job went green while a
+          # file was missing on the server (RED verdict with a success conclusion). Count the
+          # failures, keep uploading the rest, then fail the step.
+          upload_fail=0
           for file in live-monitor/api/*.php; do
             filename=$(basename "$file")
             echo "  Uploading $filename ..."
-            curl -T "$file" \
+            if ! curl -T "$file" \
               "ftp://$FTP_SERVER/live-monitor/api/$filename" \
               --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent || echo "  WARNING: failed to upload $filename"
+              --ftp-create-dirs --insecure --silent --show-error; then
+              echo "::error::failed to upload live-monitor/api/$filename"
+              upload_fail=$((upload_fail+1))
+            fi
           done
 
           # Deploy HTML/JS frontend files
@@ -134,12 +141,19 @@ jobs:
             [ -f "$file" ] || continue
             filename=$(basename "$file")
             echo "  Uploading $filename ..."
-            curl -T "$file" \
+            if ! curl -T "$file" \
               "ftp://$FTP_SERVER/live-monitor/$filename" \
               --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent || echo "  WARNING: failed to upload $filename"
+              --ftp-create-dirs --insecure --silent --show-error; then
+              echo "::error::failed to upload live-monitor/$filename"
+              upload_fail=$((upload_fail+1))
+            fi
           done
 
+          if [ "$upload_fail" -gt 0 ]; then
+            echo "::error::$upload_fail file(s) failed to upload to torontoevent.net"
+            exit 1
+          fi
           echo "=== Deploy complete ==="
 
       - name: Deploy live-monitor/api/ to findtorontoevents.ca (50webs)
@@ -230,14 +244,14 @@ jobs:
           # Escape for PHP single-quoted string
           msg_esc = msg.replace("'", "\\'")
           proxy = (
-              "<?php\n"
-              "header('HTTP/1.1 503 Service Unavailable');\n"
-              "header('Content-Type: application/json; charset=utf-8');\n"
-              "echo json_encode(array(\n"
-              "  'ok' => false,\n"
-              f"  'error' => '{msg_esc}',\n"
-              "  'source' => 'sports_failover_proxy.php',\n"
-              "));\n"
+              "<?php\\n"
+              "header('HTTP/1.1 503 Service Unavailable');\\n"
+              "header('Content-Type: application/json; charset=utf-8');\\n"
+              "echo json_encode(array(\\n"
+              "  'ok' => false,\\n"
+              f"  'error' => '{msg_esc}',\\n"
+              "  'source' => 'sports_failover_proxy.php',\\n"
+              "));\\n"
           )
           cfg = "<?php\n$FAILOVER_CHAINS = array();\n"
           open("/tmp/sports_failover_proxy_50webs.php", "w").write(proxy)
@@ -261,7 +275,6 @@ jobs:
               --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $filename"
           done
           echo "=== 50webs deploy complete ==="
-        continue-on-error: true
 
       - name: Verify endpoints on torontoevent.net
         run: |
@@ -308,4 +321,3 @@ jobs:
           echo "- [Goldmine Maintenance](https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=status)" >> $GITHUB_STEP_SUMMARY
           echo "- [Spike Scanner](https://torontoevent.net/live-monitor/api/spike_scanner.php?action=status)" >> $GITHUB_STEP_SUMMARY
           echo "- [Pair Fingerprint](https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=status)" >> $GITHUB_STEP_SUMMARY
-

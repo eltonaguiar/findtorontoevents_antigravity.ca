@@ -37,7 +37,7 @@ jobs:
 
   predict-and-track:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
 
@@ -57,6 +57,24 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r claude_gainer_ml/requirements.txt
+
+      # Models/data/history are gitignored (*.joblib, tracker/*, data/) and the
+      # commit steps now force-add them, but a fresh checkout still has none
+      # until the first successful commit lands. Bootstrap from Binance klines
+      # (train_model.py saves unconditionally, unlike the AUC-gated weekly
+      # trigger) so the scanner is not a permanent NO-OP (run 48300841128:
+      # no_models -> no history -> retrain impossible -> Step 9 hard fail).
+      - name: "Step 0b: Bootstrap model if none present"
+        if: ${{ github.event.inputs.mode != 'dashboard-only' }}
+        timeout-minutes: 20
+        run: |
+          cd claude_gainer_ml
+          if ls models/*.joblib >/dev/null 2>&1; then
+            echo "Models present - skipping bootstrap"
+          else
+            echo "::warning::No .joblib models present - bootstrapping via train_model.py (Binance klines)"
+            python train_model.py
+          fi
 
       - name: "Step 0: Write dashboard status (scanning)"
         run: |
@@ -116,10 +134,18 @@ jobs:
           python live_scanner.py
 
       - name: "Step 3: Self-improvement + ML feedback loop"
+        id: selfimprove
         if: ${{ github.event.inputs.mode != 'dashboard-only' }}
         run: |
           cd claude_gainer_ml
-          python self_improver.py 2>&1 || echo "::warning::Self-improver failed with exit code $?"
+          # Do not abort here: later steps still copy/commit data. The final
+          # "Step 9" gate fails the job when this exits non-zero.
+          rc=0
+          python self_improver.py 2>&1 || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" != "0" ]; then
+            echo "::error::Self-improver failed with exit code $rc"
+          fi
 
       - name: "Step 4: Copy results to updates data"
         run: |
@@ -176,7 +202,15 @@ jobs:
           git config user.name "Claude Code Bot"
           git config user.email "claude-code@findtorontoevents.ca"
           git add claude_gainer_ml/tracker/ updates/data/ || true
-          git add claude_gainer_ml/models/training_meta.json claude_gainer_ml/models/claude_rf.joblib claude_gainer_ml/models/claude_xgb.joblib claude_gainer_ml/models/claude_scaler.joblib 2>/dev/null || true
+          git add claude_gainer_ml/models/training_meta.json 2>/dev/null || true
+          # 2026-12-09: this used to be one line ending in `2>/dev/null || true`.
+          # .gitignore ignored *.joblib, git refused the add, the error was thrown
+          # away, and the scanner was a NO-OP on the next run (guard step failed).
+          # Explicit per-file add with -f: forces past the ignore, never silent.
+          for m in claude_rf claude_xgb claude_scaler; do
+            f="claude_gainer_ml/models/${m}.joblib"
+            [ -f "$f" ] && git add -f "$f"
+          done
           git add claude_gainer_ml/data/online_training_data.csv claude_gainer_ml/models/improvement_log.json 2>/dev/null || true
           git add claude_gainer_ml/data/gainer_predictions.json 2>/dev/null || true
           git add data/freshpicks_gate_state.json 2>/dev/null || true
@@ -345,6 +379,21 @@ jobs:
             echo "No DISCORD_WEBHOOK_FRESHPICKS set, skipping"
           fi
 
+      - name: "Step 9: Fail on swallowed scanner/retrain failures"
+        if: ${{ always() && github.event.inputs.mode != 'dashboard-only' }}
+        run: |
+          fail=0
+          if [ "${{ steps.scanner.outputs.scanner_ran }}" = "false" ]; then
+            echo "::error::Scanner was a NO-OP (reason=${{ steps.scanner.outputs.reason }}); no predictions were produced"
+            fail=1
+          fi
+          SI_RC="${{ steps.selfimprove.outputs.rc }}"
+          if [ -n "$SI_RC" ] && [ "$SI_RC" != "0" ]; then
+            echo "::error::Self-improver retrain failed (exit $SI_RC)"
+            fail=1
+          fi
+          exit $fail
+
   # Weekly retrain job
   weekly-retrain:
     needs: [schedule-fields]
@@ -375,13 +424,17 @@ jobs:
       - name: Retrain model (real-market augmented + resolved pick features)
         run: |
           cd claude_gainer_ml
-          python trigger_retraining.py --augment 30 --days 60 || echo "Retraining failed keeping current model"
+          python trigger_retraining.py --augment 30 --days 60
 
       - name: Commit new model
         run: |
           git config user.name "Claude Code Bot"
           git config user.email "claude-code@findtorontoevents.ca"
-          git add claude_gainer_ml/models/ claude_gainer_ml/data/online_training_data.csv claude_gainer_ml/data/augmented_real_data.csv claude_gainer_ml/tracker/claude_pick_history.json || true
+          # -f required: models/*.joblib, data/*.csv and tracker history are
+          # gitignored, so the previous plain `git add ... || true` committed
+          # nothing and weekly retrains evaporated (197 days untrained).
+          git add -f claude_gainer_ml/models/ 2>/dev/null || true
+          git add -f claude_gainer_ml/data/online_training_data.csv claude_gainer_ml/data/augmented_real_data.csv claude_gainer_ml/tracker/claude_pick_history.json 2>/dev/null || true
           git diff --staged --quiet || git commit -m "Claude Code ML: Weekly retrain via trigger_retraining.py [skip ci]"
           bash .github/scripts/safe_push.sh
 

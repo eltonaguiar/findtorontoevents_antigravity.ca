@@ -55,14 +55,13 @@ jobs:
           echo "size=$(stat -c%s /tmp/live_dashboard.html) bytes"
 
       - name: Deploy to findtorontoevents.ca (50webs) via FTP
-        continue-on-error: true
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os, sys
+          import ftplib, os, sys, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "")
@@ -76,45 +75,54 @@ jobs:
           src = Path("/tmp/live_dashboard.html")
           SITE_ROOT = "findtorontoevents.ca"
 
-          print(f" Connecting to {host} (findtorontoevents.ca) timeout=30s...")
-          try:
-              ftp = ftplib.FTP(host, timeout=30)
-              ftp.login(user, pwd)
-              print(" Connected")
+          MAX_RETRIES = 3
+          BACKOFF = 10
 
+          for attempt in range(1, MAX_RETRIES + 1):
               try:
-                  ftp.cwd(SITE_ROOT)
+                  print(f" Connecting to {host} (findtorontoevents.ca) attempt {attempt}/{MAX_RETRIES} timeout=30s...")
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pwd)
+                  print(" Connected")
+
+                  try:
+                      ftp.cwd(SITE_ROOT)
+                  except Exception as e:
+                      print(f" Could not cd to {SITE_ROOT}: {e}")
+                      sys.exit(1)
+
+                  try:
+                      ftp.mkd("alpha")
+                      print("  Created /alpha/ directory")
+                  except Exception:
+                      print("  /alpha/ directory already exists")
+
+                  ftp.cwd("alpha")
+                  with open(src, "rb") as f:
+                      ftp.storbinary("STOR index.html", f)
+                  print(f" Uploaded index.html ({src.stat().st_size} bytes)")
+
+                  ftp.quit()
+                  print(" findtorontoevents.ca/alpha/ deployed")
+                  sys.exit(0)
               except Exception as e:
-                  print(f" Could not cd to {SITE_ROOT}: {e}")
-                  sys.exit(1)
-
-              try:
-                  ftp.mkd("alpha")
-                  print("  Created /alpha/ directory")
-              except Exception:
-                  print("  /alpha/ directory already exists")
-
-              ftp.cwd("alpha")
-              with open(src, "rb") as f:
-                  ftp.storbinary("STOR index.html", f)
-              print(f" Uploaded index.html ({src.stat().st_size} bytes)")
-
-              ftp.quit()
-              print(" findtorontoevents.ca/alpha/ deployed")
-          except Exception as e:
-              print(f" findtorontoevents.ca FTP failed: {e}")
-              sys.exit(1)
+                  print(f" findtorontoevents.ca FTP attempt {attempt} failed: {e}")
+                  if attempt < MAX_RETRIES:
+                      print(f"  Retrying in {BACKOFF}s...")
+                      time.sleep(BACKOFF)
+                  else:
+                      print(f" findtorontoevents.ca FTP failed after {MAX_RETRIES} attempts")
+                      sys.exit(1)
           PYEOF
 
       - name: Deploy to torontoevent.net via FTP
-        continue-on-error: true
         env:
           FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           FTP_USER: ${{ secrets.FTPGODADDYUSER }}
           FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os, sys
+          import ftplib, os, sys, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "")
@@ -127,28 +135,38 @@ jobs:
 
           src = Path("/tmp/live_dashboard.html")
 
-          print(f" Connecting to {host} (torontoevent.net) timeout=30s...")
-          try:
-              ftp = ftplib.FTP(host, timeout=30)
-              ftp.login(user, pwd)
-              print(" Connected")
+          MAX_RETRIES = 3
+          BACKOFF = 10
 
+          for attempt in range(1, MAX_RETRIES + 1):
               try:
-                  ftp.mkd("alpha")
-                  print("  Created /alpha/ directory")
-              except Exception:
-                  print("  /alpha/ directory already exists")
+                  print(f" Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} timeout=30s...")
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pwd)
+                  print(" Connected")
 
-              ftp.cwd("alpha")
-              with open(src, "rb") as f:
-                  ftp.storbinary("STOR index.html", f)
-              print(f" Uploaded index.html ({src.stat().st_size} bytes)")
+                  try:
+                      ftp.mkd("alpha")
+                      print("  Created /alpha/ directory")
+                  except Exception:
+                      print("  /alpha/ directory already exists")
 
-              ftp.quit()
-              print(" torontoevent.net/alpha/ deployed")
-          except Exception as e:
-              print(f" torontoevent.net FTP failed: {e}")
-              sys.exit(1)
+                  ftp.cwd("alpha")
+                  with open(src, "rb") as f:
+                      ftp.storbinary("STOR index.html", f)
+                  print(f" Uploaded index.html ({src.stat().st_size} bytes)")
+
+                  ftp.quit()
+                  print(" torontoevent.net/alpha/ deployed")
+                  sys.exit(0)
+              except Exception as e:
+                  print(f" torontoevent.net FTP attempt {attempt} failed: {e}")
+                  if attempt < MAX_RETRIES:
+                      print(f"  Retrying in {BACKOFF}s...")
+                      time.sleep(BACKOFF)
+                  else:
+                      print(f" torontoevent.net FTP failed after {MAX_RETRIES} attempts")
+                      sys.exit(1)
           PYEOF
 
       - name: Verify both URLs

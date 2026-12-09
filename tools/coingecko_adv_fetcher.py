@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -138,6 +139,10 @@ def main() -> None:
     print(f"[coingecko_adv_fetcher] Fetching top {args.top} coins...")
     adv_map = fetch_adv_snapshot(top_n=args.top)
     print(f"[coingecko_adv_fetcher] Got {len(adv_map)} symbols")
+
+    if not adv_map:
+        print("[coingecko_adv_fetcher] ERROR: 0 symbols fetched; refusing to overwrite cache", file=sys.stderr)
+        sys.exit(1)
 
     if args.dry_run:
         top5 = sorted(adv_map.items(), key=lambda x: x[1], reverse=True)[:5]

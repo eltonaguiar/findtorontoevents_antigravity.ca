@@ -1962,6 +1962,11 @@ def _fill_price_coverage(trades):
 PANEL_PX_TOL_PP = 0.02
 PANEL_PX_ROW_SHARE = 0.95
 PANEL_PX_ROW_MIN = 20
+#: A row with at least this many unpriced fills and no derived price is worth one
+#: log line in the run: the 2026-12-09 CH-A2 investigation had to re-derive the
+#: whole path by hand because a run that tried and failed said nothing.
+PRICE_DERIVE_LOG_MIN = 100
+_PRICE_DERIVE_PANEL_LOGGED = []
 _PANEL_OHLC_CACHE = {}
 #: name -> (entry field, exit field)
 _PANEL_CONVENTIONS = (
@@ -2056,8 +2061,63 @@ def _panel_ohlc(symbol):
     return series
 
 
-def _derive_panel_prices(trades):
+_PANEL_PX_SOURCE = "entry_px/exit_px derived from the row's "
+_PANEL_PX_CONVENTION = re.compile(r"\(([a-z_]+)\)")
+
+
+def _panel_derived_carried(trades):
+    """Publish the panel-derivation provenance a PREVIOUS pass already applied.
+
+    ``reclassify_from_trades`` runs twice (ingest, then after measured ledgers are
+    attached). The first pass stamps entry_px/exit_px from the panel and records a
+    ``panel_derived`` block; on the second pass every fill is already priced, so
+    ``_derive_panel_prices`` returns None and the rebuilt coverage dict silently
+    DROPPED the provenance. Measured 2026-12-09 on CH-A2: all 1,602 SPY fills carry
+    px_source naming the panel and open_to_close, while the published
+    ``evidence.price_coverage`` had no ``panel_derived`` key at all - i.e. a
+    successful derivation was indistinguishable from one that never ran, which is
+    what two review cycles re-investigated by hand.
+
+    Provenance is re-derived from the fills themselves (their own px_source), never
+    carried as a stale copy: a fill whose price came from anywhere else does not
+    count, and a row with no such fill publishes nothing.
+    """
+    n = derived = 0
+    conventions = {}
+    syms = set()
+    for t in trades or []:
+        src = t.get("px_source")
+        if not isinstance(src, str) or not src.startswith(_PANEL_PX_SOURCE):
+            continue
+        n += 1
+        if isinstance(t.get("entry_px"), (int, float)) and isinstance(t.get("exit_px"), (int, float)):
+            derived += 1
+        m = _PANEL_PX_CONVENTION.search(src)
+        if m:
+            conventions[m.group(1)] = conventions.get(m.group(1), 0) + 1
+        if t.get("symbol"):
+            syms.add(str(t["symbol"]))
+    if not derived:
+        return None
+    best = sorted(conventions.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {"n_derived": derived, "n_comparable": n,
+            "convention": best[0][0] if best else None,
+            "reproducing_share_pct": round(100.0 * derived / n, 2) if n else None,
+            "tolerance_pp": PANEL_PX_TOL_PP,
+            "sample_symbols": sorted(syms),
+            "carried": True,
+            "note": ("panel-derived prices recorded on this row by an earlier pass: every "
+                     "fill's own px_source names the row's daily panel convention that "
+                     "reproduces its recorded gross return; re-published here because a "
+                     "later pass finds the fills already priced")}
+
+
+def _derive_panel_prices(trades, diag=None):
     """Recover entry/exit prices from the row's own daily panel, or publish nothing.
+
+    ``diag`` is an optional list the caller passes to collect WHY this row was left
+    unpriced ("nopanel:SPY", "share:0/1602:open_to_close", ...). It is diagnostics
+    only - the derivation and its published block are unchanged by it.
 
     Returns a summary dict when prices were derived, else None. Never overwrites a
     published price and never invents one: a fill is stamped only when the panel's
@@ -2067,31 +2127,47 @@ def _derive_panel_prices(trades):
     with one that yields identical prices). A row without a priced symbol, without
     both dates, or without a gross return is left exactly as it is.
     """
+    def _dg(reason):
+        if diag is not None:
+            diag.append(reason)
+
     if not trades:
+        _dg("no_trades")
         return None
     target = []
+    _skip = {}
     for t in trades:
         if isinstance(t.get("entry_px"), (int, float)) and t.get("entry_px"):
+            _skip["already_priced"] = _skip.get("already_priced", 0) + 1
             continue
         if isinstance(t.get("exit_px"), (int, float)) and t.get("exit_px"):
+            _skip["already_priced"] = _skip.get("already_priced", 0) + 1
             continue
         if t.get("symbol_legs") or t.get("legs"):
+            _skip["legs"] = _skip.get("legs", 0) + 1
             continue
         sym = t.get("symbol")
         if not sym:
+            _skip["nosym"] = _skip.get("nosym", 0) + 1
             continue
         ser = _panel_ohlc(sym)
         if not ser:
+            _skip["nopanel:%s" % sym] = _skip.get("nopanel:%s" % sym, 0) + 1
             continue
         d1, d2 = _fill_date(t, "entry"), _fill_date(t, "exit")
         if not d1 or not d2:
+            _skip["nodates"] = _skip.get("nodates", 0) + 1
             continue
         b1, b2 = ser.get(d1), ser.get(d2)
         g = t.get("gross_pct")
         if not b1 or not b2 or not isinstance(g, (int, float)) or isinstance(g, bool):
+            _skip["nobars_or_nogross"] = _skip.get("nobars_or_nogross", 0) + 1
             continue
         target.append((t, b1, b2, float(g), sym))
+    if _skip:
+        _dg("skipped:" + ",".join("%s=%d" % (k, v) for k, v in sorted(_skip.items())))
     if len(target) < PANEL_PX_ROW_MIN:
+        _dg("below_min:%d" % len(target))
         return None
 
     def _px(b1, b2, ef, xf):
@@ -2112,18 +2188,47 @@ def _derive_panel_prices(trades):
     best_ok, best_name, ef, xf = score[0]
     share = best_ok / float(len(target))
     if best_ok < PANEL_PX_ROW_MIN or share < PANEL_PX_ROW_SHARE:
+        _dg("share:%d/%d:%s" % (best_ok, len(target), best_name))
         return None
-    # A tie is only acceptable when the tied conventions price every comparable fill
-    # identically (a flat bar has open == close); otherwise the row is ambiguous.
+    # A tie is only acceptable when the tied conventions are the SAME measurement.
+    # Two shapes qualify:
+    #   * identical prices on every comparable fill (a flat bar has open == close);
+    #   * a CONSTANT multiple on every fill - the adjusted-price twins of the winner
+    #     (`adj_open_to_adj_close` beside `open_to_close`) reproduce the same returns
+    #     because a yfinance Adj Close series is the raw close times one dividend
+    #     factor per symbol. That is the same trade on a different PRICE BASIS, not an
+    #     ambiguity, and the board's basis is price-only, so the raw convention wins.
+    #     Measured 2026-12-09: CH-A2 derived 1,602/1,602 locally (raw panel) and zero
+    #     in CI, where the yfinance panel carries Adj Close and the run logged
+    #     `reason=ambiguous_tie:open_to_close~adj_open` - a dividend factor was
+    #     rejecting a fully determined derivation.
+    basis_tied = []
     for ok, name, e2, x2 in score[1:]:
         if ok != best_ok:
             break
+        same = 0
+        ratios = []
         for t, b1, b2, _g, _sym in target:
             a, b = _px(b1, b2, ef, xf), _px(b1, b2, e2, x2)
             if a is None or b is None:
                 continue
-            if abs(a[0] - b[0]) > 1e-9 or abs(a[1] - b[1]) > 1e-9:
+            if abs(a[0] - b[0]) <= 1e-9 and abs(a[1] - b[1]) <= 1e-9:
+                same += 1
+                continue
+            ratios.append(b[0] / a[0])
+            ratios.append(b[1] / a[1])
+        comparable = same + len(ratios) // 2
+        if comparable == 0:
+            _dg("ambiguous_tie:%s~%s" % (best_name, e2))
+            return None
+        if ratios:
+            lo, hi = min(ratios), max(ratios)
+            const = (hi - lo) <= 1e-6 * max(1.0, abs(hi))
+            if not const:
+                _dg("ambiguous_tie:%s~%s" % (best_name, e2))
                 return None
+            basis_tied.append({"convention": name,
+                               "price_multiple": round(sum(ratios) / len(ratios), 8)})
     stamped = 0
     for t, b1, b2, g, sym in target:
         px = _px(b1, b2, ef, xf)
@@ -2139,15 +2244,28 @@ def _derive_panel_prices(trades):
                           % (sym, best_name, PANEL_PX_TOL_PP))
         stamped += 1
     if not stamped:
+        _dg("no_stamp:%d/%d:%s" % (best_ok, len(target), best_name))
         return None
-    return {"n_derived": stamped, "n_comparable": len(target),
+    _dg("derived:%d/%d:%s" % (stamped, len(target), best_name))
+    _basis_note = ""
+    if basis_tied:
+        _basis_note = ("; the same return is also reproduced by %s at a constant price "
+                       "multiple (dividend-adjusted basis): the raw price-only convention "
+                       "is published because the board's basis is price-only"
+                       % ", ".join("%s x%s" % (b["convention"], b["price_multiple"])
+                                   for b in basis_tied))
+        _dg("basis_tie:" + ",".join(b["convention"] for b in basis_tied))
+    _sum = {"n_derived": stamped, "n_comparable": len(target),
             "convention": best_name,
             "reproducing_share_pct": round(100.0 * stamped / len(target), 2),
             "tolerance_pp": PANEL_PX_TOL_PP,
             "sample_symbols": sorted({t[4] for t in target}),
             "note": ("panel-derived prices: the ledger carries no price column, so "
                      "entry/exit prices were read from the row's own daily panel at the "
-                     "convention that reproduces the recorded gross return")}
+                     "convention that reproduces the recorded gross return" + _basis_note)}
+    if basis_tied:
+        _sum["basis_tied"] = basis_tied
+    return _sum
 
 _LEG_PX_KEY = re.compile(r"^(entry|exit)_([a-z0-9][a-z0-9.\-=]{0,15})_(?:price|px)$", re.I)
 _LEG_PAIR_LABEL = re.compile(r"(long|short)[ _/-]+([a-z0-9][a-z0-9.\-=]{0,11})", re.I)
@@ -2272,6 +2390,12 @@ def stamp_multi_leg_ledger(trades):
                          "leg_return_pct": round(ret, 4),
                          "signed_return_pct": round(sign * ret, 4)})
             fam_seen.add(sym)
+        # Publish the legs in a STABLE order. They were emitted in whatever order the
+        # fill's own price keys happened to be read, so two consecutive regens on
+        # identical input flipped ETHBTC's legs (LONG/SHORT swapped): a no-op for every
+        # number, but a diff on every mirror and a nondeterministic ledger. Order by
+        # SIDE then symbol - the same convention _pair_legs() publishes for symbol_legs.
+        legs.sort(key=lambda l: (0 if l["side"] == "LONG" else 1, l["symbol"]))
         resolved.append((t, legs))
     if not resolved and not unresolved:
         return None
@@ -2669,6 +2793,47 @@ def _withdrawn_status(s):
     return None
 
 
+#: A row's declared `data_source` naming exactly ONE yfinance series. Anchored so a
+#: multi-instrument declaration ("yfinance TLT & IEF daily", "yfinance LQD/HYG daily",
+#: "yfinance (cached ...)") can never match: one fill carries one instrument.
+_DATA_SOURCE_SINGLE_SERIES = re.compile(
+    r"^(?:free\s+)?(?:yfinance|yahoo)\s+([A-Za-z0-9.^=\-]{1,12})\s+daily\b", re.I)
+
+
+def derive_symbol_from_data_source(fill, row):
+    """Name a fill's instrument from the ROW's declared data_source when the fill names none.
+
+    Measured 2026-12-09: 2,739 of 106,790 published fills carry no instrument at all,
+    so no price test can apply to them and no per-symbol view can join them. For a
+    subset of those rows the row itself declares a single yfinance series
+    ("yfinance ES=F daily OHLC"). That is the row's own metadata, not a guess from its
+    name: the declaration is accepted only when exactly ONE token precedes `daily`, and
+    the remainder is one of the documented descriptors (OHLC / adjusted close / close)
+    optionally followed by a parenthetical date range. Anything naming two instruments
+    is refused - a fill has one instrument, and choosing which one would be invention.
+    """
+    if _clean_symbol(fill.get("symbol")):
+        return False
+    ds = row.get("data_source")
+    if not isinstance(ds, str):
+        return False
+    m = _DATA_SOURCE_SINGLE_SERIES.match(ds.strip())
+    if not m:
+        return False
+    rest = ds.strip()[m.end():].strip()
+    for probe in ("adjusted close", "OHLC", "close"):
+        if rest[:len(probe)].lower() == probe.lower():
+            rest = rest[len(probe):].strip()
+            break
+    else:
+        return False
+    if rest and not rest.startswith("("):
+        return False
+    fill["symbol"] = m.group(1).upper()
+    fill["symbol_source"] = "row.data_source"
+    return True
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -2732,10 +2897,55 @@ def reclassify_from_trades(rows, default_tier=None):
             # Fill prices the ledger does not publish can still be RECOVERED when the
             # row's own panel reproduces its recorded return (never guessed). Derive
             # before coverage so the recovered fills count as priced.
-            _pd = _derive_panel_prices(tr)
+            # The LEDGER OF RECORD keeps engine-shaped fill dicts, so an instrument the
+            # engine named under `ticker` / `instrument` / `proxy` or a single-token
+            # `position`/`side` never reached it: write_all_trades() promoted those
+            # names through _normalize_trade(), while evidence.trades still published
+            # `symbol: n/a` on 6,891 of 106,790 fills (6.45%). Those fills are then
+            # unattributable on every per-symbol view and no price test can apply.
+            # Promote exactly the way the export does - never invented, and only
+            # before the price work reads the symbol.
+            for _t in tr:
+                if isinstance(_t, dict):
+                    promote_symbol_aliases(_t)
+                if isinstance(_t, dict):
+                    derive_symbol_from_data_source(_t, s)
+            _diag = []
+            _pd = _derive_panel_prices(tr, _diag)
             _cov = _fill_price_coverage(tr)
+            _pd_carried = None
             if _pd:
                 _cov["panel_derived"] = _pd
+            else:
+                # A previous pass may already have stamped these fills (this function
+                # runs twice); re-publish that provenance from the fills themselves.
+                _pd_carried = _panel_derived_carried(tr)
+                if _pd_carried:
+                    # Prefer the block the deriving pass wrote (it carries the
+                    # stamping note and the comparable count) when the fill counts
+                    # still agree; otherwise publish the re-derived one.
+                    _prev_pd = ((s.get("evidence") or {}).get("price_coverage")
+                                or {}).get("panel_derived")
+                    if isinstance(_prev_pd, dict) and \
+                            _prev_pd.get("n_derived") == _pd_carried["n_derived"]:
+                        _cov["panel_derived"] = _prev_pd
+                    else:
+                        _cov["panel_derived"] = _pd_carried
+            if not _pd and not _pd_carried and _diag \
+                    and (_cov.get("n_unpriced") or 0) >= PRICE_DERIVE_LOG_MIN:
+                # State the attempt and its stopping reason in the run log. Silent
+                # inaction is what made an inert derivation survive two cycles of
+                # hand re-derivation; one line per materially-unpriced row is cheap.
+                if not _PRICE_DERIVE_PANEL_LOGGED:
+                    _PRICE_DERIVE_PANEL_LOGGED.append(1)
+                    try:
+                        _nfiles = len(os.listdir(_PANEL_DIR))
+                    except OSError:
+                        _nfiles = "unreadable"
+                    print("price-derive: panel dir %s exists=%s files=%s"
+                          % (_PANEL_DIR, os.path.isdir(_PANEL_DIR), _nfiles))
+                print("price-derive: %s unpriced=%s reason=%s"
+                      % (s.get("id"), _cov.get("n_unpriced"), "; ".join(_diag)[:300]))
             # A pair fill's prices live per leg (entry_lqd_price/entry_hyg_price,
             # entry_long_px/entry_short_px). Publishing them as one blended entry_px
             # would invent a number, and publishing nothing said "unpriced" about a
@@ -5084,6 +5294,19 @@ def promote_symbol_aliases(x):
     traded proxy from the instrument itself.
     """
     if _clean_symbol(x.get("symbol")):
+        # A name the engine already stamped is never replaced, but it IS normalised:
+        # ' gld ' and 'gld' both join to the panel's GLD, and the recorded spelling is
+        # kept beside it so the change is visible rather than silent. Measured
+        # 2026-12-09: 0 of 106,790 board fills needed this, so it is a guard for the
+        # next submission, not a restatement of published data.
+        _existing = _clean_symbol(x.get("symbol"))
+        # Only a real TICKER shape is normalised: a composite display label such as
+        # `ETH/BTC (pair LONG SHORT)` is prose, and upper-casing it would rewrite the
+        # label rather than the instrument.
+        if _existing and _SYMBOL_TOKEN.match(_existing) \
+                and _existing != str(x.get("symbol")).strip():
+            x["symbol_as_recorded"] = str(x.get("symbol")).strip()
+            x["symbol"] = _existing
         return x
     for key in ("ticker", "instrument", "proxy"):
         value = _clean_symbol(x.get(key))

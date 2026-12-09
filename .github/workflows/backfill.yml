@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -34,7 +34,7 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: pip install pymysql
+        run: pip install "pymysql==1.1.0"
 
       - name: Run backfill for missing sources
         # No continue-on-error: an exit 1 here means rows were NOT backfilled, and
