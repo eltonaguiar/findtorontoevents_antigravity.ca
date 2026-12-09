@@ -839,7 +839,22 @@ def main() -> int:
                     f"breaches={s['breach_count']} "
                     f"by_reason={s['rejections_by_reason']}"
                 )
-        except (ImportError, Exception) as exc:
+        except ModuleNotFoundError as exc:
+            # Distinguish "the module is not in this repo at all" from a real
+            # import failure: the former is a known gap (no
+            # alpha_engine/prop_challenge_gate.py on main as of 2026-12-09) and
+            # must be visible as a warning, not hidden in a green run; the
+            # latter is a regression and hyro-daily.yml fails on it.
+            if str(getattr(exc, "name", "") or "").startswith("alpha_engine.prop_challenge_gate"):
+                if not args.json_only:
+                    print(
+                        "  prop_challenge_gate skipped: MODULE_ABSENT "
+                        "alpha_engine.prop_challenge_gate does not exist in this repo — "
+                        "the 5 HyroTrader challenge rules were NOT applied"
+                    )
+            elif not args.json_only:
+                print(f"  prop_challenge_gate skipped: {exc}")
+        except Exception as exc:
             if not args.json_only:
                 print(f"  prop_challenge_gate skipped: {exc}")
 
