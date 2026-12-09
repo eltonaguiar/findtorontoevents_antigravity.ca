@@ -79,6 +79,13 @@ try:  # one module object, never a second copy (see the pbo_gate comment above)
     from tools.cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
 except ImportError:  # script layout
     from cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
+# The pre-registered forward panel prints the t hurdle each row must clear. That
+# number comes from the registry's declared denominator, not from this page's rows:
+# tools/prereg_bar.py is the one reader of it, shared with tools/hub_prereg_forward.py.
+try:  # package layout (tests, readers)
+    from tools import prereg_bar as _prereg_bar  # noqa: E402
+except ImportError:  # script layout (python3 tools/strategy_hub.py)
+    import prereg_bar as _prereg_bar  # noqa: E402
 
 from alpha_engine.audit3_tribunal import (  # noqa: E402
     bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
@@ -5220,9 +5227,20 @@ def prereg_panel():
     tests = v.get("tests") or []
     if not tests:
         return ""
+    # The hurdle is computed from the registry on every render. `g.get("t_min") or 0.0`
+    # used to stand in for it, which printed "need 0.00" -- a free pass -- whenever the
+    # runner had no denominator for that family. An uncomputable bar now reads UNKNOWN.
+    try:
+        with open(os.path.join(HUB, "kyt_preregistrations.json"), encoding="utf-8") as fh:
+            registry = json.load(fh)
+    except (OSError, ValueError):
+        registry = {}
+    bars = _prereg_bar.family_bars(registry)
     rows = []
     for t in tests:
         g = t.get("gate") or {}
+        hurdle, hurdle_why = _prereg_bar.test_bar(t, bars)
+        need_t = ("%.2f" % hurdle) if hurdle is not None else _prereg_bar.UNKNOWN
         opens = t.get("open_positions") or []
         opentxt = ("; ".join("%s %s" % (html.escape(str(o.get("symbol"))),
                                        html.escape(str(o.get("side"))))
@@ -5235,7 +5253,7 @@ def prereg_panel():
             "<tr><td>%s<br><span class='meta'>z_fade lb %s / th %s</span></td>"
             "<td>%s</td><td class='num'>%d / %s</td><td>%s</td>"
             "<td class='num'>%s</td>"
-            "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
+            "<td class='num'>%s<br><span class='meta' title='%s'>need %s</span></td>"
             "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
             "<td class='%s'>%s</td></tr>"
             % (html.escape(str(t.get("id"))), p.get("lookback"), p.get("threshold"),
@@ -5244,7 +5262,8 @@ def prereg_panel():
                ("%+.3f%%" % t["mean_net_pct"]) if t.get("mean_net_pct") is not None
                else "&mdash;",
                t.get("t") if t.get("t") is not None else "&mdash;",
-               g.get("t_min") or 0.0,
+               html.escape(str(hurdle_why or "max(own filed t_min, bonferroni_t(family trials))")),
+               html.escape(need_t),
                ("%.2f" % t["pf"]) if t.get("pf") is not None else "&mdash;",
                g.get("pf_min") or 0.0, tone, html.escape(verdict)))
     caveats = "".join("<li>%s</li>" % html.escape(c) for c in (v.get("caveats") or []))
