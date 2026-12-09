@@ -46,6 +46,9 @@
 #   PUSH_JITTER_PCT          default 30 (percent, applied upward only:
 #                            delay = base + [0, +PCT])
 #   PUSH_POST_MERGE_HOOK     optional script run after every merge, pre-push
+#                            (sees PUSH_PRE_MERGE_HEAD, the commit this attempt
+#                            started from, so it can restore a whole file the
+#                            line-based merge hybridised)
 #   PUSH_BRANCH / SAFE_PUSH_BRANCH / GITHUB_REF_NAME  branch, default main
 #   TOKEN_FOR_PUSH / GH_PAT  only used to redact output
 #   GIT_PULL_TIMEOUT         default 120 s per merge
@@ -410,6 +413,13 @@ attempt=1
 while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   _STATS_ATTEMPTS=$attempt
   echo "Push attempt ${attempt}/${MAX_ATTEMPTS}: re-fetching and re-merging origin/${BRANCH}..."
+
+  # The hook runs after a LINE-BASED merge (-X ours resolves hunk by hunk, so a
+  # generated JSON can end up with two rows for one key when the two sides'
+  # insertions do not overlap). Hand it the commit this attempt started from so
+  # it can restore an authoritative whole file instead of failing the push.
+  PUSH_PRE_MERGE_HEAD=$(git rev-parse HEAD 2>/dev/null || true)
+  export PUSH_PRE_MERGE_HEAD
 
   merge_output=$(_run_git_with_timeout "$GIT_PULL_TIMEOUT" pull \
     --no-rebase --no-recurse-submodules --allow-unrelated-histories \

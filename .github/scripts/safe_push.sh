@@ -17,6 +17,18 @@ set -uo pipefail
 #   2. Deepen fetch capped at 90s — exit early if it stalls (don't burn clock)
 #   3. Fail-fast if deepen times out — shallow repos can't rebase anyway
 #   4. Reduce MAX_RETRIES to 8 — the old 15 was burning too many runner minutes
+
+# Resolve a working python for the hub vintage guard. On some hosts `python3` is an
+# app-execution alias the shell cannot spawn; probe before trusting it.
+_hub_guard_python() {
+    local cand
+    for cand in "${PYTHON_BIN:-}" python3 python; do
+        [ -n "$cand" ] || continue
+        if "$cand" -c "import sys" >/dev/null 2>&1; then printf '%s' "$cand"; return 0; fi
+    done
+    return 1
+}
+
 MAX_RETRIES=8
 # Wall-clock budget. 8 retries x 90s network timeout = up to ~12 minutes, but most
 # callers cap the step at 5. A step killed by timeout-minutes discards the whole job,
@@ -398,6 +410,24 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             # refuses, leaving the deletion in HEAD to be pushed anyway.
             git commit -q --amend --no-edit --allow-empty 2>/dev/null || true
             echo "  post-integration guard: restored $_post_restored path(s) upstream still has"
+        fi
+    fi
+
+    # --- Hub vintage guard: never publish an older generated board than origin's ---
+    # A job that checked out before the exploration regen can integrate its stale copy
+    # over the newer hub: measured 2026-12-09, commit e61c7985 moved main's hub from
+    # generated_at 16:30:58Z / 106,791 fills back to 14:16:30Z / 106,790 and dropped
+    # instrument_coverage. Restore the remote family and amend, so a stale checkout
+    # cannot revert the board. A legitimately regenerated hub is NEWER and untouched.
+    if [ -f tools/hub_vintage_guard.py ]; then
+        _hg_py=$(_hub_guard_python || true)
+        if [ -n "$_hg_py" ]; then
+            if ! "$_hg_py" tools/hub_vintage_guard.py --ref "origin/${TARGET_BRANCH}"; then
+                echo "::error::hub vintage guard failed (unreadable hub); refusing to publish a stale or corrupt board"
+                exit 1
+            fi
+        else
+            echo "::warning::hub vintage guard skipped: no working python interpreter on PATH"
         fi
     fi
 

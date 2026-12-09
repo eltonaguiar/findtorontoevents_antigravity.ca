@@ -224,10 +224,11 @@ jobs:
         # 2026-12-09: bounded so the run-level verdict below ALWAYS gets to run.
         # Arithmetic from run 48237612512: checkout 25.7 min + explore 24.2 min = ~50 min
         # before this step starts, against a 120-minute job cap, leaving 70 for commit +
-        # verdict. MAX_TOTAL_SECONDS=480 is checked BETWEEN attempts, and each of the 8
-        # retries can hit fetch 120 + pull 75 + push 120 = 315 s, so the real worst case is
-        # ~42 min of lost push races (main takes a commit every 10 s, measured). Without a
-        # step cap the job dies at 120 and NO verdict is ever written - which is how a
+        # verdict. MAX_TOTAL_SECONDS=1800 is enforced inside every capped git op as well
+        # as between attempts (each _run_capped call is clamped to the budget left), and
+        # the 60-minute step cap below is the outer bound, so a stalled network can no
+        # longer consume the verdict's time. Without a step cap the job dies at 120 and
+        # NO verdict is ever written - which is how a
         # gate-passing regen can vanish with no diagnosis. 60 min keeps the verdict reachable.
         timeout-minutes: 60
         env:
@@ -247,10 +248,16 @@ jobs:
           # lost race costs a fetch plus an index rewrite instead of a full-tree rebase.
           # Same opt-in as the other 13 hub/data writers on this repo.
           SAFE_COMMIT_INDEX_ONLY: "1"
-          # 15 min: index-only retries are cheap (fetch + index rewrite), but the push
-          # itself carries the hub (~28 MB) plus the flat ledger triple (~84 MB), so the
-          # per-op network cap needs room. MAX_TOTAL_SECONDS is checked between attempts.
-          MAX_TOTAL_SECONDS: "900"
+          # 30 min (was 15): a transport stall, not a lost race, is what ends this step.
+          # Run 48325909864 (14:36Z) timed out twice on attempt 1 (300 s blobless +
+          # 300 s full) and twice on attempt 2, then aborted at 1203 s against the old
+          # 900 s budget - 303 s PAST it, because the budget was checked only BETWEEN
+          # attempts. In the same window copy-trader 48330152609 fetched blobless in
+          # 421 s and pushed on the next attempt (0 s), so the network recovers within
+          # minutes; this workflow just never got another cheap retry. The helper now
+          # clamps every capped op to the remaining budget and does not spend a second
+          # cap on a full fetch after a timeout, so the worst case is 300 s/attempt.
+          MAX_TOTAL_SECONDS: "1800"
           # 2026-12-09: 4 -> 8, which is the helper's own default
           # (safe_commit_push.sh:76 `MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}`); this
           # workflow was the one place overriding it DOWN. Run 48301777551 exhausted all
@@ -259,7 +266,7 @@ jobs:
           # the ceiling that ended it was the attempt count, not the budget it advertises.
           # main takes a commit every ~10-18 s, so 4 attempts at ~16 s each only ever cover
           # ~64 s of racing. Backoff is 3/6/12/24 then capped at 45 s, so a fully-losing
-          # 8 attempts costs ~350 s -- still inside MAX_TOTAL_SECONDS=900, and
+          # 8 attempts costs ~350 s -- still inside MAX_TOTAL_SECONDS=1800, and
           # _backoff_sleep() clamps to the remaining budget and aborts at 0, so a real
           # outage still fails instead of hanging.
           SAFE_COMMIT_MAX_RETRIES: "8"
