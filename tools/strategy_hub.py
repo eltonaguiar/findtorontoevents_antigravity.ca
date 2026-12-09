@@ -5146,7 +5146,9 @@ def write_all_trades(rows, hub_dir=None):
                              str(r["exit_ts"] or "")))
     safe = _json_safe(recs)
     jpath = os.path.join(hub_dir, "all_trades.json")
-    _write_atomic(jpath, json.dumps(safe, indent=2, allow_nan=False))
+    # 2026-12-09: compact for the same reason as the hub - 46.4 MB published at indent=2
+    # for 106,785 trade records whose only reader is json.load.
+    _write_atomic(jpath, json.dumps(safe, separators=(",", ":"), allow_nan=False))
     cpath = os.path.join(hub_dir, "all_trades.csv")
     with open(cpath, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=ALL_TRADES_COLS, extrasaction="ignore")
@@ -6756,8 +6758,13 @@ def render(rows, errors, agents):
     if _panels:
         print("published %d class benchmark panel(s): %s"
               % (len(_panels), ", ".join(_panels)))
+    # 2026-12-09: written COMPACT (separators, no indent). Measured on the published file:
+    # strategies[] is 30.86 MB compact but 46.32 MB at indent=2 - 15.46 MB (50% of the
+    # compact size) was whitespace in a 49.7 MB artefact that every 6-hour regen pushes
+    # into a main that takes a commit every 10 s (measured median). Every consumer parses
+    # this with json.load / JSON.parse; no reader depends on the pretty spacing.
     _write_atomic(os.path.join(HUB, "strategies_hub.json"),
-                  json.dumps(_json_finite(payload), indent=2, allow_nan=False))
+                  json.dumps(_json_finite(payload), separators=(",", ":"), allow_nan=False))
     write_trade_log(_recs)
     write_all_trades(rows)
 
