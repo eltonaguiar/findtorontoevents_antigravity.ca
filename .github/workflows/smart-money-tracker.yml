@@ -219,10 +219,9 @@ jobs:
           " || echo "  Challenger: $RESULT"
 
       - name: Update showdown standings
-        continue-on-error: true
         run: |
           echo "Updating Challenger Bot showdown..."
-          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=livetrader2026")
+          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=livetrader2026") || RESULT=""
           echo "$RESULT" | python3 -c "
           import sys, json
           try:
@@ -235,6 +234,9 @@ jobs:
                   print(f'  Error: {d.get(\"error\",\"unknown\")}')
           except: print('  Parse error')
           " || echo "  Showdown: $RESULT"
+          if ! echo "$RESULT" | grep -q '"ok":true'; then
+            echo "::warning::showdown standings update did not return ok:true (response: ${RESULT:0:200})"
+          fi
 
       - name: Generate snapshot
         continue-on-error: true
