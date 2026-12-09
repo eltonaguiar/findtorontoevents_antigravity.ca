@@ -697,3 +697,88 @@ exactly its predicted effect, and the two futures rows gained real price coverag
 board-wide price-derivation failure is **confirmed still live after it** — 0 rows carry
 `panel_derived` and CH-A2 is untouched. The instrumentation shipped above is in the next run's
 checkout, so its `price-derive:` line is the next measurement.
+
+### Cycle 97 (2026-12-09 ~13:50-14:05Z) — a zero-input sweep published a zero-trade row; the board-freezing path is now closed
+
+**Finding (new, P1).** Run `48308777809` (head `e694f3be`, 13:07-13:27Z) failed its publication gate with
+`REGRESSION row=FU-06-V1 kind=row_emptied latest_exit 2026-12-04 -> None (n 151 -> 0)` — 151 closed trades
+lost, so the fail-closed panel-freshness gate restored the previous hub and the run ended red. Read from the
+step log, the sweep it ran printed `n=0` for every variant:
+
+```
+--- futures_param_sweep.py ---
+#5: n=   0 mean=---% t=--- pf=--- wr=---%
+=== BEST VARIANT ===  Stats: n=0 ...
+Wrote research/theory_lab/futures_param_sweep.json
+Wrote submission: .../submissions/buffy_futures_optimized.json
+```
+
+**Root cause (measured, not inferred).** `tools/futures_param_sweep.py` reads
+`data/cache/futures_roll/<SYM>_CONT_1d.csv`. That directory is **untracked** (`git ls-tree origin/main --
+data/cache/futures_roll` -> empty) and the scheduled workflow never builds it: `cron_explore_strategies.py`
+fetches `data/cache/hub_scan/<SYM>_F_1d.csv` only. So in CI every variant trades zero bars. The script then
+wrote the FU-06-V1 submission with `evidence.n = 0 / trades = []`, which empties a published row and trips
+the freshness gate.
+
+**The contradiction it left on main.** `origin/main:research/theory_lab/futures_param_sweep.json` (the
+submission's own `source_doc`, written 13:10:55Z) carries `symbols: []`, `variants_tested: 144`,
+`best.stats.n: 0` — while the submission it documents still publishes **151 trades, window
+2022-03-03..2026-12-04**. On main the script reached the unguarded `min(t['entry_ts'] for t in
+best['trades'])` and died with `ValueError` before the submission write — tolerated by
+`cron_explore_strategies.run()`, which is why the zeroed *sweep* artifact got committed and the *submission*
+survived. The branch run above carried an ad-hoc guard (`... if best['trades'] else "n/a (no trades)"`), so it
+completed the write and exposed the real blast radius. That guard lives on branch
+`fix/gha-tier3-20261209`, not on main.
+
+**Fix (fte main `2130932505469`).** An absent input is a DATA BLOCK, never a zero-trade signal:
+`tools/futures_param_sweep.py` now (1) prints `SKIP: no futures series under <cache> with more than 250 bars`
+and exits 0 — writing **neither** the sweep JSON **nor** the submission — when no series loads;
+(2) repeats the same SKIP if the best variant has no trades (defence in depth); (3) guards the `window`
+f-string; (4) exposes `FUTURES_PARAM_SWEEP_CACHE` / `FUTURES_PARAM_SWEEP_ROOT` so the guard is testable
+without touching the repo tree; (5) always logs the resolved cache dir and whether it exists.
+
+**Proof (real subprocess runs of the script, not source reading).**
+
+| input | result |
+|---|---|
+| empty cache dir | rc 0, `SKIP: no futures series`, **0 files written** |
+| 50 bars (`< MIN_BARS`) | rc 0, same SKIP, submission untouched |
+| 600 synthetic bars | rc 0, submission `n=27`, `window 2020-04-13..2023-06-14`, sweep `symbols ['CL=F']`, `best.n 27` |
+| **main's own artifacts seeded + empty cache** | submission **byte-identical** (`sha256 7e973262c2d11915`), row keeps **n=151** |
+
+`tests/test_futures_param_sweep_guard.py` pins the first three cases plus the positive one — **3 passed in
+6.9 s** (pytest, `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, system Python 3.14).
+
+**Cache-provenance audit (why this is not just FU-06).** Of the 9 scripts `cron_explore_strategies.py`
+runs, only `futures_param_sweep.py` has its *entire* input in an untracked cache
+(`futures_roll`); `strategy_hub.py` also names `buyhold`, `etf_fwd`, `futures_roll`, `live_daily`, but each is
+a fallback path with a WARN, not a row's only source. Artifact: `diag/c97_cache_audit.json`.
+
+**Push-race finding — already closed.** Run `48301777551` (12:27-12:54Z) died with
+`All 4 index-only push attempts failed` while still holding 836 s of its 900 s budget. `main`'s workflow now
+sets `SAFE_COMMIT_MAX_RETRIES: "8"` (helper default) with the measurement in the comment, so the attempt count
+is no longer the ceiling. This cycle's own push took 2 attempts (~50 s) — consistent with a main that takes a
+commit every ~10-18 s.
+
+**PROOF per class** (published 13:11:45Z hub, all 106,790 embedded fills, per-fill net %) ->
+`diag/proof_per_class_cycle97.json`:
+FUTURES 22 rows/24,240 fills mean +0.095 med -0.060 (7 rows |t|>=2); FOREX 31/19,483 -0.016 / +0.002 (3);
+CRYPTO 50/17,511 +3.889 / +0.006 (21); ETF 37/16,071 +0.691 / +0.203 (23); EQUITY 49/13,202 +1.375 / +0.456
+(24); BOND 36/6,025 +0.061 / -0.026 (2); COMMODITY 24/4,241 +0.590 / -0.041 (2); PENNY 16/4,165 +0.563 /
+-0.301 (3); OPTIONS 16/1,234 +0.219 / +0.094 (0); MEMECOIN 15/618 +3.993 / +0.041 (4).
+Read the **medians**: CRYPTO's +3.889 mean against a +0.006 median is outlier inflation, not edge.
+No statistic, gate or threshold was touched.
+
+**<uncertain>.** (a) Which local run authored the surviving 151 FU-06 trades — the ledger is internally
+consistent (151 rows, prices and exits present) but cannot be regenerated by CI from any tracked input;
+reproducing it needs the sweep pointed at a cache the workflow builds (open item, deliberately not changed
+here because it would swap the row's data lineage). (b) Why the run heads `e694f3be` / `18c7d0bb` are
+divergent from main (`compare` -> 375/192 behind) — they are branch commits, so no scheduled run has yet
+carried cycle 96's `price-derive:` instrumentation.
+
+**NEXT (cycle 98).** (1) read the first `price-derive:` lines from a run whose checkout contains `6670cdb`
+(the scheduled runs only start carrying it once main's HEAD is that commit — main is now `2130932505469`);
+(2) decide the FU-06 data source: point the sweep at `data/cache/hub_scan/<SYM>_F_1d.csv` (built by the
+workflow) or build `futures_roll` in CI, then regenerate the row and compare the ledger to the published 151;
+(3) mirror the review site once the price verdicts settle; (4) 1,119 residual no-symbol fills at engine
+owners; (5) the `pbo_cscv` sha256 CRLF mismatch blocking a local full render.
