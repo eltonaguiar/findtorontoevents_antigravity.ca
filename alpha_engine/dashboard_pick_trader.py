@@ -124,6 +124,9 @@ def load_json(path):
     try:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
+    except FileNotFoundError:
+        print(f"  [SKIP] {os.path.basename(path)} not present")
+        return None
     except Exception as e:
         print(f"  [WARN] Could not load {path}: {e}")
         return None
@@ -139,8 +142,10 @@ def load_dashboard_picks():
     """Load and filter picks from dashboard payload."""
     payload = load_json(DASHBOARD_PAYLOAD)
     if not payload:
-        print("[DASHBOARD TRADER] Could not load dashboard payload")
-        return []
+        # dashboard_payload.json is gitignored (~57MB); the workflow must fetch it.
+        # It is the only pick source, so absence is a hard failure, not a quiet no-op.
+        print("::error::[DASHBOARD TRADER] dashboard_payload.json missing/unreadable - no pick source")
+        raise SystemExit(1)
 
     active_picks = payload.get("picks", {}).get("active", [])
     if not active_picks:
