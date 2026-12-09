@@ -1962,6 +1962,11 @@ def _fill_price_coverage(trades):
 PANEL_PX_TOL_PP = 0.02
 PANEL_PX_ROW_SHARE = 0.95
 PANEL_PX_ROW_MIN = 20
+#: A row with at least this many unpriced fills and no derived price is worth one
+#: log line in the run: the 2026-12-09 CH-A2 investigation had to re-derive the
+#: whole path by hand because a run that tried and failed said nothing.
+PRICE_DERIVE_LOG_MIN = 100
+_PRICE_DERIVE_PANEL_LOGGED = []
 _PANEL_OHLC_CACHE = {}
 #: name -> (entry field, exit field)
 _PANEL_CONVENTIONS = (
@@ -2049,8 +2054,12 @@ def _panel_ohlc(symbol):
     return series
 
 
-def _derive_panel_prices(trades):
+def _derive_panel_prices(trades, diag=None):
     """Recover entry/exit prices from the row's own daily panel, or publish nothing.
+
+    ``diag`` is an optional list the caller passes to collect WHY this row was left
+    unpriced ("nopanel:SPY", "share:0/1602:open_to_close", ...). It is diagnostics
+    only - the derivation and its published block are unchanged by it.
 
     Returns a summary dict when prices were derived, else None. Never overwrites a
     published price and never invents one: a fill is stamped only when the panel's
@@ -2060,31 +2069,47 @@ def _derive_panel_prices(trades):
     with one that yields identical prices). A row without a priced symbol, without
     both dates, or without a gross return is left exactly as it is.
     """
+    def _dg(reason):
+        if diag is not None:
+            diag.append(reason)
+
     if not trades:
+        _dg("no_trades")
         return None
     target = []
+    _skip = {}
     for t in trades:
         if isinstance(t.get("entry_px"), (int, float)) and t.get("entry_px"):
+            _skip["already_priced"] = _skip.get("already_priced", 0) + 1
             continue
         if isinstance(t.get("exit_px"), (int, float)) and t.get("exit_px"):
+            _skip["already_priced"] = _skip.get("already_priced", 0) + 1
             continue
         if t.get("symbol_legs") or t.get("legs"):
+            _skip["legs"] = _skip.get("legs", 0) + 1
             continue
         sym = t.get("symbol")
         if not sym:
+            _skip["nosym"] = _skip.get("nosym", 0) + 1
             continue
         ser = _panel_ohlc(sym)
         if not ser:
+            _skip["nopanel:%s" % sym] = _skip.get("nopanel:%s" % sym, 0) + 1
             continue
         d1, d2 = _fill_date(t, "entry"), _fill_date(t, "exit")
         if not d1 or not d2:
+            _skip["nodates"] = _skip.get("nodates", 0) + 1
             continue
         b1, b2 = ser.get(d1), ser.get(d2)
         g = t.get("gross_pct")
         if not b1 or not b2 or not isinstance(g, (int, float)) or isinstance(g, bool):
+            _skip["nobars_or_nogross"] = _skip.get("nobars_or_nogross", 0) + 1
             continue
         target.append((t, b1, b2, float(g), sym))
+    if _skip:
+        _dg("skipped:" + ",".join("%s=%d" % (k, v) for k, v in sorted(_skip.items())))
     if len(target) < PANEL_PX_ROW_MIN:
+        _dg("below_min:%d" % len(target))
         return None
 
     def _px(b1, b2, ef, xf):
@@ -2105,6 +2130,7 @@ def _derive_panel_prices(trades):
     best_ok, best_name, ef, xf = score[0]
     share = best_ok / float(len(target))
     if best_ok < PANEL_PX_ROW_MIN or share < PANEL_PX_ROW_SHARE:
+        _dg("share:%d/%d:%s" % (best_ok, len(target), best_name))
         return None
     # A tie is only acceptable when the tied conventions price every comparable fill
     # identically (a flat bar has open == close); otherwise the row is ambiguous.
@@ -2116,6 +2142,7 @@ def _derive_panel_prices(trades):
             if a is None or b is None:
                 continue
             if abs(a[0] - b[0]) > 1e-9 or abs(a[1] - b[1]) > 1e-9:
+                _dg("ambiguous_tie:%s~%s" % (best_name, e2))
                 return None
     stamped = 0
     for t, b1, b2, g, sym in target:
@@ -2132,7 +2159,9 @@ def _derive_panel_prices(trades):
                           % (sym, best_name, PANEL_PX_TOL_PP))
         stamped += 1
     if not stamped:
+        _dg("no_stamp:%d/%d:%s" % (best_ok, len(target), best_name))
         return None
+    _dg("derived:%d/%d:%s" % (stamped, len(target), best_name))
     return {"n_derived": stamped, "n_comparable": len(target),
             "convention": best_name,
             "reproducing_share_pct": round(100.0 * stamped / len(target), 2),
@@ -2785,10 +2814,25 @@ def reclassify_from_trades(rows, default_tier=None):
                     promote_symbol_aliases(_t)
                 if isinstance(_t, dict):
                     derive_symbol_from_data_source(_t, s)
-            _pd = _derive_panel_prices(tr)
+            _diag = []
+            _pd = _derive_panel_prices(tr, _diag)
             _cov = _fill_price_coverage(tr)
             if _pd:
                 _cov["panel_derived"] = _pd
+            elif _diag and (_cov.get("n_unpriced") or 0) >= PRICE_DERIVE_LOG_MIN:
+                # State the attempt and its stopping reason in the run log. Silent
+                # inaction is what made an inert derivation survive two cycles of
+                # hand re-derivation; one line per materially-unpriced row is cheap.
+                if not _PRICE_DERIVE_PANEL_LOGGED:
+                    _PRICE_DERIVE_PANEL_LOGGED.append(1)
+                    try:
+                        _nfiles = len(os.listdir(_PANEL_DIR))
+                    except OSError:
+                        _nfiles = "unreadable"
+                    print("price-derive: panel dir %s exists=%s files=%s"
+                          % (_PANEL_DIR, os.path.isdir(_PANEL_DIR), _nfiles))
+                print("price-derive: %s unpriced=%s reason=%s"
+                      % (s.get("id"), _cov.get("n_unpriced"), "; ".join(_diag)[:300]))
             # A pair fill's prices live per leg (entry_lqd_price/entry_hyg_price,
             # entry_long_px/entry_short_px). Publishing them as one blended entry_px
             # would invent a number, and publishing nothing said "unpriced" about a
