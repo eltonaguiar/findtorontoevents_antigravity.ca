@@ -60,7 +60,7 @@ jobs:
         fi
         sudo apt-get update -qq && sudo apt-get install -y -qq lftp > /dev/null 2>&1
         lftp -u "$FTP_USER,$FTP_PASS" "$FTP_SERVER" << FTPEOF
-        set ssl:verify-certificate no
+        set ssl:verify-certificate yes
         cd /findtorontoevents.ca/findcryptopairs/api/
         put findcryptopairs/api/meme_scanner_fixed.php
         quit
@@ -82,7 +82,6 @@ jobs:
     # Step 2: Scan meme coins
     - name: Scan meme coins
       if: github.event.schedule == '6-59/10 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
-      continue-on-error: true
       run: |
         echo "=== Meme Coin Scanner v2 (Fixed) ==="
         echo "Timestamp: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
@@ -133,12 +132,11 @@ jobs:
             print(f\" Parse error: {e}\")
             print(f\"Raw: {sys.stdin.read()[:200]}\")
             sys.exit(1)
-        " || echo "Scan output: $RESULT"
+        "
     
     # Step 3: Resolve past signals (runs on the 3-hourly schedule)
     - name: Resolve past signals
       if: github.event.schedule == '28 */3 * * *' || inputs.action == 'resolve' || inputs.action == 'full'
-      continue-on-error: true
       run: |
         echo "=== Resolving meme signals (2h window) ==="
         
@@ -174,7 +172,7 @@ jobs:
                 print(f\"  {d.get('error','no signals to resolve')}\")
         except Exception as e:
             print(f\"Parse error: {e}\")
-        " || echo "Resolve output: $RESULT"
+        "
     
     # Step 4: Record daily snapshot
     - name: Record daily snapshot
@@ -185,7 +183,7 @@ jobs:
     
     # Step 5: Print stats with enhanced formatting
     - name: Print stats
-      continue-on-error: true
+      if: always()
       run: |
         echo ""
         echo "=== Meme Scanner Statistics ==="
@@ -216,6 +214,9 @@ jobs:
                     print('  Data Freshness: STALE')
                 else:
                     print(' Data Freshness: CRITICAL')
+                if freshness != 'fresh':
+                    print('::error:: data_freshness is not fresh - the scanner is not updating')
+                    sys.exit(1)
                 
                 if s.get('last_scan'):
                     print(f\" Last Scan: {s.get('last_scan')}\")
@@ -223,7 +224,7 @@ jobs:
                 print(f\"Error: {d.get('error','unknown')}\")
         except Exception as e:
             print(f\"Parse error: {e}\")
-        " || echo "Stats output: $RESULT"
+        "
     
     # Step 6: Alert on critical issues
     - name: Alert on issues
