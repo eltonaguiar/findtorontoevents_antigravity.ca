@@ -5,6 +5,20 @@
 # for patterns that are provably non-secrets in this codebase.
 # Do NOT add broad regex that could mask real credentials.
 
+# ---------------------------------------------------------------------------
+# Commit-scoped exceptions
+#
+# A commit that REMOVES a committed secret still contains that secret in its own diff,
+# so a PR-diff scan flags the removal itself. Allowlisting the COMMIT (never the value)
+# lets the fix land while the value stays flagged everywhere else: if either key
+# reappears in any later commit, this entry does not cover it.
+# ---------------------------------------------------------------------------
+[[allowlists]]
+description = "secret-removal commits (their diff shows what is being deleted)"
+commits = [
+  "85af31980bd4ae88cb15e329c7eea50953c6f32e",  # 2026-12-09 scrub: FreeCrypto + Finnhub literals removed
+]
+
 [extend]
 # Pull in the full gitleaks default ruleset (API keys, tokens, private keys, etc.)
 useDefault = true
