@@ -131,8 +131,28 @@ jobs:
               hub_canonical=false
             fi
           fi
+          # A HUB THAT WAS NEVER WRITTEN PASSES EVERY GATE ABOVE. tools/strategy_hub.py can
+          # exit non-zero BEFORE writing (its class-benchmark gate is fail-closed on an
+          # unloadable class panel), and the gates then compare HEAD's hub with itself:
+          # panel freshness PASS, anchor gate PASS ("hub is canonical"), commit proceeds
+          # without the hub. Measured 2026-12-09: the published hub stayed at
+          # generated_at 2026-12-08T12:15:39Z across the 18:20Z and 00:36Z runs while each
+          # logged `strategy_hub.py ... FAILED (exit 1)`; the runs concluded green and two
+          # shipped code fixes looked like a deploy lag for 13h.
+          # A real regen always restamps generated_at, so requiring it to ADVANCE cannot
+          # fire on an honest no-op.
+          regen_ok=true
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_hub_regenerated.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --previous git:HEAD:docs/strategy_hub/strategies_hub.json; then
+              regen_ok=false
+              echo "::error title=hub not regenerated::strategies_hub.json still carries the previous run's generated_at - the regen step exited before writing it (read its FAILED line); the freshness/anchor gates compared HEAD's hub with itself"
+            fi
+          fi
           echo "window_ok=${window_ok}" >> "$GITHUB_OUTPUT"
           echo "hub_canonical=${hub_canonical}" >> "$GITHUB_OUTPUT"
+          echo "regen_ok=${regen_ok}" >> "$GITHUB_OUTPUT"
 
       # Commit via the shared helper, NOT a bare `git commit && git push`.
       # Bare push lost the whole exploration on run 47548872059 (2026-12-05):
@@ -198,5 +218,9 @@ jobs:
           fi
           if [ "${{ steps.gate.outputs.window_ok }}" != "true" ]; then
             echo "::error title=benchmark-window regression::a rendered benchmark figure did not name its window; previous hub + page kept, so nothing unwindowed was published"
+            exit 1
+          fi
+          if [ "${{ steps.gate.outputs.regen_ok }}" != "true" ]; then
+            echo "::error title=hub not regenerated::strategies_hub.json was not rewritten this run - the regen step failed before writing and the gates masked it; the published board did not move"
             exit 1
           fi
