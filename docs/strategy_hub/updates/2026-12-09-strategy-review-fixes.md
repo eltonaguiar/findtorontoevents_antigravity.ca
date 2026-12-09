@@ -268,8 +268,12 @@ EQUITY 41/13,202 +1.066 % (24); ETF 35/16,071 +0.734 % (27); COMMODITY 20/4,241
 36/6,025 +0.023 % (1); MEMECOIN 8/618 +2.381 % (3); FOREX 25/19,483 −0.024 % (2);
 OPTIONS 8/1,234 −0.166 % (1). No statistic and no gate was relaxed.
 
-**<uncertain>.** The publication of the ledger itself: this host does not regen (it
-would rewrite ~160 `price_reproduction` blocks and 227 benchmark blocks). The first
-12-hourly (or dispatched) run after this lands writes and commits the pair; verify then
-that `all_trades.csv` carries 835 `legs_px` cells and `check_ledger_artifacts.py` exits 0
-on the committed files.
+**Published and verified the same cycle.** The three exports were regenerated from the
+published rows with the generator's own writers (`write_trade_log` + `write_all_trades`;
+no regen, no row mutation — `git status` showed only the three artifacts) and committed
+as `876d0907afe9`; the workflow/tool fix is `2d7654cb7b1f`. Pulling the pair back out of
+origin/main (`git show origin/main:…`) and running the checker on those bytes:
+`hub 106,790 fills / 835 leg-priced; CSV 106,790 fills / 835 leg-priced` → exit 0.
+`all_trades.json` also picked up the compact writer on the way (48.4 MB → 34.8 MB).
+The pipeline now re-publishes the pair on every certified regen, so this is a state that
+cannot silently drift again without failing the gate.
