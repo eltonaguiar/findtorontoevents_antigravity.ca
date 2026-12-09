@@ -191,8 +191,17 @@ jobs:
       # 31 auto-committing workflows on this repo.
       - name: Commit updates
         if: always()
+        # 2026-12-09: bounded so the run-level verdict below ALWAYS gets to run.
+        # Arithmetic from run 48237612512: checkout 25.7 min + explore 24.2 min = ~50 min
+        # before this step starts, against a 120-minute job cap, leaving 70 for commit +
+        # verdict. MAX_TOTAL_SECONDS=480 is checked BETWEEN attempts, and each of the 8
+        # retries can hit fetch 120 + pull 75 + push 120 = 315 s, so the real worst case is
+        # ~42 min of lost push races (main takes a commit every 10 s, measured). Without a
+        # step cap the job dies at 120 and NO verdict is ever written - which is how a
+        # gate-passing regen can vanish with no diagnosis. 60 min keeps the verdict reachable.
+        timeout-minutes: 60
         env:
-          # Organically slow on this tree; well inside the 120m job timeout.
+          # Network retries only; local index/commit work on the ~50 MB hub is unbounded.
           MAX_TOTAL_SECONDS: "480"
           TOKEN_FOR_PUSH: ${{ secrets.GITHUB_TOKEN }}
         run: |
