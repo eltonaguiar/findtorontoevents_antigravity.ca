@@ -141,14 +141,25 @@ jobs:
           # shipped code fixes looked like a deploy lag for 13h.
           # A real regen always restamps generated_at, so requiring it to ADVANCE cannot
           # fire on an honest no-op.
-          regen_ok=true
+          # Default DENY. `regen_ok=true` used to be initialised BEFORE this guard, so any
+          # run where hub_canonical resolved false skipped the check entirely and kept the
+          # literal true - the verdict then passed on a check that never happened.
+          # Measured 2026-12-09 run 48222099705 (head f44ad5d4, concluded SUCCESS): the
+          # commit step logged "Stale hub blocked from this commit (anchor/evidence gate did
+          # not pass)", so this block did not run; the published hub stayed at 296 rows /
+          # generated_at 2026-12-08T12:15:39Z and commit 51c945ce carried nine files with no
+          # hub among them. A blocked hub means the board did not move; that is a failure.
+          regen_ok=false
           if [ "$hub_canonical" = "true" ]; then
-            if ! python3 tools/check_hub_regenerated.py \
+            if python3 tools/check_hub_regenerated.py \
                   --hub docs/strategy_hub/strategies_hub.json \
                   --previous git:HEAD:docs/strategy_hub/strategies_hub.json; then
-              regen_ok=false
+              regen_ok=true
+            else
               echo "::error title=hub not regenerated::strategies_hub.json still carries the previous run's generated_at - the regen step exited before writing it (read its FAILED line); the freshness/anchor gates compared HEAD's hub with itself"
             fi
+          else
+            echo "::error title=hub blocked from commit::hub_canonical was not true, so the hub was excluded from this run's commit and the published board did not move; this run must not read as a clean regen"
           fi
           echo "window_ok=${window_ok}" >> "$GITHUB_OUTPUT"
           echo "hub_canonical=${hub_canonical}" >> "$GITHUB_OUTPUT"
