@@ -107,13 +107,14 @@ jobs:
           done
 
       - name: Deploy to findtorontoevents.ca via FTP
-        continue-on-error: true
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
-          python3 - <<'PYEOF'
+          ok=0
+          for i in 1 2 3; do
+            if python3 - <<'PYEOF'
           import ftplib, os, sys
           from pathlib import Path
 
@@ -121,12 +122,12 @@ jobs:
           user = os.environ.get("FTP_USER", "")
           pwd  = os.environ.get("FTP_PASS", "")
           if not all([host, user, pwd]):
-              print("FTP credentials not set, skipping")
-              sys.exit(0)
+              print("::error::FTP credentials not set - this workflow only runs on main, where they must exist")
+              sys.exit(1)
 
           src = Path("audit_dashboard/claudes_test.html")
           if not src.exists():
-              print("claudes_test.html not found")
+              print("::warning::claudes_test.html not found - nothing to publish")
               sys.exit(0)
 
           SITE_ROOT = "findtorontoevents.ca"
@@ -181,4 +182,9 @@ jobs:
               print(f"FTP failed: {e}")
               sys.exit(1)
           PYEOF
+            then ok=1; break; fi
+            echo "FTP deploy attempt $i failed; retrying in 10s"
+            if [ "$i" -lt 3 ]; then sleep 10; fi
+          done
+          [ "$ok" = "1" ] || exit 1
 
