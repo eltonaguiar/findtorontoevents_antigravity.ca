@@ -951,3 +951,44 @@ instrument field at all.
 - STILL OPEN: (c) FU_MULTI_TREND engine; (h) DSR basis contract; (k) unpriced fills (7,239/106,769 =
   6.8% - 760 of those are now leg-priced and disclosed rather than silently unpriced); (e) engine-side
   `legs[]` stamping, now done durably at the generator for every ledger that carries per-leg prices.
+
+## Cycle 84 (2026-12-08 19:00-19:40 EST) - the published DSR had a denominator its status was not judged on
+
+- FINDING (published data): the hub mints `evidence.dsr` at the board's own variant count
+  (`evidence.dsr_trials` = **237** on the 2026-12-08 13:21Z hub) while the promotion decision of record
+  (`docs/DSR_TRIAL_DENOMINATOR_DECISION.md`) binds **N=110 and N=296**, and every `status_source` on a
+  gated row quotes those two numbers. Nothing compared the two.
+- MEASURED on the published hub (224 rows carry a DSR; all 224 reproduce from their own ledgers,
+  `tools/remint_hub_dsr.py --check`): survivors at DSR >= 0.95 are **35 at N=110, 33 at the 237 headline,
+  31 at the binding N=296**. Two rows fell in the gap - **KYT-04** and **HEN-TAC-CRY-VOLBRK** (one
+  strategy filed twice; 157 shared fills) published 0.9519 ("pass") beside status **OBSERVE**, where the
+  gate read **0.942198 at N=296**. `evidence.dsr_at_n` carried the gate value but nothing tied it to the
+  headline, so a reader sorting by published DSR saw a pass on a row the gate had refused.
+- FIX (review repo, `antigravity_review_Nov192026`): NEW `tools/dsr_denominator_contract.py` recomputes
+  each row's DSR at N=110 / 237 / 296 from its own ledger and enforces four rules - (1) every published
+  `evidence.dsr` reproduces at its published `dsr_trials`; (2) DSR is monotone non-increasing in the
+  denominator; (3) CANDIDATE / FORWARD / PROVEN must clear 0.95 at the **binding** N=296; (4) a passing
+  headline sitting on a failing N=296 value MUST carry an `evidence.dsr_gate` disclosure. It writes
+  `docs/dsr_denominator_contract.json` (counts, per-denominator id sets, the disclosure set) and its
+  `--check` is a `gates.yml` step, with `tests/test_dsr_denominator_contract.py` (5 cases, both
+  directions) run beside it.
+- APPLIED: `evidence.dsr_gate` stamped on the two rows (headline 0.9519, gate 0.942198 @ N=296,
+  `passes: false`). No DSR, status, ledger or other field moved - the hub diff is **16 insertions /
+  2 deletions** on those two rows.
+- NOT CHANGED: the headline stays at 237. Re-minting all 224 rows at 296 would move 191 published numbers
+  and invalidate page claims that name the 237 basis; the gate makes the difference visible instead and
+  stops a passing headline being published alone.
+- DOC: `docs/DSR_TRIAL_DENOMINATOR_DECISION.md` addendum names 237 as the published headline denominator
+  and the 35/33/31 ladder.
+- <uncertain>: when `docs/strategies.html` will PRINT the disclosure - upstream's row-detail whitelist in
+  `tools/strategy_hub.py` does not carry `dsr_gate`, so the next regen after that key is added is what
+  reaches the page. Until then the disclosure is machine-readable in the hub and in
+  `docs/dsr_denominator_contract.json`.
+- CYCLE-83 VERIFICATION (legs[]): still UNPUBLISHED, and now provably for a timing reason, not a code
+  reason - the last hub commit (`deedd8ca0fb2`, 20:53Z) predates the fix commit (`eb2d5df7c80d`,
+  23:24Z), so no upstream regen has run with the new generator. `origin/main`'s `tools/strategy_hub.py`
+  carries the call site; the review mirror has no generator of its own and cannot emit it first.
+- PROOF -> `diag/proof_per_class_cycle84.json` (106,785 fills): CRYPTO +3.889 t22.52, EQUITY +1.375
+  t18.08, FOREX -0.016 t-0.90, FUTURES +0.095 t3.35, ETF +0.691 t17.63, COMMODITY +0.591 t3.42,
+  PENNY +0.563 t2.10, MEMECOIN +3.993 t3.46, OPTIONS +0.219 t0.80, BOND +0.061 t1.57. No statistic
+  touched this cycle.
