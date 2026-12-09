@@ -116,8 +116,11 @@ jobs:
       # and no jitter, causing thundering-herd collisions on the hourly cron pack.
       - name: Commit the QA artifact
         if: always()
+        # Artifact commit must not mask the gate verdict: gate steps above
+        # set the job conclusion; a contention failure here warns only.
+        continue-on-error: true
         env:
-          MAX_TOTAL_SECONDS: "300"
+          MAX_TOTAL_SECONDS: "600"
           SAFE_COMMIT_INITIAL_JITTER_MAX: "15"
           GIT_NET_TIMEOUT: "90"
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
