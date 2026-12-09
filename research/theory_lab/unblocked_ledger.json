@@ -1,40 +1,44 @@
 {
- "generated_at": "2026-12-08T18:40:09.220076+00:00",
+ "generated_at": "2026-12-09T01:08:17.294156+00:00",
  "protocol": "strategy-record/v1",
  "tier": "BACKTEST",
  "engine": "tools/unblock_rules.py",
- "note": "Rules that were BLOCKED_ON_DATA measured on free public feeds (Binance funding, FRED yield curve). Proxies are named per rule.",
+ "note": "Rules that were BLOCKED_ON_DATA measured on free public feeds (Binance funding, FRED yield curve, hub_scan daily panel). Proxies are named per rule; a rule that cannot measure is kept as BLOCKED_ON_DATA with its error instead of being dropped.",
  "rules": {
   "CR-01": {
    "asset_class": "CRYPTO",
    "name": "funding_extreme_fade",
    "note": "Binance funding prints + 8h klines",
+   "status": "BLOCKED_ON_DATA",
+   "error": "ValueError: Binance funding prints / spot klines unavailable",
    "stats": {
     "n": 0,
     "mean_net_pct": null,
     "t": null,
     "pf": null,
     "wr": null
-   },
-   "trades": []
+   }
   },
   "CR-08": {
    "asset_class": "CRYPTO",
    "name": "basis_carry",
    "note": "proxy: mark vs spot from funding prints",
+   "status": "BLOCKED_ON_DATA",
+   "error": "ValueError: Binance funding prints / spot klines unavailable",
    "stats": {
     "n": 0,
     "mean_net_pct": null,
     "t": null,
     "pf": null,
     "wr": null
-   },
-   "trades": []
+   }
   },
   "BD-02": {
    "asset_class": "BOND",
    "name": "curve_steepener",
    "note": "FRED T10Y2Y; TLT as the duration leg",
+   "status": "OBSERVE",
+   "error": null,
    "stats": {
     "n": 105,
     "mean_net_pct": -0.2441,
@@ -1519,6 +1523,8 @@
    "asset_class": "BOND",
    "name": "tips_breakeven",
    "note": "FRED T10YIE; TLT proxy for TIP",
+   "status": "OBSERVE",
+   "error": null,
    "stats": {
     "n": 85,
     "mean_net_pct": 0.4836,
@@ -2723,6 +2729,8 @@
    "asset_class": "BOND",
    "name": "carry_roll_down",
    "note": "FRED T10Y2Y; TLT duration leg",
+   "status": "OBSERVE",
+   "error": null,
    "stats": {
     "n": 143,
     "mean_net_pct": 0.2718,
@@ -4739,6 +4747,8 @@
    "asset_class": "BOND",
    "name": "fed_funds_divergence",
    "note": "proxy: FRED DGS2 20d move faded",
+   "status": "OBSERVE",
+   "error": null,
    "stats": {
     "n": 122,
     "mean_net_pct": -0.1853,
@@ -6461,6 +6471,8 @@
    "asset_class": "COMMODITY",
    "name": "gold_real_yield_inverse",
    "note": "FRED DFII10 + GC daily",
+   "status": "OBSERVE",
+   "error": null,
    "stats": {
     "n": 97,
     "mean_net_pct": 0.9281,
