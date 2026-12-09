@@ -3,12 +3,14 @@ name: Crypto Gainer ML Live Tracker
 
 on:
   schedule:
-    - cron: '45 * * * *'  # Hourly at :00
+    - cron: '51 * * * *'  # Hourly at :00
   workflow_dispatch:  # Manual trigger
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
 
 jobs:
   predict-and-track:
@@ -19,7 +21,7 @@ jobs:
     
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
@@ -31,7 +33,7 @@ jobs:
             updates/data
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'

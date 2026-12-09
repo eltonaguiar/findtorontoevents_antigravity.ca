@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "purpose": "The anchor canon is a fact stored once in tools/ci_anchor_gate.py and pinned here. This file is the authority-side ratchet: tests/test_anchor_canon_is_pinned.py fails when CANONICAL moves without a pin update, so a canon change cannot land as a stray edit. The review repo vendors the same table in tools/shared_modules_authority.json; the daily shared-modules-sync job there compares the two.",
+  "authority": "tools/ci_anchor_gate.py",
+  "authority_changed": "2026-12-08",
+  "tolerance_pp": 0.1,
+  "anchors": {
+    "HERMES-N07": {
+      "bench": 8.6,
+      "verdict": "LAGS_BENCHMARK"
+    },
+    "PC-09": {
+      "bench": 10.7,
+      "verdict": "BEATS_BENCHMARK"
+    },
+    "BOND_TLT_TREND": {
+      "bench": -0.1,
+      "verdict": "BEATS_BENCHMARK"
+    },
+    "ETF-SWEEP-1": {
+      "bench": 9.0,
+      "verdict": "BEATS_BENCHMARK"
+    }
+  },
+  "vendored_in": {
+    "repo": "eltonaguiar/antigravity_review_Nov192026",
+    "manifest": "tools/shared_modules_authority.json",
+    "note": "A canon move is one change: edit tools/ci_anchor_gate.py, bump this pin, then copy the file byte-for-byte into the review repo and update that manifest (sha256 + anchor_canon + pinned_commit)."
+  }
+}

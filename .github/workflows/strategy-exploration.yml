@@ -21,13 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -79,13 +79,13 @@ jobs:
 
           hub_canonical=false
           if [ "$freshness_ok" = "true" ]; then
-            if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method; then
+            if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method --check-evidence-regression; then
               echo "Anchor gate PASS — hub is canonical"
               hub_canonical=true
             else
               echo "::warning title=stale-hub blocked::anchor gate failed — restoring canonical hub artifacts from HEAD; regen was cache-less or pre-P1"
               git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json
-              if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method; then
+              if python3 tools/ci_anchor_gate.py docs/strategy_hub/strategies_hub.json --check-ann-method --check-fwd-window --check-oos-rows --check-bench-method --check-evidence-regression; then
                 echo "Restore verified — hub canonical again; stale hub excluded from this run's commit"
               else
                 echo "::error title=stale-hub restore failed::could not restore canonical hub from HEAD; refusing to proceed"
@@ -110,6 +110,23 @@ jobs:
                   --html docs/strategy_hub/strategies.html; then
               window_ok=false
               echo "::error title=benchmark-window regression::a published benchmark figure does not name its window; hub + page restored from HEAD and excluded from this run's commit"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html
+              hub_canonical=false
+            fi
+          fi
+          # kanban t_808df6f2: recording stamps (generated_at / vintage) can
+          # never be in the future, while a pick's expires_ts legitimately can.
+          # The gate judges only the recording allow-list, and the page's rendered
+          # vintage must agree with the hub's generated_at. A hub stamped with a
+          # local clock plus a literal Z is refused and the previous artifacts are
+          # restored, same as the freshness / benchmark-window gates above.
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_recording_stamps.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --html docs/strategy_hub/strategies.html \
+                  --manifest docs/strategy_hub/strategies_hub.json \
+                  --require-page-stamp; then
+              echo "::error title=future-recording-stamp::the regenerated hub/page stamps its own vintage ahead of now; hub + page restored from HEAD and excluded from this run's commit"
               git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html
               hub_canonical=false
             fi
@@ -142,7 +159,13 @@ jobs:
             # calls QUARANTINED, so all four generated artifacts move together.
             hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html)
           else
-            echo "Stale hub blocked from this commit (anchor gate did not pass)"
+            echo "Stale hub blocked from this commit (anchor/evidence gate did not pass)"
+            # The regen that blanked the hub also rewrote the unblock artifacts from
+            # the same broken input (buffy_unblocked.json 7 rows -> 3). Committing them
+            # would leave the board and its source of record disagreeing and re-blank
+            # the next regen, so they stay out of this commit too.
+            git checkout -- research/theory_lab/unblocked_ledger.json \
+                            docs/strategy_hub/submissions/buffy_unblocked.json 2>/dev/null || true
           fi
           files=(
             research/theory_lab/*.json

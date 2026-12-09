@@ -32,12 +32,17 @@ on:
       # The contract test below asserts the exemption set and the file floor.
       - 'tests/test_workflow_lint_gate.py'
       - 'tools/gha_*.py'
+      # The pin floor the workflows are measured against. A floor turn (or an
+      # edit to the ratchet itself) has to get a verdict from THIS gate, not only
+      # from the 17-minute full suite.
+      - 'tests/test_action_pin_baseline.py'
   pull_request:
     paths:
       - '.github/workflows/**'
       - '.github/actionlint.yaml'
       - 'tests/test_workflow_lint_gate.py'
       - 'tools/gha_*.py'
+      - 'tests/test_action_pin_baseline.py'
   workflow_dispatch: {}
 
 permissions:
@@ -56,7 +61,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -100,7 +105,7 @@ jobs:
           echo "actionlint OK on ${count} files"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -136,6 +141,20 @@ jobs:
           set -euo pipefail
           python3 tools/silent_continue_on_error.py \
             --baseline docs/silent_continue_on_error_baseline.json --verify
+      # The pin ratchet (tests/test_action_pin_baseline.py). Wired here because
+      # this is the gate that fires on a workflow-file change -- which is exactly
+      # what a Dependabot action bump is -- so a bump and the floor it requires
+      # get a ~1-minute verdict attributable to that bump. Before 2026-12-08 the
+      # ratchet ran only inside the 17-minute full suite, which does not trigger
+      # on a workflow-file push: seven major bumps landed with nothing measuring
+      # the floor they were supposed to turn. The test fails for two distinct
+      # reasons and says which: a pin below the floor, or a floor that has not
+      # been turned since the fleet moved.
+      - name: Install pytest
+        run: pip install --quiet --disable-pip-version-check pytest
+
+      - name: Pin floor ratchet (no pin below its floor; floor not stale)
+        run: python3 -m pytest tests/test_action_pin_baseline.py -q
 
       # HARD failure, unscoped. Minute 0 is the slot GitHub documents as the
       # busiest, so a scheduled run there is the most likely to be dropped or

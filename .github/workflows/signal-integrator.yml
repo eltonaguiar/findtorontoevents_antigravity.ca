@@ -2,7 +2,7 @@ name: Signal Integrator - Isolated Source Aggregator
 
 on:
   schedule:
-    - cron: '24 * * * *'  # Every hour (was every 30 min, reduced to ease queue pressure)
+    - cron: '18 * * * *'  # Every hour (was every 30 min, reduced to ease queue pressure)
   workflow_dispatch:
 
 concurrency:
@@ -18,14 +18,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 0
           filter: blob:none
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 

@@ -586,3 +586,409 @@ FU_NQ_TREND 14, FU_ES_TREND 11, TREASURY_DURATION_MOMENTUM 2, COPPER_GOLD_RATIO_
 <uncertain> for the last six: the row NAME names an instrument, but no field in the ledger does, and
 inference from a name is not evidence. 410 of these fills are bare direction labels; 478 carry no
 instrument field at all.
+
+## Cycle 77 (2026-12-08 13:22-18:40 EST) - the published forward hurdle was 2.50 while the runner enforced 2.58
+
+- FINDING (published gate number, plus a stale mirror): `docs/forward_progress.json` in the review repo
+  is a MIRROR of this repo's `docs/strategy_hub/forward_progress.json` (written by
+  `tools/hub_forward_progress.py` from `prereg_forward.json`). Nothing in the review repo regenerated it
+  and nothing synced or checked it. On the deployed copy:
+  * z_fade's gate read `t_min 2.50` over `trials 4` while the registry mirror - gated byte-for-byte
+    against this repo by `tools/registry_sync_gate.py` - declares five z_fade trials (KYT-05R retired but
+    counted in `multiple_testing.retired_trials_counted`) and `tools/hub_prereg_forward.py` enforces
+    `max(filed, bonferroni_t(5)) = 2.58`. A forward t of 2.52-2.57 was published as a PASS there and
+    measured as FORWARD_FAILED here.
+  * the same weak hurdle had propagated into the review repo's `docs/preregistry.json` (the
+    pre-registration chain of record) for PR-2026-12-03-01, PR-2026-12-03-02 and KYT-05.
+  * the mirror was a day stale: every open leg's `mark_date` was 2026-12-07 while this repo's artifact
+    was at 2026-12-08T17:29:13Z, and the "open now" rows showed yesterday's prices with no age disclosure.
+- FIX (review repo, `antigravity_review_Nov192026` commit b265f20):
+  * `tools/forward_progress_parity.py` - `--check` gates the artifact against the registry-derived
+    denominator and enforced hurdle, requires mark/mark_date/unrealized_pct on every open leg with no mark
+    older than 3 days relative to the artifact's own clock, refuses a frozen verdict (n >= min_n still
+    reading INSUFFICIENT_N), and checks the `preregistry.json` chain built from it. `--sync` adopts the
+    source of record (refusing an authority artifact that fails its own checks) and re-renders the two
+    forward tables. Hurdle helpers are imported from `tools/refresh_forward_tables.py`, so the page and
+    the artifact cannot disagree by construction.
+  * `tools/preregistry.py` - a hurdle that moved because the family denominator GAINED a retired-but-counted
+    trial is now published as CORRECTED with that reason (the old code could only explain a family LOSS and
+    stamped MUTATED with no explanation). Both that record and an unexplained `moved` diff are carried
+    across publishes instead of being overwritten with UNCHANGED on the next run.
+  * `gates.yml` runs the parity gate; new `forward-progress-sync.yml` repairs the mirror every 6h and
+    commits only the three forward paths.
+- RESULT: artifact re-synced to 17:29:13Z (marks 2026-12-08); z_fade hurdle 2.50 -> 2.58 at 5 trials;
+  chain regenerated (176 UNCHANGED / 3 CORRECTED with attribution / 1 SUPERSEDED / 1 MUTATED, the last
+  being KYT-06's upstream-restated `expected.t` block, recorded with its moved fields and `moved_at`).
+  Pins re-recorded deliberately (`preregistry.py --update`), so publish_gate's registry-integrity check
+  passes on the new hashes.
+- TESTS: `tests/test_forward_progress_parity.py` 8/8 (weak hurdle, dropped test, unpriced leg, stale mark,
+  frozen verdict, chain, bad-authority refusal) and `tests/test_preregistry_retired_attribution.py` 3/3
+  (retired gain named, unexplained move NOT attributed, record sticky). Case A of the attribution test was
+  proven to fail on the pre-fix tool (it returned MUTATED).
+- GATES (local, on the pushed tree): publish_gate PASSED; ledger integrity 0 CRITICAL; code links OK;
+  render_status CLEAN; reconcile OK; merged page OK; js-lint PASSED; gate_pbo_dsr 18/18; cluster remint 0
+  violations; DSR remint 224/224; drilldown 296 cards 0 problems; refresh_forward_tables --check OK;
+  registry_sync_gate IN SYNC.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; FUTURES 24,236 +0.095
+  med -0.060 t3.35; FOREX 19,483 -0.016 med +0.002 t-0.90; CRYPTO 17,511 +3.889 med +0.006 t22.52;
+  ETF 16,070 +0.691 med +0.204 t17.63; EQUITY 13,202 +1.375 med +0.456 t18.08; BOND 6,025 +0.061 med
+  -0.026 t1.57; COMMODITY 4,241 +0.591 med -0.041 t3.42; PENNY 4,165 +0.563 med -0.300 t2.10;
+  OPTIONS 1,234 +0.219 med +0.094 t0.80; MEMECOIN 618 +3.993 med +0.041 t3.46. Negative medians in
+  BOND/COMMODITY/FUTURES/PENNY -> class means are outlier-carried (<uncertain>).
+- UPSTREAM ITEM (this repo): `tools/hub_forward_progress.py` still writes whatever gate values it is
+  handed; the parity derivation lives review-side. Porting the same assertion into the upstream writer
+  (or into the exploration workflow's gate step) would catch the drift at the source instead of one repo
+  later.
+- STILL OPEN: (a) forward-gate MTM/max-age clause at the HORIZON level (no test declares a horizon, so
+  "evidence kill at the fixed horizon" in docs/FORWARD_CLAIM_RULES.md remains unevaluable - the mark-age
+  clause added this cycle bounds price staleness, not the clock); (c) FU_MULTI_TREND engine; (e) engines
+  stamping legs[]; (h) DSR basis contract; (k) unpriced fills.
+
+### Cycle 78 (2026-12-08 14:10 EST) — the writer now refuses to publish a forward gate the registry does not declare
+
+- FINDING (source side, published artifact). `docs/strategy_hub/forward_progress.json` is written by
+  `tools/hub_forward_progress.py`, which copied each measured `gate` block out of `prereg_forward.json`
+  verbatim and never checked it against `kyt_preregistrations.json`. Cycle 77 fixed the MIRROR (review
+  `tools/forward_progress_parity.py`) after the deployed copy published z_fade `t_min 2.50 / trials 4`
+  while the runner enforced 2.58 over 5 trials — but the source writer still had no assertion, so a
+  stale or hand-edited measurement could republish the weak bar and only be caught ~6h later by the
+  mirror sync. Two further defects were live in the writer:
+  1. it published RETIRED trials as if they were running: measured on origin/main (9050397f7448),
+     `hub_forward_progress.py --check` prints 9 test(s) and the artifact it would write includes
+     `KYT-05R` (superseded) — the review parity gate rejects precisely that row.
+  2. nothing bounded an open leg's mark age at write time, so an old measurement's prices could be
+     advertised as "open now" (the defect cycle 77 added a check for downstream).
+- FIX (`tools/hub_forward_progress.py`):
+  * `family_denominators()` / `expected_gates()` compute the Bonferroni denominator per family (live
+    tests + `multiple_testing.retired_trials_counted`) and refuse when `multiple_testing.family_trials`
+    disagrees with it, or when a family has no declared entry (UNKNOWN, never a default). The hurdle is
+    `max(filed t_min, bonferroni_t(trials))` via `hub_variation_lab.bonferroni_t` — the ONE derivation
+    the runner uses, imported rather than re-implemented.
+  * `audit_measured_gates()` refuses to publish when `prereg_forward.json`'s own `gate.trials` or
+    `gate.t_min` disagrees with the registry. It does NOT silently restamp: a measurement made against
+    a different bar carries a verdict computed against that bar, so re-stamping would publish a verdict
+    contradicting its own gate. The message names the test, both values and the repair
+    (`re-run tools/hub_prereg_forward.py`).
+  * Superseded / retired ids are excluded from the published rows (they stay in the denominator).
+  * `audit_marks()` refuses an open leg with no mark/mark_date/unrealized_pct, an unparsable mark_date,
+    or a mark older than `--max-mark-age-days` (default 3) relative to the artifact's own generated_at.
+  * New `gate_provenance` block in the artifact (registry path, measured path, per-family declared vs
+    computed trials, per-test filed/enforced hurdle, max mark age) so a reader can audit the bar without
+    re-deriving it; JSON/HTML are written with `newline="\n"` so the Windows write cannot CRLF a blob.
+- TESTS: `tests/test_forward_progress_source_gate.py` 7/7 (weak measured hurdle, declared-vs-computed
+  mismatch, missing denominator, stale mark, retired-trial leak, and the live registry bound to 5 z_fade
+  trials / 2.58). Proven on origin/main code: the old module publishes 9 rows including KYT-05R, has no
+  `expected_gates`, and rejects the new signature (`TypeError`). `tests/test_cost_readers_fail_loud.py`
+  fixture updated to a gate-consistent registry (its old fixture carried no `multiple_testing` at all);
+  30/30 pass across both files.
+- NOT REGENERATED HERE: this host's `prereg_forward.json` (2026-12-07T14:52Z) is one measurement day
+  behind the deployed artifact (marks 2026-12-07 vs 2026-12-08). Writing it from this checkout would
+  regress the published marks by a day, so the artifact/page were left untouched; the scheduled writer
+  emits `gate_provenance` on its next run and the review mirror (`--sync`) adopts it.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; FUTURES 24,236
+  +0.095 t3.35; FOREX 19,483 -0.016 t-0.90; CRYPTO 17,511 +3.889 t22.52; ETF 16,070 +0.691 t17.63;
+  EQUITY 13,202 +1.375 t18.08; BOND 6,025 +0.061 t1.57; COMMODITY 4,241 +0.591 t3.42; PENNY 4,165
+  +0.563 t2.09; OPTIONS 1,234 +0.219 t0.80; MEMECOIN 618 +3.993 t3.46 -> diag/proof_per_class_cycle78.json.
+- CLOSES the upstream item recorded in the cycle-77 block ("port the same assertion into the upstream
+  writer"). STILL OPEN: (a) horizon-level MTM/max-age; (c) FU_MULTI_TREND engine; (e) engines stamping
+  legs[]; (h) DSR basis contract; (k) unpriced fills; (m) the deployed hub's forward artifact now needs
+  one scheduled writer run to carry `gate_provenance`.
+## Cycle 79 (2026-12-08 14:50-20:0x EST) - the mirror gate could not tell a stale forward artifact from a fresh one
+
+- FINDING (published artifact): the FTE writer started publishing `gate_provenance` at
+  2026-12-08T19:29:09Z (cycle 78), but the review mirror at 18:33:08Z and the live site at
+  17:29:13Z carried no such block -- and `tools/forward_progress_parity.py --check` returned
+  rc 0 / "PASS (8 tests)" on that stale artifact. The gate compared trials, hurdle, marks and
+  verdict state, all of which the stale copy satisfied; nothing required the writer's own
+  reconciliation, so a mirror one writer-run behind was indistinguishable from a fresh one
+  and the family denominator the bar was derived from stayed unpublished.
+- FIX (review `tools/forward_progress_parity.py`): new `check_gate_provenance()` wired into
+  `check()` -- requires the block, requires `family_trials[family].declared == computed`,
+  requires the computed count to equal the registry's denominator for that family, requires
+  every registry test to appear (and no unknown test to appear), and requires each row's
+  `trials` / `t_min` to equal the gate the runner enforces. `--sync` validates the authority
+  through the same check, so a pre-contract upstream artifact is refused rather than adopted.
+- BOTH-WAYS PROOF: on the stale 18:33:08Z artifact the gate exits 1 naming the missing block
+  (and `test_clean_artifact_passes` fails, since the fixture was the stale copy); after
+  `--sync` to 19:29:09Z it exits 0. `tests/test_forward_progress_parity.py` 11/11, including
+  three new cases: missing block (I), block certifying a 2.50 bar while the runner enforces
+  2.58 (J), declared 9 != computed 4 inside `family_trials` (K).
+- SYNC: `python tools/forward_progress_parity.py --sync` adopted the 19:29:09Z artifact and
+  page and re-rendered the tables; z_fade declared 5 / computed 5, KYT-05 and PR-01/02 publish
+  `t_min 2.58` (filed 2.24-2.50), KYT-01..04 3.02. `docs/prereg_forward_audit.json` refreshed
+  to the registry sha actually read (e673..., LF-normalised 273ff2f4..., 8 tests, IN SYNC).
+- GATES local: forward_progress_parity rc0 (8 tests); publish_gate PASSED; js-lint PASSED
+  (69 files); code-links OK (296 rows, 69 staged, 0 missing); merged page OK 45 tabs/panes;
+  render_status CLEAN; reconcile OK (5 quarantined); registry_sync IN SYNC;
+  refresh_forward_tables --check OK (8 forward tests).
+- DEPLOY: review 6583f53 -> main; Pages run 48146914423 SUCCESS and hardening gates
+  48146914491 SUCCESS. Live verified: docs/forward_progress.json generated_at
+  2026-12-08T19:29:09Z WITH `gate_provenance` (z_fade 5/5, KYT-05 2.58); strategies.html
+  carries "Generated 2026-12-08T19:29:09" and `need 2.58` on the three z_fade rows.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; CRYPTO
+  17,511 +3.889 PF 2.05; EQUITY 13,202 +1.375 PF 1.69; FUTURES 24,236 +0.095 PF 1.10;
+  FOREX 19,483 -0.016 PF 0.97; ETF 16,070 +0.691 PF 1.57; BOND 6,025 +0.061 PF 1.07;
+  COMMODITY 4,241 +0.591 PF 1.23; PENNY 4,165 +0.563 PF 1.15; OPTIONS 1,234 +0.219 PF 1.08;
+  MEMECOIN 618 +3.993 PF 1.96 -> diag/proof_per_class_cycle79.json.
+- CLOSES (m). STILL OPEN: (a) horizon-level MTM/max-age for FORWARD_CLAIM_RULES; (c)
+  FU_MULTI_TREND real engine; (e) engines stamping legs[] on pair rows; (h) DSR basis
+  contract; (k) unpriced fills (674 explained as non-reconciling).
+- NEXT: re-run `tools/forward_progress_parity.py --check` each cycle (the 6-hourly sync can
+  move the artifact); (e) legs[] stamping is the largest remaining hub-data item.
+
+
+## Cycle 80 (2026-12-08 15:28-16:05 EST) - the evidence-kill rule had no date to fire at
+
+- FINDING (item (a) closed). `docs/FORWARD_CLAIM_RULES.md` names an evidence kill: "at the
+  fixed horizon, the sample minimum or the pre-declared criterion is unmet -> remain
+  research-only; no post-hoc extension". No forward test filed a horizon, so the rule was
+  unevaluable on every surface:
+  * `kyt_preregistrations.json` fixed the gate (min_closed_trades/t_min/pf_min) per test but
+    no date at which an unmet sample becomes a failure -- all 8 live tests, measured;
+  * the only date any page could print was `progress.eta_date`, extrapolated from REALIZED
+    pace (KT-05 prints eta 2030-08-30), so a stalling test postpones its own deadline every
+    time it stalls and the kill can never fire;
+  * the rules doc also says "extending a horizon after seeing the result is the failure mode
+    these rules exist to prevent" -- with nothing filed there was nothing to extend.
+- FIX (one derivation, both repos, frozen at registration):
+  * NEW tools/forward_horizon.py: end_date = forward_start + clamp(ceil(min_n*span_days/n_insample),
+    180, 1825); span from the FILED in-sample `first`/`last` or `window` "a..b"; a test filing
+    no span gets the cap with method=default_cap and NO invented rate/implied figure. `check()`
+    re-derives every block from the same filed inputs, so editing `in_sample` (or the deadline)
+    after registration is a defect, not a new horizon. `state()` = N_MET/EVIDENCE_KILL/PRE_HORIZON
+    evaluated at the artifact's own generated_at; `kill_verdict()` is the single kill wording.
+  * Registry: `horizon` block stamped on all 8 live tests (declared_at 2026-12-08T20:31:48Z):
+    PR-01 2031-10-15 (1777 d, rate_derived), PR-02 2030-11-24 (1452), KYT-01 2031-01-14 (1502),
+    KYT-02 2031-04-12 (1590), KYT-03 2031-10-03 (1764), KYT-04 2031-12-03 (1825,
+    rate_derived_capped: its own rate implies 2764 d), KYT-05 2031-06-18 (1825, default_cap: the
+    manifest files no in-sample span), KYT-06 2031-11-06 (1794).
+  * Writer tools/hub_forward_progress.py: publishes `horizon` + `horizon_state` per test and a
+    `gate_provenance.horizons` map; refuses to publish a registry test with no/moved block; a
+    test past its horizon below min_n gets the EVIDENCE_KILL verdict instead of INSUFFICIENT_N;
+    the page prints "fixed horizon <date> (N d, method)" beside the pace projection so a
+    projection and a deadline are never confused (today: 0 verdicts change, all 8 PRE_HORIZON).
+- HONEST CONSEQUENCE: at their own filed trade rates these rules need 1452-2764 days to close
+  100 forward trades, so the horizon caps at 1825 d (5 y) and every kill date lands 2030-2031.
+  That is the measurement: a 100-trade forward gate on a ~21-40 trade/yr rule is a five-year
+  clock, and the page now says so with a date instead of "insufficient n" forever.
+- VERIFIED: fte tests/test_forward_horizon.py 7/7; tests/test_forward_progress_source_gate.py
+  9/9 (2 new: no block -> refuse, moved block -> refuse; fixture now files a coherent block);
+  writer --check rc0. Review tests/test_forward_horizon.py 6/6 (registry reproduces; missing
+  block; artifact gap PENDING then fatal under --require-upstream-horizon; artifact horizon
+  mismatch; past-horizon INSUFFICIENT_N is a defect while the kill verdict passes; page cell).
+  28/28 across forward suites (parity 11, bar, open-book, horizon). Pre-existing red on this
+  host: tests/test_registry_sync_gate.py::test_workflow_shell_maps_stubbed_exit_codes fails
+  with WinError 5 on a clean origin/main worktree too (shell spawn, not this change).
+- REVIEW GATES: forward_progress_parity --check rc0 (8 tests, 8 PENDING horizon notes until the
+  hourly writer emits the block); --require-upstream-horizon rc1 naming all 8 (the flip-on
+  posture, proven both ways); refresh_forward_tables --check rc0 after re-render; publish_gate
+  PASSED; js-lint PASSED; code-links OK (296 rows/69 staged/0 missing); ledger integrity OK
+  (0 CRITICAL); render_status CLEAN; reconcile OK; merged page OK 45 tabs/panes; DSR disclosure
+  PASS (36 counts/61 pages).
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; CRYPTO
+  17,511 +3.889 t22.52; EQUITY 13,202 +1.375 t18.08; FUTURES 24,236 +0.095 t3.35; FOREX 19,483
+  -0.016 t-0.90; ETF 16,070 +0.691 t17.63; BOND 6,025 +0.061 t1.57; COMMODITY 4,241 +0.591
+  t3.42; PENNY 4,165 +0.563 t2.10; OPTIONS 1,234 +0.219 t0.80; MEMECOIN 618 +3.993 t3.46 ->
+  diag/proof_per_class_cycle80.json.
+- CLOSES (a). STILL OPEN: (b) flip the review gate to --require-upstream-horizon once the
+  hourly writer run publishes the block (next cycle verifies); (c) FU_MULTI_TREND real engine;
+  (e) engines stamping legs[] on pair rows; (h) DSR basis contract; (k) unpriced fills.
+- NEXT: verify docs/strategy_hub/forward_progress.json carries horizon/horizon_state after one
+  writer run, then turn on --require-upstream-horizon in gates.yml and in --sync.
+
+## Cycle 81 (2026-12-08 16:19-16:45 EST) — the frozen horizon was published to JSON and to nobody's eyes
+
+**CLOSES (b) and a defect behind it.** Two findings, both measured on today's artifacts:
+
+1. **The review gate could not require the horizon block it had just declared mandatory.** The
+   registry files a frozen horizon per test (cycle 80) and `tools/forward_progress_parity.py`
+   grew `--require-upstream-horizon`, but `gates.yml` and `forward-progress-sync.yml` still ran
+   plain `--check`/`--sync`, and `--sync` had no way to pass the posture at all. A mirror that
+   dropped the block therefore read as "pending adoption" while the evidence kill had no date.
+   Measured before the change: `--check` rc0 with 8 `PENDING` notes, `--check
+   --require-upstream-horizon` rc1 naming all 8 rows, and `--sync` accepting a pre-horizon
+   authority.
+2. **The writer printed the horizon into a function nobody calls.** Cycle 80 added the horizon
+   line to `rows_html()` in `tools/hub_forward_progress.py`, but `render()` — the function that
+   writes `docs/strategy_hub/forward_progress.html` — builds its own cards and never calls
+   `rows_html`. Same JSON in, same JSON out: the pre-fix run at `2026-12-08T21:22:54Z` produced
+   an HTML with **0** occurrences of "horizon"; the fixed renderer produces **8**, one per test,
+   plus the explicit `fixed horizon UNKNOWN` marker for a test with no filed block. So the
+   claim "the page prints the fixed horizon" held for the review-side table and was false for
+   the page the writer itself publishes.
+
+**Fixes**
+- review `5813042`: `--sync` applies `require_artifact_horizon` (a pre-horizon authority is
+  refused, not mirrored); `gates.yml` runs `--check --require-upstream-horizon`;
+  `forward-progress-sync.yml` runs both `--sync` and the re-check with the flag; two new
+  acceptance cases — L (missing artifact horizon is a named `PENDING` note by default and a
+  per-row FAIL when required) and M (`--sync` refuses a pre-horizon authority). tests 13/13.
+- fte `9a726766622e` (rebased onto main): one derivation `horizon_line(t)` used by **both**
+  `rows_html()` and `render()`, so the table and the cards cannot disagree about the deadline or
+  about its absence; new `test_render_prints_the_frozen_horizon` (HTML carries the filed date;
+  the UNKNOWN marker appears when the block is removed). fte forward suite 10/10.
+- mirror synced `19:29:09Z -> 21:30:17Z` (8 horizon blocks, all `PRE_HORIZON`), `strategies.html`
+  re-rendered: every forward row now prints e.g. `2031-10-15 | 1777 d, rate_derived · PRE_HORIZON`
+  beside the pace projection.
+
+**Verification (all run in a clean worktree off `origin/main`)**
+- `forward_progress_parity --check --require-upstream-horizon` rc0 (8 tests);
+  `forward_horizon --check` 8/8 reproduce; `refresh_forward_tables --check` rc0;
+  publish_gate PASSED; js-lint PASSED; code-links OK (296 rows / 69 staged / 0 missing);
+  render_status CLEAN; reconcile OK; merged page 45 tabs/45 panes; DSR disclosure PASS
+  (36 counts / 61 pages); anchors 4/4 OK (N07 8.6 LAGS, PC-09 10.7 BEATS, BOND_TLT_TREND
+  -0.1 BEATS, ETF-SWEEP-1 9.0 BEATS).
+- Upstream writer: `--check` rc0; write mode in a throwaway worktree regenerated the artifact
+  with `horizon` on all 8 rows and `gate_provenance.horizons` populated.
+- DEPLOY PROOF BY CONTENT, not by run status (the GitHub API answered 403 rate-limit for the
+  whole verification window): the live `forward_progress.json` is **byte-identical** (30,210 B,
+  sha256 `5a44fbc97adf…`) to the committed file, `generated_at 2026-12-08T21:30:17Z`, 8
+  `PRE_HORIZON` cells and the date+method strings are live in `strategies.html`.
+- PROOF PER CLASS unchanged (no trade or statistic touched): 106,785 closed fills; CRYPTO
+  17,511 +3.889 t22.52; EQUITY 13,202 +1.375 t18.08; FUTURES 24,236 +0.095 t3.35; FOREX 19,483
+  -0.016 t-0.90; ETF 16,070 +0.691 t17.63; BOND 6,025 +0.061 t1.57; COMMODITY 4,241 +0.591
+  t3.42; PENNY 4,165 +0.563 t2.10; OPTIONS 1,234 +0.219 t0.80; MEMECOIN 618 +3.993 t3.46 ->
+  `diag/proof_per_class_cycle81.json`.
+
+**Still open**
+- (n) the writer's horizon-printing HTML reaches the upstream artifact only on its NEXT hourly
+  run, and the review mirror adopts it on the next 6-hourly sync — until then the mirrored
+  `docs/forward_progress.html` still lacks the line while the review table has it.
+- (e) engines stamping `legs[]` on pair rows (largest remaining hub-data item); (h) DSR basis
+  contract; (k) unpriced fills (7,239 / 106,769 fills labelled unpriced, 93.22 % re-priced).
+- (c) FU_MULTI_TREND engine.
+
+## Cycle 82 (2026-12-08 17:29-18:45 EST) — the frozen horizon was in the code, the JSON, and not on the page
+
+- FINDING (the carry-over "confirm the writer page prints the horizon"): the committed artifact
+  `docs/strategy_hub/forward_progress.html` (generated 2026-12-08T21:30:17Z, added by the 22:28Z bot
+  commit) contained **0** occurrences of "horizon" while the `forward_progress.json` beside it carried
+  8 `horizon` blocks and `gate_provenance.horizons`. Cycle 81 fixed `render()` at 21:36Z — six minutes
+  AFTER that artifact was generated — and verified the fix with a unit test, so the reader-visible page
+  kept printing only the realized-pace projection: the number that moves forward whenever a test stalls,
+  which is exactly what the frozen horizon was filed to stop.
+- The hourly `strategy-hub-db-publish` job repaired the page on its next run: origin/main now carries a
+  regenerated page (gen 2026-12-08T22:30:01Z) with 8 `fixed horizon <date>` markers. Both halves of the
+  bug are therefore real and observed within one hour of each other: the artifact could be published
+  without the deadline, and nothing in the repo noticed.
+- SECOND FINDING (provenance): the published marks are not reproducible from committed inputs. The
+  committed `docs/strategy_hub/prereg_forward.json` is gen 2026-12-08T12:23:39Z, but the 22:30:01Z page
+  and a local rebuild from that committed input disagree on **57 open-leg fields** (e.g. test[0]
+  position 0 `mark` 0.658155 vs 0.657376, `unrealized_pct` -0.5869 vs -0.7045). The workflow runs
+  `hub_prereg_forward.py --publish-db` in the same job and then committed ONLY the derived page, so the
+  measurement the page was built from never reached the repository.
+- FIX 1 (fte `tools/hub_forward_progress.py`): new `assert_page_horizons(page, tests)` — one
+  `fixed horizon <end_date>` (or `fixed horizon UNKNOWN`) marker required per published test — and
+  `main()` now renders, VERIFIES, then writes. A page missing a marker raises SystemExit naming the ids
+  and writes NEITHER artifact (no JSON without the page that must describe it).
+- FIX 2 (fte `.github/workflows/strategy-hub-db-publish.yml`): the measurement is committed with the page
+  — `docs/strategy_hub/prereg_forward.json` added to both the change check and `safe_commit_push.sh`, and
+  the header comment now says why (a derived page whose input is uncommitted cannot be reproduced).
+- TESTS (fte `tests/test_forward_progress_source_gate.py`, +2): `test_published_page_prints_every_frozen_horizon`
+  compares the two committed files (artifact-level, not code-level) and
+  `test_main_refuses_to_write_a_page_without_the_horizon` proves a horizon-less render publishes nothing.
+  BOTH WAYS: before the regen the artifact test FAILED naming all 8 ids (PR-2026-12-03-01 ... KYT-06);
+  after adopting the regenerated page the suite is 19/19 (`test_forward_progress_source_gate.py` +
+  `test_forward_horizon.py`).
+- HORIZONS as published (unchanged by this cycle): PR-01 2031-10-15 (rate_derived), PR-02 2030-11-24,
+  KYT-01 2031-01-14, KYT-02 2031-04-12, KYT-03 2031-10-03, KYT-04 2031-12-03 (rate_derived_capped),
+  KYT-05 2031-06-18 (default_cap), KYT-06 2031-11-06 — all 8 PRE_HORIZON, KYT-05 the only test with a
+  closed forward trade (9/100).
+- <uncertain>: the exact CI run that produced the 0-marker page (GitHub API was 403 rate-limited for the
+  whole window, so no run log was read). The artifact-level test and the writer guard now make that state
+  fail on the next run instead of shipping silently.
+- No statistic changed: hub row set, n, means, t, PF and DSRs are untouched. This cycle is a page /
+  writer-guard / provenance fix.
+
+## Cycle 83 (2026-12-08 18:19-19:20 EST) - a pair fill's prices were in the ledger and the page said "unpriced"
+
+- FINDING (measured on the 296-row / 106,785-fill board): four rows and **760 fills** carried every
+  leg's entry and exit price - `BOND_AGGREGATE_CREDIT_MOMENTUM` (125), `BOND_TIPS_BREAKEVEN_MOMENTUM`
+  (195), `COMMODITY_CROSS_SECTIONAL_MOMENTUM` (79), `HERMES-CRYPTO-ALT-CROSS-MOM` (361) - under keys
+  `entry_lqd_price`/`exit_hyg_price`, `entry_long_px`/`exit_short_px`. Every one published
+  `price_coverage.n_priced = 0` with the note "no single entry_px/exit_px can be published without
+  blending legs". The blend was correctly refused; publishing NOTHING was not: the prices exist, so a
+  reader could not re-price a single fill of a pair strategy. Only `COMMODITY-GOLD-SILVER-Z60-MR` (136
+  fills) carried a `legs` string, and that one had shipped with the submission.
+- FIX (fte `tools/strategy_hub.py`): new `stamp_multi_leg_ledger()` called from
+  `reclassify_from_trades()` right after `_fill_price_coverage()`. Each multi-leg fill gets
+  `legs[]` = [{symbol, side, entry_px, exit_px, leg_return_pct, signed_return_pct, weight}] plus
+  `legs_source="per_leg_price_fields"`, and the row gets `evidence.multi_leg` (fills, unresolved count,
+  leg symbols, weighting, max |residual|, reproduces flag, note). Symbols/sides are read from the fill's
+  OWN record (`long`/`short` fields, else a pair label in `position`/`side`); a family whose instrument
+  the record never names is counted as `n_unresolved_fills`, never guessed.
+- FACT vs MEASUREMENT: the leg prices are facts; the WEIGHT is a measurement. It is published only when
+  one equal weighting reproduces the row's own PRICE return (gross_pct when the ledger carries it, else
+  net_pct) within 0.05 pp on EVERY fill; otherwise `weight = null` with `<uncertain>` in the note.
+  Measured result: `equal_half_notional` (0.5/leg) for both dollar-neutral BOND pairs (max |resid|
+  0.0021 pp), `equal_full_notional` (1.0/leg, 200% gross) for the two cross-sectional pairs (0.0025 and
+  0.0001 pp) - 760/760 fills reproduce, so the legs are auditable without blending them.
+- GROSS-VS-NET TRAP CLOSED: `HERMES-CRYPTO-ALT-CROSS-MOM` summed to gross -4.2658 with net -4.4658, i.e.
+  exactly its 20 bps cost. Comparing the blend to net read that cost as a 0.20 pp modelling failure and
+  would have stamped the row "no weighting reproduces" (weight null) on a perfectly explicable ledger.
+  The comparison is against gross when present; a test pins that case.
+- EXPORT: `all_trades.csv`/`.json` gain a trailing `legs_px` column
+  (`"LQD LONG 101.9072>102.2192 | HYG SHORT 60.5177>61.2886"`), appended after `symbol_legs`/`legs_source`
+  so every existing positional consumer keeps its offsets. Verified on the two real BOND/crypto rows:
+  486/486 export rows carry the column, header order matches `ALL_TRADES_COLS`.
+- TESTS (fte `tests/test_multi_leg_ledger.py`, NEW, 9 cases): half-notional and full-notional conventions,
+  the gross-vs-net cost case, unreproducible pair must keep weight null while still publishing legs,
+  priced-legs-without-named-instruments (counted, not guessed), single-leg row untouched, the export
+  renderer, plus two wiring cases asserting `reclassify_from_trades()` publishes `evidence.multi_leg` and
+  `price_coverage.leg_priced_n` (and adds NEITHER to a single-leg row). `tests/test_strategy_hub_all_trades.py`
+  updated for the appended column (its exact-header contract). Combined run: **50 passed**.
+- INTEGRATION PROOF ON THE REAL BOARD: `reclassify_from_trades()` over all 296 published rows stamps 4
+  `multi_leg` blocks and 896 fills with `legs` (760 new + 136 pre-existing gold-silver), and changes
+  **0** rows' n / mean / PF / status - this cycle adds disclosure, it does not move a statistic.
+- PROOF PER CLASS (unchanged, recomputed from the hub JSON this run): 106,785 fills; CRYPTO +3.889
+  t22.52, EQUITY +1.375 t18.08, ETF +0.691 t17.63, COMMODITY +0.591 t3.42, PENNY +0.563 t2.09,
+  MEMECOIN +3.993 t3.46, FUTURES +0.095 t3.35, BOND +0.061 t1.57, OPTIONS +0.219 t0.80, FOREX -0.016
+  t-0.90. Saved to `diag/proof_per_class_cycle83.json` with per-class worst-row compounded max DD.
+- <uncertain>: the publication date of the stamped artifact. This host does not regen the hub (a local
+  render rewrites 159 `price_reproduction` blocks and 227 benchmark blocks it cannot reproduce without the
+  panel cache), so the hourly `strategy-hub-db-publish` / exploration run emits `legs[]` on its next pass;
+  the 4 rows / 760 fills above are the population measured now and re-verified by the integration run.
+- STILL OPEN: (c) FU_MULTI_TREND engine; (h) DSR basis contract; (k) unpriced fills (7,239/106,769 =
+  6.8% - 760 of those are now leg-priced and disclosed rather than silently unpriced); (e) engine-side
+  `legs[]` stamping, now done durably at the generator for every ledger that carries per-leg prices.
+
+## Cycle 84 (2026-12-08 19:00-19:40 EST) - the published DSR had a denominator its status was not judged on
+
+- FINDING (published data): the hub mints `evidence.dsr` at the board's own variant count
+  (`evidence.dsr_trials` = **237** on the 2026-12-08 13:21Z hub) while the promotion decision of record
+  (`docs/DSR_TRIAL_DENOMINATOR_DECISION.md`) binds **N=110 and N=296**, and every `status_source` on a
+  gated row quotes those two numbers. Nothing compared the two.
+- MEASURED on the published hub (224 rows carry a DSR; all 224 reproduce from their own ledgers,
+  `tools/remint_hub_dsr.py --check`): survivors at DSR >= 0.95 are **35 at N=110, 33 at the 237 headline,
+  31 at the binding N=296**. Two rows fell in the gap - **KYT-04** and **HEN-TAC-CRY-VOLBRK** (one
+  strategy filed twice; 157 shared fills) published 0.9519 ("pass") beside status **OBSERVE**, where the
+  gate read **0.942198 at N=296**. `evidence.dsr_at_n` carried the gate value but nothing tied it to the
+  headline, so a reader sorting by published DSR saw a pass on a row the gate had refused.
+- FIX (review repo, `antigravity_review_Nov192026`): NEW `tools/dsr_denominator_contract.py` recomputes
+  each row's DSR at N=110 / 237 / 296 from its own ledger and enforces four rules - (1) every published
+  `evidence.dsr` reproduces at its published `dsr_trials`; (2) DSR is monotone non-increasing in the
+  denominator; (3) CANDIDATE / FORWARD / PROVEN must clear 0.95 at the **binding** N=296; (4) a passing
+  headline sitting on a failing N=296 value MUST carry an `evidence.dsr_gate` disclosure. It writes
+  `docs/dsr_denominator_contract.json` (counts, per-denominator id sets, the disclosure set) and its
+  `--check` is a `gates.yml` step, with `tests/test_dsr_denominator_contract.py` (5 cases, both
+  directions) run beside it.
+- APPLIED: `evidence.dsr_gate` stamped on the two rows (headline 0.9519, gate 0.942198 @ N=296,
+  `passes: false`). No DSR, status, ledger or other field moved - the hub diff is **16 insertions /
+  2 deletions** on those two rows.
+- NOT CHANGED: the headline stays at 237. Re-minting all 224 rows at 296 would move 191 published numbers
+  and invalidate page claims that name the 237 basis; the gate makes the difference visible instead and
+  stops a passing headline being published alone.
+- DOC: `docs/DSR_TRIAL_DENOMINATOR_DECISION.md` addendum names 237 as the published headline denominator
+  and the 35/33/31 ladder.
+- <uncertain>: when `docs/strategies.html` will PRINT the disclosure - upstream's row-detail whitelist in
+  `tools/strategy_hub.py` does not carry `dsr_gate`, so the next regen after that key is added is what
+  reaches the page. Until then the disclosure is machine-readable in the hub and in
+  `docs/dsr_denominator_contract.json`.
+- CYCLE-83 VERIFICATION (legs[]): still UNPUBLISHED, and now provably for a timing reason, not a code
+  reason - the last hub commit (`deedd8ca0fb2`, 20:53Z) predates the fix commit (`eb2d5df7c80d`,
+  23:24Z), so no upstream regen has run with the new generator. `origin/main`'s `tools/strategy_hub.py`
+  carries the call site; the review mirror has no generator of its own and cannot emit it first.
+- PROOF -> `diag/proof_per_class_cycle84.json` (106,785 fills): CRYPTO +3.889 t22.52, EQUITY +1.375
+  t18.08, FOREX -0.016 t-0.90, FUTURES +0.095 t3.35, ETF +0.691 t17.63, COMMODITY +0.591 t3.42,
+  PENNY +0.563 t2.10, MEMECOIN +3.993 t3.46, OPTIONS +0.219 t0.80, BOND +0.061 t1.57. No statistic
+  touched this cycle.

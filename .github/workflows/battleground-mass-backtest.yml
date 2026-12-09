@@ -40,7 +40,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -50,7 +50,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -133,7 +133,7 @@ jobs:
             # Try merge approach instead
             git reset --soft HEAD~1 2>/dev/null || true
             git stash 2>/dev/null || true
-            git pull origin main --no-edit 2>/dev/null || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull origin main --no-edit 2>/dev/null || true
             git stash pop 2>/dev/null || true
             git add incubator/backtest_results/*.json battleground/data/*.json incubator/config/*.json 2>/dev/null || true
             # issue #141: block conflict-marker commits after stash-pop recovery

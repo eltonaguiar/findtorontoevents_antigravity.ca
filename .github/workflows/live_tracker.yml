@@ -17,7 +17,9 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Writer: schedule, push and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
 
 jobs:
   update-dashboard:
@@ -25,12 +27,12 @@ jobs:
     timeout-minutes: 30
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
         
     - name: Set up Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v7
       with:
         update-environment: true
         python-version: '3.11'
@@ -66,7 +68,6 @@ jobs:
         git commit -m "Live picks update: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
         push_ok=false
         for i in 1 2 3; do
-          git pull --rebase origin main || true
           if bash .github/scripts/safe_push.sh; then
             push_ok=true
             break

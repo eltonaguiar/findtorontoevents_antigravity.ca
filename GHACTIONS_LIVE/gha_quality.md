@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 415 (parse errors: 0)
-- aggregate score: 95.5/100
-- blocking violations: 84
+- workflows scanned: 421 (parse errors: 0)
+- aggregate score: 96.0/100
+- blocking violations: 77
 - runtime signals merged: True
 
 ## Findings by rule
@@ -14,9 +14,9 @@
 | Q3 | write-all-default | P1 | 25 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 21 |
-| Q6 | orphan-artifact | P2 | 171 |
-| Q7 | silent-failure | P0 | 34 |
-| Q8 | missing-timeout | P1 | 4 |
+| Q6 | orphan-artifact | P2 | 166 |
+| Q7 | silent-failure | P0 | 29 |
+| Q8 | missing-timeout | P1 | 2 |
 | Q9 | secret-sprawl | P2 | 18 |
 | Q10 | dead-schedule | P2 | 29 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -75,16 +75,11 @@
 | Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Run CT=F friction-adjusted ROR MC + DSR gate |
 | Q7 | ALPHA ENGINE - Live Autonomous Scanner | gate-shaped step swallows failure: Verify audit sources staleness |
 | Q7 | Unified Audit Dashboard | gate-shaped step swallows failure: Run Hyro QuanBridge (refresh regime + ensemble + risk gate) |
-| Q7 | Audit Drift Telemetry | gate-shaped step swallows failure: Pending SPA governance check |
-| Q7 | Audit Drift Telemetry | gate-shaped step swallows failure: Data source health check (C-008) |
 | Q7 | Cross-System Signal Aggregator | gate-shaped step swallows failure: Forward-test top picks |
 | Q7 | Daily Miracle DayTrades Scan | gate-shaped step swallows failure: Verify miracle dashboard |
 | Q7 | Daily Picks Snapshot  Crypto, Forex & Stocks | gate-shaped step swallows failure: Verify crypto picks |
 | Q7 | Daily Picks Snapshot  Crypto, Forex & Stocks | gate-shaped step swallows failure: Verify momentum picks |
 | Q7 | Daily Picks Snapshot  Crypto, Forex & Stocks | gate-shaped step swallows failure: Verify recent wins |
-| Q7 | Daily Stock Data Refresh | gate-shaped step swallows failure: Verify report page loads |
-| Q7 | Daily Stock Data Refresh | gate-shaped step swallows failure: Verify cached report data |
-| Q7 | DB Freshness Guardian | gate-shaped step swallows failure: Run DB freshness check |
 | Q7 | DB Sync: findtorontoevents.ca  torontoevent.net | gate-shaped step swallows failure: Verify export script deployed |
 | Q7 | Deals & Freebies  Verify & Refresh | gate-shaped step swallows failure: Verify deals API health |
 | Q7 | Deals & Freebies  Verify & Refresh | gate-shaped step swallows failure: Verify birthday freebies |
@@ -105,6 +100,8 @@
 | Q7 | Sports Betting  Odds Refresh & Auto-Settle | gate-shaped step swallows failure: Credit usage check |
 | Q7 | [torontoevent.net] Deploy Live Monitor APIs | gate-shaped step swallows failure: Verify endpoints on torontoevent.net |
 | Q7 | [torontoevent.net] Deploy Rise of the Claw | gate-shaped step swallows failure: Verify deployment |
+| Q8 | audit3 Health Monitor | 1 job(s) without timeout-minutes |
+| Q8 | Deploy BESTIEJOB page | 1 job(s) without timeout-minutes |
 
 ## Lowest-scoring workflows
 
@@ -115,16 +112,16 @@
 | Meta-Strategy Permutation Engine | 40 |
 | Cross-System Signal Aggregator | 48 |
 | A/B Analysis + Zero-PnL Audit | 50 |
-| Audit Drift Telemetry | 50 |
-| Daily Stock Data Refresh | 50 |
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
-| Unified Audit Dashboard | 59 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
+| Unified Audit Dashboard | 69 |
 | Verified pilot daily | 70 |
 | Meme Coin Scanner v2  Fixed & Monitored | 72 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
+| Claude Code Gainer ML Tracker | 75 |
+| Daily Miracle DayTrades Scan | 75 |
 
 ## Advisory findings (P2)
 
@@ -132,7 +129,7 @@
 - Q1 (repo): 6 workflows share cron minute :10
 - Q1 (repo): 8 workflows share cron minute :11
 - Q1 (repo): 6 workflows share cron minute :12
-- Q1 (repo): 7 workflows share cron minute :13
+- Q1 (repo): 8 workflows share cron minute :13
 - Q1 (repo): 12 workflows share cron minute :14
 - Q1 (repo): 10 workflows share cron minute :15
 - Q1 (repo): 4 workflows share cron minute :16
@@ -143,7 +140,7 @@
 - Q1 (repo): 11 workflows share cron minute :20
 - Q1 (repo): 2 workflows share cron minute :21
 - Q1 (repo): 8 workflows share cron minute :22
-- Q1 (repo): 7 workflows share cron minute :23
+- Q1 (repo): 8 workflows share cron minute :23
 - Q1 (repo): 8 workflows share cron minute :24
 - Q1 (repo): 8 workflows share cron minute :25
 - Q1 (repo): 8 workflows share cron minute :26
@@ -160,11 +157,11 @@
 - Q1 (repo): 13 workflows share cron minute :35
 - Q1 (repo): 2 workflows share cron minute :36
 - Q1 (repo): 5 workflows share cron minute :37
-- Q1 (repo): 3 workflows share cron minute :38
+- Q1 (repo): 4 workflows share cron minute :38
 - Q1 (repo): 5 workflows share cron minute :39
 - Q1 (repo): 4 workflows share cron minute :4
 - Q1 (repo): 10 workflows share cron minute :40
 - Q1 (repo): 3 workflows share cron minute :40,10
-- Q1 (repo): 18 workflows share cron minute :41
+- Q1 (repo): 17 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42
 - Q1 (repo): 12 workflows share cron minute :43

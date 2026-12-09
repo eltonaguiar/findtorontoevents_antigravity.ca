@@ -148,7 +148,13 @@ class ForwardTradeExecutor:
     @staticmethod
     def _symbol_to_yf(symbol: str) -> str:
         """Convert BTCUSDT/BTC/USDT format to yfinance BTC-USD format."""
-        s = symbol.replace('/', '').replace('-', '').upper()
+        s = (symbol or '').strip().upper()
+        # Already a Yahoo futures/FX ticker (ZW=F, EURUSD=X, ^GSPC) or an
+        # explicit pair: return verbatim. Blindly appending "-USD" turned
+        # "ZW=F" into "ZW=F-USD", which yfinance 404s on every run.
+        if '=' in s or s.startswith('^') or s.endswith('-USD'):
+            return s
+        s = s.replace('/', '').replace('-', '')
         # Strip trailing USDT/USD
         for suffix in ('USDT', 'USD'):
             if s.endswith(suffix):
