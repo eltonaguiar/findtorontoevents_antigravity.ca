@@ -45,6 +45,9 @@ def _isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("FRED_API_KEY", "x" * 32)
     # No optional backends on the test host, and no live fredapi import.
     monkeypatch.setattr(bdf, "_module_available", lambda name: False)
+    # No network: the keyless public mirrors are covered by their own suite.
+    monkeypatch.setattr(bdf, "_MIRROR_FETCHERS", {})
+    monkeypatch.setattr(bdf, "_MIRROR_FALLBACKS", {})
 
     monkeypatch.setattr(mdp, "_cache", {})
     monkeypatch.setattr(mdp, "SNAPSHOT_PATH", Path(tmp_path) / "macro.json")

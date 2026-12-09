@@ -27,6 +27,9 @@ def _isolated(monkeypatch, tmp_path):
     # reset_run_state() owns the full set of circuit keys — never hand-build
     # the dict here or a new key silently KeyErrors the whole suite.
     bdf.reset_run_state()
+    # No network: the keyless public mirrors have their own suite.
+    monkeypatch.setattr(bdf, "_MIRROR_FETCHERS", {})
+    monkeypatch.setattr(bdf, "_MIRROR_FALLBACKS", {})
     yield
 
 
