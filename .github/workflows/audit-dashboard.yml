@@ -17,7 +17,16 @@ name: Unified Audit Dashboard
     # anyway: the measured end-to-end run is 74-84 min, so the cadence also
     # keeps a new fire from starting while the previous run still owns the
     # push/FTP slot.
-    - cron: '10 */3 * * *'
+    #  2026-12-09: 8/day -> 6/day. Successful scheduled runs measure 104-113 min
+    #  (runs 48197484764=113, 48128876395=110, 48163039009=104), so a 180-min
+    #  interval left only ~67 min of slack; run 48244247771 was created at 06:30
+    #  and still had NO job object 156 min later, queued behind
+    #  `concurrency: dashboard-publish` (cancel-in-progress:false, queue:max).
+    #  240 min gives the observed max a 2x margin. The deploy-freshness threshold
+    #  MUST move in the same commit (see deploy_freshness_max_age_hours below):
+    #  it is defined as "the schedule cadence", so a 4-hour cadence with a 3-hour
+    #  threshold would turn every late-window run red.
+    - cron: '10 */4 * * *'
   # 2026-05-19: push trigger REMOVED entirely (4-AI consensus — Grok + swarm
   # deepseek/xai/kilo). In this storm-commit repo, push-triggered runs piled
   # into the `dashboard-publish-push` concurrency group faster than the 74-84 min
@@ -45,9 +54,9 @@ name: Unified Audit Dashboard
         default: false
         type: boolean
       deploy_freshness_max_age_hours:
-        description: 'Fail the deploy-freshness step when the live /audit payload generated_at is older than this many hours (default 3 = the schedule cadence). Lower it to prove the check can fail; the check also fails when the live payload is older than the one this run built.'
+        description: 'Fail the deploy-freshness step when the live /audit payload generated_at is older than this many hours (default 5 = 4-hour schedule cadence + 1h of deploy/queue slack). Lower it to prove the check can fail; the check also fails when the live payload is older than the one this run built.'
         required: false
-        default: '3'
+        default: '5'
         type: string
 
 concurrency:
@@ -1208,7 +1217,7 @@ jobs:
         #     freshness, ledger, URL check) carry `if: always()`.
         #
         # Deliberately NOT done here: weakening the freshness gate. It stays
-        # fail-hard at --max-age-hours 3; a green run must mean all three
+        # fail-hard at --max-age-hours 5; a green run must mean all three
         # surfaces really are fresh, not that the alarm was muted.
         # kanban t_808df6f2: 'skipped' is allowed too (it only happens when an
         # earlier step already failed and the recording-stamp gate never ran),
@@ -2065,8 +2074,8 @@ jobs:
       - name: Verify deploy freshness (payload generated_at, not rendered prose)
         # 2026-12-08 (kanban t_bfd108f9). Two independent facts, both read from
         # the published payload itself:
-        #   1. live generated_at is within --max-age-hours (default 3, matching
-        #      the 3-hourly schedule and the 63-125 min runtime) -> site fresh;
+        #   1. live generated_at is within --max-age-hours (default 5, matching
+        #      the 4-hourly schedule and the 63-125 min runtime) -> site fresh;
         #   2. live generated_at is not older than the payload THIS run built
         #      -> the FTP deploy published this run's payload.
         # (2) is not redundant: on a 3-hourly workflow the previous run's
@@ -2080,7 +2089,7 @@ jobs:
         if: always()
         run: |
           python tools/verify_audit_deploy_freshness.py \
-            --max-age-hours "${{ github.event.inputs.deploy_freshness_max_age_hours || '3' }}" \
+            --max-age-hours "${{ github.event.inputs.deploy_freshness_max_age_hours || '5' }}" \
             --expect-newer-than audit_dashboard/data/dashboard_data.json
 
       - name: Record what was deployed, where (deploy ledger)

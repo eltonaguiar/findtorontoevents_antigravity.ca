@@ -230,14 +230,14 @@ jobs:
           # Escape for PHP single-quoted string
           msg_esc = msg.replace("'", "\\'")
           proxy = (
-              "<?php\n"
-              "header('HTTP/1.1 503 Service Unavailable');\n"
-              "header('Content-Type: application/json; charset=utf-8');\n"
-              "echo json_encode(array(\n"
-              "  'ok' => false,\n"
-              f"  'error' => '{msg_esc}',\n"
-              "  'source' => 'sports_failover_proxy.php',\n"
-              "));\n"
+              "<?php\\n"
+              "header('HTTP/1.1 503 Service Unavailable');\\n"
+              "header('Content-Type: application/json; charset=utf-8');\\n"
+              "echo json_encode(array(\\n"
+              "  'ok' => false,\\n"
+              f"  'error' => '{msg_esc}',\\n"
+              "  'source' => 'sports_failover_proxy.php',\\n"
+              "));\\n"
           )
           cfg = "<?php\n$FAILOVER_CHAINS = array();\n"
           open("/tmp/sports_failover_proxy_50webs.php", "w").write(proxy)
@@ -261,7 +261,6 @@ jobs:
               --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $filename"
           done
           echo "=== 50webs deploy complete ==="
-        continue-on-error: true
 
       - name: Verify endpoints on torontoevent.net
         run: |
@@ -308,4 +307,3 @@ jobs:
           echo "- [Goldmine Maintenance](https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=status)" >> $GITHUB_STEP_SUMMARY
           echo "- [Spike Scanner](https://torontoevent.net/live-monitor/api/spike_scanner.php?action=status)" >> $GITHUB_STEP_SUMMARY
           echo "- [Pair Fingerprint](https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=status)" >> $GITHUB_STEP_SUMMARY
-

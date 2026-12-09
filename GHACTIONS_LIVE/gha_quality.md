@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 421 (parse errors: 0)
-- aggregate score: 96.4/100
+- workflows scanned: 417 (parse errors: 0)
+- aggregate score: 96.5/100
 - blocking violations: 54
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 29 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 28 |
+| Q10 | dead-schedule | P2 | 26 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
 
 ## Blocking findings
@@ -117,7 +117,7 @@
 - Q1 (repo): 8 workflows share cron minute :20
 - Q1 (repo): 3 workflows share cron minute :21
 - Q1 (repo): 7 workflows share cron minute :22
-- Q1 (repo): 6 workflows share cron minute :23
+- Q1 (repo): 7 workflows share cron minute :23
 - Q1 (repo): 5 workflows share cron minute :24
 - Q1 (repo): 6 workflows share cron minute :25
 - Q1 (repo): 5 workflows share cron minute :26
@@ -138,7 +138,7 @@
 - Q1 (repo): 4 workflows share cron minute :39
 - Q1 (repo): 6 workflows share cron minute :4
 - Q1 (repo): 9 workflows share cron minute :40
-- Q1 (repo): 14 workflows share cron minute :41
+- Q1 (repo): 15 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42
 - Q1 (repo): 12 workflows share cron minute :43
 - Q1 (repo): 3 workflows share cron minute :44

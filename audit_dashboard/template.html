@@ -7769,6 +7769,16 @@ function showNcDrillDown(catKey) {
     if (p.source_system === 'inverse_mutations') {
       dupBadge += ' <span class="ac-mini ac-mini-inv" style="font-size:9px;padding:0 3px;margin-left:2px" title="Inverse Mutation - reversing consistent losers">INV</span>';
     }
+    // 2026-12-09: 7 of the 9 picks this page displayed carried _gate_passed=false with
+    // _below_gate=true and _visibility_floor="per_class" - i.e. they FAILED the admission gate
+    // (audit_trail/quality_gates.py::passes_active_gate) and were surfaced anyway by
+    // dashboard_generator._apply_per_class_visibility_floor, whose docstring says it exists so a
+    // gate-zeroed asset class is not left empty. The payload tags them; this template referenced
+    // none of those three fields, so a below-gate pick rendered identically to a gate-passing one.
+    // Marker only - add nothing to the data, change no admission rule.
+    if (p._below_gate === true || p._visibility_floor === 'per_class') {
+      dupBadge += ' <span class="ac-mini" style="font-size:9px;padding:0 3px;margin-left:2px;cursor:help;background:#f59e0b22;color:#f59e0b;border:1px solid #f59e0b55;border-radius:3px" title="Below the admission gate: this pick did NOT pass passes_active_gate. It is shown only because the per-class visibility floor keeps the asset class from rendering empty (PER_CLASS_ACTIVE_FLOOR, default 2 per class). Tagged _gate_passed=false / _below_gate=true in the payload.">BELOW GATE</span>';
+    }
     var strat = p.strategy || p.signal_type || '\u2014';
     var stratTip = ncStratTooltip(strat, p.direction || '?', p.symbol || '?');
 
