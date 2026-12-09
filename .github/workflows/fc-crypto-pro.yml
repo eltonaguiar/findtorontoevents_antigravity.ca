@@ -36,9 +36,9 @@ jobs:
 
       - name: Run FC-CRYPTO PRO scanner
         env:
-          DISCORD_WEBHOOK_PROPICKS: ${{ secrets.DISCORD_WEBHOOK_PROPICKS }}
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_PROPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_PROPICKS || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
         run: |
           cd cross_aggregation
           python fc_crypto_pro.py

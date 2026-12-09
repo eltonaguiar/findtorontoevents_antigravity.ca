@@ -216,7 +216,7 @@ jobs:
       - name: Post Discord summary
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
         run: |
           python << 'PYEOF'
           import os, json, requests

@@ -74,13 +74,13 @@ jobs:
       - name: Preflight - bot permission probe (read-only)
         id: preflight
         env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
-          DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
-          DISCORD_GENERAL: ${{ secrets.DISCORD_GENERAL }}
-          DISCORD_NOTIFICATIONS: ${{ secrets.DISCORD_NOTIFICATIONS }}
-          DISCORD_SANDBOX: ${{ secrets.DISCORD_SANDBOX }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
+          DISCORD_GENERAL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_GENERAL || '' }}
+          DISCORD_NOTIFICATIONS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_NOTIFICATIONS || '' }}
+          DISCORD_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SANDBOX || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
         run: |
           set -uo pipefail
           python signal_aggregator/clear_channel_command.py --probe-permissions "${{ github.event.inputs.channel }}" | tee probe.txt
@@ -98,13 +98,13 @@ jobs:
       - name: Clear Channel
         if: steps.preflight.outputs.status == 'ok' && steps.preflight.outputs.manage_messages != 'false' && !inputs.dry_run
         env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
-          DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
-          DISCORD_GENERAL: ${{ secrets.DISCORD_GENERAL }}
-          DISCORD_NOTIFICATIONS: ${{ secrets.DISCORD_NOTIFICATIONS }}
-          DISCORD_SANDBOX: ${{ secrets.DISCORD_SANDBOX }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
+          DISCORD_GENERAL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_GENERAL || '' }}
+          DISCORD_NOTIFICATIONS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_NOTIFICATIONS || '' }}
+          DISCORD_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SANDBOX || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
         run: |
           python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
 

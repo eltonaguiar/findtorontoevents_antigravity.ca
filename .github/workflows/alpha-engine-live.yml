@@ -661,7 +661,7 @@ jobs:
       - name: Send FreshPicks for new active picks
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'generate-only'
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -1040,5 +1040,5 @@ jobs:
       - name: Notify sandbox on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: bash .github/notify-failure.sh "ALPHA ENGINE - Live Autonomous Scanner" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"

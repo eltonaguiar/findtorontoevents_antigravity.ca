@@ -48,7 +48,7 @@ jobs:
       
       - name: Send Health Score to Discord
         env:
-          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
         run: |
           python signal_aggregator/send_health_score.py
       

@@ -42,7 +42,7 @@ jobs:
       
       - name: Send Closed Picks Summary
         env:
-          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
         run: |
           # Run as a module: the script imports its own package, and executing it as a
           # file puts only signal_aggregator/ on sys.path -> "No module named 'signal_aggregator'".

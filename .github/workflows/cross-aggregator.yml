@@ -71,10 +71,10 @@ jobs:
       - name: Send Discord consensus alert
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
-          DISCORD_WEBHOOK_DNA_MASTER: ${{ secrets.DISCORD_WEBHOOK_DNA_MASTER }}
-          DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
+          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_URL" ]; then
             echo "Sending Discord consensus alert (with classification routing)..."
@@ -85,8 +85,8 @@ jobs:
 
       - name: Send FreshPicks for consensus picks
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             echo "Sending consensus picks to #fresh-picks..."
@@ -220,8 +220,8 @@ jobs:
 
       - name: DNA Master Picks check exits
         env:
-          DISCORD_WEBHOOK_DNA_MASTER: ${{ secrets.DISCORD_WEBHOOK_DNA_MASTER }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: |
           echo "Checking DNA Master Picks TP/SL exits..."
           python -m cross_aggregation.dna_master_tracker || echo "DNA Master tracker failed (non-fatal)"
@@ -267,7 +267,7 @@ jobs:
       - name: Notify sandbox on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_SANDBOX" ]; then
             curl -s -H "Content-Type: application/json" -d "{

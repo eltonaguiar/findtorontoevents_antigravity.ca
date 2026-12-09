@@ -448,7 +448,7 @@ jobs:
       - name: Notify Discord
         if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.check.outputs.needs_training == 'true') }}
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_ML_ALERTS }}
+          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_ALERTS || '' }}
         run: |
           if [ -z "$DISCORD_WEBHOOK" ]; then
             echo "No Discord webhook configured"
