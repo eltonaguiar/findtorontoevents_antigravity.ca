@@ -1,0 +1,34 @@
+name: tmp-fred-csv-latency
+# THROWAWAY (deleted before merge): measures the real Actions-egress
+# round-trip of the keyless fredgraph.csv endpoint so the probe budget in
+# alpha_engine/bond_data_fred.py is set from a measurement, not a guess.
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            alpha_engine
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: curl timing (3 attempts per series)
+        run: |
+          for sid in WALCL RRPONTSYD WTREGEN T10Y2Y; do
+            for i in 1 2 3; do
+              code=$(curl -s -o /tmp/$sid.csv -w '%{http_code} %{time_namelookup} %{time_connect} %{time_starttransfer} %{time_total} %{size_download}' \
+                --max-time 120 \
+                -H 'User-Agent: Mozilla/5.0' \
+                "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$sid&cosd=2025-12-01&coed=2026-12-09")
+              echo "curl $sid attempt$i: $code"
+            done
+          done
+      - name: payload sanity
+        run: |
+          head -3 /tmp/WALCL.csv || true
+          wc -l /tmp/WALCL.csv || true
