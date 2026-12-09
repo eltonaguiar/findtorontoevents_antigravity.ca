@@ -160,7 +160,7 @@ jobs:
           "
 
       - name: Alert if lead became PROMOTABLE
-        if: always()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
         continue-on-error: true
         run: |
           python3 - <<'PY'

@@ -88,7 +88,7 @@ jobs:
           fi
 
       - name: Notify sandbox on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
         run: bash .github/notify-failure.sh "Crypto Signal Engine" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"

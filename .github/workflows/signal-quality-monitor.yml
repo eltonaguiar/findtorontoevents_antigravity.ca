@@ -205,7 +205,7 @@ jobs:
           PYEOF
       
       - name: Alert on quality issues
-        if: steps.monitor-quality.outputs.has_alerts == 'true'
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.monitor-quality.outputs.has_alerts == 'true') }}
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_QUALITY_ALERTS }}
         run: |

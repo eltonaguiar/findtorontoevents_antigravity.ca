@@ -40,7 +40,7 @@ jobs:
         run: python incubator/backtest_team/forward_signal_scanner.py --full
 
       - name: Send freshpicks to Discord
-        if: always()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
         env:
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
