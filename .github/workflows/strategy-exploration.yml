@@ -209,7 +209,7 @@ jobs:
       # incident record (panel_freshness.json + the run summary) reaches main; the
       # job then fails, which is the acceptance condition: a regen that would move
       # any row's latest exit backwards exits non-zero.
-      - name: Fail the run when a latest exit moved backwards
+      - name: Run-level verdict (panel freshness, benchmark window, hub regenerated)
         if: always()
         run: |
           if [ "${{ steps.gate.outputs.freshness_ok }}" != "true" ]; then
