@@ -2,7 +2,9 @@ name: Strategy Exploration (Scheduled)
 
 on:
   schedule:
-    - cron: '12 */6 * * *'   # every 6 hours
+    # 2026-12-09: widened from */6 (753m/window, 37.6m/run) to */12 and switched
+    # checkout from fetch-depth:0 (371k commits!) to fetch-depth:1 (only git:HEAD used).
+    - cron: '12 */12 * * *'   # every 12 hours
   workflow_dispatch:        # manual trigger
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
