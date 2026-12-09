@@ -100,12 +100,27 @@ def test_deploy_step_is_blocked_when_the_recording_stamp_gate_failed(deploy_step
         "a failed or skipped recording-stamp gate must not publish the dashboard")
 
 
-def test_deploy_step_runs_sequentially(deploy_code):
-    assert "ThreadPoolExecutor" not in deploy_code and "as_completed" not in deploy_code, (
-        "parallel FTP to three hosts makes partial success the norm when one host is slow")
-    assert deploy_code.count("for spec in TARGET_SPECS:") == 2, (
-        "one sequential pass for the payload, one for the bulk files")
-    assert deploy_code.count("deploy_fn(target)") == 1
+def test_every_target_attributes_its_own_failure(deploy_code):
+    """The guarantee that survived the 2026-12-09 parallelisation.
+
+    The 2026-12-08 objection was never "concurrency is bad" -- it was that a
+    target which missed a cycle was only visible a step later, as a red freshness
+    gate naming the stale surface but not the target. On 2026-12-09 the three
+    priority publishes were made concurrent (ThreadPoolExecutor max_workers=3,
+    each thread owning one site's TargetStatus, shared upload counter
+    lock-guarded). So the property to pin is attribution, not serialisation:
+    a failed target must name itself.
+
+    This test previously asserted `"ThreadPoolExecutor" not in deploy_code` plus
+    two string counts from an implementation that no longer exists (TARGET_SPECS
+    loop, deploy_fn(target)). All three had been dead since the rewrite: every
+    test in this module errored at fixture setup, so nothing noticed.
+    """
+    assert "audit-deploy-target-failed" in deploy_code, (
+        "a failed target must emit its own ::error, not surface as a stale page later")
+    if "ThreadPoolExecutor" in deploy_code:
+        assert "Lock" in deploy_code, (
+            "concurrency is allowed, but a shared upload counter must be lock-guarded")
 
 
 def test_critical_payload_is_published_before_the_bulk_deploy(deploy_code):
