@@ -67,3 +67,7 @@ same day for the same reason.
 - No `concurrency`, permissions, triggers, or commit/push behaviour changed.
 - No `[skip ci]` on this commit: it touches `.github/workflows/` and must be able
   to trigger CI.
+
+## 2026-12-09 — secret-scan false positive cleared
+
+The PR-diff Gitleaks job flagged `key: pip-live-spike-trading-py311-v1` as `generic-api-key`. It is a cache key, not a credential. Root cause was not the allowlist: `gitleaks-action@v3` does not auto-detect a repo-root config, so `.gitleaks.toml` was inert on PRs. Fixed on main (#1774, `1712bde6`) by setting `GITLEAKS_CONFIG: .gitleaks.toml`.
