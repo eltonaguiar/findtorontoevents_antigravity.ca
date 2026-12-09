@@ -1,11 +1,18 @@
 name: ALPHA ENGINE - ETF Emitter
 
 # Serialize against itself — cron every 6h, but a manual dispatch can overlap
-# and a slow run would otherwise race another on push. cancel-in-progress:false
-# queues rather than drops (data is additive and welcome).
+# and a slow run would otherwise race another on push. Picks are additive, so a
+# dropped fire is lost work.
+#
+# 2026-12-08 CORRECTION: this used to say "cancel-in-progress:false queues rather
+# than drops". False protects only the RUNNING run; the PENDING slot follows
+# `queue`, which defaults to `single` (one pending, replaced by the next
+# trigger, zero jobs -> invisible). `queue: max` is what keeps up to 100 pending
+# runs, first-in-first-out by wait start (ordering not guaranteed).
 concurrency:
   group: alpha-engine-etf-push
   cancel-in-progress: false
+  queue: max
 
 on:
   schedule:
@@ -23,12 +30,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -85,7 +92,7 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10; do
             delay=$((i * i * 5 + RANDOM % 30))
             [ $delay -gt 120 ] && delay=$((120 + RANDOM % 30))
-            git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
               echo "Rebase failed on attempt $i (next delay ${delay}s)"
               git rebase --abort 2>/dev/null || true
               sleep "$delay"

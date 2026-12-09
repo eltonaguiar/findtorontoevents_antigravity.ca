@@ -2,13 +2,34 @@ name: "Copy Trader Intelligence  Scrape + Analyze + Track"
 
 on:
   schedule:
-    # Every 45 minutes — runs take ~35min, 15min cron caused cancellation cascade
-    - cron: '53 * * * *'  # hourly; runs take 28-43m so 38+53 caused pending-run cancellations
+    # Hourly at :53 only. The "every 45 minutes" line that used to sit here was
+    # stale — no 45-min cron exists. Runs take 28-43 min, so the old :38 + :53
+    # pair left the second fire waiting on the first; with one hourly cron an
+    # overlapping fire is queued by the concurrency block below instead of
+    # being discarded.
+    - cron: '53 * * * *'
   workflow_dispatch:
 
 concurrency:
-  group: main-data-commit
+  # 2026-12-08: own group. `main-data-commit` was the repo-wide "one data
+  # committer at a time" group (30+ workflows joined it until 2026-12-04). This
+  # workflow is its only remaining member today, but the NAME is still a shared
+  # one — raising the pending ceiling on it would silently change queuing for
+  # any workflow that re-adopts the group, so the group is renamed BEFORE the
+  # ceiling goes up.
+  #
+  # Why queue: max — `queue` defaults to `single`: cancel-in-progress: false
+  # protects the RUNNING run only, and the single PENDING slot is cancelled and
+  # replaced by the next trigger (zero jobs, so no failure is reported).
+  #   run #6920 queued 2026-12-08T06:46:30Z -> cancelled 06:54:38Z, one second
+  #   after the 06:54:37Z run #6921 was created; jobs_total_count = 0.
+  # `queue: max` keeps up to 100 pending runs for this group and starts them
+  # first-in-first-out by the time each began waiting (order not guaranteed).
+  # `queue: max` + cancel-in-progress: true is a validation error, so this pair
+  # must stay together.
+  group: copy-trader-intelligence
   cancel-in-progress: false
+  queue: max
 
 env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
@@ -26,12 +47,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -42,20 +63,29 @@ jobs:
       - name: "Step 1: Track performance of existing picks (resolve TP/SL/expiry)"
         run: python copy_trader_intel/performance_tracker.py
         continue-on-error: true
-        timeout-minutes: 10      - name: "Step 2a: Scrape + analyze (main pipeline)"
-
-
-
-        run: python copy_trader_intel/main.py
-        continue-on-error: true
+        timeout-minutes: 10
+      - name: "Step 2a: Scrape + analyze (main pipeline)"
+        # No continue-on-error: this is the pipeline's producer step, and a crash in
+        # it means the merged active_picks were never written. Before 2026-12-08 the
+        # crash was reported as a successful step (run 47997918529, stage 674/1320:
+        # `NameError: name 'bx_picks' is not defined` at main.py:492, then
+        # `##[error]Process completed with exit code 1.`, step conclusion success) and
+        # the remaining steps carried on against stale data with nothing red.
+        # The steps below are `if: always()` so the rest of the pipeline still runs
+        # and whatever was produced is still committed.
+        run: |
+          set -euo pipefail
+          python copy_trader_intel/main.py
         timeout-minutes: 35
 
       - name: "Step 2b: Refresh highscore + clone picks (auto-generates from trader databases)"
+        if: always()
         run: python copy_trader_intel/generate_dashboard_data.py
         continue-on-error: true
         timeout-minutes: 10
 
       - name: "Step 2c: Stamp pick freshness (created_at/expires_at)"
+        if: always()
         # Clone picks carry the SOURCE trader's entry time in `timestamp` (e.g.
         # 2026-03-19). prune_active_picks reads that as the pick's age and a 48h
         # CRYPTO hold window then archives every one of them on the next prune run
@@ -67,17 +97,23 @@ jobs:
         timeout-minutes: 2
 
       - name: "Step 3: Merge copy trader picks into alpha engine (single-owner store)"
+        if: always()
         # Whole-file replace was deletion: this step read alpha_picks.json, stripped
         # copy-trader rows, appended its own, and wrote everything back. Every row
         # another producer merged in the same hour was overwritten. The store
         # replaces only the copy_trader_intel slice, under a file lock.
+        #
+        # 2026-12-08: no continue-on-error. This merge is the only path by which a
+        # copy-trader pick reaches the store that 40 workflows and 39 pages read, so a
+        # swallowed failure here leaves every one of them serving a stale book while the
+        # run reports success. Same reasoning that removed it from Step 2a.
         run: |
           python -m alpha_engine.active_picks_store merge \
             --from copy_trader_intel/data/active_picks.json \
             --owner copy_trader_intel
-        continue-on-error: true
 
       - name: "Step 4: Update portfolios"
+        if: always()
         # Do not swallow tracker exits with `|| true` — that made green runs
         # indistinguishable from all three trackers dying (S0 soft-mask).
         # continue-on-error keeps one dead tracker from blocking the commit step,
@@ -91,6 +127,7 @@ jobs:
         timeout-minutes: 5
 
       - name: Run technical analysis on active picks
+        if: always()
         run: python copy_trader_intel/technical_analyzer.py || echo "Technical analyzer warning (non-fatal)"
         continue-on-error: true
         timeout-minutes: 5
@@ -100,6 +137,7 @@ jobs:
       # checkout (actions/checkout resets it). A file is fresh if this run modified
       # it OR its last committed change is <7d. Optional enrichment = warn only.
       - name: Freshness watchdog (critical CT sources)
+        if: always()
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -232,6 +270,7 @@ jobs:
       # critical exchanges emit zero rows. Warn per empty critical file; hard-fail
       # only if EVERY critical picks file is an empty list (total scrape collapse).
       - name: Zero-row visibility (critical CT picks)
+        if: always()
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -297,6 +336,7 @@ jobs:
           PY
 
       - name: Commit all data changes
+        if: always()
         env:
           # Index-only mode: the commit is built on a freshly fetched origin/main
           # tip instead of rebasing/merging the working tree. Measured cost of the

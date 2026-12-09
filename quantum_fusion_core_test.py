@@ -90,8 +90,8 @@ def test_core_logic():
         regimes = [s.regime for s in signals]
         unique_regimes = set(regimes)
 
-        print("
-📊 Signal Analysis:"        print(f"   • BUY signals: {buy_count}")
+        print("\n📊 Signal Analysis:")
+        print(f"   • BUY signals: {buy_count}")
         print(f"   • SELL signals: {sell_count}")
         print(f"   • Average confidence: {avg_confidence:.3f}")
         print(f"   • Average ML score: {avg_ml_score:.3f}")
@@ -99,8 +99,8 @@ def test_core_logic():
 
         # Show sample signal
         sample = signals[0]
-        print("
-📋 Sample Signal:"        print(f"   • Direction: {sample.direction}")
+        print("\n📋 Sample Signal:")
+        print(f"   • Direction: {sample.direction}")
         print(f"   • Confidence: {sample.confidence}")
         print(f"   • Entry Price: {sample.entry_price}")
         print(f"   • Take Profit: {sample.take_profit}")
@@ -109,8 +109,8 @@ def test_core_logic():
         print(f"   • Reason: {sample.reason}")
 
         # Validation checks
-        print("
-✅ VALIDATION CHECKS:"        signals_ok = len(signals) > 0
+        print("\n✅ VALIDATION CHECKS:")
+        signals_ok = len(signals) > 0
         confidence_ok = avg_confidence >= 0.7
         ml_score_ok = avg_ml_score >= 0.5
         regime_ok = len(unique_regimes) > 0

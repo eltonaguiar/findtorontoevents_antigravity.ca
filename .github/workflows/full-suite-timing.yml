@@ -1,0 +1,134 @@
+# Full-suite timing (non-blocking measurement).
+#
+# WHY THIS EXISTS
+# `Consistency Guards` (.github/workflows/verification-tests.yml) measures what
+# the test tree CONTAINS: `pytest --collect-only tests/` publishes "9,377
+# collected, 0 collection errors" in ~20 s and executes nothing. The number no
+# workflow had measured is how long those tests take to RUN -- and that is the
+# only number that decides whether a full-suite job can block a merge (issue
+# #1551; docs/review_2026-12-08/consistency_guards_scope_2026-12-08.md).
+#
+# This job measures it nightly (and on demand) and publishes, in the job summary
+# and in the log: the wall-clock duration, pytest's own summary line, and every
+# failure bucketed environment / assertion / other, deduped by exception class.
+#
+# IT IS NOT A GATE. `continue-on-error: true`, a `::warning` on every non-zero
+# measurement code, its own `concurrency.group`, and no `push` trigger: a slow or
+# red timing run cannot cancel or block the guards workflow, and a full suite is
+# not added to each of the ~250 pushes/hour this repo takes.
+#
+# WHY requirements.txt IS INSTALLED
+# CI installs the repo's own requirements, and that install is what makes
+# collection clean: locally, without those dependencies, the same tree yields
+# 8,148 collected + 116 collection errors. Local counts are therefore NOT CI's,
+# and the runtime decision quotes the CI run, never a laptop.
+name: Full Suite Timing (non-blocking)
+
+'on':
+  workflow_dispatch:
+    inputs:
+      budget_seconds:
+        description: 'Wall-clock budget for pytest, seconds (must stay under the 1500 s hard stop)'
+        required: false
+        default: '1440'
+  schedule:
+    # NIGHTLY, and deliberately not blocking. Decision (2026-12-08):
+    # docs/review_2026-12-08/full_suite_runtime_decision_2026-12-08.md -- "nightly
+    # only". `ci-tests` already executes four trees on every push (median 645 s,
+    # max 982 s vs its 1800 s cap), so a second blocking full run would buy no
+    # verdict; what no per-push job executes is the UNFILTERED tree (every marker,
+    # every known-drift-quarantined test), and that is this job's single purpose.
+    # The minute is deliberately NOT 0: tools/gha_stagger_minute_zero.py --verify
+    # (workflow-lint.yml) fails the build on any cron that can fire at :00.
+    - cron: '38 9 * * *'
+
+permissions:
+  contents: read
+
+# Deliberately NOT `${{ github.workflow }}-${{ github.ref }}`: that is the guards
+# workflow's group, and a timing run must never share a lock with the gate.
+concurrency:
+  group: full-suite-timing
+  # A scheduled measurement must not be cancelled by the next dispatch: a
+  # cancelled run publishes no duration at all.
+  cancel-in-progress: false
+
+jobs:
+  full-suite-timing:
+    name: Full suite (timing, non-blocking)
+    runs-on: ubuntu-latest
+    # 1500 s hard stop + checkout + pip install; 40 min leaves room for a slow pip.
+    timeout-minutes: 40
+    continue-on-error: true
+    env:
+      BUDGET_SECONDS: ${{ github.event.inputs.budget_seconds || '1440' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          submodules: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        # Same install as the guards workflow, for the same reason: a module that
+        # imports a missing dependency at module scope aborts the whole session
+        # during collection. Without requirements.txt this run would measure an
+        # environment, not the suite.
+        run: |
+          python3 -m pip install --quiet 'pytest>=7,<9' pymysql
+          python3 -m pip install --quiet -r requirements.txt
+
+      - name: Time the full suite (measurement, not a gate)
+        id: timing
+        # `timeout 1500` is the outer hard stop. The tool's own --budget-seconds
+        # (1440 by default) fires first so the summary and the JSON are still
+        # written and the partial log is still parsed. --tb=line changes
+        # traceback formatting only; the selected tests and the summary line are
+        # the plain command's.
+        continue-on-error: true
+        run: |
+          set +e
+          timeout 1500 python3 tools/time_full_suite.py \
+            --target tests/ \
+            --budget-seconds "$BUDGET_SECONDS" \
+            --json full_suite_timing.json \
+            --markdown-file full_suite_timing_summary.md \
+            --summary-file "$GITHUB_STEP_SUMMARY" 2>&1 | tee full_suite_timing.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+          echo "job summary now: $(wc -c < "$GITHUB_STEP_SUMMARY") bytes"
+          if [ "$rc" -ne 0 ]; then
+            echo "::warning title=full-suite-timing::measurement exited ${rc} (1=pytest failures, 2=budget exceeded, 3=no measurement). Non-blocking: this job publishes the runtime decision, it does not gate a merge."
+          fi
+          exit 0
+
+      - name: Publish the measurement in the log
+        if: always()
+        # NOT `cat "$GITHUB_STEP_SUMMARY"`: the step summary is a per-step file, so
+        # this step sees an empty one. The tool writes a copy for exactly this
+        # reason (verified: run 48003845131 printed 1945 bytes in the timing step
+        # and only the section header here).
+        run: |
+          echo "--- job summary (markdown copy written by the timing step) ---"
+          cat full_suite_timing_summary.md 2>/dev/null || echo "(no summary copy)"
+          if [ -f full_suite_timing.json ]; then
+            echo "--- machine-readable result ---"
+            python3 -m json.tool full_suite_timing.json
+          fi
+
+      - name: Upload the log and the JSON
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: full-suite-timing
+          path: |
+            full_suite_timing.log
+            full_suite_timing.json
+          retention-days: 30
+          if-no-files-found: warn

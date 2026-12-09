@@ -33,3 +33,87 @@ self-hosted-runner:
   # Labels of self-hosted runner in array of strings.
   labels:
     - gx10
+
+# 2026-12-08: actionlint (1.7.7 pinned in workflow-lint.yml; still true in
+# 1.7.12) does not model GitHub's `concurrency.queue` key, which GitHub added
+# in May 2026 (`queue: single|max`, up to 100 pending runs per group; `max`
+# cannot be combined with `cancel-in-progress: true`).
+# https://github.com/rhysd/actionlint/issues/657
+#
+# A workflow that uses a documented GitHub feature therefore fails the gate as
+# `unexpected key "queue" for "concurrency" section`. Scope the exemption to
+# the only workflows that use the key: a blanket `-ignore` would also swallow a
+# genuinely invalid `concurrency` key everywhere else, which is the failure this
+# gate exists to catch. Drop an entry when actionlint models the key.
+# This `paths` list is the ONLY `queue` exemption in the repo. It used to be
+# duplicated by a global `-ignore 'unexpected key "queue"'` flag on the lint
+# command in workflow-lint.yml; that flag was removed on 2026-12-08 because the
+# config entries already cover every file that uses the key, and the flag would
+# equally have suppressed a genuine `concurrency.queue` mistake in the other
+# 400+ workflows. `tests/test_workflow_lint_gate.py` asserts this set equals the
+# set of workflows that actually use `concurrency.queue` - an entry with no user,
+# or a user with no entry, fails the test rather than the CI run.
+paths:
+  ".github/workflows/audit-dashboard.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/copy-trader-intelligence.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-movieshows-all.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/fetch-movies-v3.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/fetch-movies.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/kimi-fetch-movies.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-riseoftheclaw.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-bestiejob-page.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-fte-index.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-fte-events-json.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-fte-integrations.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/edge-stability-daily.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/edge-stability-refresh.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/alpha-engine-etf.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/alpha-engine-live.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/alpha-equity-breakout.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/cross-aggregator.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/dispatch-registry-changed.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/dynamic-alpha-engine.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/ml-strategy-reviver.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/protected-path-guard.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

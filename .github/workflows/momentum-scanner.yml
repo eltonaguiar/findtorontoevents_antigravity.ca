@@ -28,12 +28,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.13'
@@ -61,7 +61,6 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m "Momentum scan + outcome check: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
-            git pull --rebase origin main || true
             bash .github/scripts/safe_push.sh
           fi
 

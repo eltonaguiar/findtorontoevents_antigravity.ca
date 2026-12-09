@@ -38,11 +38,15 @@ name: UEPS Smoke Tests
 
 concurrency:
   group: ueps-smoke-${{ github.event_name == 'push' && 'push' || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PR gate: only the newest commit is worth testing. No push trigger is
+  # declared, so `github.event_name == 'pull_request'` was always true -- pinned.
+  cancel-in-progress: true
 
 permissions:
   contents: read
-  pull-requests: write
+  # 2026-12-08: `pull-requests: write` was declared but unused - the job runs pytest
+  # and nothing in it calls the API. A PR-triggered job that executes PR code should
+  # hold no more than read, so the unused write scope is gone.
 
 jobs:
   ueps-pytest:
@@ -51,13 +55,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 

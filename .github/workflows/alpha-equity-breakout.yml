@@ -1,10 +1,16 @@
 name: ALPHA ENGINE - Equity 52wk High Breakout Scanner
 
 # Serialise against itself to avoid race conditions on active_picks.json.
-# cancel-in-progress: false queues rather than drops (picks are additive).
+# Picks are additive, so a dropped fire is lost work.
+# 2026-12-08 CORRECTION: "cancel-in-progress: false queues rather than drops" was
+# wrong — false protects the RUNNING run only, and the PENDING slot defaults to
+# `single` (one pending, cancelled and replaced by the next trigger, zero jobs,
+# no failure reported). `queue: max` is what keeps 100 pending runs,
+# first-in-first-out by wait start (ordering not guaranteed).
 concurrency:
   group: alpha-equity-breakout-push
   cancel-in-progress: false
+  queue: max
 
 on:
   schedule:
@@ -35,13 +41,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -94,7 +100,7 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10; do
             delay=$((i * i * 5 + RANDOM % 30))
             [ $delay -gt 120 ] && delay=$((120 + RANDOM % 30))
-            git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
               echo "Rebase failed on attempt $i (next delay ${delay}s)"
               git rebase --abort 2>/dev/null || true
               sleep "$delay"

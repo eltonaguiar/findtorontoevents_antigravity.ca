@@ -10,7 +10,9 @@ permissions:
 
 concurrency:
   group: missed-opportunity-scan
-  cancel-in-progress: true
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
 
 jobs:
   missed-opportunity-scan:
@@ -19,12 +21,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.12'

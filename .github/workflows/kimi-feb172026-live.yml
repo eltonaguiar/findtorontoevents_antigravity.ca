@@ -33,18 +33,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Parsed-field resolver. The guard below used to compare the raw cron string and
+  # silently stopped matching when the cron was shifted off minute 0.
+  schedule-fields:
+    uses: ./.github/workflows/_schedule-fields.yml
+    with:
+      schedule: ${{ github.event.schedule }}
+
   kimi-trading:
+    needs: [schedule-fields]
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 20
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -57,12 +65,17 @@ jobs:
       - name: Determine run mode
         id: mode
         run: |
+          # Branch on the parsed fields, not the raw cron string: the crons are at
+          # :32 and only the hour field distinguishes the three schedule entries.
+          #   hour '0'    -> midnight optimize pass
+          #   hour '*/4'  -> every-4h validate pass
+          #   anything else (hour '*/2') -> scan
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ inputs.mode }}" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event.schedule }}" = "32 */4 * * *" ]; then
-            echo "mode=validate" >> $GITHUB_OUTPUT
-          elif [ "${{ github.event.schedule }}" = "0 0 * * *" ]; then
+          elif [ "${{ needs.schedule-fields.outputs.hour }}" = "0" ]; then
             echo "mode=optimize" >> $GITHUB_OUTPUT
+          elif [ "${{ needs.schedule-fields.outputs.hour }}" = "*/4" ]; then
+            echo "mode=validate" >> $GITHUB_OUTPUT
           else
             echo "mode=scan" >> $GITHUB_OUTPUT
           fi

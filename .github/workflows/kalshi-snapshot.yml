@@ -15,8 +15,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Per-workflow queue (cancel-in-progress: false). Do not invent a global
+  # Per-workflow group (cancel-in-progress: false). Do not invent a global
   # git-writers-main group — that would serialize ~250 writers (#1389).
+  # 2026-12-08: "queue" here means the default `queue: single` — one pending run,
+  # replaced by the next trigger. Accepted: this is a 6-hourly snapshot rebuild
+  # whose latest run supersedes the previous one, so no `queue: max`.
   group: kalshi-snapshot
   cancel-in-progress: false
 
@@ -29,11 +32,11 @@ jobs:
     # Fetch + Kalshi API + contention-aware commit (MAX_TOTAL_SECONDS=480).
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 

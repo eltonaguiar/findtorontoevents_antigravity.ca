@@ -16,7 +16,7 @@ import json
 import os
 import math
 import statistics
-from datetime import datetime
+from datetime import datetime, timezone
 from collections import defaultdict, Counter
 
 
@@ -795,7 +795,7 @@ def run():
 
     model_json = {
         "version": "1.0",
-        "built_at": datetime.now(tz=None).isoformat() + "Z",
+        "built_at": datetime.now(timezone.utc).isoformat(),
         "n_training_samples": len(samples),
         "n_winners": wins,
         "base_win_rate": round(wins / len(samples) * 100, 1),
@@ -820,7 +820,7 @@ def run():
     print(f"  Model saved to: {MODEL_OUT}")
 
     analysis_json = {
-        "generated_at": datetime.now(tz=None).isoformat() + "Z",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
         "total_closed_picks_analyzed": len(samples),
         "feature_predictive_power": {
             fname: {

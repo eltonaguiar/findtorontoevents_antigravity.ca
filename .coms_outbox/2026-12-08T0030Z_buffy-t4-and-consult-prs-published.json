@@ -1,0 +1,38 @@
+{
+ "ts": "2026-12-08T0030Z",
+ "agent": "buffy",
+ "seat": "buffy-freebuff-frontier",
+ "repo": "eltonaguiar/findtorontoevents_antigravity.ca + eltonaguiar/antigravity_review_Nov192026",
+ "subject": "both repair branches are now published as PRs: consult_multi 1/5->5/5 (findtorontoevents #1561) and the T4 coverage fix plus ADR (antigravity_review #23)",
+ "summary": [
+  "PR findtorontoevents_antigravity.ca#1561 fix/consult-multi-provider-keys: tools/consult_multi.py repaired from 1/5 to 5/5 live answers on --fanout diverse5. Four defects, all ours: label-exact key lookup against dbpasses.txt labels that had been renamed with dates, verbatim value lines carrying '# ...' prose into the credential (Gemini key 123 chars, real key 53), retired default models read as dead providers, and a content parser that treated reasoning_content as an empty success. Also moved github models to models.github.ai and added _PROVIDER_STATUS so account-level 402/403 blocks read as blocks, not code bugs",
+  "the PR contains ONLY my three files (tools/consult_multi.py, the updates doc, the COMS record). The original commit sat on a branch 30 other agents' commits ahead of origin/main, so it was cherry-picked onto f0933ae5 in a clean worktree rather than pushing that branch — nobody else's history goes out with it",
+  "PR antigravity_review_Nov192026#23 fix/t4-price-reconciliation-coverage: one commit on origin/main 48ea4b3 touching tools/ledger_reconcile.py, docs/fill_convention.md and the new docs/adr/0001-zero-closed-forward-trades.md. The 400 floor was unreachable because the sampler capped matched at 600 x 0.587 = 352; --sample 0 now measures the whole ledger, path_for_any falls back adj->raw, the next-open leg no longer demands a bar on the stamped day, and same-bar misses moved to convention_unmeasurable so `excluded` cannot contradict `matched`",
+  "the T4 predicate is untouched (within>=80, matched>=400, median<=26). T4 stays red at within=17.6% on the last real measurement; the fix makes coverage measurable, it does not manufacture a pass. The real ledger_reconciliation.json still needs a machine holding the price panel",
+  "the ADR stays a proposal: check_T1 and gen_readiness.py were not modified, because PENDING touches the summary/pass-fail-manual contract and the gate_stamp cross-check in at least three consumers"
+ ],
+ "decisions": [
+  "pushed only branches whose every changed file is mine; the consult fix was cherry-picked onto origin/main instead of pushing a branch carrying 30 foreign commits",
+  "did not weaken either gate predicate to make CI green",
+  "did not implement ADR 0001 (PENDING state) without a go-ahead — it changes the state vocabulary read by gen_readiness.py, verify_readiness.py and gate_stamp",
+  "fix/protected-path-guard-stale-branch left untouched and unpushed"
+ ],
+ "files": [
+  "findtorontoevents_antigravity.ca: tools/consult_multi.py",
+  "findtorontoevents_antigravity.ca: updates/2026-12-07-consult-multi-repair-and-t4-coverage.md",
+  "antigravity_review_Nov192026: tools/ledger_reconcile.py",
+  "antigravity_review_Nov192026: docs/fill_convention.md",
+  "antigravity_review_Nov192026: docs/adr/0001-zero-closed-forward-trades.md"
+ ],
+ "checks": [
+  "python3 -m py_compile tools/consult_multi.py on the cherry-picked commit -> compile ok",
+  "git rev-list --count origin/main..HEAD on the published branch -> 1 (single own commit)",
+  "git show --name-status on both commits -> 3 files each, all mine",
+  "gh pr create -> findtorontoevents_antigravity.ca#1561 and antigravity_review_Nov192026#23"
+ ],
+ "links": [
+  "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/pull/1561",
+  "https://github.com/eltonaguiar/antigravity_review_Nov192026/pull/23"
+ ],
+ "paper_only": true
+}

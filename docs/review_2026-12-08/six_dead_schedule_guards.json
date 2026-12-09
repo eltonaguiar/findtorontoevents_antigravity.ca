@@ -1,0 +1,163 @@
+{
+ "finding": "DEAD_SCHEDULE_GUARD",
+ "source": {
+  "registry_census": "2026-12-08",
+  "issue_comment": "eltonaguiar/findtorontoevents_antigravity.ca#1551 comment 7507630636",
+  "coms": "hermes-six-dead-schedule-guards sha 84a58c61"
+ },
+ "root_cause": "guards compared the raw github.event.schedule cron string; every cron in these workflows had been shifted off minute 0, and the literal kept minute 0",
+ "dead_guards_before": [
+  {
+   "workflow": "automated-reporting.yml",
+   "crons": [
+    "40 8 * * *",
+    "40 9 * * 1"
+   ],
+   "guard": "0 9 * * 1",
+   "form": "shell = \"...\"",
+   "dead_branch": "Monday weekly report"
+  },
+  {
+   "workflow": "kimi-feb172026-live.yml",
+   "crons": [
+    "32 */2 * * *",
+    "32 */4 * * *",
+    "32 0 * * *"
+   ],
+   "guard": "0 0 * * *",
+   "form": "shell = \"...\"",
+   "dead_branch": "midnight optimize"
+  },
+  {
+   "workflow": "smart-money-tracker.yml",
+   "crons": [
+    "20 11 * * 1-5",
+    "20 14 * * 0"
+   ],
+   "guard": "0 14 * * 0",
+   "form": "if: ==/!= (3 sites)",
+   "dead_branch": "Sunday 13F run"
+  },
+  {
+   "workflow": "torontoevent-backtest-and-deploy.yml",
+   "crons": [
+    "22 6 * * *",
+    "7-59/15 14-21 * * 1-5",
+    "22 */4 * * 0,6"
+   ],
+   "guard": "0 6 * * *",
+   "form": "if: ==",
+   "dead_branch": "daily 06:00 backtest"
+  },
+  {
+   "workflow": "worldclass-intelligence.yml",
+   "crons": [
+    "30 11 * * 1-5",
+    "55 14 * * 0"
+   ],
+   "guard": "0 14 * * 0",
+   "form": "if: == (2 sites)",
+   "dead_branch": "Sunday validation steps"
+  },
+  {
+   "workflow": "worldclass-pipeline.yml",
+   "crons": [
+    "45 20 * * 1-5",
+    "8 15 * * 0"
+   ],
+   "guard": "0 15 * * 0",
+   "form": "if: ==",
+   "dead_branch": "Sunday validation job"
+  }
+ ],
+ "additional_found_by_the_shared_scanner": [
+  {
+   "workflow": "claude-gainer-tracker.yml",
+   "crons": [
+    "15 */4 * * *",
+    "15 13 * * *",
+    "1 6 * * 0"
+   ],
+   "guard": "0 6 * * 0",
+   "form": "contains(github.event.schedule || '', '...')",
+   "dead_branch": "Sunday weekly retrain",
+   "why_census_missed_it": "the audit only matched `==` and the shell `= \"...\"` form; `contains()` was not scanned"
+  }
+ ],
+ "fix": {
+  "principle": "branch on parsed fields, never the raw string",
+  "parser": "scripts/gha_cron.py::parse_fields (single cron parser; scripts/schedule_fields.py is the CLI)",
+  "resolver": ".github/workflows/_schedule-fields.yml (workflow_call, outputs minute/hour/dom/month/dow/slot/valid)",
+  "guards": "needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14'",
+  "minute_is_not_read_by_any_guard": true
+ },
+ "gate": {
+  "lint": "scripts/schedule_guard_lint.py",
+  "ci": ".github/workflows/schedule-guard-gate.yml (pull_request + push to main) and ci.yml lint job",
+  "shared_with_audit": "scripts/gha_workflow_audit.py imports scan_text from the lint, so the daily report and the gate cannot disagree",
+  "spellings_checked": [
+   "== '...'",
+   "!= '...'",
+   "shell = \"...\"",
+   "contains(github.event.schedule, '...')"
+  ],
+  "proof_run": {
+   "id": 48000160997,
+   "event": "push",
+   "conclusion": "success",
+   "duration": "1m 44s",
+   "job": "schedule-guards"
+  },
+  "regression_demo": {
+   "method": "reverted worldclass-pipeline's guard to `github.event.schedule == '0 15 * * 0'` in a scratch copy of the workflow tree",
+   "result": "exit 1",
+   "annotation": "::error file=.github/workflows/worldclass-pipeline.yml,line=246::guard '0 15 * * 0' is not a cron (crons: ['45 20 * * 1-5', '8 15 * * 0'])"
+  }
+ },
+ "measured": {
+  "before": {
+   "workflows_scanned": 417,
+   "dead_guard_sites": 9,
+   "workflows_affected": 7
+  },
+  "after": {
+   "workflows_scanned": 418,
+   "dead_guard_sites": 0,
+   "workflows_affected": 0
+  }
+ },
+ "tests": {
+  "file": "tests/test_schedule_guard_invariant.py",
+  "passed": 18,
+  "pins": [
+   "no dead guard across .github/workflows/*.yml",
+   "all four guard spellings are detected",
+   "a minute shift leaves dow/hour unchanged",
+   "workflow_dispatch resolves to no branch"
+  ]
+ },
+ "evidence": {
+  "push_run": {
+   "id": 47999691981,
+   "workflow": "torontoevent-backtest-and-deploy.yml",
+   "resolver_job": "schedule-fields / resolve (success)",
+   "resolver_log": "schedule='' -> slot=dow=*/hour=* (valid=false)",
+   "guarded_step": "Run Tier 1 backtests (success)"
+  },
+  "scheduled_run": {
+   "id": 48003427671,
+   "event": "schedule",
+   "created_at": "2026-12-08T06:35:04Z",
+   "cron": "22 6 * * *",
+   "resolver_log": "schedule='22 6 * * *' -> slot=dow=*/hour=6 (valid=true)",
+   "guarded_step": "Run Tier 1 backtests (success)",
+   "counterfactual": {
+    "id": 47766432046,
+    "created_at": "2026-12-07T06:46:24Z",
+    "event": "schedule",
+    "guarded_step": "Run Tier 1 backtests (skipped)",
+    "note": "the same cron on the previous day, with the dead guard"
+   }
+  }
+ }
+}

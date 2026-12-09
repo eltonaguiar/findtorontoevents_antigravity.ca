@@ -10,11 +10,18 @@ name: Unified Audit Dashboard
     # compute was wasted). Widening to every 3h (180 min > worst-case runtime)
     # guarantees each fire actually lands. Cost: /audit data fresh within 3h
     # instead of 1h; use workflow_dispatch for an on-demand refresh.
+    #
+    # 2026-12-08: the "one pending run" sentence above is the `single` default.
+    # This workflow no longer uses that default — `queue: max` in the
+    # concurrency block below holds up to 100 pending runs. The 3h cadence stays
+    # anyway: the measured end-to-end run is 74-84 min, so the cadence also
+    # keeps a new fire from starting while the previous run still owns the
+    # push/FTP slot.
     - cron: '10 */3 * * *'
   # 2026-05-19: push trigger REMOVED entirely (4-AI consensus — Grok + swarm
   # deepseek/xai/kilo). In this storm-commit repo, push-triggered runs piled
-  # into the `dashboard-publish-push` concurrency group faster than the ~35-min
-  # job could drain, so GitHub auto-cancelled the intermediate queued runs
+  # into the `dashboard-publish-push` concurrency group faster than the 74-84 min
+  # job could drain (the old 35-min figure was Stage A only; corrected 2026-12-08), so GitHub auto-cancelled the intermediate queued runs
   # (cancelled runs verified with jobs_executed=0 — never started). That waste
   # had zero correctness benefit: the hourly cron above already guarantees a
   # full refresh within the hour, and any merged source-code change is picked
@@ -37,17 +44,40 @@ name: Unified Audit Dashboard
         required: false
         default: false
         type: boolean
+      deploy_freshness_max_age_hours:
+        description: 'Fail the deploy-freshness step when the live /audit payload generated_at is older than this many hours (default 3 = the schedule cadence). Lower it to prove the check can fail; the check also fails when the live payload is older than the one this run built.'
+        required: false
+        default: '3'
+        type: string
 
 concurrency:
   # 2026-05-19: collapsed to a single group now that the `push:` trigger is
   # gone (see the `on:` block above). Only `schedule` and `workflow_dispatch`
   # remain — the prior event-type split (`dashboard-publish-{push|cron}`) and
   # the cancel-cascade workarounds it carried are no longer needed.
-  # cancel-in-progress=false: scheduled/dispatch runs QUEUE and finish in order
-  # so a long pipeline (30-35min, Stage-A active_picks_sync -> Stage B) is never
-  # cut off mid-flight.
+  #
+  # 2026-12-08 CORRECTION: this block used to say "cancel-in-progress=false:
+  # scheduled/dispatch runs QUEUE and finish in order so a long pipeline
+  # (30-35min) is never cut off mid-flight". That was wrong, and it is what sent
+  # an investigation hunting a phantom canceller. What GitHub actually does:
+  # cancel-in-progress=false protects only the RUNNING run. The PENDING slot is
+  # governed by `queue`, which defaults to `single` — exactly ONE pending run is
+  # kept, and a newer trigger CANCELS and REPLACES it. The replaced run never
+  # creates a job, so it reports no failure: it is invisible in the UI.
+  #   run #4018 queued 2026-12-08T06:06:11Z -> cancelled 06:25:04Z, one second
+  #   after the 06:25 cron created #4019 (06:25:03Z); jobs_total_count = 0.
+  # `queue: max` raises that to 100 pending runs for this group, started
+  # first-in-first-out by the time each run began waiting (GitHub does NOT
+  # guarantee that order). `queue: max` is rejected when combined with
+  # cancel-in-progress: true, so the two keys below must stay together.
+  #
+  # The duration in the old comment (30-35 min) was Stage A only. The measured
+  # end-to-end run is 74-84 min (run #4016: 03:18:39Z -> 04:42:39Z = 84 min),
+  # which is why cancel-in-progress stays FALSE: cancelling in progress would
+  # truncate a deploy that is mid-generator / mid-FTP.
   group: dashboard-publish
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: write
@@ -89,7 +119,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # 2026-04-27: changed fetch-depth 1 -> 0 (full clone) to avoid
           # `git fetch --unshallow` in the commit step (16-18 min on a 5GB repo).
@@ -109,7 +139,7 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -1031,6 +1061,9 @@ jobs:
           # Commit the audit trail with the payload it describes.
           [ -f audit_dashboard/data/hybrid_gate_report.json ] && \
             git add audit_dashboard/data/hybrid_gate_report.json || true
+          # The deploy ledger: one record per run, attributing the published page to a
+          # payload sha256 + run id. Small by design (it holds hashes, not the payload).
+          [ -f docs/audit_deploy.json ] && git add docs/audit_deploy.json || true
           git commit -m "chore(audit-dashboard): refresh payload [skip ci]"
           # ---------------------------------------------------------------------------
           # PHASE 2: Push with merge — commit-first-then-merge (replaces rebase)
@@ -1046,7 +1079,8 @@ jobs:
           #   - No re-generation needed — our commit is never thrown away
           #     (exception: conflict-marker hatch on lines ~516-521 can regenerate)
           #   - Retries are fast (~5s instead of ~5min) since no regeneration
-          #   - More retries (10) with shorter backoff since each attempt is cheap
+          #   - Retry policy lives in push_with_cadence_backoff.sh: the delay is
+          #     deliberately LONGER than main's 15-20 s bot-commit cadence.
           # ---------------------------------------------------------------------------
           # PHASE 2a: Park unstaged tracked changes so `git pull` can run.
           # Some sibling steps in this workflow (and code they invoke) write to files
@@ -1062,116 +1096,33 @@ jobs:
           # (untracked artifacts like __pycache__ never block pull and we don't want
           # to hide them from the FTP deploy step that runs after this).
           git stash push -m "audit-dashboard: park out-of-scope changes before merge" 2>&1 || true
-          push_ok=false
-          merge_attempts=0
-          # Was 10 attempts. A merge that conflicts on attempt 1 conflicts identically on
-          # attempt 10 - run 45768151436 spent 1h14m proving that, and its own log shows
-          # "Automatic merge failed" on attempts 1-6 before the job died. Three attempts
-          # is enough for a transient git/network blip; beyond that the answer is no.
-          for i in 1 2 3; do
-            # Merge: combine our local commit with latest origin/main
-            # --no-rebase: use merge (not rebase) — avoids replaying our commit
-            # -X ours: on conflict, prefer our local (generated) data files
-            # --no-edit: auto-generate merge commit message
-            # --allow-unrelated-histories: the checkout is shallow and the deepen fetch can
-            # fail ("upload-pack: not our ref", seen in 45768151436), which leaves git unable
-            # to prove shared ancestry. Without this flag that condition is fatal instead of
-            # mergeable, and it is indistinguishable from a real conflict in the log.
-            git pull --no-rebase --no-recurse-submodules --allow-unrelated-histories -X ours --no-edit origin main || {
-              merge_attempts=$((merge_attempts+1))
-            echo "::warning::Merge failed on attempt $i of 3, aborting..."
-              # `git merge --abort` can legitimately fail with "no merge to abort"
-              # when the pull failed at the working-tree check rather than during
-              # an actual merge — that's not an error worth surfacing.
-              git merge --abort 2>&1 || true
-              # Rare edge case: if merge fails even with -X ours, just retry
-              delay=$((2 ** i + RANDOM % 10)); [ $delay -gt 120 ] && delay=$((120 + RANDOM % 10))
-              echo "Retrying after merge failure in ${delay}s..."
-              sleep "$delay"
-              continue
-            }
-            # Safety check: conflict markers in generated files (belt-and-suspenders)
-            if grep -rq '<<<<<<' audit_dashboard/index.html; then
-              echo "Conflict markers found in index.html after merge — regenerating"
-              # Must not swallow generator failure (S0): a green push with conflict
-              # markers still in HTML is worse than failing this attempt and retrying.
-              python -m audit_trail.dashboard_generator 2>&1
-              # dashboard_data.json / dashboard_payload.json intentionally NOT
-              # re-added here — see the repo-bloat note on the PHASE 1 git-add
-              # loop above. They are .gitignored and FTP-deployed, not committed.
-              git add audit_dashboard/index.html || true
-              bash .github/scripts/assert_no_conflict_markers.sh || exit 1
-              git commit --amend --no-edit
-            fi
-            # The pull above is a LINE-BASED three-way merge of generated JSON
-            # (-X ours, resolved hunk by hunk), so it can hybridise this payload:
-            # 2026-11-20T20:46 produced 81 rows / 77 labelled from two 80-row
-            # sides, one strategy emitted twice, four rows stripped of labels
-            # they already carried on main. The sidecar step far above verified
-            # the labels *before* this commit and pull, so nothing caught it and
-            # the hybrid was pushed. Verify again here, then commit the repair
-            # as part of this same push.
-            if [ -f audit_dashboard/data/anti_overfit_audit.json ]; then
-              python3 tools/apply_dsr_probation_labels.py --apply || exit 1
-              python3 tools/apply_dsr_probation_labels.py --check || exit 1
-              if ! git diff --quiet -- audit_dashboard/data/anti_overfit_audit.json; then
-                git add audit_dashboard/data/anti_overfit_audit.json
-                git commit -m "chore(audit-dashboard): re-stamp publication labels after merge [skip ci]" || true
-              fi
-            fi
-            # A line-based merge can hybridise ANY generated artifact, not just the
-            # labelled one above. Bound the check to the directories this job
-            # commits, so another bot's payload can never block a clean run.
-            python3 tools/detect_merge_hybrid.py --rev-range HEAD^..HEAD \
-              --under audit_dashboard/data alpha_engine/data audit_trail/data \
-                      copy_trader_intel/data prediction_market_agents/data \
-                      ml_gatekeeper/data reports \
-              --report audit_dashboard/data/hybrid_gate_report.json || exit 1
-            # Commit the post-merge entry before the push, so the trail describes
-            # THIS run. The entry carries no timestamp: a retry that sees the same
-            # numbers writes identical bytes and this guard creates no commit.
-            if [ -f audit_dashboard/data/hybrid_gate_report.json ] \
-               && ! git diff --quiet -- audit_dashboard/data/hybrid_gate_report.json; then
-              git add audit_dashboard/data/hybrid_gate_report.json
-              git commit -m "chore(audit-dashboard): hybrid gate report [skip ci]" || true
-            fi
-            # Verify publish consistency — still non-fatal for the push loop, but
-            # surface a visible ::warning instead of silent `|| true` (S0 soft-mask).
-            if ! python3 .github/scripts/verify_dashboard_publish_consistency.py; then
-              echo "::warning title=publish consistency check failed::verify_dashboard_publish_consistency.py exited non-zero; push continues but published HTML may disagree with FTP/data"
-            fi
-            # Push attempt (sanitize output to avoid leaking PAT in error messages).
-            # NOTE: `set -e` (default in GHA shell: bash) exits the step on a failed
-            # command-substitution assignment BEFORE `push_rc=$?` runs. Without the
-            # `|| push_rc=$?` guard the entire 10-attempt retry loop is dead code on
-            # any push failure (verified in run 25002175275: zero "Push attempt N
-            # failed" lines between "Publish consistency OK" and the step error).
-            push_rc=0
-            push_output=$(git push origin main 2>&1) || push_rc=$?
-            echo "$push_output" | sed "s|${TOKEN_FOR_PUSH}|***|g"
-            if [ $push_rc -eq 0 ]; then
-              echo "Pushed successfully on attempt $i"
-              push_ok=true
-              break
-            fi
-            # Permanent rejection: branch protection / pre-receive hook / GitHub
-            # error codes (GH001 large file, GH006 protected branch, GH007 signed
-            # commits, etc). Retrying produces identical rejection but burns
-            # ~20min across 10 attempts, so fail fast (mirrors safe_push.sh:185).
-            if echo "$push_output" | grep -qiE "pre-receive hook declined|push declined due to|protected branch|GH[0-9]{3}|refusing to (allow|update)"; then
-              echo "ERROR: Push permanently rejected by remote (branch protection / pre-receive hook) — aborting retry loop"
-              break
-            fi
-            # Exponential backoff with jitter: 2s, 4s, 8s, 16s... capped at 120s
-            # Jitter preserved at cap to avoid synchronized retries colliding
-            delay=$((2 ** i + RANDOM % 10)); [ $delay -gt 120 ] && delay=$((120 + RANDOM % 10))
-            echo "Push attempt $i failed, retrying in ${delay}s..."
-            sleep "$delay"
-          done
-          if [ "$push_ok" = false ]; then
-            echo "ERROR: All push attempts failed — another workflow likely has the lock"
-            exit 1
-          fi
+          # ---------------------------------------------------------------------------
+          # PHASE 2b: merge + push with cadence-aware backoff
+          #
+          # 2026-12-08 (issue #1551 / run 47819508641): the old loop retried after
+          # 2-11 s and gave up after 3 attempts. main takes a bot commit every
+          # 15-20 s, so all three attempts re-fetched, re-merged and lost the
+          # ref-lock race again; 41 of 58 downstream steps were skipped and the
+          # payload was never deployed. push_with_cadence_backoff.sh now waits
+          # 20 s, 60 s and 150 s (jitter +0..+30 %), re-fetches and re-merges on
+          # every attempt, and on exhaustion reports the competing sha/commit
+          # and exits non-zero. Do not shrink these delays back below the
+          # commit cadence: more attempts at 6 s only produce more log lines.
+          #
+          # 2026-12-08 (kanban t_1ffd2b2c): the helper now names the competing
+          # commit on EVERY retry, not only on exhaustion, and publishes
+          # push_attempts / push_collisions / collisions_by_author /
+          # merge_failures into this run's summary. Measured over 700 main
+          # commits in 6.35 h: 110 commits/h, median gap 18 s, 35 distinct
+          # writers, none above 4.7 % of commits — a rejected push is whichever
+          # bot landed in the ~4 s between our merge and our push, so there is
+          # no cron to offset. Attempts that die inside `git pull` (partial
+          # clone promisor fetches) are counted as merge_failures, never as
+          # push_collisions. See
+          # docs/review_2026-12-08/push_collision_competitors_named.json.
+          # ---------------------------------------------------------------------------
+          PUSH_POST_MERGE_HOOK=.github/scripts/audit_dashboard_post_merge.sh \
+            bash .github/scripts/push_with_cadence_backoff.sh main
 
       # 2026-11-16: the FTP deploy below globs audit_dashboard/data/*.json straight
       # to the live site, bypassing deploy_audit_files.py's sanitizer. One bare
@@ -1184,18 +1135,60 @@ jobs:
           python3 tools/sanitize_audit_json.py --report
           python3 tools/sanitize_audit_json.py --check
 
-      - name: Deploy to all 3 FTP sites in parallel
+      # kanban t_808df6f2: a page can pin a recording stamp ("vintage ...Z")
+      # composed from a local clock with a literal Z appended - 5h in the future
+      # while real UTC was 12:29Z - and nothing objected. Event times
+      # (expires_ts / stale_after / next_run / maturity) ARE legitimately in the
+      # future and are NOT judged here. The same gate runs at the producer
+      # (strategy-exploration.yml) so a future-dated vintage cannot reach the hub,
+      # the page or the payload. It runs before the FTP deploy, and the deploy's
+      # condition below refuses to publish when this step failed.
+      - id: recording_stamps
+        name: Reject future recording-time (vintage/provenance) stamps
+        run: |
+          python3 tools/check_recording_stamps.py \
+            --payload audit_dashboard/data/dashboard_data.json \
+            --hub docs/strategy_hub/strategies_hub.json \
+            --html docs/strategy_hub/strategies.html \
+            --manifest docs/strategy_hub/strategies_hub.json \
+            --require-page-stamp \
+            --scan-emitters
+
+      - name: Deploy to all 3 FTP sites (sequential, per-target verified)
         # 2026-04-27: ADDED `if: always()` so FTP deploy runs even when the
         # preceding "Commit updated data" step fails. Previously, when commit/push
         # failed (push-lock contention or auth), GitHub Actions auto-skipped this
-        # step despite continue-on-error=true on the prior step — leaving the
-        # live findtorontoevents.ca/audit/ data file STALE while the green check
-        # at the URL gave a false sense of health. Now the FTP path runs
-        # unconditionally, so the freshly-generated dashboard_data.json reaches
-        # the public site even when the GitHub-side commit lost the push race.
-        # See updates/2026-04-27-workflow-health-investigation.md.
-        if: always()
-        continue-on-error: true
+        # step, leaving the live /audit payload STALE while the green check at
+        # the URL gave a false sense of health.
+        #
+        # 2026-12-08 (kanban t_3a114e93): this step no longer reports
+        # all-or-nothing, and it is no longer allowed to fail silently.
+        #   * The three targets used to be pushed in a ThreadPoolExecutor and a
+        #     target's bare return counted as success — so a failed upload of the
+        #     only file that matters (dashboard_data.json, 28 MB) still printed
+        #     "[OK] torontoevent.net: OK" and "3/3 sites succeeded". Combined with
+        #     `continue-on-error: true` the step stayed green while
+        #     torontoevent.net served a 3.3h-old payload, and the only red was the
+        #     downstream freshness gate — which names the symptom (stale surface)
+        #     but not the target that missed the publish.
+        #   * Now: targets are deployed SEQUENTIALLY (parallel FTP to three hosts
+        #     makes partial success the norm when one host is slow), each upload
+        #     is size-verified on the server right after STOR, critical-file
+        #     failures fail their own target, every target is re-read over HTTP
+        #     and compared to the payload this run built, and each failed target
+        #     emits `::error title=audit-deploy-target-failed::[<site>] ...`.
+        #     A failed target fails THIS step (no continue-on-error), so the red
+        #     is attributed at the point of failure instead of inferred
+        #     downstream. Steps below that must still run (`Anti-overfit GATE`,
+        #     freshness, ledger, URL check) carry `if: always()`.
+        #
+        # Deliberately NOT done here: weakening the freshness gate. It stays
+        # fail-hard at --max-age-hours 3; a green run must mean all three
+        # surfaces really are fresh, not that the alarm was muted.
+        # kanban t_808df6f2: 'skipped' is allowed too (it only happens when an
+        # earlier step already failed and the recording-stamp gate never ran),
+        # but a gate that ran and failed must not publish a future-dated vintage.
+        if: always() && steps.recording_stamps.outcome != 'failure'
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
@@ -1205,9 +1198,9 @@ jobs:
           FTP_GODADDY_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os, sys, traceback, subprocess
+          import ftplib, os, re, sys, time, traceback, subprocess
+          import urllib.request
           from pathlib import Path
-          from concurrent.futures import ThreadPoolExecutor, as_completed
 
           # ---------------------------------------------------------------------------
           # Helper: upload a single file to an FTP connection
@@ -1228,7 +1221,41 @@ jobs:
               except Exception:
                   return True  # node unavailable — do not block deploys
 
-          def ftp_upload(ftp, local_path, remote_dir, remote_name, site_label):
+          # every successful STOR appends here so the per-target summary can print a
+          # real count (the deploy functions do not thread `status` into every call)
+          UPLOAD_LOG = []
+
+          class TargetStatus:
+              """Per-target deploy record — one object per public surface.
+
+              2026-12-08 (kanban t_3a114e93): the old code returned a string from
+              each deploy function and every bare return counted as success, so an
+              upload that failed inside a try/except (the 28 MB
+              dashboard_data.json is the one that actually does) was
+              indistinguishable from a published surface. Failures are keyed so a
+              successful retry can clear the exact failure it repaired.
+              """
+              def __init__(self, label):
+                  self.label = label
+                  self.uploaded = 0
+                  self.failures = {}      # key -> human readable reason
+                  self.meta = {}          # host/user/pwd/payload dir, for the retry
+
+              def fail(self, key, reason):
+                  self.failures[key] = reason
+
+              def clear(self, key):
+                  self.failures.pop(key, None)
+
+              @property
+              def ok(self):
+                  return not self.failures
+
+              def why(self):
+                  return "; ".join(f"{k}: {v}" for k, v in self.failures.items())
+
+          def ftp_upload(ftp, local_path, remote_dir, remote_name, site_label,
+                         status=None, verify_size=True):
               p = Path(local_path)
               if not p.exists():
                   return
@@ -1242,6 +1269,19 @@ jobs:
                   pass
               with open(p, "rb") as f:
                   ftp.storbinary(f"STOR {remote_name}", f)
+              # 2026-12-08: confirm the bytes landed BEFORE calling it a success.
+              # A truncated/aborted STOR raises here instead of leaving the old
+              # file live behind a green deploy.
+              if verify_size:
+                  try:
+                      remote_size = ftp.size(f"{remote_dir.rstrip('/')}/{remote_name}")
+                  except Exception:
+                      remote_size = None   # server exposes no SIZE/MLST — not a failure
+                  if remote_size is not None and remote_size != p.stat().st_size:
+                      raise RuntimeError(
+                          f"uploaded size mismatch for {remote_name}: "
+                          f"remote={remote_size}B local={p.stat().st_size}B")
+              UPLOAD_LOG.append((site_label, remote_name))
               print(f"  [{site_label}] {p.stat().st_size}B -> {remote_dir}/{remote_name}")
 
           def ensure_dir(ftp, path):
@@ -1305,16 +1345,26 @@ jobs:
           # ---------------------------------------------------------------------------
           # Site deploy functions
           # ---------------------------------------------------------------------------
-          def deploy_findtorontoevents():
+          def deploy_findtorontoevents(status):
               """Deploy to findtorontoevents.ca (50webs, SITE_ROOT prefix)."""
               host = os.environ.get("FTP_50WEBS_HOST", "")
               user = os.environ.get("FTP_50WEBS_USER", "")
               pwd  = os.environ.get("FTP_50WEBS_PASS", "")
               if not all([host, user, pwd]):
+                  # 2026-12-08: a missing secret used to count as a SUCCESSFUL
+                  # target ("SKIPPED"), so the surface silently never updated.
+                  status.fail("credentials",
+                              "FTP secrets missing (FTP_HOST / FTP_USERNAME_50WEBS / "
+                              "FTP_PASSWORD_50WEBS) — surface NOT published")
                   return "findtorontoevents.ca: SKIPPED (no credentials)"
 
               SITE_ROOT = "findtorontoevents.ca"
               label = "findtorontoevents.ca"
+              # update, not replace: the priority pass may already have set
+              # payload_published on this same object
+              status.meta.update({"host": host, "user": user, "pwd": pwd,
+                                  "remote_dir": f"/{SITE_ROOT}/audit/data",
+                                  "payload_name": "dashboard_data.json"})
               # 2026-06-06: also deploy data/ai_leaderboard/*.json (subdir not in *.json glob)
               # 2026-05-19: timeout 30->300s. The 17-22MB dashboard_data.json
               # upload exceeded the 30s socket timeout -> socket.timeout caught
@@ -1359,10 +1409,26 @@ jobs:
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
                   for df in _jsons:
+                      if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
+                          # already published + size-verified by the priority pass at
+                          # the top of this step; re-sending 28 MB would only widen the
+                          # window in which a cancel leaves a surface behind
+                          print(f"  [{label}] dashboard_data.json — already published by the priority pass")
+                          continue
                       try:
                           ftp_upload(ftp, str(df), f"/{SITE_ROOT}/audit/data", df.name, label)
+                          # a later successful attempt repairs an earlier failure
+                          # (priority pass -> full deploy -> fresh-session retry)
+                          if df.name in _critical:
+                              status.clear(f"file:{df.name}")
                       except Exception as e:
                           if df.name in _critical:
+                              # 2026-12-08: a critical file that did not land is a
+                              # FAILED TARGET, not a warning — this is exactly how
+                              # torontoevent.net served a 3.3h-old payload while
+                              # the deploy step printed "3/3 sites succeeded".
+                              status.fail(f"file:{df.name}",
+                                          f"critical file {df.name} failed to upload: {e}")
                               print(f"::warning title=audit-deploy::[{label}] CRITICAL file {df.name} failed to upload: {e}")
                           else:
                               print(f"  [{label}] Failed {df.name}: {e}")
@@ -1448,12 +1514,15 @@ jobs:
               ftp.quit()
               return f"{label}: OK"
 
-          def deploy_torontoevent_net():
+          def deploy_torontoevent_net(status):
               """Deploy to torontoevent.net (GoDaddy, root = /)."""
               host = os.environ.get("FTP_GODADDY_HOST", "")
               user = os.environ.get("FTP_GODADDY_USER", "")
               pwd  = os.environ.get("FTP_GODADDY_PASS", "")
               if not all([host, user, pwd]):
+                  status.fail("credentials",
+                              "FTP secrets missing (FTPGODADDYHOST_TE_DOTNET / "
+                              "FTPGODADDYUSER / FTPGODADDYPASS) — surface NOT published")
                   return "torontoevent.net: SKIPPED (no credentials)"
 
               # 2026-04-17 host-guard: this function uses ROOT-RELATIVE paths
@@ -1462,9 +1531,15 @@ jobs:
               # multi-site host, every file lands at FTP root and corrupts other
               # sites' layouts. Refuse loudly instead of silently corrupting.
               if "50webs" in host.lower() or "ejaguiar" in host.lower():
+                  status.fail("host-guard",
+                              f"FTP_GODADDY_HOST resolved to {host!r}, a multi-tenant "
+                              "50webs host; refused to deploy root-relative paths")
                   return f"torontoevent.net: REFUSED — host {host!r} is multi-tenant 50webs; root-relative deploy would corrupt other sites"
 
               label = "torontoevent.net"
+              status.meta.update({"host": host, "user": user, "pwd": pwd,
+                                  "remote_dir": "/audit/data",
+                                  "payload_name": "dashboard_data.json"})
               ftp = ftplib.FTP(host, timeout=300)
               ftp.login(user, pwd)
               ensure_dir(ftp, "audit")
@@ -1491,10 +1566,26 @@ jobs:
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
                   for df in _jsons:
+                      if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
+                          # already published + size-verified by the priority pass at
+                          # the top of this step; re-sending 28 MB would only widen the
+                          # window in which a cancel leaves a surface behind
+                          print(f"  [{label}] dashboard_data.json — already published by the priority pass")
+                          continue
                       try:
                           ftp_upload(ftp, str(df), "/audit/data", df.name, label)
+                          # a later successful attempt repairs an earlier failure
+                          # (priority pass -> full deploy -> fresh-session retry)
+                          if df.name in _critical:
+                              status.clear(f"file:{df.name}")
                       except Exception as e:
                           if df.name in _critical:
+                              # 2026-12-08: a critical file that did not land is a
+                              # FAILED TARGET, not a warning — this is exactly how
+                              # torontoevent.net served a 3.3h-old payload while
+                              # the deploy step printed "3/3 sites succeeded".
+                              status.fail(f"file:{df.name}",
+                                          f"critical file {df.name} failed to upload: {e}")
                               print(f"::warning title=audit-deploy::[{label}] CRITICAL file {df.name} failed to upload: {e}")
                           else:
                               print(f"  [{label}] Failed {df.name}: {e}")
@@ -1566,16 +1657,24 @@ jobs:
               ftp.quit()
               return f"{label}: OK"
 
-          def deploy_tdotevent_ca():
+          def deploy_tdotevent_ca(status):
               """Deploy to tdotevent.ca (50webs, SITE_ROOT prefix)."""
               host = os.environ.get("FTP_50WEBS_HOST", "")
               user = os.environ.get("FTP_50WEBS_USER", "")
               pwd  = os.environ.get("FTP_50WEBS_PASS", "")
               if not all([host, user, pwd]):
+                  status.fail("credentials",
+                              "FTP secrets missing (FTP_HOST / FTP_USERNAME_50WEBS / "
+                              "FTP_PASSWORD_50WEBS) — surface NOT published")
                   return "tdotevent.ca: SKIPPED (no credentials)"
 
               SITE_ROOT = "tdotevent.ca"
               label = "tdotevent.ca"
+              # update, not replace: the priority pass may already have set
+              # payload_published on this same object
+              status.meta.update({"host": host, "user": user, "pwd": pwd,
+                                  "remote_dir": f"/{SITE_ROOT}/audit/data",
+                                  "payload_name": "dashboard_data.json"})
               # 2026-06-06: also deploy data/ai_leaderboard/*.json (subdir not in *.json glob)
               ftp = ftplib.FTP(host, timeout=300)
               ftp.login(user, pwd)
@@ -1628,10 +1727,26 @@ jobs:
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
                   for df in _jsons:
+                      if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
+                          # already published + size-verified by the priority pass at
+                          # the top of this step; re-sending 28 MB would only widen the
+                          # window in which a cancel leaves a surface behind
+                          print(f"  [{label}] dashboard_data.json — already published by the priority pass")
+                          continue
                       try:
                           ftp_upload(ftp, str(df), f"/{SITE_ROOT}/audit/data", df.name, label)
+                          # a later successful attempt repairs an earlier failure
+                          # (priority pass -> full deploy -> fresh-session retry)
+                          if df.name in _critical:
+                              status.clear(f"file:{df.name}")
                       except Exception as e:
                           if df.name in _critical:
+                              # 2026-12-08: a critical file that did not land is a
+                              # FAILED TARGET, not a warning — this is exactly how
+                              # torontoevent.net served a 3.3h-old payload while
+                              # the deploy step printed "3/3 sites succeeded".
+                              status.fail(f"file:{df.name}",
+                                          f"critical file {df.name} failed to upload: {e}")
                               print(f"::warning title=audit-deploy::[{label}] CRITICAL file {df.name} failed to upload: {e}")
                           else:
                               print(f"  [{label}] Failed {df.name}: {e}")
@@ -1670,39 +1785,241 @@ jobs:
               return f"{label}: OK"
 
           # ---------------------------------------------------------------------------
-          # Run all 3 deploys in parallel
+          # Deploy each target SEQUENTIALLY, verify each, attribute each failure
           # ---------------------------------------------------------------------------
+          # 2026-12-08 (kanban t_3a114e93): parallel FTP to three hosts made
+          # partial success the norm when one host was slow, and a target that
+          # missed a cycle was only visible one step later as a red freshness
+          # gate — which names the stale surface but not the target or the cause.
           src = Path("audit_dashboard/index.html")
           if not src.exists():
               print("index.html not found, skipping all FTP deploys")
               sys.exit(0)
 
-          results = {}
-          with ThreadPoolExecutor(max_workers=3) as pool:
-              futures = {
-                  pool.submit(deploy_findtorontoevents): "findtorontoevents.ca",
-                  pool.submit(deploy_torontoevent_net): "torontoevent.net",
-                  pool.submit(deploy_tdotevent_ca): "tdotevent.ca",
-              }
-              for future in as_completed(futures):
-                  site = futures[future]
-                  try:
-                      msg = future.result()
-                      results[site] = True
-                      print(f"[OK] {msg}")
-                  except Exception as e:
-                      results[site] = False
-                      print(f"[FAIL] {site}: {e}")
-                      traceback.print_exc()
+          PAYLOAD = Path("audit_dashboard/data/dashboard_data.json")
 
-          ok = sum(1 for v in results.values() if v)
-          total = len(results)
-          print(f"\nFTP deploy: {ok}/{total} sites succeeded")
-          # Non-fatal: don't exit(1) even if some fail
+          def local_payload_stamp():
+              try:
+                  with open(PAYLOAD, "rb") as fh:
+                      head = fh.read(256 * 1024).decode("utf-8", "replace")
+              except OSError:
+                  return None
+              found = re.search(r'"generated_at"\s*:\s*"([^"]+)"', head)
+              return found.group(1) if found else None
+
+          def retry_payload_once(status):
+              """One fresh-session retry for the 28 MB file that decides freshness.
+
+              A single dropped STOR of dashboard_data.json leaves that surface
+              hours behind while every small file around it lands, so the target
+              looks healthy. Retry on a NEW FTP session: that repairs the common
+              transient (socket reset / 300s timeout mid-upload) without
+              re-sending the hundreds of small files already published.
+              """
+              key = "file:dashboard_data.json"
+              if key not in status.failures:
+                  return
+              meta = status.meta or {}
+              if not (meta.get("host") and meta.get("user") and meta.get("pwd")):
+                  return
+              if not PAYLOAD.exists():
+                  return
+              print(f"  [{status.label}] retrying dashboard_data.json on a fresh FTP session")
+              try:
+                  ftp2 = ftplib.FTP(meta["host"], timeout=300)
+                  try:
+                      ftp2.login(meta["user"], meta["pwd"])
+                      ftp_upload(ftp2, str(PAYLOAD), meta["remote_dir"],
+                                 meta.get("payload_name", "dashboard_data.json"),
+                                 status.label, status=status)
+                  finally:
+                      try:
+                          ftp2.quit()
+                      except Exception:
+                          pass
+                  status.clear(key)
+                  status.uploaded += 1
+                  print(f"  [{status.label}] payload retry OK — republished")
+              except Exception as e:
+                  print(f"  [{status.label}] payload retry FAILED: {type(e).__name__}: {e}")
+                  status.fail(key, f"dashboard_data.json failed to upload twice: {e}")
+
+          SURFACE_URL = {
+              "findtorontoevents.ca": "https://findtorontoevents.ca/audit/data/dashboard_data.json",
+              "torontoevent.net": "https://torontoevent.net/audit/data/dashboard_data.json",
+              "tdotevent.ca": "https://tdotevent.ca/audit/data/dashboard_data.json",
+          }
+
+          def verify_surface(status, expect_stamp):
+              """Read the surface back over HTTP: does it serve THIS run's payload?
+
+              The freshness gate answers "is some surface stale". This answers
+              "did THIS target publish THIS run", at the point of failure. Retried
+              four times because a host/CDN can lag a few seconds behind STOR.
+              """
+              url = SURFACE_URL.get(status.label)
+              if not url:
+                  return
+              if not expect_stamp:
+                  print(f"  [{status.label}] local payload has no generated_at — surface read-back skipped")
+                  return
+              last = "no attempt"
+              for attempt in range(1, 5):
+                  probe = f"{url}?deploy_probe={int(time.time())}"
+                  request = urllib.request.Request(
+                      probe,
+                      headers={"Range": "bytes=0-262143",
+                               "Cache-Control": "no-cache",
+                               "User-Agent": "audit-deploy-verify/1.0"})
+                  try:
+                      with urllib.request.urlopen(request, timeout=90) as resp:
+                          head = resp.read(262144).decode("utf-8", "replace")
+                      found = re.search(r'"generated_at"\s*:\s*"([^"]+)"', head)
+                      if not found:
+                          last = f"no generated_at in the first 256KB served by {url}"
+                      elif found.group(1) == expect_stamp:
+                          print(f"  [{status.label}] OK — surface serves this run's payload (generated_at {expect_stamp})")
+                          return
+                      else:
+                          last = f"surface serves {found.group(1)}, this run built {expect_stamp}"
+                  except Exception as e:
+                      last = f"{type(e).__name__}: {e}"
+                  print(f"  [{status.label}] surface read-back {attempt}/4 not yet fresh: {last}")
+                  time.sleep(15 * attempt)
+              status.fail("surface", f"public surface did not publish this run's payload — {last}")
+
+          # One row per public surface. `payload_dir` is the directory the
+          # freshness-critical file must land in; `creds` are the secret names, so
+          # the priority pass below does not have to guess a singleton's closure.
+          TARGET_SPECS = [
+              {"label": "findtorontoevents.ca", "deploy": deploy_findtorontoevents,
+               "creds": ("FTP_50WEBS_HOST", "FTP_50WEBS_USER", "FTP_50WEBS_PASS"),
+               "payload_dir": "/findtorontoevents.ca/audit/data"},
+              {"label": "torontoevent.net", "deploy": deploy_torontoevent_net,
+               "creds": ("FTP_GODADDY_HOST", "FTP_GODADDY_USER", "FTP_GODADDY_PASS"),
+               "payload_dir": "/audit/data"},
+              {"label": "tdotevent.ca", "deploy": deploy_tdotevent_ca,
+               "creds": ("FTP_50WEBS_HOST", "FTP_50WEBS_USER", "FTP_50WEBS_PASS"),
+               "payload_dir": "/tdotevent.ca/audit/data"},
+          ]
+
+          expect_stamp = local_payload_stamp()
+          print(f"payload this run built: generated_at={expect_stamp} "
+                f"size={PAYLOAD.stat().st_size if PAYLOAD.exists() else 'missing'}B")
+
+          results = {}
+
+          # ------------------------------------------------------------------
+          # Phase 1 — priority publish of the freshness-critical payload
+          # ------------------------------------------------------------------
+          # 2026-12-08 (kanban t_3a114e93), measured root cause of the 3.3h stale
+          # mirror: run 48053297636 was force-cancelled at 12:49:17Z *while* step
+          # "Deploy to all 3 FTP sites in parallel" was still in progress, so the
+          # 12:31:46Z payload reached findtorontoevents.ca and GitHub Pages but
+          # never reached torontoevent.net (Last-Modified 10:09Z, unchanged) or
+          # tdotevent.ca (10:30Z). dashboard_data.json is deliberately uploaded
+          # LAST inside every target (deferred 2026-05-19 so 28 MB cannot exhaust
+          # the session before the small critical files), which makes a cancel
+          # anywhere in the ~10 minute push leave the freshness-critical file for
+          # last. Publishing it first, to all three targets, bounds that window to
+          # seconds; the full deploy then skips the duplicate upload.
+          for spec in TARGET_SPECS:
+              label = spec["label"]
+              target = TargetStatus(label)
+              env_host, env_user, env_pass = spec["creds"]
+              host = os.environ.get(env_host, "")
+              user = os.environ.get(env_user, "")
+              pwd = os.environ.get(env_pass, "")
+              target.meta = {"host": host, "user": user, "pwd": pwd,
+                             "remote_dir": spec["payload_dir"],
+                             "payload_name": "dashboard_data.json"}
+              results[label] = target
+              if not all([host, user, pwd]):
+                  target.fail("credentials", f"{env_host}/{env_user}/{env_pass} missing")
+                  print(f"  [{label}] priority payload pass skipped — credentials missing")
+                  continue
+              if label == "torontoevent.net" and ("50webs" in host.lower() or "ejaguiar" in host.lower()):
+                  target.fail("host-guard", f"FTP_GODADDY_HOST resolved to {host!r} (multi-tenant 50webs)")
+                  print(f"  [{label}] priority payload pass refused — host guard")
+                  continue
+              if not PAYLOAD.exists():
+                  print(f"  [{label}] priority payload pass skipped — no local payload")
+                  continue
+              started = time.time()
+              try:
+                  ftp = ftplib.FTP(host, timeout=300)
+                  try:
+                      ftp.login(user, pwd)
+                      ftp_upload(ftp, str(PAYLOAD), spec["payload_dir"],
+                                 "dashboard_data.json", label, status=target)
+                  finally:
+                      try:
+                          ftp.quit()
+                      except Exception:
+                          pass
+                  target.meta["payload_published"] = True
+                  print(f"  [{label}] PRIORITY payload published in {time.time() - started:.0f}s "
+                        "(size verified on the server)")
+              except Exception as e:
+                  target.fail("file:dashboard_data.json",
+                              f"priority payload upload failed: {type(e).__name__}: {e}")
+                  print(f"  [{label}] PRIORITY payload upload FAILED: {type(e).__name__}: {e}")
+
+          # ------------------------------------------------------------------
+          # Phase 2 — full per-target deploy (payload skipped when phase 1 landed)
+          # ------------------------------------------------------------------
+          for spec in TARGET_SPECS:
+              site = spec["label"]
+              deploy_fn = spec["deploy"]
+              print(f"\n===== FTP target: {site} =====")
+              target = results[site]
+              uploaded_before = len(UPLOAD_LOG)
+              started = time.time()
+              try:
+                  message = deploy_fn(target)
+                  target.uploaded += len(UPLOAD_LOG) - uploaded_before
+                  print(f"[{site}] {message} ({time.time() - started:.0f}s, "
+                        f"files uploaded={target.uploaded} this pass)")
+              except Exception as e:
+                  target.fail("deploy", f"deploy raised {type(e).__name__}: {e}")
+                  print(f"[{site}] deploy raised {type(e).__name__}: {e}")
+                  traceback.print_exc()
+              # a dropped 28MB payload upload is the failure that hides for hours
+              retry_payload_once(target)
+              if target.ok:
+                  verify_surface(target, expect_stamp)
+
+          print("\n===== FTP deploy summary (per target) =====")
+          for site, target in results.items():
+              if target.ok:
+                  print(f"  {site}: OK — files uploaded={target.uploaded}, surface verified")
+              else:
+                  print(f"  {site}: FAILED — {target.why()}")
+
+          failed = [t for t in results.values() if not t.ok]
+          if failed:
+              for target in failed:
+                  detail = target.why()
+                  if len(detail) > 900:
+                      detail = detail[:900] + "…"
+                  print(f"::error title=audit-deploy-target-failed::[{target.label}] "
+                        f"this target did not publish this run's payload: {detail}")
+              print(f"\nFTP deploy: {len(results) - len(failed)}/{len(results)} targets OK — "
+                    "failing this step so the red names the target that missed the "
+                    "publish, instead of only surfacing later as a stale freshness gate")
+              sys.exit(1)
+          print(f"\nFTP deploy: {len(results)}/{len(results)} targets OK — every surface "
+                "serves this run's payload")
           PYEOF
 
       - name: Anti-overfit GATE (blocking — fails only on regression vs the previous audit)
         id: anti_overfit_gate
+        # 2026-12-08 (kanban t_3a114e93): now that the FTP deploy step can fail
+        # (it attributes a target instead of swallowing it), this blocking gate
+        # must not be starved by a deploy failure above it — a gate that is
+        # skipped when one mirror lags is a gate nobody reads. Steps in this job
+        # that must run regardless of the deploy verdict all carry `if: always()`.
+        if: always()
         env:
           PYTHONUTF8: '1'
         run: |
@@ -1720,6 +2037,42 @@ jobs:
           # absolute number is still printed on every run, pass or fail.
           python tools/anti_overfit_audit_sidecar.py --check-only --gate \
             --dsr-threshold 0.95 --regression-tolerance 1.0 --coverage-tolerance 0.25
+      - name: Verify deploy freshness (payload generated_at, not rendered prose)
+        # 2026-12-08 (kanban t_bfd108f9). Two independent facts, both read from
+        # the published payload itself:
+        #   1. live generated_at is within --max-age-hours (default 3, matching
+        #      the 3-hourly schedule and the 63-125 min runtime) -> site fresh;
+        #   2. live generated_at is not older than the payload THIS run built
+        #      -> the FTP deploy published this run's payload.
+        # (2) is not redundant: on a 3-hourly workflow the previous run's
+        # payload is still inside the age threshold, so an age check alone
+        # cannot see a SINGLE failed deploy — which is exactly what the old
+        # rendered-HTML marker claimed to catch.
+        # Fresh -> exit 0, one PASS line, no annotation. Stale -> ::error
+        # title=audit-deploy-stale:: and a red step. Payload unreadable -> ::error
+        # title=audit-deploy-unverifiable:: (never silently treated as healthy).
+        # Tests: pytest tools/tests/test_verify_audit_deploy_freshness.py (run by ci-tests.yml)
+        if: always()
+        run: |
+          python tools/verify_audit_deploy_freshness.py \
+            --max-age-hours "${{ github.event.inputs.deploy_freshness_max_age_hours || '3' }}" \
+            --expect-newer-than audit_dashboard/data/dashboard_data.json
+
+      - name: Record what was deployed, where (deploy ledger)
+        # The payload bytes are .gitignored on purpose (~44MB/run would bloat history),
+        # so nothing in git could attribute a live page to a run or a payload hash. This
+        # writes the SHA256 + generated_at of what was just deployed, the run identity,
+        # and the generated_at each surface serves after the deploy. Committed below with
+        # the rest of the audit trail. Never fails the deploy: attribution that blocks a
+        # publish is worse than attribution that is one run late.
+        if: always()
+        run: |
+          set -euo pipefail
+          python tools/record_audit_deploy.py \
+            --payload audit_dashboard/data/dashboard_data.json \
+            --out docs/audit_deploy.json \
+            || echo "::warning title=audit-deploy-ledger::no payload to record for this run"
+
       - name: Verify URLs
         if: always()
         run: |
@@ -1735,14 +2088,22 @@ jobs:
           s4=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "https://findtorontoevents.ca/investments/all-dashboards.html" 2>/dev/null || echo "000")
           echo "findtorontoevents.ca/investments: $s4"
 
-          # Freshness content check for the primary public site (catches silent FTP partial failures)
-          echo "=== Freshness content check (findtorontoevents.ca/audit) ==="
-          banner=$(curl -sL --max-time 15 "https://findtorontoevents.ca/audit/" 2>/dev/null | grep -oE 'Static data updated [0-9-]+' | head -1 || echo "no-banner")
-          echo "Live banner: $banner"
-          today_utc=$(date -u +%Y-%m-%d)
-          yesterday_utc=$(date -u -d '1 day ago' +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)
-          if echo "$banner" | grep -qE "(${today_utc}|${yesterday_utc})"; then
-            echo "Freshness: OK (recent banner date)"
-          else
-            echo "::warning title=audit-deploy-stale::Live findtorontoevents.ca/audit still shows old banner: $banner (expected ${today_utc} or ${yesterday_utc}). FTP deploy likely partial or failed for the main site."
-          fi
+          # 2026-12-08 (kanban t_bfd108f9): the freshness check that used to
+          # live here grepped the RENDERED page for the phrase
+          #   "Static data updated <date>"
+          # That phrase occurs ZERO times anywhere in the live HTML, any case,
+          # with or without a date — while the current date occurs 2,578 times
+          # in the same 1.4 MB document. So the marker was permanently
+          # "no-banner", the else-branch always fired, and every green deploy
+          # carried
+          #   ::warning title=audit-deploy-stale::... FTP deploy likely partial
+          #   or failed
+          # Run 47977797196 (schedule, success) emitted 32 ::warning:: lines
+          # like that. An alarm that cannot pass is worse than none: it was the
+          # loudest line in a run whose six genuine findings (Polymarket /
+          # Kalshi / PM-consensus fetches failing, empty forward board, failed
+          # promotion gate) went unread.
+          #
+          # Freshness is now read from the payload's own generated_at — see the
+          # "Verify deploy freshness" step below. The URL status codes above
+          # are unchanged, and so is every other check in this workflow.

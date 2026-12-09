@@ -46,7 +46,14 @@ permissions:
 # re-run redeploys the same content idempotently.
 concurrency:
   group: "github-pages"
-  cancel-in-progress: true
+  # Was cancel-in-progress: true in a group SHARED with deploy-bestiejob-page,
+  # so a riseoftheclaw deploy could kill a bestiejob deploy already running -
+  # measured 2026-12-08: deploy-bestiejob-page cancelled 1 of its last 5 runs.
+  # Superseding your own deploy is a choice; superseding a sibling's is not.
+  # Both publish to the same `github-pages` environment, so they must stay in
+  # one group; queue: max gives each trigger a turn instead of discarding it.
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:
@@ -58,7 +65,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -68,7 +75,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -661,7 +668,7 @@ jobs:
           echo " All HTML files passed JavaScript syntax validation"
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: '_site'
 
@@ -721,7 +728,7 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         if: steps.artifact.outcome == 'success'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
       - name: Verify deployment
         run: |
@@ -749,6 +756,16 @@ jobs:
           _rc=0
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/riseoftheclaw.html" "main page" || _rc=1
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/riseoftheclaw/css/dashboard.css" "dashboard.css" || _rc=1
+
+          # t_4219dfd9: this workflow stages _site/audit/ (index.html + the payload
+          # fetched from the FTP surface, L512-543) and then never verified it
+          # landed - so a deploy that omitted /audit stayed green and the surface
+          # only surfaced as a 404 later. These two checks make the deploy that
+          # drops /audit fail AT THAT DEPLOY, which is what the card asks for.
+          # They do NOT stop the gh-pages branch publish from wiping /audit after
+          # this run; that is the separate dual-publisher defect, still open.
+          _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/index.html" "audit/index.html" || _rc=1
+          _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json" "audit payload" || _rc=1
 
           if [ "$_rc" -ne 0 ]; then
             echo "::error::Deployment verification failed — the live site is serving a non-200."

@@ -60,7 +60,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout (partial clone)
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           filter: blob:none
@@ -220,7 +220,7 @@ jobs:
 
       - name: Update job health page with timestamped alert
         if: steps.scan.outputs.has_findings == 'true'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');

@@ -1,0 +1,78 @@
+# Full-site JS-error suite — the explicit production page manifest in
+# tests/full_site_js_errors.spec.ts.
+#
+# Why this workflow exists: the spec was written as a complete manifest of
+# deployed pages, but nothing ran it. It was also un-runnable through
+# playwright.config.ts because that config's testMatch never listed it, so
+# `npx playwright test tests/full_site_js_errors.spec.ts` resolved to
+# "Total: 0 tests" and the stale manifest could not go red. It had already
+# drifted: on 2026-12-08 four /findstocks/ pages it asserted 200-399 were
+# 404/403 (the whole /findstocks/portfolio/ and portfolio2 HTML surface is
+# gone), plus /findmutualfunds/ was a 403 directory listing.
+#
+# The suite hits the live host read-only (like sports-smoke-and-e2e.yml), so
+# it runs weekly to catch production drift and on changes to the manifest
+# itself. playwright.fullsite.config.ts is the dedicated config (the main
+# playwright.config.ts boots a local webServer and must not run this).
+name: Full-site JS errors (live)
+
+on:
+  pull_request:
+    paths:
+      - 'tests/full_site_js_errors.spec.ts'
+      - 'playwright.fullsite.config.ts'
+      - '.github/workflows/full-site-js-errors.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tests/full_site_js_errors.spec.ts'
+      - 'playwright.fullsite.config.ts'
+      - '.github/workflows/full-site-js-errors.yml'
+  schedule:
+    # Weekly drift check — Monday 06:23 UTC (off the top-of-hour congestion).
+    - cron: '2 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-site-js-errors-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    # Pinned: ubuntu-latest resolves to 24.04→26.04 and Playwright's browser
+    # download refuses 26.04 (see sports-smoke-and-e2e.yml).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install Playwright test package
+        # --ignore-scripts skips puppeteer's postinstall (it is a package.json
+        # dependency used by other suites and would download a second browser).
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts @playwright/test@1.58.2
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full-site JS-error suite against production
+        env:
+          VERIFY_REMOTE: '1'
+          FULL_TEST_URL: 'https://findtorontoevents.ca'
+        run: npx playwright test --config playwright.fullsite.config.ts --project='Desktop Chrome' --reporter=list
+
+      - name: Upload report on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: full-site-js-errors-report
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore

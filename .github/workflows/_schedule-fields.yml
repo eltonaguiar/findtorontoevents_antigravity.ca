@@ -1,0 +1,101 @@
+name: _schedule-fields (reusable)
+
+# Resolves the cron string that fired into parsed fields so downstream guards can
+# branch on hour / day-of-week instead of the raw `github.event.schedule` string.
+#
+# The old guards compared the full string ("0 14 * * 0") against crons that had been
+# shifted to "20 14 * * 0" to dodge top-of-hour congestion, so the branch never ran
+# again while the workflow stayed green. Comparing `dow == '0' && hour == '14'` is
+# immune to a minute shift, which is the only part of the expression that moves.
+#
+# Callers:
+#   jobs:
+#     schedule-fields:
+#       uses: ./.github/workflows/_schedule-fields.yml
+#       with:
+#         schedule: ${{ github.event.schedule }}
+#     guarded-job:
+#       needs: [schedule-fields]
+#       if: needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14'
+#
+# Parsing lives in scripts/schedule_fields.py - one implementation, unit-tested.
+
+on:
+  workflow_call:
+    inputs:
+      schedule:
+        description: "github.event.schedule (the cron string that triggered the run; empty on workflow_dispatch)"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      minute:
+        description: "minute field of the triggering cron"
+        value: ${{ jobs.resolve.outputs.minute }}
+      hour:
+        description: "hour field of the triggering cron"
+        value: ${{ jobs.resolve.outputs.hour }}
+      dom:
+        description: "day-of-month field"
+        value: ${{ jobs.resolve.outputs.dom }}
+      month:
+        description: "month field"
+        value: ${{ jobs.resolve.outputs.month }}
+      dow:
+        description: "day-of-week field (0/7 = Sunday)"
+        value: ${{ jobs.resolve.outputs.dow }}
+      is_sunday:
+        description: "true when the cron also fires on Sunday"
+        value: ${{ jobs.resolve.outputs.is_sunday }}
+      is_weekday:
+        description: "true when the cron also fires Mon-Fri"
+        value: ${{ jobs.resolve.outputs.is_weekday }}
+      slot:
+        description: "human-readable branch key, e.g. dow=0/hour=14"
+        value: ${{ jobs.resolve.outputs.slot }}
+      valid:
+        description: "false when no cron fired (workflow_dispatch)"
+        value: ${{ jobs.resolve.outputs.valid }}
+
+jobs:
+  resolve:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      minute: ${{ steps.parse.outputs.minute }}
+      hour: ${{ steps.parse.outputs.hour }}
+      dom: ${{ steps.parse.outputs.dom }}
+      month: ${{ steps.parse.outputs.month }}
+      dow: ${{ steps.parse.outputs.dow }}
+      is_sunday: ${{ steps.parse.outputs.is_sunday }}
+      is_weekday: ${{ steps.parse.outputs.is_weekday }}
+      slot: ${{ steps.parse.outputs.slot }}
+      valid: ${{ steps.parse.outputs.valid }}
+    steps:
+      - name: Checkout the parser
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/schedule_fields.py
+            scripts/gha_cron.py
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+          filter: blob:none
+
+      - name: Parse schedule into fields
+        id: parse
+        env:
+          SCHEDULE: ${{ inputs.schedule }}
+        run: |
+          set -euo pipefail
+          python3 scripts/schedule_fields.py --schedule "$SCHEDULE" --github-output "$GITHUB_OUTPUT"
+          {
+            echo "### Schedule resolution"
+            echo ""
+            echo "| field | value |"
+            echo "|---|---|"
+            python3 scripts/schedule_fields.py --schedule "$SCHEDULE" \
+              | while IFS='=' read -r key value; do echo "| $key | \`$value\` |"; done
+            echo ""
+            echo "Branch on \`dow\`/\`hour\` - not on the raw cron string."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -19,7 +19,9 @@ name: Growth Stock Screener Daily
 
 concurrency:
   group: growth-stock-screener-${{ github.event_name == 'push' && 'push' || 'cron' }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Dead expression: no push trigger is declared below, so
+  # `github.event_name == 'push'` was always false. Pinned to the literal.
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -30,13 +32,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -84,7 +86,7 @@ jobs:
               echo "no changes - skipping commit"
               exit 0
             fi
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git add audit_dashboard/data/growth_stock_picks.json
             git commit -m "chore(growth-screener): refresh picks [skip ci]"
             git push origin "HEAD:${GITHUB_REF_NAME}"

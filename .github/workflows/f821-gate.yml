@@ -1,0 +1,78 @@
+# Undefined-name gate (ruff F821) — pre-merge half.
+#
+# Three existing gates cannot see a name that is referenced but never bound:
+#   * ci.yml's compile step -- the file parses;
+#   * ci.yml's style step -- it only lints the .py files a push touched;
+#   * the pytest workflows -- the suites import a fraction of the modules.
+# That is how `bx_picks` in copy_trader_intel/main.py and the missing `import
+# pandas as pd` in alpha_engine/enhanced_strategies.py reached production: both
+# compiled, both were green, both raised NameError only when called.
+#
+# ci.yml runs the same tools/f821_gate.py on push to main (post-merge). This
+# workflow is the pre-merge half: it costs seconds on a Python-only diff and
+# fails the PR that introduces the undefined name.
+#
+# The check is AST-based on purpose. A regex for `for Y in` misses tuple
+# unpacking (`for a, Y in`), which binds Y just the same; ruff parses the file.
+# tests/test_copy_trader_retired_extend.py pins that pitfall.
+name: F821 undefined names
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**.py'
+      - 'tools/f821_gate.py'
+      - 'tests/test_copy_trader_retired_extend.py'
+      - 'ruff.toml'
+      - '.github/workflows/f821-gate.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**.py'
+      - 'tools/f821_gate.py'
+      - 'ruff.toml'
+      - '.github/workflows/f821-gate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: f821-gate-${{ github.ref }}
+  # Read-only lint: newest commit wins on every event.
+  cancel-in-progress: true
+
+jobs:
+  f821:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The gate reads the working tree, not history.
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install ruff
+        # A lint tool, not a runtime dependency: nothing in requirements.txt pins it.
+        run: python3 -m pip install --quiet ruff
+
+      - name: Gate -- no undefined names
+        run: python3 tools/f821_gate.py --root .
+
+      - name: Publish the boundary
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "**Undefined names (ruff F821):** whole-tree AST scan over every"
+            echo "tracked .py file. Git symlinks and the non-runnable reference"
+            echo "fragments under reports/continual_research/ are skipped. This job"
+            echo "fails on any finding; pre-existing debt is fixed, not pinned."
+          } >> "$GITHUB_STEP_SUMMARY"

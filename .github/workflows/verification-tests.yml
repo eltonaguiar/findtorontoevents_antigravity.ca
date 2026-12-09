@@ -1,4 +1,4 @@
-# Verification test gate.
+# Consistency guards.
 #
 # WHY THIS EXISTS
 # PR #1097 (merge a70bf659fd2, 2026-11-23) changed the peer-claim engine
@@ -16,14 +16,32 @@
 #      (fixed in bcefb7dd5da by treating absent evidence as refuting),
 #   3. the claim-retirement change itself (4f740be3a73, PR #1097), merged ungated.
 #
-# This is a fast, focused gate (~80 tests, ~2s) over the verification invariants
-# only. It is NOT a replacement for ci-tests.yml (the full ~747-test suite); the
-# two are deliberately separate so this gate stays sub-minute and its paths can
-# include docs/ without re-triggering the heavy suite on every docs commit.
+# WHY THE WORKFLOW IS NAMED "Consistency Guards" AND NOT "Verification Tests"
+# It runs ELEVEN files (the guard set in GUARD_FILES below, ~135 assertions, ~5 s).
+# The repo holds ~800 tests/test_*.py files and no workflow executed the other
+# ~790; a badge reading "Verification Tests / success" therefore claimed a suite
+# result it never measured (audit 2026-12-08, issue #1551). The rename makes the
+# published claim match what runs. ci-tests.yml remains the (currently red,
+# unrelated-drift) full-suite workflow; this gate is deliberately separate so it
+# stays sub-minute and its paths can include docs/ without re-triggering the
+# heavy suite on every docs commit.
 #
-# READ-ONLY BY DESIGN: this job only runs tests. It never commits, pushes,
-# comments, or otherwise writes to the repo. `permissions: contents: read`.
-name: Verification Tests
+# THE SCOPE IS MEASURED AND PUBLISHED, NOT IMPLIED
+# Step "Measure the test tree" runs `pytest --collect-only` over tests/ -- it
+# executes nothing -- and writes selected / collected / passed / deselected plus
+# every collection error into the job summary. That is the cheapest available
+# measurement of what the tree actually contains, and it surfaces the files that
+# cannot even be imported (the same files `compileall` never reaches).
+# tools/collect_test_inventory.py exists because one plain collect-only call is
+# NOT honest here: a test module that calls sys.exit() on import aborts the whole
+# pytest session and pytest then reports only the tests collected before it
+# (measured: 59 tests for a tree of >8,000). The tool records each aborting file,
+# excludes it, re-runs, and prints the aborts rather than swallowing them.
+#
+# READ-ONLY BY DESIGN: this job only runs tests and counts them. It never
+# commits, pushes, comments, or otherwise writes to the repo.
+# `permissions: contents: read`.
+name: Consistency Guards
 
 'on':
   pull_request:
@@ -70,6 +88,13 @@ name: Verification Tests
       # tests/test_edge_research_tally_consistency.py SEARCH_DIR), so a docs edit
       # can flip the tally invariant.
       - 'docs/**'
+      # The scope measurement and its own test: editing either must re-run this.
+      - 'tools/collect_test_inventory.py'
+      - 'tests/test_collect_test_inventory.py'
+      # The audit-dashboard push backoff: its floor test guards the script, so
+      # editing either must re-run the gate (a guard outside CI guards nothing).
+      - '.github/scripts/push_with_cadence_backoff.sh'
+      - 'tests/test_push_with_cadence_backoff.py'
       # Editing this gate must re-run it.
       - '.github/workflows/verification-tests.yml'
   push:
@@ -101,6 +126,10 @@ name: Verification Tests
       - 'tools/check_excluded_summary.py'
       - 'tests/test_check_excluded_summary.py'
       - 'docs/**'
+      - 'tools/collect_test_inventory.py'
+      - 'tests/test_collect_test_inventory.py'
+      - '.github/scripts/push_with_cadence_backoff.sh'
+      - 'tests/test_push_with_cadence_backoff.py'
       - '.github/workflows/verification-tests.yml'
   workflow_dispatch:
 
@@ -115,9 +144,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verification-tests:
+  consistency-guards:
+    name: Consistency guards
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # The guard set, defined ONCE. Both the pytest run and the collect-only
+      # measurement expand this variable, so the counts in the job summary can
+      # never describe a different list than the one executed.
+      # These eleven files are fast (~5 s in CI) and they guard exactly the
+      # drift class this repo keeps finding: claim polarity, capacity model,
+      # tally consistency, PMC promotion flags, dossier citations, coverage
+      # labels, coverage caveats, the excluded-cohort summary + wiring, and the
+      # audit-dashboard push backoff's cadence floor.
+      GUARD_FILES: >-
+        tests/test_verify_peer_claims.py
+        tests/test_capacity_model.py
+        tests/test_edge_research_tally_consistency.py
+        tests/test_pmc_promotion_consistency.py
+        tests/test_check_dossier_citations.py
+        tests/test_coverage_limits_doc.py
+        tests/test_dossier_coverage_caveats.py
+        tests/test_excluded_cohorts_summary.py
+        tests/test_excluded_rows_wiring.py
+        tests/test_check_excluded_summary.py
+        tests/test_push_with_cadence_backoff.py
     steps:
       - name: Checkout
         # Depth-1 clone. A full-history fetch of this ~500MB repo does not
@@ -125,7 +176,7 @@ jobs:
         # tests build their own throwaway repos in tmp_path, so they need no
         # ancestry from this checkout -- they only need an `origin/main` ref to
         # exist, which the next step provides. Submodules are not needed.
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: false
 
@@ -147,7 +198,7 @@ jobs:
           git rev-parse --verify origin/main
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -169,17 +220,64 @@ jobs:
           python3 -m pip install --quiet 'pytest>=7,<9' pymysql
           python3 -m pip install --quiet -r requirements.txt
 
-      - name: Run verification test suites
+      - name: Run the consistency guards
+        id: guards
+        # continue-on-error + an explicit exit-code capture so a guard failure
+        # cannot skip the scope measurement below. The final step re-fails the
+        # job on this code, so the gate stays blocking.
+        continue-on-error: true
         run: |
-          python3 -m pytest \
-            tests/test_verify_peer_claims.py \
-            tests/test_capacity_model.py \
-            tests/test_edge_research_tally_consistency.py \
-            tests/test_pmc_promotion_consistency.py \
-            tests/test_check_dossier_citations.py \
-            tests/test_coverage_limits_doc.py \
-            tests/test_dossier_coverage_caveats.py \
-            tests/test_excluded_cohorts_summary.py \
-            tests/test_excluded_rows_wiring.py \
-            tests/test_check_excluded_summary.py \
-            -q
+          set +e
+          python3 -m pytest $GUARD_FILES -q -p no:cacheprovider > guard.log 2>&1
+          rc=$?
+          set -e
+          cat guard.log
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+
+      - name: Measure the test tree (collect-only, nothing executed)
+        id: scope
+        # Measurement, not a gate: collection errors are the finding, and a
+        # pre-existing error must not redden the badge. The tool exits 2 only
+        # when it cannot produce a complete number (session-abort cap reached or
+        # budget exceeded); that is surfaced below as a warning, never silently.
+        continue-on-error: true
+        run: |
+          set +e
+          python3 tools/collect_test_inventory.py \
+            --collect-only tests/ \
+            --guard-file $GUARD_FILES \
+            --guard-log guard.log \
+            --json test_scope.json \
+            --summary-file "$GITHUB_STEP_SUMMARY"
+          rc=$?
+          set -e
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+          # Positive evidence that the summary was appended to, even when the
+          # tool exited 2: a measurement nobody can read is not a measurement.
+          echo "job summary now: $(wc -c < "$GITHUB_STEP_SUMMARY") bytes"
+          # Each step gets its own summary file (GitHub concatenates them for the
+          # run page), so the content must be printed HERE, in the step that
+          # wrote it -- a later step would cat an empty file.
+          echo "--- job summary (as rendered on the run page) ---"
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: Verdict
+        # The guards are the gate; the scope measurement is the published claim.
+        # Run always so both exit codes are reported even if a step above died.
+        if: always()
+        env:
+          GUARDS_RC: ${{ steps.guards.outputs.rc }}
+          SCOPE_RC: ${{ steps.scope.outputs.rc }}
+        run: |
+          guards_rc="${GUARDS_RC:-missing}"
+          scope_rc="${SCOPE_RC:-missing}"
+          echo "consistency guards exit code: ${guards_rc}"
+          echo "scope measurement exit code:  ${scope_rc}"
+          if [ "$guards_rc" != "0" ]; then
+            echo "::error::Consistency guards FAILED (pytest exit ${guards_rc}); see guard.log above."
+            exit 1
+          fi
+          if [ "$scope_rc" != "0" ]; then
+            echo "::warning::Test-scope measurement was INCOMPLETE (exit ${scope_rc}); the collected count in the summary is NOT the tree total."
+          fi
+          echo "OK: consistency guards passed; scope counts are in the job summary."

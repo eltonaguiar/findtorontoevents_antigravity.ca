@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitHub Actions tracker status</title>
+<style>
+:root{color-scheme:light dark}
+body{font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+margin:0;padding:24px;max-width:1200px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:28px 0 8px}
+.sub{opacity:.65;margin:0 0 20px}
+.cards{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+.card{border:1px solid #8884;border-radius:8px;padding:10px 14px;min-width:120px}
+.card .k{font-size:26px;font-weight:600;display:block}
+.card .l{font-size:12px;opacity:.65;text-transform:uppercase;letter-spacing:.04em}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #8883;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.03em;opacity:.7}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+td.wf{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.success{color:#17803d} .failure{color:#b42318}
+.cancelled,.timed_out,.skipped{color:#8a6d00}
+.upstream{font-size:11px;opacity:.6}
+.note{border-left:3px solid #8886;padding:2px 0 2px 12px;margin:10px 0;font-size:13px;opacity:.85}
+</style></head><body>
+<h1>GitHub Actions tracker — status</h1>
+<p class="sub">Generated 2026-12-08T12:44:07Z from <code>gha_job_tracker.sqlite3</code>. Read-only view of the
+tracker DB; conclusions come from the run metadata, findings from the mined job log text.
+A green run with findings is a run that passed while doing less than it claimed.</p>
+
+<div class="cards">
+  <div class="card"><span class="k">420</span><span class="l">workflows</span></div>
+  <div class="card"><span class="k">2192</span><span class="l">runs</span></div>
+  <div class="card"><span class="k">2495</span><span class="l">jobs</span></div>
+  <div class="card"><span class="k">2302</span><span class="l">jobs with log text</span></div>
+  <div class="card"><span class="k">363</span><span class="l">findings</span></div>
+  <div class="card"><span class="k">369/416</span><span class="l">latest runs green</span></div>
+</div>
+
+<div class="note">Latest-N window, not an archive: each workflow keeps its last
+2 runs, so a workflow absent from the tables below was not scanned in this pass.
+193 jobs have no retained log (GitHub expires them,
+API returns 410) and are <b>unverified</b>, not passing.</div>
+
+<h2>Findings by category</h2>
+<table><thead><tr><th>Category</th><th class="n">Count</th><th>Reading</th></tr></thead>
+<tbody><tr><td>http_404</td><td class='n'>103</td><td></td></tr>
+<tr><td>module_not_found</td><td class='n'>72</td><td></td></tr>
+<tr><td>missing_file</td><td class='n'>53</td><td></td></tr>
+<tr><td>http_401_403</td><td class='n'>45</td><td><span class=upstream>upstream / not a repo defect</span></td></tr>
+<tr><td>rate_limited</td><td class='n'>39</td><td><span class=upstream>upstream / not a repo defect</span></td></tr>
+<tr><td>asset_class_mismatch</td><td class='n'>25</td><td></td></tr>
+<tr><td>flaky_retry_pass</td><td class='n'>9</td><td><span class=upstream>upstream / not a repo defect</span></td></tr>
+<tr><td>symbol_lookup_failed</td><td class='n'>9</td><td></td></tr>
+<tr><td>timeout</td><td class='n'>7</td><td></td></tr>
+<tr><td>empty_result</td><td class='n'>1</td><td></td></tr></tbody></table>
+
+<h2>Inputs absent at scan time</h2>
+<div class="note">Every path below was reported by a loader as missing during the run.
+These are regenerated live-state files (<code>**/data/active_picks.json</code> is gitignored),
+so a fresh Actions checkout has none of them; the loader catches
+<code>FileNotFoundError</code>, warns, and returns an empty list — which is why the run
+can still conclude <code>success</code>.</div>
+<table><thead><tr><th>Absent input</th><th class="n">Log hits</th><th>Workflow(s)</th></tr></thead>
+<tbody><tr><td class='wf'>/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/mercury2/data/active_picks.json</td><td class='n'>9</td><td>.github/workflows/cross-aggregator.yml</td></tr>
+<tr><td class='wf'>/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/battleground/data/active_picks.json</td><td class='n'>9</td><td>.github/workflows/cross-aggregator.yml</td></tr>
+<tr><td class='wf'>/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/ml_battleground/system_a_filter/data/active_picks.json</td><td class='n'>9</td><td>.github/workflows/cross-aggregator.yml</td></tr>
+<tr><td class='wf'>/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/alpha_engine/../audit_trail/data/dashboard_payload.json</td><td class='n'>5</td><td>.github/workflows/dashboard-pick-trader.yml</td></tr>
+<tr><td class='wf'>/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/alpha_engine/data/strong_signals.json</td><td class='n'>4</td><td>.github/workflows/prediction-quality-tracker.yml</td></tr>
+<tr><td class='wf'>data/active_picks.json</td><td class='n'>4</td><td>.github/workflows/alpha-engine-live.yml</td></tr></tbody></table>
+
+<h2>Per-workflow latest run</h2>
+<table><thead><tr><th>Workflow path</th><th>Conclusion</th><th>Latest run</th>
+<th class="n">Findings</th><th>Name</th></tr></thead>
+<tbody><tr><td class='wf'>.github/workflows/2hour_challenge.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:19:44Z</td><td class='n'>0</td><td>2hour-challenge</td></tr>
+<tr><td class='wf'>.github/workflows/ab_analysis.yml</td><td class='success'>success</td><td>2026-12-08T05:21:56Z</td><td class='n'>0</td><td>A/B Analysis + Zero-PnL Audit</td></tr>
+<tr><td class='wf'>.github/workflows/academic-strategies-daily.yml</td><td class='success'>success</td><td>2026-12-07T13:19:04Z</td><td class='n'>0</td><td>Academic Strategies Daily</td></tr>
+<tr><td class='wf'>.github/workflows/actions-failure-guardian.yml</td><td class='success'>success</td><td>2026-12-08T12:29:27Z</td><td class='n'>0</td><td>actions-failure-guardian</td></tr>
+<tr><td class='wf'>.github/workflows/adaptive-trust-tuner.yml</td><td class='success'>success</td><td>2026-12-08T12:23:56Z</td><td class='n'>0</td><td>ALPHA ENGINE - Adaptive Trust Tuner</td></tr>
+<tr><td class='wf'>.github/workflows/ai-leaderboard-freshness.yml</td><td class='success'>success</td><td>2026-12-08T04:52:57Z</td><td class='n'>0</td><td>AI Leaderboard Freshness (daily FTP + data rebui</td></tr>
+<tr><td class='wf'>.github/workflows/ai-leaderboard-refresh.yml</td><td class='success'>success</td><td>2026-11-26T08:23:49Z</td><td class='n'>0</td><td>AI Leaderboard Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/ai-model-portfolios-daily.yml</td><td class='success'>success</td><td>2026-12-07T22:57:31Z</td><td class='n'>0</td><td>AI-Model Portfolios — Daily EOD</td></tr>
+<tr><td class='wf'>.github/workflows/ai-tournament-pipeline.yml</td><td class='success'>success</td><td>2026-06-04T13:12:44Z</td><td class='n'>0</td><td>AI Tournament Pipeline — Daily Picks + DB Ingest</td></tr>
+<tr><td class='wf'>.github/workflows/ai-tournament-price-tracker.yml</td><td class='success'>success</td><td>2026-12-07T23:43:06Z</td><td class='n'>0</td><td>AI Tournament Price Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/algorithm-competition-refresh.yml</td><td class='success'>success</td><td>2026-12-06T10:43:46Z</td><td class='n'>0</td><td>Algorithm Competition Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-engine-daily-picks.yml</td><td class='success'>success</td><td>2026-12-07T22:17:58Z</td><td class='n'>0</td><td>Alpha Engine  Daily Picks</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-engine-etf.yml</td><td class='success'>success</td><td>2026-12-08T12:33:45Z</td><td class='n'>0</td><td>ALPHA ENGINE - ETF Emitter</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-engine-fast.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:18:42Z</td><td class='n'>26</td><td>ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-engine-live.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:32:01Z</td><td class='n'>34</td><td>ALPHA ENGINE - Live Autonomous Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-equity-breakout.yml</td><td class='success'>success</td><td>2026-12-07T22:55:19Z</td><td class='n'>0</td><td>ALPHA ENGINE - Equity 52wk High Breakout Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-gainer-capture.yml</td><td class='success'>success</td><td>2026-12-08T12:21:55Z</td><td class='n'>0</td><td>ALPHA ENGINE Gainer Capture (15min)</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-quant-stack.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:39:49Z</td><td class='n'>0</td><td>ALPHA ENGINE - Quant Stack (KAMA + ATR + Regime)</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-trend-catcher.yml</td><td class='success'>success</td><td>2026-12-08T12:18:52Z</td><td class='n'>0</td><td>ALPHA ENGINE - Trend Catcher (4H Adaptive)</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-verify-predictions.yml</td><td class='success'>success</td><td>2026-12-08T12:20:05Z</td><td class='n'>0</td><td>ALPHA  Verify Predictions</td></tr>
+<tr><td class='wf'>.github/workflows/alpha-weekly-validation.yml</td><td class='success'>success</td><td>2026-12-07T06:46:16Z</td><td class='n'>0</td><td>Alpha Engine - Weekly Validation Suite</td></tr>
+<tr><td class='wf'>.github/workflows/analyst-tracker.yml</td><td class='success'>success</td><td>2026-12-08T12:35:15Z</td><td class='n'>12</td><td>Analyst Tracker  Top 20 Crypto Analysts</td></tr>
+<tr><td class='wf'>.github/workflows/anti-overfit-gate.yml</td><td class='success'>success</td><td>2026-12-08T05:44:23Z</td><td class='n'>0</td><td>anti-overfit-gate</td></tr>
+<tr><td class='wf'>.github/workflows/asset-class-freshness-watchdog.yml</td><td class='success'>success</td><td>2026-12-08T05:21:54Z</td><td class='n'>0</td><td>Asset Class Freshness Watchdog</td></tr>
+<tr><td class='wf'>.github/workflows/asterdex-paper-trading.yml</td><td class='success'>success</td><td>2026-12-08T12:23:10Z</td><td class='n'>0</td><td>AsterDEX Paper Trading</td></tr>
+<tr><td class='wf'>.github/workflows/audit-dashboard.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:21:59Z</td><td class='n'>0</td><td>Unified Audit Dashboard</td></tr>
+<tr><td class='wf'>.github/workflows/audit-drift-telemetry.yml</td><td class='success'>success</td><td>2026-12-08T12:38:17Z</td><td class='n'>0</td><td>Audit Drift Telemetry</td></tr>
+<tr><td class='wf'>.github/workflows/audit-frontend-manifest.yml</td><td class='success'>success</td><td>2026-12-08T12:38:17Z</td><td class='n'>0</td><td>Audit Frontend Manifest</td></tr>
+<tr><td class='wf'>.github/workflows/audit-hourly-update.yml</td><td class='success'>success</td><td>2026-12-08T12:29:52Z</td><td class='n'>0</td><td>Audit Hourly Update</td></tr>
+<tr><td class='wf'>.github/workflows/audit-impact-tracker.yml</td><td class='success'>success</td><td>2026-12-08T06:44:13Z</td><td class='n'>0</td><td>Audit Impact Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/audit3-denylist-watchdog.yml</td><td class='success'>success</td><td>2026-12-08T11:49:47Z</td><td class='n'>0</td><td>audit3 denylist watchdog</td></tr>
+<tr><td class='wf'>.github/workflows/audit3-evidence.yml</td><td class='success'>success</td><td>2026-12-07T05:43:44Z</td><td class='n'>0</td><td>audit3 evidence registry</td></tr>
+<tr><td class='wf'>.github/workflows/audit3-health.yml</td><td class='success'>success</td><td>2026-12-08T05:25:42Z</td><td class='n'>0</td><td>audit3 Health Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/audit3-ledger.yml</td><td class='success'>success</td><td>2026-12-08T12:33:28Z</td><td class='n'>4</td><td>audit3 ledger</td></tr>
+<tr><td class='wf'>.github/workflows/auto-retire-daily.yml</td><td class='success'>success</td><td>2026-12-08T09:15:10Z</td><td class='n'>0</td><td>Auto-Retire — Daily Bleeder Check</td></tr>
+<tr><td class='wf'>.github/workflows/auto-shutdown-monitor.yml</td><td class='success'>success</td><td>2026-12-08T08:18:54Z</td><td class='n'>0</td><td>Auto-Shutdown Source Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/automated-reporting.yml</td><td class='success'>success</td><td>2026-12-08T08:44:31Z</td><td class='n'>0</td><td>Automated Reporting</td></tr>
+<tr><td class='wf'>.github/workflows/autonomous_trading.yml</td><td class='success'>success</td><td>2026-12-08T08:44:53Z</td><td class='n'>0</td><td>Autonomous Trading Bot - Runs Automatically Ever</td></tr>
+<tr><td class='wf'>.github/workflows/baby-strat-forward-paper.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:34:02Z</td><td class='n'>21</td><td>Baby Strat Real Forward Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/backfill-features.yml</td><td class='success'>success</td><td>2026-12-08T04:37:29Z</td><td class='n'>0</td><td>Backfill OHLCV Features</td></tr>
+<tr><td class='wf'>.github/workflows/backfill.yml</td><td class='success'>success</td><td>2026-12-08T10:38:28Z</td><td class='n'>2</td><td>Backfill Missing Audit Trail Sources</td></tr>
+<tr><td class='wf'>.github/workflows/backtest-and-deploy.yml</td><td class='success'>success</td><td>2026-12-08T06:54:47Z</td><td class='n'>0</td><td>Run Backtests &amp; Deploy Dashboards</td></tr>
+<tr><td class='wf'>.github/workflows/backtest-trades-import.yml</td><td class='success'>success</td><td>2026-12-08T05:44:05Z</td><td class='n'>0</td><td>Backtest Trades Import (scheduled)</td></tr>
+<tr><td class='wf'>.github/workflows/backup-verify.yml</td><td class='success'>success</td><td>2026-11-26T08:24:14Z</td><td class='n'>0</td><td>Backup Restore Verification</td></tr>
+<tr><td class='wf'>.github/workflows/battle_test.yml</td><td class='success'>success</td><td>2026-06-13T01:39:52Z</td><td class='n'>0</td><td>Real-Time Battle Test - Eliminate Losers, Optimi</td></tr>
+<tr><td class='wf'>.github/workflows/battleground-mass-backtest-part2.yml</td><td class='success'>success</td><td>2026-11-26T08:24:19Z</td><td class='n'>0</td><td>Battleground Mass Backtest (Part 2 - Babies)</td></tr>
+<tr><td class='wf'>.github/workflows/battleground-mass-backtest.yml</td><td class='success'>success</td><td>2026-11-26T08:24:21Z</td><td class='n'>0</td><td>Battleground Mass Backtest</td></tr>
+<tr><td class='wf'>.github/workflows/benchmark-comparison.yml</td><td class='success'>success</td><td>2026-12-08T07:26:18Z</td><td class='n'>0</td><td>Benchmark Comparison  Daily</td></tr>
+<tr><td class='wf'>.github/workflows/bestiejob-page-qa.yml</td><td class='success'>success</td><td>2026-12-08T05:21:40Z</td><td class='n'>0</td><td>BESTIEJOB page QA</td></tr>
+<tr><td class='wf'>.github/workflows/beta-portfolio-refresh.yml</td><td class='success'>success</td><td>2026-12-01T06:34:56Z</td><td class='n'>0</td><td>Beta Portfolio Refresh (monthly)</td></tr>
+<tr><td class='wf'>.github/workflows/blacklist-reconciler.yml</td><td class='success'>success</td><td>2026-12-08T04:24:47Z</td><td class='n'>0</td><td>Blacklist Reconciler (cross-check vs live system</td></tr>
+<tr><td class='wf'>.github/workflows/bond-agent.yml</td><td class='success'>success</td><td>2026-12-07T14:05:21Z</td><td class='n'>0</td><td>Bond Agent</td></tr>
+<tr><td class='wf'>.github/workflows/branch-large-file-dup-guard.yml</td><td class='success'>success</td><td>2026-12-06T06:31:46Z</td><td class='n'>0</td><td>Branch Large File Duplicate Guard</td></tr>
+<tr><td class='wf'>.github/workflows/breakout-arena.yml</td><td class='success'>success</td><td>2026-12-08T11:53:09Z</td><td class='n'>0</td><td>Breakout Arena  3 Approaches</td></tr>
+<tr><td class='wf'>.github/workflows/bt-backtest-trades-sync.yml</td><td class='success'>success</td><td>2026-12-06T04:28:25Z</td><td class='n'>0</td><td>bt_backtest_trades cross-DB sync (DRAFT)</td></tr>
+<tr><td class='wf'>.github/workflows/buy-now-analysis.yml</td><td class='success'>success</td><td>2026-12-08T12:39:18Z</td><td class='n'>0</td><td>Buy Now Analysis &amp; Tracking</td></tr>
+<tr><td class='wf'>.github/workflows/cftc-cot-refresh.yml</td><td class='success'>success</td><td>2026-12-05T12:38:01Z</td><td class='n'>0</td><td>CFTC COT Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/check-streamer-status.yml</td><td class='success'>success</td><td>2026-12-08T10:53:45Z</td><td class='n'>0</td><td>Check Streamer Live Status</td></tr>
+<tr><td class='wf'>.github/workflows/ci-tests.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:38:19Z</td><td class='n'>6</td><td>CI Tests</td></tr>
+<tr><td class='wf'>.github/workflows/ci.yml</td><td class='success'>success</td><td>2026-12-08T12:39:15Z</td><td class='n'>0</td><td>CI</td></tr>
+<tr><td class='wf'>.github/workflows/claude-gainer-ml-live.yml</td><td class='success'>success</td><td>2026-12-08T12:31:28Z</td><td class='n'>0</td><td>Claude Gainer ML  Live Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/claude-gainer-short-term.yml</td><td class='success'>success</td><td>2026-12-08T12:22:25Z</td><td class='n'>0</td><td>Claude Gainer Short-Term Predictor</td></tr>
+<tr><td class='wf'>.github/workflows/claude-gainer-tracker.yml</td><td class='success'>success</td><td>2026-12-08T12:26:24Z</td><td class='n'>0</td><td>Claude Code Gainer ML Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/claudes-test-portfolios.yml</td><td class='success'>success</td><td>2026-12-08T12:27:58Z</td><td class='n'>0</td><td>Claude&#x27;s Test - Portfolio Manager</td></tr>
+<tr><td class='wf'>.github/workflows/clean-ledger-v2-rebuild.yml</td><td class='success'>success</td><td>2026-12-08T12:31:34Z</td><td class='n'>0</td><td>Clean Ledger v2 Rebuild</td></tr>
+<tr><td class='wf'>.github/workflows/clear-channel-command.yml</td><td class='failure'>failure</td><td>2026-11-26T18:26:08Z</td><td class='n'>0</td><td>Clear Channel Command</td></tr>
+<tr><td class='wf'>.github/workflows/closed-picks-command.yml</td><td class='success'>success</td><td>2026-11-26T18:26:12Z</td><td class='n'>0</td><td>Closed Picks Command</td></tr>
+<tr><td class='wf'>.github/workflows/coinglass-scanner.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:39:05Z</td><td class='n'>20</td><td>Coinglass DNA Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/commodities-agent.yml</td><td class='success'>success</td><td>2026-12-08T10:33:49Z</td><td class='n'>0</td><td>Commodities Agent</td></tr>
+<tr><td class='wf'>.github/workflows/conflict-marker-check.yml</td><td class='success'>success</td><td>2026-12-08T12:38:19Z</td><td class='n'>0</td><td>Conflict Marker Check</td></tr>
+<tr><td class='wf'>.github/workflows/consensus-outcome-tracker.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:05Z</td><td class='n'>0</td><td>Consensus Outcome Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/contested-pick-checker.yml</td><td class='success'>success</td><td>2026-12-08T12:35:40Z</td><td class='n'>0</td><td>Contested Pick Checker (Claude vs Antigravity)</td></tr>
+<tr><td class='wf'>.github/workflows/continuous-improvement-monitor.yml</td><td class='success'>success</td><td>2026-12-08T12:21:51Z</td><td class='n'>0</td><td>Continuous Improvement Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/conviction-picks.yml</td><td class='success'>success</td><td>2026-12-08T11:52:20Z</td><td class='n'>5</td><td>Conviction Picks Ultra-Selective Discord Alert</td></tr>
+<tr><td class='wf'>.github/workflows/copy-trader-forward-test.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:06Z</td><td class='n'>0</td><td>Copy Trader Forward Test</td></tr>
+<tr><td class='wf'>.github/workflows/copy-trader-intelligence.yml</td><td class='success'>success</td><td>2026-12-08T11:54:20Z</td><td class='n'>0</td><td>Copy Trader Intelligence  Scrape + Analyze + Tra</td></tr>
+<tr><td class='wf'>.github/workflows/copytrader-tracker.yml</td><td class='success'>success</td><td>2026-12-08T10:42:06Z</td><td class='n'>0</td><td>Copy Trader Portfolio Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/correlation-monitor.yml</td><td class='cancelled'>cancelled</td><td>2026-12-08T06:47:46Z</td><td class='n'>0</td><td>Cross-Asset Correlation Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/cross-aggregator.yml</td><td class='success'>success</td><td>2026-12-08T12:22:37Z</td><td class='n'>27</td><td>Cross-System Signal Aggregator</td></tr>
+<tr><td class='wf'>.github/workflows/cross-db-audit.yml</td><td class='success'>success</td><td>2026-12-08T06:22:48Z</td><td class='n'>0</td><td>Cross-DB Strategy Consistency Audit</td></tr>
+<tr><td class='wf'>.github/workflows/crypto-intraday-sim.yml</td><td class='success'>success</td><td>2026-12-08T12:21:32Z</td><td class='n'>3</td><td>crypto intraday sim</td></tr>
+<tr><td class='wf'>.github/workflows/crypto-ml-tracker.yml</td><td class='success'>success</td><td>2026-12-08T11:48:08Z</td><td class='n'>0</td><td>Crypto Gainer ML Live Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/crypto-ohlcv-refresh.yml</td><td class='success'>success</td><td>2026-12-08T08:55:41Z</td><td class='n'>0</td><td>crypto-ohlcv refresh</td></tr>
+<tr><td class='wf'>.github/workflows/crypto-smart-picks.yml</td><td class='success'>success</td><td>2026-12-08T10:43:23Z</td><td class='n'>0</td><td>CRYPTO SMART PICKS - Portfolio A/B/C/D Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/crypto-test-portfolios.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:35:06Z</td><td class='n'>0</td><td>Crypto Test Portfolios</td></tr>
+<tr><td class='wf'>.github/workflows/crypto-winner-scan.yml</td><td class='success'>success</td><td>2026-12-08T12:18:45Z</td><td class='n'>0</td><td>Crypto Winner Scanner  Auto Scan</td></tr>
+<tr><td class='wf'>.github/workflows/daily-feed-summary.yml</td><td class='success'>success</td><td>2026-12-08T10:43:39Z</td><td class='n'>0</td><td>Daily Feed Summary</td></tr>
+<tr><td class='wf'>.github/workflows/daily-miracle-scan.yml</td><td class='success'>success</td><td>2026-12-07T23:05:41Z</td><td class='n'>0</td><td>Daily Miracle DayTrades Scan</td></tr>
+<tr><td class='wf'>.github/workflows/daily-picks-snapshot.yml</td><td class='success'>success</td><td>2026-12-07T22:11:37Z</td><td class='n'>0</td><td>Daily Picks Snapshot  Crypto, Forex &amp; Stocks</td></tr>
+<tr><td class='wf'>.github/workflows/daily-prices-yf-refresh.yml</td><td class='success'>success</td><td>2026-12-08T08:36:17Z</td><td class='n'>0</td><td>Daily Prices yfinance Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/daily-scrutiny-engine.yml</td><td class='success'>success</td><td>2026-12-08T07:41:01Z</td><td class='n'>0</td><td>Daily Per-Class Scrutiny Engine</td></tr>
+<tr><td class='wf'>.github/workflows/daily-stock-refresh.yml</td><td class='success'>success</td><td>2026-12-07T22:43:12Z</td><td class='n'>0</td><td>Daily Stock Data Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/daily-top-picks-filter.yml</td><td class='success'>success</td><td>2026-12-08T12:29:57Z</td><td class='n'>0</td><td>Daily Top-Picks Filter</td></tr>
+<tr><td class='wf'>.github/workflows/daily_runs.yml</td><td class='success'>success</td><td>2026-12-08T00:35:23Z</td><td class='n'>0</td><td>Daily Runs</td></tr>
+<tr><td class='wf'>.github/workflows/darwin-evolution.yml</td><td class='success'>success</td><td>2026-12-08T11:50:32Z</td><td class='n'>0</td><td>DARWIN ENGINE - DNA Evolution Pipeline</td></tr>
+<tr><td class='wf'>.github/workflows/dashboard-pick-trader.yml</td><td class='success'>success</td><td>2026-12-08T11:41:34Z</td><td class='n'>5</td><td>Dashboard Pick Trader</td></tr>
+<tr><td class='wf'>.github/workflows/data-pipeline-test.yml</td><td class='success'>success</td><td>2026-12-08T12:19:46Z</td><td class='n'>3</td><td>Data Pipeline Reliability Test</td></tr>
+<tr><td class='wf'>.github/workflows/db-backup-email.yml</td><td class='success'>success</td><td>2026-12-08T04:36:57Z</td><td class='n'>0</td><td>FINDTORONTOEVENTS.CA Database Backups</td></tr>
+<tr><td class='wf'>.github/workflows/db-credentials-test.yml</td><td class='success'>success</td><td>2026-11-26T05:45:38Z</td><td class='n'>0</td><td>DB Credentials Test</td></tr>
+<tr><td class='wf'>.github/workflows/db-freshness-guardian.yml</td><td class='success'>success</td><td>2026-12-08T12:22:39Z</td><td class='n'>0</td><td>DB Freshness Guardian</td></tr>
+<tr><td class='wf'>.github/workflows/db-password-leak-guard.yml</td><td class='success'>success</td><td>2026-12-08T12:38:19Z</td><td class='n'>0</td><td>DB Password Leak Guard</td></tr>
+<tr><td class='wf'>.github/workflows/db-sync-bidirectional.yml</td><td class='success'>success</td><td>2026-12-08T08:43:15Z</td><td class='n'>0</td><td>DB Sync: Bi-directional User Data</td></tr>
+<tr><td class='wf'>.github/workflows/db-sync-to-mirror.yml</td><td class='success'>success</td><td>2026-12-08T07:05:27Z</td><td class='n'>0</td><td>DB Sync: findtorontoevents.ca  torontoevent.net</td></tr>
+<tr><td class='wf'>.github/workflows/deals-refresh.yml</td><td class='success'>success</td><td>2026-12-07T14:41:58Z</td><td class='n'>0</td><td>Deals &amp; Freebies  Verify &amp; Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/decile-separation-test.yml</td><td class='success'>success</td><td>2026-12-08T06:51:46Z</td><td class='n'>0</td><td>Decile Separation Test</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-alpha-dashboard.yml</td><td class='success'>success</td><td>2026-11-26T17:11:26Z</td><td class='n'>1</td><td>Deploy Alpha Engine Dashboard</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-battleground-ftp.yml</td><td class='success'>success</td><td>2026-12-08T12:11:34Z</td><td class='n'>0</td><td>Deploy Battleground to FTP</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-bestiejob-page.yml</td><td class='success'>success</td><td>2026-11-26T08:25:05Z</td><td class='n'>0</td><td>Deploy BESTIEJOB page</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-competition-to-site.yml</td><td class='success'>success</td><td>2026-12-08T12:36:23Z</td><td class='n'>0</td><td>Deploy Competition to Live Site</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-fc-api-env-godaddy.yml</td><td class='success'>success</td><td>2026-11-26T08:25:07Z</td><td class='n'>1</td><td>Deploy fc/api/.env to GoDaddy (torontoevent.net)</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-fc-api-hotfix.yml</td><td class='success'>success</td><td>2026-11-26T08:25:10Z</td><td class='n'>1</td><td>Deploy FC API Hotfix (3 domains)</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-fc-frontend.yml</td><td class='success'>success</td><td>2026-11-26T17:11:32Z</td><td class='n'>1</td><td>Deploy FavCreators Frontend (/fc/)</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-findcryptopairs-ftp.yml</td><td class='success'>success</td><td>2026-12-08T12:31:12Z</td><td class='n'>0</td><td>Deploy FindCryptoPairs to FTP</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-friendtracker.yml</td><td class='success'>success</td><td>2026-11-26T16:56:26Z</td><td class='n'>0</td><td>Deploy FriendTracker</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-fte-events-json.yml</td><td class='success'>success</td><td>2026-12-08T05:08:55Z</td><td class='n'>0</td><td>Deploy findtorontoevents.ca next/events.json</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-fte-index.yml</td><td class='success'>success</td><td>2026-12-08T05:08:55Z</td><td class='n'>0</td><td>Deploy findtorontoevents.ca core site</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-fte-integrations.yml</td><td class='success'>success</td><td>2026-11-26T22:45:23Z</td><td class='n'>0</td><td>Deploy findtorontoevents.ca integrations page</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-movies-status-oracle.yml</td><td class='success'>success</td><td>2026-12-02T09:17:11Z</td><td class='n'>0</td><td>Deploy MOVIESHOWS3 Status Oracle (one file)</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-movieshows-all.yml</td><td class='success'>success</td><td>2026-12-08T06:54:45Z</td><td class='n'>0</td><td>Deploy MOVIESHOWS2 + MOVIESHOWS3 (All 3 Domains)</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-movieshows2.yml</td><td class='success'>success</td><td>2026-11-26T08:03:57Z</td><td class='n'>0</td><td>Deploy MOVIESHOWS2 API</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-movieshows3-hotfix.yml</td><td class='success'>success</td><td>2026-11-26T07:45:03Z</td><td class='n'>0</td><td>Deploy MOVIESHOWS3 Hotfix</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-riseoftheclaw.yml</td><td class='success'>success</td><td>2026-12-08T12:19:17Z</td><td class='n'>36</td><td>Deploy Rise of the Claw Dashboard</td></tr>
+<tr><td class='wf'>.github/workflows/deploy-vetted-picks.yml</td><td class='success'>success</td><td>2026-12-08T08:49:02Z</td><td class='n'>0</td><td>Deploy Vetted Master-Picks</td></tr>
+<tr><td class='wf'>.github/workflows/discord-bot.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:19:40Z</td><td class='n'>0</td><td>Discord Bot  Persistent</td></tr>
+<tr><td class='wf'>.github/workflows/discord-heartbeat.yml</td><td class='success'>success</td><td>2026-12-08T12:21:52Z</td><td class='n'>0</td><td>Discord Channel Heartbeat</td></tr>
+<tr><td class='wf'>.github/workflows/discord-token-selftest.yml</td><td class='success'>success</td><td>2026-11-26T08:25:21Z</td><td class='n'>0</td><td>Discord Token Selftest</td></tr>
+<tr><td class='wf'>.github/workflows/discord_status.yml</td><td class='success'>success</td><td>2026-12-08T12:40:10Z</td><td class='n'>0</td><td>ANTIGRAVITY ML  Hourly Discord Status + Picks (D</td></tr>
+<tr><td class='wf'>.github/workflows/dispatch-registry-changed.yml</td><td class='success'>success</td><td>2026-12-08T06:39:10Z</td><td class='n'>0</td><td>dispatch fte-registry-changed</td></tr>
+<tr><td class='wf'>.github/workflows/dna-mutation-cycle.yml</td><td class='success'>success</td><td>2026-12-08T05:16:50Z</td><td class='n'>0</td><td>DNA Mutation Cycle</td></tr>
+<tr><td class='wf'>.github/workflows/dna_strategy_pipeline.yml</td><td class='success'>success</td><td>2026-12-08T12:35:05Z</td><td class='n'>0</td><td>DNA Strategy Pipeline</td></tr>
+<tr><td class='wf'>.github/workflows/dxy-state-update.yml</td><td class='success'>success</td><td>2026-12-07T13:55:54Z</td><td class='n'>0</td><td>DXY State Update</td></tr>
+<tr><td class='wf'>.github/workflows/dynamic-alpha-engine.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:33:02Z</td><td class='n'>0</td><td>ALPHA ENGINE - Dynamic Runner (Cloud or Local)</td></tr>
+<tr><td class='wf'>.github/workflows/dynamic-universe.yml</td><td class='success'>success</td><td>2026-12-08T12:22:50Z</td><td class='n'>0</td><td>Dynamic Universe Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/edge-decay-check.yml</td><td class='success'>success</td><td>2026-12-08T07:14:50Z</td><td class='n'>0</td><td>Edge decay monitor</td></tr>
+<tr><td class='wf'>.github/workflows/edge-stability-daily.yml</td><td class='success'>success</td><td>2026-12-08T01:24:52Z</td><td class='n'>0</td><td>Edge stability refresh</td></tr>
+<tr><td class='wf'>.github/workflows/edge-stability-refresh.yml</td><td class='success'>success</td><td>2026-12-08T00:44:24Z</td><td class='n'>0</td><td>Edge stability refresh</td></tr>
+<tr><td class='wf'>.github/workflows/ema-retracement-scan.yml</td><td class='success'>success</td><td>2026-12-08T11:47:25Z</td><td class='n'>0</td><td>EMA Retracement Mean Reversion Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/enhanced-ml-crypto.yml</td><td class='success'>success</td><td>2026-12-08T10:39:53Z</td><td class='n'>0</td><td>Enhanced ML Crypto Train &amp; Predict</td></tr>
+<tr><td class='wf'>.github/workflows/eq-forward-tracker.yml</td><td class='failure'>failure</td><td>2026-12-08T05:48:36Z</td><td class='n'>0</td><td>EQ forward tracker (EQ-04/EQ-05)</td></tr>
+<tr><td class='wf'>.github/workflows/equities-agent.yml</td><td class='success'>success</td><td>2026-12-07T21:17:38Z</td><td class='n'>0</td><td>Equities &amp; Stocks Agent</td></tr>
+<tr><td class='wf'>.github/workflows/etf-agent.yml</td><td class='success'>success</td><td>2026-12-08T05:15:38Z</td><td class='n'>0</td><td>ETF Agent</td></tr>
+<tr><td class='wf'>.github/workflows/etf-bond-scanner.yml</td><td class='success'>success</td><td>2026-12-07T14:34:17Z</td><td class='n'>0</td><td>ETF &amp; Bond Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/etf-forward-tracker.yml</td><td class='failure'>failure</td><td>2026-12-08T05:44:23Z</td><td class='n'>0</td><td>ETF forward tracker (ET-02/03/04/05/07)</td></tr>
+<tr><td class='wf'>.github/workflows/etf-trend-forward-month-end.yml</td><td class='success'>success</td><td>2026-12-05T22:42:52Z</td><td class='n'>0</td><td>ETF Trend Forward Clock (month-end)</td></tr>
+<tr><td class='wf'>.github/workflows/fast-stocks-competition.yml</td><td class='success'>success</td><td>2026-11-26T18:26:27Z</td><td class='n'>0</td><td>Fast Stocks Competition  High Frequency Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/fc-crypto-pro.yml</td><td class='success'>success</td><td>2026-12-08T10:57:10Z</td><td class='n'>0</td><td>FC-CRYPTO PRO Top Actionable Picks</td></tr>
+<tr><td class='wf'>.github/workflows/feature-signals-hourly.yml</td><td class='success'>success</td><td>2026-12-08T08:30:44Z</td><td class='n'>0</td><td>Feature Signals — Non-LLM Emitters</td></tr>
+<tr><td class='wf'>.github/workflows/feature-stability-check.yml</td><td class='success'>success</td><td>2026-12-07T06:46:19Z</td><td class='n'>0</td><td>Feature Stability Check (Weekly)</td></tr>
+<tr><td class='wf'>.github/workflows/feed-health.yml</td><td class='success'>success</td><td>2026-12-08T11:39:58Z</td><td class='n'>0</td><td>Feed Health Check</td></tr>
+<tr><td class='wf'>.github/workflows/fetch-movies-v3.yml</td><td class='success'>success</td><td>2026-12-08T09:15:43Z</td><td class='n'>0</td><td>Refresh Movies Databases (50webs + GoDaddy)</td></tr>
+<tr><td class='wf'>.github/workflows/fetch-movies.yml</td><td class='success'>success</td><td>2026-11-26T07:43:43Z</td><td class='n'>0</td><td>Fetch New Movies &amp; TV Shows (Manual)</td></tr>
+<tr><td class='wf'>.github/workflows/fix-battleground.yml</td><td class='success'>success</td><td>2026-12-08T07:27:27Z</td><td class='n'>0</td><td>Fix Battleground Deployment</td></tr>
+<tr><td class='wf'>.github/workflows/fix-ghost-cards.yml</td><td class='success'>success</td><td>2026-11-26T08:26:28Z</td><td class='n'>0</td><td>Fix Ghost Cards &amp; Thumbnails  All Sites</td></tr>
+<tr><td class='wf'>.github/workflows/forex-agent.yml</td><td class='success'>success</td><td>2026-12-08T08:30:57Z</td><td class='n'>0</td><td>Forex Agent</td></tr>
+<tr><td class='wf'>.github/workflows/forex-smart-picks.yml</td><td class='success'>success</td><td>2026-12-08T12:19:56Z</td><td class='n'>0</td><td>Forex Smart Picks Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/forward-benchmark-ledger.yml</td><td class='success'>success</td><td>2026-12-08T08:52:47Z</td><td class='n'>0</td><td>Forward Benchmark Ledger Refresh (Daily)</td></tr>
+<tr><td class='wf'>.github/workflows/forward-ledger-sync.yml</td><td class='success'>success</td><td>2026-12-08T05:39:26Z</td><td class='n'>0</td><td>Forward Ledger — daily sync</td></tr>
+<tr><td class='wf'>.github/workflows/forward-observations-ingest.yml</td><td class='success'>success</td><td>2026-12-08T06:47:18Z</td><td class='n'>0</td><td>forward observations ingest</td></tr>
+<tr><td class='wf'>.github/workflows/forward-signal-scanner.yml</td><td class='success'>success</td><td>2026-12-08T10:47:13Z</td><td class='n'>0</td><td>Forward Signal Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/forward-test-new-strategies.yml</td><td class='success'>success</td><td>2026-12-08T06:48:02Z</td><td class='n'>0</td><td>Forward-Test New Strategies Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/forward-tracking-v2.yml</td><td class='success'>success</td><td>2026-12-08T12:35:03Z</td><td class='n'>8</td><td>Forward Trade Tracking v2</td></tr>
+<tr><td class='wf'>.github/workflows/forward_test.yml</td><td class='success'>success</td><td>2026-12-08T08:44:18Z</td><td class='n'>0</td><td>Forward Test - Strategy Validation</td></tr>
+<tr><td class='wf'>.github/workflows/fred-macro-refresh.yml</td><td class='success'>success</td><td>2026-12-08T07:02:55Z</td><td class='n'>0</td><td>FRED Macro Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/full-suite-timing.yml</td><td class='success'>success</td><td>2026-12-08T06:51:55Z</td><td class='n'>0</td><td>Full Suite Timing (non-blocking)</td></tr>
+<tr><td class='wf'>.github/workflows/funding-rate-collector.yml</td><td class='success'>success</td><td>2026-12-08T00:52:07Z</td><td class='n'>0</td><td>Funding-Rate Archive Collector</td></tr>
+<tr><td class='wf'>.github/workflows/futures-agent.yml</td><td class='success'>success</td><td>2026-12-07T22:59:48Z</td><td class='n'>0</td><td>Futures Agent</td></tr>
+<tr><td class='wf'>.github/workflows/fx-cost-overlap.yml</td><td class='success'>success</td><td>2026-12-07T16:02:04Z</td><td class='n'>0</td><td>fx-cost-overlap</td></tr>
+<tr><td class='wf'>.github/workflows/gainer-predictor.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:36:51Z</td><td class='n'>0</td><td>Gainer Predictor Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/gate-config-emit.yml</td><td class='success'>success</td><td>2026-12-08T05:20:39Z</td><td class='n'>0</td><td>Gate Config Emit</td></tr>
+<tr><td class='wf'>.github/workflows/genome-daily-pipeline.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:19:24Z</td><td class='n'>0</td><td>DNA Genome Daily Pipeline</td></tr>
+<tr><td class='wf'>.github/workflows/genome-evolution.yml</td><td class='success'>success</td><td>2026-12-06T06:49:32Z</td><td class='n'>0</td><td>Strategy Genome Evolution</td></tr>
+<tr><td class='wf'>.github/workflows/gha-failure-digest.yml</td><td class='success'>success</td><td>2026-12-08T10:39:28Z</td><td class='n'>0</td><td>GHA Failure Digest</td></tr>
+<tr><td class='wf'>.github/workflows/gha-health-audit.yml</td><td class='success'>success</td><td>2026-12-08T08:39:33Z</td><td class='n'>0</td><td>gha-health-audit</td></tr>
+<tr><td class='wf'>.github/workflows/gha-quality-framework.yml</td><td class='failure'>failure</td><td>2026-12-08T12:22:58Z</td><td class='n'>0</td><td>gha-quality-framework</td></tr>
+<tr><td class='wf'>.github/workflows/gha-queue-audit.yml</td><td class='success'>success</td><td>2026-12-08T12:25:23Z</td><td class='n'>0</td><td>GHA queue &amp; duration audit</td></tr>
+<tr><td class='wf'>.github/workflows/gha-skipped-run-gate.yml</td><td class='success'>success</td><td>2026-12-08T12:31:40Z</td><td class='n'>1</td><td>GHA Skipped-Run Gate</td></tr>
+<tr><td class='wf'>.github/workflows/gha-stale-workflows-audit.yml</td><td class='success'>success</td><td>2026-12-08T05:16:29Z</td><td class='n'>0</td><td>GHA stale workflows audit</td></tr>
+<tr><td class='wf'>.github/workflows/gha-summary-report.yml</td><td class='failure'>failure</td><td>2026-12-08T06:52:50Z</td><td class='n'>0</td><td>gha-summary-report</td></tr>
+<tr><td class='wf'>.github/workflows/gha-workflow-audit.yml</td><td class='success'>success</td><td>2026-12-08T06:44:14Z</td><td class='n'>0</td><td>gha-workflow-audit</td></tr>
+<tr><td class='wf'>.github/workflows/gha-workflow-census.yml</td><td class='success'>success</td><td>2026-12-08T12:26:08Z</td><td class='n'>0</td><td>GHA Workflow Census</td></tr>
+<tr><td class='wf'>.github/workflows/ghcopilot-paper-monitor.yml</td><td class='success'>success</td><td>2026-12-08T12:31:23Z</td><td class='n'>0</td><td>GHCOPILOT prospective paper monitor</td></tr>
+<tr><td class='wf'>.github/workflows/goldmine-tracker.yml</td><td class='success'>success</td><td>2026-12-08T07:39:25Z</td><td class='n'>0</td><td>Goldmine Tracker - Archive &amp; Maintain</td></tr>
+<tr><td class='wf'>.github/workflows/growth-stock-screener-daily.yml</td><td class='success'>success</td><td>2026-12-07T14:33:24Z</td><td class='n'>0</td><td>Growth Stock Screener Daily</td></tr>
+<tr><td class='wf'>.github/workflows/guard-bare-git-add.yml</td><td class='success'>success</td><td>2026-12-08T12:39:15Z</td><td class='n'>0</td><td>guard-bare-git-add</td></tr>
+<tr><td class='wf'>.github/workflows/guard-ops-workflows.yml</td><td class='success'>success</td><td>2026-12-02T18:06:53Z</td><td class='n'>0</td><td>guard-ops-workflows</td></tr>
+<tr><td class='wf'>.github/workflows/h004-backtest.yml</td><td class='success'>success</td><td>2026-12-07T06:34:24Z</td><td class='n'>0</td><td>H-004 — Inventory Surprise + Roll Yield Backtest</td></tr>
+<tr><td class='wf'>.github/workflows/h103-forward-logger.yml</td><td class='success'>success</td><td>2026-12-01T14:34:12Z</td><td class='n'>0</td><td>H-103 Forward Logger</td></tr>
+<tr><td class='wf'>.github/workflows/hc-parity.yml</td><td class='success'>success</td><td>2026-12-07T22:57:16Z</td><td class='n'>0</td><td>HC Evaluator Parity Test</td></tr>
+<tr><td class='wf'>.github/workflows/hierarchical-bayes.yml</td><td class='success'>success</td><td>2026-12-08T02:28:40Z</td><td class='n'>0</td><td>Hierarchical Bayesian Edge Update</td></tr>
+<tr><td class='wf'>.github/workflows/hindsight-learner.yml</td><td class='success'>success</td><td>2026-12-08T12:23:38Z</td><td class='n'>0</td><td>Hindsight Learner  Hourly Winner Analysis</td></tr>
+<tr><td class='wf'>.github/workflows/hoffman-tracker.yml</td><td class='success'>success</td><td>2026-12-08T12:23:32Z</td><td class='n'>0</td><td>Hoffman IRB Strategy Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/honest-kill-switch.yml</td><td class='success'>success</td><td>2026-12-08T00:53:46Z</td><td class='n'>0</td><td>Honest Kill Switch</td></tr>
+<tr><td class='wf'>.github/workflows/hourly-master-picks.yml</td><td class='success'>success</td><td>2026-12-08T11:48:19Z</td><td class='n'>0</td><td>Hourly Master Picks to Discord</td></tr>
+<tr><td class='wf'>.github/workflows/hub-sync.yml</td><td class='success'>success</td><td>2026-12-08T12:19:37Z</td><td class='n'>0</td><td>Hub Data Sync</td></tr>
+<tr><td class='wf'>.github/workflows/hypothesis-registry-guard.yml</td><td class='success'>success</td><td>2026-12-08T05:21:52Z</td><td class='n'>0</td><td>hypothesis-registry-guard</td></tr>
+<tr><td class='wf'>.github/workflows/hyro-bridge-regen.yml</td><td class='success'>success</td><td>2026-12-08T05:31:46Z</td><td class='n'>0</td><td>Hyro Quan Bridge Regen</td></tr>
+<tr><td class='wf'>.github/workflows/hyro-daily.yml</td><td class='success'>success</td><td>2026-12-07T13:09:08Z</td><td class='n'>0</td><td>Hyro daily (filter + backtest)</td></tr>
+<tr><td class='wf'>.github/workflows/incidents-enhancements-nightly.yml</td><td class='success'>success</td><td>2026-12-08T04:54:55Z</td><td class='n'>0</td><td>Incidents + Enhancements — Nightly Page Render</td></tr>
+<tr><td class='wf'>.github/workflows/incubator-pipeline.yml</td><td class='success'>success</td><td>2026-12-08T06:52:55Z</td><td class='n'>0</td><td>Incubator Pipeline  Strategy Graduation</td></tr>
+<tr><td class='wf'>.github/workflows/incubator-strategies.yml</td><td class='success'>success</td><td>2026-12-08T10:54:14Z</td><td class='n'>0</td><td>ALPHA ENGINE - Incubator Strategies</td></tr>
+<tr><td class='wf'>.github/workflows/index-creator-content.yml</td><td class='success'>success</td><td>2026-12-08T03:50:34Z</td><td class='n'>0</td><td>Index All Creator Content</td></tr>
+<tr><td class='wf'>.github/workflows/insider-trades-refresh.yml</td><td class='success'>success</td><td>2026-12-07T12:09:48Z</td><td class='n'>0</td><td>Insider Trades Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/kalshi-snapshot.yml</td><td class='success'>success</td><td>2026-12-08T12:31:33Z</td><td class='n'>0</td><td>Kalshi snapshot (sports markets cache)</td></tr>
+<tr><td class='wf'>.github/workflows/kimi-feb172026-live.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:39:38Z</td><td class='n'>1</td><td>KIMI_FEB172026 - Live Trading System</td></tr>
+<tr><td class='wf'>.github/workflows/kimi-fetch-movies.yml</td><td class='success'>success</td><td>2026-11-26T07:40:12Z</td><td class='n'>0</td><td>Kimi Fetch Movies/TV (Manual)</td></tr>
+<tr><td class='wf'>.github/workflows/kimi-goldmine-collector.yml</td><td class='success'>success</td><td>2026-12-08T12:20:23Z</td><td class='n'>2</td><td>KIMI Goldmine Data Collection</td></tr>
+<tr><td class='wf'>.github/workflows/live-monitor-refresh.yml</td><td class='success'>success</td><td>2026-12-08T11:46:01Z</td><td class='n'>0</td><td>Live Trading Monitor  Auto Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/live_spike_trading.yml</td><td class='success'>success</td><td>2026-12-08T10:43:41Z</td><td class='n'>0</td><td>LIVE SPIKE TRADING - Autonomous Crypto Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/live_tracker.yml</td><td class='success'>success</td><td>2026-12-08T12:31:31Z</td><td class='n'>0</td><td>Live Picks Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/live_trading.yml</td><td class='success'>success</td><td>2026-12-08T12:11:58Z</td><td class='n'>0</td><td>Live Trading Bot</td></tr>
+<tr><td class='wf'>.github/workflows/live_trading_canada.yml</td><td class='success'>success</td><td>2026-12-08T12:22:48Z</td><td class='n'>0</td><td>Live Trading Bot - Canada Edition</td></tr>
+<tr><td class='wf'>.github/workflows/low-score-tracker.yml</td><td class='success'>success</td><td>2026-12-08T12:25:41Z</td><td class='n'>0</td><td>Low-Score Winner Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/luxalgo-signals.yml</td><td class='success'>success</td><td>2026-12-08T11:41:41Z</td><td class='n'>0</td><td>LuxAlgo Signal Generator</td></tr>
+<tr><td class='wf'>.github/workflows/macd-rsi-m048-shadow-daily.yml</td><td class='success'>success</td><td>2026-12-07T23:23:34Z</td><td class='n'>0</td><td>macd_rsi_m048 Shadow Generator</td></tr>
+<tr><td class='wf'>.github/workflows/market_beating.yml</td><td class='success'>success</td><td>2026-12-08T10:49:23Z</td><td class='n'>0</td><td>Market Beating System - Crypto &amp; Forex Priority</td></tr>
+<tr><td class='wf'>.github/workflows/masking-policy-lint.yml</td><td class='success'>success</td><td>2026-12-08T12:38:19Z</td><td class='n'>0</td><td>masking-policy-lint</td></tr>
+<tr><td class='wf'>.github/workflows/master-automation-scheduler.yml</td><td class='success'>success</td><td>2026-12-08T12:23:04Z</td><td class='n'>4</td><td>Master Automation Scheduler</td></tr>
+<tr><td class='wf'>.github/workflows/master-picks-health.yml</td><td class='success'>success</td><td>2026-12-08T08:55:33Z</td><td class='n'>0</td><td>Master-Picks Health Score</td></tr>
+<tr><td class='wf'>.github/workflows/mega-mutation-tracker.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:39Z</td><td class='n'>0</td><td>Mega Mutation Live Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/meme-scanner-v2.yml</td><td class='success'>success</td><td>2026-12-08T12:34:59Z</td><td class='n'>0</td><td>Meme Coin Scanner v2  Fixed &amp; Monitored</td></tr>
+<tr><td class='wf'>.github/workflows/meme-scanner.yml</td><td class='success'>success</td><td>2026-12-08T12:19:13Z</td><td class='n'>0</td><td>Meme Coin Scanner Auto Scan &amp; Resolve</td></tr>
+<tr><td class='wf'>.github/workflows/mercury2-retrain.yml</td><td class='success'>success</td><td>2026-12-06T02:38:32Z</td><td class='n'>0</td><td>Mercury 2  Weekly Retrain</td></tr>
+<tr><td class='wf'>.github/workflows/mercury2-scan.yml</td><td class='success'>success</td><td>2026-12-08T11:47:15Z</td><td class='n'>0</td><td>Mercury 2  Signal Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/meta-strategy.yml</td><td class='success'>success</td><td>2026-12-08T12:28:47Z</td><td class='n'>0</td><td>Meta-Strategy Permutation Engine</td></tr>
+<tr><td class='wf'>.github/workflows/mirror-site.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:32:10Z</td><td class='n'>0</td><td>Mirror: findtorontoevents.ca  torontoevent.net</td></tr>
+<tr><td class='wf'>.github/workflows/missed-opportunity-scan.yml</td><td class='success'>success</td><td>2026-12-08T12:31:36Z</td><td class='n'>0</td><td>Missed Opportunity Analyzer Hourly Self-Improvem</td></tr>
+<tr><td class='wf'>.github/workflows/ml-battleground-f.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:38:32Z</td><td class='n'>4</td><td>ML Battleground System F (Claws of Doom)</td></tr>
+<tr><td class='wf'>.github/workflows/ml-battleground-retrain.yml</td><td class='success'>success</td><td>2026-12-08T04:30:16Z</td><td class='n'>0</td><td>ML Battleground Daily Retrain</td></tr>
+<tr><td class='wf'>.github/workflows/ml-feedback-loop.yml</td><td class='success'>success</td><td>2026-12-08T12:25:38Z</td><td class='n'>0</td><td>ML Feedback Loop</td></tr>
+<tr><td class='wf'>.github/workflows/ml-feedback-retrain.yml</td><td class='success'>success</td><td>2026-12-08T12:22:54Z</td><td class='n'>0</td><td>ML Feedback Retrain  Learn from Closed Trades</td></tr>
+<tr><td class='wf'>.github/workflows/ml-forward-test.yml</td><td class='success'>success</td><td>2026-12-08T08:57:26Z</td><td class='n'>0</td><td>ML Forward Test 1745 Models</td></tr>
+<tr><td class='wf'>.github/workflows/ml-gatekeeper-train-ab.yml</td><td class='success'>success</td><td>2026-12-07T19:46:36Z</td><td class='n'>0</td><td>ML Gatekeeper Train A/B (Phase D)</td></tr>
+<tr><td class='wf'>.github/workflows/ml-health-monitor.yml</td><td class='success'>success</td><td>2026-12-08T12:33:25Z</td><td class='n'>0</td><td>ML System Health Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/ml-model-autotraining.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:41:03Z</td><td class='n'>0</td><td>ML Model Auto-Training</td></tr>
+<tr><td class='wf'>.github/workflows/ml-monthly-retrain.yml</td><td class='success'>success</td><td>2026-12-01T04:57:37Z</td><td class='n'>0</td><td>ML Monthly Full Retrain</td></tr>
+<tr><td class='wf'>.github/workflows/ml-staleness-watchdog.yml</td><td class='success'>success</td><td>2026-12-08T12:36:49Z</td><td class='n'>0</td><td>ML Model Staleness Watchdog</td></tr>
+<tr><td class='wf'>.github/workflows/ml-strategy-reviver.yml</td><td class='success'>success</td><td>2026-12-08T12:18:10Z</td><td class='n'>0</td><td>ML Strategy Reviver Bridge &amp; Standalone</td></tr>
+<tr><td class='wf'>.github/workflows/model-picks-emission.yml</td><td class='success'>success</td><td>2026-12-08T01:28:13Z</td><td class='n'>1</td><td>Model Picks Emission (finpredict-v4 tactical all</td></tr>
+<tr><td class='wf'>.github/workflows/momentum-catcher.yml</td><td class='success'>success</td><td>2026-12-08T12:22:10Z</td><td class='n'>0</td><td>MOMENTUM CATCHER - Real-time Pump Detector</td></tr>
+<tr><td class='wf'>.github/workflows/momentum-scanner.yml</td><td class='success'>success</td><td>2026-12-08T08:43:41Z</td><td class='n'>0</td><td>MOMENTUM SCALP SCANNER - Dynamic Universe Expans</td></tr>
+<tr><td class='wf'>.github/workflows/momentum-tracker.yml</td><td class='success'>success</td><td>2026-12-08T11:53:11Z</td><td class='n'>0</td><td>MOMENTUM TRACKER - Real-Time Gainer Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/money-ready-registry-gate.yml</td><td class='success'>success</td><td>2026-12-08T12:18:29Z</td><td class='n'>0</td><td>Money-Ready Registry Gate</td></tr>
+<tr><td class='wf'>.github/workflows/money-ready-snapshot.yml</td><td class='cancelled'>cancelled</td><td>2026-12-08T06:55:17Z</td><td class='n'>0</td><td>Money-Ready Verdict Snapshot</td></tr>
+<tr><td class='wf'>.github/workflows/monthly-calibrator-refit.yml</td><td class='success'>success</td><td>2026-12-01T07:48:25Z</td><td class='n'>0</td><td>Monthly Confidence Calibrator Refit (M-060)</td></tr>
+<tr><td class='wf'>.github/workflows/monthly-tournament.yml</td><td class='success'>success</td><td>2026-12-01T07:07:14Z</td><td class='n'>0</td><td>Monthly DNA Tournament</td></tr>
+<tr><td class='wf'>.github/workflows/multi-asset-scanner.yml</td><td class='success'>success</td><td>2026-12-08T12:23:26Z</td><td class='n'>18</td><td>Multi-Asset Copytrader Scanner v2  Forex/Futures</td></tr>
+<tr><td class='wf'>.github/workflows/mutation-analysis-report.yml</td><td class='success'>success</td><td>2026-12-07T06:36:23Z</td><td class='n'>0</td><td>Mutation analysis report</td></tr>
+<tr><td class='wf'>.github/workflows/mutation-lab.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:39:35Z</td><td class='n'>0</td><td>Mutation Lab  Strategy Evolution Pipeline</td></tr>
+<tr><td class='wf'>.github/workflows/mutation-lifecycle-runner.yml</td><td class='success'>success</td><td>2026-12-08T05:18:29Z</td><td class='n'>0</td><td>Mutation Lifecycle Runner</td></tr>
+<tr><td class='wf'>.github/workflows/mysql-stale-picks-resolver.yml</td><td class='success'>success</td><td>2026-12-08T04:30:10Z</td><td class='n'>0</td><td>MySQL Stale OPEN Picks Resolver</td></tr>
+<tr><td class='wf'>.github/workflows/mysql-trading-sync.yml</td><td class='success'>success</td><td>2026-12-08T11:58:36Z</td><td class='n'>20</td><td>MySQL Trading Picks Sync</td></tr>
+<tr><td class='wf'>.github/workflows/mysql_dedup_fix.yml</td><td class='success'>success</td><td>2026-11-26T08:26:57Z</td><td class='n'>0</td><td>MySQL Dedup Fix</td></tr>
+<tr><td class='wf'>.github/workflows/news-video-healthcheck.yml</td><td class='success'>success</td><td>2026-12-07T15:13:46Z</td><td class='n'>0</td><td>📺 News Video Health Check</td></tr>
+<tr><td class='wf'>.github/workflows/no-stale-db-passwords.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:55Z</td><td class='n'>0</td><td>No stale DB passwords</td></tr>
+<tr><td class='wf'>.github/workflows/non-crypto-ab-test.yml</td><td class='success'>success</td><td>2026-12-08T07:19:37Z</td><td class='n'>0</td><td>Non-Crypto A/B Portfolio Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/now-scanner.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:06Z</td><td class='n'>1</td><td>Rapid Fire - NOW Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/obi-snapshot.yml</td><td class='success'>success</td><td>2026-12-08T11:43:18Z</td><td class='n'>0</td><td>OBI Hourly Snapshot</td></tr>
+<tr><td class='wf'>.github/workflows/operator-review-today.yml</td><td class='success'>success</td><td>2026-12-08T07:25:56Z</td><td class='n'>0</td><td>Operator Review — Manual Candidates daily snapsh</td></tr>
+<tr><td class='wf'>.github/workflows/ops-ftp-docroot-probe.yml</td><td class='success'>success</td><td>2026-11-26T09:37:40Z</td><td class='n'>0</td><td>Ops - FTP docroot probe (read-only)</td></tr>
+<tr><td class='wf'>.github/workflows/ops-ftp-docroot-test.yml</td><td class='success'>success</td><td>2026-11-26T19:21:10Z</td><td class='n'>0</td><td>Ops - FTP docroot test (write probe, delete prob</td></tr>
+<tr><td class='wf'>.github/workflows/ops-ftp-locate.yml</td><td class='success'>success</td><td>2026-11-26T09:46:52Z</td><td class='n'>0</td><td>Ops - FTP docroot locate (read-only)</td></tr>
+<tr><td class='wf'>.github/workflows/ops-ftp-matrix.yml</td><td class='success'>success</td><td>2026-11-26T09:39:45Z</td><td class='n'>0</td><td>Ops - FTP credential matrix probe (read-only)</td></tr>
+<tr><td class='wf'>.github/workflows/ops-ftp-names.yml</td><td class='success'>success</td><td>2026-11-26T19:28:33Z</td><td class='n'>0</td><td>Ops - filename block test (write probes, delete </td></tr>
+<tr><td class='wf'>.github/workflows/ops-ftp-php-test.yml</td><td class='success'>success</td><td>2026-11-26T19:24:54Z</td><td class='n'>0</td><td>Ops - FTP php-serve test (write probe, delete pr</td></tr>
+<tr><td class='wf'>.github/workflows/ops-htaccess-audit.yml</td><td class='success'>success</td><td>2026-11-26T19:31:49Z</td><td class='n'>0</td><td>Ops - htaccess audit (read-only)</td></tr>
+<tr><td class='wf'>.github/workflows/ops-log-audit.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:41:29Z</td><td class='n'>0</td><td>Ops - sharded audit of all workflows (self-hoste</td></tr>
+<tr><td class='wf'>.github/workflows/optimize-score-thresholds.yml</td><td class='success'>success</td><td>2026-12-08T03:16:20Z</td><td class='n'>0</td><td>Optimize Score Thresholds</td></tr>
+<tr><td class='wf'>.github/workflows/outcome-resolver.yml</td><td class='success'>success</td><td>2026-12-08T11:48:07Z</td><td class='n'>20</td><td>Outcome Resolver  Validate Unresolved Picks</td></tr>
+<tr><td class='wf'>.github/workflows/overnight-mutations.yml</td><td class='success'>success</td><td>2026-12-05T02:56:37Z</td><td class='n'>0</td><td>Overnight Mutations</td></tr>
+<tr><td class='wf'>.github/workflows/panel-filename-guard.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:55Z</td><td class='n'>0</td><td>panel-filename-guard</td></tr>
+<tr><td class='wf'>.github/workflows/paper-pilot-daily.yml</td><td class='success'>success</td><td>2026-12-07T13:36:52Z</td><td class='n'>0</td><td>paper-pilot-daily</td></tr>
+<tr><td class='wf'>.github/workflows/parquet-ingest.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:41:22Z</td><td class='n'>0</td><td>Parquet Data Ingestion</td></tr>
+<tr><td class='wf'>.github/workflows/pead-shadow-collector.yml</td><td class='success'>success</td><td>2026-12-07T22:15:29Z</td><td class='n'>0</td><td>H-002 PEAD Shadow Collector</td></tr>
+<tr><td class='wf'>.github/workflows/peer-claim-verification.yml</td><td class='success'>success</td><td>2026-12-07T06:45:11Z</td><td class='n'>0</td><td>Peer claim verification (weekly)</td></tr>
+<tr><td class='wf'>.github/workflows/penny-skyrocket-runner.yml</td><td class='success'>success</td><td>2026-12-07T14:38:21Z</td><td class='n'>0</td><td>Penny Skyrocket Detector</td></tr>
+<tr><td class='wf'>.github/workflows/penny-stock-picks.yml</td><td class='success'>success</td><td>2026-12-08T12:21:16Z</td><td class='n'>2</td><td>Penny Stock Daily Picks</td></tr>
+<tr><td class='wf'>.github/workflows/php52-compat-lint.yml</td><td class='success'>success</td><td>2026-12-08T05:21:54Z</td><td class='n'>0</td><td>PHP 5.2 Compatibility Lint</td></tr>
+<tr><td class='wf'>.github/workflows/php52-gate.yml</td><td class='success'>success</td><td>2026-12-08T05:21:54Z</td><td class='n'>0</td><td>PHP 5.2 gate (served surfaces)</td></tr>
+<tr><td class='wf'>.github/workflows/pick-data-quality-gate.yml</td><td class='success'>success</td><td>2026-12-07T13:27:39Z</td><td class='n'>0</td><td>Pick Data Quality Gate</td></tr>
+<tr><td class='wf'>.github/workflows/pick-flow-snapshot-fast.yml</td><td class='success'>success</td><td>2026-11-26T08:27:29Z</td><td class='n'>0</td><td>Pick Flow Snapshot (Fast)</td></tr>
+<tr><td class='wf'>.github/workflows/pick-funnel-nightly.yml</td><td class='success'>success</td><td>2026-12-08T04:40:12Z</td><td class='n'>0</td><td>Pick Funnel — nightly</td></tr>
+<tr><td class='wf'>.github/workflows/pick-monitor-30min.yml</td><td class='success'>success</td><td>2026-12-08T12:33:12Z</td><td class='n'>0</td><td>Pick Monitor &amp; Price Validator (30min)</td></tr>
+<tr><td class='wf'>.github/workflows/picks-now-live-pnl.yml</td><td class='success'>success</td><td>2026-12-08T12:31:38Z</td><td class='n'>0</td><td>Picks-Now Live PnL (hourly)</td></tr>
+<tr><td class='wf'>.github/workflows/picks-now-refresh.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:35:09Z</td><td class='n'>0</td><td>Picks NOW Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/picks_dispatch.yml</td><td class='success'>success</td><td>2026-12-08T12:34:45Z</td><td class='n'>0</td><td>Crypto Picks Dispatch</td></tr>
+<tr><td class='wf'>.github/workflows/poc-picks-checkpoint.yml</td><td class='success'>success</td><td>2026-11-26T08:27:31Z</td><td class='n'>0</td><td>POC Picks Checkpoint (2-week reminder)</td></tr>
+<tr><td class='wf'>.github/workflows/pod-emission-audit.yml</td><td class='success'>success</td><td>2026-12-08T05:16:32Z</td><td class='n'>0</td><td>pod emission audit</td></tr>
+<tr><td class='wf'>.github/workflows/pod-equity-breakout-emit.yml</td><td class='success'>success</td><td>2026-11-27T01:41:11Z</td><td class='n'>0</td><td>POD-EQUITY-BREAKOUT emitter</td></tr>
+<tr><td class='wf'>.github/workflows/pod-h201-forward-clock.yml</td><td class='success'>success</td><td>2026-12-07T22:23:13Z</td><td class='n'>0</td><td>H-201 Pod Forward Clock</td></tr>
+<tr><td class='wf'>.github/workflows/polymarket-signals.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:39:25Z</td><td class='n'>0</td><td>Polymarket Prediction Market Signals (Multi-Asse</td></tr>
+<tr><td class='wf'>.github/workflows/populate-alpha-macro-daily.yml</td><td class='success'>success</td><td>2026-12-07T21:12:05Z</td><td class='n'>0</td><td>Populate alpha_macro Daily</td></tr>
+<tr><td class='wf'>.github/workflows/portfolio-tracker.yml</td><td class='success'>success</td><td>2026-12-08T12:21:16Z</td><td class='n'>0</td><td>portfolio-tracker</td></tr>
+<tr><td class='wf'>.github/workflows/portfolio-trackers.yml</td><td class='success'>success</td><td>2026-12-08T11:50:44Z</td><td class='n'>0</td><td>Portfolio Trackers (Real Money + Theory)</td></tr>
+<tr><td class='wf'>.github/workflows/pre-spike-scan.yml</td><td class='success'>success</td><td>2026-12-08T12:34:46Z</td><td class='n'>1</td><td>Pre-Spike Early Warning</td></tr>
+<tr><td class='wf'>.github/workflows/prediction-market-agents.yml</td><td class='success'>success</td><td>2026-12-08T12:23:05Z</td><td class='n'>0</td><td>Prediction Market Agents</td></tr>
+<tr><td class='wf'>.github/workflows/prediction-quality-tracker.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:41:10Z</td><td class='n'>4</td><td>Prediction Quality Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/protected-path-guard.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:55Z</td><td class='n'>0</td><td>Protected Path Guard</td></tr>
+<tr><td class='wf'>.github/workflows/proven-strategies-scanner.yml</td><td class='success'>success</td><td>2026-12-08T10:53:57Z</td><td class='n'>0</td><td>Proven Strategies Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/provenance-verify.yml</td><td class='success'>success</td><td>2026-12-08T11:55:28Z</td><td class='n'>0</td><td>provenance-verify</td></tr>
+<tr><td class='wf'>.github/workflows/prune-strategy-performance.yml</td><td class='success'>success</td><td>2026-12-08T03:16:42Z</td><td class='n'>0</td><td>Prune strategy_performance.json (30d)</td></tr>
+<tr><td class='wf'>.github/workflows/qa-market-validation.yml</td><td class='success'>success</td><td>2026-12-08T12:24:32Z</td><td class='n'>0</td><td>QA Market Validation</td></tr>
+<tr><td class='wf'>.github/workflows/quan-engine-live.yml</td><td class='success'>success</td><td>2026-12-08T12:23:42Z</td><td class='n'>10</td><td>QUAN ENGINE - Live Autonomous Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/quant-auditor-deep-nightly.yml</td><td class='success'>success</td><td>2026-12-08T06:46:39Z</td><td class='n'>0</td><td>Quant Auditor (deep nightly)</td></tr>
+<tr><td class='wf'>.github/workflows/quant-auditor-fast-pr.yml</td><td class='success'>success</td><td>2026-12-08T12:36:49Z</td><td class='n'>0</td><td>Quant Auditor (fast PR check)</td></tr>
+<tr><td class='wf'>.github/workflows/queue-reaper-selftest.yml</td><td class='cancelled'>cancelled</td><td>2026-12-08T05:20:53Z</td><td class='n'>0</td><td>Queue reaper self-test (deliberate starvation ha</td></tr>
+<tr><td class='wf'>.github/workflows/quick-guess-ml.yml</td><td class='success'>success</td><td>2026-12-08T12:23:37Z</td><td class='n'>0</td><td>Quick Guess ML Agent</td></tr>
+<tr><td class='wf'>.github/workflows/rapid-validation-CLAUDECODE_Feb152026.yml</td><td class='success'>success</td><td>2026-12-08T12:27:43Z</td><td class='n'>0</td><td>Rapid Validation Engine</td></tr>
+<tr><td class='wf'>.github/workflows/real_2hour_challenge.yml</td><td class='success'>success</td><td>2026-11-26T08:27:44Z</td><td class='n'>1</td><td>REAL 2-HOUR CHALLENGE - Live Market Data</td></tr>
+<tr><td class='wf'>.github/workflows/realtime-challenge.yml</td><td class='success'>success</td><td>2026-12-08T12:37:52Z</td><td class='n'>0</td><td>realtime-challenge</td></tr>
+<tr><td class='wf'>.github/workflows/recommended-portfolio.yml</td><td class='success'>success</td><td>2026-12-08T11:42:52Z</td><td class='n'>0</td><td>Recommended Portfolio Generator</td></tr>
+<tr><td class='wf'>.github/workflows/refresh-creator-updates.yml</td><td class='success'>success</td><td>2026-12-08T02:41:11Z</td><td class='n'>0</td><td>Refresh Creator Updates</td></tr>
+<tr><td class='wf'>.github/workflows/refresh-top-movies.yml</td><td class='success'>success</td><td>2026-12-08T06:49:36Z</td><td class='n'>0</td><td>Refresh Top Movies Data</td></tr>
+<tr><td class='wf'>.github/workflows/regime-detector.yml</td><td class='success'>success</td><td>2026-12-07T20:34:19Z</td><td class='n'>0</td><td>Daily Regime Detection + Position Sizing</td></tr>
+<tr><td class='wf'>.github/workflows/regime-terminal.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:41:19Z</td><td class='n'>0</td><td>Regime Terminal  HMM Live Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/research-orchestrator.yml</td><td class='success'>success</td><td>2026-12-05T06:36:27Z</td><td class='n'>0</td><td>Research Orchestrator (weekly)</td></tr>
+<tr><td class='wf'>.github/workflows/resolver-step5-6-backfill.yml</td><td class='success'>success</td><td>2026-11-26T02:13:01Z</td><td class='n'>0</td><td>Resolver Step 5-6 — at_raw_picks Backfill</td></tr>
+<tr><td class='wf'>.github/workflows/riseoftheclaw-weekly-backtest.yml</td><td class='success'>success</td><td>2026-12-06T03:42:05Z</td><td class='n'>0</td><td>[RiseOfTheClaw] Weekly Backtest + Elimination</td></tr>
+<tr><td class='wf'>.github/workflows/robust-edge-miner.yml</td><td class='success'>success</td><td>2026-12-08T00:51:26Z</td><td class='n'>0</td><td>robust-edge-miner</td></tr>
+<tr><td class='wf'>.github/workflows/rsi5070-forward-snapshot.yml</td><td class='success'>success</td><td>2026-12-08T07:43:54Z</td><td class='n'>0</td><td>rsi5070 Forward-Test Snapshot (Daily)</td></tr>
+<tr><td class='wf'>.github/workflows/runner-smoke-test-linux.yml</td><td class='success'>success</td><td>2026-11-26T22:56:06Z</td><td class='n'>0</td><td>Runner Smoke Test (Linux)</td></tr>
+<tr><td class='wf'>.github/workflows/runner-smoke-test.yml</td><td class='success'>success</td><td>2026-11-26T20:47:11Z</td><td class='n'>0</td><td>RUNNER SMOKE TEST (temporary)</td></tr>
+<tr><td class='wf'>.github/workflows/schedule-guard-gate.yml</td><td class='success'>success</td><td>2026-12-08T12:39:15Z</td><td class='n'>0</td><td>Schedule Guard Gate</td></tr>
+<tr><td class='wf'>.github/workflows/schema-drift-audit.yml</td><td class='success'>success</td><td>2026-12-08T03:42:24Z</td><td class='n'>0</td><td>Schema Drift Audit</td></tr>
+<tr><td class='wf'>.github/workflows/schema-drift-watchdog.yml</td><td class='success'>success</td><td>2026-12-08T09:53:58Z</td><td class='n'>0</td><td>Schema Drift Watchdog</td></tr>
+<tr><td class='wf'>.github/workflows/scrape-events.yml</td><td class='success'>success</td><td>2026-12-08T05:03:48Z</td><td class='n'>0</td><td>Scrape events</td></tr>
+<tr><td class='wf'>.github/workflows/sec-edgar-fetch.yml</td><td class='success'>success</td><td>2026-12-07T13:15:54Z</td><td class='n'>0</td><td>SEC EDGAR  Insider Trades &amp; 13F Holdings</td></tr>
+<tr><td class='wf'>.github/workflows/secret-rotation-reminder.yml</td><td class='success'>success</td><td>2026-12-01T09:23:36Z</td><td class='n'>0</td><td>Secret Rotation Reminder</td></tr>
+<tr><td class='wf'>.github/workflows/secret-scan.yml</td><td class='success'>success</td><td>2026-12-08T12:38:19Z</td><td class='n'>0</td><td>Secret Scan (M-043)</td></tr>
+<tr><td class='wf'>.github/workflows/self_optimizing_trading.yml</td><td class='success'>success</td><td>2026-12-08T12:23:36Z</td><td class='n'>0</td><td>Self-Optimizing Trading Bot - Auto-Validates &amp; T</td></tr>
+<tr><td class='wf'>.github/workflows/send-accountability-reminders.yml</td><td class='success'>success</td><td>2026-12-08T12:30:08Z</td><td class='n'>0</td><td>Send Accountability Reminders</td></tr>
+<tr><td class='wf'>.github/workflows/sidecar-status-update.yml</td><td class='success'>success</td><td>2026-12-08T12:40:43Z</td><td class='n'>0</td><td>Sidecar Status Markdown Update</td></tr>
+<tr><td class='wf'>.github/workflows/sign-coherence-gate.yml</td><td class='success'>success</td><td>2026-12-08T04:38:15Z</td><td class='n'>0</td><td>Sign-Coherence Gate</td></tr>
+<tr><td class='wf'>.github/workflows/signal-engine.yml</td><td class='success'>success</td><td>2026-12-08T12:21:09Z</td><td class='n'>0</td><td>Crypto Signal Engine</td></tr>
+<tr><td class='wf'>.github/workflows/signal-integrator.yml</td><td class='success'>success</td><td>2026-12-08T12:31:38Z</td><td class='n'>0</td><td>Signal Integrator - Isolated Source Aggregator</td></tr>
+<tr><td class='wf'>.github/workflows/signal-quality-monitor.yml</td><td class='success'>success</td><td>2026-12-08T12:22:59Z</td><td class='n'>0</td><td>Signal Quality Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/signal-recorder.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:05Z</td><td class='n'>9</td><td>Signal Recorder</td></tr>
+<tr><td class='wf'>.github/workflows/signal_tracking.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:41:27Z</td><td class='n'>0</td><td>Signal Tracking &amp; Validation - Beat the Market</td></tr>
+<tr><td class='wf'>.github/workflows/simulation-picks-resolver.yml</td><td class='success'>success</td><td>2026-12-05T23:32:43Z</td><td class='n'>0</td><td>AI Hedge Fund Simulation — Weekly Pick Resolutio</td></tr>
+<tr><td class='wf'>.github/workflows/skyrocket-detector.yml</td><td class='success'>success</td><td>2026-12-08T12:19:19Z</td><td class='n'>0</td><td>Skyrocket Detector  Live Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/sleeve-daily.yml</td><td class='success'>success</td><td>2026-12-07T22:21:27Z</td><td class='n'>0</td><td>sleeve daily marks</td></tr>
+<tr><td class='wf'>.github/workflows/smart-money-tracker.yml</td><td class='success'>success</td><td>2026-12-08T11:22:46Z</td><td class='n'>0</td><td>🧠 Smart Money Intelligence</td></tr>
+<tr><td class='wf'>.github/workflows/smart-picks-tracker.yml</td><td class='success'>success</td><td>2026-12-08T12:30:57Z</td><td class='n'>0</td><td>Smart Picks Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/social-prediction-tracker.yml</td><td class='success'>success</td><td>2026-12-08T10:56:31Z</td><td class='n'>0</td><td>Social Media Prediction Tracker</td></tr>
+<tr><td class='wf'>.github/workflows/social_investigation.yml</td><td class='success'>success</td><td>2026-12-08T12:33:33Z</td><td class='n'>0</td><td>Social Media Algo Trader Investigation</td></tr>
+<tr><td class='wf'>.github/workflows/specialized-scanners.yml</td><td class='success'>success</td><td>2026-12-08T09:34:27Z</td><td class='n'>0</td><td>Specialized Scanners - Rocket, Short Engine, TSM</td></tr>
+<tr><td class='wf'>.github/workflows/spike-scanner.yml</td><td class='success'>success</td><td>2026-12-08T12:33:33Z</td><td class='n'>0</td><td>Spike Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/sports-betting-refresh.yml</td><td class='success'>success</td><td>2026-11-16T00:20:21Z</td><td class='n'>0</td><td>Sports Betting  Odds Refresh &amp; Auto-Settle</td></tr>
+<tr><td class='wf'>.github/workflows/sports-data-snapshots.yml</td><td class='success'>success</td><td>2026-11-16T00:31:13Z</td><td class='n'>0</td><td>Sports data snapshots</td></tr>
+<tr><td class='wf'>.github/workflows/sports-forensics-weekly.yml</td><td class='success'>success</td><td>2026-11-09T06:45:58Z</td><td class='n'>0</td><td>Sports Forensics Weekly</td></tr>
+<tr><td class='wf'>.github/workflows/sports-prediction-market-sync.yml</td><td class='success'>success</td><td>2026-11-15T20:08:41Z</td><td class='n'>0</td><td>Sports Prediction Market Sync</td></tr>
+<tr><td class='wf'>.github/workflows/sports-smoke-and-e2e.yml</td><td class='success'>success</td><td>2026-11-15T23:20:00Z</td><td class='n'>0</td><td>Sports endpoint smoke + Playwright</td></tr>
+<tr><td class='wf'>.github/workflows/spy-data-refresh.yml</td><td class='success'>success</td><td>2026-12-08T06:48:28Z</td><td class='n'>0</td><td>SPY 20d Return Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/stale-branch-cleanup.yml</td><td class='success'>success</td><td>2026-12-07T06:52:07Z</td><td class='n'>0</td><td>Stale Branch Cleanup</td></tr>
+<tr><td class='wf'>.github/workflows/statistical_validation.yml</td><td class='success'>success</td><td>2026-12-08T00:43:22Z</td><td class='n'>0</td><td>Statistical Rigor Validation - Thousands of Sign</td></tr>
+<tr><td class='wf'>.github/workflows/stock-picks-writer.yml</td><td class='success'>success</td><td>2026-12-07T13:34:59Z</td><td class='n'>0</td><td>stock_picks writer (legacy table backfill)</td></tr>
+<tr><td class='wf'>.github/workflows/stocks-daily-stocksunify.yml</td><td class='success'>success</td><td>2026-12-07T21:37:00Z</td><td class='n'>0</td><td>STOCKSUNIFY Daily Stock Picks</td></tr>
+<tr><td class='wf'>.github/workflows/stocks-daily.yml</td><td class='success'>success</td><td>2026-12-07T21:45:16Z</td><td class='n'>0</td><td>Daily Stock Picks Generator (STOCKSUNIFY)</td></tr>
+<tr><td class='wf'>.github/workflows/stocksunify2-ledger-port.yml</td><td class='success'>success</td><td>2026-12-07T21:27:14Z</td><td class='n'>0</td><td>STOCKSUNIFY2 Ledger Port (in-repo)</td></tr>
+<tr><td class='wf'>.github/workflows/stocksunify2-pull.yml</td><td class='success'>success</td><td>2026-12-07T13:19:14Z</td><td class='n'>0</td><td>STOCKSUNIFY2 daily-stocks sync (in-repo ledger)</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-exploration.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:23:18Z</td><td class='n'>2</td><td>Strategy Exploration (Scheduled)</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-forward-tester.yml</td><td class='success'>success</td><td>2026-12-08T10:49:09Z</td><td class='n'>0</td><td>Strategy Forward Tester</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-funnel-hourly.yml</td><td class='success'>success</td><td>2026-12-08T12:37:09Z</td><td class='n'>0</td><td>Strategy Funnel Hourly Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-health-monitor.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:56Z</td><td class='n'>0</td><td>Strategy Health Monitor</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-health-report.yml</td><td class='success'>success</td><td>2026-12-08T08:53:36Z</td><td class='n'>0</td><td>Strategy Health Report</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-hub-db-publish.yml</td><td class='success'>success</td><td>2026-12-08T12:33:46Z</td><td class='n'>4</td><td>strategy-hub-db-publish</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-perf-by-class-rebuild.yml</td><td class='success'>success</td><td>2026-12-07T13:26:50Z</td><td class='n'>0</td><td>Strategy Perf By Class Rebuild</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-performance-no-regression.yml</td><td class='success'>success</td><td>2026-05-27T20:09:22Z</td><td class='n'>0</td><td>strategy_performance.json no-regression guard</td></tr>
+<tr><td class='wf'>.github/workflows/strategy-tribunal.yml</td><td class='success'>success</td><td>2026-12-04T14:57:14Z</td><td class='n'>0</td><td>Strategy Kill Tribunal</td></tr>
+<tr><td class='wf'>.github/workflows/sustained-gainer-scan.yml</td><td class='success'>success</td><td>2026-12-08T12:33:38Z</td><td class='n'>0</td><td>Sustained Gainer Confluence Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/swarm-janitor.yml</td><td class='success'>success</td><td>2026-12-08T04:18:46Z</td><td class='n'>0</td><td>swarm-janitor</td></tr>
+<tr><td class='wf'>.github/workflows/swarm-pick-review.yml</td><td class='success'>success</td><td>2026-12-08T03:49:29Z</td><td class='n'>0</td><td>Swarm Pick Review (resolve + weekly + patterns +</td></tr>
+<tr><td class='wf'>.github/workflows/swarm-sync-v2.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:58Z</td><td class='n'>0</td><td>Swarm State Sync</td></tr>
+<tr><td class='wf'>.github/workflows/swing_screener_daily.yml</td><td class='success'>success</td><td>2026-12-07T14:18:42Z</td><td class='n'>0</td><td>UEPS Swing Screener Daily</td></tr>
+<tr><td class='wf'>.github/workflows/system-health-check.yml</td><td class='success'>success</td><td>2026-12-08T10:40:32Z</td><td class='n'>0</td><td>System Health Check</td></tr>
+<tr><td class='wf'>.github/workflows/taste-profile-scan.yml</td><td class='success'>success</td><td>2026-12-06T03:43:59Z</td><td class='n'>0</td><td>Taste Profile Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/test-fast.yml</td><td class='success'>success</td><td>2026-11-26T08:28:50Z</td><td class='n'>0</td><td>Test Fast Variants</td></tr>
+<tr><td class='wf'>.github/workflows/test-portfolios.yml</td><td class='success'>success</td><td>2026-12-08T12:27:30Z</td><td class='n'>0</td><td>Test Portfolios  Hourly Strategy Validation</td></tr>
+<tr><td class='wf'>.github/workflows/top-gainers-scan.yml</td><td class='success'>success</td><td>2026-12-07T19:43:36Z</td><td class='n'>1</td><td>Top Gainers Spike Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-algorithm-refresh.yml</td><td class='success'>success</td><td>2026-12-06T11:00:18Z</td><td class='n'>0</td><td>[torontoevent.net] Algorithm Competition Refresh</td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-backtest-and-deploy.yml</td><td class='success'>success</td><td>2026-12-08T06:35:04Z</td><td class='n'>20</td><td>[torontoevent.net] Run Backtests &amp; Deploy Dashbo</td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-deploy-competition.yml</td><td class='success'>success</td><td>2026-12-08T12:30:40Z</td><td class='n'>0</td><td>[torontoevent.net] Deploy Competition to Live Si</td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-deploy-live-monitor.yml</td><td class='success'>success</td><td>2026-11-26T16:58:03Z</td><td class='n'>0</td><td>[torontoevent.net] Deploy Live Monitor APIs</td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-deploy-riseoftheclaw.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:55Z</td><td class='n'>21</td><td>[torontoevent.net] Deploy Rise of the Claw</td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-goldmine-tracker.yml</td><td class='success'>success</td><td>2026-12-08T07:22:10Z</td><td class='n'>0</td><td>[torontoevent.net] Goldmine Tracker - Archive &amp; </td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-rapid-validation.yml</td><td class='success'>success</td><td>2026-12-08T12:00:15Z</td><td class='n'>0</td><td>[torontoevent.net] Rapid Validation Engine</td></tr>
+<tr><td class='wf'>.github/workflows/torontoevent-spike-scanner.yml</td><td class='success'>success</td><td>2026-12-08T12:38:10Z</td><td class='n'>0</td><td>[torontoevent.net] Spike Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/track-quick-picks.yml</td><td class='success'>success</td><td>2026-12-07T23:58:14Z</td><td class='n'>0</td><td>Track Quick Pick Portfolios</td></tr>
+<tr><td class='wf'>.github/workflows/traditional-test-portfolios.yml</td><td class='success'>success</td><td>2026-12-08T07:43:58Z</td><td class='n'>0</td><td>Traditional Test Portfolios (5-8)</td></tr>
+<tr><td class='wf'>.github/workflows/tribunal-runtime-gate.yml</td><td class='success'>success</td><td>2026-12-08T12:38:19Z</td><td class='n'>0</td><td>Tribunal Runtime Gate</td></tr>
+<tr><td class='wf'>.github/workflows/tv-paper-tpsl-watchdog.yml</td><td class='success'>success</td><td>2026-12-08T12:37:14Z</td><td class='n'>0</td><td>TV Paper TP/SL Watchdog</td></tr>
+<tr><td class='wf'>.github/workflows/tv-strategy-scanner.yml</td><td class='success'>success</td><td>2026-12-08T12:32:50Z</td><td class='n'>0</td><td>TradingView Strategy Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/ueps-pick-runner.yml</td><td class='success'>success</td><td>2026-12-08T08:45:16Z</td><td class='n'>0</td><td>UEPS Pick Runner</td></tr>
+<tr><td class='wf'>.github/workflows/ueps_smoke_tests.yml</td><td class='success'>success</td><td>2026-12-08T02:39:37Z</td><td class='n'>0</td><td>UEPS Smoke Tests</td></tr>
+<tr><td class='wf'>.github/workflows/universe-expander.yml</td><td class='success'>success</td><td>2026-12-08T12:32:50Z</td><td class='n'>0</td><td>ALPHA ENGINE - Universe Expander</td></tr>
+<tr><td class='wf'>.github/workflows/update-creator-news.yml</td><td class='unknown'>unknown</td><td>2026-12-08T12:40:28Z</td><td class='n'>0</td><td>Update Creator News</td></tr>
+<tr><td class='wf'>.github/workflows/validate-hf-asset-class.yml</td><td class='success'>success</td><td>2026-12-08T06:43:34Z</td><td class='n'>0</td><td>Validate HF by asset class</td></tr>
+<tr><td class='wf'>.github/workflows/validation-gates.yml</td><td class='success'>success</td><td>2026-12-08T12:36:49Z</td><td class='n'>0</td><td>Validation Gates (P0.0h)</td></tr>
+<tr><td class='wf'>.github/workflows/value_resolver_quarterly.yml</td><td class='success'>success</td><td>2026-11-26T08:29:06Z</td><td class='n'>0</td><td>UEPS Value Resolver Quarterly</td></tr>
+<tr><td class='wf'>.github/workflows/value_screener_weekly.yml</td><td class='success'>success</td><td>2026-12-07T06:48:41Z</td><td class='n'>0</td><td>UEPS Value Screener Weekly</td></tr>
+<tr><td class='wf'>.github/workflows/verification-tests.yml</td><td class='success'>success</td><td>2026-12-08T12:36:50Z</td><td class='n'>0</td><td>Consistency Guards</td></tr>
+<tr><td class='wf'>.github/workflows/verified-pilot-daily.yml</td><td class='success'>success</td><td>2026-12-08T06:55:00Z</td><td class='n'>0</td><td>Verified pilot daily</td></tr>
+<tr><td class='wf'>.github/workflows/volatile-alt-scanner.yml</td><td class='success'>success</td><td>2026-12-08T12:31:42Z</td><td class='n'>0</td><td>VOLATILE ALT SCANNER Hyperliquid High-Vol Alts</td></tr>
+<tr><td class='wf'>.github/workflows/walk-forward-backtest.yml</td><td class='success'>success</td><td>2026-12-06T08:20:33Z</td><td class='n'>0</td><td>Walk-Forward Backtest (Weekly)</td></tr>
+<tr><td class='wf'>.github/workflows/walkforward-gate.yml</td><td class='success'>success</td><td>2026-12-08T12:36:49Z</td><td class='n'>0</td><td>walkforward-gate</td></tr>
+<tr><td class='wf'>.github/workflows/weekly-filter.yml</td><td class='success'>success</td><td>2026-12-07T06:30:36Z</td><td class='n'>0</td><td>Weekly Real-Money Filter</td></tr>
+<tr><td class='wf'>.github/workflows/weekly-scorecard.yml</td><td class='success'>success</td><td>2026-12-07T06:38:43Z</td><td class='n'>0</td><td>weekly-scorecard</td></tr>
+<tr><td class='wf'>.github/workflows/weekly-stock-simulation.yml</td><td class='failure'>failure</td><td>2026-12-08T06:38:24Z</td><td class='n'>0</td><td>Weekly Exhaustive Stock Simulation</td></tr>
+<tr><td class='wf'>.github/workflows/weekly-strategy-scorecard.yml</td><td class='success'>success</td><td>2026-12-06T00:38:18Z</td><td class='n'>0</td><td>Weekly Strategy Scorecard</td></tr>
+<tr><td class='wf'>.github/workflows/weekly_score_quartile_spread.yml</td><td class='success'>success</td><td>2026-12-07T14:51:44Z</td><td class='n'>0</td><td>Weekly score quartile spread</td></tr>
+<tr><td class='wf'>.github/workflows/what-worked-insights.yml</td><td class='success'>success</td><td>2026-12-08T08:51:33Z</td><td class='n'>0</td><td>What Worked Active Picks Insights</td></tr>
+<tr><td class='wf'>.github/workflows/winner-pattern-scanner.yml</td><td class='success'>success</td><td>2026-12-08T12:29:57Z</td><td class='n'>0</td><td>Winner Pattern Precursor Scanner</td></tr>
+<tr><td class='wf'>.github/workflows/won-pnl-contradiction-backfill.yml</td><td class='success'>success</td><td>2026-12-07T12:13:10Z</td><td class='n'>0</td><td>Won PNL Contradiction Backfill</td></tr>
+<tr><td class='wf'>.github/workflows/workflow-lint.yml</td><td class='success'>success</td><td>2026-12-08T12:39:15Z</td><td class='n'>0</td><td>Workflow lint (actionlint)</td></tr>
+<tr><td class='wf'>.github/workflows/worldclass-intelligence.yml</td><td class='success'>success</td><td>2026-12-08T11:30:37Z</td><td class='n'>0</td><td>World-Class Intelligence  Daily Pipeline</td></tr>
+<tr><td class='wf'>.github/workflows/worldclass-pipeline.yml</td><td class='success'>success</td><td>2026-12-08T06:38:26Z</td><td class='n'>0</td><td>World-Class Algorithm Pipeline</td></tr>
+<tr><td class='wf'>.github/workflows/wsl-runner-manager.yml</td><td class='success'>success</td><td>2026-11-26T07:15:52Z</td><td class='n'>0</td><td>WSL Runner Manager</td></tr></tbody></table>
+
+<p class="sub">Source data: <code>reports/gha_tracker/gha_job_tracker.sqlite3</code>
+(owner: buffy). Regenerate with <code>python3 tools/gha_tracker_status_html.py</code>.
+Tracker data only — no trading decision depends on this page.</p>
+</body></html>

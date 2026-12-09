@@ -15,8 +15,14 @@ concurrency:
   # Run 24565717535 died mid "Set up Python" after a 2m35s slow checkout
   # (GHA infra blip). With cancel-in-progress: true, any subsequent cron
   # firing while a slow run is still inside checkout/setup will kill it
-  # before reviver work + push retry loop ever start. Queue instead.
+  # before reviver work + push retry loop ever start.
+  # 2026-12-08 CORRECTION: "Queue instead" was the wrong conclusion. false only
+  # protects the RUNNING run; the pending slot defaults to `single` (one pending,
+  # replaced by the next trigger, zero jobs -> silent). `queue: max` is what
+  # keeps up to 100 pending, first-in-first-out by wait start (ordering not
+  # guaranteed). Reviver output is additive, so a dropped cycle is lost work.
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: write
@@ -28,13 +34,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -77,7 +83,6 @@ jobs:
             git commit -m "ML Reviver [${TIMESTAMP}]: ${PICKS} picks (bridge + standalone + inverse) [skip ci]"
 
           for i in 1 2 3; do
-            git pull --rebase origin main || true
             bash .github/scripts/safe_push.sh && break
             echo "Push attempt $i failed, retrying..."
             sleep 3

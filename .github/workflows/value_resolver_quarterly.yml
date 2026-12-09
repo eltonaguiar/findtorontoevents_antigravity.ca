@@ -40,7 +40,9 @@ name: UEPS Value Resolver Quarterly
 
 concurrency:
   group: ueps-value-resolver-${{ github.event_name == 'push' && 'push' || 'cron' }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Dead expression: no push trigger is declared below, so
+  # `github.event_name == 'push'` was always false. Pinned to the literal.
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -58,13 +60,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 

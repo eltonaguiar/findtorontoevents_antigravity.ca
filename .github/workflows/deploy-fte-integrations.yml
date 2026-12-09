@@ -22,13 +22,21 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
 
-    # Serialize FTP writes with the other core-site deploys.
+    # 2026-12-08 SPLIT: this job uploads ONLY /integrations/index.html, which
+    # shares no remote path with deploy-fte-index / deploy-fte-events-json
+    # (next/events.json, next/last_update.json, index.html). It used to join
+    # their `fte-ftp-deploy` group, which serialised three independent targets in
+    # one slot — a split is better than a 100-deep queue here: this deploy now
+    # starts as soon as IT is ready instead of waiting behind two others.
+    # queue: max still applies within this group so a second trigger of THIS
+    # workflow waits instead of replacing the pending upload.
     concurrency:
-      group: fte-ftp-deploy
+      group: fte-ftp-deploy-integrations
       cancel-in-progress: false
+      queue: max
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: false
 

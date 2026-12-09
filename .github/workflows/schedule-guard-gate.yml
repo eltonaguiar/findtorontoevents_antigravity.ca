@@ -1,0 +1,56 @@
+name: Schedule Guard Gate
+
+# Promotes the registry census' DEAD_SCHEDULE_GUARD finding from a daily report to a
+# gate. A guard may only compare a `github.event.schedule` literal that the same
+# workflow declares in `on.schedule.cron`; `contains(...)` must match a substring of
+# a declared cron. Six workflows shipped a guard that expected minute 0 while every
+# cron had been shifted off it - in four of them the Sunday run - and the runs stayed
+# green because a skipped job is not a failed job.
+#
+# The lint and the registry audit (scripts/gha_workflow_audit.py) share one scanner,
+# so a guard that fails this gate is the same guard the audit reports.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'scripts/schedule_fields.py'
+      - 'scripts/schedule_guard_lint.py'
+      - 'tests/test_schedule_guard_invariant.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schedule-guard-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  schedule-guards:
+    name: schedule-guards
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          update-environment: true
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install --quiet pyyaml pytest
+
+      - name: Gate — no guard compares a cron its workflow never declares
+        run: python scripts/schedule_guard_lint.py --root .
+
+      - name: Test — parsed-field invariants hold
+        run: python -m pytest tests/test_schedule_guard_invariant.py -q

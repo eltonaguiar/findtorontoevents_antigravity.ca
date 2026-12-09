@@ -35,6 +35,7 @@ import copy
 import json
 import os
 import sys
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -154,6 +155,14 @@ def main():
     if a.dry_run:
         print("dry run: nothing written")
         return 0
+
+    # This tool REWRITES the published hub but preserves generated_at verbatim -
+    # the additive check above requires that. So the file's commit time and its
+    # generated_at diverge by however long the scan-plus-stamp pipeline took, and
+    # nothing recorded when the artifact itself was written: a hub committed three
+    # hours after its scan was indistinguishable from one committed at scan time.
+    # Stamped AFTER the additive check, so the check never sees it.
+    data["provenance_stamped_at"] = datetime.now(timezone.utc).isoformat()
 
     crlf = "\r\n" in raw
     out = json.dumps(data, indent=2, ensure_ascii=False)

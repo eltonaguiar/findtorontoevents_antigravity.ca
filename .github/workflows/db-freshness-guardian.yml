@@ -9,7 +9,7 @@ name: DB Freshness Guardian
 
 on:
   schedule:
-    - cron: '12 * * * *'   # every hour
+    - cron: '1 * * * *'   # every hour
   push:
     branches: [main]
     paths:
@@ -32,12 +32,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -54,17 +54,31 @@ jobs:
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_BACKTESTS_PASSWORD: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD || secrets.DB_BACKTESTS_PASSWORD }}
           DB_FRESHNESS_OUTPUT: audit_dashboard/data/db_freshness.json
-        run: python tools/db_freshness_check.py
-        # Exit 0=GREEN, 1=YELLOW (warning, not failure), 2=RED.
+        # Exit 0=GREEN, 1=YELLOW (degraded), 2=RED. The pass/fail decision is owned
+        # by the verdict step below, which distinguishes real staleness from a
+        # missing-credentials environment failure, so this step maps the code into
+        # an annotation and always exits 0.
         #
-        # 2026-11-26: this step previously set continue-on-error: true, which
-        # discarded all three codes and made the hourly guard permanently green --
-        # a genuinely stale trading DB produced a passing checkmark. The
-        # continue-on-error is retained here ONLY so the report is always written
-        # and uploaded; the pass/fail decision is owned by the verdict step below,
-        # which distinguishes real staleness from a missing-credentials
-        # environment failure.
-        continue-on-error: true
+        # 2026-11-26: this step used to set continue-on-error: true, which discarded
+        # all three codes and made the hourly guard permanently green -- a genuinely
+        # stale trading DB produced a passing checkmark.
+        # 2026-12-08: the code is now mapped here instead, because continue-on-error
+        # also made GitHub label the step "success" while printing
+        # `##[error]Process completed with exit code 1.` for a YELLOW run (run
+        # 47764851843, step 5). YELLOW is informational: it exits 0 and says so with
+        # a ::warning:: in the log, which is the only place that distinction can be
+        # seen. RED still reaches the verdict step and fails the job there.
+        run: |
+          set -uo pipefail
+          rc=0
+          python tools/db_freshness_check.py || rc=$?
+          case "$rc" in
+            0) echo "::notice title=DB freshness::GREEN - report written" ;;
+            1) echo "::warning title=DB freshness::YELLOW - DB is degraded but this is informational; report written, verdict step decides gating" ;;
+            2) echo "::error title=DB freshness::RED - real staleness; the verdict step below decides whether this fails the job" ;;
+            *) echo "::error title=DB freshness::db_freshness_check.py exited $rc (not a documented freshness code)"; exit 1 ;;
+          esac
+          exit 0
 
       - name: Freshness verdict (RED fails, absent DB secrets do not)
         if: always()

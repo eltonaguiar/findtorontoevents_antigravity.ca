@@ -340,40 +340,20 @@ def _norm_ppf(p: float) -> float:
 def deflated_sharpe(values: list[float], n_trials: int) -> dict[str, float] | None:
     """Deflated Sharpe Ratio (Bailey/Lopez de Prado, 2014), per-trade units.
 
-    SR0 is the expected maximum of n_trials independent null Sharpes with
-    variance ~1/n, so the correction tightens automatically as the ledger
-    grows. Returns None when the sample is too small or degenerate.
-    """
-    n = len(values)
-    # n_trials < 2 means no multiplicity correction is possible and the
-    # expected-max formula diverges (-inf); DSR is undefined, not perfect.
-    if n < 10 or n_trials < 2:
-        return None
-    sd = statistics.pstdev(values)
-    if sd <= 1e-12:
-        return None
-    sr = (sum(values) / n) / sd
-    m = values
-    mu = sum(m) / n
-    skew = sum((x - mu) ** 3 for x in m) / n / (sd ** 3)
-    kurt = sum((x - mu) ** 4 for x in m) / n / (sd ** 4)
-    # Expected max of N standard normals (Bailey/LdP eq. 6).
-    gamma = 0.5772156649015329
-    e = math.e
-    sr0 = ((1 - gamma) * _norm_ppf(1 - 1.0 / n_trials)
-           + gamma * _norm_ppf(1 - 1.0 / (n_trials * e)))
-    sr0 *= math.sqrt(1.0 / n)  # scale to per-trade Sharpe units
-    denom = math.sqrt(max(1e-12, 1 - skew * sr + (kurt - 1) / 4.0 * sr * sr))
-    z = (sr - sr0) * math.sqrt(n - 1) / denom
-    return {
-        "sharpe": sr,
-        "sr0": sr0,
-        "dsr": _norm_cdf(z),
-        "skew": skew,
-        "kurtosis": kurt,
-        "n_trials": n_trials,
-    }
+    Thin adapter over :mod:`alpha_engine.dsr_v2` (``IMPL_VERSION`` = dsr-v2.0.0),
+    which is the single implementation shared with the review repo's
+    ``tools/dsr_v2.py``.  This function used to carry its own copy of the body;
+    two copies were how the hub and the review gate drifted apart on the same
+    rows.  The fixture ``tests/test_dsr_v2_fixture.py`` pins the arithmetic and
+    this wiring.
 
+    The basis is ``row-variance``: V = 1/n, sr0 = bracket(N) * sqrt(V).  That is
+    the hub's published convention.  The measured cross-sectional dispersion
+    (V = 0.0273) is the sensitivity surface, not a row-level gate basis; passing
+    it here would silently change every published DSR.
+    """
+    from alpha_engine.dsr_v2 import deflated_sharpe as _canonical
+    return _canonical(values, n_trials, basis="row-variance")
 
 def benjamini_hochberg(pvalues: list[float], q: float = FDR_Q) -> list[float]:
     """Return BH-adjusted q-values in the input order (monotone step-up)."""
