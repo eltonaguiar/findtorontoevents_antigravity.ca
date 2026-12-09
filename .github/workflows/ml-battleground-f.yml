@@ -87,6 +87,7 @@ jobs:
           "
 
       - name: Send Discord Notifications
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
@@ -252,13 +253,13 @@ jobs:
           fi
 
       - name: Notify sandbox on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
         run: bash .github/notify-failure.sh "ML-Battleground-System-F" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
 
       - name: Notify ML channel on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
         run: |

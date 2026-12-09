@@ -13,7 +13,8 @@ this module gives it REAL data.
 Also provides yield curve inversion signal (10Y-2Y spread) and M2
 money supply trend -- both proven macro predictors.
 
-Requires: FRED_API_KEY environment variable
+Requires: nothing. Uses FRED_API_KEY when set; otherwise the keyless public
+mirrors in bond_data_fred (Fed H.4.1 for WALCL/WTREGEN, NY Fed for RRPONTSYD).
 Free tier: 120 requests/minute, 840,000+ time series
 
 Usage:
@@ -33,25 +34,43 @@ _cache: dict = {}
 
 # Per-process (== per scan run) noise control: FRED being down is one fact, not
 # four. One warning names the degraded outputs instead of one per series.
-_RUN_STATE: dict = {"degraded_warned": False}
+_RUN_STATE: dict = {"degraded_warned": False, "degraded_outputs": set(),
+                    "available_logged": False}
+
+# Human names for the outputs this module degrades.
+_DEGRADED_LABELS = {
+    "net_liquidity": "net liquidity (WALCL/RRPONTSYD/WTREGEN)",
+    "yield_curve": "the 10Y-2Y yield-curve signal",
+}
 
 
 def reset_run_state() -> None:
     """Clear the per-run warning state (tests / long-lived processes)."""
     _RUN_STATE["degraded_warned"] = False
+    _RUN_STATE["degraded_outputs"] = set()
+    _RUN_STATE["available_logged"] = False
 
 
-def _warn_degraded_once(detail: str) -> None:
-    """Emit exactly one warning per run naming the degraded liquidity outputs."""
+def _warn_degraded_once(output: str, detail: str) -> None:
+    """Emit exactly one warning per run naming the outputs that degraded.
+
+    ``output`` is "net_liquidity" or "yield_curve". The first degraded output
+    of the run produces the single warning; later ones (including the same one
+    for other series) are debug-only.
+    """
+    _RUN_STATE.setdefault("degraded_outputs", set()).add(output)
     if _RUN_STATE["degraded_warned"]:
         logger.debug("[fred_liquidity] degraded (already reported): %s", detail)
         return
     _RUN_STATE["degraded_warned"] = True
+    names = " and ".join(
+        label for key, label in _DEGRADED_LABELS.items()
+        if key in _RUN_STATE["degraded_outputs"])
     logger.warning(
-        "[fred_liquidity] FRED unavailable — net liquidity "
-        "(WALCL/RRPONTSYD/WTREGEN) and the 10Y-2Y yield-curve signal are "
-        "degraded to neutral defaults (available=False) for this run, so "
-        "hayes_liquidity_index trades on no macro liquidity input: %s", detail)
+        "[fred_liquidity] FRED unavailable — %s degraded to neutral defaults "
+        "(available=False) for this run, so hayes_liquidity_index trades on no "
+        "macro input from it: %s", names, detail)
+
 
 
 def _get_api_key():
@@ -136,7 +155,8 @@ def get_net_liquidity() -> dict:
     if not walcl or not rrp or not tga:
         missing = [sid for sid, rows in (("WALCL", walcl), ("RRPONTSYD", rrp),
                                         ("WTREGEN", tga)) if not rows]
-        _warn_degraded_once(f"net liquidity inputs missing: {', '.join(missing)}")
+        _warn_degraded_once("net_liquidity",
+                            f"net liquidity inputs missing: {', '.join(missing)}")
         return result
 
     try:
@@ -177,6 +197,16 @@ def get_net_liquidity() -> dict:
                     result["liquidity_trend"] = "FLAT"
                     result["signal"] = "NEUTRAL"
 
+        # One greppable line per run: this is the evidence that the macro
+        # liquidity input is real (the degraded path logs available=False).
+        if not _RUN_STATE.get("available_logged"):
+            _RUN_STATE["available_logged"] = True
+            logger.info(
+                "[fred_liquidity] net liquidity available: Fed BS $%.1fB - "
+                "RRP $%.1fB - TGA $%.1fB = $%.1fB (%s, %+.2f%% WoW, as of %s)",
+                fed_bs, rrp_val, tga_val, net_liq, result["liquidity_trend"],
+                result["change_pct"], walcl[0].get("date"))
+
     except Exception as e:
         logger.warning("Net liquidity calculation error: %s", e)
 
@@ -192,7 +222,8 @@ def get_yield_curve() -> dict:
     t10y2y = _fred_get("T10Y2Y", limit=5)  # 10Y-2Y spread (daily, percentage)
 
     if not t10y2y:
-        _warn_degraded_once("yield-curve inputs missing: T10Y2Y")
+        _warn_degraded_once("yield_curve",
+                            "yield-curve inputs missing: T10Y2Y")
         return {"spread": 0.0, "signal": "NEUTRAL", "available": False}
 
     spread = t10y2y[0]["value"]

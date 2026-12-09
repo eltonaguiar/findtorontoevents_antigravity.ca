@@ -111,7 +111,7 @@ jobs:
           " 2>/dev/null || echo "Summary unavailable"
 
       - name: Notify on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
         run: bash .github/notify-failure.sh "MOMENTUM TRACKER" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"

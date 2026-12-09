@@ -26,7 +26,9 @@ on:
     # runtime), staggered to :23 to stay off the :00/:10/:30 hourly cluster.
     # 2026-12-08: `queue: max` now holds up to 100 pending runs, so the 2h
     # cadence is a duration match, not a workaround for the pending slot.
-    - cron: '23 */2 * * *'
+    # 2026-12-09: widened from */2 (3,205m/window, running 2m before alpha-engine-live :25)
+    # to */4 to halve compute burn and reduce contention with alpha-engine-live.
+    - cron: '23 */4 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -166,7 +168,7 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ]; then
             wsl pip3 install yfinance pandas numpy scikit-learn joblib requests pymysql
           else
-            pip install yfinance pandas numpy scikit-learn joblib requests pymysql ccxt xgboost lightgbm pyarrow pytz
+            pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz
             pip install catboost 2>/dev/null || echo "catboost optional"
           fi
         env:

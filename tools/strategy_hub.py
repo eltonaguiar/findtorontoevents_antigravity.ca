@@ -3934,6 +3934,31 @@ def class_benchmark_cell(desc):
                html.escape(str(desc.get("ann_reason") or "no declared window"))))
 
 
+def _panel_basis_label():
+    """The price basis every class baseline is measured on, as recorded by the fetch.
+
+    ``tools/cron_explore_strategies.py`` writes ``data/cache/hub_scan/PANEL_BASIS.json``
+    next to the panels; that file is the run's own declaration of whether the closes are
+    price-only or dividend-adjusted. Both bases exist in yfinance (``auto_adjust``), they
+    are not interchangeable, and mixing them inside one board moved PC-09's baseline by
+    1.3 pp/yr on 2026-12-09. Publishing the label makes the next basis silently attached
+    to a verdict visible on the page instead of only in a rebuilder's memory.
+    """
+    p = os.path.join(ROOT, "data", "cache", "hub_scan", "PANEL_BASIS.json")
+    try:
+        with open(p, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        basis = str(doc.get("basis") or "").strip()
+        if basis:
+            return ("%s (%s; dividends %s)" % (
+                basis,
+                "auto_adjust=False" if doc.get("auto_adjust") is False else "auto_adjust=True",
+                "excluded" if doc.get("adjusted") is False else "included"))
+    except (OSError, ValueError):
+        pass
+    return "close column of the panel the run loaded (basis unrecorded)"
+
+
 def class_benchmarks_block(rows):
     """Per-class baseline series actually used, with the window it was measured over.
 
@@ -3978,7 +4003,7 @@ def class_benchmarks_block(rows):
                                        % CLASS_PANELS.get(sym, ""),
                     "series_start": dates[0][:10] if dates else None,
                     "series_end": dates[-1][:10] if dates else None,
-                    "basis": "close column of the panel the run loaded"})
+                    "basis": _panel_basis_label()})
         used = []
         for s in rs:
             b = s.get("benchmark") or {}

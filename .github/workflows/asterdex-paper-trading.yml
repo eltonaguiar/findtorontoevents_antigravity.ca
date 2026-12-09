@@ -214,6 +214,7 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Post Discord summary
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
