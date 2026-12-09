@@ -685,21 +685,19 @@ jobs:
 
     - name: Update custom sports picks (UFC/Tennis/Golf)
       id: custom_update
-      continue-on-error: true
+      # 2026-12-08: tools/update_custom_sports_picks.py is not on main, so this
+      # step was a guaranteed no-op - and continue-on-error painted the job
+      # green anyway. The follow-up step only warned that picks were stale;
+      # nothing ever failed. Sports betting is scrapped (2026-11-28) and this
+      # workflow is dispatch-only, so a missing script must be red, not green.
       run: |
         echo "=== Custom Sports Picks Update ==="
-        if [ -f tools/update_custom_sports_picks.py ]; then
-          python3 tools/update_custom_sports_picks.py
-        else
-          echo "tools/update_custom_sports_picks.py not present — skipping"
+        if [ ! -f tools/update_custom_sports_picks.py ]; then
+          echo "::error title=missing-script::tools/update_custom_sports_picks.py is not in this repo, so backfill/sports_custom_picks.json (UFC/Tennis/Golf) cannot be refreshed. Restore the script, or delete this job if the sports surface is not coming back."
+          exit 1
         fi
+        python3 tools/update_custom_sports_picks.py
         echo "Updated custom sports picks at $(date)"
-
-    - name: Surface silent scraper failure
-      if: steps.custom_update.outcome == 'failure'
-      run: |
-        echo "::warning title=custom-sports-update::update_custom_sports_picks.py FAILED — UFC/Tennis/Golf picks did NOT refresh this run. The job is still green only because the scraper step is continue-on-error; treat sports_custom_picks.json as stale until the next successful run."
-        echo "scraper step failed — picks not refreshed"
 
     - name: Pull latest before commit (storm-commit race protection)
       run: |

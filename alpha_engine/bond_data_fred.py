@@ -309,6 +309,7 @@ def fetch_fred_series(
     end: str,
     max_age_hours: float = DEFAULT_MAX_AGE_HOURS,
     use_cache: bool = True,
+    max_backend_timeout_s: Optional[float] = None,
 ) -> list[dict]:
     """Fetch a FRED series as a list of {'date','value'} dicts.
 
@@ -317,6 +318,9 @@ def fetch_fred_series(
         start, end: ISO dates "YYYY-MM-DD"
         max_age_hours: cache TTL
         use_cache: set False to force a fresh pull
+        max_backend_timeout_s: hard ceiling applied to *every* backend budget
+            (keyed and keyless). Consumers that own a tight scan budget pass
+            10.0 so a stalled backend can never eat more than that per series.
 
     Returns:
         list of {"date": "YYYY-MM-DD", "value": float}, asc by date
@@ -340,6 +344,10 @@ def fetch_fred_series(
     _csv_timeout = _env_float("FRED_CSV_TIMEOUT_S", DEFAULT_CSV_TIMEOUT_S)
     _csv_probe_timeout = _env_float("FRED_CSV_PROBE_TIMEOUT_S",
                                     DEFAULT_CSV_PROBE_TIMEOUT_S)
+    if max_backend_timeout_s is not None and max_backend_timeout_s > 0:
+        _api_timeout = min(_api_timeout, float(max_backend_timeout_s))
+        _csv_timeout = min(_csv_timeout, float(max_backend_timeout_s))
+        _csv_probe_timeout = min(_csv_probe_timeout, float(max_backend_timeout_s))
 
     # Backend chain, built once per call. Keyed backends are omitted entirely
     # when FRED_API_KEY is missing: fred_json would answer HTTP 400 and
@@ -432,6 +440,56 @@ def fetch_fred_series(
     else:
         logger.debug("all FRED backends failed for %s: %s", series_id, last_err)
     return []
+
+
+DEFAULT_RECENT_LOOKBACK_DAYS = 90
+# Back-compat: the macro/liquidity consumers used a 10s per-request timeout of
+# their own before they were routed through this module. Keep that ceiling so
+# they cannot inherit the (larger) bond backfill budgets.
+CONSUMER_REQUEST_TIMEOUT_S = 10.0
+
+
+def fetch_fred_recent(
+    series_id: str,
+    limit: int = 10,
+    lookback_days: Optional[int] = None,
+    timeout_s: float = CONSUMER_REQUEST_TIMEOUT_S,
+) -> list[dict]:
+    """Return the ``limit`` most recent observations, newest first.
+
+    Companion to :func:`fetch_fred_series` for the scan-time consumers
+    (``macro_data_pipeline``, ``fred_liquidity``) that only need the last few
+    points. Returning newest-first matches what those call sites already index
+    (``rows[0]`` == latest) — see the 2026-12-08 finding where both modules
+    called api.stlouisfed.org directly, warned once per series, and returned
+    nothing on a rejected key.
+
+    Shares the whole backend chain with ``fetch_fred_series``: keyed JSON when
+    a key is present, keyless fredgraph.csv otherwise, and the per-run circuit
+    breaker so a dead backend costs one probe instead of one per series.
+    ``timeout_s`` is a hard ceiling for every backend of every request.
+    """
+    if limit <= 0:
+        return []
+    if lookback_days is None:
+        # Weekly series (WALCL, WTREGEN) need a few calendar weeks of slack per
+        # requested point; daily series are covered by the 90-day floor.
+        lookback_days = max(DEFAULT_RECENT_LOOKBACK_DAYS, int(limit) * 3)
+    end = datetime.utcnow().date()
+    start = end - timedelta(days=lookback_days)
+    rows = fetch_fred_series(
+        series_id,
+        start.isoformat(),
+        end.isoformat(),
+        max_backend_timeout_s=timeout_s,
+    )
+    if not rows:
+        return []
+    # Sort defensively rather than trusting the backend's ordering: the CSV
+    # export is ascending, the keyed JSON API is asked for asc, but a backend
+    # change must not silently hand the consumers last week's value.
+    ordered = sorted(rows, key=lambda r: r.get("date", ""))
+    return list(reversed(ordered[-int(limit):]))
 
 
 def fetch_bond_bundle(lookback_days: int = 365,

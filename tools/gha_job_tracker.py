@@ -494,17 +494,35 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
 
     outdir = logs_dir / str(run_id)
     outdir.mkdir(parents=True, exist_ok=True)
-    # zip members look like "<job name>/<n>_<step>.txt"
-    by_job_name: dict[str, list[str]] = {}
+    # zip members look like "<job name>/<n>_<step>.txt", "<job name>/system.txt",
+    # and top-level "<n>_<job name>.txt" (the combined full job log).
+    by_job_dir: dict[str, list[str]] = {}
+    by_job_top: dict[str, list[str]] = {}
     for member in zf.namelist():
-        job_name = member.split("/", 1)[0]
-        by_job_name.setdefault(job_name, []).append(member)
+        if "/" in member:
+            job_name = member.split("/", 1)[0]
+            by_job_dir.setdefault(job_name, []).append(member)
+        elif member.endswith(".txt"):
+            stem = member[:-4]
+            m_top = re.match(r"^\d+_(.+)$", stem)
+            if m_top:
+                by_job_top.setdefault(m_top.group(1), []).append(member)
 
     final_attempt = max((j.get("run_attempt") or 1) for j in jobs) if jobs else 1
     consumed = 0
     for job in jobs:
         job_id = job.get("id")
-        members = by_job_name.get(job.get("name", ""), [])
+        jname = job.get("name", "")
+        dir_members = by_job_dir.get(jname, [])
+        step_members = [m for m in dir_members if not m.endswith("/system.txt")]
+        if step_members:
+            members = dir_members
+        elif by_job_top.get(jname):
+            # Directory has only the ~600B system.txt runner preamble (or is absent);
+            # use the top-level <n>_<job>.txt combined log instead of freezing a preamble.
+            members = by_job_top[jname]
+        else:
+            members = dir_members
         if not members:
             continue
         chunks: list[str] = []
@@ -622,7 +640,10 @@ def run_is_fresh(store: Store, run_id: int, attempt: int | None) -> bool:
     if status != "completed" or (attempt or 1) != (stored_attempt or 1):
         return False
     total, with_logs = store.q(
-        "SELECT COUNT(*), SUM(CASE WHEN log_path IS NOT NULL THEN 1 ELSE 0 END)"
+        "SELECT COUNT(*), SUM(CASE WHEN log_path IS NOT NULL"
+        " AND NOT (log_bytes IS NOT NULL AND log_bytes <= 1024"
+        "          AND steps IS NOT NULL AND steps != '[]')"
+        " THEN 1 ELSE 0 END)"
         " FROM run_jobs WHERE run_id=?", (run_id,))[0]
     return bool(total) and (with_logs or 0) == total
 

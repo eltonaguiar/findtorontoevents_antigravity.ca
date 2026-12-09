@@ -50,6 +50,17 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      # 2026-12-08: the old guard (`if [ -f run_fast_competition.py ]`) made a
+      # dispatch report success while doing nothing - a green run with no output
+      # is worse than a red one for a workflow that is already retired. Refuse
+      # the run before pip install instead of after.
+      - name: Refuse to run - the scanner script does not exist
+        run: |
+          if [ ! -f STOCKS/competition/run_fast_competition.py ]; then
+            echo "::error title=retired-workflow::STOCKS/competition/run_fast_competition.py has never been on main (see this file's header). This workflow is retired by design and its only output, fast_forward_picks.json, is consumed by nothing. Do not dispatch it; the 562-line scanner survives in findtorontoevents_antigravity.ca-archive-2026-05-23 @ 6beb451 if the strategy is ever deliberately revived."
+            exit 1
+          fi
+
       - uses: actions/setup-python@v7
         with:
           update-environment: true
@@ -67,16 +78,8 @@ jobs:
             echo " FORCE REFRESH ENABLED  Clearing existing picks"
             rm -f STOCKS/competition/fast_forward_picks.json
           fi
-          cd STOCKS/competition || exit
-          # run_fast_competition.py is not present in the repo (never committed;
-          # the schedule is disabled as a proven loser, 2026-03-16). Running it
-          # unconditionally fails with Errno 2 on every dispatch, so skip it
-          # gracefully when absent instead of hard-failing the job.
-          if [ -f run_fast_competition.py ]; then
-            python run_fast_competition.py
-          else
-            echo "run_fast_competition.py not present in repo - nothing to run"
-          fi
+          cd STOCKS/competition
+          python run_fast_competition.py
 
       - name: Regenerate Dashboard
         # REMOVED 2026-03-26: publisher unification  only audit-dashboard.yml publishes

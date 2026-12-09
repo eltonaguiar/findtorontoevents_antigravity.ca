@@ -321,6 +321,21 @@ def _pick_age_hours(pick: dict) -> Optional[float]:
 # Yahoo Finance symbols (forex, equity, commodity, bond)
 # ---------------------------------------------------------------------------
 _YAHOO_SUFFIXES = {"=X", "=F"}
+# Spot metal / index codes that Yahoo does not quote as-is. Probed 2026-12-08:
+# XAUUSD and XAUUSD=X both 404; GC=F answers 200. Same for the other metals.
+_YF_SYMBOL_FIXUPS = {
+    "XAUUSD": "GC=F",   # gold spot -> COMEX gold
+    "XAGUSD": "SI=F",   # silver spot -> COMEX silver
+    "XPTUSD": "PL=F",   # platinum spot -> NYMEX platinum
+    "XPDUSD": "PA=F",   # palladium spot -> NYMEX palladium
+}
+
+
+def _normalize_yf_symbol(symbol: str) -> str:
+    """Map spot codes Yahoo doesn't quote onto the equivalent futures ticker."""
+    s = str(symbol or "").strip().upper()
+    return _YF_SYMBOL_FIXUPS.get(s, s)
+
 _EQUITY_SYMBOLS = {
     "SPY", "QQQ", "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "TSLA",
     "META", "NVDA", "AMD", "NFLX", "DIS", "BA", "JPM", "GS", "V", "MA",
@@ -365,6 +380,9 @@ def _is_non_crypto(pick: dict) -> bool:
 
     # 1. Yahoo Finance suffixes (forex =X, futures/commodity =F) — yfinance
     if any(sym.endswith(s) for s in _YAHOO_SUFFIXES):
+        return True
+    # 1b. Spot codes with a known Yahoo futures equivalent (XAUUSD -> GC=F)
+    if sym.strip().upper() in _YF_SYMBOL_FIXUPS:
         return True
 
     # 2. Crypto-quote suffixes — api_failover. Beat any corrupted upstream label.
@@ -537,6 +555,7 @@ def _cache_last_close(symbol: str) -> Optional[float]:
 
 def _fetch_yfinance_price(symbol: str) -> Optional[float]:
     """Fetch forex/equity/commodity price via yfinance (if available)."""
+    symbol = _normalize_yf_symbol(symbol)
     try:
         import yfinance as yf
         ticker = yf.Ticker(symbol)
@@ -583,6 +602,7 @@ def _fetch_yfinance_ohlc_window(symbol: str,
     """
     if not symbol:
         return []
+    symbol = _normalize_yf_symbol(symbol)
     try:
         import yfinance as yf
     except Exception as e:

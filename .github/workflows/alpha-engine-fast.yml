@@ -36,7 +36,10 @@ jobs:
           sparse-checkout: |
             .github
             alpha_engine
+            audit_trail
+            copy_trader_intel
             shared
+            tools
           sparse-checkout-cone-mode: true
 
       - name: Set up Python
@@ -47,12 +50,13 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: pip install yfinance pandas numpy scikit-learn joblib requests
+        run: pip install yfinance pandas numpy scikit-learn joblib requests fredapi pandas-datareader
 
       - name: Run Alpha Engine FAST variant
         env:
           PYTHONPATH: ${{ github.workspace }}
           ALPHA_FAST_MODE: "1"
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           ALPHA_CONFLUENCE: "1"
           ALPHA_TOURNAMENT: "1"
           ALPHA_MIN_FAMILIES: "2"
