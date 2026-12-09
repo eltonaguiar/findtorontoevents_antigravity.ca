@@ -37,5 +37,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+      - name: Install guard dependencies
+        run: python -m pip install pyyaml
       - name: Check repo-package invocations put the repo root on sys.path
         run: python tools/check_workflow_pythonpath.py
