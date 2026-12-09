@@ -19,7 +19,6 @@ concurrency:
   # This top-level group is constant per ref, so a second `workflow_run` trigger
   # (one per successful "Scrape events") replaced the pending one under the
   # default queue. queue: max: each refresh gets its own slot.
-  queue: max
 
 jobs:
   deploy:
@@ -34,7 +33,6 @@ jobs:
     concurrency:
       group: fte-ftp-deploy
       cancel-in-progress: false
-      queue: max
 
     steps:
       - uses: actions/checkout@v7

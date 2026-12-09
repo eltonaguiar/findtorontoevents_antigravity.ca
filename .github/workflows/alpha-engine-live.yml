@@ -41,9 +41,9 @@ concurrency:
   # protects the RUNNING run only; the pending slot defaults to `single` and a
   # newer trigger cancels+replaces it with zero jobs. Measured run 62.8 min on a
   # 2h cron, so a dispatch inside a run was the exposed case. `queue: max` holds
-  # up to 100 pending, first-in-first-out by wait start (ordering not guaranteed).
+  # `queue:` is NOT a valid concurrency key (GitHub accepts only group and
+  # cancel-in-progress), so a `queue: max` line was silently ignored by the runner.
   cancel-in-progress: false
-  queue: max
 
 env:
   PYTHONPATH: ${{ github.workspace }}
