@@ -6063,6 +6063,52 @@ def money_readiness(rows):
     return out
 
 
+def instrument_coverage(rows):
+    """How many per-trade fills carry a resolvable instrument, in three states.
+
+    The board's "no instrument" figure used to be computed by an ad-hoc reader and
+    published nowhere, so two sessions disagreed about it: one counted every fill
+    with a blank `symbol` (1,119 of 106,790) while most of those fills are pairs
+    whose own record names BOTH legs in `symbol_legs` - the instrument is known,
+    it is simply not a single ticker. Naming the states in the artifact is what
+    stops that ambiguity: a fill is `named` (its own symbol), `pair_legs` (no
+    single symbol but symbol_legs/legs names both legs), or `unknown` (neither,
+    so the instrument is unrecoverable from the ledger and the fix belongs in the
+    producing engine).
+
+    Counts only. No statistic, gate, status or benchmark reads this block.
+    """
+    named = pair = unknown = total = 0
+    unknown_rows = {}
+    for s in rows:
+        for t in ((s.get("evidence") or {}).get("trades") or []):
+            if not isinstance(t, dict):
+                continue
+            total += 1
+            if str(t.get("symbol") or "").strip():
+                named += 1
+            elif t.get("symbol_legs") or t.get("legs"):
+                pair += 1
+            else:
+                unknown += 1
+                _rid = s.get("id")
+                unknown_rows[_rid] = unknown_rows.get(_rid, 0) + 1
+    return {
+        "fills_total": total,
+        "named": named,
+        "pair_legs": pair,
+        "unknown": unknown,
+        "rows_unknown": len(unknown_rows),
+        "unknown_by_row": dict(sorted(unknown_rows.items(),
+                                      key=lambda kv: (-kv[1], str(kv[0])))),
+        "definition": ("fills_total = every per-trade ledger row on the board; "
+                       "named = the fill carries its own symbol; pair_legs = no "
+                       "single symbol but symbol_legs/legs names both legs, so "
+                       "the instrument is known; unknown = neither field, so the "
+                       "instrument cannot be recovered from the ledger"),
+    }
+
+
 def class_leaderboard(rows):
     """Every row against the buy-and-hold baseline of its OWN class.
 
@@ -7168,6 +7214,7 @@ def render(rows, errors, agents):
         "variants_tried_summary": variants_summary(rows),
         "disclaimer": "PAPER ONLY - no orders, no capital, not investment advice",
         "class_performance": class_performance(rows),
+        "instrument_coverage": instrument_coverage(rows),
         "quarantine": price_identity_quarantine_block(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
         "class_benchmarks": class_benchmarks_block(rows),
