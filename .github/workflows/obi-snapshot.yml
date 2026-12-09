@@ -2,7 +2,7 @@ name: OBI Hourly Snapshot
 
 on:
   schedule:
-    - cron: '39 * * * *'  # Half-past every hour (offset from other workflows)
+    - cron: '40 * * * *'  # Half-past every hour (offset from other workflows)
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
