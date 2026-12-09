@@ -44,19 +44,27 @@ jobs:
 
       - name: Commit shadow log + state
         shell: bash
+        timeout-minutes: 3
+        env:
+          # Bounded commit path (2026-12-08). The old shape -- `git pull --rebase
+          # origin main && git push` in a retry loop -- did not cap the push, and
+          # on a branch dispatch the depth-1 clone must deepen through main's blob
+          # history (>5 GiB pack, ~2,500 commits/day) before it can find a merge
+          # base. Run 48168566690 spent 24 minutes there and was recorded
+          # `cancelled` with no verdict. The helper fetches origin's tip blobless
+          # (~2 MB), builds the commit on that tip (no rebase of the working tree)
+          # and caps every git call. Target branch: SAFE_PUSH_BRANCH, else
+          # GITHUB_REF_NAME on a dispatch (that branch), else main.
+          # See updates/2026-12-08-forward-tracker-commit-bound.md.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          SAFE_COMMIT_MAX_RETRIES: "4"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "0"
+          MAX_TOTAL_SECONDS: "120"
+          GIT_NET_TIMEOUT: "45"
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add verified_strategies/paper_pilot/macd_rsi_m048_shadow_picks.jsonl \
-                  verified_strategies/paper_pilot/macd_rsi_m048_state.json || true
-          if git diff --staged --quiet; then
-            echo "no shadow updates today — strategy emitted 0 picks"
-            exit 0
-          fi
-          git commit -m "shadow(macd_rsi_m048): daily emission $(date -u +%Y-%m-%d) [skip ci]"
-          # rebase + push, retry once on race
-          for i in 1 2 3; do
-            git pull --rebase origin main && git push origin main && break
-            sleep 5
-          done
+          bash .github/scripts/safe_commit_push.sh \
+            "shadow(macd_rsi_m048): daily emission $(date -u +%Y-%m-%d) [skip ci]" \
+            verified_strategies/paper_pilot/macd_rsi_m048_shadow_picks.jsonl \
+            verified_strategies/paper_pilot/macd_rsi_m048_state.json
