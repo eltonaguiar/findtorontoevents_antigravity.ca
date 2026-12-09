@@ -186,6 +186,27 @@ def test_live_registry_declares_the_denominator_the_runner_computes():
     assert "KYT-05R" not in gates, "a retired trial must not be a published gate"
 
 
+def test_render_prints_the_frozen_horizon(tmp_path):
+    """The published page must print the filed deadline, not just the pace date.
+
+    Measured 2026-12-08: the writer put `horizon` in the JSON but `render()` (the
+    function that writes forward_progress.html) never called `rows_html()`, where the
+    horizon text lived -- so the page a reader sees still showed only the realized-pace
+    projection, which moves with progress. A test with no filed block must SAY so.
+    """
+    reg = _registry()
+    fwd = {"generated_at": "2026-12-08T00:00:00Z", "registered_at": "2026-12-03",
+           "tests": [_test(trials=1)]}
+    doc = _build(tmp_path, reg, fwd)
+    page = HFP.render(doc)
+    end = doc["tests"][0]["horizon"]["end_date"]
+    assert "fixed horizon %s" % end in page, page[:500]
+    assert "fixed horizon 2031" in page or "fixed horizon 20" in page
+    without = json.loads(json.dumps(doc))
+    without["tests"][0].pop("horizon")
+    assert "fixed horizon UNKNOWN" in HFP.render(without)
+
+
 def test_refuses_a_test_with_no_filed_horizon(tmp_path):
     """The evidence kill needs a fixed date; a registry that files none cannot publish."""
     reg = _registry()
@@ -212,3 +233,31 @@ def test_refuses_a_horizon_that_moved_after_registration(tmp_path):
     with pytest.raises(SystemExit) as exc:
         _build(tmp_path, reg, fwd)
     assert "does not reproduce" in str(exc.value)
+
+
+def test_published_page_prints_every_frozen_horizon():
+    """The ARTIFACT, not just the code: every published test carries its marker.
+
+    Cycle 81 proved `render()` prints the horizon and shipped an artifact generated
+    BEFORE that fix, so the page a reader saw still showed only the pace projection.
+    This binds the two files that are committed together: if they disagree, the page
+    was produced by a renderer this code no longer is.
+    """
+    doc = HFP.load(HFP.OUT_JSON)
+    page = open(HFP.OUT_HTML, encoding="utf-8").read()
+    HFP.assert_page_horizons(page, doc["tests"])      # SystemExit names any missing id
+
+
+def test_main_refuses_to_write_a_page_without_the_horizon(tmp_path, monkeypatch):
+    """A render that drops the marker must publish NOTHING, not a page without it."""
+    out_json = os.path.join(str(tmp_path), "fp.json")
+    out_html = os.path.join(str(tmp_path), "fp.html")
+    monkeypatch.setattr(HFP, "render", lambda doc: "<html>no deadline here</html>")
+    monkeypatch.setattr(sys, "argv", ["hub_forward_progress.py",
+                                      "--out-json", out_json,
+                                      "--out-html", out_html])
+    with pytest.raises(SystemExit) as exc:
+        HFP.main()
+    assert "no fixed-horizon marker on the page" in str(exc.value)
+    assert not os.path.exists(out_json), "the JSON was published beside a page with no horizon"
+    assert not os.path.exists(out_html)

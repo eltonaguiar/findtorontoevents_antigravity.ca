@@ -240,7 +240,19 @@ def test_forward_progress_carries_both_counts(tmp_path, monkeypatch):
     import hub_forward_progress as hfp
     d = _registry()
     row = dict(d["tests"][0])
+    # This row stands in for the runner's measured output, so it must carry the
+    # same `gate` block the runner stamps. tools/hub_forward_progress.build()
+    # refuses a measurement whose gate disagrees with the registry (the
+    # 2026-12-08 coupling gate), and a fixture without the stamp is exactly the
+    # stale shape that gate exists to catch.
+    expected, problems = hfp.expected_gates(d)
+    assert problems == []
+    exp = expected[row["id"]]
+    assert exp["t_min"] is not None
+    gate = dict(row.get("gate") or {})
+    gate.update({"trials": exp["trials"], "t_min": exp["t_min"]})
     row.update({"n": 11, "n_round_trips": 11, "n_legs": 44, "n_open_censored": 2,
+                "gate": gate,
                 "trade_definition": "TD-1", "trade_unit_violations": [],
                 "mean_net_pct": 1.0, "t": 3.0, "pf": 1.5, "win_pct": 55.0,
                 "first": "2026-12-04", "last": "2026-12-08", "max_dd_pct": -3.0,
@@ -257,6 +269,10 @@ def test_forward_progress_carries_both_counts(tmp_path, monkeypatch):
     assert t["progress"]["n"] == t["progress"]["n_legs"] * 0 + 11
     assert t["progress"]["n_legs"] == 44
     assert t["gates"]["n"] is False, "11 round trips must not satisfy a 100-round-trip gate"
+    # Regression: the published table carries the registry's enforced bar, not a
+    # weaker default - the count test above must not hide a stale gate.
+    assert t["gate"]["trials"] == exp["trials"]
+    assert t["gate"]["t_min"] == pytest.approx(exp["t_min"])
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ name: DB Freshness Guardian
 
 on:
   schedule:
-    - cron: '12 * * * *'   # every hour
+    - cron: '1 * * * *'   # every hour
   push:
     branches: [main]
     paths:
@@ -32,12 +32,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'
