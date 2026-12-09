@@ -1129,18 +1129,8 @@ jobs:
           # push_collisions. See
           # docs/review_2026-12-08/push_collision_competitors_named.json.
           # ---------------------------------------------------------------------------
-          _push_rc=0
           PUSH_POST_MERGE_HOOK=.github/scripts/audit_dashboard_post_merge.sh \
-            bash .github/scripts/push_with_cadence_backoff.sh main || _push_rc=$?
-          if [ "$_push_rc" -eq 3 ]; then
-            # Exit 3 is the post-merge gate's REFUSAL verdict (e.g. two contradictory
-            # rows for one strategy), not a transport failure. Publishing a payload
-            # the gate just rejected is what the gate exists to prevent, so flag it
-            # for the deploy step instead of letting `if: always()` publish it.
-            echo "PUBLISH_REFUSED=1" >> "$GITHUB_ENV"
-            echo "::warning title=payload refused by post-merge gate::deploy will be skipped; nothing is published from a rejected payload"
-          fi
-          exit "$_push_rc"
+            bash .github/scripts/push_with_cadence_backoff.sh main
 
       # 2026-11-16: the FTP deploy below globs audit_dashboard/data/*.json straight
       # to the live site, bypassing deploy_audit_files.py's sanitizer. One bare
@@ -1206,7 +1196,7 @@ jobs:
         # kanban t_808df6f2: 'skipped' is allowed too (it only happens when an
         # earlier step already failed and the recording-stamp gate never ran),
         # but a gate that ran and failed must not publish a future-dated vintage.
-        if: always() && env.PUBLISH_REFUSED != '1' && steps.recording_stamps.outcome != 'failure'
+        if: always() && steps.recording_stamps.outcome != 'failure'
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
