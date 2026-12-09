@@ -11,7 +11,6 @@ green.  These tests pin both directions:
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 import textwrap
@@ -195,14 +194,23 @@ def test_real_repository_is_clean():
 
 
 def test_real_repository_guard_fails_when_pythonpath_is_stripped(tmp_path):
-    """Copy a real offender into a scratch repo, strip PYTHONPATH, expect a failure."""
-    script = REPO / "signal_aggregator" / "send_health_score.py"
-    if not script.is_file():
-        pytest.skip("signal_aggregator/send_health_score.py not present")
+    """A repo-package import from `python path/to/script.py` must be a violation.
+
+    The fixture used to copy the REAL `signal_aggregator/send_health_score.py`, so the test
+    silently depended on that script's imports: when upstream changed them (2026-12-09) the
+    copy stopped being a violation and this test went red on main with
+    "1 invocation(s) checked, 0 violation(s)" - a fixture drift, not a guard defect.
+    The script is written here instead, so the test pins the GUARD's rule and cannot drift
+    with unrelated code.
+    """
     repo = tmp_path / "repo"
     _write(repo / "signal_aggregator" / "__init__.py", "")
-    shutil.copy2(script, repo / "signal_aggregator" / "send_health_score.py")
     _write(repo / "signal_aggregator" / "picks_router.py", "class PicksRouter:\n    pass\n")
+    # Top-level import of a repo-root package from a script run by path: the exact shape
+    # the guard exists to catch.
+    _write(repo / "signal_aggregator" / "send_health_score.py",
+           "from signal_aggregator.picks_router import PicksRouter\n\n"
+           "print(PicksRouter)\n")
 
     _write(repo / ".github" / "workflows" / "stripped.yml",
            _workflow("signal_aggregator/send_health_score.py", pythonpath=False))
