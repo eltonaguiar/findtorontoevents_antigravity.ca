@@ -29,7 +29,13 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: python -m pip install pymysql
+        # 2026-12-09: pandas was missing. The job installed only pymysql, but
+        # `python -m alpha_engine.mysql_trading_sync` imports
+        # `from alpha_engine.outcome_resolver import compute_pnl` at module level, and
+        # alpha_engine/outcome_resolver.py does `import pandas as pd` - so every run died
+        # before touching MySQL (the sweep recorded module_not_found:17 against this
+        # workflow). pandas pulls numpy in as its own dependency.
+        run: python -m pip install pymysql pandas
 
       - name: Sync trading picks to MySQL
         env:
