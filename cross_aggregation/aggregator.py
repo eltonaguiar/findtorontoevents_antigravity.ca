@@ -465,6 +465,13 @@ def _load_json(path: pathlib.Path) -> List[Dict]:
                     if key in data and isinstance(data[key], list):
                         return data[key]
             return []
+    except FileNotFoundError:
+        # Expected on a fresh checkout: most system data files are gitignored
+        # live state (.gitignore: **/data/active_picks.json). Not an error by
+        # itself - the [SOURCES] summary in aggregate() reports how many were
+        # absent, and a checkout with none of them is refused outright.
+        print(f"  [SKIP] {path} not in checkout (gitignored live state)")
+        return []
     except Exception as exc:
         print(f"  [WARN] Could not load {path}: {exc}")
         return []
@@ -1083,6 +1090,17 @@ def aggregate() -> List[Dict]:
     # Merge data-driven bans with hardcoded bans
     active_bans = BANNED_STRATEGIES | _load_health_bans()
     incubator_strats = _load_health_incubator()
+
+    # A fresh checkout legitimately lacks the gitignored live-state files, but
+    # if NONE of the configured sources is on disk the aggregation would emit an
+    # empty result and still exit 0 ("green badge is not evidence"). Refuse that.
+    _sources_present = sum(1 for rel in SYSTEMS.values() if (REPO_ROOT / rel).exists())
+    print(f"\n  [SOURCES] {_sources_present}/{len(SYSTEMS)} system data files present in checkout")
+    if _sources_present == 0:
+        raise SystemExit(
+            "::error::cross-aggregator: none of the configured system data files exist - "
+            "checkout is missing all inputs; refusing to emit an empty aggregation"
+        )
 
     for sys_name, rel_path in SYSTEMS.items():
         full_path = REPO_ROOT / rel_path

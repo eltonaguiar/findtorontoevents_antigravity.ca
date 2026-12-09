@@ -113,11 +113,15 @@ class EnhancedDataFeeds:
         """Fetch BTC hashrate, difficulty, miner revenue from blockchain.info."""
         result = {"hashrate_th": 0.0, "difficulty": 0.0, "miner_revenue_usd": 0.0}
 
-        # Hashrate (GH/s from blockchain.info, convert to TH/s)
-        data = self._cached_get("https://blockchain.info/q/hashrate")
-        if data is not None:
+        # Hashrate. blockchain.info/q/hashrate is retired (404 since 2026-12);
+        # the charts API still serves it, already in TH/s.
+        data = self._cached_get(
+            "https://api.blockchain.info/charts/hash-rate",
+            {"timespan": "1days", "format": "json"}
+        )
+        if data and isinstance(data, dict) and data.get("values"):
             try:
-                result["hashrate_th"] = float(data) / 1e3  # GH/s -> TH/s
+                result["hashrate_th"] = float(data["values"][-1].get("y", 0.0))
             except (TypeError, ValueError):
                 pass
 
