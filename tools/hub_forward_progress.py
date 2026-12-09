@@ -461,6 +461,13 @@ def horizon_line(t):
     return "<span class='lag'>fixed horizon UNKNOWN &mdash; no filed horizon block</span>"
 
 
+def need(v):
+    """A hurdle that was never declared is UNKNOWN, never 0.00 - 0.00 is the loosest bar."""
+    if v is None:
+        return "<span class='sub'>need UNKNOWN</span>"
+    return "<span class='sub'>need %.2f</span>" % float(v)
+
+
 def rows_html(tests):
     out = []
     for t in tests:
@@ -487,9 +494,9 @@ def rows_html(tests):
             "<tr><td><b>%s</b><br><span class='sub'>%s %s/%s</span></td>"
             "<td class='num'>%d / %d%s</td><td>%s</td><td class='num'>%s</td>"
             "<td>%s<br><span class='sub'>%s &rarr; %s</span></td>"
-            "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
-            "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
-            "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
+            "<td class='num'>%s<br>%s</td>"
+            "<td class='num'>%s<br>%s</td>"
+            "<td class='num'>%s<br>%s</td>"
             "<td>%s</td><td>%s</td></tr>"
             % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
                p.get("lookback"), p.get("threshold"),
@@ -500,11 +507,11 @@ def rows_html(tests):
                html.escape(str(t.get("realized", {}).get("first") or "&mdash;")),
                html.escape(str(t.get("realized", {}).get("last") or "no trade has closed")),
                fmt(t.get("realized", {}).get("mean_net_pct"), "%+.3f%%"),
-               float(gr.get("net_gt") or 0),
+               need(gr.get("net_gt")),
                fmt(t.get("realized", {}).get("pf"), "%.2f"),
-               float(gr.get("pf_min") or 0),
+               need(gr.get("pf_min")),
                fmt(t.get("realized", {}).get("t"), "%.2f"),
-               float(gr.get("t_min") or 0),
+               need(gr.get("t_min")),
                gate_cells, badge(t)))
     return "".join(out)
 
