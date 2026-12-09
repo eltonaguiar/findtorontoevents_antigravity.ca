@@ -131,7 +131,15 @@ jobs:
           fi
           echo "scanner_ran=true" >> "$GITHUB_OUTPUT"
           echo "reason=" >> "$GITHUB_OUTPUT"
+          # data/ is gitignored, so a fresh checkout lacks it and the predictions
+          # bridge silently failed to write (run 48395352665: [BRIDGE] Failed to
+          # write predictions: [Errno 2] No such file or directory).
+          mkdir -p data
           python live_scanner.py
+          if [ ! -s data/gainer_predictions.json ]; then
+            echo "::error::live_scanner ran but data/gainer_predictions.json is missing/empty (predictions bridge failed to write)"
+            exit 1
+          fi
 
       - name: "Step 3: Self-improvement + ML feedback loop"
         id: selfimprove
