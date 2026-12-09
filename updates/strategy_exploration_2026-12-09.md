@@ -774,7 +774,7 @@ verdict: PASS  |  previous: git:HEAD (2026-12-08T12:15:39.381322+00:00)  |  curr
 0 closed trade(s) lost, 0 re-dated backwards, 12 re-dated forwards (panel advanced)
 
 --- Run complete at 2026-12-09T04:24:25.483650+00:00 ---
-# Strategy Exploration Run — 2026-12-09T05:08:21.713951+00:00
+# Strategy Exploration Run — 2026-12-09T05:53:03.242746+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -843,16 +843,16 @@ class panel added from map: FUTURES -> ES_F_1d.csv
   ETH-USD: 3317 rows
   SOL-USD: 2434 rows
   DOGE-USD: 3317 rows
-  CL_F: 6602 rows
-  GC_F: 6594 rows
-  HG_F: 6598 rows
-  NG_F: 6599 rows
-  SI_F: 6595 rows
+  CL_F: 6603 rows
+  GC_F: 6595 rows
+  HG_F: 6599 rows
+  NG_F: 6600 rows
+  SI_F: 6596 rows
   VIX: 9305 rows
   VIX3M: 5132 rows
   VXX: 2230 rows
   SPX: 24851 rows
-  ES_F: 6621 rows
+  ES_F: 6622 rows
   IWC: 5362 rows
 OK (exit 0)
 --- FRED refresh ---
@@ -897,11 +897,11 @@ OK (exit 0)
 ## 2. Registry measurement
 --- registry_measure.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
-  FX-10  FOREX     n=1645 mean=  -0.0386 t= -1.84 pf= 0.89 wr= 48.2
-  CM-03  COMMODITY n=  27 mean=  16.3478 t=   3.0 pf= 3.81 wr= 66.7
-  CM-05  COMMODITY n= 170 mean=   1.8659 t=  3.37 pf= 1.93 wr= 57.6
+  FX-10  FOREX     n=1645 mean=  -0.0387 t= -1.84 pf= 0.89 wr= 48.1
+  CM-03  COMMODITY n=  27 mean=  16.3163 t=  2.99 pf= 3.81 wr= 66.7
+  CM-05  COMMODITY n= 170 mean=   1.8709 t=  3.38 pf= 1.94 wr= 57.6
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
-  CM-09  COMMODITY n= 167 mean=   1.2188 t=  0.75 pf= 1.37 wr= 50.3
+  CM-09  COMMODITY n= 167 mean=   1.2183 t=  0.75 pf= 1.37 wr= 50.3
   CM-12  COMMODITY n= 600 mean=  -0.5506 t=  -1.1 pf= 0.67 wr= 46.5
   BD-01  BOND      n= 118 mean=     -0.1 t= -0.26 pf= 0.89 wr= 20.3
   BD-03  BOND      n= 117 mean=  -0.3449 t= -1.84 pf= 0.62 wr= 45.3
@@ -911,8 +911,8 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
   BD-09  BOND      n= 108 mean=  -0.2604 t= -1.43 pf= 0.56 wr= 43.5
   MC-08  MEMECOIN  n= 162 mean=   0.8629 t=  0.94 pf= 1.22 wr= 57.4
   MC-09  MEMECOIN  n=   1 mean= -53.2468 t=  None pf=  0.0 wr=  0.0
-  FU-01  FUTURES   n=15171 mean=  -0.0673 t= -3.88 pf= 0.91 wr= 46.3
-  FU-05  FUTURES   n=6490 mean=   0.0838 t=  1.48 pf= 1.11 wr= 47.1
+  FU-01  FUTURES   n=15174 mean=  -0.0673 t= -3.88 pf= 0.91 wr= 46.3
+  FU-05  FUTURES   n=6491 mean=   0.0836 t=  1.48 pf= 1.11 wr= 47.1
   FU-06  FUTURES   n=1818 mean=   0.2096 t=  1.97 pf= 1.14 wr= 52.2
   OP-07  OPTIONS   n=  57 mean=  -1.4561 t= -0.62 pf=  0.8 wr= 40.4
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/registry_daily_ledger.json
@@ -940,7 +940,7 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
 minervini_trend_template   COMMODITY    860   +0.703   +0.295   -0.085   0.346   True WEAK        
 engulfing_bull             EQUITY      1023   +0.436   +0.108   -0.170   0.331   True WEAK        
 cci_extreme                ETF          571   +0.386   +0.180   -0.080   0.331   True WEAK        
-dual_momentum_12_1         COMMODITY    979   +0.828   +0.324   -0.120   0.283   True WEAK        
+dual_momentum_12_1         COMMODITY    979   +0.830   +0.325   -0.120   0.285   True WEAK        
 connors_rsi2_uptrend       ETF         2085   +0.126   +0.031   -0.080   0.273   True WEAK        
 
 Best hub row per class (gates passed):
@@ -1063,12 +1063,12 @@ gates (n>=100, t>=2, pf>=1.2, mean>0)
   falsifier TRIGGERED (board ELIMINATED): 85
   ...of which still pass all four gates:  7
 published population (invariant 4)
-  payload closed trades:                 106786
-  trade_log.csv rows:                    106786
+  payload closed trades:                 106790
+  trade_log.csv rows:                    106790
   missing from the CSV:                  0 trade(s) across 0 row(s)
   duplicated trade_ids in the CSV:       0
-  timestamp_view total vs CSV rows:      106786 vs 106786
-  stamp kinds json/csv:                  intraday 2567/2567  date_only 99322/99322  unknown 4897/4897
+  timestamp_view total vs CSV rows:      106790 vs 106790
+  stamp kinds json/csv:                  intraday 2567/2567  date_only 99326/99326  unknown 4897/4897
 
 integrity gate (WARN mode, invariants 1/3/4; 2 is delegated to hub_ledger_export.py --check)
   PASS  no violation in the invariants this tool owns
@@ -1101,7 +1101,7 @@ FAILED (exit 2)
 --- panel_freshness_gate.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/panel_freshness_gate.py --current docs/strategy_hub/strategies_hub.json --previous git:HEAD --panel-dir data/cache/hub_scan --table-out docs/strategy_hub/panel_freshness.json
 panel-freshness: previous=git:HEAD (2026-12-08T12:15:39.381322+00:00) current=docs/strategy_hub/strategies_hub.json (296 rows), 296 row(s) compared
-data incident: 0 closed trade(s) lost, 0 re-dated backwards, 12 re-dated forwards (panel advanced), rows -
+data incident: 0 closed trade(s) lost, 0 re-dated backwards, 16 re-dated forwards (panel advanced), rows -
 | symbol | rows | first | last | sessions behind | convention | file |
 |---|---:|---|---|---:|---|---|
 | ADA-USD | 3313 | 2017-11-09 | 2026-12-04 | 5 | ohlc | ADA-USD_1d.csv |
@@ -1114,22 +1114,16 @@ data incident: 0 closed trade(s) lost, 0 re-dated backwards, 12 re-dated forward
 | LTC-USD | 4462 | 2014-09-17 | 2026-12-04 | 5 | ohlc | LTC-USD_1d.csv |
 | XRP-USD | 3313 | 2017-11-09 | 2026-12-04 | 5 | ohlc | XRP-USD_1d.csv |
 | AAPL | 11590 | 1980-12-12 | 2026-12-08 | 1 | ohlc | AAPL_1d.csv |
-| CL_F | 6602 | 2000-08-23 | 2026-12-08 | 1 | ohlc | CL_F_1d.csv |
-| ES_F | 6621 | 2000-09-18 | 2026-12-08 | 1 | ohlc | ES_F_1d.csv |
-| GC_F | 6594 | 2000-08-30 | 2026-12-08 | 1 | ohlc | GC_F_1d.csv |
 | GLD | 5548 | 2004-11-18 | 2026-12-08 | 1 | ohlc | GLD_1d.csv |
-| HG_F | 6598 | 2000-08-30 | 2026-12-08 | 1 | ohlc | HG_F_1d.csv |
 | HYG | 4948 | 2007-04-11 | 2026-12-08 | 1 | ohlc | HYG_1d.csv |
 | IEF | 6130 | 2002-07-30 | 2026-12-08 | 1 | ohlc | IEF_1d.csv |
 | IWC | 5362 | 2005-08-16 | 2026-12-08 | 1 | ohlc | IWC_1d.csv |
 | IWM | 6673 | 2000-05-26 | 2026-12-08 | 1 | ohlc | IWM_1d.csv |
 | LQD | 6130 | 2002-07-30 | 2026-12-08 | 1 | ohlc | LQD_1d.csv |
 | MSFT | 10264 | 1986-03-13 | 2026-12-08 | 1 | ohlc | MSFT_1d.csv |
-| NG_F | 6599 | 2000-08-30 | 2026-12-08 | 1 | ohlc | NG_F_1d.csv |
 | NVDA | 7013 | 1999-01-22 | 2026-12-08 | 1 | ohlc | NVDA_1d.csv |
 | QQQ | 6981 | 1999-03-10 | 2026-12-08 | 1 | ohlc | QQQ_1d.csv |
 | SHY | 6130 | 2002-07-30 | 2026-12-08 | 1 | ohlc | SHY_1d.csv |
-| SI_F | 6595 | 2000-08-30 | 2026-12-08 | 1 | ohlc | SI_F_1d.csv |
 | SPX | 24851 | 1928-01-03 | 2026-12-08 | 1 | ohlc | SPX_1d.csv |
 | SPY | 8523 | 1993-01-29 | 2026-12-08 | 1 | ohlc | SPY_1d.csv |
 | TLT | 6130 | 2002-07-30 | 2026-12-08 | 1 | ohlc | TLT_1d.csv |
@@ -1138,10 +1132,16 @@ data incident: 0 closed trade(s) lost, 0 re-dated backwards, 12 re-dated forward
 | VXX | 2230 | 2018-01-25 | 2026-12-08 | 1 | ohlc | VXX_1d.csv |
 | AUDUSD=X | 5350 | 2006-05-16 | 2026-12-09 | 0 | ohlc | AUDUSD=X_1d.csv |
 | BTC-USD | 4466 | 2014-09-17 | 2026-12-09 | 0 | ohlc | BTC-USD_1d.csv |
+| CL_F | 6603 | 2000-08-23 | 2026-12-09 | 0 | ohlc | CL_F_1d.csv |
 | DOGE-USD | 3317 | 2017-11-09 | 2026-12-09 | 0 | ohlc | DOGE-USD_1d.csv |
+| ES_F | 6622 | 2000-09-18 | 2026-12-09 | 0 | ohlc | ES_F_1d.csv |
 | ETH-USD | 3317 | 2017-11-09 | 2026-12-09 | 0 | ohlc | ETH-USD_1d.csv |
 | EURUSD=X | 5974 | 2003-12-01 | 2026-12-09 | 0 | ohlc | EURUSD=X_1d.csv |
 | GBPUSD=X | 5986 | 2003-12-01 | 2026-12-09 | 0 | ohlc | GBPUSD=X_1d.csv |
+| GC_F | 6595 | 2000-08-30 | 2026-12-09 | 0 | ohlc | GC_F_1d.csv |
+| HG_F | 6599 | 2000-08-30 | 2026-12-09 | 0 | ohlc | HG_F_1d.csv |
+| NG_F | 6600 | 2000-08-30 | 2026-12-09 | 0 | ohlc | NG_F_1d.csv |
+| SI_F | 6596 | 2000-08-30 | 2026-12-09 | 0 | ohlc | SI_F_1d.csv |
 | SOL-USD | 2434 | 2020-04-10 | 2026-12-09 | 0 | ohlc | SOL-USD_1d.csv |
 | USDJPY=X | 7808 | 1996-10-30 | 2026-12-09 | 0 | ohlc | USDJPY=X_1d.csv |
 
@@ -1157,17 +1157,17 @@ Status breakdown: {'ELIMINATED': 98, 'ACCUMULATING': 56, 'BLOCKED_ON_DATA': 35, 
 Class performance:
   CRYPTO     n=17499 mean=  3.7782 t=  4.99
   EQUITY     n=13178 mean=  1.2795 t= 10.73
-  ETF        n=16035 mean=  0.6591 t=  9.15
+  ETF        n=16035 mean=  0.6592 t=  9.15
   FOREX      n=19483 mean= -0.0161 t= -0.57
-  COMMODITY  n= 4241 mean=  0.5907 t=  2.11
+  COMMODITY  n= 4241 mean=  0.5906 t=  2.11
   BOND       n= 5975 mean=  0.0537 t=   1.5
-  FUTURES    n=24211 mean=  0.0863 t=  2.53
+  FUTURES    n=24215 mean=  0.0862 t=  2.53
   PENNY      n= 4165 mean=  0.5631 t=  2.78
   MEMECOIN   n=  618 mean=  3.9934 t=  3.41
   OPTIONS    n= 1234 mean=  0.2189 t=  0.84
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: PASS  |  previous: git:HEAD (2026-12-08T12:15:39.381322+00:00)  |  current: 2026-12-09T05:25:20.814530+00:00
-0 closed trade(s) lost, 0 re-dated backwards, 12 re-dated forwards (panel advanced)
+verdict: PASS  |  previous: git:HEAD (2026-12-08T12:15:39.381322+00:00)  |  current: 2026-12-09T06:13:07.398154+00:00
+0 closed trade(s) lost, 0 re-dated backwards, 16 re-dated forwards (panel advanced)
 
---- Run complete at 2026-12-09T05:26:11.354750+00:00 ---
+--- Run complete at 2026-12-09T06:14:00.750633+00:00 ---
