@@ -103,7 +103,8 @@ def _compute_strategy_stats(picks: list) -> dict[str, dict]:
 
     stats = {}
     for strat, trades in groups.items():
-        wins = sum(1 for t in trades if t.get("status") == "WON" or t.get("pnl_pct", 0) > 0)
+        wins = sum(1 for t in trades
+                    if t.get("status") == "WON" or (t.get("pnl_pct") or 0) > 0)
         total = len(trades)
         wr = wins / total if total > 0 else 0.0
         pnl_values = [t.get("pnl_pct", 0) or 0 for t in trades]

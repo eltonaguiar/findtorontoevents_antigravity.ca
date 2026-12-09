@@ -53,22 +53,22 @@ Projection: at the n that gives 80% power at the observed effect, a holdout that
 
 | candidate | n_round_trips | holdout n | t_holdout | power (in-sample effect) | n for 0.80 power | holdout verdict | overall verdict | sizing |
 |---|---|---|---|---|---|---|---|---|
-| C1 XS-MOM-7 | 139 | 42 | 1.789 | 0.15 | 298 | UNDERPOWERED | FAIL | false |
-| C2 TSMOM-200 | 135 | 41 | 1.353 | 0.1204 | 377 | UNDERPOWERED | FAIL | false |
+| C1 XS-MOM-7 | 139 | 42 | 1.635 | 0.1562 | 284 | UNDERPOWERED | FAIL | false |
+| C2 TSMOM-200 | 134 | 40 | 1.355 | 0.1179 | 378 | UNDERPOWERED | FAIL | false |
 | C3 SPY-DIP-5D | 224 | 67 | 1.4 | 0.5185 | 123 | UNDERPOWERED | UNDERPOWERED | false |
 
 ### C1 XS-MOM-7
 
 Failed (measured and missed): none.
-Blocked (cannot be measured at this n): min_t on the 30% holdout (exit-date split): t 1.789 < 2.24 on 42 holdout round trips, but the test has only 0.150 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 298.
-At the in-sample sample size the observed holdout effect projects to t 2.719 against the 2.24 bar, so more data AT THIS EFFECT would clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed..
+Blocked (cannot be measured at this n): min_t on the 30% holdout (exit-date split): t 1.635 < 2.24 on 42 holdout round trips, but the test has only 0.156 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 284.
+At the in-sample sample size the observed holdout effect projects to t 2.485 against the 2.24 bar, so more data AT THIS EFFECT would clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed..
 Verdict: **FAIL** (sizing_allowed: false)
 
 ### C2 TSMOM-200
 
-Failed (measured and missed): min_t (full sample, TD-1 round trips): 1.624 < 2.24.
-Blocked (cannot be measured at this n): min_t on the 30% holdout (exit-date split): t 1.353 < 2.24 on 41 holdout round trips, but the test has only 0.120 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 377.
-At the in-sample sample size the observed holdout effect projects to t 2.049 against the 2.24 bar, so more data AT THIS EFFECT would not clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed..
+Failed (measured and missed): min_t (full sample, TD-1 round trips): 1.621 < 2.24.
+Blocked (cannot be measured at this n): min_t on the 30% holdout (exit-date split): t 1.355 < 2.24 on 40 holdout round trips, but the test has only 0.118 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 378.
+At the in-sample sample size the observed holdout effect projects to t 2.078 against the 2.24 bar, so more data AT THIS EFFECT would not clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed..
 Verdict: **FAIL** (sizing_allowed: false)
 
 ### C3 SPY-DIP-5D

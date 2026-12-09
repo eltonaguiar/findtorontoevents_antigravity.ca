@@ -62,6 +62,7 @@ jobs:
           python NOW.py
 
       - name: Send FreshPicks to Discord
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
         run: |

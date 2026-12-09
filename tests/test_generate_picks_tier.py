@@ -24,6 +24,10 @@ _genome_mock.CombinationLogic = MagicMock()
 _genome_mock.MarketRegime = MagicMock()
 
 sys.modules["genome"] = _genome_mock
+# A MagicMock is not a package: without __path__ anything that later imports
+# `genome.<submodule>` raises "'genome' is not a package". Give it an empty
+# __path__ so full-package imports elsewhere in the suite are not poisoned.
+_genome_mock.__path__ = []
 
 # Now load generate_picks without pandas chain
 _spec = importlib.util.spec_from_file_location(

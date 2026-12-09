@@ -181,3 +181,62 @@ def test_reclassify_leaves_a_single_leg_row_without_the_block():
     H.reclassify_from_trades([row])
     assert "multi_leg" not in row["evidence"]
     assert "leg_priced_n" not in row["evidence"]["price_coverage"]
+
+
+# --- bare instrument-token leg keys (measured 2026-12-09) --------------------
+# HERMES-CRYPTO-ETHBTC-RATIO-MR shipped 75 fills as `entry_btc`/`exit_btc` +
+# `entry_eth`/`exit_eth` with side "LONG_BTC_SHORT_ETH". _LEG_PX_KEY requires a
+# `_price`/`_px` suffix, so both legs were invisible and the row published
+# price_coverage.n_priced = 0 although it carried every leg's prices.
+
+def ethbtc_fill(btc_ret, eth_ret, gross=None):
+    t = {"entry_date": "2020-01-16", "exit_date": "2020-01-29",
+         "side": "LONG_BTC_SHORT_ETH",
+         "entry_btc": 8812.4814, "exit_btc": 8812.4814 * (1 + btc_ret / 100.0),
+         "entry_eth": 166.3328, "exit_eth": 166.3328 * (1 + eth_ret / 100.0),
+         "net_pct": btc_ret - eth_ret, "cost_bps_rt": 20, "tier": "BACKTEST"}
+    if gross is not None:
+        t["gross_pct"] = gross
+    return t
+
+
+def test_label_named_instrument_keys_are_legs():
+    tr = [ethbtc_fill(5.7208, 5.241, gross=0.479839),
+          ethbtc_fill(-2.0, 3.0, gross=-5.0)]
+    blk = H.stamp_multi_leg_ledger(tr)
+    assert blk is not None
+    assert blk["n_leg_priced_fills"] == 2
+    assert blk["n_unresolved_fills"] == 0
+    assert blk["leg_symbols"] == ["BTC", "ETH"]
+    legs = {l["symbol"]: l for l in tr[0]["legs"]}
+    assert legs["BTC"]["side"] == "LONG" and legs["ETH"]["side"] == "SHORT"
+    assert legs["BTC"]["entry_px"] == 8812.4814
+    assert round(legs["BTC"]["leg_return_pct"], 4) == 5.7208
+    assert blk["weighting"] == "equal_full_notional"
+    assert blk["reproduces_recorded_return"] is True
+    assert blk["max_abs_resid_pct"] <= 0.05
+
+
+def test_bare_instrument_keys_are_not_legs_without_a_naming_label():
+    """The label is the evidence. Without it the keys are not attributed."""
+    t = ethbtc_fill(5.7208, 5.241, gross=0.479839)
+    t.pop("side")
+    assert H.stamp_multi_leg_ledger([t]) is None
+    assert "legs" not in t
+
+
+def test_single_instrument_price_keys_are_not_legs():
+    tr = [{"entry_ts": "2020-01-02", "exit_ts": "2020-01-09", "symbol": "BTC-USD",
+           "side": "LONG", "entry_price": 100.0, "exit_price": 110.0,
+           "net_pct": 9.9, "cost_bps_rt": 10, "tier": "BACKTEST"}]
+    assert H.stamp_multi_leg_ledger(tr) is None
+    assert "legs" not in tr[0]
+
+
+def test_date_columns_can_never_become_leg_families():
+    """`entry_date`/`entry_ts` must not be read as instrument tokens."""
+    t = {"entry_date": "2020-01-16", "exit_date": "2020-01-29",
+         "entry_ts": "2020-01-16", "exit_ts": "2020-01-29",
+         "side": "LONG_DATE_SHORT_TS", "net_pct": 1.0, "cost_bps_rt": 6}
+    assert H._leg_price_families(t) == {}
+    assert H.stamp_multi_leg_ledger([t]) is None

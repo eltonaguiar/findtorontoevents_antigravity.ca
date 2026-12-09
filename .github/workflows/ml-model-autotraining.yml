@@ -446,7 +446,7 @@ jobs:
           retention-days: 30
       
       - name: Notify Discord
-        if: steps.check.outputs.needs_training == 'true'
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.check.outputs.needs_training == 'true') }}
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_ML_ALERTS }}
         run: |

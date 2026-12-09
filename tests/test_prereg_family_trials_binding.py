@@ -145,7 +145,10 @@ def test_missing_multiple_testing_publishes_unknown_and_exits_nonzero(tmp_path, 
     for t in doc["tests"]:
         assert t["gate"]["t_min"] is None, "no bar may be invented for an UNKNOWN family"
         assert t["gate"]["bar_status"] == hpf.UNKNOWN
-        assert t["verdict"].startswith("UNKNOWN_DENOMINATOR")
+        assert t["verdict"].startswith(("UNKNOWN_BAR", "UNKNOWN_DENOMINATOR")), (
+            "an unpriceable family must be marked unknown; the marker is UNKNOWN_BAR now "
+            "that tools/prereg_bar.py owns the bar arithmetic (it was UNKNOWN_DENOMINATOR "
+            "when each caller spelled its own string)")
     caveat = " ".join(doc["caveats"])
     assert "z_fade UNKNOWN" in caveat and "multiple_testing block absent" in caveat
 
