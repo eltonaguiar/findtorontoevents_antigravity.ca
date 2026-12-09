@@ -93,3 +93,17 @@ paths = [
   # Skip .git metadata directory when running `gitleaks dir`
   '''(?:^|/)\.git/''',
 ]
+
+
+# 2026-12-09: an actions/cache `key:` line is not a credential.
+# gitleaks' generic-api-key rule matched `key: pip-ml-battleground-torch-cpu-py312-v1` on
+# .github/workflows/ml-battleground-retrain.yml:41 (secret-scan run 48263270961, PR #1759) and
+# reported "leaks found: 1". It is a cache key. Line-targeted and prefix-scoped: only the
+# key/restore-keys shape with a known cache-key prefix is cleared, so a real credential on
+# such a line would still have to look like a credential to the generic rule.
+[[allowlists]]
+description = "GitHub Actions actions/cache keys (not credentials)"
+regexTarget = "line"
+regexes = [
+  '''^\s*(?:key|restore-keys):\s*(?:pip|pead-cache|npm|node|cargo|go)-[A-Za-z0-9._${} /-]*$''',
+]
