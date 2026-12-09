@@ -1,0 +1,188 @@
+{
+  "measured": "2026-12-07",
+  "host": "GB10 (20 cores: 10x Cortex-X925 + 10x Cortex-A725, 128GB unified)",
+  "harness": "reports/localmodelbench_2026-12-06/flag_sweep.py",
+  "method": "llama.cpp 0.8.0-dev via /usr/local/lib/ollama/llama-server + GGML_BACKEND_PATH cuda_v13; ctx 8192; temp 0; median of 3 x 220-token decodes; quiz = fixed 16-item answer key",
+  "runs": [
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "defaults",
+      "flags": "-fa auto -t 20 (llama.cpp defaults)",
+      "kv": "q8_0",
+      "decode_tps": 89.84,
+      "prefill_tps": 3017.7,
+      "quiz": "14/16",
+      "note": "control; reproduces the earlier 88.6 Ollama figure"
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "fa_on",
+      "flags": "-fa on",
+      "kv": "q8_0",
+      "decode_tps": 89.92,
+      "prefill_tps": 3005.3,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "fa_on_t4",
+      "flags": "-fa on -t 4",
+      "kv": "q8_0",
+      "decode_tps": 89.45,
+      "prefill_tps": 3018.7,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "fa_on_t8",
+      "flags": "-fa on -t 8",
+      "kv": "q8_0",
+      "decode_tps": 89.67,
+      "prefill_tps": 3032.8,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "fa_on_t20",
+      "flags": "-fa on -t 20",
+      "kv": "q8_0",
+      "decode_tps": 89.67,
+      "prefill_tps": 3046.9,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "fa_on_f16_t8",
+      "flags": "-fa on -t 8",
+      "kv": "f16",
+      "decode_tps": 89.07,
+      "prefill_tps": 3056.5,
+      "quiz": "14/16",
+      "note": "92.6 on the first pass was an outlier; repeat = 89.07"
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "fa_off_f16_t8",
+      "flags": "-fa off -t 8",
+      "kv": "f16",
+      "decode_tps": 85.94,
+      "prefill_tps": 2268.3,
+      "quiz": null,
+      "note": "cannot run with q8_0 V-cache at all"
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_fa_on",
+      "flags": "-fa on -ncmoe 30 (default t=20)",
+      "kv": "q8_0",
+      "decode_tps": 15.23,
+      "prefill_tps": 1594.5,
+      "quiz": null,
+      "note": "4x collapse from thread oversubscription"
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t4",
+      "flags": "-fa on -t 4 -ncmoe 30",
+      "kv": "q8_0",
+      "decode_tps": 53.48,
+      "prefill_tps": 1612.6,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t8",
+      "flags": "-fa on -t 8 -ncmoe 30",
+      "kv": "q8_0",
+      "decode_tps": 59.95,
+      "prefill_tps": 1620.0,
+      "quiz": "14/16",
+      "note": "repeat 56.66"
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t10",
+      "flags": "-fa on -t 10 -ncmoe 30",
+      "kv": "q8_0",
+      "decode_tps": 56.28,
+      "prefill_tps": 1616.9,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t12",
+      "flags": "-fa on -t 12 -ncmoe 30",
+      "kv": "q8_0",
+      "decode_tps": 54.92,
+      "prefill_tps": 1614.1,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe30_t16",
+      "flags": "-fa on -t 16 -ncmoe 30",
+      "kv": "q8_0",
+      "decode_tps": 50.76,
+      "prefill_tps": 1615.6,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3-coder:30b",
+      "variant": "ncmoe24_t8",
+      "flags": "-fa on -t 8 -ncmoe 24",
+      "kv": "q8_0",
+      "decode_tps": 63.46,
+      "prefill_tps": 1768.3,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3.5:35b-a3b",
+      "variant": "defaults",
+      "flags": "-fa auto -t 20 (llama.cpp defaults)",
+      "kv": "q8_0",
+      "decode_tps": 79.24,
+      "prefill_tps": 2409.2,
+      "quiz": "12/16",
+      "note": "first pass prefill 1361 was a cold-cache artifact"
+    },
+    {
+      "model": "qwen3.5:35b-a3b",
+      "variant": "fa_on_t8",
+      "flags": "-fa on -t 8",
+      "kv": "q8_0",
+      "decode_tps": 78.86,
+      "prefill_tps": 2375.0,
+      "quiz": null,
+      "note": ""
+    },
+    {
+      "model": "qwen3.5:35b-a3b",
+      "variant": "fa_on_f16_t8",
+      "flags": "-fa on -t 8",
+      "kv": "f16",
+      "decode_tps": 75.08,
+      "prefill_tps": 2273.9,
+      "quiz": null,
+      "note": "f16 KV is slower here"
+    },
+    {
+      "model": "qwen3.5:35b-a3b",
+      "variant": "ncmoe30_t8",
+      "flags": "-fa on -t 8 -ncmoe 30",
+      "kv": "q8_0",
+      "decode_tps": 57.17,
+      "prefill_tps": 1145.7,
+      "quiz": "12/16",
+      "note": "repeat 55.73"
+    }
+  ]
+}

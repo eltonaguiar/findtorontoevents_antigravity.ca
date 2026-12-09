@@ -13,6 +13,9 @@ on:
 
 env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+  # live_trading_bot.py imports repo-root `shared` and `audit_trail`; root-level scripts
+  # already get the checkout root as sys.path[0] - pin it so the step cannot drift.
+  PYTHONPATH: ${{ github.workspace }}
 
 permissions:
   contents: write

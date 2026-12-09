@@ -58,15 +58,24 @@ jobs:
       - name: Resolve the range this push or PR introduced
         id: rng
         env:
+          # `gh api` needs a token. The default Actions token with contents:read
+          # is enough for the compare endpoint.
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             event_base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
+            base="$event_base"
+            # The base branch keeps moving after a PR branches off it, so a stale
+            # branch diffs as if it deleted everything main added meanwhile.
+            # PR #1549 (1607 commits behind) reported 14 protected "deletions" it
+            # never touched. Diff from the merge base instead: that range is the
+            # PR's own diff, so a real deletion on the branch is still caught.
           else
             event_base="${{ github.event.before }}"
             head="${{ github.event.after }}"
+            base="$event_base"
           fi
 
           base="$event_base"

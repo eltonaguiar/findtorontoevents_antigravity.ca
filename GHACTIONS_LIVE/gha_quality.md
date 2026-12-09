@@ -1,23 +1,23 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 421 (parse errors: 0)
-- aggregate score: 96.0/100
-- blocking violations: 77
+- workflows scanned: 420 (parse errors: 0)
+- aggregate score: 96.1/100
+- blocking violations: 73
 - runtime signals merged: True
 
 ## Findings by rule
 
 | Rule | Name | Severity | Count |
 |---|---|---|---|
-| Q1 | cron-stampede | P2 | 60 |
+| Q1 | cron-stampede | P2 | 59 |
 | Q2 | unpinned-action | P1 | 0 |
 | Q3 | write-all-default | P1 | 25 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
-| Q5 | duplicate-producer | P0 | 21 |
-| Q6 | orphan-artifact | P2 | 166 |
+| Q5 | duplicate-producer | P0 | 19 |
+| Q6 | orphan-artifact | P2 | 161 |
 | Q7 | silent-failure | P0 | 29 |
-| Q8 | missing-timeout | P1 | 2 |
-| Q9 | secret-sprawl | P2 | 18 |
+| Q8 | missing-timeout | P1 | 0 |
+| Q9 | secret-sprawl | P2 | 19 |
 | Q10 | dead-schedule | P2 | 29 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
 
@@ -56,8 +56,6 @@
 | Q5 | (repo) | 2 workflows write STOCKS/competition/forward_picks.json |
 | Q5 | (repo) | 2 workflows write STOCKSUNIFY/data/daily-stocks.json |
 | Q5 | (repo) | 2 workflows write alpha_engine/data/active_picks.json |
-| Q5 | (repo) | 2 workflows write audit_dashboard/data/ai_tournament_model_summary.json |
-| Q5 | (repo) | 2 workflows write audit_dashboard/data/ai_tournament_picks_latest.json |
 | Q5 | (repo) | 3 workflows write copy_trader_intel/data/polymarket_picks.json |
 | Q5 | (repo) | 3 workflows write copy_trader_intel/data/polymarket_trader_profiles.json |
 | Q5 | (repo) | 2 workflows write daily-stocks.json |
@@ -100,8 +98,6 @@
 | Q7 | Sports Betting  Odds Refresh & Auto-Settle | gate-shaped step swallows failure: Credit usage check |
 | Q7 | [torontoevent.net] Deploy Live Monitor APIs | gate-shaped step swallows failure: Verify endpoints on torontoevent.net |
 | Q7 | [torontoevent.net] Deploy Rise of the Claw | gate-shaped step swallows failure: Verify deployment |
-| Q8 | audit3 Health Monitor | 1 job(s) without timeout-minutes |
-| Q8 | Deploy BESTIEJOB page | 1 job(s) without timeout-minutes |
 
 ## Lowest-scoring workflows
 
@@ -125,43 +121,43 @@
 
 ## Advisory findings (P2)
 
-- Q1 (repo): 5 workflows share cron minute :1
+- Q1 (repo): 13 workflows share cron minute :1
 - Q1 (repo): 6 workflows share cron minute :10
-- Q1 (repo): 8 workflows share cron minute :11
-- Q1 (repo): 6 workflows share cron minute :12
-- Q1 (repo): 8 workflows share cron minute :13
-- Q1 (repo): 12 workflows share cron minute :14
-- Q1 (repo): 10 workflows share cron minute :15
-- Q1 (repo): 4 workflows share cron minute :16
-- Q1 (repo): 6 workflows share cron minute :17
-- Q1 (repo): 5 workflows share cron minute :18
+- Q1 (repo): 7 workflows share cron minute :11
+- Q1 (repo): 5 workflows share cron minute :12
+- Q1 (repo): 6 workflows share cron minute :13
+- Q1 (repo): 11 workflows share cron minute :14
+- Q1 (repo): 8 workflows share cron minute :15
+- Q1 (repo): 3 workflows share cron minute :16
+- Q1 (repo): 8 workflows share cron minute :17
+- Q1 (repo): 6 workflows share cron minute :18
 - Q1 (repo): 6 workflows share cron minute :19
-- Q1 (repo): 6 workflows share cron minute :2
-- Q1 (repo): 11 workflows share cron minute :20
-- Q1 (repo): 2 workflows share cron minute :21
-- Q1 (repo): 8 workflows share cron minute :22
-- Q1 (repo): 8 workflows share cron minute :23
-- Q1 (repo): 8 workflows share cron minute :24
-- Q1 (repo): 8 workflows share cron minute :25
-- Q1 (repo): 8 workflows share cron minute :26
+- Q1 (repo): 10 workflows share cron minute :2
+- Q1 (repo): 8 workflows share cron minute :20
+- Q1 (repo): 3 workflows share cron minute :21
+- Q1 (repo): 7 workflows share cron minute :22
+- Q1 (repo): 6 workflows share cron minute :23
+- Q1 (repo): 5 workflows share cron minute :24
+- Q1 (repo): 6 workflows share cron minute :25
+- Q1 (repo): 7 workflows share cron minute :26
 - Q1 (repo): 4 workflows share cron minute :27
-- Q1 (repo): 4 workflows share cron minute :28
+- Q1 (repo): 3 workflows share cron minute :28
 - Q1 (repo): 8 workflows share cron minute :29
-- Q1 (repo): 6 workflows share cron minute :3
-- Q1 (repo): 4 workflows share cron minute :30
+- Q1 (repo): 10 workflows share cron minute :3
+- Q1 (repo): 5 workflows share cron minute :30
 - Q1 (repo): 4 workflows share cron minute :31
-- Q1 (repo): 10 workflows share cron minute :32
-- Q1 (repo): 9 workflows share cron minute :33
-- Q1 (repo): 6 workflows share cron minute :34
+- Q1 (repo): 8 workflows share cron minute :32
+- Q1 (repo): 7 workflows share cron minute :33
+- Q1 (repo): 7 workflows share cron minute :34
 - Q1 (repo): 2 workflows share cron minute :34,4
 - Q1 (repo): 13 workflows share cron minute :35
-- Q1 (repo): 2 workflows share cron minute :36
+- Q1 (repo): 3 workflows share cron minute :36
 - Q1 (repo): 5 workflows share cron minute :37
 - Q1 (repo): 4 workflows share cron minute :38
-- Q1 (repo): 5 workflows share cron minute :39
-- Q1 (repo): 4 workflows share cron minute :4
-- Q1 (repo): 10 workflows share cron minute :40
-- Q1 (repo): 3 workflows share cron minute :40,10
-- Q1 (repo): 17 workflows share cron minute :41
+- Q1 (repo): 4 workflows share cron minute :39
+- Q1 (repo): 6 workflows share cron minute :4
+- Q1 (repo): 9 workflows share cron minute :40
+- Q1 (repo): 15 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42
 - Q1 (repo): 12 workflows share cron minute :43
+- Q1 (repo): 3 workflows share cron minute :44

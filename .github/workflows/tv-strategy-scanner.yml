@@ -5,6 +5,9 @@ on:
     - cron: '22 */4 * * *'  # Every 4 hours
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false

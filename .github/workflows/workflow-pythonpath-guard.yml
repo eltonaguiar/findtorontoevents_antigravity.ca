@@ -1,0 +1,43 @@
+name: Workflow PYTHONPATH Guard
+
+# Repo-package-as-script guard: a step that runs `python path/to/script.py` from a
+# directory package (signal_aggregator, alpha_engine, genome, shared, tools, ...) only
+# imports that package when the repo root is on sys.path. Without it the step prints
+# "No module named '<pkg>'" and SKIPS ITS WORK while the job stays green - a silent
+# no-op, not a failure. master-picks-health ran that way on every main run today.
+#
+# ci-tests carries the same assertion, but ci-tests only triggers on Python/test paths,
+# so a pull request that only adds or edits a workflow never runs it - which is how
+# four violations reached main. This workflow is the small, fast gate for exactly that
+# case: it does not run the test suite, only the guard (sub-second).
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'tools/check_workflow_pythonpath.py'
+      - 'tests/test_workflow_pythonpath.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-pythonpath-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install guard dependencies
+        run: python -m pip install pyyaml
+      - name: Check repo-package invocations put the repo root on sys.path
+        run: python tools/check_workflow_pythonpath.py

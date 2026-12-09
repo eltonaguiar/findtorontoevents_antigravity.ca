@@ -992,3 +992,44 @@ instrument field at all.
   t18.08, FOREX -0.016 t-0.90, FUTURES +0.095 t3.35, ETF +0.691 t17.63, COMMODITY +0.591 t3.42,
   PENNY +0.563 t2.10, MEMECOIN +3.993 t3.46, OPTIONS +0.219 t0.80, BOND +0.061 t1.57. No statistic
   touched this cycle.
+
+## Cycle 85 (2026-12-08 21:40-22:45 EST) - DSR was in the payload and on no page, and the gate disclosure lived only in the mirror
+
+- CLOSED (o). FINDINGS, both measured:
+  1. `evidence.dsr` (DSR keys + `dsr_at_n`) was already carried into every row's `data-detail` payload
+     (224 of 296 rows) and `panel(d)` never read it: the live `strategies.html` had 186 occurrences of the
+     word DSR in prose and **zero** `d.dsr`. A reader who expanded a row could not see the number that
+     decided its status.
+  2. Cycle 84's `evidence.dsr_gate` existed ONLY in the review hub (2 rows). fte's source hub carried
+     0, and the generator had no mint for it, so the next upstream regen + mirror would have silently
+     dropped the disclosure - the exact "hand-patched mirror is overwritten" failure.
+- FIX (fte `tools/strategy_hub.py`, commit d60b757353f6):
+  * `mint_dsr_gate(ev, status)` stamps `evidence.dsr_gate {n, dsr, passes, hurdle, note}` when the
+    headline DSR clears 0.95 while `dsr_at_n["296"]` does not, and REMOVES a stale block when the numbers
+    stop supporting it. Runs at the end of `mint_evidence_dsr` (status-less) and again in
+    `remint_dsr_rows` (with the row's status), so every mint path carries it.
+  * row-detail whitelist gains `dsr_gate`; the panel prints "DSR x at N trials (hurdle 0.95) ... N=296
+    reads y" plus an explicit GATE FAIL; drilldown v4 cards print the same line.
+  * `tests/test_dsr_gate_mint.py` (5 cases: stamp, no-stamp when the gate clears, stale removal,
+    idempotence, payload/render wiring). fte DSR suites 10/10.
+- BOTH WAYS on the real 296-row hub (same tree, same rows, builder swapped):
+  pre-fix render -> 0 drilldown DSR cards, 0 `dsr_gate` payloads, no JS branch; post-fix -> 224 DSR
+  cards, 2 GATE FAIL, both gate payloads `n=296 dsr=0.942198`. Mint on real rows reproduces the review
+  tool's values exactly (KYT-04 / HEN-TAC-CRY-VOLBRK 0.9519 @237 -> 0.942198 @296).
+- DEPLOY: review 662d246 - `render_review_rows.py --drilldown` from the review hub with the patched
+  builder; 224 of 296 cards changed (DSR lines only), `--check-drilldown` 296 cards / 0 problems.
+  Gates: js_lint PASS, publish_gate PASSED, code-links OK, ledger OK (0 critical), snapshot_banner 11/13,
+  DSR disclosure PASS (36/61), merged OK, render_status CLEAN. `ci_anchor_gate` rc1 "HUB FILE MISSING:
+  docs/strategy_hub/strategies_hub.json" is pre-existing in the review repo (hub lives at
+  `docs/strategies_hub.json`); unchanged by this commit.
+- LIVE VERIFIED: https://eltonaguiar.github.io/antigravity_review_Nov192026/drilldown_v4.html serves
+  224 "DSR <b>" cards and 2 GATE FAIL markers; KYT-04 reads "DSR 0.9519 at 237 trials (hurdle 0.95);
+  N=296 reads 0.942198; GATE FAIL at N=296: 0.942198 below 0.95".
+- <uncertain>: `strategies.html`'s ROW PANEL takes the same builder change on the next upstream regen
+  (the panel JS is page-level, not row-level, so `render_review_rows --ids` cannot publish it). With the
+  mint in place that regen will also write `evidence.dsr_gate` into the source hub, so the mirror no
+  longer depends on a review-only annotation.
+- PROOF -> `diag/proof_per_class_cycle85.json` (106,785 fills; CRYPTO +3.889 t22.52, EQUITY +1.375
+  t18.08, ETF +0.691 t17.63, COMMODITY +0.591 t3.42, PENNY +0.563 t2.09, MEMECOIN +3.993 t3.46,
+  FUTURES +0.095 t3.35, BOND +0.061 t1.57, OPTIONS +0.219 t0.80, FOREX -0.016 t-0.90). No statistic
+  touched this cycle.

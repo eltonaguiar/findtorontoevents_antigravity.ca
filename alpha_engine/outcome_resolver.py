@@ -321,6 +321,21 @@ def _pick_age_hours(pick: dict) -> Optional[float]:
 # Yahoo Finance symbols (forex, equity, commodity, bond)
 # ---------------------------------------------------------------------------
 _YAHOO_SUFFIXES = {"=X", "=F"}
+# Spot metal / index codes that Yahoo does not quote as-is. Probed 2026-12-08:
+# XAUUSD and XAUUSD=X both 404; GC=F answers 200. Same for the other metals.
+_YF_SYMBOL_FIXUPS = {
+    "XAUUSD": "GC=F",   # gold spot -> COMEX gold
+    "XAGUSD": "SI=F",   # silver spot -> COMEX silver
+    "XPTUSD": "PL=F",   # platinum spot -> NYMEX platinum
+    "XPDUSD": "PA=F",   # palladium spot -> NYMEX palladium
+}
+
+
+def _normalize_yf_symbol(symbol: str) -> str:
+    """Map spot codes Yahoo doesn't quote onto the equivalent futures ticker."""
+    s = str(symbol or "").strip().upper()
+    return _YF_SYMBOL_FIXUPS.get(s, s)
+
 _EQUITY_SYMBOLS = {
     "SPY", "QQQ", "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "TSLA",
     "META", "NVDA", "AMD", "NFLX", "DIS", "BA", "JPM", "GS", "V", "MA",
@@ -365,6 +380,9 @@ def _is_non_crypto(pick: dict) -> bool:
 
     # 1. Yahoo Finance suffixes (forex =X, futures/commodity =F) — yfinance
     if any(sym.endswith(s) for s in _YAHOO_SUFFIXES):
+        return True
+    # 1b. Spot codes with a known Yahoo futures equivalent (XAUUSD -> GC=F)
+    if sym.strip().upper() in _YF_SYMBOL_FIXUPS:
         return True
 
     # 2. Crypto-quote suffixes — api_failover. Beat any corrupted upstream label.
@@ -537,6 +555,7 @@ def _cache_last_close(symbol: str) -> Optional[float]:
 
 def _fetch_yfinance_price(symbol: str) -> Optional[float]:
     """Fetch forex/equity/commodity price via yfinance (if available)."""
+    symbol = _normalize_yf_symbol(symbol)
     try:
         import yfinance as yf
         ticker = yf.Ticker(symbol)
@@ -583,6 +602,7 @@ def _fetch_yfinance_ohlc_window(symbol: str,
     """
     if not symbol:
         return []
+    symbol = _normalize_yf_symbol(symbol)
     try:
         import yfinance as yf
     except Exception as e:
@@ -900,6 +920,60 @@ def classify_outcome(pnl_pct: float, asset_class: Optional[str] = None) -> str:
     elif pnl_pct < loss_thr:
         return "LOST"
     return "FLAT"
+
+
+CANONICAL_PICK_STATUSES = frozenset(
+    {"TP_HIT", "SL_HIT", "LOST", "EXPIRED", "TIME_EXIT", "ACTIVE", "OPEN"}
+)
+
+
+def canonical_status_for_pick(pick: dict) -> str:
+    """Map a resolved pick to a CANONICAL trading_picks.status value.
+
+    Canonical set (keep in sync with tools/standardize_statuses.py and
+    tools/db_health_check.py CANONICAL_STATUSES): TP_HIT, SL_HIT, LOST,
+    EXPIRED, TIME_EXIT, ACTIVE, OPEN. Emitting legacy "WON" here was the writer
+    behind the recurring status_standardization RED in the hourly DB Freshness
+    Guardian: each resolver pass wrote status="WON" with
+    exit_reason="TP_HIT_RESOLVED", and the MySQL sync never revisits a row
+    already in ('WON','LOST','EXPIRED'), so those rows persisted.
+
+    Sign-coherence: when exit_reason claims TP but pnl is negative (or SL but
+    pnl is positive), the pnl sign wins -- the source supplied contradictory
+    reason+pnl, which produced the WON-vs-PnL contradiction flagged at
+    audit_dashboard/data/db_health.json::won_pnl_contradiction.
+    """
+    exit_reason = str(pick.get("exit_reason", "") or "").upper()
+    pnl_raw = pick.get("pnl_pct", 0) or 0
+    try:
+        pnl_val = float(pnl_raw)
+    except (ValueError, TypeError):
+        pnl_val = 0.0
+
+    tp_reasons = ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP2_HIT", "TP1_HIT")
+    sl_reasons = ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL")
+    if exit_reason in tp_reasons:
+        if pnl_val < 0:
+            log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
+                        exit_reason, pnl_val, pick.get("id"))
+            return "LOST"
+        return "TP_HIT"
+    if exit_reason in sl_reasons:
+        if pnl_val > 0:
+            log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
+                        exit_reason, pnl_val, pick.get("id"))
+            # Profitable close with no TP exit_reason is not a confirmed TP hit
+            # -- TIME_EXIT preserves WR/PF semantics (same rule as
+            # alpha_engine/mysql_trading_sync.py).
+            return "TIME_EXIT"
+        return "SL_HIT"
+    if exit_reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
+        return "EXPIRED"
+    if pnl_val > 0:
+        return "TIME_EXIT"
+    if pnl_val < 0:
+        return "LOST"
+    return "EXPIRED"
 
 
 def _resolve_asset_class(pick: dict) -> str:
@@ -2136,38 +2210,7 @@ def _sync_resolved_to_mysql_trading_picks(resolved_picks: list[dict]) -> int:
         return 0
 
     def _canonical_status(pick: dict) -> str:
-        exit_reason = str(pick.get("exit_reason", "") or "").upper()
-        pnl_raw = pick.get("pnl_pct", 0) or 0
-        try:
-            pnl_val = float(pnl_raw)
-        except (ValueError, TypeError):
-            pnl_val = 0.0
-
-        # Sign-coherence guard: when exit_reason claims TP but pnl is negative
-        # (or SL but pnl is positive), trust the pnl sign — source supplied
-        # contradictory reason+pnl, which produced the WON-vs-PnL contradiction
-        # flagged at audit_dashboard/data/db_health.json::won_pnl_contradiction.
-        tp_reasons = ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP2_HIT", "TP1_HIT")
-        sl_reasons = ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL")
-        if exit_reason in tp_reasons:
-            if pnl_val < 0:
-                log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
-                            exit_reason, pnl_val, pick.get("id"))
-                return "LOST"
-            return "WON"
-        if exit_reason in sl_reasons:
-            if pnl_val > 0:
-                log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
-                            exit_reason, pnl_val, pick.get("id"))
-                return "WON"
-            return "LOST"
-        if exit_reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
-            return "EXPIRED"
-        if pnl_val > 0:
-            return "WON"
-        if pnl_val < 0:
-            return "LOST"
-        return "EXPIRED"
+        return canonical_status_for_pick(pick)
 
     cur = conn.cursor()
     updated = 0

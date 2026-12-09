@@ -22,6 +22,16 @@ on:
       - '.github/workflows/torontoevent-backtest-and-deploy.yml'
   workflow_dispatch:
 
+# Python import path for every step in this workflow.
+# `python <subdir>/script.py` puts ONLY that subdir on sys.path, so a top-level
+# `import transaction_costs` (the module lives in alpha_engine/) raised
+# ModuleNotFoundError, live_scanner caught it, and each run silently fell back to
+# the 0.7% default cost model while still reporting success -- 50 such swallowed
+# failures across the four deploy workflows (tracker module_not_found findings,
+# 2026-12-08). Publishing the repo root and alpha_engine here fixes it for the
+# whole job instead of per-script sys.path patching.
+env:
+  PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/alpha_engine
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false

@@ -478,6 +478,95 @@ def workflow_rows(workflow_dir: Path | None = None) -> list[dict]:
     return rows
 
 
+DEFAULT_BRANCH = os.environ.get("GHA_TRACKER_BRANCH", "main")
+
+
+def default_branch_workflow_paths(api: "Api") -> set[str] | None:
+    """Workflow file paths that exist on the default branch right now.
+
+    Why not the Actions workflow list: GitHub keeps a workflow *record* after
+    its file is deleted or renamed ``<name>.disabled`` on the default branch,
+    and ``/repos/{repo}/actions/workflows`` keeps returning it. A collector
+    that trusts that list re-upserts the row every pass, so it stays
+    ``state='active'`` forever -- 16 such rows included 5 with red runs that
+    could never clear. Only the tree answers "can this workflow still run?".
+
+    Returns None when the answer cannot be trusted (API error, empty or
+    implausibly small listing). Callers must not retire anything then: a
+    partial listing would retire live workflows.
+    """
+    payload = api.get(f"/repos/{REPO}/contents/.github/workflows?ref={DEFAULT_BRANCH}")
+    if not isinstance(payload, list):
+        return None
+    paths = {f".github/workflows/{entry['name']}" for entry in payload
+             if isinstance(entry, dict) and entry.get("type") == "file"
+             and str(entry.get("name", "")).endswith((".yml", ".yaml"))}
+    # A real branch has ~420 workflow files; 50 is far above any error body and
+    # far below the real count, so a truncated listing is refused rather than
+    # mistaken for "everything else was deleted".
+    if len(paths) < 50:
+        return None
+    return paths
+
+
+def reconcile_workflows(store: Store, live_paths, prune: bool = True) -> dict:
+    """Retire -- and by default remove -- rows whose workflow file is gone.
+
+    Collection only ever upserts, so a workflow deleted upstream (or renamed
+    ``.disabled``) kept its row and its last conclusion forever. A path with no
+    file on the default branch can never run again, so it is marked
+    ``retired`` first -- a reader that only excludes ``retired`` still cannot
+    mistake it for active -- and then, unless ``prune=False``, deleted together
+    with everything keyed to it (runs, their jobs, their findings), because no
+    future pass can ever update them.
+
+    Returns ``{"retired": [paths], "pruned": n, "runs": n}``.
+    """
+    live = set(live_paths or ())
+    if not live:
+        # Fail safe: an empty/unknown live set must never look like "all gone".
+        return {"retired": [], "pruned": 0, "runs": 0}
+    paths = {row[0] for row in store.q(
+        "SELECT path FROM workflows WHERE path LIKE '.github/workflows/%'")}
+    paths |= {row[0] for row in store.q(
+        "SELECT DISTINCT path FROM runs WHERE path LIKE '.github/workflows/%'")}
+    gone = sorted(path for path in paths if path not in live)
+    if not gone:
+        return {"retired": [], "pruned": 0, "runs": 0}
+
+    store.w_many("UPDATE workflows SET state='retired' WHERE path=?",
+                 [(path,) for path in gone])
+    if not prune:
+        return {"retired": gone, "pruned": 0, "runs": 0}
+
+    runs = 0
+    for path in gone:
+        runs += store.q("SELECT COUNT(*) FROM runs WHERE path=?", (path,))[0][0]
+        store.w("DELETE FROM findings WHERE workflow=?", (path,))
+        store.w("DELETE FROM run_jobs WHERE run_id IN"
+                " (SELECT run_id FROM runs WHERE path=?)", (path,))
+        store.w("DELETE FROM runs WHERE path=?", (path,))
+    store.w_many("DELETE FROM workflows WHERE path=?", [(path,) for path in gone])
+    return {"retired": gone, "pruned": len(gone), "runs": runs}
+
+
+def trackable_paths(by_path: dict, live_paths) -> dict:
+    """The API's workflow records, limited to workflows that still have a file.
+
+    `/actions/workflows` returns a record for a file deleted (or renamed
+    `<name>.disabled`) on the default branch -- measured 2026-12-09: 11 of the
+    16 pruned ghost paths were still listed. Reconciling the DB is not enough
+    when the registry upsert then re-inserts those records in the same pass; the
+    list has to be filtered at the point it is used. Non-`.github/workflows`
+    entries are kept: `dynamic/*` records (dependabot, pages) have no file and
+    are legitimate.
+    """
+    if live_paths is None:
+        return dict(by_path)  # fail safe: unverified list, change nothing
+    return {path: w for path, w in by_path.items()
+            if not path.startswith(".github/workflows/") or path in live_paths}
+
+
 # ------------------------------------------------------------------ worker
 
 def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
@@ -494,17 +583,35 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
 
     outdir = logs_dir / str(run_id)
     outdir.mkdir(parents=True, exist_ok=True)
-    # zip members look like "<job name>/<n>_<step>.txt"
-    by_job_name: dict[str, list[str]] = {}
+    # zip members look like "<job name>/<n>_<step>.txt", "<job name>/system.txt",
+    # and top-level "<n>_<job name>.txt" (the combined full job log).
+    by_job_dir: dict[str, list[str]] = {}
+    by_job_top: dict[str, list[str]] = {}
     for member in zf.namelist():
-        job_name = member.split("/", 1)[0]
-        by_job_name.setdefault(job_name, []).append(member)
+        if "/" in member:
+            job_name = member.split("/", 1)[0]
+            by_job_dir.setdefault(job_name, []).append(member)
+        elif member.endswith(".txt"):
+            stem = member[:-4]
+            m_top = re.match(r"^\d+_(.+)$", stem)
+            if m_top:
+                by_job_top.setdefault(m_top.group(1), []).append(member)
 
     final_attempt = max((j.get("run_attempt") or 1) for j in jobs) if jobs else 1
     consumed = 0
     for job in jobs:
         job_id = job.get("id")
-        members = by_job_name.get(job.get("name", ""), [])
+        jname = job.get("name", "")
+        dir_members = by_job_dir.get(jname, [])
+        step_members = [m for m in dir_members if not m.endswith("/system.txt")]
+        if step_members:
+            members = dir_members
+        elif by_job_top.get(jname):
+            # Directory has only the ~600B system.txt runner preamble (or is absent);
+            # use the top-level <n>_<job>.txt combined log instead of freezing a preamble.
+            members = by_job_top[jname]
+        else:
+            members = dir_members
         if not members:
             continue
         chunks: list[str] = []
@@ -622,7 +729,10 @@ def run_is_fresh(store: Store, run_id: int, attempt: int | None) -> bool:
     if status != "completed" or (attempt or 1) != (stored_attempt or 1):
         return False
     total, with_logs = store.q(
-        "SELECT COUNT(*), SUM(CASE WHEN log_path IS NOT NULL THEN 1 ELSE 0 END)"
+        "SELECT COUNT(*), SUM(CASE WHEN log_path IS NOT NULL"
+        " AND NOT (log_bytes IS NOT NULL AND log_bytes <= 1024"
+        "          AND steps IS NOT NULL AND steps != '[]')"
+        " THEN 1 ELSE 0 END)"
         " FROM run_jobs WHERE run_id=?", (run_id,))[0]
     return bool(total) and (with_logs or 0) == total
 
@@ -902,7 +1012,11 @@ def _duration(start: str | None, end: str | None) -> float | None:
 # ----------------------------------------------------------------- reporting
 
 def write_report(store: Store, out: Path) -> None:
-    total_wf = store.q("SELECT COUNT(*) FROM workflows")[0][0]
+    # `retired` rows are workflows whose file is gone from the default branch:
+    # they can never run again, so counting them as live workflows (or listing
+    # their last red run as a live failure) is the bug this report used to have.
+    total_wf = store.q(
+        "SELECT COUNT(*) FROM workflows WHERE COALESCE(state, '') != 'retired'")[0][0]
     total_runs = store.q("SELECT COUNT(*) FROM runs")[0][0]
     total_jobs = store.q("SELECT COUNT(*) FROM run_jobs")[0][0]
     with_logs = store.q("SELECT COUNT(*) FROM run_jobs WHERE log_path IS NOT NULL")[0][0]
@@ -988,17 +1102,21 @@ def write_report(store: Store, out: Path) -> None:
 
     lines += ["", "## Coverage and limitations", ""]
     disabled = store.q("SELECT COUNT(*) FROM workflows WHERE state LIKE 'disabled%'")[0][0]
+    retired = store.q("SELECT COUNT(*) FROM workflows WHERE COALESCE(state,'') = 'retired'")[0][0]
     def _on_disk(path: str) -> bool:
         return (WORKFLOW_DIR / path.rsplit("/", 1)[-1]).exists()
 
-    all_paths = [r[0] for r in store.q("SELECT path FROM workflows")]
+    all_paths = [r[0] for r in store.q(
+        "SELECT path FROM workflows WHERE COALESCE(state,'') != 'retired'")]
     registry_only = len([p for p in all_paths if not _on_disk(p)])
     unregistered = store.q(
         "SELECT COUNT(*) FROM workflows WHERE state IS NULL")[0][0]
     no_runs = store.q(
-        "SELECT COUNT(*) FROM workflows WHERE path NOT IN (SELECT DISTINCT path FROM runs)")[0][0]
+        "SELECT COUNT(*) FROM workflows WHERE COALESCE(state,'') != 'retired'"
+        " AND path NOT IN (SELECT DISTINCT path FROM runs)")[0][0]
     no_log = store.q("SELECT COUNT(*) FROM run_jobs WHERE log_path IS NULL")[0][0]
     lines += [
+        f"- Workflows retired (file deleted/renamed off the default branch, excluded): **{retired}**",
         f"- Workflows disabled on GitHub: **{disabled}**",
         f"- Workflows known only from the API (no local file, schedule not read): **{registry_only}**",
         f"- Workflows declared in a local file but unknown to GitHub (state NULL, never runs): **{unregistered}**",
@@ -1018,8 +1136,9 @@ def write_report(store: Store, out: Path) -> None:
         "",
     ]
     rows = store.q(
-        "SELECT path, MAX(created_at), conclusion FROM runs GROUP BY path "
-        "HAVING conclusion != 'success' ORDER BY path")
+        "SELECT path, MAX(created_at), conclusion FROM runs "
+        "WHERE path NOT IN (SELECT path FROM workflows WHERE COALESCE(state,'') = 'retired') "
+        "GROUP BY path HAVING conclusion != 'success' ORDER BY path")
     lines += [f"- `{p}` ({c}, {t})" for p, t, c in rows] or ["_None._"]
 
     lines += ["", "## Scheduled workflows that are disabled on GitHub", "",
@@ -1091,15 +1210,32 @@ def main() -> int:
         print("ERROR: set GH_TOKEN=$(gh auth token)", file=sys.stderr)
         return 2
 
+    api = Api()
+    # Reconcile BEFORE the static upsert: refresh_workflow_rows re-inserts every
+    # file in this checkout, and the collector's checkout can still hold a
+    # workflow that was deleted on the default branch. Reconciling only at the
+    # end of the pass left those rows behind whenever a later API call failed
+    # (measured 2026-12-09: two ghost rows returned on a pass that died on 403).
+    live_paths = default_branch_workflow_paths(api)
     static, changed = refresh_workflow_rows(store)
     print(f"{len(static)} workflow files; DB {args.db}")
+    retired: set[str] = set()
+    if live_paths is None:
+        print("  [warn] default-branch workflow list unavailable; "
+              "skipping ghost reconciliation this pass", flush=True)
+    else:
+        reconciled = reconcile_workflows(store, live_paths)
+        retired = set(reconciled["retired"])
+        if reconciled["pruned"]:
+            print(f"  reconciled: retired {reconciled['pruned']} row(s) with no file "
+                  f"on {DEFAULT_BRANCH} ({reconciled['runs']} runs removed)",
+                  flush=True)
     if changed:
         jobs, found = remine_workflows(store, changed, Path(args.logs_dir))
         note_yaml_changes(store, changed, jobs, found)
         print(f"  yaml changed: {len(changed)} workflow(s); remined {jobs} jobs "
               f"-> {found} findings", flush=True)
 
-    api = Api()
     by_path: dict[str, dict] = {}
     page = 1
     while True:
@@ -1111,6 +1247,11 @@ def main() -> int:
             break
         page += 1
     print(f"{len(by_path)} workflows visible via API")
+
+    # Only paths that can still run are tracked: the Actions list keeps
+    # returning records for files deleted on the default branch, which is how
+    # 16 ghost rows (5 permanently red) survived here.
+    by_path = trackable_paths(by_path, live_paths)
 
     registry_only = upsert_registry_workflows(store, by_path)
     if registry_only:

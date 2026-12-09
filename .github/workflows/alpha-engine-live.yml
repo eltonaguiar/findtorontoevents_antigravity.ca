@@ -46,6 +46,7 @@ concurrency:
   queue: max
 
 env:
+  PYTHONPATH: ${{ github.workspace }}
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -64,6 +65,7 @@ jobs:
       # Add more keys here as they become available as GitHub secrets.
       FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
       FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
       # Explicit kill-switch: FRED_SKIP=1 (or the shared BOND_SKIP_FRED) turns
       # all FRED macro/bond fetches off without a code change.
       SKIP_FRED: ${{ vars.FRED_SKIP || vars.BOND_SKIP_FRED || '0' }}
@@ -98,7 +100,7 @@ jobs:
           "C:/Users/zerou/AppData/Local/Programs/Python/Python312/python.exe" --version
 
       - name: Install dependencies
-        run: pip install yfinance pandas numpy scikit-learn joblib requests pymysql ccxt xgboost lightgbm pyarrow pytz && pip install catboost 2>/dev/null || echo "catboost unavailable (optional)"
+        run: pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz && pip install catboost 2>/dev/null || echo "catboost unavailable (optional)"
         env:
           PIP_BREAK_SYSTEM_PACKAGES: "1"
 

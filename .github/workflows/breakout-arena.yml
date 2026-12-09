@@ -5,6 +5,9 @@ on:
     - cron: '50 * * * *'  # Hourly at :10
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that

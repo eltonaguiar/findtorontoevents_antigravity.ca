@@ -15,6 +15,12 @@ on:
           - scan-only
 
 env:
+  # Repo root for every step: `paper_trading` (CorrHMATrend/mean-reversion) and
+  # `audit_trail` (audit_push dual-write) are top-level packages that the scanner
+  # and audit steps import. Without the root on sys.path those imports raise
+  # ModuleNotFoundError, the callers catch it, and the run still reports success
+  # while persisting nothing (issue #1564).
+  PYTHONPATH: ${{ github.workspace }}
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
