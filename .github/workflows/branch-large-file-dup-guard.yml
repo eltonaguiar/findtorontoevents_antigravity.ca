@@ -65,16 +65,19 @@ jobs:
           fetch-depth: 1
           filter: blob:none
 
-      - name: Fetch branch refs
+      - name: Fetch branch commits only (no trees, no blobs)
         run: |
           set -uo pipefail
-          # This is one un-retried network call against a 48k-file repo, and GitHub
-          # returned 503 for it, failing the whole guard on a transient error. Retry,
-          # then degrade to a warning: the guard's contract is "fail on findings",
-          # not "fail on a flaky fetch".
+          # 2026-12-09: this used to fetch every branch with `--depth=1` into a BLOBLESS
+          # clone, and then `git ls-tree -r -l` per branch. `-l` needs each blob's SIZE,
+          # and in a blobless clone every size is a promisor fetch: measured 424,514
+          # blob-size lookups per run on the 8 newest branches. That is where the 185
+          # minutes went. Trees and blobs are no longer fetched at all - `--filter=tree:0`
+          # pulls commit objects only (~540 commits), which is enough to order branches by
+          # activity. Sizes come from the Git tree API, one response per branch.
           ok=0
           for attempt in 1 2 3 4; do
-            if git fetch --prune --no-tags --depth=1 origin \
+            if git fetch --prune --no-tags --depth=1 --filter=tree:0 origin \
                  '+refs/heads/*:refs/remotes/origin/*'; then
               ok=1
               break
@@ -83,140 +86,40 @@ jobs:
             sleep $((attempt*10))
           done
           if [ "$ok" -ne 1 ]; then
-            echo "::warning::could not fetch all branch refs (transient upstream error); scanning the refs that are available"
+            echo "::warning::could not list branch commits (transient upstream error); the scan will use the API branch list instead"
           fi
 
       - name: Scan for duplicated large blobs across non-main branches
         id: scan
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MIN_SIZE_MB: ${{ github.event.inputs.min_size_mb || '20' }}
           MIN_BRANCH_COPIES: ${{ github.event.inputs.min_branch_copies || '3' }}
           FAIL_ON_FINDINGS: ${{ github.event.inputs.fail_on_findings || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
+          MAX_BRANCHES: '60'
         run: |
+          set -uo pipefail
+          args="--repo ${GITHUB_REPOSITORY} --token ${GITHUB_TOKEN}
+                --min-size-mb ${MIN_SIZE_MB} --min-branch-copies ${MIN_BRANCH_COPIES}
+                --max-branches ${MAX_BRANCHES}
+                --json-out branch_large_blob_findings.json"
+          # Order newest-first from the tree:0 fetch when it produced refs.
+          if git for-each-ref refs/remotes/origin >/dev/null 2>&1 && \
+             [ -n "$(git for-each-ref refs/remotes/origin)" ]; then
+            args="$args --order-from ."
+          fi
+          if [ "${FAIL_ON_FINDINGS,,}" = "true" ]; then args="$args --fail-on-findings"; fi
+          python tools/branch_large_blob_guard.py $args
+          # Surface the machine-readable flags the alert step expects.
           python - <<'PY'
-          import collections
-          import json
-          import os
-          import re
-          import subprocess
-          import sys
-
-          min_size_mb = int(os.environ.get('MIN_SIZE_MB', '20'))
-          min_branch_copies = int(os.environ.get('MIN_BRANCH_COPIES', '3'))
-          fail_on_findings = os.environ.get('FAIL_ON_FINDINGS', 'true').lower() == 'true'
-          min_size_bytes = min_size_mb * 1024 * 1024
-
-          # Scanning EVERY branch is what made this a 3h+ job that the 180m cap killed on
-          # three consecutive runs. A duplicate blob only matters on a branch someone still
-          # uses, so bound the work: newest branches first, N configurable via MAX_BRANCHES.
-          max_branches = int(os.environ.get('MAX_BRANCHES', '8'))
-          ref_lines = subprocess.check_output(
-              ['git', 'for-each-ref', '--sort=-committerdate',
-               '--format=%(refname:short)', 'refs/remotes/origin'],
-              text=True,
-          ).splitlines()
-
-          branches = []
-          for ref in ref_lines:
-              if ref in ('origin/HEAD', 'origin/main'):
-                  continue
-              if not ref.startswith('origin/'):
-                  continue
-              branches.append(ref[len('origin/'):])
-
-          if len(branches) > max_branches:
-              print(f"limiting scan to the {max_branches} most recently updated "
-                    f"of {len(branches)} branches (set MAX_BRANCHES to widen)")
-              branches = branches[:max_branches]
-
-          blob_map = {}
-          path_map = collections.defaultdict(set)
-          branch_count_by_blob = collections.defaultdict(set)
-
-          line_re = re.compile(r'^\d+\s+\w+\s+([0-9a-f]{40})\s+(\d+)\t(.+)$')
-
-          for branch in branches:
-              ref = f'origin/{branch}'
-              try:
-                  out = subprocess.check_output(['git', 'ls-tree', '-r', '-l', ref], text=True, timeout=150)
-              except subprocess.TimeoutExpired:
-                  print(f"  {ref}: exceeded 150s, skipped", flush=True)
-                  continue
-              except subprocess.CalledProcessError:
-                  continue
-
-              for line in out.splitlines():
-                  m = line_re.match(line)
-                  if not m:
-                      continue
-
-                  blob_sha = m.group(1)
-                  size = int(m.group(2))
-                  path = m.group(3)
-
-                  if size < min_size_bytes:
-                      continue
-
-                  blob_map[blob_sha] = size
-                  branch_count_by_blob[blob_sha].add(branch)
-                  if len(path_map[blob_sha]) < 5:
-                      path_map[blob_sha].add(path)
-
-          findings = []
-          for blob_sha, size in blob_map.items():
-              branch_set = branch_count_by_blob[blob_sha]
-              if len(branch_set) < min_branch_copies:
-                  continue
-
-              findings.append(
-                  {
-                      'blob': blob_sha,
-                      'size_bytes': size,
-                      'size_mb': round(size / (1024 * 1024), 2),
-                      'branch_count': len(branch_set),
-                      'branches': sorted(branch_set),
-                      'sample_paths': sorted(path_map[blob_sha]),
-                  }
-              )
-
-          findings.sort(key=lambda x: (x['branch_count'], x['size_bytes']), reverse=True)
-
-          summary_lines = []
-          summary_lines.append('## Branch Large File Duplicate Guard')
-          summary_lines.append('')
-          summary_lines.append(f'- Non-main branches scanned: {len(branches)}')
-          summary_lines.append(f'- Threshold size: {min_size_mb} MB')
-          summary_lines.append(f'- Threshold branch copies: {min_branch_copies}')
-          summary_lines.append(f'- Findings: {len(findings)}')
-          summary_lines.append('')
-
-          if findings:
-              summary_lines.append('### Findings')
-              summary_lines.append('')
-              for f in findings[:50]:
-                  summary_lines.append(
-                      f"- Blob `{f['blob']}` | {f['size_mb']} MB | branches={f['branch_count']}"
-                  )
-                  summary_lines.append(f"  - branches: {', '.join(f['branches'][:10])}")
-                  if len(f['branches']) > 10:
-                      summary_lines.append(f"  - branches_more: +{len(f['branches']) - 10}")
-                  if f['sample_paths']:
-                      summary_lines.append(f"  - sample_paths: {', '.join(f['sample_paths'])}")
-          else:
-              summary_lines.append('No repeated large-blob patterns found across non-main branches.')
-
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as fh:
-              fh.write('\n'.join(summary_lines) + '\n')
-
-          with open('branch_large_blob_findings.json', 'w', encoding='utf-8') as fh:
-              json.dump(findings, fh, indent=2)
-
+          import json, os
+          d = json.load(open('branch_large_blob_findings.json', encoding='utf-8'))
+          n = len(d.get('findings', []))
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as fh:
-              fh.write(f"findings_count={len(findings)}\n")
-              fh.write(f"has_findings={'true' if findings else 'false'}\n")
-
-          print('Duplicate large blob scan completed.')
+              fh.write(f"findings_count={n}\n")
+              fh.write("has_findings=%s\n" % ('true' if n else 'false'))
           PY
+
 
       - name: Update job health page with timestamped alert
         if: steps.scan.outputs.has_findings == 'true'
