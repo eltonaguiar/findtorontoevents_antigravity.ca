@@ -53,6 +53,30 @@ except Exception as _sf_err:  # pragma: no cover - the scanner must still run
     exit_fill_for_stop = None
     print(f"  [v11.9] stop-fill model unavailable: {_sf_err}")
 
+# Symbol hygiene — the single answer for "what Yahoo ticker is this, and can it
+# exist". Delisted/unsupported symbols are dropped before any fetch so the
+# scanner never logs `Quote not found` (the ~94-findings class on NKLA et al).
+try:
+    from shared.symbol_hygiene import filter_delisted, is_delisted, normalize_symbol
+except ImportError:  # pragma: no cover - repo root is injected above
+    filter_delisted = is_delisted = normalize_symbol = None
+    print("  [symbol-hygiene] shared.symbol_hygiene unavailable — no filtering")
+
+
+def _hygiene_ticker(symbol: str):
+    """Yahoo ticker for `symbol`, or None when it must not be fetched."""
+    if normalize_symbol is None:
+        return symbol
+    return normalize_symbol(symbol)
+
+
+def _hygiene_filter(symbols):
+    return filter_delisted(symbols) if filter_delisted is not None else list(symbols)
+
+
+def _hygiene_dead(symbol: str) -> bool:
+    return is_delisted(symbol) if is_delisted is not None else False
+
 # v11.3 — Multi-source data fetcher (Binance + CoinCap + Frankfurter + yfinance fallback)
 try:
     from multi_source_fetcher import (
@@ -562,7 +586,7 @@ PENNY = [
     "SNDL", "CLOV", "SPCE", "UWMC",
 ]
 
-ALL_SYMBOLS = list(dict.fromkeys(STOCKS_ETF + CRYPTO + FOREX + PENNY))
+ALL_SYMBOLS = list(dict.fromkeys(_hygiene_filter(STOCKS_ETF + CRYPTO + FOREX + PENNY)))
 
 # Pair mappings for PairsTrading strategy — more pairs = more cointegration opportunities
 PAIR_MAP = {
@@ -4506,8 +4530,11 @@ def get_news_sentiment(symbols: list[str]) -> dict[str, float]:
                  "guidance cut", "earnings miss", "revenue miss", "downside"}
     result: dict[str, float] = {}
     for sym in symbols:
+        ticker = _hygiene_ticker(sym)
+        if not ticker:
+            continue
         try:
-            news = yf.Ticker(sym).news or []
+            news = yf.Ticker(ticker).news or []
             bull = bear = 0
             for article in news[:10]:  # most recent 10 articles
                 title = (article.get("title") or "").lower()
@@ -4531,8 +4558,11 @@ def get_short_interest(symbols: list[str]) -> dict[str, dict]:
     """
     result: dict[str, dict] = {}
     for sym in symbols:
+        ticker = _hygiene_ticker(sym)
+        if not ticker:
+            continue
         try:
-            info = yf.Ticker(sym).info
+            info = yf.Ticker(ticker).info
             shares_short = int(info.get("sharesShort", 0) or 0)
             shares_out   = int(info.get("sharesOutstanding", 1) or 1)
             avg_vol_10d  = int(info.get("averageVolume10days", 1) or 1)
@@ -5363,12 +5393,15 @@ def append_audit(audit_path: Path, entry: dict):
 def fetch_symbol_data(symbol: str) -> pd.DataFrame | None:
     """Fetch OHLCV for symbol using multi-source fetcher with fallback chain.
     v11.3: Binance (crypto) → CoinCap → Frankfurter (forex) → yfinance."""
+    ticker = _hygiene_ticker(symbol)
+    if not ticker:
+        return None
     if _HAS_MULTI_FETCH:
-        return fetch_symbol_data_multi(symbol, period=PERIOD)
+        return fetch_symbol_data_multi(ticker, period=PERIOD)
     # Fallback: original yfinance-only path
     try:
-        ticker = yf.Ticker(symbol)
-        df = ticker.history(period=PERIOD, auto_adjust=True)
+        ticker_obj = yf.Ticker(ticker)
+        df = ticker_obj.history(period=PERIOD, auto_adjust=True)
         if df is None or df.empty or len(df) < 20:
             return None
         return df
@@ -5381,14 +5414,17 @@ def fetch_latest_price(symbol: str) -> float | None:
     v11.3 — Fetch the most recent trade price.
     Multi-source: Binance real-time (crypto) → yfinance 5m intraday fallback.
     """
+    ticker = _hygiene_ticker(symbol)
+    if not ticker:
+        return None
     if _HAS_MULTI_FETCH:
-        price = fetch_latest_price_multi(symbol)
+        price = fetch_latest_price_multi(ticker)
         if price is not None:
             return price
     # Fallback: original yfinance path
     try:
-        ticker = yf.Ticker(symbol)
-        df = ticker.history(period="2d", interval="5m", auto_adjust=True)
+        ticker_obj = yf.Ticker(ticker)
+        df = ticker_obj.history(period="2d", interval="5m", auto_adjust=True)
         if df is None or df.empty:
             return None
         last_close = float(df["Close"].dropna().iloc[-1])
@@ -8082,6 +8118,10 @@ def run_scanner() -> int:
     print("Fetching market data...")
     data: dict[str, pd.DataFrame] = {}
     for sym in sorted(all_needed):
+        if _hygiene_dead(sym):
+            # Delisted/unsupported symbol (e.g. NKLA carried in an old pick):
+            # never request it, and do not report it as a fetch failure.
+            continue
         df = fetch_symbol_data(sym)
         if df is not None:
             data[sym] = df
@@ -8833,7 +8873,7 @@ def run_scanner() -> int:
     # SHORT INTEREST — fetch SI ratio for short-squeeze candidates
     # (yfinance .info call — only for squeeze symbols to keep runtime fast)
     # -----------------------------------------------------------------------
-    squeeze_syms = [s for s in ALGO_DEFS.get("short-squeeze", {}).get("symbols", [])
+    squeeze_syms = [s for s in _hygiene_filter(ALGO_DEFS.get("short-squeeze", {}).get("symbols", []))
                     if not s.endswith("-USD") and "=X" not in s]  # stocks only, no crypto/forex
     print(f"Fetching short interest for {len(squeeze_syms)} symbols...")
     short_interest_data = get_short_interest(squeeze_syms[:10])  # cap at 10 to limit latency
