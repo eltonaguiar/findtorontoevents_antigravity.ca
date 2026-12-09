@@ -31,7 +31,7 @@ One line per workflow: `cancel-in-progress: true` → `cancel-in-progress: false
 
 ## How verified
 - accurate scan in clean `origin/main`, comment-strip + real concurrency +
-  per-ref + scheduled + not claimed; cancel=true verified before edit. 
+  per-ref + scheduled + not claimed; cancel=true verified before edit.
 - `actionlint -shellcheck= -pyflakes=` → exit 0.
 - `yaml.safe_load`.
 - `git diff` = only my lines.
