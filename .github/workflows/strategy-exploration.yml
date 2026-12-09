@@ -33,6 +33,16 @@ jobs:
         with:
           python-version: '3.11'
 
+      # ~40 MB of pandas/numpy wheels re-downloaded on every dispatch. No requirements file
+      # exists here, so the key is the package line itself; bump -v1 when it changes.
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-strategy-exploration-py311-v1
+          restore-keys: |
+            pip-strategy-exploration-py311-
+
       - name: Install deps
         run: |
           pip install -q yfinance pandas numpy requests

@@ -23,10 +23,24 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
+      # scikit-learn>=1.9.1 publishes no 3.10 wheel (pip: "Could not find a version that
+      # satisfies the requirement", run 48259537377), so this job could never install its
+      # own requirements. 3.12 satisfies every pin in ml_battleground/requirements.txt.
       - uses: actions/setup-python@v7
         with:
           update-environment: true
-          python-version: "3.10"
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: ml_battleground/requirements.txt
+
+      # torch is a ~200 MB wheel that setup-python's pip cache does not cover (different index).
+      - name: Restore torch wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-ml-battleground-torch-cpu-py312-v1
+          restore-keys: |
+            pip-ml-battleground-torch-cpu-
 
       - name: Install dependencies
         run: |
