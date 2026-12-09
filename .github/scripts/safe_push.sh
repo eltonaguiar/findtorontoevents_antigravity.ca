@@ -431,6 +431,30 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         fi
     fi
 
+    # --- Source reversion guard: never publish an OLDER source file than origin's ---
+    # The hub vintage guard covers generated artifacts; the same stale-branch merge also
+    # reverts the code that generates them. Measured 2026-12-09: commit e61c7985 put back
+    # a tools/strategy_hub.py that predated the instrument-coverage split, so two
+    # regenerated hubs published without unknown_row_declared/_undeclared while every
+    # workflow reported success. The guard restores only paths THIS commit never touched
+    # since the merge base; a path both sides edited fails the step closed (exit 3).
+    if [ -f tools/source_reversion_guard.py ]; then
+        _sr_py=$(_hub_guard_python || true)
+        if [ -n "$_sr_py" ]; then
+            _sr_rc=0
+            "$_sr_py" tools/source_reversion_guard.py --ref "origin/${TARGET_BRANCH}" || _sr_rc=$?
+            if [ "$_sr_rc" -eq 3 ]; then
+                echo "::error::source reversion guard: a protected source path was edited on both sides; refusing to choose (rebase and resolve by hand)"
+                exit 1
+            elif [ "$_sr_rc" -ne 0 ]; then
+                echo "::error::source reversion guard failed (unreadable ref, rc=$_sr_rc); refusing to publish a possibly reverted source file"
+                exit 1
+            fi
+        else
+            echo "::warning::source reversion guard skipped: no working python interpreter on PATH"
+        fi
+    fi
+
     # Attempt push — sanitize output to avoid leaking tokens
     push_output=""
     push_rc=0
