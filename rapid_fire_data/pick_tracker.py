@@ -228,8 +228,14 @@ def fetch_prices_with_confidence(symbols):
             if p:
                 all_prices[sym] = {'price': p, 'confidence': 0.33, 'sources': 1, 'outliers': []}
 
-    if not all_prices:
-        print("  [price] ALL SOURCES FAILED")
+    if not symbols:
+        # 2026-12-09: run 48411606948 printed "Sources responding: 1/3" and then
+        # "ALL SOURCES FAILED" with Active: 0. There was nothing to price: the
+        # sources that did respond were never asked for a symbol. Don't report a
+        # source outage when the symbol list is simply empty.
+        print("  [price] no active symbols to price")
+    elif not all_prices:
+        print(f"  [price] no prices for any of {len(symbols)} requested symbols")
     else:
         low_conf = sum(1 for v in all_prices.values() if v['confidence'] < 0.5)
         if low_conf:
@@ -429,8 +435,8 @@ def main():
     # Fetch prices with confidence-weighted consensus
     symbols = list({p.get("symbol", "") for p in active if p.get("symbol")})
     price_data = fetch_prices_with_confidence(symbols)
-    if not price_data:
-        print("WARNING: No prices available from any source. Saving duplicate resolutions only.")
+    if symbols and not price_data:
+        print("WARNING: No prices available for active symbols. Saving duplicate resolutions only.")
     still_active, newly_closed = [], 0
     for pick in active:
         symbol = pick.get("symbol", "")
