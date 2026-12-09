@@ -377,10 +377,13 @@ class StaleBranchRangeTests(GuardTestCase):
         self.repo.git("checkout", "-q", "pr")
         return fork, base_tip, head
 
-    def run_range(self, base, head):
+    def run_range(self, base, head, merge_base=None):
+        cmd = [sys.executable, str(TOOL), "--repo", str(self.repo.path),
+               "--base", base, "--head", head]
+        if merge_base is not None:
+            cmd += ["--merge-base", merge_base]
         return subprocess.run(
-            (sys.executable, str(TOOL), "--repo", str(self.repo.path),
-             "--base", base, "--head", head),
+            tuple(cmd),
             capture_output=True,
             text=True,
             timeout=120,
@@ -388,9 +391,21 @@ class StaleBranchRangeTests(GuardTestCase):
 
     def test_base_tip_false_positives_on_a_stale_branch(self):
         fork, base_tip, head = self.fork_and_moved_main()
-        result = self.run_range(base_tip, head)
+        # Reproduce the false positive by forcing the base-tip as the effective
+        # merge base: the stale range then reports main's additions as
+        # deletions (rc=1). The default (auto-resolved) range is covered by
+        # test_default_resolution_is_clean.
+        result = self.run_range(base_tip, head, merge_base=base_tip)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("updates/main-only.md", result.stdout)
+
+    def test_default_resolution_is_clean(self):
+        fork, base_tip, head = self.fork_and_moved_main()
+        # Default: the tool resolves the merge base itself, so the stale base
+        # tip does not produce the false positives; the range is the PR's own diff.
+        result = self.run_range(base_tip, head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("updates/main-only.md", result.stdout)
 
     def test_merge_base_range_is_clean(self):
         fork, base_tip, head = self.fork_and_moved_main()
