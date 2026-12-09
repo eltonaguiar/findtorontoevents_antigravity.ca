@@ -272,6 +272,10 @@ jobs:
           PYEOF
 
       - name: Deploy to findtorontoevents.ca (50webs) via FTP
+        # One host's flake must not suppress the other publish: run 48413935763 failed
+        # step 9 after three FTP timeouts and skipped this step, the verify and the
+        # summary along with it.
+        if: always()
         id: deploy_50webs
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
@@ -387,6 +391,7 @@ jobs:
           PYEOF
 
       - name: Verify deployment
+        if: always()
         continue-on-error: true  # informational health check — a curl timeout must not fail the deploy
         run: |
           echo " Checking deployments..."
@@ -424,6 +429,7 @@ jobs:
           done
 
       - name: Summary
+        if: always()
         run: |
           echo "## Rise of the Claw Deployed" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
