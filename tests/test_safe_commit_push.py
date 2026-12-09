@@ -42,7 +42,12 @@ def repositories(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_COUNT", "0")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for key in ("TOKEN_FOR_PUSH", "GH_PAT", "GITHUB_REPOSITORY"):
+    # GITHUB_REF_NAME/GITHUB_EVENT_NAME leak from the Actions runner into these tests; on a
+    # pull_request run they are "<n>/merge" and "pull_request", which made the helper push to
+    # a non-existent ref and turned 20 tests red on main. The helper must never infer its
+    # target branch from a PR ref, and the tests must not inherit runner state either.
+    for key in ("TOKEN_FOR_PUSH", "GH_PAT", "GITHUB_REPOSITORY",
+                "GITHUB_REF_NAME", "GITHUB_EVENT_NAME", "GITHUB_REF", "SAFE_PUSH_BRANCH"):
         monkeypatch.delenv(key, raising=False)
     remote = tmp_path / "remote.git"
     seed = tmp_path / "seed"
@@ -96,9 +101,9 @@ exec "$REAL_GIT" "$@"
     monkeypatch.setenv("PUSH_COUNT", str(count))
     monkeypatch.setenv("CALL_LOG", str(log))
 
-    def run(worker, message="", rejects=0, false_success=False):
+    def run(worker, message="", rejects=0, false_success=False, **extra_env):
         env = dict(os.environ, REJECT_MESSAGE=message, REJECT_COUNT=str(rejects),
-                   FALSE_SUCCESS=str(int(false_success)))
+                   FALSE_SUCCESS=str(int(false_success)), **extra_env)
         result = subprocess.run(
             ["bash", str(HELPER), "generated update", "generated.json"],
             cwd=worker, env=env, text=True, capture_output=True, timeout=30,
@@ -280,3 +285,88 @@ def test_index_only_mode_is_off_by_default(repositories, runner):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Index-only" not in result.stdout
     assert [line for line in calls.read_text().splitlines() if line.startswith("pull")]
+
+
+# --- branch targeting: a branch dispatch must not write to main ---
+#
+# eq-forward-tracker/etf-forward-tracker are dispatched on a PR branch to verify
+# a fix. Their commit step must land on the branch it checked out; only the cron
+# run on main may write to main. The helper resolves that branch from
+# SAFE_PUSH_BRANCH, else GITHUB_REF_NAME (what Actions sets), else main - in both
+# the index-only and the legacy pull/push path.
+
+
+def _branch_worker(remote, seed, worker):
+    """Point the shallow worker at a non-main branch that has its own commit."""
+    git(seed, "checkout", "-b", "feature")
+    (seed / "feature.txt").write_text("feature only\n")
+    git(seed, "add", "feature.txt")
+    git(seed, "commit", "-m", "feature only")
+    git(seed, "push", "origin", "feature")
+    (worker / "generated.json").write_text('{"value": "base"}\n')
+    git(worker, "fetch", "--depth=1", "origin", "feature")
+    git(worker, "checkout", "-B", "feature", "FETCH_HEAD")
+    (worker / "generated.json").write_text('{"value": "generated"}\n')
+    return git(remote, "rev-parse", "refs/heads/main")
+
+
+def test_index_only_push_branch_writes_only_that_branch(repositories, runner, monkeypatch):
+    remote, seed, worker = repositories
+    _index_only(monkeypatch)
+    main_before = _branch_worker(remote, seed, worker)
+    feature_before = git(remote, "rev-parse", "refs/heads/feature")
+
+    # Only a workflow_dispatch run inherits the branch it was started from, so the
+    # event name is part of the contract (a pull_request run must not target "<n>/merge").
+    result, pushes, calls = runner(
+        worker, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME="feature",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert "origin/feature" in result.stdout
+    assert git(remote, "rev-parse", "refs/heads/feature^") == feature_before
+    assert git(remote, "show", "feature:generated.json") == '{"value": "generated"}'
+    assert git(remote, "show", "feature:feature.txt") == "feature only"
+    # main must be untouched by a branch run
+    assert git(remote, "rev-parse", "refs/heads/main") == main_before
+    log = calls.read_text().splitlines()
+    assert any(line.startswith("fetch") and "feature" in line for line in log), log
+
+
+def test_legacy_push_branch_writes_only_that_branch(repositories, runner):
+    remote, seed, worker = repositories
+    main_before = _branch_worker(remote, seed, worker)
+    feature_before = git(remote, "rev-parse", "refs/heads/feature")
+
+    result, pushes, _ = runner(worker, SAFE_PUSH_BRANCH="feature")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert git(remote, "rev-parse", "refs/heads/feature^") == feature_before
+    assert git(remote, "show", "feature:generated.json") == '{"value": "generated"}'
+    assert git(remote, "rev-parse", "refs/heads/main") == main_before
+
+
+def test_pull_request_event_does_not_target_the_merge_ref(repositories, runner, monkeypatch):
+    """On a pull_request run GITHUB_REF_NAME is "<n>/merge", which is not a branch.
+
+    The helper must not derive its target from it: CI Tests showed every index-only
+    attempt logging "fetch of origin/1681/merge failed rc=128". Only a
+    workflow_dispatch run inherits its branch; everything else targets main.
+    """
+    remote, seed, worker = repositories
+    _index_only(monkeypatch)
+    main_before = _branch_worker(remote, seed, worker)
+    feature_before = git(remote, "rev-parse", "refs/heads/feature")
+
+    result, pushes, _ = runner(
+        worker, GITHUB_EVENT_NAME="pull_request", GITHUB_REF_NAME="1681/merge",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert "1681/merge" not in result.stdout
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+    assert git(remote, "rev-parse", "refs/heads/feature") == feature_before
+    assert git(remote, "rev-parse", "refs/heads/main") != main_before
