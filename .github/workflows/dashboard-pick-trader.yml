@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -59,6 +59,5 @@ jobs:
           git add alpha_engine/data/portfolio_1x.json alpha_engine/data/portfolio_20x.json alpha_engine/data/dashboard_trader_log.json
           TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M UTC")
           git diff --cached --quiet || git commit -m "Dashboard pick trader: ${TIMESTAMP} [skip ci]" || true
-          git pull --rebase origin main || true
           bash .github/scripts/safe_push.sh
 

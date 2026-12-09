@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -39,7 +39,7 @@ jobs:
 
       - name: Pull latest data before starting
         run: |
-          if ! git pull origin main; then
+          if ! timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull origin main; then
             echo "::warning::git pull failed; bot will start on the checkout SHA"
           fi
 

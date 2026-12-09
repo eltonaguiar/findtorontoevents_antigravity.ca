@@ -79,6 +79,13 @@ try:  # one module object, never a second copy (see the pbo_gate comment above)
     from tools.cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
 except ImportError:  # script layout
     from cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
+# The pre-registered forward panel prints the t hurdle each row must clear. That
+# number comes from the registry's declared denominator, not from this page's rows:
+# tools/prereg_bar.py is the one reader of it, shared with tools/hub_prereg_forward.py.
+try:  # package layout (tests, readers)
+    from tools import prereg_bar as _prereg_bar  # noqa: E402
+except ImportError:  # script layout (python3 tools/strategy_hub.py)
+    import prereg_bar as _prereg_bar  # noqa: E402
 
 from alpha_engine.audit3_tribunal import (  # noqa: E402
     bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
@@ -1936,6 +1943,165 @@ def _fill_price_coverage(trades):
     return cov
 
 
+_LEG_PX_KEY = re.compile(r"^(entry|exit)_([a-z0-9][a-z0-9.\-=]{0,15})_(?:price|px)$", re.I)
+_LEG_PAIR_LABEL = re.compile(r"(long|short)[ _/-]+([a-z0-9][a-z0-9.\-=]{0,11})", re.I)
+MULTI_LEG_TOL_PP = 0.05   # a weighting must reproduce the row's own return this closely
+
+
+def _leg_price_families(t):
+    """{family: {"entry": px, "exit": px}} from a fill's per-leg price keys.
+
+    Only MULTI-WORD families (`entry_lqd_price`, `entry_long_px`) are legs. A bare
+    `entry_px` / `entry_price` names ONE instrument and is already handled by
+    _fill_price_coverage(), so it is deliberately not matched here.
+    """
+    fam = {}
+    for k, v in t.items():
+        m = _LEG_PX_KEY.match(str(k))
+        if not m or isinstance(v, bool) or not isinstance(v, (int, float)) or not v:
+            continue
+        fam.setdefault(m.group(2).lower(), {})[m.group(1).lower()] = float(v)
+    return {f: d for f, d in fam.items() if d.get("entry") and d.get("exit")}
+
+
+def _leg_identities(t, families):
+    """{family: (symbol, sign)} read from the fill's own record only.
+
+    Sources, in order: explicit `long`/`short` symbol fields, then a pair label in
+    `position`/`side` (`long_tlt_short_tip`, `LONG_BTC_SHORT_ETH`). A family that
+    cannot be attributed to an instrument is dropped, never guessed - the caller
+    counts it as unresolved.
+    """
+    label = "%s %s" % (t.get("position") or "", t.get("side") or "")
+    pairs = _LEG_PAIR_LABEL.findall(label)
+    long_leg = _clean_symbol(t.get("long"))
+    short_leg = _clean_symbol(t.get("short"))
+    out = {}
+    for fam in families:
+        if fam in ("long", "short"):
+            sign = 1.0 if fam == "long" else -1.0
+            named = long_leg if fam == "long" else short_leg
+            if named and named not in _SYMBOL_DIRECTION_WORDS:
+                out[fam] = (named, sign)
+                continue
+            for side_word, token in pairs:
+                if side_word.lower() == fam:
+                    sym = _clean_symbol(token)
+                    if sym:
+                        out[fam] = (sym, sign)
+                    break
+            continue
+        for side_word, token in pairs:
+            tok = token.lower()
+            if tok == fam or tok.startswith(fam) or fam.startswith(tok):
+                sym = _clean_symbol(tok)
+                if sym:
+                    out[fam] = (sym, 1.0 if side_word.lower() == "long" else -1.0)
+                break
+    return {f: v for f, v in out.items()
+            if v[0] and v[0] not in _SYMBOL_DIRECTION_WORDS}
+
+
+def stamp_multi_leg_ledger(trades):
+    """Publish legs[] (symbol, side, entry/exit px, leg and signed return) on fills
+    whose own record carries per-leg prices, plus the weighting that reproduces the
+    row's recorded return.
+
+    Measured 2026-12-08: four hub rows and 760 fills carried per-leg prices
+    (`entry_lqd_price`/`entry_hyg_price`, `entry_long_px`/`entry_short_px`) and were
+    published with price_coverage.n_priced = 0 - the ledger had the prices and the
+    page said "unpriced". The legs are FACTS of the ledger; the weighting is a
+    MEASUREMENT, so it is only published when one equal-weighting reproduces the
+    row's own net_pct within MULTI_LEG_TOL_PP on every fill. When it does not, the
+    legs still publish and weight is null (<uncertain>), never invented.
+
+    Returns None when no fill carries two priced legs.
+    """
+    n = len(trades)
+    resolved = []
+    unresolved = 0
+    fam_seen = set()
+    for t in trades:
+        fams = _leg_price_families(t)
+        if len(fams) < 2:
+            continue
+        ids = _leg_identities(t, fams)
+        if len(ids) != len(fams):
+            unresolved += 1
+            fam_seen.update(fams)
+            continue
+        legs = []
+        for fam, d in fams.items():
+            sym, sign = ids[fam]
+            ret = 100.0 * (d["exit"] / d["entry"] - 1.0)
+            legs.append({"symbol": sym,
+                         "side": "LONG" if sign > 0 else "SHORT",
+                         "entry_px": d["entry"], "exit_px": d["exit"],
+                         "leg_return_pct": round(ret, 4),
+                         "signed_return_pct": round(sign * ret, 4)})
+            fam_seen.add(sym)
+        resolved.append((t, legs))
+    if not resolved and not unresolved:
+        return None
+    # The leg blend is a PRICE return, so it is compared against the fill's own gross
+    # return when the ledger carries one (net differs from it by exactly the applied
+    # cost: HERMES-CRYPTO-ALT-CROSS-MOM summed to the gross and sat 0.20 pp = 20 bps
+    # from net, which would have read as "no weighting reproduces").
+    best = None
+    for name, w in (("equal_half_notional", 0.5), ("equal_full_notional", 1.0)):
+        worst = 0.0
+        seen = 0
+        for t, legs in resolved:
+            _g = t.get("gross_pct")
+            rv = float(_g) if isinstance(_g, (int, float)) and not isinstance(_g, bool) else _fill_return(t)
+            if rv is None:
+                continue
+            seen += 1
+            pred = w * sum(l["signed_return_pct"] for l in legs)
+            worst = max(worst, abs(pred - rv))
+        if not seen:
+            continue
+        cand = (worst, name, w)
+        if best is None or cand[0] < best[0]:
+            best = cand
+    if best is None:
+        worst, conv, w = float("nan"), None, None
+        reproducible = False
+    else:
+        worst, conv, w = best
+        reproducible = worst <= MULTI_LEG_TOL_PP
+    leg_counts = sorted({len(l) for _, l in resolved})
+    for t, legs in resolved:
+        for l in legs:
+            l["weight"] = w if reproducible else None
+        t["legs"] = legs
+        t["legs_source"] = "per_leg_price_fields"
+        t["legs_weighting"] = conv if reproducible else None
+    if reproducible:
+        note = ("%d two-leg fill(s) priced from their own record; %s (weight %.2f per leg) "
+                "reproduces each fill's own recorded return (max |residual| %.4f pp), so the "
+                "legs are auditable without blending them" % (len(resolved), conv, w, worst))
+    else:
+        note = ("%d two-leg fill(s) priced from their own record, but NO equal weighting "
+                "reproduces the recorded return (best %s, max |residual| %s pp) - legs are "
+                "published and weight is left null (<uncertain>)"
+                % (len(resolved), conv, "n/a" if worst != worst else round(worst, 4)))
+    if unresolved:
+        note += "; %d fill(s) carry per-leg prices whose instruments the record does not name" % unresolved
+    return {
+        "n_fills": n,
+        "n_leg_priced_fills": len(resolved),
+        "n_unresolved_fills": unresolved,
+        "legs_per_fill": leg_counts,
+        "leg_symbols": sorted(fam_seen),
+        "weighting": conv if reproducible else None,
+        "weight_per_leg": w if reproducible else None,
+        "max_abs_resid_pct": None if worst != worst else round(worst, 4),
+        "reproduces_recorded_return": reproducible,
+        "note": note,
+    }
+
+
 def _dedupe_trades(trades):
     """Drop byte-identical duplicate fills, keeping first-occurrence order.
 
@@ -2269,6 +2435,21 @@ def reclassify_from_trades(rows, default_tier=None):
             # the gap. Resolve every key family the ledgers actually use, and publish
             # what remains unpriced as a labelled row fact rather than a silent null.
             _cov = _fill_price_coverage(tr)
+            # A pair fill's prices live per leg (entry_lqd_price/entry_hyg_price,
+            # entry_long_px/entry_short_px). Publishing them as one blended entry_px
+            # would invent a number, and publishing nothing said "unpriced" about a
+            # ledger that carries every leg's price: stamp legs[] instead, with the
+            # weighting only when one equal-weighting reproduces the row's own return.
+            _ml = stamp_multi_leg_ledger(tr)
+            if _ml:
+                ev["multi_leg"] = _ml
+                _cov["leg_priced_n"] = _ml["n_leg_priced_fills"]
+                if _ml["n_leg_priced_fills"]:
+                    _cov["note"] = ("%s; leg-level prices for %d fill(s) are published in "
+                                    "evidence.trades[].legs (weighting %s)"
+                                    % ((_cov.get("note") or "").rstrip("; "),
+                                       _ml["n_leg_priced_fills"],
+                                       _ml["weighting"] or "unreconciled")).lstrip("; ")
             ev["price_coverage"] = _cov
             # Bracket accounting: a STOP/TARGET exit is only re-derivable when the
             # level it was bracketed at is on the record; the ordering policy
@@ -4722,7 +4903,22 @@ def trade_tier_counts(trades):
 # unknown when the fill's own record names both legs (LONG|SHORT).
 ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct",
                    "gross_pct", "cost_bps_rt", "exit_reason", "hold_days",
-                   "entry_px", "exit_px", "lev", "tier", "symbol_legs", "legs_source"]
+                   "entry_px", "exit_px", "lev", "tier", "symbol_legs", "legs_source",
+                   "legs_px"]
+
+
+def _legs_px_export(legs):
+    """Compact, CSV-safe rendering of a fill's legs[] (empty for a one-leg fill)."""
+    if not isinstance(legs, list) or not legs:
+        return None
+    bits = []
+    for l in legs:
+        if not isinstance(l, dict):
+            continue
+        bits.append("%s %s %s>%s" % (l.get("symbol") or "?",
+                                     l.get("side") or "?",
+                                     l.get("entry_px"), l.get("exit_px")))
+    return " | ".join(bits) or None
 
 
 def write_all_trades(rows, hub_dir=None):
@@ -4771,6 +4967,11 @@ def write_all_trades(rows, hub_dir=None):
                 # fill that names one instrument.
                 "symbol_legs": nx.get("symbol_legs"),
                 "legs_source": nx.get("legs_source"),
+                # Per-leg prices for a pair fill, in the row's own leg order:
+                # "LQD LONG 101.9072>102.2192 | HYG SHORT 60.5177>61.2886".
+                # A flat ledger with no leg prices cannot be re-priced at all, so
+                # a multi-leg fill used to look unpriced next to its own record.
+                "legs_px": _legs_px_export(nx.get("legs")),
             })
     recs.sort(key=lambda r: (str(r["strategy_id"] or ""), str(r["entry_ts"] or ""),
                              str(r["exit_ts"] or "")))
@@ -5026,9 +5227,20 @@ def prereg_panel():
     tests = v.get("tests") or []
     if not tests:
         return ""
+    # The hurdle is computed from the registry on every render. `g.get("t_min") or 0.0`
+    # used to stand in for it, which printed "need 0.00" -- a free pass -- whenever the
+    # runner had no denominator for that family. An uncomputable bar now reads UNKNOWN.
+    try:
+        with open(os.path.join(HUB, "kyt_preregistrations.json"), encoding="utf-8") as fh:
+            registry = json.load(fh)
+    except (OSError, ValueError):
+        registry = {}
+    bars = _prereg_bar.family_bars(registry)
     rows = []
     for t in tests:
         g = t.get("gate") or {}
+        hurdle, hurdle_why = _prereg_bar.test_bar(t, bars)
+        need_t = ("%.2f" % hurdle) if hurdle is not None else _prereg_bar.UNKNOWN
         opens = t.get("open_positions") or []
         opentxt = ("; ".join("%s %s" % (html.escape(str(o.get("symbol"))),
                                        html.escape(str(o.get("side"))))
@@ -5041,7 +5253,7 @@ def prereg_panel():
             "<tr><td>%s<br><span class='meta'>z_fade lb %s / th %s</span></td>"
             "<td>%s</td><td class='num'>%d / %s</td><td>%s</td>"
             "<td class='num'>%s</td>"
-            "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
+            "<td class='num'>%s<br><span class='meta' title='%s'>need %s</span></td>"
             "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
             "<td class='%s'>%s</td></tr>"
             % (html.escape(str(t.get("id"))), p.get("lookback"), p.get("threshold"),
@@ -5050,7 +5262,8 @@ def prereg_panel():
                ("%+.3f%%" % t["mean_net_pct"]) if t.get("mean_net_pct") is not None
                else "&mdash;",
                t.get("t") if t.get("t") is not None else "&mdash;",
-               g.get("t_min") or 0.0,
+               html.escape(str(hurdle_why or "max(own filed t_min, bonferroni_t(family trials))")),
+               html.escape(need_t),
                ("%.2f" % t["pf"]) if t.get("pf") is not None else "&mdash;",
                g.get("pf_min") or 0.0, tone, html.escape(verdict)))
     caveats = "".join("<li>%s</li>" % html.escape(c) for c in (v.get("caveats") or []))

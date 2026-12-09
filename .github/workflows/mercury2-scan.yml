@@ -34,7 +34,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: "3.11"
@@ -85,7 +85,6 @@ jobs:
             echo "Push attempt $i failed, retrying in ${i}0s..."
             sleep ${i}0
             git rebase --abort 2>/dev/null || true
-            git pull --rebase origin main || true
           done
 
       - name: Notify sandbox on failure
