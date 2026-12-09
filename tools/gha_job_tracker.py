@@ -66,6 +66,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -719,8 +720,8 @@ def run_is_fresh(store: Store, run_id: int, attempt: int | None) -> bool:
     * `attempt` mismatch - a rerun keeps `run_id` and bumps `run_attempt`, and the
       new attempt produces new logs. Skipping on run_id alone would keep the
       superseded attempt's findings forever.
-    * `with_logs < total` - a partial download (log expired upstream, zip split,
-      interrupted pass) must be retried, not frozen as "done".
+    * missing, empty, truncated or corrupt gzip evidence must be retried, not
+      frozen as "done" just because the database still carries its path.
     """
     row = store.q("SELECT status, attempt FROM runs WHERE run_id=?", (run_id,))
     if not row:
@@ -728,13 +729,39 @@ def run_is_fresh(store: Store, run_id: int, attempt: int | None) -> bool:
     status, stored_attempt = row[0]
     if status != "completed" or (attempt or 1) != (stored_attempt or 1):
         return False
-    total, with_logs = store.q(
-        "SELECT COUNT(*), SUM(CASE WHEN log_path IS NOT NULL"
-        " AND NOT (log_bytes IS NOT NULL AND log_bytes <= 1024"
-        "          AND steps IS NOT NULL AND steps != '[]')"
-        " THEN 1 ELSE 0 END)"
-        " FROM run_jobs WHERE run_id=?", (run_id,))[0]
-    return bool(total) and (with_logs or 0) == total
+    jobs = store.q(
+        "SELECT job_id, log_path, log_bytes, log_truncated, steps"
+        " FROM run_jobs WHERE run_id=?",
+        (run_id,),
+    )
+    if not jobs:
+        return False
+    for job_id, log_path, log_bytes, truncated, steps in jobs:
+        if not log_path or truncated:
+            return False
+        # Preamble-only heuristic (from main): a log that is no bigger than the
+        # runner preamble, yet the job reported steps, is not a usable cache hit.
+        if (log_bytes is not None and log_bytes <= 1024
+                and steps is not None and steps != "[]"):
+            print(f"  [cache miss] job {job_id}: cached log is preamble-only",
+                  file=sys.stderr)
+            return False
+        path = Path(log_path)
+        if not path.is_absolute():
+            path = ROOT / path
+        try:
+            with gzip.open(path, "rb") as stream:
+                if not stream.read(1):
+                    print(f"  [cache miss] job {job_id}: cached log is empty",
+                          file=sys.stderr)
+                    return False
+                while stream.read(1024 * 1024):
+                    pass
+        except (OSError, EOFError, zlib.error) as exc:
+            print(f"  [cache miss] job {job_id}: cached log is unreadable "
+                  f"({type(exc).__name__})", file=sys.stderr)
+            return False
+    return True
 
 
 def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
