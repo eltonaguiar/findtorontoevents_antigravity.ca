@@ -178,7 +178,9 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
         run: |
-          python -m meta_strategy.generate_combo_dashboard || true
+          # was `|| true`: the dashboard data is committed by the next step, so a failure
+          # here published an empty/stale dashboard with a green run.
+          python -m meta_strategy.generate_combo_dashboard
 
       - name: Commit results
         run: |
