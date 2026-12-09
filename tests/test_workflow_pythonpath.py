@@ -195,13 +195,22 @@ def test_real_repository_is_clean():
 
 
 def test_real_repository_guard_fails_when_pythonpath_is_stripped(tmp_path):
-    """Copy a real offender into a scratch repo, strip PYTHONPATH, expect a failure."""
-    script = REPO / "signal_aggregator" / "send_health_score.py"
-    if not script.is_file():
-        pytest.skip("signal_aggregator/send_health_score.py not present")
+    """A repo-package-as-script step is detected when PYTHONPATH is stripped.
+
+    The fixture is SYNTHESISED, not copied from the live repository. It used to
+    copy ``signal_aggregator/send_health_score.py``; once that file was fixed the
+    test failed with ``1 invocation(s) checked, 0 violation(s)`` - it was asserting
+    that the repository still contained a bug, so fixing the bug turned main red
+    (run 48217150313, 2026-12-09). The guard's behaviour must be pinned
+    independently of whether the real repo is currently clean.
+    """
     repo = tmp_path / "repo"
     _write(repo / "signal_aggregator" / "__init__.py", "")
-    shutil.copy2(script, repo / "signal_aggregator" / "send_health_score.py")
+    # A script inside a repo-root package that imports that same package: run as
+    # `python signal_aggregator/x.py`, sys.path[0] is signal_aggregator/, so the
+    # absolute import fails unless PYTHONPATH carries the repo root.
+    _write(repo / "signal_aggregator" / "send_health_score.py",
+           "from signal_aggregator.picks_router import PicksRouter\nprint(PicksRouter)\n")
     _write(repo / "signal_aggregator" / "picks_router.py", "class PicksRouter:\n    pass\n")
 
     _write(repo / ".github" / "workflows" / "stripped.yml",
@@ -214,3 +223,4 @@ def test_real_repository_guard_fails_when_pythonpath_is_stripped(tmp_path):
            _workflow("signal_aggregator/send_health_score.py", pythonpath=True))
     with_pp = _run_tool(repo)
     assert with_pp.returncode == 0, with_pp.stdout + with_pp.stderr
+
