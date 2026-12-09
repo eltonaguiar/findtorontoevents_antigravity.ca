@@ -969,3 +969,55 @@ the cycle-99 dispatch queued behind an older in-flight run (concurrency group
 sat `pending` from 15:29Z. Cycle 101 verifies `instrument_coverage` on the published hub.
 <uncertain>: whether the CI regen's `unknown` figure matches 284 exactly — the local measurement
 is against the 14:16:30Z board; the next regen re-derives it.
+
+### Cycle 101 (2026-12-09 16:47-17:15Z) — "unknown instrument" split into declared-by-row vs undeclared, and the cycle-100 publish verified
+
+**Carried check (cycle 100 NEXT 1) CLOSED.** Run 48336878543 (head 41c80c13, `run_attempt=1`)
+concluded **success 16:32:39Z** and pushed `94b243f4a`; `main`'s hub then read
+`generated_at 2026-12-09T16:30:58.567654Z`, 296 rows, `closed_trade_count 106,791`,
+`validation_errors []`. The depth fix works in CI: the Commit step logged
+`fetched origin/main in 2s (blobless, depth=1)` twice and `Pushed 94b243f4a on index-only attempt 2`
+— no `rc=124`, no 600 s full fetch. The per-row provenance fix also holds in CI:
+`price_coverage.panel_derived` is present on **5 rows** (FX-05 931/933 `open_to_open`,
+CM-02 894/894, OP-10 518/518, FU_MULTI_TREND 25/26 `close_to_close`, plus one more), not 0.
+
+**FINDING (P2, FIXED) the coverage block called 284 fills "unrecoverable from the ledger" when 248
+of them sit on rows that DO name their instruments.** `instrument_coverage()` counted only
+per-trade `symbol` / `symbol_legs` / `legs`. The six unknown rows each carry a `data_source`
+declaration (e.g. `yfinance HG=F & GC=F daily (2020-2026)`), so the board was publishing a stronger
+claim than the data supports: "cannot be recovered" for fills whose row states the instruments,
+just not per fill. Conversely a cache-path description
+(`yfinance (cached data/cache/hub_scan, real exchange bars)`, HERMES-N08) names no instrument at all
+and must not be counted as one.
+
+**Fix.** `tools/strategy_hub.py`: `_row_data_source()` reads the declaration from the row or its
+evidence (`instrument`/`instruments`/`universe`/`data_source`, list or string) and
+`_declared_tickers()` extracts ticker-like tokens by pattern. `instrument_coverage()` now also
+publishes `unknown_row_declared`, `unknown_row_undeclared` and `unknown_row_declarations`
+(`{id: {text, tickers}}`). The three primary states and `fills_total` are unchanged; no statistic,
+gate, status, benchmark or ledger row reads or moves. A declaration is never converted into a
+symbol and no price test is applied to it — `unknown` stays `unknown` for pricing.
+
+**Measured on the published 16:30:58Z board (106,791 fills).** named 105,672; pair_legs 835;
+unknown 284 = **248 declared + 36 undeclared**. Declared rows: BOND_RATE_ANTICIPATION 156
+(tickers TLT, HYG, IEF, SHY, ^TNX — the engine file carries a three-strategy family, so the list is
+the family's inputs, not one fill's instrument), BD-CREDIT-SPREAD-V2 72 (HYG, LQD),
+VIX_MEAN_REVERSION_SPY 16 (^VIX, SPY), COPPER_GOLD_RATIO_MR 2 (HG=F, GC=F),
+TREASURY_DURATION_MOMENTUM 2 (TLT, IEF). Undeclared: HERMES-N08 36, whose engine
+(`research/hermes_edge_lab/event_calendar_engine.py`, `DATAFRAMES = {s: load_symbol(s) for s in ["SPY", "QQQ"]}`)
+trades a two-symbol universe per spec, so no row-level declaration can name a fill's instrument —
+that one is a genuine per-fill stamping gap at the engine owner.
+
+**Tests.** `tests/test_instrument_coverage.py` 8 cases (was 4): declaration counted not converted,
+list/evidence-level declaration, path-like declaration stays undeclared, `HG=F`/`^VIX` token
+extraction. All 8 pass on Python 3.14. Verified discriminating: the HEAD function returns no
+`unknown_row_declared` key, so the new cases cannot pass against the old code.
+
+**Triggered.** `workflow_dispatch` run **48353804426** on main `b66c3f53` (16:48:57Z) — cycle 102
+reads its `instrument_coverage` block and confirms the CI regen reproduces 248/36.
+
+**Still open.** Review-site mirror (deferred since cycle 96); 36 undeclared fills at the N08 engine
+owner; FU-06 lineage (`SKIP: no futures series ... leaving futures_param_sweep and FU-06-V1
+untouched` still printed by this run, FU-06-V1 keeps n=151).
+<uncertain>: whether a later regen changes the unknown population; the 284 is measured on the
+16:30:58Z board and `unknown_by_row` will move with submissions.
