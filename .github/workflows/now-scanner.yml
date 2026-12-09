@@ -5,9 +5,6 @@ on:
     - cron: '34,4 * * * *'  # Every 30 minutes
   workflow_dispatch:
 
-env:
-  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-
 permissions:
   contents: write
 
@@ -16,6 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
   # Repo root on sys.path: steps run `python path/to/script.py`, so sys.path[0] is
   # the script's own directory and repo-root packages (tools/, alpha_engine/, ...)
   # were invisible -- the step printed 'No module named ...' and silently skipped.
