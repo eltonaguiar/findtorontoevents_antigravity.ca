@@ -5,6 +5,9 @@ on:
     - cron: '44 */2 * * *'  # Every 2 hours (reduced from */30 to ease queue pressure)
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -22,7 +25,7 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.12'

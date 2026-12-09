@@ -25,12 +25,12 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.12'
@@ -46,12 +46,6 @@ jobs:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
         run: python tools/money_ready_snapshot.py
       - name: Commit snapshot + archive
-        env:
-          # 2026-12-08: run 48159745867 spent 6m40s in rebase/merge fallback on a commit-dense
-          # main. Index-only builds the commit on the fetched tip (seconds per attempt).
-          SAFE_COMMIT_INDEX_ONLY: "1"
-          MAX_TOTAL_SECONDS: "720"
-          SAFE_COMMIT_INITIAL_JITTER_MAX: "20"
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "money-ready snapshot $(date -u +'%Y-%m-%d') [skip ci]" \

@@ -17,11 +17,11 @@ HC_CONFIG = REPO / "config" / "hc_gate_params.json"
 
 HC_GATE_PARAMS_EMBEDDED: Dict[str, Any] = {
     "scoreAbsoluteFloor": 40,
-    "scoreCompoundFloor": 50,
+    "scoreCompoundFloor": 45,  # 2026-12-08: JS embedded is 45 (lowered 2026-04-30 per EDGE_ANALYSIS_2026_04_30.md); Python mirror was left at 50.
     "scoreCompoundTrustMin": 8,
     "trustTierBlacklist": ["SANDBOX", "UNPROVEN", "PROBATION", "DEMOTED"],
     "trustScoreMinCrypto": 6,
-    "trustScoreMinOther": 5,
+    "trustScoreMinOther": 6,  # 2026-12-08: JS embedded raised 5->6 on 2026-05-15 (TRUSTED floor); Python mirror was left at 5.
     "forwardTradesMin": 5,
     "forwardWRMinPct": 55,
     "forwardWRMinPctCrypto": 45,
@@ -39,7 +39,7 @@ HC_GATE_PARAMS_EMBEDDED: Dict[str, Any] = {
     "scoreFloorBond": 40,
     "scoreFloorETF": 40,
     "forexRelaxedWRMinPct": 50,
-    "confidenceMax": 0.90,
+    "confidenceMax": 0.80,  # 2026-12-08: was 0.90 - JS audit_dashboard/hc_filter.js:50 lowered 0.90->0.80 on 2026-05-16 (OOS: 0.80-0.90 band is the danger zone, PF=0.96); the Python mirror was never updated, so picks in (0.80,0.90] diverged.
     "confidenceFwdTradesMax": 20,
     "confidenceExtremeMax": 0.95,
     "confidenceExtremeFwdTradesMax": 30,

@@ -707,7 +707,7 @@ jobs:
         git config user.email "github-actions[bot]@users.noreply.github.com"
         git fetch origin main
         git stash --include-untracked || true
-        git pull --rebase origin main || true
+        timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main || true
         git stash pop || true
 
     - name: Commit updated picks

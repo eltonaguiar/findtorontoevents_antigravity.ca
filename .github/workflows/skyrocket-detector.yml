@@ -7,6 +7,10 @@ on:
 
 # issue #141: serialize auto-commit workflows so concurrent runs cannot race
 # each other into the main branch and produce conflict markers in data files.
+
+permissions:
+  contents: read
+
 concurrency:
   group: auto-commit-main-${{ github.workflow }}
   cancel-in-progress: false
@@ -24,7 +28,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.12'

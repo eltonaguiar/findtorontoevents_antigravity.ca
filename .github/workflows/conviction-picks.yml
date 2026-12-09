@@ -3,7 +3,7 @@ name: Conviction Picks Ultra-Selective Discord Alert
 on:
   workflow_dispatch:
   schedule:
-    - cron: '50 * * * *'
+    - cron: '52 * * * *'
 
 concurrency:
   group: conviction-picks-discord
@@ -22,7 +22,7 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
