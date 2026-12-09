@@ -50,10 +50,24 @@ jobs:
               esac
             done
           fi
+          # One filter for both paths: the config files stay on the host. The
+          # explicit list used to bypass the exclusion the `all` path applies,
+          # so a dispatch naming db_config2.sample.php went red in the guard.
+          KEPT=()
+          for f in "${F[@]}"; do
+            case "$(basename "$f")" in
+              db_config2.php|*.sample.php)
+                echo "::warning::skipping $f - configuration stays on the host"; continue ;;
+            esac
+            KEPT+=("$f")
+          done
+          if [ "${#KEPT[@]}" -eq 0 ]; then
+            echo "::error::no deployable files selected"; exit 1
+          fi
+          F=("${KEPT[@]}")
           printf '%s\n' "${F[@]}" > /tmp/files.txt
           echo "selected $(wc -l < /tmp/files.txt) file(s)"
           cat /tmp/files.txt
-
       - name: Refuse credentials and lint every file
         run: |
           set -euo pipefail
