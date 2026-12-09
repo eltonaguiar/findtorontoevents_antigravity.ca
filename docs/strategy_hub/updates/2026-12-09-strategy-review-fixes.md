@@ -537,3 +537,80 @@ HEN-TAC-CRY-VOLBRK, `multi_leg` on 5 rows, and `symbol: n/a` down from 6,934 to 
 FU_CRUDE_MR 390, FU_ES_DONCHIAN 376, COMMODITY_USO_RSI2_MR 254, ...) - engines must stamp their own
 instrument; deriving it from a row name would be a guess. The `_panel_series()` raw-layout reader (13 EQUITY
 rows flip locally) still needs CI panel samples.
+
+## Cycle 95 (2026-12-09) - a fill's instrument from the row's declared `data_source`; publish verified end-to-end
+
+**Publish verification (carried item (c) from cycle 94, done FIRST).** Exploration run 48295599861
+(head `a3024bb51f`, `workflow_dispatch`) concluded SUCCESS in 14 min. Its Commit-updates log shows the new
+path actually used: `SAFE_COMMIT_INDEX_ONLY: 1`, `=== Index-only push attempt 1/4 (budget 900s) ===`,
+`fetched origin/main in 2s (blobless)`, `Pushed a91f0fdf9 on index-only attempt 1`. The second consecutive
+failed publish is closed.
+
+Measured on the published origin/main blob (not inferred from the log):
+
+| field | value |
+|---|---|
+| `generated_at` | 2026-12-09T12:04:17Z (was 2026-12-09T10:32:28Z) |
+| rows / `closed_trade_count` | 296 / 106,790 |
+| `validation_errors` | [] |
+| `evidence.dsr_gate` rows | 2 - KYT-04, HEN-TAC-CRY-VOLBRK |
+| `evidence.multi_leg` rows | 5 - BOND_AGGREGATE_CREDIT_MOMENTUM, BOND_TIPS_BREAKEVEN_MOMENTUM, COMMODITY_CROSS_SECTIONAL_MOMENTUM, HERMES-CRYPTO-ETHBTC-RATIO-MR, HERMES-CRYPTO-ALT-CROSS-MOM |
+| ledger triple | all_trades.csv 106,790 rows = all_trades.json 106,790 = trade_log.csv 106,790 |
+| `symbol: n/a` fills | 2,739 / 106,790 (2.56%) - BOND 1,125, FUTURES 791, CRYPTO 436, COMMODITY 335, EQUITY 52; FOREX / OPTIONS / PENNY / ETF / MEMECOIN 0 |
+
+So the cycle-93 symbol promotion is live: 6,934 no-symbol fills -> 2,739, exactly the residual the cycle-93
+A/B predicted (835 pair fills + 1,904 fills in rows that stamp no instrument), and the class split matches to
+the fill.
+
+**FIX: `derive_symbol_from_data_source()` (new, `tools/strategy_hub.py`).** 2,739 published fills name no
+instrument, so no price test applies to them and no per-symbol view joins them. 19 rows own all of them. For
+eight of those rows the ROW itself declares a single yfinance series in `data_source`
+("yfinance ES=F daily OHLC"), which is row metadata, not a guess from the row's name. The function stamps
+`symbol` + `symbol_source = "row.data_source"` on a fill that names no instrument, and only when the
+declaration names exactly ONE token before `daily` followed by one documented descriptor (OHLC / adjusted
+close / close) and optionally a parenthetical date range. Every two-instrument spelling is refused by
+construction ("yfinance TLT & IEF daily", "yfinance LQD/HYG daily", "yfinance TIP/TLT daily", "yfinance
+BTC-USD/ETH-USD daily", "yfinance ^VIX and SPY daily", "yfinance SOL/AVAX/... daily", "yfinance HG=F & GC=F
+daily", "free yfinance ETF proxies GLD/SLV/CPER/USO/DBA daily") - one fill carries one instrument, and
+choosing between two would be invention. It runs immediately after `promote_symbol_aliases()` inside
+`reclassify_from_trades()`, so the price work sees the name.
+
+**PROOF (in-process A/B, published 296-row hub, HEAD generator vs patched, same panels):**
+- **0 differences** in `status`, `status_source`, `n`, `mean_net_pct`, `t`, `pf`, `winrate_pct`, `t_iid` and
+  `price_coverage` on all 296 rows.
+- fills naming no instrument 2,739 -> **1,119** (1,620 named) across 8 rows: BOND_IEF_MR 394, FU_CRUDE_MR 390,
+  FU_ES_DONCHIAN 376, COMMODITY_USO_RSI2_MR 254, BOND_TLT_RSI 160, BOND_TLT_TREND 21, FU_NQ_TREND 14,
+  FU_ES_TREND 11.
+- `price_reproduction` moves on exactly two rows, and only from "not evaluable" to a PASS:
+  FU_ES_DONCHIAN 376/376 priced, 0 mismatch; FU_ES_TREND 11/11 priced, 0 mismatch (tolerance 1.0 pp).
+  Every other row's gate verdict is unchanged.
+- The remaining 1,119 are 835 pair fills (`symbol_legs`, one fill = two instruments) plus 284 fills in rows
+  whose `data_source` names two or more series, and rows that declare no series at all - a source-side
+  requirement, not something to infer.
+- Tests: `tests/test_symbol_from_data_source.py` (7 cases: single-series stamped, descriptor variants,
+  eight two-instrument spellings refused, no-series refused, an existing symbol never replaced, `n/a`
+  counts as unnamed, missing row/`data_source`) + `test_hub_symbol_promotion`,
+  `test_symbol_alias_promotion`, `test_symbol_concentration_index` = **38 passed**; plus
+  `test_hub_degenerate_and_price_gates`, `test_panel_derived_prices`, `test_price_identity_quarantine`,
+  `test_hub_ledger_export`, `test_multi_leg_ledger`, `test_strategy_hub_all_trades`, `test_hub_status_exits`,
+  `test_hub_dsr_remint` = **137 passed** (system Python 3.14, `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`).
+
+**FOUND, NOT FIXED: the cycle-92 CH-A2 price derivation is not in effect on the published board.**
+`CH-A2.price_reproduction` reads `priced 0 / unevaluable 1602` and `price_coverage.note` still says "the
+ledger records entry/exit dates and net_pct only - no price column at all", i.e. exactly the state cycle 92
+fixed at `1cbcdea1b4dc`. That commit IS an ancestor of both the run head (`a3024bb51f`) and origin/main, and
+`_derive_panel_prices` is present in `origin/main:tools/strategy_hub.py`. Running that shipped function in
+process on the published CH-A2 fills with an SPY panel of the same layout/basis CI published
+(`Date,open,high,low,close,volume`, 1993-01-29 first close 43.9375, matching the run's pinned basis) derives
+**1,602 / 1,602** prices at `open_to_close`, 100% within 0.02 pp. So the code works on the published data
+while the published row carries no derived prices. <uncertain> which step is responsible: the row may be
+attaching its ledger AFTER the reclassify pass that derives (the published fills already carry
+`symbol: SPY`, which the raw submission may not), or the CI panel's per-date values differ from the pinned
+first close in a way that defeats the 95% row-share rule. Next cycle: instrument the derivation with a
+per-row log line in the exploration run and read it, rather than re-deriving the fix.
+
+**PROOF per class** (published hub, per-row stats then class medians) -> `diag/proof_per_class_cycle95.json`:
+CRYPTO 38 rows/17,511 fills +2.757 med (21 rows |t|>=2); EQUITY 41/13,202 +1.066 (24); ETF 35/16,071 +0.734
+(23); COMMODITY 20/4,241 +0.612 (2); PENNY 8/4,165 +0.275 (3); FUTURES 18/24,240 +0.083 (7); BOND 36/6,025
++0.023 (2); MEMECOIN 8/618 +2.381 (4); FOREX 25/19,483 -0.025 (3); OPTIONS 8/1,234 -0.166 (0). No statistic
+or gate threshold touched.

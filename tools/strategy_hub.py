@@ -2668,6 +2668,47 @@ def _withdrawn_status(s):
     return None
 
 
+#: A row's declared `data_source` naming exactly ONE yfinance series. Anchored so a
+#: multi-instrument declaration ("yfinance TLT & IEF daily", "yfinance LQD/HYG daily",
+#: "yfinance (cached ...)") can never match: one fill carries one instrument.
+_DATA_SOURCE_SINGLE_SERIES = re.compile(
+    r"^(?:free\s+)?(?:yfinance|yahoo)\s+([A-Za-z0-9.^=\-]{1,12})\s+daily\b", re.I)
+
+
+def derive_symbol_from_data_source(fill, row):
+    """Name a fill's instrument from the ROW's declared data_source when the fill names none.
+
+    Measured 2026-12-09: 2,739 of 106,790 published fills carry no instrument at all,
+    so no price test can apply to them and no per-symbol view can join them. For a
+    subset of those rows the row itself declares a single yfinance series
+    ("yfinance ES=F daily OHLC"). That is the row's own metadata, not a guess from its
+    name: the declaration is accepted only when exactly ONE token precedes `daily`, and
+    the remainder is one of the documented descriptors (OHLC / adjusted close / close)
+    optionally followed by a parenthetical date range. Anything naming two instruments
+    is refused - a fill has one instrument, and choosing which one would be invention.
+    """
+    if _clean_symbol(fill.get("symbol")):
+        return False
+    ds = row.get("data_source")
+    if not isinstance(ds, str):
+        return False
+    m = _DATA_SOURCE_SINGLE_SERIES.match(ds.strip())
+    if not m:
+        return False
+    rest = ds.strip()[m.end():].strip()
+    for probe in ("adjusted close", "OHLC", "close"):
+        if rest[:len(probe)].lower() == probe.lower():
+            rest = rest[len(probe):].strip()
+            break
+    else:
+        return False
+    if rest and not rest.startswith("("):
+        return False
+    fill["symbol"] = m.group(1).upper()
+    fill["symbol_source"] = "row.data_source"
+    return True
+
+
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -2742,6 +2783,8 @@ def reclassify_from_trades(rows, default_tier=None):
             for _t in tr:
                 if isinstance(_t, dict):
                     promote_symbol_aliases(_t)
+                if isinstance(_t, dict):
+                    derive_symbol_from_data_source(_t, s)
             _pd = _derive_panel_prices(tr)
             _cov = _fill_price_coverage(tr)
             if _pd:
