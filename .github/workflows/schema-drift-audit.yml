@@ -5,6 +5,9 @@ on:
     - cron: '40 3 * * *'   # 03:00 UTC nightly
   workflow_dispatch:       # allow manual trigger
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
