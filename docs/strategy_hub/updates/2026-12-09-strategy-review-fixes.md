@@ -782,3 +782,19 @@ carried cycle 96's `price-derive:` instrumentation.
 workflow) or build `futures_roll` in CI, then regenerate the row and compare the ledger to the published 151;
 (3) mirror the review site once the price verdicts settle; (4) 1,119 residual no-symbol fills at engine
 owners; (5) the `pbo_cscv` sha256 CRLF mismatch blocking a local full render.
+
+#### Cycle 97 addendum (14:15Z) — the artifact was never reproducible, not merely stale today
+
+Checking the last **40 commits** that touch `research/theory_lab/futures_param_sweep.json`, **every** committed
+version reads `symbols: []` and `best.stats.n: 0` (verified by `git show <sha>:<path>` per commit; the search
+stopped after 40 without finding a single non-empty one). The submission
+`docs/strategy_hub/submissions/buffy_futures_optimized.json` last changed on 2026-12-08 22:30 and still carries
+151 trades. So this is not "the 13:10Z run broke the artifact": the sweep's `source_doc` has certified an empty
+sweep for as long as the history checked reaches, while the ledger it documents was never produced by the
+scheduled pipeline. The row has survived only because on `main` the script crashes at `min()` before it can
+overwrite the submission — the guard is what removes that accidental protection without publishing a zero row.
+
+That makes the open item concrete: FU-06-V1's 151 trades are **not reproducible from any tracked input**. Either
+the sweep must read a cache the workflow builds (`data/cache/hub_scan/<SYM>_F_1d.csv`) and the row be
+regenerated — which changes its data lineage and must be compared, trade for trade, to the published ledger —
+or the row must be marked as an unverified ledger. Both are decisions, not drive-bys; cycle 98 carries it.
