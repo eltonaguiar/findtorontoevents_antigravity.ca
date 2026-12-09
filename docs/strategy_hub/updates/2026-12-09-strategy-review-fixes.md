@@ -677,3 +677,23 @@ EQUITY 41/13,202 +1.066 (25); ETF 35/16,071 +0.734 (30); FUTURES 18/24,240 +0.08
 COMMODITY 20/4,241 +0.612 (3); PENNY 8/4,165 +0.274 (3); BOND 36/6,025 +0.023 (2);
 MEMECOIN 8/618 +2.381 (4); FOREX 25/19,483 -0.024 (4); OPTIONS 8/1,234 -0.166 (1).
 No statistic, gate or threshold was touched.
+
+### Cycle 96 addendum — the carried check CLOSED on real output (13:20Z)
+
+Run `48302150453` finished `success` at 13:13:23Z and **published** `generated_at
+2026-12-09T13:11:45Z` (296 rows, 106,790 closed, `validation_errors []`). Read from the
+published artifact, not from the run's claim:
+
+| check | before (12:04:17Z) | after (13:11:45Z) |
+|---|---|---|
+| fills with no instrument | 2,739 | **1,119** |
+| `FU_ES_DONCHIAN` price_reproduction | not evaluable | **priced 376 / mismatch 0 / coverage 1.0** |
+| `FU_ES_TREND` price_reproduction | not evaluable | **priced 11 / mismatch 0** |
+| rows carrying `panel_derived` | 0 | 0 |
+| `CH-A2` | priced 0 / unevaluable 1,602 | priced 0 / unevaluable 1,602 |
+
+So cycle 95's `88fcddb87a4a` data-source symbol fix is **verified end-to-end** (2,739 -> 1,119 is
+exactly its predicted effect, and the two futures rows gained real price coverage), and the
+board-wide price-derivation failure is **confirmed still live after it** — 0 rows carry
+`panel_derived` and CH-A2 is untouched. The instrumentation shipped above is in the next run's
+checkout, so its `price-derive:` line is the next measurement.
