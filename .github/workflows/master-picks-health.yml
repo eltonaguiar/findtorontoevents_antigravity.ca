@@ -39,8 +39,12 @@ jobs:
           python-version: '3.11'
       
       - name: Install dependencies
+        # numpy is imported at module scope by signal_aggregator.picks_router ->
+        # risk_management.pretrade_scorer. With only `requests` installed the
+        # health-score step still printed "send error (non-fatal): No module named
+        # 'numpy'" and skipped its work while the job stayed green.
         run: |
-          pip install requests
+          pip install requests numpy
       
       - name: Send Health Score to Discord
         env:
