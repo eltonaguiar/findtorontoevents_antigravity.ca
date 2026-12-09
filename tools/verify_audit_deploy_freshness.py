@@ -74,13 +74,21 @@ import urllib.request
 from typing import Optional, Tuple
 
 DEFAULT_URL = "https://findtorontoevents.ca/audit/data/dashboard_data.json"
-# The /audit payload is published to THREE surfaces. Checking only the first meant a
-# stale torontoevent.net or GitHub Pages copy returned 200 and passed: both serve the
-# same document path, so an HTTP 200 says nothing about freshness.
+# The /audit payload is published to TWO surfaces. Checking only the first meant a stale
+# torontoevent.net copy returned 200 and passed: both serve the same document path, so an
+# HTTP 200 says nothing about freshness.
+#
+# A third URL - eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/... -
+# was listed here until 2026-12-09 and returns HTTP 404 on every request: that Pages site
+# serves an unrelated app and publishes no /audit payload at any path (verified against
+# /audit/, /audit/index.html, /data/, /dashboard_data.json and /audit_data/). Because a 404
+# is a hard failure, audit-dashboard's freshness gate could never pass - run 48220442829
+# ended on "could not read the payload: HTTP 404 ..." while both real surfaces were fresh.
+# If GitHub Pages is ever meant to mirror /audit, that is a missing deploy to fix, not a
+# freshness assertion to keep.
 DEFAULT_URLS = (
     DEFAULT_URL,
     "https://torontoevent.net/audit/data/dashboard_data.json",
-    "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json",
 )
 DEFAULT_MAX_AGE_HOURS = 3.0
 ENV_MAX_AGE = "DEPLOY_FRESHNESS_MAX_AGE_HOURS"
