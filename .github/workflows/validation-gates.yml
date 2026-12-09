@@ -77,6 +77,18 @@ jobs:
         run: |
           python -m pytest tests/test_profit_program_math_2026_11_20.py tests/test_profit_program_policies_2026_11_20.py tests/test_purge_zero_pnl_picks.py -v
 
+      - name: Fetch dashboard_data.json from production
+        # The anti-overfit audit below reads audit_dashboard/data/dashboard_data.json, which is
+        # gitignored and generated hourly by audit-dashboard.yml. Its own warning text already says
+        # it "requires audit_dashboard/data/dashboard_data.json" — so on every scheduled run it
+        # emitted that warning instead of auditing (run 48245607758: FileNotFoundError, exit 0).
+        # Fetch it first; same pattern as pick-funnel-nightly.yml.
+        if: github.event_name != 'pull_request'
+        run: |
+          curl -fsS --max-time 180 "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
+            -o audit_dashboard/data/dashboard_data.json \
+            || echo "::warning::dashboard_data.json fetch failed — anti-overfit audit will degrade to its skip path"
+
       - name: Run anti-overfit audit (informational on push/cron)
         if: github.event_name != 'pull_request'
         continue-on-error: true
