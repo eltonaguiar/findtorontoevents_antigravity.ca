@@ -12,7 +12,12 @@ name: Conflict Marker Check
       - '*.py'
       - '*.php'
       - '*.js'
-      - '*.json'
+      # '*.json' removed 2026-12-09: this repo's highest-churn files are machine-written
+      # JSON (active_picks*, picks_now*, dashboard_data.json) committed every few minutes,
+      # so that one glob made this scan run on nearly every push - 10,295 runs measured.
+      # The `pull_request` trigger below has NO path filter, so a conflict marker still
+      # cannot reach main through a merge; automation writes JSON with json.dump and never
+      # emits markers. Hand-edited files (*.py/.php/.js/.yaml/.yml/.md) are still scanned.
       - '*.yaml'
       - '*.yml'
       - '*.md'
