@@ -93,3 +93,60 @@ previous canon (10.7 / `2026-12-08`) in three places — updated. Its
 `AUTHORITY_CHANGED` in every historical log, which would force every future canon move to
 rewrite 20+ historical logs with a date they were not written under; it now requires each log
 to date its own supersession (`before <date>`), which is what the notice actually claims.
+
+## Cycle 88 — FU_MULTI_TREND's declared code could not reproduce one of its own fills
+
+**Finding.** `FU_MULTI_TREND` ("ES+NQ+GC 50/200 SMA pooled trend", n=40, mean +17.21%,
+PF 10.28) declared `code_path: alpha_engine/backtest_batch9_bond_futures.py` — a file that
+implements four *different* strategies (ES Donchian, NQ trend, TLT RSI, IEF mean reversion)
+and contains no pooled multi-market rule. No execution of the declared code could produce a
+single one of the row's fills, so the row was unverifiable from its own provenance.
+
+**Reproduction (measured).** The rule that produced the ledger is a long-only 50/200 SMA
+cross per market (ES=F, NQ=F, GC=F), entry on the golden-cross close, exit on the
+death-cross close, restricted to entries on/after `2004-09-30` (the first date all three
+series carry a 200-day SMA), cost applied at **10 bps** per round trip. Recomputed from
+ES=F/NQ=F/GC=F daily closes on 2026-12-09:
+
+* 38/38 **closed** fills reproduce `exit_ts` and `net_pct` to `0.00000`;
+* the published statistics reproduce exactly — `n=38, mean 17.143675, t 4.055915,
+  PF 9.787343, win 65.789%`;
+* the 2 remaining published rows are the still-open positions (ES 2025-07-01, NQ
+  2025-06-24) marked to the feed's last bar and already excluded from the stats.
+
+Both data paths were exercised: the published panel `data/cache/hub_scan/ES_F_1d.csv` and a
+fresh yfinance fetch give the same parity.
+
+**Two facts this made measurable, both previously unstated.**
+
+1. **Declared cost was wrong by 2 bps.** `gross − net = 0.10 pp` on 40/40 fills: the ledger
+   charges 10 bps while the row declared `cost_bps_rt: 8`. The applied cost is the more
+   conservative one; `cost_bps_rt` is now 10 and `gross_pct` is stamped on every trade, so
+   the cost-basis machinery reports `measured_applied_bps 9.9999`,
+   `status restated_at_declared_cost` (was `not_restatable_from_ledger`).
+2. **The window start drops three crosses** — ES 2003-05-15 (+13.8%), NQ 2003-01-16
+   (−9.8%), NQ 2003-02-19 (+36.5%) — a common-window alignment, disclosed in
+   `selection_note` on the row rather than left implicit.
+
+**Fix.**
+
+* NEW `alpha_engine/fu_multi_trend.py` — the real engine. `--check` asserts ledger parity
+  (exits non-zero if it ever stops holding), `--print` shows every fill and the dropped
+  pre-window trades, `--write` regenerates the ledger.
+* `docs/strategy_hub/submissions/hermes-batch9-bond-futures.json`: `code_path` →
+  `alpha_engine/fu_multi_trend.py`, `cost_bps_rt` 8 → 10, `gross_pct`/`cost_bps_rt` on all
+  40 trades, plus `cost_note`, `selection_note`, `engine_note`.
+* `docs/strategy_hub/code_links_override.json`: `FU_MULTI_TREND` → the new engine, so the
+  relink survives a regen even if a submission copy is restored from an older file.
+* NEW `tests/test_fu_multi_trend_engine.py` — 8 offline cases (SMA window, cross entry/exit,
+  10 bps application, window cut, open-position exclusion, stats definitions, one leg per
+  market).
+
+**No statistic moved.** Re-running `reclassify_from_trades` on the new submission row yields
+n=40 / mean 17.2055 — identical to the published hub row; the two open marks keep their
+published `net_pct` because `gross_pct` is stamped as `net + 0.10`.
+
+**Proof per class** (`diag/proof_per_class_cycle88.json`, 106,785 fills, unchanged from
+cycle 87): CRYPTO +3.889 t22.52, EQUITY +1.375 t18.08, ETF +0.691 t17.63, COMMODITY +0.591
+t3.42, PENNY +0.563 t2.09, MEMECOIN +3.993 t3.46, FUTURES +0.095 t3.35, BOND +0.061 t1.57,
+OPTIONS +0.219 t0.80, FOREX −0.016 t−0.90.
