@@ -1077,11 +1077,14 @@ class PicksRouter:
                 headers={'Content-Type': 'application/json'}
             )
             
-            if response.status_code == 204:
+            if response.status_code in (200, 204):
                 logger.info("Master-picks health score sent successfully")
                 return True
             else:
-                logger.error(f"Failed to send health score: {response.status_code}")
+                body = (response.text or "")[:500]
+                logger.error(
+                    f"Failed to send health score: HTTP {response.status_code} {body}"
+                )
                 return False
                 
         except Exception as e:
