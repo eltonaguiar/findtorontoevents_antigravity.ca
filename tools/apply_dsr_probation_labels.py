@@ -86,6 +86,22 @@ def dedupe_exact(rows: list) -> tuple[list, list[str]]:
         name = row.get("strategy")
         if name in first:
             if row != first[name]:
+                # A refusal that names only the strategy makes the cause invisible: the payload
+                # is never written, so the two rows cannot be inspected after the fact. Dump the
+                # differing fields before raising -- measured 2026-12-09, when audit-dashboard
+                # failed 9 of 30 runs on 'ensemble' and nothing in the log said which two rows
+                # disagreed or how.
+                prev = first[name]
+                differing = {
+                    k: (prev.get(k), row.get(k))
+                    for k in set(prev) | set(row)
+                    if prev.get(k) != row.get(k)
+                }
+                print(
+                    "CONFLICT %r: %d differing field(s) -- first-seen vs repeat:\n%s"
+                    % (name, len(differing), json.dumps(differing, indent=2, default=str)),
+                    file=sys.stderr,
+                )
                 raise ValueError(
                     "%r appears twice with different metrics -- not a duplicate"
                     % (name,)
