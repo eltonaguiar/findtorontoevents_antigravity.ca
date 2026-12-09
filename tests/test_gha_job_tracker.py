@@ -34,9 +34,17 @@ def test_dead_symbol_is_flagged():
         "symbol_lookup_failed"]
 
 
-def test_upstream_mistag_is_flagged():
+def test_intentional_mistag_override_is_not_a_finding():
+    # The guard correcting a pick is not a defect: 2026-12-08 counted 36 of
+    # these as `asset_class_mismatch` across green runs.
     line = TS + ("[WARNING] STOCKS#7 mistag override: pick 705 symbol=RIOT "
                  "upstream category=crypto but classifier=equity")
+    assert "asset_class_mismatch" not in cats(line)
+
+
+def test_unresolved_upstream_mistag_is_flagged():
+    # No override/correction on the line: the mismatch stands.
+    line = TS + "Mismatch: upstream category=crypto but classifier=equity for BTC"
     assert "asset_class_mismatch" in cats(line)
 
 
@@ -45,8 +53,15 @@ def test_missing_macro_module_is_flagged():
         "module_not_found"]
 
 
-def test_missing_input_file_is_flagged():
+def test_handled_missing_file_is_not_a_finding():
+    # `_load_json` catches FileNotFoundError for gitignored live-state files and
+    # returns []; a WARN plus "could not load" is the handler working.
     line = TS + "  [WARN] Could not load active_picks.json: [Errno 2] No such file or directory: '/x'"
+    assert "missing_file" not in cats(line)
+
+
+def test_missing_input_file_in_a_traceback_is_flagged():
+    line = TS + "FileNotFoundError: [Errno 2] No such file or directory: 'data/active_picks.json'"
     assert "missing_file" in cats(line)
 
 
