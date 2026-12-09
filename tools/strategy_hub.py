@@ -2005,11 +2005,18 @@ def _panel_ohlc(symbol):
     except Exception:
         path = None
     if not path:
-        for cand in (sym, sym.replace("=", "_"), sym.replace("=", "")):
-            q = os.path.join(_PANEL_DIR, cand + "_1d.csv")
-            if os.path.exists(q):
-                path = q
-                break
+        # Do NOT re-derive a filename here. panel_paths.candidates() already tries the
+        # sanitised `sym.replace("=", "_")` spelling and panel_file() returns the one with
+        # the MOST history, so guessing a name by existence order can only select a
+        # shorter panel (EURUSD_X_1d.csv, 1,300 rows, 2021+ instead of EURUSD=X_1d.csv,
+        # 5,971 rows, 2003+) and silently mis-price the fill. The one spelling the
+        # resolver does not generate is the `=`-stripped one, so ask it for that.
+        stripped = sym.replace("=", "")
+        if stripped and stripped != sym:
+            try:
+                path = panel_file(stripped, _PANEL_DIR)
+            except Exception:
+                path = None
     series = None
     if path:
         series = {}

@@ -44,7 +44,10 @@ jobs:
     # 50m left headroom for scan but commit/push still burned the 900s
     # budget on 90s rebase timeouts (run 47262664002: 3 attempts, each
     # rebase+merge pair ~8min). Raise job + pull caps so one rebase can finish.
-    timeout-minutes: 65
+    timeout-minutes: 90
+    # 2026-12-09: 65 -> 90. Median run is 23 min but the observed max is 96.3 min, so the
+    # tail already exceeded the old cap. The step timeouts below sum to 67 min, which a
+    # 65-min job cap cannot accommodate.
 
     steps:
       - name: Checkout
