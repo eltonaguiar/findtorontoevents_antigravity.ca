@@ -44,6 +44,29 @@ CB_PATH = DATA_DIR / "macro_circuit_breaker.json"
 CACHE_TTL = 3600  # 1 hour
 _cache: dict[str, tuple[float, Any]] = {}
 
+# Per-process (== per scan run) noise control. FRED being unreachable is one
+# operational fact, not three: the degraded output is named once per run
+# instead of once per series (2026-12-08 finding).
+_RUN_STATE: dict[str, Any] = {"degraded_warned": False}
+
+
+def reset_run_state() -> None:
+    """Clear the per-run warning state (tests / long-lived processes)."""
+    _RUN_STATE["degraded_warned"] = False
+
+
+def _warn_degraded_once(detail: str) -> None:
+    """Emit exactly one warning per run naming the degraded macro output."""
+    if _RUN_STATE["degraded_warned"]:
+        logger.debug("[macro_data_pipeline] degraded (already reported): %s", detail)
+        return
+    _RUN_STATE["degraded_warned"] = True
+    logger.warning(
+        "[macro_data_pipeline] FRED/Yahoo macro inputs unavailable — the macro "
+        "risk score is degraded to its neutral default (0.0 / NEUTRAL) and "
+        "asset-class overlays carry no macro signal this run: %s", detail)
+
+
 FRED_BASE = "https://api.stlouisfed.org/fred"
 YAHOO_CHART_BASE = "https://query1.finance.yahoo.com/v8/finance/chart"
 
@@ -85,45 +108,43 @@ def _get_fred_api_key() -> str:
     return os.environ.get("FRED_API_KEY", "")
 
 
+def _fred_recent(series_id: str, limit: int) -> list[dict]:
+    """Fetch recent observations through the shared bond_data_fred chain.
+
+    Imported lazily and by both names because the scanner runs with
+    ``alpha_engine/`` on sys.path and imports this module top-level, while
+    tools/tests import it as ``alpha_engine.macro_data_pipeline``.
+    """
+    try:
+        from alpha_engine.bond_data_fred import fetch_fred_recent
+    except ImportError:  # pragma: no cover - top-level import layout
+        from bond_data_fred import fetch_fred_recent
+    return fetch_fred_recent(series_id, limit=limit)
+
+
 def _fred_get(series_id: str, limit: int = 90) -> list[dict]:
-    """Fetch recent observations for a FRED series."""
+    """Fetch recent observations for a FRED series (newest first).
+
+    Delegates to ``bond_data_fred.fetch_fred_recent`` so this module inherits
+    the keyless fredgraph.csv fallback, the 10s per-request cap and the
+    per-run circuit breaker instead of firing one doomed keyed request (and one
+    ``FRED API error`` warning) per series on every scan.
+    """
     cache_key = f"fred:{series_id}:{limit}"
     if cache_key in _cache:
         ts, val = _cache[cache_key]
         if time.time() - ts < CACHE_TTL:
             return val
 
-    key = _get_fred_api_key()
-    if not key:
-        return []
-
     try:
-        params = {
-            "series_id": series_id,
-            "api_key": key,
-            "file_type": "json",
-            "sort_order": "desc",
-            "limit": str(limit),
-        }
-        query = "&".join(f"{k}={v}" for k, v in params.items())
-        url = f"{FRED_BASE}/series/observations?{query}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read())
-
-        observations = []
-        for obs in data.get("observations", []):
-            try:
-                val = float(obs["value"])
-                observations.append({"date": obs["date"], "value": val})
-            except (ValueError, KeyError):
-                continue
-
-        _cache[cache_key] = (time.time(), observations)
-        return observations
-    except Exception as e:
-        logger.warning("FRED API error for %s: %s", series_id, e)
+        observations = _fred_recent(series_id, limit)
+    except Exception as e:  # defensive: never let FRED break the pipeline
+        logger.debug("[macro_data_pipeline] FRED fetch for %s failed: %s", series_id, e)
         return []
+
+    if observations:
+        _cache[cache_key] = (time.time(), observations)
+    return observations
 
 
 # ---------------------------------------------------------------------------
@@ -479,7 +500,8 @@ def run_macro_pipeline() -> dict:
     # Check circuit breaker first
     cb_state = _load_cb_state()
     if cb_state.get("status") == "OPEN":
-        logger.warning("Macro circuit breaker is OPEN; returning default signal")
+        _warn_degraded_once(
+            "macro circuit breaker is OPEN (dual-source failures within the last hour)")
         default = _build_default_snapshot()
         _save_json(SNAPSHOT_PATH, default)
         return default
@@ -495,6 +517,8 @@ def run_macro_pipeline() -> dict:
     if not sources:
         _record_failure("FRED")
         _record_failure("YAHOO")
+        _warn_degraded_once(
+            "no FRED or Yahoo series returned; snapshot written with neutral defaults")
         if _check_trip_circuit_breaker():
             default = _build_default_snapshot()
             _save_json(SNAPSHOT_PATH, default)
@@ -508,6 +532,9 @@ def run_macro_pipeline() -> dict:
         source_label = "FRED"
     else:
         source_label = "YAHOO_FALLBACK"
+        logger.info(
+            "[macro_data_pipeline] FRED inputs unavailable — macro risk score "
+            "computed from the Yahoo fallback this run")
 
     score, regime_label = _compute_macro_risk_score(t10y2y, t10y3m, dff, dff_change)
     by_ac = _build_by_asset_class(score, regime_label)
