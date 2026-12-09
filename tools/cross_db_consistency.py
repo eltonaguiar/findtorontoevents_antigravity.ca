@@ -111,21 +111,23 @@ def _fetch_strategies_backtests(conn: Any) -> Dict[str, int]:
             cur.execute(
                 "SELECT table_name FROM information_schema.tables "
                 "WHERE table_schema = DATABASE() "
-                "AND table_name IN ('bt_backtest_trades', 'backtest_trades', 'trades') "
-                "LIMIT 1"
+                "AND table_name IN ('bt_backtest_trades', 'backtest_trades', 'trades')"
             )
-            row = cur.fetchone()
-            if not row:
+            candidates = [r[0] for r in cur.fetchall()]
+            if not candidates:
                 log.warning("No backtest table found in ejaguiar1_backtests")
                 return result
-            table = row[0]
 
-            # Check strategy column exists
-            cur.execute(f"SHOW COLUMNS FROM {table} LIKE 'strategy'")
-            if not cur.fetchone():
-                log.warning("No 'strategy' column in %s", table)
+            # Pick the first candidate that actually has a 'strategy' column
+            table = None
+            for name in sorted(candidates, key=lambda n: ('bt_backtest_trades', 'backtest_trades', 'trades').index(n)):
+                cur.execute(f"SHOW COLUMNS FROM {name} LIKE 'strategy'")
+                if cur.fetchone():
+                    table = name
+                    break
+                log.warning("No 'strategy' column in %s", name)
+            if table is None:
                 return result
-
             cur.execute(
                 f"SELECT strategy, COUNT(*) FROM {table} "
                 f"GROUP BY strategy ORDER BY COUNT(*) DESC"
@@ -231,3 +233,11 @@ if __name__ == "__main__":
     report = run_cross_db_audit()
     n_orphaned = report["summary"]["n_orphaned_live"]
     log.info("Cross-DB audit done. Orphaned live strategies: %d", n_orphaned)
+    if not report["summary"]["n_matched"] and n_orphaned > 0:
+        log.error(
+            "Vacuous audit: matched=0 with %d orphaned live strategies "
+            "(backtest strategy set empty or unreadable). errors=%s",
+            n_orphaned,
+            report.get("errors"),
+        )
+        sys.exit(1)

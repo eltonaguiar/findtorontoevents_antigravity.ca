@@ -72,7 +72,7 @@ jobs:
         if: steps.mode.outputs.run_scan == 'true'
         run: |
           echo "=== Refreshing CoinGecko 24h ADV cache (liquidity gate) ==="
-          python tools/coingecko_adv_fetcher.py --top 500 || echo "CoinGecko ADV refresh failed — gate will fail-open"
+          python tools/coingecko_adv_fetcher.py --top 500 || echo "::warning::CoinGecko ADV refresh failed or returned 0 symbols — gate will fail-open"
         env:
           GITHUB_ACTIONS: "true"
 

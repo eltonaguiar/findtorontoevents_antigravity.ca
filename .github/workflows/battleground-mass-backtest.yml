@@ -177,3 +177,26 @@ jobs:
           " >> $GITHUB_STEP_SUMMARY
           fi
 
+      - name: Gate on strategy error rate
+        run: |
+          LATEST=$(ls -t incubator/backtest_results/real_data_sweep_*.json 2>/dev/null | head -1)
+          if [ -z "$LATEST" ]; then
+            echo "::error::No real_data_sweep_*.json produced - sweep did not run"
+            exit 1
+          fi
+          python3 -c "
+          import json, sys
+          d = json.load(open('$LATEST'))
+          total = d.get('total_tested', 0)
+          errs = d.get('errors', 0)
+          print(f'total_tested={total} errors={errs}')
+          if total == 0:
+              print('::error::Sweep tested 0 strategies')
+              sys.exit(1)
+          if errs:
+              print(f'::warning::{errs}/{total} strategies errored (load/import failures)')
+          if errs > 0.5 * total:
+              print(f'::error::Error rate {errs}/{total} exceeds 50%')
+              sys.exit(1)
+          "
+

@@ -116,10 +116,18 @@ jobs:
           python live_scanner.py
 
       - name: "Step 3: Self-improvement + ML feedback loop"
+        id: selfimprove
         if: ${{ github.event.inputs.mode != 'dashboard-only' }}
         run: |
           cd claude_gainer_ml
-          python self_improver.py 2>&1 || echo "::warning::Self-improver failed with exit code $?"
+          # Do not abort here: later steps still copy/commit data. The final
+          # "Step 9" gate fails the job when this exits non-zero.
+          rc=0
+          python self_improver.py 2>&1 || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" != "0" ]; then
+            echo "::error::Self-improver failed with exit code $rc"
+          fi
 
       - name: "Step 4: Copy results to updates data"
         run: |
@@ -345,6 +353,21 @@ jobs:
             echo "No DISCORD_WEBHOOK_FRESHPICKS set, skipping"
           fi
 
+      - name: "Step 9: Fail on swallowed scanner/retrain failures"
+        if: ${{ always() && github.event.inputs.mode != 'dashboard-only' }}
+        run: |
+          fail=0
+          if [ "${{ steps.scanner.outputs.scanner_ran }}" = "false" ]; then
+            echo "::error::Scanner was a NO-OP (reason=${{ steps.scanner.outputs.reason }}); no predictions were produced"
+            fail=1
+          fi
+          SI_RC="${{ steps.selfimprove.outputs.rc }}"
+          if [ -n "$SI_RC" ] && [ "$SI_RC" != "0" ]; then
+            echo "::error::Self-improver retrain failed (exit $SI_RC)"
+            fail=1
+          fi
+          exit $fail
+
   # Weekly retrain job
   weekly-retrain:
     needs: [schedule-fields]
@@ -375,7 +398,7 @@ jobs:
       - name: Retrain model (real-market augmented + resolved pick features)
         run: |
           cd claude_gainer_ml
-          python trigger_retraining.py --augment 30 --days 60 || echo "Retraining failed keeping current model"
+          python trigger_retraining.py --augment 30 --days 60
 
       - name: Commit new model
         run: |
