@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 env:
+  PYTHONPATH: ${{ github.workspace }}  # repo root on sys.path for `python pkg/script.py` steps
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
