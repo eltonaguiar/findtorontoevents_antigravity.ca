@@ -741,9 +741,18 @@ def pick_to_row(pick):
     }
 
 
+# 2026-12-09 (t_83bd24c8): JSON_PICK_SOURCES declares 151 producer paths, and 36 of
+# them (29 active + 7 closed) have no file in the tree at main@ecd1f7bc - so a missing
+# file per source is structural, not a defect. It must still be COUNTED and named: the
+# old bare "File not found, skipping" line (36x per run) let a checkout that had lost
+# ALL its inputs report green and sync nothing.
+MISSING_PICK_FILES = []
+
+
 def load_picks(filepath):
     """Load picks from a JSON file. Returns list of dicts or empty list."""
     if not filepath.exists():
+        MISSING_PICK_FILES.append(str(filepath))
         log_info(f"File not found, skipping: {filepath.name}")
         return []
     try:
@@ -1048,7 +1057,22 @@ def sync(dry_run=False):
 
     log_ok(f"Loaded {len(all_active)} active + {len(all_closed)} closed picks across {len(JSON_PICK_SOURCES)} sources")
 
+    if MISSING_PICK_FILES:
+        print(
+            f"::warning::Missing-input summary: {len(MISSING_PICK_FILES)} declared pick-source "
+            f"file(s) absent from this checkout (structural - 36 of 151 declared source paths ship "
+            f"no data file at main). Missing: {', '.join(sorted(os.path.basename(f) for f in set(MISSING_PICK_FILES)))}"
+        )
+
     if not all_active and not all_closed:
+        if MISSING_PICK_FILES:
+            # Every declared source was absent (or empty). Writing nothing and exiting 0
+            # is the green-but-lying case this card exists to remove.
+            print(
+                f"::error::no picks loaded and {len(MISSING_PICK_FILES)} declared source file(s) "
+                "missing - refusing to report a successful sync that would write nothing"
+            )
+            return 1
         log_info("No picks to sync. Done.")
         return 0
 
