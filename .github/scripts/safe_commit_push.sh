@@ -90,6 +90,15 @@ GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT:-120}  # per-op cap. The low-speed guard no lo
 # ~50 MB hub plus ~84 MB of ledger exports is the other way this step can overrun
 # its budget, and MAX_TOTAL_SECONDS is only checked BETWEEN attempts.
 GIT_LOCAL_TIMEOUT=${GIT_LOCAL_TIMEOUT:-300}
+# Index-only mode asks for the TIP only. A plain `git fetch origin main` on this
+# repo walks 371k commits and exceeded the 300s per-op cap twice in a row on
+# run 48325909864 (2026-12-09): blobless fetch timed out, the full fallback timed
+# out, the 900s budget died after 2 attempts, and the board stayed frozen at the
+# 14:16 hub even though the regen and every gate had passed. Measured on the same
+# repo from a client: `git clone --depth=1 --filter=blob:none --no-checkout` = 0.8s,
+# and an index-only commit built on that shallow tip pushed in 30s. The shallow
+# boundary is harmless here because the mode only needs the tip's TREE and parent.
+SAFE_COMMIT_FETCH_DEPTH=${SAFE_COMMIT_FETCH_DEPTH:-1}
 
 # Seed bash RANDOM from the run id so concurrent runners do not share the
 # same jitter sequence when they finish a cron minute together.
@@ -329,14 +338,14 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             # Same `set -e` trap as the push sites below: `var=$(cmd); rc=$?` kills the
             # script when the fetch fails, so the blobless->full fallback and the retry
             # would be dead code. Fetch failures are expected on a lost race.
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --depth="${SAFE_COMMIT_FETCH_DEPTH}" --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             if [ "$_fetch_rc" -eq 0 ]; then
                 _fetch_mode="blobless"
             fi
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
             _fetch_rc=0
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --depth="${SAFE_COMMIT_FETCH_DEPTH}" --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             _fetch_mode="full (blobless refused)"
         fi
         _fetch_took=$(( $(date +%s) - _fetch_start ))
@@ -350,11 +359,11 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
                 echo "::error::origin/${TARGET_BRANCH} does not exist (${_fetch_mode}, rc=${_fetch_rc}) - aborting without retrying (non-retryable)"
                 exit 1
             fi
-            echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
+            echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, depth=${SAFE_COMMIT_FETCH_DEPTH}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
             _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
             continue
         fi
-        echo "fetched origin/${TARGET_BRANCH} in ${_fetch_took}s (${_fetch_mode})"
+        echo "fetched origin/${TARGET_BRANCH} in ${_fetch_took}s (${_fetch_mode}, depth=${SAFE_COMMIT_FETCH_DEPTH})"
         _base=$(git rev-parse --verify -q FETCH_HEAD || true)
         if [ -z "$_base" ]; then
             echo "::warning::no FETCH_HEAD after fetch on index-only attempt $_attempt"

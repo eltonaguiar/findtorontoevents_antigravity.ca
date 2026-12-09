@@ -300,6 +300,34 @@ def test_index_only_mode_falls_back_when_blobless_fetch_is_refused(repositories,
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
 
 
+def test_index_only_fetch_is_shallow(repositories, runner, monkeypatch):
+    """The index-only fetch must ask for the TIP, not the whole history.
+
+    Run 48325909864 (2026-12-09): blobless fetch timed out at 300s, the full
+    fallback timed out too, the 900s budget died after two attempts and the board
+    stayed frozen at the 14:16 hub although every gate had passed. A depth-1 fetch
+    of this repo measured 0.8s from a client, and the shallow tip is all this mode
+    needs (its TREE plus the parent commit).
+    """
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+
+    result, _, calls = runner(worker)
+    assert result.returncode == 0, result.stdout + result.stderr
+    fetch = [line for line in calls.read_text().splitlines() if line.startswith("fetch")]
+    assert fetch, "no fetch call was logged"
+    assert any("--depth=1" in line for line in fetch), fetch
+    assert "depth=1" in result.stdout, result.stdout
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+
+    # The knob must actually reach git: two values, two different calls.
+    result2, _, calls2 = runner(worker, SAFE_COMMIT_FETCH_DEPTH="2")
+    assert result2.returncode == 0, result2.stdout + result2.stderr
+    fetch2 = [line for line in calls2.read_text().splitlines() if line.startswith("fetch")]
+    assert any("--depth=2" in line for line in fetch2), fetch2
+    assert not any("--depth=1" in line for line in fetch2), fetch2
+
+
 def test_index_only_mode_recovers_from_a_lost_race(repositories, runner, monkeypatch):
     remote, _, worker = repositories
     _index_only(monkeypatch)
