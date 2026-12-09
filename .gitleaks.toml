@@ -107,3 +107,14 @@ regexTarget = "line"
 regexes = [
   '''^\s*(?:key|restore-keys):\s*(?:pip|pead-cache|npm|node|cargo|go)-[A-Za-z0-9._${} /-]*$''',
 ]
+
+# 2026-12-09: the line-targeted rule above did not suppress a cache key in the PR-diff scan
+# (secret-scan run 48274474152 flagged `key: pip-live-spike-trading-py311-v1` as generic-api-key).
+# The captured SECRET is the key value itself, so this entry targets the secret: it clears only a
+# cache-key VALUE of the shape <prefix>-<slug>-v<N>. A credential does not look like this, and any
+# new literal in any workflow that is not this shape still trips the scan.
+[[allowlists]]
+description = "actions/cache key VALUES (not credentials)"
+regexes = [
+  '''^(?:pip|pead-cache|npm|node|cargo|go)-[a-z0-9][a-z0-9._-]*-v[0-9]+$''',
+]
