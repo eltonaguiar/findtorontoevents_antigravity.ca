@@ -422,6 +422,23 @@ def main() -> int:
         "errors": errors,
     }
 
+    # Coerce numpy values for both saved and verbose output.
+    def _np_safe(o):  # noqa: ANN001
+        try:
+            import numpy as _np  # type: ignore
+        except Exception:  # pragma: no cover
+            _np = None  # type: ignore
+        if _np is not None:
+            if isinstance(o, _np.bool_):
+                return bool(o)
+            if isinstance(o, _np.integer):
+                return int(o)
+            if isinstance(o, _np.floating):
+                return float(o)
+            if isinstance(o, _np.ndarray):
+                return o.tolist()
+        return repr(o)
+
     if args.save:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -453,28 +470,6 @@ def main() -> int:
         # (root cause of prior corrupt hyro_quan_bridge.json incidents).
         tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
 
-        # Coerce numpy scalars (bool_/int64/float64) so json can serialize.
-        # Root cause of 2026-05-09 22:09 fail: numpy.bool_ leaked from a
-        # downstream filter (e.g. ATR threshold check). Stdlib json default
-        # raises TypeError for any np.* type. Cheap recursive walker covers
-        # bool_, integer types, floats, ndarray, and falls through to repr
-        # for unknowns so the write never crashes mid-payload.
-        def _np_safe(o):  # noqa: ANN001
-            try:
-                import numpy as _np  # type: ignore
-            except Exception:  # pragma: no cover
-                _np = None  # type: ignore
-            if _np is not None:
-                if isinstance(o, _np.bool_):
-                    return bool(o)
-                if isinstance(o, _np.integer):
-                    return int(o)
-                if isinstance(o, _np.floating):
-                    return float(o)
-                if isinstance(o, _np.ndarray):
-                    return o.tolist()
-            return repr(o)
-
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, default=_np_safe)
             f.flush()
@@ -487,7 +482,7 @@ def main() -> int:
         print(f"Wrote {out_path} ({new_symbol_count} symbols)")
 
     if args.verbose:
-        print(json.dumps(payload, indent=2)[:6000])
+        print(json.dumps(payload, indent=2, default=_np_safe)[:6000])
     return 0 if not errors or len(errors) < len(args.symbols) else 1
 
 

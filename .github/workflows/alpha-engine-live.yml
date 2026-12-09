@@ -100,7 +100,9 @@ jobs:
           "C:/Users/zerou/AppData/Local/Programs/Python/Python312/python.exe" --version
 
       - name: Install dependencies
-        run: pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz && pip install catboost 2>/dev/null || echo "catboost unavailable (optional)"
+        run: |
+          pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz
+          pip install catboost 2>/dev/null || echo "catboost unavailable (optional)"
         env:
           PIP_BREAK_SYSTEM_PACKAGES: "1"
 
@@ -903,6 +905,7 @@ jobs:
           fi
           echo "::error::Full MySQL sync failed twice — live picks data integrity at risk. Investigate immediately."
           tail -40 /tmp/sync_2.log
+          exit 1
 
       - name: Warn on MySQL sync failure
         if: steps.mysql_sync.outcome == 'failure'
