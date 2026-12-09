@@ -45,6 +45,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
+          cache: 'pip'
           update-environment: true
           python-version: '3.11'
 
@@ -126,14 +127,13 @@ jobs:
           echo " Deployment directory ready"
 
       - name: Deploy to torontoevent.net via FTP
-        continue-on-error: true
         env:
           FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           FTP_USER: ${{ secrets.FTPGODADDYUSER }}
           FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python - <<'PYEOF'
-          import ftplib, os, sys
+          import ftplib, os, sys, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "").strip()
@@ -146,103 +146,106 @@ jobs:
 
           src = Path("deploy_riseoftheclaw")
 
-          def connect_ftp(h, u, p):
-              print(f" Connecting to {h} (torontoevent.net) via TLS...")
-              ftp = ftplib.FTP_TLS(h, timeout=120)
-              ftp.login(u, p)
-              ftp.prot_p()
-              print(" Connected (TLS)")
-              return ftp
+          MAX_RETRIES = 3
+          BACKOFF = 10
 
-          try:
-              ftp = connect_ftp(host, user, pwd)
-          except ftplib.error_perm:
-              print(" TLS login failed, retrying plain FTP...")
-              ftp = ftplib.FTP(host, timeout=120)
-              ftp.login(user, pwd)
-              print(" Connected (plain FTP)")
+          for attempt in range(1, MAX_RETRIES + 1):
+              try:
+                  print(f" Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} via TLS...")
+                  ftp = ftplib.FTP_TLS(host, timeout=120)
+                  ftp.login(user, pwd)
+                  ftp.prot_p()
+                  print(" Connected (TLS)")
 
-          def ensure_dir(ftp, remote_dir):
-              ftp.cwd("/")
-              for part in remote_dir.split("/"):
-                  if not part: continue
-                  try:
-                      ftp.cwd(part)
-                  except:
-                      try:
-                          ftp.mkd(part)
-                          ftp.cwd(part)
-                      except Exception as e:
-                          print(f" mkd {part}: {e}")
-                          return False
-              return True
+                  def ensure_dir(ftp, remote_dir):
+                      ftp.cwd("/")
+                      for part in remote_dir.split("/"):
+                          if not part: continue
+                          try:
+                              ftp.cwd(part)
+                          except:
+                              try:
+                                  ftp.mkd(part)
+                                  ftp.cwd(part)
+                              except Exception as e:
+                                  print(f" mkd {part}: {e}")
+                                  return False
+                      return True
 
-          def upload(ftp, local_path, remote_path):
-              parts = remote_path.split("/")
-              d = "/".join(parts[:-1])
-              if d:
-                  ensure_dir(ftp, d)
-              else:
-                  ftp.cwd("/")
-              with open(local_path, "rb") as f:
-                  ftp.storbinary(f"STOR {parts[-1]}", f)
-              print(f" {remote_path}")
+                  def upload(ftp, local_path, remote_path):
+                      parts = remote_path.split("/")
+                      d = "/".join(parts[:-1])
+                      if d:
+                          ensure_dir(ftp, d)
+                      else:
+                          ftp.cwd("/")
+                      with open(local_path, "rb") as f:
+                          ftp.storbinary(f"STOR {parts[-1]}", f)
+                      print(f" {remote_path}")
 
-          uploaded = 0
+                  uploaded = 0
 
-          # Upload main HTML to root
-          upload(ftp, src / "riseoftheclaw.html", "riseoftheclaw.html")
-          uploaded += 1
-
-          # Upload CSS, JS, data subdirectories
-          for subdir in ["css", "js", "data"]:
-              subpath = src / "riseoftheclaw" / subdir
-              if subpath.exists():
-                  for f in subpath.glob("*"):
-                      if f.is_file():
-                          upload(ftp, f, f"riseoftheclaw/{subdir}/{f.name}")
-                          uploaded += 1
-
-          # Upload Alpha Engine dashboard
-          alpha_html = src / "alpha" / "index.html"
-          if alpha_html.exists():
-              upload(ftp, alpha_html, "alpha/index.html")
-              uploaded += 1
-
-          # Upload wired trading dashboards
-          dashboard_files = {
-              "pair-fingerprints.html": "pair-fingerprints.html",
-              "riseoftheclaw/scanner-log.html": "riseoftheclaw/scanner-log.html",
-              "unified-dashboard.html": "unified-dashboard.html",
-              "goldmine-alerts.html": "goldmine-alerts.html",
-              "forex-portfolio.html": "forex-portfolio.html",
-          }
-          for local_name, remote_name in dashboard_files.items():
-              local_file = src / local_name
-              if local_file.exists():
-                  upload(ftp, local_file, remote_name)
+                  # Upload main HTML to root
+                  upload(ftp, src / "riseoftheclaw.html", "riseoftheclaw.html")
                   uploaded += 1
 
-          # Upload dashboard_live.html to original path
-          dl = src / "KIMI_RISEOFTHECLAW" / "dashboard_live.html"
-          if dl.exists():
-              upload(ftp, dl, "KIMI_RISEOFTHECLAW/dashboard_live.html")
-              uploaded += 1
+                  # Upload CSS, JS, data subdirectories
+                  for subdir in ["css", "js", "data"]:
+                      subpath = src / "riseoftheclaw" / subdir
+                      if subpath.exists():
+                          for f in subpath.glob("*"):
+                              if f.is_file():
+                                  upload(ftp, f, f"riseoftheclaw/{subdir}/{f.name}")
+                                  uploaded += 1
 
-          ftp.quit()
-          print(f"\n Deployed {uploaded} files to torontoevent.net")
+                  # Upload Alpha Engine dashboard
+                  alpha_html = src / "alpha" / "index.html"
+                  if alpha_html.exists():
+                      upload(ftp, alpha_html, "alpha/index.html")
+                      uploaded += 1
+
+                  # Upload wired trading dashboards
+                  dashboard_files = {
+                      "pair-fingerprints.html": "pair-fingerprints.html",
+                      "riseoftheclaw/scanner-log.html": "riseoftheclaw/scanner-log.html",
+                      "unified-dashboard.html": "unified-dashboard.html",
+                      "goldmine-alerts.html": "goldmine-alerts.html",
+                      "forex-portfolio.html": "forex-portfolio.html",
+                  }
+                  for local_name, remote_name in dashboard_files.items():
+                      local_file = src / local_name
+                      if local_file.exists():
+                          upload(ftp, local_file, remote_name)
+                          uploaded += 1
+
+                  # Upload dashboard_live.html to original path
+                  dl = src / "KIMI_RISEOFTHECLAW" / "dashboard_live.html"
+                  if dl.exists():
+                      upload(ftp, dl, "KIMI_RISEOFTHECLAW/dashboard_live.html")
+                      uploaded += 1
+
+                  ftp.quit()
+                  print(f"\n Deployed {uploaded} files to torontoevent.net")
+                  sys.exit(0)
+              except Exception as e:
+                  print(f" torontoevent.net FTP attempt {attempt} failed: {e}")
+                  if attempt < MAX_RETRIES:
+                      print(f"  Retrying in {BACKOFF}s...")
+                      time.sleep(BACKOFF)
+                  else:
+                      print(f" torontoevent.net FTP failed after {MAX_RETRIES} attempts")
+                      sys.exit(1)
           PYEOF
 
       - name: Deploy to findtorontoevents.ca (50webs) via FTP
         id: deploy_50webs
-        continue-on-error: true # 50webs has intermittent FTP timeouts; torontoevent.net is the primary
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           python - <<'PYEOF'
-          import ftplib, os
+          import ftplib, os, sys, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "")
@@ -290,49 +293,63 @@ jobs:
                   ftp.storbinary(f"STOR {parts[-1]}", f)
               print(f" {remote_path}")
 
+          MAX_RETRIES = 3
+          BACKOFF = 10
+
           uploaded = 0
 
-          # Upload main HTML to site root
-          upload(ftp, src / "riseoftheclaw.html", f"{SITE_ROOT}/riseoftheclaw.html")
-          uploaded += 1
-
-          # Upload CSS, JS, data subdirectories
-          for subdir in ["css", "js", "data"]:
-              subpath = src / "riseoftheclaw" / subdir
-              if subpath.exists():
-                  for f in subpath.glob("*"):
-                      if f.is_file():
-                          upload(ftp, f, f"{SITE_ROOT}/riseoftheclaw/{subdir}/{f.name}")
-                          uploaded += 1
-
-          # Upload Alpha Engine dashboard
-          alpha_html = src / "alpha" / "index.html"
-          if alpha_html.exists():
-              upload(ftp, alpha_html, f"{SITE_ROOT}/alpha/index.html")
-              uploaded += 1
-
-          # Upload wired trading dashboards
-          dashboard_files = {
-              "pair-fingerprints.html": "pair-fingerprints.html",
-              "riseoftheclaw/scanner-log.html": "riseoftheclaw/scanner-log.html",
-              "unified-dashboard.html": "unified-dashboard.html",
-              "goldmine-alerts.html": "goldmine-alerts.html",
-              "forex-portfolio.html": "forex-portfolio.html",
-          }
-          for local_name, remote_name in dashboard_files.items():
-              local_file = src / local_name
-              if local_file.exists():
-                  upload(ftp, local_file, f"{SITE_ROOT}/{remote_name}")
+          for attempt in range(1, MAX_RETRIES + 1):
+              try:
+                  # Upload main HTML to site root
+                  upload(ftp, src / "riseoftheclaw.html", f"{SITE_ROOT}/riseoftheclaw.html")
                   uploaded += 1
 
-          # Upload dashboard_live.html to original path
-          dl = src / "KIMI_RISEOFTHECLAW" / "dashboard_live.html"
-          if dl.exists():
-              upload(ftp, dl, f"{SITE_ROOT}/KIMI_RISEOFTHECLAW/dashboard_live.html")
-              uploaded += 1
+                  # Upload CSS, JS, data subdirectories
+                  for subdir in ["css", "js", "data"]:
+                      subpath = src / "riseoftheclaw" / subdir
+                      if subpath.exists():
+                          for f in subpath.glob("*"):
+                              if f.is_file():
+                                  upload(ftp, f, f"{SITE_ROOT}/riseoftheclaw/{subdir}/{f.name}")
+                                  uploaded += 1
 
-          ftp.quit()
-          print(f"\n Deployed {uploaded} files to findtorontoevents.ca (50webs)")
+                  # Upload Alpha Engine dashboard
+                  alpha_html = src / "alpha" / "index.html"
+                  if alpha_html.exists():
+                      upload(ftp, alpha_html, f"{SITE_ROOT}/alpha/index.html")
+                      uploaded += 1
+
+                  # Upload wired trading dashboards
+                  dashboard_files = {
+                      "pair-fingerprints.html": "pair-fingerprints.html",
+                      "riseoftheclaw/scanner-log.html": "riseoftheclaw/scanner-log.html",
+                      "unified-dashboard.html": "unified-dashboard.html",
+                      "goldmine-alerts.html": "goldmine-alerts.html",
+                      "forex-portfolio.html": "forex-portfolio.html",
+                  }
+                  for local_name, remote_name in dashboard_files.items():
+                      local_file = src / local_name
+                      if local_file.exists():
+                          upload(ftp, local_file, f"{SITE_ROOT}/{remote_name}")
+                          uploaded += 1
+
+                  # Upload dashboard_live.html to original path
+                  dl = src / "KIMI_RISEOFTHECLAW" / "dashboard_live.html"
+                  if dl.exists():
+                      upload(ftp, dl, f"{SITE_ROOT}/KIMI_RISEOFTHECLAW/dashboard_live.html")
+                      uploaded += 1
+
+                  ftp.quit()
+                  print(f"\n Deployed {uploaded} files to findtorontoevents.ca (50webs)")
+                  sys.exit(0)
+              except Exception as e:
+                  print(f" findtorontoevents.ca FTP attempt {attempt} failed: {e}")
+                  if attempt < MAX_RETRIES:
+                      print(f"  Retrying in {BACKOFF}s...")
+                      time.sleep(BACKOFF)
+                  else:
+                      print(f" findtorontoevents.ca FTP failed after {MAX_RETRIES} attempts")
+                      sys.exit(1)
           PYEOF
 
       - name: Verify deployment

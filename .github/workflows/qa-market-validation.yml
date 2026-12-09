@@ -2,8 +2,21 @@ name: QA Market Validation
 
 # Validates published open-pick PnL against independent market data feeds
 # (tools/qa_ledger.py). RED = any CRITICAL flag (unpriced, UNVERIFIED_ZERO,
-# mismatch, out-of-bounds). Fails the build to stop unvalidated PnL from
-# reaching the dashboard.
+# mismatch, out-of-bounds).
+#
+# 2026-12-09 CORRECTION: this header used to claim the job "fails the build to stop
+# unvalidated PnL from reaching the dashboard". It does not, and nothing is wired to
+# make it:
+#   - no workflow references qa-market-validation or qa_ledger except this file;
+#   - audit_trail/dashboard_generator.py has ZERO qa_* references, so the payload build
+#     never consults the ledger;
+#   - audit-dashboard.yml declares no `needs:` and no `workflow_run` on this job.
+# So a RED run here is an advisory signal in the Actions UI and nothing else: the
+# dashboard publishes regardless. Its only machine output is
+# audit_dashboard/data/qa_market_validation.json, which overwrites itself every run and
+# which no file in the repo reads.
+# If this is meant to be a real gate, wire the dependency (dashboard build fails or skips
+# when the latest ledger run is RED) - that is a policy decision, not a comment fix.
 #
 # Run: hourly + on push touching the ledger/QA files.
 
@@ -116,8 +129,11 @@ jobs:
       # and no jitter, causing thundering-herd collisions on the hourly cron pack.
       - name: Commit the QA artifact
         if: always()
+        # Artifact commit must not mask the gate verdict: gate steps above
+        # set the job conclusion; a contention failure here warns only.
+        continue-on-error: true  # silent-ok: artifact commit must not mask the gate verdict; contention warns only
         env:
-          MAX_TOTAL_SECONDS: "300"
+          MAX_TOTAL_SECONDS: "600"
           SAFE_COMMIT_INITIAL_JITTER_MAX: "15"
           GIT_NET_TIMEOUT: "90"
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}

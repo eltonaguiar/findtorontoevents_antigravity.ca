@@ -59,17 +59,33 @@ jobs:
           except Exception as e:
               print(f"::warning::Cannot read gainer_scores_latest.json: {e}")
               sys.exit(0)
+          # 2026-12-09 FIX: this file is a DICT - {generated_at, threshold, total_scanned,
+          # buy_signals, top, all_scores}. `enumerate(picks)` therefore iterated the six KEY
+          # NAMES, and `k not in p` became a SUBSTRING test on them. The proof is in the log:
+          #   pick 0 missing ['pf','sharpe','wr','oos_pf']      (no 'n' - 'generated_at' has one)
+          #   pick 1 missing ['pf','sharpe','n','wr','oos_pf']  ('threshold' has none)
+          # and indices 1,4,5 are exactly the keys without the letter n ('threshold','top',
+          # 'all_scores'). So the check inspected zero picks and could never report a complete
+          # one. Iterate the real candidate list ('top' is the 20 scored picks) instead.
+          if isinstance(picks, dict):
+              picks = picks.get('top') or picks.get('picks') or picks.get('all_scores') or []
           required_keys = ['pf', 'sharpe', 'n', 'wr', 'oos_pf']
           missing_any = False
+          checked = 0
           for i, p in enumerate(picks):
+              if not isinstance(p, dict):
+                  continue
+              checked += 1
               missing = [k for k in required_keys if k not in p]
               if missing:
                   missing_any = True
                   print(f"::warning::Gainer pick {i} missing proof-protocol keys: {missing}")
           if missing_any:
-              print("::warning::Proof-protocol metadata incomplete — candidates not money-ready")
+              print(f"::warning::Proof-protocol metadata incomplete on {checked} checked picks (of {len(picks)}) — candidates not money-ready")
+          elif checked:
+              print(f"Proof-protocol metadata present on all {checked} picks")
           else:
-              print("Proof-protocol metadata present on all picks")
+              print("::warning::No picks to validate — the reader found no candidate list")
           PYEOF
 
       - name: Commit results

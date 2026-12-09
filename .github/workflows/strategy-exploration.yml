@@ -231,8 +231,39 @@ jobs:
         # gate-passing regen can vanish with no diagnosis. 60 min keeps the verdict reachable.
         timeout-minutes: 60
         env:
-          # Network retries only; local index/commit work on the ~50 MB hub is unbounded.
-          MAX_TOTAL_SECONDS: "480"
+          # 2026-12-09 (cycle 94): INDEX-ONLY publish. Measured on run 48286478196
+          # (head cb8a58da, cycle-93 fix): the explore step ran 24.5 min, during which
+          # main takes a commit every ~10-14 s, so the helper's `git pull` had to fetch
+          # ~24 min of new commits. On this repo a FULL fetch of that gap exceeds the
+          # per-op cap; the log shows 4/4 integrations dying at exactly 75 s
+          # ("Rebase failed or timed out" at 11:24:23 and 11:27:03, then again at
+          # 11:31:34 for the pre-push rebase) and the whole 480 s budget spent on two
+          # fetch timeouts, so the push was rejected "! [rejected] HEAD -> main
+          # (fetch first)" and the hub never published - the board has been frozen at
+          # generated_at 2026-12-09T10:32:28Z since. The same helper already documents
+          # the fix for exactly this shape: a blobless fetch of the whole 52k-file tree
+          # is ~1.8 MB / 0.5 s while a full fetch exceeded 420 s, and index-only mode
+          # builds the commit on the fetched tip WITHOUT moving the working tree, so a
+          # lost race costs a fetch plus an index rewrite instead of a full-tree rebase.
+          # Same opt-in as the other 13 hub/data writers on this repo.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          # 15 min: index-only retries are cheap (fetch + index rewrite), but the push
+          # itself carries the hub (~28 MB) plus the flat ledger triple (~84 MB), so the
+          # per-op network cap needs room. MAX_TOTAL_SECONDS is checked between attempts.
+          MAX_TOTAL_SECONDS: "900"
+          # 2026-12-09: 4 -> 8, which is the helper's own default
+          # (safe_commit_push.sh:76 `MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}`); this
+          # workflow was the one place overriding it DOWN. Run 48301777551 exhausted all
+          # 4 attempts while still holding 836 s of its 900 s budget ("attempt 4 lost the
+          # race ... budget_left=836s", then "All 4 index-only push attempts failed"), so
+          # the ceiling that ended it was the attempt count, not the budget it advertises.
+          # main takes a commit every ~10-18 s, so 4 attempts at ~16 s each only ever cover
+          # ~64 s of racing. Backoff is 3/6/12/24 then capped at 45 s, so a fully-losing
+          # 8 attempts costs ~350 s -- still inside MAX_TOTAL_SECONDS=900, and
+          # _backoff_sleep() clamps to the remaining budget and aborts at 0, so a real
+          # outage still fails instead of hanging.
+          SAFE_COMMIT_MAX_RETRIES: "8"
+          GIT_NET_TIMEOUT: "300"
           TOKEN_FOR_PUSH: ${{ secrets.GITHUB_TOKEN }}
         run: |
           shopt -s nullglob

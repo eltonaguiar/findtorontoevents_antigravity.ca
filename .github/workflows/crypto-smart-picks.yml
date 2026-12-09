@@ -14,6 +14,11 @@ on:
           - scan
           - backtest
           - both
+      allow_empty_cache:
+        description: 'Run the scanner even if the CoinGecko ADV cache is missing/empty (disables the liquidity gate)'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: crypto-smart-picks
@@ -70,11 +75,55 @@ jobs:
 
       - name: Refresh CoinGecko ADV cache
         if: steps.mode.outputs.run_scan == 'true'
-        run: |
-          echo "=== Refreshing CoinGecko 24h ADV cache (liquidity gate) ==="
-          python tools/coingecko_adv_fetcher.py --top 500 || echo "::warning::CoinGecko ADV refresh failed or returned 0 symbols — gate will fail-open"
         env:
           GITHUB_ACTIONS: "true"
+          # Opt-in escape hatch only. Default is false, so an empty ADV snapshot
+          # fails the job instead of letting the liquidity gate fail open.
+          ALLOW_EMPTY_CACHE: ${{ inputs.allow_empty_cache || 'false' }}
+        run: |
+          echo "=== Refreshing CoinGecko 24h ADV cache (liquidity gate) ==="
+          if [ "$ALLOW_EMPTY_CACHE" = "true" ]; then
+            echo "::warning::allow_empty_cache=true — a failed/empty ADV refresh is tolerated; the scanner runs WITHOUT the liquidity gate"
+            python tools/coingecko_adv_fetcher.py --top 500 \
+              || echo "::warning::CoinGecko ADV refresh failed or returned 0 symbols — gate will fail-open"
+          else
+            # tools/coingecko_adv_fetcher.py exits 1 on an empty snapshot (35e5095de)
+            # and that failure must reach the job conclusion — no `|| echo` here.
+            python tools/coingecko_adv_fetcher.py --top 500
+          fi
+
+      - name: Assert ADV cache populated (pre-scan liquidity-gate input)
+        if: steps.mode.outputs.run_scan == 'true'
+        env:
+          ALLOW_EMPTY_CACHE: ${{ inputs.allow_empty_cache || 'false' }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          cache = Path("alpha_engine/data/coingecko_adv_cache.json")
+          allow = os.environ.get("ALLOW_EMPTY_CACHE", "false").strip().lower() == "true"
+          level = "warning" if allow else "error"
+
+          def fail(msg):
+              print(f"::{level}::{msg}")
+              sys.exit(0 if allow else 1)
+
+          if not cache.is_file():
+              fail(f"coingecko_adv_cache.json missing at {cache} — the liquidity gate has no input")
+          try:
+              payload = json.loads(cache.read_text(encoding="utf-8"))
+          except Exception as exc:
+              fail(f"coingecko_adv_cache.json is not valid JSON: {exc}")
+          adv = payload.get("adv_by_symbol") or {}
+          if not isinstance(adv, dict):
+              fail(f"coingecko_adv_cache.json adv_by_symbol is {type(adv).__name__}, expected an object")
+          if len(adv) == 0:
+              fail("coingecko_adv_cache.json has 0 symbols — the liquidity gate would fail open")
+          print(f"ADV cache OK: {len(adv)} symbols (fetched {payload.get('_fetched_utc', 'unknown')})")
+          PY
 
       - name: Run smart picks scanner
         if: steps.mode.outputs.run_scan == 'true'

@@ -30,14 +30,46 @@ jobs:
           python-version: '3.11'
 
       - name: Hyro filter (live dashboard → hyrotrader_picks.json)
+        # No per-step PYTHONPATH here: it used to override the workflow-level
+        # `PYTHONPATH: ${{ github.workspace }}` with '.', so the prop-challenge
+        # gate import died with "No module named 'alpha_engine'" and the step
+        # carried on. Inherit the workflow value; keep the output on disk so the
+        # gate below can inspect it.
         env:
           GITHUB_ACTIONS: 'true'
-          PYTHONPATH: '.'
         run: |
+          set -o pipefail
           python tools/hyro_filter_from_dashboard.py \
             --daily-used 0 --overall-used 0 --trading-days 0 \
-            --save --output audit_dashboard/data/hyrotrader_picks.json
-        continue-on-error: true
+            --save --output audit_dashboard/data/hyrotrader_picks.json \
+            2>&1 | tee hyro_filter.log
+
+      - name: Gate — prop_challenge_gate must actually run
+        # A skip means the 5 HyroTrader rules did not apply, and this workflow
+        # exists to publish filtered output, so that must be visible.
+        # Two distinct cases, deliberately split:
+        #   * MODULE_ABSENT — this checkout predates
+        #     alpha_engine/prop_challenge_gate.py. Warn loudly; a hard red every
+        #     single day would only train people to ignore this job.
+        #   * anything else — the module exists but the import blew up
+        #     (PYTHONPATH/regression). Fail.
+        run: |
+          if grep -q "prop_challenge_gate skipped: MODULE_ABSENT" hyro_filter.log; then
+            echo "::warning title=prop_challenge_gate not implemented::alpha_engine/prop_challenge_gate.py is missing from this checkout — HyroTrader challenge rules were NOT applied to these picks"
+            grep -n "prop_challenge_gate skipped: MODULE_ABSENT" hyro_filter.log
+            exit 0
+          fi
+          if grep -q "prop_challenge_gate skipped" hyro_filter.log; then
+            echo "::error::prop_challenge_gate import failed during the filter run — the 5 HyroTrader rules were NOT applied"
+            grep -n "prop_challenge_gate skipped" hyro_filter.log
+            exit 1
+          fi
+          if ! grep -q "prop_challenge_gate mode=" hyro_filter.log; then
+            echo "::error::prop_challenge_gate produced no summary line — the gate did not run over the picks"
+            exit 1
+          fi
+          grep -n "prop_challenge_gate mode=" hyro_filter.log
+          echo "prop_challenge_gate gate: OK"
 
       - name: Materialize hyrotrader closed picks from journal (for pf_registry)
         # Reads hyrotrader_journal.json (real fills only — never auto-invented)
@@ -45,7 +77,6 @@ jobs:
         # source automatically. Empty journal → 0-row file (still written).
         run: |
           python tools/hyrotrader_closed_picks_emitter.py
-        continue-on-error: true
 
       - name: Hyro backtest (expanded symbols × strategies, LONG-only)
         env:
@@ -55,7 +86,6 @@ jobs:
             --symbols BTCUSDT ETHUSDT SOLUSDT AVAXUSDT XRPUSDT APTUSDT ETCUSDT LINKUSDT SEIUSDT \
             --rsi2-long 12 --rsi2-short 88 \
             --save --output audit_dashboard/data/hyro_backtest_results.json --quiet
-        continue-on-error: true
 
       - name: Upload Hyro JSON artifacts
         uses: actions/upload-artifact@v6

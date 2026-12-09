@@ -71,7 +71,9 @@ jobs:
 
       - name: "Step 1: Track performance of existing picks (resolve TP/SL/expiry)"
         run: python copy_trader_intel/performance_tracker.py
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. This resolves TP/SL/expiry for the picks
+        # already in the book; if it dies, no pick ever closes and the track record
+        # silently freezes while every run reports success.
         timeout-minutes: 10
       - name: "Step 2a: Scrape + analyze (main pipeline)"
         # No continue-on-error: this is the pipeline's producer step, and a crash in
@@ -90,7 +92,9 @@ jobs:
       - name: "Step 2b: Refresh highscore + clone picks (auto-generates from trader databases)"
         if: always()
         run: python copy_trader_intel/generate_dashboard_data.py
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. This regenerates the highscore + clone pick
+        # set that Step 3 then merges into the single-owner store; swallowing its
+        # failure merges a stale set and reports success.
         timeout-minutes: 10
 
       - name: "Step 2c: Stamp pick freshness (created_at/expires_at)"
@@ -102,7 +106,10 @@ jobs:
         # gone. Stamping gives each pick its own created_at/expires_at and keeps the
         # source time as source_timestamp. Idempotent, so it is safe every run.
         run: python alpha_engine/pick_freshness.py --file copy_trader_intel/data/active_picks.json
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. Missing stamps are not cosmetic: commit
+        # 635d89feaa28 archived 48 clone picks in one prune because their 48h hold
+        # window was read from the source trader's timestamp. A swallowed failure
+        # here deletes picks on the next run.
         timeout-minutes: 2
 
       - name: "Step 3: Merge copy trader picks into alpha engine (single-owner store)"
