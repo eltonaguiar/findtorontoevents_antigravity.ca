@@ -33,6 +33,13 @@ name: CI Tests
       - 'tools/**/*.py'
       - 'conftest.py'
       - 'pytest.ini'
+      # 2026-12-09: the push/commit helpers were invisible to this gate. Every workflow
+      # that writes to main goes through .github/scripts/{safe_commit_push,safe_push,
+      # push_with_cadence_backoff,audit_dashboard_post_merge}.sh, and tests/test_push_
+      # with_cadence_backoff.py exists to cover them -- but a change to those scripts
+      # did not match any path here, so the tests never ran on it. A guard nobody runs
+      # on the code it guards is not a guard.
+      - '.github/scripts/**'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
       # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
@@ -71,6 +78,13 @@ name: CI Tests
       - 'tools/**/*.py'
       - 'conftest.py'
       - 'pytest.ini'
+      # 2026-12-09: the push/commit helpers were invisible to this gate. Every workflow
+      # that writes to main goes through .github/scripts/{safe_commit_push,safe_push,
+      # push_with_cadence_backoff,audit_dashboard_post_merge}.sh, and tests/test_push_
+      # with_cadence_backoff.py exists to cover them -- but a change to those scripts
+      # did not match any path here, so the tests never ran on it. A guard nobody runs
+      # on the code it guards is not a guard.
+      - '.github/scripts/**'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
       # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
