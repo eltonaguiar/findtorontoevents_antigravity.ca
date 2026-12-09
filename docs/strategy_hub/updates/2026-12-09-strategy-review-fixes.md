@@ -464,3 +464,76 @@ key order). With `tests/test_multi_leg_ledger.py`, `tests/test_symbol_alias_prom
 **Not done, deliberately.** `_panel_series()`'s positional read of raw-layout panels (13 EQUITY rows flip
 to `BLOCKED_ON_DATA` in this local store at HEAD, patch or no patch) still needs the by-name reader; it
 moves published verdicts and must be measured against CI's own panels.
+
+## Cycle 94 (2026-12-09) - CLOSED: the publish step could not integrate, so a green regen never reached the board
+
+**Finding (measured on the run that was supposed to publish the cycle-93 symbol fix).**
+Strategy Exploration run `48286478196` (head `cb8a58da6c`, the cycle-93 fix) finished the regen at
+11:22:56Z, passed both gates, and then died in **Commit updates** at 11:32:52Z with
+`::error::Commit/push budget 480s exhausted`. The step's own log names the mechanism: the explore step
+had run 24.5 minutes (`10:58:25Z -> 11:22:56Z`), during which main takes a commit every ~10-14 s, so the
+helper's integration had a large gap to fetch. `git pull` performs a **full** fetch, and **4/4
+integrations died at exactly the 75 s cap**:
+
+| time | operation | duration |
+|---|---|---|
+| 11:23:08 -> 11:24:23 | attempt 1 `git pull --rebase --autostash` | 75 s (rc=124) |
+| 11:24:23 -> 11:25:44 | attempt 1 merge fallback `git pull --no-rebase` | 81 s (rc=124) |
+| 11:25:48 -> 11:27:03 | attempt 2 rebase pull | 75 s (rc=124) |
+| 11:27:03 -> 11:30:19 | attempt 2 merge fallback | 196 s |
+| 11:30:19 -> 11:31:34 | pre-push rebase (same function) | 75 s (rc=124) |
+| 11:31:34 -> 11:32:50 | pre-push merge fallback | 76 s |
+
+HEAD was therefore never integrated, both pushes were rejected
+`! [rejected] HEAD -> main (fetch first)`, and the board stayed frozen at
+`generated_at 2026-12-09T10:32:28Z` - **19 hours of green upstream gates publishing nothing**. The
+published pre-fix hub still carries `symbol: n/a` on 6,934/106,790 fills (6.49%), i.e. cycle 93's fix is
+on main but not in the artifact every page and gate reads.
+
+**Why the existing code could not recover.** The merge fallback is *also* a `git pull`, i.e. a second full
+fetch at the same 75 s cap, and its failure was swallowed by `|| true`; the retry then re-pushed a stale
+HEAD. The script already documents the fix shape for exactly this case - "a blobless clone of this repo's
+whole 52,062-file tree takes 0.54s / 1.8MB, while a FULL fetch of the same repo exceeded 420s on a hosted
+runner" - but only the opt-in index-only mode used it, and strategy-exploration had never opted in.
+
+**Fixes.**
+1. `.github/workflows/strategy-exploration.yml` Commit step now sets `SAFE_COMMIT_INDEX_ONLY: "1"`
+   (same opt-in as the other 13 hub/data writers), `MAX_TOTAL_SECONDS: "900"`, `GIT_NET_TIMEOUT: "300"`,
+   `SAFE_COMMIT_MAX_RETRIES: "4"`. Index-only builds the commit on the fetched tip in a private index, so
+   a lost race costs a blobless fetch plus an index rewrite instead of a full-tree rebase.
+2. `.github/scripts/safe_commit_push.sh` - new `_integrate_remote()` used at BOTH integration sites
+   (retry loop and pre-push). Three capped strategies, each reporting rc and elapsed so a timeout is never
+   mistaken for a lost race: rebase pull -> merge pull -> **blobless fetch + local `rebase --autostash
+   FETCH_HEAD`** (bounded by `GIT_LOCAL_TIMEOUT`). The `|| true` swallow of a second full pull is gone, so
+   the other ~30 callers on this repo can also integrate when a full fetch exceeds its cap.
+3. `tests/test_hub_publish_integrates_without_full_fetch.py` - guards the opt-in, the two helper call
+   sites, the absence of an unguarded `git pull --no-rebase ... || true`, and the blobless/local-rebase
+   markers; plus a behavioural test that builds a temp origin, moves it ahead, and proves
+   blobless-fetch + local rebase lands.
+
+**Verified (parent-side, no child claim).**
+- `bash -n .github/scripts/safe_commit_push.sh` rc 0; `validate_workflows.py . --summary` -> **PASS**
+  (417 files, 417 yaml_ok, 2086 run blocks, 0 failing).
+- Behavioural, legacy path: scratch origin moved 1 commit ahead with `GIT_PULL_TIMEOUT=0.001` forcing both
+  pulls to time out -> log shows `rebase pull failed rc=124` -> `merge pull failed rc=124` -> `blobless
+  fetch of origin/main took 0s` -> `local rebase onto FETCH_HEAD` -> **`Pushed successfully on attempt 2`**;
+  remote contains `a.txt`, `b.txt` and the generated file. Under the old code this shape burned the budget
+  and published nothing (run 48286478196).
+- Behavioural, index-only path (what the workflow now uses): remote 2 commits ahead -> one attempt,
+  `fetched origin/main in 0s (blobless)`, `Pushed 0b462a0 on index-only attempt 1`, remote tree carries
+  `a.txt`, `r1.txt`, `r2.txt`, `generated.json` - the generated file wins, every other path keeps origin.
+- Tests: `tests/test_hub_publish_integrates_without_full_fetch.py` **3 passed**. `tests/test_safe_commit_push.py`
+  cannot run in this workstation's bash (pre-existing `WinError 5` / MSYS path-mangling defect recorded in
+  cycles 90-93, reproduces on the pristine helper).
+- <uncertain>: the hosted-runner number for a blobless fetch of THIS repo is quoted from the helper's own
+  comment (1.8 MB / 0.54 s), not re-measured here; locally the same fetch took 3.0 s against a warm object
+  store, and the full fetch 0.8 s (both cached), so the local timings do not reproduce the runner gap.
+
+**Consequence if it holds.** The next exploration run publishes the hub built by the cycle-92/93 generators,
+which closes the standing (p)/(q) items: `generated_at` past 10:32:28Z, `evidence.dsr_gate` on KYT-04 and
+HEN-TAC-CRY-VOLBRK, `multi_leg` on 5 rows, and `symbol: n/a` down from 6,934 to <= 2,739 fills.
+
+**Still open.** (k) the 1,904 fills in 14 rows that stamp no instrument at all (BOND_IEF_MR 394,
+FU_CRUDE_MR 390, FU_ES_DONCHIAN 376, COMMODITY_USO_RSI2_MR 254, ...) - engines must stamp their own
+instrument; deriving it from a row name would be a guess. The `_panel_series()` raw-layout reader (13 EQUITY
+rows flip locally) still needs CI panel samples.

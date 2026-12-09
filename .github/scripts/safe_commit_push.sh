@@ -177,6 +177,48 @@ _run_capped() {
     return $_rc
 }
 
+# --- Integrate the remote tip into the current branch ----------------------
+# Three strategies, each capped, each reporting rc + elapsed so a timeout is
+# never mistaken for a lost race. The last one is the one that actually works on
+# a long-running job: `git pull` performs a FULL fetch, and on this repo the gap
+# a 20-40 min job accumulates (main takes a commit every ~10 s) exceeds any
+# sane per-op cap. Measured 2026-12-09 on strategy-exploration run 48286478196:
+# 4/4 pulls -- and the pre-push rebase -- died at exactly 75 s, so HEAD was
+# never integrated, every push was rejected "fetch first", and the hub did not
+# publish for the whole 480 s budget. A blobless fetch of the same gap is ~1.8 MB
+# and returns in about a second (see the index-only notes above); the rebase it
+# feeds is LOCAL work bounded by GIT_LOCAL_TIMEOUT.
+_integrate_remote() {
+    local _t0 _rc
+    _t0=$(date +%s)
+    _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" && return 0
+    _rc=$?
+    echo "::warning::rebase pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying merge strategy"
+    git rebase --abort 2>/dev/null || true
+
+    _t0=$(date +%s)
+    _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" && return 0
+    _rc=$?
+    echo "::warning::merge pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying blobless fetch + local rebase"
+    git merge --abort 2>/dev/null || true
+
+    _t0=$(date +%s)
+    if ! _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH"; then
+        echo "::warning::blobless fetch of origin/${TARGET_BRANCH} failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_NET_TIMEOUT}s)"
+        return 1
+    fi
+    echo "blobless fetch of origin/${TARGET_BRANCH} took $(( $(date +%s) - _t0 ))s"
+
+    _t0=$(date +%s)
+    if timeout -k 10 "${GIT_LOCAL_TIMEOUT}" git rebase --autostash FETCH_HEAD; then
+        echo "local rebase onto FETCH_HEAD took $(( $(date +%s) - _t0 ))s"
+        return 0
+    fi
+    echo "::warning::local rebase onto FETCH_HEAD failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_LOCAL_TIMEOUT}s)"
+    git rebase --abort 2>/dev/null || true
+    return 1
+}
+
 # Helper: prove that a prior rejected push actually landed before exiting 0.
 # Checks the remote tip first; if it moved, fetches and checks ancestry.
 _remote_has_head() {
@@ -370,11 +412,8 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # changes", the remote tip is never integrated, and every retry push is rejected
     # "fetch first" → all MAX_RETRIES fail (copy-trader run 46856040081, 2026-12-02).
     # autostash stashes those unstaged files, rebases, and restores them.
-    _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" || {
-        echo "Rebase failed or timed out, trying merge strategy..."
-        git rebase --abort 2>/dev/null || true
-        _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" || true
-    }
+    # Bounded integration with three strategies (see _integrate_remote above).
+    _integrate_remote || true
 
     # Restore our stashed changes
     if [ "$attempt" -eq 1 ]; then
@@ -446,11 +485,7 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             # between the loop-top pull and this push; pushing a stale base is the
             # #1 cause of "! [rejected] main -> main (fetch first)" rejections.
             # Rebasing here closes that window.
-            _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" || {
-                echo "Pre-push rebase failed or timed out, trying merge strategy..."
-                git rebase --abort 2>/dev/null || true
-                _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" || true
-            }
+            _integrate_remote || true
         else
             echo "No changes after pull — already up to date"
             exit 0
