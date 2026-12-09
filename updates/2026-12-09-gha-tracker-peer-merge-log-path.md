@@ -53,8 +53,10 @@ exactly the peer-merge fix.
 $ python3 -m pytest tests/test_gha_tracker_peer_merge.py tests/test_gha_job_tracker.py \
     tests/test_gha_job_tracker_cache.py tests/test_gha_job_tracker_yaml.py \
     tests/test_gha_tracker_findings_dedupe.py -q
-61 passed in 2.56s
+63 passed in 0.75s
 ```
+
+(61 of those are pre-existing; 2 are the new regression tests below.)
 
 The three tests that failed on the stale branch (`test_action_pin_baseline.py`,
 `test_cost_readers_fail_loud.py`, `test_gha_job_tracker_cache.py`) pass on the
@@ -63,6 +65,19 @@ resolved tree (43 passed) — those failures came from the 2196-commit gap to
 
 `tests/test_gha_tracker_peer_merge.py::test_peer_log_paths_are_not_imported`
 still passes: a peer `log_path` is never imported.
+
+Two regression tests were added, because nothing previously asserted that a
+local pointer *survives* a merge (the existing test only covers a job this host
+never had):
+
+* `test_local_log_path_survives_a_merge_of_the_same_job` — a local job with
+  `log_path`/`log_bytes`/`log_truncated` set, also present in the peer snapshot,
+  keeps all three after the merge while its peer-owned `steps_failed` refreshes.
+* `test_merge_does_not_blank_every_pointer_at_once` — the measured shape: five
+  logged jobs all shared with a peer stay logged.
+
+Both **fail against `main`'s merger** (`2 failed, 9 passed`) and pass with the
+fix (`11 passed`), so they pin the defect rather than restating the new code.
 
 ## Known residual gap (not fixed here)
 
