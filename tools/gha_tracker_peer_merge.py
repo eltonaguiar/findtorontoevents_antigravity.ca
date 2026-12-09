@@ -202,10 +202,24 @@ def merge(db: Path, snapshot: Path, dry_run: bool = False) -> dict:
             " excluded.log_truncated),"
             "  steps=excluded.steps, findings=excluded.findings,"
             "  attempt=excluded.attempt")
+        # `tier` separates "the run failed" from "the run lost a capability".
+        # A peer snapshot collected before the split has no such column, and its
+        # rows are pre-triage matches, so they import as degraded rather than
+        # inflating the failure count.
+        try:
+            cx.execute("ALTER TABLE main.findings ADD COLUMN tier TEXT")
+        except sqlite3.OperationalError:
+            pass  # already present
+        peer_has_tier = any(r[1] == "tier" for r in cx.execute(
+            "PRAGMA peer.table_info(findings)"))
+        # The peer has no `tier` column at all in that case, so it must be a
+        # literal, not a COALESCE over a column that does not exist.
+        tier_select = "tier" if peer_has_tier else "'degraded'"
         cx.execute(
             "INSERT OR IGNORE INTO main.findings (run_id, job_id, workflow,"
-            " run_conclusion, category, severity, sample)"
-            " SELECT run_id, job_id, workflow, run_conclusion, category, severity, sample"
+            " run_conclusion, category, severity, tier, sample)"
+            " SELECT run_id, job_id, workflow, run_conclusion, category, severity,"
+            f" {tier_select}, sample"
             " FROM peer.findings p WHERE NOT EXISTS ("
             "  SELECT 1 FROM main.findings m WHERE m.run_id IS p.run_id"
             "  AND COALESCE(m.job_id,-1) = COALESCE(p.job_id,-1)"
