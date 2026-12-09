@@ -212,7 +212,9 @@ def merge(db: Path, snapshot: Path, dry_run: bool = False) -> dict:
             pass  # already present
         peer_has_tier = any(r[1] == "tier" for r in cx.execute(
             "PRAGMA peer.table_info(findings)"))
-        tier_select = "tier" if peer_has_tier else "COALESCE(tier,'degraded')"
+        # The peer has no `tier` column at all in that case, so it must be a
+        # literal, not a COALESCE over a column that does not exist.
+        tier_select = "tier" if peer_has_tier else "'degraded'"
         cx.execute(
             "INSERT OR IGNORE INTO main.findings (run_id, job_id, workflow,"
             " run_conclusion, category, severity, tier, sample)"
