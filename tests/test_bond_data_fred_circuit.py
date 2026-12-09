@@ -23,6 +23,8 @@ def _isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("SKIP_FRED", "0")
     monkeypatch.setattr(bdf, "_RUN_STATE", {
         "key_warning_logged": False,
+        "keyed_dead": False,
+        "keyed_dead_reason": "",
         "csv_dead": False,
         "csv_dead_reason": "",
         "csv_ok": False,
@@ -109,3 +111,54 @@ def test_skip_fred_still_short_circuits(monkeypatch):
                         lambda *a, **k: pytest.fail("must not fetch"))
     out = bdf.fetch_bond_bundle(365, series=["DGS10"])
     assert out == {"DGS10": []}
+
+
+def _http_error(code):
+    import urllib.error
+    return urllib.error.HTTPError("https://api.stlouisfed.org", code,
+                                  "Bad Request", {}, None)
+
+
+def test_rejected_key_kills_the_keyed_chain_once(monkeypatch, caplog):
+    """FRED answers 400 for a malformed/expired key: stop paying it per series."""
+    monkeypatch.setenv("FRED_API_KEY", "x" * 32)
+    attempts = {"json": 0, "csv": 0}
+
+    def _bad_key(sid, s, e):
+        attempts["json"] += 1
+        raise _http_error(400)
+
+    def _csv_timeout(sid, s, e):
+        attempts["csv"] += 1
+        raise TimeoutError("FRED backend exceeded 8s timeout")
+
+    monkeypatch.setattr(bdf, "_fetch_via_fred_json", _bad_key)
+    monkeypatch.setattr(bdf, "_fetch_via_fredgraph_csv", _csv_timeout)
+    monkeypatch.setattr(bdf, "_module_available", lambda name: False)
+
+    with caplog.at_level(logging.INFO, logger=bdf.logger.name):
+        out = bdf.fetch_bond_bundle(365, series=SERIES)
+
+    assert attempts["json"] == 1, "a rejected key must be probed once per run"
+    assert attempts["csv"] == 1
+    assert out == {sid: [] for sid in SERIES}
+    msgs = [r.getMessage() for r in caplog.records]
+    assert sum("FRED_API_KEY rejected" in m for m in msgs) == 1
+    # the two optional backends must not be attempted at all
+    assert not any("No module named" in m for m in msgs)
+
+
+def test_optional_backends_skipped_when_not_installed(monkeypatch):
+    monkeypatch.setenv("FRED_API_KEY", "x" * 32)
+    called = {"fredapi": 0, "pdr": 0}
+
+    monkeypatch.setattr(bdf, "_module_available", lambda name: False)
+    monkeypatch.setattr(bdf, "_fetch_via_fred_json", lambda sid, s, e: _rows(sid))
+    monkeypatch.setattr(bdf, "_fetch_via_fredapi",
+                        lambda sid, s, e: called.__setitem__("fredapi", called["fredapi"] + 1) or _rows(sid))
+    monkeypatch.setattr(bdf, "_fetch_via_pdr",
+                        lambda sid, s, e: called.__setitem__("pdr", called["pdr"] + 1) or _rows(sid))
+
+    out = bdf.fetch_bond_bundle(365, series=["DGS10"])
+    assert out["DGS10"]
+    assert called == {"fredapi": 0, "pdr": 0}

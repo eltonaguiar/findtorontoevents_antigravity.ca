@@ -80,7 +80,7 @@ DEFAULT_CSV_TIMEOUT_S = 90.0
 # First keyless probe of a run is cheap on purpose: if fredgraph.csv is
 # unreachable we want to learn that in seconds, not by paying the full budget
 # once per series (6 series x 90s = 9 minutes of dead wall-clock).
-DEFAULT_CSV_PROBE_TIMEOUT_S = 10.0
+DEFAULT_CSV_PROBE_TIMEOUT_S = 8.0
 
 # Per-process (== per CI run) circuit state. A failing FRED backend must not be
 # re-tried for every series: measured 2026-12-08, both keyed backends were dead
@@ -88,6 +88,8 @@ DEFAULT_CSV_PROBE_TIMEOUT_S = 10.0
 # chain burned 6 x 30s per run to return nothing.
 _RUN_STATE: dict = {
     "key_warning_logged": False,
+    "keyed_dead": False,
+    "keyed_dead_reason": "",
     "csv_dead": False,
     "csv_dead_reason": "",
     "csv_ok": False,
@@ -97,7 +99,8 @@ _RUN_STATE: dict = {
 
 def reset_run_state() -> None:
     """Clear the per-run circuit state (tests / long-lived processes)."""
-    _RUN_STATE.update(key_warning_logged=False, csv_dead=False,
+    _RUN_STATE.update(key_warning_logged=False, keyed_dead=False,
+                      keyed_dead_reason="", csv_dead=False,
                       csv_dead_reason="", csv_ok=False,
                       fetch_failure_logged=False)
 
@@ -107,6 +110,19 @@ def _env_float(name: str, default: float) -> float:
         return float(os.environ.get(name, "") or default)
     except (TypeError, ValueError):
         return default
+
+
+def _module_available(name: str) -> bool:
+    """True when an optional backend dependency is importable.
+
+    Checked once per call instead of letting the import raise per series —
+    that is exactly the `module_not_found: fredapi` noise the tracker counted.
+    """
+    import importlib.util
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _cache_path(series_id: str, start: str, end: str) -> Path:
@@ -331,13 +347,15 @@ def fetch_fred_series(
     # series (that noise is what the tracker counted as module_not_found).
     backends: list[tuple] = []
     api_key = os.environ.get("FRED_API_KEY", "").strip()
-    if api_key:
-        backends.extend((
-            ("fred_json", _fetch_via_fred_json, _api_timeout),
-            ("fredapi", _fetch_via_fredapi, _api_timeout),
-            ("pandas_datareader", _fetch_via_pdr, _api_timeout),
-        ))
-    elif not _RUN_STATE["key_warning_logged"]:
+    if api_key and not _RUN_STATE["keyed_dead"]:
+        backends.append(("fred_json", _fetch_via_fred_json, _api_timeout))
+        # Only queue an optional backend when its dependency exists: importing
+        # it per series is what produced the module_not_found findings.
+        if _module_available("fredapi"):
+            backends.append(("fredapi", _fetch_via_fredapi, _api_timeout))
+        if _module_available("pandas_datareader"):
+            backends.append(("pandas_datareader", _fetch_via_pdr, _api_timeout))
+    elif not api_key and not _RUN_STATE["key_warning_logged"]:
         _RUN_STATE["key_warning_logged"] = True
         logger.warning(
             "FRED_API_KEY not set — keyed FRED backends (fred_json, fredapi, "
@@ -356,6 +374,8 @@ def fetch_fred_series(
 
     last_err: Optional[Exception] = None
     for backend_name, backend, budget in backends:
+        if backend_name != "fredgraph_csv" and _RUN_STATE["keyed_dead"]:
+            continue
         try:
             rows = _call_with_timeout(backend, (series_id, start, end), budget)
             if rows:
@@ -372,6 +392,24 @@ def fetch_fred_series(
         except Exception as e:
             last_err = e
             logger.info("%s failed for %s: %s", backend_name, series_id, e)
+            # A 400/401/403 from the keyed API means the key itself is bad
+            # (FRED answers 400 for a malformed/expired key). Retrying it for
+            # every remaining series only adds noise, so kill the keyed chain
+            # for the rest of the run and fall through to csv.
+            try:
+                code = int(getattr(e, "code", None))
+            except (TypeError, ValueError):
+                code = None
+            if backend_name != "fredgraph_csv" and code in (400, 401, 403) \
+                    and not _RUN_STATE["keyed_dead"]:
+                _RUN_STATE["keyed_dead"] = True
+                _RUN_STATE["keyed_dead_reason"] = str(e)
+                logger.warning(
+                    "FRED_API_KEY rejected (HTTP %s: %s) — keyed FRED backends "
+                    "disabled for the rest of this run; replace the repo secret "
+                    "to restore FRED macro inputs", code, e)
+            if backend_name != "fredgraph_csv":
+                continue
 
         if backend_name == "fredgraph_csv":
             # Cache the failure for the rest of the run (one dead 90s stall
