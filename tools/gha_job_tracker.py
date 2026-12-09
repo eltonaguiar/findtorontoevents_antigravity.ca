@@ -1193,15 +1193,32 @@ def main() -> int:
         print("ERROR: set GH_TOKEN=$(gh auth token)", file=sys.stderr)
         return 2
 
+    api = Api()
+    # Reconcile BEFORE the static upsert: refresh_workflow_rows re-inserts every
+    # file in this checkout, and the collector's checkout can still hold a
+    # workflow that was deleted on the default branch. Reconciling only at the
+    # end of the pass left those rows behind whenever a later API call failed
+    # (measured 2026-12-09: two ghost rows returned on a pass that died on 403).
+    live_paths = default_branch_workflow_paths(api)
     static, changed = refresh_workflow_rows(store)
     print(f"{len(static)} workflow files; DB {args.db}")
+    retired: set[str] = set()
+    if live_paths is None:
+        print("  [warn] default-branch workflow list unavailable; "
+              "skipping ghost reconciliation this pass", flush=True)
+    else:
+        reconciled = reconcile_workflows(store, live_paths)
+        retired = set(reconciled["retired"])
+        if reconciled["pruned"]:
+            print(f"  reconciled: retired {reconciled['pruned']} row(s) with no file "
+                  f"on {DEFAULT_BRANCH} ({reconciled['runs']} runs removed)",
+                  flush=True)
     if changed:
         jobs, found = remine_workflows(store, changed, Path(args.logs_dir))
         note_yaml_changes(store, changed, jobs, found)
         print(f"  yaml changed: {len(changed)} workflow(s); remined {jobs} jobs "
               f"-> {found} findings", flush=True)
 
-    api = Api()
     by_path: dict[str, dict] = {}
     page = 1
     while True:
@@ -1214,23 +1231,11 @@ def main() -> int:
         page += 1
     print(f"{len(by_path)} workflows visible via API")
 
-    # A workflow row is only worth keeping while its file exists on the default
-    # branch: the Actions list keeps returning records for deleted files, which
-    # is how 16 ghost rows (5 permanently red) survived here. Reconcile before
-    # the registry upsert, and track only paths that can still run.
-    live_paths = default_branch_workflow_paths(api)
-    if live_paths is None:
-        print("  [warn] default-branch workflow list unavailable; "
-              "skipping ghost reconciliation this pass", flush=True)
-    else:
-        reconciled = reconcile_workflows(store, live_paths)
-        if reconciled["pruned"]:
-            print(f"  reconciled: retired {reconciled['pruned']} row(s) with no file "
-                  f"on {DEFAULT_BRANCH} ({reconciled['runs']} runs removed)",
-                  flush=True)
-        if reconciled["retired"]:
-            by_path = {p: w for p, w in by_path.items()
-                       if p not in set(reconciled["retired"])}
+    # Only paths that can still run are tracked: the Actions list keeps
+    # returning records for files deleted on the default branch, which is how
+    # 16 ghost rows (5 permanently red) survived here.
+    if retired:
+        by_path = {p: w for p, w in by_path.items() if p not in retired}
 
     registry_only = upsert_registry_workflows(store, by_path)
     if registry_only:
