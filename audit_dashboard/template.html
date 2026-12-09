@@ -5869,6 +5869,29 @@ function renderSummary() {
   } else if (cappedPnl != null) {
     totalPnlSubParts.push(`<span style="color:var(--text-dim);font-size:10px">excl. outliers (\u03a3, capped): <span style="color:${cappedPnl >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">${fmtPct(cappedPnl)}</span> (${outlierCount} capped)</span>`);
   }
+  // 2026-12-09: the payload states its own basis for the PnL headline and carries the
+  // full-ledger counterpart in summary.pnl_headline.values.full_ledger_compounded_ew.
+  // Neither reached the page - the string "full_ledger" appeared 0 times in this template,
+  // and summary.headline_basis (which does render, as a tooltip) describes the WR/PF
+  // denominator, not the return window. So a reader saw a headline percent with no window
+  // and no full-book figure beside it, on a page built to prevent exactly that.
+  // Every access is guarded: this block sits in the summary grid, and an exception here
+  // renders zero cards (see the temporal-dead-zone note above).
+  try {
+    const _pnlHead = (s && s.pnl_headline && typeof s.pnl_headline === 'object') ? s.pnl_headline : null;
+    const _pnlBasis = (_pnlHead && typeof _pnlHead.primary_basis === 'string' && _pnlHead.primary_basis) ? _pnlHead.primary_basis : null;
+    const _pnlValues = (_pnlHead && _pnlHead.values && typeof _pnlHead.values === 'object') ? _pnlHead.values : null;
+    const _fullLedger = (_pnlValues && typeof _pnlValues.full_ledger_compounded_ew === 'number' && isFinite(_pnlValues.full_ledger_compounded_ew))
+      ? _pnlValues.full_ledger_compounded_ew
+      : ((typeof s.total_pnl_pct_compounded_ew === 'number' && isFinite(s.total_pnl_pct_compounded_ew)) ? s.total_pnl_pct_compounded_ew : null);
+    if (_pnlBasis) {
+      totalPnlSubParts.push('<span style="color:var(--text-dim);font-size:10px" title="The payload\'s own statement of what the headline return is measured over.">basis: <span style="color:var(--text)">' + _pnlBasis + '</span></span>');
+    }
+    if (_fullLedger != null) {
+      totalPnlSubParts.push('<span style="color:var(--text-dim);font-size:10px" title="Equal-weight compound over EVERY closed trade, not the headline window. Same ledger, measured without the window.">full ledger: <span style="color:' + (_fullLedger >= 0 ? 'var(--green)' : 'var(--red)') + ';font-weight:600">' + fmtPct(_fullLedger) + '</span></span>');
+    }
+  } catch (e) { /* never let a disclosure line break the summary grid */ }
+
   const totalPnlSubHtml = totalPnlSubParts.join('<br>');
 
   const cardTips = {
