@@ -14,6 +14,7 @@ Verification: `py_compile` on edited `.py`, `yaml.safe_load` on edited `.yml`, `
 | `blacklist-reconciler.yml` | 27/27 rows `NO_LIVE_DATA` still green | New final step fails if 0 rows or >50% rows are `NO_LIVE_DATA` (after the snapshot commit, so data is still committed). |
 | `claude-gainer-tracker.yml` | Self-improver failure downgraded to a warning; no-models scanner NO-OP green; weekly retrain failure echoed | Step 3 captures its exit code as an output and logs `::error::`. New final "Step 9" (`always()`) fails the job on scanner NO-OP or retrain failure, after Step 6 commit. Weekly `trigger_retraining.py` no longer `\|\| echo`. |
 | `battleground-mass-backtest.yml` | 310 errors in 869 strategies, always green | New final step fails if no sweep JSON, 0 tested, or error rate >50%; warns on any errors. |
+| `tools/strategy_hub.py:2009` | Commit `1cbcdea1b4d` on `main` added a fallback `os.path.join(_PANEL_DIR, cand + "_1d.csv")` without `# panel-filename-ok:`, breaking `panel-filename-guard` & `CI Tests` repo-wide | Added `# panel-filename-ok: fallback only when panel_file finds nothing` inline annotation (matches `tools/cot_pc_measure.py:47`). |
 
 ## Skipped / not done
 - `battleground`: the "No Strategy class found" root cause in `real_data_sweep_runner.py` / `multi_asset_param_sweep.py` (needs design; not surgical). The gate uses a 50% threshold, since the observed rate (~36%) would make `errors > 0` permanently red.

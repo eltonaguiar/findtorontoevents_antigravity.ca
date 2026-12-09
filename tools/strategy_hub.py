@@ -2006,7 +2006,7 @@ def _panel_ohlc(symbol):
         path = None
     if not path:
         for cand in (sym, sym.replace("=", "_"), sym.replace("=", "")):
-            q = os.path.join(_PANEL_DIR, cand + "_1d.csv")
+            q = os.path.join(_PANEL_DIR, cand + "_1d.csv")  # panel-filename-ok: fallback only when panel_file finds nothing
             if os.path.exists(q):
                 path = q
                 break
