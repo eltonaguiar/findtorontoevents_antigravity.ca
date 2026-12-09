@@ -376,7 +376,6 @@ jobs:
       - name: PM accrual + freshness check (loud, non-blocking)
         # 2026-06-13 (D): surfaces a silent PM no-op as ::error instead of
         # another 6-day dead lane. Soft mode = never blocks pick emission.
-        continue-on-error: true
         run: python tools/pm_accrual_check.py || true
         timeout-minutes: 3
 
@@ -390,7 +389,6 @@ jobs:
         run: |
           python prediction_market_agents/pm_odds_history.py || echo "PM odds history capture failed (non-fatal)"
           python prediction_market_agents/pm_lead_lag_analyzer.py || echo "PM lead/lag analyzer failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 4
 
       #  LunarCrush/Social sentiment signals (galaxy score equivalent via free APIs)
@@ -400,7 +398,6 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           LUNARCRUSH_API: ${{ secrets.LUNARCRUSH_API }}
         run: python alpha_engine/lunarcrush_signal.py || echo "LunarCrush signals failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 3
 
       #  CryptoPanic news sentiment + Fear & Greed contrarian signals
@@ -410,7 +407,6 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           CRYPTOPANIC_API_KEY: ${{ secrets.CRYPTOPANIC_API_KEY }}
         run: python alpha_engine/cryptopanic_feargreed.py || echo "CryptoPanic/F&G signals failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 3
 
       #  Universal Price Enricher: fetch live prices for ALL picks (crypto + forex + stocks)
@@ -627,7 +623,6 @@ jobs:
       #  ML Accelerator: turbo TP/SL + progress tracking 
       - name: ML Training Accelerator
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
@@ -799,7 +794,6 @@ jobs:
       #  Auto DNA Mutator: create inverse + amplification mutations 
       - name: Auto DNA Mutator (mutate before kill)
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        continue-on-error: true
         run: python alpha_engine/auto_dna_mutator.py || echo "Auto DNA Mutator failed (non-fatal)"
 
       #  Walk-Forward Validation: detect overfitting per strategy 
@@ -833,7 +827,6 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python alpha_engine/smart_picks_tracker.py || echo "Smart picks tracker failed (non-fatal)"
-        continue-on-error: true
 
       #  Institutional metrics: Sortino, drawdown, scorecard, overfit check 
       - name: Compute institutional cycle metrics
@@ -841,15 +834,12 @@ jobs:
         run: |
           cd alpha_engine
           python cycle_metrics_runner.py || echo "Cycle metrics runner failed (non-fatal)"
-        continue-on-error: true
 
       - name: Verify audit sources staleness
         run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
-        continue-on-error: true
 
       - name: Pipeline Health Monitor
         run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || echo "Health monitor failed (non-fatal)"
-        continue-on-error: true
 
       - name: Push Alpha Engine picks to Audit Trail
         env:
@@ -864,7 +854,6 @@ jobs:
       - name: Full MySQL sync (all sources)
         id: mysql_sync
         if: steps.mode.outputs.mode == 'full-cycle'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
           # sync_all_picks_to_mysql.py reads AUDIT_DB_* (see its connect(): password=
