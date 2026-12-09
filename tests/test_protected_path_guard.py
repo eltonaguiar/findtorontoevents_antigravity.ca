@@ -352,5 +352,78 @@ class RegressionShapeTests(GuardTestCase):
         self.assertLess(len(paths), 15)
 
 
+class StaleBranchRangeTests(GuardTestCase):
+    """A stale PR branch must not inherit the base branch's history.
+
+    Regression: PR #1549 forked 1607 commits behind main's tip. Main added 14
+    protected files after the fork, so diffing the base branch TIP against the
+    stale head reported all 14 as "deletions" the PR never made. The workflow
+    now resolves the merge base first, so the range is the PR's own diff. This
+    pins all three halves of that: the stale range reproduces the false
+    positive, the merge-base range is clean, and a deletion the branch really
+    makes is still reported.
+    """
+
+    def fork_and_moved_main(self):
+        self.repo.write("updates/keep-me.md", "keep\n")
+        fork = self.repo.commit("fork point")
+        self.repo.git("checkout", "-q", "-b", "pr", fork)
+        self.repo.write("tools/pr_change.py", "x = 1\n")
+        head = self.repo.commit("PR work")
+        # main moves on and adds a protected note after the fork.
+        self.repo.git("checkout", "-q", "main")
+        self.repo.write("updates/main-only.md", "added later on main\n")
+        base_tip = self.repo.commit("main adds a note")
+        self.repo.git("checkout", "-q", "pr")
+        return fork, base_tip, head
+
+    def run_range(self, base, head, merge_base=None):
+        cmd = [sys.executable, str(TOOL), "--repo", str(self.repo.path),
+               "--base", base, "--head", head]
+        if merge_base is not None:
+            cmd += ["--merge-base", merge_base]
+        return subprocess.run(
+            tuple(cmd),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    def test_base_tip_false_positives_on_a_stale_branch(self):
+        fork, base_tip, head = self.fork_and_moved_main()
+        # Reproduce the false positive by forcing the base-tip as the effective
+        # merge base: the stale range then reports main's additions as
+        # deletions (rc=1). The default (auto-resolved) range is covered by
+        # test_default_resolution_is_clean.
+        result = self.run_range(base_tip, head, merge_base=base_tip)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("updates/main-only.md", result.stdout)
+
+    def test_default_resolution_is_clean(self):
+        fork, base_tip, head = self.fork_and_moved_main()
+        # Default: the tool resolves the merge base itself, so the stale base
+        # tip does not produce the false positives; the range is the PR's own diff.
+        result = self.run_range(base_tip, head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("updates/main-only.md", result.stdout)
+
+    def test_merge_base_range_is_clean(self):
+        fork, base_tip, head = self.fork_and_moved_main()
+        merge_base = self.repo.git("merge-base", base_tip, head)
+        self.assertEqual(merge_base, fork)
+        result = self.run_range(merge_base, head)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_merge_base_still_reports_a_real_deletion(self):
+        fork, base_tip, head = self.fork_and_moved_main()
+        self.repo.rm("updates/keep-me.md")
+        head = self.repo.commit("PR deletes the note on purpose")
+        merge_base = self.repo.git("merge-base", base_tip, head)
+        self.assertEqual(merge_base, fork)
+        result = self.run_range(merge_base, head)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("updates/keep-me.md", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

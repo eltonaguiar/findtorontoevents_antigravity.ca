@@ -1,0 +1,246 @@
+{
+  "model": "qwen3-4b-arith",
+  "gate": "v2",
+  "tier": "BUILD-READY",
+  "composite": 92.3,
+  "tok_s": 46.3,
+  "tok_s_calls": 28,
+  "seconds_per_answer": 0.07,
+  "tokens_per_answer": 3,
+  "knowledge": "15/16",
+  "code": "26/27",
+  "json": 1,
+  "format": "1/2",
+  "needle": 1,
+  "degeneracy": [],
+  "truncated_calls": 0,
+  "vetoes": [],
+  "wall_s": 17.6,
+  "detail": {
+    "knowledge": [
+      {
+        "q": "17 * 23",
+        "ok": true,
+        "got": "391",
+        "note": "two-digit multiply",
+        "truncated": false
+      },
+      {
+        "q": "How many prime numbers are there between 20 and 40 inclusive? Answer with the count only.",
+        "ok": true,
+        "got": "4",
+        "note": "23,29,31,37",
+        "truncated": false
+      },
+      {
+        "q": "Which is larger, 7/8 or 11/13? Answer with the larger fraction only.",
+        "ok": true,
+        "got": "11/13",
+        "note": "cross-multiply 91 vs 88",
+        "truncated": false
+      },
+      {
+        "q": "What number comes next: 2, 6, 12, 20, 30, ?",
+        "ok": true,
+        "got": "42",
+        "note": "n(n+1)",
+        "truncated": false
+      },
+      {
+        "q": "How many times does the letter r appear in the word strawberry?",
+        "ok": false,
+        "got": "2",
+        "note": "count",
+        "truncated": false
+      },
+      {
+        "q": "What is 1 + 2 + 3 + ... + 100?",
+        "ok": true,
+        "got": "5050",
+        "note": "series",
+        "truncated": false
+      },
+      {
+        "q": "Convert hex FF to decimal. Answer with the number only.",
+        "ok": true,
+        "got": "255",
+        "note": "base",
+        "truncated": false
+      },
+      {
+        "q": "Convert binary 1011 to decimal. Answer with the number only.",
+        "ok": true,
+        "got": "11",
+        "note": "base",
+        "truncated": false
+      },
+      {
+        "q": "If today is Tuesday, what day of the week is it three days after tomorrow?",
+        "ok": true,
+        "got": "friday",
+        "note": "calendar",
+        "truncated": false
+      },
+      {
+        "q": "What is 15% of 240?",
+        "ok": true,
+        "got": "36",
+        "note": "percent",
+        "truncated": false
+      },
+      {
+        "q": "Reverse the string abcdef. Answer with the reversed string only.",
+        "ok": true,
+        "got": "fedcba",
+        "note": "string",
+        "truncated": false
+      },
+      {
+        "q": "What is the greatest common divisor of 48 and 180?",
+        "ok": true,
+        "got": "12",
+        "note": "gcd",
+        "truncated": false
+      },
+      {
+        "q": "What is the square root of 144 plus the square root of 81?",
+        "ok": true,
+        "got": "21",
+        "note": "roots",
+        "truncated": false
+      },
+      {
+        "q": "What is 2 to the power of 10?",
+        "ok": true,
+        "got": "1024",
+        "note": "power",
+        "truncated": false
+      },
+      {
+        "q": "What is the largest three-digit number divisible by 7?",
+        "ok": true,
+        "got": "994",
+        "note": "modular",
+        "truncated": false
+      },
+      {
+        "q": "How many months of the year have at least 28 days? Answer with the count only.",
+        "ok": true,
+        "got": "12",
+        "note": "the trick item",
+        "truncated": false
+      }
+    ],
+    "code": [
+      {
+        "task": "rle",
+        "ok": 4,
+        "of": 4,
+        "err": null,
+        "chars": 283,
+        "raw": "def rle(s):\n    if not s:\n        return ''\n    result = ''\n    count = 1\n    for i in range(1, len(s)):\n        if s[i] == s[i-1]:\n            count += 1\n        else:\n            result += s[i-1] + str(count)\n            count = 1\n    result += s[-1] + str(count)\n    return result",
+        "retried": false,
+        "tokens": 87
+      },
+      {
+        "task": "topk",
+        "ok": 4,
+        "of": 4,
+        "err": null,
+        "chars": 464,
+        "raw": "def topk(nums, k):\n    if k == 0:\n        return []\n    if k >= len(nums):\n        return sorted(nums, reverse=True)\n    \n    # Create a list of (value, index) pairs\n    indexed_nums = [(nums[i], i) for i in range(len(nums))]\n    \n    # Sort by value descending, then by index ascending (to break ties)\n    indexed_nums.sort(key=lambda x: (-x[0], x[1]))\n    \n    # Extract the top k values\n    result",
+        "retried": false,
+        "tokens": 127
+      },
+      {
+        "task": "parse_pairs",
+        "ok": 2,
+        "of": 3,
+        "err": "parse_pairs('') -> ValueError: not enough values to unpack (expected 2, got 1)",
+        "chars": 235,
+        "raw": "def parse_pairs(s):\n    pairs = s.split(';')\n    result = {}\n    for pair in pairs:\n        key, value = pair.split('=', 1)\n        try:\n            result[key] = int(value)\n        except ValueError:\n            pass\n    return result",
+        "retried": false,
+        "tokens": 56
+      },
+      {
+        "task": "balanced",
+        "ok": 4,
+        "of": 4,
+        "err": null,
+        "chars": 355,
+        "raw": "def balanced(s):\n    stack = []\n    for char in s:\n        if char in '([{':\n            stack.append(char)\n        elif char in ')]}':\n            if not stack or (char == ')' and stack[-1] != '(') or (char == ']' and stack[-1] != '[') or (char == '}' and stack[-1] != '{'):\n                return False\n            stack.pop()\n    return len(stack) == 0",
+        "retried": false,
+        "tokens": 96
+      },
+      {
+        "task": "merge_intervals",
+        "ok": 3,
+        "of": 3,
+        "err": null,
+        "chars": 314,
+        "raw": "def merge(intervals):\n    if not intervals:\n        return []\n    intervals.sort()\n    result = [intervals[0]]\n    for interval in intervals[1:]:\n        if result[-1][1] >= interval[0]:\n            result[-1][1] = max(result[-1][1], interval[1])\n        else:\n            result.append(interval)\n    return result",
+        "retried": false,
+        "tokens": 78
+      },
+      {
+        "task": "dedupe",
+        "ok": 3,
+        "of": 3,
+        "err": null,
+        "chars": 492,
+        "raw": "def dedupe(xs):\n    seen = set()\n    result = []\n    for x in xs:\n        if not isinstance(x, (list, tuple)):\n            if x not in seen:\n                seen.add(x)\n                result.append(x)\n        else:\n            # For unhashable items like lists, use a tuple of the list's elements\n            # as a hashable representation\n            tuple_x = tuple(x)\n            if tuple_x not i",
+        "retried": false,
+        "tokens": 108
+      },
+      {
+        "task": "fmt_bytes",
+        "ok": 3,
+        "of": 3,
+        "err": null,
+        "chars": 289,
+        "raw": "def fmt_bytes(n):\n    if n < 1024:\n        return f\"{n:.1f} B\"\n    elif n < 1024**2:\n        return f\"{n/1024:.1f} KB\"\n    elif n < 1024**3:\n        return f\"{n/(1024**2):.1f} MB\"\n    elif n < 1024**4:\n        return f\"{n/(1024**3):.1f} GB\"\n    else:\n        return f\"{n/(1024**4):.1f} TB\"",
+        "retried": false,
+        "tokens": 139
+      },
+      {
+        "task": "rotate",
+        "ok": 3,
+        "of": 3,
+        "err": null,
+        "chars": 181,
+        "raw": "def rotate(m):\n    n = len(m)\n    result = [[0] * n for _ in range(n)]\n    for i in range(n):\n        for j in range(n):\n            result[j][n - 1 - i] = m[i][j]\n    return result",
+        "retried": false,
+        "tokens": 59
+      }
+    ],
+    "json": {
+      "problems": [],
+      "raw": "{\"name\": \"atlas\", \"count\": 3, \"tags\": [\"cloud\", \"database\"], \"ok\": true}"
+    },
+    "format": {
+      "single_word": {
+        "ok": false,
+        "got": "ready"
+      },
+      "four_lines": {
+        "ok": true,
+        "n": 4,
+        "got": [
+          "red",
+          "blue",
+          "green",
+          "yellow"
+        ]
+      }
+    },
+    "needle": {
+      "ok": true,
+      "got": "zx-4471",
+      "prompt_chars": 17194
+    }
+  },
+  "meta": {
+    "err": "unknown url type: 'shim/api/show'"
+  },
+  "label": "GGUF q4_K_M + LoRA v1+v2, full gate v2"
+}

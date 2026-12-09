@@ -58,12 +58,33 @@ jobs:
       - name: Resolve the range this push or PR introduced
         id: rng
         env:
+          # `gh api` needs a token. The default Actions token with contents:read
+          # is enough for the compare endpoint.
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             event_base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
+            # The base branch keeps moving after a PR branches off it, so a stale
+            # branch diffs as if it deleted everything main added meanwhile.
+            # PR #1549 (1607 commits behind) reported 14 protected "deletions" it
+            # never touched. Diff from the merge base instead: that range is the
+            # PR's own diff, so a real deletion on the branch is still caught.
+            if [ -z "${base//0/}" ] || [ -z "${head//0/}" ]; then
+              echo "::warning::base or head is the all-zero sha; keeping the range unresolved"
+            else
+              mb="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${base}...${head}" --jq .merge_base_commit.sha 2>/dev/null || true)"
+              if [ -n "${mb:-}" ]; then
+                echo "merge base of ${base} and ${head} is ${mb}"
+                base="$mb"
+              else
+                # A fork head sha is not a commit of this repo, so compare 404s;
+                # a force-pushed base can do the same. Keep the old behaviour and
+                # say so out loud rather than diffing a range nobody intended.
+                echo "::warning::could not resolve the merge base of ${base} and ${head}; diffing from the base branch tip"
+              fi
+            fi
           else
             event_base="${{ github.event.before }}"
             head="${{ github.event.after }}"
