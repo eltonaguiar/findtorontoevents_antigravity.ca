@@ -150,3 +150,61 @@ published `net_pct` because `gross_pct` is stamped as `net + 0.10`.
 cycle 87): CRYPTO +3.889 t22.52, EQUITY +1.375 t18.08, ETF +0.691 t17.63, COMMODITY +0.591
 t3.42, PENNY +0.563 t2.09, MEMECOIN +3.993 t3.46, FUTURES +0.095 t3.35, BOND +0.061 t1.57,
 OPTIONS +0.219 t0.80, FOREX −0.016 t−0.90.
+
+
+## Cycle 89 (2026-12-09 07:2xZ) — (k): a pair fill whose leg keys ARE the instrument names
+
+**(p)/(q) remain blocked upstream, and the blocker is now visible.** Run `48237612512`
+(head `4ff59832ed`, the PC-09 9.4 canon + cycle-83 `legs[]` + cycle-85 `dsr_gate`) did the
+whole job correctly: checkout 06:14Z, "Run exploration" **success** 07:04:51Z, "Freshness +
+anchor gates" **success** 07:04:59Z. It has then sat in **"Commit updates" since 07:04:59Z**
+— 55+ minutes inside a step whose own `MAX_TOTAL_SECONDS` budget is **480 s** — and
+`origin/main`'s hub is still `generated_at 2026-12-08T12:15:39Z` (19 h). A cancel request
+submitted at 07:32Z had not taken effect 10 minutes later, i.e. the runner stopped
+reporting rather than looping inside a git command. So `evidence.dsr_gate` (KYT-04,
+HEN-TAC-CRY-VOLBRK), `evidence.multi_leg` (4 → 5 rows) and `legs_px` are **generated and
+not published**. Measured on `origin/main` at 07:30Z: `dsr_gate` 0 rows, `multi_leg` 0 rows,
+so both stay open. Run `48252801810` was dispatched on `2b45eea5` (which contains this
+cycle's commit) and is queued behind the wedged run's concurrency group.
+
+**(k) was two different numbers wearing one label.** The frozen hub publishes 7,243/106,785
+unpriced fills (6.78 %) across 29 rows. Running the CURRENT generator over the same rows
+in-process gives **6,483** — the published figure is stale, not a live defect. Of the
+residue, **6,408 have no price column at all** (CH-A2 1,602, FX-05 933, CM-02 894, OP-10
+518, FX_CARRY_LONG_HIGH_YIELD 414, CR_BTC_DOMINANCE_ROTATION 335, BOND_CREDIT_MOMENTUM 254,
+E1-MIMO 169, BOND_RATE_ANTICIPATION 156, OP-01-PROXY 138, …: date + `net_pct` only, so no
+fill can be re-priced without re-running the engine against a panel) and 4 rows were
+leg-priced. The honest split is **"no price column"**, not "unpriced".
+
+**The fixable remainder was a key-shape gap.** `HERMES-CRYPTO-ETHBTC-RATIO-MR` (75 fills)
+ships both legs' prices as **`entry_btc`/`exit_btc` + `entry_eth`/`exit_eth`** with
+`side: LONG_BTC_SHORT_ETH`. `_LEG_PX_KEY` requires a `_price`/`_px` suffix, so both legs
+were invisible and the row published `price_coverage.n_priced = 0` — it had every leg's
+price.
+
+**Fix (`tools/strategy_hub.py`).** `_leg_price_families()` now also reads
+`entry_<tok>` / `exit_<tok>` for tokens the fill's **own** `side`/`position` label names
+(new `_leg_label_tokens()`). Never guessed: an unlabelled key stays unresolved, and the
+label whitelist is what keeps `entry_date` / `entry_ts` out (proved by test).
+
+**Measured, both ways, on the real 296-row hub** (in-process A/B, HEAD vs patched):
+
+* `0` status/stat differences on all 296 rows (n / mean / PF / t identical) — the change is
+  inert on every row that does not carry label-named leg keys.
+* leg-priced rows **4 → 5**; leg-priced fills **760 → 835**; unpriced fills
+  **7,243 → 6,408** (6.78 % → 6.00 %).
+* ETHBTC: `75/75` fills reproduce the row's own return at `equal_full_notional`,
+  max |residual| `0.0001 pp`; legs `BTC` LONG / `ETH` SHORT, e.g. entry 8812.4814 → 9316.6299
+  (+5.7208 %) against ETH 166.3328 → 175.0503 (SHORT −5.241 %), gross +0.479839 %.
+* `tests/test_multi_leg_ledger.py`: **+4 cases → 13 passed** (label-named keys are legs;
+  unlabelled keys are not; `entry_price` is a single instrument, not a leg; date columns can
+  never become families).
+
+**Proof per class** (`diag/proof_per_class_cycle89.json`; per-row stats then class
+aggregation, no pooled NAV): FUTURES 18 rows/24,236 fills median row mean +0.083 t1.07
+(5 rows t≥2); FOREX 25/19,483 −0.025 t−0.25 (2); CRYPTO 38/17,511 +2.757 t2.39 (23);
+ETF 35/16,070 +0.734 t2.78 (28); EQUITY 41/13,202 +1.066 t2.48 (24); BOND 36/6,025 +0.023
+t0.29 (1); COMMODITY 20/4,241 +0.612 t0.77 (3); PENNY 8/4,165 +0.275 t0.37 (2); OPTIONS
+8/1,234 −0.166 t−0.30 (1); MEMECOIN 8/618 +2.382 t1.50 (3). Worst per-ROW compounded
+drawdowns exceed −100 % on several rows (compounding levered legs), which is why the class
+table reports medians. No statistic and no gate was touched.
