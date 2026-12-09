@@ -1,32 +1,88 @@
 {
  "protocol": "panel-freshness/v1",
- "generated_at": "2026-12-09T10:33:20Z",
+ "generated_at": "2026-12-09T13:26:59Z",
  "invariant": "max(exit_ts) per row and per (row, symbol) must never decrease between regens",
  "previous": {
   "source": "git:HEAD",
-  "generated_at": "2026-12-09T08:31:26.348654+00:00",
+  "generated_at": "2026-12-09T10:32:28.953076+00:00",
   "rows": 296
  },
  "current": {
   "path": "docs/strategy_hub/strategies_hub.json",
-  "generated_at": "2026-12-09T10:32:28.953076+00:00",
+  "generated_at": "2026-12-09T13:26:21.989503+00:00",
   "rows": 296
  },
- "verdict": "PASS",
- "regressions": [],
+ "verdict": "REGRESSION",
+ "regressions": [
+  {
+   "row": "FU-06-V1",
+   "symbol": null,
+   "kind": "row_emptied",
+   "previous": "2026-12-04",
+   "current": null,
+   "n_previous": 151,
+   "n_current": 0,
+   "message": "row kept no dated exits at all"
+  }
+ ],
  "allowed": [],
  "allowances": [],
  "incident": {
-  "closed_trades_lost": 0,
+  "closed_trades_lost": 151,
   "closed_trades_redated": 0,
   "closed_trades_redated_later": 0,
-  "rows_affected": [],
-  "lost_by_row": {},
+  "rows_affected": [
+   "FU-06-V1"
+  ],
+  "lost_by_row": {
+   "FU-06-V1": 151
+  },
   "redated_by_row": {},
-  "lost": [],
+  "lost": [
+   {
+    "row": "FU-06-V1",
+    "symbol": "CL=F",
+    "entry_ts": "2022-05-06",
+    "exit_ts": "2022-05-10",
+    "exit_reason": "STOP",
+    "count": 1
+   },
+   {
+    "row": "FU-06-V1",
+    "symbol": "CL=F",
+    "entry_ts": "2022-05-16",
+    "exit_ts": "2022-06-13",
+    "exit_reason": "TIME",
+    "count": 1
+   },
+   {
+    "row": "FU-06-V1",
+    "symbol": "CL=F",
+    "entry_ts": "2022-06-15",
+    "exit_ts": "2022-06-17",
+    "exit_reason": "STOP",
+    "count": 1
+   },
+   {
+    "row": "FU-06-V1",
+    "symbol": "CL=F",
+    "entry_ts": "2022-08-25",
+    "exit_ts": "2022-08-31",
+    "exit_reason": "STOP",
+    "count": 1
+   },
+   {
+    "row": "FU-06-V1",
+    "symbol": "CL=F",
+    "entry_ts": "2022-10-04",
+    "exit_ts": "2022-10-31",
+    "exit_reason": "TIME",
+    "count": 1
+   }
+  ],
   "redated": [],
   "redated_later": [],
-  "truncated": false
+  "truncated": true
  },
  "row_max_exit": {
   "CR-01": {
@@ -2500,28 +2556,11 @@
    "status": "CANDIDATE"
   },
   "FU-06-V1": {
-   "n": 151,
-   "n_dated": 151,
-   "max_exit": "2026-12-04",
-   "symbols": {
-    "CL=F": {
-     "n": 37,
-     "max_exit": "2026-12-04"
-    },
-    "GC=F": {
-     "n": 37,
-     "max_exit": "2026-09-01"
-    },
-    "HG=F": {
-     "n": 40,
-     "max_exit": "2026-10-30"
-    },
-    "NG=F": {
-     "n": 37,
-     "max_exit": "2026-10-12"
-    }
-   },
-   "status": "ACCUMULATING"
+   "n": 0,
+   "n_dated": 0,
+   "max_exit": null,
+   "symbols": {},
+   "status": "OBSERVE"
   },
   "KYT-01": {
    "n": 289,
@@ -5600,7 +5639,7 @@
  },
  "panel": {
   "panel_dir": "data/cache/hub_scan",
-  "generated_at": "2026-12-09T10:33:20Z",
+  "generated_at": "2026-12-09T13:26:59Z",
   "panel_max": "2026-12-09",
   "files": 40,
   "symbols": {
@@ -5619,8 +5658,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 1308862,
-    "mtime_utc": "2026-12-09T10:15:29Z",
+    "bytes": 1308876,
+    "mtime_utc": "2026-12-09T13:14:11Z",
     "symbol": "AAPL",
     "sessions_behind": 1,
     "stale": true
@@ -5641,7 +5680,7 @@
     ],
     "convention": "ohlc",
     "bytes": 391436,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "ADA-USD",
     "sessions_behind": 5,
     "stale": true
@@ -5662,7 +5701,7 @@
     ],
     "convention": "ohlc",
     "bytes": 631722,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "AGG",
     "sessions_behind": 5,
     "stale": true
@@ -5683,7 +5722,7 @@
     ],
     "convention": "ohlc",
     "bytes": 574142,
-    "mtime_utc": "2026-12-09T10:15:32Z",
+    "mtime_utc": "2026-12-09T13:14:14Z",
     "symbol": "AUDUSD=X",
     "sessions_behind": 0,
     "stale": false
@@ -5704,7 +5743,7 @@
     ],
     "convention": "ohlc",
     "bytes": 256214,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "AVAX-USD",
     "sessions_behind": 5,
     "stale": true
@@ -5725,7 +5764,7 @@
     ],
     "convention": "ohlc",
     "bytes": 370319,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "BNB-USD",
     "sessions_behind": 5,
     "stale": true
@@ -5746,7 +5785,7 @@
     ],
     "convention": "ohlc",
     "bytes": 443222,
-    "mtime_utc": "2026-12-09T10:15:32Z",
+    "mtime_utc": "2026-12-09T13:14:14Z",
     "symbol": "BTC-USD",
     "sessions_behind": 0,
     "stale": false
@@ -5766,8 +5805,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 693098,
-    "mtime_utc": "2026-12-09T10:15:33Z",
+    "bytes": 693096,
+    "mtime_utc": "2026-12-09T13:14:16Z",
     "symbol": "CL_F",
     "sessions_behind": 0,
     "stale": false
@@ -5788,7 +5827,7 @@
     ],
     "convention": "ohlc",
     "bytes": 445183,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "COPX",
     "sessions_behind": 5,
     "stale": true
@@ -5809,7 +5848,7 @@
     ],
     "convention": "ohlc",
     "bytes": 544788,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "DBA",
     "sessions_behind": 5,
     "stale": true
@@ -5829,8 +5868,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 407648,
-    "mtime_utc": "2026-12-09T10:15:33Z",
+    "bytes": 407644,
+    "mtime_utc": "2026-12-09T13:14:16Z",
     "symbol": "DOGE-USD",
     "sessions_behind": 0,
     "stale": false
@@ -5851,7 +5890,7 @@
     ],
     "convention": "ohlc",
     "bytes": 369334,
-    "mtime_utc": "2026-12-09T10:15:36Z",
+    "mtime_utc": "2026-12-09T13:14:20Z",
     "symbol": "ES_F",
     "sessions_behind": 0,
     "stale": false
@@ -5871,8 +5910,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 367248,
-    "mtime_utc": "2026-12-09T10:15:32Z",
+    "bytes": 367268,
+    "mtime_utc": "2026-12-09T13:14:15Z",
     "symbol": "ETH-USD",
     "sessions_behind": 0,
     "stale": false
@@ -5892,8 +5931,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 637774,
-    "mtime_utc": "2026-12-09T10:15:31Z",
+    "bytes": 637776,
+    "mtime_utc": "2026-12-09T13:14:13Z",
     "symbol": "EURUSD=X",
     "sessions_behind": 0,
     "stale": false
@@ -5914,7 +5953,7 @@
     ],
     "convention": "ohlc",
     "bytes": 638724,
-    "mtime_utc": "2026-12-09T10:15:31Z",
+    "mtime_utc": "2026-12-09T13:14:13Z",
     "symbol": "GBPUSD=X",
     "sessions_behind": 0,
     "stale": false
@@ -5934,8 +5973,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 604147,
-    "mtime_utc": "2026-12-09T10:15:33Z",
+    "bytes": 604148,
+    "mtime_utc": "2026-12-09T13:14:16Z",
     "symbol": "GC_F",
     "sessions_behind": 0,
     "stale": false
@@ -5956,7 +5995,7 @@
     ],
     "convention": "ohlc",
     "bytes": 605013,
-    "mtime_utc": "2026-12-09T10:15:27Z",
+    "mtime_utc": "2026-12-09T13:14:08Z",
     "symbol": "GLD",
     "sessions_behind": 1,
     "stale": true
@@ -5976,8 +6015,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 705838,
-    "mtime_utc": "2026-12-09T10:15:34Z",
+    "bytes": 705837,
+    "mtime_utc": "2026-12-09T13:14:17Z",
     "symbol": "HG_F",
     "sessions_behind": 0,
     "stale": false
@@ -5997,8 +6036,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 522863,
-    "mtime_utc": "2026-12-09T10:15:28Z",
+    "bytes": 522818,
+    "mtime_utc": "2026-12-09T13:14:09Z",
     "symbol": "HYG",
     "sessions_behind": 1,
     "stale": true
@@ -6018,8 +6057,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 657639,
-    "mtime_utc": "2026-12-09T10:15:29Z",
+    "bytes": 657619,
+    "mtime_utc": "2026-12-09T13:14:10Z",
     "symbol": "IEF",
     "sessions_behind": 1,
     "stale": true
@@ -6039,8 +6078,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 567895,
-    "mtime_utc": "2026-12-09T10:15:36Z",
+    "bytes": 567958,
+    "mtime_utc": "2026-12-09T13:14:21Z",
     "symbol": "IWC",
     "sessions_behind": 1,
     "stale": true
@@ -6060,8 +6099,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 718140,
-    "mtime_utc": "2026-12-09T10:15:27Z",
+    "bytes": 718220,
+    "mtime_utc": "2026-12-09T13:14:08Z",
     "symbol": "IWM",
     "sessions_behind": 1,
     "stale": true
@@ -6082,7 +6121,7 @@
     ],
     "convention": "ohlc",
     "bytes": 376693,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "LINK-USD",
     "sessions_behind": 5,
     "stale": true
@@ -6102,8 +6141,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 666957,
-    "mtime_utc": "2026-12-09T10:15:28Z",
+    "bytes": 666852,
+    "mtime_utc": "2026-12-09T13:14:10Z",
     "symbol": "LQD",
     "sessions_behind": 1,
     "stale": true
@@ -6124,7 +6163,7 @@
     ],
     "convention": "ohlc",
     "bytes": 499521,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "LTC-USD",
     "sessions_behind": 5,
     "stale": true
@@ -6144,8 +6183,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 1062497,
-    "mtime_utc": "2026-12-09T10:15:30Z",
+    "bytes": 1062615,
+    "mtime_utc": "2026-12-09T13:14:12Z",
     "symbol": "MSFT",
     "sessions_behind": 1,
     "stale": true
@@ -6165,8 +6204,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 713596,
-    "mtime_utc": "2026-12-09T10:15:34Z",
+    "bytes": 713595,
+    "mtime_utc": "2026-12-09T13:14:17Z",
     "symbol": "NG_F",
     "sessions_behind": 0,
     "stale": false
@@ -6186,8 +6225,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 809828,
-    "mtime_utc": "2026-12-09T10:15:30Z",
+    "bytes": 809759,
+    "mtime_utc": "2026-12-09T13:14:12Z",
     "symbol": "NVDA",
     "sessions_behind": 1,
     "stale": true
@@ -6207,8 +6246,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 743379,
-    "mtime_utc": "2026-12-09T10:15:26Z",
+    "bytes": 743388,
+    "mtime_utc": "2026-12-09T13:14:07Z",
     "symbol": "QQQ",
     "sessions_behind": 1,
     "stale": true
@@ -6228,8 +6267,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 646951,
-    "mtime_utc": "2026-12-09T10:15:29Z",
+    "bytes": 646781,
+    "mtime_utc": "2026-12-09T13:14:11Z",
     "symbol": "SHY",
     "sessions_behind": 1,
     "stale": true
@@ -6249,8 +6288,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 690512,
-    "mtime_utc": "2026-12-09T10:15:34Z",
+    "bytes": 690510,
+    "mtime_utc": "2026-12-09T13:14:18Z",
     "symbol": "SI_F",
     "sessions_behind": 0,
     "stale": false
@@ -6270,8 +6309,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 276645,
-    "mtime_utc": "2026-12-09T10:15:32Z",
+    "bytes": 276644,
+    "mtime_utc": "2026-12-09T13:14:15Z",
     "symbol": "SOL-USD",
     "sessions_behind": 0,
     "stale": false
@@ -6292,7 +6331,7 @@
     ],
     "convention": "ohlc",
     "bytes": 2663907,
-    "mtime_utc": "2026-12-09T10:15:36Z",
+    "mtime_utc": "2026-12-09T13:14:20Z",
     "symbol": "SPX",
     "sessions_behind": 1,
     "stale": true
@@ -6312,8 +6351,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 856771,
-    "mtime_utc": "2026-12-09T10:15:26Z",
+    "bytes": 856645,
+    "mtime_utc": "2026-12-09T13:14:07Z",
     "symbol": "SPY",
     "sessions_behind": 1,
     "stale": true
@@ -6333,8 +6372,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 663031,
-    "mtime_utc": "2026-12-09T10:15:27Z",
+    "bytes": 663011,
+    "mtime_utc": "2026-12-09T13:14:09Z",
     "symbol": "TLT",
     "sessions_behind": 1,
     "stale": true
@@ -6354,8 +6393,8 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 814763,
-    "mtime_utc": "2026-12-09T10:15:31Z",
+    "bytes": 814761,
+    "mtime_utc": "2026-12-09T13:14:14Z",
     "symbol": "USDJPY=X",
     "sessions_behind": 0,
     "stale": false
@@ -6376,7 +6415,7 @@
     ],
     "convention": "ohlc",
     "bytes": 532890,
-    "mtime_utc": "2026-12-09T10:15:35Z",
+    "mtime_utc": "2026-12-09T13:14:19Z",
     "symbol": "VIX3M",
     "sessions_behind": 1,
     "stale": true
@@ -6397,7 +6436,7 @@
     ],
     "convention": "ohlc",
     "bytes": 964397,
-    "mtime_utc": "2026-12-09T10:15:35Z",
+    "mtime_utc": "2026-12-09T13:14:18Z",
     "symbol": "VIX",
     "sessions_behind": 0,
     "stale": false
@@ -6418,7 +6457,7 @@
     ],
     "convention": "ohlc",
     "bytes": 236001,
-    "mtime_utc": "2026-12-09T10:15:35Z",
+    "mtime_utc": "2026-12-09T13:14:19Z",
     "symbol": "VXX",
     "sessions_behind": 1,
     "stale": true
@@ -6439,7 +6478,7 @@
     ],
     "convention": "ohlc",
     "bytes": 387886,
-    "mtime_utc": "2026-12-09T10:15:08Z",
+    "mtime_utc": "2026-12-09T13:13:52Z",
     "symbol": "XRP-USD",
     "sessions_behind": 5,
     "stale": true
