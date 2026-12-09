@@ -86,7 +86,7 @@ jobs:
             cd /mnt/e/findtorontoevents_antigravity.ca || cd ~/repo
             
             # Pull latest
-            git pull origin main
+            timeout -k 10 75 git pull origin main
             
             # Run scanner
             cd alpha_engine
@@ -98,7 +98,7 @@ jobs:
             git diff --cached --quiet || git commit -m 'ALPHA ENGINE [WSL Direct] - $timestamp [skip ci]'
             # Commit-first-then-rebase pattern (replaces naive commit→push)
             for i in 1 2 3 4 5; do
-              git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+              timeout -k 10 75 git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
                 echo "Rebase failed on attempt $i"
                 git rebase --abort 2>/dev/null || true
                 sleep $((i * 5))
@@ -149,7 +149,7 @@ jobs:
 
       - name: Set up Python (cloud)
         if: runner.os != 'Windows'
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'

@@ -44,7 +44,7 @@ on:
         options: ["true", "false"]
   schedule:
     # Daily 05:41 UTC. Off the hour to avoid the cron storm at :00.
-    - cron: "41 5 * * *"
+    - cron: "3 5 * * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 

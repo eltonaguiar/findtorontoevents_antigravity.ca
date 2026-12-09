@@ -28,6 +28,15 @@ import os
 import sys
 import urllib.request
 
+try:  # run as a script: tools/ is on sys.path
+    from panel_paths import PANEL as PANEL_DIR
+    from panel_paths import candidates as panel_candidates
+    from panel_paths import panel_file
+except ImportError:  # imported as a package (tests do `from tools import unblock_rules`)
+    from tools.panel_paths import PANEL as PANEL_DIR
+    from tools.panel_paths import candidates as panel_candidates
+    from tools.panel_paths import panel_file
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRED = os.path.join(ROOT, "data", "cache", "fred")
 FUND = os.path.join(ROOT, "data", "cache", "funding")
@@ -151,7 +160,7 @@ def r_cr01():
         prints = json.load(fh)
     kl = crypto_klines()
     if not prints or not kl:
-        return []
+        raise ValueError("Binance funding prints / spot klines unavailable")
     fund = {int(x["fundingTime"]): float(x["fundingRate"]) for x in prints}
     bars = [(int(k[0]), float(k[1]), float(k[4])) for k in kl]  # open time, open, close
     trades, i = [], 0
@@ -191,7 +200,7 @@ def r_cr08():
         prints = json.load(fh)
     kl = crypto_klines()
     if not prints or not kl:
-        return []
+        raise ValueError("Binance funding prints / spot klines unavailable")
     spot = {int(k[0]): float(k[4]) for k in kl}
     times = sorted(spot)
     if not times:
@@ -218,24 +227,88 @@ def r_cr08():
 
 
 # -------------------------------------------------------------------- bond
-def tlt_bars():
-    p = os.path.join(ROOT, "data", "cache", "hub_scan", "TLT_1d.csv")
-    if not os.path.exists(p):
-        return []
+def _as_date(v):
+    """ISO day from a panel/WRDS-style stamp (`2005-05-19 04:00:00` -> `2005-05-19`).
+
+    Macro series are keyed by day, the panel carries a midnight timestamp; without
+    this every FRED lookup misses and the rule reports n=0 as if there were no
+    signal.
+    """
+    s = str(v or "").strip()
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        return s[:10]
+    return None
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def panel_bars(sym):
+    """(day, entry_px, exit_px) bars for `sym`, resolved through tools/panel_paths.py.
+
+    Two spellings of one instrument can live in data/cache/hub_scan (see the
+    module docstring of tools/panel_paths.py: EURUSD=X vs EURUSD_X had 5,971 rows
+    against 1,300 and the short one silently ate the in-sample period). Resolve by
+    row count instead of building the filename here.
+
+    Columns are read case-insensitively: the yfinance cron writes
+    `Date,Adj Close,close,high,low,open,volume`, the close-only backfill writes
+    `date,close`. A file without `open` trades close-to-close instead of raising.
+
+    Raises when the panel cannot supply the symbol: a missing feed is a data
+    block the hub has to see, not an empty measurement reported as n=0.
+    """
+    p = panel_file(sym)
+    if not p:
+        raise FileNotFoundError(
+            "no file for %s under %s (tried %s)"
+            % (sym, PANEL_DIR,
+               ", ".join(os.path.basename(c) for c in panel_candidates(sym))))
     out = []
     with open(p, newline="") as fh:
         for r in csv.DictReader(fh):
-            out.append((r["Date"], float(r["open"]), float(r["close"])))
+            row = {str(k).strip().lower(): v for k, v in r.items()}
+            day, close = _as_date(row.get("date")), _num(row.get("close"))
+            if day is None or close is None:
+                continue
+            open_px = _num(row.get("open"))
+            out.append((day, close if open_px is None else open_px, close))
     out.sort()
+    if len(out) < 2:
+        raise ValueError("panel file %s carries %d usable date/close rows"
+                         % (os.path.basename(p), len(out)))
     return out
+
+
+def tlt_bars():
+    return panel_bars("TLT")
+
+
+def _require_overlap(bars, series, label):
+    """Refuse to measure a rule whose panel and macro series never line up.
+
+    Empty or date-format-mismatched inputs used to surface as n=0, which reads on
+    the hub like "no signal" rather than "no data".
+    """
+    if not series:
+        raise ValueError("%s is empty" % label)
+    have = {d for d, _o, _c in bars}
+    common = have.intersection(series)
+    if not common:
+        raise ValueError(
+            "%s shares no date with the panel (%s..%s vs %s..%s) - date formats differ"
+            % (label, min(have), max(have), min(series), max(series)))
 
 
 def r_bd02():
     """curve_steepener: 2s10s < 50bps -> long TLT (steepener proxy), else short-duration."""
     curve = fred_series("T10Y2Y")
     bars = tlt_bars()
-    if not curve or not bars:
-        return []
+    _require_overlap(bars, curve, "T10Y2Y")
     trades, i = [], 0
     while i < len(bars) - 22:
         d, o, c = bars[i]
@@ -257,8 +330,7 @@ def r_bd04():
     """tips_breakeven: 5y breakeven < 2% and rising -> long TIP (proxy: TLT, TIP not cached)."""
     be = fred_series("T10YIE")
     bars = tlt_bars()
-    if not be or not bars:
-        return []
+    _require_overlap(bars, be, "T10YIE")
     keys = sorted(be)
     prev = {keys[i]: be[keys[i - 1]] for i in range(1, len(keys))}
     trades, i = [], 0
@@ -278,8 +350,7 @@ def r_bd08():
     """carry_roll_down: 10y-2y > 100bps -> long TLT (roll-down proxy), monthly."""
     curve = fred_series("T10Y2Y")
     bars = tlt_bars()
-    if not curve or not bars:
-        return []
+    _require_overlap(bars, curve, "T10Y2Y")
     trades, i = [], 0
     while i < len(bars) - 22:
         d, o, c = bars[i]
@@ -297,8 +368,7 @@ def r_bd10():
     """fed_funds_divergence: market path vs Fed - proxy: 2y yield 20d move fade, monthly."""
     two = fred_series("DGS2")
     bars = tlt_bars()
-    if not two or not bars:
-        return []
+    _require_overlap(bars, two, "DGS2")
     keys = sorted(two)
     chg = {keys[i]: two[keys[i]] - two[keys[i - 20]] for i in range(20, len(keys))}
     trades, i = [], 0
@@ -324,14 +394,8 @@ def real_yield():
 def r_cm04():
     """gold_real_yield_inverse: 10y real yield 20d change < -20bps -> long GC 1 month."""
     ry = real_yield()
-    p = os.path.join(ROOT, "data", "cache", "hub_scan", "GC_F_1d.csv")
-    if not ry or not os.path.exists(p):
-        return []
-    bars = []
-    with open(p, newline="") as fh:
-        for r in csv.DictReader(fh):
-            bars.append((r["Date"], float(r["open"]), float(r["close"])))
-    bars.sort()
+    bars = panel_bars("GC=F")
+    _require_overlap(bars, ry, "DFII10")
     keys = sorted(ry)
     chg = {keys[i]: ry[keys[i]] - ry[keys[i - 20]] for i in range(20, len(keys))}
     trades, i = [], 0
@@ -358,46 +422,90 @@ RULES = [
 ]
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--no-fetch", action="store_true")
-    args = ap.parse_args()
+def _strategy_row(rid, cls, name, note, status, evidence, error=None):
+    row = {
+        "id": rid, "name": name, "asset_class": cls, "side": "LONG",
+        "status": status,
+        "rule": name + (" [" + note + "]" if note else ""),
+        "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
+        "cost_bps_rt": COST_BPS.get(cls, 10), "hold": "per registry",
+        "required_n": 100,
+        "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
+        "evidence": evidence,
+        "code_path": "tools/unblock_rules.py",
+        "source_doc": "research/theory_registry_2026_12_03.py",
+        "bucket": cls,
+        "last_marked_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+    }
+    if error is not None:
+        row["error"] = error
+    return row
+
+
+def _rule_result(rid, cls, name, note, fn):
+    """One rule's ledger entry and hub row. A rule that cannot measure still gets a row.
+
+    The failure used to be a stdout line plus `continue`, so the committed artifact
+    carried three rows where the tool declares seven and nothing downstream could
+    tell a vanished rule from a rule that was never written. A rule that cannot
+    measure is data: status BLOCKED_ON_DATA, n=0, and the exception text.
+    """
+    try:
+        trades = fn()
+    except Exception as e:  # noqa: BLE001 - the row must survive the exception
+        error = "%s: %s" % (type(e).__name__, e)
+        entry = {"asset_class": cls, "name": name, "note": note,
+                 "status": "BLOCKED_ON_DATA", "error": error, "stats": stats([])}
+        evidence = {"n": 0, "mean_net_pct": None, "t": None, "pf": None, "wr": None,
+                    "window": "no data", "trades": [], "error": error}
+        print(f"  {rid:6s} BLOCKED_ON_DATA {error}")
+        return entry, _strategy_row(rid, cls, name, note, "BLOCKED_ON_DATA", evidence,
+                                    error=error)
+
+    trades.sort(key=lambda r: r["entry_ts"])
+    st = stats(trades)
+    entry = {"asset_class": cls, "name": name, "note": note, "status": "OBSERVE",
+             "error": None, "stats": st, "trades": trades}
+    evidence = {"n": st["n"], "mean_net_pct": st["mean_net_pct"], "t": st["t"],
+                "pf": st["pf"], "wr": st["wr"],
+                "window": (f"{trades[0]['entry_ts']}..{trades[-1]['exit_ts']}"
+                           if trades else "no trades"),
+                "trades": trades}
+    print(f"  {rid:6s} {cls:9s} n={st['n']:4d} mean={str(st['mean_net_pct']):>9s} "
+          f"t={str(st['t']):>6s} pf={str(st['pf']):>5s} wr={str(st['wr']):>5s}")
+    return entry, _strategy_row(rid, cls, name, note, "OBSERVE", evidence)
+
+
+def run_rules(rules=None):
+    """Measure every declared rule; returns (ledger document, submission rows).
+
+    Invariant, enforced below and asserted in tests: len(doc["rules"]) == len(rules).
+    """
+    rules = RULES if rules is None else rules
     doc = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
            "protocol": "strategy-record/v1", "tier": "BACKTEST",
            "engine": "tools/unblock_rules.py",
            "note": "Rules that were BLOCKED_ON_DATA measured on free public feeds "
-                   "(Binance funding, FRED yield curve). Proxies are named per rule.",
+                   "(Binance funding, FRED yield curve, hub_scan daily panel). "
+                   "Proxies are named per rule; a rule that cannot measure is kept "
+                   "as BLOCKED_ON_DATA with its error instead of being dropped.",
            "rules": {}}
     strategies = []
-    for rid, cls, name, note, fn in RULES:
-        try:
-            trades = fn()
-        except Exception as e:
-            print(f"  {rid:6s} ERROR {type(e).__name__}: {e}")
-            continue
-        trades.sort(key=lambda r: r["entry_ts"])
-        st = stats(trades)
-        doc["rules"][rid] = {"asset_class": cls, "name": name, "note": note,
-                             "stats": st, "trades": trades}
-        print(f"  {rid:6s} {cls:9s} n={st['n']:4d} mean={str(st['mean_net_pct']):>9s} "
-              f"t={str(st['t']):>6s} pf={str(st['pf']):>5s} wr={str(st['wr']):>5s}")
-        strategies.append({
-            "id": rid, "name": name, "asset_class": cls, "side": "LONG",
-            "status": "OBSERVE",
-            "rule": name + (" [" + note + "]" if note else ""),
-            "data_source": "Binance funding / FRED yield curve (free, cached)",
-            "cost_bps_rt": COST_BPS.get(cls, 10), "hold": "per registry",
-            "required_n": 100,
-            "falsifier": "mean net <= 0 at n>=100, or PF < 0.8 at n>=100",
-            "evidence": {"n": st["n"], "mean_net_pct": st["mean_net_pct"], "t": st["t"],
-                         "pf": st["pf"],
-                         "window": (f"{trades[0]['entry_ts']}..{trades[-1]['exit_ts']}" if trades else "no trades"),
-                         "trades": trades},
-            "code_path": "tools/unblock_rules.py",
-            "source_doc": "research/theory_registry_2026_12_03.py",
-            "bucket": cls,
-            "last_marked_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        })
+    for rid, cls, name, note, fn in rules:
+        entry, strategy = _rule_result(rid, cls, name, note, fn)
+        doc["rules"][rid] = entry
+        strategies.append(strategy)
+    if len(doc["rules"]) != len(rules):
+        raise RuntimeError("emitted %d rule rows for %d declared rules"
+                           % (len(doc["rules"]), len(rules)))
+    return doc, strategies
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-fetch", action="store_true")
+    ap.parse_args()  # accepted for CLI compatibility; feeds are cached on first fetch
+    doc, strategies = run_rules()
     os.makedirs(os.path.dirname(OUT_LEDGER), exist_ok=True)
     with open(OUT_LEDGER, "w") as fh:
         json.dump(doc, fh, indent=1)
@@ -411,6 +519,7 @@ def main():
         json.dump(sub, fh, indent=2)
     print("wrote", OUT_LEDGER)
     print("wrote", OUT_SUB)
+    print("%d rules emitted" % len(doc["rules"]))
 
 
 if __name__ == "__main__":

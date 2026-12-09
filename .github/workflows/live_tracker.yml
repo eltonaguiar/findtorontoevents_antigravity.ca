@@ -32,7 +32,7 @@ jobs:
         token: ${{ secrets.GITHUB_TOKEN }}
         
     - name: Set up Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v7
       with:
         update-environment: true
         python-version: '3.11'
@@ -68,7 +68,6 @@ jobs:
         git commit -m "Live picks update: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
         push_ok=false
         for i in 1 2 3; do
-          git pull --rebase origin main || true
           if bash .github/scripts/safe_push.sh; then
             push_ok=true
             break
