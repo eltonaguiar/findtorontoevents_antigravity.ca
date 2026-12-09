@@ -87,6 +87,31 @@ MAX_HOLD_HOURS_BY_CLASS = {
 }
 
 
+def _build_resolved_row(pick: dict, reason: str, exit_price: float, pnl_pct: float,
+                        res_method: str | None, pp_price: float | None, now) -> dict:
+    """The CLOSED row this resolver appends, from one resolution.
+
+    ``current_price_at_resolve`` is the price the decision was taken at. Only the
+    close-approx fallback knows a per-pick snapshot price; an intrabar hit resolves on
+    the touched level, so the exit price is the honest value there. Passing the raw
+    ``pp_price`` (assigned only in the close-approx branch) raised UnboundLocalError
+    for every intrabar resolution and killed the whole "Resolve active picks" step
+    (Unified Audit Dashboard runs 48091576125, 48063905477, 48064266803).
+    """
+    return {
+        **pick,
+        "exit_price": exit_price,
+        "pnl_pct": pnl_pct,
+        "exit_reason": reason,
+        "status": "CLOSED",
+        "resolution_method": res_method,  # "intrabar" (accurate) | "close_approx" (Bug 1B)
+        "resolved_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "current_price_at_resolve": pp_price if pp_price is not None else exit_price,
+        "_resolver_version": RESOLVER_VERSION,
+        "_resolver_source": RESOLVER_SOURCE_ID,
+    }
+
+
 def _max_hold_hours_for(pick: dict) -> int:
     """Return the per-asset-class TIME_EXIT window in hours.
 
@@ -1937,10 +1962,24 @@ def main():
                     else:
                         pick["stop_loss"] = round(entry * 1.02, 8)
 
-            # Check TP/SL — unified intrabar OHLC replay for ALL symbols
+            # Check TP/SL - unified intrabar OHLC replay for ALL symbols
             result = None
             _res_method = None
+            # The price the decision was taken at. Only the close-approx fallback below
+            # sets it; an intrabar hit resolves on the touched level (exit_price), so
+            # this stays None and the record falls back to it. Without the initialiser
+            # the intrabar path raised UnboundLocalError on the resolved row (2026-12-08).
+            pp_price = None
             intrabar_bars = ohlc_bars_cache.get(norm_sym, [])
+            # Fix (2026-12-09, audit-dashboard pp_price UnboundLocalError): pp_price must be
+            # bound before the `if result:` block. The intrabar branch below sets `result`
+            # but (correctly) does not compute a close snapshot price; without this init the
+            # resolved dict at line ~1970 referenced an unbound pp_price whenever a pick
+            # resolved via the intrabar-first-touch path (a real crash on every audit-dashboard
+            # run where Binance HTTP 451 geo-block made _per_pick_price log-and-continue).
+            # Default to the run-wide snapshot; the close_approx fallback below still
+            # overrides with the pick's own per-pick price when it runs.
+            pp_price = current_price
             if intrabar_bars:
                 result = _check_tp_sl_intrabar(pick, intrabar_bars)
                 if result:
@@ -1969,18 +2008,8 @@ def main():
                 if abs(pnl_pct_raw_json) > 100.0:
                     import logging as _log
                     _log.warning(f"[F-1] pnl_pct outlier capped: raw={pnl_pct_raw_json:.2f}% -> {pnl_pct:.2f}% (symbol={pick.get('symbol','?')} strategy={pick.get('strategy','?')})")
-                resolved = {
-                    **pick,
-                    "exit_price": exit_price,
-                    "pnl_pct": pnl_pct,
-                    "exit_reason": reason,
-                    "status": "CLOSED",
-                    "resolution_method": _res_method,  # "intrabar" (accurate) | "close_approx" (Bug 1B)
-                    "resolved_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "current_price_at_resolve": pp_price,
-                    "_resolver_version": RESOLVER_VERSION,
-                    "_resolver_source": RESOLVER_SOURCE_ID,
-                }
+                resolved = _build_resolved_row(pick, reason, exit_price, pnl_pct,
+                                               _res_method, pp_price, now)
                 apply_pnl_clamp_to_pick(resolved)
                 newly_resolved.append(resolved)
                 resolved_ids.add(pick_id)

@@ -339,6 +339,20 @@ alpha_engine/data/hindsight/**/*.json
 !crypto_ml_edge/data/active_picks.json
 !crypto_signal_engine/data/active_picks.json
 !quan_engine/data/active_signals.json
+# 2026-12-08 cross-aggregator fix: the aggregator's SYSTEMS registry reads these
+# live-producer pick/signal files in a fresh CI checkout, but the blanket
+# **/data/active_picks.json and **/data/*_signals.json rules above ignore them.
+# The producers DO write and `git add` these (verified per workflow), so re-track
+# them the same way kimi/crypto_ml_edge were — a fresh checkout now has the input.
+!mercury2/data/active_picks.json
+!battleground/data/active_picks.json
+!ml_battleground/system_f_clawsofdoom/data/active_picks.json
+!breakout_arena/approach_a_sr_breakout/data/active_picks.json
+!breakout_arena/approach_b_ml_breakout/data/active_picks.json
+!breakout_arena/approach_c_spike_reverse/data/active_picks.json
+!coinglass_strategies/data/active_picks.json
+!battleground/data/incubator_signals.json
+!battleground/data/chatgpt_combined_signals.json
 **/data/*_signals_now.json
 **/data/scan_*.json
 **/data/scan_log.json
@@ -371,6 +385,12 @@ data_lake/**/*.parquet
 
 # --- Additional model dirs (each has production consumer reading from disk) ---
 claude_gainer_ml/models/*.joblib
+# 2026-12-09: this rule was re-added by a later sweep after the 2026-11-25
+# fix (updates/2026-11-25-gitignore-sweep-model-commit-fix.md) removed it.
+# The tracker's scanner needs these files and its commit step was a silent no-op.
+!claude_gainer_ml/models/claude_rf.joblib
+!claude_gainer_ml/models/claude_xgb.joblib
+!claude_gainer_ml/models/claude_scaler.joblib
 crypto_ml_edge/models/*.joblib
 ml_battleground/**/models/*.pt
 ml_battleground/**/models/*.joblib
@@ -424,7 +444,13 @@ audit_dashboard/data/claudes_test_*.json.bak
 # Live logs and state files (regenerated hourly/daily)
 ml_crypto_predictor/enhanced_models/live_picks/
 alpha_engine/data/missed_gainers_log.json
-claude_gainer_ml/tracker/
+# Ignore claude_gainer_ml/tracker/ contents but re-track the two files the
+# cross-aggregator reads (git cannot re-include a file whose parent dir is
+# excluded, so ignore contents with /* and re-include the aggregator inputs).
+# claude-gainer-tracker.yml / claude-gainer-short-term.yml `git add` these.
+claude_gainer_ml/tracker/*
+!claude_gainer_ml/tracker/claude_live_picks.json
+!claude_gainer_ml/tracker/short_term_active.json
 copy_trader_intel/data/highscore_pick_history.json
 copy_trader_intel/data/okx_trader_database.json
 
@@ -486,7 +512,6 @@ audit_dashboard/data/claudes_test_*.json.bak
 # Live state / training output / log files
 ml_crypto_predictor/enhanced_models/live_picks/
 alpha_engine/data/missed_gainers_log.json
-claude_gainer_ml/tracker/
 copy_trader_intel/data/highscore_pick_history.json
 copy_trader_intel/data/okx_trader_database.json
 claude_gainer_ml/data/feature_matrix.csv

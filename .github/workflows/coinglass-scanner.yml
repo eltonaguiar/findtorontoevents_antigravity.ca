@@ -48,7 +48,7 @@ jobs:
 
       - name: Run Coinglass DNA Scanner
         env:
-          DISCORD_WEBHOOK_PAPERTRADE: ${{ secrets.DISCORD_WEBHOOK_PAPERTRADE }}
+          DISCORD_WEBHOOK_PAPERTRADE: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_PAPERTRADE || '' }}
         run: |
           MODE="${{ github.event.inputs.mode || 'full' }}"
           echo "Mode: $MODE"
@@ -65,7 +65,7 @@ jobs:
 
       - name: Portfolio summary (every 2h)
         env:
-          DISCORD_WEBHOOK_PAPERTRADE: ${{ secrets.DISCORD_WEBHOOK_PAPERTRADE }}
+          DISCORD_WEBHOOK_PAPERTRADE: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_PAPERTRADE || '' }}
         run: |
           HOUR=$(date -u +%-H)
           MINUTE=$(date -u +%-M)

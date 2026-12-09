@@ -33,6 +33,13 @@ name: CI Tests
       - 'tools/**/*.py'
       - 'conftest.py'
       - 'pytest.ini'
+      # 2026-12-09: the push/commit helpers were invisible to this gate. Every workflow
+      # that writes to main goes through .github/scripts/{safe_commit_push,safe_push,
+      # push_with_cadence_backoff,audit_dashboard_post_merge}.sh, and tests/test_push_
+      # with_cadence_backoff.py exists to cover them -- but a change to those scripts
+      # did not match any path here, so the tests never ran on it. A guard nobody runs
+      # on the code it guards is not a guard.
+      - '.github/scripts/**'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
       # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
@@ -71,6 +78,13 @@ name: CI Tests
       - 'tools/**/*.py'
       - 'conftest.py'
       - 'pytest.ini'
+      # 2026-12-09: the push/commit helpers were invisible to this gate. Every workflow
+      # that writes to main goes through .github/scripts/{safe_commit_push,safe_push,
+      # push_with_cadence_backoff,audit_dashboard_post_merge}.sh, and tests/test_push_
+      # with_cadence_backoff.py exists to cover them -- but a change to those scripts
+      # did not match any path here, so the tests never ran on it. A guard nobody runs
+      # on the code it guards is not a guard.
+      - '.github/scripts/**'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
       # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
@@ -85,6 +99,14 @@ name: CI Tests
       - 'copy_trader_intel/*.py'
       - 'copy_trader_intel/**/*.py'
       - '.github/workflows/ci-tests.yml'
+  schedule:
+    # 2026-12-08: push runs are latest-commit-wins (below), and this repo can
+    # take four code merges inside 21 minutes against a ~7-9 minute suite, so a
+    # push-triggered run may be superseded before it finishes -- measured
+    # 1a79de15, 19fb0dc8, bf22c061, 6020c132 all cancelled 5-12 min in. This
+    # periodic run is keyed by commit sha, so no push can cancel it: it
+    # guarantees a COMPLETED full-suite verdict for the tip at least this often.
+    - cron: '17 */4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -93,10 +115,11 @@ permissions:
 # Storm-commit repo: a newer push supersedes the in-flight test run.
 concurrency:
   # Push/PR: one slot per ref -- the newest run cancels whatever older/queued run
-  # holds it (latest-commit-wins). Dispatch: keyed per sha so a manual
-  # verification run can neither cancel a pending push run for the tip nor be
-  # cancelled by the next push.
-  group: ci-tests-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  # holds it (latest-commit-wins). Dispatch and schedule: keyed per sha so a
+  # manual/periodic verification run can neither cancel a push run for the tip
+  # nor be cancelled by the next push -- that is what makes the 4-hourly
+  # scheduled verdict above unconditional.
+  group: ci-tests-${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.sha || github.ref }}
   # 2026-12-08T21:57Z reversal of the same-day `queue: max` decision. With
   # `cancel-in-progress: false` + `queue: max` ELEVEN `pending` runs on main sat
   # with ZERO jobs (48161644873, 48161660753, 48161683393, 48161701940,
@@ -110,10 +133,25 @@ concurrency:
   # `queue: max` is deliberately gone: it is a workflow validation error together
   # with `cancel-in-progress: true` (pinned by tests/test_concurrency_queue_policy.py),
   # and raising the ceiling to 100 is exactly what let the backlog reach 11.
+  # Its now-stale per-file actionlint `queue` exemption was removed from
+  # .github/actionlint.yaml in the same commit: tests/test_workflow_lint_gate.py
+  # pins that exemption set to exactly the workflows that use the key.
   cancel-in-progress: true
+
+env:
+  # Repo root on sys.path: steps run `python path/to/script.py`, so sys.path[0] is
+  # the script's own directory and repo-root packages (tools/, alpha_engine/, ...)
+  # were invisible -- the step printed 'No module named ...' and silently skipped.
+  PYTHONPATH: ${{ github.workspace }}
 
 jobs:
   test:
+    # 2026-12-09: pin the display name. With no explicit `name`, GitHub builds it from
+    # EVERY matrix value, so adding the `xdist` key above renamed the legs from
+    # `test (3.11)` / `test (3.12)` to `test (3.12, -n auto --dist loadfile)` - which
+    # silently breaks anything that keys on job name (leg comparison, dashboards,
+    # check-run names). Name it from python-version only.
+    name: test (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -123,7 +161,33 @@ jobs:
       # (e.g. 3.12 fails -> 3.11 cancelled). Run both to completion for signal.
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12']
+        # 2026-12-09: parallelising this suite was TRIED AND REVERTED - do not re-attempt
+        # without first isolating global state. With `-n auto --dist loadfile` on the 3.12
+        # leg (2 workers, 10,423 items) the suite finished in 311 s vs 409 s serial, and
+        # SEVEN tests failed that the serial leg passes, e.g.
+        #   test_strategy_blocklist_rapid_fire_vsb.py: is_blocked_pick(...) returned
+        #   'commodity-inverse-kill' where the test expects 'retired-composite'
+        # i.e. one test's fixture mutates the shared strategy blocklist that another
+        # worker reads. This suite assumes a single process; any parallel run needs those
+        # files serialised or made hermetic first. Serial is the working configuration.
+        # 2026-12-09: PR runs use ONE leg.
+        #
+        # The export window shows 849 runs / 14,106 min / 60.73% failure =
+        # 8,566 wasted minutes, which makes this the repo's single largest cost
+        # item. It is not a main-branch regression: the last 12 `main` runs are
+        # 5 success + 7 cancelled (latest-wins concurrency) and 0 failures; the
+        # RED verdict came from run 48284241552 on branch
+        # fix/forward-trackers-20261209. The cost is PR churn.
+        #
+        # 3.11 and 3.12 are both still run on main/push/schedule, where a
+        # genuine interpreter incompatibility would land. On a PR the 3.11 leg
+        # duplicates the same assertions against the same code, so it is the
+        # cheapest 50% of PR cost to remove.
+        #
+        # Safe against merge blocking: the active `protect main` ruleset has no
+        # required_status_checks (verified via /repos/.../rulesets), so a PR
+        # that never reports `test (3.11)` cannot be blocked by its absence.
+        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.12"]') || fromJSON('["3.11", "3.12"]') }}
 
     steps:
       - name: Checkout
@@ -335,7 +399,7 @@ jobs:
           # backwards" against ci/coverage_baseline.json instead. Do not put a comment
           # inside this backslash-continued command - it swallows the rest of the args.
           python -m pytest tests/ paper_trading/tests/ alpha_engine/tests/ tools/tests/ \
-            -v \
+              -v \
             --tb=short \
             --durations=10 \
             --timeout=120 --timeout-method=thread \

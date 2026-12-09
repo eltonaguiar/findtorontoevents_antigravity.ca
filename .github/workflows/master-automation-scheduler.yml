@@ -5,7 +5,7 @@ on:
     # Hourly
     - cron: '11 * * * *'
     # Every 4 hours
-    - cron: '11 */4 * * *'
+    - cron: '2 */4 * * *'
     # Daily at 3am. Minute 43, not 0: `workflow-lint` fails hard on any cron
     # that can fire at minute 0 (the busiest scheduler slot), and it must not
     # share a minute with the hourly ':11' entry either — this workflow's
@@ -134,9 +134,9 @@ jobs:
           asyncio.run(main())
           PYEOF
         env:
-          DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
-          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
       
       - name: Apply signal quality filtering
         run: |
@@ -218,7 +218,7 @@ jobs:
 
   # ========== EVERY 4 HOURS ==========
   four-hourly-tasks:
-    if: github.event.schedule == '11 */4 * * *' || github.event.inputs.job_type == 'four_hourly' || github.event.inputs.job_type == 'all'
+    if: github.event.schedule == '2 */4 * * *' || github.event.inputs.job_type == 'four_hourly' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:

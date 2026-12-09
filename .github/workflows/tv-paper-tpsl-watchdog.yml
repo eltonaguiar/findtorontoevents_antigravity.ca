@@ -1,9 +1,35 @@
 name: TV Paper TP/SL Watchdog
 
+# 2026-12-09 AUDIT - this watchdog is currently triply inert, and one of the three is fixed here.
+#
+#  1. ITS INPUT HAS NEVER EXISTED. The guard below exits 0 unless
+#     alpha_engine/data/tv_paper_positions_snapshot.json is present. That path is NOT on main and no
+#     commit in the shallow window has ever touched it, so every run prints 'watchdog in standby
+#     mode' and stops. At 11,41 * * * * that is 48 runs/day watching nothing; the snapshot is
+#     supposed to come from the upstream agent with TV desktop access.
+#  2. ITS VIOLATION SIGNAL COULD NOT SURFACE. The echo used '::warning ::' (space before the double
+#     colon). GitHub only parses '::warning::message' - with the space it is plain log text, never an
+#     annotation. Fixed in this commit; it was the only annotation string in the file.
+#  3. THE STEP CANNOT FAIL. It carries continue-on-error: true and the shell also ends in 'exit 0'
+#     after the warning, so a genuine violation would leave the run green. That is deliberate masking
+#     for a watchdog, and it is NOT changed here - a watchdog that cannot fail is a log line, not an
+#     alarm; making it fail is an owner decision.
+#
+# Recommended next step (not taken): either produce the snapshot so the guard has something to read,
+# or drop the cron to hourly until it does - 48 runs/day of standby is the largest no-op cadence in
+# the estate after meme-scanner-v2's 144/day scan.
+
 on:
+#  _____________________________________________________________________________________________
+# 2026-12-09 CADENCE (corrected): the cron was '11,41 * * * *' - twice an hour, 48 expected runs/day - while
+# the inline label below said 'Every 15 min', which was simply wrong. Measured over 24h: 75 schedule runs +
+# 2 push runs = 77, at 39 s each (~50 min/day), every one a standby no-op. Reduced to hourly (24/day) and
+# the label fixed. Hourly still catches a snapshot within an hour if a producer is ever added; restore
+# '11,41 * * * *' if that changes. An earlier draft of this comment said the cron was every 15 minutes and
+# that it had been cut from 96/day - both wrong; the replacement had not matched, so nothing had changed.
   schedule:
-    # Every 15 min
-    - cron: '26,41,56,11 * * * *'
+    # Hourly - was '11,41 * * * *' (twice hourly); see the note above.
+    - cron: '11 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +64,7 @@ jobs:
             exit 0
           fi
           python tools/tv_paper_tpsl_audit.py || {
-            echo "::warning ::TV paper TP/SL violations detected — see job log."
+            echo "::warning::TV paper TP/SL violations detected — see job log."
             exit 0
           }
         continue-on-error: true

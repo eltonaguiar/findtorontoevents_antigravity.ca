@@ -3,7 +3,7 @@ name: Crypto Picks Dispatch
 on:
   schedule:
     # Every 4 hours at minute 0
-    - cron: "26 */4 * * *"
+    - cron: "4 */4 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -39,10 +39,11 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run picks dispatcher
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
-          DISCORD_FRESH_PICKS: ${{ secrets.DISCORD_FRESH_PICKS }}
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_FRESH_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESH_PICKS || '' }}
+          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK || '' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python scripts/send_top_picks_now.py

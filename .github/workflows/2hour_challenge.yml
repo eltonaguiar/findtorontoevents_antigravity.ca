@@ -6,6 +6,12 @@ name: 2hour-challenge
 permissions:
   contents: write
 
+env:
+  # 2026-12-08: these scripts import the repo-root `shared` / `audit_trail` packages.
+  # Root-level scripts already get the checkout root as sys.path[0]; pin it explicitly
+  # so the step keeps resolving if the script or the invocation ever moves.
+  PYTHONPATH: ${{ github.workspace }}
+
 on:
   workflow_dispatch:
   schedule:
@@ -33,6 +39,8 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies
         run: |

@@ -37,6 +37,8 @@ jobs:
         with:
           update-environment: true
           python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: crypto_signal_engine/requirements.txt
 
       - name: Install dependencies
         run: pip install -r crypto_signal_engine/requirements.txt
@@ -46,7 +48,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
-          elif [ "$(date -u +%H)" = "02" ] && [ "$(date -u +%M)" -lt "5" ]; then
+          elif [ "$(date -u +%H)" = "02" ] && [ "$(date -u +%M)" -ge "40" ] && [ "$(date -u +%M)" -lt "45" ]; then
             echo "mode=retrain" >> $GITHUB_OUTPUT
           else
             echo "mode=scan" >> $GITHUB_OUTPUT
@@ -86,9 +88,9 @@ jobs:
           fi
 
       - name: Notify sandbox on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: bash .github/notify-failure.sh "Crypto Signal Engine" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
 
       # Dashboard deployed via deploy-riseoftheclaw.yml (unified GitHub Pages)

@@ -5869,6 +5869,29 @@ function renderSummary() {
   } else if (cappedPnl != null) {
     totalPnlSubParts.push(`<span style="color:var(--text-dim);font-size:10px">excl. outliers (\u03a3, capped): <span style="color:${cappedPnl >= 0 ? 'var(--green)' : 'var(--red)'};font-weight:600">${fmtPct(cappedPnl)}</span> (${outlierCount} capped)</span>`);
   }
+  // 2026-12-09: the payload states its own basis for the PnL headline and carries the
+  // full-ledger counterpart in summary.pnl_headline.values.full_ledger_compounded_ew.
+  // Neither reached the page - the string "full_ledger" appeared 0 times in this template,
+  // and summary.headline_basis (which does render, as a tooltip) describes the WR/PF
+  // denominator, not the return window. So a reader saw a headline percent with no window
+  // and no full-book figure beside it, on a page built to prevent exactly that.
+  // Every access is guarded: this block sits in the summary grid, and an exception here
+  // renders zero cards (see the temporal-dead-zone note above).
+  try {
+    const _pnlHead = (s && s.pnl_headline && typeof s.pnl_headline === 'object') ? s.pnl_headline : null;
+    const _pnlBasis = (_pnlHead && typeof _pnlHead.primary_basis === 'string' && _pnlHead.primary_basis) ? _pnlHead.primary_basis : null;
+    const _pnlValues = (_pnlHead && _pnlHead.values && typeof _pnlHead.values === 'object') ? _pnlHead.values : null;
+    const _fullLedger = (_pnlValues && typeof _pnlValues.full_ledger_compounded_ew === 'number' && isFinite(_pnlValues.full_ledger_compounded_ew))
+      ? _pnlValues.full_ledger_compounded_ew
+      : ((typeof s.total_pnl_pct_compounded_ew === 'number' && isFinite(s.total_pnl_pct_compounded_ew)) ? s.total_pnl_pct_compounded_ew : null);
+    if (_pnlBasis) {
+      totalPnlSubParts.push('<span style="color:var(--text-dim);font-size:10px" title="The payload\'s own statement of what the headline return is measured over.">basis: <span style="color:var(--text)">' + _pnlBasis + '</span></span>');
+    }
+    if (_fullLedger != null) {
+      totalPnlSubParts.push('<span style="color:var(--text-dim);font-size:10px" title="Equal-weight compound over EVERY closed trade, not the headline window. Same ledger, measured without the window.">full ledger: <span style="color:' + (_fullLedger >= 0 ? 'var(--green)' : 'var(--red)') + ';font-weight:600">' + fmtPct(_fullLedger) + '</span></span>');
+    }
+  } catch (e) { /* never let a disclosure line break the summary grid */ }
+
   const totalPnlSubHtml = totalPnlSubParts.join('<br>');
 
   const cardTips = {
@@ -7745,6 +7768,16 @@ function showNcDrillDown(catKey) {
     }
     if (p.source_system === 'inverse_mutations') {
       dupBadge += ' <span class="ac-mini ac-mini-inv" style="font-size:9px;padding:0 3px;margin-left:2px" title="Inverse Mutation - reversing consistent losers">INV</span>';
+    }
+    // 2026-12-09: 7 of the 9 picks this page displayed carried _gate_passed=false with
+    // _below_gate=true and _visibility_floor="per_class" - i.e. they FAILED the admission gate
+    // (audit_trail/quality_gates.py::passes_active_gate) and were surfaced anyway by
+    // dashboard_generator._apply_per_class_visibility_floor, whose docstring says it exists so a
+    // gate-zeroed asset class is not left empty. The payload tags them; this template referenced
+    // none of those three fields, so a below-gate pick rendered identically to a gate-passing one.
+    // Marker only - add nothing to the data, change no admission rule.
+    if (p._below_gate === true || p._visibility_floor === 'per_class') {
+      dupBadge += ' <span class="ac-mini" style="font-size:9px;padding:0 3px;margin-left:2px;cursor:help;background:#f59e0b22;color:#f59e0b;border:1px solid #f59e0b55;border-radius:3px" title="Below the admission gate: this pick did NOT pass passes_active_gate. It is shown only because the per-class visibility floor keeps the asset class from rendering empty (PER_CLASS_ACTIVE_FLOOR, default 2 per class). Tagged _gate_passed=false / _below_gate=true in the payload.">BELOW GATE</span>';
     }
     var strat = p.strategy || p.signal_type || '\u2014';
     var stratTip = ncStratTooltip(strat, p.direction || '?', p.symbol || '?');

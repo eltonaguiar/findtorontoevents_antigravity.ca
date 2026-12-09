@@ -151,11 +151,26 @@ def main(argv: List[str]) -> int:
         return 0
 
     if v["should_fail"]:
-        detail = "; ".join(
-            f"{c.get('check')}: minutes_stale={c.get('minutes_stale')} "
-            f"(last={c.get('last_pick_at') or c.get('last_resolved_at') or c.get('last_trade_at') or c.get('last_intrabar_resolved_at')})"
-            for c in v["data_reds"]
-        )
+        def _detail(c: Dict[str, Any]) -> str:
+            # status_standardization REDs carry counts, not timestamps: render
+            # the actual non-canonical labels instead of "minutes_stale=None".
+            if "n_non_canonical" in c:
+                labels = c.get("non_canonical") or {}
+                rendered = ", ".join(
+                    f"{k}={vall}" for k, vall in
+                    sorted(labels.items(), key=lambda kv: kv[1], reverse=True)
+                ) or "none reported"
+                return (
+                    f"{c.get('check')}: {c.get('n_non_canonical')} "
+                    f"non-canonical status row(s) in {c.get('table')} ({rendered})"
+                )
+            last = (
+                c.get('last_pick_at') or c.get('last_resolved_at')
+                or c.get('last_trade_at') or c.get('last_intrabar_resolved_at')
+            )
+            return f"{c.get('check')}: minutes_stale={c.get('minutes_stale')} (last={last})"
+
+        detail = "; ".join(_detail(c) for c in v["data_reds"])
         _emit("error", f"DB freshness RED -- {v['reason']}. {detail}")
         return 1
 

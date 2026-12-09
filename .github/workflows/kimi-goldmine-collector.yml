@@ -8,6 +8,9 @@ on:
     - cron: '8 */2 * * *'
   workflow_dispatch:  # Manual trigger
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -37,11 +40,38 @@ jobs:
       
     - name: Collect Stock Picks
       run: |
-        if ! curl -fsS "https://findtorontoevents.ca/findstocks/portfolio2/api/consolidated_picks.php?limit=100" \
+        # consolidated_picks.php is gone from the host (HTTP 404, probed
+        # 2026-12-08); findstocks/alpha/latest_picks.json is the live picks feed.
+        if ! curl -fsS "https://findtorontoevents.ca/findstocks/alpha/latest_picks.json" \
           -o data/goldmine/stock_picks.json; then
-          echo '{"consensus_picks":[]}' > data/goldmine/stock_picks.json
+          echo '{"picks":[]}' > data/goldmine/stock_picks.json
         fi
-        python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); json.loads(t) if not t.startswith('<') else open(p,'w').write('{\"consensus_picks\":[]}')"
+        # 2026-12-09: parse-only validation let an upstream SHAPE change through. The feed
+        # returned a bare list of 19 picks at 02:22Z where consumers
+        # (audit_trail/dashboard_generator.py::collect_all_picks) read a dict carrying
+        # "consensus_picks"; the payload build died on .get() of a list and /audit sat four
+        # hours stale. Record the shape on every run and warn when it is not the object form,
+        # so the next change is visible here instead of three steps downstream. Non-blocking
+        # on purpose: an upstream schema change should be noticed, not silently swallowed
+        # and not allowed to stop data collection.
+        python3 - <<'PY'
+        import json, pathlib
+        p = pathlib.Path('data/goldmine/stock_picks.json')
+        t = p.read_text(encoding='utf-8').lstrip()
+        if t.startswith('<'):
+            p.write_text('{"picks":[]}', encoding='utf-8')
+            raise SystemExit(0)
+        d = json.loads(t)
+        if isinstance(d, dict):
+            n = len(d.get('consensus_picks') or d.get('picks') or [])
+            print('goldmine stock picks: object, %d rows, keys=%s' % (n, sorted(d)[:6]))
+        elif isinstance(d, list):
+            print('::warning title=goldmine-shape::stock_picks.json is a bare LIST (%d rows); '
+                  'consumers expect an object with "consensus_picks"' % len(d))
+        else:
+            print('::error title=goldmine-shape::unexpected JSON type %s' % type(d).__name__)
+            raise SystemExit(1)
+        PY
 
     - name: Collect Meme Coins
       run: |
@@ -65,6 +95,10 @@ jobs:
         <?php
         // Load all collected data
         $stockData = json_decode(file_get_contents('data/goldmine/stock_picks.json') ?: '{}', true);
+        // latest_picks.json is a bare list; normalize to the ['picks' => [...]] shape.
+        if (is_array($stockData) && isset($stockData[0])) {
+            $stockData = ['picks' => $stockData];
+        }
         $memeData = json_decode(file_get_contents('data/goldmine/meme_winners.json') ?: '{}', true);
         $sportsData = json_decode(file_get_contents('data/goldmine/sports_picks.json') ?: '{}', true);
         
@@ -199,7 +233,6 @@ jobs:
           git commit -m "Update goldmine data - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
           for i in 1 2 3; do
-            git pull --rebase origin main || true
             bash .github/scripts/safe_push.sh && break
             echo "Push attempt $i failed, retrying in 5s..."
             sleep 5

@@ -10,6 +10,9 @@ on:
     - cron: '42 0 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: funding-rate-collector
   cancel-in-progress: false
@@ -48,7 +51,6 @@ jobs:
           else
             TS="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
             git commit -m "Funding-rate archive @ ${TS} [skip ci]"
-            git pull --rebase origin main
             bash .github/scripts/safe_push.sh
           fi
 

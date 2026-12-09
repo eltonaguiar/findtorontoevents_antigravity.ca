@@ -259,9 +259,9 @@ jobs:
           GITHUB_OUTPUT: $GITHUB_OUTPUT
       
       - name: Alert on critical issues
-        if: steps.health.outputs.has_critical == 'true'
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.health.outputs.has_critical == 'true') }}
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_HEALTH_ALERTS }}
+          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_ALERTS || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
             curl -H "Content-Type: application/json" \

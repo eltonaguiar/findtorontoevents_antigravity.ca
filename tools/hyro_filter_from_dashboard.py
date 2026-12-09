@@ -28,6 +28,8 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 WORKSPACE = Path(__file__).resolve().parent.parent
+if str(WORKSPACE) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE))
 DEFAULT_OUTPUT = WORKSPACE / "audit_dashboard" / "data" / "hyrotrader_picks.json"
 DEFAULT_DASHBOARD_LOCAL = WORKSPACE / "audit_dashboard" / "data" / "dashboard_data.json"
 DEFAULT_JOURNAL = WORKSPACE / "audit_dashboard" / "data" / "hyrotrader_journal.json"
@@ -837,7 +839,22 @@ def main() -> int:
                     f"breaches={s['breach_count']} "
                     f"by_reason={s['rejections_by_reason']}"
                 )
-        except (ImportError, Exception) as exc:
+        except ModuleNotFoundError as exc:
+            # Distinguish "the module is not in this checkout" from a real
+            # import failure: the former happens on branches/checkouts that
+            # predate alpha_engine/prop_challenge_gate.py and must be visible
+            # as a warning, not hidden in a green run; the latter is a
+            # regression and hyro-daily.yml fails on it.
+            if str(getattr(exc, "name", "") or "").startswith("alpha_engine.prop_challenge_gate"):
+                if not args.json_only:
+                    print(
+                        "  prop_challenge_gate skipped: MODULE_ABSENT "
+                        "alpha_engine.prop_challenge_gate does not exist in this repo — "
+                        "the 5 HyroTrader challenge rules were NOT applied"
+                    )
+            elif not args.json_only:
+                print(f"  prop_challenge_gate skipped: {exc}")
+        except Exception as exc:
             if not args.json_only:
                 print(f"  prop_challenge_gate skipped: {exc}")
 

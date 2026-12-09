@@ -49,7 +49,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: python -m pip install --quiet pandas numpy yfinance
+        run: python -m pip install --quiet "pandas==2.2.0" "numpy==1.26.4" "yfinance==0.2.30"
 
       - name: Replay rules, fill panel, emit forward observations
         env:
@@ -58,6 +58,34 @@ jobs:
 
       - name: Commit state + observations when materially changed
         shell: bash
+        # The commit step gets its own short cap: a network hang must fail named in
+        # ~2 minutes instead of silently eating the job's 25-minute budget.
+        timeout-minutes: 3
+        env:
+          # Index-only commit path. The previous shape - `git pull --rebase
+          # --autostash origin main || true` then a bare `git push` - has no
+          # network cap, and the pull has to deepen this depth-1 checkout through
+          # main's blob history (>5 GiB pack, ~2500 commits/day, 40 MB hub
+          # snapshots rewritten every few minutes) before it can find a merge
+          # base. Run 48168566690 committed at 21:45:15Z, then emitted no output
+          # for 24 minutes until the 25-minute job timeout cancelled the run: the
+          # replay gate had already passed, so the run recorded "cancelled"
+          # instead of green and the observation was never committed.
+          #
+          # SAFE_COMMIT_INDEX_ONLY=1 never rebases or merges the working tree: it
+          # fetches origin's tip (blobless - ~2 MB here, vs >420s for the full
+          # fetch) and builds the commit on top of it, so the cost of a lost race
+          # is one cheap fetch. Every git call is capped by GIT_NET_TIMEOUT and
+          # the whole step by MAX_TOTAL_SECONDS.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          # The branch written to comes from the helper: it resolves
+          # SAFE_PUSH_BRANCH, else GITHUB_REF_NAME (a PR-branch dispatch therefore
+          # commits to that branch, the daily cron to main), else main.
+          SAFE_COMMIT_MAX_RETRIES: "4"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "0"
+          MAX_TOTAL_SECONDS: "120"
+          GIT_NET_TIMEOUT: "45"
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           set -euo pipefail
           STATE=research/theory_lab/etf_forward_state.json
@@ -82,8 +110,6 @@ jobs:
             echo "no material change - nothing to commit"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$STATE" "$OBS"
-          git commit -m "chore(forward): ETF paper tracker refresh [skip ci]"
-          git push
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(forward): ETF paper tracker refresh [skip ci]" \
+            "$STATE" "$OBS"

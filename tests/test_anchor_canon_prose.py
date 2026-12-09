@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -64,9 +65,13 @@ def test_every_historical_anchor_log_carries_the_superseded_notice(repo_scan):
         text = path.read_text(encoding="utf-8")
         assert prose.carries_notice(text), (
             "%s records pre-canon anchor values with no superseded notice" % path.name)
-        assert gate.AUTHORITY_CHANGED in text, (
-            "%s does not date the supersession (AUTHORITY_CHANGED %s)"
-            % (path.name, gate.AUTHORITY_CHANGED))
+        # Each log dates ITS OWN supersession ("before <date>"), which is the date the
+        # canon held when that log was written. Requiring the CURRENT
+        # AUTHORITY_CHANGED here would force every canon move to rewrite every
+        # historical log - a churn tax that makes the history less honest, not more
+        # (2026-12-09: the canon moved and 20+ logs would have needed a false date).
+        assert re.search(r"before \d{4}-\d{2}-\d{2}", text), (
+            "%s does not date the supersession its notice describes" % path.name)
 
 
 def test_the_check_bites_when_a_current_file_is_reverted(tmp_path):
@@ -75,7 +80,7 @@ def test_the_check_bites_when_a_current_file_is_reverted(tmp_path):
     # line wrapping: swap each canonical stamp back for the retired one.
     reverted = PROGRESS.read_text(encoding="utf-8")
     reverted = (reverted
-                .replace("PC-09 10.7 BEATS", "PC-09 11.9 LAGS")
+                .replace("PC-09 9.4 BEATS", "PC-09 11.9 LAGS")
                 .replace("BOND_TLT_TREND −0.1 BEATS", "BOND_TLT_TREND 8.7 LAGS"))
     assert "PC-09 11.9 LAGS" in reverted and "BOND_TLT_TREND 8.7 LAGS" in reverted, (
         "the progress file no longer states both canon stamps, so the revert cannot be built")
@@ -118,7 +123,7 @@ def test_a_trade_count_beside_a_row_id_is_not_an_anchor_assertion(tmp_path):
 
 def test_progress_file_states_the_current_canon_and_names_the_authority():
     text = PROGRESS.read_text(encoding="utf-8")
-    assert "PC-09 10.7 BEATS" in text
+    assert "PC-09 9.4 BEATS" in text
     assert "BOND_TLT_TREND −0.1 BEATS" in text
     assert "tools/ci_anchor_gate.py" in text
     assert "11.9" not in text, "the retired PC-09 stamp is back in the progress file"
@@ -130,8 +135,8 @@ def test_gate_prints_its_canon_changed_date():
     assert out.returncode == 0, out.stderr
     doc = json.loads(out.stdout)
     assert doc["authority"] == "tools/ci_anchor_gate.py"
-    assert doc["authority_changed"] == gate.AUTHORITY_CHANGED == "2026-12-08"
-    assert doc["anchors"]["PC-09"]["bench"] == 10.7
+    assert doc["authority_changed"] == gate.AUTHORITY_CHANGED == "2026-12-09"
+    assert doc["anchors"]["PC-09"]["bench"] == 9.4
     assert doc["anchors"]["BOND_TLT_TREND"]["bench"] == -0.1
     assert gate.AUTHORITY_CHANGED in gate.canon_banner()
 

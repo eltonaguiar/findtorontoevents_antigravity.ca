@@ -3,7 +3,7 @@ name: Meta-Strategy Permutation Engine
 on:
   schedule:
     # Run signal validator every 15 min (offset from signal-recorder)
-    - cron: '20 * * * *'
+    - cron: '8 * * * *'
     # Run full permutation evaluation + ML training every 6 hours
     - cron: '56 5,11,17,23 * * *'
   workflow_dispatch:
@@ -21,6 +21,10 @@ on:
 
 # issue #141: serialize auto-commit workflows so concurrent runs cannot race
 # each other into the main branch and produce conflict markers in data files.
+
+permissions:
+  contents: read
+
 concurrency:
   group: auto-commit-main-${{ github.workflow }}
   cancel-in-progress: false
@@ -174,7 +178,9 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
         run: |
-          python -m meta_strategy.generate_combo_dashboard || true
+          # was `|| true`: the dashboard data is committed by the next step, so a failure
+          # here published an empty/stale dashboard with a green run.
+          python -m meta_strategy.generate_combo_dashboard
 
       - name: Commit results
         run: |
@@ -218,7 +224,7 @@ jobs:
           for i in 1 2 3 4 5; do
             delay=$((i * i * 2 + RANDOM % 5))
             [ $delay -gt 60 ] && delay=$((60 + RANDOM % 5))
-            git pull --no-rebase --no-recurse-submodules -X ours --no-edit origin main || {
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase --no-recurse-submodules -X ours --no-edit origin main || {
               echo "Merge failed on attempt $i (next delay ${delay}s)"
               git merge --abort 2>/dev/null || true
               sleep "$delay"

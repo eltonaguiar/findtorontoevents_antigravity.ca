@@ -3,7 +3,7 @@ name: MOMENTUM TRACKER - Real-Time Gainer Scanner
 on:
   schedule:
     # Every 15 minutes
-    - cron: '50 * * * *' # Reduced from */15 doesn't feed audit
+    - cron: '55 * * * *' # Reduced from */15 doesn't feed audit
   workflow_dispatch:
     inputs:
       dry_run:
@@ -79,11 +79,11 @@ jobs:
             for i in 1 2 3; do
               git rebase --abort 2>/dev/null || true
 
-              if git pull --rebase origin main 2>/dev/null; then
+              if timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main 2>/dev/null; then
                 bash .github/scripts/safe_push.sh && break
               else
                 git rebase --abort 2>/dev/null || true
-                git pull origin main --no-rebase -X ours 2>/dev/null || true
+                timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull origin main --no-rebase -X ours 2>/dev/null || true
                 bash .github/scripts/safe_push.sh && break
               fi
 
@@ -111,8 +111,8 @@ jobs:
           " 2>/dev/null || echo "Summary unavailable"
 
       - name: Notify on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: bash .github/notify-failure.sh "MOMENTUM TRACKER" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
 

@@ -8,6 +8,9 @@ on:
     - cron: '20 14 * * 0'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -216,25 +219,30 @@ jobs:
           " || echo "  Challenger: $RESULT"
 
       - name: Update showdown standings
-        continue-on-error: true
         run: |
           echo "Updating Challenger Bot showdown..."
-          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=livetrader2026")
+          RESULT=$(curl -sS --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=livetrader2026")
           echo "$RESULT" | python3 -c "
           import sys, json
-          try:
-              d = json.load(sys.stdin)
-              if d.get('ok'):
-                  print(f'  Challenger rank: {d.get(\"challenger_rank\", \"N/A\")}/{d.get(\"total_algos\", \"?\")}')
-                  print(f'  Challenger win rate: {d.get(\"challenger_win_rate\", \"N/A\")}%')
-                  print(f'  Best algo: {d.get(\"best_algo_name\", \"N/A\")} ({d.get(\"best_algo_win_rate\", \"N/A\")}%)')
-              else:
-                  print(f'  Error: {d.get(\"error\",\"unknown\")}')
-          except: print('  Parse error')
-          " || echo "  Showdown: $RESULT"
-
+          d = json.load(sys.stdin)
+          if not d.get('ok'):
+              print(f\"Showdown error: {d.get('error','unknown')}\", file=sys.stderr)
+              sys.exit(1)
+          c = d.get('challenger') or {}
+          rank = d.get('challenger_rank', c.get('rank'))
+          total = d.get('total_algos', c.get('total_algos', '?'))
+          wr = d.get('challenger_win_rate', c.get('win_rate', '?'))
+          if rank is None:
+              print(f'Showdown: no standings in payload (keys={sorted(d)})', file=sys.stderr)
+              sys.exit(1)
+          print(f'  Challenger rank: {rank}/{total}')
+          print(f'  Challenger win rate: {wr}%')
+          best = d.get('best_algo_name') or (d.get('best_algo') or {}).get('name')
+          if best:
+              print(f'  Best algo: {best}')
+          "
       - name: Generate snapshot
-        continue-on-error: true
+        continue-on-error: true  # silent-ok: cache warm only; the Print overview step reads the API directly
         run: |
           curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=snapshot&key=livetrader2026" > /dev/null
           echo "Snapshot cached."

@@ -86,7 +86,7 @@ jobs:
               echo "no changes - skipping commit"
               exit 0
             fi
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin "${GITHUB_REF_NAME}" || true
             git add audit_dashboard/data/growth_stock_picks.json
             git commit -m "chore(growth-screener): refresh picks [skip ci]"
             git push origin "HEAD:${GITHUB_REF_NAME}"

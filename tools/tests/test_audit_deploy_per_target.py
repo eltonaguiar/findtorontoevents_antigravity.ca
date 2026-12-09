@@ -12,8 +12,8 @@ matters (dashboard_data.json, ~28 MB) was caught per-file and printed as a
 succeeded" was printed while a surface kept serving the previous payload.
 
 What this pins (source-level, no network, no FTP):
-  * the deploy step fails when a target fails (no continue-on-error) and still
-    runs when the build/commit above it failed (if: always());
+  * the deploy step fails when a target fails (no continue-on-error), requires
+    successful final content checks, and survives a Git-only push failure;
   * the failure names the target (`::error title=audit-deploy-target-failed::`);
   * targets are deployed sequentially — parallel FTP to three hosts makes
     partial success the norm when one host is slow;
@@ -75,8 +75,23 @@ def test_deploy_step_fails_when_a_target_fails(deploy_step):
 
 
 def test_deploy_step_still_runs_after_an_upstream_failure(deploy_step):
-    assert deploy_step.get("if") == "always()", (
+    """A lost Git race must not block a bundle whose final content checks passed."""
+    cond = deploy_step.get("if") or ""
+    assert cond.startswith("always()"), (
         "FTP publish must not be skipped because the commit/push above it lost the race")
+    extras = [c.strip() for c in cond[len("always()"):].split("&&") if c.strip()]
+    assert extras == [
+        "steps.strict_audit_json.outcome == 'success'",
+        "steps.recording_stamps.outcome == 'success'",
+        "steps.publication_labels.outcome == 'success'",
+    ], ("only final content-check success may narrow the deploy condition, got %r" % extras)
+
+
+def test_deploy_step_is_blocked_when_the_recording_stamp_gate_failed(deploy_step):
+    """The stamp gate exists to stop a page pinning a future vintage - it must block."""
+    cond = deploy_step.get("if") or ""
+    assert "steps.recording_stamps.outcome == 'success'" in cond, (
+        "a failed or skipped recording-stamp gate must not publish the dashboard")
 
 
 def test_deploy_step_runs_sequentially(deploy_code):

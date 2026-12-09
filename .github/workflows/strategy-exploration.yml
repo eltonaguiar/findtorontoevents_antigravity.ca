@@ -2,7 +2,9 @@ name: Strategy Exploration (Scheduled)
 
 on:
   schedule:
-    - cron: '12 */6 * * *'   # every 6 hours
+    # 2026-12-09: widened from */6 (753m/window, 37.6m/run) to */12 and switched
+    # checkout from fetch-depth:0 (371k commits!) to fetch-depth:1 (only git:HEAD used).
+    - cron: '12 */12 * * *'   # every 12 hours
   workflow_dispatch:        # manual trigger
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
@@ -31,9 +33,32 @@ jobs:
         with:
           python-version: '3.11'
 
+      # ~40 MB of pandas/numpy wheels re-downloaded on every dispatch. No requirements file
+      # exists here, so the key is the package line itself; bump -v1 when it changes.
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-strategy-exploration-py311-v1
+          restore-keys: |
+            pip-strategy-exploration-py311-
+
       - name: Install deps
         run: |
           pip install -q yfinance pandas numpy requests
+
+      - name: Class panel basis pins — a panel may not change price basis
+        # Every benchmark on the board is measured on ONE price basis (price-only
+        # closes, yfinance auto_adjust=False). A dividend-adjusted panel is a
+        # different basis and lifts a dividend payer's annualised baseline by ~its
+        # yield, which is not visible in the row - only in the benchmark number.
+        # On 2026-12-09 the IWC panel was the one adjusted panel among seven; the
+        # PC-09 anchor had been pinned to it (10.7 vs 9.41 price-only), so every
+        # regen produced 9.4, the anchor gate refused the hub, and the board froze
+        # at 2026-12-08T12:15:39Z for 12h while runs concluded green. This check is
+        # offline (it reads the committed panels) and fails in a second, before the
+        # 30-minute regen, naming the panel whose first bar moved.
+        run: python3 tools/check_class_panel_pins.py
 
       - name: Run exploration
         # No secrets needed: FRED and Binance are public endpoints. An `env:`
@@ -131,8 +156,59 @@ jobs:
               hub_canonical=false
             fi
           fi
+          # THE FLAT LEDGER IS PART OF THE PUBLICATION, NOT A BYPRODUCT.
+          # tools/strategy_hub.py writes strategies_hub.json and the three flat exports
+          # (all_trades.csv, all_trades.json, trade_log.csv) from the SAME rows, but only
+          # the hub was in this workflow's commit list, so the exports froze at whichever
+          # earlier run happened to stage them. Measured 2026-12-09: the committed
+          # all_trades.csv came from 06:14Z (a run that staged it by accident through the
+          # autostash whole-tree bug) and published 760 legs_px cells against the hub's
+          # 835 - HERMES-CRYPTO-ETHBTC-RATIO-MR's 75 fills carried every leg price in the
+          # hub and nothing in the ledger. Row counts agreed exactly, so no count-based
+          # audit could see it. This gate compares the pair ABOUT TO BE PUBLISHED by
+          # content, not by row count.
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_ledger_artifacts.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --csv docs/strategy_hub/all_trades.csv; then
+              echo "::error title=ledger artifacts disagree with the hub::all_trades.csv does not carry the fills/leg prices of the hub it would ship with; hub + ledger restored from HEAD and excluded from this run's commit"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html docs/strategy_hub/all_trades.csv docs/strategy_hub/all_trades.json docs/strategy_hub/trade_log.csv
+              hub_canonical=false
+            fi
+          fi
+          # A HUB THAT WAS NEVER WRITTEN PASSES EVERY GATE ABOVE. tools/strategy_hub.py can
+          # exit non-zero BEFORE writing (its class-benchmark gate is fail-closed on an
+          # unloadable class panel), and the gates then compare HEAD's hub with itself:
+          # panel freshness PASS, anchor gate PASS ("hub is canonical"), commit proceeds
+          # without the hub. Measured 2026-12-09: the published hub stayed at
+          # generated_at 2026-12-08T12:15:39Z across the 18:20Z and 00:36Z runs while each
+          # logged `strategy_hub.py ... FAILED (exit 1)`; the runs concluded green and two
+          # shipped code fixes looked like a deploy lag for 13h.
+          # A real regen always restamps generated_at, so requiring it to ADVANCE cannot
+          # fire on an honest no-op.
+          # Default DENY. `regen_ok=true` used to be initialised BEFORE this guard, so any
+          # run where hub_canonical resolved false skipped the check entirely and kept the
+          # literal true - the verdict then passed on a check that never happened.
+          # Measured 2026-12-09 run 48222099705 (head f44ad5d4, concluded SUCCESS): the
+          # commit step logged "Stale hub blocked from this commit (anchor/evidence gate did
+          # not pass)", so this block did not run; the published hub stayed at 296 rows /
+          # generated_at 2026-12-08T12:15:39Z and commit 51c945ce carried nine files with no
+          # hub among them. A blocked hub means the board did not move; that is a failure.
+          regen_ok=false
+          if [ "$hub_canonical" = "true" ]; then
+            if python3 tools/check_hub_regenerated.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --previous git:HEAD:docs/strategy_hub/strategies_hub.json; then
+              regen_ok=true
+            else
+              echo "::error title=hub not regenerated::strategies_hub.json still carries the previous run's generated_at - the regen step exited before writing it (read its FAILED line); the freshness/anchor gates compared HEAD's hub with itself"
+            fi
+          else
+            echo "::error title=hub blocked from commit::hub_canonical was not true, so the hub was excluded from this run's commit and the published board did not move; this run must not read as a clean regen"
+          fi
           echo "window_ok=${window_ok}" >> "$GITHUB_OUTPUT"
           echo "hub_canonical=${hub_canonical}" >> "$GITHUB_OUTPUT"
+          echo "regen_ok=${regen_ok}" >> "$GITHUB_OUTPUT"
 
       # Commit via the shared helper, NOT a bare `git commit && git push`.
       # Bare push lost the whole exploration on run 47548872059 (2026-12-05):
@@ -145,19 +221,65 @@ jobs:
       # 31 auto-committing workflows on this repo.
       - name: Commit updates
         if: always()
+        # 2026-12-09: bounded so the run-level verdict below ALWAYS gets to run.
+        # Arithmetic from run 48237612512: checkout 25.7 min + explore 24.2 min = ~50 min
+        # before this step starts, against a 120-minute job cap, leaving 70 for commit +
+        # verdict. MAX_TOTAL_SECONDS=480 is checked BETWEEN attempts, and each of the 8
+        # retries can hit fetch 120 + pull 75 + push 120 = 315 s, so the real worst case is
+        # ~42 min of lost push races (main takes a commit every 10 s, measured). Without a
+        # step cap the job dies at 120 and NO verdict is ever written - which is how a
+        # gate-passing regen can vanish with no diagnosis. 60 min keeps the verdict reachable.
+        timeout-minutes: 60
         env:
-          # Organically slow on this tree; well inside the 120m job timeout.
-          MAX_TOTAL_SECONDS: "480"
+          # 2026-12-09 (cycle 94): INDEX-ONLY publish. Measured on run 48286478196
+          # (head cb8a58da, cycle-93 fix): the explore step ran 24.5 min, during which
+          # main takes a commit every ~10-14 s, so the helper's `git pull` had to fetch
+          # ~24 min of new commits. On this repo a FULL fetch of that gap exceeds the
+          # per-op cap; the log shows 4/4 integrations dying at exactly 75 s
+          # ("Rebase failed or timed out" at 11:24:23 and 11:27:03, then again at
+          # 11:31:34 for the pre-push rebase) and the whole 480 s budget spent on two
+          # fetch timeouts, so the push was rejected "! [rejected] HEAD -> main
+          # (fetch first)" and the hub never published - the board has been frozen at
+          # generated_at 2026-12-09T10:32:28Z since. The same helper already documents
+          # the fix for exactly this shape: a blobless fetch of the whole 52k-file tree
+          # is ~1.8 MB / 0.5 s while a full fetch exceeded 420 s, and index-only mode
+          # builds the commit on the fetched tip WITHOUT moving the working tree, so a
+          # lost race costs a fetch plus an index rewrite instead of a full-tree rebase.
+          # Same opt-in as the other 13 hub/data writers on this repo.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          # 15 min: index-only retries are cheap (fetch + index rewrite), but the push
+          # itself carries the hub (~28 MB) plus the flat ledger triple (~84 MB), so the
+          # per-op network cap needs room. MAX_TOTAL_SECONDS is checked between attempts.
+          MAX_TOTAL_SECONDS: "900"
+          # 2026-12-09: 4 -> 8, which is the helper's own default
+          # (safe_commit_push.sh:76 `MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}`); this
+          # workflow was the one place overriding it DOWN. Run 48301777551 exhausted all
+          # 4 attempts while still holding 836 s of its 900 s budget ("attempt 4 lost the
+          # race ... budget_left=836s", then "All 4 index-only push attempts failed"), so
+          # the ceiling that ended it was the attempt count, not the budget it advertises.
+          # main takes a commit every ~10-18 s, so 4 attempts at ~16 s each only ever cover
+          # ~64 s of racing. Backoff is 3/6/12/24 then capped at 45 s, so a fully-losing
+          # 8 attempts costs ~350 s -- still inside MAX_TOTAL_SECONDS=900, and
+          # _backoff_sleep() clamps to the remaining budget and aborts at 0, so a real
+          # outage still fails instead of hanging.
+          SAFE_COMMIT_MAX_RETRIES: "8"
+          GIT_NET_TIMEOUT: "300"
           TOKEN_FOR_PUSH: ${{ secrets.GITHUB_TOKEN }}
         run: |
           shopt -s nullglob
           hub_files=()
+          ledger_files=()
           if [[ "${{ steps.gate.outputs.hub_canonical }}" == "true" ]]; then
             # strategies.json (the machine export a mirror copies) and
             # drilldown_v4.html carry the same row statuses as the hub. When they
             # lag, a mirror publishes the pre-quarantine status for rows the hub
             # calls QUARANTINED, so all four generated artifacts move together.
             hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html)
+            # ... and the flat ledger ships WITH the hub it was generated from. Leaving
+            # these out (as the list did until 2026-12-09) froze them at the last commit
+            # that staged them by accident, so every declared-vs-ledger audit read a
+            # ledger that belonged to an older board.
+            ledger_files=(docs/strategy_hub/all_trades.csv docs/strategy_hub/all_trades.json docs/strategy_hub/trade_log.csv)
           else
             echo "Stale hub blocked from this commit (anchor/evidence gate did not pass)"
             # The regen that blanked the hub also rewrote the unblock artifacts from
@@ -171,6 +293,7 @@ jobs:
             research/theory_lab/*.json
             docs/strategy_hub/submissions/buffy_*.json
             "${hub_files[@]}"
+            "${ledger_files[@]}"
             # The per-symbol panel max-date census + the freshness verdict go with
             # the hub on every run - including a refused one, where it is the
             # incident record (the hub itself was restored from HEAD above).
@@ -189,7 +312,7 @@ jobs:
       # incident record (panel_freshness.json + the run summary) reaches main; the
       # job then fails, which is the acceptance condition: a regen that would move
       # any row's latest exit backwards exits non-zero.
-      - name: Fail the run when a latest exit moved backwards
+      - name: Run-level verdict (panel freshness, benchmark window, hub regenerated)
         if: always()
         run: |
           if [ "${{ steps.gate.outputs.freshness_ok }}" != "true" ]; then
@@ -198,5 +321,22 @@ jobs:
           fi
           if [ "${{ steps.gate.outputs.window_ok }}" != "true" ]; then
             echo "::error title=benchmark-window regression::a rendered benchmark figure did not name its window; previous hub + page kept, so nothing unwindowed was published"
+            exit 1
+          fi
+          if [ "${{ steps.gate.outputs.regen_ok }}" != "true" ]; then
+            echo "::error title=hub not regenerated::strategies_hub.json was not rewritten this run - the regen step failed before writing and the gates masked it; the published board did not move"
+            exit 1
+          fi
+          # 2026-12-09: the commit step publishes the hub only when the gate
+          # certifies it (hub_canonical). When it does not, the commit step says
+          # "Stale hub blocked" and publishes everything else - and this verdict
+          # read that as a pass. Measured: runs 48129038238 (18:20Z), 48197535595
+          # (00:36Z) and 48222099705 (03:35Z) all concluded SUCCESS with
+          # hub_canonical=false, so the board sat at 2026-12-08T13:44Z for 19h
+          # across three green runs. regen_ok only says the file was rewritten;
+          # it does not say it was published. Fail on the flag that decides
+          # publication.
+          if [ "${{ steps.gate.outputs.hub_canonical }}" != "true" ]; then
+            echo "::error title=hub not published::the regen rewrote strategies_hub.json but the anchor/evidence gate did not certify it, so the commit step refused to publish it and the board stayed on its previous commit. A green run here means the board froze, not that it advanced."
             exit 1
           fi

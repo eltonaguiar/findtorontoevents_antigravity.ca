@@ -24,6 +24,11 @@ jobs:
         with:
           update-environment: true
           python-version: '3.12'
+          # torch-cpu + two requirements files were re-downloaded on every retrain
+          cache: 'pip'
+          cache-dependency-path: |
+            ml_battleground/requirements.txt
+            mercury2/requirements.txt
 
       - name: Install dependencies
         run: |
@@ -73,7 +78,7 @@ jobs:
           done
 
       - name: Discord notification
-        if: always()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
         run: |
           STATUS="${{ job.status }}"
           if [ "$STATUS" = "success" ]; then

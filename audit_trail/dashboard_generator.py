@@ -9560,6 +9560,22 @@ def collect_all_picks():
 
     # Goldmine Stock Picks (non-standard: picks in "consensus_picks" array)
     gm_stocks = _safe_json(ROOT / "data/goldmine/stock_picks.json")
+    # 2026-12-09: the "Update goldmine data" job rewrote this file at 02:22:31Z as a BARE
+    # LIST of 19 picks (keys rank/ticker/conviction/score/entry_price/stop_loss/
+    # take_profit/...), where this block expects a dict carrying "consensus_picks".
+    # Unguarded, the AttributeError aborted the entire payload build
+    # (audit-dashboard run 48220442829 line 9563), so /audit stayed frozen at the 00:36
+    # payload's generated_at 01:25:03Z for hours while every other source was healthy.
+    # One optional source must not be able to take the published surface down: accept the
+    # shape, say so loudly, and skip it. Mapping the new schema is a producer question -
+    # conviction/score do not mean avg_score/consensus_count, and inventing the mapping
+    # here would publish goldmine rows under a confidence scale nobody has defined.
+    if isinstance(gm_stocks, list):
+        log.warning(
+            "  goldmine stock_picks.json is a bare list (%d rows) with no "
+            "consensus_picks array - skipping this optional source; the producer "
+            "schema needs to be settled", len(gm_stocks))
+        gm_stocks = {}
     if gm_stocks and gm_stocks.get("consensus_picks"):
         gs_count = 0
         for p in gm_stocks["consensus_picks"]:

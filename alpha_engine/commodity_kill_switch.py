@@ -41,7 +41,24 @@ _MIN_TRADES_FOR_DECAY_KILL = 15
 _MIN_TRADES_FOR_ZERO_WR_KILL = 15
 
 # Rollback flag
-_COMMODITY_INVERSE_KILL_DISABLED = os.getenv("COMMODITY_INVERSE_KILL_DISABLED", "0") == "1"
+def _commodity_inverse_kill_disabled() -> bool:
+    """Read the rollback switch at CALL time, not at import time.
+
+    This used to be a module-level constant, which broke the switch in the two
+    situations it exists for:
+      * rollback during an incident - a long-running scanner imported this module
+        hours ago, so `export COMMODITY_INVERSE_KILL_DISABLED=1` did nothing until a
+        restart, while the docs say it "bypasses all rules";
+      * tests - `importlib.reload(strategy_blocklist)` cannot re-read a constant
+        that a *different* module already froze, so the blocklist tests were
+        order-dependent (that is what made the suite unsafe to parallelise: seven
+        tests failed under xdist with the reason "commodity-inverse-kill" instead of
+        "retired-composite").
+
+    The rest of this file already reads env per call (see M055_KILL_GATE_ENABLED
+    below); this makes the pair consistent.
+    """
+    return (os.environ.get("COMMODITY_INVERSE_KILL_DISABLED") or "").strip() == "1"
 
 # Known toxic COMMODITY strategies from swarm analysis
 # These are immediately blocked without waiting for threshold breach
@@ -256,7 +273,7 @@ def check_strategy_for_kill(
     Returns:
         Tuple of (should_kill, reason)
     """
-    if _COMMODITY_INVERSE_KILL_DISABLED:
+    if _commodity_inverse_kill_disabled():
         return False, "Kill switch disabled via COMMODITY_INVERSE_KILL_DISABLED=1"
 
     name = str(strategy_name or "").strip()
@@ -337,7 +354,7 @@ def get_killed_strategies() -> Set[str]:
     """
     killed = set(_KNOWN_TOXIC_COMMODITY_STRATEGIES)
 
-    if _COMMODITY_INVERSE_KILL_DISABLED:
+    if _commodity_inverse_kill_disabled():
         logger.warning("COMMODITY_INVERSE_KILL_DISABLED=1 - not checking dynamic kills")
         return killed
 

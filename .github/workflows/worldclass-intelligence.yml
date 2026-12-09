@@ -13,6 +13,9 @@ on:
         required: false
         default: 'all'
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -201,6 +204,11 @@ jobs:
         SM_ADMIN_KEY: livetrader2026
       run: |
         echo "=== On-Chain Crypto Analytics ==="
+        # onchain_analytics.py imports mysql.connector and web3; neither is in
+        # scripts/worldclass/requirements.txt, so it died with ModuleNotFoundError.
+        if ! pip install --quiet mysql-connector-python web3; then
+          echo "::warning title=worldclass on-chain::pip install of mysql-connector-python/web3 failed"
+        fi
         python3 onchain_analytics.py || echo "On-chain: completed with warnings"
 
     #  Step 10g: Portfolio Optimizer (Sprint 2.3+2.4) 

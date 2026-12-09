@@ -146,11 +146,22 @@ def test_forward_progress_page_never_says_zero_bps_for_a_null_cost(tmp_path, mon
     # The registry must be gate-consistent: hub_forward_progress.build() now refuses a
     # measured gate that disagrees with the declared family denominator.
     gate = {"min_n": 30, "min_t": 2.0}
-    defs.write_text(json.dumps({
-        "tests": [{"id": "KYT-01", "family": "FUTURES", "rule": "r", "gate": gate},
-                  {"id": "KYT-02", "family": "FUTURES", "rule": "r", "gate": gate}],
+    # Every entry the page publishes needs a FROZEN horizon: build() refuses a
+    # registry whose tests have no date at which the evidence kill can fire
+    # (tools/forward_horizon.check). Stamp the fixture the same way the real
+    # registry is stamped, so the fixture is gate-consistent instead of exempt.
+    defs_doc = {
+        "tests": [{"id": "KYT-01", "family": "FUTURES", "rule": "r", "gate": gate,
+                   "forward_start": "2026-12-01",
+                   "in_sample": {"n": 0, "t_min": 2.0, "span_days": 30}},
+                  {"id": "KYT-02", "family": "FUTURES", "rule": "r", "gate": gate,
+                   "forward_start": "2026-12-01",
+                   "in_sample": {"n": 0, "t_min": 2.0, "span_days": 30}}],
         "multiple_testing": {"family_trials": {"FUTURES": 2},
-                             "retired_trials_counted": {}}}) + "\n")
+                             "retired_trials_counted": {}}}
+    from tools.forward_horizon import stamp as _stamp_horizons
+    defs.write_text(json.dumps(
+        _stamp_horizons(defs_doc, declared_at="2026-12-01T00:00:00Z")) + "\n")
     measured = dict(gate, trials=2, t_min=2.24)   # max(filed 2.0, bonferroni_t(2))
     fwd.write_text(json.dumps({"registered_at": "2026-12-01T00:00:00Z", "tests": [
         _prereg("KYT-01", None, measured), _prereg("KYT-02", 20.0, measured)]}) + "\n")

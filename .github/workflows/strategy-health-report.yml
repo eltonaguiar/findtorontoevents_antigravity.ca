@@ -5,6 +5,9 @@ on:
     - cron: '52 8 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -28,11 +31,12 @@ jobs:
         run: pip install pymysql requests
 
       - name: Post health report
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
           MYSQL_HOST: mysql.50webs.com
           MYSQL_USER: ejaguiar1_stocks
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           MYSQL_DB: ejaguiar1_stocks
-          DISCORD_HEALTH_WEBHOOK: ${{ secrets.DISCORD_HEALTH_WEBHOOK }}
+          DISCORD_HEALTH_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_WEBHOOK || '' }}
         run: python -m strategy_health.discord_report
 

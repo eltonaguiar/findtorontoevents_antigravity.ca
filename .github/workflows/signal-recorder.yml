@@ -2,7 +2,7 @@ name: Signal Recorder
 
 on:
   schedule:
-    - cron: '33 * * * *'  # Every hour (offset to avoid collision)
+    - cron: '36 * * * *'  # Every hour (offset to avoid collision)
     # Nightly 04:03 UTC. The combo/export/Discord steps gate on
     # `contains(github.event.schedule, '3 4')`, which never matched the hourly
     # `33 * * * *` cron; this entry makes the nightly gate reachable.
@@ -64,17 +64,25 @@ jobs:
         run: PYTHONPATH=. python signal_recorder/export_hub_combos.py
 
       - name: Post combo findings to Discord
-        if: contains(github.event.schedule, '3 4') || github.event_name == 'workflow_dispatch'
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (contains(github.event.schedule, '3 4') || github.event_name == 'workflow_dispatch') }}
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
         run: PYTHONPATH=. python -c "from cross_aggregation.discord_notify import send_combo_findings; send_combo_findings()"
 
       - name: Commit data
+        # The unbounded `git pull --rebase origin main` that used to sit here was
+        # the hang: run 48144022597 committed at 19:38:40 and then produced no
+        # output for 27.9 minutes until timeout-minutes:30 killed the job, so the
+        # commit never reached main and the run reported `cancelled`. safe_push.sh
+        # already pulls (capped) and retries with backoff, so the extra pull only
+        # added an uncapped network call. The outer timeout makes a helper hang
+        # fail this step in ~4 min instead of eating the whole job budget.
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add signal_recorder/data/ hub/data/ || true
           git diff --staged --quiet || git commit -m "Signal recorder update $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
-          git pull --rebase origin main || true
-          bash .github/scripts/safe_push.sh
+          timeout -k 10 "${SAFE_PUSH_STEP_SECONDS:-240}" bash .github/scripts/safe_push.sh
 

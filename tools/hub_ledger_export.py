@@ -609,6 +609,10 @@ def main(argv=None):
                          "directory already exists (the ledgers are this tool's "
                          "own output; without this flag a non-empty directory is "
                          "left untouched so a stale set is never half-replaced)")
+    ap.add_argument("--refresh-manifest", action="store_true",
+                    help="rewrite ONLY manifest.json's generated_at + snapshot "
+                         "hashes from the files this run read; the per-row CSVs "
+                         "are left untouched")
     ap.add_argument("--check", action="store_true",
                     help="canary: exit 2 if any row is DRIFT or publishes a "
                          "claim with no ledger behind it")
@@ -622,6 +626,35 @@ def main(argv=None):
     ledger = load_ledger(a.csv)
     res = reconcile(csv_path=a.csv, hub_path=a.hub, ledger=ledger)
     print(summary_table(res, top=a.top))
+
+    # 2026-12-09: refresh the manifest's snapshot hashes in the same run that reads
+    # the artifacts. write_sidecars() writes manifest.json only as a side effect of
+    # regenerating every per-row CSV, and the regen step calls this tool with
+    # --no-sidecars, so the published hashes never moved with the files: measured
+    # 2026-12-09, trade_log.csv sha256 462c9973... carried manifest hash 8c353ea4,
+    # and strategies_hub.json d7c3fa90... carried 823bd2aa. A sha that no longer
+    # matches cannot be told apart from a tampered file, so refresh it or do not
+    # publish it. The row_id block keeps its existing per-file hashes: those files
+    # are not rewritten here, so their hashes are still correct.
+    if a.refresh_manifest:
+        _mpath = os.path.join(SIDE_DIR, "manifest.json")
+        try:
+            with open(_mpath) as _fh:
+                _man = json.load(_fh)
+        except Exception as _e:
+            print("cannot refresh manifest %s: %s" % (_mpath, _e))
+            return 1
+        _man["generated_at"] = res["snapshot"]["generated_at"]
+        _man["snapshot"] = {
+            "hub_json_sha256_16": res["snapshot"]["hub_json"]["sha256_16"],
+            "trade_log_sha256_16": res["snapshot"]["trade_log"]["sha256_16"]}
+        _tmp = _mpath + ".tmp"
+        with open(_tmp, "w") as _fh:
+            json.dump(_man, _fh, indent=2, sort_keys=True)
+        os.replace(_tmp, _mpath)
+        print("refreshed manifest snapshot: hub_json %s, trade_log %s"
+              % (_man["snapshot"]["hub_json_sha256_16"],
+                 _man["snapshot"]["trade_log_sha256_16"]))
 
     if a.check:
         if res["canary_fail"]:

@@ -1,6 +1,6 @@
 {
   "agent": "buffy",
-  "generated_at": "2026-12-08T18:40:09.373003+00:00",
+  "generated_at": "2026-12-09T14:00:57.618251+00:00",
   "protocol": "strategy-record/v1",
   "notes": "previously-blocked rules measured on free feeds (BACKTEST, proxies named)",
   "strategies": [
@@ -9,9 +9,9 @@
       "name": "funding_extreme_fade",
       "asset_class": "CRYPTO",
       "side": "LONG",
-      "status": "OBSERVE",
+      "status": "BLOCKED_ON_DATA",
       "rule": "funding_extreme_fade [Binance funding prints + 8h klines]",
-      "data_source": "Binance funding / FRED yield curve (free, cached)",
+      "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
       "cost_bps_rt": 20,
       "hold": "per registry",
       "required_n": 100,
@@ -21,13 +21,16 @@
         "mean_net_pct": null,
         "t": null,
         "pf": null,
-        "window": "no trades",
-        "trades": []
+        "wr": null,
+        "window": "no data",
+        "trades": [],
+        "error": "ValueError: Binance funding prints / spot klines unavailable"
       },
       "code_path": "tools/unblock_rules.py",
       "source_doc": "research/theory_registry_2026_12_03.py",
       "bucket": "CRYPTO",
-      "last_marked_at": "2026-12-08T18:40:09.249804+00:00",
+      "last_marked_at": "2026-12-09T14:00:57.423934+00:00",
+      "error": "ValueError: Binance funding prints / spot klines unavailable",
       "data_kind": "BACKTEST-DAILY"
     },
     {
@@ -35,9 +38,9 @@
       "name": "basis_carry",
       "asset_class": "CRYPTO",
       "side": "LONG",
-      "status": "OBSERVE",
+      "status": "BLOCKED_ON_DATA",
       "rule": "basis_carry [proxy: mark vs spot from funding prints]",
-      "data_source": "Binance funding / FRED yield curve (free, cached)",
+      "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
       "cost_bps_rt": 20,
       "hold": "per registry",
       "required_n": 100,
@@ -47,13 +50,16 @@
         "mean_net_pct": null,
         "t": null,
         "pf": null,
-        "window": "no trades",
-        "trades": []
+        "wr": null,
+        "window": "no data",
+        "trades": [],
+        "error": "ValueError: Binance funding prints / spot klines unavailable"
       },
       "code_path": "tools/unblock_rules.py",
       "source_doc": "research/theory_registry_2026_12_03.py",
       "bucket": "CRYPTO",
-      "last_marked_at": "2026-12-08T18:40:09.249885+00:00",
+      "last_marked_at": "2026-12-09T14:00:57.424071+00:00",
+      "error": "ValueError: Binance funding prints / spot klines unavailable",
       "data_kind": "BACKTEST-DAILY"
     },
     {
@@ -63,7 +69,7 @@
       "side": "LONG",
       "status": "OBSERVE",
       "rule": "curve_steepener [FRED T10Y2Y; TLT as the duration leg]",
-      "data_source": "Binance funding / FRED yield curve (free, cached)",
+      "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
       "cost_bps_rt": 6,
       "hold": "per registry",
       "required_n": 100,
@@ -73,6 +79,7 @@
         "mean_net_pct": -0.2441,
         "t": -0.7,
         "pf": 0.83,
+        "wr": 44.8,
         "window": "2005-05-19..2026-11-11",
         "trades": [
           {
@@ -1550,7 +1557,7 @@
       "code_path": "tools/unblock_rules.py",
       "source_doc": "research/theory_registry_2026_12_03.py",
       "bucket": "BOND",
-      "last_marked_at": "2026-12-08T18:40:09.276848+00:00",
+      "last_marked_at": "2026-12-09T14:00:57.465630+00:00",
       "data_kind": "BACKTEST-DAILY"
     },
     {
@@ -1560,7 +1567,7 @@
       "side": "LONG",
       "status": "OBSERVE",
       "rule": "tips_breakeven [FRED T10YIE; TLT proxy for TIP]",
-      "data_source": "Binance funding / FRED yield curve (free, cached)",
+      "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
       "cost_bps_rt": 6,
       "hold": "per registry",
       "required_n": 100,
@@ -1570,6 +1577,7 @@
         "mean_net_pct": 0.4836,
         "t": 0.99,
         "pf": 1.35,
+        "wr": 49.4,
         "window": "2003-01-06..2021-01-14",
         "trades": [
           {
@@ -2767,7 +2775,7 @@
       "code_path": "tools/unblock_rules.py",
       "source_doc": "research/theory_registry_2026_12_03.py",
       "bucket": "BOND",
-      "last_marked_at": "2026-12-08T18:40:09.296121+00:00",
+      "last_marked_at": "2026-12-09T14:00:57.497620+00:00",
       "data_kind": "BACKTEST-DAILY"
     },
     {
@@ -2777,7 +2785,7 @@
       "side": "LONG",
       "status": "OBSERVE",
       "rule": "carry_roll_down [FRED T10Y2Y; TLT duration leg]",
-      "data_source": "Binance funding / FRED yield curve (free, cached)",
+      "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
       "cost_bps_rt": 6,
       "hold": "per registry",
       "required_n": 100,
@@ -2787,6 +2795,7 @@
         "mean_net_pct": 0.2718,
         "t": 0.81,
         "pf": 1.2,
+        "wr": 51.7,
         "window": "2002-07-30..2021-12-23",
         "trades": [
           {
@@ -4796,7 +4805,7 @@
       "code_path": "tools/unblock_rules.py",
       "source_doc": "research/theory_registry_2026_12_03.py",
       "bucket": "BOND",
-      "last_marked_at": "2026-12-08T18:40:09.321180+00:00",
+      "last_marked_at": "2026-12-09T14:00:57.537324+00:00",
       "data_kind": "BACKTEST-DAILY"
     },
     {
@@ -4806,7 +4815,7 @@
       "side": "LONG",
       "status": "OBSERVE",
       "rule": "fed_funds_divergence [proxy: FRED DGS2 20d move faded]",
-      "data_source": "Binance funding / FRED yield curve (free, cached)",
+      "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
       "cost_bps_rt": 6,
       "hold": "per registry",
       "required_n": 100,
@@ -4816,6 +4825,7 @@
         "mean_net_pct": -0.1853,
         "t": -0.45,
         "pf": 0.89,
+        "wr": 54.9,
         "window": "2002-07-30..2026-11-30",
         "trades": [
           {
@@ -6531,7 +6541,7 @@
       "code_path": "tools/unblock_rules.py",
       "source_doc": "research/theory_registry_2026_12_03.py",
       "bucket": "BOND",
-      "last_marked_at": "2026-12-08T18:40:09.347957+00:00",
+      "last_marked_at": "2026-12-09T14:00:57.578577+00:00",
       "data_kind": "BACKTEST-DAILY"
     },
     {
@@ -6541,7 +6551,7 @@
       "side": "LONG",
       "status": "OBSERVE",
       "rule": "gold_real_yield_inverse [FRED DFII10 + GC daily]",
-      "data_source": "Binance funding / FRED yield curve (free, cached)",
+      "data_source": "Binance funding / FRED yield curve / hub_scan panel (free, cached)",
       "cost_bps_rt": 12,
       "hold": "per registry",
       "required_n": 100,
@@ -6551,6 +6561,7 @@
         "mean_net_pct": 0.9281,
         "t": 1.95,
         "pf": 1.66,
+        "wr": 57.7,
         "window": "2003-01-31..2026-11-25",
         "trades": [
           {
@@ -7916,7 +7927,7 @@
       "code_path": "tools/unblock_rules.py",
       "source_doc": "research/theory_registry_2026_12_03.py",
       "bucket": "COMMODITY",
-      "last_marked_at": "2026-12-08T18:40:09.367478+00:00",
+      "last_marked_at": "2026-12-09T14:00:57.611792+00:00",
       "data_kind": "BACKTEST-DAILY"
     }
   ]

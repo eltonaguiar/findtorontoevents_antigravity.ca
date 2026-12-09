@@ -117,7 +117,6 @@ jobs:
         git diff --staged --quiet && echo "No changes to commit" && exit 0
         git commit -m "Forward test results: $(date) [skip ci]" || exit 0
         for i in 1 2 3; do
-          git pull --rebase origin main || true
           bash .github/scripts/safe_push.sh && break
           echo "Push attempt $i failed, retrying in 5s..."
           sleep 5

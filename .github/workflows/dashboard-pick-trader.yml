@@ -36,6 +36,41 @@ jobs:
       - name: Install dependencies
         run: pip install requests numpy pandas
 
+      - name: Fetch dashboard payload (gitignored, not in checkout)
+        run: |
+          mkdir -p audit_trail/data
+          # No `|| echo` fallback: production unreachable means the trader has no
+          # pick source at all, and a green job hid that outage.
+          # --remove-on-error: a truncated/partial download must never be left on disk
+          # for the gate below to read as "present".
+          curl -fsS --retry 3 --max-time 180 --remove-on-error \
+            "https://findtorontoevents.ca/audit/data/dashboard_payload.json" \
+            -o audit_trail/data/dashboard_payload.json
+
+      - name: Gate — dashboard payload must carry active picks
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path("audit_trail/data/dashboard_payload.json")
+          if not path.is_file():
+              print(f"::error::{path} missing — the trader has no pick source")
+              sys.exit(1)
+          try:
+              payload = json.loads(path.read_text(encoding="utf-8"))
+          except Exception as exc:
+              print(f"::error::{path} is not valid JSON: {exc}")
+              sys.exit(1)
+          picks = payload.get("picks") or {}
+          active = picks.get("active") or []
+          if not isinstance(active, list) or not active:
+              print("::error::dashboard_payload.json has an empty picks.active list — the trader would no-op")
+              sys.exit(1)
+          print(f"dashboard payload OK: {len(active)} active picks (generated_at={payload.get('generated_at', 'unknown')})")
+          PY
+
       - name: Run Dashboard Pick Trader
         run: python alpha_engine/dashboard_pick_trader.py
 
@@ -51,7 +86,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add alpha_engine/data/portfolio_1x.json alpha_engine/data/portfolio_20x.json alpha_engine/data/dashboard_trader_log.json
           TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M UTC")
-          git diff --cached --quiet || git commit -m "Dashboard pick trader: ${TIMESTAMP} [skip ci]" || true
-          git pull --rebase origin main || true
+          # No trailing `|| true`: a failed commit used to be swallowed and the job
+          # still reported green while the trader's portfolio update was lost.
+          git diff --cached --quiet || git commit -m "Dashboard pick trader: ${TIMESTAMP} [skip ci]"
           bash .github/scripts/safe_push.sh
 

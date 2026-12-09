@@ -88,17 +88,50 @@ def _binance_pair(symbol: str) -> str:
     return _crypto_base(symbol) + "USDT"
 
 
+_CG_IDS = {
+    "BTC": "bitcoin", "ETH": "ethereum", "SOL": "solana", "BNB": "binancecoin",
+    "XRP": "ripple", "ADA": "cardano", "DOGE": "dogecoin", "AVAX": "avalanche-2",
+    "DOT": "polkadot", "MATIC": "matic-network", "LINK": "chainlink",
+    "LTC": "litecoin", "SHIB": "shiba-inu", "TRX": "tron", "UNI": "uniswap",
+    "ATOM": "cosmos", "XLM": "stellar", "NEAR": "near", "APT": "aptos",
+    "ARB": "arbitrum", "OP": "optimism", "PEPE": "pepe", "SUI": "sui",
+}
+# Resolved ids for symbols outside _CG_IDS, cached for the process. The table above
+# only covers the majors, so every other symbol raised "no coingecko id for X" and
+# killed that source permanently for the whole run - 94 ##[warning] lines in the
+# 2026-12-09 ai-model-portfolios-daily run, most of them this. Missing ids are cached
+# as None so a symbol is looked up at most once per process.
+_CG_ID_CACHE: dict[str, str | None] = {}
+
+
+def _coingecko_id_remote(base: str) -> str | None:
+    """Resolve a ticker to a CoinGecko id via /search. Returns None when unresolved."""
+    import requests
+
+    r = requests.get("https://api.coingecko.com/api/v3/search",
+                     params={"query": base}, timeout=10)
+    r.raise_for_status()
+    coins = r.json().get("coins") or []
+    for coin in coins:
+        if (coin.get("symbol") or "").strip().upper() == base.upper():
+            return coin.get("id")
+    return coins[0].get("id") if coins else None
+
+
 def _coingecko_id(symbol: str) -> str | None:
     base = _crypto_base(symbol)
-    table = {
-        "BTC": "bitcoin", "ETH": "ethereum", "SOL": "solana", "BNB": "binancecoin",
-        "XRP": "ripple", "ADA": "cardano", "DOGE": "dogecoin", "AVAX": "avalanche-2",
-        "DOT": "polkadot", "MATIC": "matic-network", "LINK": "chainlink",
-        "LTC": "litecoin", "SHIB": "shiba-inu", "TRX": "tron", "UNI": "uniswap",
-        "ATOM": "cosmos", "XLM": "stellar", "NEAR": "near", "APT": "aptos",
-        "ARB": "arbitrum", "OP": "optimism", "PEPE": "pepe", "SUI": "sui",
-    }
-    return table.get(base)
+    if not base:
+        return None
+    if base in _CG_IDS:
+        return _CG_IDS[base]
+    if base in _CG_ID_CACHE:
+        return _CG_ID_CACHE[base]
+    try:
+        resolved = _coingecko_id_remote(base)
+    except Exception:  # noqa: BLE001 - an unresolved id must degrade, not crash
+        resolved = None
+    _CG_ID_CACHE[base] = resolved
+    return resolved
 
 
 # --------------------------------------------------------------------------- #
@@ -226,6 +259,11 @@ def _stooq_history(symbol: str, lookback: int) -> list[float]:
     candidates = [sym]
     if "." not in sym and "=" not in sym and "^" not in sym and len(sym) <= 5:
         candidates.append(sym + ".us")
+    elif "." in sym and "=" not in sym and "^" not in sym:
+        # Class shares use a hyphen on stooq: BRK.B -> brk-b.us. Without this the bare
+        # "brk.b" 404s and the symbol falls through to AlphaVantage, which then needs a
+        # key that is not set - two of the three equity sources dead for one ticker.
+        candidates.append(sym.replace(".", "-") + ".us")
     last_err = None
     for cand in candidates:
         url = f"https://stooq.com/q/d/l/?s={cand}&i=d"

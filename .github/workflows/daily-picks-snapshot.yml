@@ -8,14 +8,17 @@ on:
     - cron: '2 5 * * 1'
   workflow_dispatch:  # Allow manual trigger
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   daily-snapshot:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 3
+    timeout-minutes: 10
 
     steps:
     #  Step 1: Generate daily picks snapshot 
@@ -33,9 +36,13 @@ jobs:
             print(f'Stock picks:  {d.get(\"stock_count\",0)}')
             print(f'Total:        {d.get(\"total\",0)}')
             print(f'Wins (7d):    {d.get(\"wins_7d\",0)}')
+            if not d.get('total'):
+                print('::error::Snapshot is empty (total == 0) - upstream daily_picks.php returned no picks')
+                sys.exit(1)
         else:
-            print(f'Error: {d.get(\"error\",\"unknown\")}')
-        " || echo "Snapshot: $RESULT"
+            print(f'::error::Snapshot failed: {d.get(\"error\",\"unknown\")}')
+            sys.exit(1)
+        " || { echo "::error::Daily picks snapshot failed or empty. Raw: $RESULT"; exit 1; }
 
     #  Step 2: Verify crypto picks 
     - name: Verify crypto picks

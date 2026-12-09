@@ -95,7 +95,9 @@ def test_write_all_trades_normalizes_and_emits_strict_json(tmp_path):
                         "exit_px": None, "lev": None, "tier": "BACKTEST",
                         # appended 2026-12-08: a pair fill publishes both legs instead of
                         # one symbol (empty for a fill that names one instrument)
-                        "symbol_legs": None, "legs_source": None}
+                        "symbol_legs": None, "legs_source": None,
+                        # appended 2026-12-08: per-leg prices for a pair fill
+                        "legs_px": None}
     assert set(data[0]) == set(H.ALL_TRADES_COLS), "row keys must match the CSV header"
 
     with open(cpath, newline="") as fh:
@@ -174,5 +176,5 @@ def test_write_all_trades_tier_is_never_blank_and_keeps_forward(tmp_path):
     # The 14 identity/diagnostic columns keep their positional offsets; the leg
     # disclosure is APPENDED, never inserted, so existing positional consumers are safe.
     assert H.ALL_TRADES_COLS[13] == "tier"
-    assert H.ALL_TRADES_COLS[14:] == ["symbol_legs", "legs_source"]
+    assert H.ALL_TRADES_COLS[14:] == ["symbol_legs", "legs_source", "legs_px"]
     assert all(r["tier"] for r in csv_rows), "no blank tier cell in the CSV"

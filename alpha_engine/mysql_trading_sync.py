@@ -50,11 +50,14 @@ except ImportError:
 # reports/stocks_7_equity_mistag_investigation_2026-05-31.md).
 try:
     from alpha_engine.config import detect_asset_class as _detect_asset_class
+    from alpha_engine.asset_class import asset_class_from_symbol as _asset_class_from_symbol
 except ImportError:
     try:
         from config import detect_asset_class as _detect_asset_class  # type: ignore
+        from asset_class import asset_class_from_symbol as _asset_class_from_symbol  # type: ignore
     except ImportError:
         _detect_asset_class = None  # type: ignore
+        _asset_class_from_symbol = None  # type: ignore
 
 # 1bp = 0.01 percentage points. Tolerance widened slightly to absorb
 # float-rounding on the upstream side (it persists pnl rounded to 4 decimals).
@@ -610,16 +613,24 @@ def pick_to_row(pick):
                 raw_cat = _det
         # else: leave empty — caller knows their pick is unclassifiable
 
-    # STOCKS #7 defense-in-depth (2026-05-31): if the upstream raw_cat is
-    # "crypto" but the symbol classifier disagrees (e.g. AAPL came in tagged
-    # crypto from a buggy producer), override raw_cat with the classifier
-    # result and log a WARNING. This catches future hardcoded-crypto bugs
-    # before they corrupt the EQUITY/COMMODITY/FOREX class buckets.
-    # Refs: reports/stocks_7_equity_mistag_investigation_2026-05-31.md
-    if _detect_asset_class is not None and raw_cat == "crypto":
+    # STOCKS #7 defense-in-depth (2026-05-31): CRYPTO is the one upstream
+    # label that a symbol can conclusively disprove. Use asset_class_from_symbol
+    # (which returns UNKNOWN for ambiguous bare crypto tickers) rather than the
+    # broader config classifier, which guesses single bare alpha tickers are
+    # equities. Honour the veto whether the producer put CRYPTO in `category`
+    # or in the fallback `asset_class` field.
+    if raw_cat == "crypto" and _asset_class_from_symbol is not None:
         sym_check = str(pick.get("symbol") or "").upper()
         if sym_check:
-            detected = _detect_asset_class(sym_check)
+            detected = _asset_class_from_symbol(sym_check)
+            # Preserve the historical plain-ticker equity veto. This fallback
+            # matters only after a pick explicitly claimed CRYPTO; unlabelled
+            # picks still use the inference path above, and proven crypto suffix
+            # formats are classified before reaching this branch.
+            if detected == "unknown" and _detect_asset_class is not None:
+                broad_detected = _detect_asset_class(sym_check)
+                if broad_detected == "equity":
+                    detected = "equity"
             if detected and detected not in ("crypto", "unknown"):
                 logger.warning(
                     "STOCKS#7 mistag override: pick %s symbol=%s upstream "
@@ -633,8 +644,9 @@ def pick_to_row(pick):
                 raw_cat = detected
 
     # Canonical CRYPTO bucket for pf_registry / forward n trackers (2026-06-06).
-    _ac_upper = str(pick.get("asset_class") or "").upper().strip()
-    if _ac_upper == "CRYPTO" or raw_cat == "crypto":
+    # Re-read only the already-selected category; a separate stale asset_class
+    # must not re-overwrite a symbol-corrected label above.
+    if raw_cat == "crypto":
         raw_cat = "CRYPTO"
 
     # 2026-06-11 — INCIDENT_OVERALL#88: category alias normalization at the
@@ -729,9 +741,18 @@ def pick_to_row(pick):
     }
 
 
+# 2026-12-09 (t_83bd24c8): JSON_PICK_SOURCES declares 151 producer paths, and 36 of
+# them (29 active + 7 closed) have no file in the tree at main@ecd1f7bc - so a missing
+# file per source is structural, not a defect. It must still be COUNTED and named: the
+# old bare "File not found, skipping" line (36x per run) let a checkout that had lost
+# ALL its inputs report green and sync nothing.
+MISSING_PICK_FILES = []
+
+
 def load_picks(filepath):
     """Load picks from a JSON file. Returns list of dicts or empty list."""
     if not filepath.exists():
+        MISSING_PICK_FILES.append(str(filepath))
         log_info(f"File not found, skipping: {filepath.name}")
         return []
     try:
@@ -1036,7 +1057,22 @@ def sync(dry_run=False):
 
     log_ok(f"Loaded {len(all_active)} active + {len(all_closed)} closed picks across {len(JSON_PICK_SOURCES)} sources")
 
+    if MISSING_PICK_FILES:
+        print(
+            f"::warning::Missing-input summary: {len(MISSING_PICK_FILES)} declared pick-source "
+            f"file(s) absent from this checkout (structural - 36 of 151 declared source paths ship "
+            f"no data file at main). Missing: {', '.join(sorted(os.path.basename(f) for f in set(MISSING_PICK_FILES)))}"
+        )
+
     if not all_active and not all_closed:
+        if MISSING_PICK_FILES:
+            # Every declared source was absent (or empty). Writing nothing and exiting 0
+            # is the green-but-lying case this card exists to remove.
+            print(
+                f"::error::no picks loaded and {len(MISSING_PICK_FILES)} declared source file(s) "
+                "missing - refusing to report a successful sync that would write nothing"
+            )
+            return 1
         log_info("No picks to sync. Done.")
         return 0
 

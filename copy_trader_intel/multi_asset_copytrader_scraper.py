@@ -166,7 +166,7 @@ COMMODITY_FUTURES = {
 INDEX_FUTURES = {
     "E-mini S&P 500": "ES=F", "E-mini Nasdaq": "NQ=F",
     "E-mini Dow": "YM=F", "E-mini Russell": "RTY=F",
-    "Nikkei": "NKD=F", "DAX": "FDAX=F",
+    "Nikkei": "NKD=F", "DAX": "^GDAXI",  # FDAX=F is not a Yahoo ticker (404)
 }
 
 FUTURES_SYMBOLS = {

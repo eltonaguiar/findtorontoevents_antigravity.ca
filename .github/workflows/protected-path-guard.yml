@@ -22,6 +22,28 @@ name: Protected Path Guard
 on:
   push:
     branches: [main]
+    # Only these roots can produce a violation: tools/protected_path_guard.py
+    # DEFAULT_ROOTS = ("updates/", "research/theory_lab/", "docs/strategy_hub/").
+    # A push touching none of them cannot delete a protected file, so the check
+    # could not fail on it. Measured before this filter: ~758 runs/day at a 1.9 min
+    # median, 2 min median gap between pushes -- 1,402 runner-minutes/day spent
+    # re-checking data commits that cannot touch a protected root. The guard's own
+    # rule files are listed so a change to the rule still gets a verdict from the rule.
+    # pull_request stays UNFILTERED, and NOT because merges are rare - that was the
+    # original wording and it is false: measured 2026-12-02..09 this workflow ran 1,000
+    # times, 451 pull_request and 549 push. The real reason is the check's founding
+    # case. A stale tree deletes protected files THROUGH THE MERGE DIFF while the PR
+    # itself touches none of these roots - 2026-12-05 (four research/theory_lab
+    # ledgers) and the 13 phantoms on run 47881516576 are both that shape. A
+    # pull_request paths filter would skip exactly the run that catches it, to save
+    # ~64 runs/day. Do not add one.
+    paths:
+      - 'updates/**'
+      - 'research/theory_lab/**'
+      - 'docs/strategy_hub/**'
+      - 'tools/protected_path_guard.py'
+      - 'tests/test_protected_path_guard.py'
+      - '.github/workflows/protected-path-guard.yml'
   pull_request:
   workflow_dispatch:
 
@@ -58,15 +80,24 @@ jobs:
       - name: Resolve the range this push or PR introduced
         id: rng
         env:
+          # `gh api` needs a token. The default Actions token with contents:read
+          # is enough for the compare endpoint.
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             event_base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
+            base="$event_base"
+            # The base branch keeps moving after a PR branches off it, so a stale
+            # branch diffs as if it deleted everything main added meanwhile.
+            # PR #1549 (1607 commits behind) reported 14 protected "deletions" it
+            # never touched. Diff from the merge base instead: that range is the
+            # PR's own diff, so a real deletion on the branch is still caught.
           else
             event_base="${{ github.event.before }}"
             head="${{ github.event.after }}"
+            base="$event_base"
           fi
 
           base="$event_base"
@@ -152,6 +183,10 @@ jobs:
 
       - name: Reject unexplained deletions under protected roots
         if: ${{ steps.rng.outputs.base != '' }}
+        env:
+          BASE_SHA: ${{ steps.rng.outputs.base }}
+          HEAD_SHA: ${{ steps.rng.outputs.head }}
+          MERGE_BASE_SHA: ${{ steps.mb.outputs.merge_base }}
         run: |
           set -euo pipefail
           # Exit 2 means the range could not be resolved (bad checkout ref, git
@@ -159,7 +194,18 @@ jobs:
           # checking anything is worse than no guard. Exit 0 with "skipped" is
           # for legitimately undecidable ranges: the all-zero base (first push)
           # and an unfetchable base (force-push/deleted ref, warned above).
-          python3 tools/protected_path_guard.py \
-            --base "${{ steps.rng.outputs.base }}" \
-            --head "${{ steps.rng.outputs.head }}" \
-            --merge-base "${{ steps.mb.outputs.merge_base }}"
+          #
+          # 2026-12-08: the checkout pins the PR HEAD, so on a PR the guard SCRIPT
+          # can be an older revision than this workflow (the workflow comes from
+          # the merge ref). An older tool has no --merge-base and argparse exits 2
+          # with "unrecognized arguments", which reads as a data-loss finding on a
+          # branch that deleted nothing (run 48119068990). Feature-detect the flag
+          # and fall back to base/head: the tool re-anchors the range itself.
+          ARGS=(--base "$BASE_SHA" --head "$HEAD_SHA")
+          if [ -n "${MERGE_BASE_SHA//0/}" ] && \
+             python3 tools/protected_path_guard.py --help 2>/dev/null | grep -q -- '--merge-base'; then
+            ARGS+=(--merge-base "$MERGE_BASE_SHA")
+          elif [ -n "${MERGE_BASE_SHA//0/}" ]; then
+            echo "::notice::guard script predates --merge-base; it will re-anchor the range itself"
+          fi
+          python3 tools/protected_path_guard.py "${ARGS[@]}"

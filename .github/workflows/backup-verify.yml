@@ -3,6 +3,12 @@ name: Backup Restore Verification
 # A17.1 — Monthly backup restore verification
 # Runs on the 15th of every month at 06:00 UTC.
 # Supports manual triggering via workflow_dispatch.
+# NOTE (2026-12-09): GitHub recorded 0 schedule-event runs for this workflow
+# despite this cron being present and workflow state=active (dispatch runs
+# only, verified via runs?event=schedule total_count=0). This touch is
+# intentional: merging a change to this file should re-register the
+# workflow schedule. If no schedule run appears by the next 15th, check
+# repository Actions settings for scheduled-workflow restrictions.
 #
 # What it checks:
 #   1. trading_picks table — COUNT(*) via dashboard_data.json proxy
@@ -20,6 +26,9 @@ on:
   schedule:
     - cron: "34 6 15 * *"   # 15th of every month at 06:00 UTC
   workflow_dispatch:         # allow manual triggering
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

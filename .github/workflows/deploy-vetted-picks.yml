@@ -6,6 +6,9 @@ on:
     # Run every 4 hours at minute 15
     - cron: '44 */4 * * *'
 
+permissions:
+  contents: read
+
 env:
   PYTHONUNBUFFERED: 1
 
@@ -43,8 +46,8 @@ jobs:
       
       - name: Deploy Vetted Picks
         env:
-          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
           COINMARKETCAP_API_KEY: ${{ secrets.COINMARKETCAP_API_KEY }}
         run: |
           python signal_aggregator/deploy_vetted_picks.py

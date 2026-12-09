@@ -87,9 +87,10 @@ jobs:
           "
 
       - name: Send Discord Notifications
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
         run: |
           pip install -q requests
           python3 << 'PYEOF'
@@ -245,7 +246,6 @@ jobs:
           else
             git commit -m "System F Claws of Doom: sync $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
             for i in 1 2 3; do
-              git pull --rebase origin main || true
               bash .github/scripts/safe_push.sh && break
               echo "Push attempt $i failed, retrying in 5s..."
               sleep 5
@@ -253,15 +253,15 @@ jobs:
           fi
 
       - name: Notify sandbox on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: bash .github/notify-failure.sh "ML-Battleground-System-F" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
 
       - name: Notify ML channel on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
+          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
         run: |
           WORKFLOW_NAME="ML-Battleground-System-F"
           curl -s -H "Content-Type: application/json" \

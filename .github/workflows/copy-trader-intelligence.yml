@@ -7,7 +7,7 @@ on:
     # pair left the second fire waiting on the first; with one hourly cron an
     # overlapping fire is queued by the concurrency block below instead of
     # being discarded.
-    - cron: '53 * * * *'
+    - cron: '53 */2 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -32,6 +32,7 @@ concurrency:
   queue: max
 
 env:
+  PYTHONPATH: ${{ github.workspace }}
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -57,12 +58,22 @@ jobs:
           update-environment: true
           python-version: '3.11'
 
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-copy-trader-py311-v1
+          restore-keys: |
+            pip-copy-trader-py311-
+
       - name: Install dependencies
         run: pip install requests pymysql
 
       - name: "Step 1: Track performance of existing picks (resolve TP/SL/expiry)"
         run: python copy_trader_intel/performance_tracker.py
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. This resolves TP/SL/expiry for the picks
+        # already in the book; if it dies, no pick ever closes and the track record
+        # silently freezes while every run reports success.
         timeout-minutes: 10
       - name: "Step 2a: Scrape + analyze (main pipeline)"
         # No continue-on-error: this is the pipeline's producer step, and a crash in
@@ -81,7 +92,9 @@ jobs:
       - name: "Step 2b: Refresh highscore + clone picks (auto-generates from trader databases)"
         if: always()
         run: python copy_trader_intel/generate_dashboard_data.py
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. This regenerates the highscore + clone pick
+        # set that Step 3 then merges into the single-owner store; swallowing its
+        # failure merges a stale set and reports success.
         timeout-minutes: 10
 
       - name: "Step 2c: Stamp pick freshness (created_at/expires_at)"
@@ -93,7 +106,10 @@ jobs:
         # gone. Stamping gives each pick its own created_at/expires_at and keeps the
         # source time as source_timestamp. Idempotent, so it is safe every run.
         run: python alpha_engine/pick_freshness.py --file copy_trader_intel/data/active_picks.json
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error. Missing stamps are not cosmetic: commit
+        # 635d89feaa28 archived 48 clone picks in one prune because their 48h hold
+        # window was read from the source trader's timestamp. A swallowed failure
+        # here deletes picks on the next run.
         timeout-minutes: 2
 
       - name: "Step 3: Merge copy trader picks into alpha engine (single-owner store)"
@@ -102,11 +118,15 @@ jobs:
         # copy-trader rows, appended its own, and wrote everything back. Every row
         # another producer merged in the same hour was overwritten. The store
         # replaces only the copy_trader_intel slice, under a file lock.
+        #
+        # 2026-12-08: no continue-on-error. This merge is the only path by which a
+        # copy-trader pick reaches the store that 40 workflows and 39 pages read, so a
+        # swallowed failure here leaves every one of them serving a stale book while the
+        # run reports success. Same reasoning that removed it from Step 2a.
         run: |
           python -m alpha_engine.active_picks_store merge \
             --from copy_trader_intel/data/active_picks.json \
             --owner copy_trader_intel
-        continue-on-error: true
 
       - name: "Step 4: Update portfolios"
         if: always()
@@ -124,8 +144,22 @@ jobs:
 
       - name: Run technical analysis on active picks
         if: always()
-        run: python copy_trader_intel/technical_analyzer.py || echo "Technical analyzer warning (non-fatal)"
-        continue-on-error: true
+        # Retry instead of continue-on-error: a transient parse/network blip on the
+        # analyzer now retries up to 3x, and a persistent failure is surfaced as a
+        # ::warning instead of being masked by a coe flag. The step stays non-fatal
+        # (it is enrichment, and it runs under `if: always()` so it must not block
+        # the commit of whatever the producer did write).
+        run: |
+          for attempt in 1 2 3; do
+            if python copy_trader_intel/technical_analyzer.py; then
+              echo "Technical analyzer OK on attempt $attempt"
+              exit 0
+            fi
+            echo "::warning::Technical analyzer attempt $attempt/3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          echo "::warning::Technical analyzer failed after 3 attempts (enrichment only; not fatal)"
+          exit 0
         timeout-minutes: 5
 
       # Hermes silent-fail #1: continue-on-error scrapers can leave exchange outputs
@@ -344,7 +378,7 @@ jobs:
           # exhausted the 1500s budget. A lost race now costs a fetch plus an
           # index rewrite, so MAX_TOTAL_SECONDS is a genuine retry allowance.
           SAFE_COMMIT_INDEX_ONLY: "1"
-          MAX_TOTAL_SECONDS: "1500"
+          MAX_TOTAL_SECONDS: "2400"
           # Fetch cost, measured twice on 2026-12-05: a full fetch of origin/main
           # exceeded 420s (run 47546956701 died at the 120s default, 8 attempts;
           # run 47555293590 died at rc=124 on four 420s attempts). The download is
@@ -352,7 +386,7 @@ jobs:
           # now asks for a BLOBLESS fetch first (trees+commits only: 0.54s / 1.8MB
           # for this repo's 52k files, versus >420s with blobs) and falls back to a
           # full fetch only if that is refused. 600s covers one full-fetch fallback.
-          GIT_NET_TIMEOUT: "600"
+          GIT_NET_TIMEOUT: "900"
           # Desync from the :53 hourly pack so attempt-1 is less likely to
           # collide with other [skip ci] writers (#1400 jitter defaults are 12s).
           SAFE_COMMIT_INITIAL_JITTER_MAX: "90"

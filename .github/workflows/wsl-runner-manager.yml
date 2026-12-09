@@ -25,9 +25,11 @@ jobs:
     if: github.event.inputs.action != 'status'
     
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
+      # No checkout: this job only prints `wsl -l -v` output and never reads the
+      # repo. The checkout was the only failure: run 48072872087 died with
+      # "unable to create file final_2026_11_14/.../PF5_recent_files_merge_plan.md:
+      # Filename too long" because Windows runners still enforce MAX_PATH and this
+      # tree has 52k files with deep paths.
       - name: Manage WSL Runner
         shell: powershell
         run: |
@@ -40,10 +42,23 @@ jobs:
           Write-Host "  This workflow must be run from a self-hosted runner with WSL access" -ForegroundColor Yellow
           Write-Host "   or executed locally with: gh workflow run wsl-runner-manager.yml -f action=$action" -ForegroundColor Yellow
           
-          # Check WSL status
-          $wslList = wsl -l -v 2>&1
+          # Check WSL status.
+          # Run 48159751220 failed here with exit code 1 and no explanation: the
+          # last command in the block was the bare `wsl -l -v`, so on a hosted
+          # windows-latest runner (which has no WSL) PowerShell propagated its
+          # non-zero exit as the step's status. Capture the code, name the cause,
+          # and do not turn "this host has no WSL" into a red run - the same
+          # convention check-status already uses. Nothing can be managed on this
+          # host, so there is nothing to report as failed.
+          $wslList = & wsl -l -v 2>&1
+          $wslExit = $LASTEXITCODE
           Write-Host "`nWSL Status:" -ForegroundColor Cyan
           Write-Host $wslList
+          if ($wslExit -ne 0) {
+            Write-Host "::warning::wsl -l -v exited $wslExit - this runner has no WSL (hosted runners cannot reach a local WSL instance). Requested action '$action' cannot be applied here; run this on the self-hosted WSL host or locally with: gh workflow run wsl-runner-manager.yml -f action=$action"
+            exit 0
+          }
+          Write-Host "WSL is available on this runner." -ForegroundColor Green
 
   check-status:
     runs-on: windows-latest

@@ -5,8 +5,17 @@ on:
     # Every Monday 9 AM EST (14:00 UTC)  weekly verification
     - cron: '41 14 * * 1'
     # 1st of each month 9 AM EST  monthly full check
-    - cron: '41 14 1 * *'
+    #
+    # 2026-12-09: minute 41 collided with the Monday cron whenever the 1st fell on
+    # a Monday (14 times in a 400-fire window). Both crons drive the same
+    # `verify-deals` job and the workflow sets `cancel-in-progress: true` on a
+    # shared group, so the collision did not just duplicate work -- the second run
+    # CANCELLED the first. Offset to :51 so a fire is never ambiguous.
+    - cron: '51 14 1 * *'
   workflow_dispatch:  # Allow manual trigger
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

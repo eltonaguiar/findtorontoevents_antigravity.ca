@@ -152,3 +152,38 @@ def test_failed_symbol_is_named_in_log_at_warning(caplog) -> None:
         ), "summary emitted a count without naming the failed symbol"
     finally:
         universal_pick_resolver._SYMBOL_FAILURES.clear()
+
+def test_intrabar_resolution_does_not_need_a_close_approx_price() -> None:
+    """An intrabar hit must publish a resolvable row without pp_price.
+
+    pp_price was assigned only in the close-approx branch, so every intrabar
+    resolution raised UnboundLocalError in "Resolve active picks" and took the
+    whole Unified Audit Dashboard job down (runs 48091576125, 48063905477,
+    48064266803). The row now falls back to the touched exit level.
+    """
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 8, 21, 0, 0, tzinfo=timezone.utc)
+    pick = {"symbol": "BTCUSDT", "direction": "LONG", "entry_price": 100.0,
+            "asset_class": "crypto"}
+
+    row = universal_pick_resolver._build_resolved_row(
+        pick, "TP_HIT", 103.0, 3.0, "intrabar", None, now)
+
+    assert row["status"] == "CLOSED"
+    assert row["resolution_method"] == "intrabar"
+    assert row["current_price_at_resolve"] == 103.0
+
+
+def test_close_approx_resolution_keeps_the_per_pick_price() -> None:
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 8, 21, 0, 0, tzinfo=timezone.utc)
+    pick = {"symbol": "BTCUSDT", "direction": "LONG", "entry_price": 100.0,
+            "asset_class": "crypto"}
+
+    row = universal_pick_resolver._build_resolved_row(
+        pick, "SL_HIT", 98.5, -1.5, "close_approx", 99.1, now)
+
+    assert row["resolution_method"] == "close_approx"
+    assert row["current_price_at_resolve"] == 99.1

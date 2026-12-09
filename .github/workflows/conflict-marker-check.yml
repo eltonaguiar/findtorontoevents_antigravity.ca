@@ -7,7 +7,32 @@ name: Conflict Marker Check
 
 'on':
   push:
-    branches: [main, 'copilot/**', 'codebuff/**']
+    # 2026-12-09: was [main, 'copilot/**', 'codebuff/**']. Everything else was unscanned, and a
+    # conflicted merge on fix/forward-trackers-20261209 left 20 workflow files with unresolved
+    # markers: every push to that branch fired those workflows, each died at YAML parse time with
+    # zero jobs, and nothing flagged the cause because this gate never ran there. There are 115
+    # fix/* branches and 96 claude/* branches today, so an allow-list of prefixes cannot cover it.
+    branches: ['**']
+    paths:
+      - '*.py'
+      - '*.php'
+      - '*.js'
+      # '*.json' STAYS (reverted 2026-12-09). It was briefly removed to cut frequency and
+      # put back the same hour: the header above records that this workflow exists because a
+      # 442-file unresolved merge put markers into JSON, json.load swallowed the ValueError
+      # and the dashboard silently showed 13/1357 active picks. JSON is the founding case.
+      # It would not have helped either - of the last 100 runs, 99 were pull_request and 1
+      # push (data commits carry [skip ci]), so the push trigger is not where the volume is.
+      - '*.json'
+      - '*.yaml'
+      - '*.yml'
+      - '*.md'
+      - '!docs/**'
+  # 2026-12-09: the same measurement the '*.json' note above records - 99 of the last 100
+  # runs were pull_request and 1 push - because the PR side, where the volume is, had no
+  # path filter. These are the exact extensions the grep below scans, so a PR touching none
+  # of them cannot produce a different verdict. 733 runs / 753 min in the usage window.
+  pull_request:
     paths:
       - '*.py'
       - '*.php'
@@ -17,7 +42,6 @@ name: Conflict Marker Check
       - '*.yml'
       - '*.md'
       - '!docs/**'
-  pull_request:
   workflow_dispatch:
 
 # Storm-commit repo: a newer push supersedes the in-flight check run.
@@ -27,6 +51,12 @@ concurrency:
 
 jobs:
   scan:
+    # 2026-12-09: explicit name. The job id 'scan' is used by 25 workflows in this repo
+    # (492 jobs, 336 distinct names, 47 duplicated -- see reports/), so a required status
+    # check called 'scan' cannot identify this gate. This is the check that must become
+    # required: a branch carrying conflict markers spawned 99 workflow runs on 2026-12-09,
+    # all failing at YAML parse time, and this guard caught it while being cosmetic.
+    name: conflict-marker-scan
     runs-on: ubuntu-latest
     # 2026-04-20: bumped 3->6 min + switched to shallow clone. fetch-depth:0
     # on the repo's full history was timing out actions/checkout@v6 at 3m+.

@@ -114,10 +114,11 @@ except ImportError as _e:
     print(f"  [v11] proven_mean_reversion not available: {_e}")
 
 try:
-    from ml_signal_ranker import MLSignalRanker
+    from ml_signal_ranker import MLSignalRanker, MLTrainingFailure
     _HAS_ML = True
 except ImportError as _e:
     _HAS_ML = False
+    MLTrainingFailure = None  # loud-failure checks below handle the missing module
     print(f"  [v11] ml_signal_ranker not available: {_e}")
 
 try:
@@ -8470,21 +8471,37 @@ def run_scanner() -> int:
         data["__forex_rates__"] = {}
         data["__exchange_netflow__"] = {}
 
-    # ML signal weights injection
-    if _HAS_ML:
-        try:
-            _ml_ranker_inst = MLSignalRanker(str(DATA_DIR))
-            _ml_ranker_inst.train_if_ready()  # Retrain with latest data (safe: won't destroy loaded model)
-            data["__ml_weights__"] = _ml_ranker_inst.get_weights()
-            n_algos = len(data["__ml_weights__"])
-            _ml_mode = "RF" if _ml_ranker_inst.is_trained else "heuristic"
-            _ml_auc = f" AUC={_ml_ranker_inst.cv_auc:.3f}" if _ml_ranker_inst.cv_auc else ""
-            print(f"  ML weights loaded for {n_algos} algorithms (mode={_ml_mode}{_ml_auc})")
-        except Exception as _e:
-            data["__ml_weights__"] = {}
-            print(f"  ML ranker unavailable: {_e}")
-    else:
-        data["__ml_weights__"] = {}
+    # ML signal weights injection.
+    #
+    # The ML ranker is core to this dashboard: it produces the per-algorithm
+    # signal weights that drive pick ranking / allocation. A hard ML failure
+    # (missing scikit-learn/joblib, or RF training failing with no previously
+    # trained model) therefore MUST fail this step loudly (non-zero exit)
+    # rather than silently shipping a degraded (heuristic / empty-weights)
+    # dashboard. The ranker raises MLTrainingFailure in exactly those cases;
+    # legitimate heuristic mode (< 50 closed picks, class imbalance, low CV
+    # AUC, keeping a valid prior model) is handled inside the ranker and does
+    # NOT raise, so a healthy run with little data still completes normally.
+    # We deliberately do NOT wrap this in a swallowing try/except: letting the
+    # failure propagate reaches the top-level handler in __main__, which exits
+    # non-zero and turns the CI step red.
+    if not _HAS_ML:
+        # ml_signal_ranker failed to import (missing numpy/pandas or the module
+        # file itself) -- the dashboard cannot be built with ML weights.
+        raise RuntimeError(
+            "ml_signal_ranker module is unavailable, so the Rise of the Claw "
+            "dashboard cannot compute ML signal weights. Ensure numpy/pandas "
+            "are installed and KIMI_RISEOFTHECLAW/ml_signal_ranker.py is "
+            "present. Failing loudly instead of silently shipping a degraded "
+            "dashboard."
+        )
+    _ml_ranker_inst = MLSignalRanker(str(DATA_DIR))
+    _ml_ranker_inst.train_if_ready()  # Retrain with latest data (raises MLTrainingFailure on hard failure)
+    data["__ml_weights__"] = _ml_ranker_inst.get_weights()
+    n_algos = len(data["__ml_weights__"])
+    _ml_mode = "RF" if _ml_ranker_inst.is_trained else "heuristic"
+    _ml_auc = f" AUC={_ml_ranker_inst.cv_auc:.3f}" if _ml_ranker_inst.cv_auc else ""
+    print(f"  ML weights loaded for {n_algos} algorithms (mode={_ml_mode}{_ml_auc})")
     print()
 
     # -----------------------------------------------------------------------
@@ -9641,6 +9658,12 @@ def run_scanner() -> int:
                         "regime": regime.get("stock", "neutral"),
                     }
                     pick["mlWinProb"] = round(ranker.predict_win_probability(features), 3)
+        except MLTrainingFailure:
+            # Hard ML failure (missing sklearn / training failure with no prior
+            # model) -- must not be silently swallowed; propagate so the step
+            # fails loudly. (Block 1 above normally raises first in the same
+            # scenario; this is a defensive re-raise.)
+            raise
         except Exception as e:
             print(f"  [ML] Error: {e}")
 

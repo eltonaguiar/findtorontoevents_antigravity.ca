@@ -104,9 +104,14 @@ SYSTEMS: Dict[str, str] = {
     "battleground":     "battleground/data/active_picks.json",
     "signal_engine":    "crypto_signal_engine/data/active_picks.json",
     "crypto_ml_edge":   "crypto_ml_edge/data/active_picks.json",
-    "ml_bg_a":          "ml_battleground/system_a_filter/data/active_picks.json",
-    "ml_bg_b":          "ml_battleground/system_b_regime/data/active_picks.json",
-    "ml_bg_c":          "ml_battleground/system_c_deeplearn/data/active_picks.json",
+    # REMOVED 2026-12-08 (dead; producers ml-battleground-{a,b,c}.yml are .retired and
+    # they are already in DEMOTED_SYSTEMS). Their inputs were gitignored + never
+    # committed, so the aggregator silently loaded [] for all three on every run —
+    # the "54 findings" data-loss the GHA scanner flagged. Claws of Doom (system_f)
+    # below is the LIVE ml_battleground feed and is re-tracked in .gitignore.
+    # "ml_bg_a":          "ml_battleground/system_a_filter/data/active_picks.json",
+    # "ml_bg_b":          "ml_battleground/system_b_regime/data/active_picks.json",
+    # "ml_bg_c":          "ml_battleground/system_c_deeplearn/data/active_picks.json",
     "breakout_a":       "breakout_arena/approach_a_sr_breakout/data/active_picks.json",
     "breakout_b":       "breakout_arena/approach_b_ml_breakout/data/active_picks.json",
     "breakout_c":       "breakout_arena/approach_c_spike_reverse/data/active_picks.json",
@@ -115,8 +120,10 @@ SYSTEMS: Dict[str, str] = {
     # "ml_bg_ensemble":   "ml_battleground/ensemble_data/active_picks.json",
     "claude_gainer":    "claude_gainer_ml/tracker/claude_live_picks.json",
     "predictions":      "predictions/data/active_predictions.json",
-    "ml_bg_d":          "ml_battleground/system_d_carry/data/active_picks.json",
-    "ml_bg_e":          "ml_battleground/system_e_momentum/data/active_picks.json",
+    # REMOVED 2026-12-08 (dead; producer ml-battleground-abc-pilots.yml.retired, already
+    # in DEMOTED_SYSTEMS as "D (dead), E (dead)"). Inputs never committed -> silent [].
+    # "ml_bg_d":          "ml_battleground/system_d_carry/data/active_picks.json",
+    # "ml_bg_e":          "ml_battleground/system_e_momentum/data/active_picks.json",
     "regime_terminal":  "regime_terminal/data/active_signals.json",
     "ml_crypto_pred":   "ml_crypto_predictor/enhanced_models/live_picks/active_picks.json",
     "incubator_fwd":    "incubator/backtest_results/forward_signals.json",
@@ -124,7 +131,9 @@ SYSTEMS: Dict[str, str] = {
     "genome_genesis":   "genome/data/gp_active_picks.json",
     "genome_legion":    "genome/data/ensemble_active_picks.json",
     "genome_atlas":     "genome/data/mape_active_picks.json",
-    "paper_trading":    "paper_trading/data/active_picks.json",
+    # REMOVED 2026-12-08 (dead; producer paper-trading.yml.retired). Input never
+    # committed -> the aggregator silently loaded [] every run.
+    # "paper_trading":    "paper_trading/data/active_picks.json",
     "coinglass_strategies": "coinglass_strategies/data/active_picks.json",
     # DEPRECATED 2026-03-16: rl_agent is stale/abandoned (last data Mar 14). Picks pollute dashboard.
     # "rl_agent":         "rl_agent/data/active_picks.json",
@@ -456,6 +465,13 @@ def _load_json(path: pathlib.Path) -> List[Dict]:
                     if key in data and isinstance(data[key], list):
                         return data[key]
             return []
+    except FileNotFoundError:
+        # Expected on a fresh checkout: most system data files are gitignored
+        # live state (.gitignore: **/data/active_picks.json). Not an error by
+        # itself - the [SOURCES] summary in aggregate() reports how many were
+        # absent, and a checkout with none of them is refused outright.
+        print(f"  [SKIP] {path} not in checkout (gitignored live state)")
+        return []
     except Exception as exc:
         print(f"  [WARN] Could not load {path}: {exc}")
         return []
@@ -1069,14 +1085,35 @@ def aggregate() -> List[Dict]:
 
     picks_by_symbol: defaultdict[str, List[Tuple[str, Dict]]] = defaultdict(list)
     system_stats = {}
+    absent_inputs = []  # registered systems whose input file is missing this cycle
 
     # Merge data-driven bans with hardcoded bans
     active_bans = BANNED_STRATEGIES | _load_health_bans()
     incubator_strats = _load_health_incubator()
 
+    # A fresh checkout legitimately lacks the gitignored live-state files, but
+    # if NONE of the configured sources is on disk the aggregation would emit an
+    # empty result and still exit 0 ("green badge is not evidence"). Refuse that.
+    _sources_present = sum(1 for rel in SYSTEMS.values() if (REPO_ROOT / rel).exists())
+    print(f"\n  [SOURCES] {_sources_present}/{len(SYSTEMS)} system data files present in checkout")
+    if _sources_present == 0:
+        raise SystemExit(
+            "::error::cross-aggregator: none of the configured system data files exist - "
+            "checkout is missing all inputs; refusing to emit an empty aggregation"
+        )
+
     for sys_name, rel_path in SYSTEMS.items():
         full_path = REPO_ROOT / rel_path
-        picks = _load_json(full_path)
+        if full_path.exists():
+            picks = _load_json(full_path)
+        else:
+            # Clean skip: a registered source with no committed input is a
+            # no-op for this cycle (it contributes 0 picks and is excluded from
+            # the consensus denominator below). We collect these and report
+            # ONCE after the loop — not a per-file "[WARN] Could not load ...
+            # No such file" storm — so the absence is visible, not silent.
+            absent_inputs.append(sys_name)
+            picks = []
         picks = _normalize_genome_picks(sys_name, picks)
         picks = _normalize_spike_gainer_picks(sys_name, picks)
         system_stats[sys_name] = len(picks)
@@ -1207,6 +1244,15 @@ def aggregate() -> List[Dict]:
 
         if banned_count:
             print(f"  [BANNED] {sys_name}: filtered {banned_count} picks from 0% WR strategies")
+
+    if absent_inputs:
+        # One clear line for every registered source whose input file was absent
+        # this cycle. These contribute 0 picks and are excluded from the consensus
+        # denominator, so this is an intentional skip — reported once, not a
+        # per-file error storm. (Live producers whose files were re-tracked in
+        # .gitignore populate on the next producer->aggregator cycle.)
+        print(f"  [SKIP] {len(absent_inputs)} registered source(s) had no committed input this cycle "
+              f"(excluded from consensus, not a failure): {', '.join(absent_inputs)}")
 
     # Apply consensus rule
     aggregated: List[Dict] = []

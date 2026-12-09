@@ -929,143 +929,6 @@ TIER1_STRATEGIES = {
             "academic_basis": "Connors & Alvarez: 65-72% WR, Sharpe 1.8-2.4, behavioral MR",
         },
     },
-    # ─── THE LEAP COMPETITION WINNERS (Mar 5, 2026) ───
-    # Reverse-engineered from TradingView "The Leap" Feb 2026 top-10 finishers
-    # jazzioman (#3, +93.69%), Magicfingers0T0 (#5, +88.39%)
-    "LeapMomentumBreakoutStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_leap_momentum_breakout_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "SOLUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "The Leap Feb 2026 — HTF EMA trend + Donchian breakout + ATR expansion",
-        },
-    },
-    "LeapSwingTrailStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_leap_swing_trail_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "SOLUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "The Leap Feb 2026 — swing-low trailing stop (cited #1 edge by winners)",
-        },
-    },
-    "LeapConcentrationAlphaStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_leap_concentration_alpha_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "The Leap Feb 2026 — 5-layer confluence (beat 99.2% of 59K traders)",
-        },
-    },
-    # ─── LUXALGO REVERSE-ENGINEERED (Mar 5, 2026) ───
-    "LiquidityClusterRejectionStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_liquidity_cluster_rejection_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "LuxAlgo Liquidity Clusters Magnitude — wick touch counting at S/R",
-        },
-    },
-    "MomentumCycleFadeStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_momentum_cycle_fade_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "LuxAlgo Momentum Cycle Sentry — 5-layer EMA oscillator fade",
-        },
-    },
-    "VolumeStructureBreakoutStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_volume_structure_breakout_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "LuxAlgo Liquidity Structure & Order Flow — VAH/VAL/POC breakout",
-        },
-    },
-    "ThermalHotZoneReversalStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_thermal_hotzone_reversal_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "LuxAlgo Hot Zone Radar — volume density heatmap S/R reversal",
-        },
-    },
-    "EventExpansionFadeStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_event_expansion_fade_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "LuxAlgo NFP Price Zones — event volatility fade with anchor logic",
-        },
-    },
-    # ─── TV RESEARCH REPORT STRATEGIES (Mar 5, 2026) ───
-    "EthMomentumBreakoutStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_eth_momentum_breakout_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "ETHUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["ETHUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "TV top strategy — 197% return, PF 3.08, 14% DD on ETHUSDT",
-        },
-    },
-    "RcCryptoScalperStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_rc_scalper_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "RC Crypto Scalper v3 — 407% leveraged 30m, BB squeeze + RSI(7)",
-        },
-    },
-    "KstMomentumStrategy": {
-        "file": "incubator/agents/claude_code_01/crypto_kst_momentum_v1.py",
-        "agent": "claude_code_01",
-        "best_pair": "BTCUSDT",
-        "best_params": {},
-        "tier1_sharpe": 0.0,
-        "passed_pairs": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT"],
-        "survivor_validated": False,
-        "validation_stats": {
-            "source": "KST oscillator (4-period weighted ROC) — multi-symbol momentum",
-        },
-    },
 
     # === HIGH-SHARPE ACADEMIC STRATEGIES (Backtested 2026-03-06) ===
     # Research: Moskowitz/Ooi/Pedersen (2012), Barroso & Santa-Clara (2015),
@@ -2154,34 +2017,6 @@ TIER1_STRATEGIES = {
         "validation_stats": {"source": "web_ai DrawdownRecovery ETH variant"},
     },
     # ── 2026-04-14 vibe-trading session ships (claude-vibe-validation) ──
-    "VTADXRsi2ETFStrategy": {
-        "file": "baby_strategies/vt_adx_rsi2_etf.py",
-        "agent": "vibe_trading_mega_v2_claude_ship",
-        "best_pair": "SPY",
-        "best_params": {"adx_period": 14, "adx_threshold": 20, "rsi_period": 2, "sma_period": 100},
-        "tier1_sharpe": 0.250,
-        "passed_pairs": ["SPY", "QQQ", "XLK"],
-        "survivor_validated": True,
-        "backtest_stats": {"wr": 54.75, "pf": 1.14, "trades": 179, "max_dd": -10.2},
-        "validation_stats": {
-            "trades": 179, "wr": 54.75, "symbols_profitable": "3/3",
-            "note": "LOWEST DD (-10.2%) of any positive-Sharpe mega V2 run. ~36/yr. MIT upstream HKUDS/Vibe-Trading.",
-        },
-    },
-    "VTADXRsi2EquityStrategy": {
-        "file": "baby_strategies/vt_adx_rsi2_equity.py",
-        "agent": "vibe_trading_mega_v2_claude_ship",
-        "best_pair": "AAPL",
-        "best_params": {"adx_period": 14, "adx_threshold": 20, "rsi_period": 2, "sma_period": 100},
-        "tier1_sharpe": 0.328,
-        "passed_pairs": ["AAPL", "MSFT", "NVDA"],
-        "survivor_validated": True,
-        "backtest_stats": {"wr": 53.24, "pf": 1.16, "trades": 216, "max_dd": -20.5},
-        "validation_stats": {
-            "trades": 216, "wr": 53.24, "symbols_profitable": "3/3",
-            "note": "HIGHEST trade count of any mega V2 run (~43/yr). Signal overlay framing.",
-        },
-    },
     "VTPatternSweepStrategy": {
         "file": "baby_strategies/vt_pattern_sweep.py",
         "agent": "claude_vibe_quant_analysis_toolkit",
@@ -2210,34 +2045,6 @@ TIER1_STRATEGIES = {
             "note": "HIGHEST Sharpe of any vt_* ship (1.02). CAGR +26%, +148pp excess vs SPY over 6.3yr. 63-bar momentum ranking, hold top 3, weekly rebalance. ~28/yr. DD WARNING: -32.9% exceeds -25% gate; cap weight.",
         },
     },
-    "VTStatArbGDXSLVStrategy": {
-        "file": "baby_strategies/vt_stat_arb_gdx_slv.py",
-        "agent": "claude_vibe_stat_arb",
-        "best_pair": "GDX",
-        "best_params": {"fit_window": 252, "refit_every": 60, "z_window": 60, "entry_z": -1.8, "exit_z": 0.2},
-        "tier1_sharpe": 0.556,
-        "passed_pairs": ["GDX", "SLV"],
-        "survivor_validated": True,
-        "backtest_stats": {"wr": 60.0, "pf": 2.40, "trades": 15, "max_dd": -38.0},
-        "validation_stats": {
-            "trades": 15, "wr": 60.0, "symbols_profitable": "1/1",
-            "note": "Cointegration-based pair trade (ADF p=0.0067, half-life 27.9d, Hurst 0.314). Only pair cleared 4-filter stat-arb screen out of 17 tested. PF 2.40 is 2nd highest of vt_* book after Donchian Gold 6.43. ~2.5/yr. HEDGE WARNING: -38% DD is one-sided encoding; operator should pair long GDX with short SLV.",
-        },
-    },
-    "VTRestatementShortStrategy": {
-        "file": "baby_strategies/vt_restatement_short.py",
-        "agent": "claude_vibe_event_driven",
-        "best_pair": "ANY_SP500",
-        "best_params": {"severity_min": "MEDIUM", "min_price": 5.0, "hold_days": 30, "borrow_cost_annual": 0.03},
-        "tier1_sharpe": None,
-        "passed_pairs": ["HIGH_severity", "MEDIUM_severity"],
-        "survivor_validated": True,
-        "backtest_stats": {"wr_high": 51.3, "wr_medium": 54.5, "trades": 362, "edge_high": 23.1, "edge_medium": 26.4},
-        "validation_stats": {
-            "trades": 362, "wr": 52.8, "symbols_profitable": "pending",
-            "note": "FIRST SHORT strategy in vt_* book. SEC 8-K Item 4.02 event-driven. ~80 picks/year after $5 price filter. RISK FILTERS REQUIRED IN RISK LAYER: price>=$5, ADV, HTB<15%, no open M&A, SSR awareness, <=0.5% NAV/name.",
-        },
-    },
     # ─── Batch April 2026: New experimental strategies ───
     "CommodityRangePositionReversionStrategy": {
         "file": "baby_strategies/commodity_range_position_reversion.py",
@@ -2257,6 +2064,44 @@ TIER1_STRATEGIES = {
         },
     },
 }
+
+
+# ─── Registry integrity ───
+#
+# 2026-12-09: the registry used to carry entries whose `file` had never been
+# committed (15 of 181 on main). load_strategy_class() printed
+# "[SKIP] strategy file not in repo (stale registry entry)" and scan_for_signals()
+# carried on, so 8.3% of the scan universe was dead on every run and the job
+# still went green. A missing registry file is now a hard failure: the scan
+# universe is part of the result, and a silently shrunken one is a lie.
+
+
+def find_missing_registry_files(registry: Optional[Dict[str, Dict[str, Any]]] = None) -> List[Tuple[str, str]]:
+    """Return [(strategy_class, file_path)] for registry entries with no file on disk."""
+    missing: List[Tuple[str, str]] = []
+    for class_name, info in (registry or TIER1_STRATEGIES).items():
+        rel_path = str(info.get("file", "") or "")
+        if not rel_path or not (ROOT / rel_path).is_file():
+            missing.append((class_name, rel_path))
+    return missing
+
+
+def enforce_registry_files() -> None:
+    """Fail the run (and annotate every culprit) if a registry file is absent."""
+    missing = find_missing_registry_files()
+    total = len(TIER1_STRATEGIES)
+    if not missing:
+        print(f"[registry] all {total} registered strategy files present")
+        return
+    for class_name, rel_path in missing:
+        print(
+            f"::error file={rel_path}::[registry] {class_name}: registry file is missing from the repo ({rel_path}) — the scan universe would silently shrink"
+        )
+    print(
+        f"::error::{len(missing)}/{total} TIER1_STRATEGIES registry entries point at files that are not in the repo; refusing to run a partial scan"
+    )
+    raise SystemExit(1)
+
 
 # Binance symbols to scan
 # Expanded from 3 to 10 major cryptos (Mar 16 2026 audit: crypto_soc strategies
@@ -2392,15 +2237,21 @@ def fetch_current_price(symbol: str) -> Optional[float]:
 def load_strategy_class(class_name: str, file_path: str):
     """Dynamically load a strategy class from its file"""
     full_path = ROOT / file_path
-    if not full_path.exists():
-        print(f"  [ERROR] File not found: {full_path}")
+    if not full_path.is_file():
+        # Registry integrity is enforced up front by enforce_registry_files();
+        # if we still land here it is a hard error, not a quiet skip.
+        print(
+            f"::error file={file_path}::[registry] strategy file not in repo for {class_name} ({file_path})"
+        )
         return None
 
+    mod_name = f"fwd_{class_name}"
     try:
-        spec = importlib.util.spec_from_file_location(
-            f"fwd_{class_name}", str(full_path)
-        )
+        spec = importlib.util.spec_from_file_location(mod_name, str(full_path))
         module = importlib.util.module_from_spec(spec)
+        # @dataclass/typing resolve cls.__module__ via sys.modules; without this
+        # they crash with "'NoneType' object has no attribute '__dict__'".
+        sys.modules[mod_name] = module
         spec.loader.exec_module(module)
 
         cls = getattr(module, class_name, None)
@@ -2413,6 +2264,7 @@ def load_strategy_class(class_name: str, file_path: str):
                     break
         return cls
     except Exception as e:
+        sys.modules.pop(mod_name, None)
         print(f"  [ERROR] Loading {class_name}: {e}")
         return None
 
@@ -2705,7 +2557,16 @@ def scan_for_signals():
     )
     print("=" * 70)
 
+    # Every registered strategy must exist: a missing file used to be skipped
+    # with exit 0, which hid an 8% smaller scan universe.
+    enforce_registry_files()
+
     new_signals = 0
+    # 2026-12-09 (t_83bd24c8): "SKIP — could not load" used to drop a registry
+    # entry with no class name, no path and no count, so a run that loaded 0 of N
+    # strategies still printed SCAN COMPLETE and exited 0. Name every skip and
+    # make a total load failure fatal.
+    skipped_load = []
 
     for class_name, info in TIER1_STRATEGIES.items():
         print(f"\n[{class_name}]")
@@ -2713,7 +2574,8 @@ def scan_for_signals():
         # Load strategy
         cls = load_strategy_class(class_name, info["file"])
         if cls is None:
-            print("  SKIP — could not load")
+            skipped_load.append((class_name, info.get("file", "?")))
+            print(f"  SKIP — could not load {class_name} ({info.get('file', '?')})")
             continue
 
         # Determine which symbols to scan (best pair + all passed pairs)
@@ -2824,6 +2686,20 @@ def scan_for_signals():
                 f"           TP: ${tp:,.2f} (+{tp_pct:.2f}%)  SL: ${sl:,.2f} (-{sl_pct:.2f}%)"
             )
             print(f"           Confidence: {confidence:.0%}  Reason: {reason[:60]}")
+
+    loaded = len(TIER1_STRATEGIES) - len(skipped_load)
+    if skipped_load:
+        print(
+            f"::warning::forward-signal-scanner skipped {len(skipped_load)}/{len(TIER1_STRATEGIES)} "
+            "registered strategies: "
+            + ", ".join(f"{c} ({f})" for c, f in skipped_load)
+        )
+    if loaded == 0:
+        print(
+            f"::error::forward-signal-scanner loaded 0/{len(TIER1_STRATEGIES)} registered strategies "
+            "- registry paths do not match this checkout; a run that scans nothing must not be green"
+        )
+        raise SystemExit(1)
 
     print(f"\n{'=' * 70}")
     print(f"SCAN COMPLETE — {new_signals} new signals recorded")

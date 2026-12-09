@@ -8,7 +8,16 @@ on:
     # Scan every 2 hours (reduced from */30 to ease queue pressure)
     - cron: '4 */2 * * *'
     # Resolve past signals every 3 hours (2h window + buffer)
-    - cron: '4 */3 * * *'
+    #
+    # 2026-12-09: minute 4 collided with the */2 cron above. Hours divisible by 6
+    # (00,06,12,18) satisfy BOTH crons, so GitHub started two runs and each ran
+    # `Scan meme coins` -- with cancel-in-progress:false the duplicate queued
+    # behind the first instead of running in parallel. Measured: 7 minutes with
+    # two runs inside the last 40 (e.g. 2026-12-08T00:32, 2026-12-08T06:21,
+    # 2026-12-08T18:16). Offsetting to :34 keeps the 3-hourly resolve cadence and
+    # makes every fire unique. The `Resolve past signals` step below gates on this
+    # exact string, so the two MUST be changed together.
+    - cron: '34 */3 * * *'
   workflow_dispatch:  # Manual trigger
 
 permissions:
@@ -45,7 +54,7 @@ jobs:
     # Step 2: Resolve past signals (runs on the 3-hourly schedule)
     - name: Resolve past signals
       continue-on-error: true
-      if: github.event.schedule == '4 */3 * * *' || github.event_name == 'workflow_dispatch'
+      if: github.event.schedule == '34 */3 * * *' || github.event_name == 'workflow_dispatch'
       run: |
         echo "=== Resolving meme signals (2h window) ==="
         RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=memescan2026") || true
@@ -137,6 +146,5 @@ jobs:
         git config --local user.name "Meme Scanner Bot"
         git add data/meme_scanner_active.json || true
         git diff --staged --quiet || git commit -m "Meme scanner: export active picks JSON for audit $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
-        git pull --rebase origin main || true
         bash .github/scripts/safe_push.sh
 

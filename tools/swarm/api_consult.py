@@ -770,6 +770,30 @@ def call_ollama_cloud(prompt: str, model_override: str | None,
     return candidate, meta
 
 
+def _box_default_local_model() -> str | None:
+    """The box's routed local default, or None when no routing config exists.
+
+    Ollama has no global default-model setting, so on this box the default lives
+    in config/local_model_routing.json (read through tools/local_model_defaults.py,
+    which is the single reader of that file). Missing or broken config is not an
+    error here: callers fall back to their own hardcoded tag.
+    """
+    repo = Path(__file__).resolve().parents[2]
+    if not (repo / "config" / "local_model_routing.json").is_file():
+        return None
+    try:
+        tools_dir = str(repo / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from local_model_defaults import get_role, load_config  # noqa: WPS433
+
+        _role, spec = get_role(load_config(repo / "config" / "local_model_routing.json"), None)
+        model = str(spec["model"]).strip()
+        return model or None
+    except (Exception, SystemExit):
+        return None
+
+
 def call_ollama_local(prompt: str, model_override: str | None,
                       sampling: dict | None = None) -> tuple[str, dict]:
     """Use local `ollama` daemon only (no API key required).
@@ -779,7 +803,8 @@ def call_ollama_local(prompt: str, model_override: str | None,
       1) --model
       2) OLLAMA_LOCAL_MODEL
       3) OLLAMA_MODEL
-      4) llama3.2:3b
+      4) config/local_model_routing.json default role (this box: granite4:micro)
+      5) llama3.2:3b (last resort, boxes with no routing config)
     """
     if shutil.which("ollama") is None:
         raise RuntimeError("ollama_local: `ollama` CLI not on PATH")
@@ -787,6 +812,7 @@ def call_ollama_local(prompt: str, model_override: str | None,
         model_override
         or os.environ.get("OLLAMA_LOCAL_MODEL")
         or os.environ.get("OLLAMA_MODEL")
+        or _box_default_local_model()
         or "llama3.2:3b"
     )
     s = _resolve_sampling("ollama_local", sampling)

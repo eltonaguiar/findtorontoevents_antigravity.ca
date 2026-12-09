@@ -12,7 +12,7 @@ on:
     # Hourly at :03 now matches the measured runtime, so each fire completes and
     # the next starts cleanly. Revert to '3,33 * * * *' only after the scan step
     # is measured under 25 min.
-    - cron: '3 * * * *'
+    - cron: '3 */2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,10 @@ jobs:
           sparse-checkout: |
             .github
             alpha_engine
+            audit_trail
+            copy_trader_intel
             shared
+            tools
           sparse-checkout-cone-mode: true
 
       - name: Set up Python
@@ -47,12 +50,13 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: pip install yfinance pandas numpy scikit-learn joblib requests
+        run: pip install yfinance pandas numpy scikit-learn joblib requests fredapi pandas-datareader
 
       - name: Run Alpha Engine FAST variant
         env:
           PYTHONPATH: ${{ github.workspace }}
           ALPHA_FAST_MODE: "1"
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           ALPHA_CONFLUENCE: "1"
           ALPHA_TOURNAMENT: "1"
           ALPHA_MIN_FAMILIES: "2"
@@ -62,6 +66,14 @@ jobs:
           # turn FRED off explicitly instead of failing per series.
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           SKIP_FRED: ${{ vars.FRED_SKIP || vars.BOND_SKIP_FRED || '0' }}
+          # Keyless fredgraph.csv budgets. The 2026-12-09 scheduled run lost the
+          # keyless backend for the whole scan because the 8s first probe timed
+          # out on Actions egress while the endpoint was alive. A probe timeout
+          # now earns exactly one retry with this budget before the backend is
+          # declared dead, so the cost stays bounded (8s + this) even when the
+          # host really is unreachable. Raise it if CI egress is slower still.
+          FRED_CSV_PROBE_TIMEOUT_S: '8'
+          FRED_CSV_PROBE_RETRY_TIMEOUT_S: ${{ vars.FRED_CSV_PROBE_RETRY_TIMEOUT_S || '30' }}
           HF_GATE_EQUITY_BANNED_SOURCES: 'stocks_competition,fast_stocks_competition,multi_asset_institutional,kimi_signal_tracking,ml_bg_system_f'
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}

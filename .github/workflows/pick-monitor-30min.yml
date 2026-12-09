@@ -2,7 +2,7 @@ name: "Pick Monitor & Price Validator (30min)"
 
 on:
   schedule:
-    - cron: '25 */2 * * *'   # Every 2 hours (reduced from */30 to ease queue pressure)
+    - cron: '1 */2 * * *'   # Every 2 hours (reduced from */30 to ease queue pressure)
   workflow_dispatch:
 
 concurrency:
@@ -56,7 +56,6 @@ jobs:
           else
             git commit -m "Pick monitor + price validation $(date -u +'%Y-%m-%d %H:%M UTC') [skip ci]"
             for i in 1 2 3; do
-              git pull --rebase origin main && \
               bash .github/scripts/safe_push.sh "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
               echo "Pushed successfully" && break
               echo "Push attempt $i failed, retrying..."

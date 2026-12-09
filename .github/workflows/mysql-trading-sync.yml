@@ -29,7 +29,13 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: python -m pip install pymysql
+        # 2026-12-09: pandas was missing. The job installed only pymysql, but
+        # `python -m alpha_engine.mysql_trading_sync` imports
+        # `from alpha_engine.outcome_resolver import compute_pnl` at module level, and
+        # alpha_engine/outcome_resolver.py does `import pandas as pd` - so every run died
+        # before touching MySQL (the sweep recorded module_not_found:17 against this
+        # workflow). pandas pulls numpy in as its own dependency.
+        run: python -m pip install pymysql pandas
 
       - name: Sync trading picks to MySQL
         env:
@@ -59,6 +65,22 @@ jobs:
             echo "DB sync failed after 3 attempts" >&2
             exit 1
           fi
+
+      # 2026-12-09: the pnl_pct verification is guarded (mysql_trading_sync.py L36-44:
+      # `except ImportError: _compute_pnl = None`), so a missing dependency disables the
+      # check WITHOUT failing the run. That is how this workflow stayed green for hours
+      # while `pandas` was absent and every recomputation was skipped. A guarded import
+      # needs a positive assertion that the guard did not fire.
+      - name: Assert pnl verification is active (a guarded import must not silently disable it)
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, ".")
+          from alpha_engine import mysql_trading_sync as _m
+          if _m._compute_pnl is None:
+              raise SystemExit("::error::_compute_pnl is None - pnl_pct verification is disabled; install the module it needs (pandas) rather than shipping unchecked rows")
+          print("pnl_pct verification active")
+          PY
 
       - name: Standardize legacy statuses in trading_picks
         # tools/standardize_statuses.py has existed for a long time but NO workflow ever invoked

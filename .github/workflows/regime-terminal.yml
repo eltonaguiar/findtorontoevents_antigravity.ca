@@ -26,12 +26,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
+          cache: 'pip'
           update-environment: true
           python-version: '3.12'
 
       - name: Install dependencies
         run: |
-          pip install --upgrade pip
           pip install hmmlearn scikit-learn yfinance pandas numpy scipy joblib
 
       - name: Run Regime Terminal scanner
@@ -54,9 +54,15 @@ jobs:
 
       - name: Commit regime state data
         if: always()
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          # safe_push.sh owns the rebase+retry loop (8 attempts, 90s network timeout
+          # each). The caller used to wrap it in its own 3-attempt loop with an
+          # UNBOUNDED `git pull --rebase`, so a slow pull plus safe_push's own budget
+          # overran the step and the job was killed AFTER the commit (runs 48144374683,
+          # 48139084350, 48004744166 all died here). Bound the budget, drop the loop.
+          SAFE_PUSH_BUDGET_SEC: '240'
         run: |
           git config user.name "Regime Terminal Bot"
           git config user.email "regime-bot@findtorontoevents.ca"
@@ -71,14 +77,9 @@ jobs:
           bash .github/scripts/assert_no_conflict_markers.sh || exit 1
           git commit -m "Regime Terminal scan: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
-          for i in 1 2 3; do
-            git pull --rebase origin main || true
-            if bash .github/scripts/safe_push.sh; then
-              exit 0
-            fi
-            echo "Push attempt $i failed, retrying in 5s..."
-            sleep 5
-          done
-          echo "::error::Failed to push regime state after 3 attempts"
-          exit 1
+          # safe_push.sh pulls --rebase (90s-bounded) and retries with backoff itself.
+          bash .github/scripts/safe_push.sh || {
+            echo "::error::Failed to push regime state (safe_push exhausted its budget)"
+            exit 1
+          }
 

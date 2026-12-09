@@ -15,9 +15,19 @@ import numpy as np
 import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CACHE = os.path.join(ROOT, "data", "cache", "futures_roll")
+# The continuous-contract cache is a LOCAL artefact: data/cache/futures_roll/ is
+# untracked and the scheduled exploration workflow never builds it (it fetches
+# data/cache/hub_scan/<SYM>_F_1d.csv only). In CI the directory is therefore
+# empty, every variant traded zero bars, and the script still wrote a zero-trade
+# submission over a published one - which emptied FU-06-V1 (n 151 -> 0) and tripped
+# the fail-closed panel-freshness gate, freezing the whole board. Inputs that are
+# absent must produce a named SKIP that leaves the published artefacts untouched,
+# never a zero row. Overrides exist so the guard is testable on a temp cache.
+CACHE = os.environ.get("FUTURES_PARAM_SWEEP_CACHE") or os.path.join(ROOT, "data", "cache", "futures_roll")
+OUT_ROOT = os.environ.get("FUTURES_PARAM_SWEEP_ROOT") or ROOT
 SYMS = ["CL", "GC", "HG", "NG"]  # ES/NQ not available locally
 COST_BPS = 6
+MIN_BARS = 250
 
 
 def load(sym):
@@ -135,10 +145,21 @@ for combo in product(*values):
         variants.append(p)
 
 print(f"Testing {len(variants)} parameter combinations across {len(SYMS)} symbols...")
+print(f"Cache dir: {CACHE} (exists={os.path.isdir(CACHE)})")
 
 frames = {s: load(s) for s in SYMS}
-frames = {s: d for s, d in frames.items() if d is not None and len(d) > 250}
+frames = {s: d for s, d in frames.items() if d is not None and len(d) > MIN_BARS}
 print(f"Loaded symbols: {list(frames.keys())}")
+if not frames:
+    # No input is a DATA BLOCK, not a zero-trade signal: writing the submission
+    # would publish an empty ledger over a live row.
+    print(
+        "SKIP: no futures series under "
+        f"{CACHE} with more than {MIN_BARS} bars; leaving "
+        "research/theory_lab/futures_param_sweep.json and the FU-06-V1 submission untouched. "
+        "The scheduled workflow fetches data/cache/hub_scan/<SYM>_F_1d.csv, not this cache."
+    )
+    raise SystemExit(0)
 
 results = []
 for i, params in enumerate(variants):
@@ -177,13 +198,22 @@ for i, r in enumerate(results[:10]):
 
 # Save best variant details
 best = results[0]
+if not best.get("trades") or not best.get("n"):
+    # Same rule as the empty-cache guard: a variant that never traded is not a
+    # result. Writing it would replace a published 151-trade ledger with an empty
+    # one and (correctly) trip the panel-freshness gate, freezing the board.
+    print(
+        "SKIP: every variant produced 0 trades from "
+        f"{list(frames.keys())}; leaving the published sweep and FU-06-V1 submission untouched."
+    )
+    raise SystemExit(0)
 print(f"\n=== BEST VARIANT ===")
 print(f"Params: {best['params']}")
 print(f"Stats: n={best['n']} mean={_f(best['mean_net_pct'], '+.4f')}% t={_f(best['t'], '')} "
       f"pf={_f(best['pf'], '')} wr={_f(best['wr'], '')}%")
 
 # Write sweep results
-OUT = os.path.join(ROOT, "research", "theory_lab", "futures_param_sweep.json")
+OUT = os.path.join(OUT_ROOT, "research", "theory_lab", "futures_param_sweep.json")
 doc = {
     "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
     "base_rule": "trend_vol_filter",
@@ -233,7 +263,8 @@ submission = {
             "mean_net_pct": best["mean_net_pct"],
             "t": best["t"],
             "pf": best["pf"],
-            "window": f"{min(t['entry_ts'] for t in best['trades'])}..{max(t['exit_ts'] for t in best['trades'])}",
+            "window": (f"{min(t['entry_ts'] for t in best['trades'])}..{max(t['exit_ts'] for t in best['trades'])}"
+                       if best["trades"] else "n/a (no trades)"),
             "universe": [s + "=F" for s in frames],
             "trades": best["trades"]
         },
@@ -243,7 +274,7 @@ submission = {
         "last_marked_at": dt.datetime.now(dt.timezone.utc).isoformat(),
     }]
 }
-SUB_DIR = os.path.join(ROOT, "docs", "strategy_hub", "submissions")
+SUB_DIR = os.path.join(OUT_ROOT, "docs", "strategy_hub", "submissions")
 os.makedirs(SUB_DIR, exist_ok=True)
 sub_path = os.path.join(SUB_DIR, "buffy_futures_optimized.json")
 with open(sub_path, "w") as fh:

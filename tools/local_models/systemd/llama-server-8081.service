@@ -1,0 +1,39 @@
+[Unit]
+Description=llama.cpp server :8081 - qwen3-4b-instruct + 0.6b spec draft + stacked arithmetic LoRAs
+Documentation=file:///home/eaguiar2015/findtorontoevents_antigravity.ca/updates/2026-12-07-speculative-decoding-lora-and-fleet-aliases.md
+# Independent of the Ollama unit: this serves GGUF files directly, and the
+# LiteLLM alias local-balanced-tuned points here rather than at 127.0.0.1:11434.
+After=network-online.target
+Wants=network-online.target
+
+# If the model files are gone the unit should go red and stay red, not loop.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/eaguiar2015/build
+
+# Fail fast and loudly when the Ollama blob store still backs one of the GGUFs
+# (all three model paths are symlinks into /usr/share/ollama/.ollama/models/blobs).
+ExecStartPre=/usr/bin/test -r /home/eaguiar2015/build/gguf/qwen3-4b-instruct-q4km.gguf
+ExecStartPre=/usr/bin/test -r /home/eaguiar2015/build/gguf/qwen3-0.6b.gguf
+ExecStartPre=/usr/bin/test -r /home/eaguiar2015/build/gguf/qwen3-4b-arith-lora.gguf
+
+# 74.0 -> 103.1 tok/s on the 4B measured with exactly this configuration
+# (n-max 8, p-min 0.6, acceptance 59-79%). --lora takes a comma-separated list.
+ExecStart=/home/eaguiar2015/build/llama.cpp/build/bin/llama-server \
+  -m /home/eaguiar2015/build/gguf/qwen3-4b-instruct-q4km.gguf \
+  -md /home/eaguiar2015/build/gguf/qwen3-0.6b.gguf \
+  --lora /home/eaguiar2015/build/gguf/qwen3-4b-arith-lora.gguf,/home/eaguiar2015/build/gguf/qwen3-4b-arith-lora-v2.gguf \
+  -c 4096 -ngl 99 --host 127.0.0.1 --port 8081 --no-warmup \
+  --spec-type draft-simple --spec-draft-n-max 8 --spec-draft-p-min 0.6
+
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

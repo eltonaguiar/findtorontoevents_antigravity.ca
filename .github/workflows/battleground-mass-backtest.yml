@@ -56,7 +56,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install pandas numpy requests pymysql
+        run: pip install pandas numpy requests pymysql yfinance
 
       - name: Build crypto_data.db from MySQL
         # crypto_data.db is gitignored (avoids repo bloat) and absent on runners.
@@ -133,7 +133,7 @@ jobs:
             # Try merge approach instead
             git reset --soft HEAD~1 2>/dev/null || true
             git stash 2>/dev/null || true
-            git pull origin main --no-edit 2>/dev/null || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull origin main --no-edit 2>/dev/null || true
             git stash pop 2>/dev/null || true
             git add incubator/backtest_results/*.json battleground/data/*.json incubator/config/*.json 2>/dev/null || true
             # issue #141: block conflict-marker commits after stash-pop recovery
@@ -176,4 +176,27 @@ jobs:
                   print(f\"| {r['strategy_name']} | {r.get('sharpe', 0):.2f} | {wr} | {r.get('profit_factor', 0):.2f} | {r['total_trades']} |\")
           " >> $GITHUB_STEP_SUMMARY
           fi
+
+      - name: Gate on strategy error rate
+        run: |
+          LATEST=$(ls -t incubator/backtest_results/real_data_sweep_*.json 2>/dev/null | head -1)
+          if [ -z "$LATEST" ]; then
+            echo "::error::No real_data_sweep_*.json produced - sweep did not run"
+            exit 1
+          fi
+          python3 -c "
+          import json, sys
+          d = json.load(open('$LATEST'))
+          total = d.get('total_tested', 0)
+          errs = d.get('errors', 0)
+          print(f'total_tested={total} errors={errs}')
+          if total == 0:
+              print('::error::Sweep tested 0 strategies')
+              sys.exit(1)
+          if errs:
+              print(f'::warning::{errs}/{total} strategies errored (load/import failures)')
+          if errs > 0.5 * total:
+              print(f'::error::Error rate {errs}/{total} exceeds 50%')
+              sys.exit(1)
+          "
 

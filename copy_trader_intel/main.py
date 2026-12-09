@@ -52,6 +52,18 @@ except ImportError:
     sanitize_active_picks = lambda picks, label="": picks  # graceful fallback
 
 
+def _secret_present(name: str) -> bool:
+    """True when a scraper's API key is actually configured in this environment.
+
+    2026-12-09: Nansen and Dune were called unconditionally every hour while their
+    keys were absent in CI, each printing "[ERROR] ..._API_KEY not set" and returning
+    [] - a source that could never succeed, indistinguishable in the run badge from a
+    source that is merely quiet, and still counted as a scanned source. Run them only
+    when the key exists, and say so when it does not.
+    """
+    return bool((os.environ.get(name) or "").strip())
+
+
 def run_okx_scraper() -> list:
     """Run OKX copy trader scraper, return list of picks."""
     try:
@@ -550,13 +562,17 @@ def main():
         scraper_results["HTX"] = len(htx_picks)
         print(f"  HTX: {len(htx_picks)} picks")
 
-    # -- Nansen Smart Money --
+    # -- Nansen Smart Money (needs NANSEN_API_KEY; skipped explicitly when absent) --
     if not okx_only and not hl_only and not myfxbook_only:
-        print("\n--- Nansen Smart Money ---")
-        nansen_picks = run_nansen_scraper()
-        all_picks.extend(nansen_picks)
-        scraper_results["Nansen"] = len(nansen_picks)
-        print(f"  Nansen: {len(nansen_picks)} picks")
+        if _secret_present("NANSEN_API_KEY"):
+            print("\n--- Nansen Smart Money ---")
+            nansen_picks = run_nansen_scraper()
+            all_picks.extend(nansen_picks)
+            scraper_results["Nansen"] = len(nansen_picks)
+            print(f"  Nansen: {len(nansen_picks)} picks")
+        else:
+            print("\n--- Nansen Smart Money: SKIPPED, NANSEN_API_KEY not set ---")
+            scraper_results["Nansen"] = 0
 
     # -- CoinGlass Sentiment --
     if not okx_only and not hl_only and not myfxbook_only:
@@ -566,13 +582,17 @@ def main():
         scraper_results["CoinGlass"] = len(cg_picks)
         print(f"  CoinGlass: {len(cg_picks)} picks")
 
-    # -- Dune Analytics On-Chain Intelligence --
+    # -- Dune Analytics On-Chain Intelligence (needs DUNE_API_KEY) --
     if not okx_only and not hl_only and not myfxbook_only:
-        print("\n--- Dune Analytics On-Chain Intelligence ---")
-        dune_picks = run_dune_scraper()
-        all_picks.extend(dune_picks)
-        scraper_results["Dune"] = len(dune_picks)
-        print(f"  Dune: {len(dune_picks)} picks")
+        if _secret_present("DUNE_API_KEY"):
+            print("\n--- Dune Analytics On-Chain Intelligence ---")
+            dune_picks = run_dune_scraper()
+            all_picks.extend(dune_picks)
+            scraper_results["Dune"] = len(dune_picks)
+            print(f"  Dune: {len(dune_picks)} picks")
+        else:
+            print("\n--- Dune Analytics: SKIPPED, DUNE_API_KEY not set ---")
+            scraper_results["Dune"] = 0
 
     # -- Forex: ZuluTrade copy traders --
     if not okx_only and not hl_only and not cex_only and not dex_only and not myfxbook_only:

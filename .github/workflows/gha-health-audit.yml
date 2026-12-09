@@ -46,22 +46,31 @@ jobs:
         run: python3 tools/gha_health_audit.py
 
       - name: Commit report (only when content changed)
+        shell: bash
+        timeout-minutes: 3
+        env:
+          # Bounded commit path (2026-12-08). The old shape -- `git pull --rebase
+          # origin main && git push` in a retry loop -- did not cap the push, and
+          # on a branch dispatch the depth-1 clone must deepen through main's blob
+          # history (>5 GiB pack, ~2,500 commits/day) before it can find a merge
+          # base. Run 48168566690 spent 24 minutes there and was recorded
+          # `cancelled` with no verdict. The helper fetches origin's tip blobless
+          # (~2 MB), builds the commit on that tip (no rebase of the working tree)
+          # and caps every git call. Target branch: SAFE_PUSH_BRANCH, else
+          # GITHUB_REF_NAME on a dispatch (that branch), else main.
+          # See updates/2026-12-08-forward-tracker-commit-bound.md.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          SAFE_COMMIT_MAX_RETRIES: "4"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "0"
+          MAX_TOTAL_SECONDS: "120"
+          GIT_NET_TIMEOUT: "45"
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           set -euo pipefail
-          # Stage first so the diff guard also covers the very first run
-          # (plain `git diff --quiet` cannot see untracked files).
-          git add GHACTIONS_LIVE/gha_health.json GHACTIONS_LIVE/gha_health_summary.md
-          if git diff --cached --quiet -- GHACTIONS_LIVE/gha_health.json GHACTIONS_LIVE/gha_health_summary.md; then
-            echo "Report content unchanged — no commit."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(gha): gha health report [skip ci]"
-          if ! git push origin HEAD:main; then
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(gha): gha health report [skip ci]" \
+            GHACTIONS_LIVE/gha_health.json \
+            GHACTIONS_LIVE/gha_health_summary.md
 
       - name: Notify on audit failure
         if: failure()

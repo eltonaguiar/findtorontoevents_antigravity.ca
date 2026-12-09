@@ -3,7 +3,7 @@ name: Conviction Picks Ultra-Selective Discord Alert
 on:
   workflow_dispatch:
   schedule:
-    - cron: '50 * * * *'
+    - cron: '52 * * * *'
 
 concurrency:
   group: conviction-picks-discord
@@ -30,10 +30,7 @@ jobs:
       - name: Install dependencies
         run: pip install requests scipy
 
-      - name: Run Conviction Picks scanner
-        env:
-          DISCORD_WEBHOOK_CONVICTION: ${{ secrets.DISCORD_WEBHOOK_CONVICTION }}
-          DISCORD_WEBHOOK_PROPICKS: ${{ secrets.DISCORD_WEBHOOK_PROPICKS }}
+      - name: Run Conviction Picks scanner (data only, no Discord)
         run: python -m cross_aggregation.conviction_picks
 
       - name: Commit results
@@ -42,7 +39,7 @@ jobs:
         run: |
           git config user.name "Conviction Picks Bot"
           git config user.email "bot@findtorontoevents.ca"
-          for f in cross_aggregation/data/conviction_picks.json cross_aggregation/data/conviction_sent.json; do
+          for f in cross_aggregation/data/conviction_picks.json; do
             if [ -f "$f" ]; then
               git add "$f"
             fi

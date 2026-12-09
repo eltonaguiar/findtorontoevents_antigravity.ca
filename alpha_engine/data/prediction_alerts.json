@@ -2,17 +2,49 @@
   "alerts": [
     {
       "type": "PSI_SHIFT",
+      "severity": "CRITICAL",
+      "message": "PSI = 1.181 (threshold 0.2) -- prediction distribution has shifted significantly, retrain needed",
+      "timestamp": "2026-12-09T14:34:05.080017+00:00"
+    },
+    {
+      "type": "CONSECUTIVE_LOSSES",
+      "severity": "CRITICAL",
+      "message": "Strategy 'BettingAgainstBetaStrategy' has 10 consecutive losses -- should be auto-paused for 24h (verify risk_controls.py)",
+      "strategy": "BettingAgainstBetaStrategy",
+      "streak": 10,
+      "timestamp": "2026-12-09T14:34:05.214318+00:00"
+    },
+    {
+      "type": "CONSECUTIVE_LOSSES",
       "severity": "WARNING",
-      "message": "PSI = 0.295 (threshold 0.2) -- prediction distribution has shifted significantly, retrain needed",
-      "timestamp": "2026-12-08T20:29:20.530483+00:00"
+      "message": "Strategy 'MegaVolscaledVolStrategy' has 5 consecutive losses -- should be auto-paused for 24h (verify risk_controls.py)",
+      "strategy": "MegaVolscaledVolStrategy",
+      "streak": 5,
+      "timestamp": "2026-12-09T14:34:05.214345+00:00"
+    },
+    {
+      "type": "CONSECUTIVE_LOSSES",
+      "severity": "WARNING",
+      "message": "Strategy 'HurstRegimeFilterStrategy' has 7 consecutive losses -- should be auto-paused for 24h (verify risk_controls.py)",
+      "strategy": "HurstRegimeFilterStrategy",
+      "streak": 7,
+      "timestamp": "2026-12-09T14:34:05.214356+00:00"
+    },
+    {
+      "type": "CONSECUTIVE_LOSSES",
+      "severity": "WARNING",
+      "message": "Strategy 'GainerPredictor1hStrategy' has 6 consecutive losses -- should be auto-paused for 24h (verify risk_controls.py)",
+      "strategy": "GainerPredictor1hStrategy",
+      "streak": 6,
+      "timestamp": "2026-12-09T14:34:05.214368+00:00"
     }
   ],
   "summary": {
-    "total_alerts": 1,
-    "critical": 0,
-    "warning": 1,
+    "total_alerts": 5,
+    "critical": 2,
+    "warning": 3,
     "info": 0,
-    "sizing_multiplier": 1.0
+    "sizing_multiplier": 0.5
   },
   "spc": {
     "status": "ERROR",
@@ -20,9 +52,9 @@
     "center_line": null
   },
   "prediction_dist": {
-    "psi": 0.2951,
-    "mean_shift": 0.0043,
-    "current_var": 0.0104
+    "psi": 1.1812,
+    "mean_shift": 0.0126,
+    "current_var": 0.0139
   },
-  "updated_at": "2026-12-08T20:29:20.530483+00:00"
+  "updated_at": "2026-12-09T14:34:05.080017+00:00"
 }

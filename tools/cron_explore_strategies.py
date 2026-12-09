@@ -55,6 +55,16 @@ def log(msg: str):
         fh.write(msg + "\n")
 
 
+#: Diagnostics printed by a pipeline step MID-RUN must survive the tail window.
+#: Measured 2026-12-09: the price-derivation diagnostics added for the CH-A2
+#: investigation were printed about 1,200 lines before strategy_hub.py's summary
+#: and dropped by this module's tail=20, so two review cycles read the run as
+#: "the derivation never ran" when the log could not say either way. Keep the
+#: tail AND forward these prefixes, so a step that tries and fails is visible.
+DIAG_PREFIXES = ("price-derive:", "SKIP:", "WARN:", "price-derive ")
+DIAG_MAX_LINES = 200
+
+
 def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
     """Run one pipeline step and log it. `tail=0` logs every line.
 
@@ -70,7 +80,19 @@ def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
         if r.stdout:
             lines = r.stdout.strip().split("\n")
-            for line in (lines if tail <= 0 else lines[-tail:]):
+            keep = lines if tail <= 0 else lines[-tail:]
+            if tail > 0:
+                # Forward diagnostic lines the tail window would drop. Order is
+                # preserved (diagnostics first, then the tail) and the count is
+                # bounded so one noisy step cannot swamp the run log.
+                fired = [ln for ln in lines if ln.strip().startswith(DIAG_PREFIXES)]
+                extra = [ln for ln in fired if ln not in keep]
+                if len(extra) > DIAG_MAX_LINES:
+                    extra = extra[:DIAG_MAX_LINES] + [
+                        "... (%d further diagnostic line(s) trimmed)"
+                        % (len(fired) - DIAG_MAX_LINES)]
+                keep = extra + keep
+            for line in keep:
                 log(line)
         if r.stderr:
             for line in r.stderr.strip().split("\n")[-10:]:
@@ -114,15 +136,37 @@ def main():
     run([
         sys.executable, "-c",
         """
-import yfinance as yf, urllib.request, csv, os
+import yfinance as yf, urllib.request, csv, os, json
 # ETFs / equities / forex / crypto
-for sym, name in [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT','TLT'),
-                   ('HYG','HYG'),('LQD','LQD'),('IEF','IEF'),('SHY','SHY'),
-                   ('AAPL','AAPL'),('MSFT','MSFT'),('NVDA','NVDA'),
-                   ('EURUSD=X','EURUSD=X'),('GBPUSD=X','GBPUSD=X'),('USDJPY=X','USDJPY=X'),('AUDUSD=X','AUDUSD=X'),
-                   ('BTC-USD','BTC-USD'),('ETH-USD','ETH-USD'),('SOL-USD','SOL-USD'),('DOGE-USD','DOGE-USD'),
-                   ('CL=F','CL_F'),('GC=F','GC_F'),('HG=F','HG_F'),('NG=F','NG_F'),('SI=F','SI_F'),
-                   ('^VIX','VIX'),('^VIX3M','VIX3M'),('VXX','VXX'),('^GSPC','SPX')]:
+_pairs = [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT','TLT'),
+          ('HYG','HYG'),('LQD','LQD'),('IEF','IEF'),('SHY','SHY'),
+          ('AAPL','AAPL'),('MSFT','MSFT'),('NVDA','NVDA'),
+          ('EURUSD=X','EURUSD=X'),('GBPUSD=X','GBPUSD=X'),('USDJPY=X','USDJPY=X'),('AUDUSD=X','AUDUSD=X'),
+          ('BTC-USD','BTC-USD'),('ETH-USD','ETH-USD'),('SOL-USD','SOL-USD'),('DOGE-USD','DOGE-USD'),
+          ('CL=F','CL_F'),('GC=F','GC_F'),('HG=F','HG_F'),('NG=F','NG_F'),('SI=F','SI_F'),
+          ('^VIX','VIX'),('^VIX3M','VIX3M'),('VXX','VXX'),('^GSPC','SPX')]
+# Every buy-and-hold series DECLARED in tools/class_benchmarks.json must be fetched here,
+# because tools/strategy_hub.py's class_benchmark_gate is fail-closed: an unloadable class
+# panel makes the regen exit 1 BEFORE writing the hub. 2026-12-08T12:15Z..2026-12-09T01:23Z
+# ES=F (FUTURES) and IWC (PENNY) were declared in the map but absent from this hand-written
+# list, so every scheduled regen failed, no hub was written, and the gates above read the
+# unchanged file as canonical - the published board froze for 13h while runs reported success.
+# Derive the remainder from the map so a new class can never be added without its panel.
+_have = set(_s for _s, _n in _pairs)
+try:
+    with open('tools/class_benchmarks.json', encoding='utf-8') as _fh:
+        _cbmap = json.load(_fh)
+    for _cls, _v in (_cbmap.get('classes') or {}).items():
+        _sym = _v.get('series')
+        if not _sym or _sym in _have:
+            continue
+        _panel = str(_v.get('panel') or ('%s_1d.csv' % _sym)).replace('_1d.csv', '')
+        _pairs.append((_sym, _panel))
+        _have.add(_sym)
+        print('  class panel added from map: %s -> %s_1d.csv' % (_cls, _panel))
+except Exception as _e:
+    print('  class_benchmarks.json unreadable: %s' % _e)
+for sym, name in _pairs:
     try:
         d = yf.download(sym, period='max', interval='1d', progress=False, auto_adjust=False)
         if d is not None and len(d):
@@ -133,6 +177,26 @@ for sym, name in [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT'
             print(f'  {name}: {len(d)} rows')
     except Exception as e:
         print(f'  {name} FAILED: {e}')
+# Record the PRICE BASIS once, here, because every benchmark figure downstream is
+# measured on it. auto_adjust=False = price-only closes (dividends excluded). A
+# dividend-adjusted (auto_adjust=True) panel compounds dividends into the price and
+# annualises a dividend payer ~1-3 pp/yr higher; on 2026-12-09 the IWC panel was the
+# one adjusted panel among seven, which moved PC-09's baseline from 10.7 to 9.41 and
+# made every regen fail the anchor gate (the published hub froze 13h). Publishing the
+# basis with the panels lets tools/strategy_hub.py stamp it into the hub and stops the
+# next silent basis change.
+try:
+    import json as _json, datetime as _dt
+    with open('data/cache/hub_scan/PANEL_BASIS.json', 'w', encoding='utf-8') as _bfh:
+        _json.dump({'basis': 'price_only_close', 'auto_adjust': False,
+                    'adjusted': False,
+                    'note': ('Dividends excluded. Every class panel and every strategy return '
+                             'is measured on this basis; a total-return panel is a different basis '
+                             'and changes a dividend payer annualised baseline by roughly its yield.'),
+                    'fetched_at': _dt.datetime.now(_dt.timezone.utc).isoformat()}, _bfh, indent=2)
+    print('  panel basis: price_only_close (auto_adjust=False) -> data/cache/hub_scan/PANEL_BASIS.json')
+except Exception as _e:
+    print(f'  PANEL_BASIS write FAILED: {_e}')
 """
     ], "yfinance refresh", 300, tail=0)
 
@@ -207,8 +271,15 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
          "--trades", "docs/strategy_hub/all_trades.json",
          "--trade-log", "docs/strategy_hub/trade_log.csv",
          "--warn-only"], "hub_flaw_audit.py --warn-only")
-    run([sys.executable, "tools/hub_ledger_export.py", "--no-sidecars", "--check"],
-        "hub_ledger_export.py --check (invariant 2, warn-only)", timeout=900)
+    # 2026-12-09: --refresh-manifest stamps manifest.json with the hashes of the
+    # trade_log.csv and strategies_hub.json THIS run just wrote. Without it the
+    # published hashes never moved with the artifacts (measured: file 462c9973 vs
+    # manifest 8c353ea4 for trade_log.csv, d7c3fa90 vs 823bd2aa for the hub), and a
+    # sha that no longer matches cannot be told apart from a tampered file.
+    run([sys.executable, "tools/hub_ledger_export.py", "--no-sidecars", "--check",
+         "--refresh-manifest"],
+        "hub_ledger_export.py --check + manifest refresh (invariant 2, warn-only)",
+        timeout=900)
 
     # 6c. PANEL FRESHNESS - the invariant that would have caught 2026-12-08T01:23Z.
     #     A regen may never move a row's latest exit backwards: the 01:23Z run

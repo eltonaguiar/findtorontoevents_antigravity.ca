@@ -73,13 +73,13 @@ jobs:
           git add audit_dashboard/claudes_test.html
           git diff --cached --quiet && echo "No changes" && exit 0
           git stash
-          git pull --rebase -X theirs origin main 2>/dev/null || {
+          timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase -X theirs origin main 2>/dev/null || {
             git rebase --abort 2>/dev/null || true
             # 2026-12-06: removed `git checkout --theirs -- alpha_engine/data/`
             # + `git add alpha_engine/data/`. This job writes only
             # audit_dashboard/claudes_test.html; staging a stale copy of a
             # directory other workflows own silently reverted their files.
-            git pull --no-rebase -X theirs origin main 2>/dev/null || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
           }
           git stash pop || {
             # BUG FIX 2026-04-05 (mirrors 108b99aa85): prefer --ours (locally-stashed
@@ -96,10 +96,10 @@ jobs:
           bash .github/scripts/assert_no_conflict_markers.sh || exit 1
           git commit -m "chore(claudes-test): update portfolio state [skip ci]"
           for i in 1 2 3 4 5; do
-            git pull --rebase -X theirs origin main 2>/dev/null || {
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase -X theirs origin main 2>/dev/null || {
               git rebase --abort 2>/dev/null || true
               # See the note above: this job does not write alpha_engine/data/.
-              git pull --no-rebase -X theirs origin main 2>/dev/null || true
+              timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
             }
             bash .github/scripts/safe_push.sh && break
             echo "Retry $i..."

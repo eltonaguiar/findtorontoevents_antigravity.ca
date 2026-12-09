@@ -2,7 +2,7 @@ name: Smart Picks Tracker
 
 on:
   schedule:
-    - cron: '20 * * * *'  # Staggered from :52 to reduce push contention
+    - cron: '10 * * * *'  # Staggered from :52 to reduce push contention
   workflow_dispatch:
 
 concurrency:
@@ -17,6 +17,9 @@ concurrency:
 
 permissions:
   contents: write
+
+env:
+  PYTHONPATH: ${{ github.workspace }}
 
 jobs:
   track:

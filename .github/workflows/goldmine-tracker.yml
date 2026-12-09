@@ -3,19 +3,22 @@ name: Goldmine Tracker - Archive & Maintain
 on:
   schedule:
     # Run 3x daily: 2 AM, 1 PM, 7 PM EST (7 AM, 6 PM, midnight UTC)
-    - cron: '35 7 * * *'     # 2 AM EST - overnight cleanup
+    - cron: '1 7 * * *'     # 2 AM EST - overnight cleanup
     - cron: '35 18 * * *'    # 1 PM EST - intraday check
     - cron: '35 0 * * *'     # 7 PM EST - evening close
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   track-and-maintain:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 5
+    timeout-minutes: 15
 
     steps:
       - name: Archive new picks & check outcomes

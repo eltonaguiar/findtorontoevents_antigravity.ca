@@ -3,8 +3,11 @@ name: Crypto Gainer ML Live Tracker
 
 on:
   schedule:
-    - cron: '45 * * * *'  # Hourly at :00
+    - cron: '51 * * * *'  # Hourly at :00
   workflow_dispatch:  # Manual trigger
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -48,7 +51,7 @@ jobs:
           PYTHONIOENCODING: utf-8
           ASTERDEX_API_KEY: ${{ secrets.ASTERDEX_API_KEY }}
           ASTERDEX_API_SECRET: ${{ secrets.ASTERDEX_API_SECRET }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
           DISCORD_ML_CHANNEL_ID: '1469431505439948920'
         run: |
           cd crypto_gainer_ml

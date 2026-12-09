@@ -15,6 +15,12 @@ on:
           - scan-only
 
 env:
+  # Repo root for every step: `paper_trading` (CorrHMATrend/mean-reversion) and
+  # `audit_trail` (audit_push dual-write) are top-level packages that the scanner
+  # and audit steps import. Without the root on sys.path those imports raise
+  # ModuleNotFoundError, the callers catch it, and the run still reports success
+  # while persisting nothing (issue #1564).
+  PYTHONPATH: ${{ github.workspace }}
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -192,8 +198,8 @@ jobs:
           echo "============================================"
 
       - name: Notify sandbox on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: bash .github/notify-failure.sh "QUAN ENGINE - Live Autonomous Scanner" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
 

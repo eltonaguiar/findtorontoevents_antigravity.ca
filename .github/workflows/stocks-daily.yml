@@ -46,13 +46,25 @@ jobs:
           TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY || '' }}
         run: npx tsx generate-daily-stocks.ts
 
+      # The generator writes relative to its cwd (STOCKSUNIFY/scripts), so its output lands in
+      # STOCKSUNIFY/scripts/data -- while the commit step below stages STOCKSUNIFY/data and the
+      # published site reads STOCKSUNIFY/data. Nothing moved the file, so every run staged
+      # nothing, printed "No changes", and exited green: 97 scheduled runs, 0 commits.
+      - name: Place the generated files where the site reads them
+        run: |
+          mkdir -p STOCKSUNIFY/data STOCKSUNIFY/public/data
+          cp STOCKSUNIFY/scripts/data/daily-stocks.json STOCKSUNIFY/data/daily-stocks.json
+          if [ -f STOCKSUNIFY/scripts/public/data/daily-stocks.json ]; then
+            cp STOCKSUNIFY/scripts/public/data/daily-stocks.json STOCKSUNIFY/public/data/daily-stocks.json
+          fi
+
       - name: Commit and push
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
           git config user.name "antigravity-bot"
           git config user.email "bot@findtorontoevents.ca"
-          git add STOCKSUNIFY/data/daily-stocks.json
+          git add STOCKSUNIFY/data/daily-stocks.json STOCKSUNIFY/public/data/daily-stocks.json
           if git diff --staged --quiet; then
             echo "No changes to daily-stocks.json"
           else
