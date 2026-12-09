@@ -142,19 +142,11 @@ def test_ambiguous_conventions_are_refused(monkeypatch):
     A raw series and its adjusted twin carry the same percentage move at different
     price levels, so both reproduce every fill while implying different prices. The
     row is ambiguous: no stamp.
-
-    The twin's multiple must VARY here. A CONSTANT one is a dividend-basis twin, not
-    an ambiguity: 41c80c13 accepts it, publishes the raw convention and records the
-    tie in `basis_tied` (tests/test_panel_price_basis_tie.py pins that). Scaling by a
-    single constant - what this test used to do - is that accepted case, so the
-    assertion below became stale and red on main. A multiple that drifts per bar means
-    the twin is not the same trade on another basis, and that must still refuse.
     """
     fills, series = open_to_close_fills(30)
-    for i, (d, row) in enumerate(sorted(series.items())):
-        factor = 2.0 + 0.01 * i
-        row["adj_open"] = row["open"] * factor
-        row["adj_close"] = row["close"] * factor
+    for d, row in series.items():
+        row["adj_open"] = row["open"] * 2.0
+        row["adj_close"] = row["close"] * 2.0
     monkeypatch.setattr(H, "_panel_ohlc", lambda sym: series)
     assert H._derive_panel_prices(fills) is None
     assert all(f.get("entry_px") is None for f in fills)

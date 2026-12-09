@@ -118,14 +118,6 @@ exec "$REAL_GIT" "$@"
     monkeypatch.setenv("CALL_LOG", str(log))
 
     def run(worker, message="", rejects=0, false_success=False, **extra_env):
-        # The wrapper APPENDS to one log, so a second runner(...) call in the same
-        # test used to return the first run's calls too. test_index_only_fetch_is_shallow
-        # then saw its own run-1 `--depth=1` line while asserting that the
-        # SAFE_COMMIT_FETCH_DEPTH=2 run asks for nothing shallower - an assertion the
-        # test could never satisfy (red on main since 41c80c13, and inherited by every
-        # PR). Each invocation gets its own log instead; the push COUNT is deliberately
-        # kept cumulative, because the tests assert on total attempts.
-        log.write_text("")
         env = dict(os.environ, REJECT_MESSAGE=message, REJECT_COUNT=str(rejects),
                    FALSE_SUCCESS=str(int(false_success)), **extra_env)
         result = subprocess.run(
