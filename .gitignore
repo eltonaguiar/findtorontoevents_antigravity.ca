@@ -385,6 +385,12 @@ data_lake/**/*.parquet
 
 # --- Additional model dirs (each has production consumer reading from disk) ---
 claude_gainer_ml/models/*.joblib
+# 2026-12-09: this rule was re-added by a later sweep after the 2026-11-25
+# fix (updates/2026-11-25-gitignore-sweep-model-commit-fix.md) removed it.
+# The tracker's scanner needs these files and its commit step was a silent no-op.
+!claude_gainer_ml/models/claude_rf.joblib
+!claude_gainer_ml/models/claude_xgb.joblib
+!claude_gainer_ml/models/claude_scaler.joblib
 crypto_ml_edge/models/*.joblib
 ml_battleground/**/models/*.pt
 ml_battleground/**/models/*.joblib
