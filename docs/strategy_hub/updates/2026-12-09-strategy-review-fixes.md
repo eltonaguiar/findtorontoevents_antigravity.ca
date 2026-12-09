@@ -1035,3 +1035,72 @@ cache-path declaration still yields no ticker tokens (248 declared / 36 undeclar
 on the 16:30:58Z board). Run 48370332029 on `2acf694574` (18:09Z) is the one expected to
 carry both keys. <uncertain>: the guard protects only the generated family — a stale merge
 can still revert a source file, which is now on record as the next gap to close.
+
+## Cycle 103 (2026-12-09) — instrument split verified in CI; source-reversion guard shipped
+
+**Carried check (cycle 102 NEXT 1) CLOSED.** Run `48370332029` (dispatched 18:09:15Z on `2acf694574`)
+concluded **success** at 18:32:55Z and pushed `86b61a5edb`. The published board is
+`generated_at 2026-12-09T18:31:19.915618+00:00`, **296 rows**, **106,791 fills**,
+`validation_errors 0`, and `instrument_coverage` now carries BOTH split keys:
+`unknown_row_declared 248` / `unknown_row_undeclared 36` / `unknown 284` / `rows_unknown 6`,
+with `unknown_by_row` naming BOND_RATE_ANTICIPATION 156, BD-CREDIT-SPREAD-V2 72,
+HERMES-N08 36, VIX_MEAN_REVERSION_SPY 16, COPPER_GOLD_RATIO_MR 2, TREASURY_DURATION_MOMENTUM 2,
+and a `unknown_row_declarations` block carrying each row's declared data source text + tickers.
+The 248/36 split therefore reproduces in CI, exactly as measured on the 16:30:58Z board.
+`origin/main`'s `tools/strategy_hub.py` (blob `0ccd31cdda`, 573,028 B) still carries
+`_declared_tickers` / `_row_data_source`, and `tests/test_instrument_coverage.py` is back to
+8 cases — the reversion has not recurred since `2acf694574`.
+
+**FINDING (P1, FIXED): the same stale-branch merge reverts SOURCE, and nothing guarded it.**
+Cycle 102's guard covers the generated family only. The identical merges (`e61c7985`, and the
+17:09-17:14 merges behind it) also put back a `tools/strategy_hub.py` that predated the
+instrument-coverage split, so two regenerated hubs published without
+`unknown_row_declared` / `unknown_row_undeclared` while every workflow reported success.
+Reproduced on this host's own stale checkout (branch `fix/gha-tracker-log-capture`): the guard
+reports `STALE tools/strategy_hub.py (unchanged since merge-base 5909f9280a, origin/main
+advanced it)` plus `HEAD deleted a file origin/main still has` for
+`tools/hub_vintage_guard.py`, `tests/test_instrument_coverage.py`,
+`tests/test_hub_vintage_guard.py` — i.e. this checkout would have published the reverted source.
+
+**Fix — `tools/source_reversion_guard.py` (fte main `7380dff` after rebase).** A deliberately
+narrow rule that cannot revert a genuine edit: for each protected path, if this commit did not
+change it since the merge base and the remote tip did, our copy is stale by descent and the
+remote copy wins (restore index+worktree, amend the pending commit). A path both sides edited is
+a CONFLICT and fails the step closed (exit 3). A path missing from the remote is skipped. With no
+merge base (shallow/partial clone) the decision falls back to the caller's `--intent` list, which
+`safe_commit_push.sh` fills from `files_to_add`. `--check` reports without touching, `--stale-paths`
+prints stale paths, `--no-amend` restores the index only. Unreadable ref exits 2 (fail closed).
+Protected set: `tools/strategy_hub.py`, `tools/hub_vintage_guard.py`, `tools/source_reversion_guard.py`,
+`tools/cost_basis.py`, and the three guard tests — extensible without a code change via
+`.github/protected_source_paths.txt` or `PROTECTED_SOURCE_PATHS`.
+
+Wiring: `safe_push.sh` (beside the hub vintage guard, before push) and `safe_commit_push.sh`
+normal path (after commit, before push, passing `--intent` per `files_to_add`). The index-only
+path needs nothing: it builds origin's tree and overlays only caller-authored paths, so a
+protected source file keeps origin's copy by construction unless the caller names it — and
+naming it IS the intent.
+
+Verification (all run in this cycle, output quoted from the commands):
+- `tests/test_source_reversion_guard.py` **10/10 pass** on Python 3.14 (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`):
+  restore+amend, genuine edit untouched, both-sides conflict fails closed without touching the
+  tree, `--check` exit 3, `--stale-paths` lists only the stale file, `--no-amend` keeps HEAD,
+  absent path skipped, committed deletion restored, no-merge-base stale, no-merge-base intent.
+- `bash -n` clean on both shell scripts.
+- End-to-end bash wiring by extracting the inserted block into a harness: STALE scenario restored
+  `origin/main`'s copy and amended (`HEAD:tools/strategy_hub.py` became `SPLIT = True`), exit 0;
+  CONFLICT scenario emitted `::error::source reversion guard: a protected source path was edited
+  on both sides` and exited 1.
+- Remote blob identity: `tools/source_reversion_guard.py` sha `9a5f39a2c35e…` and
+  `.github/scripts/safe_push.sh` sha `96602388fff9…` on `main` equal the local HEAD blobs.
+
+**TRIGGERED:** workflow_dispatch run `48377725742` on head `1fd3504803` (18:45:40Z), which
+contains `7380dff` (compare: ahead_by 1, behind_by 0) and holds the guard blob above — the first
+exploration run whose commit/push path executes the source guard.
+<uncertain>: whether that run hits a real stale race (the guard should log `ok`/`OK` when the
+regen is newest) and whether its published hub still carries 248/36.
+
+**Still open (next cycle):** (1) mirror the review site (`tools/mirror_upstream_ledger.py --renders`;
+the review hub restates cost + quarantines, so a raw copy is wrong); (2) the 36 HERMES-N08
+undeclared fills need per-fill symbol stamping at the engine owner; (3) FU-06 lineage decision;
+(4) the guard covers the paths listed above only — a stale merge can still revert other source
+files until they are added to `.github/protected_source_paths.txt`.
