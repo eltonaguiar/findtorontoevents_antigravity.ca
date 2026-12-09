@@ -51,7 +51,7 @@ jobs:
           PYTHONIOENCODING: utf-8
           ASTERDEX_API_KEY: ${{ secrets.ASTERDEX_API_KEY }}
           ASTERDEX_API_SECRET: ${{ secrets.ASTERDEX_API_SECRET }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
           DISCORD_ML_CHANNEL_ID: '1469431505439948920'
         run: |
           cd crypto_gainer_ml

@@ -42,8 +42,8 @@ jobs:
       - name: Send freshpicks to Discord
         if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
         run: python discord_freshpicks_baby.py --send || echo "Freshpicks notification skipped"
 
       - name: Commit results
