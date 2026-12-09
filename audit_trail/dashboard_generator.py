@@ -4118,13 +4118,6 @@ JSON_PICK_SOURCES = [
     # Opt-in sidecar (B11, 2026-05-01): 14-day shadow run before any gate promotion.
     # Emitter: tools/etf_sector_emitter.py. Workflow: alpha-engine-etf.yml.
     ("etf_sector_rotation", "alpha_engine/data/etf_sector_picks.json", None),
-    # Generic ETF strategy picks — written daily by alpha_engine/etf_strategies.py via
-    # .github/workflows/alpha-engine-etf.yml, which commits this file. The registry entry
-    # did not exist, so the file was committed with ~11 rows/day and never ingested:
-    # /audit showed ETF as empty and the emptiness was attributed to a "supply gap".
-    # Same wiring gap BOND had before 2026-05-12 (see bond_scanner below). Picks carry
-    # asset_class=ETF, so no class override is needed.
-    ("etf_strategies", "alpha_engine/data/active_picks_etf.json", None),
     # BOND scanner — 3 strategies (yield_momentum, duration_rotation, mean_reversion)
     # over 14 BOND symbols (TLT, IEF, SHY, LQD, HYG, AGG, BND, EMB, MUB, etc.).
     # Emitter: alpha_engine/bond_scanner.py:run_bond_scanner(). Workflow:
