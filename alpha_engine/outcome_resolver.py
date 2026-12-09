@@ -922,6 +922,60 @@ def classify_outcome(pnl_pct: float, asset_class: Optional[str] = None) -> str:
     return "FLAT"
 
 
+CANONICAL_PICK_STATUSES = frozenset(
+    {"TP_HIT", "SL_HIT", "LOST", "EXPIRED", "TIME_EXIT", "ACTIVE", "OPEN"}
+)
+
+
+def canonical_status_for_pick(pick: dict) -> str:
+    """Map a resolved pick to a CANONICAL trading_picks.status value.
+
+    Canonical set (keep in sync with tools/standardize_statuses.py and
+    tools/db_health_check.py CANONICAL_STATUSES): TP_HIT, SL_HIT, LOST,
+    EXPIRED, TIME_EXIT, ACTIVE, OPEN. Emitting legacy "WON" here was the writer
+    behind the recurring status_standardization RED in the hourly DB Freshness
+    Guardian: each resolver pass wrote status="WON" with
+    exit_reason="TP_HIT_RESOLVED", and the MySQL sync never revisits a row
+    already in ('WON','LOST','EXPIRED'), so those rows persisted.
+
+    Sign-coherence: when exit_reason claims TP but pnl is negative (or SL but
+    pnl is positive), the pnl sign wins -- the source supplied contradictory
+    reason+pnl, which produced the WON-vs-PnL contradiction flagged at
+    audit_dashboard/data/db_health.json::won_pnl_contradiction.
+    """
+    exit_reason = str(pick.get("exit_reason", "") or "").upper()
+    pnl_raw = pick.get("pnl_pct", 0) or 0
+    try:
+        pnl_val = float(pnl_raw)
+    except (ValueError, TypeError):
+        pnl_val = 0.0
+
+    tp_reasons = ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP2_HIT", "TP1_HIT")
+    sl_reasons = ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL")
+    if exit_reason in tp_reasons:
+        if pnl_val < 0:
+            log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
+                        exit_reason, pnl_val, pick.get("id"))
+            return "LOST"
+        return "TP_HIT"
+    if exit_reason in sl_reasons:
+        if pnl_val > 0:
+            log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
+                        exit_reason, pnl_val, pick.get("id"))
+            # Profitable close with no TP exit_reason is not a confirmed TP hit
+            # -- TIME_EXIT preserves WR/PF semantics (same rule as
+            # alpha_engine/mysql_trading_sync.py).
+            return "TIME_EXIT"
+        return "SL_HIT"
+    if exit_reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
+        return "EXPIRED"
+    if pnl_val > 0:
+        return "TIME_EXIT"
+    if pnl_val < 0:
+        return "LOST"
+    return "EXPIRED"
+
+
 def _resolve_asset_class(pick: dict) -> str:
     """Best-effort asset_class string for threshold gating.
 
@@ -2156,38 +2210,7 @@ def _sync_resolved_to_mysql_trading_picks(resolved_picks: list[dict]) -> int:
         return 0
 
     def _canonical_status(pick: dict) -> str:
-        exit_reason = str(pick.get("exit_reason", "") or "").upper()
-        pnl_raw = pick.get("pnl_pct", 0) or 0
-        try:
-            pnl_val = float(pnl_raw)
-        except (ValueError, TypeError):
-            pnl_val = 0.0
-
-        # Sign-coherence guard: when exit_reason claims TP but pnl is negative
-        # (or SL but pnl is positive), trust the pnl sign — source supplied
-        # contradictory reason+pnl, which produced the WON-vs-PnL contradiction
-        # flagged at audit_dashboard/data/db_health.json::won_pnl_contradiction.
-        tp_reasons = ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP2_HIT", "TP1_HIT")
-        sl_reasons = ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL")
-        if exit_reason in tp_reasons:
-            if pnl_val < 0:
-                log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
-                            exit_reason, pnl_val, pick.get("id"))
-                return "LOST"
-            return "WON"
-        if exit_reason in sl_reasons:
-            if pnl_val > 0:
-                log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
-                            exit_reason, pnl_val, pick.get("id"))
-                return "WON"
-            return "LOST"
-        if exit_reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
-            return "EXPIRED"
-        if pnl_val > 0:
-            return "WON"
-        if pnl_val < 0:
-            return "LOST"
-        return "EXPIRED"
+        return canonical_status_for_pick(pick)
 
     cur = conn.cursor()
     updated = 0
