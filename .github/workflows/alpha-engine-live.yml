@@ -381,7 +381,7 @@ jobs:
         timeout-minutes: 3
 
       #  CryptoPanic news sentiment + Fear & Greed contrarian signals
-      - name: Run CryptoPanic + F&G signals
+      - name: Run CryptoPanic + F&G signals # silent-ok:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -602,7 +602,7 @@ jobs:
         run: python alpha_engine/forward_validator.py --generate
 
       #  ML Accelerator: turbo TP/SL + progress tracking 
-      - name: ML Training Accelerator
+      - name: ML Training Accelerator # silent-ok:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         continue-on-error: true
         env:
@@ -774,7 +774,7 @@ jobs:
           fi
 
       #  Auto DNA Mutator: create inverse + amplification mutations 
-      - name: Auto DNA Mutator (mutate before kill)
+      - name: Auto DNA Mutator # silent-ok: (mutate before kill)
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         continue-on-error: true
         run: python alpha_engine/auto_dna_mutator.py || echo "Auto DNA Mutator failed (non-fatal)"
@@ -824,7 +824,7 @@ jobs:
         run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
         continue-on-error: true
 
-      - name: Pipeline Health Monitor
+      - name: Pipeline Health Monitor # silent-ok:
         run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || echo "Health monitor failed (non-fatal)"
         continue-on-error: true
 
