@@ -277,3 +277,64 @@ origin/main (`git show origin/main:…`) and running the checker on those bytes:
 `all_trades.json` also picked up the compact writer on the way (48.4 MB → 34.8 MB).
 The pipeline now re-publishes the pair on every certified regen, so this is a state that
 cannot silently drift again without failing the gate.
+
+## Cycle 91 (2026-12-09 03:47-04:5x EST) — the review mirror re-marked five futures/FX fills and silently dropped price attribution
+
+**1. Cycle-90's ledger-pair fix is verified end to end.** Exploration run `48259309757`
+(head `59049c1e4b`) printed `ledger artifacts: hub 106790 fills / 835 leg-priced; CSV
+106790 fills / 835 leg-priced` → `ledger artifacts: PASS`, then committed the hub
+**and** `all_trades.csv/.json` + `trade_log.csv` in one 17-minute run (`d260d60f`).
+origin/main hub at 08:31Z carried 296 rows, 106,790 fills, 2 `dsr_gate` rows, 5
+`multi_leg` rows — the two findings that had been blocked all night landed.
+
+**2. Mirror refusal adjudicated, not worked around.** `tools/mirror_upstream_ledger.py`
+refused the 2026-12-09 delta on five re-marked fills (FU-01 ×2, FU-05 ×2, FX-02 ×1 —
+same trade ids, same dates, moved prices). Adjudication in
+`antigravity_review_Nov192026/docs/review_2026-12-09/` (`LEDGER_REMARKS.md` +
+`ledger_remarks.json`): the review side's four 2026-12-08 futures fills price their
+**entry at the previous session's open** to ten significant figures (NG=F
+3.490000009536743, HG=F 5.653500080108643, GC=F 3825.60009765625) and every entry and
+exit lies inside that bar's high/low, while upstream's NG exit 3.607 sits **above** the
+2026-12-07 high 3.544 — so upstream's marks are a distinct 2026-12-08 session and the
+review copies reused the 12-07 bar under a 12-08 stamp (a duplicate observation; the
+12-07 fills for NG/GC already occupied it). FX-02 is the same class with the mechanism
+`<uncertain>` (no local 12-08 EURUSD bar). Upstream's later marks adopted for all five;
+review statuses unchanged (FU-01 ELIMINATED, FU-05 ACCUMULATING, ET-11 ELIMINATED).
+
+**3. A real regression found by measuring, not by the gates.** Adopting upstream's copy
+of a **price-attributed** row dropped `symbol` / `symbol_role` / `symbol_source` on
+1,196 fills across `BOND_IEF_MR`, `FU_CRUDE_MR`, `FU_ES_DONCHIAN`, `HERMES-N08`
+(upstream names no instrument on those fills; the review side resolved it with
+`tools/symbol_engine_attribution.py`). The flat export lost the same stamps, and
+`tools/symbol_attribution.py --check` could not see it because both surfaces moved
+together. Fix: `carry_review_attribution()` in `tools/mirror_upstream_ledger.py` copies
+the reviewed fields onto a fill whose row, side, dates and **prices** are unchanged,
+and never guesses on a re-mark or an ambiguous identity; `tests/test_carry_review_attribution.py`
+(4 cases). Measured after the fix: 6,177 stamped fills before and after — zero lost.
+
+**4. The dispersion chain had to be restated (it was, and it is coupled in CI).** The
+ledger move re-measured DSR dispersion: canonical V 0.0272922 → 0.0272886 (SD 0.1651926,
+195 rows), flat V 0.030127; `docs/dsr_dispersion_measurement.json`,
+`docs/dsr_sensitivity.json` and every page citing the old pair (contracts.html,
+strategies_audit.html, strategies_financial_audit.html, state.html) restated from the
+artifact. `tools/dsr_disclosure.py` printed the superseded-value diagnostic at `%.10g`,
+which the acceptance suite (`V = %.6g`) could no longer match — now `%.6g`, 55/55 checks.
+
+**5. Proof per class** (`diag/proof_per_class_cycle91.json`, computed from the published
+rows; medians, not pooled NAV): CRYPTO 38 rows/17,511 fills median row mean +3.267 %
+(24 rows |t|≥2); EQUITY 41/13,202 +1.066 % (25); ETF 35/16,071 +0.734 % (29); FUTURES
+18/24,240 +0.084 % (8); COMMODITY 20/4,241 +0.668 % (3); PENNY 8/4,165 +0.433 % (3);
+BOND 36/6,025 +0.031 % (2); MEMECOIN 8/618 +3.900 % (4); FOREX 25/19,483 −0.024 % (4);
+OPTIONS 8/1,234 −0.114 % (1). No statistic and no gate threshold was touched.
+
+**Published.** Review repo `a0156f4` (mirror + tool fix + adjudication) and `76de5e5`
+(dispersion restatement + diagnostic); Deploy GitHub Pages **success** and hardening
+gates **success** on `76de5e5`; live hub verified at
+`generated_at 2026-12-09T09:03:49Z`, 296 rows, **106,790** closed trades, `FU-01` n=13,138
+with the adopted marks (HG 5.52/5.5025, NG 3.51/3.607), page and `trade_log.csv` carry
+the same numbers, contracts.html now cites V = 0.0272886 / SD = 0.1651926.
+
+**Next.** (a) `docs/all_trades.json` is still rebuilt in hub order by the mirror, which
+turns a 21-row merge into a 29k-line diff — preserve the previous export order in the
+tool; (b) the 6,408 no-price-column fills (CH-A2 1,602) stay <uncertain> by design;
+(c) probe the 12 */12Z exploration run to confirm it now ships the ledger triple every time.
