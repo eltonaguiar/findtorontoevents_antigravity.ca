@@ -182,12 +182,18 @@ def example_integration():
         last_metrics = model_data.get('last_metrics')
         if last_metrics:
 <<<<<<< HEAD
+<<<<<<< HEAD
             print(f"   Accuracy:  {last_metrics.get('accuracy', 0):.3f}")
             print(f"   Precision: {last_metrics.get('precision', 0):.3f}")
             print(f"   Recall:    {last_metrics.get('recall', 0):.3f}")
 =======
             print(".3f"            print(".3f"            print(".3f"
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            print(f"   Accuracy:  {last_metrics.get('accuracy', 0):.3f}")
+            print(f"   Precision: {last_metrics.get('precision', 0):.3f}")
+            print(f"   Recall:    {last_metrics.get('recall', 0):.3f}")
+>>>>>>> origin/main
     # Check for alerts
     alerts = predictor.get_active_alerts()
     if alerts:

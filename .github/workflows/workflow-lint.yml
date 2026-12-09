@@ -1,5 +1,8 @@
 # 2026-12-02: the repo had 391 workflow files and no lint. actionlint found
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # three workflows carrying `queue: max` under `concurrency`. `queue` is a real
 # GitHub Actions key (`queue: single|max`, added 2026-05-07; `max` raises the
 # pending-run budget for the group from 1 to 100 and is invalid alongside
@@ -14,12 +17,15 @@
 # is a typo or an invalid value. The config file names the files. Adding a new
 # `concurrency.queue` user therefore needs an entry there, and
 # tests/test_workflow_lint_gate.py fails if the two sets disagree.
+<<<<<<< HEAD
 =======
 # three workflows carrying `queue: max` under `concurrency` — a GitLab key that
 # GitHub tolerates today and documents as invalid. It also found no other
 # structural error, which is why this gate can be turned on green rather than
 # shipped red: a gate that fails on day one gets disabled within a week.
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 #
 # shellcheck is disabled (`-shellcheck=`) on purpose. It reports 1,131 style
 # notes across these workflows (SC2086 unquoted vars, SC2015 a && b || c). Those
@@ -32,6 +38,9 @@ on:
     paths:
       - '.github/workflows/**'
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       # actionlint.yaml carries the per-file `queue` exemptions and the
       # self-hosted labels, so editing it changes this gate's verdict: it has to
       # re-lint. (It did on 2026-12-08 - e9863fa3 flipped the same tree from red
@@ -51,6 +60,7 @@ on:
       - 'tests/test_workflow_lint_gate.py'
       - 'tools/gha_*.py'
       - 'tests/test_action_pin_baseline.py'
+<<<<<<< HEAD
 =======
       - 'tools/gha_*.py'
   pull_request:
@@ -58,6 +68,8 @@ on:
       - '.github/workflows/**'
       - 'tools/gha_*.py'
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
   workflow_dispatch: {}
 
 permissions:
@@ -66,13 +78,19 @@ permissions:
 concurrency:
   group: workflow-lint-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Read-only lint: seconds long and path-filtered, so newest-commit-wins is the
   # right intent on every event. Push runs are now superseded too; they used to
   # queue behind each other.
   cancel-in-progress: true
+<<<<<<< HEAD
 =======
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 jobs:
   actionlint:
@@ -81,10 +99,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
 
@@ -97,6 +119,9 @@ jobs:
           bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       # 2026-12-08: this step used to print nothing on success, which made a
       # green verdict unfalsifiable. Two runs over what looked like one tree read
       # as identical input producing two answers - red at 07:01 (run 48007045545,
@@ -130,6 +155,7 @@ jobs:
 
       - name: Set up Python
         uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - name: actionlint (structural errors only)
         run: ./actionlint -no-color -shellcheck= .github/workflows/*.yml
@@ -137,6 +163,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 
@@ -144,6 +172,9 @@ jobs:
         run: pip install --quiet pyyaml
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - name: Contract test - the queue exemption set equals the queue users
         # 2026-12-08: this test already existed and was already correct, but nothing
         # ran it where it mattered. It lives in tests/ and is executed by ci-tests,
@@ -188,8 +219,11 @@ jobs:
       - name: Pin floor ratchet (no pin below its floor; floor not stale)
         run: python3 -m pytest tests/test_action_pin_baseline.py -q
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
       # HARD failure, unscoped. Minute 0 is the slot GitHub documents as the
       # busiest, so a scheduled run there is the most likely to be dropped or
       # delayed. This used to be scoped with `--high-frequency` because an earlier
@@ -203,6 +237,9 @@ jobs:
         run: python3 tools/gha_stagger_minute_zero.py --verify
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       # Dead-surface guard. A scheduled workflow that calls a URL returning 404
       # still reports success as long as every failure is downgraded to
       # ::warning:: or swallowed by `python3 -c "... except: ..."`.
@@ -215,8 +252,11 @@ jobs:
       - name: No active workflow calls the dead findstocks/api surface
         run: python3 tools/gha_dead_endpoint_guard.py
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
       # Warning only, deliberately. Cancelling a superseded run is correct for a
       # pure CI job; it is only wrong for a scheduled writer. This repo's own
       # history (127 workflows, patch 2026-12-02) shows the failure mode is

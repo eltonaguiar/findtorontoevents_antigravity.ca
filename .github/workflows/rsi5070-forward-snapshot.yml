@@ -20,28 +20,39 @@
 # CONCURRENCY: separate group `rsi5070-forward-snapshot` from audit-dashboard's
 # `dashboard-publish` — these runs are independent writes to separate files
 <<<<<<< HEAD
+<<<<<<< HEAD
 # and should NOT wait behind the 74-84 min audit pipeline. (The old 35-min /
 # "hourly" description was Stage A only; corrected 2026-12-08.)
 =======
 # and should NOT queue behind the 35-min hourly job (which is cancel-cascade
 # sensitive per #623/#625 epoch).
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+# and should NOT wait behind the 74-84 min audit pipeline. (The old 35-min /
+# "hourly" description was Stage A only; corrected 2026-12-08.)
+>>>>>>> origin/main
 ---
 name: rsi5070 Forward-Test Snapshot (Daily)
 
 'on':
   schedule:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # 07:00 UTC daily — after crypto-ohlcv-refresh ~06:20 + alpha ~06:00. The
     # audit-dashboard cron is 3-hourly at :10 and measured 74-84 min end-to-end,
     # so the 06:10 audit cycle is still running at 07:00; this workflow is in its
     # own group and does not wait on it (2026-12-08 correction: the old text
     # assumed a 30-35 min hourly audit that no longer exists).
+<<<<<<< HEAD
 =======
     # 07:00 UTC daily — after crypto-ohlcv-refresh ~06:20 + alpha ~06:00 + the
     # hourly audit-dashboard 06:10 (which jobs comment cites "30-35 min" duration;
     # 06:10 + 35 min = ~06:45, so 07:00 has 15 min safety padding).
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     # Outside the observed GitHub cron-congestion window (~22:30-01:30Z). Offset
     # from the :00/:10/:20 minutes to avoid minute-collision contention.
     - cron: '40 7 * * *'
@@ -64,17 +75,23 @@ name: rsi5070 Forward-Test Snapshot (Daily)
 concurrency:
   # Separate `rsi5070-forward-snapshot` group from audit-dashboard's
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # `dashboard-publish`: sharing `dashboard-publish` parked this daily 07:00Z
   # cron in the single pending slot behind 74-84 min audit runs, where the next
   # audit fire cancelled and replaced it (queue: single, zero jobs, no failure).
   # Each runner isolates writes in its own checkout and safe_push.sh serializes
   # git pushes.
+<<<<<<< HEAD
 =======
   # `dashboard-publish`: sharing `dashboard-publish` caused this daily 07:00Z
   # cron to be queued behind hourly 35-115m audit-dashboard runs and cancelled
   # by concurrency queue eviction (only 1 pending slot per group). Each runner
   # isolates writes in its own checkout and safe_push.sh serializes git pushes.
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
   group: rsi5070-forward-snapshot
   cancel-in-progress: false
 
@@ -107,10 +124,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 0
           filter: blob:none
@@ -118,10 +139,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -186,7 +211,11 @@ jobs:
           "
 
       - name: Alert if lead became PROMOTABLE
+<<<<<<< HEAD
         if: always()
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
+>>>>>>> origin/main
         continue-on-error: true
         run: |
           python3 - <<'PY'

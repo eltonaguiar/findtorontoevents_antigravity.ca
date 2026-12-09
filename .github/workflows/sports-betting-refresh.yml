@@ -30,12 +30,18 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 # 2026-11-16 least-privilege (S3 batch): explicit token scopes
 permissions:
@@ -683,16 +689,21 @@ jobs:
     steps:
     - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 =======
       uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+>>>>>>> origin/main
       with:
         fetch-depth: 1
         token: ${{ secrets.TOKEN_FOR_PUSH || secrets.GH_PAT || github.token }}
 
     - name: Update custom sports picks (UFC/Tennis/Golf)
       id: custom_update
+<<<<<<< HEAD
       continue-on-error: true
       run: |
         echo "=== Custom Sports Picks Update ==="
@@ -709,12 +720,29 @@ jobs:
         echo "::warning title=custom-sports-update::update_custom_sports_picks.py FAILED — UFC/Tennis/Golf picks did NOT refresh this run. The job is still green only because the scraper step is continue-on-error; treat sports_custom_picks.json as stale until the next successful run."
         echo "scraper step failed — picks not refreshed"
 
+=======
+      # 2026-12-08: tools/update_custom_sports_picks.py is not on main, so this
+      # step was a guaranteed no-op - and continue-on-error painted the job
+      # green anyway. The follow-up step only warned that picks were stale;
+      # nothing ever failed. Sports betting is scrapped (2026-11-28) and this
+      # workflow is dispatch-only, so a missing script must be red, not green.
+      run: |
+        echo "=== Custom Sports Picks Update ==="
+        if [ ! -f tools/update_custom_sports_picks.py ]; then
+          echo "::error title=missing-script::tools/update_custom_sports_picks.py is not in this repo, so backfill/sports_custom_picks.json (UFC/Tennis/Golf) cannot be refreshed. Restore the script, or delete this job if the sports surface is not coming back."
+          exit 1
+        fi
+        python3 tools/update_custom_sports_picks.py
+        echo "Updated custom sports picks at $(date)"
+
+>>>>>>> origin/main
     - name: Pull latest before commit (storm-commit race protection)
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
         git fetch origin main
         git stash --include-untracked || true
+<<<<<<< HEAD
         git pull --rebase origin main || true
         git stash pop || true
 
@@ -724,6 +752,13 @@ jobs:
 =======
       uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main || true
+        git stash pop || true
+
+    - name: Commit updated picks
+      uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c  # v7.2.1
+>>>>>>> origin/main
       with:
         commit_message: "[skip ci] Auto-update custom sports picks"
         file_pattern: backfill/sports_custom_picks.json

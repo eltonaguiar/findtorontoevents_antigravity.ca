@@ -27,16 +27,25 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
 
       - name: Write db_config.php with torontoevent.net credentials
         env:
           TORONTOEVENT_DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
           TORONTOEVENT_DB_USER: ${{ secrets.TORONTOEVENT_DB_USER }}
           CURRENCY_LAYER_API_KEY: ${{ secrets.CURRENCY_LAYER_API_KEY }}
+<<<<<<< HEAD
+=======
+          FREECRYPTO_API_KEY: ${{ secrets.FREECRYPTO_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+>>>>>>> origin/main
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
           ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
@@ -51,6 +60,21 @@ jobs:
           odds_io_key = os.environ.get('ODDS_API_IO_KEY', '')
           massive_key = os.environ.get('MASSIVE_API_KEY', '')
           fmp_key     = os.environ.get('FMP_API_KEY', '')
+<<<<<<< HEAD
+=======
+          # 2026-12-08: these two were committed as literal keys in this PUBLIC repo
+          # (they were FTP-published into db_config.php on the live web root). Read
+          # them from secrets instead. The committed db_config.php already treats a
+          # blank value as "source disabled" (_lm_cred(..., '')), so a missing secret
+          # degrades one data source instead of shipping a leaked credential.
+          freecrypto_key = os.environ.get('FREECRYPTO_API_KEY', '')
+          finnhub_key    = os.environ.get('FINNHUB_API_KEY', '')
+          for _name, _val in (('FREECRYPTO_API_KEY', freecrypto_key),
+                              ('FINNHUB_API_KEY', finnhub_key)):
+              if not _val:
+                  print(f"::warning::secret {_name} is not set - writing a blank value "
+                        f"(the source is disabled, no key is embedded)")
+>>>>>>> origin/main
 
           config = f"""<?php
           /**
@@ -65,10 +89,17 @@ jobs:
           $password   = '{db_pass}';
           $dbname     = 'ejaguiar1_stocks';
 
+<<<<<<< HEAD
           // API Keys for real-time data sources
           $FREECRYPTO_API_KEY    = 'qb8ddikglknpseumlz4w';
           $CURRENCYLAYER_API_KEY = '{cl_key}';
           $FINNHUB_API_KEY       = 'cvstlkhr01qhup0t0j7gcvstlkhr01qhup0t0j80';
+=======
+          // API Keys for real-time data sources (from GitHub secrets)
+          $FREECRYPTO_API_KEY    = '{freecrypto_key}';
+          $CURRENCYLAYER_API_KEY = '{cl_key}';
+          $FINNHUB_API_KEY       = '{finnhub_key}';
+>>>>>>> origin/main
 
           // Sports Betting  separate database (same admin user on torontoevent.net)
           $sports_servername = 'localhost';
@@ -137,6 +168,11 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
           DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
+<<<<<<< HEAD
+=======
+          FREECRYPTO_API_KEY: ${{ secrets.FREECRYPTO_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+>>>>>>> origin/main
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
           ODDS_API_IO_KEY: ${{ secrets.ODDS_API_IO_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
@@ -156,6 +192,17 @@ jobs:
           fmp_key     = os.environ.get('FMP_API_KEY', '')
           stocks_pw   = creds['stocks']
           sports_pw   = creds['sportsbet']
+<<<<<<< HEAD
+=======
+          # 2026-12-08: literals removed (public repo leak). See the GoDaddy block above.
+          freecrypto_key = os.environ.get('FREECRYPTO_API_KEY', '')
+          finnhub_key    = os.environ.get('FINNHUB_API_KEY', '')
+          for _name, _val in (('FREECRYPTO_API_KEY', freecrypto_key),
+                              ('FINNHUB_API_KEY', finnhub_key)):
+              if not _val:
+                  print(f"::warning::secret {_name} is not set - writing a blank value "
+                        f"(the source is disabled, no key is embedded)")
+>>>>>>> origin/main
           config = f"""<?php
           error_reporting(0);
           ini_set('display_errors', '0');
@@ -163,9 +210,15 @@ jobs:
           $username   = 'ejaguiar1_stocks';
           $password   = '{stocks_pw}';
           $dbname     = 'ejaguiar1_stocks';
+<<<<<<< HEAD
           $FREECRYPTO_API_KEY    = 'qb8ddikglknpseumlz4w';
           $CURRENCYLAYER_API_KEY = '';
           $FINNHUB_API_KEY       = 'cvstlkhr01qhup0t0j7gcvstlkhr01qhup0t0j80';
+=======
+          $FREECRYPTO_API_KEY    = '{freecrypto_key}';
+          $CURRENCYLAYER_API_KEY = '';
+          $FINNHUB_API_KEY       = '{finnhub_key}';
+>>>>>>> origin/main
           $sports_servername = 'mysql.50webs.com';
           $sports_username   = 'ejaguiar1_sportsbet';
           $sports_password   = '{sports_pw}';

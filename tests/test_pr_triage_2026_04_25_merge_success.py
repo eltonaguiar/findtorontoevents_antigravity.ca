@@ -58,6 +58,9 @@ class Test391_CIStashFix:
         # from 10 to 3 on purpose ("a merge that conflicts on attempt 1 conflicts
         # identically on attempt 10"), so do not pin the count here.
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         #
         # 2026-12-08 (issue #1551): the inline loop moved into
         # .github/scripts/push_with_cadence_backoff.sh so the forced-race test
@@ -86,6 +89,7 @@ class Test391_CIStashFix:
         assert 'push origin "HEAD:${BRANCH}"' in helper, (
             "the helper must own the push after the merge"
         )
+<<<<<<< HEAD
 =======
         stash_idx = yml.find('git stash push')
         assert stash_idx > 0, "git stash push not found in audit-dashboard.yml"
@@ -94,6 +98,8 @@ class Test391_CIStashFix:
         loop_idx = stash_idx + loop_match.start()
         assert stash_idx < loop_idx, "git stash push must precede the retry loop"
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
     def test_meta_strategy_has_stash_before_retry_loop(self):
         yml = (REPO_ROOT / ".github/workflows/meta-strategy.yml").read_text(encoding="utf-8")

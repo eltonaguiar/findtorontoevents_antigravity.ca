@@ -6,6 +6,15 @@ name: 2hour-challenge
 permissions:
   contents: write
 
+<<<<<<< HEAD
+=======
+env:
+  # 2026-12-08: these scripts import the repo-root `shared` / `audit_trail` packages.
+  # Root-level scripts already get the checkout root as sys.path[0]; pin it explicitly
+  # so the step keeps resolving if the script or the invocation ever moves.
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 on:
   workflow_dispatch:
   schedule:
@@ -25,20 +34,28 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 

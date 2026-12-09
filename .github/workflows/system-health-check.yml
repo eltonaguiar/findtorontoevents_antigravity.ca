@@ -24,19 +24,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -267,9 +275,15 @@ jobs:
           GITHUB_OUTPUT: $GITHUB_OUTPUT
       
       - name: Alert on critical issues
+<<<<<<< HEAD
         if: steps.health.outputs.has_critical == 'true'
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_HEALTH_ALERTS }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.health.outputs.has_critical == 'true') }}
+        env:
+          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_ALERTS || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
             curl -H "Content-Type: application/json" \

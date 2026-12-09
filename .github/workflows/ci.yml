@@ -5,6 +5,9 @@
 #
 #   lint   JavaScript parses (acorn — already a devDependency, no new tool needed)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 #          Python compiles — every tracked .py except a short, commented exclusion list
 #          no undefined names (ruff F821) — every tracked .py, via tools/f821_gate.py
 #          all workflow YAMLs are valid YAML with a trigger and jobs
@@ -13,10 +16,13 @@
 # Every lint gate writes its own count to the run summary, and a closing step states the
 # boundary. "CI green" therefore means "these gates ran and these are their counts", never
 # "everything passed": this workflow runs NO tests. That is verification-tests.yml's job.
+<<<<<<< HEAD
 =======
 #          Python compiles (compileall over tools/, alpha_engine/, audit_trail/)
 #          all 374 workflow YAMLs are valid YAML with a trigger and jobs
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 #   build  the deployable static tree is internally consistent: required pages exist and parse,
 #          and every payload in audit_dashboard/data/*.json is STRICT JSON (no NaN/Infinity), which
 #          is the exact defect class that previously made live panels render "no data" while
@@ -50,6 +56,9 @@ jobs:
     timeout-minutes: 10
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         # Shallow on purpose. fetch-depth: 0 on this repo clones 47k files plus ~7k commits of
         # history and takes over 10 minutes: run 45113051785 was cancelled at exactly 600s INSIDE
@@ -58,6 +67,7 @@ jobs:
         with:
           node-version: "20"
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         # Shallow on purpose. fetch-depth: 0 on this repo clones 47k files plus ~7k commits of
@@ -68,6 +78,8 @@ jobs:
           node-version: "20"
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: "3.11"
 
@@ -114,13 +126,19 @@ jobs:
           }
           console.log("JavaScript parsed: " + files.length + " files, " + bad.length + " unexpected failure(s)");
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           console.log("::notice title=js-parse::JavaScript parsed " + files.length + " files, " + bad.length + " unexpected failure(s)");
           if (process.env.GITHUB_STEP_SUMMARY) {
             require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,
               "- **JavaScript parsed:** " + files.length + " files, " + bad.length + " unexpected parse failure(s)\n");
           }
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
           if (bad.length) {
             for (const b of bad) console.error("  " + b);
             process.exit(1);
@@ -128,6 +146,9 @@ jobs:
           JS
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - name: Lint — Python compiles (every tracked file)
         # Coverage, not a three-directory guess. The previous command was
         # `compileall -q tools alpha_engine audit_trail`: 2,540 of 6,167 tracked .py files
@@ -228,19 +249,26 @@ jobs:
         # .py (skipping git symlinks and the non-runnable reference fragments)
         # and exits 2, never 0, when it cannot measure.
         run: python3 tools/f821_gate.py --root .
+<<<<<<< HEAD
 =======
       - name: Lint — Python compiles
         run: python3 -m compileall -q tools alpha_engine audit_trail
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
       - name: Lint — workflow YAML is valid
         run: |
           python3 - <<'PY'
 <<<<<<< HEAD
+<<<<<<< HEAD
           import glob, os, sys, yaml
 =======
           import glob, sys, yaml
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+          import glob, os, sys, yaml
+>>>>>>> origin/main
 
           files = sorted(glob.glob(".github/workflows/*.yml"))
           bad = []
@@ -262,6 +290,9 @@ jobs:
           for f, why in bad:
               print(f"  INVALID {f}: {why}")
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           print(f"::notice title=workflow-yaml::workflows parsed: {len(files)}, invalid: {len(bad)}")
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
@@ -291,11 +322,14 @@ jobs:
         # guessed duration like the "30-35min" comment this replaces.
         run: python3 scripts/concurrency_queue_lint.py --root .
 
+<<<<<<< HEAD
 =======
           sys.exit(1 if bad else 0)
           PY
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
       - name: Lint — Python style, changed files only
         env:
           # Passed via env, never interpolated into the shell: a push payload is
@@ -320,13 +354,19 @@ jobs:
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             # --verify --quiet: a bare `git rev-parse HEAD~1` on a depth-1 clone prints
             # "HEAD~1" on stdout before failing, which the shell used to glue onto the
             # fallback sha and hand to `git diff` as a two-line revision.
             base="$(git rev-parse --verify --quiet 'HEAD~1^{commit}' 2>/dev/null || git rev-parse HEAD)"
+<<<<<<< HEAD
 =======
             base="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
           fi
           # --diff-filter excludes deleted files: passing a removed .py to ruff fails the gate with "E902 No such file directory".
           # if-assignment form: errexit does not abort on a condition, so the
@@ -340,16 +380,25 @@ jobs:
           if [ -z "${files// /}" ]; then
             echo "no Python files changed in this push - style gate skipped (base=$base)"
 <<<<<<< HEAD
+<<<<<<< HEAD
             # A data-only push must not let "CI green" imply style was checked.
             echo "::notice title=style-gate::no Python files changed (base=$base) - ruff style gate skipped"
             echo "- **Python style (ruff E9,F63,F7):** skipped - this push changed no .py file (base=$base)" >> "$GITHUB_STEP_SUMMARY"
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            # A data-only push must not let "CI green" imply style was checked.
+            echo "::notice title=style-gate::no Python files changed (base=$base) - ruff style gate skipped"
+            echo "- **Python style (ruff E9,F63,F7):** skipped - this push changed no .py file (base=$base)" >> "$GITHUB_STEP_SUMMARY"
+>>>>>>> origin/main
             exit 0
           fi
           echo "linting changed Python files (base=$base):"
           printf '  %s\n' $files
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           python3 -m ruff check --select E9,F63,F7,F821 --output-format=concise $files
           echo "- **Python style (ruff E9,F63,F7,F821):** ran on $(printf '%s\n' $files | wc -l) changed .py file(s) (base=$base)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -363,9 +412,12 @@ jobs:
             echo "badge says the gates above ran and reported their counts; test passage is"
             echo "reported by verification-tests.yml and by no badge on this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
+<<<<<<< HEAD
 =======
           python3 -m ruff check --select E9,F63,F7 --output-format=concise $files
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
   build:
     name: build
@@ -373,12 +425,17 @@ jobs:
     timeout-minutes: 10
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
 =======
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: "3.11"
 

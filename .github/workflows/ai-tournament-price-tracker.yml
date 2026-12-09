@@ -17,6 +17,9 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Writer: this run commits generated data. cancel-in-progress: false keeps a
   # RUNNING commit from being cut off mid-flight. It does NOT preserve a pending
   # run: the pending slot defaults to `queue: single`, so a newer trigger cancels
@@ -24,9 +27,15 @@ concurrency:
   # dropped). Accepted here because the replacement runs on a newer commit and
   # supersedes this one's output; add `queue: max` if every trigger must land.
   cancel-in-progress: false
+<<<<<<< HEAD
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+
+env:
+  PYTHONPATH: ${{ github.workspace }}
+>>>>>>> origin/main
 
 jobs:
   track-prices:
@@ -36,19 +45,27 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 
@@ -95,6 +112,7 @@ jobs:
           python tools/ai_tournament/build_model_summary.py
 
       - name: Commit results
+<<<<<<< HEAD
         run: |
           git config user.name  "Hermes Agent"
           git config user.email "noreply@anthropic.com"
@@ -111,6 +129,41 @@ jobs:
             sleep 15
           done
           echo "::warning::push failed after 5 retries — data still wrote to DB; will reconcile next run"
+=======
+        shell: bash
+        timeout-minutes: 3
+        env:
+          # Bounded commit path (2026-12-08). The old shape -- `git pull --rebase
+          # origin main && git push` in a retry loop -- did not cap the push, and
+          # on a branch dispatch the depth-1 clone must deepen through main's blob
+          # history (>5 GiB pack, ~2,500 commits/day) before it can find a merge
+          # base. Run 48168566690 spent 24 minutes there and was recorded
+          # `cancelled` with no verdict. The helper fetches origin's tip blobless
+          # (~2 MB), builds the commit on that tip (no rebase of the working tree)
+          # and caps every git call. Target branch: SAFE_PUSH_BRANCH, else
+          # GITHUB_REF_NAME on a dispatch (that branch), else main.
+          # See updates/2026-12-08-forward-tracker-commit-bound.md.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          SAFE_COMMIT_MAX_RETRIES: "4"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "0"
+          MAX_TOTAL_SECONDS: "120"
+          GIT_NET_TIMEOUT: "45"
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          status=0
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(tournament): daily price update $(date -u +%Y-%m-%d) [skip ci]" \
+            audit_dashboard/data/ai_tournament_leaderboard.json \
+            audit_dashboard/data/ai_tournament_model_summary.json \
+            audit_dashboard/data/ai_tournament_picks_latest.json \
+            data/ai_tournament || status=$?
+          # Unchanged content exits 0 in the helper; a push failure stays
+          # non-fatal for this data-only writer, as before (data is in the DB).
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=push::bounded commit/push failed rc=$status - data still wrote to DB; will reconcile next run"
+          fi
+>>>>>>> origin/main
           exit 0
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

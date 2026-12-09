@@ -66,19 +66,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: ${{ env.PYTHON_VERSION }}
@@ -87,10 +95,14 @@ jobs:
       
       - name: Cache pip packages
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/cache@v6
 =======
         uses: actions/cache@v5
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/cache@v6
+>>>>>>> origin/main
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
@@ -133,19 +145,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: ${{ env.PYTHON_VERSION }}
@@ -154,10 +174,14 @@ jobs:
       
       - name: Cache pip packages
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/cache@v6
 =======
         uses: actions/cache@v5
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/cache@v6
+>>>>>>> origin/main
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
@@ -171,10 +195,14 @@ jobs:
 
       - name: Download evolution results
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/download-artifact@v8
 =======
         uses: actions/download-artifact@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/download-artifact@v8
+>>>>>>> origin/main
         with:
           name: evolution-results
           path: genome/results
@@ -254,19 +282,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: ${{ env.PYTHON_VERSION }}
@@ -329,19 +365,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: ${{ env.PYTHON_VERSION }}
@@ -378,19 +422,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -410,9 +462,15 @@ jobs:
           MYSQL_USER: ejaguiar1_stocks
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           MYSQL_DB: ejaguiar1_stocks
+<<<<<<< HEAD
           DISCORD_WEBHOOK_DNA_MASTER: ${{ secrets.DISCORD_WEBHOOK_DNA_MASTER }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+=======
+          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+>>>>>>> origin/main
         run: python genome/progressive_promotion.py --check --notify --summary
 
   evaluate-promotions:
@@ -423,19 +481,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: ${{ env.PYTHON_VERSION }}
@@ -451,9 +517,15 @@ jobs:
         env:
           # Same PYTHONPATH note as the "Check promotions" step above.
           PYTHONPATH: ${{ github.workspace }}
+<<<<<<< HEAD
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
           DISCORD_WEBHOOK_DNA_MASTER: ${{ secrets.DISCORD_WEBHOOK_DNA_MASTER }}
+=======
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
+>>>>>>> origin/main
         run: |
           python genome/progressive_promotion.py --evaluate --notify --summary
 

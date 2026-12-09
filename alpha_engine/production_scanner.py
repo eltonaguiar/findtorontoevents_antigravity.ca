@@ -215,6 +215,9 @@ except ImportError:
     _HAS_MISSED_OPP = False
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # Universe expander: catch top gainers, new listings, trending coins we're missing.
 # The import was dropped at some point while the call site in main() survived; the
 # flag stayed False so the NameError was unreachable, but flipping the flag would
@@ -225,10 +228,13 @@ try:
 except ImportError:
     get_expansion_for_scanner = None
     _HAS_UNIVERSE_EXPANDER = False
+<<<<<<< HEAD
 =======
 # Universe expander: catch top gainers, new listings, trending coins we're missing
 _HAS_UNIVERSE_EXPANDER = False
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 # Whale Concentration Index: Whale Alert, Etherscan, Arkham
 try:
@@ -6750,6 +6756,9 @@ def main():
     # Resolve the structural discrepancy: surface WHY picks were filtered out.
     all_rejections = []
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # locals() is the only way to probe these buckets: each is created by a
     # different filter branch, so some are absent on any given run. Referencing
     # the bare names (as this code used to) raised NameError for the branches
@@ -6759,6 +6768,7 @@ def main():
                     "vol_rejected", "macro_rejected"):
         if _bucket in _scope:
             all_rejections.extend(_scope[_bucket])
+<<<<<<< HEAD
 =======
     if "rejected" in locals():
         all_rejections.extend(rejected)
@@ -6771,6 +6781,8 @@ def main():
     if "macro_rejected" in locals():
         all_rejections.extend(macro_rejected)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     track["rejected_picks"] = all_rejections
 
     # 6p. Whale Concentration Index: Final enrichment

@@ -98,6 +98,18 @@ check("e2e data-red exit", rc, 1)
 check("e2e data-red errors", "::error::" in out, True)
 check("e2e data-red names check", "live_picks" in out, True)
 
+<<<<<<< HEAD
+=======
+# status_standardization REDs carry counts, not timestamps -- the annotation
+# must name the non-canonical labels instead of printing "minutes_stale=None".
+rc, out = run_with({"overall": "RED", "checks": [
+    {"check": "status_standardization", "status": "RED",
+     "non_canonical": {"WON": 1}, "n_non_canonical": 1}]})
+check("e2e non-canonical exit", rc, 1)
+check("e2e non-canonical names label", "WON=1" in out, True)
+check("e2e non-canonical no None staleness", "minutes_stale=None" in out, False)
+
+>>>>>>> origin/main
 rc, out = run_with({"overall": "RED", "checks": [
     {"check": "live_picks", "status": "RED", "error": "RuntimeError: connect failed"}]})
 check("e2e env-red exit", rc, 0)

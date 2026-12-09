@@ -1,4 +1,7 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 name: "Copy Trader Intelligence  Scrape + Analyze + Track"
 
 on:
@@ -33,6 +36,10 @@ concurrency:
   queue: max
 
 env:
+<<<<<<< HEAD
+=======
+  PYTHONPATH: ${{ github.workspace }}
+>>>>>>> origin/main
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -103,11 +110,22 @@ jobs:
         # copy-trader rows, appended its own, and wrote everything back. Every row
         # another producer merged in the same hour was overwritten. The store
         # replaces only the copy_trader_intel slice, under a file lock.
+<<<<<<< HEAD
+=======
+        #
+        # 2026-12-08: no continue-on-error. This merge is the only path by which a
+        # copy-trader pick reaches the store that 40 workflows and 39 pages read, so a
+        # swallowed failure here leaves every one of them serving a stale book while the
+        # run reports success. Same reasoning that removed it from Step 2a.
+>>>>>>> origin/main
         run: |
           python -m alpha_engine.active_picks_store merge \
             --from copy_trader_intel/data/active_picks.json \
             --owner copy_trader_intel
+<<<<<<< HEAD
         continue-on-error: true
+=======
+>>>>>>> origin/main
 
       - name: "Step 4: Update portfolios"
         if: always()
@@ -457,6 +475,7 @@ jobs:
             "Copy trader intelligence scan $(date -u +'%Y-%m-%d %H:%M') UTC [skip ci]" \
             "${_ct_paths[@]}"
 
+<<<<<<< HEAD
 =======
 name: "Copy Trader Intelligence  Scrape + Analyze + Track"
 
@@ -881,3 +900,5 @@ jobs:
             "${_ct_paths[@]}"
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main

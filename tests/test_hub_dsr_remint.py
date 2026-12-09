@@ -93,6 +93,9 @@ def test_published_hub_reproduces_from_its_own_ledger():
     with open(path, encoding="utf-8") as fh:
         payload = json.load(fh)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     residual = []       # published DSR != DSR recomputed from the ledger beside it
     unminted = []       # ledger supports a DSR, but the row publishes none
     wrong_n = []        # published dsr_n != the trade count printed beside it
@@ -142,6 +145,7 @@ def test_published_hub_reproduces_from_its_own_ledger():
         "%d of %d published evidence.dsr value(s) do not reproduce from their own "
         "trades (id, published, recomputed): %s"
         % (len(residual), len(published), residual[:10]))
+<<<<<<< HEAD
 =======
     residual = []
     published = 0
@@ -172,6 +176,8 @@ def test_published_hub_reproduces_from_its_own_ledger():
     assert published == 225, published
     assert residual == [], residual[:10]
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 
 def test_main_mints_after_the_last_ledger_transform():

@@ -26,6 +26,9 @@ _CRON_VALUE = re.compile(r"""cron:\s*['"]([^'"]+)['"]""")
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def dow_set(dow: str) -> set:
     """The weekdays a cron day-of-week field fires on (0/7 = Sunday).
 
@@ -33,20 +36,28 @@ def dow_set(dow: str) -> set:
     a week does this fire?" read the same field the same way. An unparseable
     field falls back to every day, matching the old counting behaviour.
     """
+<<<<<<< HEAD
 =======
 def _dow_days(dow: str) -> int:
     """Count distinct weekdays in a cron day-of-week field."""
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     days: set = set()
     for part in dow.split(","):
         part = part.strip()
         if not part:
             continue
 <<<<<<< HEAD
+<<<<<<< HEAD
         if part == "*":
             return set(range(7))
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        if part == "*":
+            return set(range(7))
+>>>>>>> origin/main
         if "-" in part:
             a, _, b = part.partition("-")
             if a.isdigit() and b.isdigit():
@@ -54,6 +65,9 @@ def _dow_days(dow: str) -> int:
                 days.update(range(lo, hi + 1))
         elif part.isdigit():
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             days.add(7 if int(part) == 7 else int(part))
     return {0 if d == 7 else d for d in days} or set(range(7))
 
@@ -86,10 +100,13 @@ def parse_fields(expr: str) -> Dict[str, str]:
     fields["is_weekday"] = "true" if days & {1, 2, 3, 4, 5} else "false"
     fields["slot"] = f"dow={fields['dow']}/hour={fields['hour']}"
     return fields
+<<<<<<< HEAD
 =======
             days.add(int(part))
     return len(days) or 7
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 
 def _n_values(field: str, maxv: int) -> Optional[int]:

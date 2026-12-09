@@ -8,10 +8,17 @@ on:
   schedule:
     # Scan every 10 minutes to maintain data freshness (Resolved 4-day staleness)
     - cron: '6-59/10 * * * *'
+<<<<<<< HEAD
     # Resolve past signals every 3 hours (2h window + buffer)
     - cron: '26 */3 * * *'
     # Health check every hour
     - cron: '26 * * * *'
+=======
+    # Resolve past signals every 3 hours (staggered off :26 to avoid 3-way collision with 6-59/10)
+    - cron: '28 */3 * * *'
+    # Health check every hour (staggered off :26 to avoid collision with 6-59/10)
+    - cron: '29 * * * *'
+>>>>>>> origin/main
   workflow_dispatch:  # Manual trigger
     inputs:
       action:
@@ -36,6 +43,7 @@ jobs:
     steps:
     - name: Checkout code
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 
     - name: Set up Python
@@ -46,13 +54,25 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 1
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+>>>>>>> origin/main
       with:
         update-environment: true
         python-version: '3.11'
 
     # Step 0: Deploy PHP file to server (ensures server has latest version)
     - name: Deploy meme_scanner_fixed.php to server
+<<<<<<< HEAD
       if: github.event.schedule == '26 * * * *' || inputs.action == 'full'
+=======
+      if: github.event.schedule == '29 * * * *' || inputs.action == 'full'
+>>>>>>> origin/main
       continue-on-error: true
       env:
         FTP_SERVER: ${{ secrets.FTP_SERVER }}
@@ -74,7 +94,11 @@ jobs:
 
     # Step 1: Health Check (runs on hourly schedule)
     - name: Health Check
+<<<<<<< HEAD
       if: github.event.schedule == '26 * * * *' || inputs.action == 'health_check' || inputs.action == 'full'
+=======
+      if: github.event.schedule == '29 * * * *' || inputs.action == 'health_check' || inputs.action == 'full'
+>>>>>>> origin/main
       continue-on-error: true
       env:
         DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
@@ -142,7 +166,11 @@ jobs:
     
     # Step 3: Resolve past signals (runs on the 3-hourly schedule)
     - name: Resolve past signals
+<<<<<<< HEAD
       if: github.event.schedule == '26 */3 * * *' || inputs.action == 'resolve' || inputs.action == 'full'
+=======
+      if: github.event.schedule == '28 */3 * * *' || inputs.action == 'resolve' || inputs.action == 'full'
+>>>>>>> origin/main
       continue-on-error: true
       run: |
         echo "=== Resolving meme signals (2h window) ==="
@@ -183,7 +211,11 @@ jobs:
     
     # Step 4: Record daily snapshot
     - name: Record daily snapshot
+<<<<<<< HEAD
       if: github.event.schedule == '26 */3 * * *' || inputs.action == 'resolve'
+=======
+      if: github.event.schedule == '28 */3 * * *' || inputs.action == 'resolve'
+>>>>>>> origin/main
       continue-on-error: true
       run: |
         curl -s --max-time 10 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=snapshot&key=memescan2026" > /dev/null 2>&1 || true

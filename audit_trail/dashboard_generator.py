@@ -15,6 +15,9 @@ Sources:
 
 try:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     from audit_trail.headline_basis import (
         headline_basis as _headline_basis,
         excluded_mix as _excluded_mix_fn,
@@ -24,11 +27,14 @@ except ImportError:  # direct-script invocation
         headline_basis as _headline_basis,
         excluded_mix as _excluded_mix_fn,
     )
+<<<<<<< HEAD
 =======
     from audit_trail.headline_basis import headline_basis as _headline_basis
 except ImportError:  # direct-script invocation
     from headline_basis import headline_basis as _headline_basis
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 import glob
 import json
@@ -9566,6 +9572,25 @@ def collect_all_picks():
 
     # Goldmine Stock Picks (non-standard: picks in "consensus_picks" array)
     gm_stocks = _safe_json(ROOT / "data/goldmine/stock_picks.json")
+<<<<<<< HEAD
+=======
+    # 2026-12-09: the "Update goldmine data" job rewrote this file at 02:22:31Z as a BARE
+    # LIST of 19 picks (keys rank/ticker/conviction/score/entry_price/stop_loss/
+    # take_profit/...), where this block expects a dict carrying "consensus_picks".
+    # Unguarded, the AttributeError aborted the entire payload build
+    # (audit-dashboard run 48220442829 line 9563), so /audit stayed frozen at the 00:36
+    # payload's generated_at 01:25:03Z for hours while every other source was healthy.
+    # One optional source must not be able to take the published surface down: accept the
+    # shape, say so loudly, and skip it. Mapping the new schema is a producer question -
+    # conviction/score do not mean avg_score/consensus_count, and inventing the mapping
+    # here would publish goldmine rows under a confidence scale nobody has defined.
+    if isinstance(gm_stocks, list):
+        log.warning(
+            "  goldmine stock_picks.json is a bare list (%d rows) with no "
+            "consensus_picks array - skipping this optional source; the producer "
+            "schema needs to be settled", len(gm_stocks))
+        gm_stocks = {}
+>>>>>>> origin/main
     if gm_stocks and gm_stocks.get("consensus_picks"):
         gs_count = 0
         for p in gm_stocks["consensus_picks"]:
@@ -17243,11 +17268,17 @@ def generate():
         _resolver_anomalies = {}
 
 <<<<<<< HEAD
+<<<<<<< HEAD
     # 2026-12-08: coverage is only half the story; this is the other half.
     _closed_excluded_mix = _excluded_mix_fn(_excluded_cohort_rows)
 
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    # 2026-12-08: coverage is only half the story; this is the other half.
+    _closed_excluded_mix = _excluded_mix_fn(_excluded_cohort_rows)
+
+>>>>>>> origin/main
     payload = {
         "generated_at": now,
         "metadata": {
@@ -17274,12 +17305,18 @@ def generate():
             # unstated while ~59% of closed picks sat outside it.
             **_headline_basis(total_closed, total_resolved, zero_pnl_count),
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             # 2026-12-08: the other half of the coverage story - which asset
             # classes the excluded rows belong to (rendered in the coverage
             # badge tooltip next to the headline WR/PF).
             "closed_excluded_mix": _closed_excluded_mix,
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             # 2026-11-16 audit: labelled P&L basis + resolver anomaly counts.
             # total_pnl_pct (rolling-100) is the headline; the other three were
             # previously unlabelled, which made -77.67 / -1356.44 / -99.0 / -99.9

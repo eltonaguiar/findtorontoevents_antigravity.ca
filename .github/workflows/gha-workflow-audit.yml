@@ -18,6 +18,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # 2026-12-02: never cancel a running audit mid-scan.
   # 2026-12-08 CORRECTION: "must queue, not cancel their predecessor" overstated
   # it. cancel-in-progress: false protects the RUNNING run; the PENDING slot
@@ -25,25 +28,38 @@ concurrency:
   # jobs, no failure reported). Accepted on purpose: the audit is read-only and
   # daily, so the newest run is the one worth keeping. No `queue: max` here.
   cancel-in-progress: false
+<<<<<<< HEAD
 =======
   cancel-in-progress: false  # 2026-12-02: scheduled audit runs must queue, not cancel their predecessor
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 permissions:
   contents: read
   actions: read
 
+<<<<<<< HEAD
+=======
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 jobs:
   audit:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -51,6 +67,8 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 

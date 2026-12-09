@@ -864,9 +864,24 @@ def run_backtest(period: str = "5y", strategies: list[str] | None = None):
 
     print(f"Fetching {len(all_syms)} symbols ({period}) ...")
     all_data: dict[str, pd.DataFrame] = {}
+<<<<<<< HEAD
     for sym in sorted(all_syms):
         try:
             df = yf.Ticker(sym).history(period=period, auto_adjust=True)
+=======
+    # Yahoo has no quote for these: renamed SQ -> XYZ, and delisted tickers that
+    # only produce "HTTP Error 404: Quote not found" log noise (2026-12-08).
+    _YF_ALIAS = {"SQ": "XYZ"}
+    _YF_DEAD = {"NKLA", "SURF", "FFIE", "MMAT", "NAKD", "AGTC", "BBIG", "RDBX",
+                "SPRT", "IRNT", "ESSC", "PRTY", "GNUS", "WKHS", "EXPR", "CIDM",
+                "ABIO", "AGBA"}
+    for sym in sorted(all_syms):
+        if sym in _YF_DEAD:
+            continue
+        fetch_sym = _YF_ALIAS.get(sym, sym)
+        try:
+            df = yf.Ticker(fetch_sym).history(period=period, auto_adjust=True)
+>>>>>>> origin/main
             if df is not None and not df.empty and len(df) >= 30:
                 all_data[sym] = df
         except Exception:

@@ -6899,10 +6899,14 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
                 try:
                     if _pll_tracer_m110 and _pll_pick_id_m110:
 <<<<<<< HEAD
+<<<<<<< HEAD
                         _pll_tracer_m110.log_filter(_pll_pick_id_m110, "magnitude_sanity", f"magnitude_implausible:{_mag_reason}", rule_id="RULE-SANITY", pick_values={"symbol": pick.get("symbol")})
 =======
                         _pll_tracer_m110.log_filter(_pll_pick_id_m110, "magnitude_sanity", f"magnitude_implausible:{_mag_reason}", rule_id="RULE-SANITY", pick_values={"symbol": symbol})
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                        _pll_tracer_m110.log_filter(_pll_pick_id_m110, "magnitude_sanity", f"magnitude_implausible:{_mag_reason}", rule_id="RULE-SANITY", pick_values={"symbol": pick.get("symbol")})
+>>>>>>> origin/main
                 except Exception:
                     pass
                 return False
@@ -7616,6 +7620,9 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
     try:
         if os.environ.get("TIMEFRAME_15M_GATE", "0") not in ("0", "false", "FALSE", "False"):
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             _pick_strategy = str(pick.get("strategy") or "")
             if _is_15m_model(_pick_strategy):
                 _whitelist_raw = os.environ.get("TIMEFRAME_15M_WHITELIST", "")
@@ -7625,6 +7632,7 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
                         "Pick rejected: M-028 15m timeframe quarantine strategy=%s; "
                         "set TIMEFRAME_15M_WHITELIST=%s to exempt",
                         _pick_strategy, _pick_strategy,
+<<<<<<< HEAD
 =======
             if _is_15m_model(strategy):
                 _whitelist_raw = os.environ.get("TIMEFRAME_15M_WHITELIST", "")
@@ -7635,6 +7643,8 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
                         "set TIMEFRAME_15M_WHITELIST=%s to exempt",
                         strategy, strategy,
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
                     )
                     return False
     except Exception:
@@ -9460,6 +9470,9 @@ def passes_smart_gate(pick: Dict[str, Any]) -> bool:
         return False
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # M-110 lifecycle handles. passes_active_gate() stamped the id on the pick; reuse
     # it here. These names were referenced by every tracer call below but never bound
     # in this function, so each call raised NameError inside a fail-open `except` and
@@ -9477,8 +9490,11 @@ def passes_smart_gate(pick: Dict[str, Any]) -> bool:
     except Exception:
         pass  # fail-soft: tracing never affects gate decisions
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     # Shadow/monitor lanes (futures stats, baby shadow, rsi5070 lead) pass active_gate
     # for MySQL accrual but must never surface as Smart Picks or receive capital.
     if is_shadow_monitor_pick(pick):

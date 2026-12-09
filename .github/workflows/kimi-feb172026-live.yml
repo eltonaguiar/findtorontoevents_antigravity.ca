@@ -34,6 +34,9 @@ concurrency:
 
 jobs:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
   schedule-fields:
@@ -43,28 +46,39 @@ jobs:
 
   kimi-trading:
     needs: [schedule-fields]
+<<<<<<< HEAD
 =======
   kimi-trading:
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 20
 
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -78,6 +92,9 @@ jobs:
         id: mode
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           # Branch on the parsed fields, not the raw cron string: the crons are at
           # :32 and only the hour field distinguishes the three schedule entries.
           #   hour '0'    -> midnight optimize pass
@@ -89,6 +106,7 @@ jobs:
             echo "mode=optimize" >> $GITHUB_OUTPUT
           elif [ "${{ needs.schedule-fields.outputs.hour }}" = "*/4" ]; then
             echo "mode=validate" >> $GITHUB_OUTPUT
+<<<<<<< HEAD
 =======
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ inputs.mode }}" >> $GITHUB_OUTPUT
@@ -97,6 +115,8 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "0 0 * * *" ]; then
             echo "mode=optimize" >> $GITHUB_OUTPUT
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
           else
             echo "mode=scan" >> $GITHUB_OUTPUT
           fi
@@ -186,7 +206,11 @@ jobs:
       - name: Send FreshPicks for new KIMI picks
         if: steps.mode.outputs.mode == 'scan' || steps.mode.outputs.mode == 'full-cycle'
         env:
+<<<<<<< HEAD
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+=======
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "

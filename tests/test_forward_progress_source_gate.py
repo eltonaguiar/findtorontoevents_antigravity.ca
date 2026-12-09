@@ -233,3 +233,34 @@ def test_refuses_a_horizon_that_moved_after_registration(tmp_path):
     with pytest.raises(SystemExit) as exc:
         _build(tmp_path, reg, fwd)
     assert "does not reproduce" in str(exc.value)
+<<<<<<< HEAD
+=======
+
+
+def test_published_page_prints_every_frozen_horizon():
+    """The ARTIFACT, not just the code: every published test carries its marker.
+
+    Cycle 81 proved `render()` prints the horizon and shipped an artifact generated
+    BEFORE that fix, so the page a reader saw still showed only the pace projection.
+    This binds the two files that are committed together: if they disagree, the page
+    was produced by a renderer this code no longer is.
+    """
+    doc = HFP.load(HFP.OUT_JSON)
+    page = open(HFP.OUT_HTML, encoding="utf-8").read()
+    HFP.assert_page_horizons(page, doc["tests"])      # SystemExit names any missing id
+
+
+def test_main_refuses_to_write_a_page_without_the_horizon(tmp_path, monkeypatch):
+    """A render that drops the marker must publish NOTHING, not a page without it."""
+    out_json = os.path.join(str(tmp_path), "fp.json")
+    out_html = os.path.join(str(tmp_path), "fp.html")
+    monkeypatch.setattr(HFP, "render", lambda doc: "<html>no deadline here</html>")
+    monkeypatch.setattr(sys, "argv", ["hub_forward_progress.py",
+                                      "--out-json", out_json,
+                                      "--out-html", out_html])
+    with pytest.raises(SystemExit) as exc:
+        HFP.main()
+    assert "no fixed-horizon marker on the page" in str(exc.value)
+    assert not os.path.exists(out_json), "the JSON was published beside a page with no horizon"
+    assert not os.path.exists(out_html)
+>>>>>>> origin/main

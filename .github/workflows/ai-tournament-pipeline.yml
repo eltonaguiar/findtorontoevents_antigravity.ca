@@ -45,20 +45,28 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
           cache: pip
@@ -199,7 +207,11 @@ jobs:
           echo "=== Exporting tier-rating algorithms (DB -> tier_rating_algorithms.json; fixes the stuck panel) ==="
           python tools/ai_tournament/export_tier_rating_algorithms.py || echo "::warning title=tier_rating::tier-rating export failed"
           echo "=== Generating model diagnostics (API health snapshot) ==="
+<<<<<<< HEAD
           python tools/ai_tournament/generate_diagnostics.py || echo "::warning title=diagnostics::Diagnostics generation failed"
+=======
+          python tools/ai_tournament/build_model_diagnostics.py
+>>>>>>> origin/main
           echo "=== Leaderboard output ==="
           if [ -f 'audit_dashboard/data/ai_tournament_leaderboard.json' ]; then
             python3 -c "

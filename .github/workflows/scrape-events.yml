@@ -86,10 +86,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -99,10 +103,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -292,7 +300,10 @@ jobs:
           else
             git commit -m "chore: update events from scraper (GitHub Actions)"
             for i in 1 2 3; do
+<<<<<<< HEAD
               git pull --rebase "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" main 2>/dev/null || true
+=======
+>>>>>>> origin/main
               bash .github/scripts/safe_push.sh "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
               echo "Push attempt $i failed, retrying..."
               sleep 3

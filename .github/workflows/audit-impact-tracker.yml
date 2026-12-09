@@ -2,7 +2,14 @@ name: Audit Impact Tracker
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '32 */6 * * *'
+=======
+    # 2026-12-08 schedule hygiene: was :32, the most colliding minute (8
+    # hourly+ entries). Phase is arbitrary after the crc32 stagger; :07 is
+    # a low-load minute. Frequency unchanged.
+    - cron: '7 */6 * * *'
+>>>>>>> origin/main
   workflow_dispatch:
 
 permissions:
@@ -20,19 +27,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'

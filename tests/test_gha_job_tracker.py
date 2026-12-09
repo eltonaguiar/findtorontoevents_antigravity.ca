@@ -127,3 +127,163 @@ def test_fail_then_pass_is_detected():
     assert fail_then_pass({1: 0, 2: 1}, "failure") is False
     # Single attempt that failed: not fail-then-pass.
     assert fail_then_pass({1: 1}, "success") is False
+<<<<<<< HEAD
+=======
+
+
+def test_ansi_coloured_comment_is_not_a_finding():
+    """GitHub colourises echoed shell, so the `#` sat behind an ANSI escape.
+
+    Every colourised comment line became a finding:
+      mysql-trading-sync     `# ModuleNotFoundError when run by path ...`
+      deploy-riseoftheclaw   `# On API error (e.g. 403 rate limit / 5xx) ...`
+    23 such rows were live before the escape was stripped.
+    """
+    esc = "\x1b[36;1m"
+    line = ("2026-12-07T23:59:45.4969281Z " + esc
+            + "  # ModuleNotFoundError when run by path (its own sys.path.insert is at")
+    assert useful_line(line) is False
+    assert "module_not_found" not in mine_log(line)
+
+    coloured_error = ("2026-12-07T23:59:45.4969281Z " + esc
+                      + "No module named 'fredapi'")
+    hits = mine_log(coloured_error)
+    assert hits["module_not_found"] == ["2026-12-07T23:59:45.4969281Z No module named 'fredapi'"]
+
+
+def test_masked_step_count_reads_the_compact_key():
+    """Stored steps are {"n", "c"}, not {"name", "conclusion"}.
+
+    Reading `.get("conclusion")` off the stored shape is always None, which kept
+    masked_step_failures at 0 for every job in the database.
+    """
+    from tools.gha_job_tracker import masked_step_count
+
+    steps = [{"n": "Checkout", "c": "success"}, {"n": "Scan", "c": "failure"}]
+    assert masked_step_count(steps, "success", 1, 1) == 1
+    # API shape still works, in case a caller passes raw jobs.
+    assert masked_step_count([{"name": "Scan", "conclusion": "failure"}],
+                             "success", 1, 1) == 1
+    # A failed job is not a *masked* failure.
+    assert masked_step_count(steps, "failure", 1, 1) == 0
+    # A step that failed in a superseded attempt is a flake, not a mask.
+    assert masked_step_count(steps, "success", 1, 2) == 0
+
+
+# --- reconciliation: a workflow whose file is gone must not stay live --------
+#
+# The Actions workflow list keeps returning a record for a file deleted or
+# renamed `<name>.disabled` on the default branch, so collection's upserts kept
+# those rows `state='active'` forever (16 rows, 5 with red runs that could never
+# clear). These tests pin the fix: reconcile against the file set, never the
+# workflow record; the row becomes `retired` and disappears from the report.
+
+
+def _seed_workflow(store, path: str, state: str = "active") -> None:
+    store.w("INSERT INTO workflows (path, name, state) VALUES (?,?,?)",
+            (path, path.rsplit("/", 1)[-1], state))
+
+
+def test_workflow_file_gone_is_retired_not_active_and_not_in_the_report(tmp_path):
+    from tools.gha_job_tracker import Store, reconcile_workflows, write_report
+
+    store = Store(tmp_path / "tracker.sqlite3")
+    _seed_workflow(store, ".github/workflows/live.yml")
+    _seed_workflow(store, ".github/workflows/gone.yml")
+    store.w("INSERT INTO runs (run_id, path, status, conclusion, created_at)"
+            " VALUES (?,?,?,?,?)",
+            (1, ".github/workflows/gone.yml", "completed", "failure",
+             "2026-12-08T00:00:00Z"))
+
+    result = reconcile_workflows(store, {".github/workflows/live.yml"}, prune=False)
+
+    assert result["retired"] == [".github/workflows/gone.yml"]
+    states = dict(store.q("SELECT path, state FROM workflows"))
+    assert states[".github/workflows/gone.yml"] == "retired"
+    assert states[".github/workflows/live.yml"] == "active"
+
+    out = tmp_path / "SUMMARY.md"
+    write_report(store, out)
+    text = out.read_text(encoding="utf-8")
+    assert "gone.yml" not in text
+    assert "Workflows: **1**" in text
+    assert "- Workflows retired" in text and "**1**" in text
+
+
+def test_reconcile_prunes_runs_jobs_and_findings_of_a_deleted_workflow(tmp_path):
+    from tools.gha_job_tracker import Store, reconcile_workflows
+
+    store = Store(tmp_path / "tracker.sqlite3")
+    _seed_workflow(store, ".github/workflows/live.yml")
+    _seed_workflow(store, ".github/workflows/gone.yml")
+    store.w("INSERT INTO runs (run_id, path, status, conclusion, created_at)"
+            " VALUES (?,?,?,?,?)",
+            (7, ".github/workflows/gone.yml", "completed", "failure",
+             "2026-12-08T00:00:00Z"))
+    store.w("INSERT INTO run_jobs (job_id, run_id, name) VALUES (70, 7, 'build')")
+    store.w("INSERT INTO findings (run_id, job_id, workflow, category, severity, sample)"
+            " VALUES (7, 70, '.github/workflows/gone.yml', 'http_404', 'medium', 'x')")
+
+    result = reconcile_workflows(store, {".github/workflows/live.yml"})
+
+    assert result == {"retired": [".github/workflows/gone.yml"],
+                      "pruned": 1, "runs": 1}
+    assert store.q("SELECT COUNT(*) FROM workflows WHERE path=?",
+                   (".github/workflows/gone.yml",))[0][0] == 0
+    assert store.q("SELECT COUNT(*) FROM runs")[0][0] == 0
+    assert store.q("SELECT COUNT(*) FROM run_jobs")[0][0] == 0
+    assert store.q("SELECT COUNT(*) FROM findings")[0][0] == 0
+
+
+def test_reconcile_with_no_trustworthy_file_set_changes_nothing(tmp_path):
+    # An API failure must not be read as "every workflow was deleted".
+    from tools.gha_job_tracker import Store, reconcile_workflows
+
+    store = Store(tmp_path / "tracker.sqlite3")
+    _seed_workflow(store, ".github/workflows/a.yml")
+    assert reconcile_workflows(store, set())["pruned"] == 0
+    assert store.q("SELECT state FROM workflows")[0][0] == "active"
+
+
+def test_default_branch_paths_reads_files_and_rejects_a_partial_listing():
+    from tools.gha_job_tracker import default_branch_workflow_paths
+
+    class FakeApi:
+        def __init__(self, payload):
+            self.payload, self.calls = payload, []
+
+        def get(self, path):
+            self.calls.append(path)
+            return self.payload
+
+    entries = [{"name": f"wf{i}.yml", "type": "file"} for i in range(60)]
+    entries += [{"name": "off.yml.disabled", "type": "file"},
+                {"name": "sub", "type": "dir"}]
+    api = FakeApi(entries)
+    paths = default_branch_workflow_paths(api)
+    assert paths is not None and len(paths) == 60
+    assert ".github/workflows/wf0.yml" in paths
+    assert ".github/workflows/off.yml.disabled" not in paths
+    assert "contents/.github/workflows" in api.calls[0]
+
+    # Truncated/error answer is refused, never treated as "all deleted".
+    assert default_branch_workflow_paths(FakeApi(entries[:10])) is None
+    assert default_branch_workflow_paths(FakeApi({"message": "rate limited"})) is None
+
+
+def test_api_records_for_deleted_workflows_are_not_tracked():
+    from tools.gha_job_tracker import trackable_paths
+
+    by_path = {
+        ".github/workflows/live.yml": {"path": ".github/workflows/live.yml"},
+        # GitHub still lists a record for this path; no file exists on the branch.
+        ".github/workflows/gone.yml": {"path": ".github/workflows/gone.yml"},
+        "dynamic/dependabot/dependabot-updates": {
+            "path": "dynamic/dependabot/dependabot-updates"},
+    }
+    out = trackable_paths(by_path, {".github/workflows/live.yml"})
+    assert set(out) == {".github/workflows/live.yml",
+                        "dynamic/dependabot/dependabot-updates"}
+    # An unavailable file list must change nothing (fail safe).
+    assert set(trackable_paths(by_path, None)) == set(by_path)
+>>>>>>> origin/main

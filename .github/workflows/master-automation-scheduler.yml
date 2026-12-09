@@ -5,7 +5,11 @@ on:
     # Hourly
     - cron: '11 * * * *'
     # Every 4 hours
+<<<<<<< HEAD
     - cron: '11 */4 * * *'
+=======
+    - cron: '2 */4 * * *'
+>>>>>>> origin/main
     # Daily at 3am. Minute 43, not 0: `workflow-lint` fails hard on any cron
     # that can fire at minute 0 (the busiest scheduler slot), and it must not
     # share a minute with the hourly ':11' entry either — this workflow's
@@ -34,12 +38,18 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   # ========== HOURLY JOBS ==========
@@ -49,19 +59,27 @@ jobs:
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -146,9 +164,15 @@ jobs:
           asyncio.run(main())
           PYEOF
         env:
+<<<<<<< HEAD
           DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+=======
+          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+>>>>>>> origin/main
       
       - name: Apply signal quality filtering
         run: |
@@ -230,6 +254,7 @@ jobs:
 
   # ========== EVERY 4 HOURS ==========
   four-hourly-tasks:
+<<<<<<< HEAD
     if: github.event.schedule == '11 */4 * * *' || github.event.inputs.job_type == 'four_hourly' || github.event.inputs.job_type == 'all'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -239,15 +264,26 @@ jobs:
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    if: github.event.schedule == '2 */4 * * *' || github.event.inputs.job_type == 'four_hourly' || github.event.inputs.job_type == 'all'
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -278,19 +314,27 @@ jobs:
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -411,19 +455,27 @@ jobs:
     timeout-minutes: 360 # 6 hours max for evolution
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'

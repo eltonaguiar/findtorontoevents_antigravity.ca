@@ -21,6 +21,12 @@ on:
     - cron: "34 6 15 * *"   # 15th of every month at 06:00 UTC
   workflow_dispatch:         # allow manual triggering
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -40,20 +46,28 @@ jobs:
       # ------------------------------------------------------------------
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
 
       # ------------------------------------------------------------------
       # 2. Set up Python
       # ------------------------------------------------------------------
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: "3.11"
 
@@ -192,10 +206,14 @@ jobs:
       - name: Open failure issue
         if: failure() && steps.smoke.outcome == 'failure'
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/github-script@v9
 =======
         uses: actions/github-script@v8
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/github-script@v9
+>>>>>>> origin/main
         with:
           script: |
             const fs = require('fs');
@@ -271,10 +289,14 @@ jobs:
       - name: Close stale issue on success
         if: success()
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/github-script@v9
 =======
         uses: actions/github-script@v8
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/github-script@v9
+>>>>>>> origin/main
         with:
           script: |
             const open = await github.paginate(github.rest.issues.listForRepo, {

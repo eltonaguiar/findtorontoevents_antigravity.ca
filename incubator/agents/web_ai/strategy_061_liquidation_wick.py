@@ -139,10 +139,14 @@ if __name__ == "__main__":
     })
     
 <<<<<<< HEAD
+<<<<<<< HEAD
     strategy = Strategy061LiquidationWickCapture()
 =======
     strategy = LiquidationWickCaptureStrategy()
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    strategy = Strategy061LiquidationWickCapture()
+>>>>>>> origin/main
     signals = strategy.generate_signals(data)
     print(f"Signals generated: {len(signals)}")
     for sig in signals:

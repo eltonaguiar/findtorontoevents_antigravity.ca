@@ -304,8 +304,17 @@ def test_small_minority_contradiction_does_not_block(panel):
 # wiring: reclassify_from_trades actually applies the verdicts
 # --------------------------------------------------------------------------
 def _row(rid, trades):
+<<<<<<< HEAD
     return {"id": rid, "name": rid, "agent": "zoo", "asset_class": "EQUITY",
             "side": "LONG", "status": "CANDIDATE",
+=======
+    # cost_bps_rt is declared because a row that declares none is now
+    # BLOCKED_ON_DATA at the cost step (see tests/test_hub_status_exits.py). These
+    # two tests are about the degenerate-ledger gate, so the row has to be able to
+    # reach the ladder for "not blocked" to mean "the ledger is dense enough".
+    return {"id": rid, "name": rid, "agent": "zoo", "asset_class": "EQUITY",
+            "side": "LONG", "status": "CANDIDATE", "cost_bps_rt": 20,
+>>>>>>> origin/main
             "evidence": {"trades": trades}}
 
 
@@ -324,6 +333,9 @@ def test_reclassify_blocks_a_degenerate_row(panel):
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def test_reclassify_stamps_the_cost_disclosure_on_a_degenerate_row(panel, tmp_path):
     """The degenerate early exit used to skip evidence.cost_basis entirely.
 
@@ -358,8 +370,11 @@ def test_reclassify_stamps_the_cost_disclosure_on_a_degenerate_row(panel, tmp_pa
     assert rep["unverifiable"][0]["id"] == "PC-01"
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def test_reclassify_does_not_block_a_dense_row(panel):
     panel("SPY", [("2026-01-02", 100.0, 100.0, 100.0, 100.0, 100.0)])
     tr = []

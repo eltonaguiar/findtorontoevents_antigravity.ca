@@ -6,6 +6,12 @@ on:
     # Run every 4 hours at minute 15
     - cron: '44 */4 * * *'
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 env:
   PYTHONUNBUFFERED: 1
 
@@ -26,10 +32,14 @@ jobs:
       # Need full history for tracker persistence
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
@@ -37,10 +47,14 @@ jobs:
       
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -51,8 +65,13 @@ jobs:
       
       - name: Deploy Vetted Picks
         env:
+<<<<<<< HEAD
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+=======
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+>>>>>>> origin/main
           COINMARKETCAP_API_KEY: ${{ secrets.COINMARKETCAP_API_KEY }}
         run: |
           python signal_aggregator/deploy_vetted_picks.py

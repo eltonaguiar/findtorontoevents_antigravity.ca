@@ -161,7 +161,18 @@ def test_only_one_daily_movie_database_schedule_remains():
     root = SCRIPT.parents[1]
     import yaml
     scheduled = []
+<<<<<<< HEAD
     for name in ("fetch-movies-v3.yml", "fetch-movies.yml", "kimi-fetch-movies.yml"):
+=======
+    # kimi-fetch-movies.yml was deleted from main by #1673 (it had no scheduler
+    # left); check whatever of the three still exists so the test does not turn
+    # "the file was retired on purpose" into a FileNotFoundError.
+    names = [n for n in ("fetch-movies-v3.yml", "fetch-movies.yml",
+                         "kimi-fetch-movies.yml")
+             if (root / ".github/workflows" / n).exists()]
+    assert "fetch-movies-v3.yml" in names
+    for name in names:
+>>>>>>> origin/main
         document = yaml.safe_load((root / ".github/workflows" / name).read_text())
         triggers = document.get("on", document.get(True, {}))
         if triggers.get("schedule"):

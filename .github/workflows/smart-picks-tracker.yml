@@ -2,12 +2,19 @@ name: Smart Picks Tracker
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '20 * * * *'  # Staggered from :52 to reduce push contention
+=======
+    - cron: '10 * * * *'  # Staggered from :52 to reduce push contention
+>>>>>>> origin/main
   workflow_dispatch:
 
 concurrency:
   group: smart-picks-publish
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Writer: this run commits generated data. cancel-in-progress: false keeps a
   # RUNNING commit from being cut off mid-flight. It does NOT preserve a pending
   # run: the pending slot defaults to `queue: single`, so a newer trigger cancels
@@ -15,13 +22,22 @@ concurrency:
   # dropped). Accepted here because the replacement runs on a newer commit and
   # supersedes this one's output; add `queue: max` if every trigger must land.
   cancel-in-progress: false
+<<<<<<< HEAD
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 permissions:
   contents: write
 
+<<<<<<< HEAD
+=======
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 jobs:
   track:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -29,11 +45,15 @@ jobs:
 
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -41,6 +61,8 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.12'

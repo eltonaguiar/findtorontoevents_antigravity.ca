@@ -705,6 +705,9 @@ def main() -> int:
     print("=" * 70)
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # Lazy import: genome.revive_dormant_strategies imports helpers from this module,
     # so a top-level import here would be circular.
     from genome.revive_dormant_strategies import (
@@ -714,8 +717,11 @@ def main() -> int:
         OUTPUT_PATH as DORMANT_OUTPUT_PATH,
     )
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     stale = find_stale_systems(args.stale_days)
     dormant_candidates = []
     if args.include_dormant_strategies:
@@ -856,11 +862,16 @@ def main() -> int:
         )
         if dormant_revival_picks:
 <<<<<<< HEAD
+<<<<<<< HEAD
             save_pick_file(DORMANT_OUTPUT_PATH, dormant_revival_picks, "genome_revival_dormant")
             dormant_output = DORMANT_OUTPUT_PATH
 =======
             dormant_output = save_pick_file(DORMANT_OUTPUT_PATH, dormant_revival_picks, "genome_revival_dormant")
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            save_pick_file(DORMANT_OUTPUT_PATH, dormant_revival_picks, "genome_revival_dormant")
+            dormant_output = DORMANT_OUTPUT_PATH
+>>>>>>> origin/main
             print(f"  Saved {len(dormant_revival_picks)} dormant-strategy picks -> {dormant_output}")
         revival_summary.extend(dormant_summary)
 

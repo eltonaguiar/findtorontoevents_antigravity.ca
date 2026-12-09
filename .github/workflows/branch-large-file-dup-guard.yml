@@ -61,14 +61,19 @@ jobs:
     steps:
       - name: Checkout (partial clone)
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
           filter: blob:none
 
+<<<<<<< HEAD
       - name: Fetch branch refs
         run: |
           set -uo pipefail
@@ -79,6 +84,21 @@ jobs:
           ok=0
           for attempt in 1 2 3 4; do
             if git fetch --prune --no-tags --depth=1 origin \
+=======
+      - name: Fetch branch commits only (no trees, no blobs)
+        run: |
+          set -uo pipefail
+          # 2026-12-09: this used to fetch every branch with `--depth=1` into a BLOBLESS
+          # clone, and then `git ls-tree -r -l` per branch. `-l` needs each blob's SIZE,
+          # and in a blobless clone every size is a promisor fetch: measured 424,514
+          # blob-size lookups per run on the 8 newest branches. That is where the 185
+          # minutes went. Trees and blobs are no longer fetched at all - `--filter=tree:0`
+          # pulls commit objects only (~540 commits), which is enough to order branches by
+          # activity. Sizes come from the Git tree API, one response per branch.
+          ok=0
+          for attempt in 1 2 3 4; do
+            if git fetch --prune --no-tags --depth=1 --filter=tree:0 origin \
+>>>>>>> origin/main
                  '+refs/heads/*:refs/remotes/origin/*'; then
               ok=1
               break
@@ -87,12 +107,17 @@ jobs:
             sleep $((attempt*10))
           done
           if [ "$ok" -ne 1 ]; then
+<<<<<<< HEAD
             echo "::warning::could not fetch all branch refs (transient upstream error); scanning the refs that are available"
+=======
+            echo "::warning::could not list branch commits (transient upstream error); the scan will use the API branch list instead"
+>>>>>>> origin/main
           fi
 
       - name: Scan for duplicated large blobs across non-main branches
         id: scan
         env:
+<<<<<<< HEAD
           MIN_SIZE_MB: ${{ github.event.inputs.min_size_mb || '20' }}
           MIN_BRANCH_COPIES: ${{ github.event.inputs.min_branch_copies || '3' }}
           FAIL_ON_FINDINGS: ${{ github.event.inputs.fail_on_findings || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
@@ -229,6 +254,40 @@ jobs:
 =======
         uses: actions/github-script@v8
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIN_SIZE_MB: ${{ github.event.inputs.min_size_mb || '20' }}
+          MIN_BRANCH_COPIES: ${{ github.event.inputs.min_branch_copies || '3' }}
+          FAIL_ON_FINDINGS: ${{ github.event.inputs.fail_on_findings || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
+          MAX_BRANCHES: '60'
+        run: |
+          set -uo pipefail
+          args="--repo ${GITHUB_REPOSITORY} --token ${GITHUB_TOKEN}
+                --min-size-mb ${MIN_SIZE_MB} --min-branch-copies ${MIN_BRANCH_COPIES}
+                --max-branches ${MAX_BRANCHES}
+                --json-out branch_large_blob_findings.json"
+          # Order newest-first from the tree:0 fetch when it produced refs.
+          if git for-each-ref refs/remotes/origin >/dev/null 2>&1 && \
+             [ -n "$(git for-each-ref refs/remotes/origin)" ]; then
+            args="$args --order-from ."
+          fi
+          if [ "${FAIL_ON_FINDINGS,,}" = "true" ]; then args="$args --fail-on-findings"; fi
+          python tools/branch_large_blob_guard.py $args
+          # Surface the machine-readable flags the alert step expects.
+          python - <<'PY'
+          import json, os
+          d = json.load(open('branch_large_blob_findings.json', encoding='utf-8'))
+          n = len(d.get('findings', []))
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as fh:
+              fh.write(f"findings_count={n}\n")
+              fh.write("has_findings=%s\n" % ('true' if n else 'false'))
+          PY
+
+
+      - name: Update job health page with timestamped alert
+        if: steps.scan.outputs.has_findings == 'true'
+        uses: actions/github-script@v9
+>>>>>>> origin/main
         with:
           script: |
             const fs = require('fs');

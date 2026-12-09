@@ -79,6 +79,16 @@ try:  # one module object, never a second copy (see the pbo_gate comment above)
     from tools.cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
 except ImportError:  # script layout
     from cost_basis import MissingCostError, restate_row as cost_basis_restate_row  # noqa: E402
+<<<<<<< HEAD
+=======
+# The pre-registered forward panel prints the t hurdle each row must clear. That
+# number comes from the registry's declared denominator, not from this page's rows:
+# tools/prereg_bar.py is the one reader of it, shared with tools/hub_prereg_forward.py.
+try:  # package layout (tests, readers)
+    from tools import prereg_bar as _prereg_bar  # noqa: E402
+except ImportError:  # script layout (python3 tools/strategy_hub.py)
+    import prereg_bar as _prereg_bar  # noqa: E402
+>>>>>>> origin/main
 
 from alpha_engine.audit3_tribunal import (  # noqa: E402
     bootstrap_mean_ci, deflated_sharpe, benjamini_hochberg,
@@ -142,6 +152,15 @@ TRIAL_COUNT = 0
 #: a choice, and this is the permissive one; set by reclassify_from_trades().
 _CLASS_TRIALS = {}
 
+<<<<<<< HEAD
+=======
+#: The promotion gate's binding trial denominator (docs/DSR_TRIAL_DENOMINATOR_DECISION.md).
+#: evidence.dsr is minted at the board's own variant count, which can be smaller, so a
+#: row can publish a "passing" headline that the gate itself refused. Where that happens
+#: the row also carries evidence.dsr_gate - the number the decision actually read.
+DSR_GATE_BINDING_N = 296
+
+>>>>>>> origin/main
 
 # ---------------------------------------------------------------------------
 # Selection provenance: how many variants were tried to produce a row.
@@ -497,6 +516,7 @@ def ladder(n, mean, t, pf, hurdle=None):
     return "ACCUMULATING"
 
 
+<<<<<<< HEAD
 # Every date-stamp family a hub ledger uses, declared ONCE so the cluster
 # counter, the invariant below and the OOS split cannot disagree about which key
 # carries the date. entry_date was absent from clustered_stats for weeks: every
@@ -792,6 +812,9 @@ def publish_win_rate(ev, row, nets):
 
 
 def clustered_stats(trades, row_id=None):
+=======
+def clustered_stats(trades):
+>>>>>>> origin/main
     """Trade-level t, entry-date clustered t, and the cluster count.
 
     Six FX pairs opened on the same day are one dollar bet, not six observations.
@@ -802,6 +825,7 @@ def clustered_stats(trades, row_id=None):
     """
     pairs = []
     day_keys = []
+<<<<<<< HEAD
     days = []
     witness_days = []
     for _i, t in enumerate(trades):
@@ -822,6 +846,23 @@ def clustered_stats(trades, row_id=None):
             raise ClusterKeyMismatch(row_id, _i, _w, _k, wday, day)
         days.append(day)
         witness_days.append(wday)
+=======
+    for t in trades:
+        if not isinstance(t.get("net_pct"), (int, float)):
+            continue
+        # entry_utc/exit_utc come last: some ledgers (R6, R18, R2, R13) are
+        # stamped only in UTC, and without these keys every trade collapsed
+        # into one empty-day cluster, so the hub displayed the iid t under a
+        # clustering label.
+        for _k in ("entry_ts", "signal_ts", "exit_ts", "entry_utc", "exit_utc"):
+            if t.get(_k):
+                day_keys.append(_k)
+                break
+        else:
+            day_keys.append(None)
+        day = str(t.get("entry_ts") or t.get("signal_ts") or t.get("exit_ts")
+                  or t.get("entry_utc") or t.get("exit_utc") or "")[:10]
+>>>>>>> origin/main
         pairs.append((day, float(t["net_pct"])))
     if not pairs:
         return {}
@@ -843,6 +884,7 @@ def clustered_stats(trades, row_id=None):
     # key produced the dates.
     _known = [x for x in day_keys if x]
     day_source = max(set(_known), key=_known.count) if _known else None
+<<<<<<< HEAD
     distinct_entry_dates = len({d for d in witness_days if d})
     undated = sum(1 for d in witness_days if not d)
     # n_clusters <= distinct_entry_dates, per row, with the row id in the error.
@@ -852,6 +894,11 @@ def clustered_stats(trades, row_id=None):
             "day_source": day_source,
             "distinct_entry_dates": distinct_entry_dates,
             "undated_trades": undated,
+=======
+    return {"n": n, "n_clusters": k,
+            "t_iid": _t([v for _, v in pairs]), "t_clustered": _t(day_means),
+            "day_source": day_source,
+>>>>>>> origin/main
             "design_effect": round(n / k, 2) if k else None}
 
 
@@ -2241,6 +2288,194 @@ def _fill_price_coverage(trades):
     return cov
 
 
+<<<<<<< HEAD
+=======
+_LEG_PX_KEY = re.compile(r"^(entry|exit)_([a-z0-9][a-z0-9.\-=]{0,15})_(?:price|px)$", re.I)
+_LEG_PAIR_LABEL = re.compile(r"(long|short)[ _/-]+([a-z0-9][a-z0-9.\-=]{0,11})", re.I)
+MULTI_LEG_TOL_PP = 0.05   # a weighting must reproduce the row's own return this closely
+
+
+def _leg_label_tokens(t):
+    """Instrument tokens the fill's OWN record names, e.g. {btc, eth}.
+
+    Read only from `position`/`side` (`LONG_BTC_SHORT_ETH`, `long_lqd_short_hyg`).
+    Never guessed: an unnamed leg stays unresolved.
+    """
+    label = "%s %s" % (t.get("position") or "", t.get("side") or "")
+    return {tok.lower() for _, tok in _LEG_PAIR_LABEL.findall(label)}
+
+
+def _leg_price_families(t):
+    """{family: {"entry": px, "exit": px}} from a fill's per-leg price keys.
+
+    Two key shapes are legs:
+      * MULTI-WORD families (`entry_lqd_price`, `entry_long_px`), matched by
+        _LEG_PX_KEY;
+      * a bare `entry_<token>` / `exit_<token>` where <token> is an instrument the
+        fill's own side/position label names (`LONG_BTC_SHORT_ETH` with
+        `entry_btc`/`entry_eth`, measured 2026-12-09 on HERMES-CRYPTO-ETHBTC-RATIO-MR:
+        75 fills carried both legs' prices and published n_priced = 0).
+    A bare `entry_px` / `entry_price` names ONE instrument and is already handled by
+    _fill_price_coverage(), so it is deliberately not matched here; the label
+    whitelist is what keeps `entry_date` / `entry_ts` out.
+    """
+    fam = {}
+    for k, v in t.items():
+        m = _LEG_PX_KEY.match(str(k))
+        if not m or isinstance(v, bool) or not isinstance(v, (int, float)) or not v:
+            continue
+        fam.setdefault(m.group(2).lower(), {})[m.group(1).lower()] = float(v)
+    for tok in _leg_label_tokens(t):
+        d = {}
+        for side in ("entry", "exit"):
+            v = t.get("%s_%s" % (side, tok))
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not v:
+                break
+            d[side] = float(v)
+        if len(d) == 2:
+            fam.setdefault(tok, {}).update(d)
+    return {f: d for f, d in fam.items() if d.get("entry") and d.get("exit")}
+
+
+def _leg_identities(t, families):
+    """{family: (symbol, sign)} read from the fill's own record only.
+
+    Sources, in order: explicit `long`/`short` symbol fields, then a pair label in
+    `position`/`side` (`long_tlt_short_tip`, `LONG_BTC_SHORT_ETH`). A family that
+    cannot be attributed to an instrument is dropped, never guessed - the caller
+    counts it as unresolved.
+    """
+    label = "%s %s" % (t.get("position") or "", t.get("side") or "")
+    pairs = _LEG_PAIR_LABEL.findall(label)
+    long_leg = _clean_symbol(t.get("long"))
+    short_leg = _clean_symbol(t.get("short"))
+    out = {}
+    for fam in families:
+        if fam in ("long", "short"):
+            sign = 1.0 if fam == "long" else -1.0
+            named = long_leg if fam == "long" else short_leg
+            if named and named not in _SYMBOL_DIRECTION_WORDS:
+                out[fam] = (named, sign)
+                continue
+            for side_word, token in pairs:
+                if side_word.lower() == fam:
+                    sym = _clean_symbol(token)
+                    if sym:
+                        out[fam] = (sym, sign)
+                    break
+            continue
+        for side_word, token in pairs:
+            tok = token.lower()
+            if tok == fam or tok.startswith(fam) or fam.startswith(tok):
+                sym = _clean_symbol(tok)
+                if sym:
+                    out[fam] = (sym, 1.0 if side_word.lower() == "long" else -1.0)
+                break
+    return {f: v for f, v in out.items()
+            if v[0] and v[0] not in _SYMBOL_DIRECTION_WORDS}
+
+
+def stamp_multi_leg_ledger(trades):
+    """Publish legs[] (symbol, side, entry/exit px, leg and signed return) on fills
+    whose own record carries per-leg prices, plus the weighting that reproduces the
+    row's recorded return.
+
+    Measured 2026-12-08: four hub rows and 760 fills carried per-leg prices
+    (`entry_lqd_price`/`entry_hyg_price`, `entry_long_px`/`entry_short_px`) and were
+    published with price_coverage.n_priced = 0 - the ledger had the prices and the
+    page said "unpriced". The legs are FACTS of the ledger; the weighting is a
+    MEASUREMENT, so it is only published when one equal-weighting reproduces the
+    row's own net_pct within MULTI_LEG_TOL_PP on every fill. When it does not, the
+    legs still publish and weight is null (<uncertain>), never invented.
+
+    Returns None when no fill carries two priced legs.
+    """
+    n = len(trades)
+    resolved = []
+    unresolved = 0
+    fam_seen = set()
+    for t in trades:
+        fams = _leg_price_families(t)
+        if len(fams) < 2:
+            continue
+        ids = _leg_identities(t, fams)
+        if len(ids) != len(fams):
+            unresolved += 1
+            fam_seen.update(fams)
+            continue
+        legs = []
+        for fam, d in fams.items():
+            sym, sign = ids[fam]
+            ret = 100.0 * (d["exit"] / d["entry"] - 1.0)
+            legs.append({"symbol": sym,
+                         "side": "LONG" if sign > 0 else "SHORT",
+                         "entry_px": d["entry"], "exit_px": d["exit"],
+                         "leg_return_pct": round(ret, 4),
+                         "signed_return_pct": round(sign * ret, 4)})
+            fam_seen.add(sym)
+        resolved.append((t, legs))
+    if not resolved and not unresolved:
+        return None
+    # The leg blend is a PRICE return, so it is compared against the fill's own gross
+    # return when the ledger carries one (net differs from it by exactly the applied
+    # cost: HERMES-CRYPTO-ALT-CROSS-MOM summed to the gross and sat 0.20 pp = 20 bps
+    # from net, which would have read as "no weighting reproduces").
+    best = None
+    for name, w in (("equal_half_notional", 0.5), ("equal_full_notional", 1.0)):
+        worst = 0.0
+        seen = 0
+        for t, legs in resolved:
+            _g = t.get("gross_pct")
+            rv = float(_g) if isinstance(_g, (int, float)) and not isinstance(_g, bool) else _fill_return(t)
+            if rv is None:
+                continue
+            seen += 1
+            pred = w * sum(l["signed_return_pct"] for l in legs)
+            worst = max(worst, abs(pred - rv))
+        if not seen:
+            continue
+        cand = (worst, name, w)
+        if best is None or cand[0] < best[0]:
+            best = cand
+    if best is None:
+        worst, conv, w = float("nan"), None, None
+        reproducible = False
+    else:
+        worst, conv, w = best
+        reproducible = worst <= MULTI_LEG_TOL_PP
+    leg_counts = sorted({len(l) for _, l in resolved})
+    for t, legs in resolved:
+        for l in legs:
+            l["weight"] = w if reproducible else None
+        t["legs"] = legs
+        t["legs_source"] = "per_leg_price_fields"
+        t["legs_weighting"] = conv if reproducible else None
+    if reproducible:
+        note = ("%d two-leg fill(s) priced from their own record; %s (weight %.2f per leg) "
+                "reproduces each fill's own recorded return (max |residual| %.4f pp), so the "
+                "legs are auditable without blending them" % (len(resolved), conv, w, worst))
+    else:
+        note = ("%d two-leg fill(s) priced from their own record, but NO equal weighting "
+                "reproduces the recorded return (best %s, max |residual| %s pp) - legs are "
+                "published and weight is left null (<uncertain>)"
+                % (len(resolved), conv, "n/a" if worst != worst else round(worst, 4)))
+    if unresolved:
+        note += "; %d fill(s) carry per-leg prices whose instruments the record does not name" % unresolved
+    return {
+        "n_fills": n,
+        "n_leg_priced_fills": len(resolved),
+        "n_unresolved_fills": unresolved,
+        "legs_per_fill": leg_counts,
+        "leg_symbols": sorted(fam_seen),
+        "weighting": conv if reproducible else None,
+        "weight_per_leg": w if reproducible else None,
+        "max_abs_resid_pct": None if worst != worst else round(worst, 4),
+        "reproduces_recorded_return": reproducible,
+        "note": note,
+    }
+
+
+>>>>>>> origin/main
 def _dedupe_trades(trades):
     """Drop byte-identical duplicate fills, keeping first-occurrence order.
 
@@ -2415,6 +2650,48 @@ def _price_reproduction(trades):
             "blocked": bool(priced and mismatch / float(priced) > PRICE_REPRO_MAX_MISMATCH_SHARE)}
 
 
+<<<<<<< HEAD
+=======
+def mint_dsr_gate(ev, status=None):
+    """Publish the denominator the STATUS was decided on beside a passing headline.
+
+    ``evidence.dsr`` is minted at the board's own variant count (``dsr_trials``),
+    while the promotion decision binds ``DSR_GATE_BINDING_N``. A row can therefore
+    publish a DSR above the hurdle while its status was set by a value below it -
+    measured 2026-12-08: KYT-04 and HEN-TAC-CRY-VOLBRK published 0.9519 (a "pass"
+    at 237 trials) while the gate read 0.942198 at N=296 and refused them. Nothing
+    compared the two, so a reader sorting by DSR saw a pass on an OBSERVE row.
+
+    Returns True when the disclosure was added, replaced or removed.
+    """
+    dsr = ev.get("dsr")
+    gate = (ev.get("dsr_at_n") or {}).get(str(DSR_GATE_BINDING_N))
+    if dsr is None or gate is None:
+        return False
+    before = ev.get("dsr_gate")
+    if float(dsr) >= DSR_THRESHOLD and float(gate) < DSR_THRESHOLD:
+        note = ("Headline evidence.dsr (%s) is minted at the board's %s-variant "
+                "denominator; the promotion gate binds N=%d, where this row reads %s "
+                "< %s." % (dsr, ev.get("dsr_trials"), DSR_GATE_BINDING_N,
+                           round(float(gate), 6), DSR_THRESHOLD))
+        if status:
+            note += (" The status (%s) is the gate's verdict, not the headline's."
+                     % status)
+        block = {"n": DSR_GATE_BINDING_N, "dsr": round(float(gate), 6),
+                 "passes": False, "hurdle": DSR_THRESHOLD, "note": note}
+        if before != block:
+            ev["dsr_gate"] = block
+            return True
+        return False
+    # The condition no longer holds (the headline fell, or the gate value cleared):
+    # drop a stale disclosure rather than publish a claim its own numbers contradict.
+    if before is not None:
+        ev.pop("dsr_gate", None)
+        return True
+    return False
+
+
+>>>>>>> origin/main
 def mint_evidence_dsr(ev, n_trials, class_trials=None):
     """(Re)mint evidence.dsr / evidence.dsr_sr0 from the row's own ledger.
 
@@ -2442,6 +2719,29 @@ def mint_evidence_dsr(ev, n_trials, class_trials=None):
     ev["dsr"] = round(board["dsr"], 4)
     ev["dsr_sr0"] = round(board["sr0"], 5)
     ev["dsr_trials"] = board["n_trials"]
+<<<<<<< HEAD
+=======
+    # A DSR is unreadable without the dispersion that set its hurdle and the
+    # number of trades it was measured over. Publish both beside the number,
+    # plus the implementation that produced it (docs/DSR_PBO_CONTRACT.md).
+    ev["dsr_impl"] = board["impl"]
+    ev["dsr_basis"] = board["basis"]
+    ev["dsr_v"] = round(board["v"], 10)
+    ev["dsr_sd"] = round(board["sd"], 10)
+    ev["dsr_n"] = board["n"]
+    # The promotion gate binds N=110 (evidence payloads) and N=296 (published
+    # rows), so every row carries the number it is judged on at each count.
+    _at_n = {}
+    for _N in (110, 296):
+        _alt = (board if board["n_trials"] == _N
+                else deflated_sharpe(nets, _N))
+        if _alt:
+            _at_n[str(_N)] = round(_alt["dsr"], 6)
+    if ev["dsr_trials"] not in (110, 296):
+        _at_n[str(ev["dsr_trials"])] = ev["dsr"]
+    ev["dsr_at_n"] = _at_n
+    mint_dsr_gate(ev)
+>>>>>>> origin/main
     cls = None
     if class_trials and int(class_trials) >= 2 and int(class_trials) != board["n_trials"]:
         cls = deflated_sharpe(nets, int(class_trials))
@@ -2479,6 +2779,13 @@ def remint_dsr_rows(rows, n_trials=None, reason=None):
                                 ev.get("dsr_class_trials"))
         if not got:
             continue
+<<<<<<< HEAD
+=======
+        # The status is a row field, not an evidence field, so the gate disclosure
+        # is (re)minted here where both are in hand; mint_evidence_dsr stamps the
+        # same block without the status sentence for direct callers.
+        mint_dsr_gate(ev, r.get("status"))
+>>>>>>> origin/main
         after = (ev.get("dsr"), ev.get("dsr_sr0"))
         if before != after:
             ev["dsr_remint"] = {
@@ -2494,6 +2801,28 @@ def remint_dsr_rows(rows, n_trials=None, reason=None):
     return changed
 
 
+<<<<<<< HEAD
+=======
+def _withdrawn_status(s):
+    """The row's own withdrawal (ELIMINATED/RETIRED), or None when it has none.
+
+    A withdrawal outranks a gate: R13_meme_rev shipped ELIMINATED and the hub
+    re-laddered its 53 trades to CANDIDATE, i.e. the board claimed a strategy its
+    author had retracted. The exits at the top of reclassify_from_trades() leave
+    the function before the status ladder and therefore before the withdrawal
+    block at the end that restores `status_submitted`. Each of those exits has to
+    honour the same rule itself, and it must recognise BOTH withdrawal words -
+    a retired row and an eliminated row are equally retracted - whether the word
+    sits in `status_submitted` (a later pass) or in `status` (ingest).
+    """
+    for key in ("status_submitted", "status"):
+        _v = s.get(key)
+        if _v in WITHDRAW_STATUSES:
+            return _v
+    return None
+
+
+>>>>>>> origin/main
 def reclassify_from_trades(rows, default_tier=None):
     """Recompute n / mean / t / pf from rows' own trades, then the ladder.
 
@@ -2555,6 +2884,24 @@ def reclassify_from_trades(rows, default_tier=None):
             # the gap. Resolve every key family the ledgers actually use, and publish
             # what remains unpriced as a labelled row fact rather than a silent null.
             _cov = _fill_price_coverage(tr)
+<<<<<<< HEAD
+=======
+            # A pair fill's prices live per leg (entry_lqd_price/entry_hyg_price,
+            # entry_long_px/entry_short_px). Publishing them as one blended entry_px
+            # would invent a number, and publishing nothing said "unpriced" about a
+            # ledger that carries every leg's price: stamp legs[] instead, with the
+            # weighting only when one equal-weighting reproduces the row's own return.
+            _ml = stamp_multi_leg_ledger(tr)
+            if _ml:
+                ev["multi_leg"] = _ml
+                _cov["leg_priced_n"] = _ml["n_leg_priced_fills"]
+                if _ml["n_leg_priced_fills"]:
+                    _cov["note"] = ("%s; leg-level prices for %d fill(s) are published in "
+                                    "evidence.trades[].legs (weighting %s)"
+                                    % ((_cov.get("note") or "").rstrip("; "),
+                                       _ml["n_leg_priced_fills"],
+                                       _ml["weighting"] or "unreconciled")).lstrip("; ")
+>>>>>>> origin/main
             ev["price_coverage"] = _cov
             # Bracket accounting: a STOP/TARGET exit is only re-derivable when the
             # level it was bracketed at is on the record; the ordering policy
@@ -2594,9 +2941,24 @@ def reclassify_from_trades(rows, default_tier=None):
                         "distinct_share": _deg_early["distinct_share"],
                         "modal_value": _deg_early.get("modal_value"),
                         "modal_count": _deg_early.get("modal_count")}
+<<<<<<< HEAD
                     if s["status"] != "RETIRED":
                         s["status_before_degenerate"] = s["status"]
                         s["status"] = "BLOCKED_ON_DATA"
+=======
+                    # RETIRED outranks a gate - a withdrawal is not a datum - but the
+                    # status is still ASSIGNED in this block, next to the `continue`.
+                    # Leaving the submitted status in place is what let an early exit
+                    # skip the price-reproduction gate, the DSR demotion and the ladder
+                    # with a stale CANDIDATE (tests/test_hub_status_exits.py enforces
+                    # the shape on the AST: every `continue` in this function needs an
+                    # `s["status"] =` assignment in its own block).
+                    _st_before = s.get("status")
+                    _withdraw = _withdrawn_status(s)
+                    s["status"] = _withdraw or "BLOCKED_ON_DATA"
+                    if _withdraw is None:
+                        s["status_before_degenerate"] = _st_before
+>>>>>>> origin/main
                         s["status_source"] = "degenerate ledger"
                         s["status_note"] = (
                             "BLOCKED_ON_DATA: %d trades carry only %d distinct net "
@@ -2611,7 +2973,31 @@ def reclassify_from_trades(rows, default_tier=None):
                                _deg_early.get("modal_count") or 0))
                     # `ev` can be a fresh dict when the row shipped no evidence key, and this
                     # early continue skips the later assignment - attach it before leaving, or
+<<<<<<< HEAD
                     # the gate fires with its reason missing from the row (KeyError, test line 323)
+=======
+                    # the gate fires with its reason missing from the row (KeyError, test line 323).
+                    #
+                    # It also skips the cost restatement below, which is where
+                    # evidence.cost_basis is stamped. A degenerate ledger that carries no
+                    # gross_pct then published its trades with cost_basis.status=None, and
+                    # tools/check_cost_basis.py correctly blocks that as a statistic on a
+                    # basis the row's declaration contradicts (PC-01: 43 net-only trades, so
+                    # the gate exited 1 on every run). The row still publishes no verdict, but
+                    # the disclosure belongs in its evidence, so stamp it here as well. The
+                    # ledger is left exactly as emitted: this branch must not reprice what the
+                    # degenerate verdict was measured on.
+                    try:
+                        _deg_cb = cost_basis_restate_row(
+                            tr, s, source="strategies_hub.json",
+                            existing=ev.get("cost_basis"))[1]
+                    except MissingCostError as _exc:
+                        ev[COST_UNDECLARED] = True
+                        ev["cost_undeclared_reason"] = str(_exc)
+                    else:
+                        ev["cost_basis"] = _deg_cb
+                        ev["cost_status"] = _deg_cb.get("status")
+>>>>>>> origin/main
                     s["evidence"] = ev
                     continue
             # One declared cost, applied to every trade BEFORE any statistic reads
@@ -2628,6 +3014,32 @@ def reclassify_from_trades(rows, default_tier=None):
             except MissingCostError as _exc:
                 ev[COST_UNDECLARED] = True
                 ev["cost_undeclared_reason"] = str(_exc)
+<<<<<<< HEAD
+=======
+                # No declared cost means no basis to restate to, so the row can be
+                # neither measured nor ranked. Leaving the status it arrived with was
+                # the second bypass: this exit skipped the price-reproduction gate,
+                # the DSR demotion and the status ladder, so a CANDIDATE stayed
+                # published on a basis nobody declared. BLOCKED_ON_DATA is the
+                # existing word for "needs data this hub does not have" and a missing
+                # declaration is that data, so no new status name is invented here.
+                # RETIRED still outranks it: a withdrawn row is not re-described.
+                _st_before = s.get("status")
+                _withdraw = _withdrawn_status(s)
+                s["status"] = _withdraw or "BLOCKED_ON_DATA"
+                if _withdraw is None:
+                    s["status_before_cost_undeclared"] = _st_before
+                    s["status_source"] = "cost basis undeclared"
+                    s["status_note"] = (
+                        "BLOCKED_ON_DATA: the row declares no cost basis (%s), so its "
+                        "trades cannot be restated at a declared cost and no verdict is "
+                        "published from them. evidence.cost_undeclared_reason carries "
+                        "the missing field." % (_exc,))
+                # `ev` is a detached copy of the row's evidence, and this exit skips
+                # the `s["evidence"] = ev` further down: attach it here or the reason
+                # (and the COST_UNDECLARED flag) never reaches the published row.
+                s["evidence"] = ev
+>>>>>>> origin/main
                 continue
             ev["trades"] = tr
             ev["cost_basis"] = _cb_rec
@@ -2641,6 +3053,26 @@ def reclassify_from_trades(rows, default_tier=None):
                 s["cost_bps_rt_corrected_from"] = _cb_rec["declared_bps_rt"]
             nets = [float(t["net_pct"]) for t in tr if isinstance(t.get("net_pct"), (int, float))]
             if not nets:
+<<<<<<< HEAD
+=======
+                # Trades exist but not one carries a numeric net_pct, so there is
+                # nothing to measure: no n/mean/t/PF, no price reproduction, no DSR.
+                # Publishing the status the row arrived with would be a verdict with
+                # no number behind it - the third and widest of the status-less
+                # exits, since a row in this shape publishes nothing at all.
+                _st_before = s.get("status")
+                _withdraw = _withdrawn_status(s)
+                s["status"] = _withdraw or "BLOCKED_ON_DATA"
+                if _withdraw is None:
+                    s["status_before_no_net_pct"] = _st_before
+                    s["status_source"] = "trades carry no numeric net_pct"
+                    s["status_note"] = (
+                        "BLOCKED_ON_DATA: %d trade(s) reached the ledger but none "
+                        "carries a numeric net_pct, so no statistic, price check or "
+                        "ladder verdict can be computed from them."
+                        % (len(tr),))
+                s["evidence"] = ev
+>>>>>>> origin/main
                 continue
             n = len(nets)
             if _cov.get("n_unpriced") and n >= FILLS_PX_MIN_N:
@@ -2654,6 +3086,7 @@ def reclassify_from_trades(rows, default_tier=None):
             mean = sum(nets) / n
             var = sum((x - mean) ** 2 for x in nets) / (n - 1) if n > 1 else 0.0
             t = mean / ((var / n) ** 0.5) if n > 1 and var > 0 else None
+<<<<<<< HEAD
             # One source of truth for the significance of this ledger. The ladder
             # reads the CLUSTERED t (trades entering on one day are one bet, so
             # the trade-level t overstates by ~sqrt(trades per date)); the
@@ -2667,6 +3100,37 @@ def reclassify_from_trades(rows, default_tier=None):
                 if _k in _tb:
                     ev[_k] = _tb[_k]
             t = _tb.get("t_exact")
+=======
+            # The ladder reads the CLUSTERED t: trades that enter on the same day
+            # are one bet (six USD pairs = one dollar view), so the trade-level t
+            # overstates significance by roughly sqrt(trades per date).
+            _cs = clustered_stats(tr)
+            t_iid = t
+            # Overlapping-hold ledgers: distinct entry dates but shared holding
+            # windows. Entry-date clustering reads these as independent (design
+            # effect 1.0) and publishes a t inflated by ~sqrt(hold/gap). Use the
+            # non-overlapping effective sample instead, and keep the clustered
+            # number for transparency.
+            _ov = overlap_stats(tr)
+            if _ov and _ov.get("t") is not None:
+                ev["t_overlap"] = round(_ov["t"], 2)
+                ev["n_overlap"] = _ov["n"]
+                ev["mean_overlap"] = round(_ov["mean"], 4)
+                ev["overlap_factor"] = _ov["factor"]
+                ev["hold_days"] = _ov["hold_days"]
+                ev["t_clustered_published"] = round(_cs["t_clustered"], 2) if _cs.get("t_clustered") is not None else None
+                t = _ov["t"]
+            elif _cs.get("t_clustered") is not None:
+                t = _cs["t_clustered"]
+            elif _cs.get("n_clusters") == 1:
+                # One entry-date cluster means the trades are one bet, not n
+                # observations: a t across them is arithmetic, not evidence.
+                # Publish no t at all rather than the iid one under a label
+                # that says it was clustered (CR_BTC_DOMINANCE_ROTATION and
+                # OPTIONS_VXX_CONTANGO_TREND were promoted to CANDIDATE on
+                # exactly this number). t_iid is kept for diagnostics.
+                t = None
+>>>>>>> origin/main
             # reclassify_from_trades() runs more than once per render (the DSR /
             # multiplicity pass calls it again). On the second call ev["n"] and
             # ev["mean_net_pct"] already hold THIS hub's recompute, so reading them
@@ -2681,10 +3145,27 @@ def reclassify_from_trades(rows, default_tier=None):
             headline_mean = _sub.get("mean_net_pct")
             headline_n = _sub.get("n")
             ev["n"], ev["mean_net_pct"] = n, round(mean, 4)
+<<<<<<< HEAD
             # One publisher for the significance block, shared with
             # recompute_status_from_ledger(): t is the only field a reader may
             # trust, t_stat is never written and never resurrected.
             publish_t_block(ev, _tb)
+=======
+            ev["t"] = round(t, 2) if t is not None else None
+            ev["t_iid"] = round(t_iid, 2) if t_iid is not None else None
+            ev["t_source"] = (
+                "overlap-adjusted (n_eff=%d of %d, hold %dd vs %dd entry gap)"
+                % (_ov["n"], n, _ov["hold_days"], _ov["entry_gap_days"])
+                if _ov and _ov.get("t") is not None
+                else "entry-date clustered (%s)" % _cs["day_source"]
+                if _cs.get("t_clustered") is not None and _cs.get("day_source")
+                else "entry-date clustered" if _cs.get("t_clustered") is not None
+                else "undefined (single entry-date cluster)"
+                if _cs.get("n_clusters") == 1
+                else "trade-level (no trade carries a date)")
+            ev["n_clusters"] = _cs.get("n_clusters")
+            ev["design_effect"] = _cs.get("design_effect")
+>>>>>>> origin/main
             # The declared analysis window is a submission claim; the ledger is
             # evidence. Publish the ledger span for every row, and when a DATED
             # declared window contradicts it by more than a month, show the ledger
@@ -2721,10 +3202,85 @@ def reclassify_from_trades(rows, default_tier=None):
             _l = abs(sum(v for v in nets if v <= 0))
             pf = round(_w / _l, 2) if _l else None
             ev["pf"] = pf
+<<<<<<< HEAD
             # One win rate per row (see publish_win_rate): the ledger-derived
             # rate is published; the submission's number survives only as a
             # labelled claim. Same function recompute_status_from_ledger() calls.
             wr = publish_win_rate(ev, s, nets)
+=======
+            # Win rate is the same kind of claim as the headline mean: a submitter's
+            # winrate_pct can be computed on GROSS returns, over a different sample, or
+            # left over from a pre-dedupe ledger. Observed 2026-12-07: 3 of the 5 rows
+            # that shipped one disagree with their own trades by up to 7.1 pp, and
+            # R6_crypto_rp_mom_top3 published exactly its GROSS rate (55.42%) while
+            # every other statistic on the row is net. Derive the canonical rate from
+            # the deduped net ledger and keep the submission's number, when it existed,
+            # as winrate_claim_pct so the withdrawal is auditable.
+            _wr_claim = None
+            _wv_prev = ev.get("winrate_claim_pct")
+            if isinstance(_wv_prev, (int, float)):
+                _wr_claim = float(_wv_prev)
+            if _wr_claim is None:
+                for _wk in ("winrate_pct", "win_pct", "win_rate_pct", "win_rate", "wr"):
+                    _wv = ev.get(_wk)
+                    if isinstance(_wv, (int, float)):
+                        _wr_claim = float(_wv)
+                        break
+            wr = round(100.0 * sum(1 for v in nets if v > 0) / n, 2)
+            ev["winrate_pct"] = wr
+            if _wr_claim is not None:
+                ev["winrate_claim_pct"] = round(_wr_claim, 2)
+                if abs(_wr_claim - wr) > 0.5:
+                    ev["headline_winrate_pct"] = round(_wr_claim, 2)
+                    ev["ledger_vs_headline_winrate"] = round(wr - _wr_claim, 2)
+                    # 28 rows shipped a 0-1 FRACTION into a field this hub reads as a
+                    # percentage (0.37 meaning 37%), so the note names the unit error
+                    # instead of implying the submitter measured something different.
+                    if _wr_claim <= 1.0 and wr >= 5.0:
+                        ev["winrate_unit_error"] = True
+                        ev["winrate_note"] = (
+                            "submitted win rate %s is a 0-1 fraction, not a percentage - "
+                            "this field is read as percent, so it would have shown %.2f%%; "
+                            "the ledger's %.2f%% over %d net trades is published"
+                            % (_wr_claim, _wr_claim, wr, n))
+                    else:
+                        ev["winrate_note"] = (
+                            "submitted win rate %.2f%% disagrees with the ledger's %.2f%% "
+                            "(net, %d trades); the ledger rate is published"
+                            % (_wr_claim, wr, n))
+                # Normalise the unit BEFORE judging the claim (see
+                # HEADLINE_WINRATE_TOL_PP): a 0-1 fraction and a percentage that agree
+                # are NOT a disagreement, and flagging them would put 28 false chips on
+                # the page. Only a genuine gap beyond the tolerance is published.
+                _wr_is_frac = (_wr_claim <= 1.0 and wr >= 5.0)
+                _wr_norm = round(_wr_claim * 100.0, 2) if _wr_is_frac else round(_wr_claim, 2)
+                _wr_delta = round(wr - _wr_norm, 2)
+                if abs(_wr_delta) <= HEADLINE_WINRATE_TOL_PP:
+                    s.pop("winrate_mismatch", None)
+                if abs(_wr_delta) > HEADLINE_WINRATE_TOL_PP:
+                    s["winrate_mismatch"] = {
+                        "submitted_pct": round(_wr_claim, 2),
+                        "submitted_unit": ("fraction" if _wr_is_frac else "percent"),
+                        "submitted_pct_normalized": _wr_norm,
+                        "ledger_pct": wr,
+                        "ledger_n": n,
+                        "delta_pp": _wr_delta,
+                        "tolerance_pp": HEADLINE_WINRATE_TOL_PP,
+                    }
+            # A submitted Wilson lower bound inherits the same claim's error; recompute
+            # it from the ledger rate so the two published numbers cannot disagree.
+            if "wilson95_lower_winrate_pct" in ev and n > 0:
+                _p = wr / 100.0
+                _z = 1.959963984540054
+                _den = 1.0 + _z * _z / n
+                _cen = (_p + _z * _z / (2.0 * n)) / _den
+                _half = _z * ((_p * (1 - _p) / n + _z * _z / (4.0 * n * n)) ** 0.5) / _den
+                _wold = ev.get("wilson95_lower_winrate_pct")
+                _wnew = round(max(0.0, _cen - _half) * 100, 2)
+                ev["wilson95_lower_winrate_pct"] = _wnew
+                if isinstance(_wold, (int, float)) and abs(_wold - _wnew) > 0.05:
+                    ev["wilson95_lower_claim_pct"] = _wold
+>>>>>>> origin/main
             ev["headline"] = {"n": headline_n, "mean_net_pct": headline_mean,
                               "t": ev.get("t") if headline_n == n and headline_mean == round(mean, 4) else None,
                               "pf": headline_pf}
@@ -2812,15 +3368,29 @@ def reclassify_from_trades(rows, default_tier=None):
                 # pass/fail at 0.95 hides that the answer can flip between them.
                 # So compute both, store both, and when they straddle the
                 # threshold say INDETERMINATE instead of pretending to a verdict.
+<<<<<<< HEAD
                 ev["dsr_convention"] = "V = all board variants (%d)" % _dsr["n_trials"]
                 if _dsr_cls:
                     ev["dsr_convention"] = ("V = %d board variants (strict) / "
                                             "%d same-class variants (permissive)"
                                             % (_dsr["n_trials"], _dsr_cls["n_trials"]))
+=======
+                # N and V are different objects. This string used to call the
+                # trial count "V"; it now states the dispersion (V_row = 1/n)
+                # and the trial count separately, so a reader cannot mistake
+                # one for the other (docs/DSR_PBO_CONTRACT.md, two-bases rule).
+                ev["dsr_convention"] = ("SR0 = bracket(N)*sqrt(V_row); V_row = 1/n = %.8f; "
+                                        "N = %d; n = %d"
+                                        % (_dsr["v"], _dsr["n_trials"], _dsr["n"]))
+                if _dsr_cls:
+                    ev["dsr_convention"] += (" / same-class N = %d"
+                                             % _dsr_cls["n_trials"])
+>>>>>>> origin/main
                     if ((_dsr["dsr"] < DSR_THRESHOLD)
                             != (_dsr_cls["dsr"] < DSR_THRESHOLD)):
                         s["dsr_indeterminate"] = True
                         ev["dsr_indeterminate"] = True
+<<<<<<< HEAD
                 if (_dsr["dsr"] < DSR_THRESHOLD
                         and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
                     s["status_before_dsr"] = s["status"]
@@ -2831,6 +3401,41 @@ def reclassify_from_trades(rows, default_tier=None):
                         "deflated Sharpe %.3f does not survive the %d variants this "
                         "board has tested (threshold %.2f), so the row is not ranked"
                         % (_dsr["dsr"], _dsr["n_trials"], DSR_THRESHOLD))
+=======
+                # The contract binds the gate at N=110 AND N=296; a row that
+                # clears only its own board count (233) has picked the
+                # friendlier denominator and may not stay promoted.
+                _fail_at = [N for N in (110, 296)
+                            if (ev.get("dsr_at_n") or {}).get(str(N), 0.0) < DSR_THRESHOLD]
+                if ((_dsr["dsr"] < DSR_THRESHOLD or _fail_at)
+                        and s["status"] in ("PROVEN", "FORWARD", "CANDIDATE")):
+                    s["status_before_dsr"] = s["status"]
+                    s["status"] = "OBSERVE"
+                    if _fail_at:
+                        s["status_source"] = (
+                            "deflated Sharpe %.4f at N=%d, %.4f at N=%d, "
+                            "%d trials: below %.2f at N=%s"
+                            % (_dsr["dsr"], _dsr["n_trials"],
+                               (ev.get("dsr_at_n") or {}).get("110", 0.0), 110,
+                               _dsr["n_trials"], DSR_THRESHOLD,
+                               ",".join(map(str, _fail_at))))
+                    else:
+                        s["status_source"] = ("deflated Sharpe %.3f < %.2f over %d trials"
+                                              % (_dsr["dsr"], DSR_THRESHOLD, _dsr["n_trials"]))
+                    if _fail_at:
+                        s["status_note"] = (
+                            "deflated Sharpe %.4f at N=%d and %.4f at N=%d (V_row = 1/n = %.8f, "
+                            "n = %d, %s); the contract binds both N=110 and N=296, so the row is "
+                            "not ranked"
+                            % (_dsr["dsr"], _dsr["n_trials"],
+                               (ev.get("dsr_at_n") or {}).get("296", float("nan")), 296,
+                               _dsr["v"], _dsr["n"], _dsr["impl"]))
+                    else:
+                        s["status_note"] = (
+                            "deflated Sharpe %.3f does not survive the %d variants this "
+                            "board has tested (threshold %.2f), so the row is not ranked"
+                            % (_dsr["dsr"], _dsr["n_trials"], DSR_THRESHOLD))
+>>>>>>> origin/main
                     if s.get("dsr_indeterminate") and _dsr_cls:
                         s["status_note"] += (
                             " - INDETERMINATE: the same ledger reads %.3f when V is "
@@ -2919,6 +3524,14 @@ def reclassify_from_trades(rows, default_tier=None):
             # mere proxy OBSERVE), because that erases the reason it is unranked.
             if _gate:
                 pass
+<<<<<<< HEAD
+=======
+            elif s.get("status_before_dsr"):
+                # Keep the DSR demotion's own reason: it names the count at which
+                # the row failed. Re-labelling it "computed from ledger" erases
+                # exactly the fact the gate was added to publish.
+                pass
+>>>>>>> origin/main
             elif str(ev.get("measure_note") or "").startswith("family-proxy"):
                 s["status"] = "OBSERVE"
                 s["status_source"] = "proxy measurement - ladder not applied"
@@ -3349,6 +3962,7 @@ _SERIES = {}
 # A crypto rule judged against SPY is measured against the wrong instrument: it can
 # "beat the index" while losing to simply holding the coin it trades. Same-asset
 # buy-and-hold is the only baseline that answers "was the rule worth running?".
+<<<<<<< HEAD
 CLASS_BENCH = {"CRYPTO": ("BTC-USD", "BTC buy-and-hold"),
                "MEMECOIN": ("BTC-USD", "BTC buy-and-hold"),
                "COMMODITY": ("GLD", "GLD buy-and-hold"),
@@ -3356,6 +3970,37 @@ CLASS_BENCH = {"CRYPTO": ("BTC-USD", "BTC buy-and-hold"),
                "FOREX": ("EURUSD=X", "EUR/USD buy-and-hold"),
                "EQUITY": ("SPY", "SPY buy-and-hold"),
                "ETF": ("SPY", "SPY buy-and-hold")}
+=======
+# The class -> buy-and-hold series map lives in tools/class_benchmarks.json so the
+# generator and the published-artifact gate (tools/check_class_benchmarks.py) read
+# ONE declaration. A missing file is a build failure, never an excuse to fall back
+# to SPY: that silent fallback retagged 223 rows on 2026-12-08T03:39Z.
+CLASS_BENCH_MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "class_benchmarks.json")
+try:
+    with open(CLASS_BENCH_MAP, encoding="utf-8") as _cb_fh:
+        _CB = json.load(_cb_fh)
+except (OSError, ValueError) as _cb_exc:
+    raise RuntimeError("class benchmark map %s unreadable: %r"
+                       % (CLASS_BENCH_MAP, _cb_exc))
+CLASS_BENCH = {c: (v["series"], v["label"]) for c, v in _CB["classes"].items()}
+# Published copy per series, DECLARED in the map: building a filename from a symbol
+# is the pattern panel-filename-guard banned (EURUSD_X vs EURUSD=X resolved to a
+# 2021-only file). Series -> published filename.
+CLASS_PANELS = {v["series"]: v["panel"] for v in _CB["classes"].values()
+                if v.get("panel")}
+# Classes with no defensible buy-and-hold series at all. An option position has
+# nothing to hold, so any "excess" for an OPTIONS row is invented by the choice of
+# baseline. Those rows publish the absence and SUPPRESS the verdict instead of
+# defaulting it to a substituted series.
+NO_CLASS_BENCH = {c: v["reason"]
+                  for c, v in _CB.get("no_class_benchmark", {}).items()}
+# data/cache/ is gitignored, so a verdict whose panel lives only there cannot be
+# re-derived from a checkout. publish_class_panels() writes the exact series the
+# run used here, and class_benchmarks_block() names the file + window per class.
+CLASS_PANEL_DIR = os.path.join(HUB, "class_benchmarks")
+_SERIES_SRC = {}
+>>>>>>> origin/main
 
 
 def close_series(sym):
@@ -3405,6 +4050,10 @@ def close_series(sym):
             continue
         if got:
             out = got
+<<<<<<< HEAD
+=======
+            _SERIES_SRC[sym] = p
+>>>>>>> origin/main
             break
     _SERIES[sym] = out
     return out
@@ -3447,6 +4096,7 @@ def benchmark_vs_spy(s):
     if len(rows) < 5:
         return None
     rows.sort(key=lambda r: (r[0], r[1]))
+<<<<<<< HEAD
     sym, bench_label = CLASS_BENCH.get(str(s.get("asset_class") or "").upper(),
                                        ("SPY", "SPY buy-and-hold"))
     base = close_series(sym)
@@ -3461,13 +4111,22 @@ def benchmark_vs_spy(s):
         bench_label = "%s unavailable - SPY used" % bench_label
     if not spy:
         return None
+=======
+    cls = str(s.get("asset_class") or "").upper()
+    spec = CLASS_BENCH.get(cls)
+>>>>>>> origin/main
     # Window: first ENTRY to last EXIT (was first exit, which silently shifted the
     # start later than the strategy actually committed capital).
     a = rows[0][0].date().isoformat()
     b = rows[-1][1].date().isoformat()
+<<<<<<< HEAD
     ks = [k for k in spy if a <= k <= b]
     yrs = (rows[-1][1] - rows[0][0]).days / 365.25
     if len(ks) < 2 or yrs <= 0.12:
+=======
+    yrs = (rows[-1][1] - rows[0][0]).days / 365.25
+    if yrs <= 0.12:
+>>>>>>> origin/main
         return None
     # Vintage-cohort compounding: group legs by rebalance vintage (entry date).
     # Overlapping-hold rows (e.g. ETF-SWEEP-1: hold 42d over 21d steps => 6 legs
@@ -3505,11 +4164,15 @@ def benchmark_vs_spy(s):
     # A ledger with a sub -100% cohort drives compounded equity to zero or below;
     # a fractional power of a negative base is complex, so clamp to a total loss.
     strat = -100.0 if eq <= 0 else (eq ** (1 / yrs) - 1) * 100
+<<<<<<< HEAD
     bench = ((spy[ks[-1]] / spy[ks[0]]) ** (1 / yrs) - 1) * 100
+=======
+>>>>>>> origin/main
     # A row that IS the benchmark cannot beat it. BH-SPY reported "beats SPY
     # +2.6%/yr" because its own returns come from its buyhold cache while the
     # right-hand side comes from the SPY series - same instrument, two sources.
     # That number has to be zero by construction, so say what the row is instead
+<<<<<<< HEAD
     # of inventing an excess for it.
     # Every BH-* row IS a buy-and-hold baseline, so measuring it against the
     # class baseline is measuring it against itself: BH-BTC read "LAGS BTC
@@ -3522,6 +4185,530 @@ def benchmark_vs_spy(s):
             "excess_ann_pct": 0.0 if is_bench else round(strat - bench, 1),
             "verdict": "IS_BENCHMARK" if is_bench else
                        ("LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK")}
+=======
+    # of inventing an excess for it. Every BH-* row is a buy-and-hold baseline, so
+    # measuring it against the class baseline is measuring it against itself
+    # (BH-BTC read "LAGS BTC buy-and-hold -0.9%/yr" once per-class baselines landed).
+    is_bench = str(s.get("id") or "").upper().startswith("BH-")
+    out = {"window": "%s to %s" % (a, b), "ann_method": method,
+           "overlapping_holds": _ovl, "strat_ann_pct": round(strat, 1),
+           "bench_class": cls, "bench_series": None, "bench_ann_pct": None,
+           "excess_ann_pct": None, "benchmark": None, "verdict": None}
+    if spec is None:
+        # No class series exists at all (e.g. OPTIONS: a position that expires has
+        # nothing to hold). Do NOT substitute SPY - the substitution is the defect
+        # this field exists to expose. Name the absence and suppress the verdict.
+        out["benchmark"] = ("no class benchmark available for %s - verdict suppressed"
+                            % cls)
+        out["bench_suppressed"] = (NO_CLASS_BENCH.get(cls)
+                                   or "no class buy-and-hold series defined for %s" % cls)
+        return out
+    sym, bench_label = spec
+    base = close_series(sym)
+    if not base:
+        # A class mapping whose panel is missing FAILS CLOSED: it may never publish
+        # another class's series under this class's name. The render gate escalates
+        # this state to a hard render failure; on a publish host the fix is to seed
+        # data/cache/hub_scan/<SYM>_1d.csv, not to let SPY through.
+        out["bench_series"] = sym
+        out["benchmark"] = ("no class benchmark available for %s - panel %s missing - "
+                            "verdict suppressed" % (cls, sym))
+        out["bench_suppressed"] = "class panel %s is not loadable on this host" % sym
+        return out
+    ks = sorted(k for k in base if a <= k <= b)
+    if len(ks) < 2:
+        out["bench_series"] = sym
+        out["benchmark"] = ("no class benchmark available for %s - %s has no prices in "
+                            "this window - verdict suppressed" % (cls, sym))
+        out["bench_suppressed"] = ("class panel %s has no rows between %s and %s"
+                                   % (sym, a, b))
+        return out
+    # Annualise the baseline over the span it actually covers. When a panel starts
+    # after the row's first trade the two spans differ; say so instead of measuring
+    # 26 years of strategy against 10 years of holding and calling it an excess.
+    _ba = _dt.date.fromisoformat(ks[0][:10])
+    _bb = _dt.date.fromisoformat(ks[-1][:10])
+    bench_yrs = max((_bb - _ba).days / 365.25, 1.0 / 365.25)
+    bench = ((base[ks[-1]] / base[ks[0]]) ** (1 / bench_yrs) - 1) * 100
+    out.update({"benchmark": bench_label, "bench_series": sym,
+                "bench_ann_pct": round(bench, 1),
+                "excess_ann_pct": 0.0 if is_bench else round(strat - bench, 1),
+                "verdict": "IS_BENCHMARK" if is_bench else
+                           ("LAGS_BENCHMARK" if strat < bench else "BEATS_BENCHMARK")})
+    if ks[0][:10] != a or ks[-1][:10] != b:
+        out["bench_window"] = "%s to %s" % (ks[0][:10], ks[-1][:10])
+    return out
+
+
+def class_benchmark_gate(rows):
+    """Fail-closed: a class with a panel may never publish a substituted series.
+
+    THE defect this closes: a 2026-12-08T03:39Z regen ran on a host without the
+    class panels, retagged 223 rows "<CLASS> buy-and-hold unavailable - SPY used"
+    and flipped 46 verdicts. The substitute was visible in a text field but
+    UNQUALIFIED in the ranking, so `render()` must refuse rather than ship it.
+
+    A violation is any row whose class has a declared panel (CLASS_BENCH) but
+      * carries "unavailable"/"SPY used" in its benchmark string, or
+      * has a suppressed verdict (the panel was not loadable at run time), or
+      * names a different series than its class panel.
+    Classes with no buy-and-hold series (NO_CLASS_BENCH) are exempt: they publish
+    "no class benchmark available ..." and a null verdict by design.
+    """
+    bad = []
+    for s in rows:
+        cls = str(s.get("asset_class") or "").upper()
+        spec = CLASS_BENCH.get(cls)
+        if spec is None:
+            continue
+        b = s.get("benchmark") or {}
+        if not b:
+            continue  # no window (<5 dated trades): nothing was judged
+        rid = s.get("id")
+        label = str(b.get("benchmark") or "")
+        low = label.lower()
+        if "unavailable" in low or "spy used" in low:
+            bad.append("%s (%s): benchmark still carries the fallback string %r"
+                       % (rid, cls, label))
+        if b.get("verdict") is None:
+            bad.append("%s (%s): class panel %s exists but the verdict is suppressed (%s)"
+                       % (rid, cls, spec[0], b.get("bench_suppressed") or "no reason stamped"))
+        elif b.get("bench_series") != spec[0]:
+            bad.append("%s (%s): benchmarked against %r, class panel is %r"
+                       % (rid, cls, b.get("bench_series"), spec[0]))
+    return bad
+
+def benchmark_window_gate(rows):
+    """Fail-closed: no benchmark figure may publish without its window and method.
+
+    THE defect this closes: the page printed "Annualised over its own window:
+    +49.9 %/yr vs SPY buy-and-hold +8.7 %/yr" and never printed the window, so 223
+    rows quoting 33 different SPY returns (and 8 different IWC returns) all read as
+    ONE class benchmark. The two IWC figures that looked contradictory (10.7 and
+    11.9) were both correct - over different spans - and the page gave a reader no
+    way to see that. The payload always carried ``window`` and ``ann_method``; this
+    gate makes the render refuse to publish a benchmark block that has lost either,
+    so a future generator run cannot quietly drop them again.
+    """
+    bad = []
+    for s in rows:
+        b = s.get("benchmark")
+        if not isinstance(b, dict) or not b:
+            continue
+        rid = s.get("id")
+        if not str(b.get("window") or "").strip():
+            bad.append("%s: benchmark block carries no window - an annualised figure "
+                       "cannot be attributed to a span, so it cannot be compared with "
+                       "another row's figure" % rid)
+        if not str(b.get("ann_method") or "").strip():
+            bad.append("%s: benchmark block carries no ann_method - 'compounded over "
+                       "entry-date vintages' is not the same claim as buy-and-hold" % rid)
+    return bad
+
+
+def bench_window_label(b):
+    """The window (and compounding method) a benchmark figure is only valid inside."""
+    b = b or {}
+    win = str(b.get("window") or "").strip()
+    if not win:
+        return ""
+    shown = win.replace(" to ", " &rarr; ")
+    method = str(b.get("ann_method") or "").strip()
+    return ("%s &middot; %s" % (shown, html.escape(method)) if method else shown)
+
+
+def benchmark_window_chip(b):
+    """Row-window marker printed beside the verdict text in the status cell.
+
+    "LAGS IWC 11.9%/yr" is a claim about a span that is not on the row. Printing
+    the number without the span is exactly how two correct IWC figures (10.7 over
+    2009-12-28..2026-01-30 and 11.9 over 2009-04-06..2026-11-24) were read as a
+    contradiction.
+    """
+    b = b or {}
+    win = str(b.get("window") or "").strip()
+    if not win:
+        return ""
+    title = "row-window %s" % win
+    method = str(b.get("ann_method") or "").strip()
+    if method:
+        title += " \u00b7 annualised: %s" % method
+    return ("<br><span class='bwin' title='%s'>row-window %s</span>"
+            % (html.escape(title, quote=True),
+               html.escape(win.replace(" to ", " \u2192 "))))
+
+
+def bench_cells(b):
+    """Three table cells: the class series, its annualised return, and the span.
+
+    The window is not decoration. The same series annualises to a different value on
+    every row (SPY: 33 distinct values on one page; IWC: 8), so a row's figure is
+    only comparable to another row measured over the same span.
+    """
+    if not isinstance(b, dict) or not b:
+        return ("<td class='bser'>-</td>"
+                "<td class='num bann'>-</td>"
+                "<td class='bwin'>-</td>")
+    label = str(b.get("benchmark") or "").strip()
+    series = str(b.get("bench_series") or "").strip()
+    ann = b.get("bench_ann_pct")
+    win = str(b.get("window") or "").strip()
+    method = str(b.get("ann_method") or "").strip()
+    verdict = b.get("verdict")
+    if series:
+        ser_td = ("<td class='bser' title='class buy-and-hold series this row is "
+                  "judged against: %s'>%s</td>"
+                  % (html.escape(label, quote=True), html.escape(series)))
+    elif "no class benchmark" in label.lower():
+        ser_td = ("<td class='bser'><span class='ext' title='%s'>none</span></td>"
+                  % html.escape(label, quote=True))
+    else:
+        ser_td = "<td class='bser'>-</td>"
+    if isinstance(ann, (int, float)):
+        tone = ("beat" if verdict == "BEATS_BENCHMARK" else
+                "lag" if verdict == "LAGS_BENCHMARK" else "ext")
+        tip = "annualised %s over %s" % (label or "class benchmark",
+                                         win or "no stated window")
+        if method:
+            tip += " \u00b7 %s" % method
+        ann_td = ("<td class='num bann' title='%s'><span class='%s'>%+.1f</span></td>"
+                  % (html.escape(tip, quote=True), tone, ann))
+    else:
+        ann_td = ("<td class='num bann' title='no annualised benchmark: %s'>-</td>"
+                  % html.escape(str(b.get("bench_suppressed")
+                                    or "verdict suppressed for this class"), quote=True))
+    if win:
+        tip = ("row-window: first entry to last exit. The benchmark return beside this "
+               "cell is compounded over exactly this span%s"
+               % ((" \u00b7 " + method) if method else ""))
+        win_td = ("<td class='bwin' title='%s'>%s</td>"
+                  % (html.escape(tip, quote=True),
+                     html.escape(win.replace(" to ", " \u2192 "))))
+    else:
+        win_td = "<td class='bwin'>-</td>"
+    return ser_td + ann_td + win_td
+
+
+def bench_sentence_html(b):
+    """One row's headline annualised sentence - the window is inside the sentence.
+
+    A figure whose window is missing is not printed at all: the render gate
+    (benchmark_window_gate) fails the run before this is reached, and a silent
+    omission beats an unattributed number that reads like a class benchmark.
+    """
+    b = b or {}
+    if not isinstance(b.get("strat_ann_pct"), (int, float)):
+        return ""
+    if not str(b.get("window") or "").strip():
+        return ""
+    label = bench_window_label(b)
+    where = (" (%s)" % label) if label else ""
+    if b.get("verdict") is None:
+        return ("Annualised over its own row window%s: <b>%+.1f%%/yr</b>. %s. "
+                % (where, b["strat_ann_pct"],
+                   html.escape(str(b.get("benchmark") or ""))))
+    return ("Annualised over its own row window%s: <b>%+.1f%%/yr</b> vs %s "
+            "<b>%+.1f%%/yr</b> (%s). "
+            % (where, b["strat_ann_pct"], html.escape(str(b.get("benchmark"))),
+               b.get("bench_ann_pct") or 0.0, b.get("verdict")))
+
+
+def class_benchmark_cell(desc):
+    """The CLASS benchmark, stated once per class with the window its number is over.
+
+    The counterpart to the per-row bench cells: one figure for the class, so a
+    reader can tell "the class benchmark is +9.1%/yr" from "this row, over its own
+    window, measured +10.7%/yr against it".
+    """
+    desc = desc or {}
+    if desc.get("series") is None:
+        return ("<div class='csub2'>class benchmark: <b>none</b> &mdash; %s</div>"
+                % html.escape(str(desc.get("reason")
+                                  or desc.get("label")
+                                  or "no class buy-and-hold series")))
+    label = str(desc.get("label") or desc.get("series"))
+    ann = desc.get("ann_pct")
+    win = str(desc.get("ann_window") or desc.get("window") or "")
+    if isinstance(ann, (int, float)) and win:
+        return ("<div class='csub2'>class benchmark: <b>%s</b> <b>%+.1f%%/yr</b> over "
+                "<b>%s</b> &mdash; class window. The bench %%/yr column is a different "
+                "number for every row because it uses that row's own window.</div>"
+                % (html.escape(label), ann,
+                   html.escape(win.replace(" to ", " \u2192 "))))
+    return ("<div class='csub2'>class benchmark: <b>%s</b> &mdash; no annualised class "
+            "figure: %s</div>"
+            % (html.escape(label),
+               html.escape(str(desc.get("ann_reason") or "no declared window"))))
+
+
+def _panel_basis_label():
+    """The price basis every class baseline is measured on, as recorded by the fetch.
+
+    ``tools/cron_explore_strategies.py`` writes ``data/cache/hub_scan/PANEL_BASIS.json``
+    next to the panels; that file is the run's own declaration of whether the closes are
+    price-only or dividend-adjusted. Both bases exist in yfinance (``auto_adjust``), they
+    are not interchangeable, and mixing them inside one board moved PC-09's baseline by
+    1.3 pp/yr on 2026-12-09. Publishing the label makes the next basis silently attached
+    to a verdict visible on the page instead of only in a rebuilder's memory.
+    """
+    p = os.path.join(ROOT, "data", "cache", "hub_scan", "PANEL_BASIS.json")
+    try:
+        with open(p, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        basis = str(doc.get("basis") or "").strip()
+        if basis:
+            return ("%s (%s; dividends %s)" % (
+                basis,
+                "auto_adjust=False" if doc.get("auto_adjust") is False else "auto_adjust=True",
+                "excluded" if doc.get("adjusted") is False else "included"))
+    except (OSError, ValueError):
+        pass
+    return "close column of the panel the run loaded (basis unrecorded)"
+
+
+def class_benchmarks_block(rows):
+    """Per-class baseline series actually used, with the window it was measured over.
+
+    Published so ONE verdict can be recomputed by hand from the repository: the
+    series id, the panel file (docs/strategy_hub/class_benchmarks/), its coverage
+    window, the union of the windows the class's rows used, and how many rows carry
+    a verdict vs a suppression. A class with no buy-and-hold series says so
+    (series null + reason) - it never inherits another class's series.
+    """
+    per = {}
+    for s in rows:
+        per.setdefault(str(s.get("asset_class") or "").upper(), []).append(s)
+    order = [c for c in CLASSES if c in per] + sorted(c for c in per if c not in CLASSES)
+    out = {}
+    for cls in order:
+        rs = per[cls]
+        spec = CLASS_BENCH.get(cls)
+        rec = {"class": cls, "series": None, "label": None, "rows": len(rs),
+               "rows_with_verdict": 0, "rows_suppressed": 0, "rows_without_window": 0}
+        if spec is None:
+            rec["label"] = "no class benchmark available"
+            rec["reason"] = (NO_CLASS_BENCH.get(cls)
+                             or "no class buy-and-hold series defined for %s" % cls)
+            for s in rs:
+                b = s.get("benchmark") or {}
+                if not b:
+                    rec["rows_without_window"] += 1
+                elif b.get("verdict") is None:
+                    rec["rows_suppressed"] += 1
+                else:
+                    rec["rows_with_verdict"] += 1
+            out[cls] = rec
+            continue
+        sym, label = spec
+        series = close_series(sym)
+        dates = sorted(series)
+        src = _SERIES_SRC.get(sym) or os.path.join(
+            ROOT, "data", "cache", "hub_scan", "%s_1d.csv" % sym)
+        rec.update({"series": sym, "label": label,
+                    "panel_file": os.path.relpath(src, ROOT).replace(os.sep, "/"),
+                    "published_panel": "docs/strategy_hub/class_benchmarks/%s"
+                                       % CLASS_PANELS.get(sym, ""),
+                    "series_start": dates[0][:10] if dates else None,
+                    "series_end": dates[-1][:10] if dates else None,
+                    "basis": _panel_basis_label()})
+        used = []
+        for s in rs:
+            b = s.get("benchmark") or {}
+            if not b:
+                rec["rows_without_window"] += 1
+            elif b.get("verdict") is None:
+                rec["rows_suppressed"] += 1
+            else:
+                rec["rows_with_verdict"] += 1
+                if b.get("window"):
+                    used.append(b["window"])
+        if used:
+            rec["used_first"] = min(u.split(" to ")[0] for u in used)
+            rec["used_last"] = max(u.split(" to ")[-1] for u in used)
+            rec["window"] = "%s to %s" % (rec["used_first"], rec["used_last"])
+        out[cls] = rec
+    return out
+
+
+def _published_panel_series(sym):
+    """Date -> close from the published class panel, or {} when it is absent.
+
+    data/cache/ is gitignored, so a checkout (or a mirror) holds only the panel
+    copies under docs/strategy_hub/class_benchmarks/. This is the fallback when
+    the run loaded no in-memory series, never a substitute series.
+    """
+    name = CLASS_PANELS.get(sym)
+    if not name:
+        return {}
+    p = os.path.join(CLASS_PANEL_DIR, name)
+    if not os.path.exists(p):
+        return {}
+    out = {}
+    try:
+        rr = list(csv.reader(open(p)))
+        hdr = [h.strip().lower() for h in rr[0]]
+        di = next(i for i, h in enumerate(hdr) if "date" in h)
+        ci = hdr.index("close")
+        for r in rr[1:]:
+            try:
+                out[r[di][:10]] = float(r[ci])
+            except (ValueError, IndexError):
+                pass
+    except (OSError, StopIteration, ValueError):
+        return {}
+    return out
+
+
+def _class_panel_ann(sym, lo, hi):
+    """Annualised buy-and-hold return of a class panel over [lo, hi].
+
+    Returns {ann_pct, ann_window, ann_basis} on success or {ann_pct: None,
+    ann_reason} when no honest number exists: a panel that is not loadable, has
+    fewer than two prices inside the class's declared window, or carries a
+    non-positive close (a return cannot be compounded from it). A descriptor
+    with no number beats a number with no basis.
+    """
+    series = close_series(sym)
+    source = "the panel this run loaded"
+    if not series:
+        series = _published_panel_series(sym)
+        source = ("the published panel docs/strategy_hub/class_benchmarks/%s"
+                  % CLASS_PANELS.get(sym, ""))
+    if not series:
+        return {"ann_pct": None,
+                "ann_reason": ("class panel %s is not loadable on this host and no "
+                               "published copy exists" % sym)}
+    ks = sorted(k for k in series if lo <= k <= hi)
+    if len(ks) < 2:
+        return {"ann_pct": None,
+                "ann_reason": ("class panel %s has no prices between %s and %s"
+                               % (sym, lo, hi))}
+    p0, p1 = series[ks[0]], series[ks[-1]]
+    if p0 <= 0 or p1 <= 0:
+        return {"ann_pct": None,
+                "ann_reason": ("class panel %s carries a non-positive close (%s -> %s); "
+                               "an annualised return is undefined" % (sym, p0, p1))}
+    a = _dt.date.fromisoformat(ks[0][:10])
+    b = _dt.date.fromisoformat(ks[-1][:10])
+    days = (b - a).days
+    yrs = max(days / 365.25, 1.0 / 365.25)
+    ann = ((p1 / p0) ** (1 / yrs) - 1) * 100
+    return {"ann_pct": round(ann, 2),
+            "ann_window": "%s to %s" % (ks[0][:10], ks[-1][:10]),
+            "ann_basis": ("close of %s in %s at the window bounds, compounded and "
+                          "annualised over %d days" % (sym, source, days))}
+
+
+def class_benchmark_descriptors(rows):
+    """Which buy-and-hold series each asset class is judged against.
+
+    Identity, not a verdict: the series and label come from
+    tools/class_benchmarks.json (the one map the generator and the artifact gate
+    share), so the summary can answer "what is BOND measured against?" with no
+    other file open. A class with no defensible series publishes series null,
+    label "no class benchmark available" and the map's reason - never a missing
+    key (indistinguishable from "not yet fixed") and never another class's
+    series. A class that is not declared at all also publishes series null with
+    a reason naming the missing decision.
+
+    ann_pct is the class panel's own annualised return over the union of the
+    windows the class's rows were measured on, clipped to the prices the panel
+    actually holds; ann_window names the span the number is built from, because
+    a row window can predate the panel. Without an honest basis ann_pct is null
+    and ann_reason says why. The per-row benchmark_ann_pct_per_year values stay
+    the per-row measurement; this adds class identity and a stated basis.
+    """
+    per = {}
+    for s in rows:
+        cls = str(s.get("asset_class") or "").upper()
+        if cls:
+            per.setdefault(cls, []).append(s)
+    out = {}
+    for cls, rs in per.items():
+        verdict = suppressed = no_window = 0
+        used = []
+        for s in rs:
+            b = s.get("benchmark") or {}
+            if not b:
+                no_window += 1
+            elif b.get("verdict") is None:
+                suppressed += 1
+            else:
+                verdict += 1
+                if b.get("window"):
+                    used.append(b["window"])
+        counts = {"rows_with_verdict": verdict, "rows_suppressed": suppressed,
+                  "rows_without_window": no_window}
+        spec = CLASS_BENCH.get(cls)
+        if spec is None:
+            desc = {"series": None, "label": "no class benchmark available",
+                    "reason": (NO_CLASS_BENCH.get(cls)
+                               or ("class %s has no entry in tools/class_benchmarks.json "
+                                   "- declare its benchmark before publishing it" % cls))}
+            desc.update(counts)
+            out[cls] = desc
+            continue
+        sym, label = spec
+        desc = {"series": sym, "label": label}
+        desc.update(counts)
+        if not used:
+            desc["window"] = None
+            desc["ann_pct"] = None
+            desc["ann_reason"] = ("no row in this class carries a benchmark verdict, "
+                                  "so there is no declared window to annualise over")
+            out[cls] = desc
+            continue
+        lo = min(u.split(" to ")[0] for u in used)
+        hi = max(u.split(" to ")[-1] for u in used)
+        desc["window"] = "%s to %s" % (lo, hi)
+        desc.update(_class_panel_ann(sym, lo, hi))
+        out[cls] = desc
+    return out
+
+
+def publish_class_panels():
+    """Copy the class baseline panels a run used into the published artifact tree.
+
+    data/cache/ is gitignored, so a verdict whose baseline lives only there cannot
+    be re-derived from a checkout. Write Date,Close for every mapped series the run
+    loaded, plus a README with the recompute formula, under
+    docs/strategy_hub/class_benchmarks/.
+    """
+    os.makedirs(CLASS_PANEL_DIR, exist_ok=True)
+    written = []
+    for sym, name in sorted(CLASS_PANELS.items()):
+        series = close_series(sym)
+        if not series:
+            continue
+        lines = ["Date,Close"]
+        for d in sorted(series):
+            lines.append("%s,%s" % (d[:10], repr(float(series[d]))))
+        _write_atomic(os.path.join(CLASS_PANEL_DIR, name), "\n".join(lines) + "\n")
+        written.append(name)
+    rows = ["# Class benchmark panels", "",
+            "Copies of the daily close series each asset class is judged against.",
+            "`data/cache/` is gitignored, so these copies are what makes a published",
+            "verdict re-derivable from the repository.", "",
+            "Recompute one row:",
+            "",
+            "```",
+            "p0 = close[first date in the row's benchmark window]",
+            "p1 = close[last  date in the row's benchmark window]",
+            "years = (last - first).days / 365.25",
+            "bench_ann_pct = ((p1 / p0) ** (1 / years) - 1) * 100",
+            "verdict = IS_BENCHMARK  if the row id starts with BH-",
+            "          BEATS_BENCHMARK if strat_ann_pct >= bench_ann_pct",
+            "          LAGS_BENCHMARK  otherwise",
+            "```", "",
+            "`class_benchmarks` in `strategies_hub.json` names the file, the coverage",
+            "window and the windows the class's rows used. Classes with no buy-and-hold",
+            "series (OPTIONS) are absent here and publish a suppressed verdict.", "",
+            "| class | series | panel |", "|---|---|---|"]
+    for cls, (sym, _lbl) in sorted(CLASS_BENCH.items()):
+        rows.append("| %s | %s | %s |" % (cls, sym, CLASS_PANELS.get(sym, "-")))
+    _write_atomic(os.path.join(CLASS_PANEL_DIR, "README.md"), "\n".join(rows) + "\n")
+    return written
+>>>>>>> origin/main
 
 
 def last_closed_trade(s):
@@ -4073,18 +5260,156 @@ def _split_side_symbol(x):
     if pm and not sym:
         out = dict(x)
         out["side"] = "LONG"
+<<<<<<< HEAD
         out["symbol"] = "%s/%s (pair %s %s)" % (pm.group(2), pm.group(4), pm.group(1), pm.group(3))
+=======
+        # The composite is a display label, not a symbol any join can use; publish the
+        # two legs machine-readably beside it (LONG|SHORT) so both surfaces agree.
+        out["symbol"] = "%s/%s (pair %s %s)" % (pm.group(2), pm.group(4), pm.group(1), pm.group(3))
+        out.setdefault("symbol_legs", "%s|%s" % (pm.group(2).upper(), pm.group(4).upper()))
+        out.setdefault("legs_source", "pair_label")
+        out.setdefault("symbol_role", "pair")
+>>>>>>> origin/main
         return out
     return x
 
 
+<<<<<<< HEAD
+=======
+_SYMBOL_PLACEHOLDERS = {"", "n/a", "na", "none", "null", "nan", "-"}
+_SYMBOL_DIRECTION_WORDS = {"LONG", "SHORT", "BUY", "SELL", "FLAT", "HOLD", "NONE", "CASH", "L", "S"}
+_SYMBOL_TOKEN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}(?:=F|=X)?$")
+
+
+def _clean_symbol(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return None if text.lower() in _SYMBOL_PLACEHOLDERS else text.upper()
+
+
+def _symbol_from_position(label):
+    """A single-instrument position label: `FXA` -> FXA, `LONG ES=F` -> ES=F.
+
+    An underscore after a direction prefix SEPARATES a side from ONE instrument,
+    exactly like the space in `LONG ES=F`: `long_tlt` -> TLT, `short_vxx` -> VXX.
+    Measured 2026-12-08: 370 fills published as n/a carried such a label through the
+    old `"_" in text` refusal, although the engine had named its instrument. A pair
+    label (`long_tlt_short_tip`) still names no ONE instrument and returns None: the
+    row needs legs[], not a guess.
+    """
+    text = str(label).strip()
+    upper = text.upper()
+    match = re.match(r"^(LONG|SHORT)[ _]+(.+)$", upper)
+    if match:
+        rest = match.group(2).strip()
+        if "_" in rest:
+            return None
+        upper = rest
+    elif "_" in text:
+        return None
+    if upper in _SYMBOL_DIRECTION_WORDS or not _SYMBOL_TOKEN.match(upper):
+        return None
+    return upper
+
+
+def _pair_legs(x):
+    """(symbol_legs, source) when a fill's OWN record names two instruments.
+
+    Measured 2026-12-08: 835 hub fills published no instrument while their own dict
+    named both legs - `long`/`short` fields (361, e.g. XRP-USD/DOGE-USD) or a pair
+    label in `position`/`side` (474, e.g. `long_tlt_short_tip`, `LONG_BTC_SHORT_ETH`).
+    A pair has no single symbol, so the disclosure belongs in `symbol_legs` =
+    LONG|SHORT: two scalar tokens, CSV-safe, ordered by side rather than by however
+    the label happened to be written.
+    """
+    long_leg = _clean_symbol(x.get("long"))
+    short_leg = _clean_symbol(x.get("short"))
+    if long_leg and short_leg and long_leg != short_leg \
+            and _SYMBOL_TOKEN.match(long_leg) and _SYMBOL_TOKEN.match(short_leg):
+        return "%s|%s" % (long_leg, short_leg), "long_short_fields"
+    for key in ("position", "side"):
+        label = x.get(key)
+        if label is None or not str(label).strip():
+            continue
+        longs, shorts, pending = [], [], None
+        for part in re.split(r"[_\s]+", str(label).strip().lower()):
+            if not part:
+                continue
+            if part in ("long", "buy"):
+                pending = longs
+                continue
+            if part in ("short", "sell"):
+                pending = shorts
+                continue
+            token = part.upper()
+            if pending is None or token in _SYMBOL_DIRECTION_WORDS or not _SYMBOL_TOKEN.match(token):
+                continue
+            if token not in pending:
+                pending.append(token)
+        if len(longs) == 1 and len(shorts) == 1 and longs[0] != shorts[0]:
+            return "%s|%s" % (longs[0], shorts[0]), "pair_label"
+    return None, None
+
+
+def promote_symbol_aliases(x):
+    """Give a fill the instrument it names, whichever key it named it under.
+
+    Measured 2026-12-08: 6,934 of 106,981 hub fills published `symbol: n/a`, and
+    2,714 of those named their instrument in the SAME dict under `ticker` (43),
+    `instrument` (187), `proxy` (2,345 - the series the engine actually traded) or a
+    single-token `position` (139). write_all_trades() read only `symbol`, so the flat
+    ledger published them as n/a and no price test could ever apply to them. The rule
+    mirrors the date-key fallback (`_ts -> _date -> _utc`) that already lives here:
+    symbol -> ticker -> instrument -> proxy -> single-token position -> single-token
+    side (`LONG_ETH`, `LONG USDCHF=X`), and nothing is invented. `symbol_source` records where the name came from so a reader can tell a
+    traded proxy from the instrument itself.
+    """
+    if _clean_symbol(x.get("symbol")):
+        return x
+    for key in ("ticker", "instrument", "proxy"):
+        value = _clean_symbol(x.get(key))
+        if value:
+            x["symbol"] = value
+            x["symbol_source"] = key
+            if key == "proxy":
+                x["symbol_role"] = "traded_proxy"
+            return x
+    for key in ("position", "side"):
+        label = x.get(key)
+        if label is None or not str(label).strip():
+            continue
+        token = _symbol_from_position(label)
+        if token:
+            x["symbol"] = token
+            x["symbol_source"] = key
+            x["symbol_role"] = "position_label" if key == "position" else "side_label"
+            break
+    if not _clean_symbol(x.get("symbol")) and not x.get("symbol_legs"):
+        legs, legs_source = _pair_legs(x)
+        if legs:
+            x["symbol_legs"] = legs
+            x["legs_source"] = legs_source
+            x["symbol_role"] = "pair"
+    return x
+
+
+>>>>>>> origin/main
 def _normalize_trade(x):
     """Canonicalise one trade dict in place; idempotent.
 
     Reuses _split_side_symbol() so the symbol/side convention is exactly the
+<<<<<<< HEAD
     rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG) and
     promotes date-only stamps (entry_date/exit_date) into the entry_ts/
     exit_ts fields the hub reads, so every consumer sees a parseable timestamp.
+=======
+    rendered rows' (a 'LONG_ETH' side recovers symbol=ETH, side=LONG), promotes
+    date-only stamps (entry_date/exit_date) into the entry_ts/exit_ts fields the
+    hub reads, and promotes the instrument when a fill named it under ticker /
+    instrument / proxy / a single-token position instead of `symbol`, so every
+    consumer sees a parseable timestamp AND an attributable instrument.
+>>>>>>> origin/main
     """
     if not isinstance(x, dict):
         return x
@@ -4093,6 +5418,10 @@ def _normalize_trade(x):
         x["entry_ts"] = x["entry_date"]
     if not x.get("exit_ts") and x.get("exit_date"):
         x["exit_ts"] = x["exit_date"]
+<<<<<<< HEAD
+=======
+    x = promote_symbol_aliases(x)
+>>>>>>> origin/main
     return x
 
 
@@ -4114,6 +5443,7 @@ def _norm_side(x):
     return s
 
 
+<<<<<<< HEAD
 def _entry_stamp(x):
     """The trade's entry date across every stamp family the ledgers use.
 
@@ -4144,6 +5474,16 @@ def _trade_row(s, x, idx=0):
     xu, xe = _stamp(_eout, _date_only)
     a = _dts(_ein)
     b = _dts(_eout)
+=======
+def _trade_row(s, x, idx=0):
+    """One closed trade, normalised for display and for trade_log.csv."""
+    _kind = _stamp_kind(x.get("entry_ts") or x.get("signal_ts"), x.get("exit_ts"))
+    _date_only = (_kind == "date_only")
+    eu, ee = _stamp(x.get("entry_ts") or x.get("signal_ts"), _date_only)
+    xu, xe = _stamp(x.get("exit_ts"), _date_only)
+    a = _dts(x.get("entry_ts") or x.get("signal_ts"))
+    b = _dts(x.get("exit_ts"))
+>>>>>>> origin/main
     _x = _split_side_symbol(x)
     return {
         "trade_id": "%s:%s:%d" % (s.get("agent"), s.get("id"), idx),
@@ -4258,9 +5598,33 @@ def trade_tier_counts(trades):
 
 # `tier` is appended (not inserted) so every existing positional consumer of the
 # 13 identity/diagnostic columns keeps reading the same offsets.
+<<<<<<< HEAD
 ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct",
                    "gross_pct", "cost_bps_rt", "exit_reason", "hold_days",
                    "entry_px", "exit_px", "lev", "tier"]
+=======
+# `symbol_legs` / `legs_source` are appended for the same reason `tier` was: a pair fill
+# has no single symbol, and the export must not publish it as if the instruments were
+# unknown when the fill's own record names both legs (LONG|SHORT).
+ALL_TRADES_COLS = ["strategy_id", "symbol", "side", "entry_ts", "exit_ts", "net_pct",
+                   "gross_pct", "cost_bps_rt", "exit_reason", "hold_days",
+                   "entry_px", "exit_px", "lev", "tier", "symbol_legs", "legs_source",
+                   "legs_px"]
+
+
+def _legs_px_export(legs):
+    """Compact, CSV-safe rendering of a fill's legs[] (empty for a one-leg fill)."""
+    if not isinstance(legs, list) or not legs:
+        return None
+    bits = []
+    for l in legs:
+        if not isinstance(l, dict):
+            continue
+        bits.append("%s %s %s>%s" % (l.get("symbol") or "?",
+                                     l.get("side") or "?",
+                                     l.get("entry_px"), l.get("exit_px")))
+    return " | ".join(bits) or None
+>>>>>>> origin/main
 
 
 def write_all_trades(rows, hub_dir=None):
@@ -4305,12 +5669,30 @@ def write_all_trades(rows, hub_dir=None):
                 # Always a canonical tier - see export_tier(). Never blank, so a
                 # ledger audit can split backtest from forward/paper per row.
                 "tier": export_tier(x),
+<<<<<<< HEAD
+=======
+                # Both legs of a pair fill, in side order (LONG|SHORT); empty for a
+                # fill that names one instrument.
+                "symbol_legs": nx.get("symbol_legs"),
+                "legs_source": nx.get("legs_source"),
+                # Per-leg prices for a pair fill, in the row's own leg order:
+                # "LQD LONG 101.9072>102.2192 | HYG SHORT 60.5177>61.2886".
+                # A flat ledger with no leg prices cannot be re-priced at all, so
+                # a multi-leg fill used to look unpriced next to its own record.
+                "legs_px": _legs_px_export(nx.get("legs")),
+>>>>>>> origin/main
             })
     recs.sort(key=lambda r: (str(r["strategy_id"] or ""), str(r["entry_ts"] or ""),
                              str(r["exit_ts"] or "")))
     safe = _json_safe(recs)
     jpath = os.path.join(hub_dir, "all_trades.json")
+<<<<<<< HEAD
     _write_atomic(jpath, json.dumps(safe, indent=2, allow_nan=False))
+=======
+    # 2026-12-09: compact for the same reason as the hub - 46.4 MB published at indent=2
+    # for 106,785 trade records whose only reader is json.load.
+    _write_atomic(jpath, json.dumps(safe, separators=(",", ":"), allow_nan=False))
+>>>>>>> origin/main
     cpath = os.path.join(hub_dir, "all_trades.csv")
     with open(cpath, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=ALL_TRADES_COLS, extrasaction="ignore")
@@ -4560,9 +5942,26 @@ def prereg_panel():
     tests = v.get("tests") or []
     if not tests:
         return ""
+<<<<<<< HEAD
     rows = []
     for t in tests:
         g = t.get("gate") or {}
+=======
+    # The hurdle is computed from the registry on every render. `g.get("t_min") or 0.0`
+    # used to stand in for it, which printed "need 0.00" -- a free pass -- whenever the
+    # runner had no denominator for that family. An uncomputable bar now reads UNKNOWN.
+    try:
+        with open(os.path.join(HUB, "kyt_preregistrations.json"), encoding="utf-8") as fh:
+            registry = json.load(fh)
+    except (OSError, ValueError):
+        registry = {}
+    bars = _prereg_bar.family_bars(registry)
+    rows = []
+    for t in tests:
+        g = t.get("gate") or {}
+        hurdle, hurdle_why = _prereg_bar.test_bar(t, bars)
+        need_t = ("%.2f" % hurdle) if hurdle is not None else _prereg_bar.UNKNOWN
+>>>>>>> origin/main
         opens = t.get("open_positions") or []
         opentxt = ("; ".join("%s %s" % (html.escape(str(o.get("symbol"))),
                                        html.escape(str(o.get("side"))))
@@ -4575,7 +5974,11 @@ def prereg_panel():
             "<tr><td>%s<br><span class='meta'>z_fade lb %s / th %s</span></td>"
             "<td>%s</td><td class='num'>%d / %s</td><td>%s</td>"
             "<td class='num'>%s</td>"
+<<<<<<< HEAD
             "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
+=======
+            "<td class='num'>%s<br><span class='meta' title='%s'>need %s</span></td>"
+>>>>>>> origin/main
             "<td class='num'>%s<br><span class='meta'>need %.2f</span></td>"
             "<td class='%s'>%s</td></tr>"
             % (html.escape(str(t.get("id"))), p.get("lookback"), p.get("threshold"),
@@ -4584,7 +5987,12 @@ def prereg_panel():
                ("%+.3f%%" % t["mean_net_pct"]) if t.get("mean_net_pct") is not None
                else "&mdash;",
                t.get("t") if t.get("t") is not None else "&mdash;",
+<<<<<<< HEAD
                g.get("t_min") or 0.0,
+=======
+               html.escape(str(hurdle_why or "max(own filed t_min, bonferroni_t(family trials))")),
+               html.escape(need_t),
+>>>>>>> origin/main
                ("%.2f" % t["pf"]) if t.get("pf") is not None else "&mdash;",
                g.get("pf_min") or 0.0, tone, html.escape(verdict)))
     caveats = "".join("<li>%s</li>" % html.escape(c) for c in (v.get("caveats") or []))
@@ -4887,8 +6295,18 @@ def audit3_gates_for_row(s: dict) -> dict:
     n_trials = GLOBAL_TRIAL_FLOOR
     dsr_result = deflated_sharpe(nets, n_trials)
     dsr = dsr_result["dsr"] if dsr_result else None
+<<<<<<< HEAD
     g4 = {"dsr": dsr, "sharpe": dsr_result["sharpe"] if dsr_result else None,
           "sr0": dsr_result["sr0"] if dsr_result else None, "n_trials": n_trials,
+=======
+    # A DSR is not reproducible without the dispersion that set its hurdle, the
+    # trade count and the implementation. Carry all three beside the number.
+    g4 = {"dsr": dsr, "sharpe": dsr_result["sharpe"] if dsr_result else None,
+          "sr0": dsr_result["sr0"] if dsr_result else None, "n_trials": n_trials,
+          "v": dsr_result["v"] if dsr_result else None,
+          "n": dsr_result["n"] if dsr_result else None,
+          "impl": dsr_result["impl"] if dsr_result else None,
+>>>>>>> origin/main
           "pass": dsr is not None and dsr >= DSR_THRESHOLD}
 
     # G5: Split-half stability
@@ -5793,6 +7211,29 @@ def render(rows, errors, agents):
     for _s in rows:
         _s["benchmark"] = benchmark_vs_spy(_s)
         _s["horizon"] = horizon_of(_s)
+<<<<<<< HEAD
+=======
+    # Fail the render, not the reader: a class with a panel must never publish a
+    # substituted ("... unavailable - SPY used") baseline or a suppressed verdict.
+    # This is the gate the 2026-12-08T03:39Z regen would have tripped (223 rows).
+    _cb_gate = class_benchmark_gate(rows)
+    if _cb_gate:
+        raise SystemExit(
+            "class benchmark gate: %d row(s) would publish a substituted class "
+            "baseline; seed data/cache/hub_scan/ for the class panels named in "
+            "CLASS_BENCH and re-run\n  %s"
+            % (len(_cb_gate), "\n  ".join(_cb_gate[:20])))
+    # A benchmark figure with no window is the same defect one step later: 223 rows
+    # quoted 33 different SPY returns and every one of them read as "the" SPY
+    # benchmark, because the sentence said "over its own window" and omitted it.
+    _bw_gate = benchmark_window_gate(rows)
+    if _bw_gate:
+        raise SystemExit(
+            "benchmark window gate: %d row(s) would publish an annualised benchmark "
+            "figure with no window/ann_method; every such figure must name the span "
+            "it was measured over\n  %s"
+            % (len(_bw_gate), "\n  ".join(_bw_gate[:20])))
+>>>>>>> origin/main
     # A row claiming a result at n>=100 must carry a condition it can fail.
     _defaulted = apply_falsifier_defaults(rows)
     if _defaulted:
@@ -5866,6 +7307,10 @@ def render(rows, errors, agents):
         "class_performance": class_performance(rows),
         "quarantine": price_identity_quarantine_block(rows),
         "class_baseline_leaderboard": class_leaderboard(rows),
+<<<<<<< HEAD
+=======
+        "class_benchmarks": class_benchmarks_block(rows),
+>>>>>>> origin/main
         "open_picks": [{"agent": s["agent"], "row_id": s["id"], "row": s["name"],
                         "asset_class": s.get("asset_class"),
                         "code_path": s.get("code_path"),
@@ -5878,8 +7323,22 @@ def render(rows, errors, agents):
         "strategies": rows,
         "audit3_summary": audit3_summary,
     }
+<<<<<<< HEAD
     _write_atomic(os.path.join(HUB, "strategies_hub.json"),
                   json.dumps(_json_finite(payload), indent=2, allow_nan=False))
+=======
+    _panels = publish_class_panels()
+    if _panels:
+        print("published %d class benchmark panel(s): %s"
+              % (len(_panels), ", ".join(_panels)))
+    # 2026-12-09: written COMPACT (separators, no indent). Measured on the published file:
+    # strategies[] is 30.86 MB compact but 46.32 MB at indent=2 - 15.46 MB (50% of the
+    # compact size) was whitespace in a 49.7 MB artefact that every 6-hour regen pushes
+    # into a main that takes a commit every 10 s (measured median). Every consumer parses
+    # this with json.load / JSON.parse; no reader depends on the pretty spacing.
+    _write_atomic(os.path.join(HUB, "strategies_hub.json"),
+                  json.dumps(_json_finite(payload), separators=(",", ":"), allow_nan=False))
+>>>>>>> origin/main
     write_trade_log(_recs)
     write_all_trades(rows)
 
@@ -6014,6 +7473,7 @@ def render(rows, errors, agents):
                           html.escape(str(_ibc.get("verdict") or "").replace("_", " ").lower())))
         _cel = _lb_by_id.get(s["id"])
         if _bench:
+<<<<<<< HEAD
             _blabel = _bench["benchmark"].replace(" buy-and-hold", "")
             _bex, _bver = _bench["excess_ann_pct"], _bench["verdict"]
             if _cel and _bench["verdict"] != "IS_BENCHMARK":
@@ -6022,12 +7482,36 @@ def render(rows, errors, agents):
                 _bver = "LAGS_BENCHMARK" if _bex < 0 else "BEATS_BENCHMARK"
         lag_html = ("" if not _bench else
                     ("<br><span class='ext'>IS the benchmark - no excess to report</span>"
+=======
+            _blabel = str(_bench.get("benchmark") or "").replace(" buy-and-hold", "")
+            _bex, _bver = _bench.get("excess_ann_pct"), _bench.get("verdict")
+            if _cel and _bver is not None and _bver != "IS_BENCHMARK":
+                _blabel = "buy-and-hold " + str(_cel["baseline_symbol"])
+                _bex = _cel["excess_pct"]
+                _bver = "LAGS_BENCHMARK" if _bex < 0 else "BEATS_BENCHMARK"
+        # A suppressed verdict is a STATUS, not a missing number: the row's class has
+        # no buy-and-hold series (or its panel was absent at run time), and the page
+        # must say which. Printing nothing would let a reader assume a default.
+        lag_html = ("" if not _bench else
+                    (("<br><span class='stale' title='%s'>no class benchmark - verdict "
+                      "suppressed</span>"
+                      % html.escape(str(_bench.get("bench_suppressed")
+                                        or "no class buy-and-hold series for this class")))
+                     if _bver is None else
+                     "<br><span class='ext'>IS the benchmark - no excess to report</span>"
+>>>>>>> origin/main
                      if _bver == "IS_BENCHMARK" else
                      "<br><span class='lag'>LOSES %+.1f%%/yr</span>" % _bench["strat_ann_pct"]
                      if _bench["strat_ann_pct"] <= 0 else
                      "<br><span class='lag'>LAGS %s %+.1f%%/yr</span>" % (_blabel, _bex)
                      if _bver == "LAGS_BENCHMARK" else
+<<<<<<< HEAD
                      "<br><span class='beat'>beats %s %+.1f%%/yr</span>" % (_blabel, _bex)))
+=======
+                     "<br><span class='beat'>beats %s %+.1f%%/yr</span>" % (_blabel, _bex))
+                    # The verdict is about a span that is not otherwise on the row.
+                    + benchmark_window_chip(_bench))
+>>>>>>> origin/main
         evd = s.get("evidence") or {}
         # PF is not always submitted; derive it from the ledger when it is missing so
         # the TL;DR and drill-down never show a dash where the trades allow a number.
@@ -6248,6 +7732,16 @@ def render(rows, errors, agents):
         detail = {
             "id": s["id"], "name": s["name"], "agent": s["agent"],
             "class": s["asset_class"], "status": s["status"], "tier": _label,
+<<<<<<< HEAD
+=======
+            # The DSR travels with the dispersion that set its hurdle, the trade
+            # count and the implementation version, so a reader can reproduce it
+            # and tell which admissible basis it used (docs/DSR_PBO_CONTRACT.md).
+            "dsr": {k: evd.get(k) for k in (
+                "dsr", "dsr_sr0", "dsr_trials", "dsr_basis", "dsr_v", "dsr_sd",
+                "dsr_n", "dsr_impl", "dsr_at_n", "dsr_class", "dsr_class_trials",
+                "dsr_indeterminate", "dsr_gate") if evd.get(k) is not None},
+>>>>>>> origin/main
             "side": s["side"], "rule": s["rule"], "falsifier": s["falsifier"],
             "hold": s.get("hold"), "cost_bps_rt": s.get("cost_bps_rt"), "horizon": _hz,
             "required_n": s.get("required_n"), "data_source": s.get("data_source"),
@@ -6296,8 +7790,11 @@ def render(rows, errors, agents):
             "code_path": s.get("code_path"), "code_ok": code_ok,
             "n_clusters": evd.get("n_clusters"), "t_iid": evd.get("t_iid"),
             "t_source": evd.get("t_source"), "design_effect": evd.get("design_effect"),
+<<<<<<< HEAD
             "distinct_entry_dates": evd.get("distinct_entry_dates"),
             "t_iid_suppressed": evd.get("t_iid_suppressed"),
+=======
+>>>>>>> origin/main
             "falsifier_state": s.get("falsifier_state"),
             "falsifier_caveat": s.get("falsifier_caveat"),
             "falsifier_source": s.get("falsifier_source"),
@@ -6348,6 +7845,7 @@ def render(rows, errors, agents):
         else:
             dd_cell = ("<a class='ddlink' href='drilldown_v4.html#%s' title='drilldown v4 - code_path owner: %s (no local code_path)'>v4 &#10548; %s</a>"
                        % (html.escape(_dd_id, quote=True), _dd_owner, _dd_owner))
+<<<<<<< HEAD
         trs.append(
             "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
             " data-hz='{hz}' data-stamp='{ds}'"
@@ -6355,6 +7853,18 @@ def render(rows, errors, agents):
             "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
             "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}{conf}</td><td class='prov {pcls}'>{prov}</td>"
             "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td><td class='num'>{wr}</td>"
+=======
+        _bk = _bench or {}
+        _bann = _bk.get("bench_ann_pct")
+        trs.append(
+            "<tr class='row' data-cls='{cls}' data-agent='{ag}' data-status='{st}' data-trackable='{tk}'"
+            " data-hz='{hz}' data-stamp='{ds}'"
+            " data-n='{nv}' data-mean='{meanv}' data-gross='{gv}' data-t='{tv}' data-pf='{pfv}' data-wr='{wrv}' data-rank='{rk}'"
+            " data-bser='{bserv}' data-bann='{bannv}' data-bwin='{bwinv}' data-name='{namea}' data-detail='{detail}' data-q='{q}'>"
+            "<td>{cls}</td><td>{ag}</td><td><b>{name}</b> {dup}<br><span class='rule'>{rule}</span></td>"
+            "<td>{side}</td><td>{hzcell}</td><td class='st s-{st}'>{stdisp}{lag}{split}{stale}{flags}{uncertain}{conf}</td><td class='prov {pcls}'>{prov}</td>"
+            "<td class='num'>{n}</td><td class='num'>{gross}</td><td class='num'>{mean}</td><td class='num'>{t}</td><td class='num'>{pf}</td><td class='num'>{wr}</td>{bcols}"
+>>>>>>> origin/main
             "<td>{src}</td><td class='code'>{code}</td><td class='fals'>{fals}</td>"
             "<td class='why'>{why}</td><td class='dd'>{dd}</td></tr>".format(
                 cls=s["asset_class"], ag=html.escape(str(s["agent"])), st=s["status"],
@@ -6369,6 +7879,13 @@ def render(rows, errors, agents):
                     "date_only" if _stamp_mix["date_only"] else
                     "unknown" if _stamp_mix["unknown"] else "none"),
                 tk=1 if has_ledger(s) else 0, n=n if n is not None else "",
+<<<<<<< HEAD
+=======
+                bcols=bench_cells(_bench),
+                bserv=html.escape(str(_bk.get("bench_series") or ""), quote=True),
+                bannv=(_bann if isinstance(_bann, (int, float)) else ""),
+                bwinv=html.escape(str(_bk.get("window") or ""), quote=True),
+>>>>>>> origin/main
                 uncertain=_uncertain_chip, conf=_conf_chip,
                 gross=gcell, gv=_gmean if _gmean is not None else "",
                 nv=n if n is not None else 0, meanv=mean if isinstance(mean, (int, float)) else "",
@@ -6455,6 +7972,13 @@ def render(rows, errors, agents):
         + "".join(_mrrow(x) for x in _mr) + "</table>")
 
     perf = class_performance(rows)
+<<<<<<< HEAD
+=======
+    # One stated class benchmark per class, with the window its number is measured
+    # over. The per-row bench columns are row-window figures from the same series;
+    # without this line a reader has no way to tell which of the two they are seeing.
+    _class_bench_descs = class_benchmark_descriptors(rows)
+>>>>>>> origin/main
     excluded = sum(1 for s in rows
                    if ((s.get("evidence") or {}).get("n") or 0) > 0 and not has_ledger(s))
     cards = []
@@ -6476,6 +8000,10 @@ def render(rows, errors, agents):
             " &middot; clustered t <b>%s</b></div>"
             "<div class='csub2'>PF <b>%s</b> &middot; capital max DD <b>%s</b>"
             " &middot; %s legs open on average (max %s)</div>"
+<<<<<<< HEAD
+=======
+            "%s"
+>>>>>>> origin/main
             "<div class='csub2'>%d/%d strategies with closed trades"
             " &mdash; %d baseline row(s) excluded%s</div></div>" % (
                 c, c, tone, ("%+.2f%%" % m) if m is not None else "&mdash;",
@@ -6487,6 +8015,10 @@ def render(rows, errors, agents):
                 ("%.1f%%" % _dd) if _dd is not None else "&mdash;",
                 ("%.1f" % _legs) if _legs is not None else "&mdash;",
                 ("%d" % _ml) if _ml is not None else "&mdash;",
+<<<<<<< HEAD
+=======
+                class_benchmark_cell(_class_bench_descs.get(c)),
+>>>>>>> origin/main
                 d["with_closed_evidence"], d["strategies"],
                 d.get("baselines_excluded") or 0,
                 ((" &middot; %d duplicate fill(s) removed"
@@ -6825,7 +8357,14 @@ def render(rows, errors, agents):
                  "DSR &lt; %.2f against %d trials and were demoted out of the ranking; "
                  "%d of those straddle the threshold when V is the same-asset-class "
                  "trial count instead of the whole board, and are labelled "
+<<<<<<< HEAD
                  "INDETERMINATE rather than counted as a measured fail. "
+=======
+                 "INDETERMINATE rather than counted as a measured fail. Every "
+                 "published DSR prints its dispersion V_row = 1/n, its trade count n "
+                 "and its implementation version (dsr-v2.0.0), and the promotion gate "
+                 "binds both N=110 and N=296 rather than whichever count is friendlier. "
+>>>>>>> origin/main
                  "%d of %d published row(s) carry trades and therefore contribute a "
                  "null draw, so the count above is a FLOOR: variants this pipeline "
                  "has discarded are not visible to it, and the hurdle can only be "
@@ -6939,9 +8478,18 @@ def render(rows, errors, agents):
         _pred += "This is a <b>conditional</b> rule over a fixed holding period, not a price target. "
         if isinstance((top.get("benchmark") or {}).get("strat_ann_pct"), (int, float)):
             _bk = top["benchmark"]
+<<<<<<< HEAD
             _pred += ("Annualised over its own window: <b>%+.1f%%/yr</b> vs %s <b>%+.1f%%/yr</b> (%s). "
                       % (_bk["strat_ann_pct"], html.escape(str(_bk.get("benchmark"))),
                          _bk.get("bench_ann_pct") or 0.0, _bk.get("verdict")))
+=======
+            # The window and the compounding method belong INSIDE this sentence.
+            # "Annualised over its own window" with no window is unfalsifiable and
+            # made 33 different SPY values on one page look like one benchmark;
+            # a suppressed verdict never prints a 0.0 baseline (that would read as
+            # "matched the benchmark"), which bench_sentence_html already handles.
+            _pred += bench_sentence_html(_bk)
+>>>>>>> origin/main
         if tev.get("t_overlap") is not None:
             _pred += ("<b>Overlapping holds:</b> %s legs on distinct entry dates but a %sd hold, "
                       "so consecutive legs are the same bet. Non-overlapping t is <b>%s</b> "
@@ -7299,6 +8847,12 @@ th{background:#21262d;position:sticky;top:0}
 .lbtab{border-collapse:collapse;font-size:.78rem;margin-top:6px}.lbtab td,.lbtab th{border:1px solid #30363d;padding:4px 8px}.lbtab .beat{color:#3fb950}.lbtab .lag{color:#d29922}.lbtab-flag{color:#f85149;font-size:.7rem}
 .hz{font-size:.76rem}.hzsub{color:#6e7681;font-size:.68rem}
 .lag{color:#d29922;font-size:.7rem}.beat{color:#3fb950;font-size:.7rem}
+<<<<<<< HEAD
+=======
+.bwin{color:#8b949e;font-size:.7rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bser{color:#c9d1d9;font-size:.74rem;white-space:nowrap}
+th .rw{color:#8b949e;font-weight:400;font-size:.66rem}
+>>>>>>> origin/main
 .stale{color:#f85149;font-size:.68rem;font-weight:600}
 .gross{font-variant-numeric:tabular-nums}.gross.neg{color:#f85149}
 .csub{font-size:.76rem;color:#c9d1d9}.csub2{font-size:.7rem;color:#6e7681;margin-top:2px}
@@ -7509,6 +9063,10 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <li><b>n</b> — closed trades, after cost. Not signals, not open positions.</li>
 <li><b>mean net %</b> — average return per closed trade, round-trip cost deducted. <code>+3.900</code> means +3.9% per trade.</li>
 <li><b>t</b> — how many standard errors the mean sits from zero. Below ~2 the mean is indistinguishable from noise; <code>-</code> means n is too small to compute it.</li>
+<<<<<<< HEAD
+=======
+<li><b>bench / bench %/yr / bench window</b> — the buy-and-hold baseline of the row's OWN asset class, its annualised return, and the <b>row window</b> (first entry to last exit) that return is compounded over. This is a per-row figure, not the class benchmark: the same series annualises to a different value on every row (SPY carries 33 distinct values on this page, IWC 8), so two rows quoting different numbers for one series are measured over different spans, not in disagreement.</li>
+>>>>>>> origin/main
 <li><b>data</b> — the feed the rule reads. <b>falsifier</b> — the pre-written condition that kills the strategy. It is set at registration and never edited afterwards.</li>
 </ul>
 <p><b>Current honest state:</b> the hourly scheduler exists as a workflow file but is <b>not deployed</b> (nothing in this session has been pushed), so today's numbers come from manual runs. __CLOSED__ closed trades sit across __WITHEV__ of the __NROWS__ strategies. <b>Ledger tier split (docs/strategy_hub/all_trades.csv, one tier on every row): __BT__ BACKTEST &middot; __PFN__ PAPER_FORWARD &middot; __LPN__ LIVE_PAPER</b> &mdash; __FORW__ forward-or-paper trades in total, so the forward sample this page gates on is __FORW__ and every other number here is a bar replay. That is what the page is supposed to look like on day one.</p>
@@ -7521,10 +9079,18 @@ The 9 mandatory fields are enough to appear. To appear in the per-class strip yo
 <h2 id="library">Strategy Library &mdash; every registered row; click any row for its ledger, math and caveats</h2>
 <div class="eli5"><b>What this page tells you:</b> every registered rule is one row, scored only on its closed trades after fees. The status column says how much proof a rule has earned, and clicking any row shows the math underneath. If a number looks surprising, the tooltips and the glossary explain what it means.</div>
 __TLDR_LIB__
+<<<<<<< HEAD
 <div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. A <b>WINRATE OFF</b> chip applies the same rule to the win rate: a submitted 0-1 fraction is first read as a percentage (28 rows shipped one), and the chip appears only when the rate still differs from the ledger by more than 5 pp. A <b>FILLS UNPRICED</b> / <b>FILLS PARTIAL</b> chip means the submission recorded dates and returns but no fill prices, so the ledger cannot be re-priced trade by trade - prices that arrived under another column name (entry_price, entry_tlt_price, entry_long_px ...) are renamed, not invented, and a multi-leg fill is labelled with its legs instead of being blended into one price. Click any row for its per-symbol math, its span and its benchmark.</div>
 <div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
 <div>__SUMMARY__</div>
 <div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__</div>
+=======
+<div class="fresh"><b>How to read a row:</b> n = closed round trips; mean net % = return per closed trade after the stated round-trip cost (not hourly, not annualised); t = mean / standard error (below ~2 is noise); PF = gross wins / gross losses; win % = share of closed trades that finished positive after cost on the same ledger (dimmed under 30 trades - read it with PF, never alone); window = first to last trade. A <b>HEADLINE OFF</b> chip means the submission published a different mean or PF than this hub recomputes from the same deduplicated per-trade ledger: every number on this page is the ledger recompute, and the chip's tooltip shows both. A <b>WINRATE OFF</b> chip applies the same rule to the win rate: a submitted 0-1 fraction is first read as a percentage (28 rows shipped one), and the chip appears only when the rate still differs from the ledger by more than 5 pp. A <b>FILLS UNPRICED</b> / <b>FILLS PARTIAL</b> chip means the submission recorded dates and returns but no fill prices, so the ledger cannot be re-priced trade by trade - prices that arrived under another column name (entry_price, entry_tlt_price, entry_long_px ...) are renamed, not invented, and a multi-leg fill is labelled with its legs instead of being blended into one price. Click any row for its per-symbol math, its span and its benchmark. <b>bench / bench %/yr / bench window</b> are one claim in three cells: which series the row is judged against, its annualised return, and the span that return is measured over &mdash; the window is printed because the figure is meaningless without it (33 distinct SPY values and 8 distinct IWC values appear on this page, none of them wrong).</div>
+<div class="meta" style="margin-top:6px"><b>Evidence chips:</b> <span class="tt tt-bt">BACKTEST</span> replayed over past bars &middot; <span class="tt tt-fwd">FORWARD</span> paper, marked after the rule was written down &middot; <span class="tt tt-mix">MIXED</span> both (split shown in the chip) &middot; <span class="tt tt-none">no closed trades</span> / <span class="tt tt-none">NOT TRACKABLE</span> = no checkable ledger. Backtest &ne; forward: only forward-tier trades can ever promote a row.</div>
+<div>__SUMMARY__</div>
+<div class="meta" style="margin-top:10px">Per-class closed-trade evidence: net is n-weighted across strategies; t is pooled fixed-effect over disjoint strata, so it is <b>not</b> a per-trade t. PF is gross win / gross loss over the deduplicated class ledger. Capital max DD compounds one equal-weight daily book across the legs open each day &mdash; a hypothetical basket, not an account anyone ran, so treat it as a floor on risk and its return as a ceiling. __EXCL__
+<br><b>Two benchmark numbers, never one:</b> each class card below states the <b>class benchmark</b> once, over the class window. Each row in the library states its own <b>row-window</b> benchmark over the window that row's trades actually span. They differ because the windows differ. A row is only comparable to another row whose bench window matches.</div>
+>>>>>>> origin/main
 <div class="strip">__STRIP__</div>
 __BHLB__
 <div style="margin:10px 0">__CLASSPILLS__ <button class="f" data-c="all">ALL</button></div>
@@ -7556,6 +9122,12 @@ __BHLB__
 <th class="sort" data-k="t" data-t="n"><abbr class="j" title="How many standard errors the mean sits from zero. Below ~2 it is indistinguishable from noise.">t</abbr> (per strategy)</th>
 <th class="sort" data-k="pf" data-t="n"><abbr class="j" title="Profit factor: total wins divided by total losses. 1.2 = 1.20 won per 1.00 lost.">PF</abbr></th>
 <th class="sort" data-k="wr" data-t="n"><abbr class="j" title="Share of this row's closed trades that finished net-positive after the stated round-trip cost, on the same deduplicated ledger as n, mean and PF. Read it WITH PF: a high win % with PF near 1 means many small wins eaten by a few large losses. Rows under 30 trades are dimmed - the rate is arithmetic, not evidence.">win %</abbr></th>
+<<<<<<< HEAD
+=======
+<th class="sort" data-k="bser" data-t="s" title="The buy-and-hold series this row is judged against - its OWN asset class's baseline (PENNY: IWC micro-cap, CRYPTO: BTC, BOND: TLT, EQUITY/ETF: SPY, FUTURES: ES=F, FOREX: EUR/USD, COMMODITY: GLD). Rows with no closed trades or no class series show a dash.">bench</th>
+<th class="sort" data-k="bann" data-t="n" title="Annualised return of that series over THIS ROW'S OWN window (first entry to last exit) - a row-window figure, NOT the class benchmark. The same series gives a different value on every row: SPY carries 33 distinct values on this page and IWC 8, all correct, because the windows differ. Compare two rows only when their bench window column matches.">bench %/yr <span class="rw">row-window</span></th>
+<th class="sort" data-k="bwin" data-t="s" title="The first-entry to last-exit span the annualised benchmark above is compounded over. This is what makes the figure reproducible and what stops two different values for the same series from reading as a contradiction.">bench window</th>
+>>>>>>> origin/main
 <th data-adv="1" title="The feed the rule reads">data</th>
 <th data-adv="1" title="Repo-relative source file implementing this rule">code</th>
 <th data-adv="1"><abbr class="j" title="The pre-written condition that kills the strategy. Set at registration, never edited afterwards.">falsifier</abbr></th>
@@ -7567,7 +9139,11 @@ __BHLB__
 (function(){
   const tb=document.querySelector('#hub tbody');
   const rows=()=>[...tb.querySelectorAll('tr.row')];
+<<<<<<< HEAD
   const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='wr'||k==='rank'||k==='gross';
+=======
+  const num=k=>k==='n'||k==='mean'||k==='t'||k==='pf'||k==='wr'||k==='rank'||k==='gross'||k==='bann';
+>>>>>>> origin/main
   let classFilter='all', hzFilter='all', stampFilter='all', sortKey='', sortDir=1, q='';
 
   function show(r){
@@ -7644,7 +9220,19 @@ __NAV_JS__
     if(d.ladder){h+=k('ladder (recomputed)',d.status==='RETIRED'?'ladder would say '+d.ladder+'; RETIRED overrides it because the ledger stopped over 2 years ago':(d.ladder===d.status?d.ladder+' - agrees with the status column':d.ladder+' - differs from the status column ('+d.status+')'));}
     h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
+<<<<<<< HEAD
     if(d.n_clusters){var _ti=(d.t_iid==null?(d.t_iid_suppressed?'withheld':\'n/a'):d.t_iid+' trade-level');h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+(d.t==null?'n/a':d.t)+' clustered vs '+_ti);}
+=======
+    if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
+    if(d.dsr&&d.dsr.dsr!=null){
+      var _at=d.dsr.dsr_at_n||{}, _g=d.dsr.dsr_gate;
+      var _t='probability the edge survives deflation for '+d.dsr.dsr_trials+' trials: '+d.dsr.dsr+' (hurdle 0.95'+(d.dsr.dsr_basis?', '+d.dsr.dsr_basis:'')+(d.dsr.dsr_n!=null?', n '+d.dsr.dsr_n:'')+')';
+      if(_at['296']!=null){_t+='; at the promotion gate denominator N=296 it reads '+_at['296'];}
+      if(_at['110']!=null){_t+=' (N=110: '+_at['110']+')';}
+      h+='<div><span class="k">DSR</span>'+esc(_t)+(_g?(' <span class="stale">GATE FAIL at N='+esc(_g.n)+': '+esc(_g.dsr)+' below '+esc(_g.hurdle)+'</span>'):'')+'</div>';
+      if(_g&&_g.note){h+='<div><span class="k">DSR gate</span>'+esc(_g.note)+'</div>';}
+    }
+>>>>>>> origin/main
     if(d.winrate_pct!=null){h+=k('win rate',d.winrate_pct+'% of '+d.n+' ledger trades win net of cost'+(d.headline_winrate_pct!=null?(' - the submitted '+d.headline_winrate_pct+'% is withdrawn: '+d.winrate_note):''));}
     if(d.leverage_note){h+='<div><span class="k">leverage</span><span class="stale">'+esc(d.leverage_note)+'</span></div>';}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
@@ -7837,6 +9425,24 @@ def _write_drilldown_v4(rows):
             code_html = "<span class='meta'>%s (not in this repo)</span>" % html.escape(cp)
         else:
             code_html = "<span class='meta'>none supplied</span>"
+<<<<<<< HEAD
+=======
+        _ev = s.get("evidence") or {}
+        _dsr = _ev.get("dsr")
+        dsr_html = ""
+        if _dsr is not None:
+            _at = _ev.get("dsr_at_n") or {}
+            _gate = _ev.get("dsr_gate")
+            _parts = ["DSR <b>%s</b> at %s trials (hurdle 0.95)"
+                      % (_dsr, _ev.get("dsr_trials") or "?")]
+            if _at.get("296") is not None:
+                _parts.append("N=296 reads <b>%s</b>" % _at["296"])
+            if _gate:
+                _parts.append("<b style='color:#f85149'>GATE FAIL</b> at N=%s: %s "
+                              "below %s" % (_gate.get("n"), _gate.get("dsr"),
+                                            _gate.get("hurdle")))
+            dsr_html = "<div class='meta'>%s</div>" % "; ".join(_parts)
+>>>>>>> origin/main
         cards.append(
             "<div class='card' id='%s'><h3>%s <span class='cls'>%s</span></h3>"
             "<div class='kpis2'>"
@@ -7844,7 +9450,11 @@ def _write_drilldown_v4(rows):
             "<div>status <b>%s</b></div><div>side <b>%s</b></div>"
             "<div>data <b>%s</b></div><div>asset class <b>%s</b></div>"
             "</div><div class='meta' style='margin:6px 0'>code_path: %s</div>"
+<<<<<<< HEAD
             "<div class='meta'>rule: %s</div>"
+=======
+            "<div class='meta'>rule: %s</div>%s"
+>>>>>>> origin/main
             "<div class='meta' style='margin-top:8px'>drilldown v4 &mdash; generated by tools/strategy_hub.py; same data as strategies.html, presentation only.</div>"
             "</div>"
             % (sid, html.escape(str(s.get("name") or "?")),
@@ -7853,7 +9463,11 @@ def _write_drilldown_v4(rows):
                html.escape(str(s.get("side") or "")),
                html.escape(str(s.get("data_source") or "")),
                html.escape(str(s.get("asset_class") or "")),
+<<<<<<< HEAD
                code_html, html.escape(str(s.get("rule") or ""))[:300]))
+=======
+               code_html, html.escape(str(s.get("rule") or ""))[:300], dsr_html))
+>>>>>>> origin/main
     page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
 <title>Strategy Hub — Drilldown v4</title>
 <style>
@@ -7877,6 +9491,33 @@ a{color:#58a6ff}
     _write_atomic(os.path.join(HUB, "drilldown_v4.html"), page)
 
 
+<<<<<<< HEAD
+=======
+def _class_performance_summary(payload):
+    """payload["class_performance"] with the per-class benchmark identity attached.
+
+    The class block is where a reader looks for "measured against what", and it
+    used to publish only pooled statistics while the series lived in
+    strategies_hub.json. The pool keeps owning the class numbers; the identity
+    and the stated annualised basis come from class_benchmark_descriptors().
+    """
+    descs = class_benchmark_descriptors(payload.get("strategies") or [])
+    out = {}
+    for cls, rec in (payload.get("class_performance") or {}).items():
+        rec = dict(rec)
+        desc = descs.get(cls)
+        if desc is None:
+            desc = {"series": None, "label": "no class benchmark available",
+                    "reason": ("class %s has no entry in tools/class_benchmarks.json "
+                               "- declare its benchmark before publishing it" % cls),
+                    "rows_with_verdict": 0, "rows_suppressed": 0,
+                    "rows_without_window": 0}
+        rec["benchmark"] = desc
+        out[cls] = rec
+    return out
+
+
+>>>>>>> origin/main
 def write_units_summary(payload):
     """A machine-readable summary that carries the unit of every field.
 
@@ -7980,6 +9621,19 @@ def write_units_summary(payload):
                 "meaning": "round-trip cost already deducted from mean_net_pct_per_trade"},
             "ladder_recomputed": {"unit": "status",
                 "meaning": "the published ladder re-applied to this row's own evidence"},
+<<<<<<< HEAD
+=======
+            "class_performance.benchmark": {"unit": "object",
+                "meaning": "the buy-and-hold series this class is judged against: series/label from tools/class_benchmarks.json; series is null with a reason when the class has no defensible series"},
+            "class_performance.benchmark.ann_pct": {"unit": "percent per year",
+                "meaning": "annualised return of the class's buy-and-hold panel over benchmark.ann_window; this is the BENCHMARK's return, not the class's own (see class_performance.capital_ann_return_pct); null when no honest basis exists"},
+            "class_performance.benchmark.ann_window": {"unit": "date span",
+                "meaning": "the prices benchmark.ann_pct was computed from; it can differ from benchmark.window when the panel starts later or ends earlier"},
+            "class_performance.benchmark.rows_with_verdict": {"unit": "count",
+                "meaning": "rows in this class that carry a benchmark verdict"},
+            "class_performance.benchmark.rows_suppressed": {"unit": "count",
+                "meaning": "rows whose class has no buy-and-hold series, so the verdict is suppressed"},
+>>>>>>> origin/main
             "quarantined": {"unit": "boolean",
                 "meaning": "true when the row failed price identity; retained for audit, never as evidence"},
             "counts_as_evidence": {"unit": "boolean",
@@ -7992,7 +9646,11 @@ def write_units_summary(payload):
                 "meaning": "when the quarantine was decided"},
         },
         "counts": payload["status_counts"],
+<<<<<<< HEAD
         "class_performance": payload["class_performance"],
+=======
+        "class_performance": _class_performance_summary(payload),
+>>>>>>> origin/main
         "rows": rows,
     }
     _write_atomic(os.path.join(HUB, "strategies.json"),
@@ -8132,6 +9790,7 @@ def apply_measured_ledgers(rows):
     return rows
 
 
+<<<<<<< HEAD
 def recompute_status_from_ledger(r):
     """Re-apply the ladder to a row that gained its ledger AFTER ingest ran.
 
@@ -8186,6 +9845,8 @@ def recompute_status_from_ledger(r):
     r["status_source"] = "computed from ledger (attached after ingest)"
 
 
+=======
+>>>>>>> origin/main
 STALE_FLAG_DAYS = 365      # chip on the row, still ranked
 STALE_RETIRE_DAYS = 730    # no closed trade in 2 years: not current evidence
 
@@ -8536,8 +10197,11 @@ def apply_evidence_hygiene(rows):
             ev["mean_net_pct"] = None
             ev["t"] = None
             ev["pf"] = None
+<<<<<<< HEAD
             # A rejected ledger publishes no significance number, legacy or not.
             ev.pop("t_stat", None)
+=======
+>>>>>>> origin/main
             ev["rejected_reason"] = ("placeholder ledger: %d identical trades, no "
                                      "variance to test" % len(nets))
             r["evidence"] = ev
@@ -8936,6 +10600,7 @@ def main():
     rows, errors, agents = ingest()
     rows = pin_data_snapshots(rows)
     rows = apply_measured_ledgers(rows)
+<<<<<<< HEAD
     # A row that arrives from a submission never went through ingest's ladder pass,
     # so status_source is unset even after a ledger is merged onto it. Re-ladder
     # exactly those; anything ingest already computed is left alone.
@@ -8946,6 +10611,15 @@ def main():
             _reladdered += 1
     if _reladdered:
         print("reladdered %d row(s) whose ledger arrived after ingest" % _reladdered)
+=======
+    # Every ledger this build can merge has arrived by here: apply_measured_ledgers()
+    # attaches the measured n=0 ledgers just above, and the board-wide pass at the
+    # end of this function re-ladders every row that carries trades. A per-row
+    # re-ladder at this point was dead code - 0 rows ever met its guard, and the
+    # final pass would have overwritten its verdict from the same ledger anyway.
+    # A new ledger source must attach its trades BEFORE that pass, not add a second
+    # ladder of its own (tests/test_hub_status_exits.py locks this shape in).
+>>>>>>> origin/main
     # ACCUMULATING is defined as "has closed trades, n<30". A row with n=0 cannot
     # be accumulating; control_spy_index_sleeve shipped that label from its
     # submission and would have sat there claiming a sample it never had.
@@ -8960,12 +10634,22 @@ def main():
             _obs += 1
     if _obs:
         print("moved %d row(s) with n=0 to OBSERVE" % _obs)
+<<<<<<< HEAD
     # Final board-wide pass, after every ledger merge. The ingest pass and the
+=======
+    # The ONLY post-merge ladder: every ledger this build can attach has arrived
+    # by here (apply_measured_ledgers() is the last merge). The ingest pass and the
+>>>>>>> origin/main
     # measured-ledger pass each saw a different subset, so the last laddered rows
     # were graded against a hurdle computed from fewer hypotheses than the board
     # actually tests. Running once over all rows fixes the count and re-grades
     # those rows. Idempotent: same evidence in, same status out. Runs before
+<<<<<<< HEAD
     # hygiene/falsifiers so their demotions still win.
+=======
+    # hygiene/falsifiers so their demotions still win. There is no per-row
+    # re-ladder: this pass reads the merged evidence for every row that has it.
+>>>>>>> origin/main
     reclassify_from_trades(rows)
     print("multiplicity: %d hypothesis row(s), hurdle t>=%.2f"
           % (TRIAL_COUNT, max(3.0, trial_hurdle(TRIAL_COUNT))))
@@ -9065,6 +10749,12 @@ def main():
         for _s in counted:
             _s["benchmark"] = benchmark_vs_spy(_s)
             _s["horizon"] = horizon_of(_s)
+<<<<<<< HEAD
+=======
+        for _p in class_benchmark_gate(counted):
+            print("ERROR", _p)
+            errors.append(_p)
+>>>>>>> origin/main
         apply_falsifier_defaults(counted)
         apply_falsifiers(counted)
         unfalsifiable = [s for s in counted

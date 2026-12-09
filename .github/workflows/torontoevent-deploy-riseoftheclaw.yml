@@ -6,6 +6,7 @@ on:
   schedule:
     - cron: '17/30 * * * *' # Was */15 main scanner at */20 deploys, this just mirrors
   workflow_dispatch:
+<<<<<<< HEAD
   push:
     branches:
       - main
@@ -21,6 +22,24 @@ on:
 
 permissions:
   contents: write
+=======
+  # 2026-12-09: removed redundant `push:` trigger on KIMI_RISEOFTHECLAW/** and tools/**
+  # (641 runs / 2,833 min; every commit triggered cancel-cascade mid-FTP deploys while the
+  # 30-min cron + workflow_dispatch already guarantee freshness).
+
+# Python import path for every step in this workflow.
+# `python <subdir>/script.py` puts ONLY that subdir on sys.path, so a top-level
+# `import transaction_costs` (the module lives in alpha_engine/) raised
+# ModuleNotFoundError, live_scanner caught it, and each run silently fell back to
+# the 0.7% default cost model while still reporting success -- 50 such swallowed
+# failures across the four deploy workflows (tracker module_not_found findings,
+# 2026-12-08). Publishing the repo root and alpha_engine here fixes it for the
+# whole job instead of per-script sys.path patching.
+env:
+  PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/alpha_engine
+permissions:
+  contents: read
+>>>>>>> origin/main
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,10 +52,16 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+>>>>>>> origin/main
 
       - name: Fix broken submodule entry
         run: |
@@ -45,10 +70,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'

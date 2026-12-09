@@ -115,6 +115,9 @@ def _save_json(path: Path, data):
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 
 def _quarantine_identity_conflicts(rows):
     """Drop+record closed-pick rows whose id names another instrument. Fail-soft.
@@ -132,8 +135,11 @@ def _quarantine_identity_conflicts(rows):
         print(f"  [ROW_IDENTITY] WARNING: guard failed ({exc}); rows untouched")
         return rows
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 # ---------------------------------------------------------------------------
 # Symbol normalization
 # ---------------------------------------------------------------------------
@@ -756,12 +762,18 @@ def force_close_all(dry_run: bool = False) -> dict:
                 seen_closed_ids.add(pid)
             deduped_closed.append(p)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         # t_e3de3c8c: a row whose id embeds a symbol (iso_<src>_<SYM>_<digits>,
         # <system>::<SYM>::<stamp>) must not carry another instrument's payload.
         # Quarantine instead of publishing a chimera (fail-soft).
         deduped_closed = _quarantine_identity_conflicts(deduped_closed)
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         _save_json(CLOSED_PICKS_FILE, deduped_closed)
         print(f"  Saved {len(deduped_closed)} total closed picks "
               f"(+{len(newly_closed)} new)")

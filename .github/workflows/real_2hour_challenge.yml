@@ -7,6 +7,15 @@ on:
 permissions:
   contents: write
 
+<<<<<<< HEAD
+=======
+env:
+  # 2026-12-08: these scripts import the repo-root `shared` / `audit_trail` packages.
+  # Root-level scripts already get the checkout root as sys.path[0]; pin it explicitly
+  # so the step keeps resolving if the script or the invocation ever moves.
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -19,19 +28,27 @@ jobs:
     steps:
     - name: Checkout code
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 =======
       uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+>>>>>>> origin/main
       with:
         token: ${{ secrets.GH_PAT || github.token }}
       
     - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/setup-python@v7
 =======
       uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/setup-python@v7
+>>>>>>> origin/main
       with:
         update-environment: true
         python-version: '3.11'

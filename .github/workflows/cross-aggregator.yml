@@ -2,7 +2,11 @@ name: Cross-System Signal Aggregator
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '40,10 * * * *' # Every 30 min (was */10 sources update every 15-20min)
+=======
+    - cron: '31,1 * * * *' # Every 30 min (was */10 sources update every 15-20min)
+>>>>>>> origin/main
   workflow_dispatch: # Manual trigger
 
 env:
@@ -14,6 +18,9 @@ permissions:
 concurrency:
   group: cross-system-signal-aggregator
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Writer: the scheduled run commits aggregated_picks.json. Cancelling a peer
   # mid-commit loses that data, so the running run must never be killed.
   # 2026-12-08 CORRECTION: "queue instead of keeping only the freshest run" was
@@ -24,10 +31,13 @@ concurrency:
   # guaranteed).
   cancel-in-progress: false
   queue: max
+<<<<<<< HEAD
 =======
   # Keep only the freshest scheduled run so a hung run does not block the pipeline.
   cancel-in-progress: ${{ github.event_name == 'schedule' }}
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 jobs:
   aggregate:
@@ -36,10 +46,14 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -50,10 +64,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -82,11 +100,20 @@ jobs:
           python -m cross_aggregation.super_signal || echo "Super Signal detection failed (non-fatal)"
 
       - name: Send Discord consensus alert
+<<<<<<< HEAD
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
           DISCORD_WEBHOOK_DNA_MASTER: ${{ secrets.DISCORD_WEBHOOK_DNA_MASTER }}
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
+          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK_URL" ]; then
             echo "Sending Discord consensus alert (with classification routing)..."
@@ -97,8 +124,13 @@ jobs:
 
       - name: Send FreshPicks for consensus picks
         env:
+<<<<<<< HEAD
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+=======
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             echo "Sending consensus picks to #fresh-picks..."
@@ -232,8 +264,13 @@ jobs:
 
       - name: DNA Master Picks check exits
         env:
+<<<<<<< HEAD
           DISCORD_WEBHOOK_DNA_MASTER: ${{ secrets.DISCORD_WEBHOOK_DNA_MASTER }}
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+=======
+          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+>>>>>>> origin/main
         run: |
           echo "Checking DNA Master Picks TP/SL exits..."
           python -m cross_aggregation.dna_master_tracker || echo "DNA Master tracker failed (non-fatal)"
@@ -260,7 +297,10 @@ jobs:
             git commit -m "Cross-system aggregation $(date -u +'%Y-%m-%d %H:%M UTC') [skip ci]"
             push_ok=false
             for i in 1 2 3 4 5; do
+<<<<<<< HEAD
               git pull --rebase "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" main 2>/dev/null || true
+=======
+>>>>>>> origin/main
               if bash .github/scripts/safe_push.sh "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"; then
                 echo "Push succeeded on attempt $i"
                 push_ok=true
@@ -278,9 +318,15 @@ jobs:
           fi
 
       - name: Notify sandbox on failure
+<<<<<<< HEAD
         if: failure()
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
+        env:
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK_SANDBOX" ]; then
             curl -s -H "Content-Type: application/json" -d "{

@@ -39,15 +39,21 @@ name: UEPS Value Screener Weekly
 concurrency:
   # Mirrors the PR #436 split-concurrency pattern from audit-dashboard.yml.
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Dead expression: this workflow declares no push trigger, so
   # `github.event_name == 'push'` was always false. Pinned to the literal.
   group: ueps-value-screener-${{ github.event_name == 'push' && 'push' || 'cron' }}
   cancel-in-progress: false
+<<<<<<< HEAD
 =======
   # Push events (none expected here, but defensive) auto-cancel; cron queues.
   group: ueps-value-screener-${{ github.event_name == 'push' && 'push' || 'cron' }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 permissions:
   contents: read
@@ -68,10 +74,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           # UEPS workflow invariant (tests/test_ueps_workflow_yaml.py) requires fetch-depth: 0;
           # filter: blob:none keeps partial-clone speed without downloading 19 GiB pack history.
@@ -80,10 +90,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 

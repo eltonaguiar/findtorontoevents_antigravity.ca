@@ -16,12 +16,18 @@ on:
 concurrency:
   group: commodities-agent
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 permissions:
   contents: write
@@ -35,19 +41,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.12'
           update-environment: true
@@ -93,7 +107,11 @@ jobs:
           print(f"Fetching data for {len(COMMODITY_SYMBOLS)} commodity symbols...")
           data = {}
           # Also fetch DXY (USD strength) — commodities inversely correlated with USD
+<<<<<<< HEAD
           for sym in list(COMMODITY_SYMBOLS.keys()) + ["DX=F", "^VIX"]:
+=======
+          for sym in list(COMMODITY_SYMBOLS.keys()) + ["DX-Y.NYB", "^VIX"]:
+>>>>>>> origin/main
               try:
                   df = yf.Ticker(sym).history(period="1y")
                   if not df.empty:
@@ -135,7 +153,11 @@ jobs:
           perf_note = "Live WR: 55.6% (10/18 closed), PF 1.06, +0.86% PnL — ONLY profitable non-crypto category"
 
           # ── fail-open guard: distinguish data-fetch failure from real-empty market ──
+<<<<<<< HEAD
           _universe = list(COMMODITY_SYMBOLS.keys()) + ["DX=F", "^VIX"]
+=======
+          _universe = list(COMMODITY_SYMBOLS.keys()) + ["DX-Y.NYB", "^VIX"]
+>>>>>>> origin/main
           _loaded = len(data)
           _requested = max(1, len(_universe))
           _ratio = _loaded / _requested

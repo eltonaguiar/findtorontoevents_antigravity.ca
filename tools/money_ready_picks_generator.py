@@ -288,9 +288,13 @@ def analyze_edge(symbol_data, fundamentals, prices, tournament):
     losses = symbol_data["losses"]
     win_pnl = symbol_data["win_pnl"]
 <<<<<<< HEAD
+<<<<<<< HEAD
     symbol = symbol_data.get("symbol", "")
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    symbol = symbol_data.get("symbol", "")
+>>>>>>> origin/main
     loss_pnl = symbol_data["loss_pnl"]
     pnl_list = symbol_data["pnl_list"]
     asset_class = symbol_data["asset_class"]

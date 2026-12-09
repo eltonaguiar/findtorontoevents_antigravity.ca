@@ -50,11 +50,22 @@ except ImportError:
 # reports/stocks_7_equity_mistag_investigation_2026-05-31.md).
 try:
     from alpha_engine.config import detect_asset_class as _detect_asset_class
+<<<<<<< HEAD
 except ImportError:
     try:
         from config import detect_asset_class as _detect_asset_class  # type: ignore
     except ImportError:
         _detect_asset_class = None  # type: ignore
+=======
+    from alpha_engine.asset_class import asset_class_from_symbol as _asset_class_from_symbol
+except ImportError:
+    try:
+        from config import detect_asset_class as _detect_asset_class  # type: ignore
+        from asset_class import asset_class_from_symbol as _asset_class_from_symbol  # type: ignore
+    except ImportError:
+        _detect_asset_class = None  # type: ignore
+        _asset_class_from_symbol = None  # type: ignore
+>>>>>>> origin/main
 
 # 1bp = 0.01 percentage points. Tolerance widened slightly to absorb
 # float-rounding on the upstream side (it persists pnl rounded to 4 decimals).
@@ -610,6 +621,7 @@ def pick_to_row(pick):
                 raw_cat = _det
         # else: leave empty — caller knows their pick is unclassifiable
 
+<<<<<<< HEAD
     # STOCKS #7 defense-in-depth (2026-05-31): if the upstream raw_cat is
     # "crypto" but the symbol classifier disagrees (e.g. AAPL came in tagged
     # crypto from a buggy producer), override raw_cat with the classifier
@@ -620,6 +632,26 @@ def pick_to_row(pick):
         sym_check = str(pick.get("symbol") or "").upper()
         if sym_check:
             detected = _detect_asset_class(sym_check)
+=======
+    # STOCKS #7 defense-in-depth (2026-05-31): CRYPTO is the one upstream
+    # label that a symbol can conclusively disprove. Use asset_class_from_symbol
+    # (which returns UNKNOWN for ambiguous bare crypto tickers) rather than the
+    # broader config classifier, which guesses single bare alpha tickers are
+    # equities. Honour the veto whether the producer put CRYPTO in `category`
+    # or in the fallback `asset_class` field.
+    if raw_cat == "crypto" and _asset_class_from_symbol is not None:
+        sym_check = str(pick.get("symbol") or "").upper()
+        if sym_check:
+            detected = _asset_class_from_symbol(sym_check)
+            # Preserve the historical plain-ticker equity veto. This fallback
+            # matters only after a pick explicitly claimed CRYPTO; unlabelled
+            # picks still use the inference path above, and proven crypto suffix
+            # formats are classified before reaching this branch.
+            if detected == "unknown" and _detect_asset_class is not None:
+                broad_detected = _detect_asset_class(sym_check)
+                if broad_detected == "equity":
+                    detected = "equity"
+>>>>>>> origin/main
             if detected and detected not in ("crypto", "unknown"):
                 logger.warning(
                     "STOCKS#7 mistag override: pick %s symbol=%s upstream "
@@ -633,8 +665,14 @@ def pick_to_row(pick):
                 raw_cat = detected
 
     # Canonical CRYPTO bucket for pf_registry / forward n trackers (2026-06-06).
+<<<<<<< HEAD
     _ac_upper = str(pick.get("asset_class") or "").upper().strip()
     if _ac_upper == "CRYPTO" or raw_cat == "crypto":
+=======
+    # Re-read only the already-selected category; a separate stale asset_class
+    # must not re-overwrite a symbol-corrected label above.
+    if raw_cat == "crypto":
+>>>>>>> origin/main
         raw_cat = "CRYPTO"
 
     # 2026-06-11 — INCIDENT_OVERALL#88: category alias normalization at the

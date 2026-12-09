@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 
 env:
+<<<<<<< HEAD
+=======
+  PYTHONPATH: ${{ github.workspace }}  # repo root on sys.path for `python pkg/script.py` steps
+>>>>>>> origin/main
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -23,10 +27,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           # secrets.GITHUB_TOKEN is not defined  use github.token or PAT for push
           token: ${{ secrets.GH_PAT || github.token }}
@@ -35,10 +43,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -46,10 +58,14 @@ jobs:
 
       - name: Install dependencies
 <<<<<<< HEAD
+<<<<<<< HEAD
         run: pip install pymysql requests
 =======
         run: pip install pymysql
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        run: pip install pymysql requests
+>>>>>>> origin/main
 
       - name: Track existing picks (TP/SL/time exits)
         run: |
@@ -73,8 +89,14 @@ jobs:
           python NOW.py
 
       - name: Send FreshPicks to Discord
+<<<<<<< HEAD
         env:
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
+        env:
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ] && [ -f "rapid_fire_data/active_picks.json" ]; then
             python3 -c "

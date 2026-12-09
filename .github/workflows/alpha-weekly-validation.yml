@@ -27,26 +27,38 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
           cache: 'pip'
 
       - name: Install dependencies
+<<<<<<< HEAD
         run: pip install yfinance pandas numpy scikit-learn requests
+=======
+        run: pip install yfinance pandas numpy scikit-learn requests pymysql
+>>>>>>> origin/main
 
       - name: Run Risk Metrics (Sortino + Realistic Sharpe + IC)
         env:
@@ -89,7 +101,10 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m "Weekly validation: risk metrics + IC + rolling walk-forward [skip ci]"
+<<<<<<< HEAD
             git pull --rebase origin main
+=======
+>>>>>>> origin/main
             bash .github/scripts/safe_push.sh
           fi
 

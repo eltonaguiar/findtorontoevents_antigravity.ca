@@ -26,16 +26,22 @@ jobs:
     
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       # No checkout: this job only prints `wsl -l -v` output and never reads the
       # repo. The checkout was the only failure: run 48072872087 died with
       # "unable to create file final_2026_11_14/.../PF5_recent_files_merge_plan.md:
       # Filename too long" because Windows runners still enforce MAX_PATH and this
       # tree has 52k files with deep paths.
+<<<<<<< HEAD
 =======
       - name: Checkout
         uses: actions/checkout@v6
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
       - name: Manage WSL Runner
         shell: powershell
         run: |
@@ -49,6 +55,9 @@ jobs:
           Write-Host "   or executed locally with: gh workflow run wsl-runner-manager.yml -f action=$action" -ForegroundColor Yellow
           
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           # Check WSL status.
           # Run 48159751220 failed here with exit code 1 and no explanation: the
           # last command in the block was the bare `wsl -l -v`, so on a hosted
@@ -66,12 +75,15 @@ jobs:
             exit 0
           }
           Write-Host "WSL is available on this runner." -ForegroundColor Green
+<<<<<<< HEAD
 =======
           # Check WSL status
           $wslList = wsl -l -v 2>&1
           Write-Host "`nWSL Status:" -ForegroundColor Cyan
           Write-Host $wslList
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
   check-status:
     runs-on: windows-latest

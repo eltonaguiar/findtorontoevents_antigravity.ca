@@ -8,6 +8,7 @@ ubuntu-latest with no SPY cache — it only reads the hub JSON and compares
 stored values against fixed constants within a 0.10 pp tolerance.
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 Canonical values (from origin/main's fixed generator, full-history class panels):
   HERMES-N07: 8.6 LAGS_BENCHMARK
   PC-09:      10.7 BEATS_BENCHMARK  (IWC micro-cap baseline; SPY before 2026-12-08)
@@ -16,6 +17,12 @@ Canonical values (from origin/main's fixed generator, full-history SPY cache):
   HERMES-N07: 8.6 LAGS_BENCHMARK
   PC-09:      11.9 LAGS_BENCHMARK
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+Canonical values (from origin/main's fixed generator, full-history class panels):
+  HERMES-N07: 8.6 LAGS_BENCHMARK
+  PC-09:      9.4 BEATS_BENCHMARK  (IWC micro-cap baseline, PRICE-ONLY close; 10.7 was the
+      dividend-adjusted IWC value, which the class-panel fetch cannot reproduce - see below)
+>>>>>>> origin/main
   BOND_TLT_TREND: -0.1 BEATS_BENCHMARK  (TLT price baseline over 2004-01-23..2026-05-07)
       Until 2026-12-06 this read 8.7 LAGS: the TLT panel was missing from the cache, so the
       benchmark silently fell back to SPY. The panel cache was repaired at 2026-12-06 23:00Z and
@@ -25,14 +32,20 @@ Canonical values (from origin/main's fixed generator, full-history SPY cache):
   ETF-SWEEP-1: 9.0 BEATS_BENCHMARK
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 This file is the ONLY authority for those four stamps.  AUTHORITY_CHANGED below
 is the date the canon last moved; `--print-canon` dumps the values and that date
 so a cron prompt or a page quoting an older number is visibly stale instead of
 plausibly current.  Markdown prose is checked against this same dict by
 tools/anchor_prose_check.py (tests/test_anchor_canon_prose.py).
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 A cache-less regen silently falls back to a 10y yfinance series and deflates
 these stamps (e.g. N07 3.6 BEATS instead of 8.6 LAGS).  Exits non-zero on any
 mismatch so a stale hub is refused before it can be committed/deployed.
@@ -40,13 +53,18 @@ mismatch so a stale hub is refused before it can be committed/deployed.
 
 import json
 <<<<<<< HEAD
+<<<<<<< HEAD
 import os
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+import os
+>>>>>>> origin/main
 import sys
 
 CANONICAL = {
     "HERMES-N07": {"bench": 8.6, "verdict": "LAGS_BENCHMARK"},
+<<<<<<< HEAD
 <<<<<<< HEAD
     # 2026-12-08: 10.7 BEATS, not 11.9 LAGS. PC-09 is a PENNY row and PENNY now
     # benchmarks against IWC (micro-cap buy-and-hold) instead of SPY - the equity
@@ -58,6 +76,29 @@ CANONICAL = {
 =======
     "PC-09": {"bench": 11.9, "verdict": "LAGS_BENCHMARK"},
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    # 2026-12-09: 9.4 BEATS, not 10.7. PC-09 is a PENNY row and PENNY benchmarks
+    # against IWC (micro-cap buy-and-hold) instead of SPY - the equity index
+    # flattered a sub-$3 micro-cap rule.
+    #   The pinned 10.7 was minted on 2026-12-08 from an IWC panel fetched with
+    #   yfinance auto_adjust=True (total return, dividends reinvested): its first
+    #   close 2005-08-16 is 39.467827 and the row's own window 2009-12-28..2026-01-30
+    #   compounds to 10.72%/yr. The class-panel refresh that feeds every regen
+    #   (tools/cron_explore_strategies.py) fetches auto_adjust=False - PRICE ONLY -
+    #   and every other published class panel (SPY 43.9375 on 1993-01-29, TLT 81.52
+    #   on 2002-07-30, GLD 44.38 on 2004-11-18, ES_F, EURUSD, BTC) is price-only,
+    #   which is also the basis every strategy's own return is measured on.
+    #   On that basis IWC's first close is 49.84 and the same window compounds to
+    #   9.41%/yr, so the row's 11.2%/yr BEATS by +1.8. 10.7 was therefore not
+    #   reproducible by the pipeline: each regen produced 9.4, this gate refused it,
+    #   and the published hub froze at 2026-12-08T12:15:39Z while runs reported
+    #   success. The panel was re-published price-only and the canon moved here.
+    #   Reproduce: yf.download("IWC", period="max", auto_adjust=False) then
+    #   ((close[2026-01-30] / close[2009-12-28]) ** (365.25/5877) - 1) * 100 = 9.41.
+    #   The verdict is basis-robust (BEATS under both 10.7 and 9.4); only the
+    #   benchmark figure moves, by -1.3 pp/yr = IWC's dividend yield.
+    "PC-09": {"bench": 9.4, "verdict": "BEATS_BENCHMARK"},
+>>>>>>> origin/main
     # 2026-12-06: -0.1 BEATS, not 8.7 LAGS. 8.7 was the SPY fallback mistakenly used for the
     # TLT baseline while the TLT panel was absent; with the panel restored the row benchmarks
     # against TLT itself (hand-checked -0.09%/yr over its own 2004-2026 window).
@@ -66,12 +107,21 @@ CANONICAL = {
 }
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # The date the canon last moved.  Printed on every run and by --print-canon, so a
 # prompt, page or COMS note that quotes a different value can be dated: anything
 # older than this is a SPY-fallback-era stamp, not a competing authority.
 #   2026-12-06  BOND_TLT_TREND: 8.7 LAGS -> -0.1 BEATS (TLT panel restored)
 #   2026-12-08  PC-09:         11.9 LAGS -> 10.7 BEATS (PENNY now benchmarks IWC)
+<<<<<<< HEAD
 AUTHORITY_CHANGED = "2026-12-08"
+=======
+#   2026-12-09  PC-09:         10.7 -> 9.4 (IWC panel basis: dividend-adjusted -> price-only,
+#                                the basis the class-panel fetch and every other class uses)
+AUTHORITY_CHANGED = "2026-12-09"
+>>>>>>> origin/main
 
 TOLERANCE = 0.10  # percentage points
 
@@ -102,11 +152,14 @@ def canon_document():
     }
 
 
+<<<<<<< HEAD
 =======
 TOLERANCE = 0.10  # percentage points
 
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def load_hub(hub_path):
     try:
         with open(hub_path, encoding="utf-8") as f:
@@ -281,6 +334,9 @@ def check_bench_method(hub):
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 MIN_BASELINE_EVIDENCE_N = 25  # a baseline row below this cannot prove a blanking
 EVIDENCE_GATE_IDS = ("BD-02", "BD-04", "BD-08", "BD-10")  # rows the 2026-12-08 regen blanked
 
@@ -366,8 +422,11 @@ def load_baseline(rev, hub_path):
         return None
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def print_table(failures):
     headers = ["Anchor", "Status", "Stored Bench", "Stored Verdict", "Expected Bench", "Expected Verdict"]
     widths = [16, 20, 14, 18, 15, 18]
@@ -393,6 +452,9 @@ def print_table(failures):
 
 def main():
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     if "--print-canon" in sys.argv[1:]:
         # No hub needed: this is the answer to "what is canon, and since when?".
         print(json.dumps(canon_document(), indent=2, sort_keys=True))
@@ -413,11 +475,14 @@ def main():
     print(canon_banner())
     print("A prompt or page quoting any other value is STALE as of {0}, not current."
           .format(AUTHORITY_CHANGED))
+<<<<<<< HEAD
 =======
     hub_path = sys.argv[1] if len(sys.argv) > 1 else "docs/strategy_hub/strategies_hub.json"
     check_am = "--check-ann-method" in sys.argv[1:]
     check_bm = "--check-bench-method" in sys.argv[1:]
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
     hub = load_hub(hub_path)
     failures = check_anchors(hub)
@@ -475,6 +540,9 @@ def main():
             print("ann_method stamp check: OK (all benchmarked rows stamped)")
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     if check_reg:
         if baseline_file:
             try:
@@ -501,8 +569,11 @@ def main():
             else:
                 print("evidence regression check: OK (no committed ledger evidence was blanked)")
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     if not ok:
         print(f"GATE FAILURES DETECTED (anchor mismatches {len(failures)}/{len(CANONICAL)}; "
               "see the check lines above for the failing section)")

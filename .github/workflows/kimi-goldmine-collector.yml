@@ -8,6 +8,12 @@ on:
     - cron: '8 */2 * * *'
   workflow_dispatch:  # Manual trigger
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -22,10 +28,14 @@ jobs:
     steps:
     - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 =======
       uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+>>>>>>> origin/main
       with:
         fetch-depth: 0  # Full history for pull --rebase
         filter: blob:none
@@ -33,10 +43,14 @@ jobs:
       
     - name: Setup PHP
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
 =======
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
+>>>>>>> origin/main
       with:
         php-version: '8.2'
         
@@ -45,6 +59,7 @@ jobs:
       
     - name: Collect Stock Picks
       run: |
+<<<<<<< HEAD
         if ! curl -fsS "https://findtorontoevents.ca/findstocks/portfolio2/api/consolidated_picks.php?limit=100" \
           -o data/goldmine/stock_picks.json; then
 <<<<<<< HEAD
@@ -57,6 +72,40 @@ jobs:
         fi
         python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); json.loads(t) if not t.startswith('<') else open(p,'w').write('{\"consensus_picks\":[]}')"
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        # consolidated_picks.php is gone from the host (HTTP 404, probed
+        # 2026-12-08); findstocks/alpha/latest_picks.json is the live picks feed.
+        if ! curl -fsS "https://findtorontoevents.ca/findstocks/alpha/latest_picks.json" \
+          -o data/goldmine/stock_picks.json; then
+          echo '{"picks":[]}' > data/goldmine/stock_picks.json
+        fi
+        # 2026-12-09: parse-only validation let an upstream SHAPE change through. The feed
+        # returned a bare list of 19 picks at 02:22Z where consumers
+        # (audit_trail/dashboard_generator.py::collect_all_picks) read a dict carrying
+        # "consensus_picks"; the payload build died on .get() of a list and /audit sat four
+        # hours stale. Record the shape on every run and warn when it is not the object form,
+        # so the next change is visible here instead of three steps downstream. Non-blocking
+        # on purpose: an upstream schema change should be noticed, not silently swallowed
+        # and not allowed to stop data collection.
+        python3 - <<'PY'
+        import json, pathlib
+        p = pathlib.Path('data/goldmine/stock_picks.json')
+        t = p.read_text(encoding='utf-8').lstrip()
+        if t.startswith('<'):
+            p.write_text('{"picks":[]}', encoding='utf-8')
+            raise SystemExit(0)
+        d = json.loads(t)
+        if isinstance(d, dict):
+            n = len(d.get('consensus_picks') or d.get('picks') or [])
+            print('goldmine stock picks: object, %d rows, keys=%s' % (n, sorted(d)[:6]))
+        elif isinstance(d, list):
+            print('::warning title=goldmine-shape::stock_picks.json is a bare LIST (%d rows); '
+                  'consumers expect an object with "consensus_picks"' % len(d))
+        else:
+            print('::error title=goldmine-shape::unexpected JSON type %s' % type(d).__name__)
+            raise SystemExit(1)
+        PY
+>>>>>>> origin/main
 
     - name: Collect Meme Coins
       run: |
@@ -80,6 +129,13 @@ jobs:
         <?php
         // Load all collected data
         $stockData = json_decode(file_get_contents('data/goldmine/stock_picks.json') ?: '{}', true);
+<<<<<<< HEAD
+=======
+        // latest_picks.json is a bare list; normalize to the ['picks' => [...]] shape.
+        if (is_array($stockData) && isset($stockData[0])) {
+            $stockData = ['picks' => $stockData];
+        }
+>>>>>>> origin/main
         $memeData = json_decode(file_get_contents('data/goldmine/meme_winners.json') ?: '{}', true);
         $sportsData = json_decode(file_get_contents('data/goldmine/sports_picks.json') ?: '{}', true);
         
@@ -88,12 +144,17 @@ jobs:
         
         // Process stock picks
 <<<<<<< HEAD
+<<<<<<< HEAD
         if (!empty($stockData['consensus_picks'])) {
             foreach ($stockData['consensus_picks'] as $pick) {
 =======
         if (!empty($stockData['picks'])) {
             foreach ($stockData['picks'] as $pick) {
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        if (!empty($stockData['picks'])) {
+            foreach ($stockData['picks'] as $pick) {
+>>>>>>> origin/main
                 $allPicks[] = [
                     'uuid' => 'stock_' . ($pick['id'] ?? uniqid()),
                     'symbol' => $pick['ticker'] ?? $pick['symbol'] ?? 'UNKNOWN',
@@ -197,10 +258,14 @@ jobs:
         
     - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/setup-python@v7
 =======
       uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/setup-python@v7
+>>>>>>> origin/main
       with:
         update-environment: true
         python-version: '3.11'
@@ -223,7 +288,10 @@ jobs:
           git commit -m "Update goldmine data - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
           for i in 1 2 3; do
+<<<<<<< HEAD
             git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
             bash .github/scripts/safe_push.sh && break
             echo "Push attempt $i failed, retrying in 5s..."
             sleep 5

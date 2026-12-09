@@ -294,6 +294,20 @@ def test_workflow_publishes_the_table_and_fails_the_run():
     assert "--table-out docs/strategy_hub/panel_freshness.json" in gate[0]["run"]
     commit = [s for s in steps if s.get("name") == "Commit updates"][0]
     assert "docs/strategy_hub/panel_freshness.json" in commit["run"]
+<<<<<<< HEAD
     verdict = [s for s in steps if "Fail the run" in (s.get("name") or "")]
     assert verdict, "a refusing regen must exit non-zero after the incident is committed"
     assert "freshness_ok" in verdict[0]["run"] and "exit 1" in verdict[0]["run"]
+=======
+    # Select the verdict step by BEHAVIOUR, not by its name. It was renamed to
+    # "Run-level verdict (panel freshness, benchmark window, hub regenerated)" on
+    # 2026-12-09; this assertion then failed with `assert []` even though the step
+    # still exits 1 when freshness_ok is false. A step name is not the contract -
+    # the non-zero exit is - so match on the run body instead.
+    verdict = [s for s in steps
+               if "steps.gate.outputs.freshness_ok" in (s.get("run") or "")]
+    assert verdict, "a refusing regen must exit non-zero after the incident is committed"
+    body = verdict[0]["run"]
+    assert "exit 1" in body, "the verdict step must exit non-zero, not merely warn"
+    assert '!= "true"' in body or "!= 'true'" in body, "it must test the gate output"
+>>>>>>> origin/main

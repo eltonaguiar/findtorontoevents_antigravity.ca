@@ -412,6 +412,9 @@ def save_pick_file(path: Path, picks: list[dict[str, Any]], label: str) -> None:
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def revive_dormant_strategies(
     *,
     mutations_per_parent: int = 8,
@@ -492,8 +495,11 @@ def revive_dormant_strategies(
     return all_picks, summary
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def main() -> int:
     parser = argparse.ArgumentParser(description="Revive dormant high-track-record strategies")
     parser.add_argument("--min-trades", type=int, default=5)

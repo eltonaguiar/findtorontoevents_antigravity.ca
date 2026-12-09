@@ -18,19 +18,27 @@ jobs:
     timeout-minutes: 20
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/setup-python@v7
 =======
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.12'
@@ -77,6 +85,9 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -f alpha_engine/data/hindsight_log.json alpha_engine/data/winner_analysis.json alpha_engine/data/winner_history.json alpha_engine/data/winner_patterns.json alpha_engine/data/hindsight/ 2>/dev/null || true
           git diff --cached --quiet || git commit -m "Hindsight learner: hourly winner analysis $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+<<<<<<< HEAD
           git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
           bash .github/scripts/safe_push.sh
 

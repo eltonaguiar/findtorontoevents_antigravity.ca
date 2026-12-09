@@ -2,9 +2,20 @@ name: Gainer Predictor Scanner
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '30,3 * * * *'  # Every 30 minutes (minute 0 -> 3: minute 0 is GitHub's busiest slot)
   workflow_dispatch:
 
+=======
+    - cron: '3 * * * *'  # Hourly (was every 30 min). 2026-12-09: 374 runs / 5,291 min.
+    #   The only consumer, the audit page, refreshes every 3 h, so hourly is still 3x margin.
+    #   Halving the fires saves ~2,600 min/month; re-tighten only if the page starts lagging.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: gainer-predictor-scan
   cancel-in-progress: false
@@ -18,19 +29,27 @@ jobs:
 
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/setup-python@v7
 =======
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.12'

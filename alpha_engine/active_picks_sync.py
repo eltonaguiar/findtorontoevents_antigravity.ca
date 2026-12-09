@@ -1,4 +1,7 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 #!/usr/bin/env python3
 """active_picks_sync — bridges at_raw_picks (MySQL, ACTIVE rows) → closed_picks.json
 when live price crosses TP/SL or signal_timestamp + MAX_HOLD_HOURS expires.
@@ -326,9 +329,25 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
             print("# yfinance not installed; cannot fetch prices for "
                   f"{asset_class}", file=sys.stderr)
             return prices
+<<<<<<< HEAD
         try:
             data = yf.download(
                 tickers=" ".join(symbols),
+=======
+        # Map spot-metal codes (which Yahoo Finance returns 404 for) to live
+        # Yahoo futures tickers while preserving the original DB symbol keys.
+        _YF_SPOT_METAL_ALIAS = {
+            "XAUUSD": "GC=F",
+            "XAGUSD": "SI=F",
+            "XPTUSD": "PL=F",
+            "XPDUSD": "PA=F",
+        }
+        yf_map = {sym: _YF_SPOT_METAL_ALIAS.get(sym.upper(), sym) for sym in symbols}
+        yf_tickers = list(dict.fromkeys(yf_map.values()))
+        try:
+            data = yf.download(
+                tickers=" ".join(yf_tickers),
+>>>>>>> origin/main
                 period="1d",
                 interval="1m",
                 group_by="ticker",
@@ -340,6 +359,7 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
             if data is None or getattr(data, "empty", True):
                 raise ValueError("yf.download returned empty data")
             for sym in symbols:
+<<<<<<< HEAD
                 try:
                     if len(symbols) == 1:
                         # single-symbol download -> flat-column frame
@@ -347,6 +367,16 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
                     else:
                         # multi-symbol -> per-ticker MultiIndex (sym, field)
                         closes = data[sym]["Close"].dropna()
+=======
+                yf_sym = yf_map[sym]
+                try:
+                    if len(yf_tickers) == 1:
+                        # single-symbol download -> flat-column frame
+                        closes = data["Close"].dropna()
+                    else:
+                        # multi-symbol -> per-ticker MultiIndex (yf_sym, field)
+                        closes = data[yf_sym]["Close"].dropna()
+>>>>>>> origin/main
                     if len(closes):
                         prices[sym] = float(closes.iloc[-1])
                 except Exception:
@@ -681,6 +711,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+<<<<<<< HEAD
 =======
 #!/usr/bin/env python3
 """active_picks_sync — bridges at_raw_picks (MySQL, ACTIVE rows) → closed_picks.json
@@ -1348,3 +1379,5 @@ def main():
 if __name__ == "__main__":
     main()
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main

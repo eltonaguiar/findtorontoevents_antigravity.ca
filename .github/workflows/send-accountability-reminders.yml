@@ -4,7 +4,11 @@ on:
   schedule:
     # Run every hour at :00 to catch each user's preferred reminder_time
     # (the PHP endpoint checks timezone + hour match before sending)
+<<<<<<< HEAD
     - cron: '20 * * * *'
+=======
+    - cron: '9 * * * *'
+>>>>>>> origin/main
   workflow_dispatch:
     inputs:
       dry_run:
@@ -36,7 +40,11 @@ jobs:
         FTP_HOST: ${{ secrets.FTP_HOST }}
         FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
         FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+<<<<<<< HEAD
         DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+=======
+        DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
+>>>>>>> origin/main
       run: |
         # IMPORTANT: Read existing .env first, then merge our keys in.
         # Previous bug: this step OVERWROTE the entire .env, wiping DB credentials

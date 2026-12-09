@@ -3,7 +3,11 @@ name: Crypto Picks Dispatch
 on:
   schedule:
     # Every 4 hours at minute 0
+<<<<<<< HEAD
     - cron: "26 */4 * * *"
+=======
+    - cron: "4 */4 * * *"
+>>>>>>> origin/main
   workflow_dispatch:
     inputs:
       force:
@@ -26,16 +30,22 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
         uses: actions/checkout@v6
 
       - name: Set up Python
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: "3.11"
@@ -46,10 +56,18 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run picks dispatcher
+<<<<<<< HEAD
         env:
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
           DISCORD_FRESH_PICKS: ${{ secrets.DISCORD_FRESH_PICKS }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
+        env:
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_FRESH_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESH_PICKS || '' }}
+          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK || '' }}
+>>>>>>> origin/main
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python scripts/send_top_picks_now.py

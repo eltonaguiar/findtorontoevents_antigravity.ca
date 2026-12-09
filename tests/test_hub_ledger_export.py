@@ -10,9 +10,14 @@ The behaviours these tests pin are the ones the whole provability claim rests on
 
   1. the re-derivation calls the hub's OWN clustered_stats(), so it cannot
      disagree with the hub by being a different implementation;
+<<<<<<< HEAD
   2. the clustered t, the trade-level (iid) t and the overlap-adjusted t are
      different numbers, and the tool records which basis the published t was
      written on - including the overlap basis, but only for a row that claims it;
+=======
+  2. the clustered t and the trade-level (iid) t are different numbers, and the
+     tool records which basis the published t was written on;
+>>>>>>> origin/main
   3. n must agree exactly - a one-trade difference is SUBSET, never MATCH;
   4. a published stat outside the tolerance is DRIFT and reports BOTH numbers;
   5. a ledger that lost its entry dates cannot reproduce the clustered stats, and
@@ -113,6 +118,7 @@ def clustered_trades(row_id="T-01"):
     return out
 
 
+<<<<<<< HEAD
 def overlapping_trades(row_id="O-01", days=120, hold=10):
     """A daily-re-entering ledger holding 10 days: the shape overlap_stats() fires on.
 
@@ -134,6 +140,8 @@ def overlapping_trades(row_id="O-01", days=120, hold=10):
     return out
 
 
+=======
+>>>>>>> origin/main
 def derived_of(trades):
     """Independently run the hub's math on the fixture (the oracle)."""
     import strategy_hub as H
@@ -160,9 +168,12 @@ def test_clustered_stats_is_imported_from_the_hub():
     import strategy_hub as H
     assert X.CLUSTERED_STATS_IMPORT_ERROR is None, X.CLUSTERED_STATS_IMPORT_ERROR
     assert X.CLUSTERED_STATS is H.clustered_stats
+<<<<<<< HEAD
     # the overlap-adjusted basis is the hub's estimator too, not a reimplementation
     assert X.OVERLAP_STATS is H.overlap_stats
     assert X.OVERLAP_STATS_SRC == "tools/strategy_hub.py:overlap_stats()"
+=======
+>>>>>>> origin/main
     assert X.CLUSTERED_STATS_SRC == "tools/strategy_hub.py:clustered_stats()"
 
 
@@ -341,6 +352,7 @@ def test_t_published_on_the_wrong_basis_is_drift(tmp_path, monkeypatch):
     assert [g["stat"] for g in row["gaps"]] == ["t"]
 
 
+<<<<<<< HEAD
 def test_derive_mints_the_overlap_block_from_the_ledger():
     d = X.derive(overlapping_trades())
     assert d["n"] == 120
@@ -514,6 +526,8 @@ def test_a_fraction_alias_that_is_the_same_rate_is_not_a_gap(tmp_path, monkeypat
     assert X.reconcile()["rows"][0]["verdict"] == "MATCH"
 
 
+=======
+>>>>>>> origin/main
 def test_win_rate_accepts_fraction_or_percent_units(tmp_path, monkeypatch):
     tr = clustered_trades()
     d = X.derive(tr)

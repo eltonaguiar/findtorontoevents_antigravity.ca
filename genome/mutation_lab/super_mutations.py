@@ -1096,10 +1096,14 @@ def regime_filtered_obv_divergence(
             take_profit=tp,
             stop_loss=sl,
 <<<<<<< HEAD
+<<<<<<< HEAD
             risk_reward=2.0,
 =======
             risk_reward=round(tp_mult if 'tp_mult' in dir() else 2.0, 2),
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            risk_reward=2.0,
+>>>>>>> origin/main
             source_system="genome_mutations_v2",
             dna_hash=_dna_hash("regime_filtered_obv_divergence", {
                 "adx": round(cur_adx), "rsi": round(cur_rsi),

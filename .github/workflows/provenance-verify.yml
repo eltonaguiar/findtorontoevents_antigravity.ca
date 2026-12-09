@@ -27,7 +27,11 @@ name: provenance-verify
 on:
   schedule:
     # :53 past each hour, clear of :10 :17 :23 :35 :41 and the etf 05/35 marks.
+<<<<<<< HEAD
     - cron: '53 * * * *'
+=======
+    - cron: '56 * * * *'
+>>>>>>> origin/main
   # Run on pushes that touch the ledger so a bad emit is caught immediately.
   #
   # MAIN ONLY, and that is load-bearing. This job COMMITS a `[skip ci]`
@@ -69,11 +73,15 @@ jobs:
     timeout-minutes: 15
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -81,6 +89,8 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: '3.12'
 

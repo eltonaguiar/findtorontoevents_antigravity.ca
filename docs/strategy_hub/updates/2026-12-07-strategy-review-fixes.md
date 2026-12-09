@@ -1,10 +1,15 @@
 # Strategy review fixes - 2026-12-07
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 > **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority.
 
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+> **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority.
+
+>>>>>>> origin/main
 ## Cycle 45 (06:51-07:15 EST) - cross-row ledger twins disclosed; the 24 "duplicate ledgers" were 5 aliases, 5 dependent ledgers and 11 overlaps (plus 3 false pairs from blank symbols)
 
 **Finding.** The page audit reported "Duplicate ledgers (identical symbol + entry + exit across
@@ -1047,6 +1052,9 @@ documentary check ledger-vintage aware.
   `gate_render.py` reports 3 reasons where CI reports 2: decide whether T5 should publish MANUAL/absent rather than
   a host-specific FAIL.
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 
 ### Cycle 65 (2026-12-07 21:32-21:55 EST) - lead (f) CLOSED: the T5 "dispute" was a real 19.8% trial understatement plus a machine-dependent check
 - Measurement first. The committed registry claimed 81,911 reported trials; the live rounds ledger in
@@ -1182,5 +1190,8 @@ documentary check ledger-vintage aware.
   exclusion reasons + `fill_containment.composite` block), `tests/test_composite_symbols.py` (28 tests),
   `docs/fill_convention.md` (normative section), `docs/ledger_reconciliation.json` (regenerated; inputs now pin
   repo-relative paths beside the sha256). Deploy: review 92f3c8e, Pages run success.
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main

@@ -18,12 +18,18 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule, push and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule, push and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   update-dashboard:
@@ -32,19 +38,27 @@ jobs:
     steps:
     - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 =======
       uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+>>>>>>> origin/main
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
         
     - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/setup-python@v7
 =======
       uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/setup-python@v7
+>>>>>>> origin/main
       with:
         update-environment: true
         python-version: '3.11'
@@ -80,7 +94,10 @@ jobs:
         git commit -m "Live picks update: $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
         push_ok=false
         for i in 1 2 3; do
+<<<<<<< HEAD
           git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
           if bash .github/scripts/safe_push.sh; then
             push_ok=true
             break
@@ -105,6 +122,9 @@ jobs:
         fi
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # 2026-12-08: peaceiris defaults to keep_files=false, which REPLACES the gh-pages
     # branch with ./dashboard. The step above works around that by copying docs/bestiejob
     # into ./dashboard so it survives - a hand-maintained list, and every path not on it is
@@ -120,6 +140,7 @@ jobs:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./dashboard
         keep_files: true
+<<<<<<< HEAD
 =======
     - name: Deploy to GitHub Pages
       uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453
@@ -127,4 +148,6 @@ jobs:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         publish_dir: ./dashboard
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 

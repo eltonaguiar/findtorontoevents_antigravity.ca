@@ -10,7 +10,11 @@ name: pod emission audit
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '10 5 * * *'
+=======
+    - cron: '1 5 * * *'
+>>>>>>> origin/main
   workflow_dispatch: {}
   pull_request:
     paths:
@@ -32,16 +36,22 @@ jobs:
       # this tool does not exist yet, so the audit failed on its own PR run
       # (2026-11-20T01:40). Default checkout uses the PR head / triggering ref.
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
           fetch-depth: 1
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: '3.11'
       - run: python3 -m pip install --quiet 'pymysql>=1.1' pytest

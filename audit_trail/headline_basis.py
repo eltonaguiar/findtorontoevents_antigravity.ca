@@ -26,6 +26,9 @@ def headline_basis(total_closed, total_resolved, zero_pnl_count) -> dict:
         ),
     }
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 
 
 def excluded_mix(cohorts) -> dict:
@@ -94,5 +97,8 @@ def excluded_mix(cohorts) -> dict:
             "so the two counts are close but not identical"
         ),
     }
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main

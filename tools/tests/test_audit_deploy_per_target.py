@@ -75,8 +75,32 @@ def test_deploy_step_fails_when_a_target_fails(deploy_step):
 
 
 def test_deploy_step_still_runs_after_an_upstream_failure(deploy_step):
+<<<<<<< HEAD
     assert deploy_step.get("if") == "always()", (
         "FTP publish must not be skipped because the commit/push above it lost the race")
+=======
+    """The publish must survive a lost commit/push race, but not a failed stamp gate.
+
+    2026-12-08 (PR #1633, kanban t_808df6f2): the condition gained one clause so a
+    run whose recording-stamp gate FAILED cannot publish a page that pins its vintage
+    ahead of now. That is a deliberate safety gate, not the starve-on-a-race bug this
+    test exists to catch - so pin both halves: `always()` first, and only the stamp
+    outcome may narrow it.
+    """
+    cond = deploy_step.get("if") or ""
+    assert cond.startswith("always()"), (
+        "FTP publish must not be skipped because the commit/push above it lost the race")
+    extras = [c.strip() for c in cond[len("always()"):].split("&&") if c.strip()]
+    assert extras == ["steps.recording_stamps.outcome != 'failure'"], (
+        "only the recording-stamp gate may narrow the deploy condition, got %r" % extras)
+
+
+def test_deploy_step_is_blocked_when_the_recording_stamp_gate_failed(deploy_step):
+    """The stamp gate exists to stop a page pinning a future vintage - it must block."""
+    cond = deploy_step.get("if") or ""
+    assert "steps.recording_stamps.outcome != 'failure'" in cond, (
+        "a failed recording-stamp gate must not still publish the dashboard")
+>>>>>>> origin/main
 
 
 def test_deploy_step_runs_sequentially(deploy_code):

@@ -1,8 +1,12 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
 # Consistency guards.
 =======
 # Verification test gate.
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+# Consistency guards.
+>>>>>>> origin/main
 #
 # WHY THIS EXISTS
 # PR #1097 (merge a70bf659fd2, 2026-11-23) changed the peer-claim engine
@@ -21,6 +25,9 @@
 #   3. the claim-retirement change itself (4f740be3a73, PR #1097), merged ungated.
 #
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # WHY THE WORKFLOW IS NAMED "Consistency Guards" AND NOT "Verification Tests"
 # It runs ELEVEN files (the guard set in GUARD_FILES below, ~135 assertions, ~5 s).
 # The repo holds ~800 tests/test_*.py files and no workflow executed the other
@@ -47,6 +54,7 @@
 # commits, pushes, comments, or otherwise writes to the repo.
 # `permissions: contents: read`.
 name: Consistency Guards
+<<<<<<< HEAD
 =======
 # This is a fast, focused gate (~80 tests, ~2s) over the verification invariants
 # only. It is NOT a replacement for ci-tests.yml (the full ~747-test suite); the
@@ -57,6 +65,8 @@ name: Consistency Guards
 # comments, or otherwise writes to the repo. `permissions: contents: read`.
 name: Verification Tests
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 'on':
   pull_request:
@@ -104,6 +114,9 @@ name: Verification Tests
       # can flip the tally invariant.
       - 'docs/**'
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       # The scope measurement and its own test: editing either must re-run this.
       - 'tools/collect_test_inventory.py'
       - 'tests/test_collect_test_inventory.py'
@@ -111,8 +124,11 @@ name: Verification Tests
       # editing either must re-run the gate (a guard outside CI guards nothing).
       - '.github/scripts/push_with_cadence_backoff.sh'
       - 'tests/test_push_with_cadence_backoff.py'
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
       # Editing this gate must re-run it.
       - '.github/workflows/verification-tests.yml'
   push:
@@ -145,12 +161,18 @@ name: Verification Tests
       - 'tests/test_check_excluded_summary.py'
       - 'docs/**'
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - 'tools/collect_test_inventory.py'
       - 'tests/test_collect_test_inventory.py'
       - '.github/scripts/push_with_cadence_backoff.sh'
       - 'tests/test_push_with_cadence_backoff.py'
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
       - '.github/workflows/verification-tests.yml'
   workflow_dispatch:
 
@@ -166,6 +188,9 @@ concurrency:
 
 jobs:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   consistency-guards:
     name: Consistency guards
     runs-on: ubuntu-latest
@@ -191,11 +216,14 @@ jobs:
         tests/test_excluded_rows_wiring.py
         tests/test_check_excluded_summary.py
         tests/test_push_with_cadence_backoff.py
+<<<<<<< HEAD
 =======
   verification-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     steps:
       - name: Checkout
         # Depth-1 clone. A full-history fetch of this ~500MB repo does not
@@ -204,10 +232,14 @@ jobs:
         # ancestry from this checkout -- they only need an `origin/main` ref to
         # exist, which the next step provides. Submodules are not needed.
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           submodules: false
 
@@ -230,10 +262,14 @@ jobs:
 
       - name: Set up Python 3.11
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 
@@ -256,6 +292,9 @@ jobs:
           python3 -m pip install --quiet -r requirements.txt
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - name: Run the consistency guards
         id: guards
         # continue-on-error + an explicit exit-code capture so a guard failure
@@ -317,6 +356,7 @@ jobs:
             echo "::warning::Test-scope measurement was INCOMPLETE (exit ${scope_rc}); the collected count in the summary is NOT the tree total."
           fi
           echo "OK: consistency guards passed; scope counts are in the job summary."
+<<<<<<< HEAD
 =======
       - name: Run verification test suites
         run: |
@@ -333,3 +373,5 @@ jobs:
             tests/test_check_excluded_summary.py \
             -q
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main

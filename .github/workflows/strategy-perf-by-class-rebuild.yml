@@ -10,7 +10,11 @@ name: Strategy Perf By Class Rebuild
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: "22 13 * * *"   # 13:40 UTC daily (after morning resolve/sync)
+=======
+    - cron: "3 13 * * *"   # 13:40 UTC daily (after morning resolve/sync)
+>>>>>>> origin/main
   workflow_dispatch:
 
 concurrency:
@@ -26,11 +30,15 @@ jobs:
     timeout-minutes: 10
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
           token: ${{ secrets.GH_PAT || github.token }}
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -38,6 +46,8 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: "3.11"
       - name: Install deps
@@ -53,6 +63,7 @@ jobs:
         run: |
           python tools/export_strategy_perf_by_class.py 2>&1 | tee /tmp/export.log
       - name: Commit dashboard JSON
+<<<<<<< HEAD
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -60,6 +71,33 @@ jobs:
           if git diff --staged --quiet; then echo "no JSON change"; exit 0; fi
           git commit -m "chore(tracking): refresh strategy_perf_by_class.json [skip ci]"
           for i in 1 2 3; do git pull --rebase origin main && git push origin main && break; sleep 5; done
+=======
+        shell: bash
+        timeout-minutes: 3
+        env:
+          # Bounded commit path (2026-12-08). The old shape -- `git pull --rebase
+          # origin main && git push` in a retry loop -- did not cap the push, and
+          # on a branch dispatch the depth-1 clone must deepen through main's blob
+          # history (>5 GiB pack, ~2,500 commits/day) before it can find a merge
+          # base. Run 48168566690 spent 24 minutes there and was recorded
+          # `cancelled` with no verdict. The helper fetches origin's tip blobless
+          # (~2 MB), builds the commit on that tip (no rebase of the working tree)
+          # and caps every git call. Target branch: SAFE_PUSH_BRANCH, else
+          # GITHUB_REF_NAME on a dispatch (that branch), else main.
+          # See updates/2026-12-08-forward-tracker-commit-bound.md.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          SAFE_COMMIT_MAX_RETRIES: "4"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "0"
+          MAX_TOTAL_SECONDS: "120"
+          GIT_NET_TIMEOUT: "45"
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(tracking): refresh strategy_perf_by_class.json [skip ci]" \
+            audit_dashboard/data/strategy_perf_by_class.json
+
+>>>>>>> origin/main
       - name: Summary
         if: always()
         run: |

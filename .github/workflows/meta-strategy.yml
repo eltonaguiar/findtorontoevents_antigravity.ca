@@ -3,7 +3,11 @@ name: Meta-Strategy Permutation Engine
 on:
   schedule:
     # Run signal validator every 15 min (offset from signal-recorder)
+<<<<<<< HEAD
     - cron: '20 * * * *'
+=======
+    - cron: '8 * * * *'
+>>>>>>> origin/main
     # Run full permutation evaluation + ML training every 6 hours
     - cron: '56 5,11,17,23 * * *'
   workflow_dispatch:
@@ -21,6 +25,13 @@ on:
 
 # issue #141: serialize auto-commit workflows so concurrent runs cannot race
 # each other into the main branch and produce conflict markers in data files.
+<<<<<<< HEAD
+=======
+
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: auto-commit-main-${{ github.workflow }}
   cancel-in-progress: false
@@ -35,20 +46,28 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -226,7 +245,11 @@ jobs:
           for i in 1 2 3 4 5; do
             delay=$((i * i * 2 + RANDOM % 5))
             [ $delay -gt 60 ] && delay=$((60 + RANDOM % 5))
+<<<<<<< HEAD
             git pull --no-rebase --no-recurse-submodules -X ours --no-edit origin main || {
+=======
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase --no-recurse-submodules -X ours --no-edit origin main || {
+>>>>>>> origin/main
               echo "Merge failed on attempt $i (next delay ${delay}s)"
               git merge --abort 2>/dev/null || true
               sleep "$delay"

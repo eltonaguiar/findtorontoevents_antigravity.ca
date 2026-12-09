@@ -286,10 +286,14 @@ def four_tier_circuit_check(
             pass
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # --- Check 4 was removed 2026-12-08: it called get_unified_circuit_state(),
     # which is defined nowhere in the repository. The NameError was swallowed by
     # the surrounding try/except, so this check had never run. The three state
     # files it meant to aggregate are already read by checks 1-3 above.
+<<<<<<< HEAD
 =======
     # --- Check 4: Existing aggregator (GREEN/YELLOW/RED/HALT) ---
     try:
@@ -307,6 +311,8 @@ def four_tier_circuit_check(
     except Exception:
         pass
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
     # --- Map tier to action / scope ---
     tier_map = {

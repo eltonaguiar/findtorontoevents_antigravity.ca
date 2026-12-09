@@ -9,6 +9,12 @@ on:
         default: '30'
         type: string
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 env:
   PYTHONUNBUFFERED: 1
 
@@ -24,16 +30,22 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         uses: actions/checkout@v7
       
       - name: Setup Python
         uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
         uses: actions/checkout@v6
       
       - name: Setup Python
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -46,7 +58,11 @@ jobs:
       
       - name: Send Closed Picks Summary
         env:
+<<<<<<< HEAD
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
+=======
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+>>>>>>> origin/main
         run: |
           # Run as a module: the script imports its own package, and executing it as a
           # file puts only signal_aggregator/ on sys.path -> "No module named 'signal_aggregator'".

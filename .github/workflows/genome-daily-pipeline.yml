@@ -30,19 +30,27 @@ jobs:
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -131,31 +139,43 @@ jobs:
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Download market data
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/download-artifact@v8
 =======
         uses: actions/download-artifact@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/download-artifact@v8
+>>>>>>> origin/main
         with:
           name: market-data
           path: genome/data/market/
 
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.12'
           cache: 'pip'
           cache-dependency-path: genome/requirements.txt
+<<<<<<< HEAD
 =======
         uses: actions/setup-python@v6
         with:
@@ -164,6 +184,8 @@ jobs:
           cache: 'pip'
           cache-dependency-path: requirements.txt
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
       - name: Install dependencies
         run: pip install -r genome/requirements.txt
@@ -202,31 +224,43 @@ jobs:
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Download results artifact
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/download-artifact@v8
 =======
         uses: actions/download-artifact@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/download-artifact@v8
+>>>>>>> origin/main
         with:
           name: genome-results
           path: genome/
 
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.12'
           cache: 'pip'
           cache-dependency-path: genome/requirements.txt
+<<<<<<< HEAD
 =======
         uses: actions/setup-python@v6
         with:
@@ -235,6 +269,8 @@ jobs:
           cache: 'pip'
           cache-dependency-path: requirements.txt
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
       - name: Install dependencies
         run: pip install -r genome/requirements.txt
@@ -258,6 +294,7 @@ jobs:
           pip install yfinance 2>/dev/null || true
           python genome/dna_winner_mutations.py --interval 1h --output genome/data/dna_winner_picks.json || echo "::warning::DNA winner mutations failed"
 
+<<<<<<< HEAD
       - name: Run MACD DNA Mutations
         run: |
           python genome/dna_macd_mutations.py --interval 1h --output genome/data/macd_mutation_picks.json || echo "::warning::MACD mutations failed"
@@ -265,6 +302,18 @@ jobs:
       - name: Run DNA Pumpwatch Mutations
         run: |
           python genome/dna_pumpwatch_mutations.py --interval 1h --output genome/data/pumpwatch_mutation_picks.json || echo "::warning::Pumpwatch mutations failed"
+=======
+      # 2026-12-08: the "MACD DNA Mutations" and "DNA Pumpwatch Mutations" steps
+      # were REMOVED. Both named scripts that have never existed on main
+      # (genome/dna_macd_mutations.py, genome/dna_pumpwatch_mutations.py) and
+      # were masked with `|| echo "::warning::..."`, so each of the ~8 runs/day
+      # reported green while genome/data/macd_mutation_picks.json and
+      # genome/data/pumpwatch_mutation_picks.json stayed frozen. No replacement
+      # producer exists in the tree, so there is nothing to point the steps at.
+      # They are still staged by "Commit picks" and still consumed by
+      # forward-tracking-v2.yml; failing loudly here would turn a 3-hourly
+      # pipeline red 8x/day over work nobody has written.
+>>>>>>> origin/main
 
       - name: Run DNA Signal Engine Mutations
         run: |
@@ -339,19 +388,27 @@ jobs:
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Deploy to findtorontoevents.ca
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
 =======
         uses: SamKirkland/FTP-Deploy-Action@d0aa83872616587eb552bc831bb9166b3f9c5ad5
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
+>>>>>>> origin/main
         with:
           server: ${{ secrets.FTP_SERVER_50WEBS }}
           username: ${{ secrets.FTP_USERNAME_50WEBS }}
@@ -363,10 +420,14 @@ jobs:
       - name: Deploy to tdotevent.ca
         continue-on-error: true
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
 =======
         uses: SamKirkland/FTP-Deploy-Action@d0aa83872616587eb552bc831bb9166b3f9c5ad5
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
+>>>>>>> origin/main
         with:
           server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
           username: ${{ secrets.FTP_USERNAME_TDOTEVENT }}

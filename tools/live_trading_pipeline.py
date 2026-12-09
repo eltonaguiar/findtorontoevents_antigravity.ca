@@ -17,10 +17,14 @@ Date: 2026-02-16
 import sys
 from pathlib import Path
 <<<<<<< HEAD
+<<<<<<< HEAD
 from datetime import datetime, timezone
 =======
 from datetime import datetime
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+from datetime import datetime, timezone
+>>>>>>> origin/main
 import json
 import logging
 
@@ -225,10 +229,14 @@ class LiveTradingPipeline:
                 'startingCapital': 10000,
                 'status': 'ACTIVE',
 <<<<<<< HEAD
+<<<<<<< HEAD
                 'lastUpdated': datetime.now(timezone.utc).isoformat(),
 =======
                 'lastUpdated': datetime.now().isoformat() + 'Z',
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                'lastUpdated': datetime.now(timezone.utc).isoformat(),
+>>>>>>> origin/main
                 'updateFrequency': 'Every 15 minutes'
             },
             'algorithms': algorithms_output,

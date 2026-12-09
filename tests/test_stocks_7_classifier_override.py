@@ -61,3 +61,16 @@ def test_pep_crypto_tag_overridden_to_equity():
     assert row["category"] == "EQUITY", (
         f"PEP tagged crypto must be overridden to equity, got {row['category']!r}"
     )
+<<<<<<< HEAD
+=======
+
+
+def test_crypto_asset_class_fallback_cannot_restore_vetoed_tag():
+    pick = _base_pick("RIOT", "")
+    pick["asset_class"] = "CRYPTO"
+    row = pick_to_row(pick)
+    assert row is not None
+    assert row["category"] == "EQUITY", (
+        "a CRYPTO asset_class fallback must not overwrite the symbol veto"
+    )
+>>>>>>> origin/main

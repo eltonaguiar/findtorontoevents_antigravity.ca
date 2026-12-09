@@ -5,6 +5,12 @@ on:
     - cron: '52 8 * * *'
   workflow_dispatch:
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,16 +23,22 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         uses: actions/checkout@v7
 
       - name: Setup Python
         uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
         uses: actions/checkout@v6
 
       - name: Setup Python
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -35,11 +47,19 @@ jobs:
         run: pip install pymysql requests
 
       - name: Post health report
+<<<<<<< HEAD
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
+>>>>>>> origin/main
         env:
           MYSQL_HOST: mysql.50webs.com
           MYSQL_USER: ejaguiar1_stocks
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           MYSQL_DB: ejaguiar1_stocks
+<<<<<<< HEAD
           DISCORD_HEALTH_WEBHOOK: ${{ secrets.DISCORD_HEALTH_WEBHOOK }}
+=======
+          DISCORD_HEALTH_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_WEBHOOK || '' }}
+>>>>>>> origin/main
         run: python -m strategy_health.discord_report
 

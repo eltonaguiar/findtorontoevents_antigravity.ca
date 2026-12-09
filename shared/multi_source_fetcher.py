@@ -177,6 +177,7 @@ def _binance_to_cryptocompare(symbol: str) -> Optional[str]:
     return None
 
 
+<<<<<<< HEAD
 # Delisted / rebranded yfinance tickers -- map old ticker to working one
 _YF_TICKER_REMAP = {
     "RNDR-USD": "RENDER-USD", "FTM-USD": "S-USD", "COMP-USD": "COMP1-USD",
@@ -185,6 +186,27 @@ _YF_TICKER_REMAP = {
     "ZRO-USD": "ZRO1-USD", "SUI-USD": "SUI20947-USD", "POPCAT-USD": "POPCAT1-USD",
     "ROBO-USD": "ROBO1-USD", "PEPE-USD": "PEPE24478-USD", "HYPE-USD": "HYPE32196-USD",
     "PIXEL-USD": "PORTAL-USD", "TON-USD": "TON11419-USD",
+=======
+# Delisted / rebranded yfinance tickers -- map old ticker to working one.
+# Probed 2026-12-08 against query1.finance.yahoo.com/v8/finance/chart: only
+# entries whose target answers 200 stay. Stale entries (both forms 404) moved
+# to _YF_UNSUPPORTED below instead of being retried forever.
+_YF_TICKER_REMAP = {
+    "RNDR-USD": "RENDER-USD",
+    "TAO-USD": "TAO22974-USD",
+    "SUI-USD": "SUI20947-USD",
+    "PEPE-USD": "PEPE24478-USD",
+    "HYPE-USD": "HYPE32196-USD",
+    "TON-USD": "TON11419-USD",
+}
+
+# Bases Yahoo quotes under no known id (bare and numeric-suffixed forms both
+# 404, probed 2026-12-08). Returning None keeps the yfinance fallback from
+# requesting a symbol that cannot exist.
+_YF_UNSUPPORTED = {
+    "FTM", "COMP", "ZK", "THE", "HIFI", "IMX", "MEW", "ZRO",
+    "POPCAT", "ROBO", "PIXEL",
+>>>>>>> origin/main
 }
 
 
@@ -192,6 +214,11 @@ def _binance_to_yfinance(symbol: str) -> Optional[str]:
     """BTCUSDT -> BTC-USD (with delisted ticker remap)"""
     if symbol.endswith("USDT") or symbol.endswith("BUSD"):
         base = symbol.replace("USDT", "").replace("BUSD", "")
+<<<<<<< HEAD
+=======
+        if base in _YF_UNSUPPORTED:
+            return None
+>>>>>>> origin/main
         yf_sym = f"{base}-USD"
         return _YF_TICKER_REMAP.get(yf_sym, yf_sym)
     return None

@@ -277,3 +277,42 @@ def test_cache_roundtrip_preserves_shape(tmp_path):
     assert len(got.history) == 1
     assert got.history[0]["eps_actual"] == pytest.approx(3.21)
     assert got.cache_hit is True
+<<<<<<< HEAD
+=======
+
+
+# ----- 13. a batch primes the calendar once, not once per ticker -----
+
+def test_fetch_batch_primes_calendar_in_one_call(tmp_path, monkeypatch):
+    """The S&P-500 collector issued ~1,000 Finnhub calls per run (2 per ticker) against a
+    60 rpm tier, which is why it logged thousands of HTTP 429 warnings. A batch must cost
+    ONE calendar call for the whole window, plus one history call per ticker."""
+    import alpha_engine.earnings_calendar_fetcher as m
+
+    monkeypatch.setenv("FINNHUB_API_KEY", "test-key")
+    monkeypatch.setenv("EARNINGS_HTTP_MIN_INTERVAL_S", "0")
+    m._CALENDAR_CACHE.clear()
+
+    calls: list[str] = []
+
+    def fake_get(url, user_agent="x"):
+        calls.append(url)
+        if "calendar/earnings" in url and "symbol=" not in url:
+            return json.dumps({"earningsCalendar": [
+                {"symbol": "AAPL", "date": "2026-05-01", "epsEstimate": 1.95},
+                {"symbol": "MSFT", "date": "2026-04-25", "epsEstimate": 2.78},
+            ]})
+        if "stock/earnings" in url:
+            return SAMPLE_FINNHUB_HISTORY
+        return json.dumps({"earningsCalendar": []})
+
+    f = EarningsCalendarFetcher(cache_dir=str(tmp_path), api_key="test-key")
+    f.finnhub._http_get = fake_get
+    out = f.fetch_batch(["AAPL", "MSFT"])
+
+    calendar_calls = [c for c in calls if "calendar/earnings" in c]
+    assert len(calendar_calls) == 1, calendar_calls
+    assert "symbol=" not in calendar_calls[0], "bulk call must not be per-symbol"
+    assert set(out) == {"AAPL", "MSFT"}
+    assert out["AAPL"].next_earnings_date == "2026-05-01"
+>>>>>>> origin/main

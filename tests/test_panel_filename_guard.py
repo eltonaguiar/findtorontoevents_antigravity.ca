@@ -4,6 +4,10 @@ The guard is a CI gate, so it needs its own evidence: it must catch the pattern
 that removed FOREX's in-sample period, and must NOT fire on the comments and
 docstrings that describe that pattern.
 """
+<<<<<<< HEAD
+=======
+import os
+>>>>>>> origin/main
 import sys
 from pathlib import Path
 
@@ -75,7 +79,14 @@ def test_repository_is_clean():
     violations = []
     allow = guard.allowlist()
     for path in guard.py_files(guard.DEFAULT_ROOTS):
+<<<<<<< HEAD
         rel = str(Path(path).relative_to(ROOT)) if str(path).startswith(str(ROOT)) else path
+=======
+        # Always report (and match) repo-relative POSIX paths: the allowlist is written
+        # that way, and a Windows checkout would otherwise produce tools\\panel_paths.py,
+        # never match its entry, and fail every exempted file.
+        rel = os.path.relpath(str(path), str(ROOT)).replace(os.sep, "/")
+>>>>>>> origin/main
         for lineno, line, reason in guard.scan_file(path):
             if not reason and rel not in allow:
                 violations.append("%s:%d %s" % (rel, lineno, line[:80]))

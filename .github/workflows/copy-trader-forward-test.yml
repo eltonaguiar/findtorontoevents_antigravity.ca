@@ -2,7 +2,11 @@ name: Copy Trader Forward Test
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '32 * * * *'  # Staggered far from :00-:10 push contention zone
+=======
+    - cron: '34 * * * *'  # Staggered far from :00-:10 push contention zone
+>>>>>>> origin/main
   workflow_dispatch:
 
 permissions:
@@ -12,6 +16,12 @@ concurrency:
   group: copy-trader-forward-test
   cancel-in-progress: false  # 2026-04-19: was true, caused 100% cancellation of runs that were mid-push
 
+<<<<<<< HEAD
+=======
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 jobs:
   forward-test:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -28,20 +38,28 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.12'

@@ -19,12 +19,18 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   #  Scrape job: runs every 4 hours or on manual 'scrape'/'both'/'seed' mode 
@@ -37,11 +43,15 @@ jobs:
     timeout-minutes: 25
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -49,6 +59,8 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -77,7 +89,10 @@ jobs:
           git add predictions/data/*.json predictions/data/*.csv 2>/dev/null || true
           git reset predictions/data/*.db predictions/data/*.db-journal 2>/dev/null || true
           git diff --staged --quiet || git commit -m "Analyst tracker update $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+<<<<<<< HEAD
           git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
           bash .github/scripts/safe_push.sh
 
   #  Validate job: runs hourly (cron '28 * * * *') or on manual 'validate'/'both' mode.
@@ -92,11 +107,15 @@ jobs:
     timeout-minutes: 10
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -104,6 +123,8 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -134,6 +155,9 @@ jobs:
           git add predictions/data/*.json predictions/data/*.csv 2>/dev/null || true
           git reset predictions/data/*.db predictions/data/*.db-journal 2>/dev/null || true
           git diff --staged --quiet || git commit -m "Analyst validation $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+<<<<<<< HEAD
           git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
           bash .github/scripts/safe_push.sh
 

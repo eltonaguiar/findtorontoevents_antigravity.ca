@@ -8,6 +8,12 @@ on:
   #   - cron: '19 6 * * 1' # Mondays 06:30 UTC
   workflow_dispatch:
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -18,10 +24,14 @@ jobs:
     timeout-minutes: 5
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
       - name: Fetch forensics segments
         run: |
           curl -sS --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_forensics.php?action=segments" | python3 -c "

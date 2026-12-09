@@ -13,12 +13,18 @@ BACKTEST_DIR = 'backtest_results'
 os.makedirs(BACKTEST_DIR, exist_ok=True)
 DB_PATH = 'crypto_data.db'
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # Cost assumptions used by the W&B config line below. The backtester itself
 # does not net these; keep them explicit rather than leaving the names unbound.
 COMMISSION_RATE = 0.001
 SLIPPAGE_RATE = 0.0005
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 def compute_rsi(series, period=14):
     delta = series.diff()

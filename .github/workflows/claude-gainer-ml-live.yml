@@ -16,12 +16,18 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   scan:
@@ -29,19 +35,27 @@ jobs:
     timeout-minutes: 15
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ github.token }}
           fetch-depth: 1
 
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/setup-python@v7
 =======
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -155,6 +169,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add claude_gainer_ml/tracker/ claude_gainer_ml/data/ updates/data/ || true
           git diff --staged --quiet || git commit -m "Claude Gainer ML scan $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+<<<<<<< HEAD
           git pull --rebase origin main || true
           bash .github/scripts/safe_push.sh
 
@@ -162,6 +177,14 @@ jobs:
         if: failure()
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+=======
+          bash .github/scripts/safe_push.sh
+
+      - name: Notify sandbox on failure
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
+        env:
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+>>>>>>> origin/main
         run: |
           if [ -z "$DISCORD_WEBHOOK_SANDBOX" ]; then
             echo "No DISCORD_WEBHOOK_SANDBOX set, skipping failure notification"
@@ -174,9 +197,15 @@ jobs:
             "$DISCORD_WEBHOOK_SANDBOX" || true
 
       - name: Notify ML channel on failure
+<<<<<<< HEAD
         if: failure()
         env:
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
+        env:
+          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
+>>>>>>> origin/main
         run: |
           curl -s -H "Content-Type: application/json" \
             -d "{\"embeds\": [{\"title\": \"\\u274c ML Job FAILED: ${{ github.workflow }}\", \"description\": \"Job: ${{ github.job }}\\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\\nBranch: ${{ github.ref_name }}\", \"color\": 15158332, \"timestamp\": \"$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)\"}]}" \

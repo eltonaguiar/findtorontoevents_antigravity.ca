@@ -14,12 +14,19 @@ concurrency:
   group: hyro-daily
   cancel-in-progress: true
 
+<<<<<<< HEAD
+=======
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 jobs:
   hyro:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
+<<<<<<< HEAD
 <<<<<<< HEAD
       - uses: actions/checkout@v7
 
@@ -29,12 +36,21 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 
       - name: Hyro filter (live dashboard → hyrotrader_picks.json)
         env:
           GITHUB_ACTIONS: 'true'
+<<<<<<< HEAD
+=======
+          PYTHONPATH: '.'
+>>>>>>> origin/main
         run: |
           python tools/hyro_filter_from_dashboard.py \
             --daily-used 0 --overall-used 0 --trading-days 0 \

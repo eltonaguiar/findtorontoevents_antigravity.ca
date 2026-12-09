@@ -45,7 +45,14 @@ def _load_json(path, default=None):
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         return data if data else default
+<<<<<<< HEAD
     except (FileNotFoundError, json.JSONDecodeError, OSError) as e:
+=======
+    except FileNotFoundError:
+        log.info("[SKIP] %s not present", os.path.basename(path))
+        return default
+    except (json.JSONDecodeError, OSError) as e:
+>>>>>>> origin/main
         log.warning("Could not load %s: %s", path, e)
         return default
 

@@ -7,6 +7,9 @@
 # audit_dashboard/data/operator_review_today.json back to main.
 #
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # Concurrency: OWN group (`operator-review-today`, see the concurrency block).
 # An earlier version shared `dashboard-publish` with audit-dashboard.yml to
 # serialise this 25-min daily job against the audit pipeline. That was a bad
@@ -21,6 +24,7 @@
 # running at 07:19, so this job reads the last COMPLETED cycle (04:10, done
 # ~05:34); the entry_conditions_forward cache TTL is 24h, well wider than that
 # window.
+<<<<<<< HEAD
 =======
 # Concurrency: shares dashboard-publish group with audit-dashboard.yml so
 # the 35-min hourly job serializes against this 25-min daily job (prevents
@@ -37,6 +41,8 @@
 # the freshness window is at most ~110 min — well within entry_conditions_forward
 # 24h cache TTL.
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 name: Operator Review — Manual Candidates daily snapshot
 
@@ -50,6 +56,7 @@ permissions:
 
 concurrency:
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Own concurrency group so this daily job is not parked in the shared
   # `dashboard-publish` single pending slot behind 3-hourly audit-dashboard runs
   # (74-84 min measured; "hourly 35-115m" was Stage A only, corrected 2026-12-08).
@@ -57,6 +64,11 @@ concurrency:
   # Own concurrency group so this daily job is not evicted from the shared
   # `dashboard-publish` queue slot behind hourly 35-115m audit-dashboard runs.
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Own concurrency group so this daily job is not parked in the shared
+  # `dashboard-publish` single pending slot behind 3-hourly audit-dashboard runs
+  # (74-84 min measured; "hourly 35-115m" was Stage A only, corrected 2026-12-08).
+>>>>>>> origin/main
   # Each GHA runner isolates writes in its own checkout and safe_push.sh
   # serializes git commits/pushes cleanly.
   group: operator-review-today
@@ -74,10 +86,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 0
           filter: blob:none
@@ -85,10 +101,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'

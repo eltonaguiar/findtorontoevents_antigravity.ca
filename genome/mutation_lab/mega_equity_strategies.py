@@ -31,12 +31,17 @@ def signal_equity_moving_avg(df: pd.DataFrame) -> dict:
     df["ma_50"] = df["Close"].rolling(50).mean()
     df["ma_200"] = df["Close"].rolling(200).mean()
 <<<<<<< HEAD
+<<<<<<< HEAD
     df["long"] = (df["ma_50"] > df["ma_200"]) & (df["ma_50"].shift(1) <= df["ma_200"].shift(1))
     df["short"] = (df["ma_50"] < df["ma_200"]) & (df["ma_50"].shift(1) >= df["ma_200"].shift(1))
 =======
     df["long"] = (df["ma_50"] > df["ma_200"]]) & (df["ma_50"].shift(1) <= df["ma_200"].shift(1))
     df["short"] = (df["ma_50"] < df["ma_200"]]) & (df["ma_50"].shift(1) >= df["ma_200"].shift(1))
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    df["long"] = (df["ma_50"] > df["ma_200"]) & (df["ma_50"].shift(1) <= df["ma_200"].shift(1))
+    df["short"] = (df["ma_50"] < df["ma_200"]) & (df["ma_50"].shift(1) >= df["ma_200"].shift(1))
+>>>>>>> origin/main
     return {"long": df["long"], "short": df["short"], "tp": 0.12, "sl": 0.06}
 
 
@@ -58,12 +63,17 @@ def signal_equity_macd(df: pd.DataFrame) -> dict:
     df["macd"] = ema_12 - ema_26
     df["signal"] = df["macd"].ewm(span=9, adjust=False).mean()
 <<<<<<< HEAD
+<<<<<<< HEAD
     df["long"] = (df["macd"] > df["signal"]) & (df["macd"].shift(1) <= df["signal"].shift(1))
     df["short"] = (df["macd"] < df["signal"]) & (df["macd"].shift(1) >= df["signal"].shift(1))
 =======
     df["long"] = (df["macd"] > df["signal"]]) & (df["macd"].shift(1) <= df["signal"].shift(1))
     df["short"] = (df["macd"] < df["signal"]]) & (df["macd"].shift(1) >= df["signal"].shift(1))
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    df["long"] = (df["macd"] > df["signal"]) & (df["macd"].shift(1) <= df["signal"].shift(1))
+    df["short"] = (df["macd"] < df["signal"]) & (df["macd"].shift(1) >= df["signal"].shift(1))
+>>>>>>> origin/main
     return {"long": df["long"], "short": df["short"], "tp": 0.10, "sl": 0.05}
 
 

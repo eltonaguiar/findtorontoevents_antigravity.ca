@@ -16,12 +16,18 @@ permissions:
 concurrency:
   group: ml-battleground-f
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   sync:
@@ -29,10 +35,14 @@ jobs:
     timeout-minutes: 5
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
@@ -95,9 +105,16 @@ jobs:
           "
 
       - name: Send Discord Notifications
+<<<<<<< HEAD
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+>>>>>>> origin/main
         run: |
           pip install -q requests
           python3 << 'PYEOF'
@@ -253,7 +270,10 @@ jobs:
           else
             git commit -m "System F Claws of Doom: sync $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
             for i in 1 2 3; do
+<<<<<<< HEAD
               git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
               bash .github/scripts/safe_push.sh && break
               echo "Push attempt $i failed, retrying in 5s..."
               sleep 5
@@ -261,6 +281,7 @@ jobs:
           fi
 
       - name: Notify sandbox on failure
+<<<<<<< HEAD
         if: failure()
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
@@ -270,6 +291,17 @@ jobs:
         if: failure()
         env:
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
+        env:
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+        run: bash .github/notify-failure.sh "ML-Battleground-System-F" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
+
+      - name: Notify ML channel on failure
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
+        env:
+          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
+>>>>>>> origin/main
         run: |
           WORKFLOW_NAME="ML-Battleground-System-F"
           curl -s -H "Content-Type: application/json" \

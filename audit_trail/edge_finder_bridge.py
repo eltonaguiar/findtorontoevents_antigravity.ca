@@ -23,12 +23,17 @@ from datetime import datetime
 from audit_trail.hf_statistical_rigor import HFScoringValidator, compute_hf_score
 from audit_trail.hf_risk_management import (
 <<<<<<< HEAD
+<<<<<<< HEAD
     HFRiskDashboard, KillSwitchManager,
     CVaRMonitor, CorrelationMonitor, KillSwitchLevel,
 =======
     HFRiskDashboard, KillSwitchManager, 
     CVaRMonitor, CorrelationMonitor
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    HFRiskDashboard, KillSwitchManager,
+    CVaRMonitor, CorrelationMonitor, KillSwitchLevel,
+>>>>>>> origin/main
 )
 
 

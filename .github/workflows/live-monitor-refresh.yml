@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 5
 
     steps:
+<<<<<<< HEAD
     #  Step 1: Fetch real-time prices (all 36 assets) 
     - name: Fetch live prices
       continue-on-error: true
@@ -42,6 +43,42 @@ jobs:
         else:
             print(f'Error: {d.get(\"error\",\"unknown\")}')
         " || echo "Price fetch: $RESULT"
+=======
+    #  Step 1: Fetch real-time prices (all 36 assets)
+    #  2026-12-08: this is the canary for a live-trading monitor. It used to be
+    #  `continue-on-error: true` with `curl || true`, so a total API outage produced a
+    #  GREEN run that printed "Error: ..." and told nobody. It now fails the job when the
+    #  endpoint is unreachable or reports ok=false - a monitor that is green during an
+    #  outage is worse than no monitor. The remaining steps stay tolerant on purpose:
+    #  they act on the book this step proves is reachable.
+    - name: Fetch live prices
+      run: |
+        set -euo pipefail
+        echo "=== Fetching live prices (crypto + forex + stocks) ==="
+        BODY=$(curl -sS --max-time 45 --fail-with-body \
+          "https://findtorontoevents.ca/live-monitor/api/live_prices.php?action=fetch&key=livetrader2026") || {
+            echo "::error title=live-monitor-unreachable::live_prices.php did not answer - the monitor cannot price the book"
+            exit 1
+          }
+        printf '%s' "$BODY" | python3 -c '
+        import json, sys
+        try:
+            d = json.load(sys.stdin)
+        except Exception as exc:
+            print("::error title=live-monitor-bad-payload::response was not JSON: %s" % exc)
+            sys.exit(1)
+        if not d.get("ok"):
+            print("::error title=price-fetch-failed::%s" % d.get("error", "unknown"))
+            sys.exit(1)
+        print("Crypto: %d/14" % d.get("crypto_fetched", 0))
+        print("Forex:  %d/10" % d.get("forex_fetched", 0))
+        print("Stocks: %d/12 (market_open=%s)" % (d.get("stock_fetched", 0), d.get("market_open", False)))
+        print("Total:  %d updated" % d.get("total_updated", 0))
+        errs = d.get("crypto_errors", []) + d.get("forex_errors", []) + d.get("stock_errors", [])
+        for e in errs[:5]:
+            print("  Error: %s" % e)
+        '
+>>>>>>> origin/main
 
     #  Step 2: Track open positions (check SL/TP/max-hold auto-close) 
     - name: Track positions

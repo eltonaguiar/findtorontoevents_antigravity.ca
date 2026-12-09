@@ -488,12 +488,16 @@ def main():
             print(f"  Bybit: {len(bb_picks)} picks")
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         # A "BingX" block used to sit here: a bare extend of a name nothing
         # assigned, with no scraper call and no scraper_results entry, so the
         # default scan path raised NameError on every run. BingX copy trading is
         # retired (data/retired_sources.json: rank endpoint 405/404, no
         # BINGX_API_KEY in CI), so the block is deleted rather than re-wired to
         # a dead source. Restore it only as a full sibling block, live-probe first.
+<<<<<<< HEAD
 =======
         if not okx_only and not hl_only:
 
@@ -501,6 +505,8 @@ def main():
 
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
         # Gate.io (new)
         if not okx_only and not hl_only:

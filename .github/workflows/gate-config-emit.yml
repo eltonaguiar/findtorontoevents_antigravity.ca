@@ -8,11 +8,22 @@ on:
       - 'tools/emit_gate_config.py'
   schedule:
     # Regenerate daily at 05:00 UTC so the config stays fresh even if no code pushes
+<<<<<<< HEAD
     - cron: '16 5 * * *'
+=======
+    - cron: '2 5 * * *'
+>>>>>>> origin/main
   workflow_dispatch:
 
 # Serialize overlapping runs — back-to-back pushes to quality_gates.py
 # otherwise spawn racing emit jobs that collide on `git push`.
+<<<<<<< HEAD
+=======
+
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: gate-config-emit
   cancel-in-progress: false
@@ -25,19 +36,27 @@ jobs:
       contents: write
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           # depth >1 so `git pull --rebase` has history to replay onto
           fetch-depth: 20
 
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/setup-python@v7
 =======
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 

@@ -27,6 +27,9 @@ import urllib.request
 import urllib.error
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 try:  # api_failover is stdlib-only and owns the canonical mirror list + CoinGecko ids
     from alpha_engine.api_failover import BINANCE_SPOT_BASES, _to_coingecko_id
 except ImportError:  # executed as a script from inside alpha_engine/
@@ -36,8 +39,11 @@ except ImportError:  # executed as a script from inside alpha_engine/
 # previously referenced but never defined here, so every fetch raised NameError.
 RATE_LIMIT_SECONDS = 0.2
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 # Windows UTF-8 fix
 if sys.platform == "win32":
     for stream in (sys.stdout, sys.stderr):
@@ -107,10 +113,14 @@ def _fetch_daily_klines(symbol: str, limit: int = 100) -> list[list]:
     params = f"symbol={binance_sym}&interval=1d&limit={limit}"
     last_err = None
 <<<<<<< HEAD
+<<<<<<< HEAD
     for mirror in BINANCE_SPOT_BASES:
 =======
     for mirror in BINANCE_MIRRORS:
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    for mirror in BINANCE_SPOT_BASES:
+>>>>>>> origin/main
         url = f"{mirror}/api/v3/klines?{params}"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "AlphaEngine-HTF/1.0"})
@@ -142,10 +152,14 @@ def _fetch_daily_klines(symbol: str, limit: int = 100) -> list[list]:
 def _fetch_coingecko_ohlc(binance_sym: str) -> list[list]:
     """CoinGecko OHLC fallback. Returns Binance-compatible kline format or []."""
 <<<<<<< HEAD
+<<<<<<< HEAD
     cg_id = _to_coingecko_id(binance_sym)
 =======
     cg_id = _COINGECKO_IDS.get(binance_sym)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    cg_id = _to_coingecko_id(binance_sym)
+>>>>>>> origin/main
     if not cg_id:
         return []
     url = f"https://api.coingecko.com/api/v3/coins/{cg_id}/ohlc?vs_currency=usd&days=30"

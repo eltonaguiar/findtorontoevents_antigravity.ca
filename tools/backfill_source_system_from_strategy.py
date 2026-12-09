@@ -32,9 +32,13 @@ from __future__ import annotations
 
 import argparse
 <<<<<<< HEAD
+<<<<<<< HEAD
 import os
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+import os
+>>>>>>> origin/main
 import sys
 
 import pymysql

@@ -32,10 +32,14 @@ jobs:
 
       - name: Checkout main (read remote state)
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           ref: main
           # persist-credentials must stay true: the "Sync state files" step
@@ -99,7 +103,11 @@ jobs:
             else
               git commit -m 'chore(swarm): bidirectional sync agent state files [skip ci]'
 
+<<<<<<< HEAD
               if ! git pull --rebase origin main; then
+=======
+              if ! timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main; then
+>>>>>>> origin/main
                 echo 'ERROR: rebase conflict — aborting sync to avoid corrupting state files'
                 git rebase --abort 2>/dev/null || true
                 exit 1
@@ -120,7 +128,11 @@ jobs:
                   break
                 fi
                 [ "$i" -lt 3 ] || break
+<<<<<<< HEAD
                 if ! git pull --rebase origin main; then
+=======
+                if ! timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main; then
+>>>>>>> origin/main
                   echo 'ERROR: rebase conflict — aborting sync to avoid corrupting state files'
                   git rebase --abort 2>/dev/null || true
                   exit 1

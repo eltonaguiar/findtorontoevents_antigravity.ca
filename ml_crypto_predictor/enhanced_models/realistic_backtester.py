@@ -16,13 +16,19 @@ References:
 """
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 import sqlite3
 import sys
 from pathlib import Path
 
+<<<<<<< HEAD
 =======
 import sys
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 import numpy as np
 import pandas as pd
 from dataclasses import dataclass, field
@@ -31,11 +37,17 @@ from typing import List, Optional, Callable, Tuple, Dict
 from .config import V4_CONFIG, get_slippage
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 # Repo-root crypto_data.db, the DB every trainer/backtester in this package reads.
 DB_PATH = Path(__file__).resolve().parents[2] / "crypto_data.db"
 
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+# Repo-root crypto_data.db, the DB every trainer/backtester in this package reads.
+DB_PATH = Path(__file__).resolve().parents[2] / "crypto_data.db"
+
+>>>>>>> origin/main
 
 @dataclass
 class CryptoCostModel:

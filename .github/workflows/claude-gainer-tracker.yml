@@ -2,8 +2,13 @@ name: Claude Code Gainer ML Tracker
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '15 */4 * * *' # Every 4 hours at :15 (offset from Cursor's :00)
     - cron: '15 13 * * *' # Also at 13:15 UTC (optimal breakout window)
+=======
+    - cron: '3 */4 * * *' # Every 4 hours at :15 (offset from Cursor's :00)
+    - cron: '1 13 * * *' # Also at 13:15 UTC (optimal breakout window)
+>>>>>>> origin/main
     - cron: '1 6 * * 0' # Sunday 6 AM UTC weekly retrain
   workflow_dispatch:
     inputs:
@@ -20,7 +25,11 @@ env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
   ASTERDEX_API_KEY: ${{ secrets.ASTERDEX_API_KEY }}
   ASTERDEX_API_SECRET: ${{ secrets.ASTERDEX_API_SECRET }}
+<<<<<<< HEAD
   DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+=======
+  DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+>>>>>>> origin/main
   DISCORD_ML_CHANNEL_ID: '1469431505439948920'
 
 concurrency:
@@ -29,6 +38,9 @@ concurrency:
 
 jobs:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
   schedule-fields:
@@ -36,8 +48,11 @@ jobs:
     with:
       schedule: ${{ github.event.schedule }}
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
   predict-and-track:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -47,20 +62,28 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -197,11 +220,18 @@ jobs:
           RESOLVED=$(python3 -c "import json,os; f='claude_gainer_ml/tracker/claude_pick_history.json'; print(len(json.load(open(f))) if os.path.exists(f) else 0)" 2>/dev/null || echo "0")
 
           git diff --staged --quiet || git commit -m "Claude Code ML: ${PICKS} active, ${RESOLVED} resolved @ ${TIMESTAMP} [skip ci]"
+<<<<<<< HEAD
           git pull --rebase origin main || true
           bash .github/scripts/safe_push.sh
 
       - name: "Step 7: Send enhanced Discord notification"
         if: ${{ github.event.inputs.mode != 'dashboard-only' }}
+=======
+          bash .github/scripts/safe_push.sh
+
+      - name: "Step 7: Send enhanced Discord notification"
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (github.event.inputs.mode != 'dashboard-only') }}
+>>>>>>> origin/main
         run: |
           python3 -c "
           import json, os, requests
@@ -254,7 +284,11 @@ jobs:
       - name: "Step 8: Send FreshPicks for new active picks"
         if: ${{ github.event.inputs.mode != 'dashboard-only' }}
         env:
+<<<<<<< HEAD
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+=======
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -360,14 +394,21 @@ jobs:
   # Weekly retrain job
   weekly-retrain:
 <<<<<<< HEAD
+<<<<<<< HEAD
     needs: [schedule-fields]
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    needs: [schedule-fields]
+>>>>>>> origin/main
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: write
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # Sunday 06:xx only. `contains(schedule, '0 6 * * 0')` never matched the real
     # cron '1 6 * * 0', so this weekly retrain had not run since it was written.
     if: needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '6'
@@ -375,6 +416,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+<<<<<<< HEAD
 =======
     if: contains(github.event.schedule || '', '0 6 * * 0') # Only Sunday 6 AM UTC
 
@@ -382,15 +424,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -410,6 +458,9 @@ jobs:
           git config user.email "claude-code@findtorontoevents.ca"
           git add claude_gainer_ml/models/ claude_gainer_ml/data/online_training_data.csv claude_gainer_ml/data/augmented_real_data.csv claude_gainer_ml/tracker/claude_pick_history.json || true
           git diff --staged --quiet || git commit -m "Claude Code ML: Weekly retrain via trigger_retraining.py [skip ci]"
+<<<<<<< HEAD
           git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
           bash .github/scripts/safe_push.sh
 

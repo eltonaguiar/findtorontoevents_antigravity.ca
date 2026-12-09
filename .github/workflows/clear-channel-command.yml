@@ -1,5 +1,8 @@
 # Manual Discord channel clear (workflow_dispatch only — no cron).
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 #
 # OWNER ACTION REQUIRED when the bot lacks MANAGE_MESSAGES on the target channel.
 # That grant is external (Discord: channel -> Edit Channel -> Permissions -> bot
@@ -15,12 +18,15 @@
 #                                 ::warning title=OWNER_ACTION_REQUIRED plus a
 #                                 step summary naming the exact grant
 #   * probe itself broken      -> red (a tooling failure must not be hidden)
+<<<<<<< HEAD
 =======
 # Honest-red on Discord 403 is intentional: the bot often can *post* via webhook
 # but lacks MANAGE_MESSAGES to delete. That grant is external (Discord channel
 # Permissions → bot role → Manage Messages). Repo/CI cannot grant it. Do not
 # soft-green or skip-gate this; digests should see ::error naming MANAGE_MESSAGES.
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 name: Clear Channel Command
 
 on:
@@ -43,13 +49,22 @@ on:
         default: '100'
         type: string
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       dry_run:
         description: 'Probe only - report the bot permissions, delete nothing'
         required: false
         default: false
         type: boolean
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+
+permissions:
+  contents: read
+>>>>>>> origin/main
 
 env:
   PYTHONUNBUFFERED: 1
@@ -64,6 +79,9 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 
     steps:
       - name: Checkout repository
@@ -82,6 +100,7 @@ jobs:
       - name: Preflight - bot permission probe (read-only)
         id: preflight
         env:
+<<<<<<< HEAD
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
           DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
@@ -89,6 +108,15 @@ jobs:
           DISCORD_NOTIFICATIONS: ${{ secrets.DISCORD_NOTIFICATIONS }}
           DISCORD_SANDBOX: ${{ secrets.DISCORD_SANDBOX }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+=======
+          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
+          DISCORD_GENERAL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_GENERAL || '' }}
+          DISCORD_NOTIFICATIONS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_NOTIFICATIONS || '' }}
+          DISCORD_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SANDBOX || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+>>>>>>> origin/main
         run: |
           set -uo pipefail
           python signal_aggregator/clear_channel_command.py --probe-permissions "${{ github.event.inputs.channel }}" | tee probe.txt
@@ -105,6 +133,7 @@ jobs:
 
       - name: Clear Channel
         if: steps.preflight.outputs.status == 'ok' && steps.preflight.outputs.manage_messages != 'false' && !inputs.dry_run
+<<<<<<< HEAD
 =======
     
     steps:
@@ -134,6 +163,18 @@ jobs:
         run: |
           python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
 <<<<<<< HEAD
+=======
+        env:
+          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
+          DISCORD_GENERAL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_GENERAL || '' }}
+          DISCORD_NOTIFICATIONS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_NOTIFICATIONS || '' }}
+          DISCORD_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SANDBOX || '' }}
+          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+        run: |
+          python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
+>>>>>>> origin/main
 
       - name: Dry run - deletions skipped
         if: inputs.dry_run && steps.preflight.outputs.manage_messages != 'false'
@@ -175,18 +216,25 @@ jobs:
             echo "This run is green-with-warning by design (2026-12-08): the blocker is external and re-dispatching after the grant verifies the fix."
           } >> "$GITHUB_STEP_SUMMARY"
 
+<<<<<<< HEAD
 =======
       
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
       - name: Log result
         if: always()
         run: |
           echo "Clear channel command completed at $(date -u +"%Y-%m-%d %H:%M UTC")"
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           echo "preflight status=${{ steps.preflight.outputs.status }} manage_messages=${{ steps.preflight.outputs.manage_messages }} dry_run=${{ inputs.dry_run }}"
           if [ "${{ job.status }}" = "failure" ]; then
             echo "::error::clear-channel-command job failed — see the failing step above (the permission preflight only skips when MANAGE_MESSAGES is provably absent; everything else fails honestly)."
           fi
+<<<<<<< HEAD
 =======
           if [ "${{ job.status }}" != "success" ]; then
             echo "::error::clear-channel-command job failed — if the Clear Channel step hit Discord 403, grant MANAGE_MESSAGES to the bot on the target channel (Discord UI). Repo cannot grant Discord permissions."
@@ -200,3 +248,5 @@ jobs:
           fi
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main

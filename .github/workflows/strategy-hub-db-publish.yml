@@ -6,12 +6,25 @@ name: strategy-hub-db-publish
 # is what stops docs/strategy_hub/forward_progress.html from sitting on last week's
 # numbers while the DB moves hourly.
 #
+<<<<<<< HEAD
 # The only git write is docs/strategy_hub/forward_progress.{json,html}; the `[skip ci]`
 # on that commit is what keeps the write from re-triggering anything (this workflow has
 # no push trigger at all - schedule + dispatch only).
 on:
   schedule:
     - cron: "25 * * * *"
+=======
+# The git writes are docs/strategy_hub/prereg_forward.json (the measurement) and the page
+# built from it, forward_progress.{json,html}. The measurement is committed WITH the page
+# because the page's open-leg marks are copied straight out of it: publishing only the
+# derived page leaves numbers no reader can reproduce from the repository (measured
+# 2026-12-08 - two consecutive hourly pages disagreed on 57 mark fields with the committed
+# input). `[skip ci]` on that commit is what keeps the write from re-triggering anything
+# (this workflow has no push trigger at all - schedule + dispatch only).
+on:
+  schedule:
+    - cron: "23 * * * *"
+>>>>>>> origin/main
   workflow_dispatch:
 
 concurrency:
@@ -28,16 +41,22 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
         uses: actions/checkout@v6
 
       - name: Set up Python
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: "3.11"
 
@@ -96,6 +115,10 @@ jobs:
         run: |
           set -euo pipefail
           if ! git status --porcelain -- \
+<<<<<<< HEAD
+=======
+              docs/strategy_hub/prereg_forward.json \
+>>>>>>> origin/main
               docs/strategy_hub/forward_progress.json \
               docs/strategy_hub/forward_progress.html | grep -q .; then
             echo "forward-progress page unchanged; nothing to commit"
@@ -103,6 +126,10 @@ jobs:
           fi
           if ! bash .github/scripts/safe_commit_push.sh \
             "chore(hub): refresh the forward-progress page [skip ci]" \
+<<<<<<< HEAD
+=======
+            docs/strategy_hub/prereg_forward.json \
+>>>>>>> origin/main
             docs/strategy_hub/forward_progress.json \
             docs/strategy_hub/forward_progress.html; then
             echo "::warning title=forward-progress push blocked::safe_commit_push failed (contention/budget); DB publish above succeeded; next hour's run rebuilds the page"

@@ -11,9 +11,13 @@ import numpy as np
 import requests
 from datetime import datetime, timedelta
 <<<<<<< HEAD
+<<<<<<< HEAD
 from typing import Optional
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+from typing import Optional
+>>>>>>> origin/main
 from championship_hoffman_elite import generate_signals, Signal, SYMBOLS
 from backtest_framework import Strategy, BacktestEngine, BacktestConfig, PositionSide, Signal as BacktestSignal
 

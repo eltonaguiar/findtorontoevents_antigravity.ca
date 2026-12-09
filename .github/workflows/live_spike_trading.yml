@@ -2,7 +2,11 @@ name: LIVE SPIKE TRADING - Autonomous Crypto Monitor
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '40 */2 * * *'
+=======
+    - cron: '6 */2 * * *'
+>>>>>>> origin/main
   workflow_dispatch:
 
 concurrency:
@@ -12,6 +16,15 @@ concurrency:
 permissions:
   contents: write
 
+<<<<<<< HEAD
+=======
+env:
+  # 2026-12-08: these scripts import the repo-root `shared` / `audit_trail` packages.
+  # Root-level scripts already get the checkout root as sys.path[0]; pin it explicitly
+  # so the step keeps resolving if the script or the invocation ever moves.
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 jobs:
   spike-trading:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -19,19 +32,27 @@ jobs:
     steps:
     - name: Checkout code
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 =======
       uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+>>>>>>> origin/main
       with:
         token: ${{ secrets.GH_PAT || github.token }}
       
     - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/setup-python@v7
 =======
       uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/setup-python@v7
+>>>>>>> origin/main
       with:
         update-environment: true
         python-version: '3.11'
@@ -52,8 +73,22 @@ jobs:
         echo ""
         echo ""
         
+<<<<<<< HEAD
         # Run for 14 minutes (GitHub Actions limit is ~6 hours, but we run frequently)
         timeout 840 python live_spike_trader.py || true
+=======
+        # Run for 14 minutes (GitHub Actions limit is ~6 hours, but we run frequently).
+        # The trader loops until killed, so exit 124 from `timeout` is the expected stop.
+        # Anything else (import error, crash, traceback) must fail the job: the previous
+        # `|| true` masked those, so a broken run still reported success.
+        rc=0
+        timeout 840 python live_spike_trader.py || rc=$?
+        if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
+          echo "::error::live_spike_trader.py exited $rc (expected 0 or 124 = 14-minute cap)"
+          exit "$rc"
+        fi
+        echo "live_spike_trader stopped (rc=$rc; 124 = expected timeout cap)"
+>>>>>>> origin/main
         
     - name: Update Trading Results
       run: |

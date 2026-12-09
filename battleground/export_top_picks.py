@@ -33,6 +33,9 @@ except ImportError:
 # ── Paths ────────────────────────────────────────────────────────────
 REPO_ROOT = Path(__file__).resolve().parent.parent
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # Repo root must be importable when this file is run as a script
 # (`python battleground/export_top_picks.py`). In that mode sys.path[0] is
 # `battleground/`, so the `from alpha_engine.feed_hygiene import …` below raised
@@ -41,8 +44,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # every run (issue #1564).
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 DASHBOARD_JSON = REPO_ROOT / "battleground" / "data" / "baby_strats_dashboard.json"
 ACTIVE_OUT = REPO_ROOT / "battleground" / "data" / "active_picks.json"
 CLOSED_OUT = REPO_ROOT / "battleground" / "data" / "closed_picks.json"
@@ -248,6 +254,9 @@ def build_active_picks(qualifying: list[dict]) -> list[dict]:
                 "pick_source": pick.get("source", "forward_live"),
                 "timestamp": pick.get("generated_at", datetime.now(timezone.utc).isoformat()),
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
                 # These are baby_strategies in `paper_trading` status, measured
                 # forward — not live emission. Say so, because audit3's class
                 # gate blocks every CRYPTO cell that is not CANDIDATE/PROVEN_T2
@@ -259,8 +268,11 @@ def build_active_picks(qualifying: list[dict]) -> list[dict]:
                 # feed_hygiene's is_research exemption and would let an
                 # entry_price<=0 pick through.
                 "paper_trade": True,
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             })
     # Dedup active picks: keep highest-confidence pick per symbol+direction
     seen: dict[tuple[str, str], int] = {}

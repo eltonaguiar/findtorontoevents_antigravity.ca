@@ -9,10 +9,15 @@ import mysql.connector
 from fake_useragent import UserAgent
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 from yahoo_scraper import store_scraped_data
 
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+from yahoo_scraper import store_scraped_data
+
+>>>>>>> origin/main
 # DB config same as above
 
 ua = UserAgent()

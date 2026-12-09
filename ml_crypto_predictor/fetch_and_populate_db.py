@@ -18,7 +18,12 @@ timeframe = '1h'
 # Use Bybit for historical data (Kraken ignores `since` for old dates, Binance is geo-blocked)
 # Fallback chain: Bybit -> KuCoin -> Kraken
 def get_exchange():
+<<<<<<< HEAD
     for name in ['bybit', 'kucoin', 'kraken']:
+=======
+    # Bybit answers 403 (Cloudflare) to hosted runners, so it is tried last.
+    for name in ['kucoin', 'kraken', 'bybit']:
+>>>>>>> origin/main
         try:
             ex = getattr(ccxt, name)()
             test = ex.fetch_ohlcv('BTC/USDT', '1h', limit=5)

@@ -27,11 +27,15 @@ jobs:
 
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -39,6 +43,8 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: "3.11"
           cache: pip
@@ -47,11 +53,28 @@ jobs:
         run: |
           pip install -q numpy scipy scikit-learn
 
+<<<<<<< HEAD
       - name: Refit isotonic calibrators (M-060)
         run: |
           python -m alpha_engine.confidence_calibrator fit 2>&1 \
             | tee /tmp/calibrator_output.txt \
             || echo "WARNING: calibrator refit failed — check alpha_engine/confidence_calibrator.py"
+=======
+      - name: Fetch dashboard payload (gitignored)
+        # alpha_engine/confidence_calibrator.py reads audit_dashboard/data/dashboard_data.json,
+        # which is gitignored and absent in a fresh checkout (run 46601399642 hit FileNotFoundError).
+        run: |
+          mkdir -p audit_dashboard/data
+          curl -fsS --max-time 60 \
+            "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
+            -o audit_dashboard/data/dashboard_data.json
+
+      - name: Refit isotonic calibrators (M-060)
+        run: |
+          set -o pipefail
+          python -m alpha_engine.confidence_calibrator fit 2>&1 \
+            | tee /tmp/calibrator_output.txt
+>>>>>>> origin/main
           # Capture output as a dated report
           MONTH=$(date -u +%Y-%m)
           echo "# Confidence Calibrator Refit — ${MONTH}" > reports/calibrator_refit_${MONTH}.md

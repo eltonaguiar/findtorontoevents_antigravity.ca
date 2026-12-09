@@ -19,10 +19,15 @@ import pandas as pd
 import numpy as np
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 from baby_strategies.hoffman_irb_ema_angle import _ema
 
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+from baby_strategies.hoffman_irb_ema_angle import _ema
+
+>>>>>>> origin/main
 
 SYMBOLS = [
     "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
@@ -65,10 +70,15 @@ class IRBHoffmanStrategy:
 
         df = df.copy()
 <<<<<<< HEAD
+<<<<<<< HEAD
         v = df['volume'].values
         c = df['close'].values
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        v = df['volume'].values
+        c = df['close'].values
+>>>>>>> origin/main
 
         # --- Trend Filter: EMA(5), EMA(20), SMA(50) ribbon ---
         ema5 = df['close'].ewm(span=5, adjust=False).mean()
@@ -99,11 +109,17 @@ class IRBHoffmanStrategy:
             curr_atr = float(atr.iloc[i])
             curr_vol = float(v[i])
 <<<<<<< HEAD
+<<<<<<< HEAD
             # Ribbons are needed by the regime filter below, so compute them first.
             bullish_ribbon = curr_ema5 > curr_ema20 > curr_sma50
             bearish_ribbon = curr_ema5 < curr_ema20 < curr_sma50
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            # Ribbons are needed by the regime filter below, so compute them first.
+            bullish_ribbon = curr_ema5 > curr_ema20 > curr_sma50
+            bearish_ribbon = curr_ema5 < curr_ema20 < curr_sma50
+>>>>>>> origin/main
         
             candle_range = curr_high - curr_low
         
@@ -140,12 +156,15 @@ class IRBHoffmanStrategy:
                         continue
         
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
             # --- Determine trend regime ---
             bullish_ribbon = curr_ema5 > curr_ema20 > curr_sma50
             bearish_ribbon = curr_ema5 < curr_ema20 < curr_sma50
         
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             # --- IRB Detection (from Pine: UCS_RH_IRB) ---
             body = abs(curr_close - curr_open)
             top_of_body = max(curr_open, curr_close)

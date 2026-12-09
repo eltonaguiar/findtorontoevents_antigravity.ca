@@ -42,7 +42,16 @@ def repositories(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_COUNT", "0")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+<<<<<<< HEAD
     for key in ("TOKEN_FOR_PUSH", "GH_PAT", "GITHUB_REPOSITORY"):
+=======
+    # GITHUB_REF_NAME/GITHUB_EVENT_NAME leak from the Actions runner into these tests; on a
+    # pull_request run they are "<n>/merge" and "pull_request", which made the helper push to
+    # a non-existent ref and turned 20 tests red on main. The helper must never infer its
+    # target branch from a PR ref, and the tests must not inherit runner state either.
+    for key in ("TOKEN_FOR_PUSH", "GH_PAT", "GITHUB_REPOSITORY",
+                "GITHUB_REF_NAME", "GITHUB_EVENT_NAME", "GITHUB_REF", "SAFE_PUSH_BRANCH"):
+>>>>>>> origin/main
         monkeypatch.delenv(key, raising=False)
     remote = tmp_path / "remote.git"
     seed = tmp_path / "seed"
@@ -82,6 +91,19 @@ if [ "$1" = push ]; then
     fi
     if [ "${FALSE_SUCCESS:-0}" = 1 ]; then exit 0; fi
 fi
+<<<<<<< HEAD
+=======
+# Simulate a server that refuses `--filter=blob:none`, so the helper's full-fetch
+# fallback runs. `x=$(cmd)` under `set -e` aborts on cmd's status: a refused fetch
+# used to kill the script here instead of falling back and retrying.
+if [ "$1" = fetch ] && printf '%s' "$*" | grep -q -- '--filter=blob:none' && [ "${FAIL_BLOBLESS:-0}" = 1 ]; then
+    if [ ! -f "$BLOBLESS_FAILED" ]; then
+        : > "$BLOBLESS_FAILED"
+        printf '%s\\n' "fatal: filtering not recognized by server" >&2
+        exit 1
+    fi
+fi
+>>>>>>> origin/main
 exec "$REAL_GIT" "$@"
 """
     )
@@ -96,9 +118,15 @@ exec "$REAL_GIT" "$@"
     monkeypatch.setenv("PUSH_COUNT", str(count))
     monkeypatch.setenv("CALL_LOG", str(log))
 
+<<<<<<< HEAD
     def run(worker, message="", rejects=0, false_success=False):
         env = dict(os.environ, REJECT_MESSAGE=message, REJECT_COUNT=str(rejects),
                    FALSE_SUCCESS=str(int(false_success)))
+=======
+    def run(worker, message="", rejects=0, false_success=False, **extra_env):
+        env = dict(os.environ, REJECT_MESSAGE=message, REJECT_COUNT=str(rejects),
+                   FALSE_SUCCESS=str(int(false_success)), **extra_env)
+>>>>>>> origin/main
         result = subprocess.run(
             ["bash", str(HELPER), "generated update", "generated.json"],
             cwd=worker, env=env, text=True, capture_output=True, timeout=30,
@@ -120,6 +148,13 @@ def test_ref_lock_sha_retries_and_verifies_remote(repositories, runner, digits):
     assert result.returncode == 0, result.stdout + result.stderr
     assert pushes == 2
     assert git(remote, "rev-parse", "main") == git(worker, "rev-parse", "HEAD")
+<<<<<<< HEAD
+=======
+    # The rejected attempt's output must be echoed, not swallowed. `x=$(cmd)` under
+    # `set -e` aborts on cmd's status, which killed the script at attempt 1 with no
+    # log line at all before this was pinned (see #1700 / #1681).
+    assert "cannot lock ref" in result.stdout
+>>>>>>> origin/main
     assert "ls-remote origin refs/heads/main" in calls.read_text()
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
     assert git(remote, "show", "main:shared.txt") == "base"
@@ -248,6 +283,36 @@ def test_index_only_mode_reparents_onto_current_tip(repositories, runner, monkey
     assert (worker / "shared.txt").read_text() == "local unowned edit\n"
 
 
+<<<<<<< HEAD
+=======
+def test_index_only_mode_falls_back_when_blobless_fetch_is_refused(repositories, runner):
+    """A refused `--filter=blob:none` fetch must fall back to a full fetch, not abort.
+
+    `_fetch_out=$( _run_capped ... )` is a plain assignment under `set -e`: its exit
+    status IS the fetch's, so a rejected blobless fetch used to kill the script before
+    the documented full-fetch fallback (and any retry) could run - silently, because
+    the captured output was never echoed.
+    """
+    remote, _, worker = repositories
+    failed = worker.parent / "blobless-failed"
+
+    result, pushes, calls = runner(
+        worker, FAIL_BLOBLESS="1", BLOBLESS_FAILED=str(failed),
+        SAFE_COMMIT_INDEX_ONLY="1", SAFE_COMMIT_INITIAL_JITTER_MAX="0",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert "blobless refused" in result.stdout, result.stdout
+    log = [line for line in calls.read_text().splitlines() if line.startswith("fetch")]
+    assert [line for line in log if "--filter=blob:none" in line], log
+    assert [line for line in log if "--filter=blob:none" not in line], (
+        f"the full-fetch fallback must run after the blobless fetch is refused: {log}"
+    )
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+
+
+>>>>>>> origin/main
 def test_index_only_mode_recovers_from_a_lost_race(repositories, runner, monkeypatch):
     remote, _, worker = repositories
     _index_only(monkeypatch)
@@ -280,3 +345,91 @@ def test_index_only_mode_is_off_by_default(repositories, runner):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Index-only" not in result.stdout
     assert [line for line in calls.read_text().splitlines() if line.startswith("pull")]
+<<<<<<< HEAD
+=======
+
+
+# --- branch targeting: a branch dispatch must not write to main ---
+#
+# eq-forward-tracker/etf-forward-tracker are dispatched on a PR branch to verify
+# a fix. Their commit step must land on the branch it checked out; only the cron
+# run on main may write to main. The helper resolves that branch from
+# SAFE_PUSH_BRANCH, else GITHUB_REF_NAME (what Actions sets), else main - in both
+# the index-only and the legacy pull/push path.
+
+
+def _branch_worker(remote, seed, worker):
+    """Point the shallow worker at a non-main branch that has its own commit."""
+    git(seed, "checkout", "-b", "feature")
+    (seed / "feature.txt").write_text("feature only\n")
+    git(seed, "add", "feature.txt")
+    git(seed, "commit", "-m", "feature only")
+    git(seed, "push", "origin", "feature")
+    (worker / "generated.json").write_text('{"value": "base"}\n')
+    git(worker, "fetch", "--depth=1", "origin", "feature")
+    git(worker, "checkout", "-B", "feature", "FETCH_HEAD")
+    (worker / "generated.json").write_text('{"value": "generated"}\n')
+    return git(remote, "rev-parse", "refs/heads/main")
+
+
+def test_index_only_push_branch_writes_only_that_branch(repositories, runner, monkeypatch):
+    remote, seed, worker = repositories
+    _index_only(monkeypatch)
+    main_before = _branch_worker(remote, seed, worker)
+    feature_before = git(remote, "rev-parse", "refs/heads/feature")
+
+    # Only a workflow_dispatch run inherits the branch it was started from, so the
+    # event name is part of the contract (a pull_request run must not target "<n>/merge").
+    result, pushes, calls = runner(
+        worker, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME="feature",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert "origin/feature" in result.stdout
+    assert git(remote, "rev-parse", "refs/heads/feature^") == feature_before
+    assert git(remote, "show", "feature:generated.json") == '{"value": "generated"}'
+    assert git(remote, "show", "feature:feature.txt") == "feature only"
+    # main must be untouched by a branch run
+    assert git(remote, "rev-parse", "refs/heads/main") == main_before
+    log = calls.read_text().splitlines()
+    assert any(line.startswith("fetch") and "feature" in line for line in log), log
+
+
+def test_legacy_push_branch_writes_only_that_branch(repositories, runner):
+    remote, seed, worker = repositories
+    main_before = _branch_worker(remote, seed, worker)
+    feature_before = git(remote, "rev-parse", "refs/heads/feature")
+
+    result, pushes, _ = runner(worker, SAFE_PUSH_BRANCH="feature")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert git(remote, "rev-parse", "refs/heads/feature^") == feature_before
+    assert git(remote, "show", "feature:generated.json") == '{"value": "generated"}'
+    assert git(remote, "rev-parse", "refs/heads/main") == main_before
+
+
+def test_pull_request_event_does_not_target_the_merge_ref(repositories, runner, monkeypatch):
+    """On a pull_request run GITHUB_REF_NAME is "<n>/merge", which is not a branch.
+
+    The helper must not derive its target from it: CI Tests showed every index-only
+    attempt logging "fetch of origin/1681/merge failed rc=128". Only a
+    workflow_dispatch run inherits its branch; everything else targets main.
+    """
+    remote, seed, worker = repositories
+    _index_only(monkeypatch)
+    main_before = _branch_worker(remote, seed, worker)
+    feature_before = git(remote, "rev-parse", "refs/heads/feature")
+
+    result, pushes, _ = runner(
+        worker, GITHUB_EVENT_NAME="pull_request", GITHUB_REF_NAME="1681/merge",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert pushes == 1
+    assert "1681/merge" not in result.stdout
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+    assert git(remote, "rev-parse", "refs/heads/feature") == feature_before
+    assert git(remote, "rev-parse", "refs/heads/main") != main_before
+>>>>>>> origin/main

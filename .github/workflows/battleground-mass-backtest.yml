@@ -41,10 +41,14 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -55,16 +59,24 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
 
       - name: Install dependencies
+<<<<<<< HEAD
         run: pip install pandas numpy requests pymysql
+=======
+        run: pip install pandas numpy requests pymysql yfinance
+>>>>>>> origin/main
 
       - name: Build crypto_data.db from MySQL
         # crypto_data.db is gitignored (avoids repo bloat) and absent on runners.
@@ -141,7 +153,11 @@ jobs:
             # Try merge approach instead
             git reset --soft HEAD~1 2>/dev/null || true
             git stash 2>/dev/null || true
+<<<<<<< HEAD
             git pull origin main --no-edit 2>/dev/null || true
+=======
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull origin main --no-edit 2>/dev/null || true
+>>>>>>> origin/main
             git stash pop 2>/dev/null || true
             git add incubator/backtest_results/*.json battleground/data/*.json incubator/config/*.json 2>/dev/null || true
             # issue #141: block conflict-marker commits after stash-pop recovery

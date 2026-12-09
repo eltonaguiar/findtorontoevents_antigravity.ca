@@ -7,6 +7,15 @@ on:
   workflow_dispatch:
 
 env:
+<<<<<<< HEAD
+=======
+  # One PYTHONPATH key only. The duplicate `PYTHONPATH: '.'` added here on
+  # 2026-12-08 made the whole workflow file invalid, so GitHub refused to start
+  # any job ("failure", 0 jobs) instead of running the health score at all.
+  # `python signal_aggregator/send_health_score.py` needs the repo root so its
+  # `from signal_aggregator.picks_router import PicksRouter` resolves.
+  PYTHONPATH: ${{ github.workspace }}
+>>>>>>> origin/main
   PYTHONUNBUFFERED: 1
 
 concurrency:
@@ -25,27 +34,46 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         uses: actions/checkout@v7
       
       - name: Setup Python
         uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
         uses: actions/checkout@v6
       
       - name: Setup Python
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
       
       - name: Install dependencies
+<<<<<<< HEAD
         run: |
           pip install requests
       
       - name: Send Health Score to Discord
         env:
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
+=======
+        # numpy is imported at module scope by signal_aggregator.picks_router ->
+        # risk_management.pretrade_scorer. With only `requests` installed the
+        # health-score step still printed "send error (non-fatal): No module named
+        # 'numpy'" and skipped its work while the job stayed green.
+        run: |
+          pip install requests numpy
+      
+      - name: Send Health Score to Discord
+        env:
+          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+>>>>>>> origin/main
         run: |
           python signal_aggregator/send_health_score.py
       

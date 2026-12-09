@@ -1,0 +1,246 @@
+{
+ "card": "t_0e9d498d",
+ "title": "FTE hub_prereg_forward.py built the Bonferroni denominator by counting visible rows",
+ "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
+ "defect": {
+  "file": "tools/hub_prereg_forward.py",
+  "before": "trials_by_family[family] counted the test rows in the payload (+ retired_trials_counted); bonferroni_t(row_count)",
+  "why": "the denominator is declared in docs/strategy_hub/kyt_preregistrations.json -> multiple_testing.family_trials; a row can vanish and the bar loosens with nothing red",
+  "z_fade": {
+   "declared_trials": 5,
+   "live_rows": 4,
+   "retired_counted": [
+    "KYT-05R"
+   ],
+   "bar_from_registry": 2.58,
+   "bar_from_row_count": 2.5
+  }
+ },
+ "fix": {
+  "shared_module": "tools/prereg_bar.py",
+  "readers": [
+   "tools/hub_prereg_forward.py",
+   "tools/strategy_hub.py (prereg_panel)",
+   "tests"
+  ],
+  "rule": "bar(family)=max(bonferroni_t(multiple_testing.family_trials[family]), max filed gate.t_min)",
+  "unknown": "no block / no family entry -> status UNKNOWN, bar None, reason named, run exits 1",
+  "no_row_count_fallback": true,
+  "exit_contract": {
+   "main()": "returns 1 when any family is UNKNOWN or the registry arithmetic does not reconcile",
+   "check_mode": "--check exits 1 without fetching a bar",
+   "workflow": ".github/workflows/strategy-hub-db-publish.yml already surfaces a non-zero exit as a ::warning annotation"
+  },
+  "banned_values": {
+   "asserted_absent": [
+    "2.24",
+    "0.00 for an unknown bar",
+    "2.50 for z_fade"
+   ],
+   "surfaces": [
+    "renderer caveat",
+    "family_bars block",
+    "hub page panel (need X)"
+   ]
+  }
+ },
+ "acceptance": {
+  "registry_intact": {
+   "renderer_exit_code": 0,
+   "family_bars": {
+    "z_fade": {
+     "trials": 5,
+     "bonferroni": 2.58,
+     "filed": 2.87,
+     "bar": 2.87,
+     "status": "OK"
+    },
+    "kyt_breakout": {
+     "trials": 4,
+     "bonferroni": 2.5,
+     "filed": 3.02,
+     "bar": 3.02,
+     "status": "OK"
+    }
+   },
+   "row_gates": {
+    "PR-2026-12-03-01": {
+     "t_min": 2.58,
+     "trials": 5,
+     "bar_status": "OK"
+    },
+    "PR-2026-12-03-02": {
+     "t_min": 2.58,
+     "trials": 5,
+     "bar_status": "OK"
+    },
+    "KYT-01": {
+     "t_min": 3.02,
+     "trials": 4,
+     "bar_status": "OK"
+    },
+    "KYT-02": {
+     "t_min": 3.02,
+     "trials": 4,
+     "bar_status": "OK"
+    },
+    "KYT-03": {
+     "t_min": 3.02,
+     "trials": 4,
+     "bar_status": "OK"
+    },
+    "KYT-04": {
+     "t_min": 3.02,
+     "trials": 4,
+     "bar_status": "OK"
+    },
+    "KYT-05": {
+     "t_min": 2.58,
+     "trials": 5,
+     "bar_status": "OK"
+    },
+    "KYT-06": {
+     "t_min": 2.87,
+     "trials": 5,
+     "bar_status": "OK"
+    }
+   },
+   "caveat": "The t gate is Bonferroni-corrected within each family (kyt_breakout 3.02 at 4 filed trials - bonferroni_t(4) 2.50, and the 3.02 filed by the family's own rows dominates, z_fade 2.87 at 5 filed trials - bonferroni_t(5) 2.58, and the 2.87 filed by the family's own rows dominates), computed from docs/strategy_hub/kyt_preregistrations.json's multiple_testing.family_trials and never counted from the rows on this page: a FOREX z-fade test and a crypto breakout test are not competing variants of one idea.",
+   "matches_review_page": {
+    "z_fade": "2.87",
+    "kyt_breakout": "3.02"
+   }
+  },
+  "denominator_removed": {
+   "renderer_exit_code": 1,
+   "z_fade_status": "UNKNOWN",
+   "z_fade_bar": null,
+   "z_fade_reason": "multiple_testing.family_trials.z_fade absent from registry",
+   "row_gates": {
+    "PR-2026-12-03-01": {
+     "t_min": null,
+     "t_min_text": "UNKNOWN",
+     "bar_status": "UNKNOWN"
+    },
+    "PR-2026-12-03-02": {
+     "t_min": null,
+     "t_min_text": "UNKNOWN",
+     "bar_status": "UNKNOWN"
+    },
+    "KYT-05": {
+     "t_min": null,
+     "t_min_text": "UNKNOWN",
+     "bar_status": "UNKNOWN"
+    },
+    "KYT-06": {
+     "t_min": null,
+     "t_min_text": "UNKNOWN",
+     "bar_status": "UNKNOWN"
+    }
+   },
+   "verdicts": {
+    "PR-2026-12-03-01": "UNKNOWN_BAR (t gate uncomputable: multiple_testing.family_trials.z_fade absent from registry)",
+    "PR-2026-12-03-02": "UNKNOWN_BAR (t gate uncomputable: multiple_testing.family_trials.z_fade absent from registry)",
+    "KYT-05": "UNKNOWN_BAR (t gate uncomputable: multiple_testing.family_trials.z_fade absent from registry)",
+    "KYT-06": "UNKNOWN_BAR (t gate uncomputable: multiple_testing.family_trials.z_fade absent from registry)"
+   },
+   "caveat": "The t gate is Bonferroni-corrected within each family (kyt_breakout 3.02 at 4 filed trials - bonferroni_t(4) 2.50, and the 3.02 filed by the family's own rows dominates, z_fade UNKNOWN - multiple_testing.family_trials.z_fade absent from registry), computed from docs/strategy_hub/kyt_preregistrations.json's multiple_testing.family_trials and never counted from the rows on this page: a FOREX z-fade test and a crypto breakout test are not competing variants of one idea.",
+   "never_publishes": []
+  },
+  "cli_check": {
+   "registry_intact": {
+    "exit_code": 0,
+    "stdout": [
+     "bar kyt_breakout: kyt_breakout 3.02 at 4 filed trials - bonferroni_t(4) 2.50, and the 3.02 filed by the family's own rows dominates",
+     "bar z_fade: z_fade 2.87 at 5 filed trials - bonferroni_t(5) 2.58, and the 2.87 filed by the family's own rows dominates",
+     "prereg OK: 8 test(s) - PR-2026-12-03-01, PR-2026-12-03-02, KYT-01, KYT-02, KYT-03, KYT-04, KYT-05, KYT-06"
+    ],
+    "stderr": []
+   },
+   "denominator_removed": {
+    "exit_code": 1,
+    "stdout": [
+     "bar kyt_breakout: kyt_breakout 3.02 at 4 filed trials - bonferroni_t(4) 2.50, and the 3.02 filed by the family's own rows dominates",
+     "bar z_fade: z_fade UNKNOWN - multiple_testing.family_trials.z_fade absent from registry"
+    ],
+    "stderr": [
+     "UNKNOWN: z_fade bar not published -- multiple_testing.family_trials.z_fade absent from registry",
+     "POLICY: family z_fade has 4 live test row(s) but no multiple_testing.family_trials entry: its bar is UNKNOWN"
+    ]
+   }
+  },
+  "cross_repo_parity": {
+   "review_module": "C:\\Users\\zerou\\wt-review-t_0e9d498d\\tools\\refresh_forward_tables.py",
+   "compare_bars": [],
+   "review_bars": {
+    "z_fade": {
+     "trials": 5,
+     "bonferroni": 2.58,
+     "filed": 2.87,
+     "bar": 2.87,
+     "status": "OK"
+    },
+    "kyt_breakout": {
+     "trials": 4,
+     "bonferroni": 2.5,
+     "filed": 3.02,
+     "bar": 3.02,
+     "status": "OK"
+    }
+   },
+   "agrees": true
+  },
+  "drift_proof_row_counted_denominator": {
+   "compare_bars": [
+    [
+     "z_fade",
+     "trials",
+     4,
+     5
+    ],
+    [
+     "z_fade",
+     "bonferroni",
+     2.5,
+     2.58
+    ],
+    [
+     "z_fade",
+     "bar_text",
+     "z_fade 2.87 at 4 filed trials - bonferroni_t(4) 2.50, and the 2.87 filed by the family's own rows dominates",
+     "z_fade 2.87 at 5 filed trials - bonferroni_t(5) 2.58, and the 2.87 filed by the family's own rows dominates"
+    ]
+   ],
+   "fails": true
+  },
+  "published_pages": {
+   "fte_artifact": {
+    "kyt_breakout": "3.02",
+    "z_fade": "2.87"
+   },
+   "review_page": {
+    "kyt_breakout": "3.02",
+    "z_fade": "2.87"
+   },
+   "page": "C:\\Users\\zerou\\wt-review-t_0e9d498d\\docs\\strategies.html"
+  },
+  "kyt_05r": {
+   "live_z_fade_rows": 4,
+   "retired_counted": [
+    "KYT-05R"
+   ],
+   "declared": 5,
+   "bonferroni_at_5": 2.58,
+   "bonferroni_at_4": 2.5,
+   "visible_move_sentence": "z_fade 2.87 at 4 filed trials - bonferroni_t(4) 2.50, and the 2.87 filed by the family's own rows dominates"
+  }
+ },
+ "tests": {
+  "tests/test_prereg_bar.py": "11/11 standalone and under pytest",
+  "tests/test_prereg_bar_parity.py": "5/5 with a review checkout, 4/5 + 1 named skip without",
+  "regressions": {
+   "tests/test_prereg_forward_closes.py": "3/3",
+   "tests/test_cost_readers_fail_loud.py": "22/22"
+  }
+ }
+}

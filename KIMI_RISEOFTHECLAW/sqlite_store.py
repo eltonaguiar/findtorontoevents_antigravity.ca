@@ -17,13 +17,19 @@ import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:  # pandas is only a return annotation; the method imports it locally
     import pandas as pd
+<<<<<<< HEAD
 =======
 from typing import Optional
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 logger = logging.getLogger(__name__)
 

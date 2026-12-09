@@ -27,10 +27,14 @@ jobs:
     steps:
     - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 =======
       uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+>>>>>>> origin/main
       with:
         fetch-depth: 1
         token: ${{ secrets.GH_PAT || github.token }}
@@ -59,9 +63,15 @@ jobs:
 
         pushed=0
         for i in 1 2 3 4 5; do
+<<<<<<< HEAD
           git pull --rebase -X theirs origin main 2>/dev/null || {
             git rebase --abort 2>/dev/null || true
             git pull --no-rebase -X theirs origin main 2>/dev/null || true
+=======
+          timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase -X theirs origin main 2>/dev/null || {
+            git rebase --abort 2>/dev/null || true
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
+>>>>>>> origin/main
           }
           if bash .github/scripts/safe_push.sh; then
             pushed=1

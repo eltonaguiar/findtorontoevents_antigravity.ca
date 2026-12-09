@@ -16,12 +16,18 @@ on:
 concurrency:
   group: forex-agent
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 permissions:
   contents: write
@@ -35,20 +41,28 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           filter: blob:none
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.12'
           update-environment: true
@@ -79,7 +93,11 @@ jobs:
           from elite_scorer import compute_elite_score
 
           # ── fetch data ────────────────────────────────────────────────────
+<<<<<<< HEAD
           extra_syms = ["^VIX", "DX=F"]  # VIX for macro gate; DXY for DXY trend check
+=======
+          extra_syms = ["^VIX", "DX-Y.NYB"]  # VIX for macro gate; DXY for DXY trend check (DX=F is not on Yahoo)
+>>>>>>> origin/main
           print(f"Fetching data for {len(FOREX_SYMBOLS)} forex pairs...")
           data = {}
           for sym in list(FOREX_SYMBOLS.keys()) + extra_syms:

@@ -6,7 +6,11 @@ on:
     # runs there died with SQLSTATE[28000] [1045] on 'ejaguiar1_tvmoviestrailers'
     # while both runs outside the window succeeded and a live probe at 14:22Z
     # authenticated fine. Moved to 09:03 UTC rather than rotating a valid password.
+<<<<<<< HEAD
     - cron: '3 9 * * *'
+=======
+    - cron: '1 9 * * *'
+>>>>>>> origin/main
   workflow_dispatch:
     inputs:
       type:
@@ -30,6 +34,9 @@ concurrency:
   group: movies-database-refresh
   cancel-in-progress: false
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # `queue: max` holds up to 100 pending runs for the group. With the default
   # `queue: single`, a member starting while another is queued REPLACES the
   # pending run, so that trigger is never executed. Measured 2026-12-08 over
@@ -38,8 +45,11 @@ concurrency:
   # member is cancel-in-progress: false, so none of them was intentional.
   # Keeps the serialisation these four share the group for.
   queue: max
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 jobs:
   refresh:
@@ -47,12 +57,17 @@ jobs:
     timeout-minutes: 20
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
 =======
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.12'
       - name: Fingerprint the movies status oracle (diagnostic, never fatal)

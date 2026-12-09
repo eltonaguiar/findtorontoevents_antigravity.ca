@@ -22,10 +22,14 @@ import logging
 import warnings
 from dataclasses import asdict, dataclass, field
 <<<<<<< HEAD
+<<<<<<< HEAD
 from datetime import datetime, timedelta, timezone
 =======
 from datetime import datetime, timedelta
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+from datetime import datetime, timedelta, timezone
+>>>>>>> origin/main
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
@@ -2085,10 +2089,14 @@ class CommodityAlphaEngine:
         # Build output
         output = AlphaEngineOutput(
 <<<<<<< HEAD
+<<<<<<< HEAD
             timestamp=datetime.now(timezone.utc).isoformat(),
 =======
             timestamp=datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            timestamp=datetime.now(timezone.utc).isoformat(),
+>>>>>>> origin/main
             stage="HIGH_CONVICTION",
             commodity_group_exposures=self._calc_group_exposures(ensemble),
             strategy_results=[self._serialize_result(r) for r in validated[:50]],

@@ -37,12 +37,18 @@ from tools.cost_readers import (  # noqa: E402
     COST_UNDECLARED, MissingCostError, UNAVAILABLE, cost_display, resolve_cost,
 )
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 from tools.hub_variation_lab import bonferroni_t  # noqa: E402  (the ONE hurdle derivation)
 from tools.forward_horizon import (  # noqa: E402  (the ONE horizon derivation)
     check as horizon_check, kill_verdict, state as horizon_state,
 )
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 FWD_NAME = "docs/strategy_hub/prereg_forward.json"
 HUB = os.path.join(ROOT, "docs", "strategy_hub")
@@ -52,13 +58,19 @@ OUT_JSON = os.path.join(HUB, "forward_progress.json")
 OUT_HTML = os.path.join(HUB, "forward_progress.html")
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 #: An open leg marked earlier than this many days before the artifact's own
 #: generated_at is presented as "open now" but priced at a close nobody would trade
 #: on. Mirrors the review repo's tools/forward_progress_parity.py default.
 DEFAULT_MAX_MARK_AGE_DAYS = 3
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 def load(path):
     with open(path) as fh:
@@ -70,6 +82,9 @@ def today():
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def unit_n(t):
     """Closed ROUND TRIPS (TD-1) for one forward row.
 
@@ -86,8 +101,11 @@ def unit_legs(t):
     return int(v if v is not None else (t.get("n") or 0))
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def gate_state(t):
     """Which gate components the realized numbers already meet, and which are unknown.
 
@@ -96,10 +114,14 @@ def gate_state(t):
     """
     g = t.get("gate") or {}
 <<<<<<< HEAD
+<<<<<<< HEAD
     n = unit_n(t)
 =======
     n = int(t.get("n") or 0)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    n = unit_n(t)
+>>>>>>> origin/main
     min_n = int(g.get("min_n") or g.get("min_closed_trades") or 0)
     if n < min_n:
         return {"n": False, "net": None, "pf": None, "t": None}
@@ -114,10 +136,14 @@ def progress(t, now):
     """Closed-trade progress, pace since forward_start, and the projected n-gate date."""
     g = t.get("gate") or {}
 <<<<<<< HEAD
+<<<<<<< HEAD
     n = unit_n(t)
 =======
     n = int(t.get("n") or 0)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    n = unit_n(t)
+>>>>>>> origin/main
     min_n = int(g.get("min_n") or g.get("min_closed_trades") or 0)
     fs = pd.Timestamp(str(t.get("forward_start"))[:10])
     last = pd.Timestamp(str(t["last"])[:10]) if t.get("last") else None
@@ -129,13 +155,19 @@ def progress(t, now):
         0 if remaining == 0 else None)
     eta = (end + pd.Timedelta(days=eta_days)) if eta_days is not None else None
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     return {"min_n": min_n, "n": n, "n_legs": unit_legs(t),
             "n_open_censored": t.get("n_open_censored"),
             "trade_definition": t.get("trade_definition"),
             "n_pct": round(100.0 * n / min_n, 1) if min_n else None,
+<<<<<<< HEAD
 =======
     return {"min_n": min_n, "n": n, "n_pct": round(100.0 * n / min_n, 1) if min_n else None,
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             "days_open": max((now - fs).days, 0),
             "span_days": span, "rate_per_day": round(rate, 4),
             "remaining": remaining,
@@ -166,6 +198,9 @@ def expected_vs_realized(t):
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def _filed_t_min(gate):
     """The t bar a test FILED (either dialect), or None when it filed none."""
     g = gate or {}
@@ -336,11 +371,14 @@ def build(now, defs_path=None, fwd_path=None, max_mark_age_days=DEFAULT_MAX_MARK
                if isinstance(e, dict) and e.get("id")}
     retired |= set(((d.get("multiple_testing") or {}).get("retired_trials_counted") or {}))
     problems += audit_measured_gates(f, gates, retired)
+<<<<<<< HEAD
 =======
 def build(now):
     d = load(DEFS)
     f = load(FWD)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     gtests = {x["id"]: x for x in d.get("tests") or []}
     out = {"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "schema": "strategy-hub-forward-progress/v1",
@@ -349,6 +387,9 @@ def build(now):
            "tests": []}
     for t in f.get("tests") or []:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         if t.get("id") in retired:
             continue          # retired trial: it stays in the denominator, not the page
         g = gtests.get(t.get("id")) or {}
@@ -361,10 +402,13 @@ def build(now):
             # not a longer wait. The runner has no horizon, so the published verdict is
             # replaced here rather than left reading INSUFFICIENT_N forever.
             verdict = kill_verdict(hz, t.get("n"))
+<<<<<<< HEAD
 =======
         g = gtests.get(t.get("id")) or {}
         pr = progress(t, now)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         out["tests"].append({
             "id": t.get("id"), "family": t.get("family"), "params": t.get("params"),
             "asset_class": t.get("asset_class"), "universe": t.get("universe"),
@@ -378,6 +422,9 @@ def build(now):
             "expected": t.get("in_sample"),
             "realized": {k: t.get(k) for k in
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
                          ("n", "n_round_trips", "n_legs", "n_open_censored",
                           "trade_definition", "trade_unit_violations",
                           "mean_net_pct", "t", "pf", "win_pct", "first", "last",
@@ -387,6 +434,7 @@ def build(now):
             "horizon_state": h_state,
             "gates": gate_state(t),
             "verdict": verdict,
+<<<<<<< HEAD
 =======
                          ("n", "mean_net_pct", "t", "pf", "win_pct", "first", "last",
                           "max_dd_pct", "open_positions")},
@@ -394,6 +442,8 @@ def build(now):
             "gates": gate_state(t),
             "verdict": t.get("verdict"),
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             "errors": t.get("errors") or [],
         })
     out["caveats"] = f.get("caveats") or []
@@ -401,6 +451,9 @@ def build(now):
                    "trades seen since forward_start. A test with 0 closed trades has no "
                    "pace and gets no date. The verdict is the runner's, not this page's.")
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # The mark clause needs a calendar day: `now` is the day the artifact is stamped with.
     gen_day = now.date() if hasattr(now, "date") else now
     problems += audit_marks(out["tests"], gen_day, max_mark_age_days)
@@ -433,8 +486,11 @@ def build(now):
             "refusing to publish docs/strategy_hub/forward_progress.json: the measured "
             "gate or its marks disagree with the registry (fix the measurement, not this "
             "page):\n  " + "\n  ".join(problems))
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     return out
 
 
@@ -488,6 +544,9 @@ def badge(t):
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def horizon_line(t):
     """The FROZEN deadline for this test, as page text.
 
@@ -505,8 +564,11 @@ def horizon_line(t):
     return "<span class='lag'>fixed horizon UNKNOWN &mdash; no filed horizon block</span>"
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def rows_html(tests):
     out = []
     for t in tests:
@@ -521,12 +583,24 @@ def rows_html(tests):
         if pr.get("pace_note"):
             eta = "<span class='lag'>%s</span>" % html.escape(pr["pace_note"])
 <<<<<<< HEAD
+<<<<<<< HEAD
         # The pace date above MOVES with realized progress; this one is filed and
         # frozen. Printed together so a reader can tell a projection from a deadline.
         eta += "<br>" + horizon_line(t)
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         p = t.get("params") or {}
+=======
+        # The pace date above MOVES with realized progress; this one is filed and
+        # frozen. Printed together so a reader can tell a projection from a deadline.
+        eta += "<br>" + horizon_line(t)
+        p = t.get("params") or {}
+        def need(key):
+            """A null hurdle is ABSENT, not zero: printing "need 0.00" turns "no bar" into the
+            loosest possible bar, the opposite of what a missing gate means."""
+            v = gr.get(key)
+            return "need %.2f" % float(v) if v is not None else "need UNKNOWN"
+>>>>>>> origin/main
         gate_cells = "".join(
             "<span class='%s'>%s</span>" % (
                 "beat" if gs.get(k) else "lag" if gs.get(k) is False else "mut",
@@ -536,6 +610,7 @@ def rows_html(tests):
             "<tr><td><b>%s</b><br><span class='sub'>%s %s/%s</span></td>"
             "<td class='num'>%d / %d%s</td><td>%s</td><td class='num'>%s</td>"
             "<td>%s<br><span class='sub'>%s &rarr; %s</span></td>"
+<<<<<<< HEAD
             "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
             "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
             "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
@@ -548,16 +623,34 @@ def rows_html(tests):
 =======
                pr.get("n"), pr.get("min_n"), "<span class='sub'> (%.0f%%)</span>" % pct,
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            "<td class='num'>%s<br><span class='sub'>%s</span></td>"
+            "<td class='num'>%s<br><span class='sub'>%s</span></td>"
+            "<td class='num'>%s<br><span class='sub'>%s</span></td>"
+            "<td>%s</td><td>%s</td></tr>"
+            % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
+               p.get("lookback"), p.get("threshold"),
+               pr.get("n"), pr.get("min_n"),
+               "<span class='sub'> (%.0f%%) &middot; %d legs</span>" % (pct, pr.get("n_legs") or 0),
+>>>>>>> origin/main
                bar(pct, tone), html.escape(str(t.get("forward_start"))),
                html.escape(str(t.get("registered_at"))[:10]),
                html.escape(str(t.get("realized", {}).get("first") or "&mdash;")),
                html.escape(str(t.get("realized", {}).get("last") or "no trade has closed")),
                fmt(t.get("realized", {}).get("mean_net_pct"), "%+.3f%%"),
+<<<<<<< HEAD
                float(gr.get("net_gt") or 0),
                fmt(t.get("realized", {}).get("pf"), "%.2f"),
                float(gr.get("pf_min") or 0),
                fmt(t.get("realized", {}).get("t"), "%.2f"),
                float(gr.get("t_min") or 0),
+=======
+               need("net_gt"),
+               fmt(t.get("realized", {}).get("pf"), "%.2f"),
+               need("pf_min"),
+               fmt(t.get("realized", {}).get("t"), "%.2f"),
+               need("t_min"),
+>>>>>>> origin/main
                gate_cells, badge(t)))
     return "".join(out)
 
@@ -585,12 +678,16 @@ def render(doc):
             "<div class='testcard'><b>%s</b> &middot; %s &middot; %s &middot; cost "
             "%s<br><span class='sub'>%s</span>"
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             "<div style='margin:8px 0 2px'>closed forward round trips (TD-1): "
             "<b>%d of %d</b> (%.0f%%)%s</div>"
             "%s<div class='grid'><div><b>Expected</b> (in-sample, selection-inflated)%s</div>"
             "<div><b>Realized</b> (forward, the only out-of-sample read)</div>"
             "<div><b>Pace</b><br>started %s &middot; open %d d &middot; last closed %s<br>"
             "%s<br>%s</div><div><b>Verdict</b><br>%s</div></div></div>"
+<<<<<<< HEAD
 =======
             "<div style='margin:8px 0 2px'>closed forward trades: <b>%d of %d</b> (%.0f%%)</div>"
             "%s<div class='grid'><div><b>Expected</b> (in-sample, selection-inflated)%s</div>"
@@ -598,16 +695,23 @@ def render(doc):
             "<div><b>Pace</b><br>started %s &middot; open %d d &middot; last closed %s<br>"
             "%s</div><div><b>Verdict</b><br>%s</div></div></div>"
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
                html.escape(str(t.get("asset_class"))),
                html.escape(cost_label(t)),
                html.escape(str(t.get("rule"))),
                pr.get("n"), pr.get("min_n"), pr.get("n_pct") or 0,
 <<<<<<< HEAD
+<<<<<<< HEAD
                " &middot; %d legs &middot; %s censored"
                % (pr.get("n_legs"), pr.get("n_open_censored")),
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+               " &middot; %d legs &middot; %s censored"
+               % (pr.get("n_legs"), pr.get("n_open_censored")),
+>>>>>>> origin/main
                bar(pr.get("n_pct") or 0, "beat" if pr.get("remaining") == 0 else "mut"),
                ev_table(t), html.escape(str(t.get("forward_start"))),
                pr.get("days_open"),
@@ -617,10 +721,14 @@ def render(doc):
                 ("n gate projected <b>%s</b>" % pr.get("eta_date"))
                 if pr.get("eta_date") else "&mdash;"),
 <<<<<<< HEAD
+<<<<<<< HEAD
                horizon_line(t), badge(t)))
 =======
                badge(t)))
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+               horizon_line(t), badge(t)))
+>>>>>>> origin/main
     caveat = "".join("<li>%s</li>" % html.escape(c) for c in doc.get("caveats") or [])
     page = PAGE.replace("__GEN__", html.escape(str(doc.get("generated_at"))))
     page = page.replace("__REG__", html.escape(str(doc.get("registered_at"))))
@@ -668,12 +776,44 @@ computes a competing one.</div>
 </body></html>"""
 
 
+<<<<<<< HEAD
+=======
+def assert_page_horizons(page, tests):
+    """The published page must print one frozen-horizon marker per published test.
+
+    Measured 2026-12-08: `render()` was fixed to print the horizon, the unit test
+    passed, and the committed artifact still carried none -- it had been generated by
+    the pre-fix render and NOTHING compared the page to the JSON that shipped beside
+    it. A page that silently drops the deadline shows only the realized-pace
+    projection, and that projection moves forward whenever a test stalls, which is the
+    exact dishonesty the frozen horizon was filed to prevent. So the check lives in the
+    writer: render -> verify -> write, and a page missing a marker is never published.
+    """
+    missing = []
+    for t in tests:
+        hz = t.get("horizon") or {}
+        need = ("fixed horizon %s" % hz["end_date"]) if hz.get("end_date") \
+            else "fixed horizon UNKNOWN"
+        if need not in page:
+            missing.append("%s (%s)" % (t.get("id"), need))
+    if missing:
+        raise SystemExit(
+            "forward-progress page refuses to publish: %d of %d test(s) carry a "
+            "horizon block in the JSON but no fixed-horizon marker on the page: %s"
+            % (len(missing), len(tests), ", ".join(missing)))
+    return page
+
+
+>>>>>>> origin/main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--out-json", default=OUT_JSON)
     ap.add_argument("--out-html", default=OUT_HTML)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     ap.add_argument("--defs", default=DEFS, help="registry the gate is verified against")
     ap.add_argument("--measured", default=FWD, help="prereg_forward.json to publish")
     ap.add_argument("--max-mark-age-days", type=int, default=DEFAULT_MAX_MARK_AGE_DAYS,
@@ -690,16 +830,20 @@ def main():
             print("%s %s: trials=%s filed t_min=%s enforced=%.4f"
                   % (tid, t.get("family"), t.get("trials"), t.get("filed_t_min"),
                      t.get("t_min") or 0.0))
+<<<<<<< HEAD
 =======
     a = ap.parse_args()
     doc = build(today())
     if a.check:
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         for t in doc["tests"]:
             print("%s %s: n=%d/%d eta=%s verdict=%s"
                   % (t["id"], t["family"], t["progress"]["n"],
                      t["progress"]["min_n"], t["progress"].get("eta_date"),
                      t["verdict"]))
+<<<<<<< HEAD
 <<<<<<< HEAD
         print("forward-progress OK: %d test(s); gate and marks verified against %s"
               % (len(doc["tests"]), prov.get("registry")))
@@ -721,6 +865,20 @@ def main():
 =======
     with open(tmp, "w") as fh:
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        print("forward-progress OK: %d test(s); gate and marks verified against %s"
+              % (len(doc["tests"]), prov.get("registry")))
+        return
+    # Verify the PAGE before writing anything: a render that drops the frozen horizon
+    # must fail loudly here instead of publishing a page whose deadline is invisible.
+    page = assert_page_horizons(render(doc), doc.get("tests") or [])
+    tmp = a.out_json + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(doc, fh, indent=1)
+    os.replace(tmp, a.out_json)
+    tmp = a.out_html + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+>>>>>>> origin/main
         fh.write(page)
     os.replace(tmp, a.out_html)
     print("wrote %s (%d bytes) and %s" % (a.out_html, len(page), a.out_json))

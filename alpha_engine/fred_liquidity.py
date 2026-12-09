@@ -13,7 +13,12 @@ this module gives it REAL data.
 Also provides yield curve inversion signal (10Y-2Y spread) and M2
 money supply trend -- both proven macro predictors.
 
+<<<<<<< HEAD
 Requires: FRED_API_KEY environment variable
+=======
+Requires: nothing. Uses FRED_API_KEY when set; otherwise the keyless public
+mirrors in bond_data_fred (Fed H.4.1 for WALCL/WTREGEN, NY Fed for RRPONTSYD).
+>>>>>>> origin/main
 Free tier: 120 requests/minute, 840,000+ time series
 
 Usage:
@@ -24,28 +29,102 @@ import os
 import time
 import json
 import logging
+<<<<<<< HEAD
 import urllib.request
+=======
+>>>>>>> origin/main
 from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
+<<<<<<< HEAD
 FRED_BASE = "https://api.stlouisfed.org/fred"
 CACHE_TTL = 3600  # 1 hour -- FRED data updates weekly/daily
 _cache: dict = {}
 
+=======
+CACHE_TTL = 3600  # 1 hour -- FRED data updates weekly/daily
+_cache: dict = {}
+
+# Per-process (== per scan run) noise control: FRED being down is one fact, not
+# four. One warning names the degraded outputs instead of one per series.
+_RUN_STATE: dict = {"degraded_warned": False, "degraded_outputs": set(),
+                    "available_logged": False}
+
+# Human names for the outputs this module degrades.
+_DEGRADED_LABELS = {
+    "net_liquidity": "net liquidity (WALCL/RRPONTSYD/WTREGEN)",
+    "yield_curve": "the 10Y-2Y yield-curve signal",
+}
+
+
+def reset_run_state() -> None:
+    """Clear the per-run warning state (tests / long-lived processes)."""
+    _RUN_STATE["degraded_warned"] = False
+    _RUN_STATE["degraded_outputs"] = set()
+    _RUN_STATE["available_logged"] = False
+
+
+def _warn_degraded_once(output: str, detail: str) -> None:
+    """Emit exactly one warning per run naming the outputs that degraded.
+
+    ``output`` is "net_liquidity" or "yield_curve". The first degraded output
+    of the run produces the single warning; later ones (including the same one
+    for other series) are debug-only.
+    """
+    _RUN_STATE.setdefault("degraded_outputs", set()).add(output)
+    if _RUN_STATE["degraded_warned"]:
+        logger.debug("[fred_liquidity] degraded (already reported): %s", detail)
+        return
+    _RUN_STATE["degraded_warned"] = True
+    names = " and ".join(
+        label for key, label in _DEGRADED_LABELS.items()
+        if key in _RUN_STATE["degraded_outputs"])
+    logger.warning(
+        "[fred_liquidity] FRED unavailable — %s degraded to neutral defaults "
+        "(available=False) for this run, so hayes_liquidity_index trades on no "
+        "macro input from it: %s", names, detail)
+
+
+>>>>>>> origin/main
 
 def _get_api_key():
     return os.environ.get("FRED_API_KEY", "").strip()
 
 
+<<<<<<< HEAD
 def _fred_get(series_id: str, limit: int = 10) -> list[dict]:
     """Fetch recent observations for a FRED series."""
+=======
+def _fred_recent(series_id: str, limit: int) -> list[dict]:
+    """Fetch recent observations through the shared bond_data_fred chain.
+
+    Imported lazily and by both names because the scanner runs with
+    ``alpha_engine/`` on sys.path and imports this module top-level.
+    """
+    try:
+        from alpha_engine.bond_data_fred import fetch_fred_recent
+    except ImportError:  # pragma: no cover - top-level import layout
+        from bond_data_fred import fetch_fred_recent
+    return fetch_fred_recent(series_id, limit=limit)
+
+
+def _fred_get(series_id: str, limit: int = 10) -> list[dict]:
+    """Fetch recent observations for a FRED series (newest first).
+
+    Delegates to ``bond_data_fred.fetch_fred_recent``: keyed JSON when a key is
+    present, keyless fredgraph.csv otherwise, one 400/401/403 probe per run and
+    a 10s per-request cap. Previously every series paid its own doomed keyed
+    request and logged its own ``FRED API error`` line.
+    """
+>>>>>>> origin/main
     cache_key = f"fred:{series_id}:{limit}"
     if cache_key in _cache:
         ts, val = _cache[cache_key]
         if time.time() - ts < CACHE_TTL:
             return val
 
+<<<<<<< HEAD
     key = _get_api_key()
     if not key:
         return []
@@ -83,6 +162,18 @@ def _fred_get(series_id: str, limit: int = 10) -> list[dict]:
         logger.warning("FRED API error for %s: %s", series_id, e)
         return []
 
+=======
+    try:
+        observations = _fred_recent(series_id, limit)
+    except Exception as e:  # defensive: never let FRED break the scan
+        logger.debug("[fred_liquidity] FRED fetch for %s failed: %s", series_id, e)
+        return []
+
+    if observations:
+        _cache[cache_key] = (time.time(), observations)
+    return observations
+
+>>>>>>> origin/main
 
 def get_net_liquidity() -> dict:
     """Compute Arthur Hayes Net Liquidity Index from real FRED data.
@@ -122,6 +213,13 @@ def get_net_liquidity() -> dict:
     }
 
     if not walcl or not rrp or not tga:
+<<<<<<< HEAD
+=======
+        missing = [sid for sid, rows in (("WALCL", walcl), ("RRPONTSYD", rrp),
+                                        ("WTREGEN", tga)) if not rows]
+        _warn_degraded_once("net_liquidity",
+                            f"net liquidity inputs missing: {', '.join(missing)}")
+>>>>>>> origin/main
         return result
 
     try:
@@ -162,6 +260,19 @@ def get_net_liquidity() -> dict:
                     result["liquidity_trend"] = "FLAT"
                     result["signal"] = "NEUTRAL"
 
+<<<<<<< HEAD
+=======
+        # One greppable line per run: this is the evidence that the macro
+        # liquidity input is real (the degraded path logs available=False).
+        if not _RUN_STATE.get("available_logged"):
+            _RUN_STATE["available_logged"] = True
+            logger.info(
+                "[fred_liquidity] net liquidity available: Fed BS $%.1fB - "
+                "RRP $%.1fB - TGA $%.1fB = $%.1fB (%s, %+.2f%% WoW, as of %s)",
+                fed_bs, rrp_val, tga_val, net_liq, result["liquidity_trend"],
+                result["change_pct"], walcl[0].get("date"))
+
+>>>>>>> origin/main
     except Exception as e:
         logger.warning("Net liquidity calculation error: %s", e)
 
@@ -177,6 +288,11 @@ def get_yield_curve() -> dict:
     t10y2y = _fred_get("T10Y2Y", limit=5)  # 10Y-2Y spread (daily, percentage)
 
     if not t10y2y:
+<<<<<<< HEAD
+=======
+        _warn_degraded_once("yield_curve",
+                            "yield-curve inputs missing: T10Y2Y")
+>>>>>>> origin/main
         return {"spread": 0.0, "signal": "NEUTRAL", "available": False}
 
     spread = t10y2y[0]["value"]

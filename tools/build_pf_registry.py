@@ -370,6 +370,9 @@ def _trade_date(row) -> str:
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 _NON_CLASS = {"", "UNKNOWN", "NONE", "NULL", "NAN"}
 
 
@@ -409,10 +412,13 @@ def _asset_class(row) -> str:
     describing a real bond ETF), and bare tickers (`ADA`, `SOL`) keep CRYPTO
     because the canonical classifier returns "unknown" for them.
     """
+<<<<<<< HEAD
 =======
 def _asset_class(row) -> str:
     """Resolve asset class via the canonical classifier when missing/UNKNOWN."""
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     ac = _norm(row.get("asset_class"), default="")
     if not ac:
         ac = _norm(row.get("category"), default="")
@@ -424,12 +430,18 @@ def _asset_class(row) -> str:
             return "EQUITY"
         else:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             if up == "CRYPTO":
                 proved = _canonical_symbol_class(row.get("symbol"))
                 if proved and proved != "CRYPTO":
                     return proved
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             return up
     if not isinstance(row, dict):
         row = {}

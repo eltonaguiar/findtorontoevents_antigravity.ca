@@ -22,12 +22,28 @@ on:
       - '.github/workflows/torontoevent-backtest-and-deploy.yml'
   workflow_dispatch:
 
+<<<<<<< HEAD
+=======
+# Python import path for every step in this workflow.
+# `python <subdir>/script.py` puts ONLY that subdir on sys.path, so a top-level
+# `import transaction_costs` (the module lives in alpha_engine/) raised
+# ModuleNotFoundError, live_scanner caught it, and each run silently fell back to
+# the 0.7% default cost model while still reporting success -- 50 such swallowed
+# failures across the four deploy workflows (tracker module_not_found findings,
+# 2026-12-08). Publishing the repo root and alpha_engine here fixes it for the
+# whole job instead of per-script sys.path patching.
+env:
+  PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/alpha_engine
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Parsed-field resolver: the daily 06:00 branch used to test the raw cron string
   # '0 6 * * *' against a schedule shifted to '22 6 * * *', so it never ran.
   # dow/hour are immune to that minute shift.
@@ -38,9 +54,12 @@ jobs:
 
   backtest:
     needs: [schedule-fields]
+<<<<<<< HEAD
 =======
   backtest:
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
@@ -49,10 +68,14 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -63,10 +86,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -74,6 +101,9 @@ jobs:
       - name: Install dependencies
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           # scikit-learn: ml_signal_ranker trains the RandomForest ranker; without it
           # every run logged "RF training failed: No module named 'sklearn'" and fell
           # back to heuristic weights (24 findings/48h).
@@ -83,12 +113,15 @@ jobs:
         # Daily 06:00 run only. dow/hour come from the resolver, so shifting the
         # cron off minute 0 cannot disable this step again.
         if: (needs.schedule-fields.outputs.dow == '*' && needs.schedule-fields.outputs.hour == '6') || github.event_name != 'schedule'
+<<<<<<< HEAD
 =======
           pip install yfinance pandas numpy "ccxt>=4.3.80,<4.4" requests statsmodels
 
       - name: Run Tier 1 backtests
         if: github.event.schedule == '0 6 * * *' || github.event_name != 'schedule'
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         working-directory: KIMI_CLAW_RESEARCH_FEB162026
         run: |
           echo " Running Tier 1 strategy backtests..."

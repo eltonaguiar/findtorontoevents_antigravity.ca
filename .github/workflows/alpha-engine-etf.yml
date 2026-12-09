@@ -2,6 +2,9 @@ name: ALPHA ENGINE - ETF Emitter
 
 # Serialize against itself — cron every 6h, but a manual dispatch can overlap
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # and a slow run would otherwise race another on push. Picks are additive, so a
 # dropped fire is lost work.
 #
@@ -14,6 +17,7 @@ concurrency:
   group: alpha-engine-etf-push
   cancel-in-progress: false
   queue: max
+<<<<<<< HEAD
 =======
 # and a slow run would otherwise race another on push. cancel-in-progress:false
 # queues rather than drops (data is additive and welcome).
@@ -21,6 +25,8 @@ concurrency:
   group: alpha-engine-etf-push
   cancel-in-progress: false
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 on:
   schedule:
@@ -39,19 +45,27 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -108,7 +122,11 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10; do
             delay=$((i * i * 5 + RANDOM % 30))
             [ $delay -gt 120 ] && delay=$((120 + RANDOM % 30))
+<<<<<<< HEAD
             git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+=======
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+>>>>>>> origin/main
               echo "Rebase failed on attempt $i (next delay ${delay}s)"
               git rebase --abort 2>/dev/null || true
               sleep "$delay"

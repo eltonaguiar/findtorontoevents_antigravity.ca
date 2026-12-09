@@ -93,6 +93,7 @@ def test_write_all_trades_normalizes_and_emits_strict_json(tmp_path):
                         "net_pct": 1.2, "gross_pct": None, "cost_bps_rt": None,
                         "exit_reason": None, "hold_days": None, "entry_px": None,
 <<<<<<< HEAD
+<<<<<<< HEAD
                         "exit_px": None, "lev": None, "tier": "BACKTEST",
                         # appended 2026-12-08: a pair fill publishes both legs instead of
                         # one symbol (empty for a fill that names one instrument)
@@ -100,6 +101,14 @@ def test_write_all_trades_normalizes_and_emits_strict_json(tmp_path):
 =======
                         "exit_px": None, "lev": None, "tier": "BACKTEST"}
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                        "exit_px": None, "lev": None, "tier": "BACKTEST",
+                        # appended 2026-12-08: a pair fill publishes both legs instead of
+                        # one symbol (empty for a fill that names one instrument)
+                        "symbol_legs": None, "legs_source": None,
+                        # appended 2026-12-08: per-leg prices for a pair fill
+                        "legs_px": None}
+>>>>>>> origin/main
     assert set(data[0]) == set(H.ALL_TRADES_COLS), "row keys must match the CSV header"
 
     with open(cpath, newline="") as fh:
@@ -176,6 +185,7 @@ def test_write_all_trades_tier_is_never_blank_and_keeps_forward(tmp_path):
     with open(os.path.join(str(tmp_path), "all_trades.csv"), newline="") as fh:
         csv_rows = list(csv.DictReader(fh))
 <<<<<<< HEAD
+<<<<<<< HEAD
     # The 14 identity/diagnostic columns keep their positional offsets; the leg
     # disclosure is APPENDED, never inserted, so existing positional consumers are safe.
     assert H.ALL_TRADES_COLS[13] == "tier"
@@ -183,4 +193,10 @@ def test_write_all_trades_tier_is_never_blank_and_keeps_forward(tmp_path):
 =======
     assert H.ALL_TRADES_COLS[-1] == "tier"
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    # The 14 identity/diagnostic columns keep their positional offsets; the leg
+    # disclosure is APPENDED, never inserted, so existing positional consumers are safe.
+    assert H.ALL_TRADES_COLS[13] == "tier"
+    assert H.ALL_TRADES_COLS[14:] == ["symbol_legs", "legs_source", "legs_px"]
+>>>>>>> origin/main
     assert all(r["tier"] for r in csv_rows), "no blank tier cell in the CSV"

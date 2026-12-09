@@ -13,16 +13,22 @@ from typing import Dict, List, Any, Optional, Union
 from datetime import datetime, timezone
 from pathlib import Path
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 from typing import TYPE_CHECKING
 import json
 
 if TYPE_CHECKING:  # pandas appears only in return annotations
     import pandas as pd
 
+<<<<<<< HEAD
 =======
 import json
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 # Import data access types (with fallbacks for type hints)
 try:
     from .data_access import (

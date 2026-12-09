@@ -1,6 +1,11 @@
 {
  "schema": "holdout-power-gate/v1",
+<<<<<<< HEAD
  "generated_utc": "2026-12-08T13:42:58Z",
+=======
+ "ledger_digest": "37ad80e67c7a0c93bbc0b576bdbc51c68236172cf647d0347cb9d3d105ccfc14",
+ "generated_utc": "2026-12-09T06:38:31Z",
+>>>>>>> origin/main
  "generator": "tools/holdout_power_report.py",
  "gate_read_from": "docs/strategy_hub/kyt_preregistrations.json -> holdout_gate (HG-1)",
  "screen_gate": {
@@ -291,6 +296,7 @@
    "n_round_trips": 139,
    "holdout": {
     "n": 42,
+<<<<<<< HEAD
     "mean_net_pct": 2.0715,
     "sd_pct": 7.5032,
     "t": 1.789
@@ -306,19 +312,43 @@
    "failed_requirements": [],
    "blocked_requirements": [
     "min_t on the 30% holdout (exit-date split): t 1.789 < 2.24 on 42 holdout round trips, but the test has only 0.150 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 298."
+=======
+    "mean_net_pct": 1.7481,
+    "sd_pct": 6.9273,
+    "t": 1.635
+   },
+   "holdout_verdict": "UNDERPOWERED",
+   "power_at_reference_effect": 0.1562,
+   "required_n": {
+    "for_power_floor_at_reference_effect": 284,
+    "for_power_floor_at_observed_effect": 150,
+    "for_expected_t_at_bar_reference_effect": 149.8,
+    "for_expected_t_at_bar_observed_effect": 78.8
+   },
+   "failed_requirements": [],
+   "blocked_requirements": [
+    "min_t on the 30% holdout (exit-date split): t 1.635 < 2.24 on 42 holdout round trips, but the test has only 0.156 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 284."
+>>>>>>> origin/main
    ],
    "ceiling": {
     "what": "the observed holdout effect held constant at the in-sample n",
     "n": 97,
+<<<<<<< HEAD
     "t_projected": 2.719,
     "clears_bar": true,
     "meaning": "At the in-sample sample size the observed holdout effect projects to t 2.719 against the 2.24 bar, so more data AT THIS EFFECT would clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed."
+=======
+    "t_projected": 2.485,
+    "clears_bar": true,
+    "meaning": "At the in-sample sample size the observed holdout effect projects to t 2.485 against the 2.24 bar, so more data AT THIS EFFECT would clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed."
+>>>>>>> origin/main
    },
    "verdict": "FAIL",
    "sizing_allowed": false
   },
   "C2": {
    "name": "TSMOM-200",
+<<<<<<< HEAD
    "n_round_trips": 135,
    "holdout": {
     "n": 41,
@@ -339,13 +369,41 @@
    ],
    "blocked_requirements": [
     "min_t on the 30% holdout (exit-date split): t 1.353 < 2.24 on 41 holdout round trips, but the test has only 0.120 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 377."
+=======
+   "n_round_trips": 134,
+   "holdout": {
+    "n": 40,
+    "mean_net_pct": 4.7529,
+    "sd_pct": 22.1764,
+    "t": 1.355
+   },
+   "holdout_verdict": "UNDERPOWERED",
+   "power_at_reference_effect": 0.1179,
+   "required_n": {
+    "for_power_floor_at_reference_effect": 378,
+    "for_power_floor_at_observed_effect": 208,
+    "for_expected_t_at_bar_reference_effect": 199.5,
+    "for_expected_t_at_bar_observed_effect": 109.2
+   },
+   "failed_requirements": [
+    "min_t (full sample, TD-1 round trips): 1.621 < 2.24"
+   ],
+   "blocked_requirements": [
+    "min_t on the 30% holdout (exit-date split): t 1.355 < 2.24 on 40 holdout round trips, but the test has only 0.118 power (floor 0.80) at the in-sample effect: at this n the bar is close to a coin flip, so the holdout cannot distinguish 'no edge' from 'not enough data'. Required n for the floor: 378."
+>>>>>>> origin/main
    ],
    "ceiling": {
     "what": "the observed holdout effect held constant at the in-sample n",
     "n": 94,
+<<<<<<< HEAD
     "t_projected": 2.049,
     "clears_bar": false,
     "meaning": "At the in-sample sample size the observed holdout effect projects to t 2.049 against the 2.24 bar, so more data AT THIS EFFECT would not clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed."
+=======
+    "t_projected": 2.078,
+    "clears_bar": false,
+    "meaning": "At the in-sample sample size the observed holdout effect projects to t 2.078 against the 2.24 bar, so more data AT THIS EFFECT would not clear the min_t line. A projection on that line only: it says nothing about the other gate lines, and UNDERPOWERED never sets sizing_allowed."
+>>>>>>> origin/main
    },
    "verdict": "FAIL",
    "sizing_allowed": false

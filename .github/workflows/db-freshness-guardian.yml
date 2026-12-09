@@ -9,7 +9,11 @@ name: DB Freshness Guardian
 
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '12 * * * *'   # every hour
+=======
+    - cron: '1 * * * *'   # every hour
+>>>>>>> origin/main
   push:
     branches: [main]
     paths:
@@ -23,6 +27,12 @@ concurrency:
 permissions:
   contents: read
 
+<<<<<<< HEAD
+=======
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 jobs:
   freshness-check:
     name: DB Freshness Check
@@ -33,19 +43,27 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -63,6 +81,9 @@ jobs:
           DB_BACKTESTS_PASSWORD: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD || secrets.DB_BACKTESTS_PASSWORD }}
           DB_FRESHNESS_OUTPUT: audit_dashboard/data/db_freshness.json
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         # Exit 0=GREEN, 1=YELLOW (degraded), 2=RED. The pass/fail decision is owned
         # by the verdict step below, which distinguishes real staleness from a
         # missing-credentials environment failure, so this step maps the code into
@@ -88,6 +109,7 @@ jobs:
             *) echo "::error title=DB freshness::db_freshness_check.py exited $rc (not a documented freshness code)"; exit 1 ;;
           esac
           exit 0
+<<<<<<< HEAD
 =======
         run: python tools/db_freshness_check.py
         # Exit 0=GREEN, 1=YELLOW (warning, not failure), 2=RED.
@@ -101,6 +123,8 @@ jobs:
         # environment failure.
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
       - name: Freshness verdict (RED fails, absent DB secrets do not)
         if: always()

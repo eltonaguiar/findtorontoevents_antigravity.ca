@@ -5,6 +5,12 @@ on:
     - cron: '34 */2 * * *'   # Every 2 hours
   workflow_dispatch:
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -18,13 +24,21 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v6
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v6
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -35,14 +49,20 @@ jobs:
 
       - name: Run backfill for missing sources
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         # No continue-on-error: an exit 1 here means rows were NOT backfilled, and
         # before 2026-12-08 that was reported as a successful step (run 47988088965
         # stage 338/408: `Lost connection to MySQL server during query` then
         # `##[error]Process completed with exit code 1.`). The commit step below is
         # `if: always()` so whatever did succeed is still persisted.
+<<<<<<< HEAD
 =======
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
@@ -50,15 +70,22 @@ jobs:
           DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
           set -euo pipefail
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+          set -euo pipefail
+>>>>>>> origin/main
           echo "=== Backfilling 5 missing audit trail sources ==="
           python -m audit_trail.backfill_missing_sources
           echo "=== Backfill complete ==="
 
       - name: Commit any updated tracking files
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         # always(): keep committing the sources that did succeed when the backfill
         # step above fails and reds the run.
         if: always()
@@ -79,6 +106,7 @@ jobs:
           # safe_push.sh pulls with GIT_NET_TIMEOUT and retries; the outer timeout
           # bounds the helper itself so a stall fails this step instead of the job.
           timeout -k 10 "${SAFE_PUSH_STEP_SECONDS:-240}" bash .github/scripts/safe_push.sh
+<<<<<<< HEAD
 =======
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
@@ -91,4 +119,6 @@ jobs:
           git pull --rebase origin main || true
           bash .github/scripts/safe_push.sh
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 

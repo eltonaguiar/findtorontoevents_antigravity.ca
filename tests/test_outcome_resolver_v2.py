@@ -324,5 +324,52 @@ class TestNoiseFilterRegression(unittest.TestCase):
         self.assertEqual(orv.classify_outcome(-0.005, asset_class="FOREX"), "LOST")
 
 
+<<<<<<< HEAD
+=======
+class TestCanonicalStatusForPick(unittest.TestCase):
+    """The MySQL writer must only emit canonical trading_picks.status values.
+
+    Regression: the resolver used to return legacy "WON" for
+    exit_reason=TP_HIT_RESOLVED picks, which re-seeded the hourly DB Freshness
+    Guardian status_standardization RED faster than cleanup could run.
+    """
+
+    def test_tp_hit_resolved_is_tp_hit_not_won(self):
+        self.assertEqual(
+            orv.canonical_status_for_pick(
+                {"exit_reason": "TP_HIT_RESOLVED", "pnl_pct": 0.31}
+            ),
+            "TP_HIT",
+        )
+
+    def test_sl_hit_resolved_is_sl_hit(self):
+        self.assertEqual(
+            orv.canonical_status_for_pick(
+                {"exit_reason": "SL_HIT_RESOLVED", "pnl_pct": -0.31}
+            ),
+            "SL_HIT",
+        )
+
+    def test_every_result_is_canonical(self):
+        cases = [
+            {"exit_reason": "TP", "pnl_pct": 1.0},
+            {"exit_reason": "TP_HIT_RESOLVED", "pnl_pct": 1.0},
+            {"exit_reason": "TP", "pnl_pct": -1.0},
+            {"exit_reason": "SL_HIT", "pnl_pct": 1.0},
+            {"exit_reason": "SL_HIT", "pnl_pct": -1.0},
+            {"exit_reason": "TIME_EXIT", "pnl_pct": 0.2},
+            {"exit_reason": "", "pnl_pct": 0.5},
+            {"exit_reason": "", "pnl_pct": -0.5},
+            {"exit_reason": "", "pnl_pct": 0.0},
+            {"exit_reason": None, "pnl_pct": None},
+            {},
+        ]
+        for pick in cases:
+            got = orv.canonical_status_for_pick(pick)
+            self.assertIn(got, orv.CANONICAL_PICK_STATUSES, msg=f"pick={pick} -> {got}")
+            self.assertNotEqual(got, "WON")
+
+
+>>>>>>> origin/main
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -14,7 +14,20 @@ on:
   #   push: {branches: [main], paths: ['KIMI_RISEOFTHECLAW/data/**', 'tools/deploy_to_ftp.py']}
 
 # Required permissions for GitHub Pages deployment + committing scanner data
+<<<<<<< HEAD
 env:
+=======
+# Python import path for every step in this workflow.
+# `python <subdir>/script.py` puts ONLY that subdir on sys.path, so a top-level
+# `import transaction_costs` (the module lives in alpha_engine/) raised
+# ModuleNotFoundError, live_scanner caught it, and each run silently fell back to
+# the 0.7% default cost model while still reporting success -- 50 such swallowed
+# failures across the four deploy workflows (tracker module_not_found findings,
+# 2026-12-08). Publishing the repo root and alpha_engine here fixes it for the
+# whole job instead of per-script sys.path patching.
+env:
+  PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/alpha_engine
+>>>>>>> origin/main
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -47,6 +60,9 @@ permissions:
 concurrency:
   group: "github-pages"
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Was cancel-in-progress: true in a group SHARED with deploy-bestiejob-page,
   # so a riseoftheclaw deploy could kill a bestiejob deploy already running -
   # measured 2026-12-08: deploy-bestiejob-page cancelled 1 of its last 5 runs.
@@ -55,9 +71,12 @@ concurrency:
   # one group; queue: max gives each trigger a turn instead of discarding it.
   cancel-in-progress: false
   queue: max
+<<<<<<< HEAD
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 jobs:
   deploy:
@@ -70,10 +89,14 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -84,10 +107,14 @@ jobs:
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -131,7 +158,11 @@ jobs:
 
       - name: Send FreshPicks for KIMI RISEOFTHECLAW picks
         env:
+<<<<<<< HEAD
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+=======
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+>>>>>>> origin/main
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -681,10 +712,14 @@ jobs:
 
       - name: Upload artifact
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/upload-pages-artifact@v5
 =======
         uses: actions/upload-pages-artifact@v4
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/upload-pages-artifact@v5
+>>>>>>> origin/main
         with:
           path: '_site'
 
@@ -745,10 +780,14 @@ jobs:
         id: deployment
         if: steps.artifact.outcome == 'success'
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/deploy-pages@v5
 =======
         uses: actions/deploy-pages@v4
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/deploy-pages@v5
+>>>>>>> origin/main
 
       - name: Verify deployment
         run: |
@@ -778,6 +817,9 @@ jobs:
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/riseoftheclaw/css/dashboard.css" "dashboard.css" || _rc=1
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           # t_4219dfd9: this workflow stages _site/audit/ (index.html + the payload
           # fetched from the FTP surface, L512-543) and then never verified it
           # landed - so a deploy that omitted /audit stayed green and the surface
@@ -788,8 +830,11 @@ jobs:
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/index.html" "audit/index.html" || _rc=1
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json" "audit payload" || _rc=1
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
           if [ "$_rc" -ne 0 ]; then
             echo "::error::Deployment verification failed — the live site is serving a non-200."
             exit 1

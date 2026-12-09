@@ -150,6 +150,9 @@ def test_restatement_is_idempotent():
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def test_cli_writes_a_blocked_rows_report_and_names_the_row():
     """The CI step is report-only, so the annotation is the reviewer's only
     signal. It must name the row, and the report must survive a failing run so
@@ -202,8 +205,11 @@ def test_every_case_takes_no_arguments():
         % offenders)
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def test_measure_applied_reads_gross_minus_net_not_the_stamp():
     """The stamp said 0 on seven innocent rows; gross - net is the measurement."""
     tr = [{"gross_pct": 1.0, "net_pct": 0.8, "cost_bps_rt": 0},

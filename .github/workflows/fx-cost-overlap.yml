@@ -58,14 +58,25 @@ concurrency:
 jobs:
   measure:
     runs-on: ubuntu-latest
+<<<<<<< HEAD
     timeout-minutes: 25
     steps:
 <<<<<<< HEAD
+=======
+    env:
+      # tools.* imports resolve only from the workspace root. Without this the run logs
+      # 'CHAIN_FAILED - ModuleNotFoundError("No module named tools.fx_meanrev_research")'
+      # on a green run (48100804769) and the strategy chain never completes.
+      PYTHONPATH: ${{ github.workspace }}
+    timeout-minutes: 25
+    steps:
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
@@ -73,6 +84,8 @@ jobs:
 
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: '3.12'
 

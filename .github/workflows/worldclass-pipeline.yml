@@ -23,12 +23,21 @@ on:
           - 'validate'
           - 'meta'
 
+<<<<<<< HEAD
+=======
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
   schedule-fields:
@@ -36,13 +45,17 @@ jobs:
     with:
       schedule: ${{ github.event.schedule }}
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
   #  JOB 1: Regime Detection + Position Sizing 
   regime:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+<<<<<<< HEAD
 <<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -50,6 +63,10 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -88,12 +105,17 @@ jobs:
     needs: regime
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
 =======
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -132,12 +154,17 @@ jobs:
     needs: [regime, alphas]
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
 =======
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -167,12 +194,17 @@ jobs:
     needs: [regime, bundles]
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
 =======
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -185,18 +217,27 @@ jobs:
 
       - name: FinBERT Sentiment Analysis
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         # Optional enrichment: a dead finbert_sentiment.py must not block the pipeline, but it
         # must not look like a success either. Tolerated explicitly here, with a
         # ::warning:: in the log, instead of continue-on-error -- which let the step
         # report success while the log showed the failure.
+<<<<<<< HEAD
 =======
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== FINBERT SENTIMENT  $(date -u) ==="
           if ! ( cd scripts && python finbert_sentiment.py ); then
@@ -208,6 +249,7 @@ jobs:
         # must not look like a success either. Tolerated explicitly here, with a
         # ::warning:: in the log, instead of continue-on-error -- which let the step
         # report success while the log showed the failure.
+<<<<<<< HEAD
 =======
           echo "=== FINBERT SENTIMENT  $(date -u) ==="
           cd scripts && python finbert_sentiment.py
@@ -215,11 +257,16 @@ jobs:
       - name: CUSUM Change-Point Detection
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== CUSUM DETECTION  $(date -u) ==="
           if ! ( cd scripts && python cusum_detector.py ); then
@@ -231,6 +278,7 @@ jobs:
         # must not look like a success either. Tolerated explicitly here, with a
         # ::warning:: in the log, instead of continue-on-error -- which let the step
         # report success while the log showed the failure.
+<<<<<<< HEAD
 =======
           echo "=== CUSUM DETECTION  $(date -u) ==="
           cd scripts && python cusum_detector.py
@@ -238,11 +286,16 @@ jobs:
       - name: Congressional Trading Tracker
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== CONGRESSIONAL TRACKER  $(date -u) ==="
           if ! ( cd scripts && python congress_tracker.py ); then
@@ -254,6 +307,7 @@ jobs:
         # must not look like a success either. Tolerated explicitly here, with a
         # ::warning:: in the log, instead of continue-on-error -- which let the step
         # report success while the log showed the failure.
+<<<<<<< HEAD
 =======
           echo "=== CONGRESSIONAL TRACKER  $(date -u) ==="
           cd scripts && python congress_tracker.py
@@ -261,11 +315,16 @@ jobs:
       - name: Options Flow / GEX
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== OPTIONS FLOW / GEX  $(date -u) ==="
           if ! ( cd scripts && python options_flow.py ); then
@@ -277,6 +336,7 @@ jobs:
         # carried continue-on-error: true, so a real failure (run 47915052033:
         # `Access denied for user 'ejaguiar1_stocks'` then `##[error]Process completed
         # with exit code 1.`) was recorded by GitHub as a successful step.
+<<<<<<< HEAD
 =======
           echo "=== OPTIONS FLOW / GEX  $(date -u) ==="
           cd scripts && python options_flow.py
@@ -284,11 +344,16 @@ jobs:
       - name: On-Chain Crypto Analytics
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== ON-CHAIN ANALYTICS  $(date -u) ==="
           # onchain_analytics.py imports mysql.connector and web3; without these it
@@ -305,6 +370,7 @@ jobs:
         # must not look like a success either. Tolerated explicitly here, with a
         # ::warning:: in the log, instead of continue-on-error -- which let the step
         # report success while the log showed the failure.
+<<<<<<< HEAD
 =======
           echo "=== ON-CHAIN ANALYTICS  $(date -u) ==="
           # onchain_analytics.py imports mysql.connector and web3; without these the
@@ -316,11 +382,16 @@ jobs:
       - name: Portfolio Optimizer
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== PORTFOLIO OPTIMIZER  $(date -u) ==="
           if ! ( cd scripts && python portfolio_optimizer.py ); then
@@ -332,6 +403,7 @@ jobs:
         # must not look like a success either. Tolerated explicitly here, with a
         # ::warning:: in the log, instead of continue-on-error -- which let the step
         # report success while the log showed the failure.
+<<<<<<< HEAD
 =======
           echo "=== PORTFOLIO OPTIMIZER  $(date -u) ==="
           cd scripts && python portfolio_optimizer.py
@@ -339,11 +411,16 @@ jobs:
       - name: Transfer Entropy Analyzer
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== TRANSFER ENTROPY  $(date -u) ==="
           if ! ( cd scripts && python transfer_entropy_analyzer.py ); then
@@ -355,6 +432,7 @@ jobs:
         # must not look like a success either. Tolerated explicitly here, with a
         # ::warning:: in the log, instead of continue-on-error -- which let the step
         # report success while the log showed the failure.
+<<<<<<< HEAD
 =======
           echo "=== TRANSFER ENTROPY  $(date -u) ==="
           cd scripts && python transfer_entropy_analyzer.py
@@ -362,26 +440,35 @@ jobs:
       - name: FRED Macro Overlay
         continue-on-error: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
           SM_ADMIN_KEY: livetrader2026
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
           set -uo pipefail
           echo "=== FRED MACRO OVERLAY  $(date -u) ==="
           if ! ( cd scripts && python fred_macro.py ); then
             echo "::warning title=worldclass fred::fred_macro.py failed -- optional enrichment, pipeline continues"
           fi
+<<<<<<< HEAD
 =======
           echo "=== FRED MACRO OVERLAY  $(date -u) ==="
           cd scripts && python fred_macro.py
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
   #  JOB 4: Validation + Meta-Labeler (Sunday only) 
   validate:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 25
+<<<<<<< HEAD
 <<<<<<< HEAD
     needs: [bundles, schedule-fields]
     if: >
@@ -391,11 +478,17 @@ jobs:
     if: >
       github.event.schedule == '0 15 * * 0' ||
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    needs: [bundles, schedule-fields]
+    if: >
+      (needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '15') ||
+>>>>>>> origin/main
       github.event.inputs.steps == 'all' ||
       github.event.inputs.steps == 'validate' ||
       github.event.inputs.steps == 'meta'
 
     steps:
+<<<<<<< HEAD
 <<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -403,6 +496,10 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'

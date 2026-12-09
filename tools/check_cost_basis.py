@@ -26,11 +26,17 @@ does not describe.
     python tools/check_cost_basis.py            # check, exit 1 on violation
     python tools/check_cost_basis.py --json     # machine-readable report
 <<<<<<< HEAD
+<<<<<<< HEAD
     python tools/check_cost_basis.py --report out.json
                                                 # write the report even when it fails
     python tools/check_cost_basis.py --github   # name each blocked row in a CI annotation
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    python tools/check_cost_basis.py --report out.json
+                                                # write the report even when it fails
+    python tools/check_cost_basis.py --github   # name each blocked row in a CI annotation
+>>>>>>> origin/main
 """
 from __future__ import annotations
 
@@ -118,27 +124,42 @@ def check(hub_path=HUB):
         1 for r in rows if (r.get("evidence") or {}).get("trades")),
         "verified": len(records), "unverifiable": unverifiable,
 <<<<<<< HEAD
+<<<<<<< HEAD
         # The ids alone, so a reviewer (or a CI annotation) can compare this
         # run's blockers with the ones already red on main without parsing prose.
         "blocked_rows": [v.split(":", 1)[0].strip() for v in violations],
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        # The ids alone, so a reviewer (or a CI annotation) can compare this
+        # run's blockers with the ones already red on main without parsing prose.
+        "blocked_rows": [v.split(":", 1)[0].strip() for v in violations],
+>>>>>>> origin/main
         "violations": violations,
         "tolerance_bps": DECLARED_COST_IDENTITY_TOL_BPS}
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def _github_escape(text):
     return str(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--hub", default=HUB)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     ap.add_argument("--report", default=None, metavar="PATH",
                     help="write the machine-readable report here even when the check fails, "
                          "so a blocking run leaves the exact rows behind as an artifact")
@@ -161,10 +182,13 @@ def main():
                   % (rid, _github_escape(v)))
         if not rep["violations"]:
             print("::notice title=cost-basis::every measured row is on its declared cost basis")
+<<<<<<< HEAD
 =======
     a = ap.parse_args()
     rep = check(a.hub)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     if a.json:
         print(json.dumps(rep, indent=1))
     else:
@@ -179,9 +203,13 @@ def main():
         for v in rep["violations"][:20]:
             print("  - " + v)
 <<<<<<< HEAD
+<<<<<<< HEAD
         print("blocked rows: %s" % ", ".join(rep["blocked_rows"]))
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        print("blocked rows: %s" % ", ".join(rep["blocked_rows"]))
+>>>>>>> origin/main
         return 1
     print("OK: every measured row's statistics are on its declared cost basis")
     return 0

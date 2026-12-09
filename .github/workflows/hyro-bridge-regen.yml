@@ -48,20 +48,28 @@ jobs:
     timeout-minutes: 45
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.12'
 
@@ -70,7 +78,11 @@ jobs:
           # 2026-05-08: add numpy + pandas + requests; tools/hyro_quan_bridge.py
           # imports numpy at module load. Workflow had been failing 5+ days with
           # ModuleNotFoundError; hyro_quan_bridge.json was 20 days stale.
+<<<<<<< HEAD
           python -m pip install --quiet pyyaml numpy pandas requests
+=======
+          python -m pip install --quiet pyyaml numpy pandas requests yfinance
+>>>>>>> origin/main
 
       - name: Resolve symbol list
         id: symbols
@@ -158,7 +170,11 @@ jobs:
           git commit -m "chore(hyrotrader): regenerate hyro_quan_bridge.json $STAMP [skip ci]"
           # Pull-rebase to handle concurrent main updates from other workflows
           # before pushing.
+<<<<<<< HEAD
           git pull --rebase origin main || {
+=======
+          timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main || {
+>>>>>>> origin/main
             echo "::warning::pull-rebase failed; aborting push to avoid divergence"
             exit 0
           }

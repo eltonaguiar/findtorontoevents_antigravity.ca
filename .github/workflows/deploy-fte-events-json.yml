@@ -17,12 +17,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # This top-level group is constant per ref, so a second `workflow_run` trigger
   # (one per successful "Scrape events") replaced the pending one under the
   # default queue. queue: max: each refresh gets its own slot.
   queue: max
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 jobs:
   deploy:
@@ -30,6 +36,9 @@ jobs:
     timeout-minutes: 10
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # Same concurrency key as index deploy — serialize FTP writes. Both STOR
     # next/events.json + last_update.json, so the sharing is deliberate.
     # queue: max — with the default `queue: single` a trigger arriving while a
@@ -42,6 +51,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+<<<<<<< HEAD
 =======
     # Same concurrency key as index deploy — serialize FTP writes.
     concurrency:
@@ -51,6 +61,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           submodules: false
 

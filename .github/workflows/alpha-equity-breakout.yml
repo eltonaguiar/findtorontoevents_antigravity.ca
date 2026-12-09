@@ -2,6 +2,9 @@ name: ALPHA ENGINE - Equity 52wk High Breakout Scanner
 
 # Serialise against itself to avoid race conditions on active_picks.json.
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # Picks are additive, so a dropped fire is lost work.
 # 2026-12-08 CORRECTION: "cancel-in-progress: false queues rather than drops" was
 # wrong — false protects the RUNNING run only, and the PENDING slot defaults to
@@ -12,12 +15,15 @@ concurrency:
   group: alpha-equity-breakout-push
   cancel-in-progress: false
   queue: max
+<<<<<<< HEAD
 =======
 # cancel-in-progress: false queues rather than drops (picks are additive).
 concurrency:
   group: alpha-equity-breakout-push
   cancel-in-progress: false
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 on:
   schedule:
@@ -49,20 +55,28 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python 3.11
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: "3.11"
           cache: pip
@@ -115,7 +129,11 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10; do
             delay=$((i * i * 5 + RANDOM % 30))
             [ $delay -gt 120 ] && delay=$((120 + RANDOM % 30))
+<<<<<<< HEAD
             git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+=======
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
+>>>>>>> origin/main
               echo "Rebase failed on attempt $i (next delay ${delay}s)"
               git rebase --abort 2>/dev/null || true
               sleep "$delay"

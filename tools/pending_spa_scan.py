@@ -182,10 +182,14 @@ def get_pending_spa_alerts(
         ],
         "pending_spa_count": result.get("n_pending_spa", 0),
 <<<<<<< HEAD
+<<<<<<< HEAD
         "generated_at": datetime.now(timezone.utc).isoformat(),
 =======
         "generated_at": datetime.now(timezone.utc).isoformat() + "Z",
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+>>>>>>> origin/main
     }
 
 

@@ -179,6 +179,9 @@ class HeadMissingError(RuntimeError):
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def merge_base(repo, base, head):
     """Common ancestor of base and head, or None when it cannot be resolved.
 
@@ -212,6 +215,7 @@ def evaluate(repo, base, head, roots, allow, explicit_merge_base=None):
         return [], [], "base commit is empty or all-zeros (first push)", None, None
     if not commit_exists(repo, base):
         return [], [], "base commit %s is not in this checkout" % base[:10], None, None
+<<<<<<< HEAD
 =======
 def evaluate(repo, base, head, roots, allow):
     """Return (violations, used_allowances, skipped_reason).
@@ -223,6 +227,8 @@ def evaluate(repo, base, head, roots, allow):
     if not commit_exists(repo, base):
         return [], [], "base commit %s is not in this checkout" % base[:10]
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     if not commit_exists(repo, head):
         raise HeadMissingError(
             "head commit %s is not in this checkout (check the ref that was "
@@ -231,6 +237,9 @@ def evaluate(repo, base, head, roots, allow):
         )
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     effective = explicit_merge_base or merge_base(repo, base, head)
     if effective and effective != base:
         range_basis = ("merge-base %s of base tip %s and head %s"
@@ -248,10 +257,13 @@ def evaluate(repo, base, head, roots, allow):
 
     candidates = [p for p in deleted_paths(repo, effective, head) if is_protected(p, roots)]
     allowances = trailer_allowances(repo, effective, head)
+<<<<<<< HEAD
 =======
     candidates = [p for p in deleted_paths(repo, base, head) if is_protected(p, roots)]
     allowances = trailer_allowances(repo, base, head)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     for pattern in allow:
         allowances.append(("--allow", pattern))
 
@@ -264,10 +276,14 @@ def evaluate(repo, base, head, roots, allow):
         else:
             violations.append(path)
 <<<<<<< HEAD
+<<<<<<< HEAD
     return violations, used, None, range_basis, effective
 =======
     return violations, used, None
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    return violations, used, None, range_basis, effective
+>>>>>>> origin/main
 
 
 def main(argv=None):
@@ -290,6 +306,9 @@ def main(argv=None):
         help="allow a path or glob, repeatable (same semantics as the trailer)",
     )
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     parser.add_argument(
         "--merge-base",
         default=None,
@@ -297,14 +316,18 @@ def main(argv=None):
              "resolved with git merge-base and the range is measured from it "
              "(without it a PR is diffed against the base TIP)",
     )
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     parser.add_argument("--quiet", action="store_true", help="only print on failure")
     args = parser.parse_args(argv)
 
     roots = normalise_roots(args.root or DEFAULT_ROOTS)
 
     try:
+<<<<<<< HEAD
 <<<<<<< HEAD
         violations, used, skipped, range_basis, effective_base = evaluate(
             args.repo, args.base, args.head, roots, args.allow,
@@ -313,6 +336,11 @@ def main(argv=None):
         violations, used, skipped = evaluate(
             args.repo, args.base, args.head, roots, args.allow
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        violations, used, skipped, range_basis, effective_base = evaluate(
+            args.repo, args.base, args.head, roots, args.allow,
+            explicit_merge_base=args.merge_base,
+>>>>>>> origin/main
         )
     except HeadMissingError as exc:
         print("PROTECTED PATH GUARD: cannot check this range: %s" % exc, file=sys.stderr)
@@ -326,6 +354,9 @@ def main(argv=None):
         return 0
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # Say which commit the range was measured from, on success as well as failure:
     # a green run that silently used the base tip is the false-negative twin of
     # the false positive this resolves.
@@ -333,8 +364,11 @@ def main(argv=None):
         if range_basis.startswith("MERGE BASE UNRESOLVED"):
             print("::warning title=protected-path-guard-no-merge-base::%s" % range_basis)
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     if not violations:
         if not args.quiet:
             print(
@@ -342,10 +376,15 @@ def main(argv=None):
                 % ", ".join(roots)
             )
 <<<<<<< HEAD
+<<<<<<< HEAD
             if range_basis and not range_basis.startswith("MERGE BASE UNRESOLVED"):
                 print("  range measured from %s" % range_basis)
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            if range_basis and not range_basis.startswith("MERGE BASE UNRESOLVED"):
+                print("  range measured from %s" % range_basis)
+>>>>>>> origin/main
             for sha, pattern in used:
                 print("  allowed by %s: %s" % (sha, pattern))
         return 0
@@ -353,17 +392,23 @@ def main(argv=None):
     print(
         "PROTECTED PATH GUARD: %d protected path(s) deleted in %s..%s"
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         % (len(violations), (effective_base or args.base)[:10], args.head[:10])
     )
     print("  range measured from %s" % (range_basis or "the supplied base"))
     for path in violations:
         origin = deleting_commit(args.repo, effective_base or args.base, args.head, path)
+<<<<<<< HEAD
 =======
         % (len(violations), args.base[:10], args.head[:10])
     )
     for path in violations:
         origin = deleting_commit(args.repo, args.base, args.head, path)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         print("  DELETED %s%s" % (path, ("\n    by %s" % origin) if origin else ""))
     print("")
     print("These paths exist in the parent commit, so a deletion is data loss unless")

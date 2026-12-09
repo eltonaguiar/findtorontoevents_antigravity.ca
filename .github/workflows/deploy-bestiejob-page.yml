@@ -18,18 +18,25 @@ permissions:
 concurrency:
   group: "github-pages"
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
   # Shared with deploy-riseoftheclaw (same `github-pages` environment). With the
   # default queue: single a second trigger replaces the pending one; queue: max
   # holds up to 100 so neither deploy is silently dropped.
   cancel-in-progress: false
   queue: max
+<<<<<<< HEAD
 =======
   cancel-in-progress: false
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+<<<<<<< HEAD
     steps:
       - name: Checkout source
 <<<<<<< HEAD
@@ -37,6 +44,12 @@ jobs:
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
 
@@ -60,7 +73,11 @@ jobs:
             if git push origin HEAD:gh-pages; then
               echo "Deployed bestiejob/ to gh-pages (attempt $i)."; exit 0
             fi
+<<<<<<< HEAD
             git pull --rebase origin gh-pages
+=======
+            timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin gh-pages
+>>>>>>> origin/main
           done
           echo "Failed to push after retries"; exit 1
 

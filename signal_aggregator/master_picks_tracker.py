@@ -45,10 +45,24 @@ def to_est(timestamp_str: str) -> str:
             dt = dt.replace(tzinfo=dt_module.timezone.utc)
         
         # Convert to EST/EDT (UTC-5 or UTC-4)
+<<<<<<< HEAD
         if HAS_ZONEINFO:
             est_tz = ZoneInfo("America/New_York")
             dt_est = dt.astimezone(est_tz)
         else:
+=======
+        dt_est = None
+        if HAS_ZONEINFO:
+            try:
+                est_tz = ZoneInfo("America/New_York")
+                dt_est = dt.astimezone(est_tz)
+            except Exception as tz_err:
+                # No tzdata on the host (common on Windows / slim images);
+                # fall through to the manual offset instead of logging ERROR
+                # once per pick.
+                logger.debug(f"zoneinfo lookup failed ({tz_err}); using manual EST offset")
+        if dt_est is None:
+>>>>>>> origin/main
             # Manual offset (EST = UTC-5 standard time)
             # Note: This doesn't account for DST, but is close enough
             dt_est = dt - timedelta(hours=5)
@@ -126,6 +140,32 @@ def format_pnl(pnl: float) -> str:
         return "N/A"
     sign = "+" if pnl >= 0 else ""
     return f"{sign}{pnl:.2f}%"
+<<<<<<< HEAD
+=======
+
+
+def coerce_pnl(pick: Dict) -> Optional[float]:
+    """Return a pick's realised P/L as a finite float, or None if unavailable.
+
+    Not every pick has a realised P/L: active picks carry ``pnl_percent=None``
+    by design (their P/L is unrealized), and history rows written by older code
+    can store the key with a ``None`` value. ``pick.get("pnl_percent", 0)``
+    returns that ``None`` because the key exists, so the previous
+    ``... > 0`` / ``... <= 0`` comparisons raised
+    ``TypeError: '>' not supported between instances of 'NoneType' and 'int'``
+    and the whole health-score send was aborted.
+    """
+    value = pick.get("pnl_percent")
+    if value is None:
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    if value != value or value in (float("inf"), float("-inf")):  # NaN / inf
+        return None
+    return value
+>>>>>>> origin/main
 TRACKER_FILE = DATA_DIR / "master_picks_tracker.json"
 HISTORY_FILE = DATA_DIR / "master_picks_history.json"
 
@@ -267,12 +307,30 @@ class MasterPicksTracker:
                     self.history_data.append(pick)
                     self.tracker_data["active_picks"].remove(pick)
                     
+<<<<<<< HEAD
                     # Update stats
                     if pick.get("pnl_percent", 0) > 0:
                         self.tracker_data["stats"]["winning_picks"] += 1
                     else:
                         self.tracker_data["stats"]["losing_picks"] += 1
                     self.tracker_data["stats"]["total_pnl"] += pick.get("pnl_percent", 0)
+=======
+                    # Update stats (a closed pick with no exit price has
+                    # pnl_percent=None; never compare or add it as a number)
+                    realized_pnl = coerce_pnl(pick)
+                    if realized_pnl is None:
+                        logger.warning(
+                            "Closed pick %s has no realised P/L; excluded from stats",
+                            pick.get("id"),
+                        )
+                    else:
+                        stats = self.tracker_data.setdefault("stats", {})
+                        if realized_pnl > 0:
+                            stats["winning_picks"] = stats.get("winning_picks", 0) + 1
+                        else:
+                            stats["losing_picks"] = stats.get("losing_picks", 0) + 1
+                        stats["total_pnl"] = stats.get("total_pnl", 0) + realized_pnl
+>>>>>>> origin/main
                 
                 self._save_tracker()
                 self._save_history()
@@ -314,7 +372,22 @@ class MasterPicksTracker:
             except:
                 continue
         
+<<<<<<< HEAD
         if not recent_picks:
+=======
+        # Score only picks that actually have a realised P/L. Active picks are
+        # tracked with pnl_percent=None (unrealized), so they must not be
+        # compared against numeric thresholds or counted as flat trades.
+        pnls = [pnl for pnl in (coerce_pnl(pick) for pick in recent_picks) if pnl is not None]
+        skipped = len(recent_picks) - len(pnls)
+        if skipped:
+            logger.info(
+                "Health score: ignoring %d pick(s) without a realised P/L "
+                "(active/unrealized or malformed pnl_percent)", skipped
+            )
+
+        if not pnls:
+>>>>>>> origin/main
             return {
                 "overall_score": 50,  # Neutral when no data
                 "grade": "N/A (No Data)",
@@ -332,6 +405,7 @@ class MasterPicksTracker:
                     "recency_score": 50
                 }
             }
+<<<<<<< HEAD
         
         # Calculate metrics
         winning_trades = [p for p in recent_picks if p.get("pnl_percent", 0) > 0]
@@ -345,6 +419,21 @@ class MasterPicksTracker:
         profit_factor = gross_profit / gross_loss if gross_loss > 0 else float('inf')
         
         avg_trade = sum(p.get("pnl_percent", 0) for p in recent_picks) / total_trades
+=======
+
+        # Calculate metrics
+        winning_trades = [pnl for pnl in pnls if pnl > 0]
+        losing_trades = [pnl for pnl in pnls if pnl <= 0]
+
+        total_trades = len(pnls)
+        win_rate = len(winning_trades) / total_trades * 100 if total_trades > 0 else 0
+
+        gross_profit = sum(winning_trades)
+        gross_loss = abs(sum(losing_trades))
+        profit_factor = gross_profit / gross_loss if gross_loss > 0 else float('inf')
+
+        avg_trade = sum(pnls) / total_trades
+>>>>>>> origin/main
         
         # Calculate component scores (0-100)
         # Win rate: 50%+ is good (100 score), <30% is bad (0 score)
@@ -357,9 +446,15 @@ class MasterPicksTracker:
             profit_factor_score = min(100, max(0, (profit_factor - 0.5) / 1.5 * 100))
         
         # Consistency: Standard deviation of returns (lower is better)
+<<<<<<< HEAD
         if len(recent_picks) > 1:
             import statistics
             returns = [p.get("pnl_percent", 0) for p in recent_picks]
+=======
+        if len(pnls) > 1:
+            import statistics
+            returns = list(pnls)
+>>>>>>> origin/main
             try:
                 std_dev = statistics.stdev(returns)
                 # Lower std dev is better, target <5% std dev
@@ -448,6 +543,7 @@ class MasterPicksTracker:
                 "worst_trade": None
             }
         
+<<<<<<< HEAD
         winners = [p for p in recent_closed if p.get("pnl_percent", 0) > 0]
         losers = [p for p in recent_closed if p.get("pnl_percent", 0) <= 0]
         
@@ -464,6 +560,41 @@ class MasterPicksTracker:
             "losers": len(losers),
             "win_rate": round(len(winners) / len(recent_closed) * 100, 1),
             "avg_realized_pnl": round(total_pnl / len(recent_closed), 2),
+=======
+        # Keep only rows with a usable realised P/L; a None would blow up the
+        # comparisons below exactly like it did in calculate_health_score.
+        closed_with_pnl = [(p, pnl) for p, pnl in ((p, coerce_pnl(p)) for p in recent_closed) if pnl is not None]
+        if not closed_with_pnl:
+            return {
+                "total_closed": 0,
+                "winners": 0,
+                "losers": 0,
+                "win_rate": 0,
+                "avg_realized_pnl": 0,
+                "total_realized_pnl": 0,
+                "profit_factor": 0,
+                "best_trade": None,
+                "worst_trade": None
+            }
+
+        pnls = [pnl for _p, pnl in closed_with_pnl]
+        winners = [pnl for pnl in pnls if pnl > 0]
+        losers = [pnl for pnl in pnls if pnl <= 0]
+
+        total_pnl = sum(pnls)
+        gross_profit = sum(winners)
+        gross_loss = abs(sum(losers))
+
+        best = max(closed_with_pnl, key=lambda x: x[1])[0]
+        worst = min(closed_with_pnl, key=lambda x: x[1])[0]
+
+        return {
+            "total_closed": len(pnls),
+            "winners": len(winners),
+            "losers": len(losers),
+            "win_rate": round(len(winners) / len(pnls) * 100, 1),
+            "avg_realized_pnl": round(total_pnl / len(pnls), 2),
+>>>>>>> origin/main
             "total_realized_pnl": round(total_pnl, 2),
             "profit_factor": round(gross_profit / gross_loss, 2) if gross_loss > 0 else float('inf'),
             "gross_profit": round(gross_profit, 2),
@@ -516,6 +647,7 @@ class MasterPicksTracker:
             active_lines = []
             total_unrealized = 0
             for pick in active_picks[:10]:  # Show top 10
+<<<<<<< HEAD
                 symbol = pick["symbol"]
                 direction = pick["direction"]
                 entry = pick["entry_price"]
@@ -523,13 +655,33 @@ class MasterPicksTracker:
                 entry_time = pick.get("entry_time_est", "N/A")
                 
                 if pnl is not None:
+=======
+                symbol = pick.get("symbol", "?")
+                direction = pick.get("direction", "?")
+                entry = pick.get("entry_price")
+                pnl = pick.get("unrealized_pnl")
+                entry_time = pick.get("entry_time_est", "N/A")
+
+                if isinstance(entry, (int, float)):
+                    entry_str = f"${entry:,.2f}"
+                else:
+                    entry_str = "N/A"
+
+                if isinstance(pnl, (int, float)):
+>>>>>>> origin/main
                     pnl_str = format_pnl(pnl)
                     total_unrealized += pnl
                 else:
                     pnl_str = "N/A"
+<<<<<<< HEAD
                 
                 active_lines.append(
                     f"{symbol} {direction} | Entry: ${entry:,.2f} | P/L: {pnl_str} | {entry_time}"
+=======
+
+                active_lines.append(
+                    f"{symbol} {direction} | Entry: {entry_str} | P/L: {pnl_str} | {entry_time}"
+>>>>>>> origin/main
                 )
             
             active_value = "```\n" + "\n".join(active_lines) + "\n```"

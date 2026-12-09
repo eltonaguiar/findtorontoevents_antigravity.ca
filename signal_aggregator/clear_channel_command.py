@@ -7,6 +7,9 @@ Requires a Discord bot token with MANAGE_MESSAGES permission.
 
 Usage:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     python clear_channel_command.py <channel_name> [limit]
     python clear_channel_command.py --probe-permissions <channel_name>
 
@@ -20,6 +23,7 @@ Discord for the bot's *computed* permissions on it (GET /channels/{id} ->
 anything and never fails the build: the workflow decides what to do with the
 answer (skip + annotate when MANAGE_MESSAGES is absent, delete when present).
 
+<<<<<<< HEAD
 =======
     python clear_channel_command.py <channel_id> [limit]
     
@@ -28,6 +32,8 @@ Arguments:
     limit: Maximum messages to delete (default: 100, max: 100)
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 Environment Variables:
     DISCORD_BOT_TOKEN: Discord bot token with MANAGE_MESSAGES permission
 """
@@ -44,6 +50,9 @@ logger = logging.getLogger(__name__)
 DISCORD_API_BASE = "https://discord.com/api/v10"
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # Discord permission bits (https://discord.com/developers/docs/topics/permissions)
 PERM_MANAGE_MESSAGES = 0x2000          # delete other users' messages / bulk-delete
 PERM_VIEW_CHANNEL = 0x400
@@ -168,8 +177,11 @@ def resolve_bot_permissions(bot_token: str, channel: dict) -> tuple:
 
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 def emit_gha_error(message: str) -> None:
     """Emit a digest-visible GitHub Actions error annotation.
@@ -325,6 +337,9 @@ def delete_single_message(bot_token: str, channel_id: str, message_id: str) -> b
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def get_channel_object(bot_token: str, channel_id: str) -> Optional[dict]:
     """GET /channels/{id} as the bot.
 
@@ -427,8 +442,11 @@ def probe_main(channel_name: str) -> None:
     sys.exit(0)
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def clear_channel(channel_name: str, limit: int = 100) -> dict:
     """
     Clear messages from a channel.
@@ -573,6 +591,9 @@ def main():
         sys.exit(1)
     
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     if sys.argv[1] in ('--probe-permissions', '--probe'):
         if len(sys.argv) < 3:
             print("Usage: python clear_channel_command.py --probe-permissions <channel_name>")
@@ -580,8 +601,11 @@ def main():
         probe_main(sys.argv[2])
         return
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     channel_name = sys.argv[1]
     limit = 100
     
@@ -633,7 +657,11 @@ def main():
 
 if __name__ == '__main__':
 <<<<<<< HEAD
+<<<<<<< HEAD
     main()
 =======
     main()
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    main()
+>>>>>>> origin/main

@@ -26,19 +26,27 @@ jobs:
     steps:
       - name: Checkout repo
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python 3.11
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: "3.11"
@@ -61,7 +69,10 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add alpha_engine/data/massive_mutation_results.json
           git diff --cached --quiet || git commit -m "Overnight mutation results $(date -u +%Y-%m-%d) [skip ci]"
+<<<<<<< HEAD
           git pull --rebase origin main
+=======
+>>>>>>> origin/main
           bash .github/scripts/safe_push.sh
 
 

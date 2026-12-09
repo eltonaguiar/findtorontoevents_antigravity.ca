@@ -168,10 +168,14 @@ def fetch_espn_cfl_events() -> List[Dict[str, Any]]:
 
         events_out.append({
 <<<<<<< HEAD
+<<<<<<< HEAD
             'event_id': f"espn_cfl_{event.get('id')}",
 =======
             'event_id': f'espn_cfl_{event.get('id')}',
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            'event_id': f"espn_cfl_{event.get('id')}",
+>>>>>>> origin/main
             'commence_time': event.get('date', ''),
             'status': status.get('description', ''),
             'status_state': state,

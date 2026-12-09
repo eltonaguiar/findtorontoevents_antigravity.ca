@@ -11,9 +11,13 @@ from pathlib import Path
 import importlib
 from collections import Counter
 <<<<<<< HEAD
+<<<<<<< HEAD
 from typing import Optional
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+from typing import Optional
+>>>>>>> origin/main
 
 # Vol-target sidecar (PR #527 → wire-up Step 2). Default-off via
 # CRYPTO_VOL_TARGET_ENABLED env flag; no-op when flag unset OR

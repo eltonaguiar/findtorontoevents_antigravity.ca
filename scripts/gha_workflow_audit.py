@@ -55,6 +55,9 @@ except ImportError:  # pragma: no cover - CI installs it
     raise
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # One implementation of "which cron does this guard compare against", shared with
 # the PR gate (scripts/schedule_guard_lint.py). Importable both as a script
 # (scripts/ on sys.path) and as `scripts.gha_workflow_audit` from a test.
@@ -63,8 +66,11 @@ try:  # pragma: no cover - exercised by both import paths
 except ImportError:  # pragma: no cover
     from scripts.schedule_guard_lint import scan_text
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 API = "https://api.github.com"
 BAD_CONCLUSIONS = {
     "failure",
@@ -75,6 +81,7 @@ BAD_CONCLUSIONS = {
 }
 # `stale` is a real API value but is assigned by GitHub, not a freshness policy.
 <<<<<<< HEAD
+<<<<<<< HEAD
 HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "FALSE_GREEN_JOBS", "DEAD_SCHEDULE_GUARD"}
 MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED",
                 "RUN_QUERY_FAILED", "JOBS_QUERY_FAILED"}
@@ -82,6 +89,11 @@ MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE"
 HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "MASKED_STEP_FAILURE", "FALSE_GREEN_JOBS", "DEAD_SCHEDULE_GUARD"}
 MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED"}
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+HIGH_SEVERITY = {"FAILED", "STUCK", "STALE", "SILENT_ERROR", "FALSE_GREEN_JOBS", "DEAD_SCHEDULE_GUARD"}
+MED_SEVERITY = {"SKIPPED_JOBS", "SKIPPED_LATEST", "NEVER_RUN", "LOG_UNAVAILABLE", "HEAD_UNCOVERED",
+                "RUN_QUERY_FAILED", "JOBS_QUERY_FAILED"}
+>>>>>>> origin/main
 # A workflow record with no YAML on the branch can never be fixed in the repo: its
 # red badge is permanent history. Keep it out of the failure counts.
 GHOST_CODES = {"GHOST_RECORD", "GHOST_MANAGED"}
@@ -93,12 +105,18 @@ INFO_CODES = {"SKIPPED_CONDITIONAL", "SUPERSEDED_CANCEL", "ONEOFF_DORMANT",
 # match after the prefix is stripped (see scan_logs).
 TIMESTAMP_PREFIX = re.compile(r"^\[?\d{4}-\d{2}-\d{2}T[\d:.]+Z?\]?\s*")
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # The top-level trigger key may be quoted in YAML: `on:`, `'on':` and `"on":`
 # are all valid, and `quant-auditor-fast-pr.yml` uses the single-quoted form.
 # An unparsed key silently downgraded that PR-only workflow to NEVER_RUN.
 ON_KEY = r"^['\"]?on['\"]?\s*:"
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 LOG_PATTERNS = [
     ("workflow_command_error", re.compile(r"^::error\b")),
     ("runner_error_marker", re.compile(r"^##\[error\]")),
@@ -110,6 +128,9 @@ LOG_SCAN = re.compile(
     r"(?P<cmd>^::error\b)|(?P<marker>^##\[error\])|(?P<exit>Process completed with exit code [1-9]\d*\.)"
 )
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # A monitor that quotes a marker it found prints it inside backticks
 # (`- cause: `##[error]Process completed with exit code 1.``) or cites it with a
 # grep-style `path:line:` prefix. Those are not runner events: counting them made
@@ -128,11 +149,14 @@ MAX_LOG_TOTAL_BYTES = 200 * 1024 * 1024
 # why MASKED_STEP_FAILURE - keyed on step.conclusion - was retired; it fired on
 # 0 of 425 workflows while the text scan saw 7. Do not reintroduce it.
 
+<<<<<<< HEAD
 =======
 MAX_LOG_FILE_BYTES = 10 * 1024 * 1024
 MAX_LOG_TOTAL_BYTES = 200 * 1024 * 1024
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 # --------------------------------------------------------------------------- #
 # HTTP
@@ -164,10 +188,14 @@ class Budget:
             print(
                 f"::warning::audit: rate limit floor reached (remaining={remaining}); "
 <<<<<<< HEAD
+<<<<<<< HEAD
                 "stopping the census - no partial census will be published",
 =======
                 "stopping new requests and reporting partial results",
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                "stopping the census - no partial census will be published",
+>>>>>>> origin/main
                 file=sys.stderr,
             )
 
@@ -193,14 +221,20 @@ def api_json(
         except (TypeError, ValueError):
             pass
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         if budget.exhausted:
             # The quota is gone, so a retry window cannot help: waiting out the
             # advertised reset (up to 300 s) and then aborting only makes the run
             # longer while telling the reader nothing new. Abort on this response
             # instead - the census is re-run once quota is available.
             raise RuntimeError("rate limit floor reached")
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         if resp.status_code in (200, 404, 410, 451):
             try:
                 return resp.status_code, resp.json()
@@ -263,10 +297,14 @@ def parse_definition(path: str) -> Dict[str, Any]:
 
     # Triggers: keys nested under the top-level `on:`.
 <<<<<<< HEAD
+<<<<<<< HEAD
     on_match = re.search(rf"{ON_KEY}\s*$", text, re.M)
 =======
     on_match = re.search(r"^on:\s*$", text, re.M)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    on_match = re.search(rf"{ON_KEY}\s*$", text, re.M)
+>>>>>>> origin/main
     if on_match:
         block = []
         for line in text[on_match.end() :].splitlines():
@@ -278,6 +316,9 @@ def parse_definition(path: str) -> Dict[str, Any]:
                 break
         for line in block:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             m = re.match(r"^  ['\"]?([A-Za-z_]+)['\"]?:", line)
             if m and m.group(1) not in info["triggers"]:
                 info["triggers"].append(m.group(1))
@@ -287,6 +328,7 @@ def parse_definition(path: str) -> Dict[str, Any]:
             info["triggers"] = [t.strip().strip("'\"") for t in inline.group(1).split(",") if t.strip()]
         else:
             m = re.search(rf"{ON_KEY}\s*([A-Za-z_]+)\s*$", text, re.M)
+<<<<<<< HEAD
 =======
             m = re.match(r"^  ([A-Za-z_]+):", line)
             if m and m.group(1) not in info["triggers"]:
@@ -298,6 +340,8 @@ def parse_definition(path: str) -> Dict[str, Any]:
         else:
             m = re.search(r"^on:\s*([A-Za-z_]+)\s*$", text, re.M)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             if m:
                 info["triggers"] = [m.group(1)]
 
@@ -324,6 +368,9 @@ def parse_definition(path: str) -> Dict[str, Any]:
 
     # A job or step guarded on `github.event.schedule` only runs when the trigger's
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # cron string matches. Editing the cron without editing the guard leaves a job
     # that silently never runs. The comparison serves two audiences, so it lives in
     # one place: the audit reports it daily, the PR gate (schedule-guard-gate.yml)
@@ -332,6 +379,7 @@ def parse_definition(path: str) -> Dict[str, Any]:
     refs = scan_text(path, text)
     info["guards"] = sorted({g.literal for g in refs})
     info["dead_guards"] = sorted({g.literal for g in refs if not g.matches(info["cron"])})
+<<<<<<< HEAD
 =======
     # exact cron string matches. Editing the cron without editing the guard leaves a
     # job that silently never runs. Collect both and diff them.
@@ -347,6 +395,8 @@ def parse_definition(path: str) -> Dict[str, Any]:
     info["guards"] = sorted(set(guards))
     info["dead_guards"] = sorted(g for g in set(guards) if g not in info["cron"])
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     return info
 
 
@@ -435,6 +485,9 @@ def hours_since(value: Optional[str]) -> Optional[float]:
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def fetch_runs(session, repo: str, wf_id: int, branch: str, budget: Budget) -> Optional[List[Dict[str, Any]]]:
     """Return the latest runs, or None when the query itself did not succeed.
 
@@ -492,6 +545,7 @@ def fetch_jobs(session, repo: str, run_id: int, budget: Budget) -> Optional[List
     if jobs is None:
         return None
     return jobs
+<<<<<<< HEAD
 =======
 def fetch_runs(session, repo: str, wf_id: int, branch: str, budget: Budget) -> List[Dict[str, Any]]:
     status, body = api_json(
@@ -516,6 +570,8 @@ def fetch_jobs(session, repo: str, run_id: int, budget: Budget) -> List[Dict[str
         return []
     return body.get("jobs") or []
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 
 def fetch_log_zip(session, repo: str, run_id: int, budget: Budget) -> Optional[zipfile.ZipFile]:
@@ -532,6 +588,9 @@ def fetch_log_zip(session, repo: str, run_id: int, budget: Budget) -> Optional[z
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def _quoted_or_reported(line: str) -> bool:
     """True when a matched marker is a reporter's quote, not a runner event.
 
@@ -549,10 +608,13 @@ def scan_logs(zf: zipfile.ZipFile) -> Dict[str, List[str]]:
     `IGNORED_MARKER_KEY` holds quoted/cited markers that were deliberately not
     counted as evidence (see `_quoted_or_reported`).
     """
+<<<<<<< HEAD
 =======
 def scan_logs(zf: zipfile.ZipFile) -> Dict[str, List[str]]:
     """Return pattern -> up to 3 sample lines (file:line)."""
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     hits: Dict[str, List[str]] = {}
     total = 0
     for info in zf.infolist():
@@ -572,6 +634,9 @@ def scan_logs(zf: zipfile.ZipFile) -> Dict[str, List[str]]:
             if not m:
                 continue
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             if _quoted_or_reported(line):
                 # A reporter printing/citing a marker, not a runner event. Keep a
                 # sample so the exclusion is auditable instead of silent.
@@ -580,8 +645,11 @@ def scan_logs(zf: zipfile.ZipFile) -> Dict[str, List[str]]:
                 if len(ignored) < 3 and sample not in ignored:
                     ignored.append(sample)
                 continue
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             name = "workflow_command_error" if m.group("cmd") else (
                 "runner_error_marker" if m.group("marker") else "nonzero_exit"
             )
@@ -642,12 +710,18 @@ def audit(
 
     rows: List[Dict[str, Any]] = []
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # Unverified run queries: recorded separately and never reported as never-ran.
     failed_run_queries: List[Dict[str, Any]] = []
     # Unverified jobs queries: a failed query is its own state, not "all jobs fine".
     failed_job_queries: List[Dict[str, Any]] = []
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     # Deterministic subsample of green runs so the log scan spreads across workflows.
     green_candidates: List[Dict[str, Any]] = []
 
@@ -669,6 +743,7 @@ def audit(
             "findings": [],
             "skipped_jobs": [],
 <<<<<<< HEAD
+<<<<<<< HEAD
             "log_hits": {},
             "run_query": "not_queried",
             "jobs_query": "not_queried",
@@ -676,6 +751,11 @@ def audit(
             "masked_steps": [],
             "log_hits": {},
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            "log_hits": {},
+            "run_query": "not_queried",
+            "jobs_query": "not_queried",
+>>>>>>> origin/main
             "run_count_considered": 0,
             # set below once the YAML is parsed; ghost/disabled rows never get that far
             "tolerates_failure": False,
@@ -702,6 +782,9 @@ def audit(
 
         runs = fetch_runs(session, repo, int(wf["id"]), branch, budget)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         if runs is None:
             # The query failed, so we have no measurement. This is its own state:
             # a third tier, not a never-ran claim and not a zero.
@@ -711,8 +794,11 @@ def audit(
             rows.append(row)
             continue
         row["run_query"] = "ok"
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         row["run_count_considered"] = len(runs)
         if not runs:
             # A `workflow_call`-only template is expected to have no runs of its own.
@@ -755,6 +841,9 @@ def audit(
         conclusion = latest.get("conclusion")
         if latest.get("status") in ("queued", "in_progress", "waiting", "pending", "requested"):
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             # t_158bcd32: an in-flight latest run has NO conclusion to read, so it can
             # never be "OK". Before this, an in-flight run younger than an hour added
             # no finding at all and `findings` fell back to ["OK"] below - which
@@ -764,8 +853,11 @@ def audit(
             # has no conclusion, so it is not a pass either. It scores LOW on its own;
             # STUCK / RUNNING_LONG still add once it outlives its cadence.
             row["findings"].append("RUN_IN_FLIGHT")
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             if age is not None and age > 6:
                 row["findings"].append("STUCK")
             elif age is not None and age > 1:
@@ -818,6 +910,9 @@ def audit(
         if needs_jobs:
             jobs = fetch_jobs(session, repo, int(latest["id"]), budget)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
             if jobs is None:
                 # The query failed, so we have no measurement. Record the third
                 # state instead of reading it as "every job fine" and moving on.
@@ -837,6 +932,7 @@ def audit(
                     row["findings"].append("SKIPPED_CONDITIONAL" if conditional else "SKIPPED_JOBS")
                     if not conditional:
                         row["findings"].append("FALSE_GREEN_JOBS")
+<<<<<<< HEAD
 =======
             skipped = [j.get("name") for j in jobs if j.get("conclusion") == "skipped"]
             masked = []
@@ -859,6 +955,8 @@ def audit(
             if masked:
                 row["findings"].append("MASKED_STEP_FAILURE")
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
         if conclusion == "success":
             green_candidates.append(
@@ -877,10 +975,14 @@ def audit(
     for row in rows:
         findings = set(row["findings"])
 <<<<<<< HEAD
+<<<<<<< HEAD
         if findings & {"FAILED", "STUCK", "SKIPPED_JOBS", "FALSE_GREEN_JOBS", "JOBS_QUERY_FAILED"}:
 =======
         if findings & {"FAILED", "STUCK", "SKIPPED_JOBS", "MASKED_STEP_FAILURE", "FALSE_GREEN_JOBS"}:
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        if findings & {"FAILED", "STUCK", "SKIPPED_JOBS", "FALSE_GREEN_JOBS", "JOBS_QUERY_FAILED"}:
+>>>>>>> origin/main
             rid = (row["run"] or {}).get("id")
             if rid and rid not in seen:
                 seen.add(rid)
@@ -924,6 +1026,9 @@ def audit(
             continue
         row["log_hits"] = hits
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         real_hits = {k: v for k, v in hits.items() if k != IGNORED_MARKER_KEY}
         # Any error-shaped evidence inside a run that concluded success is a
         # candidate false green: ::error annotations, ##[error] runner markers, or
@@ -931,12 +1036,15 @@ def audit(
         # markers are excluded: a reporter printing what it found is not evidence
         # of a masked failure (see _quoted_or_reported).
         if (row.get("run") or {}).get("conclusion") == "success" and real_hits:
+<<<<<<< HEAD
 =======
         # Any error-shaped evidence inside a run that concluded success is a
         # candidate false green: ::error annotations, ##[error] runner markers, or
         # "Process completed with exit code N" from a masked step.
         if (row.get("run") or {}).get("conclusion") == "success" and hits:
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
             row["findings"].append("SILENT_ERROR")
         if i % 10 == 0:
             print(f"[audit] scanned {i}/{len(log_targets)}", file=sys.stderr)
@@ -961,6 +1069,9 @@ def audit(
         counts[row["severity"]] = counts.get(row["severity"], 0) + 1
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     never_run_tier = {
         # Which tier was re-derived, and on what evidence. A row only lands in
         # NEVER_RUN when a 200 response actually returned an empty run list.
@@ -973,8 +1084,11 @@ def audit(
         "run_query_failed": len(failed_run_queries),
     }
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     result = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "repo": repo,
@@ -986,6 +1100,9 @@ def audit(
         "severity_counts": counts,
         "logs_scanned": len(log_targets),
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         "never_run_tier": never_run_tier,
         "run_query_failed_count": len(failed_run_queries),
         "run_query_failed": failed_run_queries[:50],
@@ -1004,8 +1121,11 @@ def audit(
                 for r in rows if IGNORED_MARKER_KEY in (r.get("log_hits") or {})
             ],
         },
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         "workflows": rows,
     }
 
@@ -1027,6 +1147,9 @@ def _job_if_source(path: str) -> str:
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 def _finding_distribution_line(rows: List[Dict[str, Any]]) -> str:
     """Every finding code with its count, so a class that quietly disappears shows.
 
@@ -1043,8 +1166,11 @@ def _finding_distribution_line(rows: List[Dict[str, Any]]) -> str:
     return ", ".join(f"{code}={n}" for code, n in ordered) or "_none_"
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def render_markdown(result: Dict[str, Any]) -> str:
     rows = result["workflows"]
     order = {"HIGH": 0, "MED": 1, "LOW": 2, "OK": 3}
@@ -1059,6 +1185,9 @@ def render_markdown(result: Dict[str, Any]) -> str:
         f"- API calls: {result['api_calls']} (budget exhausted: {result['budget_exhausted']})",
         f"- runs log-scanned: {result['logs_scanned']}",
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
         f"- run-query failures: **{result.get('run_query_failed_count', 0)}** "
         "(MED, state `RUN_QUERY_FAILED` — unverified, never counted as never-ran)",
         f"- jobs-query failures: **{result.get('jobs_query_failed_count', 0)}** "
@@ -1070,8 +1199,11 @@ def render_markdown(result: Dict[str, Any]) -> str:
         "- finding distribution: " + _finding_distribution_line(rows),
         "- re-derived tier: **" + str((result.get("never_run_tier") or {}).get("re_derived", "never-ran")) + "**"
         f" (query state: {(result.get('never_run_tier') or {}).get('query_state', 'n/a')})",
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         "",
         "## Flagged workflows",
         "",
@@ -1098,6 +1230,9 @@ def render_markdown(result: Dict[str, Any]) -> str:
         lines.append("| OK | _none_ | - | - | - | - | - | - |")
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     tier = result.get("never_run_tier") or {}
     if tier:
         lines += [
@@ -1125,8 +1260,11 @@ def render_markdown(result: Dict[str, Any]) -> str:
         for r in failed_jobs[:30]:
             lines.append(f"- {r['workflow']} (`{r['path']}`, run `{(r.get('run') or {}).get('id')}`)")
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     silent = [r for r in rows if "SILENT_ERROR" in r["findings"]]
     if silent:
         lines += ["", "## Silent errors (green run, error evidence in logs)", ""]
@@ -1137,6 +1275,9 @@ def render_markdown(result: Dict[str, Any]) -> str:
                     lines.append(f"- `{pattern}`: {s}")
             lines.append("")
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 
     guard = result.get("silent_error_guard") or {}
     if guard.get("ignored_rows"):
@@ -1144,8 +1285,11 @@ def render_markdown(result: Dict[str, Any]) -> str:
         for g in guard["ignored_rows"][:10]:
             sample = (g.get("samples") or [""])[0]
             lines.append(f"- {g['workflow']}: {sample}")
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     return "\n".join(lines) + "\n"
 
 
@@ -1171,6 +1315,9 @@ def main() -> int:
         return 2
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     try:
         result = audit(
             repo=args.repo,
@@ -1206,6 +1353,7 @@ def main() -> int:
             except OSError:
                 pass
         return 3
+<<<<<<< HEAD
 =======
     result = audit(
         repo=args.repo,
@@ -1219,6 +1367,8 @@ def main() -> int:
         only=args.only,
     )
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
     counts = result["severity_counts"]
     print(
@@ -1226,11 +1376,17 @@ def main() -> int:
         f"HIGH={counts.get('HIGH', 0)} MED={counts.get('MED', 0)} "
         f"LOW={counts.get('LOW', 0)} OK={counts.get('OK', 0)} "
 <<<<<<< HEAD
+<<<<<<< HEAD
         f"RUN_QUERY_FAILED={result.get('run_query_failed_count', 0)} "
         f"JOBS_QUERY_FAILED={result.get('jobs_query_failed_count', 0)} "
         f"RUN_IN_FLIGHT={result.get('run_in_flight_count', 0)} "
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        f"RUN_QUERY_FAILED={result.get('run_query_failed_count', 0)} "
+        f"JOBS_QUERY_FAILED={result.get('jobs_query_failed_count', 0)} "
+        f"RUN_IN_FLIGHT={result.get('run_in_flight_count', 0)} "
+>>>>>>> origin/main
         f"api_calls={result['api_calls']}"
     )
     for row in sorted(

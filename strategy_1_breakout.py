@@ -27,9 +27,13 @@ class Trade:
     exit_price: Optional[float] = None
     pnl: Optional[float] = None
 <<<<<<< HEAD
+<<<<<<< HEAD
     position_size: float = 0.0
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    position_size: float = 0.0
+>>>>>>> origin/main
     status: str = 'open'
 
 
@@ -159,10 +163,14 @@ class BreakoutStrategy:
                     if current['High'] >= open_trade.take_profit:
                         open_trade.exit_price = open_trade.take_profit
 <<<<<<< HEAD
+<<<<<<< HEAD
                         open_trade.pnl = (open_trade.take_profit - open_trade.entry_price) * open_trade.position_size
 =======
                         open_trade.pnl = (open_trade.take_profit - open_trade.entry_price) * position_size
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                        open_trade.pnl = (open_trade.take_profit - open_trade.entry_price) * open_trade.position_size
+>>>>>>> origin/main
                         open_trade.exit_date = current.name
                         open_trade.status = 'closed'
                         balance += open_trade.pnl
@@ -171,10 +179,14 @@ class BreakoutStrategy:
                     elif current['Low'] <= open_trade.stop_loss:
                         open_trade.exit_price = open_trade.stop_loss
 <<<<<<< HEAD
+<<<<<<< HEAD
                         open_trade.pnl = (open_trade.stop_loss - open_trade.entry_price) * open_trade.position_size
 =======
                         open_trade.pnl = (open_trade.stop_loss - open_trade.entry_price) * position_size
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                        open_trade.pnl = (open_trade.stop_loss - open_trade.entry_price) * open_trade.position_size
+>>>>>>> origin/main
                         open_trade.exit_date = current.name
                         open_trade.status = 'closed'
                         balance += open_trade.pnl
@@ -184,10 +196,14 @@ class BreakoutStrategy:
                     if current['Low'] <= open_trade.take_profit:
                         open_trade.exit_price = open_trade.take_profit
 <<<<<<< HEAD
+<<<<<<< HEAD
                         open_trade.pnl = (open_trade.entry_price - open_trade.take_profit) * open_trade.position_size
 =======
                         open_trade.pnl = (open_trade.entry_price - open_trade.take_profit) * position_size
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                        open_trade.pnl = (open_trade.entry_price - open_trade.take_profit) * open_trade.position_size
+>>>>>>> origin/main
                         open_trade.exit_date = current.name
                         open_trade.status = 'closed'
                         balance += open_trade.pnl
@@ -196,10 +212,14 @@ class BreakoutStrategy:
                     elif current['High'] >= open_trade.stop_loss:
                         open_trade.exit_price = open_trade.stop_loss
 <<<<<<< HEAD
+<<<<<<< HEAD
                         open_trade.pnl = (open_trade.entry_price - open_trade.stop_loss) * open_trade.position_size
 =======
                         open_trade.pnl = (open_trade.entry_price - open_trade.stop_loss) * position_size
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                        open_trade.pnl = (open_trade.entry_price - open_trade.stop_loss) * open_trade.position_size
+>>>>>>> origin/main
                         open_trade.exit_date = current.name
                         open_trade.status = 'closed'
                         balance += open_trade.pnl
@@ -225,11 +245,16 @@ class BreakoutStrategy:
                             stop_loss=stop_loss,
                             take_profit=take_profit,
 <<<<<<< HEAD
+<<<<<<< HEAD
                             direction='long',
                             position_size=position_size,
 =======
                             direction='long'
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                            direction='long',
+                            position_size=position_size,
+>>>>>>> origin/main
                         )
                         
                 elif current['Short_Signal']:
@@ -249,11 +274,16 @@ class BreakoutStrategy:
                             stop_loss=stop_loss,
                             take_profit=take_profit,
 <<<<<<< HEAD
+<<<<<<< HEAD
                             direction='short',
                             position_size=position_size,
 =======
                             direction='short'
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+                            direction='short',
+                            position_size=position_size,
+>>>>>>> origin/main
                         )
             
             equity_curve.append({

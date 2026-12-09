@@ -25,19 +25,27 @@ from combined_book.simulator import book_return_series, compute_stats
 def _tsmom_sleeve(closes, lbs=(1, 3, 12), tgt=0.10, cost=0.001):
     """Reference TSMOM trend sleeve (matches grokbot/combined-book-edge-proof run.py)."""
 <<<<<<< HEAD
+<<<<<<< HEAD
     M = pd.DataFrame({s: c.resample(pd.offsets.MonthEnd()).last() for s, c in closes.items()})
 =======
     M = pd.DataFrame({s: c.resample("ME").last() for s, c in closes.items()})
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    M = pd.DataFrame({s: c.resample(pd.offsets.MonthEnd()).last() for s, c in closes.items()})
+>>>>>>> origin/main
     R = M.pct_change(fill_method=None)
     D = pd.DataFrame({s: c.pct_change(fill_method=None) for s, c in closes.items()})
     px = (1 + R.fillna(0)).cumprod().where(R.notna())
     sig = sum(np.sign(px / px.shift(l) - 1) for l in lbs) / len(lbs)
 <<<<<<< HEAD
+<<<<<<< HEAD
     vol = D.rolling(63).std().resample(pd.offsets.MonthEnd()).last().reindex(R.index) * math.sqrt(252)
 =======
     vol = D.rolling(63).std().resample("ME").last().reindex(R.index) * math.sqrt(252)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+    vol = D.rolling(63).std().resample(pd.offsets.MonthEnd()).last().reindex(R.index) * math.sqrt(252)
+>>>>>>> origin/main
     navail = sig.notna().sum(axis=1).replace(0, np.nan)
     w = (sig * tgt / vol).div(np.sqrt(navail), axis=0)
     w = w.clip(-1, 1)

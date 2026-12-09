@@ -76,7 +76,21 @@ def test_no_other_module_defines_the_anchor_table():
 
 
 def test_pc09_is_the_corrected_anchor():
+<<<<<<< HEAD
     """The value the whole 2026-12-08 correction was about, stated once."""
     anchors = _live()
     assert anchors["PC-09"] == {"bench": 10.7, "verdict": "BEATS_BENCHMARK"}
+=======
+    """The value the whole 2026-12-08/09 correction was about, stated once.
+
+    PC-09 benchmarks PENNY against IWC. The number is BASIS-dependent: 10.72 is IWC
+    total return (dividends reinvested, yfinance auto_adjust=True) and 9.41 is the
+    price-only close series the class-panel refresh actually fetches, which is the
+    basis every other published class panel uses. The canon holds the price-only
+    value because the pipeline must be able to reproduce it; pinning the adjusted
+    one made every regen fail the anchor gate and froze the hub (2026-12-09).
+    """
+    anchors = _live()
+    assert anchors["PC-09"] == {"bench": 9.4, "verdict": "BEATS_BENCHMARK"}
+>>>>>>> origin/main
     assert anchors["HERMES-N07"] == {"bench": 8.6, "verdict": "LAGS_BENCHMARK"}

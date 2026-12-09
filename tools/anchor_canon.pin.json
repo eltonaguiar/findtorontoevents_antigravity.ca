@@ -2,7 +2,11 @@
   "schema": 1,
   "purpose": "The anchor canon is a fact stored once in tools/ci_anchor_gate.py and pinned here. This file is the authority-side ratchet: tests/test_anchor_canon_is_pinned.py fails when CANONICAL moves without a pin update, so a canon change cannot land as a stray edit. The review repo vendors the same table in tools/shared_modules_authority.json; the daily shared-modules-sync job there compares the two.",
   "authority": "tools/ci_anchor_gate.py",
+<<<<<<< HEAD
   "authority_changed": "2026-12-08",
+=======
+  "authority_changed": "2026-12-09",
+>>>>>>> origin/main
   "tolerance_pp": 0.1,
   "anchors": {
     "HERMES-N07": {
@@ -10,7 +14,11 @@
       "verdict": "LAGS_BENCHMARK"
     },
     "PC-09": {
+<<<<<<< HEAD
       "bench": 10.7,
+=======
+      "bench": 9.4,
+>>>>>>> origin/main
       "verdict": "BEATS_BENCHMARK"
     },
     "BOND_TLT_TREND": {
@@ -26,5 +34,10 @@
     "repo": "eltonaguiar/antigravity_review_Nov192026",
     "manifest": "tools/shared_modules_authority.json",
     "note": "A canon move is one change: edit tools/ci_anchor_gate.py, bump this pin, then copy the file byte-for-byte into the review repo and update that manifest (sha256 + anchor_canon + pinned_commit)."
+<<<<<<< HEAD
   }
+=======
+  },
+  "panel_basis": "price-only daily closes (yfinance auto_adjust=False) for every class panel under docs/strategy_hub/class_benchmarks/; a total-return (dividend-adjusted) panel is a DIFFERENT basis and changes dividend payers' annualised baseline by ~its yield (IWC 10.72 total return vs 9.41 price-only over 2009-12-28..2026-01-30). 2026-12-09: PC-09 10.7 -> 9.4 after the IWC panel was found to be the one adjusted panel among seven; the fetch path is price-only."
+>>>>>>> origin/main
 }

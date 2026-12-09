@@ -800,10 +800,14 @@ def populate_features(pick: dict, closes_map: Optional[dict[str, list[float]]] =
         from pca_factor_model import get_pca_signal
         if closes_map and len(closes_map) >= 3:
 <<<<<<< HEAD
+<<<<<<< HEAD
             pca_sig = get_pca_signal(symbol, closes_map)
 =======
             pca_sig = get_pca_signal(sym, closes_map)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+            pca_sig = get_pca_signal(symbol, closes_map)
+>>>>>>> origin/main
             if pca_sig:
                 pick["pca_market_exposure"] = pca_sig.get("pca_market_exposure", 0.5)
                 pick["pca_diversification"] = pca_sig.get("pca_diversification", 0.5)

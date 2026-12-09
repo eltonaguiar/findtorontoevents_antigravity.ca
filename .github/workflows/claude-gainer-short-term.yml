@@ -7,7 +7,11 @@ on:
     # of runners and triggering external cancellation. Offsetting by 7 minutes
     # gives runners time to free up. Verified chronic cancellation: 3/3 manual
     # workflow_dispatch attempts also cancelled at high-contention times.
+<<<<<<< HEAD
     - cron: '40,10 * * * *'  # Every 30 minutes, offset by 7 to dodge queue
+=======
+    - cron: '41,11 * * * *'  # Every 30 minutes, offset by 7 to dodge queue
+>>>>>>> origin/main
   workflow_dispatch:
 
 permissions:
@@ -27,20 +31,28 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           fetch-depth: 1
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -54,7 +66,11 @@ jobs:
           AUDIT_DB_USER: ejaguiar1_stocks
           AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
           AUDIT_DB_NAME: ejaguiar1_stocks
+<<<<<<< HEAD
           DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+=======
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+>>>>>>> origin/main
         run: |
           echo "============================================"
           echo "  CLAUDE GAINER  Short-Term Predictor v1.0"

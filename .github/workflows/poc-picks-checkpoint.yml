@@ -8,9 +8,16 @@ run-name: "${{ github.workflow }} · ${{ github.event_name }} · ${{ github.sha 
 # (Sat) and 07-20 (Mon, fresh prices); resolver is idempotent (only OPEN picks).
 
 on:
+<<<<<<< HEAD
   schedule:
     - cron: "18 21 18 7 *"   # 2026-07-18 21:00 UTC
     - cron: "18 21 20 7 *"   # 2026-07-20 21:00 UTC (Monday, after US close)
+=======
+  # 2026-12-08 schedule hygiene: the two dated crons (2026-07-18 and
+  # 2026-07-20) were July-2026-only and are now dead. Retired to manual
+  # dispatch; the resolver is idempotent, so it can be re-run from the
+  # Actions tab if a POC checkpoint verdict is ever needed again.
+>>>>>>> origin/main
   workflow_dispatch: {}
 
 permissions:
@@ -20,6 +27,12 @@ concurrency:
   group: poc-picks-checkpoint
   cancel-in-progress: false
 
+<<<<<<< HEAD
+=======
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
+>>>>>>> origin/main
 jobs:
   checkpoint:
     runs-on: ubuntu-latest
@@ -32,16 +45,22 @@ jobs:
       DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS || 'ejaguiar1_stocks' }}
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       - uses: actions/setup-python@v7
+<<<<<<< HEAD
 =======
       - uses: actions/checkout@v6
         with:
           token: ${{ secrets.GH_PAT || github.token }}
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
         with:
           python-version: "3.12"
       - name: Install deps

@@ -3,7 +3,11 @@ name: Conviction Picks Ultra-Selective Discord Alert
 on:
   workflow_dispatch:
   schedule:
+<<<<<<< HEAD
     - cron: '50 * * * *'
+=======
+    - cron: '52 * * * *'
+>>>>>>> origin/main
 
 concurrency:
   group: conviction-picks-discord
@@ -18,19 +22,27 @@ jobs:
     timeout-minutes: 20
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
 =======
       - uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/setup-python@v7
 =======
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -38,10 +50,14 @@ jobs:
       - name: Install dependencies
         run: pip install requests scipy
 
+<<<<<<< HEAD
       - name: Run Conviction Picks scanner
         env:
           DISCORD_WEBHOOK_CONVICTION: ${{ secrets.DISCORD_WEBHOOK_CONVICTION }}
           DISCORD_WEBHOOK_PROPICKS: ${{ secrets.DISCORD_WEBHOOK_PROPICKS }}
+=======
+      - name: Run Conviction Picks scanner (data only, no Discord)
+>>>>>>> origin/main
         run: python -m cross_aggregation.conviction_picks
 
       - name: Commit results
@@ -50,7 +66,11 @@ jobs:
         run: |
           git config user.name "Conviction Picks Bot"
           git config user.email "bot@findtorontoevents.ca"
+<<<<<<< HEAD
           for f in cross_aggregation/data/conviction_picks.json cross_aggregation/data/conviction_sent.json; do
+=======
+          for f in cross_aggregation/data/conviction_picks.json; do
+>>>>>>> origin/main
             if [ -f "$f" ]; then
               git add "$f"
             fi

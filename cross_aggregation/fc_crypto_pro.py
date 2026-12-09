@@ -516,6 +516,7 @@ def _regime_direction_gate(direction: str, fear_greed: int | None,
 def _fetch_current_prices(symbols: list[str]) -> dict[str, float]:
     """Fetch current prices from Bybit (Binance is geo-blocked in CI)."""
     prices = {}
+<<<<<<< HEAD
     # Try Bybit batch
     try:
         url = "https://api.bybit.com/v5/market/tickers?category=spot"
@@ -527,6 +528,31 @@ def _fetch_current_prices(symbols: list[str]) -> dict[str, float]:
                 prices[item["symbol"].upper()] = float(item["lastPrice"])
     except Exception as e:
         print(f"  [WARN] Bybit batch fetch failed: {e}", file=sys.stderr)
+=======
+    # Binance public market-data mirror (not geo-blocked); Bybit 403s hosted runners
+    try:
+        url = "https://data-api.binance.vision/api/v3/ticker/price"
+        req = urllib.request.Request(url, headers={"User-Agent": "FC-PRO/1.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode())
+        for item in data:
+            prices[item["symbol"].upper()] = float(item["price"])
+    except Exception as e:
+        print(f"  [WARN] binance.vision batch fetch failed: {e}", file=sys.stderr)
+
+    # Bybit only for symbols still missing; never retried (403 on CI)
+    if any(s not in prices for s in symbols):
+        try:
+            url = "https://api.bybit.com/v5/market/tickers?category=spot"
+            req = urllib.request.Request(url, headers={"User-Agent": "FC-PRO/1.0"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode())
+            if data.get("retCode") == 0:
+                for item in data["result"]["list"]:
+                    prices.setdefault(item["symbol"].upper(), float(item["lastPrice"]))
+        except Exception as e:
+            print(f"  [WARN] Bybit batch fetch failed: {e}", file=sys.stderr)
+>>>>>>> origin/main
 
     # Fallback: CoinGecko for missing symbols
     missing = [s for s in symbols if s not in prices]

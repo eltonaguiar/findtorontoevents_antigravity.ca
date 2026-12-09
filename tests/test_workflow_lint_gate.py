@@ -201,3 +201,53 @@ def test_the_self_hosted_label_is_still_declared(config):
     # workflows fail as [runner-label] and the gate is red for the wrong reason.
     labels = ((config.get("self-hosted-runner") or {}).get("labels") or [])
     assert "gx10" in labels
+<<<<<<< HEAD
+=======
+
+
+def test_the_config_has_no_duplicate_mapping_keys():
+    """A duplicate key is invisible to PyYAML and fatal to actionlint.
+
+    Measured 2026-12-09: `.github/actionlint.yaml` carried the same two `queue`
+    exemptions twice - once inline, once appended with a comment - and the
+    workflow lint died on EVERY run before linting a single file::
+
+        could not parse config file ".github/actionlint.yaml":
+        yaml: unmarshal errors:
+          line 127: mapping key ".github/workflows/deploy-battleground-ftp.yml"
+                    already defined at line 78
+          line 130: mapping key ".github/workflows/deploy-findcryptopairs-ftp.yml"
+                    already defined at line 81
+
+    exit 3, 37 failed runs in 4.5 hours, zero workflows checked. `yaml.safe_load`
+    keeps the last duplicate silently, so every other test in this file passed
+    while the gate was dead.
+
+    The duplicate existed on neither side alone: the PR head had 126 lines and no
+    duplicates, main had 22 unique entries, and only the pull_request MERGE TREE
+    carried both copies. That is why this check has to read the file text rather
+    than a parsed dict - a dict cannot remember that a key appeared twice.
+    """
+    raw = CONFIG.read_text(encoding="utf-8", errors="replace")
+
+    class _Strict(yaml.SafeLoader):
+        pass
+
+    def _reject_duplicates(loader, node, deep=False):
+        seen = {}
+        for key_node, _value_node in node.value:
+            key = loader.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise AssertionError(
+                    "duplicate mapping key %r at line %d (first defined at line %d): "
+                    "PyYAML accepts this silently and actionlint exits 3 on it, so the "
+                    "whole lint gate never runs"
+                    % (key, key_node.start_mark.line + 1, seen[key])
+                )
+            seen[key] = key_node.start_mark.line + 1
+        return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+    _Strict.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _reject_duplicates)
+    parsed = yaml.load(raw, Loader=_Strict)
+    assert isinstance(parsed, dict) and parsed, "actionlint.yaml did not parse to a mapping"
+>>>>>>> origin/main

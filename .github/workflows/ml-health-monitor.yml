@@ -1,9 +1,18 @@
 name: ML System Health Monitor
 on:
   schedule:
+<<<<<<< HEAD
     - cron: '23 */6 * * *'
   workflow_dispatch:
 
+=======
+    - cron: '3 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+>>>>>>> origin/main
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -14,18 +23,29 @@ jobs:
     timeout-minutes: 30
     steps:
 <<<<<<< HEAD
+<<<<<<< HEAD
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
 =======
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
       - run: pip install requests
       - name: Run ML health monitor
+<<<<<<< HEAD
         env:
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
+        env:
+          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
+>>>>>>> origin/main
         run: python scripts/ml_system_health.py
 

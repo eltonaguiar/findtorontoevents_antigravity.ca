@@ -12,18 +12,59 @@ useDefault = true
 # ---------------------------------------------------------------------------
 # Global allowlist — patterns / paths that are never real secrets here
 # ---------------------------------------------------------------------------
+<<<<<<< HEAD
 [allowlist]
 description = "Repo-wide safe patterns"
 
 # GitHub Actions expression syntax — ${{ secrets.FOO }} is a template placeholder,
 # not an actual secret value committed to the repo.
+=======
+# ---------------------------------------------------------------------------
+# Global allowlists — patterns / paths that are never real secrets here
+#
+# 2026-12-08: the whole `.github/workflows/` tree used to be excluded here, which is
+# why a live FreeCrypto + Finnhub key pair sat in torontoevent-deploy-live-monitor.yml
+# undetected for 199 days. Path-global exclusions are gone; only these scoped
+# allowlists remain, so the workflow tree is scanned like every other file.
+# ---------------------------------------------------------------------------
+
+# A GitHub Actions template reference is not a committed secret. Matched against the
+# WHOLE LINE: the captured "secret" is the fallback (a DB name, a DB user, an FTP
+# host), so a secret-targeted regex cannot see the expression that makes it safe.
+# Scoped to this one pattern - it must not widen the placeholder rules below, which
+# stay secret-targeted (line-targeting them suppressed 98 unrelated findings).
+[[allowlists]]
+description = "GitHub Actions secret expressions (bare and defaulted)"
+regexTarget = "line"
+regexes = [
+  '''\$\{\{\s*secrets\.[A-Z0-9_]+\s*(?:\|\|[^}]*)?\}\}''',
+]
+
+# The rest of the pattern allowlist keeps the original (secret-targeted) semantics.
+[[allowlists]]
+description = "Repo-wide safe patterns"
+>>>>>>> origin/main
 regexes = [
   '''\$\{\{\s*secrets\.[A-Z0-9_]+\s*\}\}''',
   '''(?i)(?:YOUR_[A-Z0-9_]+|REPLACE_?ME|<[A-Z0-9_]+>|PLACEHOLDER|DUMMY|FAKE|EXAMPLE|CHANGEME|xxx+)''',
   '''"(?:score|weight|threshold|factor)"\s*:\s*[0-9.]+''',
+<<<<<<< HEAD
 ]
 
 # Paths that should never trigger secret alerts:
+=======
+  # crypto-winner-scan.yml passes a magic string in the query string of a PUBLIC
+  # endpoint (?action=scan&key=cryptoscan2026). It grants nothing beyond the public
+  # scan and is already published in the page's own JS, so it is not a credential.
+  # Listed by exact value (not by path), so any NEW literal in any workflow still
+  # trips the scan. TODO(owner): replace it with a rotated server-side token.
+  '''cryptoscan2026''',
+]
+
+# Paths that should never trigger secret alerts.
+[[allowlists]]
+description = "Generated / fixture paths"
+>>>>>>> origin/main
 paths = [
   # Test fixtures contain intentionally fake credentials for unit tests
   '''tests/fixtures/''',
@@ -63,9 +104,12 @@ paths = [
   '''(?:^|/)copy_trader_intel/coinglass_scraper\.py$''',
   # This config file itself (contains regex patterns that look like secrets)
   '''.gitleaks.toml''',
+<<<<<<< HEAD
   # Workflow YAML files contain shell commands (git add, echo, etc.) that
   # trigger false-positive generic-api-key detections on command syntax
   '''.github/workflows/.*\.yml''',
+=======
+>>>>>>> origin/main
   # Skip .git metadata directory when running `gitleaks dir`
   '''(?:^|/)\.git/''',
 ]

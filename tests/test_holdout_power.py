@@ -16,6 +16,12 @@ These tests pin:
     without touching this code) and that a registry without the holdout_gate block is
     refused rather than silently treated as two-state.
 """
+<<<<<<< HEAD
+=======
+import hashlib
+import math
+from datetime import datetime, timezone
+>>>>>>> origin/main
 import json
 import os
 import sys
@@ -24,6 +30,10 @@ import tempfile
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+<<<<<<< HEAD
+=======
+ROT_DAYS = 7  # the live ledger moves daily; a week of drift means nobody re-ran it
+>>>>>>> origin/main
 ROOT = os.path.dirname(HERE)
 for p in (os.path.join(ROOT, "tools"), ROOT):
     if p not in sys.path:
@@ -254,6 +264,7 @@ def test_c1_and_c2_still_fail_on_measured_lines():
 
 
 def test_committed_holdout_power_artifact_is_current():
+<<<<<<< HEAD
     doc = rep.build()
     with open(os.path.join(ROOT, "docs", "review_2026-12-08", "holdout_power_gate.json"),
               encoding="utf-8") as fh:
@@ -261,3 +272,52 @@ def test_committed_holdout_power_artifact_is_current():
     mine, theirs = dict(doc), dict(committed)
     mine.pop("generated_utc"), theirs.pop("generated_utc")
     assert mine == theirs
+=======
+    """The committed artifact must still describe the gate the code enforces.
+
+    It cannot be a byte-equal snapshot of `real_candidates`: those numbers come from
+    docs/strategy_hub/kyt_preregistrations.json, which scheduled workflows append to
+    at any moment, so exact equality turned this test into a coin flip that failed on
+    an unchanged generator. So the test splits the artifact the way it is built:
+
+    * the gate contract (gate blocks, worked examples, checks, what this proves) is
+      reproducible and must match byte for byte;
+    * the live block must have the same candidate set, the same verdict vocabulary,
+      a holdout t that its own n/mean/sd reproduce, and a digest that matches its own
+      numbers, so hand-edited figures still fail;
+    * the artifact may not be older than ROT_DAYS, which catches a generator change
+      that was never re-run.
+    """
+    doc = rep.build()
+    path = os.path.join(ROOT, "docs", "review_2026-12-08", "holdout_power_gate.json")
+    with open(path, encoding="utf-8") as fh:
+        committed = json.load(fh)
+
+    stable = ("schema", "generator", "gate_read_from", "screen_gate", "holdout_gate",
+              "worked_examples", "checks", "what_this_proves")
+    for key in stable:
+        assert doc[key] == committed[key], "artifact is stale in %r" % key
+
+    assert set(doc["real_candidates"]) == set(committed["real_candidates"]), (
+        "candidate set changed; regenerate the artifact")
+    allowed = {"PASS", "FAIL", "UNDERPOWERED"}
+    for key, row in committed["real_candidates"].items():
+        assert row["holdout_verdict"] in allowed and row["verdict"] in allowed, key
+        h = row["holdout"]
+        if h.get("n") and h.get("sd_pct"):
+            recomputed = h["mean_net_pct"] / (h["sd_pct"] / math.sqrt(h["n"]))
+            assert abs(recomputed - h["t"]) < 5e-4, (
+                "%s: holdout t %.6f is not mean/(sd/sqrt(n)) = %.6f - the numbers were "
+                "edited, not measured" % (key, h["t"], recomputed))
+
+    blob = json.dumps(committed["real_candidates"], sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+    assert hashlib.sha256(blob).hexdigest() == committed["ledger_digest"], (
+        "ledger_digest does not describe the numbers it sits beside")
+
+    as_of = datetime.strptime(committed["generated_utc"], "%Y-%m-%dT%H:%M:%SZ")
+    age = (datetime.now(timezone.utc).replace(tzinfo=None) - as_of).days
+    assert age <= ROT_DAYS, (
+        "artifact is %d days old (limit %d); run `python3 tools/holdout_power_report.py`"
+        % (age, ROT_DAYS))
+>>>>>>> origin/main

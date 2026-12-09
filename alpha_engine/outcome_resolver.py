@@ -90,6 +90,9 @@ except ImportError:
     _failover_fetch_price = None
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 
 # ---------------------------------------------------------------------------
 # Row identity (t_e3de3c8c)
@@ -124,8 +127,11 @@ def _quarantine_identity_conflicts(rows):
         log.warning("row_identity guard failed: %s", exc)
         return rows
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
@@ -324,6 +330,24 @@ def _pick_age_hours(pick: dict) -> Optional[float]:
 # Yahoo Finance symbols (forex, equity, commodity, bond)
 # ---------------------------------------------------------------------------
 _YAHOO_SUFFIXES = {"=X", "=F"}
+<<<<<<< HEAD
+=======
+# Spot metal / index codes that Yahoo does not quote as-is. Probed 2026-12-08:
+# XAUUSD and XAUUSD=X both 404; GC=F answers 200. Same for the other metals.
+_YF_SYMBOL_FIXUPS = {
+    "XAUUSD": "GC=F",   # gold spot -> COMEX gold
+    "XAGUSD": "SI=F",   # silver spot -> COMEX silver
+    "XPTUSD": "PL=F",   # platinum spot -> NYMEX platinum
+    "XPDUSD": "PA=F",   # palladium spot -> NYMEX palladium
+}
+
+
+def _normalize_yf_symbol(symbol: str) -> str:
+    """Map spot codes Yahoo doesn't quote onto the equivalent futures ticker."""
+    s = str(symbol or "").strip().upper()
+    return _YF_SYMBOL_FIXUPS.get(s, s)
+
+>>>>>>> origin/main
 _EQUITY_SYMBOLS = {
     "SPY", "QQQ", "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "TSLA",
     "META", "NVDA", "AMD", "NFLX", "DIS", "BA", "JPM", "GS", "V", "MA",
@@ -369,6 +393,12 @@ def _is_non_crypto(pick: dict) -> bool:
     # 1. Yahoo Finance suffixes (forex =X, futures/commodity =F) — yfinance
     if any(sym.endswith(s) for s in _YAHOO_SUFFIXES):
         return True
+<<<<<<< HEAD
+=======
+    # 1b. Spot codes with a known Yahoo futures equivalent (XAUUSD -> GC=F)
+    if sym.strip().upper() in _YF_SYMBOL_FIXUPS:
+        return True
+>>>>>>> origin/main
 
     # 2. Crypto-quote suffixes — api_failover. Beat any corrupted upstream label.
     if any(sym.endswith(s) for s in _CRYPTO_SUFFIXES):
@@ -540,6 +570,10 @@ def _cache_last_close(symbol: str) -> Optional[float]:
 
 def _fetch_yfinance_price(symbol: str) -> Optional[float]:
     """Fetch forex/equity/commodity price via yfinance (if available)."""
+<<<<<<< HEAD
+=======
+    symbol = _normalize_yf_symbol(symbol)
+>>>>>>> origin/main
     try:
         import yfinance as yf
         ticker = yf.Ticker(symbol)
@@ -586,6 +620,10 @@ def _fetch_yfinance_ohlc_window(symbol: str,
     """
     if not symbol:
         return []
+<<<<<<< HEAD
+=======
+    symbol = _normalize_yf_symbol(symbol)
+>>>>>>> origin/main
     try:
         import yfinance as yf
     except Exception as e:
@@ -905,6 +943,63 @@ def classify_outcome(pnl_pct: float, asset_class: Optional[str] = None) -> str:
     return "FLAT"
 
 
+<<<<<<< HEAD
+=======
+CANONICAL_PICK_STATUSES = frozenset(
+    {"TP_HIT", "SL_HIT", "LOST", "EXPIRED", "TIME_EXIT", "ACTIVE", "OPEN"}
+)
+
+
+def canonical_status_for_pick(pick: dict) -> str:
+    """Map a resolved pick to a CANONICAL trading_picks.status value.
+
+    Canonical set (keep in sync with tools/standardize_statuses.py and
+    tools/db_health_check.py CANONICAL_STATUSES): TP_HIT, SL_HIT, LOST,
+    EXPIRED, TIME_EXIT, ACTIVE, OPEN. Emitting legacy "WON" here was the writer
+    behind the recurring status_standardization RED in the hourly DB Freshness
+    Guardian: each resolver pass wrote status="WON" with
+    exit_reason="TP_HIT_RESOLVED", and the MySQL sync never revisits a row
+    already in ('WON','LOST','EXPIRED'), so those rows persisted.
+
+    Sign-coherence: when exit_reason claims TP but pnl is negative (or SL but
+    pnl is positive), the pnl sign wins -- the source supplied contradictory
+    reason+pnl, which produced the WON-vs-PnL contradiction flagged at
+    audit_dashboard/data/db_health.json::won_pnl_contradiction.
+    """
+    exit_reason = str(pick.get("exit_reason", "") or "").upper()
+    pnl_raw = pick.get("pnl_pct", 0) or 0
+    try:
+        pnl_val = float(pnl_raw)
+    except (ValueError, TypeError):
+        pnl_val = 0.0
+
+    tp_reasons = ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP2_HIT", "TP1_HIT")
+    sl_reasons = ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL")
+    if exit_reason in tp_reasons:
+        if pnl_val < 0:
+            log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
+                        exit_reason, pnl_val, pick.get("id"))
+            return "LOST"
+        return "TP_HIT"
+    if exit_reason in sl_reasons:
+        if pnl_val > 0:
+            log.warning("won_pnl_contradiction: exit_reason=%s but pnl_pct=%s for pick id=%s — trusting pnl sign",
+                        exit_reason, pnl_val, pick.get("id"))
+            # Profitable close with no TP exit_reason is not a confirmed TP hit
+            # -- TIME_EXIT preserves WR/PF semantics (same rule as
+            # alpha_engine/mysql_trading_sync.py).
+            return "TIME_EXIT"
+        return "SL_HIT"
+    if exit_reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
+        return "EXPIRED"
+    if pnl_val > 0:
+        return "TIME_EXIT"
+    if pnl_val < 0:
+        return "LOST"
+    return "EXPIRED"
+
+
+>>>>>>> origin/main
 def _resolve_asset_class(pick: dict) -> str:
     """Best-effort asset_class string for threshold gating.
 
@@ -2139,6 +2234,7 @@ def _sync_resolved_to_mysql_trading_picks(resolved_picks: list[dict]) -> int:
         return 0
 
     def _canonical_status(pick: dict) -> str:
+<<<<<<< HEAD
         exit_reason = str(pick.get("exit_reason", "") or "").upper()
         pnl_raw = pick.get("pnl_pct", 0) or 0
         try:
@@ -2171,6 +2267,9 @@ def _sync_resolved_to_mysql_trading_picks(resolved_picks: list[dict]) -> int:
         if pnl_val < 0:
             return "LOST"
         return "EXPIRED"
+=======
+        return canonical_status_for_pick(pick)
+>>>>>>> origin/main
 
     cur = conn.cursor()
     updated = 0
@@ -2431,6 +2530,9 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                 for pick in recent_closed:
                     pid = pick.get("id", "")
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
                     # Row identity (t_e3de3c8c): a payload row whose id names a
                     # different instrument than its own payload is a chimera
                     # from an upstream merge. Never import one into the book --
@@ -2438,8 +2540,11 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                     # price publish under an NZDUSD=X label.
                     if _identity_conflict(pick):
                         continue
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
                     if pid and pid not in existing_ids:
                         # P0-A (2026-05-06): preserve score fields so
                         # closed_picks.json inherits scoring metadata.
@@ -2608,12 +2713,18 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                     log.warning("EMITTER_DEDUP guard failed: %s", _a9_err)
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
                 # t_e3de3c8c: never persist a row whose id names another
                 # instrument than its payload carries.
                 closed_picks = _quarantine_identity_conflicts(closed_picks)
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
                 with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
                     json.dump(_sanitize(closed_picks), f, indent=2)
                 log.info("Saved %d picks to closed_picks.json (%d resolved)",
@@ -3109,10 +3220,15 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
                      "(non-crypto resolved)", _a9_blocked)
 
 <<<<<<< HEAD
+<<<<<<< HEAD
         closed_picks = _quarantine_identity_conflicts(closed_picks)
 
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        closed_picks = _quarantine_identity_conflicts(closed_picks)
+
+>>>>>>> origin/main
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(closed_picks, f, indent=2, default=str)
         log.info("Added %d non-crypto resolved picks to closed_picks.json", added)
@@ -3749,11 +3865,17 @@ def _triple_barrier_save_closed_picks(picks: list[dict]) -> bool:
             existing["picks"] = picks  # type: ignore[index]
             payload = existing
 <<<<<<< HEAD
+<<<<<<< HEAD
         if isinstance(payload, list):
             payload = _quarantine_identity_conflicts(payload)
 
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        if isinstance(payload, list):
+            payload = _quarantine_identity_conflicts(payload)
+
+>>>>>>> origin/main
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, default=str)
         return True

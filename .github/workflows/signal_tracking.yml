@@ -22,12 +22,18 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule, push and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule, push and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   track-and-validate:
@@ -36,10 +42,14 @@ jobs:
     steps:
     - name: Checkout code
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/checkout@v7
 =======
       uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/checkout@v7
+>>>>>>> origin/main
       with:
         fetch-depth: 0
         filter: blob:none
@@ -47,10 +57,14 @@ jobs:
       
     - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/setup-python@v7
 =======
       uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/setup-python@v7
+>>>>>>> origin/main
       with:
         update-environment: true
         python-version: '3.11'
@@ -59,10 +73,14 @@ jobs:
         
     - name: Cache pip packages
 <<<<<<< HEAD
+<<<<<<< HEAD
       uses: actions/cache@v6
 =======
       uses: actions/cache@v5
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+      uses: actions/cache@v6
+>>>>>>> origin/main
       with:
         path: ~/.cache/pip
         key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
@@ -130,7 +148,10 @@ jobs:
 
         Run #${{ github.run_number }} [skip ci]" || echo "No changes"
         
+<<<<<<< HEAD
         git pull --rebase origin main || true
+=======
+>>>>>>> origin/main
         bash .github/scripts/safe_push.sh
         
     - name:  Summary

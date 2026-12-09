@@ -43,10 +43,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           ref: main
           # FULL history is REQUIRED, not an optimisation. `git cat-file -e`,
@@ -79,10 +83,14 @@ jobs:
         # checks SKIP and the claims read UNVERIFIABLE. Deliberately plain: small
         # docs repo, so no blob filter, no sparse checkout, full history.
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           repository: eltonaguiar/antigravity_review_Nov192026
           path: .review
@@ -91,10 +99,14 @@ jobs:
 
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           python-version: '3.11'
 
@@ -140,6 +152,7 @@ jobs:
 
       - name: Commit report + JSON ([skip ci])
         if: github.ref == 'refs/heads/main'
+<<<<<<< HEAD
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -160,3 +173,33 @@ jobs:
           done
           echo "::error title=peer-claim-verification::could not push the weekly refresh"
           exit 1
+=======
+        shell: bash
+        timeout-minutes: 3
+        env:
+          # Bounded commit path (2026-12-08). The old shape -- `git pull --rebase
+          # origin main && git push` in a retry loop -- did not cap the push, and
+          # on a branch dispatch the depth-1 clone must deepen through main's blob
+          # history (>5 GiB pack, ~2,500 commits/day) before it can find a merge
+          # base. Run 48168566690 spent 24 minutes there and was recorded
+          # `cancelled` with no verdict. The helper fetches origin's tip blobless
+          # (~2 MB), builds the commit on that tip (no rebase of the working tree)
+          # and caps every git call. Target branch: SAFE_PUSH_BRANCH, else
+          # GITHUB_REF_NAME on a dispatch (that branch), else main.
+          # See updates/2026-12-08-forward-tracker-commit-bound.md.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          SAFE_COMMIT_MAX_RETRIES: "4"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "0"
+          MAX_TOTAL_SECONDS: "120"
+          GIT_NET_TIMEOUT: "45"
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          # updates/ and reports/ are inside the sparse cone; mkdir keeps this
+          # working if the cone is ever narrowed for reports/.
+          mkdir -p reports
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(verification): weekly peer-claim verification refresh [skip ci]" \
+            updates/peer-claim-verification-latest.md \
+            reports/peer_claim_verification_latest.json
+>>>>>>> origin/main

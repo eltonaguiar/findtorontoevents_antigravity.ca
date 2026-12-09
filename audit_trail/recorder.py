@@ -368,10 +368,23 @@ def record_raw_pick(source_system: str, pick: dict, run_id: str) -> Optional[str
         )
         conn.commit()
 
+<<<<<<< HEAD
         # MySQL dual-write
         if _HAS_MYSQL:
             try:
                 mysql_record_raw_pick(
+=======
+        # MySQL dual-write. The MySQL row is what the audit verifier counts, so a
+        # write that never lands must not leave the pick counted as recorded: the
+        # SQLite row is removed and None is returned, and the caller files the pick
+        # under "skipped" instead of "recorded". Without this, quan-engine-live can
+        # report status=partial (run aadec462: 4 of 5 rows) while every caller
+        # believes all five were stored.
+        if _HAS_MYSQL:
+            mysql_rows = None
+            try:
+                mysql_rows = mysql_record_raw_pick(
+>>>>>>> origin/main
                     pick_id=pick_id, run_id=run_id, source_system=source_system,
                     symbol=symbol, direction=direction, entry_price=entry,
                     take_profit=tp, stop_loss=sl, risk_reward=rr,
@@ -382,6 +395,22 @@ def record_raw_pick(source_system: str, pick: dict, run_id: str) -> Optional[str
             except Exception as e:
                 _log.warning("MySQL record_raw_pick failed: %s", e)
 
+<<<<<<< HEAD
+=======
+            if not mysql_rows:
+                _log.warning(
+                    "MySQL record_raw_pick wrote no rows for %s (run %s); "
+                    "removing the SQLite row so the pick is not counted as recorded",
+                    pick_id, run_id,
+                )
+                try:
+                    conn.execute("DELETE FROM raw_picks WHERE id = ?", (pick_id,))
+                    conn.commit()
+                except Exception as e:  # pragma: no cover - best effort undo
+                    _log.warning("could not remove SQLite row %s: %s", pick_id, e)
+                return None
+
+>>>>>>> origin/main
         return pick_id
     except Exception:
         conn.rollback()

@@ -15,12 +15,18 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
 =======
   cancel-in-progress: true
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Writer: schedule and manual runs commit generated data; a cancelled run loses that
+  # output and reports "cancelled" (neither green nor red). Queue instead.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   monitor-quality:
@@ -30,20 +36,28 @@ jobs:
     steps:
       - name: Checkout repository
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           filter: blob:none
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Setup Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: '3.11'
@@ -217,9 +231,15 @@ jobs:
           PYEOF
       
       - name: Alert on quality issues
+<<<<<<< HEAD
         if: steps.monitor-quality.outputs.has_alerts == 'true'
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_QUALITY_ALERTS }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.monitor-quality.outputs.has_alerts == 'true') }}
+        env:
+          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_QUALITY_ALERTS || '' }}
+>>>>>>> origin/main
         run: |
           if [ -z "$DISCORD_WEBHOOK" ]; then
             echo "No webhook configured, skipping alert"

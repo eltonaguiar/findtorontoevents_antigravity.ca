@@ -48,10 +48,19 @@ def _stamp(pick: dict[str, Any], sleeve: str) -> dict[str, Any]:
 def emit_funding_picks(max_picks: int = 8) -> list[dict[str, Any]]:
     """Reuse alpha_engine funding_rate_arb scanner."""
     try:
+<<<<<<< HEAD
         from alpha_engine.funding_rate_arb import scan_funding_rate_arb
         raw = scan_funding_rate_arb(verbose=False) or []
     except Exception as exc:
         return [{"_error": f"funding_rate_arb: {exc}"}]
+=======
+        from alpha_engine import funding_rate_arb
+        raw = funding_rate_arb.scan_funding_rate_arb(verbose=False) or []
+    except Exception as exc:
+        return [{"_error": f"funding_rate_arb: {exc}"}]
+    if not raw and funding_rate_arb.FETCH_FAILED:
+        return [{"_error": "funding_rate_arb: all premiumIndex sources failed"}]
+>>>>>>> origin/main
     out = []
     for p in raw[:max_picks]:
         if not isinstance(p, dict) or not p.get("symbol"):
@@ -271,6 +280,14 @@ def main(argv: list[str] | None = None) -> int:
         _write_json(out_path, payload)
     print(f"Wrote {OUT_PATH} picks={len(payload.get('picks', []))}")
     print(f"Wrote {CANON_PATH} picks={len(payload.get('picks', []))}")
+<<<<<<< HEAD
+=======
+    for sleeve, rows in (payload.get("errors") or {}).items():
+        print(f"::warning::feature sleeve {sleeve} failed: {rows[0].get('_error')}")
+    if not payload.get("picks") and payload.get("errors"):
+        print("::error::feature signals produced no picks and sleeves errored")
+        return 1
+>>>>>>> origin/main
     return 0
 
 

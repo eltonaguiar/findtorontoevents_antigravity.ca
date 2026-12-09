@@ -29,12 +29,18 @@ permissions:
 concurrency:
   group: baby-strat-forward-${{ github.event_name }}
 <<<<<<< HEAD
+<<<<<<< HEAD
   # Push runs are not superseded: a cancelled forward-paper run leaves a hole in
   # the ledger and reports neither green nor red. Schedule runs queue too.
   cancel-in-progress: false
 =======
   cancel-in-progress: ${{ github.event_name == 'push' }}
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+  # Push runs are not superseded: a cancelled forward-paper run leaves a hole in
+  # the ledger and reports neither green nor red. Schedule runs queue too.
+  cancel-in-progress: false
+>>>>>>> origin/main
 
 jobs:
   forward-monitor:
@@ -44,23 +50,45 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/setup-python@v7
 =======
         uses: actions/setup-python@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/setup-python@v7
+>>>>>>> origin/main
         with:
           update-environment: true
           python-version: "3.11"
 
+<<<<<<< HEAD
+=======
+      # torch is a ~200 MB wheel and this workflow had NO pip cache, so every one of
+      # its 199 runs re-downloaded it. Keyed on the package spec below, not on run_id:
+      # bump the -v1 suffix when the install line changes.
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-baby-strat-${{ runner.os }}-torch-cpu-py311-v1
+          restore-keys: |
+            pip-baby-strat-${{ runner.os }}-
+
+>>>>>>> origin/main
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -175,8 +203,14 @@ jobs:
           echo "Dashboard: https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/battleground/" >> $GITHUB_STEP_SUMMARY
 
       - name: Notify sandbox on failure
+<<<<<<< HEAD
         if: failure()
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+=======
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
+        env:
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+>>>>>>> origin/main
         run: bash .github/notify-failure.sh "Baby Strat Real Forward Monitor" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
 

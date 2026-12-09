@@ -36,9 +36,13 @@ import json
 import os
 import sys
 <<<<<<< HEAD
+<<<<<<< HEAD
 from datetime import datetime, timezone
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+from datetime import datetime, timezone
+>>>>>>> origin/main
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -160,6 +164,9 @@ def main():
         return 0
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # This tool REWRITES the published hub but preserves generated_at verbatim -
     # the additive check above requires that. So the file's commit time and its
     # generated_at diverge by however long the scan-plus-stamp pipeline took, and
@@ -168,8 +175,11 @@ def main():
     # Stamped AFTER the additive check, so the check never sees it.
     data["provenance_stamped_at"] = datetime.now(timezone.utc).isoformat()
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     crlf = "\r\n" in raw
     out = json.dumps(data, indent=2, ensure_ascii=False)
     if crlf:

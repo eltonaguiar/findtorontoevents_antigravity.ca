@@ -13,9 +13,13 @@ Run:  py -m audit_trail.backfill_missing_sources
 import json
 import sys
 <<<<<<< HEAD
+<<<<<<< HEAD
 import time
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+import time
+>>>>>>> origin/main
 from pathlib import Path
 
 try:
@@ -294,6 +298,9 @@ def backfill_predictions(cur):
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
 # A lost connection to the shared MySQL host is the canonical transient: the job
 # runs every two hours, so one 30-second read timeout used to red the whole run
 # and then wait two hours for the next attempt (run #2372, 2026-12-08:
@@ -332,8 +339,11 @@ def _with_transient_retry(fn, attempts=DB_RETRY_ATTEMPTS, sleeper=time.sleep):
             sleeper(wait)
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 def main():
     # Resolve credentials via tools.db_env so the 2026-05-13 rotation
     # (DB_PASS_STOCKS) is picked up. Previous hardcoded password="stocks123"
@@ -353,6 +363,9 @@ def main():
         )
     creds.setdefault("connect_timeout", 30)
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     # 30s was tight for a backfill query against a remote shared host; 60s keeps
     # a hung query from blocking forever while not tripping on a slow minute.
     creds.setdefault("read_timeout", 60)
@@ -362,11 +375,14 @@ def main():
 
 
 def _run_session(creds):
+<<<<<<< HEAD
 =======
     creds.setdefault("read_timeout", 30)
     creds.setdefault("write_timeout", 30)
     creds.setdefault("autocommit", True)
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
     conn = pymysql.connect(**creds)
     cur = conn.cursor()
 

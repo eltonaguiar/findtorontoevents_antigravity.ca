@@ -341,6 +341,9 @@ def deflated_sharpe(values: list[float], n_trials: int) -> dict[str, float] | No
     """Deflated Sharpe Ratio (Bailey/Lopez de Prado, 2014), per-trade units.
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/main
     Thin adapter over :mod:`alpha_engine.dsr_v2` (``IMPL_VERSION`` = dsr-v2.0.0),
     which is the single implementation shared with the review repo's
     ``tools/dsr_v2.py``.  This function used to carry its own copy of the body;
@@ -355,6 +358,7 @@ def deflated_sharpe(values: list[float], n_trials: int) -> dict[str, float] | No
     """
     from alpha_engine.dsr_v2 import deflated_sharpe as _canonical
     return _canonical(values, n_trials, basis="row-variance")
+<<<<<<< HEAD
 =======
     SR0 is the expected maximum of n_trials independent null Sharpes with
     variance ~1/n, so the correction tightens automatically as the ledger
@@ -391,6 +395,8 @@ def deflated_sharpe(values: list[float], n_trials: int) -> dict[str, float] | No
     }
 
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+>>>>>>> origin/main
 
 def benjamini_hochberg(pvalues: list[float], q: float = FDR_Q) -> list[float]:
     """Return BH-adjusted q-values in the input order (monotone step-up)."""

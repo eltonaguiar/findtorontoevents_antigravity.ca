@@ -19,7 +19,16 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+<<<<<<< HEAD
   cancel-in-progress: true
+=======
+  # This job publishes a live site over FTP: cancelling it mid-transfer leaves
+  # a half-updated tree, and the default `queue: single` would silently replace
+  # a pending run (no job is created, so nothing reports a failure). Keep the
+  # running deploy and queue the rest.
+  cancel-in-progress: false
+  queue: max
+>>>>>>> origin/main
 
 jobs:
   deploy:
@@ -30,10 +39,14 @@ jobs:
     steps:
       - name: Checkout
 <<<<<<< HEAD
+<<<<<<< HEAD
         uses: actions/checkout@v7
 =======
         uses: actions/checkout@v6
 >>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
+=======
+        uses: actions/checkout@v7
+>>>>>>> origin/main
 
       - name: Deploy findcryptopairs to findtorontoevents.ca (50webs) via FTP
         continue-on-error: true

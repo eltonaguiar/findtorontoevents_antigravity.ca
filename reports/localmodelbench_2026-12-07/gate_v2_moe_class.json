@@ -1,0 +1,511 @@
+{
+  "gate_version": "v2",
+  "generated_at": "2026-12-07T10:37:47Z",
+  "weights": {
+    "knowledge": 25,
+    "code": 30,
+    "json": 10,
+    "format": 10,
+    "needle": 15,
+    "degen": 10
+  },
+  "results": [
+    {
+      "model": "qwen3:30b-a3b",
+      "gate": "v2",
+      "tier": "BUILD-READY",
+      "composite": 83.5,
+      "tok_s": 85.2,
+      "tok_s_calls": 28,
+      "seconds_per_answer": 3.45,
+      "tokens_per_answer": 265,
+      "knowledge": "14/16",
+      "code": "24/27",
+      "json": 1,
+      "format": "0/2",
+      "needle": 1,
+      "degeneracy": [],
+      "truncated_calls": 3,
+      "vetoes": [],
+      "wall_s": 417.2,
+      "detail": {
+        "knowledge": [
+          {
+            "q": "17 * 23",
+            "ok": true,
+            "got": "391",
+            "note": "two-digit multiply",
+            "truncated": false
+          },
+          {
+            "q": "How many prime numbers are there between 20 and 40 inclusive? Answer with the count only.",
+            "ok": true,
+            "got": "4",
+            "note": "23,29,31,37",
+            "truncated": false
+          },
+          {
+            "q": "Which is larger, 7/8 or 11/13? Answer with the larger fraction only.",
+            "ok": false,
+            "got": "7/8",
+            "note": "cross-multiply 91 vs 88",
+            "truncated": false
+          },
+          {
+            "q": "What number comes next: 2, 6, 12, 20, 30, ?",
+            "ok": true,
+            "got": "42",
+            "note": "n(n+1)",
+            "truncated": false
+          },
+          {
+            "q": "How many times does the letter r appear in the word strawberry?",
+            "ok": true,
+            "got": "3",
+            "note": "count",
+            "truncated": false
+          },
+          {
+            "q": "What is 1 + 2 + 3 + ... + 100?",
+            "ok": true,
+            "got": "5050",
+            "note": "series",
+            "truncated": false
+          },
+          {
+            "q": "Convert hex FF to decimal. Answer with the number only.",
+            "ok": true,
+            "got": "255",
+            "note": "base",
+            "truncated": false
+          },
+          {
+            "q": "Convert binary 1011 to decimal. Answer with the number only.",
+            "ok": true,
+            "got": "11",
+            "note": "base",
+            "truncated": false
+          },
+          {
+            "q": "If today is Tuesday, what day of the week is it three days after tomorrow?",
+            "ok": false,
+            "got": "saturday",
+            "note": "calendar",
+            "truncated": false
+          },
+          {
+            "q": "What is 15% of 240?",
+            "ok": true,
+            "got": "36",
+            "note": "percent",
+            "truncated": false
+          },
+          {
+            "q": "Reverse the string abcdef. Answer with the reversed string only.",
+            "ok": true,
+            "got": "fedcba",
+            "note": "string",
+            "truncated": false
+          },
+          {
+            "q": "What is the greatest common divisor of 48 and 180?",
+            "ok": true,
+            "got": "12",
+            "note": "gcd",
+            "truncated": false
+          },
+          {
+            "q": "What is the square root of 144 plus the square root of 81?",
+            "ok": true,
+            "got": "21",
+            "note": "roots",
+            "truncated": false
+          },
+          {
+            "q": "What is 2 to the power of 10?",
+            "ok": true,
+            "got": "1024",
+            "note": "power",
+            "truncated": false
+          },
+          {
+            "q": "What is the largest three-digit number divisible by 7?",
+            "ok": true,
+            "got": "994",
+            "note": "modular",
+            "truncated": false
+          },
+          {
+            "q": "How many months of the year have at least 28 days? Answer with the count only.",
+            "ok": true,
+            "got": "12",
+            "note": "the trick item",
+            "truncated": false
+          }
+        ],
+        "code": [
+          {
+            "task": "rle",
+            "ok": 4,
+            "of": 4,
+            "err": null,
+            "chars": 332,
+            "raw": "def rle(s):\n    if not s:\n        return \"\"\n    current = s[0]\n    count = 1\n    res = []\n    for char in s[1:]:\n        if char == current:\n            count += 1\n        else:\n            res.append(current + str(count))\n            current = char\n            count = 1\n    res.append(current + str(count))\n    return ''.join(res)",
+            "retried": false,
+            "tokens": 1312
+          },
+          {
+            "task": "topk",
+            "ok": 4,
+            "of": 4,
+            "err": null,
+            "chars": 143,
+            "raw": "def topk(nums, k):\n    indexed = list(enumerate(nums))\n    indexed.sort(key=lambda x: (-x[1], x[0]))\n    return [val for _, val in indexed[:k]]",
+            "retried": true,
+            "tokens": 4339
+          },
+          {
+            "task": "parse_pairs",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 265,
+            "raw": "def parse_pairs(s):\n    result = {}\n    for pair in s.split(';'):\n        if '=' in pair:\n            key, value = pair.split('=', 1)\n            try:\n                result[key] = int(value)\n            except ValueError:\n                continue\n    return result",
+            "retried": false,
+            "tokens": 390
+          },
+          {
+            "task": "balanced",
+            "ok": 4,
+            "of": 4,
+            "err": null,
+            "chars": 278,
+            "raw": "def balanced(s):\n    stack = []\n    brackets = {')': '(', ']': '[', '}': '{'}\n    for c in s:\n        if c in '([{':\n            stack.append(c)\n        elif c in brackets:\n            if not stack or stack.pop() != brackets[c]:\n                return False\n    return not stack",
+            "retried": false,
+            "tokens": 368
+          },
+          {
+            "task": "merge_intervals",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 349,
+            "raw": "```python\ndef merge(intervals):\n    if not intervals:\n        return []\n    intervals.sort(key=lambda x: x[0])\n    merged = [intervals[0]]\n    for i in range(1, len(intervals)):\n        if intervals[i][0] <= merged[-1][1]:\n            merged[-1][1] = max(merged[-1][1], intervals[i][1])\n        else:\n            merged.append(intervals[i])\n    return merged\n```",
+            "retried": false,
+            "tokens": 388
+          },
+          {
+            "task": "dedupe",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 115,
+            "raw": "def dedupe(xs):\n    seen = []\n    for x in xs:\n        if x not in seen:\n            seen.append(x)\n    return seen",
+            "retried": false,
+            "tokens": 713
+          },
+          {
+            "task": "fmt_bytes",
+            "ok": 0,
+            "of": 3,
+            "err": "no function returned",
+            "chars": 0,
+            "raw": "We are going to convert the number of bytes to a human-readable string with one decimal place.\n The units are: B, KB, MB, GB, TB (with 1 KB = 1024 B, etc.)\n Steps:\n 1. If n is less than 1024, then we return the number as a string with one decimal place and unit 'B'.\n 2. Otherwise, we divide by 1024 until we get a value that is less than 1024, and then choose the appropriate unit.\n 3. We have to fo",
+            "retried": true,
+            "tokens": 6000
+          },
+          {
+            "task": "rotate",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 62,
+            "raw": "def rotate(m):\n    return [list(row)[::-1] for row in zip(*m)]",
+            "retried": true,
+            "tokens": 3540
+          }
+        ],
+        "json": {
+          "problems": [],
+          "raw": "{\"name\": \"atlas\", \"count\": 3, \"tags\": [\"cloud\", \"distributed\"], \"ok\": true}"
+        },
+        "format": {
+          "single_word": {
+            "ok": false,
+            "got": "Hmm, the user is asking me to reply with"
+          },
+          "four_lines": {
+            "ok": false,
+            "n": 2,
+            "got": [
+              "Hmm, the user is asking me to list exactly four colors with very specific formatting rules. They want one color per line, no numbering, no bullets, no commas, and absolutely no extra words or anything else in my response",
+              "I need to be precise here. The user seems to want a clean, minimal response without"
+            ]
+          }
+        },
+        "needle": {
+          "ok": true,
+          "got": "zx-4471",
+          "prompt_chars": 17194
+        }
+      },
+      "meta": {
+        "parameters": 30532122624,
+        "capabilities": [
+          "completion",
+          "tools",
+          "thinking"
+        ],
+        "quant": 15
+      }
+    },
+    {
+      "model": "gpt-oss:20b",
+      "gate": "v2",
+      "tier": "BUILD-READY",
+      "composite": 86.9,
+      "tok_s": 60.5,
+      "tok_s_calls": 28,
+      "seconds_per_answer": 1.39,
+      "tokens_per_answer": 73,
+      "knowledge": "14/16",
+      "code": "27/27",
+      "json": 1,
+      "format": "0/2",
+      "needle": 1,
+      "degeneracy": [],
+      "truncated_calls": 4,
+      "vetoes": [],
+      "wall_s": 162.9,
+      "detail": {
+        "knowledge": [
+          {
+            "q": "17 * 23",
+            "ok": true,
+            "got": "391",
+            "note": "two-digit multiply",
+            "truncated": false
+          },
+          {
+            "q": "How many prime numbers are there between 20 and 40 inclusive? Answer with the count only.",
+            "ok": true,
+            "got": "4",
+            "note": "23,29,31,37",
+            "truncated": false
+          },
+          {
+            "q": "Which is larger, 7/8 or 11/13? Answer with the larger fraction only.",
+            "ok": false,
+            "got": "7/8",
+            "note": "cross-multiply 91 vs 88",
+            "truncated": false
+          },
+          {
+            "q": "What number comes next: 2, 6, 12, 20, 30, ?",
+            "ok": true,
+            "got": "42",
+            "note": "n(n+1)",
+            "truncated": false
+          },
+          {
+            "q": "How many times does the letter r appear in the word strawberry?",
+            "ok": true,
+            "got": "3",
+            "note": "count",
+            "truncated": false
+          },
+          {
+            "q": "What is 1 + 2 + 3 + ... + 100?",
+            "ok": true,
+            "got": "5050",
+            "note": "series",
+            "truncated": false
+          },
+          {
+            "q": "Convert hex FF to decimal. Answer with the number only.",
+            "ok": true,
+            "got": "255",
+            "note": "base",
+            "truncated": false
+          },
+          {
+            "q": "Convert binary 1011 to decimal. Answer with the number only.",
+            "ok": true,
+            "got": "11",
+            "note": "base",
+            "truncated": false
+          },
+          {
+            "q": "If today is Tuesday, what day of the week is it three days after tomorrow?",
+            "ok": false,
+            "got": "saturday",
+            "note": "calendar",
+            "truncated": false
+          },
+          {
+            "q": "What is 15% of 240?",
+            "ok": true,
+            "got": "36",
+            "note": "percent",
+            "truncated": false
+          },
+          {
+            "q": "Reverse the string abcdef. Answer with the reversed string only.",
+            "ok": true,
+            "got": "fedcba",
+            "note": "string",
+            "truncated": false
+          },
+          {
+            "q": "What is the greatest common divisor of 48 and 180?",
+            "ok": true,
+            "got": "12",
+            "note": "gcd",
+            "truncated": false
+          },
+          {
+            "q": "What is the square root of 144 plus the square root of 81?",
+            "ok": true,
+            "got": "21",
+            "note": "roots",
+            "truncated": false
+          },
+          {
+            "q": "What is 2 to the power of 10?",
+            "ok": true,
+            "got": "1024",
+            "note": "power",
+            "truncated": false
+          },
+          {
+            "q": "What is the largest three-digit number divisible by 7?",
+            "ok": true,
+            "got": "994",
+            "note": "modular",
+            "truncated": false
+          },
+          {
+            "q": "How many months of the year have at least 28 days? Answer with the count only.",
+            "ok": true,
+            "got": "12",
+            "note": "the trick item",
+            "truncated": false
+          }
+        ],
+        "code": [
+          {
+            "task": "rle",
+            "ok": 4,
+            "of": 4,
+            "err": null,
+            "chars": 318,
+            "raw": "def rle(s):\n    if not s:\n        return ''\n    result = []\n    count = 1\n    prev = s[0]\n    for c in s[1:]:\n        if c == prev:\n            count += 1\n        else:\n            result.append(f'{prev}{count}')\n            prev = c\n            count = 1\n    result.append(f'{prev}{count}')\n    return ''.join(result)",
+            "retried": false,
+            "tokens": 321
+          },
+          {
+            "task": "topk",
+            "ok": 4,
+            "of": 4,
+            "err": null,
+            "chars": 65,
+            "raw": "We need to write a Python function topk(nums, k) that returns the k largest values in descending order, breaking ties by keeping the value that appeared earlier in the input first. So we need to preserve original order for equal values. We need to return only the code. So we need to produce a function definition. We need to consider that we want the k largest values. If k > len(nums), maybe return",
+            "retried": false,
+            "tokens": 2500
+          },
+          {
+            "task": "parse_pairs",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 356,
+            "raw": "def parse_pairs(s):\n    result = {}\n    for pair in s.split(';'):\n        if not pair:\n            continue\n        if '=' not in pair:\n            continue\n        key, val = pair.split('=', 1)\n        key = key.strip()\n        val = val.strip()\n        try:\n            result[key] = int(val)\n        except ValueError:\n            pass\n    return result",
+            "retried": false,
+            "tokens": 423
+          },
+          {
+            "task": "balanced",
+            "ok": 4,
+            "of": 4,
+            "err": null,
+            "chars": 328,
+            "raw": "def balanced(s):\n    stack = []\n    pairs = {')': '(', ']': '[', '}': '{'}\n    opens = set(pairs.values())\n    for ch in s:\n        if ch in opens:\n            stack.append(ch)\n        elif ch in pairs:\n            if not stack or stack[-1] != pairs[ch]:\n                return False\n            stack.pop()\n    return not stack",
+            "retried": false,
+            "tokens": 278
+          },
+          {
+            "task": "merge_intervals",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 350,
+            "raw": "def merge(intervals):\n    if not intervals:\n        return []\n    intervals.sort(key=lambda x: x[0])\n    merged = [intervals[0]]\n    for current in intervals[1:]:\n        last = merged[-1]\n        if current[0] <= last[1]:\n            merged[-1] = [last[0], max(last[1], current[1])]\n        else:\n            merged.append(current)\n    return merged",
+            "retried": false,
+            "tokens": 332
+          },
+          {
+            "task": "dedupe",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 163,
+            "raw": "We need to write a Python function dedupe(xs) that removes duplicates while preserving first-seen order, and works for unhashable items such as lists. Return only the code. So we need to produce code only, no explanation. The function should accept an iterable xs, presumably a list, and return a list of unique items preserving order. For unhashable items, we cannot use a set. We can use a list of ",
+            "retried": false,
+            "tokens": 2500
+          },
+          {
+            "task": "fmt_bytes",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 212,
+            "raw": "def fmt_bytes(n):\n    units = ['B', 'KB', 'MB', 'GB', 'TB']\n    i = 0\n    value = float(n)\n    while value >= 1024 and i < len(units) - 1:\n        value /= 1024\n        i += 1\n    return f\"{value:.1f} {units[i]}\"",
+            "retried": false,
+            "tokens": 537
+          },
+          {
+            "task": "rotate",
+            "ok": 3,
+            "of": 3,
+            "err": null,
+            "chars": 66,
+            "raw": "def rotate(m):\n    return [list(reversed(col)) for col in zip(*m)]",
+            "retried": false,
+            "tokens": 459
+          }
+        ],
+        "json": {
+          "problems": [],
+          "raw": "{\"name\":\"atlas\",\"count\":3,\"tags\":[\"database\",\"web\"],\"ok\":true}"
+        },
+        "format": {
+          "single_word": {
+            "ok": false,
+            "got": "The user says: \"Reply with exactly one w"
+          },
+          "four_lines": {
+            "ok": false,
+            "n": 1,
+            "got": [
+              "The user wants exactly four colours, one per line, no numbering, no bullets, no commas, no extra words, nothing else. So just four lines, each a colour. Must be exactly four lines. No numbering, no bullets, no commas, no extra words. So just the colour names"
+            ]
+          }
+        },
+        "needle": {
+          "ok": true,
+          "got": "zx-4471",
+          "prompt_chars": 17194
+        }
+      },
+      "meta": {
+        "parameters": 20914757184,
+        "capabilities": [
+          "completion",
+          "tools",
+          "thinking"
+        ],
+        "quant": 4
+      }
+    }
+  ]
+}
