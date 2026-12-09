@@ -9,6 +9,9 @@ on:
     - cron: '55 */4 * * *'  # Every 4 hours at :30 (offset from enhanced-ml-crypto at :00)
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
