@@ -20,6 +20,12 @@ name: TV Paper TP/SL Watchdog
 # the estate after meme-scanner-v2's 144/day scan.
 
 on:
+# 2026-12-09: cadence cut from every 15 minutes (96/day) to hourly (24/day). Measured 77 runs in 24h at
+# 39 s each (~50 min/day) and every one a no-op: the guard exits 0 in standby mode because its input,
+# alpha_engine/data/tv_paper_positions_snapshot.json, has never existed on main and no file in the repo
+# writes it (code search: only this workflow, tools/tv_paper_tpsl_audit.py, AGENT_BUS.md and an inventory
+# doc reference the name). Hourly still catches a snapshot within an hour if a producer is ever added;
+# restore the 15-minute schedule if the check starts mattering.
   schedule:
     # Every 15 min
     - cron: '11,41 * * * *'
