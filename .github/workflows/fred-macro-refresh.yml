@@ -48,10 +48,16 @@ jobs:
         # timings; the refresh steps below are skipped in that mode.
         if: inputs.probe_fred_csv
         run: |
+          # 2026-12-09 measurement: every fred.stlouisfed.org URL is reset by
+          # something on the Actions egress path (HTTP/2 rc=92 in <1s, HTTP/1.1
+          # rc=28 with 0 bytes after 60s) - blocked, not slow. So also probe
+          # DBnomics, a keyless public mirror of the FRED series, for a usable
+          # keyless source in CI.
           urls=(
             "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10Y2Y&cosd=2025-12-01&coed=2026-12-09"
             "https://fred.stlouisfed.org/data/T10Y2Y.txt"
-            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL&cosd=2025-12-01&coed=2026-12-09"
+            "https://api.db.nomics.world/v22/series/FRED/T10Y2Y?observations=1&format=json"
+            "https://api.db.nomics.world/v22/series/FRED/WALCL?observations=1&format=json"
           )
           # The step runs under `bash -e`, so a failing curl would abort the
           # loop before rc is printed (exit 92 = HTTP/2 stream error was the
@@ -59,7 +65,7 @@ jobs:
           # also try --http1.1 to separate a protocol problem from a timeout.
           for url in "${urls[@]}"; do
             for mode in "" "--http1.1"; do
-              for i in 1 2; do
+              for i in 1; do
                 set +e
                 out=$(curl -sS -o /dev/null --max-time 60 ${mode} \
                   -w 'http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} ttfb=%{time_starttransfer} total=%{time_total} bytes=%{size_download}' \
