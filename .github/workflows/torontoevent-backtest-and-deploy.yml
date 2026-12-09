@@ -129,7 +129,7 @@ jobs:
           REMOTE_BASE = ""   # torontoevent.net root is /
 
           print(f" Connecting to {host}...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
           print(" Connected")
 
@@ -153,7 +153,8 @@ jobs:
               remote_dir = "/".join(remote_path.split("/")[:-1])
               remote_name = remote_path.split("/")[-1]
               if remote_dir:
-                  ensure_dir(ftp, remote_dir)
+                  if not ensure_dir(ftp, remote_dir):
+                      raise RuntimeError(f"could not create remote directory {remote_dir}")
               else:
                   ftp.cwd("/")
               with open(local_path, "rb") as f:
@@ -186,7 +187,14 @@ jobs:
               upload(ftp, res_file, f"kimi-claw/data/{res_file.name}")
               uploaded += 1
 
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           print(f"\n Deployed {uploaded} files to kimi-claw/ on torontoevent.net")
           PYEOF
 
@@ -217,7 +225,7 @@ jobs:
               exit(0)
 
           src = Path("deploy_riseoftheclaw")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
 
           def ensure_dir(ftp, remote_dir):
@@ -232,7 +240,9 @@ jobs:
           def upload(ftp, local_path, remote_path):
               parts = remote_path.split("/")
               d = "/".join(parts[:-1])
-              if d: ensure_dir(ftp, d)
+              if d:
+                  if not ensure_dir(ftp, d):
+                      raise RuntimeError(f"could not create remote directory {d}")
               else: ftp.cwd("/")
               with open(local_path, "rb") as f:
                   ftp.storbinary(f"STOR {parts[-1]}", f)
@@ -247,7 +257,14 @@ jobs:
                   if f.is_file():
                       upload(ftp, f, f"riseoftheclaw/{subdir}/{f.name}")
 
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           print(" Rise of the Claw deployed to torontoevent.net")
           PYEOF
 
@@ -272,7 +289,7 @@ jobs:
               print("No updates/index.html, skipping")
               exit(0)
 
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
 
           ftp.cwd("/")
@@ -284,7 +301,14 @@ jobs:
           with open(local, "rb") as f:
               ftp.storbinary("STOR index.html", f)
           print(" Deployed updates/index.html to torontoevent.net")
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           PYEOF
 
       - name: Verify torontoevent.net deployments
