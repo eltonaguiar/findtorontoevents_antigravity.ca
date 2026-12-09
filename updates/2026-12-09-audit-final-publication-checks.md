@@ -51,6 +51,24 @@ Validated in an isolated source snapshot based on
 - Independent read-only review found no significant issue and verified the
   original FTP condition verbatim before PR creation.
 
+### CI follow-up: preserve the stronger deployment-test contract
+
+The first PR CI run, [48310034766](https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/48310034766),
+identified two existing assertions in `tools/tests/test_audit_deploy_per_target.py`
+that required the old stamp-only, `!= 'failure'` condition. Its Python 3.11
+leg reported **2 failed, 10,403 passed**. These assertions needed to change
+with the intended workflow contract; the deployment guard was not weakened
+to satisfy them.
+
+- Preserve the assertion that `always()` is first and that no Git push outcome
+  gates FTP. Require exactly the three successful final content-check outcomes.
+- Require recording-stamp **success**, excluding skipped and failed checks.
+- `python3 -m pytest -q tools/tests/test_audit_deploy_per_target.py tests/test_anti_overfit_gate_2026_11_20.py`:
+  reproduced **2 failed, 22 passed** before updating the contract tests.
+- `python3 -m pytest -q tools/tests/test_audit_deploy_per_target.py tests/test_anti_overfit_gate_2026_11_20.py tests/test_workflow_lint_gate.py tests/test_push_with_cadence_backoff.py`:
+  **48 passed**, with the same 10 third-party warnings and subprocess-only Git
+  environment isolation described above.
+
 No local dashboard generation, database sync, scanner or FTP deployment was
 executed. GitHub CI and production-run verification are tracked separately;
 local tests alone do not establish that the fix is deployed.
