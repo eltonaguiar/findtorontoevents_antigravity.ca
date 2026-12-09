@@ -5,6 +5,9 @@ on:
     - cron: '43 6 * * *'  # daily at 06:00 UTC (after US market open data is settled)
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
