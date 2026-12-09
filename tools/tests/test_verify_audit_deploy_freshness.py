@@ -329,7 +329,11 @@ def test_cli_tolerates_deploy_skew(payloads, tmp_path):
     assert "<cross-surface>" not in out
 
 
-def test_default_urls_cover_all_three_published_surfaces():
+def test_default_urls_cover_the_two_published_surfaces():
+    """GitHub Pages was listed as a third surface until 2026-12-09 and 404s on every path,
+    which made the gate fail unconditionally (run 48220442829). It is not a published
+    surface for /audit - if that changes, add it back with the deploy that creates it."""
     from tools.verify_audit_deploy_freshness import DEFAULT_URLS
     hosts = {u.split("/")[2] for u in DEFAULT_URLS}
-    assert hosts == {"findtorontoevents.ca", "torontoevent.net", "eltonaguiar.github.io"}
+    assert hosts == {"findtorontoevents.ca", "torontoevent.net"}
+    assert all(u.endswith("/audit/data/dashboard_data.json") for u in DEFAULT_URLS)
