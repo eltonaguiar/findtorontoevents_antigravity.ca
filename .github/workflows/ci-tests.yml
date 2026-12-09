@@ -141,7 +141,24 @@ jobs:
       # (e.g. 3.12 fails -> 3.11 cancelled). Run both to completion for signal.
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12']
+        # 2026-12-09: measured on run 48260185768 (the first green run in the window).
+        # Both legs execute the SAME 10,362 tests; 3.11 took 6.92 min of test step and
+        # 3.12 took 12.00 (same suite, slower runner - its slowest test was 46.6s vs
+        # 30.0s). A serial suite that runs longer than the merge interval is why 9 of
+        # 20 sampled completed runs ended `cancelled` - those commits got NO verdict
+        # at all, which is worse than a slow one. Of the same 20 runs, 0 had legs that
+        # disagreed, so the second leg's job here is coverage of the interpreter, not
+        # a second opinion on the same commit.
+        # 3.11 stays serial and authoritative (unchanged semantics). 3.12 runs the
+        # same suite under xdist; --dist loadfile keeps each test file on one worker,
+        # which is what makes tree-walking guards safe to parallelise. The job's wall
+        # clock is max(legs), so this is what makes the gate finish before the next
+        # merge instead of being cancelled by it.
+        include:
+          - python-version: '3.11'
+            xdist: ''
+          - python-version: '3.12'
+            xdist: '-n auto --dist loadfile'
 
     steps:
       - name: Checkout
@@ -167,7 +184,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -r alpha_engine/requirements.txt
-          pip install "pytest>=7,<9" pytest-cov pytest-timeout
+          pip install "pytest>=7,<9" pytest-cov pytest-timeout pytest-xdist
 
       - name: Run dashboard card-metrics JS guard
         # Node test (not pytest) — locks in the compounded-return card fix so
@@ -353,6 +370,7 @@ jobs:
           # backwards" against ci/coverage_baseline.json instead. Do not put a comment
           # inside this backslash-continued command - it swallows the rest of the args.
           python -m pytest tests/ paper_trading/tests/ alpha_engine/tests/ tools/tests/ \
+            ${{ matrix.xdist }} \
             -v \
             --tb=short \
             --durations=10 \
