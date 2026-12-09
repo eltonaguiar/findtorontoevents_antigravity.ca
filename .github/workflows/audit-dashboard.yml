@@ -158,6 +158,14 @@ jobs:
           filter: blob:none
           token: ${{ secrets.GH_PAT || github.token }}
 
+      # 2026-12-09 (long-run optimization): the wall-clock guards on the
+      # commit and FTP deploy steps below compare against this timestamp, not
+      # against github.run_started_at - a run can sit queued behind
+      # `concurrency: dashboard-publish` for hours, and that queue time is not
+      # part of the 145-min job budget. Seconds since job start is.
+      - name: Record job start timestamp (wall-clock budget guards)
+        run: echo "JOB_START_TS=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -1070,9 +1078,34 @@ jobs:
           "
 
       - name: Commit updated data
+        # 2026-12-09 (long-run optimization): cap the step so a hung
+        # fetch/merge/push cannot eat the FTP deploy's share of the 145-min job
+        # budget (measured commit phase: ~5-20 min).
+        timeout-minutes: 25
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
+          # Wall-clock budget guard (2026-12-09): the deploy that runs after
+          # this step is the product; do not start a commit that could consume
+          # its budget. JOB_START_TS is written by the early "Record job start
+          # timestamp" step and JOB_BUDGET_MIN must match the job's
+          # timeout-minutes (145 at the top of this job).
+          JOB_BUDGET_MIN="${JOB_BUDGET_MIN:-145}"
+          if [ -n "${JOB_START_TS:-}" ]; then
+            ELAPSED_MIN=$(( ( $(date +%s) - JOB_START_TS ) / 60 ))
+            REMAINING_MIN=$(( JOB_BUDGET_MIN - ELAPSED_MIN ))
+            echo "wall-clock budget: ${ELAPSED_MIN}m elapsed, ${REMAINING_MIN}m left of ${JOB_BUDGET_MIN}m (commit cap: 25m)"
+            if [ "$REMAINING_MIN" -lt 100 ]; then
+              echo "::warning title=audit-budget::only ${REMAINING_MIN}m left before the commit - commit (<=25m) + FTP deploy (~75m) may not both fit"
+            fi
+            if [ "$REMAINING_MIN" -lt 30 ]; then
+              echo "::warning title=audit-budget::only ${REMAINING_MIN}m left - skipping the commit so the FTP deploy keeps the remaining budget"
+              echo "Commit SKIPPED on wall-clock budget: nothing was committed or pushed."
+              exit 1
+            fi
+          else
+            echo "::warning title=audit-budget::JOB_START_TS missing - cannot compute the wall-clock budget before the commit"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
@@ -1224,7 +1257,7 @@ jobs:
         if: always()
         run: python3 tools/apply_dsr_probation_labels.py --check
 
-      - name: Deploy to all 3 FTP sites (sequential, per-target verified)
+      - name: Deploy to all 3 FTP sites (parallel, per-target verified)
         # 2026-04-27: ADDED `if: always()` so FTP deploy runs even when the
         # preceding "Commit updated data" step fails. Previously, when commit/push
         # failed (push-lock contention or auth), GitHub Actions auto-skipped this
@@ -1262,6 +1295,10 @@ jobs:
           steps.strict_audit_json.outcome == 'success' &&
           steps.recording_stamps.outcome == 'success' &&
           steps.publication_labels.outcome == 'success'
+        # 2026-12-09 (long-run optimization): cap the deploy so a stuck FTP
+        # session fails this step while the job still has budget for the
+        # always() tail (gate, freshness gate, ledger, URL check).
+        timeout-minutes: 70
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
@@ -1270,10 +1307,43 @@ jobs:
           FTP_GODADDY_USER: ${{ secrets.FTPGODADDYUSER }}
           FTP_GODADDY_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
+          # Wall-clock budget guard (2026-12-09): a deploy that cannot finish
+          # inside the job budget must not start - a truncated FTP is exactly
+          # the stale-/audit failure the 145-min job timeout exists to prevent.
+          # JOB_START_TS comes from the early "Record job start timestamp" step;
+          # JOB_BUDGET_MIN must match the job's timeout-minutes (145).
+          # FTP_NEEDS_MIN is the worst-case budget: the measured SEQUENTIAL
+          # 3-site deploy was 44-63 min, and the per-target verification /
+          # payload-retry / HTTP read-back below adds to the upload time.
+          JOB_BUDGET_MIN="${JOB_BUDGET_MIN:-145}"
+          FTP_NEEDS_MIN=75
+          if [ -n "${JOB_START_TS:-}" ]; then
+            ELAPSED_MIN=$(( ( $(date +%s) - JOB_START_TS ) / 60 ))
+            REMAINING_MIN=$(( JOB_BUDGET_MIN - ELAPSED_MIN ))
+            echo "wall-clock budget: ${ELAPSED_MIN}m elapsed, ${REMAINING_MIN}m left of ${JOB_BUDGET_MIN}m (FTP needs ~${FTP_NEEDS_MIN}m)"
+            if [ "$REMAINING_MIN" -lt "$FTP_NEEDS_MIN" ]; then
+              echo "::warning title=audit-budget::only ${REMAINING_MIN}m left - the 3-site FTP deploy needs ~${FTP_NEEDS_MIN}m; skipping it instead of starting a truncated publish"
+              echo "FTP deploy SKIPPED on wall-clock budget: nothing was deployed; the freshness gate will report the stale surface."
+              exit 1
+            fi
+          else
+            echo "::warning title=audit-budget::JOB_START_TS missing - cannot compute the wall-clock budget before the FTP deploy"
+          fi
           python3 - <<'PYEOF'
-          import ftplib, os, re, sys, time, traceback, subprocess
+          import ftplib, os, re, sys, threading, time, traceback, subprocess
           import urllib.request
+          from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
+
+          # 2026-12-09 (long-run optimization): the 3 site deploys run
+          # concurrently (see the pools at the bottom). Line-buffer stdout so
+          # each print is flushed as a whole line and interleaved per-site
+          # output stays attributable - every upload line already carries its
+          # [site] prefix.
+          try:
+              sys.stdout.reconfigure(line_buffering=True)
+          except Exception:
+              pass
 
           # ---------------------------------------------------------------------------
           # Helper: upload a single file to an FTP connection
@@ -1294,9 +1364,13 @@ jobs:
               except Exception:
                   return True  # node unavailable — do not block deploys
 
-          # every successful STOR appends here so the per-target summary can print a
-          # real count (the deploy functions do not thread `status` into every call)
-          UPLOAD_LOG = []
+          # every successful STOR is counted per site here so the per-target
+          # summary can print a real count (the deploy functions do not thread
+          # `status` into every call). 2026-12-09: the 3 site deploys now run in
+          # threads, so a shared list's length delta would race; a locked dict
+          # increment does not. The lock guards the counter only, never an upload.
+          UPLOAD_COUNTS = {}
+          UPLOAD_LOCK = threading.Lock()
 
           class TargetStatus:
               """Per-target deploy record — one object per public surface.
@@ -1354,7 +1428,8 @@ jobs:
                       raise RuntimeError(
                           f"uploaded size mismatch for {remote_name}: "
                           f"remote={remote_size}B local={p.stat().st_size}B")
-              UPLOAD_LOG.append((site_label, remote_name))
+              with UPLOAD_LOCK:
+                  UPLOAD_COUNTS[site_label] = UPLOAD_COUNTS.get(site_label, 0) + 1
               print(f"  [{site_label}] {p.stat().st_size}B -> {remote_dir}/{remote_name}")
 
           def ensure_dir(ftp, path):
@@ -1911,7 +1986,6 @@ jobs:
                       except Exception:
                           pass
                   status.clear(key)
-                  status.uploaded += 1
                   print(f"  [{status.label}] payload retry OK — republished")
               except Exception as e:
                   print(f"  [{status.label}] payload retry FAILED: {type(e).__name__}: {e}")
@@ -1980,7 +2054,10 @@ jobs:
           print(f"payload this run built: generated_at={expect_stamp} "
                 f"size={PAYLOAD.stat().st_size if PAYLOAD.exists() else 'missing'}B")
 
-          results = {}
+          # One row per public surface, created up front: the priority pass and
+          # the full deploy below both run in threads (2026-12-09) and each
+          # thread writes only its own TargetStatus.
+          results = {spec["label"]: TargetStatus(spec["label"]) for spec in TARGET_SPECS}
 
           # ------------------------------------------------------------------
           # Phase 1 — priority publish of the freshness-critical payload
@@ -1996,9 +2073,9 @@ jobs:
           # anywhere in the ~10 minute push leave the freshness-critical file for
           # last. Publishing it first, to all three targets, bounds that window to
           # seconds; the full deploy then skips the duplicate upload.
-          for spec in TARGET_SPECS:
+          def priority_publish(spec):
               label = spec["label"]
-              target = TargetStatus(label)
+              target = results[label]
               env_host, env_user, env_pass = spec["creds"]
               host = os.environ.get(env_host, "")
               user = os.environ.get(env_user, "")
@@ -2006,18 +2083,17 @@ jobs:
               target.meta = {"host": host, "user": user, "pwd": pwd,
                              "remote_dir": spec["payload_dir"],
                              "payload_name": "dashboard_data.json"}
-              results[label] = target
               if not all([host, user, pwd]):
                   target.fail("credentials", f"{env_host}/{env_user}/{env_pass} missing")
                   print(f"  [{label}] priority payload pass skipped — credentials missing")
-                  continue
+                  return
               if label == "torontoevent.net" and ("50webs" in host.lower() or "ejaguiar" in host.lower()):
                   target.fail("host-guard", f"FTP_GODADDY_HOST resolved to {host!r} (multi-tenant 50webs)")
                   print(f"  [{label}] priority payload pass refused — host guard")
-                  continue
+                  return
               if not PAYLOAD.exists():
                   print(f"  [{label}] priority payload pass skipped — no local payload")
-                  continue
+                  return
               started = time.time()
               try:
                   ftp = ftplib.FTP(host, timeout=300)
@@ -2038,21 +2114,25 @@ jobs:
                               f"priority payload upload failed: {type(e).__name__}: {e}")
                   print(f"  [{label}] PRIORITY payload upload FAILED: {type(e).__name__}: {e}")
 
+          # 2026-12-09 (long-run optimization): the 3 priority publishes run
+          # concurrently instead of one after another. Each thread owns one
+          # site's TargetStatus; the shared upload counter is lock-guarded
+          # (see ftp_upload).
+          with ThreadPoolExecutor(max_workers=3) as pool:
+              list(pool.map(priority_publish, TARGET_SPECS))
+
           # ------------------------------------------------------------------
           # Phase 2 — full per-target deploy (payload skipped when phase 1 landed)
           # ------------------------------------------------------------------
-          for spec in TARGET_SPECS:
+          def full_deploy(spec):
               site = spec["label"]
-              deploy_fn = spec["deploy"]
               print(f"\n===== FTP target: {site} =====")
               target = results[site]
-              uploaded_before = len(UPLOAD_LOG)
               started = time.time()
               try:
-                  message = deploy_fn(target)
-                  target.uploaded += len(UPLOAD_LOG) - uploaded_before
+                  message = spec["deploy"](target)
                   print(f"[{site}] {message} ({time.time() - started:.0f}s, "
-                        f"files uploaded={target.uploaded} this pass)")
+                        f"files uploaded so far={UPLOAD_COUNTS.get(site, 0)})")
               except Exception as e:
                   target.fail("deploy", f"deploy raised {type(e).__name__}: {e}")
                   print(f"[{site}] deploy raised {type(e).__name__}: {e}")
@@ -2061,6 +2141,16 @@ jobs:
               retry_payload_once(target)
               if target.ok:
                   verify_surface(target, expect_stamp)
+
+          # 2026-12-09 (long-run optimization): the 3 full deploys run
+          # concurrently, so the deploy costs the SLOWEST site instead of the
+          # sum (measured sequential: 44-63 min). Failure aggregation is
+          # unchanged: every target keeps its own TargetStatus and the summary
+          # below exits non-zero if ANY target failed.
+          with ThreadPoolExecutor(max_workers=3) as pool:
+              list(pool.map(full_deploy, TARGET_SPECS))
+          for target in results.values():
+              target.uploaded = UPLOAD_COUNTS.get(target.label, 0)
 
           print("\n===== FTP deploy summary (per target) =====")
           for site, target in results.items():
