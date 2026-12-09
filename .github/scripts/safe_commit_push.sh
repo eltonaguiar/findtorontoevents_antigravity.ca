@@ -404,6 +404,18 @@ for attempt in $(seq 1 $MAX_RETRIES); do
         }
     fi
 
+    # 2026-12-09: unstage whatever the paths above left behind BEFORE re-adding only our
+    # files. `git pull --rebase --autostash` (the retry path above) pops the stash into the
+    # INDEX, so every local modification comes back staged; the commit at the end of this
+    # function then commits all of it and the files_to_add contract is bypassed. Measured
+    # on strategy-exploration: commit b40a1cd046b5 (2026-12-09T06:14:21Z) carried 21 files
+    # and 805,601 changed lines, lead file docs/strategy_hub/all_trades.json at
+    # +430,408/-109,958 - a 46 MB sidecar that is NOT in that workflow's files=() list. It
+    # happens only on the runs that lost a push race, which is why 3 of the last 8
+    # exploration commits carry it and the rest do not: contention -> rejected push ->
+    # autostash -> whole-tree commit -> ~100 MB push -> more likely to lose again.
+    git reset -q 2>/dev/null || true
+
     # Re-stage our target files and commit
     for f in "${files_to_add[@]}"; do
         git add "$f" 2>/dev/null || true
