@@ -187,7 +187,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Stage ALL output files (including model artifacts)
-          git add -f meta_strategy/data/ battleground/data/combo_metrics.json genome/data/unified_strategy_catalog.json || true
+          # 2026-12-09: battleground/data/combo_metrics.json dropped from this commit.
+          # It is 64 KB, rewritten on every run (updated_at), and this workflow runs 28x/day,
+          # so it added ~1.8 MB/day of git history. Nothing reads it: 0 references across 3,204
+          # code files, audit_dashboard/index.html, template.html, hc_filter.js, and
+          # audit_trail/dashboard_generator.py, and no other workflow uploads it to the site.
+          # The file is still produced on disk; only the commit was stopped.
+          git add -f meta_strategy/data/ genome/data/unified_strategy_catalog.json || true
           TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M UTC')
           MODE="${{ steps.mode.outputs.mode }}"
           git diff --staged --quiet && { echo "No changes to commit"; exit 0; }
