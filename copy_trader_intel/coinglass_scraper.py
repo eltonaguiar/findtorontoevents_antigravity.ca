@@ -193,11 +193,32 @@ def _get_coinglass_key() -> str:
 
 def _http_get(url: str, params: dict = None, headers: dict = None,
               source: str = None, timeout: int = REQUEST_TIMEOUT) -> Optional[dict]:
-    """GET with single retry. No retry on 4xx."""
+    """GET with one retry. 4xx other than 429 is permanent; 429 and 5xx are transient.
+
+    2026-12-09: a 429 used to fall into the `400 <= status < 500` branch, which recorded a
+    failure and returned with no retry - so three throttle responses in the 20-symbol loop
+    disabled a live source for the rest of the run. Runs #6949 and #48286534990 both show
+    it: binance disabled at symbol 1/20, binance_spot at 4/20, coingecko at 13-17/20, and
+    the remaining 16 symbols analysed on okx alone. Throttling is not the source being
+    gone, so 429/5xx now retry once (honouring Retry-After up to 10 s) and only count a
+    failure when the retry also fails.
+    """
     for attempt in range(2):
         try:
             resp = requests.get(url, params=params, headers=headers or HEADERS,
                                 timeout=timeout)
+            if resp.status_code == 429 or 500 <= resp.status_code < 600:
+                if attempt == 0:
+                    retry_after = resp.headers.get("Retry-After")
+                    try:
+                        delay = min(10.0, float(retry_after)) if retry_after else 1.5
+                    except (TypeError, ValueError):
+                        delay = 1.5
+                    time.sleep(delay)
+                    continue
+                if source:
+                    _record_failure(source)
+                return None
             if 400 <= resp.status_code < 500:
                 if source:
                     _record_failure(source)
