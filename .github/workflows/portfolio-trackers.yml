@@ -22,6 +22,7 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
+          filter: blob:none
 
       - uses: actions/setup-python@v7
         with:
@@ -51,6 +52,7 @@ jobs:
       - name: Commit and push results
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          SAFE_COMMIT_INDEX_ONLY: "1"
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "Portfolio tracker update $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]" \

@@ -50,7 +50,9 @@ jobs:
 
       - name: Fail on any skipped latest run
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          # Use github.token (dedicated Actions quota + permissions: actions: read)
+          # instead of shared GH_PAT so user PAT exhaustion never trips HTTP 403.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           python3 tools/gha_skipped_latest_gate.py \
