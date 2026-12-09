@@ -39,6 +39,16 @@ try:
 except ImportError:
     pass
 
+# Shared symbol hygiene — decides the Yahoo ticker (XAUUSD -> GC=F) and refuses
+# delisted symbols before a request is made.
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:
+    _ROOT_FOR_IMPORTS = Path(__file__).resolve().parent.parent
+    if str(_ROOT_FOR_IMPORTS) not in sys.path:
+        sys.path.insert(0, str(_ROOT_FOR_IMPORTS))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
 ROOT = Path(__file__).resolve().parent.parent
 TOP_PICKS_PATH = Path(__file__).resolve().parent / "data" / "claude_top_picks.json"
 MOMENTUM_PATH = ROOT / "genome" / "data" / "momentum_scalp_picks.json"
@@ -67,7 +77,11 @@ def _fetch_forex_yfinance(sym):
     if _yf_download is None:
         return None
     try:
-        ticker = sym if "=X" in sym else f"{sym[:3]}{sym[3:]}=X"
+        # `XAUUSD` is the case that used to 404 here: Yahoo carries the metal as
+        # a futures contract (GC=F). The shared normaliser decides the ticker.
+        ticker = _normalize_symbol(sym)
+        if not ticker:
+            return None
         import yfinance as _yf
         t = _yf.Ticker(ticker)
         info = t.info or {}
