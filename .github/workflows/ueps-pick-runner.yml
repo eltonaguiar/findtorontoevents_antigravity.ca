@@ -42,7 +42,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0  # PR #436 — avoid `git fetch --unshallow` cost
+          # 2026-12-09: was fetch-depth: 0 (full 371k-commit history, blobless).
+          # Nothing in this workflow reads git history — run_ueps_pickers.py is a
+          # pure screener and safe_push.sh deepens a shallow clone itself
+          # (--deepen=150) when a rebase needs it. Depth 1 drops the full-history
+          # download (same change strategy-exploration.yml made the same day).
+          fetch-depth: 1
           filter: blob:none
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -50,6 +55,14 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-ueps-pick-runner-py311-v1
+          restore-keys: |
+            pip-ueps-pick-runner-py311-
 
       - name: Install dependencies
         run: |

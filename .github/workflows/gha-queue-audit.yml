@@ -60,6 +60,14 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-gha-queue-audit-py311-v1
+          restore-keys: |
+            pip-gha-queue-audit-py311-
+
       - name: Install requests
         run: pip install requests
 
