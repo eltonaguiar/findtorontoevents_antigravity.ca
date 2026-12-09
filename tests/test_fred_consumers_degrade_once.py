@@ -10,6 +10,8 @@ Contract under test:
   * both modules route through ``bond_data_fred.fetch_fred_recent`` and so
     inherit the keyless fredgraph.csv fallback + run-scoped circuit breaker;
   * a rejected key is probed once per run, not once per series;
+  * the keyless csv backend costs at most one cheap probe plus one bounded
+    retry per run, never one attempt per series;
   * exactly one warning per module per run, and it names the degraded output
     (``macro risk score`` / ``net liquidity``);
   * no per-series ``FRED API error`` line survives anywhere.
@@ -36,15 +38,9 @@ def _http_error(code: int):
 @pytest.fixture(autouse=True)
 def _isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(bdf, "CACHE_DIR", Path(tmp_path))
-    monkeypatch.setattr(bdf, "_RUN_STATE", {
-        "key_warning_logged": False,
-        "keyed_dead": False,
-        "keyed_dead_reason": "",
-        "csv_dead": False,
-        "csv_dead_reason": "",
-        "csv_ok": False,
-        "fetch_failure_logged": False,
-    })
+    # reset_run_state() owns the full set of circuit keys — never hand-build
+    # the dict here or a new key silently KeyErrors the whole suite.
+    bdf.reset_run_state()
     monkeypatch.setenv("SKIP_FRED", "0")
     monkeypatch.setenv("FRED_API_KEY", "x" * 32)
     # No optional backends on the test host, and no live fredapi import.
@@ -120,7 +116,8 @@ def test_macro_pipeline_warns_once_and_names_the_degraded_score(monkeypatch, cap
 
     assert snap["source"] in ("CIRCUIT_BREAKER_DEFAULT", "YAHOO_FALLBACK")
     assert attempts["keyed"] == 1, "a rejected key must be probed once per run"
-    assert attempts["csv"] == 1, "the keyless backend must be probed once per run"
+    assert attempts["csv"] == 2, (
+        "csv: one cheap probe + the single bounded retry, then cached dead")
 
     msgs = [r.getMessage() for r in caplog.records]
     assert not [m for m in msgs if "FRED API error" in m], msgs
@@ -174,7 +171,8 @@ def test_fred_liquidity_warns_once_and_names_net_liquidity(monkeypatch, caplog):
     assert macro["macro_signal"] == "NEUTRAL"
     # 3 net-liquidity series + T10Y2Y: one keyed probe, one csv probe.
     assert attempts["keyed"] == 1, "a rejected key must be probed once per run"
-    assert attempts["csv"] == 1, "the keyless backend must be probed once per run"
+    assert attempts["csv"] == 2, (
+        "csv: one cheap probe + the single bounded retry, then cached dead")
 
     msgs = [r.getMessage() for r in caplog.records]
     assert not [m for m in msgs if "FRED API error" in m], msgs
