@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 env:
+  PYTHONPATH: ${{ github.workspace }}  # repo root on sys.path for `python pkg/script.py` steps
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -14,12 +15,6 @@ permissions:
 concurrency:
   group: now-scanner
   cancel-in-progress: false
-
-env:
-  # Repo root on sys.path: steps run `python path/to/script.py`, so sys.path[0] is
-  # the script's own directory and repo-root packages (tools/, alpha_engine/, ...)
-  # were invisible -- the step printed 'No module named ...' and silently skipped.
-  PYTHONPATH: ${{ github.workspace }}
 
 jobs:
   scan:
