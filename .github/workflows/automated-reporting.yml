@@ -429,6 +429,7 @@ jobs:
           retention-days: 30
       
       - name: Send Discord notification
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_REPORTS }}
         run: |

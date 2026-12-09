@@ -146,7 +146,7 @@ jobs:
           bash .github/scripts/safe_push.sh
 
       - name: Notify sandbox on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
         run: |
@@ -161,7 +161,7 @@ jobs:
             "$DISCORD_WEBHOOK_SANDBOX" || true
 
       - name: Notify ML channel on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
         run: |

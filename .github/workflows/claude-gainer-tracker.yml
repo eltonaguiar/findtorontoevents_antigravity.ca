@@ -189,7 +189,7 @@ jobs:
           bash .github/scripts/safe_push.sh
 
       - name: "Step 7: Send enhanced Discord notification"
-        if: ${{ github.event.inputs.mode != 'dashboard-only' }}
+        if: ${{ vars.DISCORD_ENABLED == 'true' && (github.event.inputs.mode != 'dashboard-only') }}
         run: |
           python3 -c "
           import json, os, requests

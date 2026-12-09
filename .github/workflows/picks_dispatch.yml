@@ -39,6 +39,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run picks dispatcher
+        if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
           DISCORD_FRESH_PICKS: ${{ secrets.DISCORD_FRESH_PICKS }}

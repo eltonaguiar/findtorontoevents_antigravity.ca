@@ -212,7 +212,7 @@ jobs:
           bash .github/scripts/safe_push.sh
 
       - name: Notify ML channel on failure
-        if: failure()
+        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
           DISCORD_ML_CHANNEL: ${{ secrets.DISCORD_ML_CHANNEL }}
         run: |
