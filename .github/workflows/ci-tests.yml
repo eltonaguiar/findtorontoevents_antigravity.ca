@@ -132,6 +132,12 @@ env:
 
 jobs:
   test:
+    # 2026-12-09: pin the display name. With no explicit `name`, GitHub builds it from
+    # EVERY matrix value, so adding the `xdist` key above renamed the legs from
+    # `test (3.11)` / `test (3.12)` to `test (3.12, -n auto --dist loadfile)` - which
+    # silently breaks anything that keys on job name (leg comparison, dashboards,
+    # check-run names). Name it from python-version only.
+    name: test (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
