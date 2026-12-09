@@ -338,3 +338,79 @@ the same numbers, contracts.html now cites V = 0.0272886 / SD = 0.1651926.
 turns a 21-row merge into a 29k-line diff — preserve the previous export order in the
 tool; (b) the 6,408 no-price-column fills (CH-A2 1,602) stay <uncertain> by design;
 (c) probe the 12 */12Z exploration run to confirm it now ships the ledger triple every time.
+
+## Cycle 92 — CH-A2's 1,602 fills were published "unpriced" while its own panel reproduced every one
+
+**Finding.** The published `price_coverage` for `CH-A2` read `n_priced: 0 / n_unpriced: 1602`
+with the note "the ledger records entry/exit dates and net_pct only - no price column at
+all". The key `entry_px`/`exit_px` IS present on every fill and is **null**; what the row
+does carry is `symbol` (SPY), `side`, both dates and `gross_pct` on all 1,602 fills. The
+row's own daily panel (`data/cache/hub_scan/SPY_1d.csv`) has an open and a close for every
+one of those bars, and **open -> close reproduces all 1,602 recorded gross returns within
+0.02 pp** (measured in-process on the published row). So the row was not unpriced: the
+prices were recoverable from the row's own price series, and every fill was therefore
+excluded from the price-identity gate (`price_reproduction` said "no panel for this
+symbol - gate not evaluable") that this board uses to catch impossible fills.
+
+**Fix** (`tools/strategy_hub.py`).
+* `_panel_ohlc(symbol)` — a **header-aware** panel reader. The hub_scan store mixes three
+  layouts (`Date,Adj Close,close,high,low,open,volume`, close-only `date,close`, and raw
+  `Date,open,high,low,close,volume`), so columns are read BY NAME. (`_panel_series()`,
+  used by the price-reproduction gate, reads them positionally and misreads the raw
+  layout — see "Found, not fixed" below.)
+* `_derive_panel_prices(trades)` — recovers `entry_px`/`exit_px` only when the panel's own
+  prices reproduce the fill's recorded gross return, and only on the convention that
+  reproduces the ROW: >= 95 % of comparable fills, >= 20 of them, beating every other
+  convention or tying with one that prices every fill identically. It never overwrites a
+  published price, never touches `net_pct`/`gross_pct`/`n`, and stamps `px_source` naming
+  the panel, the convention and the tolerance. Fills the panel cannot reproduce stay null.
+* Wired in **before** `_fill_price_coverage()` so recovered fills count as priced, and the
+  summary is published under `evidence.price_coverage.panel_derived`.
+
+**Proof (A/B on the real 296-row board, same worktree, HEAD vs patched).** Regen both
+ways with the same panels (the pbo matrix restored as its LF blob first, otherwise the run
+stops at the sha256 gate — checkout state, not content: `git diff` on that file is empty):
+* 296 rows both runs, same id set, `closed_trade_count` 106,790 both.
+* **0** differences in `n`, `mean_net_pct`, `t`, `pf`, `winrate_pct` on all 296 rows;
+  **0** status differences between the two runs.
+* `CH-A2.price_coverage`: `n_priced 0 -> 1602`, `priced_share_pct 0.0 -> 100.0`, and
+  `CH-A2.price_reproduction`: `unevaluable 1602` -> `priced 1602, mismatch 0,
+  mismatch_share 0.0, coverage 1.0`.
+* Only `CH-A2`'s trades changed in the patched run. A first scan of every row found
+  `CH-A2` as the ONLY row that qualifies (the other 5,641 null-price fills carry no
+  `symbol` at all, e.g. FX-05, so nothing about them is guessed).
+* Fills carrying neither `entry_px` nor `exit_px` (counted on the published hub):
+  7,243 -> 5,641 of 106,790 (6.78 % -> 5.28 %).
+* Tests: `tests/test_panel_derived_prices.py` (12 cases: recovery, floor, per-fill
+  contradiction, unreproducible row, no symbol/panel, no overwrite, idempotence, SHORT
+  sign, ambiguous raw-vs-adjusted tie refusal, identical-price tie allowed, and the two
+  panel layouts). `tests/test_multi_leg_ledger.py` still passes (25 passed together).
+
+**Correction to cycle 91's NEXT (a).** Cycle 91 recorded that the mirror "rebuilds
+`docs/all_trades.json` in hub order, turning a 21-row merge into a 29k-line diff". Measured
+on `a0156f4`: the export is NOT in hub order (it opens `BD-01…`, the hub opens `CR-01…`;
+65 of 237 strategies also disagree on entry-date order), `merge_records()` preserves the
+previous export order by construction, and the commit's 16,682/12,393-line diff is
+**1,382 records whose fields moved**, not a reorder: `symbol_role` removed on 1,377 fills
+(`engine_traded` retired because the fill now names its own `symbol` — rule 1 beats the
+price-containment inference), `symbol_source` `price_containment -> symbol` on the same
+1,377, `tier` added on 1,377, `cost_bps_rt` added on 1,341, plus the 5 adjudicated
+re-marks (only those moved prices). The defect is therefore **disclosure**, not ordering:
+the mirror reports "21 fills merged" while 1,382 records changed, because
+`symbol_attribution.py --apply` and the tier/cost stamps run inside the same publish.
+
+**Found, not fixed (recorded for the next cycle).**
+1. `_panel_series()` reads the panel **positionally**, so a raw-layout
+   `Date,open,high,low,close,volume` panel is misread (SPY's raw open becomes the
+   "adjusted close"). In this local store that flips 13 EQUITY rows to
+   `BLOCKED_ON_DATA / "entry price does not reproduce"` — reproduced at **HEAD** with
+   no patch applied, so it is a pre-existing layout fragility, not a regression of this
+   change. It needs the same by-name reader, but that moves published verdicts and must
+   be measured against CI's own panels before it lands.
+2. `evidence.multi_leg.legs[]` order is not deterministic: two consecutive regenerations
+   of `HERMES-CRYPTO-ETHBTC-RATIO-MR` emit its two legs in opposite order (set iteration).
+   No number moves, but the artifact is not byte-stable.
+
+**Next.** (b) the 5,641 no-symbol no-price fills and the `_panel_series` layout fix;
+(c) probe the 12 */12Z exploration run to confirm it ships the ledger triple; and decide
+whether the mirror should disclose its full record-level diff instead of "N fills merged".

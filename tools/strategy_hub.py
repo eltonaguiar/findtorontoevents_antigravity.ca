@@ -1949,6 +1949,199 @@ def _fill_price_coverage(trades):
     return cov
 
 
+
+
+#: Panel-derived price recovery. A fill that names its instrument and both dates but
+#: publishes no prices is not necessarily unpriced: the row's own daily panel IS the
+#: series its engine read. Recovery is published only when the panel reproduces the
+#: fill's recorded gross return AND the convention reproduces the ROW as a whole, so
+#: one lucky fill cannot stamp 1,600 others (measured 2026-12-09: CH-A2 publishes
+#: 1,602 SPY fills with entry_px/exit_px null while every one carries gross_pct; the
+#: panel's own open->close reproduces all 1,602 within 0.02 pp and no other
+#: convention comes close).
+PANEL_PX_TOL_PP = 0.02
+PANEL_PX_ROW_SHARE = 0.95
+PANEL_PX_ROW_MIN = 20
+_PANEL_OHLC_CACHE = {}
+#: name -> (entry field, exit field)
+_PANEL_CONVENTIONS = (
+    ("open_to_close", "open", "close"), ("close_to_close", "close", "close"),
+    ("open_to_open", "open", "open"), ("close_to_open", "close", "open"),
+    ("adj_open_to_adj_close", "adj_open", "adj_close"),
+    ("adj_close_to_adj_close", "adj_close", "adj_close"),
+)
+
+
+def _fill_date(t, which):
+    """The fill's own date in whichever key family it uses (never a guessed date)."""
+    for key in ("%s_ts" % which, "%s_date" % which, "%s_utc" % which):
+        v = t.get(key)
+        if v:
+            return str(v)[:10]
+    return None
+
+
+def _panel_ohlc(symbol):
+    """{date: {open, close, adj_open, adj_close}} for one symbol, or None.
+
+    Header-aware on purpose. The hub_scan panel mixes three layouts - yfinance
+    `Date,Adj Close,close,high,low,open,volume`, the close-only `date,close`, and a
+    raw `Date,open,high,low,close,volume` - so columns are read BY NAME.
+    `_panel_series()` assumes the yfinance ordering positionally and misreads the
+    other two (measured: SPY's raw open was read as an adjusted close), so it cannot
+    be used to price a fill.
+    """
+    sym = str(symbol or "").strip()
+    if not sym:
+        return None
+    if sym in _PANEL_OHLC_CACHE:
+        return _PANEL_OHLC_CACHE[sym]
+    path = None
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from tools.panel_paths import panel_file
+        path = panel_file(sym, _PANEL_DIR)
+    except Exception:
+        path = None
+    if not path:
+        for cand in (sym, sym.replace("=", "_"), sym.replace("=", "")):
+            q = os.path.join(_PANEL_DIR, cand + "_1d.csv")
+            if os.path.exists(q):
+                path = q
+                break
+    series = None
+    if path:
+        series = {}
+        try:
+            with open(path, newline="", encoding="utf-8") as fh:
+                rd = csv.DictReader(fh)
+                cols = {(c or "").strip().lower(): c for c in (rd.fieldnames or [])}
+                dcol = cols.get("date") or cols.get("datetime")
+                ccol = cols.get("close")
+                ocol = cols.get("open")
+                acol = cols.get("adj close") or cols.get("adj_close")
+                if dcol and ccol:
+                    for row in rd:
+                        d = str(row.get(dcol) or "")[:10]
+                        if not d:
+                            continue
+                        def _f(name):
+                            if not name:
+                                return None
+                            v = row.get(name)
+                            try:
+                                return float(v)
+                            except (TypeError, ValueError):
+                                return None
+                        close = _f(ccol)
+                        if close is None:
+                            continue
+                        op = _f(ocol)
+                        adjc = _f(acol)
+                        adj_o = (op * adjc / close) if (op and adjc and close) else None
+                        series[d] = {"open": op, "close": close,
+                                     "adj_close": adjc or close,
+                                     "adj_open": adj_o if adj_o is not None else op}
+        except OSError:
+            series = None
+    _PANEL_OHLC_CACHE[sym] = series
+    return series
+
+
+def _derive_panel_prices(trades):
+    """Recover entry/exit prices from the row's own daily panel, or publish nothing.
+
+    Returns a summary dict when prices were derived, else None. Never overwrites a
+    published price and never invents one: a fill is stamped only when the panel's
+    own prices reproduce that fill's recorded gross return within PANEL_PX_TOL_PP,
+    on the convention that reproduces the ROW (>= PANEL_PX_ROW_SHARE of comparable
+    fills and >= PANEL_PX_ROW_MIN of them, beating every other convention or tying
+    with one that yields identical prices). A row without a priced symbol, without
+    both dates, or without a gross return is left exactly as it is.
+    """
+    if not trades:
+        return None
+    target = []
+    for t in trades:
+        if isinstance(t.get("entry_px"), (int, float)) and t.get("entry_px"):
+            continue
+        if isinstance(t.get("exit_px"), (int, float)) and t.get("exit_px"):
+            continue
+        if t.get("symbol_legs") or t.get("legs"):
+            continue
+        sym = t.get("symbol")
+        if not sym:
+            continue
+        ser = _panel_ohlc(sym)
+        if not ser:
+            continue
+        d1, d2 = _fill_date(t, "entry"), _fill_date(t, "exit")
+        if not d1 or not d2:
+            continue
+        b1, b2 = ser.get(d1), ser.get(d2)
+        g = t.get("gross_pct")
+        if not b1 or not b2 or not isinstance(g, (int, float)) or isinstance(g, bool):
+            continue
+        target.append((t, b1, b2, float(g), sym))
+    if len(target) < PANEL_PX_ROW_MIN:
+        return None
+
+    def _px(b1, b2, ef, xf):
+        ep, xp = b1.get(ef), b2.get(xf)
+        if not isinstance(ep, (int, float)) or not isinstance(xp, (int, float)):
+            return None
+        return (ep, xp) if ep > 0 and xp > 0 else None
+
+    score = []
+    for name, ef, xf in _PANEL_CONVENTIONS:
+        ok = 0
+        for t, b1, b2, g, _sym in target:
+            px = _px(b1, b2, ef, xf)
+            if px and abs(_fill_side_sign(t) * (px[1] / px[0] - 1.0) * 100.0 - g) <= PANEL_PX_TOL_PP:
+                ok += 1
+        score.append((ok, name, ef, xf))
+    score.sort(reverse=True)
+    best_ok, best_name, ef, xf = score[0]
+    share = best_ok / float(len(target))
+    if best_ok < PANEL_PX_ROW_MIN or share < PANEL_PX_ROW_SHARE:
+        return None
+    # A tie is only acceptable when the tied conventions price every comparable fill
+    # identically (a flat bar has open == close); otherwise the row is ambiguous.
+    for ok, name, e2, x2 in score[1:]:
+        if ok != best_ok:
+            break
+        for t, b1, b2, _g, _sym in target:
+            a, b = _px(b1, b2, ef, xf), _px(b1, b2, e2, x2)
+            if a is None or b is None:
+                continue
+            if abs(a[0] - b[0]) > 1e-9 or abs(a[1] - b[1]) > 1e-9:
+                return None
+    stamped = 0
+    for t, b1, b2, g, sym in target:
+        px = _px(b1, b2, ef, xf)
+        if not px:
+            continue
+        if abs(_fill_side_sign(t) * (px[1] / px[0] - 1.0) * 100.0 - g) > PANEL_PX_TOL_PP:
+            continue
+        t["entry_px"] = round(px[0], 6)
+        t["exit_px"] = round(px[1], 6)
+        t["px_source"] = ("entry_px/exit_px derived from the row's %s daily panel (%s): its "
+                          "price move reproduces this fill's recorded gross return to "
+                          "<= %s pp, and the ledger published no price column"
+                          % (sym, best_name, PANEL_PX_TOL_PP))
+        stamped += 1
+    if not stamped:
+        return None
+    return {"n_derived": stamped, "n_comparable": len(target),
+            "convention": best_name,
+            "reproducing_share_pct": round(100.0 * stamped / len(target), 2),
+            "tolerance_pp": PANEL_PX_TOL_PP,
+            "sample_symbols": sorted({t[4] for t in target}),
+            "note": ("panel-derived prices: the ledger carries no price column, so "
+                     "entry/exit prices were read from the row's own daily panel at the "
+                     "convention that reproduces the recorded gross return")}
+
 _LEG_PX_KEY = re.compile(r"^(entry|exit)_([a-z0-9][a-z0-9.\-=]{0,15})_(?:price|px)$", re.I)
 _LEG_PAIR_LABEL = re.compile(r"(long|short)[ _/-]+([a-z0-9][a-z0-9.\-=]{0,11})", re.I)
 MULTI_LEG_TOL_PP = 0.05   # a weighting must reproduce the row's own return this closely
@@ -2529,7 +2722,13 @@ def reclassify_from_trades(rows, default_tier=None):
             # re-price one fill and the deploy gate's null-exit-price ratchet carried
             # the gap. Resolve every key family the ledgers actually use, and publish
             # what remains unpriced as a labelled row fact rather than a silent null.
+            # Fill prices the ledger does not publish can still be RECOVERED when the
+            # row's own panel reproduces its recorded return (never guessed). Derive
+            # before coverage so the recovered fills count as priced.
+            _pd = _derive_panel_prices(tr)
             _cov = _fill_price_coverage(tr)
+            if _pd:
+                _cov["panel_derived"] = _pd
             # A pair fill's prices live per leg (entry_lqd_price/entry_hyg_price,
             # entry_long_px/entry_short_px). Publishing them as one blended entry_px
             # would invent a number, and publishing nothing said "unpriced" about a
