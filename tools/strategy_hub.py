@@ -1954,12 +1954,29 @@ _LEG_PAIR_LABEL = re.compile(r"(long|short)[ _/-]+([a-z0-9][a-z0-9.\-=]{0,11})",
 MULTI_LEG_TOL_PP = 0.05   # a weighting must reproduce the row's own return this closely
 
 
+def _leg_label_tokens(t):
+    """Instrument tokens the fill's OWN record names, e.g. {btc, eth}.
+
+    Read only from `position`/`side` (`LONG_BTC_SHORT_ETH`, `long_lqd_short_hyg`).
+    Never guessed: an unnamed leg stays unresolved.
+    """
+    label = "%s %s" % (t.get("position") or "", t.get("side") or "")
+    return {tok.lower() for _, tok in _LEG_PAIR_LABEL.findall(label)}
+
+
 def _leg_price_families(t):
     """{family: {"entry": px, "exit": px}} from a fill's per-leg price keys.
 
-    Only MULTI-WORD families (`entry_lqd_price`, `entry_long_px`) are legs. A bare
-    `entry_px` / `entry_price` names ONE instrument and is already handled by
-    _fill_price_coverage(), so it is deliberately not matched here.
+    Two key shapes are legs:
+      * MULTI-WORD families (`entry_lqd_price`, `entry_long_px`), matched by
+        _LEG_PX_KEY;
+      * a bare `entry_<token>` / `exit_<token>` where <token> is an instrument the
+        fill's own side/position label names (`LONG_BTC_SHORT_ETH` with
+        `entry_btc`/`entry_eth`, measured 2026-12-09 on HERMES-CRYPTO-ETHBTC-RATIO-MR:
+        75 fills carried both legs' prices and published n_priced = 0).
+    A bare `entry_px` / `entry_price` names ONE instrument and is already handled by
+    _fill_price_coverage(), so it is deliberately not matched here; the label
+    whitelist is what keeps `entry_date` / `entry_ts` out.
     """
     fam = {}
     for k, v in t.items():
@@ -1967,6 +1984,15 @@ def _leg_price_families(t):
         if not m or isinstance(v, bool) or not isinstance(v, (int, float)) or not v:
             continue
         fam.setdefault(m.group(2).lower(), {})[m.group(1).lower()] = float(v)
+    for tok in _leg_label_tokens(t):
+        d = {}
+        for side in ("entry", "exit"):
+            v = t.get("%s_%s" % (side, tok))
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not v:
+                break
+            d[side] = float(v)
+        if len(d) == 2:
+            fam.setdefault(tok, {}).update(d)
     return {f: d for f, d in fam.items() if d.get("entry") and d.get("exit")}
 
 
