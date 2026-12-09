@@ -46,7 +46,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
-          elif [ "$(date -u +%H)" = "02" ] && [ "$(date -u +%M)" -lt "5" ]; then
+          elif [ "$(date -u +%H)" = "02" ] && [ "$(date -u +%M)" -ge "40" ] && [ "$(date -u +%M)" -lt "45" ]; then
             echo "mode=retrain" >> $GITHUB_OUTPUT
           else
             echo "mode=scan" >> $GITHUB_OUTPUT
