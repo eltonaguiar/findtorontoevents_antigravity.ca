@@ -133,7 +133,7 @@ jobs:
           FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python - <<'PYEOF'
-          import ftplib, os, sys, time
+          import ftplib, os, random, sys, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "").strip()
@@ -146,16 +146,24 @@ jobs:
 
           src = Path("deploy_riseoftheclaw")
 
-          MAX_RETRIES = 3
-          BACKOFF = 10
+          # 2026-12-09 (run 48413935763): this step took 381s and failed. 381 = 3 x the
+          # 120s socket timeout + 2 x 10s backoff, so every attempt TIMED OUT rather than
+          # being rejected - an auth or host rejection returns in under a second. A shorter
+          # per-attempt cap plus one more attempt keeps the worst case near 230s instead of
+          # 380s, and each attempt logs its own elapsed time so the next failure is
+          # diagnosable from the log alone.
+          FTP_TIMEOUT = 45
+          MAX_RETRIES = 4
+          BACKOFF = 8
 
           for attempt in range(1, MAX_RETRIES + 1):
               try:
-                  print(f" Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} via TLS...")
-                  ftp = ftplib.FTP_TLS(host, timeout=120)
+                  t0 = time.time()
+                  print(f" Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} via TLS (socket timeout {FTP_TIMEOUT}s)...")
+                  ftp = ftplib.FTP_TLS(host, timeout=FTP_TIMEOUT)
                   ftp.login(user, pwd)
                   ftp.prot_p()
-                  print(" Connected (TLS)")
+                  print(f" Connected (TLS) in {time.time()-t0:.1f}s")
 
                   def ensure_dir(ftp, remote_dir):
                       ftp.cwd("/")
@@ -176,7 +184,10 @@ jobs:
                       parts = remote_path.split("/")
                       d = "/".join(parts[:-1])
                       if d:
-                          ensure_dir(ftp, d)
+                          # ensure_dir returns False when mkd fails; a STOR into the wrong
+                          # directory would then 'succeed' and publish nothing.
+                          if not ensure_dir(ftp, d):
+                              raise RuntimeError(f"could not create remote directory {d}")
                       else:
                           ftp.cwd("/")
                       with open(local_path, "rb") as f:
@@ -224,14 +235,37 @@ jobs:
                       upload(ftp, dl, "KIMI_RISEOFTHECLAW/dashboard_live.html")
                       uploaded += 1
 
-                  ftp.quit()
-                  print(f"\n Deployed {uploaded} files to torontoevent.net")
+                  # Verify before declaring success: a truncated STOR still returns 226.
+                  _local = (src / "riseoftheclaw.html").stat().st_size
+                  try:
+                      _remote = ftp.size("riseoftheclaw.html")
+                  except Exception as _e:
+                      _remote = None
+                      print(f" SIZE check unavailable: {_e}")
+                  if _remote is not None and _remote != _local:
+                      raise RuntimeError(f"size mismatch after upload: local={_local} remote={_remote}")
+                  # QUIT is best-effort: a server that drops the control channel after the
+                  # last STOR must not turn a completed deploy into a failed step.
+                  try:
+                      ftp.quit()
+                  except Exception as _e:
+                      print(f" QUIT failed ({_e}) - uploads already complete")
+                      try:
+                          ftp.close()
+                      except Exception:
+                          pass
+                  print(f"\n Deployed {uploaded} files to torontoevent.net in {time.time()-t0:.1f}s")
                   sys.exit(0)
               except Exception as e:
-                  print(f" torontoevent.net FTP attempt {attempt} failed: {e}")
+                  print(f" torontoevent.net FTP attempt {attempt}/{MAX_RETRIES} failed after {time.time()-t0:.1f}s: {type(e).__name__}: {e}")
+                  try:
+                      ftp.close()
+                  except Exception:
+                      pass
                   if attempt < MAX_RETRIES:
-                      print(f"  Retrying in {BACKOFF}s...")
-                      time.sleep(BACKOFF)
+                      _wait = BACKOFF * attempt + random.randint(0, 5)
+                      print(f"  Retrying in {_wait}s...")
+                      time.sleep(_wait)
                   else:
                       print(f" torontoevent.net FTP failed after {MAX_RETRIES} attempts")
                       sys.exit(1)
