@@ -550,6 +550,23 @@ def reconcile_workflows(store: Store, live_paths, prune: bool = True) -> dict:
     return {"retired": gone, "pruned": len(gone), "runs": runs}
 
 
+def trackable_paths(by_path: dict, live_paths) -> dict:
+    """The API's workflow records, limited to workflows that still have a file.
+
+    `/actions/workflows` returns a record for a file deleted (or renamed
+    `<name>.disabled`) on the default branch -- measured 2026-12-09: 11 of the
+    16 pruned ghost paths were still listed. Reconciling the DB is not enough
+    when the registry upsert then re-inserts those records in the same pass; the
+    list has to be filtered at the point it is used. Non-`.github/workflows`
+    entries are kept: `dynamic/*` records (dependabot, pages) have no file and
+    are legitimate.
+    """
+    if live_paths is None:
+        return dict(by_path)  # fail safe: unverified list, change nothing
+    return {path: w for path, w in by_path.items()
+            if not path.startswith(".github/workflows/") or path in live_paths}
+
+
 # ------------------------------------------------------------------ worker
 
 def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
@@ -1234,8 +1251,7 @@ def main() -> int:
     # Only paths that can still run are tracked: the Actions list keeps
     # returning records for files deleted on the default branch, which is how
     # 16 ghost rows (5 permanently red) survived here.
-    if retired:
-        by_path = {p: w for p, w in by_path.items() if p not in retired}
+    by_path = trackable_paths(by_path, live_paths)
 
     registry_only = upsert_registry_workflows(store, by_path)
     if registry_only:

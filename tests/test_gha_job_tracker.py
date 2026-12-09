@@ -267,3 +267,20 @@ def test_default_branch_paths_reads_files_and_rejects_a_partial_listing():
     # Truncated/error answer is refused, never treated as "all deleted".
     assert default_branch_workflow_paths(FakeApi(entries[:10])) is None
     assert default_branch_workflow_paths(FakeApi({"message": "rate limited"})) is None
+
+
+def test_api_records_for_deleted_workflows_are_not_tracked():
+    from tools.gha_job_tracker import trackable_paths
+
+    by_path = {
+        ".github/workflows/live.yml": {"path": ".github/workflows/live.yml"},
+        # GitHub still lists a record for this path; no file exists on the branch.
+        ".github/workflows/gone.yml": {"path": ".github/workflows/gone.yml"},
+        "dynamic/dependabot/dependabot-updates": {
+            "path": "dynamic/dependabot/dependabot-updates"},
+    }
+    out = trackable_paths(by_path, {".github/workflows/live.yml"})
+    assert set(out) == {".github/workflows/live.yml",
+                        "dynamic/dependabot/dependabot-updates"}
+    # An unavailable file list must change nothing (fail safe).
+    assert set(trackable_paths(by_path, None)) == set(by_path)
