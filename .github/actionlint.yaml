@@ -114,13 +114,3 @@ paths:
   ".github/workflows/protected-path-guard.yml":
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
-  # 2026-12-09: both FTP deploys landed `queue: max` (deliberately - cancelling
-  # a half-finished FTP publish leaves a torn tree) without an exemption entry,
-  # so workflow-lint was red on main and tests/test_workflow_lint_gate.py
-  # failed with "uses queue, not exempted" for these two files.
-  ".github/workflows/deploy-battleground-ftp.yml":
-    ignore:
-      - 'unexpected key "queue" for "concurrency" section'
-  ".github/workflows/deploy-findcryptopairs-ftp.yml":
-    ignore:
-      - 'unexpected key "queue" for "concurrency" section'
