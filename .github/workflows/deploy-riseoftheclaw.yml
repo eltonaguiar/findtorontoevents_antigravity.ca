@@ -128,7 +128,7 @@ jobs:
 
       - name: Send FreshPicks for KIMI RISEOFTHECLAW picks
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "

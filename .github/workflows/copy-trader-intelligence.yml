@@ -7,7 +7,7 @@ on:
     # pair left the second fire waiting on the first; with one hourly cron an
     # overlapping fire is queued by the concurrency block below instead of
     # being discarded.
-    - cron: '53 * * * *'
+    - cron: '53 */2 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -57,6 +57,14 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-copy-trader-py311-v1
+          restore-keys: |
+            pip-copy-trader-py311-
 
       - name: Install dependencies
         run: pip install requests pymysql

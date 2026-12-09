@@ -395,9 +395,15 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
     echo "::warning::merge with origin/${BRANCH} failed on attempt ${attempt} (${merge_class})"
   else
     if [ -n "$POST_MERGE_HOOK" ]; then
-      if ! bash "$POST_MERGE_HOOK" "$attempt"; then
+      _hook_rc=0
+      bash "$POST_MERGE_HOOK" "$attempt" || _hook_rc=$?
+      if [ "$_hook_rc" -ne 0 ]; then
         echo "::error::post-merge gate failed on attempt ${attempt}; refusing to push an unverified payload"
-        exit 1
+        # Propagate the gate's own exit code. 3 means the gate REFUSED the payload
+        # (a verification verdict, e.g. two contradictory rows), which is not a
+        # transport failure: callers use it to avoid publishing what the gate just
+        # rejected. Everything else keeps the previous exit 1.
+        exit "$_hook_rc"
       fi
     fi
 

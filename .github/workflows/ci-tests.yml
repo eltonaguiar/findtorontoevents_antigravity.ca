@@ -33,6 +33,13 @@ name: CI Tests
       - 'tools/**/*.py'
       - 'conftest.py'
       - 'pytest.ini'
+      # 2026-12-09: the push/commit helpers were invisible to this gate. Every workflow
+      # that writes to main goes through .github/scripts/{safe_commit_push,safe_push,
+      # push_with_cadence_backoff,audit_dashboard_post_merge}.sh, and tests/test_push_
+      # with_cadence_backoff.py exists to cover them -- but a change to those scripts
+      # did not match any path here, so the tests never ran on it. A guard nobody runs
+      # on the code it guards is not a guard.
+      - '.github/scripts/**'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
       # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
@@ -71,6 +78,13 @@ name: CI Tests
       - 'tools/**/*.py'
       - 'conftest.py'
       - 'pytest.ini'
+      # 2026-12-09: the push/commit helpers were invisible to this gate. Every workflow
+      # that writes to main goes through .github/scripts/{safe_commit_push,safe_push,
+      # push_with_cadence_backoff,audit_dashboard_post_merge}.sh, and tests/test_push_
+      # with_cadence_backoff.py exists to cover them -- but a change to those scripts
+      # did not match any path here, so the tests never ran on it. A guard nobody runs
+      # on the code it guards is not a guard.
+      - '.github/scripts/**'
       - 'requirements.txt'
       - 'alpha_engine/requirements.txt'
       # 2026-12-04: new top-level code dirs were invisible to this gate. #1380's
@@ -132,6 +146,12 @@ env:
 
 jobs:
   test:
+    # 2026-12-09: pin the display name. With no explicit `name`, GitHub builds it from
+    # EVERY matrix value, so adding the `xdist` key above renamed the legs from
+    # `test (3.11)` / `test (3.12)` to `test (3.12, -n auto --dist loadfile)` - which
+    # silently breaks anything that keys on job name (leg comparison, dashboards,
+    # check-run names). Name it from python-version only.
+    name: test (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -141,6 +161,15 @@ jobs:
       # (e.g. 3.12 fails -> 3.11 cancelled). Run both to completion for signal.
       fail-fast: false
       matrix:
+        # 2026-12-09: parallelising this suite was TRIED AND REVERTED - do not re-attempt
+        # without first isolating global state. With `-n auto --dist loadfile` on the 3.12
+        # leg (2 workers, 10,423 items) the suite finished in 311 s vs 409 s serial, and
+        # SEVEN tests failed that the serial leg passes, e.g.
+        #   test_strategy_blocklist_rapid_fire_vsb.py: is_blocked_pick(...) returned
+        #   'commodity-inverse-kill' where the test expects 'retired-composite'
+        # i.e. one test's fixture mutates the shared strategy blocklist that another
+        # worker reads. This suite assumes a single process; any parallel run needs those
+        # files serialised or made hermetic first. Serial is the working configuration.
         python-version: ['3.11', '3.12']
 
     steps:
@@ -353,7 +382,7 @@ jobs:
           # backwards" against ci/coverage_baseline.json instead. Do not put a comment
           # inside this backslash-continued command - it swallows the rest of the args.
           python -m pytest tests/ paper_trading/tests/ alpha_engine/tests/ tools/tests/ \
-            -v \
+              -v \
             --tb=short \
             --durations=10 \
             --timeout=120 --timeout-method=thread \

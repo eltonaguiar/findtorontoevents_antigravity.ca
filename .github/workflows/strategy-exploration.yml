@@ -33,6 +33,16 @@ jobs:
         with:
           python-version: '3.11'
 
+      # ~40 MB of pandas/numpy wheels re-downloaded on every dispatch. No requirements file
+      # exists here, so the key is the package line itself; bump -v1 when it changes.
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-strategy-exploration-py311-v1
+          restore-keys: |
+            pip-strategy-exploration-py311-
+
       - name: Install deps
         run: |
           pip install -q yfinance pandas numpy requests
@@ -146,6 +156,26 @@ jobs:
               hub_canonical=false
             fi
           fi
+          # THE FLAT LEDGER IS PART OF THE PUBLICATION, NOT A BYPRODUCT.
+          # tools/strategy_hub.py writes strategies_hub.json and the three flat exports
+          # (all_trades.csv, all_trades.json, trade_log.csv) from the SAME rows, but only
+          # the hub was in this workflow's commit list, so the exports froze at whichever
+          # earlier run happened to stage them. Measured 2026-12-09: the committed
+          # all_trades.csv came from 06:14Z (a run that staged it by accident through the
+          # autostash whole-tree bug) and published 760 legs_px cells against the hub's
+          # 835 - HERMES-CRYPTO-ETHBTC-RATIO-MR's 75 fills carried every leg price in the
+          # hub and nothing in the ledger. Row counts agreed exactly, so no count-based
+          # audit could see it. This gate compares the pair ABOUT TO BE PUBLISHED by
+          # content, not by row count.
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_ledger_artifacts.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --csv docs/strategy_hub/all_trades.csv; then
+              echo "::error title=ledger artifacts disagree with the hub::all_trades.csv does not carry the fills/leg prices of the hub it would ship with; hub + ledger restored from HEAD and excluded from this run's commit"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html docs/strategy_hub/all_trades.csv docs/strategy_hub/all_trades.json docs/strategy_hub/trade_log.csv
+              hub_canonical=false
+            fi
+          fi
           # A HUB THAT WAS NEVER WRITTEN PASSES EVERY GATE ABOVE. tools/strategy_hub.py can
           # exit non-zero BEFORE writing (its class-benchmark gate is fail-closed on an
           # unloadable class panel), and the gates then compare HEAD's hub with itself:
@@ -191,19 +221,34 @@ jobs:
       # 31 auto-committing workflows on this repo.
       - name: Commit updates
         if: always()
+        # 2026-12-09: bounded so the run-level verdict below ALWAYS gets to run.
+        # Arithmetic from run 48237612512: checkout 25.7 min + explore 24.2 min = ~50 min
+        # before this step starts, against a 120-minute job cap, leaving 70 for commit +
+        # verdict. MAX_TOTAL_SECONDS=480 is checked BETWEEN attempts, and each of the 8
+        # retries can hit fetch 120 + pull 75 + push 120 = 315 s, so the real worst case is
+        # ~42 min of lost push races (main takes a commit every 10 s, measured). Without a
+        # step cap the job dies at 120 and NO verdict is ever written - which is how a
+        # gate-passing regen can vanish with no diagnosis. 60 min keeps the verdict reachable.
+        timeout-minutes: 60
         env:
-          # Organically slow on this tree; well inside the 120m job timeout.
+          # Network retries only; local index/commit work on the ~50 MB hub is unbounded.
           MAX_TOTAL_SECONDS: "480"
           TOKEN_FOR_PUSH: ${{ secrets.GITHUB_TOKEN }}
         run: |
           shopt -s nullglob
           hub_files=()
+          ledger_files=()
           if [[ "${{ steps.gate.outputs.hub_canonical }}" == "true" ]]; then
             # strategies.json (the machine export a mirror copies) and
             # drilldown_v4.html carry the same row statuses as the hub. When they
             # lag, a mirror publishes the pre-quarantine status for rows the hub
             # calls QUARANTINED, so all four generated artifacts move together.
             hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html)
+            # ... and the flat ledger ships WITH the hub it was generated from. Leaving
+            # these out (as the list did until 2026-12-09) froze them at the last commit
+            # that staged them by accident, so every declared-vs-ledger audit read a
+            # ledger that belonged to an older board.
+            ledger_files=(docs/strategy_hub/all_trades.csv docs/strategy_hub/all_trades.json docs/strategy_hub/trade_log.csv)
           else
             echo "Stale hub blocked from this commit (anchor/evidence gate did not pass)"
             # The regen that blanked the hub also rewrote the unblock artifacts from
@@ -217,6 +262,7 @@ jobs:
             research/theory_lab/*.json
             docs/strategy_hub/submissions/buffy_*.json
             "${hub_files[@]}"
+            "${ledger_files[@]}"
             # The per-symbol panel max-date census + the freshness verdict go with
             # the hub on every run - including a refused one, where it is the
             # incident record (the hub itself was restored from HEAD above).
@@ -248,5 +294,18 @@ jobs:
           fi
           if [ "${{ steps.gate.outputs.regen_ok }}" != "true" ]; then
             echo "::error title=hub not regenerated::strategies_hub.json was not rewritten this run - the regen step failed before writing and the gates masked it; the published board did not move"
+            exit 1
+          fi
+          # 2026-12-09: the commit step publishes the hub only when the gate
+          # certifies it (hub_canonical). When it does not, the commit step says
+          # "Stale hub blocked" and publishes everything else - and this verdict
+          # read that as a pass. Measured: runs 48129038238 (18:20Z), 48197535595
+          # (00:36Z) and 48222099705 (03:35Z) all concluded SUCCESS with
+          # hub_canonical=false, so the board sat at 2026-12-08T13:44Z for 19h
+          # across three green runs. regen_ok only says the file was rewritten;
+          # it does not say it was published. Fail on the flag that decides
+          # publication.
+          if [ "${{ steps.gate.outputs.hub_canonical }}" != "true" ]; then
+            echo "::error title=hub not published::the regen rewrote strategies_hub.json but the anchor/evidence gate did not certify it, so the commit step refused to publish it and the board stayed on its previous commit. A green run here means the board froze, not that it advanced."
             exit 1
           fi

@@ -29,6 +29,25 @@ from alpha_engine.long_term_pick_contract import EarningsRow
 
 logger = logging.getLogger(__name__)
 
+# One bulk calendar call replaces one call per ticker. The S&P-500 loop issued ~1,000
+# Finnhub calls per nightly run against a 60 rpm free tier, which is why the collector
+# logged thousands of HTTP 429 warnings and still concluded success.
+_CALENDAR_CACHE: dict[str, tuple[str | None, float | None]] = {}
+_MIN_INTERVAL_S = float(os.environ.get("EARNINGS_HTTP_MIN_INTERVAL_S", "1.05"))
+_LAST_CALL_AT = 0.0
+
+
+def _pace() -> None:
+    """Keep requests under the provider's 60 rpm ceiling instead of relying on 429s."""
+    global _LAST_CALL_AT
+    if _MIN_INTERVAL_S <= 0:
+        return
+    import time as _time
+    wait = _MIN_INTERVAL_S - (_time.monotonic() - _LAST_CALL_AT)
+    if wait > 0:
+        _time.sleep(wait)
+    _LAST_CALL_AT = _time.monotonic()
+
 FINNHUB_BASE = "https://finnhub.io/api/v1"
 FINNHUB_EARNINGS_HISTORY_URL = FINNHUB_BASE + "/stock/earnings?symbol={ticker}&token={token}"
 FINNHUB_EARNINGS_CALENDAR_URL = (
@@ -95,6 +114,7 @@ class FinnhubEarningsAdapter:
     def _fetch_history(self, ticker: str) -> list[EarningsRow]:
         url = FINNHUB_EARNINGS_HISTORY_URL.format(ticker=ticker, token=self.api_key)
         try:
+            _pace()
             raw = self._http_get(url, "alpha_engine-earnings/1.0")
             data = json.loads(raw)
         except (HTTPError, URLError, json.JSONDecodeError, OSError) as e:
@@ -128,6 +148,9 @@ class FinnhubEarningsAdapter:
         return rows[:8]
 
     def _fetch_calendar(self, ticker: str) -> tuple[str | None, float | None]:
+        cached = _CALENDAR_CACHE.get(ticker.upper())
+        if cached is not None:
+            return cached
         # Look ahead 120 days for next announce.
         today = datetime.now(timezone.utc).date()
         from_d = today.isoformat()
@@ -136,6 +159,7 @@ class FinnhubEarningsAdapter:
             from_d=from_d, to_d=to_d, ticker=ticker, token=self.api_key
         )
         try:
+            _pace()
             raw = self._http_get(url, "alpha_engine-earnings/1.0")
             data = json.loads(raw)
         except (HTTPError, URLError, json.JSONDecodeError, OSError) as e:
@@ -160,6 +184,48 @@ class FinnhubEarningsAdapter:
             str(date) if date else None,
             float(est) if est is not None else None,
         )
+
+
+    def prime_calendar(self, from_d: str | None = None, to_d: str | None = None) -> int:
+        """Populate the calendar cache with ONE request for the whole window.
+
+        Finnhub's `/calendar/earnings` accepts a date range without `symbol`, returning
+        every company in it. The per-ticker path exists for a single lookup, not for a
+        500-symbol batch, and using it for the batch is what produced the 429 storm.
+        """
+        if not self.api_key:
+            return 0
+        today = datetime.now(timezone.utc).date()
+        from_d = from_d or today.isoformat()
+        to_d = to_d or today.replace(year=today.year + (1 if today.month > 8 else 0)).isoformat()
+        url = (
+            FINNHUB_BASE
+            + "/calendar/earnings?from=%s&to=%s&token=%s" % (from_d, to_d, self.api_key)
+        )
+        try:
+            _pace()
+            data = json.loads(self._http_get(url, "alpha_engine-earnings/1.0"))
+        except (HTTPError, URLError, json.JSONDecodeError, OSError) as e:
+            logger.warning("Finnhub bulk calendar failed (%s..%s): %s", from_d, to_d, e)
+            return 0
+        events = data.get("earningsCalendar") if isinstance(data, dict) else None
+        if not isinstance(events, list):
+            return 0
+        best: dict[str, tuple[str, float | None]] = {}
+        for ev in events:
+            if not isinstance(ev, dict):
+                continue
+            sym = str(ev.get("symbol") or "").upper()
+            day = ev.get("date")
+            if not sym or not day:
+                continue
+            if sym not in best or str(day) < best[sym][0]:
+                est = ev.get("epsEstimate")
+                best[sym] = (str(day), float(est) if est is not None else None)
+        for sym, val in best.items():
+            _CALENDAR_CACHE[sym] = val
+        logger.info("Finnhub bulk calendar primed %d symbols in 1 call", len(best))
+        return len(best)
 
 
 class EdgarEightKAdapter:
@@ -366,4 +432,9 @@ class EarningsCalendarFetcher:
     def fetch_batch(
         self, tickers: list[str], *, force_refresh: bool = False
     ) -> dict[str, EarningsRecord]:
+        # One bulk calendar call for the batch, then per-ticker history only.
+        try:
+            self.finnhub.prime_calendar()
+        except Exception as e:  # never let the optimisation break the batch
+            logger.warning("Bulk calendar prime failed, falling back to per-ticker: %s", e)
         return {t.upper().strip(): self.fetch(t, force_refresh=force_refresh) for t in tickers}

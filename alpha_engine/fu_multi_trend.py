@@ -98,7 +98,9 @@ def _read_panel(path):
 def _fetch(sym):
     """yfinance close history, cached; raises rather than returning an empty series."""
     os.makedirs(CACHE, exist_ok=True)
-    cache = os.path.join(CACHE, "%s_1d.csv" % sym.replace("=", "_"))
+    cache = os.path.join(CACHE, "%s_1d.csv" % sym.replace("=", "_"))  # panel-filename-ok: CACHE is data/cache/fu_multi_trend, deliberately outside data/cache/hub_scan
+    # (docstring L41-43: a fetch here must not move a published panel's first bar), so a name built
+    # here cannot alias a published panel; "=" is only load-bearing in the published panel filenames.
     if os.path.isfile(cache) and os.path.getsize(cache) > 2000:
         return _read_panel(cache)
     import yfinance as yf

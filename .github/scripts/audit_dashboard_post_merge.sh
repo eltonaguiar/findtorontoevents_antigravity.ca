@@ -35,7 +35,11 @@ fi
 # pull, so nothing caught it and the hybrid was pushed. Verify again here, then
 # commit the repair as part of this same push.
 if [ -f audit_dashboard/data/anti_overfit_audit.json ]; then
-  python3 tools/apply_dsr_probation_labels.py --apply || exit 1
+  # Exit code 3 is the tool's own "REFUSING: two contradictory rows" verdict, not a
+  # generic failure. Let it through so the caller can tell a payload refusal from a
+  # transport problem (2026-12-09: collapsing it to 1 made the workflow deploy a
+  # payload its own gate had just rejected, for 47 minutes).
+  python3 tools/apply_dsr_probation_labels.py --apply || exit $?
   python3 tools/apply_dsr_probation_labels.py --check || exit 1
   if ! git diff --quiet -- audit_dashboard/data/anti_overfit_audit.json; then
     git add audit_dashboard/data/anti_overfit_audit.json

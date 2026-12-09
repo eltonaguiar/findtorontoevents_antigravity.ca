@@ -150,3 +150,191 @@ published `net_pct` because `gross_pct` is stamped as `net + 0.10`.
 cycle 87): CRYPTO +3.889 t22.52, EQUITY +1.375 t18.08, ETF +0.691 t17.63, COMMODITY +0.591
 t3.42, PENNY +0.563 t2.09, MEMECOIN +3.993 t3.46, FUTURES +0.095 t3.35, BOND +0.061 t1.57,
 OPTIONS +0.219 t0.80, FOREX −0.016 t−0.90.
+
+
+## Cycle 89 (2026-12-09 07:2xZ) — (k): a pair fill whose leg keys ARE the instrument names
+
+**(p)/(q) remain blocked upstream, and the blocker is now visible.** Run `48237612512`
+(head `4ff59832ed`, the PC-09 9.4 canon + cycle-83 `legs[]` + cycle-85 `dsr_gate`) did the
+whole job correctly: checkout 06:14Z, "Run exploration" **success** 07:04:51Z, "Freshness +
+anchor gates" **success** 07:04:59Z. It has then sat in **"Commit updates" since 07:04:59Z**
+— 55+ minutes inside a step whose own `MAX_TOTAL_SECONDS` budget is **480 s** — and
+`origin/main`'s hub is still `generated_at 2026-12-08T12:15:39Z` (19 h). A cancel request
+submitted at 07:32Z had not taken effect 10 minutes later, i.e. the runner stopped
+reporting rather than looping inside a git command. So `evidence.dsr_gate` (KYT-04,
+HEN-TAC-CRY-VOLBRK), `evidence.multi_leg` (4 → 5 rows) and `legs_px` are **generated and
+not published**. Measured on `origin/main` at 07:30Z: `dsr_gate` 0 rows, `multi_leg` 0 rows,
+so both stay open. Run `48252801810` was dispatched on `2b45eea5` (which contains this
+cycle's commit) and is queued behind the wedged run's concurrency group.
+
+**(k) was two different numbers wearing one label.** The frozen hub publishes 7,243/106,785
+unpriced fills (6.78 %) across 29 rows. Running the CURRENT generator over the same rows
+in-process gives **6,483** — the published figure is stale, not a live defect. Of the
+residue, **6,408 have no price column at all** (CH-A2 1,602, FX-05 933, CM-02 894, OP-10
+518, FX_CARRY_LONG_HIGH_YIELD 414, CR_BTC_DOMINANCE_ROTATION 335, BOND_CREDIT_MOMENTUM 254,
+E1-MIMO 169, BOND_RATE_ANTICIPATION 156, OP-01-PROXY 138, …: date + `net_pct` only, so no
+fill can be re-priced without re-running the engine against a panel) and 4 rows were
+leg-priced. The honest split is **"no price column"**, not "unpriced".
+
+**The fixable remainder was a key-shape gap.** `HERMES-CRYPTO-ETHBTC-RATIO-MR` (75 fills)
+ships both legs' prices as **`entry_btc`/`exit_btc` + `entry_eth`/`exit_eth`** with
+`side: LONG_BTC_SHORT_ETH`. `_LEG_PX_KEY` requires a `_price`/`_px` suffix, so both legs
+were invisible and the row published `price_coverage.n_priced = 0` — it had every leg's
+price.
+
+**Fix (`tools/strategy_hub.py`).** `_leg_price_families()` now also reads
+`entry_<tok>` / `exit_<tok>` for tokens the fill's **own** `side`/`position` label names
+(new `_leg_label_tokens()`). Never guessed: an unlabelled key stays unresolved, and the
+label whitelist is what keeps `entry_date` / `entry_ts` out (proved by test).
+
+**Measured, both ways, on the real 296-row hub** (in-process A/B, HEAD vs patched):
+
+* `0` status/stat differences on all 296 rows (n / mean / PF / t identical) — the change is
+  inert on every row that does not carry label-named leg keys.
+* leg-priced rows **4 → 5**; leg-priced fills **760 → 835**; unpriced fills
+  **7,243 → 6,408** (6.78 % → 6.00 %).
+* ETHBTC: `75/75` fills reproduce the row's own return at `equal_full_notional`,
+  max |residual| `0.0001 pp`; legs `BTC` LONG / `ETH` SHORT, e.g. entry 8812.4814 → 9316.6299
+  (+5.7208 %) against ETH 166.3328 → 175.0503 (SHORT −5.241 %), gross +0.479839 %.
+* `tests/test_multi_leg_ledger.py`: **+4 cases → 13 passed** (label-named keys are legs;
+  unlabelled keys are not; `entry_price` is a single instrument, not a leg; date columns can
+  never become families).
+
+**Proof per class** (`diag/proof_per_class_cycle89.json`; per-row stats then class
+aggregation, no pooled NAV): FUTURES 18 rows/24,236 fills median row mean +0.083 t1.07
+(5 rows t≥2); FOREX 25/19,483 −0.025 t−0.25 (2); CRYPTO 38/17,511 +2.757 t2.39 (23);
+ETF 35/16,070 +0.734 t2.78 (28); EQUITY 41/13,202 +1.066 t2.48 (24); BOND 36/6,025 +0.023
+t0.29 (1); COMMODITY 20/4,241 +0.612 t0.77 (3); PENNY 8/4,165 +0.275 t0.37 (2); OPTIONS
+8/1,234 −0.166 t−0.30 (1); MEMECOIN 8/618 +2.382 t1.50 (3). Worst per-ROW compounded
+drawdowns exceed −100 % on several rows (compounding levered legs), which is why the class
+table reports medians. No statistic and no gate was touched.
+
+## Cycle 90 — the published flat ledger belonged to an older board
+
+**Finding.** `tools/strategy_hub.py` writes the hub and the three flat exports
+(`all_trades.csv`, `all_trades.json`, `trade_log.csv`) from the same rows, but the
+exploration workflow's commit file list carried only the hub and its three renders.
+The exports therefore froze at whichever earlier run happened to stage them — the
+06:14Z run that hit the autostash whole-tree bug. Measured on origin/main:
+
+* hub `generated_at 2026-12-09T07:54:14Z`, **106,790 fills**, 5 `evidence.multi_leg`
+  blocks, **835 leg-priced fills**;
+* committed `docs/strategy_hub/all_trades.csv`: **106,790 rows** (counts agreed exactly —
+  which is why no count-based audit saw it) but only **760 `legs_px` cells**;
+* `MISMATCH row HERMES-CRYPTO-ETHBTC-RATIO-MR: hub carries per-leg prices on 75 fill(s),
+  CSV legs_px on 0` — the cycle-89 fix was in the hub and invisible in the ledger.
+
+Every declared-vs-ledger audit on this board reads that CSV, so the board was grading
+rows against a ledger that belonged to an older board.
+
+**Fix (three parts, one commit).**
+
+1. `tools/check_ledger_artifacts.py` (new) — compares the pair **about to be published**
+   by content: total fills, per-row fills, and per-row `legs_px` coverage against the
+   hub's list-valued `legs`. A prose `legs` string (COMMODITY-GOLD-SILVER-Z60-MR's
+   "long GLD / short SLV", which already publishes blended prices, n_priced 136/136)
+   is a label, not per-leg prices, and is not counted.
+2. `.github/workflows/strategy-exploration.yml` — the gate step now runs the checker;
+   on a mismatch it restores hub + ledger from HEAD and sets `hub_canonical=false`
+   (the existing verdict then fails the run, so a mismatched pair cannot be published
+   and cannot look green). The commit step stages `all_trades.csv`, `all_trades.json`
+   and `trade_log.csv` **under the same `hub_canonical` condition as the hub**, so the
+   ledger moves with the board it was generated from.
+3. `.github/scripts/safe_commit_push.sh` — `GIT_LOCAL_TIMEOUT` (default 300 s) caps the
+   local git work (`add`, `stash`, `reset`, `commit`) that `MAX_TOTAL_SECONDS` could
+   not bound (it is checked between attempts only). Run 48237612512 sat 55+ min in the
+   commit step with every network op capped; adding ~84 MB of ledger per run without a
+   local cap would repeat that wedge.
+
+**Both ways, measured on the real artifacts.**
+
+* `check_ledger_artifacts.py` on the **published pair**: exit 1, one problem, naming
+  HERMES-CRYPTO-ETHBTC-RATIO-MR (75 vs 0). Counts matched (106,790 = 106,790).
+* The same checker on a **freshly generated pair** (`write_all_trades` over the same
+  296 hub rows): exit 0 — "hub 106,790 fills / 835 leg-priced; CSV 106,790 fills /
+  835 leg-priced".
+* `tests/test_strategy_exploration_publishes_ledger.py` on the **pre-fix workflow**:
+  4 failed; on the fixed workflow: 11 passed together with the checker tests.
+* `tests/test_check_ledger_artifacts.py` 7 cases (matching pair, row drift, legs gap,
+  prose-legs label, ghost CSV row, missing legs column, declared-only rows).
+* `validate_workflows.py . --summary` → PASS (417 files, 0 failing); `bash -n` on the
+  helper → 0.
+
+**Proof per class** (`diag/proof_per_class_cycle90.json`; per-row statistics then class
+aggregation, no pooled NAV; medians because a few levered rows carry −100 %+ compounded
+row drawdowns): CRYPTO 38 rows/17,511 fills median row mean +2.757 % (23 rows t≥2);
+EQUITY 41/13,202 +1.066 % (24); ETF 35/16,071 +0.734 % (27); COMMODITY 20/4,241
++0.612 % (3); PENNY 8/4,165 +0.274 % (2); FUTURES 18/24,240 +0.083 % (5); BOND
+36/6,025 +0.023 % (1); MEMECOIN 8/618 +2.381 % (3); FOREX 25/19,483 −0.024 % (2);
+OPTIONS 8/1,234 −0.166 % (1). No statistic and no gate was relaxed.
+
+**Published and verified the same cycle.** The three exports were regenerated from the
+published rows with the generator's own writers (`write_trade_log` + `write_all_trades`;
+no regen, no row mutation — `git status` showed only the three artifacts) and committed
+as `876d0907afe9`; the workflow/tool fix is `2d7654cb7b1f`. Pulling the pair back out of
+origin/main (`git show origin/main:…`) and running the checker on those bytes:
+`hub 106,790 fills / 835 leg-priced; CSV 106,790 fills / 835 leg-priced` → exit 0.
+`all_trades.json` also picked up the compact writer on the way (48.4 MB → 34.8 MB).
+The pipeline now re-publishes the pair on every certified regen, so this is a state that
+cannot silently drift again without failing the gate.
+
+## Cycle 91 (2026-12-09 03:47-04:5x EST) — the review mirror re-marked five futures/FX fills and silently dropped price attribution
+
+**1. Cycle-90's ledger-pair fix is verified end to end.** Exploration run `48259309757`
+(head `59049c1e4b`) printed `ledger artifacts: hub 106790 fills / 835 leg-priced; CSV
+106790 fills / 835 leg-priced` → `ledger artifacts: PASS`, then committed the hub
+**and** `all_trades.csv/.json` + `trade_log.csv` in one 17-minute run (`d260d60f`).
+origin/main hub at 08:31Z carried 296 rows, 106,790 fills, 2 `dsr_gate` rows, 5
+`multi_leg` rows — the two findings that had been blocked all night landed.
+
+**2. Mirror refusal adjudicated, not worked around.** `tools/mirror_upstream_ledger.py`
+refused the 2026-12-09 delta on five re-marked fills (FU-01 ×2, FU-05 ×2, FX-02 ×1 —
+same trade ids, same dates, moved prices). Adjudication in
+`antigravity_review_Nov192026/docs/review_2026-12-09/` (`LEDGER_REMARKS.md` +
+`ledger_remarks.json`): the review side's four 2026-12-08 futures fills price their
+**entry at the previous session's open** to ten significant figures (NG=F
+3.490000009536743, HG=F 5.653500080108643, GC=F 3825.60009765625) and every entry and
+exit lies inside that bar's high/low, while upstream's NG exit 3.607 sits **above** the
+2026-12-07 high 3.544 — so upstream's marks are a distinct 2026-12-08 session and the
+review copies reused the 12-07 bar under a 12-08 stamp (a duplicate observation; the
+12-07 fills for NG/GC already occupied it). FX-02 is the same class with the mechanism
+`<uncertain>` (no local 12-08 EURUSD bar). Upstream's later marks adopted for all five;
+review statuses unchanged (FU-01 ELIMINATED, FU-05 ACCUMULATING, ET-11 ELIMINATED).
+
+**3. A real regression found by measuring, not by the gates.** Adopting upstream's copy
+of a **price-attributed** row dropped `symbol` / `symbol_role` / `symbol_source` on
+1,196 fills across `BOND_IEF_MR`, `FU_CRUDE_MR`, `FU_ES_DONCHIAN`, `HERMES-N08`
+(upstream names no instrument on those fills; the review side resolved it with
+`tools/symbol_engine_attribution.py`). The flat export lost the same stamps, and
+`tools/symbol_attribution.py --check` could not see it because both surfaces moved
+together. Fix: `carry_review_attribution()` in `tools/mirror_upstream_ledger.py` copies
+the reviewed fields onto a fill whose row, side, dates and **prices** are unchanged,
+and never guesses on a re-mark or an ambiguous identity; `tests/test_carry_review_attribution.py`
+(4 cases). Measured after the fix: 6,177 stamped fills before and after — zero lost.
+
+**4. The dispersion chain had to be restated (it was, and it is coupled in CI).** The
+ledger move re-measured DSR dispersion: canonical V 0.0272922 → 0.0272886 (SD 0.1651926,
+195 rows), flat V 0.030127; `docs/dsr_dispersion_measurement.json`,
+`docs/dsr_sensitivity.json` and every page citing the old pair (contracts.html,
+strategies_audit.html, strategies_financial_audit.html, state.html) restated from the
+artifact. `tools/dsr_disclosure.py` printed the superseded-value diagnostic at `%.10g`,
+which the acceptance suite (`V = %.6g`) could no longer match — now `%.6g`, 55/55 checks.
+
+**5. Proof per class** (`diag/proof_per_class_cycle91.json`, computed from the published
+rows; medians, not pooled NAV): CRYPTO 38 rows/17,511 fills median row mean +3.267 %
+(24 rows |t|≥2); EQUITY 41/13,202 +1.066 % (25); ETF 35/16,071 +0.734 % (29); FUTURES
+18/24,240 +0.084 % (8); COMMODITY 20/4,241 +0.668 % (3); PENNY 8/4,165 +0.433 % (3);
+BOND 36/6,025 +0.031 % (2); MEMECOIN 8/618 +3.900 % (4); FOREX 25/19,483 −0.024 % (4);
+OPTIONS 8/1,234 −0.114 % (1). No statistic and no gate threshold was touched.
+
+**Published.** Review repo `a0156f4` (mirror + tool fix + adjudication) and `76de5e5`
+(dispersion restatement + diagnostic); Deploy GitHub Pages **success** and hardening
+gates **success** on `76de5e5`; live hub verified at
+`generated_at 2026-12-09T09:03:49Z`, 296 rows, **106,790** closed trades, `FU-01` n=13,138
+with the adopted marks (HG 5.52/5.5025, NG 3.51/3.607), page and `trade_log.csv` carry
+the same numbers, contracts.html now cites V = 0.0272886 / SD = 0.1651926.
+
+**Next.** (a) `docs/all_trades.json` is still rebuilt in hub order by the mirror, which
+turns a 21-row merge into a 29k-line diff — preserve the previous export order in the
+tool; (b) the 6,408 no-price-column fills (CH-A2 1,602) stay <uncertain> by design;
+(c) probe the 12 */12Z exploration run to confirm it now ships the ledger triple every time.

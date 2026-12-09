@@ -199,12 +199,21 @@ jobs:
       # cache stays fresh; restore-keys provides fallback to stale cache
       # (better than cold-start). See Finding #3 in
       # updates/2026-05-02-48h-code-review.md.
+      # The comment above says "7-day key rotation via date prefix"; the key actually used
+      # ${{ github.run_id }}, which is unique per run - so every run wrote a NEW cache entry and
+      # never hit one. Four multi-hundred-MB pead-* entries were sitting in a cache that is
+      # at its 10 GB ceiling. An ISO-week bucket gives one write per week and hits in between.
+      - name: Compute cache bucket
+        id: bucket
+        if: steps.mode.outputs.mode != 'train-ml'
+        run: echo "week=$(date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Restore PEAD earnings cache
         if: steps.mode.outputs.mode != 'train-ml'
         uses: actions/cache@v6
         with:
           path: data/earnings/
-          key: pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-${{ github.run_id }}
+          key: pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-${{ steps.bucket.outputs.week }}
           restore-keys: |
             pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-
             pead-cache-
@@ -652,7 +661,7 @@ jobs:
       - name: Send FreshPicks for new active picks
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'generate-only'
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -1031,5 +1040,5 @@ jobs:
       - name: Notify sandbox on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
+          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
         run: bash .github/notify-failure.sh "ALPHA ENGINE - Live Autonomous Scanner" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"

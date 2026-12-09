@@ -1954,12 +1954,29 @@ _LEG_PAIR_LABEL = re.compile(r"(long|short)[ _/-]+([a-z0-9][a-z0-9.\-=]{0,11})",
 MULTI_LEG_TOL_PP = 0.05   # a weighting must reproduce the row's own return this closely
 
 
+def _leg_label_tokens(t):
+    """Instrument tokens the fill's OWN record names, e.g. {btc, eth}.
+
+    Read only from `position`/`side` (`LONG_BTC_SHORT_ETH`, `long_lqd_short_hyg`).
+    Never guessed: an unnamed leg stays unresolved.
+    """
+    label = "%s %s" % (t.get("position") or "", t.get("side") or "")
+    return {tok.lower() for _, tok in _LEG_PAIR_LABEL.findall(label)}
+
+
 def _leg_price_families(t):
     """{family: {"entry": px, "exit": px}} from a fill's per-leg price keys.
 
-    Only MULTI-WORD families (`entry_lqd_price`, `entry_long_px`) are legs. A bare
-    `entry_px` / `entry_price` names ONE instrument and is already handled by
-    _fill_price_coverage(), so it is deliberately not matched here.
+    Two key shapes are legs:
+      * MULTI-WORD families (`entry_lqd_price`, `entry_long_px`), matched by
+        _LEG_PX_KEY;
+      * a bare `entry_<token>` / `exit_<token>` where <token> is an instrument the
+        fill's own side/position label names (`LONG_BTC_SHORT_ETH` with
+        `entry_btc`/`entry_eth`, measured 2026-12-09 on HERMES-CRYPTO-ETHBTC-RATIO-MR:
+        75 fills carried both legs' prices and published n_priced = 0).
+    A bare `entry_px` / `entry_price` names ONE instrument and is already handled by
+    _fill_price_coverage(), so it is deliberately not matched here; the label
+    whitelist is what keeps `entry_date` / `entry_ts` out.
     """
     fam = {}
     for k, v in t.items():
@@ -1967,6 +1984,15 @@ def _leg_price_families(t):
         if not m or isinstance(v, bool) or not isinstance(v, (int, float)) or not v:
             continue
         fam.setdefault(m.group(2).lower(), {})[m.group(1).lower()] = float(v)
+    for tok in _leg_label_tokens(t):
+        d = {}
+        for side in ("entry", "exit"):
+            v = t.get("%s_%s" % (side, tok))
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not v:
+                break
+            d[side] = float(v)
+        if len(d) == 2:
+            fam.setdefault(tok, {}).update(d)
     return {f: d for f, d in fam.items() if d.get("entry") and d.get("exit")}
 
 
@@ -5120,7 +5146,9 @@ def write_all_trades(rows, hub_dir=None):
                              str(r["exit_ts"] or "")))
     safe = _json_safe(recs)
     jpath = os.path.join(hub_dir, "all_trades.json")
-    _write_atomic(jpath, json.dumps(safe, indent=2, allow_nan=False))
+    # 2026-12-09: compact for the same reason as the hub - 46.4 MB published at indent=2
+    # for 106,785 trade records whose only reader is json.load.
+    _write_atomic(jpath, json.dumps(safe, separators=(",", ":"), allow_nan=False))
     cpath = os.path.join(hub_dir, "all_trades.csv")
     with open(cpath, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=ALL_TRADES_COLS, extrasaction="ignore")
@@ -6730,8 +6758,13 @@ def render(rows, errors, agents):
     if _panels:
         print("published %d class benchmark panel(s): %s"
               % (len(_panels), ", ".join(_panels)))
+    # 2026-12-09: written COMPACT (separators, no indent). Measured on the published file:
+    # strategies[] is 30.86 MB compact but 46.32 MB at indent=2 - 15.46 MB (50% of the
+    # compact size) was whitespace in a 49.7 MB artefact that every 6-hour regen pushes
+    # into a main that takes a commit every 10 s (measured median). Every consumer parses
+    # this with json.load / JSON.parse; no reader depends on the pretty spacing.
     _write_atomic(os.path.join(HUB, "strategies_hub.json"),
-                  json.dumps(_json_finite(payload), indent=2, allow_nan=False))
+                  json.dumps(_json_finite(payload), separators=(",", ":"), allow_nan=False))
     write_trade_log(_recs)
     write_all_trades(rows)
 

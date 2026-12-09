@@ -29,9 +29,14 @@ on:
     # median, 2 min median gap between pushes -- 1,402 runner-minutes/day spent
     # re-checking data commits that cannot touch a protected root. The guard's own
     # rule files are listed so a change to the rule still gets a verdict from the rule.
-    # pull_request stays UNFILTERED on purpose: merges are rare relative to pushes and
-    # the merge-time check is the one that catches a stale tree, which is why this
-    # workflow exists (2026-12-05, four research/theory_lab ledgers deleted).
+    # pull_request stays UNFILTERED, and NOT because merges are rare - that was the
+    # original wording and it is false: measured 2026-12-02..09 this workflow ran 1,000
+    # times, 451 pull_request and 549 push. The real reason is the check's founding
+    # case. A stale tree deletes protected files THROUGH THE MERGE DIFF while the PR
+    # itself touches none of these roots - 2026-12-05 (four research/theory_lab
+    # ledgers) and the 13 phantoms on run 47881516576 are both that shape. A
+    # pull_request paths filter would skip exactly the run that catches it, to save
+    # ~64 runs/day. Do not add one.
     paths:
       - 'updates/**'
       - 'research/theory_lab/**'
