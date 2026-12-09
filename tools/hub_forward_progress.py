@@ -478,6 +478,11 @@ def rows_html(tests):
         # frozen. Printed together so a reader can tell a projection from a deadline.
         eta += "<br>" + horizon_line(t)
         p = t.get("params") or {}
+        def need(key):
+            """A null hurdle is ABSENT, not zero: printing "need 0.00" turns "no bar" into the
+            loosest possible bar, the opposite of what a missing gate means."""
+            v = gr.get(key)
+            return "need %.2f" % float(v) if v is not None else "need UNKNOWN"
         gate_cells = "".join(
             "<span class='%s'>%s</span>" % (
                 "beat" if gs.get(k) else "lag" if gs.get(k) is False else "mut",
@@ -487,9 +492,9 @@ def rows_html(tests):
             "<tr><td><b>%s</b><br><span class='sub'>%s %s/%s</span></td>"
             "<td class='num'>%d / %d%s</td><td>%s</td><td class='num'>%s</td>"
             "<td>%s<br><span class='sub'>%s &rarr; %s</span></td>"
-            "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
-            "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
-            "<td class='num'>%s<br><span class='sub'>need %.2f</span></td>"
+            "<td class='num'>%s<br><span class='sub'>%s</span></td>"
+            "<td class='num'>%s<br><span class='sub'>%s</span></td>"
+            "<td class='num'>%s<br><span class='sub'>%s</span></td>"
             "<td>%s</td><td>%s</td></tr>"
             % (html.escape(str(t.get("id"))), html.escape(str(t.get("family"))),
                p.get("lookback"), p.get("threshold"),
@@ -500,11 +505,11 @@ def rows_html(tests):
                html.escape(str(t.get("realized", {}).get("first") or "&mdash;")),
                html.escape(str(t.get("realized", {}).get("last") or "no trade has closed")),
                fmt(t.get("realized", {}).get("mean_net_pct"), "%+.3f%%"),
-               float(gr.get("net_gt") or 0),
+               need("net_gt"),
                fmt(t.get("realized", {}).get("pf"), "%.2f"),
-               float(gr.get("pf_min") or 0),
+               need("pf_min"),
                fmt(t.get("realized", {}).get("t"), "%.2f"),
-               float(gr.get("t_min") or 0),
+               need("t_min"),
                gate_cells, badge(t)))
     return "".join(out)
 
