@@ -146,6 +146,26 @@ jobs:
               hub_canonical=false
             fi
           fi
+          # THE FLAT LEDGER IS PART OF THE PUBLICATION, NOT A BYPRODUCT.
+          # tools/strategy_hub.py writes strategies_hub.json and the three flat exports
+          # (all_trades.csv, all_trades.json, trade_log.csv) from the SAME rows, but only
+          # the hub was in this workflow's commit list, so the exports froze at whichever
+          # earlier run happened to stage them. Measured 2026-12-09: the committed
+          # all_trades.csv came from 06:14Z (a run that staged it by accident through the
+          # autostash whole-tree bug) and published 760 legs_px cells against the hub's
+          # 835 - HERMES-CRYPTO-ETHBTC-RATIO-MR's 75 fills carried every leg price in the
+          # hub and nothing in the ledger. Row counts agreed exactly, so no count-based
+          # audit could see it. This gate compares the pair ABOUT TO BE PUBLISHED by
+          # content, not by row count.
+          if [ "$hub_canonical" = "true" ]; then
+            if ! python3 tools/check_ledger_artifacts.py \
+                  --hub docs/strategy_hub/strategies_hub.json \
+                  --csv docs/strategy_hub/all_trades.csv; then
+              echo "::error title=ledger artifacts disagree with the hub::all_trades.csv does not carry the fills/leg prices of the hub it would ship with; hub + ledger restored from HEAD and excluded from this run's commit"
+              git checkout -- docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.html docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html docs/strategy_hub/all_trades.csv docs/strategy_hub/all_trades.json docs/strategy_hub/trade_log.csv
+              hub_canonical=false
+            fi
+          fi
           # A HUB THAT WAS NEVER WRITTEN PASSES EVERY GATE ABOVE. tools/strategy_hub.py can
           # exit non-zero BEFORE writing (its class-benchmark gate is fail-closed on an
           # unloadable class panel), and the gates then compare HEAD's hub with itself:
@@ -207,12 +227,18 @@ jobs:
         run: |
           shopt -s nullglob
           hub_files=()
+          ledger_files=()
           if [[ "${{ steps.gate.outputs.hub_canonical }}" == "true" ]]; then
             # strategies.json (the machine export a mirror copies) and
             # drilldown_v4.html carry the same row statuses as the hub. When they
             # lag, a mirror publishes the pre-quarantine status for rows the hub
             # calls QUARANTINED, so all four generated artifacts move together.
             hub_files=(docs/strategy_hub/strategies.html docs/strategy_hub/strategies_hub.json docs/strategy_hub/strategies.json docs/strategy_hub/drilldown_v4.html)
+            # ... and the flat ledger ships WITH the hub it was generated from. Leaving
+            # these out (as the list did until 2026-12-09) froze them at the last commit
+            # that staged them by accident, so every declared-vs-ledger audit read a
+            # ledger that belonged to an older board.
+            ledger_files=(docs/strategy_hub/all_trades.csv docs/strategy_hub/all_trades.json docs/strategy_hub/trade_log.csv)
           else
             echo "Stale hub blocked from this commit (anchor/evidence gate did not pass)"
             # The regen that blanked the hub also rewrote the unblock artifacts from
@@ -226,6 +252,7 @@ jobs:
             research/theory_lab/*.json
             docs/strategy_hub/submissions/buffy_*.json
             "${hub_files[@]}"
+            "${ledger_files[@]}"
             # The per-symbol panel max-date census + the freshness verdict go with
             # the hub on every run - including a refused one, where it is the
             # incident record (the hub itself was restored from HEAD above).

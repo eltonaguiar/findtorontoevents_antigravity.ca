@@ -12,6 +12,13 @@
 #   SAFE_COMMIT_MAX_BACKOFF_SLEEP  cap per sleep (default 45)
 #   SAFE_COMMIT_MAX_RETRIES        retry count (default 8)
 #   GIT_PULL_TIMEOUT / GIT_NET_TIMEOUT  per-op network caps
+#   GIT_LOCAL_TIMEOUT              per-op cap for LOCAL git work (add/stash/reset/
+#                                  commit), default 300s. Network caps alone did not
+#                                  bound the step: on strategy-exploration run
+#                                  48237612512 (2026-12-09) the commit step sat 55+
+#                                  min inside the step with every network op capped,
+#                                  so the unbounded part was index/commit work on the
+#                                  ~50 MB hub + ~84 MB of flat-ledger exports.
 #   TOKEN_FOR_PUSH / GH_PAT        push auth
 #
 # Workflow template for git writers (do NOT invent a global serialize group —
@@ -79,6 +86,10 @@ GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT:-120}  # per-op cap. The low-speed guard no lo
                                           # slow-but-alive transfers, and MAX_TOTAL_SECONDS
                                           # below still bounds the whole step, so a longer
                                           # per-op cap cannot overrun the job.
+# Local (no-network) git work is capped separately: `git add`/`git commit` on the
+# ~50 MB hub plus ~84 MB of ledger exports is the other way this step can overrun
+# its budget, and MAX_TOTAL_SECONDS is only checked BETWEEN attempts.
+GIT_LOCAL_TIMEOUT=${GIT_LOCAL_TIMEOUT:-300}
 
 # Seed bash RANDOM from the run id so concurrent runners do not share the
 # same jitter sequence when they finish a cron minute together.
@@ -277,7 +288,7 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
                 echo "::warning::path missing from the working tree, leaving origin's version: $f"
                 continue
             fi
-            GIT_INDEX_FILE="$_idx_file" git add -f -- "$f" 2>/dev/null || \
+            timeout -k 10 "$GIT_LOCAL_TIMEOUT" env GIT_INDEX_FILE="$_idx_file" git add -f -- "$f" 2>/dev/null || \
                 echo "::warning::could not stage $f"
         done
         _tree=$(GIT_INDEX_FILE="$_idx_file" git write-tree)
@@ -317,9 +328,9 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
     exit 1
 fi
 
-# Stage files
+# Stage files (each add capped: a huge generated ledger must not hold the step open)
 for f in "${files_to_add[@]}"; do
-    git add "$f" 2>/dev/null || true
+    timeout -k 10 "$GIT_LOCAL_TIMEOUT" git add "$f" 2>/dev/null || true
 done
 
 # Check if anything to commit
@@ -329,7 +340,7 @@ if git diff --cached --quiet; then
 fi
 
 # Stash staged changes so we can pull cleanly
-git stash 2>/dev/null || true
+timeout -k 10 "$GIT_LOCAL_TIMEOUT" git stash 2>/dev/null || true
 
 # Desync cron-aligned finishers before the first pull/push. Many workflows end
 # near the same minute; without this they all hit "fetch first" together and
@@ -414,11 +425,11 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # happens only on the runs that lost a push race, which is why 3 of the last 8
     # exploration commits carry it and the rest do not: contention -> rejected push ->
     # autostash -> whole-tree commit -> ~100 MB push -> more likely to lose again.
-    git reset -q 2>/dev/null || true
+    timeout -k 10 "$GIT_LOCAL_TIMEOUT" git reset -q 2>/dev/null || true
 
     # Re-stage our target files and commit
     for f in "${files_to_add[@]}"; do
-        git add "$f" 2>/dev/null || true
+        timeout -k 10 "$GIT_LOCAL_TIMEOUT" git add "$f" 2>/dev/null || true
     done
 
     if git diff --cached --quiet; then
@@ -472,7 +483,7 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     fi
 
     # Only commit if HEAD doesn't already have our message (avoid duplicate commits)
-    git diff --cached --quiet || git commit -m "$commit_msg" 2>/dev/null || true
+    git diff --cached --quiet || timeout -k 10 "$GIT_LOCAL_TIMEOUT" git commit -m "$commit_msg" 2>/dev/null || true
 
     # Push — capture exit code for retry logic (bounded so hangs don't burn job time)
     # Same `set -e` trap as the index-only path: a rejected push must reach the

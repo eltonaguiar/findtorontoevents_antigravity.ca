@@ -208,3 +208,68 @@ t0.29 (1); COMMODITY 20/4,241 +0.612 t0.77 (3); PENNY 8/4,165 +0.275 t0.37 (2); 
 8/1,234 −0.166 t−0.30 (1); MEMECOIN 8/618 +2.382 t1.50 (3). Worst per-ROW compounded
 drawdowns exceed −100 % on several rows (compounding levered legs), which is why the class
 table reports medians. No statistic and no gate was touched.
+
+## Cycle 90 — the published flat ledger belonged to an older board
+
+**Finding.** `tools/strategy_hub.py` writes the hub and the three flat exports
+(`all_trades.csv`, `all_trades.json`, `trade_log.csv`) from the same rows, but the
+exploration workflow's commit file list carried only the hub and its three renders.
+The exports therefore froze at whichever earlier run happened to stage them — the
+06:14Z run that hit the autostash whole-tree bug. Measured on origin/main:
+
+* hub `generated_at 2026-12-09T07:54:14Z`, **106,790 fills**, 5 `evidence.multi_leg`
+  blocks, **835 leg-priced fills**;
+* committed `docs/strategy_hub/all_trades.csv`: **106,790 rows** (counts agreed exactly —
+  which is why no count-based audit saw it) but only **760 `legs_px` cells**;
+* `MISMATCH row HERMES-CRYPTO-ETHBTC-RATIO-MR: hub carries per-leg prices on 75 fill(s),
+  CSV legs_px on 0` — the cycle-89 fix was in the hub and invisible in the ledger.
+
+Every declared-vs-ledger audit on this board reads that CSV, so the board was grading
+rows against a ledger that belonged to an older board.
+
+**Fix (three parts, one commit).**
+
+1. `tools/check_ledger_artifacts.py` (new) — compares the pair **about to be published**
+   by content: total fills, per-row fills, and per-row `legs_px` coverage against the
+   hub's list-valued `legs`. A prose `legs` string (COMMODITY-GOLD-SILVER-Z60-MR's
+   "long GLD / short SLV", which already publishes blended prices, n_priced 136/136)
+   is a label, not per-leg prices, and is not counted.
+2. `.github/workflows/strategy-exploration.yml` — the gate step now runs the checker;
+   on a mismatch it restores hub + ledger from HEAD and sets `hub_canonical=false`
+   (the existing verdict then fails the run, so a mismatched pair cannot be published
+   and cannot look green). The commit step stages `all_trades.csv`, `all_trades.json`
+   and `trade_log.csv` **under the same `hub_canonical` condition as the hub**, so the
+   ledger moves with the board it was generated from.
+3. `.github/scripts/safe_commit_push.sh` — `GIT_LOCAL_TIMEOUT` (default 300 s) caps the
+   local git work (`add`, `stash`, `reset`, `commit`) that `MAX_TOTAL_SECONDS` could
+   not bound (it is checked between attempts only). Run 48237612512 sat 55+ min in the
+   commit step with every network op capped; adding ~84 MB of ledger per run without a
+   local cap would repeat that wedge.
+
+**Both ways, measured on the real artifacts.**
+
+* `check_ledger_artifacts.py` on the **published pair**: exit 1, one problem, naming
+  HERMES-CRYPTO-ETHBTC-RATIO-MR (75 vs 0). Counts matched (106,790 = 106,790).
+* The same checker on a **freshly generated pair** (`write_all_trades` over the same
+  296 hub rows): exit 0 — "hub 106,790 fills / 835 leg-priced; CSV 106,790 fills /
+  835 leg-priced".
+* `tests/test_strategy_exploration_publishes_ledger.py` on the **pre-fix workflow**:
+  4 failed; on the fixed workflow: 11 passed together with the checker tests.
+* `tests/test_check_ledger_artifacts.py` 7 cases (matching pair, row drift, legs gap,
+  prose-legs label, ghost CSV row, missing legs column, declared-only rows).
+* `validate_workflows.py . --summary` → PASS (417 files, 0 failing); `bash -n` on the
+  helper → 0.
+
+**Proof per class** (`diag/proof_per_class_cycle90.json`; per-row statistics then class
+aggregation, no pooled NAV; medians because a few levered rows carry −100 %+ compounded
+row drawdowns): CRYPTO 38 rows/17,511 fills median row mean +2.757 % (23 rows t≥2);
+EQUITY 41/13,202 +1.066 % (24); ETF 35/16,071 +0.734 % (27); COMMODITY 20/4,241
++0.612 % (3); PENNY 8/4,165 +0.274 % (2); FUTURES 18/24,240 +0.083 % (5); BOND
+36/6,025 +0.023 % (1); MEMECOIN 8/618 +2.381 % (3); FOREX 25/19,483 −0.024 % (2);
+OPTIONS 8/1,234 −0.166 % (1). No statistic and no gate was relaxed.
+
+**<uncertain>.** The publication of the ledger itself: this host does not regen (it
+would rewrite ~160 `price_reproduction` blocks and 227 benchmark blocks). The first
+12-hourly (or dispatched) run after this lands writes and commits the pair; verify then
+that `all_trades.csv` carries 835 `legs_px` cells and `check_ledger_artifacts.py` exits 0
+on the committed files.
