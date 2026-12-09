@@ -969,3 +969,54 @@ the cycle-99 dispatch queued behind an older in-flight run (concurrency group
 sat `pending` from 15:29Z. Cycle 101 verifies `instrument_coverage` on the published hub.
 <uncertain>: whether the CI regen's `unknown` figure matches 284 exactly — the local measurement
 is against the 14:16:30Z board; the next regen re-derives it.
+
+## 2026-12-09 — cycle 102: a stale checkout reverted the published board; a vintage guard now refuses it
+
+**Symptom.** Main's hub moved BACKWARDS at 17:09Z while every workflow concluded success:
+`94b243f4` (16:32Z) published `generated_at 2026-12-09T16:30:58Z / closed_trade_count 106,791`;
+commit `e61c7985` (17:09:30Z, github-actions) put back `2026-12-09T14:16:30Z / 106,790` and dropped
+the `instrument_coverage` block entirely. The exploration run 48353804426 had pushed its own fresh
+board (`5e8b7212a`, 17:08:02Z, 106,791 fills, `instrument_coverage` present) 11 seconds earlier.
+
+**Mechanism.** A job whose checkout predated the regen (`734560e3`, "chore(audit-dashboard): refresh
+payload", 17:08:19Z — its hub blob still the 14:16 one) pushed the stale board; the exploration
+push then integrated main through the merge fallback in `.github/scripts/safe_push.sh`
+(`git pull --no-rebase -X ours`), where "ours" is the integrating side, and kept the older blob.
+The existing guards catch DELETIONS a stale index would replay; a modified generated file (a newer
+board replaced by an older one) had no guard, and the run still reported success.
+
+**Fix (main `847583222a`).**
+- `tools/hub_vintage_guard.py` compares the hub `generated_at` that is about to be published (the
+  staged index copy when present, else HEAD) with `origin/<branch>`. If the local board is older it
+  restores the generated family — `strategies_hub.json`, `strategies.html`, `strategies.json`,
+  `drilldown_v4.html`, `all_trades.csv`, `all_trades.json`, `trade_log.csv` — and amends the
+  pending commit. An unparseable hub exits 2: a corrupt board must not be pushed.
+- `.github/scripts/safe_push.sh` and `.github/scripts/safe_commit_push.sh` call it immediately
+  before every push, on both the normal and the index-only paths (index-only keeps origin's copy of
+  a stale family member via `--stale-paths`). A host without a spawnable python warns instead of
+  blocking pushes; CI has `python3`.
+- Tests: `tests/test_hub_vintage_guard.py` (8 cases) and `tests/test_safe_commit_push_hub_guard.py`
+  (2 end-to-end cases: normal and index-only). Discriminating proof: the unit suite reconstructs the
+  exact reversion — the 14:16:30Z blob from `e61c7985` against the 17:08:02Z blob from `5e8b7212a`
+  — and the guard restores `generated_at 17:08:02Z / 106,791 fills` with `instrument_coverage`
+  present.
+
+**Proof per class** (published 17:08:02Z board, 296 rows / 106,791 fills, pooled per-fill `net_pct`;
+t is iid on per-trade nets, NOT cluster-adjusted; drawdown withheld because a compounded NAV over
+overlapping holds is not a drawdown):
+CRYPTO 50/38 17,511 +3.889 (med +0.006, t 22.5, PF 2.05); EQUITY 49/41 13,203 +1.375 (+0.456,
+18.1, 1.69); ETF 37/35 16,071 +0.691 (+0.204, 17.6, 1.57); FUTURES 22/18 24,240 +0.095 (-0.060,
+3.4, 1.10); COMMODITY 24/20 4,241 +0.591 (-0.041, 3.4, 1.24); PENNY 16/8 4,165 +0.563 (-0.301,
+2.1, 1.15); BOND 36/36 6,025 +0.061 (-0.026, 1.6, 1.07); MEMECOIN 15/8 618 +3.993 (+0.041, 3.5,
+1.96); FOREX 31/25 19,483 -0.016 (+0.002, -0.9, 0.97); OPTIONS 16/8 1,234 +0.219 (+0.094, 0.8,
+1.08). No gate, threshold, status or ledger row was touched by this cycle.
+
+**Instrument split (cycle 101, code `da43b9bb`).** `instrument_coverage` separates
+`unknown_row_declared` from `unknown_row_undeclared` using the row's own `data_source`. Measured on
+the 16:30:58Z board by the new function: 248 declared (BOND_RATE_ANTICIPATION 156,
+BD-CREDIT-SPREAD-V2 72, VIX_MEAN_REVERSION_SPY 16, COPPER_GOLD_RATIO_MR 2,
+TREASURY_DURATION_MOMENTUM 2) + 36 undeclared (HERMES-N08, whose engine trades SPY+QQQ per spec with
+no row-level declaration). The 17:08:02Z board predates that code and still carries the
+single-number shape (unknown 284). Run 48365616983 on `847583222a` is the first whose CI output
+should carry both keys.
+<uncertain>: whether CI reproduces 248/36 exactly — submissions move the population between runs.
