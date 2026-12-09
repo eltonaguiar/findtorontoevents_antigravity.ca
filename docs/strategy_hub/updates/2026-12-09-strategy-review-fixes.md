@@ -798,3 +798,70 @@ That makes the open item concrete: FU-06-V1's 151 trades are **not reproducible 
 the sweep must read a cache the workflow builds (`data/cache/hub_scan/<SYM>_F_1d.csv`) and the row be
 regenerated — which changes its data lineage and must be compared, trade for trade, to the published ledger —
 or the row must be marked as an unverified ledger. Both are decisions, not drive-bys; cycle 98 carries it.
+
+#### Cycle 98 (2026-12-09 14:20-14:55Z) — the missing `price-derive:` lines were dropped by the run logger, not by CI
+
+**CARRIED CHECKS FROM CYCLE 97 — CLOSED, all read from the published artifact and the run log.**
+
+1. Run **48318377346** (`workflow_dispatch`, head `2ed33b34293f`, which is 112 commits ahead of `6670cdb8e6b6`
+   and 0 behind) finished **SUCCESS 14:17:49Z** and published a hub stamped
+   **`2026-12-09T14:16:30.748758Z`** — 296 rows, `closed_trade_count` 106,790, `validation_errors` `[]`.
+   The per-fill sum over `evidence.trades` is also 106,790, so the ledger triple still agrees.
+2. **FU-06-V1 kept n=151.** The futures sweep printed
+   `SKIP: no futures series under .../data/cache/futures_roll with more than 250 bars; leaving
+   research/theory_lab/futures_param_sweep...` and the row was not emptied — cycle 97's guard is now verified in
+   the real scheduled pipeline, not only in local subprocess runs.
+3. **`88fcddb` no-symbol fix verified end-to-end on the published board**: `FU_ES_DONCHIAN` price_reproduction
+   `priced 376 / mismatch 0`, `FU_ES_TREND` `priced 11 / mismatch 0`, board-wide no-symbol fills 2,739 -> 1,119.
+4. **Still open and now measured again**: `evidence.price_coverage.panel_derived` is present on **0 of 296**
+   rows and `CH-A2` still publishes `priced 0 / unevaluable 1,602`.
+
+**FINDING (P1, FIXED) — the instrumentation was unobservable by construction.** Cycle 96 added
+`price-derive: <row> unpriced=<n> reason=<gate>` lines inside `reclassify_from_trades` and cycle 97 dispatched a
+run to read them; the run contained **zero** such lines. The cause is not a CI runtime difference:
+`tools/cron_explore_strategies.py::run()` logs **only the last 20 stdout lines** of each pipeline step
+(`tail=20` default), and `tools/strategy_hub.py` prints the per-row diagnostics mid-run, about 1,200 lines
+before its summary block. A step that tries and fails therefore looked identical to one that never tried —
+and two cycles re-derived a path by hand that the log was never able to report. That is a measurement defect in
+the harness, and the more expensive kind: it made a correct diagnostic worthless.
+
+Fix (`tools/cron_explore_strategies.py`): the tail window is kept, and lines beginning with a diagnostic prefix
+(`price-derive:`, `SKIP:`, `WARN:`) are forwarded in addition to it, order preserved, bounded by
+`DIAG_MAX_LINES = 200` with an explicit `... (N further diagnostic line(s) trimmed)` marker so a noisy step
+cannot swamp the run log. This does not change what the pipeline does — only what it can report.
+
+Tests: **`tests/test_cron_explore_logging.py`** (5 cases: mid-run diagnostic survives `tail=20`; no diagnostics
+=> tail unchanged; `SKIP:`/`WARN:` forwarded; `tail=0` logs each line once; forwarding is bounded and says so).
+Verified **both ways**: against HEAD's `cron_explore_strategies.py` the suite fails 3 of 5 (the forwarding
+cases), with the fix 5/5 pass.
+
+**PROOF per class -> `diag/proof_per_class_cycle98.json`** (published `14:16:30Z` hub, per-row stats from each
+row's own `evidence.trades`, then class medians; no statistic, gate or threshold touched):
+
+| class | rows | fills | mean net % | median net % | rows with abs(t)>=2 |
+|---|---|---|---|---|---|
+| CRYPTO | 50 | 17,511 | +3.889 | +0.006 | 24 |
+| EQUITY | 49 | 13,202 | +1.375 | +0.456 | 25 |
+| ETF | 37 | 16,071 | +0.691 | +0.203 | 29 |
+| FUTURES | 22 | 24,240 | +0.095 | -0.060 | 8 |
+| COMMODITY | 24 | 4,241 | +0.591 | -0.041 | 3 |
+| PENNY | 16 | 4,165 | +0.563 | -0.301 | 3 |
+| BOND | 36 | 6,025 | +0.061 | -0.026 | 2 |
+| MEMECOIN | 15 | 618 | +3.993 | +0.041 | 4 |
+| FOREX | 31 | 19,483 | -0.016 | +0.002 | 4 |
+| OPTIONS | 16 | 1,234 | +0.219 | +0.094 | 1 |
+
+Read the medians, not the means: CRYPTO's +3.889 mean against a +0.006 median is outlier inflation, and PENNY
+flips sign between mean (+0.563) and median (-0.301).
+
+**DELIBERATELY NOT DONE.** (a) The review site is **still not mirrored** — it serves the 09:03:49Z hub; mirroring
+would import a hub whose price verdicts are under investigation, and the review hub is a review-side re-mint,
+never a copy of upstream. (b) FU-06-V1's data-source decision is unchanged: pointing the sweep at
+`data/cache/hub_scan/<SYM>_F_1d.csv` swaps the row's lineage and must be compared trade-for-trade to the
+published 151 first. (c) The 1,119 residual no-symbol fills still need their ENGINE to name each fill's series.
+
+**NEXT (cycle 99).** (1) Read the `price-derive:` lines from the run dispatched at the end of this cycle — they
+now survive the logger, and the `reason=` token names the exact gate (`nopanel:<sym>`, `share:<ok>/<n>:<conv>`,
+`skipped:...`, `ambiguous_tie`); (2) fix that gate (only then is the 4,762 unpriced fills figure actionable);
+(3) mirror the review site once the price verdicts settle; (4) `pbo_cscv` sha256 CRLF mismatch blocking a local
+full render; (5) FU-06 lineage decision.
