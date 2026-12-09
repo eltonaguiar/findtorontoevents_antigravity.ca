@@ -1931,6 +1931,15 @@ def main():
             result = None
             _res_method = None
             intrabar_bars = ohlc_bars_cache.get(norm_sym, [])
+            # Fix (2026-12-09, audit-dashboard pp_price UnboundLocalError): pp_price must be
+            # bound before the `if result:` block. The intrabar branch below sets `result`
+            # but (correctly) does not compute a close snapshot price; without this init the
+            # resolved dict at line ~1970 referenced an unbound pp_price whenever a pick
+            # resolved via the intrabar-first-touch path (a real crash on every audit-dashboard
+            # run where Binance HTTP 451 geo-block made _per_pick_price log-and-continue).
+            # Default to the run-wide snapshot; the close_approx fallback below still
+            # overrides with the pick's own per-pick price when it runs.
+            pp_price = current_price
             if intrabar_bars:
                 result = _check_tp_sl_intrabar(pick, intrabar_bars)
                 if result:
