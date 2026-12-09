@@ -39,9 +39,34 @@ jobs:
       - name: Fetch dashboard payload (gitignored, not in checkout)
         run: |
           mkdir -p audit_trail/data
+          # No `|| echo` fallback: production unreachable means the trader has no
+          # pick source at all, and a green job hid that outage.
           curl -fsS --retry 3 --max-time 180 "https://findtorontoevents.ca/audit/data/dashboard_payload.json" \
-            -o audit_trail/data/dashboard_payload.json \
-            || echo "::warning::dashboard_payload.json fetch from production failed"
+            -o audit_trail/data/dashboard_payload.json
+
+      - name: Gate — dashboard payload must carry active picks
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path("audit_trail/data/dashboard_payload.json")
+          if not path.is_file():
+              print(f"::error::{path} missing — the trader has no pick source")
+              sys.exit(1)
+          try:
+              payload = json.loads(path.read_text(encoding="utf-8"))
+          except Exception as exc:
+              print(f"::error::{path} is not valid JSON: {exc}")
+              sys.exit(1)
+          picks = payload.get("picks") or {}
+          active = picks.get("active") or []
+          if not isinstance(active, list) or not active:
+              print("::error::dashboard_payload.json has an empty picks.active list — the trader would no-op")
+              sys.exit(1)
+          print(f"dashboard payload OK: {len(active)} active picks (generated_at={payload.get('generated_at', 'unknown')})")
+          PY
 
       - name: Run Dashboard Pick Trader
         run: python alpha_engine/dashboard_pick_trader.py
