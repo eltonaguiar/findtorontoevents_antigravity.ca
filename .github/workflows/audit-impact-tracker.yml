@@ -2,7 +2,10 @@ name: Audit Impact Tracker
 
 on:
   schedule:
-    - cron: '32 */6 * * *'
+    # 2026-12-08 schedule hygiene: was :32, the most colliding minute (8
+    # hourly+ entries). Phase is arbitrary after the crc32 stagger; :07 is
+    # a low-load minute. Frequency unchanged.
+    - cron: '7 */6 * * *'
   workflow_dispatch:
 
 permissions:
