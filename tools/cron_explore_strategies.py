@@ -249,8 +249,15 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
          "--trades", "docs/strategy_hub/all_trades.json",
          "--trade-log", "docs/strategy_hub/trade_log.csv",
          "--warn-only"], "hub_flaw_audit.py --warn-only")
-    run([sys.executable, "tools/hub_ledger_export.py", "--no-sidecars", "--check"],
-        "hub_ledger_export.py --check (invariant 2, warn-only)", timeout=900)
+    # 2026-12-09: --refresh-manifest stamps manifest.json with the hashes of the
+    # trade_log.csv and strategies_hub.json THIS run just wrote. Without it the
+    # published hashes never moved with the artifacts (measured: file 462c9973 vs
+    # manifest 8c353ea4 for trade_log.csv, d7c3fa90 vs 823bd2aa for the hub), and a
+    # sha that no longer matches cannot be told apart from a tampered file.
+    run([sys.executable, "tools/hub_ledger_export.py", "--no-sidecars", "--check",
+         "--refresh-manifest"],
+        "hub_ledger_export.py --check + manifest refresh (invariant 2, warn-only)",
+        timeout=900)
 
     # 6c. PANEL FRESHNESS - the invariant that would have caught 2026-12-08T01:23Z.
     #     A regen may never move a row's latest exit backwards: the 01:23Z run
