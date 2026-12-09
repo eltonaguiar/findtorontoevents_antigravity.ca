@@ -89,7 +89,11 @@ def _extra_symbols(table: str) -> list[str]:
     if table == "equity_daily_ohlcv":
         return sorted(EQUITY_SYMBOLS)
     if table == "futures_daily_ohlcv":
-        roots = {f"{c}=F" if "=" not in c else c for c in COMMODITY_SYMBOLS}
+        # Spot metal pairs (XAGUSD...) have no "<pair>=F" ticker on Yahoo (HTTP 404
+        # "Quote not found"); alias them to the real futures root instead.
+        spot = {"XAUUSD": "GC", "XAGUSD": "SI", "XPTUSD": "PL", "XPDUSD": "PA"}
+        roots = {f"{spot.get(c, c)}=F" if "=" not in c else c
+                 for c in COMMODITY_SYMBOLS}
         # The FUTURES asset class (asset_class=FUTURES, futures_tsmom_winner) trades
         # index futures, which COMMODITY_SYMBOLS does not carry. Without these the
         # class gate priced only its gold/copper picks and silently dropped the

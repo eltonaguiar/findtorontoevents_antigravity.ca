@@ -77,7 +77,7 @@ def main():
     cur = conn.cursor(pymysql.cursors.DictCursor)
     placeholders = ",".join(["%s"] * len(TERMINAL_STATUSES))
     sql = f"""
-        SELECT id, strategy, symbol, asset_class, direction,
+        SELECT id, strategy, symbol, category AS asset_class, direction,
                entry_price, exit_price, pnl_pct, status, exit_reason,
                created_at, closed_at
         FROM trading_picks

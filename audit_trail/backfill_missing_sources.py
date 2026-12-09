@@ -218,7 +218,12 @@ def backfill_genome(cur):
             continue
 
         dna = p.get("strategy_dna", {})
-        strategy = dna.get("strategy_id", "genome_unknown")
+        if isinstance(dna, str):
+            strategy = dna or "genome_unknown"
+        elif isinstance(dna, dict):
+            strategy = dna.get("strategy_id", "genome_unknown")
+        else:
+            strategy = "genome_unknown"
 
         params = (
             symbol, p.get("direction", "LONG"),

@@ -85,7 +85,7 @@ class MemeScannerMonitor:
                 return {'status': 'error', 'message': data.get('error')}
             
             stats = data.get('stats', {})
-            win_rate = stats.get('overall_win_rate', 0)
+            win_rate = stats.get('overall_win_rate') or 0
             
             # Determine performance status
             if win_rate >= 40:
@@ -212,7 +212,7 @@ class MemeScannerMonitor:
         
         # Check 3: Signal Count
         print("[3/3] Checking signal volume...")
-        signals_7d = performance.get('signals_7d', 0)
+        signals_7d = performance.get('signals_7d') or 0
         
         if signals_7d >= 50:
             print(f"   ✅ Good signal volume: {signals_7d} signals (7d)")
