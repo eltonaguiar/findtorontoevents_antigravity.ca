@@ -311,22 +311,24 @@ def _get_top30_alts() -> list[str]:
     return top30
 
 
-# Delisted / rebranded yfinance tickers -- map old ticker to working one
-_YF_TICKER_REMAP = {
-    "RNDR-USD": "RENDER-USD", "FTM-USD": "S-USD", "COMP-USD": "COMP1-USD",
-    "ZK-USD": "ZKSYNC-USD", "THE-USD": "THE1-USD", "TAO-USD": "TAO22974-USD",
-    "HIFI-USD": "HIFI1-USD", "IMX-USD": "IMX1-USD", "MEW-USD": "MEW1-USD",
-    "ZRO-USD": "ZRO1-USD", "SUI-USD": "SUI20947-USD", "POPCAT-USD": "POPCAT1-USD",
-    "ROBO-USD": "ROBO1-USD", "PEPE-USD": "PEPE24478-USD", "HYPE-USD": "HYPE32196-USD",
-    "PIXEL-USD": "PORTAL-USD", "TON-USD": "TON11419-USD",
-}
+# Delisted / rebranded yfinance tickers.
+# Single source of truth: shared/symbol_aliases.json + shared/delisted_symbols.json.
+# The old `1`-suffixed remaps (HIFI1-USD, IMX1-USD, ZRO1-USD, POPCAT1-USD, ...)
+# were measured 404 on 2026-12-08 and are gone.
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - imported from a subdirectory
+    import pathlib as _pathlib
+    import sys as _sys
+
+    _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
 
 
 def _binance_to_yf(binance_sym: str) -> str:
-    """Convert ETHUSDT -> ETH-USD for yfinance data lookup (with delisted ticker remap)."""
+    """Convert ETHUSDT -> ETH-USD ("" when the coin has no Yahoo ticker)."""
     base = binance_sym.replace("USDT", "")
-    yf_sym = f"{base}-USD"
-    return _YF_TICKER_REMAP.get(yf_sym, yf_sym)
+    return _normalize_symbol(f"{base}-USD") or ""
 
 
 def _fetch_binance_klines(symbol: str, interval: str = "1d", limit: int = 200) -> Optional[pd.DataFrame]:
