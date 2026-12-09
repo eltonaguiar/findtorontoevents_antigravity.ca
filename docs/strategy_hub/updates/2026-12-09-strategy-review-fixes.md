@@ -614,3 +614,66 @@ CRYPTO 38 rows/17,511 fills +2.757 med (21 rows |t|>=2); EQUITY 41/13,202 +1.066
 (23); COMMODITY 20/4,241 +0.612 (2); PENNY 8/4,165 +0.275 (3); FUTURES 18/24,240 +0.083 (7); BOND 36/6,025
 +0.023 (2); MEMECOIN 8/618 +2.381 (4); FOREX 25/19,483 -0.025 (3); OPTIONS 8/1,234 -0.166 (0). No statistic
 or gate threshold touched.
+
+## Cycle 96 — the price derivation is inert on the WHOLE board, and now says so
+
+**Carried check (cycle 95's run).** Run `48302150453` (head `7f286e678ced`, carries the
+`88fcddb87a4a` no-symbol fix) was still inside "Run exploration" at 13:13Z (18.6 min), so
+nothing it produces is verified yet. The published hub therefore remains
+`generated_at 2026-12-09T12:04:17Z`: 296 rows, `closed_trade_count` 106,790,
+`validation_errors []`, **2,739** fills with no instrument (the pre-`88fcddb` state) and
+**4,762** unpriced fills.
+
+**Finding: `_derive_panel_prices()` publishes nothing, on any row, in CI.**
+The published hub carries `panel_derived` on **0 of 296 rows** while 4,762 fills are
+unpriced and 212 rows do publish engine prices. CH-A2 is the clearest case: 1,602 fills,
+`symbol: SPY`, `gross_pct` on every one, `entry_px/exit_px` null, and
+`evidence.price_reproduction` = `{priced: 0, unevaluable: 1602}`.
+
+Re-derived locally against `origin/main`'s own generator and the committed panel:
+`_derive_panel_prices()` stamps **1,602/1,602** at `open_to_close` (100% within 0.02 pp) and
+`price_reproduction` becomes `{priced: 1602, mismatch: 0, coverage: 1.0}`; the first fill
+gets `entry_px 43.96875 / exit_px 44.25`. So the code path, the data shape and the row all
+work outside CI.
+
+Three candidate causes were ruled out with measurements, not argument:
+1. **Missing panel** — no. `docs/strategy_hub/panel_freshness.json` (written by the same run
+   at 12:04:56Z) reports `data/cache/hub_scan/SPY_1d.csv`, 8,523 rows, columns
+   `Date,Adj Close,close,high,low,open,volume`, 1993-01-29..2026-12-08, mtime 11:51:51Z —
+   i.e. an OHLC panel present **before** the hub was generated at 12:04:17Z.
+2. **Panel layout** — no. A panel rebuilt in CI's exact column order
+   (`Date,Adj Close,close,high,low,open,volume`) still derives 1,602/1,602.
+3. **The fix not being in the run's code** — no. `1cbcdea1b4dc` is an ancestor of the
+   publishing head `a3024bb51f` (compare API: 189 ahead, 0 behind).
+
+That leaves the runtime path inside CI, which no artifact records — so the run is now made
+to say it.
+
+**Fix (fte main `6670cdb8e6b6`).** `_derive_panel_prices(trades, diag=None)` collects the
+gate that stopped it (`no_trades`, `skipped:already_priced/nosym/nopanel:<sym>/nodates/
+nobars_or_nogross`, `below_min:<n>`, `share:<ok>/<n>:<conv>`, `ambiguous_tie`,
+`derived:<stamped>/<n>:<conv>`), and `reclassify_from_trades()` prints one line per row left
+with **>= 100** unpriced fills plus, once per run, the panel directory state. The derivation
+and its published block are unchanged.
+
+**Proof (parent-side, no child claim).** `tests/test_price_derive_diagnostics.py` (5 cases)
+pins each reason and the unchanged behaviour; `tests/test_panel_derived_prices.py` still
+passes — 17 passed together. Behavioural proof on the real row:
+`price-derive: CH-A2 unpriced=1602 reason=skipped:nopanel:SPY=1602; below_min:0` when the
+panel dir is absent, and **silence + `panel_derived: True`** when it is present, so the line
+fires only on a genuine failure and names it.
+
+**Open, carried to cycle 97.** (a) read the next run's `price-derive:` lines — that is the
+first evidence of *why* CI's runtime differs; (b) verify the `88fcddb` no-symbol fix
+published (expected 2,739 -> 1,119 no-symbol fills; `FU_ES_DONCHIAN` priced 376/376);
+(c) the 1,119 residual (835 leg fills + 284 fills in rows naming >= 2 series); (d) the review
+mirror — deliberately NOT refreshed this cycle: `antigravity_review_Nov192026` serves
+`generated_at 09:03:49Z`, and mirroring now would import a hub whose price verdicts are the
+very thing under investigation.
+
+**PROOF per class** (published 12:04:17Z hub, per-row stats then class medians)
+-> `diag/proof_per_class_cycle96.json`: CRYPTO 38 rows/17,511 fills +2.757 med (24 rows |t|>=2);
+EQUITY 41/13,202 +1.066 (25); ETF 35/16,071 +0.734 (30); FUTURES 18/24,240 +0.083 (8);
+COMMODITY 20/4,241 +0.612 (3); PENNY 8/4,165 +0.274 (3); BOND 36/6,025 +0.023 (2);
+MEMECOIN 8/618 +2.381 (4); FOREX 25/19,483 -0.024 (4); OPTIONS 8/1,234 -0.166 (1).
+No statistic, gate or threshold was touched.
