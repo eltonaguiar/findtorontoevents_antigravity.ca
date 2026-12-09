@@ -136,20 +136,26 @@ def test_short_side_sign_is_respected(monkeypatch):
     assert summary and summary["n_derived"] == 30
 
 
-def test_ambiguous_conventions_are_refused(monkeypatch):
-    """Two conventions that reproduce the return but disagree on PRICES -> refuse.
+def test_constant_multiple_conventions_are_a_basis_tie(monkeypatch):
+    """A raw series and its adjusted twin at a CONSTANT multiple are one trade, two bases.
 
-    A raw series and its adjusted twin carry the same percentage move at different
-    price levels, so both reproduce every fill while implying different prices. The
-    row is ambiguous: no stamp.
+    Both conventions reproduce every fill, but the adjusted twin is the raw prices
+    times one constant factor - the same measurement on a dividend-adjusted basis,
+    not a competing price. The raw price-only convention is published and the tie is
+    disclosed; a NON-constant multiple is still refused
+    (tests/test_panel_price_basis_tie.py).
     """
     fills, series = open_to_close_fills(30)
     for d, row in series.items():
         row["adj_open"] = row["open"] * 2.0
         row["adj_close"] = row["close"] * 2.0
     monkeypatch.setattr(H, "_panel_ohlc", lambda sym: series)
-    assert H._derive_panel_prices(fills) is None
-    assert all(f.get("entry_px") is None for f in fills)
+    summary = H._derive_panel_prices(fills)
+    assert summary and summary["convention"] == "open_to_close"
+    assert summary["n_derived"] == 30
+    assert summary["basis_tied"] == [{"convention": "adj_open_to_adj_close",
+                                     "price_multiple": 2.0}]
+    assert all(f.get("entry_px") is not None for f in fills)
 
 
 def test_identical_prices_from_two_conventions_is_not_ambiguous(monkeypatch):

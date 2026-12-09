@@ -321,6 +321,8 @@ def test_index_only_fetch_is_shallow(repositories, runner, monkeypatch):
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
 
     # The knob must actually reach git: two values, two different calls.
+    # The wrapper appends to one log, so clear it to read the second run alone.
+    calls.write_text("")
     result2, _, calls2 = runner(worker, SAFE_COMMIT_FETCH_DEPTH="2")
     assert result2.returncode == 0, result2.stdout + result2.stderr
     fetch2 = [line for line in calls2.read_text().splitlines() if line.startswith("fetch")]
