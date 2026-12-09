@@ -12,7 +12,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # 2026-11-16 least-privilege (S3 batch): explicit token scopes
 permissions:
@@ -21,15 +21,20 @@ permissions:
 jobs:
   scan-and-track:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
     #  Step 1: Scan for new winners 
     - name: Scan 600+ crypto pairs
-      continue-on-error: true
+      env:
+        # CRYPTO_SCAN_KEY secret only (no literal fallback — Gitleaks flags
+        # literals in diffs). Owner must set the secret + rotate server-side
+        # before merge; until then Scan fails loud by design (exit 1 below).
+        CRYPTO_SCAN_KEY: ${{ secrets.CRYPTO_SCAN_KEY }}
       run: |
+        set -o pipefail
         echo "=== Scanning Crypto.com for momentum winners ==="
-        RESULT=$(curl -s --max-time 90 "https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=scan&key=cryptoscan2026") || true
+        RESULT=$(curl -s --max-time 90 "https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=scan&key=$CRYPTO_SCAN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -45,16 +50,22 @@ jobs:
                     print(f'  {pair:12s} score={w.get(\"score\",0):3d} {w.get(\"verdict\",\"?\")} +{w.get(\"chg_24h\",0):.1f}% 24h  vol=\${w.get(\"vol_usd\",0)/1000:.0f}K')
             else:
                 print(f'Error: {d.get(\"error\",\"unknown\")}')
-        except:
-            print('Parse error')
-        " || echo "Scan: $RESULT"
+                sys.exit(1)
+        except SystemExit:
+            raise
+        except Exception:
+            print('Parse error: scan endpoint returned no/invalid JSON')
+            sys.exit(1)
+        "
 
     #  Step 2: Resolve past winners (check if they actually went up) 
     - name: Resolve past signals
       continue-on-error: true
+      env:
+        CRYPTO_SCAN_KEY: ${{ secrets.CRYPTO_SCAN_KEY }}
       run: |
         echo "=== Resolving past winner signals (4h+ old) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=resolve&key=cryptoscan2026") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=resolve&key=$CRYPTO_SCAN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
