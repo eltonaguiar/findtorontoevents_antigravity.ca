@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # Shallow-ish: enough history for the commit-step rebase onto
           # recent origin/main. fetch-depth: 0 (full history) on this
@@ -53,7 +53,7 @@ jobs:
           fetch-depth: 100
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -137,7 +137,7 @@ jobs:
     needs: etf-scan
     if: ${{ always() }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # Shallow-ish: enough history for the commit-step rebase onto
           # recent origin/main. fetch-depth: 0 (full history) on this
@@ -145,7 +145,7 @@ jobs:
           fetch-depth: 100
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'

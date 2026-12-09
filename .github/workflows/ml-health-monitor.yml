@@ -1,8 +1,11 @@
 name: ML System Health Monitor
 on:
   schedule:
-    - cron: '23 */6 * * *'
+    - cron: '3 */6 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,8 +16,8 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'

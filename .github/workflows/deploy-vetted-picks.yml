@@ -6,6 +6,9 @@ on:
     # Run every 4 hours at minute 15
     - cron: '44 */4 * * *'
 
+permissions:
+  contents: read
+
 env:
   PYTHONUNBUFFERED: 1
 
@@ -25,14 +28,14 @@ jobs:
     steps:
       # Need full history for tracker persistence
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
           filter: blob:none
       
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'

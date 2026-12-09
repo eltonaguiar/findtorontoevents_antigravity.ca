@@ -1,8 +1,19 @@
 # Manual Discord channel clear (workflow_dispatch only — no cron).
-# Honest-red on Discord 403 is intentional: the bot often can *post* via webhook
-# but lacks MANAGE_MESSAGES to delete. That grant is external (Discord channel
-# Permissions → bot role → Manage Messages). Repo/CI cannot grant it. Do not
-# soft-green or skip-gate this; digests should see ::error naming MANAGE_MESSAGES.
+#
+# OWNER ACTION REQUIRED when the bot lacks MANAGE_MESSAGES on the target channel.
+# That grant is external (Discord: channel -> Edit Channel -> Permissions -> bot
+# role -> Manage Messages) and repo/CI cannot make it.
+#
+# History: this job used to stay deliberately red on that 403 ("honest red", see
+# runs 45875893722 and 48072975550) so digests would see ::error naming
+# MANAGE_MESSAGES. A permanent red that only the server owner can clear is noise,
+# not signal, so as of 2026-12-08 the run preflights the bot's *computed* channel
+# permissions (GET /channels/{id} -> permissions) before touching anything:
+#   * MANAGE_MESSAGES present  -> delete, and fail honestly on any real error
+#   * MANAGE_MESSAGES absent   -> skip the destructive step, finish green with a
+#                                 ::warning title=OWNER_ACTION_REQUIRED plus a
+#                                 step summary naming the exact grant
+#   * probe itself broken      -> red (a tooling failure must not be hidden)
 name: Clear Channel Command
 
 on:
@@ -24,6 +35,14 @@ on:
         required: false
         default: '100'
         type: string
+      dry_run:
+        description: 'Probe only - report the bot permissions, delete nothing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
 
 env:
   PYTHONUNBUFFERED: 1
@@ -37,22 +56,47 @@ jobs:
   clear-channel:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
-    
+
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
-      
+        uses: actions/checkout@v7
+
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
-      
+
       - name: Install dependencies
         run: |
           pip install requests
-      
+
+      - name: Preflight - bot permission probe (read-only)
+        id: preflight
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
+          DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
+          DISCORD_GENERAL: ${{ secrets.DISCORD_GENERAL }}
+          DISCORD_NOTIFICATIONS: ${{ secrets.DISCORD_NOTIFICATIONS }}
+          DISCORD_SANDBOX: ${{ secrets.DISCORD_SANDBOX }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          set -uo pipefail
+          python signal_aggregator/clear_channel_command.py --probe-permissions "${{ github.event.inputs.channel }}" | tee probe.txt
+          get() { grep -E "^$1=" probe.txt | tail -1 | cut -d= -f2- ; }
+          status="$(get PROBE_STATUS)"
+          perms="$(get PERM_MANAGE_MESSAGES)"
+          {
+            echo "status=${status}"
+            echo "manage_messages=${perms}"
+            echo "channel_id=$(get PROBE_CHANNEL_ID)"
+            echo "detail=$(get PROBE_DETAIL)"
+          } >> "$GITHUB_OUTPUT"
+          echo "probe: status=${status} manage_messages=${perms}"
+
       - name: Clear Channel
+        if: steps.preflight.outputs.status == 'ok' && steps.preflight.outputs.manage_messages != 'false' && !inputs.dry_run
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
@@ -63,19 +107,52 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
-      
+
+      - name: Dry run - deletions skipped
+        if: inputs.dry_run && steps.preflight.outputs.manage_messages != 'false'
+        run: |
+          echo "::notice title=DRY_RUN::clear-channel-command: probe says the bot may delete in #${{ github.event.inputs.channel }} (MANAGE_MESSAGES=${{ steps.preflight.outputs.manage_messages }}); deletion skipped because dry_run=true."
+          {
+            echo "### clear-channel-command - dry run (nothing deleted)"
+            echo ""
+            echo "Probe: \`${{ steps.preflight.outputs.detail }}\`"
+            echo ""
+            echo "Re-dispatch with dry_run=false to actually clear the channel."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Permission probe failed (tooling error)
+        if: steps.preflight.outputs.status != 'ok'
+        run: |
+          echo "::error::clear-channel-command: permission probe failed - ${{ steps.preflight.outputs.detail }} (token/webhook/API problem, not a Discord grant). Run is red on purpose so the broken probe is not mistaken for an owner action."
+          exit 1
+
+      - name: Owner action required (Discord permission)
+        if: steps.preflight.outputs.manage_messages == 'false'
+        run: |
+          echo "::warning title=OWNER_ACTION_REQUIRED::clear-channel-command: bot lacks MANAGE_MESSAGES on #${{ github.event.inputs.channel }} (channel ${{ steps.preflight.outputs.channel_id }}) - nothing was deleted. Grant it in Discord: channel -> Edit Channel -> Permissions -> bot role -> Manage Messages, then re-dispatch."
+          {
+            echo "### clear-channel-command - OWNER_ACTION_REQUIRED"
+            echo ""
+            echo "Nothing was deleted: the bot's computed permissions on the target channel **exclude MANAGE_MESSAGES**."
+            echo ""
+            echo "| field | value |"
+            echo "| --- | --- |"
+            echo "| channel | \`#${{ github.event.inputs.channel }}\` |"
+            echo "| channel id | \`${{ steps.preflight.outputs.channel_id }}\` |"
+            echo "| probe | \`${{ steps.preflight.outputs.detail }}\` |"
+            echo ""
+            echo "**Fix (Discord UI, server owner only):** channel -> Edit Channel -> Permissions -> bot role -> **Manage Messages** -> Save. Repo/CI cannot grant Discord permissions."
+            echo ""
+            echo "Priors: run \`45875893722\` (403 bulk-delete 0/100) and run \`48072975550\`."
+            echo ""
+            echo "This run is green-with-warning by design (2026-12-08): the blocker is external and re-dispatching after the grant verifies the fix."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Log result
         if: always()
         run: |
           echo "Clear channel command completed at $(date -u +"%Y-%m-%d %H:%M UTC")"
-          if [ "${{ job.status }}" != "success" ]; then
-            echo "::error::clear-channel-command job failed — if the Clear Channel step hit Discord 403, grant MANAGE_MESSAGES to the bot on the target channel (Discord UI). Repo cannot grant Discord permissions."
-            {
-              echo "### clear-channel-command — operator handoff"
-              echo ""
-              echo "- External: Discord bot role needs **Manage Messages** on the target channel."
-              echo "- Prior evidence: run \`45875893722\` — \`#freshpicks\` channel \`1476311595977150779\` returned 403 on bulk-delete (0/100 deleted)."
-              echo "- Repo/CI cannot grant Discord perms; re-dispatch after the grant."
-            } >> "$GITHUB_STEP_SUMMARY"
+          echo "preflight status=${{ steps.preflight.outputs.status }} manage_messages=${{ steps.preflight.outputs.manage_messages }} dry_run=${{ inputs.dry_run }}"
+          if [ "${{ job.status }}" = "failure" ]; then
+            echo "::error::clear-channel-command job failed — see the failing step above (the permission preflight only skips when MANAGE_MESSAGES is provably absent; everything else fails honestly)."
           fi
-

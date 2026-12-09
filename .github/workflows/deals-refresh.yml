@@ -8,6 +8,9 @@ on:
     - cron: '41 14 1 * *'
   workflow_dispatch:  # Allow manual trigger
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

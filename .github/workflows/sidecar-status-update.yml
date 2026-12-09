@@ -12,11 +12,7 @@ run-name: "${{ github.workflow }} · ${{ github.event_name }} · ${{ github.sha 
 
 on:
   schedule:
-    # 2026-12-08 schedule hygiene: was :32, the most colliding minute (8
-    # hourly+ entries). Phase is arbitrary after the crc32 stagger; :47 is
-    # a low-load minute. Frequency unchanged. (The header comment's ":07"
-    # predates the crc32 stagger and was already stale.)
-    - cron: '47 */4 * * *'
+    - cron: '5 */4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -33,13 +29,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'

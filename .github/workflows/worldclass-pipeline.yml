@@ -23,6 +23,9 @@ on:
           - 'validate'
           - 'meta'
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -40,8 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -79,8 +82,8 @@ jobs:
     timeout-minutes: 15
     needs: regime
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -118,8 +121,8 @@ jobs:
     timeout-minutes: 10
     needs: [regime, alphas]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -148,8 +151,8 @@ jobs:
     timeout-minutes: 20
     needs: [regime, bundles]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -298,8 +301,8 @@ jobs:
       github.event.inputs.steps == 'meta'
 
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'

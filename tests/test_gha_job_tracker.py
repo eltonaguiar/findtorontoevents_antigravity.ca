@@ -127,3 +127,42 @@ def test_fail_then_pass_is_detected():
     assert fail_then_pass({1: 0, 2: 1}, "failure") is False
     # Single attempt that failed: not fail-then-pass.
     assert fail_then_pass({1: 1}, "success") is False
+
+
+def test_ansi_coloured_comment_is_not_a_finding():
+    """GitHub colourises echoed shell, so the `#` sat behind an ANSI escape.
+
+    Every colourised comment line became a finding:
+      mysql-trading-sync     `# ModuleNotFoundError when run by path ...`
+      deploy-riseoftheclaw   `# On API error (e.g. 403 rate limit / 5xx) ...`
+    23 such rows were live before the escape was stripped.
+    """
+    esc = "\x1b[36;1m"
+    line = ("2026-12-07T23:59:45.4969281Z " + esc
+            + "  # ModuleNotFoundError when run by path (its own sys.path.insert is at")
+    assert useful_line(line) is False
+    assert "module_not_found" not in mine_log(line)
+
+    coloured_error = ("2026-12-07T23:59:45.4969281Z " + esc
+                      + "No module named 'fredapi'")
+    hits = mine_log(coloured_error)
+    assert hits["module_not_found"] == ["2026-12-07T23:59:45.4969281Z No module named 'fredapi'"]
+
+
+def test_masked_step_count_reads_the_compact_key():
+    """Stored steps are {"n", "c"}, not {"name", "conclusion"}.
+
+    Reading `.get("conclusion")` off the stored shape is always None, which kept
+    masked_step_failures at 0 for every job in the database.
+    """
+    from tools.gha_job_tracker import masked_step_count
+
+    steps = [{"n": "Checkout", "c": "success"}, {"n": "Scan", "c": "failure"}]
+    assert masked_step_count(steps, "success", 1, 1) == 1
+    # API shape still works, in case a caller passes raw jobs.
+    assert masked_step_count([{"name": "Scan", "conclusion": "failure"}],
+                             "success", 1, 1) == 1
+    # A failed job is not a *masked* failure.
+    assert masked_step_count(steps, "failure", 1, 1) == 0
+    # A step that failed in a superseded attempt is a flake, not a mask.
+    assert masked_step_count(steps, "success", 1, 2) == 0

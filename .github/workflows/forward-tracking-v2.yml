@@ -2,7 +2,7 @@ name: Forward Trade Tracking v2
 
 on:
   schedule:
-    - cron: '28 * * * *'  # Every hour
+    - cron: '30 * * * *'  # Every hour
   workflow_dispatch:
 
 permissions:
@@ -20,12 +20,12 @@ jobs:
     timeout-minutes: 30
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         token: ${{ secrets.GH_PAT || github.token }}
       
     - name: Set up Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v7
       with:
         update-environment: true
         python-version: '3.11'

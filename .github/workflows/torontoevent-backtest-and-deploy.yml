@@ -44,7 +44,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -54,14 +54,17 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
 
       - name: Install dependencies
         run: |
-          pip install yfinance pandas numpy "ccxt>=4.3.80,<4.4" requests statsmodels
+          # scikit-learn: ml_signal_ranker trains the RandomForest ranker; without it
+          # every run logged "RF training failed: No module named 'sklearn'" and fell
+          # back to heuristic weights (24 findings/48h).
+          pip install yfinance pandas numpy "ccxt>=4.3.80,<4.4" requests statsmodels scikit-learn joblib
 
       - name: Run Tier 1 backtests
         # Daily 06:00 run only. dow/hour come from the resolver, so shifting the
