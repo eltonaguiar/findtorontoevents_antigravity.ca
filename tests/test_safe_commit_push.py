@@ -90,6 +90,12 @@ fi
 # Simulate a server that refuses `--filter=blob:none`, so the helper's full-fetch
 # fallback runs. `x=$(cmd)` under `set -e` aborts on cmd's status: a refused fetch
 # used to kill the script here instead of falling back and retrying.
+# Simulate a ref that does not exist on the remote: `git fetch` answers this with
+# rc 128 and "fatal: couldn't find remote ref <branch>", never a recoverable state.
+if [ "$1" = fetch ] && [ -n "${FETCH_REJECT_MESSAGE:-}" ]; then
+    printf '%s\\n' "$FETCH_REJECT_MESSAGE" >&2
+    exit 128
+fi
 if [ "$1" = fetch ] && printf '%s' "$*" | grep -q -- '--filter=blob:none' && [ "${FAIL_BLOBLESS:-0}" = 1 ]; then
     if [ ! -f "$BLOBLESS_FAILED" ]; then
         : > "$BLOBLESS_FAILED"
@@ -411,3 +417,47 @@ def test_pull_request_event_does_not_target_the_merge_ref(repositories, runner, 
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
     assert git(remote, "rev-parse", "refs/heads/feature") == feature_before
     assert git(remote, "rev-parse", "refs/heads/main") != main_before
+
+
+# --- a target ref that does not exist must not consume the budget ---------
+# strategy-exploration run 48309938625 (2026-12-09) was dispatched from PR #1790's
+# branch; the branch was deleted when the PR merged mid-run, so all 8 index-only
+# attempts died on `fatal: couldn't find remote ref` and 186 s of the 900 s budget
+# was spent re-asking a question the remote had already answered.
+
+
+def test_missing_target_branch_aborts_before_any_attempt(repositories, runner, monkeypatch):
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+    main_before = git(remote, "rev-parse", "main")
+
+    result, pushes, _ = runner(
+        worker, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME="deleted-branch",
+    )
+
+    assert result.returncode != 0
+    assert pushes == 0, "a ref that cannot exist must not be pushed to at all"
+    assert "has no branch 'deleted-branch'" in result.stdout
+    assert "Index-only push attempt" not in result.stdout, result.stdout
+    assert "non-retryable" in result.stdout
+    assert git(remote, "rev-parse", "main") == main_before
+
+
+def test_deleted_target_ref_stops_after_one_attempt(repositories, runner, monkeypatch):
+    """rc=128 "couldn't find remote ref" is final, not a lost race to back off from."""
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+    main_before = git(remote, "rev-parse", "main")
+
+    result, pushes, _ = runner(
+        worker, FETCH_REJECT_MESSAGE="fatal: couldn't find remote ref main",
+    )
+
+    assert result.returncode != 0
+    assert pushes == 0
+    assert result.stdout.count("Index-only push attempt") == 1, (
+        "the helper must not retry a ref the remote says does not exist"
+    )
+    assert "non-retryable" in result.stdout
+    assert "All " not in result.stdout
+    assert git(remote, "rev-parse", "main") == main_before

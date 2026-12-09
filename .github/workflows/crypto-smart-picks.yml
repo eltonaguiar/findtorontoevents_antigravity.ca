@@ -73,6 +73,9 @@ jobs:
         env:
           GITHUB_ACTIONS: "true"
 
+      - name: Install fetcher deps
+        run: pip install requests
+
       - name: Refresh CoinGecko ADV cache
         if: steps.mode.outputs.run_scan == 'true'
         env:

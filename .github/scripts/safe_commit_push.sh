@@ -188,7 +188,34 @@ _run_capped() {
 # publish for the whole 480 s budget. A blobless fetch of the same gap is ~1.8 MB
 # and returns in about a second (see the index-only notes above); the rebase it
 # feeds is LOCAL work bounded by GIT_LOCAL_TIMEOUT.
+# --- A target ref that cannot exist ----------------------------------------
+# A workflow_dispatch run pushes to the branch it was started from. When that
+# branch is deleted while the job runs - a PR branch merged and cleaned up - every
+# retry gets the same unanswerable answer:
+#   fatal: couldn't find remote ref fix/gha-strategy-push-retries   (rc 128)
+# On strategy-exploration run 48309938625 (2026-12-09) that burned all 8 index-only
+# attempts and 186 s of a 900 s budget re-asking it. `ls-remote --exit-code`
+# separates the two cases: rc 2 = no such ref (permanent), rc 128 = transport or
+# auth problem (worth retrying). One round trip, so it is cheap to re-check.
+_target_branch_missing() {
+    local _rc=0
+    timeout -k 10 "${GIT_NET_TIMEOUT}" git ls-remote --exit-code --heads origin \
+        "refs/heads/${TARGET_BRANCH}" >/dev/null 2>&1 || _rc=$?
+    [ "$_rc" -eq 2 ]
+}
+
+# Same fact, read off a git command's own output (fetch/push already told us).
+_is_missing_ref_error() {
+    printf '%s' "${1:-}" | grep -qiE "couldn't find remote ref|remote ref does not exist|Repository not found|not our ref|no such remote branch"
+}
+
 _integrate_remote() {
+    # Deleted mid-run: nothing below can succeed, so stop instead of paying for
+    # three capped network strategies on every remaining attempt.
+    if _target_branch_missing; then
+        echo "::error::origin has no branch '${TARGET_BRANCH}' - the ref this run pushes to was deleted; aborting without retrying (non-retryable)"
+        exit 1
+    fi
     local _t0 _rc
     _t0=$(date +%s)
     _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" && return 0
@@ -253,6 +280,15 @@ _remote_has_head() {
 # Semantics match the -X ours merge it replaces: caller-owned paths win, every
 # other path keeps origin's content. A file deleted from disk is left at
 # origin's version, so this mode is for producers that only add or modify.
+# Fail fast when the target branch never existed on this remote (SAFE_PUSH_BRANCH
+# typo, or a dispatch from a branch that was already deleted). main is the default
+# and not worth the round trip; _integrate_remote also re-checks per attempt for the
+# branch-deleted-mid-run case.
+if [ "$TARGET_BRANCH" != "main" ] && _target_branch_missing; then
+    echo "::error::origin has no branch '${TARGET_BRANCH}' - cannot push to a ref that does not exist; aborting without retrying (non-retryable)"
+    exit 1
+fi
+
 if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
     _idx_file=$(mktemp "${TMPDIR:-/tmp}/safe-commit-index.XXXXXX") || {
         echo "::error::could not create a temporary index file"; exit 1;
@@ -308,6 +344,12 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             printf '%s\n' "$_fetch_out" | _sanitize
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
+            # A missing ref is final: attempt 2 asks the same question and gets the
+            # same rc 128. Only transport/auth failures deserve the backoff.
+            if _is_missing_ref_error "$_fetch_out"; then
+                echo "::error::origin/${TARGET_BRANCH} does not exist (${_fetch_mode}, rc=${_fetch_rc}) - aborting without retrying (non-retryable)"
+                exit 1
+            fi
             echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
             _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
             continue
@@ -532,6 +574,13 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             exit 0
         fi
         echo "::warning::Push returned success but origin/${TARGET_BRANCH} does not contain local HEAD — retrying"
+    fi
+
+    # A deleted target ref is not a race: the next attempt cannot succeed, so do
+    # not spend the remaining budget on it.
+    if _is_missing_ref_error "$push_output"; then
+        echo "ERROR: origin/${TARGET_BRANCH} does not exist - aborting (no retry)"
+        exit 1
     fi
 
     # Ref-lock/non-fast-forward races are retryable, even when a SHA contains

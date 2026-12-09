@@ -37,7 +37,6 @@ WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 GATED = {
     "meme-scanner-v2.yml",         # scan / monitor / resolve, each on its own cron
     "asterdex-paper-trading.yml",  # trade skipped on the midnight cron by design
-    "kimi-feb172026-live.yml",     # modes resolved via _schedule-fields.yml
     "master-automation-scheduler.yml",
     "backtest-and-deploy.yml",
     "torontoevent-backtest-and-deploy.yml",
