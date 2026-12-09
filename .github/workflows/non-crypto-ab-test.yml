@@ -3,7 +3,7 @@ name: Non-Crypto A/B Portfolio Tracker
 on:
   schedule:
     # Every 6 hours: 09:30, 15:30 ET (roughly market hours) + 2 off-hours
-    - cron: '14 13 * * 1-5' # 09:30 ET (13:30 UTC)
+    - cron: '1 13 * * 1-5' # 09:30 ET (13:30 UTC)
     - cron: '14 19 * * 1-5' # 15:30 ET (19:30 UTC)
     - cron: '14 1 * * 1-5' # 21:30 ET prev day (01:30 UTC) off-hours, skipped by code
     - cron: '14 7 * * 1-5' # 03:30 ET (07:30 UTC) off-hours, skipped by code
@@ -62,7 +62,6 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m "Auto-update non-crypto A/B test $(date -u +%Y-%m-%d\ %H:%M) UTC [skip ci]"
-            git pull --rebase origin main
             bash .github/scripts/safe_push.sh
           fi
 
