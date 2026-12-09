@@ -355,6 +355,40 @@ _report_failure() {
   exit 1
 }
 
+# --- partial-clone promisor recovery ----------------------------------------
+# A promisor gap is not a competitor and is not retryable as written: the object
+# git needs to compute a merge base is gone from the remote (`upload-pack: not
+# our ref <sha>` paired with `could not fetch <sha> from promisor remote`), so
+# every attempt re-issues the same impossible fetch and the payload never lands.
+# Production case: audit-dashboard run 48269989336, 2026-12-09T11:38:46Z —
+# "Commit updated data" failed and 41 downstream steps were skipped, leaving the
+# live site on stale data even though the payload had been built successfully.
+#
+# A depth-1 fetch never walks history, so it needs no missing object. Merging
+# FETCH_HEAD still records the live tip as a parent, so the push stays a
+# fast-forward; blobs for files we touch are already in the working tree.
+_shallow_merge_fallback() {
+  local out rc
+  echo "promisor gap: retrying the merge with a depth-1 fetch (no history walk)"
+  out=$(_run_git_with_timeout "$GIT_NET_TIMEOUT" fetch --quiet --no-tags \
+    --no-recurse-submodules --depth=1 origin "$BRANCH" 2>&1)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out" | _sanitize
+    echo "::warning::depth-1 fetch failed too; this promisor gap is not recoverable in this clone"
+    return 1
+  fi
+  out=$(_run_git_with_timeout "$GIT_PULL_TIMEOUT" merge --no-edit -X ours FETCH_HEAD 2>&1)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out" | _sanitize
+    git merge --abort >/dev/null 2>&1 || true
+    echo "::warning::depth-1 merge failed; falling back to the normal retry schedule"
+    return 1
+  fi
+  return 0
+}
+
 if [ "${1:-}" = "--print-schedule" ]; then
   for i in "${!_SCHEDULE[@]}"; do
     _jittered_delay "${_SCHEDULE[$i]}"
@@ -389,11 +423,22 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
     git merge --abort >/dev/null 2>&1 || true
     _all_output="${_all_output}${merge_output}"$'\n'
     merge_class=$(_classify_merge_error <<< "$merge_output")
-    _STATS_MERGE_FAILURES=$(( _STATS_MERGE_FAILURES + 1 ))
-    _bump_merge_cause "$merge_class"
     merge_detail=$(printf '%s\n' "$merge_output" | grep -m1 -E 'fatal:|error:' | cut -c1-160 || true)
-    echo "::warning::merge with origin/${BRANCH} failed on attempt ${attempt} (${merge_class})"
-  else
+    # A promisor gap is recoverable in-place; every other merge failure is not.
+    # Retrying it unchanged just re-issues the impossible fetch four times.
+    if [ "$merge_class" = "partial-clone-promisor" ] && _shallow_merge_fallback; then
+      echo "Recovered from the promisor gap on attempt ${attempt}: merged origin/${BRANCH} via a depth-1 fetch"
+      merge_rc=0
+      merge_class=""
+      merge_detail=""
+    else
+      _STATS_MERGE_FAILURES=$(( _STATS_MERGE_FAILURES + 1 ))
+      _bump_merge_cause "$merge_class"
+      echo "::warning::merge with origin/${BRANCH} failed on attempt ${attempt} (${merge_class})"
+    fi
+  fi
+
+  if [ "$merge_rc" -eq 0 ]; then
     if [ -n "$POST_MERGE_HOOK" ]; then
       _hook_rc=0
       bash "$POST_MERGE_HOOK" "$attempt" || _hook_rc=$?
