@@ -23,7 +23,20 @@ name: Conflict Marker Check
       - '*.yml'
       - '*.md'
       - '!docs/**'
+  # 2026-12-09: the same measurement the '*.json' note above records - 99 of the last 100
+  # runs were pull_request and 1 push - because the PR side, where the volume is, had no
+  # path filter. These are the exact extensions the grep below scans, so a PR touching none
+  # of them cannot produce a different verdict. 733 runs / 753 min in the usage window.
   pull_request:
+    paths:
+      - '*.py'
+      - '*.php'
+      - '*.js'
+      - '*.json'
+      - '*.yaml'
+      - '*.yml'
+      - '*.md'
+      - '!docs/**'
   workflow_dispatch:
 
 # Storm-commit repo: a newer push supersedes the in-flight check run.

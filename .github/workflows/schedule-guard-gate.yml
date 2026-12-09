@@ -11,7 +11,17 @@ name: Schedule Guard Gate
 # so a guard that fails this gate is the same guard the audit reports.
 
 on:
+  # 2026-12-09: the PR side carried no path filter while push already did, so this gate
+  # ran on every pull request - 248 runs / 528 min in the usage window, at ~2.1 min each.
+  # It lints schedule guards with `--root .`, so its verdict is a function of workflow
+  # files plus the three script/test files below and nothing else. Mirroring the push
+  # filter cannot change a verdict the diff cannot influence.
   pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'scripts/schedule_fields.py'
+      - 'scripts/schedule_guard_lint.py'
+      - 'tests/test_schedule_guard_invariant.py'
   push:
     branches: [main]
     paths:
