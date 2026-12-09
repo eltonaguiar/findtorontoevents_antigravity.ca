@@ -1141,7 +1141,14 @@ jobs:
       # reject the whole document, so the panel shows "no data" on an HTTP-200 file
       # that has a healthy byte count. Rewrite non-finite floats to null first, then
       # assert every sidecar is browser-parseable before publishing.
+      # 2026-12-09: `if: always()` is load-bearing. Without it this guard is auto-skipped whenever any
+      # earlier step fails - and the FTP deploy below runs on `if: always() &&
+      # steps.recording_stamps.outcome != 'failure'`, where a SKIPPED step is not a failure. So a failed
+      # step upstream silently converted both content guards into no-ops and the deploy published anyway:
+      # in run 48269989336 'Commit updated data' failed at 11:38:04 and the deploy started 11:39:17 without
+      # either guard having run. Same class as the 2026-04-27 fix on the deploy itself, one layer up.
       - name: Enforce strict JSON on audit data sidecars
+        if: always()
         run: |
           python3 tools/sanitize_audit_json.py --report
           python3 tools/sanitize_audit_json.py --check
@@ -1154,8 +1161,15 @@ jobs:
       # (strategy-exploration.yml) so a future-dated vintage cannot reach the hub,
       # the page or the payload. It runs before the FTP deploy, and the deploy's
       # condition below refuses to publish when this step failed.
+      #
+      # 2026-12-09: that guarantee needed `if: always()`. A step with no condition is skipped the moment
+      # anything earlier fails, and the deploy condition reads `steps.recording_stamps.outcome !=
+      # 'failure'` - skipped passes that test. So the one case the gate exists for (a run that has already
+      # gone wrong) was the case where it did not run and could not veto the publish. Live evidence: run
+      # 48269989336, 'Commit updated data' failed 11:38:04, this step skipped, deploy started 11:39:17.
       - id: recording_stamps
         name: Reject future recording-time (vintage/provenance) stamps
+        if: always()
         run: |
           python3 tools/check_recording_stamps.py \
             --payload audit_dashboard/data/dashboard_data.json \
