@@ -168,6 +168,9 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
+          # combined_confidence_strategy fetches the DXY regime via yfinance; it is not
+          # installed until a later step, so the gate was logged "disabled" every run.
+          pip install -q yfinance || echo "::warning::yfinance install failed - combined_confidence DXY gate will be disabled"
           python copy_trader_intel/polymarket_scraper.py || echo "::warning::Polymarket wallet scan failed (non-fatal — output stale until next green run)"
           python alpha_engine/polymarket_signals.py || echo "::warning::Polymarket reverse-engineering failed (non-fatal — output stale until next green run)"
           python alpha_engine/kalshi_signals.py || echo "::warning::Kalshi scan failed (non-fatal — output stale until next green run)"
