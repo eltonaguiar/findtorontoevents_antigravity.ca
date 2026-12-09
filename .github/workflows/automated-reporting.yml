@@ -32,6 +32,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+<<<<<<< HEAD
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
   schedule-fields:
@@ -41,19 +42,30 @@ jobs:
 
   generate-report:
     needs: [schedule-fields]
+=======
+  generate-report:
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 0 # Full history for analysis
           filter: blob:none
       
       - name: Setup Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
@@ -65,11 +77,17 @@ jobs:
       - name: Determine report type
         id: report-type
         run: |
+<<<<<<< HEAD
           # Weekly = Monday 09:xx run. Branch on parsed fields: a minute shift
           # (the crons are at :40, not :00) cannot disable this branch.
           if [ "${{ github.event.inputs.report_type }}" != "" ]; then
             echo "type=${{ github.event.inputs.report_type }}" >> $GITHUB_OUTPUT
           elif [ "${{ needs.schedule-fields.outputs.dow }}" = "1" ] && [ "${{ needs.schedule-fields.outputs.hour }}" = "9" ]; then
+=======
+          if [ "${{ github.event.inputs.report_type }}" != "" ]; then
+            echo "type=${{ github.event.inputs.report_type }}" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.schedule }}" == "0 9 * * 1" ]; then
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             echo "type=weekly" >> $GITHUB_OUTPUT
           else
             echo "type=daily" >> $GITHUB_OUTPUT

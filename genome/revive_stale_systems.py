@@ -704,6 +704,7 @@ def main() -> int:
     print(f"Threshold: {args.stale_days} days | Mutations/parent: {args.mutations_per}")
     print("=" * 70)
 
+<<<<<<< HEAD
     # Lazy import: genome.revive_dormant_strategies imports helpers from this module,
     # so a top-level import here would be circular.
     from genome.revive_dormant_strategies import (
@@ -713,6 +714,8 @@ def main() -> int:
         OUTPUT_PATH as DORMANT_OUTPUT_PATH,
     )
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     stale = find_stale_systems(args.stale_days)
     dormant_candidates = []
     if args.include_dormant_strategies:
@@ -852,8 +855,12 @@ def main() -> int:
             limit=args.dormant_limit,
         )
         if dormant_revival_picks:
+<<<<<<< HEAD
             save_pick_file(DORMANT_OUTPUT_PATH, dormant_revival_picks, "genome_revival_dormant")
             dormant_output = DORMANT_OUTPUT_PATH
+=======
+            dormant_output = save_pick_file(DORMANT_OUTPUT_PATH, dormant_revival_picks, "genome_revival_dormant")
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             print(f"  Saved {len(dormant_revival_picks)} dormant-strategy picks -> {dormant_output}")
         revival_summary.extend(dormant_summary)
 

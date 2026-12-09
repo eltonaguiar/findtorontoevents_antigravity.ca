@@ -592,7 +592,10 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
                 continue
 
     new_picks: list[dict] = []
+<<<<<<< HEAD
     _stale_ids = 0  # ids discarded because they named a different symbol
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     stats: dict[str, dict[str, int]] = {}
     _capped_total = 0  # picks rejected by the per-symbol concurrency cap
 
@@ -724,6 +727,7 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
             normalized.setdefault("entry_time", _emit_ts)
             normalized.setdefault("timestamp", _emit_ts)
 
+<<<<<<< HEAD
             # Row identity (t_e3de3c8c): the id must name the symbol we are
             # emitting. A passthrough normalizer can keep an upstream id while
             # _normalize_symbol() rewrites the symbol (-USD -> USDT, or a
@@ -742,6 +746,8 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
                 except Exception:
                     pass
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             # Generate an ID if missing
             if not normalized.get("id"):
                 # Avoid nested-quote f-string syntax (Python 3.11 incompatible
@@ -766,9 +772,12 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
     total_filtered = sum(s["filtered"] for s in stats.values())
     total_dupes = sum(s["dupes"] for s in stats.values())
 
+<<<<<<< HEAD
     if _stale_ids:
         print(f"  [INTEGRATOR] Re-derived {_stale_ids} stale id(s) whose embedded "
               f"symbol disagreed with the pick's own symbol")
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     print(f"  [INTEGRATOR] Scanned {len(SOURCES)} sources: "
           f"{total_loaded} loaded, {total_passed} passed, "
           f"{total_filtered} filtered, {total_dupes} dupes")

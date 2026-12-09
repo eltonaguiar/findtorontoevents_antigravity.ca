@@ -18,6 +18,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+<<<<<<< HEAD
   # Writer: this run commits generated data. cancel-in-progress: false keeps a
   # RUNNING commit from being cut off mid-flight. It does NOT preserve a pending
   # run: the pending slot defaults to `queue: single`, so a newer trigger cancels
@@ -25,6 +26,9 @@ concurrency:
   # dropped). Accepted here because the replacement runs on a newer commit and
   # supersedes this one's output; add `queue: max` if every trigger must land.
   cancel-in-progress: false
+=======
+  cancel-in-progress: true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   track-predictions:
@@ -33,11 +37,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
+<<<<<<< HEAD
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - uses: actions/setup-python@v7
+=======
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+
+      - uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'

@@ -15,9 +15,13 @@ on:
 
 concurrency:
   group: etf-agent
+<<<<<<< HEAD
   # Do not cancel in progress: this job commits etf_picks.json at L173-178.
   # A cancelled mid-commit run leaves the ETF row stale until the next weekday tick.
   cancel-in-progress: false
+=======
+  cancel-in-progress: true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 permissions:
   contents: write
@@ -30,12 +34,20 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.12'
           update-environment: true

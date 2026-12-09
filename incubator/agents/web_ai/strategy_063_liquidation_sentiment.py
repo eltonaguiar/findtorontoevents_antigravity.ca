@@ -175,7 +175,11 @@ if __name__ == "__main__":
     long_liq.iloc[44] = 800  # Extreme long liquidations
     short_liq.iloc[44] = 50
     
+<<<<<<< HEAD
     strategy = Strategy063LiquidationSentiment()
+=======
+    strategy = LiquidationSentimentExtremeStrategy()
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     signals = strategy.generate_signals(data, long_liq, short_liq)
     print(f"Signals generated: {len(signals)}")
     for sig in signals:

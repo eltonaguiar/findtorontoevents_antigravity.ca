@@ -5,7 +5,11 @@ Analyzes events.json for data quality issues
 """
 
 import json
+<<<<<<< HEAD
 from datetime import datetime, timezone
+=======
+from datetime import datetime
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 from collections import defaultdict
 
 def load_events(filepath):
@@ -189,7 +193,11 @@ def generate_report(issues, total_events, output_path):
     """Generate markdown report"""
     with open(output_path, 'w', encoding='utf-8') as f:
         f.write('# Event Data Quality Report\n\n')
+<<<<<<< HEAD
         f.write(f'**Generated:** {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")}\n\n')
+=======
+        f.write(f'**Generated:** {datetime.now().strftime("%Y-%m-%d %H:%M:%S %Z")}\n\n')
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         f.write(f'**Total Events Analyzed:** {total_events}\n\n')
         f.write('## Summary\n\n')
         f.write(f'| Severity | Count |\n')

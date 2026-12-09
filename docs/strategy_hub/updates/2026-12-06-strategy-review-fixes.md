@@ -1,7 +1,10 @@
 # Strategy Hub Fixes — 2026-12-06 (cycle 1)
 
+<<<<<<< HEAD
 > **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority.
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 ## What was fixed: 8 source_doc validation errors → 0
 
 The hub's `validation_errors` list in `docs/strategy_hub/strategies_hub.json` carried 8

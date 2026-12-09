@@ -28,9 +28,13 @@ permissions:
 
 concurrency:
   group: baby-strat-forward-${{ github.event_name }}
+<<<<<<< HEAD
   # Push runs are not superseded: a cancelled forward-paper run leaves a hole in
   # the ledger and reports neither green nor red. Schedule runs queue too.
   cancel-in-progress: false
+=======
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   forward-monitor:
@@ -39,12 +43,20 @@ jobs:
 
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: "3.11"

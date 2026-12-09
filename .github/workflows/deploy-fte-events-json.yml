@@ -16,16 +16,20 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+<<<<<<< HEAD
   # This top-level group is constant per ref, so a second `workflow_run` trigger
   # (one per successful "Scrape events") replaced the pending one under the
   # default queue. queue: max: each refresh gets its own slot.
   queue: max
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   deploy:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
 
+<<<<<<< HEAD
     # Same concurrency key as index deploy — serialize FTP writes. Both STOR
     # next/events.json + last_update.json, so the sharing is deliberate.
     # queue: max — with the default `queue: single` a trigger arriving while a
@@ -38,6 +42,15 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+=======
+    # Same concurrency key as index deploy — serialize FTP writes.
+    concurrency:
+      group: fte-ftp-deploy
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           submodules: false
 

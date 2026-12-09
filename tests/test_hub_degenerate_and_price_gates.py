@@ -323,6 +323,7 @@ def test_reclassify_blocks_a_degenerate_row(panel):
     assert rows[0]["evidence"]["degenerate_ledger"]["distinct"] == 3
 
 
+<<<<<<< HEAD
 def test_reclassify_stamps_the_cost_disclosure_on_a_degenerate_row(panel, tmp_path):
     """The degenerate early exit used to skip evidence.cost_basis entirely.
 
@@ -357,6 +358,8 @@ def test_reclassify_stamps_the_cost_disclosure_on_a_degenerate_row(panel, tmp_pa
     assert rep["unverifiable"][0]["id"] == "PC-01"
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def test_reclassify_does_not_block_a_dense_row(panel):
     panel("SPY", [("2026-01-02", 100.0, 100.0, 100.0, 100.0, 100.0)])
     tr = []

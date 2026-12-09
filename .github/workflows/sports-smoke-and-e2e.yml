@@ -62,10 +62,17 @@ jobs:
     timeout-minutes: 6
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v7
+=======
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.11'
           update-environment: true
@@ -84,7 +91,11 @@ jobs:
           python3 -m pytest tests/test_sports_endpoints_smoke.py -v --tb=short
 
       - name: Setup Node + Playwright
+<<<<<<< HEAD
         uses: actions/setup-node@v7
+=======
+        uses: actions/setup-node@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           node-version: '20'
 
@@ -118,7 +129,11 @@ jobs:
 
       - name: Surface failure summary on PR comment
         if: failure() && github.event_name == 'pull_request'
+<<<<<<< HEAD
         uses: actions/github-script@v9
+=======
+        uses: actions/github-script@v8
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         env:
           LKG: ${{ steps.lkg.outputs.lkg }}
         with:
@@ -154,7 +169,11 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       - name: Compare git HEAD vs FTP production for sports files
         env:

@@ -20,6 +20,7 @@ name: CI Tests
       - 'alpha_engine/**/*.py'
       - 'audit_trail/*.py'
       - 'audit_trail/**/*.py'
+<<<<<<< HEAD
       # Any dashboard page or script, not just the two filenames that existed
       # when this filter was written: audit2.html and hc_filter.js were invisible
       # to this gate, so tests policing them never re-ran on their edits (t_87762ba5).
@@ -28,6 +29,10 @@ name: CI Tests
       # every one of those commits (the storm this filter exists to prevent).
       - 'audit_dashboard/*.html'
       - 'audit_dashboard/*.js'
+=======
+      - 'audit_dashboard/template.html'
+      - 'audit_dashboard/dashboard_enhancements.js'
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       - 'tests/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
@@ -58,6 +63,7 @@ name: CI Tests
       - 'alpha_engine/**/*.py'
       - 'audit_trail/*.py'
       - 'audit_trail/**/*.py'
+<<<<<<< HEAD
       # Any dashboard page or script, not just the two filenames that existed
       # when this filter was written: audit2.html and hc_filter.js were invisible
       # to this gate, so tests policing them never re-ran on their edits (t_87762ba5).
@@ -66,6 +72,10 @@ name: CI Tests
       # every one of those commits (the storm this filter exists to prevent).
       - 'audit_dashboard/*.html'
       - 'audit_dashboard/*.js'
+=======
+      - 'audit_dashboard/template.html'
+      - 'audit_dashboard/dashboard_enhancements.js'
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       - 'tests/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
@@ -92,6 +102,7 @@ permissions:
 
 # Storm-commit repo: a newer push supersedes the in-flight test run.
 concurrency:
+<<<<<<< HEAD
   # Push/PR: one slot per ref -- the newest run cancels whatever older/queued run
   # holds it (latest-commit-wins). Dispatch: keyed per sha so a manual
   # verification run can neither cancel a pending push run for the tip nor be
@@ -114,6 +125,14 @@ concurrency:
   # .github/actionlint.yaml in the same commit: tests/test_workflow_lint_gate.py
   # pins that exemption set to exactly the workflows that use the key.
   cancel-in-progress: true
+=======
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Supersede only on pull_request. On main this used to kill the in-flight
+  # suite whenever another commit landed, so a red main reported as
+  # "cancelled" instead of failing (4 of the last 20 runs). main runs now
+  # queue and are allowed to finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   test:
@@ -130,17 +149,29 @@ jobs:
 
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           submodules: false
 
       - name: Set up Python ${{ matrix.python-version }}
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Cache pip packages
+<<<<<<< HEAD
         uses: actions/cache@v6
+=======
+        uses: actions/cache@v5
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-ci-${{ matrix.python-version }}-${{ hashFiles('requirements.txt', 'alpha_engine/requirements.txt') }}
@@ -192,6 +223,7 @@ jobs:
         # artifact, and names the condition instead of masking it silently.
         continue-on-error: true
         run: |
+<<<<<<< HEAD
           # --github names every blocked row in its own annotation, and --report
           # keeps the machine-readable list as an artifact. Both are needed:
           # this step is report-only, so a reviewer without log access can
@@ -213,6 +245,16 @@ jobs:
           path: cost_basis_blocked_rows.json
           if-no-files-found: ignore
 
+=======
+          set +e
+          python tools/check_cost_basis.py
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::warning title=cost-basis::tools/check_cost_basis.py found rows whose published statistics are not on their declared cost basis. Regenerate the hub with tools/strategy_hub.py (this is the pre-fix artifact); the blocking gate runs on the published artifact in the review repo."
+          fi
+          exit 0
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       - name: Cost-basis acceptance tests
         run: python tests/test_cost_basis.py
 
@@ -322,6 +364,7 @@ jobs:
           # Skip comment/blank lines: the list keeps explanatory `#` comments, and
           # a bare `--deselect=# 2026-10-04: ...` would word-split into a stray
           # pytest path arg ("file or directory not found: 2026-10-04:").
+<<<<<<< HEAD
           # Issue #1564 item D: this file is written by the step above, so it is absent only
           # when that step failed or was skipped. Without this guard, grep prints
           # "No such file or directory", DESELECTS is empty, and the suite then runs the
@@ -337,6 +380,9 @@ jobs:
           # every run. The "Coverage ratchet" step below enforces "must not go
           # backwards" against ci/coverage_baseline.json instead. Do not put a comment
           # inside this backslash-continued command - it swallows the rest of the args.
+=======
+          DESELECTS=$(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*/--deselect=/' | tr '\n' ' ')
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           python -m pytest tests/ paper_trading/tests/ alpha_engine/tests/ tools/tests/ \
             -v \
             --tb=short \
@@ -346,11 +392,16 @@ jobs:
             --cov=alpha_engine --cov=audit_trail --cov=tools \
             --cov-report=xml:coverage.xml \
             --cov-report=term-missing:skip-covered \
+<<<<<<< HEAD
             --cov-fail-under=0 \
+=======
+            --cov-fail-under=10 \
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             --no-cov-on-fail \
             -m "not integration and not network" \
             $DESELECTS
 
+<<<<<<< HEAD
       - name: Coverage ratchet (gating)
         # Fails on a DROP against ci/coverage_baseline.json instead of on a constant
         # nobody can reach. Measured 2026-12-08 from main run 48098715352's artifact:
@@ -361,6 +412,8 @@ jobs:
           python3 tools/coverage_ratchet.py --xml coverage.xml \
             --baseline ci/coverage_baseline.json
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       - name: Known-drift tests (non-blocking visibility run)
         # Runs ONLY the quarantined tests so their status stays on the radar
         # without blocking merge protection. When a test here goes green,
@@ -368,12 +421,15 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
+<<<<<<< HEAD
           # This step is if:always(), so it can run after a failure that left no list.
           # Saying so beats an empty array and a silently skipped visibility run.
           if [ ! -s /tmp/known_drift_tests.txt ]; then
             echo "::notice::known-drift list absent — visibility run skipped (the gating step already reported why)"
             exit 0
           fi
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           mapfile -t DRIFT < <(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*//')
           # 2026-12-02: a payload-gated suite (module-level pytest.skip while
           # audit_dashboard/data/dashboard_data.json is absent — it is gitignored,

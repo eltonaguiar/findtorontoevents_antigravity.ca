@@ -112,7 +112,11 @@ if __name__ == "__main__":
     
     n = 50
     asset2 = [2000 + i * 10 + np.random.randn() * 30 for i in range(n)]
+<<<<<<< HEAD
     asset1 = [4000 + i * 20 + 2 * (a - 2000) + np.random.randn() * 50 for i, a in enumerate(asset2)]
+=======
+    asset1 = [4000 + i * 20 + 2 * (a - 2000) + np.random.randn() * 50 for a in asset2]
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     
     # Divergence
     asset1[-10:] = [a + 400 for a in asset1[-10:]]

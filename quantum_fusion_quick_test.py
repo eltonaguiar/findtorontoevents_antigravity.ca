@@ -132,8 +132,13 @@ def test_strategy_core_functionality():
         ml_score_ok = avg_ml_score >= 0.5
         balance_ok = balanced_signals >= total_tests * 0.6
 
+<<<<<<< HEAD
         print("\n✅ VALIDATION CHECKS:")
         print(f"   • Signals Generated: {'✅' if signals_ok else '❌'} ({avg_signals:.1f} >= 3)")
+=======
+        print("
+✅ VALIDATION CHECKS:"        print(f"   • Signals Generated: {'✅' if signals_ok else '❌'} ({avg_signals:.1f} >= 3)")
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         print(f"   • Confidence Level: {'✅' if confidence_ok else '❌'} ({avg_confidence:.3f} >= 0.7)")
         print(f"   • ML Score Quality: {'✅' if ml_score_ok else '❌'} ({avg_ml_score:.3f} >= 0.5)")
         print(f"   • Signal Balance: {'✅' if balance_ok else '❌'} ({balanced_signals}/{total_tests} balanced)")

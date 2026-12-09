@@ -13,6 +13,7 @@ permissions:
 
 concurrency:
   group: cross-system-signal-aggregator
+<<<<<<< HEAD
   # Writer: the scheduled run commits aggregated_picks.json. Cancelling a peer
   # mid-commit loses that data, so the running run must never be killed.
   # 2026-12-08 CORRECTION: "queue instead of keeping only the freshest run" was
@@ -23,6 +24,10 @@ concurrency:
   # guaranteed).
   cancel-in-progress: false
   queue: max
+=======
+  # Keep only the freshest scheduled run so a hung run does not block the pipeline.
+  cancel-in-progress: ${{ github.event_name == 'schedule' }}
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   aggregate:
@@ -30,7 +35,11 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -40,7 +49,11 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'

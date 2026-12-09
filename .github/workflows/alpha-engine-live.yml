@@ -36,6 +36,7 @@ concurrency:
   # cancelled by hourly trigger). Pick freshness loss (1h -> 2h) is acceptable
   # because Gainer Capture (15min) + Momentum Tracker (1h) refresh picks faster.
   # Phase B (delta-only MySQL sync) is a separate future PR.
+<<<<<<< HEAD
   # 2026-12-02: scheduled writer; never kill a run mid MySQL sync.
   # 2026-12-08: "queue instead" needed `queue: max`. cancel-in-progress: false
   # protects the RUNNING run only; the pending slot defaults to `single` and a
@@ -44,6 +45,9 @@ concurrency:
   # up to 100 pending, first-in-first-out by wait start (ordering not guaranteed).
   cancel-in-progress: false
   queue: max
+=======
+  cancel-in-progress: false  # 2026-12-02: scheduled writer; never kill a run mid MySQL sync. Queue instead.
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
@@ -64,9 +68,12 @@ jobs:
       # Add more keys here as they become available as GitHub secrets.
       FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
       FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+<<<<<<< HEAD
       # Explicit kill-switch: FRED_SKIP=1 (or the shared BOND_SKIP_FRED) turns
       # all FRED macro/bond fetches off without a code change.
       SKIP_FRED: ${{ vars.FRED_SKIP || vars.BOND_SKIP_FRED || '0' }}
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       # 2026-06-21: activate the rsi5070 forward-measurement shadow lane (PR #628). Tags
       # rsi5070-condition CRYPTO LONG picks (CRYPTO ∧ LONG ∧ 50≤RSI(14,1h)≤70 ∧ US session)
       # forward_test_only/_monitor_mode/_sizing_override=zero so they pass the CRYPTO-LONG
@@ -77,14 +84,22 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python (cloud)
         if: runner.os != 'Windows'
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
@@ -199,7 +214,11 @@ jobs:
       # updates/2026-05-02-48h-code-review.md.
       - name: Restore PEAD earnings cache
         if: steps.mode.outputs.mode != 'train-ml'
+<<<<<<< HEAD
         uses: actions/cache@v6
+=======
+        uses: actions/cache@v5
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           path: data/earnings/
           key: pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-${{ github.run_id }}
@@ -432,12 +451,20 @@ jobs:
           from elite_scorer import enrich_picks_with_elite_score
           from pathlib import Path
           import json
+<<<<<<< HEAD
           ap = Path('alpha_engine/data/active_picks.json')
+=======
+          ap = Path('data/active_picks.json')
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           data = json.loads(ap.read_text())
           picks = data if isinstance(data, list) else data.get('picks', [])
           unscored = sum(1 for p in picks if not p.get('elite_score'))
           print(f'[ELITE] {unscored}/{len(picks)} picks need scoring')
+<<<<<<< HEAD
           enrich_picks_with_elite_score(picks, 'alpha_engine/data')
+=======
+          enrich_picks_with_elite_score(picks, 'data')
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           if isinstance(data, dict):
               data['picks'] = picks
           else:
@@ -455,7 +482,11 @@ jobs:
           python -c "
           import json, urllib.request
           from pathlib import Path
+<<<<<<< HEAD
           ap = Path('alpha_engine/data/active_picks.json')
+=======
+          ap = Path('data/active_picks.json')
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           data = json.loads(ap.read_text())
           picks = data if isinstance(data, list) else data.get('picks', [])
           # Load regime
@@ -568,7 +599,11 @@ jobs:
           python -c "
           from pathlib import Path
           import json
+<<<<<<< HEAD
           ap = Path('alpha_engine/data/active_picks.json')
+=======
+          ap = Path('data/active_picks.json')
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           data = json.loads(ap.read_text())
           picks = data if isinstance(data, list) else data.get('picks', [])
           penalized = 0
@@ -989,7 +1024,11 @@ jobs:
           python -c "
           import json
           try:
+<<<<<<< HEAD
               ap = json.load(open('alpha_engine/data/active_picks.json'))
+=======
+              ap = json.load(open('data/active_picks.json'))
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
               print(f'  Active picks:    {len(ap)}')
               for p in ap:
                   pnl = p.get('unrealized_pnl_pct', 0)

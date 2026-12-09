@@ -72,10 +72,13 @@ a:hover { text-decoration: underline; }
 .stat-card .card-tip { display: none; position: absolute; z-index: 200; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; min-width: 240px; max-width: min(420px, calc(100vw - 40px)); box-shadow: 0 4px 12px rgba(0,0,0,0.6); font-size: 12px; color: var(--text); text-align: left; text-transform: none; letter-spacing: 0; pointer-events: none; white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .stat-card:nth-last-child(-n+3) .card-tip { left: auto; right: 0; }
 .stat-card:hover .card-tip { display: block; }
+<<<<<<< HEAD
 /* 2026-12-08: headline coverage badge — how much of the closed book the
    headline WR/PF is computed on. Amber = caveat, not an error. */
 .stat-card .headline-coverage { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 9px; background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.45); color: #fbbf24; font-size: 10px; font-weight: 600; line-height: 1.4; cursor: help; letter-spacing: 0; text-transform: none; }
 .stat-card .headline-coverage-mix { margin-top: 2px; background: rgba(251,191,36,0.06); border-color: rgba(251,191,36,0.3); color: #fcd34d; white-space: normal; max-width: 100%; text-align: left; }
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 /* Performance alert banners */
 .perf-alerts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; max-height: 160px; overflow: hidden; position: relative; transition: max-height 0.3s ease; }
 .perf-alerts.expanded { max-height: 2000px; }
@@ -1036,6 +1039,7 @@ a:hover { text-decoration: underline; }
       // mistaken for each other again (external review v3, "H-119 two vintages").
       var vt = document.getElementById('rsi5070-vintage');
       if (vt) vt.textContent = d.generated_at
+<<<<<<< HEAD
         ? 'live \u00b7 sidecar ' + (function (iso) {
             // The sidecar stamp may carry an offset (+00:00, -05:00).
             // Slicing 16 chars and appending 'Z' would print a LOCAL wall
@@ -1045,6 +1049,9 @@ a:hover { text-decoration: underline; }
             var t = Date.parse(s);
             return isNaN(t) ? s : new Date(t).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
           })(d.generated_at)
+=======
+        ? 'live \u00b7 sidecar ' + String(d.generated_at).slice(0,16).replace('T',' ') + 'Z'
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         : 'live \u00b7 sidecar (undated)';
     })
     .catch(function(){
@@ -5672,6 +5679,7 @@ function renderSummary() {
   const _headlineDenom = (s.headline_denominator != null) ? s.headline_denominator : resolved;
   const _headlineExcluded = (s.closed_excluded_from_headline != null) ? s.closed_excluded_from_headline : null;
   const _headlineZeroShare = (s.zero_pnl_share_pct != null) ? s.zero_pnl_share_pct : null;
+<<<<<<< HEAD
   // 2026-12-08: a denominator that only lives in JSON is still a half-truth.
   // Render how much of the closed book the headline WR/PF actually covers,
   // straight off summary.* - never hard-code the number (it moves every build;
@@ -5791,6 +5799,12 @@ function renderSummary() {
         ? '<br><span class="headline-coverage headline-coverage-mix" title="' + _headlineCoverageTip.replace(/"/g, '&quot;') + '">' + _coverageMix.badge + '</span>'
         : '')
     : '';
+=======
+  const _headlineWrTip = cardTips.winRate + ' - Scored: ' + fmt(_headlineDenom) + ' picks'
+    + (_headlineExcluded != null ? '; excluded from headline: ' + fmt(_headlineExcluded) : '')
+    + (_headlineZeroShare != null ? '; flat share: ' + fmt(_headlineZeroShare) + '%' : '')
+    + '. Click for drill-down by system, month, and score tier.';
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   const displayExpectancy = statsFiltered ? expectancy : (s.expectancy || 0);
   const displayAvgWin = statsFiltered ? avgWin : (s.avg_win || 0);
   const displayAvgLoss = statsFiltered ? avgLoss : (s.avg_loss || 0);
@@ -5886,6 +5900,7 @@ function renderSummary() {
     verifiedRealized: `Realized forward WR for the current verified-alpha cohort only, excluding the legacy all-systems book. Trades: ${(verifiedAlpha?.realized?.trades || 0)} | W/L/F: ${(verifiedAlpha?.realized?.wins || 0)}/${(verifiedAlpha?.realized?.losses || 0)}/${(verifiedAlpha?.realized?.flat || 0)}.`,
   };
 
+<<<<<<< HEAD
   // cardTips is declared below in this function; defining the tooltip here would
   // be a temporal-dead-zone ReferenceError that kills the whole summary grid
   // (measured on live 2026-12-08: #summary-cards rendered 0 cards). Build it
@@ -5897,6 +5912,8 @@ function renderSummary() {
     + '\n\nClick for drill-down by system, month, and score tier.';
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   // Raw pool count (pre-gate) for transparency — user frustration 2026-04-05 re: tile showing
   // only gate-passed count (~33) vs actual candidate pool (~170). Tile now shows both when
   // picks.active_raw is present in payload.
@@ -5910,7 +5927,11 @@ function renderSummary() {
     { label: 'Active Picks', value: _activePicksValue, tip: cardTips.active + (_hasRawPool ? ('\n\nFull candidate pool: ' + _rawPoolCount + ' picks. ' + (_rawPoolCount - totalActive) + ' filtered out by backend quality gates (BANNED trust, blocked systems, staleness, GC=F band, etc). Click Show All Picks on Active tab to view full pool.') : ''),
       sub: _activePicksSub },
     { label: 'Closed Picks', value: statsFiltered ? totalClosed : (s.total_closed_picks || 0), tip: cardTips.closed },
+<<<<<<< HEAD
     { label: 'Win Rate', value: fmt(Math.min(displayWinRate, 100)) + '%' + (_headlineExcluded ? ' <span class="muted">(' + _fmtCount(_headlineDenom) + ' scored, ' + _fmtCount(_headlineExcluded) + ' excluded)</span>' : ''), cls: displayWinRate >= 50 ? 'positive' : 'negative', tip: _headlineWrTip, clickable: true, clickFn: 'showWrDrillDown', sub: _headlineCoverageBadge },
+=======
+    { label: 'Win Rate', value: fmt(Math.min(displayWinRate, 100)) + '%' + (_headlineExcluded ? ' <span class="muted">(' + fmt(_headlineDenom) + ' scored, ' + fmt(_headlineExcluded) + ' excluded)</span>' : ''), cls: displayWinRate >= 50 ? 'positive' : 'negative', tip: _headlineWrTip, clickable: true, clickFn: 'showWrDrillDown' },
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     // Smart Picks WR - embedded from dashboard_payload.json so /audit stays on one runtime artifact
     (function() {
       var spSummary = getEmbeddedSmartSnapshotSummary();
@@ -6099,7 +6120,11 @@ function renderSummary() {
       }];
     })() : []),
     { label: 'Median Trade (n=' + (displayWins + displayLosses + displayFlat) + ')', value: medianPnl != null ? fmtPct(medianPnl) : '\u2014', cls: medianPnl != null ? (medianPnl >= 0 ? 'positive' : 'negative') : '', tip: 'Median PnL per trade. Unlike average, the median is NOT affected by outliers. If median is negative but total PnL is positive, a few big winners are masking many small losses. This is the most honest single metric.' },
+<<<<<<< HEAD
     { label: 'Profit Factor (n=' + (displayWins + displayLosses + displayFlat) + ')', value: (displayPF != null && isFinite(displayPF)) ? fmt(displayPF, 2) : 'n/a', cls: (displayPF != null && isFinite(displayPF) && displayPF >= 1.0) ? 'positive' : ((displayPF != null && isFinite(displayPF)) ? 'negative' : ''), tip: cardTips.profitFactor + '\n\n' + _headlineCoverageTip, sub: _headlineCoverageBadge },
+=======
+    { label: 'Profit Factor (n=' + (displayWins + displayLosses + displayFlat) + ')', value: (displayPF != null && isFinite(displayPF)) ? fmt(displayPF, 2) : 'n/a', cls: (displayPF != null && isFinite(displayPF) && displayPF >= 1.0) ? 'positive' : ((displayPF != null && isFinite(displayPF)) ? 'negative' : ''), tip: cardTips.profitFactor },
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     { label: 'Expectancy (n=' + (displayWins + displayLosses + displayFlat) + ')', value: displayExpectancy != null ? (displayExpectancy >= 0 ? '+' : '') + fmt(displayExpectancy, 2) + '%' : '\u2014', cls: displayExpectancy >= 0 ? 'positive' : 'negative', tip: cardTips.expectancy },
     { label: 'Avg Win / Loss', value: `+${fmt(displayAvgWin, 2)}% / -${fmt(displayAvgLoss, 2)}%`, tip: cardTips.avgWinLoss,
       sub: winLossRatio != null ? `<span style="color:var(--text-dim);font-size:10px">W/L Ratio: <span style="color:${winLossRatio >= 1 ? 'var(--green)' : 'var(--red)'}; font-weight:600">${fmt(winLossRatio, 2)}</span></span>` : '' },

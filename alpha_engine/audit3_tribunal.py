@@ -340,6 +340,7 @@ def _norm_ppf(p: float) -> float:
 def deflated_sharpe(values: list[float], n_trials: int) -> dict[str, float] | None:
     """Deflated Sharpe Ratio (Bailey/Lopez de Prado, 2014), per-trade units.
 
+<<<<<<< HEAD
     Thin adapter over :mod:`alpha_engine.dsr_v2` (``IMPL_VERSION`` = dsr-v2.0.0),
     which is the single implementation shared with the review repo's
     ``tools/dsr_v2.py``.  This function used to carry its own copy of the body;
@@ -354,6 +355,42 @@ def deflated_sharpe(values: list[float], n_trials: int) -> dict[str, float] | No
     """
     from alpha_engine.dsr_v2 import deflated_sharpe as _canonical
     return _canonical(values, n_trials, basis="row-variance")
+=======
+    SR0 is the expected maximum of n_trials independent null Sharpes with
+    variance ~1/n, so the correction tightens automatically as the ledger
+    grows. Returns None when the sample is too small or degenerate.
+    """
+    n = len(values)
+    # n_trials < 2 means no multiplicity correction is possible and the
+    # expected-max formula diverges (-inf); DSR is undefined, not perfect.
+    if n < 10 or n_trials < 2:
+        return None
+    sd = statistics.pstdev(values)
+    if sd <= 1e-12:
+        return None
+    sr = (sum(values) / n) / sd
+    m = values
+    mu = sum(m) / n
+    skew = sum((x - mu) ** 3 for x in m) / n / (sd ** 3)
+    kurt = sum((x - mu) ** 4 for x in m) / n / (sd ** 4)
+    # Expected max of N standard normals (Bailey/LdP eq. 6).
+    gamma = 0.5772156649015329
+    e = math.e
+    sr0 = ((1 - gamma) * _norm_ppf(1 - 1.0 / n_trials)
+           + gamma * _norm_ppf(1 - 1.0 / (n_trials * e)))
+    sr0 *= math.sqrt(1.0 / n)  # scale to per-trade Sharpe units
+    denom = math.sqrt(max(1e-12, 1 - skew * sr + (kurt - 1) / 4.0 * sr * sr))
+    z = (sr - sr0) * math.sqrt(n - 1) / denom
+    return {
+        "sharpe": sr,
+        "sr0": sr0,
+        "dsr": _norm_cdf(z),
+        "skew": skew,
+        "kurtosis": kurt,
+        "n_trials": n_trials,
+    }
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 def benjamini_hochberg(pvalues: list[float], q: float = FDR_Q) -> list[float]:
     """Return BH-adjusted q-values in the input order (monotone step-up)."""

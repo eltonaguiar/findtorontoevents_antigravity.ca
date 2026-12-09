@@ -16,13 +16,17 @@ Outputs:
 from __future__ import annotations
 
 import json
+<<<<<<< HEAD
 import sys
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 
 ROOT = Path(__file__).resolve().parents[2]
+<<<<<<< HEAD
 # Repo root must be importable when this file is run as a script
 # (`python incubator/backtest_team/generate_baby_strats_dashboard.py`): in that
 # mode sys.path[0] is the script's own directory, so `from incubator.testing…`
@@ -30,6 +34,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # silently skipped in every CI run (issue #1564).
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 AGENTS_ROOT = ROOT / "incubator" / "agents"
 BABY_ROOT = ROOT / "baby_strategies"
 SWEEP_ROOT = ROOT / "incubator" / "backtest_results"

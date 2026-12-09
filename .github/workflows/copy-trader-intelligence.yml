@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 name: "Copy Trader Intelligence  Scrape + Analyze + Track"
 
 on:
@@ -456,3 +457,427 @@ jobs:
             "Copy trader intelligence scan $(date -u +'%Y-%m-%d %H:%M') UTC [skip ci]" \
             "${_ct_paths[@]}"
 
+=======
+name: "Copy Trader Intelligence  Scrape + Analyze + Track"
+
+on:
+  schedule:
+    # Every 45 minutes — runs take ~35min, 15min cron caused cancellation cascade
+    - cron: '53 * * * *'  # hourly; runs take 28-43m so 38+53 caused pending-run cancellations
+  workflow_dispatch:
+
+concurrency:
+  group: main-data-commit
+  cancel-in-progress: false
+
+env:
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+
+permissions:
+  contents: write
+
+jobs:
+  copy-trader-scan:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # 50m left headroom for scan but commit/push still burned the 900s
+    # budget on 90s rebase timeouts (run 47262664002: 3 attempts, each
+    # rebase+merge pair ~8min). Raise job + pull caps so one rebase can finish.
+    timeout-minutes: 65
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          update-environment: true
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests pymysql
+
+      - name: "Step 1: Track performance of existing picks (resolve TP/SL/expiry)"
+        run: python copy_trader_intel/performance_tracker.py
+        continue-on-error: true
+        timeout-minutes: 10      - name: "Step 2a: Scrape + analyze (main pipeline)"
+
+
+
+        run: python copy_trader_intel/main.py
+        continue-on-error: true
+        timeout-minutes: 35
+
+      - name: "Step 2b: Refresh highscore + clone picks (auto-generates from trader databases)"
+        run: python copy_trader_intel/generate_dashboard_data.py
+        continue-on-error: true
+        timeout-minutes: 10
+
+      - name: "Step 2c: Stamp pick freshness (created_at/expires_at)"
+        # Clone picks carry the SOURCE trader's entry time in `timestamp` (e.g.
+        # 2026-03-19). prune_active_picks reads that as the pick's age and a 48h
+        # CRYPTO hold window then archives every one of them on the next prune run
+        # -- commit 635d89feaa28 did exactly that at 2026-12-06 02:56:44Z, 48 picks
+        # gone. Stamping gives each pick its own created_at/expires_at and keeps the
+        # source time as source_timestamp. Idempotent, so it is safe every run.
+        run: python alpha_engine/pick_freshness.py --file copy_trader_intel/data/active_picks.json
+        continue-on-error: true
+        timeout-minutes: 2
+
+      - name: "Step 3: Merge copy trader picks into alpha engine (single-owner store)"
+        # Whole-file replace was deletion: this step read alpha_picks.json, stripped
+        # copy-trader rows, appended its own, and wrote everything back. Every row
+        # another producer merged in the same hour was overwritten. The store
+        # replaces only the copy_trader_intel slice, under a file lock.
+        run: |
+          python -m alpha_engine.active_picks_store merge \
+            --from copy_trader_intel/data/active_picks.json \
+            --owner copy_trader_intel
+        continue-on-error: true
+
+      - name: "Step 4: Update portfolios"
+        # Do not swallow tracker exits with `|| true` — that made green runs
+        # indistinguishable from all three trackers dying (S0 soft-mask).
+        # continue-on-error keeps one dead tracker from blocking the commit step,
+        # but the step itself will show failed/orange in the Actions UI.
+        run: |
+          set -e
+          python alpha_engine/portfolio_tracker_copytrader.py
+          python alpha_engine/portfolio_tracker_1x.py
+          python alpha_engine/portfolio_tracker_20x.py
+        continue-on-error: true
+        timeout-minutes: 5
+
+      - name: Run technical analysis on active picks
+        run: python copy_trader_intel/technical_analyzer.py || echo "Technical analyzer warning (non-fatal)"
+        continue-on-error: true
+        timeout-minutes: 5
+
+      # Hermes silent-fail #1: continue-on-error scrapers can leave exchange outputs
+      # months-stale while the job stays green. Do NOT trust filesystem mtime after
+      # checkout (actions/checkout resets it). A file is fresh if this run modified
+      # it OR its last committed change is <7d. Optional enrichment = warn only.
+      - name: Freshness watchdog (critical CT sources)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, subprocess, sys, time
+          from pathlib import Path
+
+          root = Path("copy_trader_intel/data")
+          now = time.time()
+          max_age_s = 7 * 86400
+
+          critical = [
+              "okx_picks.json",
+              "okx_trader_profiles.json",
+              "trader_profiles.json",
+              "bitget_trader_profiles.json",
+              "bybit_picks.json",
+              "bybit_trader_profiles.json",
+
+
+              "dex_picks.json",
+              "dex_trader_profiles.json",
+              "polymarket_picks.json",
+              "polymarket_trader_profiles.json",
+          ]
+          optional = [
+              "gate_picks.json",
+              "gate_trader_profiles.json",
+              "dydx_picks.json",
+              "gmx_picks.json",
+              "gains_picks.json",
+              "technical_analysis.json",
+              "strategy_profiles.json",
+          ]
+
+          def last_commit_unix(rel: str):
+              try:
+                  out = subprocess.check_output(
+                      ["git", "log", "-1", "--format=%ct", "--", rel],
+                      text=True,
+                      stderr=subprocess.DEVNULL,
+                  ).strip()
+                  return int(out) if out else None
+              except Exception:
+                  return None
+
+          def touched_this_run(rel: str) -> bool:
+              # Unstaged or staged diff vs HEAD means scrapers rewrote the file.
+              r1 = subprocess.run(
+                  ["git", "diff", "--quiet", "HEAD", "--", rel]
+              )
+              if r1.returncode != 0:
+                  return True
+              r2 = subprocess.run(
+                  ["git", "diff", "--cached", "--quiet", "--", rel]
+              )
+              return r2.returncode != 0
+
+          def age_days_for(rel: str):
+              ts = last_commit_unix(rel)
+              if ts is None:
+                  return None
+              return (now - ts) / 86400.0
+
+          stale_crit = []
+          missing_crit = []
+          refreshed = []
+          for name in critical:
+              rel = str(root / name)
+              p = Path(rel)
+              if not p.is_file():
+                  missing_crit.append(name)
+                  continue
+              if touched_this_run(rel):
+                  refreshed.append(name)
+                  continue
+              age = age_days_for(rel)
+              if age is None or age > (max_age_s / 86400.0):
+                  stale_crit.append((name, age if age is not None else -1.0))
+
+          for name in optional:
+              rel = str(root / name)
+              p = Path(rel)
+              if not p.is_file():
+                  print(f"::warning title=CT optional source missing::{name}")
+                  continue
+              if touched_this_run(rel):
+                  continue
+              age = age_days_for(rel)
+              if age is None or age > (max_age_s / 86400.0):
+                  print(
+                      f"::warning title=CT optional source stale::{name} "
+                      f"commit_age={age if age is not None else 'unknown'}d"
+                  )
+
+          if missing_crit:
+              print("::error title=CT critical sources missing::" + ", ".join(missing_crit))
+          if stale_crit:
+              detail = ", ".join(f"{n}={d:.1f}d" for n, d in stale_crit)
+              print(
+                  f"::error title=CT critical sources stale "
+                  f"(not updated this run and commit age >{max_age_s // 86400}d)::{detail}"
+              )
+
+          manifest = {
+              "checked_at_unix": int(now),
+              "max_age_days": 7,
+              "refreshed_this_run": refreshed,
+              "critical_missing": missing_crit,
+              "critical_stale": [
+                  {"file": n, "commit_age_days": round(d, 2)} for n, d in stale_crit
+              ],
+          }
+          root.mkdir(parents=True, exist_ok=True)
+          (root / "source_freshness.json").write_text(
+              json.dumps(manifest, indent=2) + "\n"
+          )
+          print("Wrote copy_trader_intel/data/source_freshness.json")
+          print(
+              f"refreshed={len(refreshed)} missing={len(missing_crit)} "
+              f"stale={len(stale_crit)}"
+          )
+
+          if missing_crit or stale_crit:
+              sys.exit(1)
+          print("Freshness watchdog: OK (critical sources refreshed or <7d commit age)")
+          PY
+
+      # Residual post-#1394: freshness treats "touched this run" as OK even when the
+      # scraper wrote []. continue-on-error scrapers can therefore stay green while
+      # critical exchanges emit zero rows. Warn per empty critical file; hard-fail
+      # only if EVERY critical picks file is an empty list (total scrape collapse).
+      - name: Zero-row visibility (critical CT picks)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          root = Path("copy_trader_intel/data")
+          # Picks-shaped critical outputs (lists). Profiles are dict wrappers and
+          # can be non-empty while picks stay [] — surface those separately.
+          critical_picks = [
+              "okx_picks.json",
+              "bybit_picks.json",
+
+              "dex_picks.json",
+              "polymarket_picks.json",
+          ]
+
+          empty = []
+          missing = []
+          nonempty = []
+          for name in critical_picks:
+              p = root / name
+              if not p.is_file():
+                  missing.append(name)
+                  continue
+              try:
+                  data = json.loads(p.read_text(encoding="utf-8"))
+              except Exception as exc:
+                  print(f"::warning title=CT critical picks unreadable::{name}: {exc}")
+                  continue
+              if isinstance(data, list) and len(data) == 0:
+                  empty.append(name)
+              elif isinstance(data, list):
+                  nonempty.append((name, len(data)))
+              else:
+                  # Unexpected shape — do not treat as zero-row success.
+                  print(
+                      f"::warning title=CT critical picks unexpected shape::"
+                      f"{name} type={type(data).__name__}"
+                  )
+
+          for name in empty:
+              print(
+                  f"::warning title=CT critical picks zero-row::"
+                  f"{name} is [] (scraper continue-on-error may be hiding a dead source)"
+              )
+          for name, n in nonempty:
+              print(f"CT critical picks ok: {name} n={n}")
+          if missing:
+              print("::warning title=CT critical picks missing::" + ", ".join(missing))
+
+          # Total collapse only — one dead exchange must not block the others.
+          if empty and not nonempty and not missing:
+              print(
+                  "::error title=CT all critical picks empty::"
+                  + ", ".join(empty)
+              )
+              sys.exit(1)
+          print(
+              f"Zero-row check: empty={len(empty)} nonempty={len(nonempty)} "
+              f"missing={len(missing)}"
+          )
+          PY
+
+      - name: Commit all data changes
+        env:
+          # Index-only mode: the commit is built on a freshly fetched origin/main
+          # tip instead of rebasing/merging the working tree. Measured cost of the
+          # old path (run 47533161762, job 145795355397-class failures on
+          # 2026-12-05): every attempt spent 240s in a `git pull --rebase` that
+          # timed out, then ~250s in the `-X ours` merge fallback, and the push
+          # that followed was already stale — "! [rejected] main -> main (fetch
+          # first)" — because those ~490s are ~35 commits on main. Two attempts
+          # exhausted the 1500s budget. A lost race now costs a fetch plus an
+          # index rewrite, so MAX_TOTAL_SECONDS is a genuine retry allowance.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          MAX_TOTAL_SECONDS: "1500"
+          # Fetch cost, measured twice on 2026-12-05: a full fetch of origin/main
+          # exceeded 420s (run 47546956701 died at the 120s default, 8 attempts;
+          # run 47555293590 died at rc=124 on four 420s attempts). The download is
+          # the whole problem — the commit and push after it cost ~0.6s. The helper
+          # now asks for a BLOBLESS fetch first (trees+commits only: 0.54s / 1.8MB
+          # for this repo's 52k files, versus >420s with blobs) and falls back to a
+          # full fetch only if that is refused. 600s covers one full-fetch fallback.
+          GIT_NET_TIMEOUT: "600"
+          # Desync from the :53 hourly pack so attempt-1 is less likely to
+          # collide with other [skip ci] writers (#1400 jitter defaults are 12s).
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "90"
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Producer paths this workflow owns. Do NOT pass copy_trader_intel/data/
+          # as a directory to safe_commit_push: that re-stages the whole 131-file
+          # tree (and any stray untracked non-ignored JSON). Stage only paths that
+          # actually differ from HEAD, plus source_freshness.json when producers
+          # also changed.
+          #
+          # Not committed by design: active_picks.json / scan_metadata.json
+          # (gitignored). unified_trader_research.json / aggregator_trader_database.json
+          # have no live writer — do not re-add until wired.
+          _ct_ae_files="
+          alpha_engine/data/active_picks.json
+          alpha_engine/data/portfolio_copytrader.json
+          alpha_engine/data/portfolio_copytrader_dashboard.json
+          alpha_engine/data/copy_trader_patterns.json
+          alpha_engine/data/portfolio_1x.json
+          alpha_engine/data/portfolio_20x.json
+          "
+
+          # Changed tracked files under CT data (excludes identical blobs).
+          mapfile -t _ct_changed < <(git diff --name-only -- copy_trader_intel/data/ || true)
+          # New tracked-worthy artifacts created this run (freshness manifest).
+          if [ -f copy_trader_intel/data/source_freshness.json ] \
+             && ! git ls-files --error-unmatch copy_trader_intel/data/source_freshness.json >/dev/null 2>&1; then
+            _ct_changed+=("copy_trader_intel/data/source_freshness.json")
+          elif [ -f copy_trader_intel/data/source_freshness.json ] \
+             && ! git diff --quiet -- copy_trader_intel/data/source_freshness.json; then
+            # Already tracked + dirty — ensure it is on the list even if path filter missed it.
+            _ct_changed+=("copy_trader_intel/data/source_freshness.json")
+          fi
+
+          _ct_ae_changed=()
+          for _f in $_ct_ae_files; do
+            if [ -f "$_f" ] && ! git diff --quiet -- "$_f"; then
+              _ct_ae_changed+=("$_f")
+            elif [ -f "$_f" ] && ! git ls-files --error-unmatch "$_f" >/dev/null 2>&1; then
+              _ct_ae_changed+=("$_f")
+            fi
+          done
+
+          # Drop duplicates while preserving order.
+          _ct_paths=()
+          _seen=$'\n'
+          for _f in "${_ct_changed[@]+"${_ct_changed[@]}"}" "${_ct_ae_changed[@]+"${_ct_ae_changed[@]}"}"; do
+            case "$_seen" in
+              *$'\n'"$_f"$'\n'*) continue ;;
+            esac
+            _seen="${_seen}${_f}"$'\n'
+            _ct_paths+=("$_f")
+          done
+
+          if [ "${#_ct_paths[@]}" -eq 0 ]; then
+            echo "No producer file changes vs HEAD — skipping commit/push"
+            exit 0
+          fi
+
+          # Push-storm residual: freshness watchdog always rewrites
+          # source_freshness.json. Committing that alone forces an hourly rebase
+          # on the 6GB tree with no scrapers/portfolios changed. Keep the file
+          # on disk for annotations; only commit it alongside real producer diffs.
+          _non_freshness=0
+          for _f in "${_ct_paths[@]}"; do
+            if [ "$_f" != "copy_trader_intel/data/source_freshness.json" ]; then
+              _non_freshness=1
+              break
+            fi
+          done
+          if [ "$_non_freshness" -eq 0 ]; then
+            echo "Only source_freshness.json changed — skipping commit/push (no producer delta)"
+            exit 0
+          fi
+
+          # Visibility: report allowlisted critical outputs that are still missing
+          # after scrapers (non-fatal — one dead exchange must not block others).
+          _ct_expect="
+          okx_trader_profiles.json okx_picks.json trader_profiles.json
+          bitget_trader_profiles.json bybit_trader_profiles.json bybit_picks.json
+
+          dex_picks.json polymarket_trader_profiles.json polymarket_picks.json
+          "
+          _ct_missing=""
+          for _f in $_ct_expect; do
+            if [ ! -f "copy_trader_intel/data/$_f" ]; then
+              _ct_missing="$_ct_missing $_f"
+            fi
+          done
+          if [ -n "$_ct_missing" ]; then
+            echo "::warning::copy-trader produced no output for:$_ct_missing (not committed)"
+          fi
+
+          echo "Staging ${#_ct_paths[@]} changed path(s) for safe_commit_push:"
+          printf '  %s\n' "${_ct_paths[@]}"
+
+          bash .github/scripts/safe_commit_push.sh \
+            "Copy trader intelligence scan $(date -u +'%Y-%m-%d %H:%M') UTC [skip ci]" \
+            "${_ct_paths[@]}"
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

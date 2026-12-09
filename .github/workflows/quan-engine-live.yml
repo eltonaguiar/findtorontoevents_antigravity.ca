@@ -31,6 +31,7 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
@@ -40,6 +41,12 @@ jobs:
           # catches the ImportError, logs `status: skip`, exits 0, and the run
           # commits nothing (see issue #1564). paper_trading feeds the
           # CorrHMATrend/mean-reversion strategies in quan_engine/strategy_pool.py.
+=======
+        uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+          fetch-depth: 1
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           sparse-checkout: |
             .github
             quan_engine
@@ -47,21 +54,32 @@ jobs:
             baby_strategies
             ml_battleground
             alpha_engine
+<<<<<<< HEAD
             audit_trail
             paper_trading
             data
 
       - name: Set up Python
         uses: actions/setup-python@v7
+=======
+            data
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
           cache: 'pip'
 
       - name: Install dependencies
+<<<<<<< HEAD
         # pymysql is required by the audit-trail MySQL dual-write; installing it here
         # keeps the verify step deterministic instead of pip-installing at runtime.
         run: pip install numpy pandas scipy requests yfinance pymysql
+=======
+        run: pip install numpy pandas scipy requests yfinance
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       - name: Run QuanEngine scanner
         run: |
@@ -73,7 +91,10 @@ jobs:
 
       - name: Push picks to audit trail
         env:
+<<<<<<< HEAD
           PYTHONPATH: ${{ github.workspace }}
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python quan_engine/audit_push.py
@@ -105,11 +126,15 @@ jobs:
           git add quan_engine/data/active_signals.json quan_engine/data/market_analysis.json || true
           git add quan_engine/data/*.json || true
           git add quan_engine/data/quan_engine.db || true
+<<<<<<< HEAD
           # data/audit_trail.db is gitignored (**/*.db in .gitignore) — `git add` on it
           # stages nothing, so the old line here was a permanent no-op (issue #1564 E).
           # Persistence is MySQL (audit_trail/recorder.py dual-write); the dedicated
           # verify step below proves each cycle's rows landed. See
           # docs/AUDIT_TRAIL_PERSISTENCE_DECISION_2026-12-08.md.
+=======
+          git add data/audit_trail.db data/audit_trail.db-wal data/audit_trail.db-shm || true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
           if git diff --cached --quiet; then
             echo "No changes to commit"
@@ -137,6 +162,7 @@ jobs:
             bash .github/scripts/safe_push.sh
           fi
 
+<<<<<<< HEAD
       - name: Verify audit trail persisted to MySQL
         # Issue #1564 item E: the audit trail cannot live in git (data/audit_trail.db
         # matches **/*.db), so "Commit results" never carried it. The chosen option is
@@ -154,6 +180,8 @@ jobs:
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python -m quan_engine.audit_push --verify-last-run --require-mysql
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       - name: Print summary
         if: always()
         run: |

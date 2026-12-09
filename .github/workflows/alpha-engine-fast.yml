@@ -29,7 +29,11 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
@@ -40,7 +44,11 @@ jobs:
           sparse-checkout-cone-mode: true
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
@@ -56,12 +64,15 @@ jobs:
           ALPHA_CONFLUENCE: "1"
           ALPHA_TOURNAMENT: "1"
           ALPHA_MIN_FAMILIES: "2"
+<<<<<<< HEAD
           # FRED macro/bond inputs. Without these the scanner silently ran on
           # empty yield-curve/credit-spread data (2026-12-08 audit). FRED_API_KEY
           # is the keyed backend; SKIP_FRED lets the repo variable FRED_SKIP=1
           # turn FRED off explicitly instead of failing per series.
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           SKIP_FRED: ${{ vars.FRED_SKIP || vars.BOND_SKIP_FRED || '0' }}
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           HF_GATE_EQUITY_BANNED_SOURCES: 'stocks_competition,fast_stocks_competition,multi_asset_institutional,kimi_signal_tracking,ml_bg_system_f'
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}

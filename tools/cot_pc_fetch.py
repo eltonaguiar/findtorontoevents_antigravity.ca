@@ -61,7 +61,11 @@ def fetch_cot():
         try:
             d = pd.read_json(io.BytesIO(get(url)))
         except Exception as e:
+<<<<<<< HEAD
             print("  CFTC %-52s ERROR %s" % (label[:52], e))
+=======
+            print("  CFTC %-52s ERROR %s" % (market[:52], e))
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             continue
         if d.empty:
             print("  CFTC %-52s EMPTY" % label); continue

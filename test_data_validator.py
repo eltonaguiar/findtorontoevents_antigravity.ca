@@ -223,4 +223,9 @@ async def main():
 
 
 if __name__ == "__main__":
+<<<<<<< HEAD
     asyncio.run(main())
+=======
+    asyncio.run(main())</content>
+<parameter name="filePath">e:\findtorontoevents_antigravity.ca\test_data_validator.py
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

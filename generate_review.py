@@ -60,5 +60,9 @@ for portfolio in filtered_portfolios:
 markdown_content += """
 ## Methodology
 - **Equity Calculation**: All equity values are based on an assumed initial capital of **$10,000** for standard portfolios. Proprietary (prop) portfolios have larger initial capital bases.
+<<<<<<< HEAD
 - **Unrealized P&L**: Represents the profit/loss on currently open positions
 """
+=======
+- **Unrealized P&L**: Represents the profit/loss on currently open positions
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

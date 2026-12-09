@@ -15,6 +15,7 @@ concurrency:
   # Run 24565717535 died mid "Set up Python" after a 2m35s slow checkout
   # (GHA infra blip). With cancel-in-progress: true, any subsequent cron
   # firing while a slow run is still inside checkout/setup will kill it
+<<<<<<< HEAD
   # before reviver work + push retry loop ever start.
   # 2026-12-08 CORRECTION: "Queue instead" was the wrong conclusion. false only
   # protects the RUNNING run; the pending slot defaults to `single` (one pending,
@@ -23,6 +24,10 @@ concurrency:
   # guaranteed). Reviver output is additive, so a dropped cycle is lost work.
   cancel-in-progress: false
   queue: max
+=======
+  # before reviver work + push retry loop ever start. Queue instead.
+  cancel-in-progress: false
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 permissions:
   contents: write
@@ -34,13 +39,21 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'

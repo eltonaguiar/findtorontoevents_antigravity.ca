@@ -165,11 +165,14 @@ def resolve_last_bar(pick):
     return best_d, best_c
 
 
+<<<<<<< HEAD
 def _save(fb):
     """Write the book with LF endings so published bytes do not vary by host OS."""
     with open(BOOK, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(fb, fh, indent=2, ensure_ascii=False)
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def main():
     if not os.path.exists(BOOK):
         print("FORWARD_REFRESH_FAIL no_book")
@@ -217,6 +220,7 @@ def main():
     # same (strategy, symbol) set (symbols alone are not unique — SPY appears in
     # both R2 and B1c)
     log = fb.setdefault("marks_log", [])
+<<<<<<< HEAD
     # dedupe (defensive): a restore/rewrite of the book between runs can leave an
     # identical snapshot already present; keep only the last occurrence so the log
     # can never accumulate byte-identical duplicates.
@@ -231,14 +235,19 @@ def main():
     deduped = len(keep) != len(log)
     if deduped:
         log[:] = keep
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     if log:
         last = log[-1]
         last_keys = {(m.get("strategy"), m.get("symbol")) for m in last.get("marks", [])}
         cur_keys = {(m.get("strategy"), m.get("symbol")) for m in marks}
         if last.get("mark_date") == mark_date and last_keys == cur_keys:
             avg = last.get("total_weight_unrealized_pct")
+<<<<<<< HEAD
             if deduped:
                 _save(fb)
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             print(f"FORWARD_REFRESH_OK {mark_date} avg_unrealized={avg:+.2f}% n={len(marks)} (no-op, already marked)")
             return
 
@@ -249,7 +258,11 @@ def main():
         "marks": marks,
         "total_weight_unrealized_pct": avg,
     })
+<<<<<<< HEAD
     _save(fb)
+=======
+    json.dump(fb, open(BOOK, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     if missing:
         print(f"FORWARD_REFRESH_PARTIAL {mark_date} avg_unrealized={avg:+.2f}% n={len(marks)} missing={missing}")
     else:

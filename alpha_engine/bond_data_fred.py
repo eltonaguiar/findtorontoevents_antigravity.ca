@@ -71,6 +71,7 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_MAX_AGE_HOURS = 24
 
+<<<<<<< HEAD
 # Per-backend budgets. The keyed JSON API normally answers in <2s, so a short
 # cap is enough; the keyless fredgraph.csv endpoint is the only backend that
 # works without a key and is regularly slow from CI egress, so it gets its own
@@ -108,6 +109,8 @@ def _env_float(name: str, default: float) -> float:
     except (TypeError, ValueError):
         return default
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 def _cache_path(series_id: str, start: str, end: str) -> Path:
     key = hashlib.md5(f"{series_id}|{start}|{end}".encode()).hexdigest()[:16]
@@ -320,6 +323,7 @@ def fetch_fred_series(
     # timeout — without this a stalled backend blocks the whole CI run (the
     # 10-min stall documented in alpha-engine-bond.yml). Override via
     # FRED_FETCH_TIMEOUT_S; default 30s (FRED normally responds in <2s).
+<<<<<<< HEAD
     _api_timeout = _env_float("FRED_FETCH_TIMEOUT_S", DEFAULT_API_TIMEOUT_S)
     _csv_timeout = _env_float("FRED_CSV_TIMEOUT_S", DEFAULT_CSV_TIMEOUT_S)
     _csv_probe_timeout = _env_float("FRED_CSV_PROBE_TIMEOUT_S",
@@ -393,6 +397,32 @@ def fetch_fred_series(
         logger.warning("all FRED backends failed for %s: %s", series_id, last_err)
     else:
         logger.debug("all FRED backends failed for %s: %s", series_id, last_err)
+=======
+    try:
+        _fred_timeout = float(os.environ.get("FRED_FETCH_TIMEOUT_S", "30") or 30)
+    except (TypeError, ValueError):
+        _fred_timeout = 30.0
+
+    last_err: Optional[Exception] = None
+    for backend_name, backend in (("fred_json", _fetch_via_fred_json),
+                                   ("fredapi", _fetch_via_fredapi),
+                                   ("pandas_datareader", _fetch_via_pdr),
+                                   ("fredgraph_csv", _fetch_via_fredgraph_csv)):
+        try:
+            rows = _call_with_timeout(
+                backend, (series_id, start, end), _fred_timeout)
+            if rows:
+                logger.info("fetched %s via %s (%d rows)",
+                            series_id, backend_name, len(rows))
+                _cache_write(cache_file, rows)
+                return rows
+        except Exception as e:
+            last_err = e
+            logger.info("%s failed for %s: %s", backend_name, series_id, e)
+            continue
+
+    logger.error("all FRED backends failed for %s: %s", series_id, last_err)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     return []
 
 

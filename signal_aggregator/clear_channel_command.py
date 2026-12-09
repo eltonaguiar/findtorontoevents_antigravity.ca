@@ -6,6 +6,7 @@ Deletes all messages in a Discord channel (up to 100 at a time due to API limits
 Requires a Discord bot token with MANAGE_MESSAGES permission.
 
 Usage:
+<<<<<<< HEAD
     python clear_channel_command.py <channel_name> [limit]
     python clear_channel_command.py --probe-permissions <channel_name>
 
@@ -19,6 +20,14 @@ Discord for the bot's *computed* permissions on it (GET /channels/{id} ->
 anything and never fails the build: the workflow decides what to do with the
 answer (skip + annotate when MANAGE_MESSAGES is absent, delete when present).
 
+=======
+    python clear_channel_command.py <channel_id> [limit]
+    
+Arguments:
+    channel_id: Discord channel ID to clear
+    limit: Maximum messages to delete (default: 100, max: 100)
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 Environment Variables:
     DISCORD_BOT_TOKEN: Discord bot token with MANAGE_MESSAGES permission
 """
@@ -34,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
 
+<<<<<<< HEAD
 # Discord permission bits (https://discord.com/developers/docs/topics/permissions)
 PERM_MANAGE_MESSAGES = 0x2000          # delete other users' messages / bulk-delete
 PERM_VIEW_CHANNEL = 0x400
@@ -158,6 +168,8 @@ def resolve_bot_permissions(bot_token: str, channel: dict) -> tuple:
 
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 def emit_gha_error(message: str) -> None:
     """Emit a digest-visible GitHub Actions error annotation.
@@ -312,6 +324,7 @@ def delete_single_message(bot_token: str, channel_id: str, message_id: str) -> b
         return False
 
 
+<<<<<<< HEAD
 def get_channel_object(bot_token: str, channel_id: str) -> Optional[dict]:
     """GET /channels/{id} as the bot.
 
@@ -414,6 +427,8 @@ def probe_main(channel_name: str) -> None:
     sys.exit(0)
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def clear_channel(channel_name: str, limit: int = 100) -> dict:
     """
     Clear messages from a channel.
@@ -557,6 +572,7 @@ def main():
         print("Example: python clear_channel_command.py master_picks 50")
         sys.exit(1)
     
+<<<<<<< HEAD
     if sys.argv[1] in ('--probe-permissions', '--probe'):
         if len(sys.argv) < 3:
             print("Usage: python clear_channel_command.py --probe-permissions <channel_name>")
@@ -564,6 +580,8 @@ def main():
         probe_main(sys.argv[2])
         return
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     channel_name = sys.argv[1]
     limit = 100
     
@@ -614,4 +632,8 @@ def main():
 
 
 if __name__ == '__main__':
+<<<<<<< HEAD
     main()
+=======
+    main()
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

@@ -38,9 +38,13 @@ name: UEPS Smoke Tests
 
 concurrency:
   group: ueps-smoke-${{ github.event_name == 'push' && 'push' || github.ref }}
+<<<<<<< HEAD
   # PR gate: only the newest commit is worth testing. No push trigger is
   # declared, so `github.event_name == 'pull_request'` was always true -- pinned.
   cancel-in-progress: true
+=======
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 permissions:
   contents: read
@@ -53,13 +57,21 @@ jobs:
 
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           fetch-depth: 0
           filter: blob:none
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.11'
 

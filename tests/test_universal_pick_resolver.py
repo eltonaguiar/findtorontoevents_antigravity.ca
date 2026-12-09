@@ -152,6 +152,7 @@ def test_failed_symbol_is_named_in_log_at_warning(caplog) -> None:
         ), "summary emitted a count without naming the failed symbol"
     finally:
         universal_pick_resolver._SYMBOL_FAILURES.clear()
+<<<<<<< HEAD
 
 def test_intrabar_resolution_does_not_need_a_close_approx_price() -> None:
     """An intrabar hit must publish a resolvable row without pp_price.
@@ -187,3 +188,5 @@ def test_close_approx_resolution_keeps_the_per_pick_price() -> None:
 
     assert row["resolution_method"] == "close_approx"
     assert row["current_price_at_resolve"] == 99.1
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

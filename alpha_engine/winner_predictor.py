@@ -16,7 +16,11 @@ import json
 import os
 import math
 import statistics
+<<<<<<< HEAD
 from datetime import datetime, timezone
+=======
+from datetime import datetime
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 from collections import defaultdict, Counter
 
 
@@ -795,7 +799,11 @@ def run():
 
     model_json = {
         "version": "1.0",
+<<<<<<< HEAD
         "built_at": datetime.now(timezone.utc).isoformat(),
+=======
+        "built_at": datetime.now(tz=None).isoformat() + "Z",
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "n_training_samples": len(samples),
         "n_winners": wins,
         "base_win_rate": round(wins / len(samples) * 100, 1),
@@ -820,7 +828,11 @@ def run():
     print(f"  Model saved to: {MODEL_OUT}")
 
     analysis_json = {
+<<<<<<< HEAD
         "generated_at": datetime.now(timezone.utc).isoformat(),
+=======
+        "generated_at": datetime.now(tz=None).isoformat() + "Z",
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "total_closed_picks_analyzed": len(samples),
         "feature_predictive_power": {
             fname: {

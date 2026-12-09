@@ -42,7 +42,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+<<<<<<< HEAD
 import re
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 import subprocess
 import sys
 import time
@@ -55,6 +58,7 @@ from typing import Optional
 # Key loading
 # ---------------------------------------------------------------------------
 _KEYS_FILE = Path.home() / "dbpasses.txt"
+<<<<<<< HEAD
 
 # PATTERNS, not label strings. ~/dbpasses.txt is a human notebook: entries get renamed
 # between sessions ("TOGETHER API KEY- DEC52026 (keyid_...)",
@@ -99,10 +103,43 @@ _KEY_PATTERNS = {
     "CF_API_TOKEN":       (r"^CLOUDFLARE GATEWAY API EDIT TOKEN$",
                            r"^Cloudflare API key:$"),
     "XIAOMI_MIMO_TOKEN_PLAN": (r"^XIAOMI_MIMO_TOKEN_PLAN",),
+=======
+_KEY_LABELS = {
+    # env-var name : label string in dbpasses.txt that precedes the key
+    "NVIDIA_API_KEY":     "NVIDIA:",
+    "NVIDIA_API_KEY_ALT": "NVIDIA ALT KEY:",
+    "GROQ_API_KEY":       "GROQ FREE KEY:",
+    "GEMINI_API_KEY":     "GOOGLE GEMINI API KEY:",
+    "GEMINI_API_KEY_ALT": "GOOGLE GEMIINI API KEY ALT:",  # sic — file has typo
+    "GITHUB_MODELS_KEY":  "GITHUB MODELS API KEY:",
+    "GITHUB_MODELS_KEY2": "GITHUB MODELS API KEY2:",
+    "TOGETHER_API_KEY":   "TOGETHER AI API KEY:",
+    "TOGETHER_API_KEY_ALT": "TOGETHER AI API KEY ALT:",
+    "CEREBRAS_API_KEY":   "CEREBRAS_FREE_API_KEY:",
+    "HF_API_TOKEN":       "HUGGING_FACE_TOKEN",
+    "HF_API_TOKEN_ALT":   "HUGGING_FACE_TOKEN ALT(TRIED FINE GRAIN AND SETTING BUNCH OF CHECKBOXES):",
+    "HF_API_TOKEN_ALT2":  "HUGGINF_FACE TOKEN ALT2(READ):",  # sic — file typo
+    "FIREWORKS_API_KEY":  "FIREWORKS FREE API KEY:",
+    "FIREWORKS_API_KEY_ALT": "FIREWORKS FREE API KEY ALT:",
+    "DEEPINFRA_API_KEY":  "DEEPINFRA API KEY:",
+    "DEEPINFRA_API_KEY_ALT": "DEEPINFRA API KEY ALT:",
+    "NOUS_API_KEY":       "NOUS API KEY (USE ONLY FREE MODELS):",
+    "NOUS_API_KEY_ALT":   "NOUS API KEY ALT USE ONLY FREE MODELS:",
+    "MISTRAL_API_KEY":    "MISTRAL API KEY:",
+    "MISTRAL_API_KEY_ALT": "MISTRAL API KEY ALT:",
+    "AIMLAPI_FREE_KEY":   "AIMLAPI.COM",
+    "AIMLAPI_PAID_KEY":   "AIMLAPIKEY PAID ($20 limit):",
+    "HYPEREAL_API_KEY":   "HYPEREAL CLOUD API KEY:",
+    "HYPEREAL_API_KEY_ALT": "HYPEREAL CLOUD API KEY 2:",
+    "CF_ACCOUNT_ID":      "Cloudflare account iD:",
+    "CF_API_TOKEN":       "Cloudflare API key:",
+    "XIAOMI_MIMO_TOKEN_PLAN": "XIAOMI_MIMO_TOKEN_PLAN",
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 }
 _keys_cache: dict[str, str] = {}
 
 
+<<<<<<< HEAD
 def _sanitize_key(raw: str) -> str:
     """The credential token on a dbpasses.txt value line, with note-noise removed.
 
@@ -120,6 +157,8 @@ def _sanitize_key(raw: str) -> str:
     return toks[0].strip("\"'`,;")
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def _load_keys() -> None:
     """Populate the in-memory cache. File FIRST (canonical credential store),
     env vars only as fallback.
@@ -133,13 +172,18 @@ def _load_keys() -> None:
     """
     if _keys_cache:
         return
+<<<<<<< HEAD
     # File FIRST — line N is a label, the first usable token within the next 3 lines is
     # the value (a label line may also carry prose, and values may carry a '# note').
+=======
+    # File FIRST — line N is label, line N+1 (after possibly blank) is value
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     if _KEYS_FILE.exists():
         try:
             lines = _KEYS_FILE.read_text(encoding="utf-8").splitlines()
         except OSError:
             lines = []
+<<<<<<< HEAD
         for env_name, patterns in _KEY_PATTERNS.items():
             found = False
             for i, line in enumerate(lines):
@@ -161,6 +205,23 @@ def _load_keys() -> None:
             v = os.environ.get(k)
             if v:
                 _keys_cache[k] = _sanitize_key(v)
+=======
+        for env_name, label in _KEY_LABELS.items():
+            for i, line in enumerate(lines):
+                if line.strip() == label:
+                    for j in range(i + 1, min(i + 4, len(lines))):
+                        v = lines[j].strip()
+                        if v and not v.endswith(":"):
+                            _keys_cache[env_name] = v
+                            break
+                    break
+    # Env as fallback (only fills in missing keys)
+    for k in _KEY_LABELS:
+        if k not in _keys_cache:
+            v = os.environ.get(k)
+            if v:
+                _keys_cache[k] = v.strip()
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 def _get_key(name: str) -> Optional[str]:
@@ -192,6 +253,7 @@ def _post_openai_compat(url: str, key: str, model: str, prompt: str,
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
+<<<<<<< HEAD
     return _content_of(data)
 
 
@@ -221,6 +283,9 @@ def _content_of(data: dict) -> str:
             "empty completion (finish_reason=%s): raise --max-tokens, the model spent the "
             "budget on reasoning before emitting content" % choice.get("finish_reason"))
     return content
+=======
+    return data["choices"][0]["message"]["content"]
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 def _call_nvidia(model, prompt, max_tokens=1500, timeout=90):
@@ -269,6 +334,7 @@ def _call_fireworks(model, prompt, max_tokens=1500, timeout=90):
 
 
 def _call_github_models(model, prompt, max_tokens=1500, timeout=90):
+<<<<<<< HEAD
     """GitHub Models — OpenAI-compatible. The Azure-hosted host
     (models.inference.ai.azure.com) no longer resolves and made every call a DNS error, which
     read as a dead key; models.github.ai is the live endpoint. From this network that host
@@ -279,6 +345,14 @@ def _call_github_models(model, prompt, max_tokens=1500, timeout=90):
         raise RuntimeError("GITHUB_MODELS_KEY not in env or ~/dbpasses.txt")
     return _post_openai_compat(
         "https://models.github.ai/inference/chat/completions",
+=======
+    key = _get_key("GITHUB_MODELS_KEY") or _get_key("GITHUB_MODELS_KEY2")
+    if not key:
+        raise RuntimeError("GITHUB_MODELS_KEY not in env or ~/dbpasses.txt")
+    # GitHub Models exposes an OpenAI-compatible endpoint
+    return _post_openai_compat(
+        "https://models.inference.ai.azure.com/chat/completions",
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         key, model, prompt, max_tokens, timeout)
 
 
@@ -387,6 +461,7 @@ def _call_gemini_api(model, prompt, max_tokens=1500, timeout=90):
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
+<<<<<<< HEAD
     cands = data.get("candidates") or []
     if not cands:
         raise RuntimeError("no candidates (blocked=%s): %s" % (
@@ -397,6 +472,10 @@ def _call_gemini_api(model, prompt, max_tokens=1500, timeout=90):
     if not text.strip():
         raise RuntimeError("empty completion (finishReason=%s)" % cands[0].get("finishReason"))
     return text
+=======
+    parts = data["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in parts)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 def _call_cloudflare(model, prompt, max_tokens=1500, timeout=90):
@@ -428,6 +507,7 @@ def _call_cloudflare(model, prompt, max_tokens=1500, timeout=90):
 
 
 PROVIDERS = {
+<<<<<<< HEAD
     # Defaults are models CONFIRMED to answer a completion, not merely to appear in the
     # provider's /v1/models listing — 2026-12-07 sweep: nvidia listed
     # google/gemma-3-12b-it and returned 404 for it, so the listing is not an entitlement
@@ -436,11 +516,19 @@ PROVIDERS = {
     "groq":          (_call_groq,          "openai/gpt-oss-20b"),
     "cerebras":      (_call_cerebras,      "gpt-oss-120b"),
     "together":      (_call_together,      "openai/gpt-oss-120b"),
+=======
+    # Defaults pick free/small models; override with --model for the full list
+    "nvidia":        (_call_nvidia,        "meta/llama-3.1-8b-instruct"),
+    "groq":          (_call_groq,          "qwen/qwen3-32b"),
+    "cerebras":      (_call_cerebras,      "llama3.1-8b"),
+    "together":      (_call_together,      "meta-llama/Meta-Llama-3-8B-Instruct-Lite"),
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     "fireworks":     (_call_fireworks,     "accounts/fireworks/models/kimi-k2p5"),
     "github_models": (_call_github_models, "gpt-4o-mini"),
     "huggingface":   (_call_huggingface,   "openai/gpt-oss-20b"),
     "gemini_api":    (_call_gemini_api,    "gemini-flash-latest"),
     "cloudflare":    (_call_cloudflare,    "@cf/meta/llama-3.1-8b-instruct"),
+<<<<<<< HEAD
     "deepinfra":     (_call_deepinfra,     "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"),
     "nous":          (_call_nous,          "qwen/qwen4-35b-a3b"),
     "mistral":       (_call_mistral,       "mistral-small-latest"),
@@ -467,11 +555,21 @@ _PROVIDER_STATUS = {
     "github_models": "endpoint fixed to models.github.ai; answers here with a non-JSON body",
 }
 
+=======
+    "deepinfra":     (_call_deepinfra,     "meta-llama/Meta-Llama-3.1-8B-Instruct"),
+    "nous":          (_call_nous,          "Hermes-4-405B"),
+    "mistral":       (_call_mistral,       "mistral-small-latest"),
+    "aimlapi":       (_call_aimlapi,       "gpt-4o-mini"),
+    "hypereal":      (_call_hypereal,      "gpt-5.5-instant"),
+}
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 # ---------------------------------------------------------------------------
 # Fan-out presets
 # ---------------------------------------------------------------------------
 FANOUTS = {
+<<<<<<< HEAD
     # Presets carry ONLY providers whose default model answered a real completion in the
     # 2026-12-07 sweep. Every preset used to include at least one 402/403/404 account, so a
     # "fan-out" silently returned fewer opinions than it claimed (diverse5 was 1 of 5 live).
@@ -493,6 +591,28 @@ FANOUTS = {
         ("together",   "deepseek-ai/DeepSeek-V4.1-Flash"),
         ("nous",       "qwen/qwen4-35b-a3b"),
         ("gemini_api", "gemini-pro-latest"),
+=======
+    # All defaults verified 2026-05-25 with a '1+1?' ping — only known-working
+    # free-tier models on accounts that aren't rate-limited.
+    "diverse5": [
+        ("nvidia",     "moonshotai/kimi-k2.6"),
+        ("groq",       "qwen/qwen3-32b"),
+        ("cerebras",   "llama3.1-8b"),
+        ("together",   "meta-llama/Meta-Llama-3-8B-Instruct-Lite"),
+        ("fireworks",  "accounts/fireworks/models/kimi-k2p5"),
+    ],
+    "fast4": [
+        ("groq",       "qwen/qwen3-32b"),
+        ("cerebras",   "llama3.1-8b"),
+        ("mistral",    "mistral-small-latest"),
+        ("github_models", "gpt-4o-mini"),
+    ],
+    "reasoning4": [
+        ("nvidia",     "moonshotai/kimi-k2.6"),
+        ("nous",       "Hermes-4-405B"),
+        ("fireworks",  "accounts/fireworks/models/kimi-k2p5"),
+        ("aimlapi",    "gpt-4o-mini"),
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     ],
     # The full panel includes quota-blocked providers — they'll record ERROR
     # entries but the run continues. Use this when you want maximum diversity
@@ -541,8 +661,12 @@ def main() -> int:
         for name, (_, default) in PROVIDERS.items():
             need = key_for_provider.get(name, ())
             ok = all(_get_key(k) for k in need)
+<<<<<<< HEAD
             print(f"{name:<14}{('yes' if ok else 'NO'):>9}  {default:<32} "
                   f"{_PROVIDER_STATUS.get(name, '')}")
+=======
+            print(f"{name:<14}{('yes' if ok else 'NO'):>9}  {default}")
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         print()
         print("Fan-out presets:")
         for pname, peers in FANOUTS.items():

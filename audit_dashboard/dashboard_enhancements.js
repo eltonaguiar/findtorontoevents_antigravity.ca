@@ -139,6 +139,7 @@
     // ── Banner copy ───────────────────────────────────────────
     const banner = htmlEscape(payload.warning_banner || 'MANUAL CANDIDATES — NOT auto-emitted. Operator decides per-pick per-day.');
     const title = htmlEscape(payload.console_banner_text || '🌅 Operator Review — Manual Candidates');
+<<<<<<< HEAD
     // A sidecar stamp may carry an offset; slicing 16 chars and appending 'Z'
     // prints a LOCAL wall clock labelled UTC (kanban t_808df6f2). Convert first.
     const utcStamp = function (iso) {
@@ -148,6 +149,9 @@
       return isNaN(t) ? s : new Date(t).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
     };
     const asof = payload.generated_at ? htmlEscape(utcStamp(payload.generated_at)) : '—';
+=======
+    const asof = payload.generated_at ? htmlEscape(String(payload.generated_at).slice(0, 16).replace('T', ' ') + 'Z') : '—';
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     const ttlHrs = payload.ttl_hours != null ? payload.ttl_hours : 24;
 
     // ── Per-pick cards ────────────────────────────────────────

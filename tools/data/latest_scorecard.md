@@ -1,5 +1,9 @@
 # ASSET CLASS STRATEGY SCORECARD
+<<<<<<< HEAD
 ## Generated: 2026-12-08 20:49 UTC
+=======
+## Generated: 2026-12-08 00:54 UTC
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 ### CRYPTO
 Strategy                            Tier                n      WR     PF  Sharpe    p-value

@@ -60,7 +60,11 @@ jobs:
     steps:
     #  Step 1: Checkout 
     - name: Checkout repository
+<<<<<<< HEAD
       uses: actions/checkout@v7
+=======
+      uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       with:
         token: ${{ secrets.GH_PAT || github.token }}
         fetch-depth: 1
@@ -70,7 +74,11 @@ jobs:
 
     #  Step 2: Setup Python 
     - name: Set up Python
+<<<<<<< HEAD
       uses: actions/setup-python@v7
+=======
+      uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       with:
         update-environment: true
         python-version: '3.11'
@@ -279,6 +287,7 @@ jobs:
         echo " Artifacts: Available in Actions tab"
         echo "======================================================"
 
+<<<<<<< HEAD
     #  Step 11 retired 2026-12-08: the cascade called
     #  findstocks/api/daily_refresh.php, which returns HTTP 404 (the legacy
     #  findstocks/api backend has never existed in this repository). The step
@@ -287,5 +296,17 @@ jobs:
     #  replacement for that endpoint; the priced data path is
     #  daily-prices-yf-refresh.yml. See
     #  docs/review_2026-12-08/dead_findstocks_api_workflows_retired.md
+=======
+    #  Step 11: Trigger existing stock refresh (cascade) 
+    - name: Trigger existing portfolio refresh
+      if: success()
+      run: |
+        echo "=== Triggering existing stock data refresh ==="
+        # Run the existing PHP-based daily refresh too (cascade)
+        curl -s --max-time 30 \
+          "https://findtorontoevents.ca/findstocks/api/daily_refresh.php?key=stocksrefresh2026" \
+          > /dev/null 2>&1 || echo "::warning::Trigger existing portfolio refresh (PHP daily refresh curl) failed (previously silenced)"
+        echo "PHP daily refresh triggered."
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

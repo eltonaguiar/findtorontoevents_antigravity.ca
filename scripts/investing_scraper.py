@@ -8,8 +8,11 @@ import pandas as pd
 import mysql.connector
 from fake_useragent import UserAgent
 
+<<<<<<< HEAD
 from yahoo_scraper import store_scraped_data
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # DB config same as above
 
 ua = UserAgent()

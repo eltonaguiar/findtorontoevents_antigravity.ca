@@ -15,21 +15,33 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated data; a cancelled run loses that
   # output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
+=======
+  cancel-in-progress: true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   scan:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
+<<<<<<< HEAD
       - uses: actions/checkout@v7
+=======
+      - uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ github.token }}
           fetch-depth: 1
 
+<<<<<<< HEAD
       - uses: actions/setup-python@v7
+=======
+      - uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'

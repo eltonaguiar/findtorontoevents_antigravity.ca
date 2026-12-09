@@ -1,6 +1,7 @@
 name: ALPHA ENGINE - ETF Emitter
 
 # Serialize against itself — cron every 6h, but a manual dispatch can overlap
+<<<<<<< HEAD
 # and a slow run would otherwise race another on push. Picks are additive, so a
 # dropped fire is lost work.
 #
@@ -13,6 +14,13 @@ concurrency:
   group: alpha-engine-etf-push
   cancel-in-progress: false
   queue: max
+=======
+# and a slow run would otherwise race another on push. cancel-in-progress:false
+# queues rather than drops (data is additive and welcome).
+concurrency:
+  group: alpha-engine-etf-push
+  cancel-in-progress: false
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 on:
   schedule:
@@ -30,12 +38,20 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.11'
           cache: 'pip'

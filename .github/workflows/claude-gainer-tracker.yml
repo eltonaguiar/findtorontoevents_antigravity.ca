@@ -28,6 +28,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+<<<<<<< HEAD
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
   schedule-fields:
@@ -35,6 +36,8 @@ jobs:
     with:
       schedule: ${{ github.event.schedule }}
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   predict-and-track:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -43,13 +46,21 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
@@ -348,11 +359,15 @@ jobs:
 
   # Weekly retrain job
   weekly-retrain:
+<<<<<<< HEAD
     needs: [schedule-fields]
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: write
+<<<<<<< HEAD
     # Sunday 06:xx only. `contains(schedule, '0 6 * * 0')` never matched the real
     # cron '1 6 * * 0', so this weekly retrain had not run since it was written.
     if: needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '6'
@@ -360,11 +375,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+=======
+    if: contains(github.event.schedule || '', '0 6 * * 0') # Only Sunday 6 AM UTC
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'

@@ -6,7 +6,10 @@ Auto-refreshes every 30 seconds
 
 import json
 import asyncio
+<<<<<<< HEAD
 import sys
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List

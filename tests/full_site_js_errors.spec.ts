@@ -10,12 +10,16 @@
  *   3. Page not blank
  *
  * Usage:
+<<<<<<< HEAD
  *   VERIFY_REMOTE=1 npx playwright test --config playwright.fullsite.config.ts
  *
  * The default playwright.config.ts does not match this file, so invoking
  * `npx playwright test tests/full_site_js_errors.spec.ts` there reports
  * "Total: 0 tests". Use the dedicated config; CI does so in
  * .github/workflows/full-site-js-errors.yml.
+=======
+ *   VERIFY_REMOTE=1 npx playwright test tests/full_site_js_errors.spec.ts --project="Desktop Chrome"
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
  */
 
 import { test, expect, Page } from '@playwright/test';
@@ -74,8 +78,11 @@ const IGNORE_PATTERNS = [
   /WebGL/i, // WebGL context warnings in headless
   /vignette/i, // Google AdSense vignette ad noise
   /interstitial/i, // Ad interstitial API noise
+<<<<<<< HEAD
   /lima_error_fetching_ad/i, // Ad wrapper returned an empty response
   /empty ad response/i, // same ad-wrapper noise, message body
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 ];
 
 // ---------------------------------------------------------------------------
@@ -88,12 +95,15 @@ interface PageEntry {
   module: string;
   /** if true, page may load WebGL/A-Frame which can fail in headless — softer check */
   isWebGL?: boolean;
+<<<<<<< HEAD
   /**
    * Browser-level check is skipped (HTTP status is still asserted by the
    * status manifest below). Use only for pages that crash headless Chromium
    * itself, with a dated reason.
    */
   skipBrowserCheck?: string;
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 }
 
 const ALL_PAGES: PageEntry[] = [
@@ -105,6 +115,7 @@ const ALL_PAGES: PageEntry[] = [
   { path: '/fc/', name: 'FavCreators App', module: 'favcreators' },
 
   // ── FindStocks ──
+<<<<<<< HEAD
   // 2026-12-08: the /findstocks/portfolio/ tree and every HTML page under
   // /findstocks/portfolio2/ were removed from production (only the portfolio2
   // PHP API survived). Live probes on 2026-12-08:
@@ -115,6 +126,21 @@ const ALL_PAGES: PageEntry[] = [
   //   200 - /findstocks/ and /findstocks/research/ only
   // Re-add a path here only after probing it live; the suite asserts 200-399.
   { path: '/findstocks/', name: 'Stock Finder Main', module: 'findstocks' },
+=======
+  { path: '/findstocks/', name: 'Stock Finder Main', module: 'findstocks' },
+  { path: '/findstocks/portfolio/', name: 'Portfolio Tracker', module: 'findstocks' },
+  { path: '/findstocks/portfolio/stats.html', name: 'Portfolio Stats', module: 'findstocks' },
+  { path: '/findstocks/portfolio/report.html', name: 'Portfolio Report', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/', name: 'Portfolio V2', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/hub.html', name: 'Portfolio Hub', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/stats/', name: 'Portfolio V2 Stats', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/picks.html', name: 'Top Picks Dashboard', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/leaderboard.html', name: 'Algorithm Leaderboard', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/consolidated.html', name: 'Consolidated Stock Picks', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/stock-intel.html?ticker=AAPL', name: 'Stock Intelligence', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/learning-lab.html', name: 'Learning Lab', module: 'findstocks' },
+  { path: '/findstocks/portfolio2/daytrader-sim.html', name: 'DayTrader Simulator', module: 'findstocks' },
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   { path: '/findstocks/research/', name: 'Stock Research', module: 'findstocks' },
 
   // ── FindStocks Global ──
@@ -142,6 +168,7 @@ const ALL_PAGES: PageEntry[] = [
   // ── VR Hub ──
   { path: '/vr/', name: 'VR Hub', module: 'vr', isWebGL: true },
   { path: '/vr/mobile-index.html', name: 'VR Mobile', module: 'vr', isWebGL: true },
+<<<<<<< HEAD
   // 2026-12-08: headless Chromium's renderer dies on this A-Frame/video
   // page ("Object with guid ... was not bound in the connection") before the
   // test can assert JS errors. HTTP status is still checked below.
@@ -153,6 +180,10 @@ const ALL_PAGES: PageEntry[] = [
     skipBrowserCheck:
       'headless Chromium renderer crashes on this A-Frame video page; HTTP status is still asserted',
   },
+=======
+  { path: '/vr/movies.html', name: 'VR Movies', module: 'vr', isWebGL: true },
+  { path: '/vr/movies-tiktok.html', name: 'VR Movies TikTok', module: 'vr', isWebGL: true },
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   { path: '/vr/creators.html', name: 'VR Creators', module: 'vr', isWebGL: true },
   { path: '/vr/stocks-zone.html', name: 'VR Stocks Zone', module: 'vr', isWebGL: true },
   { path: '/vr/weather-zone.html', name: 'VR Weather Zone', module: 'vr', isWebGL: true },
@@ -169,10 +200,14 @@ const ALL_PAGES: PageEntry[] = [
   { path: '/vr/game-arena/fps-v5/', name: 'FPS V5', module: 'vr-games', isWebGL: true },
 
   // ── Investments / Mutual Funds ──
+<<<<<<< HEAD
   // 2026-12-08: /findmutualfunds/ returns 403 (directory listing disabled, no
   // index.html) and /findmutualfunds/index.html is 404. The live mutual-fund
   // page is /findmutualfunds2/portfolio2/, covered by module 'mutualfunds'
   // above, so the dead entry is dropped rather than left to fail every run.
+=======
+  { path: '/findmutualfunds/', name: 'Mutual Fund Finder', module: 'findmutualfunds' },
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
   // ── Crypto ──
   { path: '/findcryptopairs/', name: 'Crypto Pair Finder', module: 'findcryptopairs' },
@@ -180,12 +215,15 @@ const ALL_PAGES: PageEntry[] = [
   // ── Forex ──
   { path: '/findforex2/', name: 'Forex Finder', module: 'findforex2' },
 
+<<<<<<< HEAD
   // ── VR Movies (last on purpose) ──
   // This page passes its assertions, but Chromium closes the renderer right
   // after it loads (heavy A-Frame/video page). It must be the last browser
   // test or the closed browser fails whichever page runs next.
   { path: '/vr/movies.html', name: 'VR Movies', module: 'vr', isWebGL: true },
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 ];
 
 // ---------------------------------------------------------------------------
@@ -280,6 +318,7 @@ async function checkPage(page: Page, entry: PageEntry): Promise<VisitResult> {
 // Tests — each module gets its own describe block
 // ---------------------------------------------------------------------------
 
+<<<<<<< HEAD
 // ---------------------------------------------------------------------------
 // HTTP status manifest — cheap, browser-free existence check for every entry.
 // Runs even for pages whose browser check is skipped (e.g. a headless
@@ -307,6 +346,8 @@ test.describe('HTTP status manifest', () => {
   }
 });
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 // Group pages by module
 const moduleGroups = new Map<string, PageEntry[]>();
 for (const p of ALL_PAGES) {
@@ -320,9 +361,12 @@ for (const [moduleName, pages] of moduleGroups) {
 
     for (const entry of pages) {
       test(`${entry.name} (${entry.path}) — zero JS errors`, async ({ page }) => {
+<<<<<<< HEAD
         // Some pages crash the headless renderer itself; their existence is
         // still checked by the browser-free status manifest below.
         test.skip(!!entry.skipBrowserCheck, entry.skipBrowserCheck);
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         const result = await checkPage(page, entry);
 
         // Log for visibility
@@ -377,9 +421,69 @@ for (const [moduleName, pages] of moduleGroups) {
 }
 
 // ---------------------------------------------------------------------------
+<<<<<<< HEAD
 // No consolidated re-crawl: every page above is its own test and already
 // asserts status, JS errors and blankness. A second pass over the same 29
 // pages doubled the live runtime and could exceed its own 600s cap whenever a
 // page spent the full networkidle budget, failing the suite for no new signal.
 // The per-test PASS lines are the report.
 // ---------------------------------------------------------------------------
+=======
+// Summary test — runs ALL pages and prints a consolidated report
+// ---------------------------------------------------------------------------
+
+test.describe('Full site summary', () => {
+  test.setTimeout(isRemote ? 600000 : 300000);
+
+  test('consolidated report of all pages', async ({ page }) => {
+    const results: VisitResult[] = [];
+
+    for (const entry of ALL_PAGES) {
+      const result = await checkPage(page, entry);
+      results.push(result);
+    }
+
+    // Print report
+    const lines: string[] = [];
+    lines.push(`\n${'='.repeat(80)}`);
+    lines.push(`FULL SITE JS ERROR REPORT — ${BASE}`);
+    lines.push(`Pages tested: ${results.length}`);
+    lines.push(`${'='.repeat(80)}`);
+
+    let totalErrors = 0;
+    let totalFailed = 0;
+
+    for (const r of results) {
+      const ok = r.status !== null && r.status >= 200 && r.status < 400;
+      const hasErrors = r.jsErrors.length > 0;
+      const passed = ok && !hasErrors && !r.isBlank;
+
+      if (!passed) totalFailed++;
+      totalErrors += r.jsErrors.length;
+
+      const badge = passed ? 'PASS' : 'FAIL';
+      lines.push(
+        `${badge} | [${r.module}] ${r.name}`
+      );
+      lines.push(
+        `       ${r.url} | HTTP ${r.status} | ${r.loadTimeMs}ms | ${r.jsErrors.length} error(s)${r.isBlank ? ' | BLANK' : ''}`
+      );
+      for (const err of r.jsErrors) {
+        lines.push(`       >> ${err}`);
+      }
+    }
+
+    lines.push(`\n${'='.repeat(80)}`);
+    lines.push(`TOTAL: ${results.length} pages | ${results.length - totalFailed} passed | ${totalFailed} failed | ${totalErrors} JS error(s)`);
+    lines.push(`${'='.repeat(80)}\n`);
+
+    console.log(lines.join('\n'));
+
+    // Final assertion
+    expect(
+      totalFailed,
+      `${totalFailed} page(s) failed. See report above.`
+    ).toBe(0);
+  });
+});
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

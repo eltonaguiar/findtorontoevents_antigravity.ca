@@ -12,12 +12,18 @@ This test module enforces the patterns codified in PR #436
 
   - The YAML must parse cleanly (catches typos, indent errors, the
     "<<<<<<<" conflict markers a previous shipping cycle leaked into prod).
+<<<<<<< HEAD
   - Each runtime workflow declares a ``concurrency`` block keyed by
     event_name, and cancels only where a superseding event actually exists:
     a workflow that fires on push splits push/cron (push cancels, cron
     queues); these three schedulers declare no push trigger, so every run
     queues. Without this we re-introduce the manual-cancellation toil PR
     #436 fixed.
+=======
+  - Each runtime workflow declares a ``concurrency`` block that splits by
+    event_name — push/manual cancel-in-progress, cron queues. Without this
+    we re-introduce the manual-cancellation toil PR #436 fixed.
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   - At least one critical step in each workflow has ``if: always()`` so
     artifact uploads / step summaries fire even when the runner step
     crashes. PR #436 added this to the FTP deploy step after a stale-site
@@ -93,6 +99,7 @@ def get_on(workflow: dict[str, Any]) -> dict[str, Any]:
     raise AssertionError(f"Workflow has no `on:` block. Keys: {list(workflow)}")
 
 
+<<<<<<< HEAD
 def declared_events(workflow: dict[str, Any]) -> set[str]:
     """Event names the `on:` block declares, whatever shape it was written in."""
     on = get_on(workflow)
@@ -103,6 +110,8 @@ def declared_events(workflow: dict[str, Any]) -> set[str]:
     return {str(event) for event in on}
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def collect_steps(workflow: dict[str, Any]) -> list[dict[str, Any]]:
     """Flatten all steps across all jobs in a workflow."""
     steps: list[dict[str, Any]] = []
@@ -282,6 +291,7 @@ def test_runtime_workflow_split_concurrency_by_event(
     This makes push / workflow_dispatch runs auto-cancel each other while
     cron runs queue normally. We assert the substring rather than the full
     expression so future cosmetic refactors don't break the test.
+<<<<<<< HEAD
 
     The `cancel-in-progress` half of that pattern only means something in a
     workflow that actually fires on `push`. These three schedulers declare
@@ -290,16 +300,23 @@ def test_runtime_workflow_split_concurrency_by_event(
     that read like a split, and it is what this test now forbids. Where no
     push trigger exists the requirement is the literal `false` — every run
     queues, nothing is cancelled mid-commit.
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     """
     workflow = load_workflow(filename)
     concurrency = workflow["concurrency"]
     group_expr = str(concurrency.get("group", ""))
+<<<<<<< HEAD
     cancel = concurrency.get("cancel-in-progress")
     events = declared_events(workflow)
+=======
+    cancel_expr = str(concurrency.get("cancel-in-progress", ""))
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     assert "github.event_name" in group_expr, (
         f"{filename} concurrency group must reference `github.event_name` "
         "to split push/cron behaviour. See audit-dashboard.yml line 92."
     )
+<<<<<<< HEAD
     if "push" in events:
         assert "github.event_name" in str(cancel), (
             f"{filename} cancel-in-progress must reference `github.event_name` "
@@ -311,6 +328,12 @@ def test_runtime_workflow_split_concurrency_by_event(
             "`github.event_name == 'push'` can never be true. cancel-in-progress "
             f"must be the literal false so every run queues; got {cancel!r}."
         )
+=======
+    assert "github.event_name" in cancel_expr, (
+        f"{filename} cancel-in-progress must reference `github.event_name` "
+        "so cron runs queue but push/manual runs auto-cancel."
+    )
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 @pytest.mark.parametrize("filename,_is_runtime", RUNTIME_WORKFLOWS)

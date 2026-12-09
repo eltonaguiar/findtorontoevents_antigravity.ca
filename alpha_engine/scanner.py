@@ -47,6 +47,7 @@ import logging
 import math
 import os
 import time
+<<<<<<< HEAD
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -60,6 +61,11 @@ from pathlib import Path
 # feed-hygiene sites was the same mistake, spelled differently.
 logger = logging.getLogger(__name__)
 
+=======
+from datetime import datetime, timezone
+from pathlib import Path
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # Import standardized win rate calculation
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root for shared/
 from shared import calculate_win_rate
@@ -288,6 +294,7 @@ except ImportError:
     _score_winner_indicators = None
     _HAS_WINNER_INDICATORS = False
 
+<<<<<<< HEAD
 # Strategy Leaderboard: rank strategies by forward record, apply confidence modifiers.
 # main() ends with `if _HAS_STRATEGY_LEADERBOARD and _update_leaderboard:` but neither that
 # flag nor either function was ever imported -- the bare `if` (not inside any try) raised
@@ -304,6 +311,8 @@ except ImportError:
     _apply_leaderboard = None
     _HAS_STRATEGY_LEADERBOARD = False
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # Exit reason normalizer (issue #186 -- canonical buckets for downstream consumers)
 try:
     from tldr_winner_report import normalize_exit_reason as _normalize_exit_reason
@@ -3823,9 +3832,14 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
                 _regime = (context or {}).get("regime_sentinel", {}).get("regime",
                            (context or {}).get("hmm_regime", {}).get("aggregate", {}).get("market_regime"))
                 _active = open_picks_all or []
+<<<<<<< HEAD
                 _symbol = signal.get("symbol", "")
                 _p3_sizing = compute_regime_position_size(
                     symbol=_symbol,
+=======
+                _p3_sizing = compute_regime_position_size(
+                    symbol=symbol,
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                     direction=_direction,
                     asset_class=_asset_class,
                     entry_price=_price,
@@ -3854,7 +3868,11 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
                     if _delta_pct > 20:
                         logger.info(
                             "[P3_sizing] %s allocation %s → %s (Δ%.0f%%, rules=%s)",
+<<<<<<< HEAD
                             _symbol, round(_old_alloc, 2), round(allocation, 2),
+=======
+                            symbol, round(_old_alloc, 2), round(allocation, 2),
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                             _delta_pct, _p3_sizing.get("rules_applied", [])
                         )
             except Exception:
@@ -3905,7 +3923,11 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
         if os.environ.get("ALPHA_FEED_HYGIENE_DISABLED", "0") != "1":
             _sym = (signal.get("symbol") or "").upper()
             if _sym in _DEAD_SYMBOLS:
+<<<<<<< HEAD
                 logger.info("[feed-hygiene] skip %s — dead symbol", _sym)
+=======
+                log.info("[feed-hygiene] skip %s — dead symbol", _sym)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                 continue
             if market_data and signal["symbol"] in market_data:
                 _mdf2 = market_data[signal["symbol"]]
@@ -3913,7 +3935,11 @@ def open_new_picks(signals: list[dict], db: SQLiteStore,
                     try:
                         _recent = _mdf2["Close"].iloc[-10:].tolist()
                         if has_deterministic_loss_pattern(_sym, _recent):
+<<<<<<< HEAD
                             logger.info("[feed-hygiene] skip %s — stale/deterministic price pattern", _sym)
+=======
+                            log.info("[feed-hygiene] skip %s — stale/deterministic price pattern", _sym)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                             continue
                     except Exception:
                         pass

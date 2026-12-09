@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+<<<<<<< HEAD
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
   schedule-fields:
@@ -26,6 +27,13 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     if: ${{ !(needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') }}
+=======
+  #  Job 1: Fetch Finnhub analyst ratings + insider sentiment (PHP-side) 
+  finnhub-data:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    if: github.event.schedule != '0 14 * * 0'
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     steps:
       - name: Ensure schema
         run: |
@@ -98,17 +106,29 @@ jobs:
 
   #  Job 2: SEC 13F filings (weekly, Sunday only) 
   sec-13f:
+<<<<<<< HEAD
     needs: [schedule-fields]
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
     if: "(needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') || github.event_name == 'workflow_dispatch'"
     steps:
       - uses: actions/checkout@v7
+=======
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    if: github.event.schedule == '0 14 * * 0' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           sparse-checkout: scripts
 
       - name: Setup Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
@@ -131,17 +151,29 @@ jobs:
 
   #  Job 3: Social sentiment (daily, if Reddit credentials exist) 
   social-sentiment:
+<<<<<<< HEAD
     needs: [schedule-fields]
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     if: ${{ !(needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') }}
     steps:
       - uses: actions/checkout@v7
+=======
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    if: github.event.schedule != '0 14 * * 0'
+    steps:
+      - uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           sparse-checkout: scripts
 
       - name: Setup Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'

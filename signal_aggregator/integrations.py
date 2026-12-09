@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+<<<<<<< HEAD
 from typing import TYPE_CHECKING, Dict, List, Optional
 from dataclasses import dataclass
 import logging
@@ -14,6 +15,12 @@ import logging
 if TYPE_CHECKING:  # pandas appears only in quoted annotations
     import pandas as pd
 
+=======
+from typing import Dict, List, Optional
+from dataclasses import dataclass
+import logging
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 

@@ -18,6 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+<<<<<<< HEAD
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
   schedule-fields:
@@ -27,17 +28,28 @@ jobs:
 
   worldclass-intelligence:
     needs: [schedule-fields]
+=======
+  worldclass-intelligence:
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
 
     steps:
     #  Step 0: Checkout code 
     - name: Checkout
+<<<<<<< HEAD
       uses: actions/checkout@v7
 
     #  Step 1: Setup Python 
     - name: Setup Python
       uses: actions/setup-python@v7
+=======
+      uses: actions/checkout@v6
+
+    #  Step 1: Setup Python 
+    - name: Setup Python
+      uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       with:
         update-environment: true
         python-version: '3.11'
@@ -161,7 +173,11 @@ jobs:
     #  Step 10c: Bayesian Hyperparameter Optimization (Sprint 1.3) 
     - name: Bayesian Hyperparameter Optimization
       continue-on-error: true
+<<<<<<< HEAD
       if: (needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') || github.event_name == 'workflow_dispatch'
+=======
+      if: github.event.schedule == '0 14 * * 0' || github.event_name == 'workflow_dispatch'
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
@@ -228,7 +244,11 @@ jobs:
     #  Step 11: Purged Walk-Forward Validation (Sunday only) 
     - name: Purged Walk-Forward Validation
       continue-on-error: true
+<<<<<<< HEAD
       if: (needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') || github.event_name == 'workflow_dispatch'
+=======
+      if: github.event.schedule == '0 14 * * 0' || github.event_name == 'workflow_dispatch'
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       working-directory: scripts
       run: |
         echo "=== Purged Walk-Forward Validation ==="

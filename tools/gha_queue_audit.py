@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
+<<<<<<< HEAD
 """GHA Queue & Duration Audit + stale-queue reaper (Phase 3)
 
 Surfaces, without auto-fixing by default:
 - Runs stuck `queued`/`waiting`/`pending` beyond a threshold (phantom queue)
+=======
+"""GHA Queue & Duration Audit (Phase 3)
+
+Surfaces, without auto-fixing:
+- Jobs/runs stuck `queued` or `pending` beyond a threshold (phantom queue)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 - `in_progress` jobs running beyond a duration threshold (runner hogs)
 - Workflows whose latest completed run is a failure AND no success after it
 - Per-workflow duration p50/p90 from recent completed runs
 
+<<<<<<< HEAD
 Optionally reaps the phantom queue (`--cancel-stale-queued`): a queued run never
 expires on GitHub, so one zombie that enters a `cancel-in-progress: false`
 concurrency group blocks every later run in that group forever. This repo has
@@ -37,11 +45,14 @@ window while the reaper counted them by status, so one run printed
 non-cancellable) and cancellable, so a permanently-true orphan count is not
 misread as a new regression.
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 Reuses scripts/actions_failure_guardian.py helpers (load_runs, gh_request).
 
 Usage:
   python tools/gha_queue_audit.py
   python tools/gha_queue_audit.py --out reports/gha_queue_audit.json
+<<<<<<< HEAD
   # what the reaper would do (safe in CI, issues no writes):
   python tools/gha_queue_audit.py --cancel-stale-queued --max-queued-min 30 --dry-run
   # actually reap:
@@ -49,30 +60,45 @@ Usage:
       --self-run-id "$GITHUB_RUN_ID" --out reports/gha_queue_audit.json
   # prove the token has actions: write (hard-fails on 401/403):
   python tools/gha_queue_audit.py --verify-write-permission
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 Env:
   GITHUB_TOKEN / GH_TOKEN / GIT_PAT_CLASSIC
   GHA_AUDIT_REPO (default eltonaguiar/findtorontoevents_antigravity.ca)
   GHA_AUDIT_BRANCH (default main)
   GHA_AUDIT_PAGES (default 4)
+<<<<<<< HEAD
   GHA_AUDIT_QUEUE_MINUTES (default 30; legacy fallback for --max-queued-min —
       the report uses one threshold for stuck runs, the reaper's)
   GHA_AUDIT_LONG_MINUTES (default 90)
   GHA_AUDIT_P90_MINUTES (default 60)  # flag workflows whose p90 exceeds this
   GHA_REAPER_MAX_QUEUED_MIN (default 30)   # CLI --max-queued-min wins
   GHA_REAPER_MAX_CANCELS (default 20)      # CLI --max-cancels wins
+=======
+  GHA_AUDIT_QUEUE_MINUTES (default 30)
+  GHA_AUDIT_LONG_MINUTES (default 90)
+  GHA_AUDIT_P90_MINUTES (default 60)  # flag workflows whose p90 exceeds this
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+<<<<<<< HEAD
 import re
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+<<<<<<< HEAD
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+=======
+from typing import Any, Dict, List, Tuple
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -83,6 +109,7 @@ from scripts.actions_failure_guardian import (  # noqa: E402
     load_runs,
 )
 
+<<<<<<< HEAD
 # A run in any of these states has not been handed to a runner yet. `pending` is
 # the legacy/CDP spelling of `queued`; `waiting` appears when a run is parked on
 # a concurrency group or an environment gate.
@@ -102,6 +129,8 @@ DEFAULT_EXCLUDED_WORKFLOWS: Tuple[str, ...] = (".github/workflows/gha-queue-audi
 DEFAULT_WORKFLOW_TIMEOUT_MIN = 360
 QUEUE_TIMEOUT_MARGIN_MIN = 15
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 def _iso_to_dt(value: str | None) -> datetime | None:
     if not value:
@@ -163,7 +192,11 @@ def _normalize_run(run: Dict[str, Any]) -> Dict[str, Any]:
         "run_number": run.get("runNumber") or run.get("run_number"),
         "workflow_id": wf_key,
         "workflow_name": run.get("name") or run.get("workflowName"),
+<<<<<<< HEAD
         "workflow_path": run.get("workflowFilePath") or run.get("path"),
+=======
+        "workflow_path": run.get("workflowFilePath"),
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "status": status,
         "conclusion": conclusion,
         "created_at": _ts("created_at", "createdAt"),
@@ -201,14 +234,21 @@ def audit(
                     latest_by_wf[wid] = run
             continue
 
+<<<<<<< HEAD
         if status in ("queued", "pending", "waiting"):
+=======
+        if status in ("queued", "pending"):
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             age = _duration_minutes(run["created_at"], None, now)
             if age >= queue_minutes:
                 queued_stuck.append({
                     "run_id": run["id"],
                     "run_number": run["run_number"],
                     "workflow_name": run["workflow_name"],
+<<<<<<< HEAD
                     "workflow_path": run["workflow_path"],
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                     "workflow_id": wid,
                     "status": status,
                     "branch": run["branch"],
@@ -271,6 +311,7 @@ def audit(
     }
 
 
+<<<<<<< HEAD
 # ---------------------------------------------------------------------------
 # stale-queue reaper
 # ---------------------------------------------------------------------------
@@ -776,6 +817,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="probe actions: write with a force-cancel of a completed run; exit 1 on 401/403",
     )
     args = ap.parse_args(argv)
+=======
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="reports/gha_queue_audit.json")
+    args = ap.parse_args()
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN") or os.getenv("GIT_PAT_CLASSIC")
     if not token:
@@ -785,6 +832,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     repo = os.getenv("GHA_AUDIT_REPO", "eltonaguiar/findtorontoevents_antigravity.ca")
     branch = os.getenv("GHA_AUDIT_BRANCH", "main")
     pages = int(os.getenv("GHA_AUDIT_PAGES", "4"))
+<<<<<<< HEAD
     long_minutes = float(os.getenv("GHA_AUDIT_LONG_MINUTES", "90"))
     p90_minutes = float(os.getenv("GHA_AUDIT_P90_MINUTES", "60"))
     # `queued_stuck` and the reaper's `stale>Nm` are the same question about the
@@ -943,12 +991,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         dry_run=bool(args.dry_run),
         incomplete=not status_loader_ok,
     )
+=======
+    queue_minutes = float(os.getenv("GHA_AUDIT_QUEUE_MINUTES", "30"))
+    long_minutes = float(os.getenv("GHA_AUDIT_LONG_MINUTES", "90"))
+    p90_minutes = float(os.getenv("GHA_AUDIT_P90_MINUTES", "60"))
+
+    runs = load_runs(repo, token, pages=pages, per_page=100)
+    if not runs:
+        print("::warning::queue audit: no runs returned (rate limit?) — skipping")
+        return 0
+
+    now = datetime.now(timezone.utc)
+    result = audit(runs, now, queue_minutes, long_minutes, p90_minutes)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     report = {
         "generated_at": now.isoformat(),
         "repo": repo,
         "branch": branch,
         "runs_scanned": len(runs),
+<<<<<<< HEAD
         "queue_scan": {
             "source": "status-scoped listing (queued|waiting|pending) unioned with the recency scan",
             "statuses": list(QUEUE_STATUSES),
@@ -960,12 +1022,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "recency_runs_scanned": len(runs),
             "merged_runs_scanned": len(scope_runs),
         },
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "thresholds": {
             "queue_minutes": queue_minutes,
             "long_minutes": long_minutes,
             "p90_minutes": p90_minutes,
         },
         **result,
+<<<<<<< HEAD
         "queued_stuck_summary": stuck_summary,
         "reaper": reaper,
         # Every cancellation, with the data needed to audit the reaper itself:
@@ -979,6 +1044,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     print(f"Scanned {len(scope_runs)} runs ({len(runs)} by recency + {len(queue_runs)} by status)")
+=======
+    }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    print(f"Scanned {len(runs)} runs")
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     print(f"Queued stuck >{queue_minutes:.0f}m: {len(result['queued_stuck'])}")
     for e in result["queued_stuck"][:10]:
         print(f"  - {e['workflow_name']} #{e['run_number']} {e['age_minutes']}m ({e['branch']})")
@@ -992,6 +1065,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for e in result["failed_no_success"][:15]:
         print(f"  - {e['workflow_name']} #{e['run_number']} {e['conclusion']} {e['created_at']}")
 
+<<<<<<< HEAD
     if args.cancel_stale_queued:
         mode = "DRY-RUN" if args.dry_run else "REAP"
         print(
@@ -1023,6 +1097,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # only. Exit non-zero so the workflow shows it, while still writing the
     # report (with queue_scan.status_loader_ok=false) for the commit step.
     return 0 if status_loader_ok else 1
+=======
+    return 0
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 if __name__ == "__main__":

@@ -20,10 +20,13 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+<<<<<<< HEAD
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pandas is used only in quoted annotations
     import pandas as pd
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 # ---------------------------------------------------------------------------
 # Paths

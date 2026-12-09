@@ -27,6 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+<<<<<<< HEAD
   # Parsed-field resolver: the daily 06:00 branch used to test the raw cron string
   # '0 6 * * *' against a schedule shifted to '22 6 * * *', so it never ran.
   # dow/hour are immune to that minute shift.
@@ -37,6 +38,9 @@ jobs:
 
   backtest:
     needs: [schedule-fields]
+=======
+  backtest:
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
@@ -44,7 +48,11 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -54,13 +62,18 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
 
       - name: Install dependencies
         run: |
+<<<<<<< HEAD
           # scikit-learn: ml_signal_ranker trains the RandomForest ranker; without it
           # every run logged "RF training failed: No module named 'sklearn'" and fell
           # back to heuristic weights (24 findings/48h).
@@ -70,6 +83,12 @@ jobs:
         # Daily 06:00 run only. dow/hour come from the resolver, so shifting the
         # cron off minute 0 cannot disable this step again.
         if: (needs.schedule-fields.outputs.dow == '*' && needs.schedule-fields.outputs.hour == '6') || github.event_name != 'schedule'
+=======
+          pip install yfinance pandas numpy "ccxt>=4.3.80,<4.4" requests statsmodels
+
+      - name: Run Tier 1 backtests
+        if: github.event.schedule == '0 6 * * *' || github.event_name != 'schedule'
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         working-directory: KIMI_CLAW_RESEARCH_FEB162026
         run: |
           echo " Running Tier 1 strategy backtests..."

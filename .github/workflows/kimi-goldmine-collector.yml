@@ -21,14 +21,22 @@ jobs:
     
     steps:
     - name: Checkout repository
+<<<<<<< HEAD
       uses: actions/checkout@v7
+=======
+      uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       with:
         fetch-depth: 0  # Full history for pull --rebase
         filter: blob:none
         token: ${{ secrets.GH_PAT || github.token }}
       
     - name: Setup PHP
+<<<<<<< HEAD
       uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
+=======
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       with:
         php-version: '8.2'
         
@@ -39,10 +47,16 @@ jobs:
       run: |
         if ! curl -fsS "https://findtorontoevents.ca/findstocks/portfolio2/api/consolidated_picks.php?limit=100" \
           -o data/goldmine/stock_picks.json; then
+<<<<<<< HEAD
           echo '{"ok":false,"error":"consolidated_picks.php endpoint 404 or unreachable","consensus_picks":[]}' > data/goldmine/stock_picks.json
           echo "::warning::consolidated_picks.php endpoint returned 404 — stock picks will be empty until endpoint is deployed"
         fi
         python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); d=json.loads(t) if not t.startswith('<') else {'ok':False,'error':'non-JSON response','consensus_picks':[]}; open(p,'w').write(json.dumps(d))"
+=======
+          echo '{"consensus_picks":[]}' > data/goldmine/stock_picks.json
+        fi
+        python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); json.loads(t) if not t.startswith('<') else open(p,'w').write('{\"consensus_picks\":[]}')"
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     - name: Collect Meme Coins
       run: |
@@ -73,8 +87,13 @@ jobs:
         $timestamp = date('Y-m-d H:i:s');
         
         // Process stock picks
+<<<<<<< HEAD
         if (!empty($stockData['consensus_picks'])) {
             foreach ($stockData['consensus_picks'] as $pick) {
+=======
+        if (!empty($stockData['picks'])) {
+            foreach ($stockData['picks'] as $pick) {
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                 $allPicks[] = [
                     'uuid' => 'stock_' . ($pick['id'] ?? uniqid()),
                     'symbol' => $pick['ticker'] ?? $pick['symbol'] ?? 'UNKNOWN',
@@ -177,7 +196,11 @@ jobs:
         EOF
         
     - name: Setup Python
+<<<<<<< HEAD
       uses: actions/setup-python@v7
+=======
+      uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       with:
         update-environment: true
         python-version: '3.11'

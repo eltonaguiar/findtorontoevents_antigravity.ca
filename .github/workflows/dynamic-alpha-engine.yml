@@ -3,6 +3,7 @@ name: ALPHA ENGINE - Dynamic Runner (Cloud or Local)
 # Concurrency group serializes dynamic-alpha-engine against itself. Runs can
 # take 45+ min while cron fires every 30 min, so without this a new run can
 # start before the prior one finishes its push, guaranteeing lock contention.
+<<<<<<< HEAD
 #
 # 2026-12-08 CORRECTION: this block used to say "cancel-in-progress: false keeps
 # queued runs intact (data is always welcome)". That is not what false does.
@@ -17,6 +18,12 @@ concurrency:
   group: dynamic-alpha-engine-push
   cancel-in-progress: false
   queue: max
+=======
+# cancel-in-progress: false keeps queued runs intact (data is always welcome).
+concurrency:
+  group: dynamic-alpha-engine-push
+  cancel-in-progress: false
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 on:
   schedule:
@@ -24,8 +31,11 @@ on:
     # Scheduled workflows keep only one pending run, so most :18/:48 fires were
     # replaced before starting (~62% lost). Moved to a 2-hour cadence (120 min >
     # runtime), staggered to :23 to stay off the :00/:10/:30 hourly cluster.
+<<<<<<< HEAD
     # 2026-12-08: `queue: max` now holds up to 100 pending runs, so the 2h
     # cadence is a duration match, not a workaround for the pending slot.
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     - cron: '23 */2 * * *'
   workflow_dispatch:
     inputs:
@@ -142,14 +152,22 @@ jobs:
           echo "============================================"
 
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python (cloud)
         if: runner.os != 'Windows'
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.11'
           cache: 'pip'

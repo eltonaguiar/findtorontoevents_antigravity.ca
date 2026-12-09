@@ -103,6 +103,7 @@ class GuardTestCase(unittest.TestCase):
         return result
 
 
+<<<<<<< HEAD
 class MergeBaseRangeTests(GuardTestCase):
     """A PR must be measured from the merge base, not from the base branch tip.
 
@@ -163,6 +164,8 @@ class MergeBaseRangeTests(GuardTestCase):
         self.assertNotIn("added-on-main.md", result.stdout)
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 class DeletionDetectionTests(GuardTestCase):
     def test_each_protected_root_is_covered(self):
         for relpath in (

@@ -12,10 +12,13 @@ name: Protected Path Guard
 #
 # Tool: tools/protected_path_guard.py   Tests: tests/test_protected_path_guard.py
 #
+<<<<<<< HEAD
 # Range: a PR is judged from the MERGE-BASE of its base and head. The base sha is
 # a branch tip that moves while the PR is open, so it reports main's own later
 # additions as deletions by the branch (13 phantoms on run 47881516576).
 #
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # This never blocks a push retroactively -- the bad commit already landed. It
 # turns a silent deletion into a red check that names the paths and the commit.
 
@@ -30,6 +33,7 @@ permissions:
 
 concurrency:
   group: protected-path-guard-${{ github.event.pull_request.number || github.ref }}
+<<<<<<< HEAD
   # Read-only guard, but it must see every push: cancelling would leave the
   # pushed range unchecked.
   # 2026-12-08 CORRECTION: "runs queue instead of superseding" was not true of
@@ -40,6 +44,9 @@ concurrency:
   # by wait start (ordering not guaranteed).
   cancel-in-progress: false
   queue: max
+=======
+  cancel-in-progress: true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   guard:
@@ -50,13 +57,18 @@ jobs:
         # On pull_request, the default checkout is the MERGE ref, so
         # event.pull_request.head.sha is not in the tree and the guard would
         # have nothing to resolve on the head side. Pin the head explicitly.
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           fetch-depth: 1
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Resolve the range this push or PR introduced
         id: rng
+<<<<<<< HEAD
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -98,16 +110,32 @@ jobs:
             fi
           fi
 
+=======
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+          else
+            base="${{ github.event.before }}"
+            head="${{ github.event.after }}"
+          fi
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "range: ${base:-<none>}..${head:-<none>}"
 
+<<<<<<< HEAD
       - name: Fetch base commit and enough history to find the merge base
         id: mb
+=======
+      - name: Fetch base commit (single shallow fetch, not a full clone)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         if: ${{ steps.rng.outputs.base != '' }}
         run: |
           set -euo pipefail
           base="${{ steps.rng.outputs.base }}"
+<<<<<<< HEAD
           head="${{ steps.rng.outputs.head }}"
           # Shas only: `github.event.pull_request.head.ref` is attacker-controlled
           # (a fork may name its branch anything), so it must never be interpolated
@@ -116,6 +144,8 @@ jobs:
           case "$base$head" in
             *[!0-9a-f]*) echo "::error::range endpoints are not hex shas"; exit 2 ;;
           esac
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           if [ -z "${base//0/}" ]; then
             echo "Base is the all-zero sha (first push on this ref) -- nothing to compare."
             exit 0
@@ -125,6 +155,7 @@ jobs:
           # undecidable rather than inventing a failure.
           git fetch --no-tags --depth=1 origin "$base" \
             || echo "::warning::base commit $base is not fetchable; guard will skip this range"
+<<<<<<< HEAD
           # On pull_request the range start is base.sha = the base branch TIP at
           # event time, NOT the commit this branch was cut from. Anything another
           # agent added to the base branch after the cut is absent from the head,
@@ -146,16 +177,21 @@ jobs:
           else
             echo "::warning title=protected-path-guard-no-merge-base::no merge base between $base and $head, so the range is measured from the base tip and may name files added to the base branch after this PR branched"
           fi
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       - name: Unit tests (stdlib only, no install)
         run: python3 tests/test_protected_path_guard.py
 
       - name: Reject unexplained deletions under protected roots
         if: ${{ steps.rng.outputs.base != '' }}
+<<<<<<< HEAD
         env:
           BASE_SHA: ${{ steps.rng.outputs.base }}
           HEAD_SHA: ${{ steps.rng.outputs.head }}
           MERGE_BASE_SHA: ${{ steps.mb.outputs.merge_base }}
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         run: |
           set -euo pipefail
           # Exit 2 means the range could not be resolved (bad checkout ref, git
@@ -163,6 +199,7 @@ jobs:
           # checking anything is worse than no guard. Exit 0 with "skipped" is
           # for legitimately undecidable ranges: the all-zero base (first push)
           # and an unfetchable base (force-push/deleted ref, warned above).
+<<<<<<< HEAD
           #
           # 2026-12-08: the checkout pins the PR HEAD, so on a PR the guard SCRIPT
           # can be an older revision than this workflow (the workflow comes from
@@ -178,3 +215,8 @@ jobs:
             echo "::notice::guard script predates --merge-base; it will re-anchor the range itself"
           fi
           python3 tools/protected_path_guard.py "${ARGS[@]}"
+=======
+          python3 tools/protected_path_guard.py \
+            --base "${{ steps.rng.outputs.base }}" \
+            --head "${{ steps.rng.outputs.head }}"
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

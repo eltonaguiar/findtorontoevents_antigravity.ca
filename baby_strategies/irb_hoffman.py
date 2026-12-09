@@ -18,8 +18,11 @@ Google Gemini Deep Research Report (Mar 2026):
 import pandas as pd
 import numpy as np
 
+<<<<<<< HEAD
 from baby_strategies.hoffman_irb_ema_angle import _ema
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 SYMBOLS = [
     "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
@@ -61,8 +64,11 @@ class IRBHoffmanStrategy:
             return []
 
         df = df.copy()
+<<<<<<< HEAD
         v = df['volume'].values
         c = df['close'].values
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
         # --- Trend Filter: EMA(5), EMA(20), SMA(50) ribbon ---
         ema5 = df['close'].ewm(span=5, adjust=False).mean()
@@ -92,9 +98,12 @@ class IRBHoffmanStrategy:
             curr_sma50 = float(sma50.iloc[i])
             curr_atr = float(atr.iloc[i])
             curr_vol = float(v[i])
+<<<<<<< HEAD
             # Ribbons are needed by the regime filter below, so compute them first.
             bullish_ribbon = curr_ema5 > curr_ema20 > curr_sma50
             bearish_ribbon = curr_ema5 < curr_ema20 < curr_sma50
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         
             candle_range = curr_high - curr_low
         
@@ -130,6 +139,13 @@ class IRBHoffmanStrategy:
                         self._check_breakouts(i, df, pending_setups, signals, symbol, atr)
                         continue
         
+<<<<<<< HEAD
+=======
+            # --- Determine trend regime ---
+            bullish_ribbon = curr_ema5 > curr_ema20 > curr_sma50
+            bearish_ribbon = curr_ema5 < curr_ema20 < curr_sma50
+        
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             # --- IRB Detection (from Pine: UCS_RH_IRB) ---
             body = abs(curr_close - curr_open)
             top_of_body = max(curr_open, curr_close)

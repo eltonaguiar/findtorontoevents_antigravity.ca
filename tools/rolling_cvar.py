@@ -12,7 +12,11 @@ Usage:
 import json
 import os
 from collections import defaultdict
+<<<<<<< HEAD
 from datetime import datetime, timedelta, timezone
+=======
+from datetime import datetime, timedelta
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 import numpy as np
 
@@ -135,7 +139,11 @@ def main():
 
     # Write JSON
     output = {
+<<<<<<< HEAD
         "generated": datetime.now(timezone.utc).isoformat(),
+=======
+        "generated": datetime.now().isoformat() + "Z",
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "config": {"window_days": WINDOW_DAYS, "min_trades": MIN_TRADES_PER_WINDOW},
         "summary": {
             "current_cvar95": current_cvar95,

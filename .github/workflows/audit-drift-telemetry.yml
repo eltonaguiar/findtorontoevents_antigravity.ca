@@ -25,15 +25,26 @@ jobs:
 
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
 
       - name: Setup Python
         uses: actions/setup-python@v7
+=======
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.11'
 
       - name: Setup Node
+<<<<<<< HEAD
         uses: actions/setup-node@v7
+=======
+        uses: actions/setup-node@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           node-version: '20'
 
@@ -99,6 +110,7 @@ jobs:
             -OutputPromPath audit_dashboard/data/drift_metrics.prom
 
       - name: Pending SPA governance check
+<<<<<<< HEAD
         # Warn-only during the 7-day shadow period: the scan's exit 1 means "7
         # strategies below the WR floor", which is a report, not a pipeline
         # failure yet. Recorded as a ::warning:: so the log carries the verdict;
@@ -116,6 +128,14 @@ jobs:
         # failure into a green step with an `##[error]` line in its log.
         run: |
           set -uo pipefail
+=======
+        run: |
+          python tools/pending_spa_scan.py --fail-on-alert --wr-threshold 25
+        continue-on-error: true   # warn-only; flip to false after 7-day shadow period
+
+      - name: Data source health check (C-008)
+        run: |
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           python -c "
           import urllib.request, sys, time
           endpoints = [
@@ -135,9 +155,14 @@ jobs:
           if failures:
               print(f'WARNING: {len(failures)} data source(s) unreachable: {failures}')
               sys.exit(1)
+<<<<<<< HEAD
           " || {
             echo "::warning title=data-source health::at least one data source is unreachable -- warn-only, the drift report is still published"
           }
+=======
+          "
+        continue-on-error: true   # warn-only; alert via artifact, do not block pipeline
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       - name: Upload telemetry artifacts
         if: always()

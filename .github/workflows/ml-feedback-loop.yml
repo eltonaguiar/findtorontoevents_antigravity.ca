@@ -16,11 +16,19 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
+<<<<<<< HEAD
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - uses: actions/setup-python@v7
+=======
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+
+      - uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.12'
@@ -57,7 +65,11 @@ jobs:
 
       - name: Trigger bootstrap retrain
         if: steps.check_trigger.outputs.trigger == 'true'
+<<<<<<< HEAD
         uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697  # v4.0.1
+=======
+        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           event-type: ml-retrain-triggered
           client-payload: '{"reason": "feedback-loop-degradation"}'

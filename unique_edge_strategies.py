@@ -177,8 +177,7 @@ def strategy_liquidity_sweep(candles):
     vol_sma20 = calc_sma(volumes, 20)
     for i in range(25, len(candles) - 1):
         if atr[i] is None or rsi[i] is None or vol_sma20[i] is None: continue
-        lookback = 10
-        recent_lows, recent_highs = lows[i-lookback:i], highs[i-lookback:i]
+        lookback, recent_lows, recent_highs = 10, lows[i-lookback:i], highs[i-lookback:i]
         swing_low, swing_high = min(recent_lows), max(recent_highs)
         if lows[i-1] < swing_low * 0.998 and closes[i-1] > swing_low:
             if closes[i] > closes[i-1] and volumes[i] > vol_sma20[i] * 1.2 and 30 < rsi[i] < 55:

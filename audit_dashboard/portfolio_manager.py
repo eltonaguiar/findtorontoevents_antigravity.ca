@@ -1619,7 +1619,10 @@ def fetch_prices():
     source = None
 
     # Layer 1: Binance (try US endpoint first to avoid geo-block HTTP 451)
+<<<<<<< HEAD
     binance_err: Exception | None = None
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     for binance_url in [
         "https://api.binance.us/api/v3/ticker/price",
         "https://api.binance.com/api/v3/ticker/price",
@@ -1634,7 +1637,10 @@ def fetch_prices():
             source = "Binance"
             break
         except Exception as e:
+<<<<<<< HEAD
             binance_err = e
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             print(f"WARNING: Binance price fetch failed ({binance_url}): {e}")
     if not source:
         # Layer 2: Bybit
@@ -1692,7 +1698,11 @@ def fetch_prices():
                         source = "CoinGecko"
                 except Exception as e4:
                     print(
+<<<<<<< HEAD
                         f"CRITICAL: All crypto bulk price sources failed! Binance: {binance_err}, Bybit: {e2}, CC: {e3}, CG: {e4}"
+=======
+                        f"CRITICAL: All crypto bulk price sources failed! Binance: {e}, Bybit: {e2}, CC: {e3}, CG: {e4}"
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                     )
 
     # Layer 5: Yahoo Finance (yfinance) for Equities/ETFs

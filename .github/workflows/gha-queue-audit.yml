@@ -6,6 +6,7 @@ on:
     # stale-workflows audit (05:09) so the three monitors do not collide.
     - cron: '17 */4 * * *'
   workflow_dispatch:
+<<<<<<< HEAD
     inputs:
       max_queued_min:
         description: 'Force-cancel queued/waiting runs older than this many minutes'
@@ -15,11 +16,14 @@ on:
         description: 'Report what would be cancelled without cancelling anything'
         type: boolean
         default: false
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 # contents: write — this job commits reports/gha_queue_audit.json back to main.
 # It was `read`, so every run did all the work and then burned 8 push attempts
 # on `fatal: ... returned error: 403` before exiting 0 (run 47748921478,
 # 2026-12-07 04:23Z). The report never landed.
+<<<<<<< HEAD
 #
 # actions: write — this workflow is the queue reaper: it force-cancels runs that
 # have been queued/waiting past the threshold. With `read`, every
@@ -43,26 +47,47 @@ concurrency:
   # starvation here delays a report; a 30-minute starvation of a writer group
   # blocks commits.
   group: "gha-queue-reaper"
+=======
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   cancel-in-progress: true
 
 jobs:
   audit:
+<<<<<<< HEAD
     name: Queue audit + stale-queue reaper
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+=======
+    name: Queue + duration audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           fetch-depth: 1
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.11'
 
       - name: Install requests
         run: pip install requests
 
+<<<<<<< HEAD
       - name: "Verify actions: write permission (non-destructive probe)"
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -75,10 +100,14 @@ jobs:
             --out reports/gha_queue_permission.json
 
       - name: Preview stale queue (dry run, no writes)
+=======
+      - name: Run queue & duration audit
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           python tools/gha_queue_audit.py \
+<<<<<<< HEAD
             --cancel-stale-queued \
             --max-queued-min "${{ inputs.max_queued_min || '30' }}" \
             --dry-run \
@@ -109,6 +138,10 @@ jobs:
             --exclude-workflow .github/workflows/sports-smoke-and-e2e.yml \
             --out reports/gha_queue_audit.json \
             || echo "::warning::queue reaper failed (soft-fail)"
+=======
+            --out reports/gha_queue_audit.json \
+            || echo "::warning::queue audit failed (soft-fail)"
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       - name: Commit audit report
         run: |

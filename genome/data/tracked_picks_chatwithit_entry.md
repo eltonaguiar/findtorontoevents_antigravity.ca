@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 ### Live Picks for Forward-Testing (2026-12-08 20:44 UTC)
+=======
+### Live Picks for Forward-Testing (2026-12-08 00:52 UTC)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 **Strategies:** cross_agg_battleground_hybrid, genesis_momentum_blend, macd_rsi_confluence, ema_momentum_volume, bb_squeeze_breakout
 **Symbols scanned:** 0 | **Picks generated:** 0

@@ -22,7 +22,11 @@ jobs:
 
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           # secrets.GITHUB_TOKEN is not defined  use github.token or PAT for push
           token: ${{ secrets.GH_PAT || github.token }}
@@ -30,14 +34,22 @@ jobs:
           filter: blob:none
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
           cache: 'pip'
 
       - name: Install dependencies
+<<<<<<< HEAD
         run: pip install pymysql requests
+=======
+        run: pip install pymysql
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       - name: Track existing picks (TP/SL/time exits)
         run: |

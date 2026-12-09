@@ -6,6 +6,7 @@
 # intrabar index), commits ONLY the resulting
 # audit_dashboard/data/operator_review_today.json back to main.
 #
+<<<<<<< HEAD
 # Concurrency: OWN group (`operator-review-today`, see the concurrency block).
 # An earlier version shared `dashboard-publish` with audit-dashboard.yml to
 # serialise this 25-min daily job against the audit pipeline. That was a bad
@@ -20,6 +21,22 @@
 # running at 07:19, so this job reads the last COMPLETED cycle (04:10, done
 # ~05:34); the entry_conditions_forward cache TTL is 24h, well wider than that
 # window.
+=======
+# Concurrency: shares dashboard-publish group with audit-dashboard.yml so
+# the 35-min hourly job serializes against this 25-min daily job (prevents
+# mid-write corruption of operator_review_today.json + dashboard_data.json).
+#
+# Manual dispatch: gh workflow run operator-review-today.yml --ref main
+# Schedule: 0 7 * * * (UTC) — 50 min after audit-dashboard's HOURLY :10 run
+# (cron `'10 * * * *'`), so for a typical 35min run the 06:10 cycle completes
+# at ~06:45 with fresh luxalgo_short cohort. Under worst-case 115min timeout
+# the 06:10 cycle spills into ~08:05; our 7:00 run queues behind it on the
+# shared `dashboard-publish` concurrency group (#cancel-in-progress:false),
+# so the JSON it produces reflects the MOST RECENT COMPLETED audit-dashboard
+# cycle, not strictly yesterday's data. audit-dashboard.yml is hourly, so
+# the freshness window is at most ~110 min — well within entry_conditions_forward
+# 24h cache TTL.
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 name: Operator Review — Manual Candidates daily snapshot
 
@@ -32,9 +49,14 @@ permissions:
   contents: write
 
 concurrency:
+<<<<<<< HEAD
   # Own concurrency group so this daily job is not parked in the shared
   # `dashboard-publish` single pending slot behind 3-hourly audit-dashboard runs
   # (74-84 min measured; "hourly 35-115m" was Stage A only, corrected 2026-12-08).
+=======
+  # Own concurrency group so this daily job is not evicted from the shared
+  # `dashboard-publish` queue slot behind hourly 35-115m audit-dashboard runs.
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   # Each GHA runner isolates writes in its own checkout and safe_push.sh
   # serializes git commits/pushes cleanly.
   group: operator-review-today
@@ -51,14 +73,22 @@ jobs:
       PYTHONUTF8: '1'
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           fetch-depth: 0
           filter: blob:none
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'

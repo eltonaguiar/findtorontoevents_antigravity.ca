@@ -41,6 +41,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import numpy as np
+<<<<<<< HEAD
 # pandas is required, not optional: pd.isna / pd.DataFrame / pd.to_numeric are
 # called in six of the ten strategy bodies and in the __main__ demo below (the
 # other four carry pd only in annotations).  Without this import every pd call
@@ -63,6 +64,14 @@ except ImportError:  # package layout: `import alpha_engine.enhanced_strategies`
     # actually fire instead of registering ten dead callables.
     from alpha_engine.config import CRYPTO_SYMBOLS, ALL_SYMBOLS
     from alpha_engine.indicators import rsi, sma, ema, atr, adx, bollinger_bands, volume_ratio
+=======
+try:
+    from config import CRYPTO_SYMBOLS, ALL_SYMBOLS
+    from indicators import rsi, sma, ema, atr, adx, bollinger_bands, volume_ratio
+except ImportError:
+    CRYPTO_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "DOGEUSDT", "XRPUSDT", "AVAXUSDT", "LINKUSDT"]
+    ALL_SYMBOLS = CRYPTO_SYMBOLS
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 # ---------------------------------------------------------------------------
@@ -340,11 +349,18 @@ def anti_confluence_contrarian(data: dict[str, pd.DataFrame],
             low = df["Low"]
 
             # Detect choppy regime via Bollinger Band width
+<<<<<<< HEAD
             # indicators.bollinger_bands returns keys upper/middle/lower/bandwidth/pct_b
             bb = bollinger_bands(close, period=20, num_std=2.0)
             bb_upper = bb["upper"]
             bb_lower = bb["lower"]
             bb_mid = bb["middle"]
+=======
+            bb = bollinger_bands(close, period=20, std_dev=2.0)
+            bb_upper = bb["upper"]
+            bb_lower = bb["lower"]
+            bb_mid = bb["mid"]
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
             current_price = float(close.iloc[-1])
             bb_width = float((bb_upper.iloc[-1] - bb_lower.iloc[-1]) / bb_mid.iloc[-1])

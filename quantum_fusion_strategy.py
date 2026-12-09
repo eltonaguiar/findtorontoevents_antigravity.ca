@@ -292,10 +292,15 @@ class QuantumFusionStrategy:
         features = pd.DataFrame(index=data.index)
 
         # Price-based features
+<<<<<<< HEAD
         # pandas_ta is not importable on this runtime (see the commented import at
         # the top), so use the equivalent rolling mean directly.
         features['close_sma_20_ratio'] = data['close'] / data['close'].rolling(20).mean()
         features['close_sma_50_ratio'] = data['close'] / data['close'].rolling(50).mean()
+=======
+        features['close_sma_20_ratio'] = data['close'] / ta.sma(data['close'], 20)
+        features['close_sma_50_ratio'] = data['close'] / ta.sma(data['close'], 50)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         features['high_low_ratio'] = data['high'] / data['low']
 
         # Indicator features

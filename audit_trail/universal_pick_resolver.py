@@ -87,6 +87,7 @@ MAX_HOLD_HOURS_BY_CLASS = {
 }
 
 
+<<<<<<< HEAD
 def _build_resolved_row(pick: dict, reason: str, exit_price: float, pnl_pct: float,
                         res_method: str | None, pp_price: float | None, now) -> dict:
     """The CLOSED row this resolver appends, from one resolution.
@@ -112,6 +113,8 @@ def _build_resolved_row(pick: dict, reason: str, exit_price: float, pnl_pct: flo
     }
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def _max_hold_hours_for(pick: dict) -> int:
     """Return the per-asset-class TIME_EXIT window in hours.
 
@@ -1962,6 +1965,7 @@ def main():
                     else:
                         pick["stop_loss"] = round(entry * 1.02, 8)
 
+<<<<<<< HEAD
             # Check TP/SL - unified intrabar OHLC replay for ALL symbols
             result = None
             _res_method = None
@@ -1970,6 +1974,11 @@ def main():
             # this stays None and the record falls back to it. Without the initialiser
             # the intrabar path raised UnboundLocalError on the resolved row (2026-12-08).
             pp_price = None
+=======
+            # Check TP/SL — unified intrabar OHLC replay for ALL symbols
+            result = None
+            _res_method = None
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             intrabar_bars = ohlc_bars_cache.get(norm_sym, [])
             if intrabar_bars:
                 result = _check_tp_sl_intrabar(pick, intrabar_bars)
@@ -1999,8 +2008,23 @@ def main():
                 if abs(pnl_pct_raw_json) > 100.0:
                     import logging as _log
                     _log.warning(f"[F-1] pnl_pct outlier capped: raw={pnl_pct_raw_json:.2f}% -> {pnl_pct:.2f}% (symbol={pick.get('symbol','?')} strategy={pick.get('strategy','?')})")
+<<<<<<< HEAD
                 resolved = _build_resolved_row(pick, reason, exit_price, pnl_pct,
                                                _res_method, pp_price, now)
+=======
+                resolved = {
+                    **pick,
+                    "exit_price": exit_price,
+                    "pnl_pct": pnl_pct,
+                    "exit_reason": reason,
+                    "status": "CLOSED",
+                    "resolution_method": _res_method,  # "intrabar" (accurate) | "close_approx" (Bug 1B)
+                    "resolved_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "current_price_at_resolve": pp_price,
+                    "_resolver_version": RESOLVER_VERSION,
+                    "_resolver_source": RESOLVER_SOURCE_ID,
+                }
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                 apply_pnl_clamp_to_pick(resolved)
                 newly_resolved.append(resolved)
                 resolved_ids.add(pick_id)

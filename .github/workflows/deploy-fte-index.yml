@@ -14,6 +14,7 @@ on:
 # 2026-11-16: deploy-fte-events-json.yml declared group fte-ftp-deploy but this
 # file declared nothing, so serialization was one-sided; both STOR
 # next/events.json + last_update.json on every "Scrape events" run.
+<<<<<<< HEAD
 #
 # 2026-12-08 SPLIT + QUEUE. The group stays shared with
 # deploy-fte-events-json.yml only, because those two write the SAME remote paths
@@ -31,6 +32,11 @@ concurrency:
   group: fte-ftp-deploy
   cancel-in-progress: false
   queue: max
+=======
+concurrency:
+  group: fte-ftp-deploy
+  cancel-in-progress: false
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 permissions:
   contents: read
@@ -42,7 +48,11 @@ jobs:
     timeout-minutes: 10
 
     steps:
+<<<<<<< HEAD
       - uses: actions/checkout@v7
+=======
+      - uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           ref: main
 

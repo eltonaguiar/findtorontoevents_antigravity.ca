@@ -38,7 +38,10 @@ import pandas as pd  # noqa: E402
 
 import ta_candle_sweep as sweep  # noqa: E402
 from hub_variation_lab import COST, bonferroni_t, fetch, metrics, z_fade  # noqa: E402
+<<<<<<< HEAD
 import trade_unit  # noqa: E402  TD-1: the ONE place a trade is counted
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 import hermes_z_fade_vix25 as vixfade  # noqa: E402  the exact generator behind HEN-Z_FADE_200_09_VIX25
 
 #: Families this runner can measure. An unknown family is REFUSED rather than skipped:
@@ -55,6 +58,7 @@ def load_defs(path=DEFS):
     """Load and validate the registry; refuse a registration that trails its data."""
     with open(path) as fh:
         d = json.load(fh)
+<<<<<<< HEAD
     # The gate fixes thresholds; TD-1 fixes what one trade is. Measuring under an
     # undeclared unit is the defect this guard closes: the same rule text produced 56
     # and 224 trades under two readings, which flipped min_closed_trades.
@@ -62,6 +66,8 @@ def load_defs(path=DEFS):
     if unit_errors:
         raise SystemExit("registry is not TD-1 conformant:\n  - "
                          + "\n  - ".join(unit_errors))
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     tests = d.get("tests") or []
     if not tests:
         raise SystemExit("no registered tests in %s" % path)
@@ -172,6 +178,7 @@ def _check_entry_filter(test):
                          % (test["id"], test["family"]))
 
 
+<<<<<<< HEAD
 def trade_unit_fields(unit):
     """The TD-1 block every forward row carries.
 
@@ -188,16 +195,24 @@ def trade_unit_fields(unit):
             "n_trade_unit_violations": unit.get("n_violations", len(unit["violations"]))}
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def _verdict(n, mean, t, pf, gate, trials):
     """Read the gate that was filed before the data. This never invents a threshold."""
     gate = normalize_gate(gate)
     t_min = max(float(gate["t_min"]), bonferroni_t(trials))
     if n == 0:
+<<<<<<< HEAD
         return ("INSUFFICIENT_N (0/%d closed forward round trips, %s)"
                 % (gate["min_n"], trade_unit.TRADE_DEFINITION_ID))
     if n < gate["min_n"]:
         return ("INSUFFICIENT_N (%d/%d closed forward round trips, %s)"
                 % (n, gate["min_n"], trade_unit.TRADE_DEFINITION_ID))
+=======
+        return "INSUFFICIENT_N (0/%d closed forward trades)" % gate["min_n"]
+    if n < gate["min_n"]:
+        return "INSUFFICIENT_N (%d/%d closed forward trades)" % (n, gate["min_n"])
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     fails = []
     if (mean or 0) <= float(gate.get("min_net_pct", 0)):
         fails.append("net %+.3f%% is not above cost" % (mean or 0))
@@ -412,6 +427,7 @@ def measure(test, cache, trials):
             if vix is None:
                 continue
             for x in vixfade.z_fade_vix(df, vix, lb, th, cost, vix_cap, after=start):
+<<<<<<< HEAD
                 # A generator that names its own instrument keeps it: overwriting the
                 # symbol would merge the legs of a multi-leg rule into one instrument and
                 # silently turn its round trips into a compound of unrelated legs.
@@ -420,6 +436,13 @@ def measure(test, cache, trials):
         else:
             for x in z_fade(df, lb, th, cost, after=start):
                 trades.append(dict(x, symbol=x.get("symbol") or sym, cost_bps_rt=cost))
+=======
+                trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
+            st = forward_state_vix(df, vix, lb, th, start, vix_cap)
+        else:
+            for x in z_fade(df, lb, th, cost, after=start):
+                trades.append(dict(x, symbol=sym, cost_bps_rt=cost))
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             st = forward_state(df, lb, th, start)
         if st:
             opens.append(dict(st, symbol=sym))
@@ -428,12 +451,19 @@ def measure(test, cache, trials):
     # the row's ledger (entry-date sorted) and -26.6% in symbol order. Compounded return
     # is order-invariant; drawdown is not.
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
+<<<<<<< HEAD
     unit = trade_unit.summarize(trades)
     # The gate reads ROUND TRIPS (TD-1), not legs: a 4-leg rebalance is one trade.
     m = metrics(unit["metric_rows"])
     g = normalize_gate(test['gate'])
     t_min = max(float(g['t_min']), bonferroni_t(trials))
     n = unit["n_round_trips"]
+=======
+    m = metrics(trades)
+    g = normalize_gate(test['gate'])
+    t_min = max(float(g['t_min']), bonferroni_t(trials))
+    n = m.get('n') or 0
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     mean, t, pf = m.get('mean_net_pct'), m.get('t'), m.get('pf')
     verdict = _verdict(n, mean, t, pf, g, trials)
     return {'id': test['id'], 'family': test['family'], 'params': test['params'],
@@ -448,7 +478,10 @@ def measure(test, cache, trials):
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
             "first": m.get("first"), "last": m.get("last"),
+<<<<<<< HEAD
             **trade_unit_fields(unit),
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             "open_positions": opens, "verdict": verdict, "errors": errors,
             "trades": trades}
 
@@ -486,10 +519,16 @@ def measure_kyt(test, cache, trials):
         except Exception as e:  # a missing symbol must not silently shrink the test
             errors.append("%s: %s" % (sym, e))
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
+<<<<<<< HEAD
     unit = trade_unit.summarize(trades)
     m = metrics(unit["metric_rows"])
     g = normalize_gate(test["gate"])
     n = unit["n_round_trips"]
+=======
+    m = metrics(trades)
+    g = normalize_gate(test["gate"])
+    n = m.get("n") or 0
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     mean, t, pf = m.get("mean_net_pct"), m.get("t"), m.get("pf")
     return {"id": test["id"], "family": test["family"], "params": p,
             "asset_class": test.get("asset_class"), "universe": test["universe"],
@@ -502,7 +541,10 @@ def measure_kyt(test, cache, trials):
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
             "first": m.get("first"), "last": m.get("last"),
+<<<<<<< HEAD
             **trade_unit_fields(unit),
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             "open_positions": opens, "verdict": _verdict(n, mean, t, pf, g, trials),
             "errors": errors, "trades": trades}
 
@@ -526,6 +568,7 @@ def publish(entries):
     return hub.publish_db(recs, [])
 
 
+<<<<<<< HEAD
 def check_family_trials(trials_by_family, declared):
     """Bind the COMPUTED Bonferroni denominator to the DECLARED one.
 
@@ -554,6 +597,8 @@ def check_family_trials(trials_by_family, declared):
             + "\n  ".join(problems))
 
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--defs", default=DEFS)
@@ -576,6 +621,7 @@ def main():
     trials_by_family = {}
     for t in tests:
         trials_by_family[t["family"]] = trials_by_family.get(t["family"], 0) + 1
+<<<<<<< HEAD
     # A RETIRED test was still a filed hypothesis, so it stays in its family's Bonferroni
     # denominator even though it is no longer measured. Retiring KYT-05R took z_fade from 5
     # filed trials to 4, which moved bonferroni_t from 2.58 to 2.50 for the tests that filed a
@@ -592,6 +638,8 @@ def main():
     # Refuse to render when they disagree.
     check_family_trials(trials_by_family,
                         (d.get("multiple_testing") or {}).get("family_trials"))
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     out = {"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "schema": "strategy-hub-prereg-forward/v1",
            "registered_at": d.get("registered_at"),
@@ -606,6 +654,7 @@ def main():
         for i, x in enumerate(trades):
             entries.append((r, x, i))
         out["tests"].append(r)
+<<<<<<< HEAD
         print("%s %s: n_round_trips=%d n_legs=%d censored=%d open=%d mean=%s t=%s "
               "PF=%s -> %s"
               % (r["id"], r["family"], r["n_round_trips"], r["n_legs"],
@@ -615,6 +664,11 @@ def main():
             print("   TD-1 VIOLATION overlapping episodes on %s: %s exits %s, %s enters %s"
                   % (v["symbol"], v["first"], v["first_exit"], v["second"],
                      v["second_entry"]))
+=======
+        print("%s %s: n=%d open=%d mean=%s t=%s PF=%s -> %s"
+              % (r["id"], r["family"], r["n"], len(r["open_positions"]),
+                 r["mean_net_pct"], r["t"], r["pf"], r["verdict"]))
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         for e in r["errors"]:
             print("   FETCH FAILED", e)
     fams = sorted({t["family"] for t in tests})
@@ -624,6 +678,7 @@ def main():
                                 if t['family'] == f),
                              bonferroni_t(trials_by_family[f]))) for f in fams)
     out["caveats"] = [
+<<<<<<< HEAD
         "The trade unit is %s (registry trade_definition): one trade = one round trip "
         "(entry to exit, no overlap; a signal while in a position is ignored), a timeout "
         "exit is a closed trade, an episode still open at the sample end is censored and "
@@ -631,6 +686,8 @@ def main():
         "reported as n_legs. min_closed_trades is compared to n_round_trips, so a 4-leg "
         "rebalance is never compared to a single-leg rule on the same n line."
         % d.get("trade_definition", {}).get("id", "TD-1"),
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "This is the only out-of-sample read on the page: the rule, the universe and the gate were filed before the first forward bar.",
         "An empty row is not a negative result. Up to %d closed forward trades are needed before a gate can say anything; a position that is open now contributes nothing to any number." % min_n,
         "The t gate is Bonferroni-corrected within each family (%s), not across the page: a FOREX z-fade test and a crypto breakout test are not competing variants of one idea." % ", ".join("%s %.2f" % kv for kv in fam_bar),

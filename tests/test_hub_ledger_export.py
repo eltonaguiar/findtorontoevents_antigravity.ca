@@ -10,8 +10,14 @@ The behaviours these tests pin are the ones the whole provability claim rests on
 
   1. the re-derivation calls the hub's OWN clustered_stats(), so it cannot
      disagree with the hub by being a different implementation;
+<<<<<<< HEAD
   2. the clustered t and the trade-level (iid) t are different numbers, and the
      tool records which basis the published t was written on;
+=======
+  2. the clustered t, the trade-level (iid) t and the overlap-adjusted t are
+     different numbers, and the tool records which basis the published t was
+     written on - including the overlap basis, but only for a row that claims it;
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
   3. n must agree exactly - a one-trade difference is SUBSET, never MATCH;
   4. a published stat outside the tolerance is DRIFT and reports BOTH numbers;
   5. a ledger that lost its entry dates cannot reproduce the clustered stats, and
@@ -112,6 +118,30 @@ def clustered_trades(row_id="T-01"):
     return out
 
 
+<<<<<<< HEAD
+=======
+def overlapping_trades(row_id="O-01", days=120, hold=10):
+    """A daily-re-entering ledger holding 10 days: the shape overlap_stats() fires on.
+
+    120 daily entries with a 10-day hold means each trade shares 9 of its 10
+    holding days with a neighbour, so the effective sample is 12 vintages, not
+    120 trades - the case whose published t the reconciler used to call drift.
+    """
+    import datetime
+    out = []
+    d0 = datetime.date(2026, 1, 1)
+    vals = [1.0, -0.5, 2.0, 0.3, -1.0, 1.5]
+    for i in range(days):
+        e = d0 + datetime.timedelta(days=i)
+        x = e + datetime.timedelta(days=hold)
+        net = vals[i % len(vals)]
+        out.append(trade(row_id=row_id, net=net, gross=net + 0.1,
+                         entry=e.isoformat(), exit_utc=x.isoformat(),
+                         stamp="date_only"))
+    return out
+
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def derived_of(trades):
     """Independently run the hub's math on the fixture (the oracle)."""
     import strategy_hub as H
@@ -138,6 +168,12 @@ def test_clustered_stats_is_imported_from_the_hub():
     import strategy_hub as H
     assert X.CLUSTERED_STATS_IMPORT_ERROR is None, X.CLUSTERED_STATS_IMPORT_ERROR
     assert X.CLUSTERED_STATS is H.clustered_stats
+<<<<<<< HEAD
+=======
+    # the overlap-adjusted basis is the hub's estimator too, not a reimplementation
+    assert X.OVERLAP_STATS is H.overlap_stats
+    assert X.OVERLAP_STATS_SRC == "tools/strategy_hub.py:overlap_stats()"
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     assert X.CLUSTERED_STATS_SRC == "tools/strategy_hub.py:clustered_stats()"
 
 
@@ -316,6 +352,120 @@ def test_t_published_on_the_wrong_basis_is_drift(tmp_path, monkeypatch):
     assert [g["stat"] for g in row["gaps"]] == ["t"]
 
 
+<<<<<<< HEAD
+=======
+def test_derive_mints_the_overlap_block_from_the_ledger():
+    d = X.derive(overlapping_trades())
+    assert d["n"] == 120
+    # 120 daily entries held 10 days are 12 non-overlapping bets, not 120
+    assert d["n_overlap"] == 12
+    assert d["hold_days"] == 10 and d["overlap_factor"] == 10.0
+    assert d["t_overlap"] == pytest.approx(1.77, abs=0.01)
+    assert d["t_overlap"] < d["t_clustered"]          # a different estimator, visibly
+    assert d["overlap_reason"] is None
+
+
+def test_derive_reports_why_no_overlap_block_exists():
+    """Not every ledger is that shape; the absence is stated, never silent."""
+    d = X.derive(clustered_trades())
+    assert d["t_overlap"] is None and d["n_overlap"] is None
+    assert "overlapping" in d["overlap_reason"]
+
+
+def test_a_row_claiming_the_overlap_basis_reconciles_on_it(tmp_path, monkeypatch):
+    tr = overlapping_trades()
+    d = X.derive(tr)
+    hr = hub_row("O-01", n=120, mean=d["mean_net_pct"], t=d["t_overlap"], pf=d["pf"],
+                 n_clusters=d["n_clusters"], design_effect=d["design_effect"],
+                 win_rate=d["win_rate_pct"],
+                 extra_ev={"t_overlap": d["t_overlap"], "n_overlap": d["n_overlap"],
+                           "t_source": "overlap-adjusted (n_eff=%d of 120, hold 10d "
+                                       "vs 1d entry gap)" % d["n_overlap"]})
+    patch(tmp_path, monkeypatch, tr, [hr])
+    row = X.reconcile()["rows"][0]
+    assert row["verdict"] == "MATCH"
+    assert row["t_basis"] == "overlap"
+    assert row["t_claimed_basis"] == "overlap"
+    # the third basis is on the record, next to the two that existed before
+    assert row["t_candidates"]["overlap"] == d["t_overlap"]
+    assert row["t_candidates"]["clustered"] == d["t_clustered"]
+    assert row["t_label_disagrees"] is False
+
+
+def test_overlap_claim_whose_own_t_overlap_disagrees_is_still_drift(tmp_path, monkeypatch):
+    """The honest failure path: claiming the basis does not buy a free pass."""
+    tr = overlapping_trades()
+    d = X.derive(tr)
+    hr = hub_row("O-01", n=120, mean=d["mean_net_pct"], t=round(d["t_overlap"] + 0.5, 2),
+                 pf=d["pf"], n_clusters=d["n_clusters"],
+                 design_effect=d["design_effect"], win_rate=d["win_rate_pct"],
+                 extra_ev={"t_overlap": d["t_overlap"], "n_overlap": d["n_overlap"],
+                           "t_source": "overlap-adjusted (n_eff=12 of 120, hold 10d "
+                                       "vs 1d entry gap)"})
+    patch(tmp_path, monkeypatch, tr, [hr])
+    row = X.reconcile()["rows"][0]
+    assert row["verdict"] == "DRIFT"
+    assert row["drift_kind"] == "overlap_t_mismatch"
+    gap = [g for g in row["gaps"] if g["stat"] == "t"][0]
+    assert gap["published"] == round(d["t_overlap"] + 0.5, 2)
+    assert gap["rederived"] == d["t_overlap"]      # the basis it claimed, not clustered
+    assert gap["claimed_basis"] == "overlap"
+
+
+def test_overlap_claim_over_a_ledger_that_cannot_produce_it_is_drift(
+        tmp_path, monkeypatch):
+    """A ledger with 3 entry dates has no non-overlapping sample to speak of."""
+    tr = clustered_trades()
+    d = X.derive(tr)
+    hr = hub_row(n=6, mean=d["mean_net_pct"], t=9.9, pf=d["pf"],
+                 n_clusters=d["n_clusters"], design_effect=d["design_effect"],
+                 win_rate=d["win_rate_pct"],
+                 extra_ev={"t_overlap": 9.9,
+                           "t_source": "overlap-adjusted (n_eff=2 of 6, hold 10d "
+                                       "vs 1d entry gap)"})
+    patch(tmp_path, monkeypatch, tr, [hr])
+    row = X.reconcile()["rows"][0]
+    assert row["verdict"] == "DRIFT"
+    assert row["drift_kind"] == "overlap_t_unreproducible"
+    gap = [g for g in row["gaps"] if g["stat"] == "t"][0]
+    assert gap["rederived"] is None and gap["claimed_basis"] == "overlap"
+
+
+def test_overlap_label_on_a_clustered_number_is_reported_as_a_label_error(
+        tmp_path, monkeypatch):
+    tr = overlapping_trades()
+    d = X.derive(tr)
+    hr = hub_row("O-01", n=120, mean=d["mean_net_pct"], t=d["t_clustered"], pf=d["pf"],
+                 n_clusters=d["n_clusters"], design_effect=d["design_effect"],
+                 win_rate=d["win_rate_pct"],
+                 extra_ev={"t_overlap": d["t_overlap"], "n_overlap": d["n_overlap"],
+                           "t_source": "overlap-adjusted (n_eff=12 of 120, hold 10d "
+                                       "vs 1d entry gap)"})
+    patch(tmp_path, monkeypatch, tr, [hr])
+    row = X.reconcile()["rows"][0]
+    # the number reproduces, so it is not drift - but the label is wrong about
+    # which estimator produced it, and that is recorded as its own finding
+    assert row["verdict"] == "MATCH"
+    # (this fixture's clustered and iid t coincide, so the basis reads "both";
+    # what matters is that the number came out on a basis the label never names)
+    assert "overlap" not in X.bases_of(row["t_basis"])
+    assert row["t_label_disagrees"] is True
+
+
+def test_a_row_that_claims_no_basis_gets_no_overlap_candidate(tmp_path, monkeypatch):
+    """Gating on the claim keeps the other rows' candidate sets unchanged."""
+    tr = clustered_trades()
+    d = X.derive(tr)
+    hr = hub_row(n=6, mean=d["mean_net_pct"], t=d["t_clustered"], pf=d["pf"],
+                 n_clusters=d["n_clusters"], design_effect=d["design_effect"],
+                 win_rate=d["win_rate_pct"])
+    patch(tmp_path, monkeypatch, tr, [hr])
+    row = X.reconcile()["rows"][0]
+    assert "overlap" not in row["t_candidates"]
+    assert row["t_claimed_basis"] is None
+
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def test_win_rate_accepts_fraction_or_percent_units(tmp_path, monkeypatch):
     tr = clustered_trades()
     d = X.derive(tr)

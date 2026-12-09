@@ -89,6 +89,7 @@ except ImportError:
     _HAS_FAILOVER = False
     _failover_fetch_price = None
 
+<<<<<<< HEAD
 
 # ---------------------------------------------------------------------------
 # Row identity (t_e3de3c8c)
@@ -123,6 +124,8 @@ def _quarantine_identity_conflicts(rows):
         log.warning("row_identity guard failed: %s", exc)
         return rows
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
@@ -2427,6 +2430,7 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                 merged = 0
                 for pick in recent_closed:
                     pid = pick.get("id", "")
+<<<<<<< HEAD
                     # Row identity (t_e3de3c8c): a payload row whose id names a
                     # different instrument than its own payload is a chimera
                     # from an upstream merge. Never import one into the book --
@@ -2434,6 +2438,8 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                     # price publish under an NZDUSD=X label.
                     if _identity_conflict(pick):
                         continue
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                     if pid and pid not in existing_ids:
                         # P0-A (2026-05-06): preserve score fields so
                         # closed_picks.json inherits scoring metadata.
@@ -2601,10 +2607,13 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                 except Exception as _a9_err:
                     log.warning("EMITTER_DEDUP guard failed: %s", _a9_err)
 
+<<<<<<< HEAD
                 # t_e3de3c8c: never persist a row whose id names another
                 # instrument than its payload carries.
                 closed_picks = _quarantine_identity_conflicts(closed_picks)
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                 with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
                     json.dump(_sanitize(closed_picks), f, indent=2)
                 log.info("Saved %d picks to closed_picks.json (%d resolved)",
@@ -3099,8 +3108,11 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
             log.info("EMITTER_DEDUP blocked %d duplicate re-emission(s) "
                      "(non-crypto resolved)", _a9_blocked)
 
+<<<<<<< HEAD
         closed_picks = _quarantine_identity_conflicts(closed_picks)
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(closed_picks, f, indent=2, default=str)
         log.info("Added %d non-crypto resolved picks to closed_picks.json", added)
@@ -3736,9 +3748,12 @@ def _triple_barrier_save_closed_picks(picks: list[dict]) -> bool:
         else:
             existing["picks"] = picks  # type: ignore[index]
             payload = existing
+<<<<<<< HEAD
         if isinstance(payload, list):
             payload = _quarantine_identity_conflicts(payload)
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, default=str)
         return True

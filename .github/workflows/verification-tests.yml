@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 # Consistency guards.
+=======
+# Verification test gate.
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 #
 # WHY THIS EXISTS
 # PR #1097 (merge a70bf659fd2, 2026-11-23) changed the peer-claim engine
@@ -16,6 +20,7 @@
 #      (fixed in bcefb7dd5da by treating absent evidence as refuting),
 #   3. the claim-retirement change itself (4f740be3a73, PR #1097), merged ungated.
 #
+<<<<<<< HEAD
 # WHY THE WORKFLOW IS NAMED "Consistency Guards" AND NOT "Verification Tests"
 # It runs ELEVEN files (the guard set in GUARD_FILES below, ~135 assertions, ~5 s).
 # The repo holds ~800 tests/test_*.py files and no workflow executed the other
@@ -42,6 +47,16 @@
 # commits, pushes, comments, or otherwise writes to the repo.
 # `permissions: contents: read`.
 name: Consistency Guards
+=======
+# This is a fast, focused gate (~80 tests, ~2s) over the verification invariants
+# only. It is NOT a replacement for ci-tests.yml (the full ~747-test suite); the
+# two are deliberately separate so this gate stays sub-minute and its paths can
+# include docs/ without re-triggering the heavy suite on every docs commit.
+#
+# READ-ONLY BY DESIGN: this job only runs tests. It never commits, pushes,
+# comments, or otherwise writes to the repo. `permissions: contents: read`.
+name: Verification Tests
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 'on':
   pull_request:
@@ -88,6 +103,7 @@ name: Consistency Guards
       # tests/test_edge_research_tally_consistency.py SEARCH_DIR), so a docs edit
       # can flip the tally invariant.
       - 'docs/**'
+<<<<<<< HEAD
       # The scope measurement and its own test: editing either must re-run this.
       - 'tools/collect_test_inventory.py'
       - 'tests/test_collect_test_inventory.py'
@@ -95,6 +111,8 @@ name: Consistency Guards
       # editing either must re-run the gate (a guard outside CI guards nothing).
       - '.github/scripts/push_with_cadence_backoff.sh'
       - 'tests/test_push_with_cadence_backoff.py'
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       # Editing this gate must re-run it.
       - '.github/workflows/verification-tests.yml'
   push:
@@ -126,10 +144,13 @@ name: Consistency Guards
       - 'tools/check_excluded_summary.py'
       - 'tests/test_check_excluded_summary.py'
       - 'docs/**'
+<<<<<<< HEAD
       - 'tools/collect_test_inventory.py'
       - 'tests/test_collect_test_inventory.py'
       - '.github/scripts/push_with_cadence_backoff.sh'
       - 'tests/test_push_with_cadence_backoff.py'
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       - '.github/workflows/verification-tests.yml'
   workflow_dispatch:
 
@@ -144,6 +165,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+<<<<<<< HEAD
   consistency-guards:
     name: Consistency guards
     runs-on: ubuntu-latest
@@ -169,6 +191,11 @@ jobs:
         tests/test_excluded_rows_wiring.py
         tests/test_check_excluded_summary.py
         tests/test_push_with_cadence_backoff.py
+=======
+  verification-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     steps:
       - name: Checkout
         # Depth-1 clone. A full-history fetch of this ~500MB repo does not
@@ -176,7 +203,11 @@ jobs:
         # tests build their own throwaway repos in tmp_path, so they need no
         # ancestry from this checkout -- they only need an `origin/main` ref to
         # exist, which the next step provides. Submodules are not needed.
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           submodules: false
 
@@ -198,7 +229,11 @@ jobs:
           git rev-parse --verify origin/main
 
       - name: Set up Python 3.11
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: '3.11'
 
@@ -220,6 +255,7 @@ jobs:
           python3 -m pip install --quiet 'pytest>=7,<9' pymysql
           python3 -m pip install --quiet -r requirements.txt
 
+<<<<<<< HEAD
       - name: Run the consistency guards
         id: guards
         # continue-on-error + an explicit exit-code capture so a guard failure
@@ -281,3 +317,19 @@ jobs:
             echo "::warning::Test-scope measurement was INCOMPLETE (exit ${scope_rc}); the collected count in the summary is NOT the tree total."
           fi
           echo "OK: consistency guards passed; scope counts are in the job summary."
+=======
+      - name: Run verification test suites
+        run: |
+          python3 -m pytest \
+            tests/test_verify_peer_claims.py \
+            tests/test_capacity_model.py \
+            tests/test_edge_research_tally_consistency.py \
+            tests/test_pmc_promotion_consistency.py \
+            tests/test_check_dossier_citations.py \
+            tests/test_coverage_limits_doc.py \
+            tests/test_dossier_coverage_caveats.py \
+            tests/test_excluded_cohorts_summary.py \
+            tests/test_excluded_rows_wiring.py \
+            tests/test_check_excluded_summary.py \
+            -q
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

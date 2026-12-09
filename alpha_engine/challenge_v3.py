@@ -966,7 +966,11 @@ if __name__ == "__main__":
     elif cmd == "restart":
         restart_round()
     elif cmd == "history":
+<<<<<<< HEAD
         _history = globals().get("show_history")
         _history() if _history else print("Use check/start")
+=======
+        show_history() if "show_history" in dir() else print("Use check/start")
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     else:
         print(f"Unknown: {cmd}")

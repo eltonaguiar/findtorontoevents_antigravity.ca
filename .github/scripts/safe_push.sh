@@ -135,6 +135,7 @@ _sanitize() {
     fi
 }
 
+<<<<<<< HEAD
 # --- Capped execution that cannot be held open by an orphan child ----------
 # `timeout 90 git pull ... 2>&1 | sed` does NOT bound the step: when timeout
 # kills git, its spawned `git-remote-https` keeps the pipe's write end open and
@@ -156,6 +157,8 @@ _run_capped() {
     return $_rc
 }
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # Shallow checkouts make pull --rebase flaky on high-churn main; deepen once.
 # FIX 2026-05-06: Use DEEPEN_TIMEOUT and fail fast — don't burn runner clock.
 # If deepen times out, exit the script immediately so the workflow fails cleanly
@@ -163,7 +166,11 @@ _run_capped() {
 _SHALLOW_FILE="$(git rev-parse --git-dir 2>/dev/null)/shallow"
 if [ -f "$_SHALLOW_FILE" ]; then
     echo "  (shallow repo — deepening history for pull/rebase)"
+<<<<<<< HEAD
     if ! _run_capped "${DEEPEN_TIMEOUT}" git fetch --no-recurse-submodules --filter=blob:none --deepen=150 origin "$TARGET_BRANCH"; then
+=======
+    if ! timeout "${DEEPEN_TIMEOUT}" git fetch --no-recurse-submodules --filter=blob:none --deepen=150 origin "$TARGET_BRANCH" 2>&1 | _sanitize; then
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         echo "  FATAL: deepen fetch timed out after ${DEEPEN_TIMEOUT}s — shallow repo cannot rebase"
         echo "  Falling back to merge strategy (preserves commit, no rebase needed)"
         git config pull.rebase false 2>/dev/null || true
@@ -202,13 +209,21 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # stopping the rebase. This is the key fix for the race condition — when
     # multiple workflows push to main concurrently, rebase conflicts on data files
     # are now auto-resolved instead of requiring manual resolution that often fails.
+<<<<<<< HEAD
     _run_capped "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules -X theirs origin "$TARGET_BRANCH" || {
+=======
+    timeout "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules -X theirs origin "$TARGET_BRANCH" 2>&1 | _sanitize || {
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         pull_ok=false
         echo "Rebase failed or timed out, aborting rebase and trying merge strategy..."
         git rebase --abort 2>/dev/null || true
         # Merge fallback: -X ours prefers our local branch (our generated data).
         # In merge semantics (unlike rebase), "ours" = local HEAD = our commit.
+<<<<<<< HEAD
         if ! _run_capped "${GIT_NET_TIMEOUT}" git pull --no-rebase --allow-unrelated-histories --no-recurse-submodules -X ours origin "$TARGET_BRANCH"; then
+=======
+        if ! timeout "${GIT_NET_TIMEOUT}" git pull --no-rebase --allow-unrelated-histories --no-recurse-submodules -X ours origin "$TARGET_BRANCH" 2>&1 | _sanitize; then
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             echo "WARNING: Merge pull also failed on attempt $attempt"
             # Last resort. A shallow/partial clone can have NO common ancestor with
             # origin/main, and then rebase, merge AND --allow-unrelated-histories all
@@ -220,7 +235,11 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             # A depth-1 fetch of the tip always works. Replay our tree on top of it:
             # our generated files win, which is the same intent as -X ours.
             _MSG=$(git log -1 --format=%s 2>/dev/null || echo "update")
+<<<<<<< HEAD
             if _run_capped "${GIT_NET_TIMEOUT}" git fetch --depth=1 --no-tags origin "$TARGET_BRANCH"; then
+=======
+            if timeout "${GIT_NET_TIMEOUT}" git fetch --depth=1 --no-tags origin "$TARGET_BRANCH" 2>&1 | _sanitize; then
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                 if ! git merge-base --is-ancestor FETCH_HEAD HEAD 2>/dev/null; then
                     echo "no merge base with origin/main - replaying our commit on top of the remote tip"
                     # 2026-12-06: this used to be `git reset --soft FETCH_HEAD`,
@@ -365,14 +384,22 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     push_output=""
     push_rc=0
     if [ -n "$REMOTE_URL" ]; then
+<<<<<<< HEAD
         push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push "$REMOTE_URL" HEAD:"$TARGET_BRANCH" ); push_rc=$?
+=======
+        push_output=$(timeout "${GIT_NET_TIMEOUT}" git push "$REMOTE_URL" HEAD:"$TARGET_BRANCH" 2>&1) || push_rc=$?
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     else
         # HEAD:"$TARGET_BRANCH" (not bare "main") so this also works when the runner checked
         # out a feature branch via workflow_dispatch. A bare "main" refspec fails
         # with "src refspec main does not match any" when no local main ref exists
         # — that silently stranded the 2026-05-28 tournament branch run's commit
         # (data reached the DB + FTP but never main, so the page reverted to 3 models).
+<<<<<<< HEAD
         push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push origin HEAD:"$TARGET_BRANCH" ); push_rc=$?
+=======
+        push_output=$(timeout "${GIT_NET_TIMEOUT}" git push origin HEAD:"$TARGET_BRANCH" 2>&1) || push_rc=$?
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     fi
 
     echo "$push_output" | _sanitize

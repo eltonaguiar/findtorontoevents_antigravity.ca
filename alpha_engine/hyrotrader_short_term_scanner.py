@@ -52,7 +52,11 @@ def load_hyrotrader_picks() -> List[Dict]:
             data = json.load(f)
         return data.get("picks", [])
     except FileNotFoundError:
+<<<<<<< HEAD
         print(f"Warning: {_PICKS_PATH} not found, using sample data")
+=======
+        print(f"Warning: {PICKS_PATH} not found, using sample data")
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         return []
 
 

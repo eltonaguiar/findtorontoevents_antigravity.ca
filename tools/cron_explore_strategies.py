@@ -11,9 +11,13 @@ What it does each run:
   3. Runs parameter sweeps on the strongest families
   4. Validates any new candidates through the full gauntlet
   5. Regenerates the strategy hub
+<<<<<<< HEAD
   6. Refuses the regen (exit non-zero) when any row's latest exit moved backwards,
      and publishes the per-symbol panel max-date table (panel_freshness.json)
   7. Logs summary + any data incident to updates/strategy_exploration_<date>.md
+=======
+  6. Logs summary to updates/strategy_exploration_<date>.md
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 PAPER ONLY. No orders, no capital.
 """
@@ -31,6 +35,7 @@ os.makedirs(LOG_DIR, exist_ok=True)
 
 LOG_FILE = os.path.join(LOG_DIR, f"strategy_exploration_{dt.date.today().isoformat()}.md")
 
+<<<<<<< HEAD
 # Pipeline steps whose script is allowed to be absent from the checkout, keyed by
 # the file name under tools/; the value is the reason logged when the step is
 # skipped. A name lands here only after the absence is proven, never to paper over
@@ -48,6 +53,8 @@ OPTIONAL_SKIPS = {
         "no such module has ever been committed to origin/main",
 }
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 def log(msg: str):
     print(msg, flush=True)
@@ -55,6 +62,7 @@ def log(msg: str):
         fh.write(msg + "\n")
 
 
+<<<<<<< HEAD
 def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
     """Run one pipeline step and log it. `tail=0` logs every line.
 
@@ -64,13 +72,20 @@ def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
     row-count lines survived into the run summary. Freshness-critical steps pass
     tail=0.
     """
+=======
+def run(cmd: list[str], desc: str, timeout: int = 600) -> bool:
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     log(f"--- {desc} ---")
     log(f"$ {' '.join(cmd)}")
     try:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
         if r.stdout:
+<<<<<<< HEAD
             lines = r.stdout.strip().split("\n")
             for line in (lines if tail <= 0 else lines[-tail:]):
+=======
+            for line in r.stdout.strip().split("\n")[-20:]:  # last 20 lines
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                 log(line)
         if r.stderr:
             for line in r.stderr.strip().split("\n")[-10:]:
@@ -86,6 +101,7 @@ def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
         return False
 
 
+<<<<<<< HEAD
 def run_optional(script: str, desc: str, timeout: int = 600, tail: int = 20) -> bool:
     """Run a pipeline step whose script may legitimately be absent.
 
@@ -106,6 +122,9 @@ def run_optional(script: str, desc: str, timeout: int = 600, tail: int = 20) -> 
 
 def main():
     freshness_ok = True
+=======
+def main():
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     log(f"# Strategy Exploration Run — {dt.datetime.now(dt.timezone.utc).isoformat()}")
     log("")
 
@@ -134,7 +153,11 @@ for sym, name in [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT'
     except Exception as e:
         print(f'  {name} FAILED: {e}')
 """
+<<<<<<< HEAD
     ], "yfinance refresh", 300, tail=0)
+=======
+    ], "yfinance refresh", 300)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     # FRED
     run([
@@ -190,7 +213,11 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
 
     # 5. Validation gauntlet on sweep winners
     log("\n## 5. Validation gauntlet")
+<<<<<<< HEAD
     run_optional("etf_momentum_validate.py", "etf_momentum_validate.py")
+=======
+    run([sys.executable, "tools/etf_momentum_validate.py"], "etf_momentum_validate.py")
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     # 6. Regenerate hub
     log("\n## 6. Regenerate strategy hub")
@@ -210,6 +237,7 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
     run([sys.executable, "tools/hub_ledger_export.py", "--no-sidecars", "--check"],
         "hub_ledger_export.py --check (invariant 2, warn-only)", timeout=900)
 
+<<<<<<< HEAD
     # 6c. PANEL FRESHNESS - the invariant that would have caught 2026-12-08T01:23Z.
     #     A regen may never move a row's latest exit backwards: the 01:23Z run
     #     re-dated six ETF rows to an older close (SPY/TLT/GLD panels ended 12-04
@@ -225,6 +253,8 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
          "--table-out", "docs/strategy_hub/panel_freshness.json"],
         "panel_freshness_gate.py", timeout=900, tail=0)
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     # 7. Summary
     log("\n## 7. Summary")
     try:
@@ -239,6 +269,7 @@ for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
     except Exception as e:
         log(f"Summary failed: {e}")
 
+<<<<<<< HEAD
     log_incident()
 
     log(f"\n--- Run complete at {dt.datetime.now(dt.timezone.utc).isoformat()} ---")
@@ -297,3 +328,10 @@ def log_incident():
 
 if __name__ == "__main__":
     sys.exit(main())
+=======
+    log(f"\n--- Run complete at {dt.datetime.now(dt.timezone.utc).isoformat()} ---")
+
+
+if __name__ == "__main__":
+    main()
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

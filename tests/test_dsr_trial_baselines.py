@@ -3,6 +3,7 @@
 A DSR baseline of 1 applies no multiple-testing correction; a baseline larger
 than the number of strategy cells actually tested invents trials that were never
 run. Both are wrong, in opposite directions, so the map is checked against the
+<<<<<<< HEAD
 measured search space: the policy-UNFILTERED strategy book union the audit3
 search-space ledger.
 
@@ -13,6 +14,9 @@ the trial denominator shrank as the book moved: BOND read 3 cells on
 2026-11-21 and 1 on 2026-12-08, ETF 12 then 9, and the map was reported OVER for
 both. A banned strategy was still tested; a shrinking performance book is not a
 narrower search.
+=======
+canonical registry view that money_ready_verdict itself reads.
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 """
 import json
 from pathlib import Path
@@ -54,6 +58,7 @@ def test_a_class_with_no_tested_cell_still_skips():
     r = _dsr_gate(RETURNS, "MUTUAL_FUND")
     assert r["ok"] is None and r["skipped"] is True
     assert r["nb_trials"] is None
+<<<<<<< HEAD
 
 
 # --------------------------------------------------------- measurement sources
@@ -108,3 +113,5 @@ def test_shipped_registry_evidences_the_bond_and_etf_baselines():
                   if str(r.get("asset_class")).upper() == "BOND"}
     assert bond_book - bond_clean, "no policy-hidden BOND cell left to regress on"
     assert m["BOND"]["cells"] >= len(bond_book)
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

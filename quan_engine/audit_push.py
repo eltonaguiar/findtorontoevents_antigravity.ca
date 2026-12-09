@@ -14,7 +14,10 @@ import logging
 import os
 import pathlib
 import sys
+<<<<<<< HEAD
 from datetime import datetime, timezone
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 logging.basicConfig(
     level=logging.INFO,
@@ -34,10 +37,13 @@ SIGNALS_PATH = os.path.join(
 
 SOURCE_SYSTEM = "QuanEngine"
 
+<<<<<<< HEAD
 # Written by every push so the workflow can verify MySQL persistence by run_id
 # without re-deriving it from the SQLite file (which is ephemeral on runners).
 LAST_RUN_PATH = os.path.join(os.path.dirname(__file__), "data", "last_audit_run.json")
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 def refresh_active_signals() -> dict:
     """Validate active signals and re-export the source ledger before pushing."""
@@ -147,6 +153,7 @@ def push_to_audit(signals: list) -> dict:
         recorded, skipped, run_id,
     )
 
+<<<<<<< HEAD
     try:
         _write_last_run(
             run_id=run_id,
@@ -157,6 +164,8 @@ def push_to_audit(signals: list) -> dict:
     except Exception as e:  # never fail the push over the evidence file
         log.warning("Could not write %s: %s", LAST_RUN_PATH, e)
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     # Flush WAL so git can pick up changes
     try:
         from audit_trail.db import get_connection, close as audit_close
@@ -171,6 +180,7 @@ def push_to_audit(signals: list) -> dict:
     return {"status": "ok", "recorded": recorded, "skipped": skipped, "run_id": run_id}
 
 
+<<<<<<< HEAD
 # ---------------------------------------------------------------------------
 # MySQL persistence verification
 #
@@ -399,12 +409,16 @@ def _evidence_age_minutes(pushed_at):
 
 
 def main(argv=None) -> int:
+=======
+def main():
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     parser = argparse.ArgumentParser(description="Push QuanEngine signals into the central audit trail")
     parser.add_argument(
         "--refresh-only",
         action="store_true",
         help="Refresh active_signals.json without pushing anything to audit_trail",
     )
+<<<<<<< HEAD
     parser.add_argument(
         "--verify-last-run",
         action="store_true",
@@ -463,16 +477,28 @@ def main(argv=None) -> int:
     refresh_active_signals()
     if args.refresh_only:
         return 0
+=======
+    args = parser.parse_args()
+
+    refresh_active_signals()
+    if args.refresh_only:
+        return
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     signals = load_signals(refresh=False)
     if not signals:
         log.info("No active signals to push to audit trail")
+<<<<<<< HEAD
         return 0
+=======
+        return
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     log.info("Pushing %d signals to audit trail...", len(signals))
     result = push_to_audit(signals)
     log.info("Result: %s", result)
 
+<<<<<<< HEAD
     if result.get("status") != "ok":
         return 3 if args.require_mysql else 0
 
@@ -489,3 +515,8 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+=======
+
+if __name__ == "__main__":
+    main()
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

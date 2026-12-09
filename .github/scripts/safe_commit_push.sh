@@ -46,6 +46,7 @@ export GIT_HTTP_LOW_SPEED_TIME=999999
 # crypto-intraday-sim (run 47690005808) a 75s-capped merge pull ran ~190s, ate
 # the 360s budget, and the step failed with the push still unintegrated — the
 # cap has to be a real cap. After the grace period TERM becomes KILL.
+<<<<<<< HEAD
 # Which branch to integrate with and push to. Hardcoded "main" here was the same
 # bug safe_push.sh fixed: a workflow_dispatch run started from a branch rebased
 # against main and then pushed HEAD onto main, so the push was rejected and the
@@ -54,6 +55,8 @@ export GIT_HTTP_LOW_SPEED_TIME=999999
 # way. On main - the normal case - this is a no-op change.
 TARGET_BRANCH="${SAFE_PUSH_BRANCH:-${GITHUB_REF_NAME:-main}}"
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
 START_EPOCH=$(date +%s)
@@ -135,6 +138,7 @@ _sanitize() {
     fi
 }
 
+<<<<<<< HEAD
 # --- Capped execution that cannot be held open by an orphan child ----------
 # `timeout 75 git pull ... 2>&1 | sed` does NOT bound the step: when timeout
 # kills git, its spawned `git-remote-https` keeps the pipe's write end open, so
@@ -155,18 +159,28 @@ _run_capped() {
     return $_rc
 }
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # Helper: prove that a prior rejected push actually landed before exiting 0.
 # Checks the remote tip first; if it moved, fetches and checks ancestry.
 _remote_has_head() {
     local local_head remote_tip
     local_head=$(git rev-parse HEAD 2>/dev/null || echo "")
     [ -n "$local_head" ] || return 1
+<<<<<<< HEAD
     remote_tip=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git ls-remote origin "refs/heads/$TARGET_BRANCH" 2>/dev/null | awk 'NR==1{print $1}')
+=======
+    remote_tip=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git ls-remote origin refs/heads/main 2>/dev/null | awk 'NR==1{print $1}')
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     [ -n "$remote_tip" ] || return 1
     if [ "$local_head" = "$remote_tip" ]; then
         return 0
     fi
+<<<<<<< HEAD
     if timeout -k 10 "${GIT_NET_TIMEOUT}" git fetch -q --no-recurse-submodules origin "$TARGET_BRANCH" 2>/dev/null; then
+=======
+    if timeout -k 10 "${GIT_NET_TIMEOUT}" git fetch -q --no-recurse-submodules origin main 2>/dev/null; then
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         git merge-base --is-ancestor "$local_head" FETCH_HEAD 2>/dev/null && return 0
     fi
     return 1
@@ -226,14 +240,22 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         # cheap half first and fall back to a full fetch if the server or the
         # local git refuses the filter.
         if [ "${SAFE_COMMIT_BLOBLESS_FETCH:-1}" = "1" ]; then
+<<<<<<< HEAD
             _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ); _fetch_rc=$?
+=======
+            _fetch_out=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             if [ "$_fetch_rc" -eq 0 ]; then
                 _fetch_mode="blobless"
             fi
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
             _fetch_rc=0
+<<<<<<< HEAD
             _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ); _fetch_rc=$?
+=======
+            _fetch_out=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin main 2>&1) || _fetch_rc=$?
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             _fetch_mode="full (blobless refused)"
         fi
         _fetch_took=$(( $(date +%s) - _fetch_start ))
@@ -275,7 +297,11 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         _commit=$(git commit-tree "$_tree" -p "$_base" -m "$commit_msg")
         git update-ref -m "safe_commit_push index-only" HEAD "$_commit" 2>/dev/null || true
 
+<<<<<<< HEAD
         push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/$TARGET_BRANCH" ); push_rc=$?
+=======
+        push_output=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git push --quiet origin "$_commit:refs/heads/main" 2>&1) && push_rc=0 || push_rc=$?
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         echo "$push_output" | _sanitize
 
         if [ $push_rc -eq 0 ]; then
@@ -343,10 +369,17 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # changes", the remote tip is never integrated, and every retry push is rejected
     # "fetch first" → all MAX_RETRIES fail (copy-trader run 46856040081, 2026-12-02).
     # autostash stashes those unstaged files, rebases, and restores them.
+<<<<<<< HEAD
     _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" || {
         echo "Rebase failed or timed out, trying merge strategy..."
         git rebase --abort 2>/dev/null || true
         _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" || true
+=======
+    timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+        echo "Rebase failed or timed out, trying merge strategy..."
+        git rebase --abort 2>/dev/null || true
+        timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     }
 
     # Restore our stashed changes
@@ -407,10 +440,17 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             # between the loop-top pull and this push; pushing a stale base is the
             # #1 cause of "! [rejected] main -> main (fetch first)" rejections.
             # Rebasing here closes that window.
+<<<<<<< HEAD
             _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" || {
                 echo "Pre-push rebase failed or timed out, trying merge strategy..."
                 git rebase --abort 2>/dev/null || true
                 _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" || true
+=======
+            timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin main 2>&1 | _sanitize || {
+                echo "Pre-push rebase failed or timed out, trying merge strategy..."
+                git rebase --abort 2>/dev/null || true
+                timeout -k 10 "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin main 2>&1 | _sanitize || true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             }
         else
             echo "No changes after pull — already up to date"
@@ -447,7 +487,11 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     git diff --cached --quiet || git commit -m "$commit_msg" 2>/dev/null || true
 
     # Push — capture exit code for retry logic (bounded so hangs don't burn job time)
+<<<<<<< HEAD
     push_output=$( _run_capped "${GIT_NET_TIMEOUT}" git push origin "HEAD:$TARGET_BRANCH" ); push_rc=$?
+=======
+    push_output=$(timeout -k 10 "${GIT_NET_TIMEOUT}" git push origin main 2>&1) && push_rc=0 || push_rc=$?
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     echo "$push_output" | _sanitize
 
     if [ $push_rc -eq 0 ]; then

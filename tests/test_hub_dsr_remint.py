@@ -92,6 +92,7 @@ def test_published_hub_reproduces_from_its_own_ledger():
         return
     with open(path, encoding="utf-8") as fh:
         payload = json.load(fh)
+<<<<<<< HEAD
     residual = []       # published DSR != DSR recomputed from the ledger beside it
     unminted = []       # ledger supports a DSR, but the row publishes none
     wrong_n = []        # published dsr_n != the trade count printed beside it
@@ -141,6 +142,36 @@ def test_published_hub_reproduces_from_its_own_ledger():
         "%d of %d published evidence.dsr value(s) do not reproduce from their own "
         "trades (id, published, recomputed): %s"
         % (len(residual), len(published), residual[:10]))
+=======
+    residual = []
+    published = 0
+    for row in payload.get("strategies") or []:
+        ev = row.get("evidence") or {}
+        if ev.get("dsr") is None:
+            continue
+        published += 1
+        nets = [float(t["net_pct"]) for t in ev.get("trades") or []
+                if isinstance(t, dict) and isinstance(t.get("net_pct"), (int, float))]
+        got = H.deflated_sharpe(nets, ev.get("dsr_trials") or 237)
+        if not got or abs(round(got["dsr"], 4) - float(ev["dsr"])) > 2e-4:
+            residual.append((row.get("id"), ev.get("dsr"),
+                             round(got["dsr"], 4) if got else None))
+    # 224 -> 220 on 2026-12-08: four rows stop publishing a DSR because the feed they declare is not in the
+    # panel, so they are BLOCKED_ON_DATA and their ledgers are no longer treated as measurable:
+    #   BD-02 (needs 2y/10y yields + Fed path), BD-04 (needs 5y breakeven series),
+    #   BD-08 (needs the yield curve), BD-10 (needs Fed funds futures path)
+    # Their published DSRs were 0.0002 / 0.0282 / 0.0216 / 0.0004 - indistinguishable from zero - and their
+    # ledger files still exist under docs/strategy_hub/ledgers/, so nothing was deleted. Sibling rows that do
+    # not need those series (BD-01, BD-03) still publish. This is the expected count, not a loosened assert.
+    #
+    # 220 -> 225 the same day: those four ledgers came back. The block was never a data verdict - it was a
+    # broken panel resolver in tools/unblock_rules.py (tlt_bars() read columns the file does not spell), so the
+    # submission lost 455 measured trades. tools/remint_hub_ledger_evidence.py re-attached them plus CR-08
+    # (basis_carry, 130 trades, lost to the same fallback), and all five publish a DSR that reproduces from
+    # their own ledger (residual == []). See updates/2026-12-08-flat-export-hub-alignment.md.
+    assert published == 225, published
+    assert residual == [], residual[:10]
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 def test_main_mints_after_the_last_ledger_transform():

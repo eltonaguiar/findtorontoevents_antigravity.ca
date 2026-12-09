@@ -1,4 +1,5 @@
 # Manual Discord channel clear (workflow_dispatch only — no cron).
+<<<<<<< HEAD
 #
 # OWNER ACTION REQUIRED when the bot lacks MANAGE_MESSAGES on the target channel.
 # That grant is external (Discord: channel -> Edit Channel -> Permissions -> bot
@@ -14,6 +15,12 @@
 #                                 ::warning title=OWNER_ACTION_REQUIRED plus a
 #                                 step summary naming the exact grant
 #   * probe itself broken      -> red (a tooling failure must not be hidden)
+=======
+# Honest-red on Discord 403 is intentional: the bot often can *post* via webhook
+# but lacks MANAGE_MESSAGES to delete. That grant is external (Discord channel
+# Permissions → bot role → Manage Messages). Repo/CI cannot grant it. Do not
+# soft-green or skip-gate this; digests should see ::error naming MANAGE_MESSAGES.
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 name: Clear Channel Command
 
 on:
@@ -35,11 +42,14 @@ on:
         required: false
         default: '100'
         type: string
+<<<<<<< HEAD
       dry_run:
         description: 'Probe only - report the bot permissions, delete nothing'
         required: false
         default: false
         type: boolean
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 env:
   PYTHONUNBUFFERED: 1
@@ -53,6 +63,7 @@ jobs:
   clear-channel:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
+<<<<<<< HEAD
 
     steps:
       - name: Checkout repository
@@ -94,6 +105,24 @@ jobs:
 
       - name: Clear Channel
         if: steps.preflight.outputs.status == 'ok' && steps.preflight.outputs.manage_messages != 'false' && !inputs.dry_run
+=======
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          update-environment: true
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        run: |
+          pip install requests
+      
+      - name: Clear Channel
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
@@ -104,6 +133,7 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
+<<<<<<< HEAD
 
       - name: Dry run - deletions skipped
         if: inputs.dry_run && steps.preflight.outputs.manage_messages != 'false'
@@ -145,11 +175,28 @@ jobs:
             echo "This run is green-with-warning by design (2026-12-08): the blocker is external and re-dispatching after the grant verifies the fix."
           } >> "$GITHUB_STEP_SUMMARY"
 
+=======
+      
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
       - name: Log result
         if: always()
         run: |
           echo "Clear channel command completed at $(date -u +"%Y-%m-%d %H:%M UTC")"
+<<<<<<< HEAD
           echo "preflight status=${{ steps.preflight.outputs.status }} manage_messages=${{ steps.preflight.outputs.manage_messages }} dry_run=${{ inputs.dry_run }}"
           if [ "${{ job.status }}" = "failure" ]; then
             echo "::error::clear-channel-command job failed — see the failing step above (the permission preflight only skips when MANAGE_MESSAGES is provably absent; everything else fails honestly)."
           fi
+=======
+          if [ "${{ job.status }}" != "success" ]; then
+            echo "::error::clear-channel-command job failed — if the Clear Channel step hit Discord 403, grant MANAGE_MESSAGES to the bot on the target channel (Discord UI). Repo cannot grant Discord permissions."
+            {
+              echo "### clear-channel-command — operator handoff"
+              echo ""
+              echo "- External: Discord bot role needs **Manage Messages** on the target channel."
+              echo "- Prior evidence: run \`45875893722\` — \`#freshpicks\` channel \`1476311595977150779\` returned 403 on bulk-delete (0/100 deleted)."
+              echo "- Repo/CI cannot grant Discord perms; re-dispatch after the grant."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

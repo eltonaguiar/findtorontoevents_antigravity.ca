@@ -1,0 +1,58 @@
+{
+  "task": "t_a61dba1b",
+  "finding": "'Resolve the range' step could abort with `base: unbound variable` under set -u",
+  "root_cause": {
+    "where": "open PR branch head (confirmed on refs/pull/1549/head), not main",
+    "shape": "branch body reads ${base//0/} at workflow line 74 while `base=` is assigned at line 93 (merge kept an old block above the new one)",
+    "proof": "bash -u replay of the branch step: rc=1 'line 10: base: unbound variable'",
+    "why_ci_saw_it": "Actions runs the workflow from the PR merge ref; the PR's own head revision carried the half-merged step"
+  },
+  "fix_on_main": [
+    "initialise base=\"\" head=\"\" before any expansion in the resolve step (defensive against the same merge shape)",
+    "base=\"${event_base:-}\" so an unset event_base cannot abort the step",
+    "unit-test step now also runs tests/test_guard_no_unbound_expansion.py (static scan of every run: block for expand-before-assign)"
+  ],
+  "measurements": {
+    "new_test_on_main": {
+      "run_blocks": 4,
+      "violations": 0,
+      "rc": 0
+    },
+    "new_test_on_pr1549_copy": {
+      "violations": 3,
+      "lines": [
+        74,
+        77,
+        79
+      ],
+      "rc": 1
+    },
+    "existing_tool_tests": {
+      "tests": 19,
+      "result": "OK",
+      "seconds": 20.3
+    },
+    "tool_empty_base": {
+      "rc": 0,
+      "stdout": "skipped -- base commit is empty or all-zeros (first push)"
+    },
+    "step_replay_422": {
+      "rc": 0,
+      "behaviour": "::warning::no merge-base ... judging from the base tip"
+    },
+    "step_replay_dispatch": {
+      "rc": 0,
+      "range": "<none>..<none>"
+    },
+    "step_replay_zero_before": {
+      "rc": 0,
+      "range": "zeros..head"
+    },
+    "yaml_parse": "ok"
+  },
+  "artifacts": [
+    "docs/review_2026-12-08/protected_path_guard_unbound.patch",
+    "tests/test_guard_no_unbound_expansion.py"
+  ],
+  "next": "commit the 2-file change on fix/protected-path-guard-unbound and rebase #1549/#1572 onto main so their heads stop carrying the old block; needs push authority"
+}

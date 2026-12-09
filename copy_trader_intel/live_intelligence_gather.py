@@ -397,7 +397,11 @@ def main():
     total_traders = len(set(p.get("trader", "") for p in all_pos))
 
     report = {
+<<<<<<< HEAD
         "generatedAt": datetime.now(timezone.utc).isoformat(),
+=======
+        "generatedAt": datetime.now(timezone.utc).isoformat() + "Z",
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         "summary": {
             "totalTradersScanned": total_traders,
             "totalOpenPositions": len(all_pos),

@@ -23,9 +23,13 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+<<<<<<< HEAD
   # Writer: schedule and manual runs commit generated trade data; a cancelled run loses
   # that output and reports "cancelled" (neither green nor red). Queue instead.
   cancel-in-progress: false
+=======
+  cancel-in-progress: true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   trade:
@@ -41,6 +45,7 @@ jobs:
     timeout-minutes: 12
     concurrency:
       group: asterdex-paper-trading-${{ github.event_name }}
+<<<<<<< HEAD
       # Job-level block does not inherit the workflow flag; keep both false so a
       # peer run queues instead of cancelling this one mid-commit.
       cancel-in-progress: false
@@ -48,12 +53,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+=======
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Setup Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: ${{ env.PYTHON_VERSION }}
@@ -210,7 +226,11 @@ jobs:
 
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 

@@ -213,6 +213,7 @@ def scan(f, sig, cost_bps, stop_mult=None, max_bars=5, warmup=0):
         j = j0
         for k in range(j0, min(j0 + max_bars, n)):
             if stop is not None and f.low[k] <= stop:
+<<<<<<< HEAD
                 # Gap through the stop: the fill is the worse of the stop and
                 # the bar's open, exactly as registry_measure.scan does - the
                 # ledger this tracker is gated against. Filling at `stop`
@@ -222,6 +223,9 @@ def scan(f, sig, cost_bps, stop_mult=None, max_bars=5, warmup=0):
                 op = f.open[k]
                 exit_px = min(stop, op) if math.isfinite(op) and op > 0 else stop
                 reason, j = "STOP", k
+=======
+                exit_px, reason, j = stop, "STOP", k
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
                 break
         if exit_px is None:
             j = min(j0 + max_bars - 1, n - 1)

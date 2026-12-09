@@ -2235,10 +2235,13 @@ def run_generation():
             print(f"  [M-083] Pre-score failed (non-fatal): {_m083_err}")
 
     new_picks = []
+<<<<<<< HEAD
     # Loaded once per generation, not per signal: the hot-streak bonus below reads
     # it for every candidate. (It used to reference a bare `perf` that was only
     # assigned after this loop, so the bonus silently never ran.)
     _perf_now = load_strategy_performance() or {}
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     for signal in ranked:
         if len(_tradeable_active) + len(new_picks) >= MAX_OPEN_PICKS:
             break
@@ -2849,7 +2852,11 @@ def run_generation():
 
         # --- Hot Streak Bonus: proven strategies get score boost ---
         try:
+<<<<<<< HEAD
             _strat_perf = _perf_now.get(strategy, {})
+=======
+            _strat_perf = perf.get(strategy, {}) if perf else {}
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             _strat_wr = _strat_perf.get("win_rate", 0)
             _strat_n = _strat_perf.get("total", _strat_perf.get("closed_picks", 0))
             if _strat_n >= 5 and _strat_wr >= 0.75:

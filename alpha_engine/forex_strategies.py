@@ -42,10 +42,13 @@ from forex_carry_ppp import forex_carry_ppp   # PR #11: wire orphaned PPP-overla
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+<<<<<<< HEAD
 def _session_hour() -> str:
     """UTC hour-stamp for the signal's originating session (e.g. 2026-12-08T14:00Z)."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 def _get_cat(symbol: str) -> str:
     return FOREX_SYMBOLS.get(symbol, {}).get("cat", "forex")
 

@@ -1,10 +1,15 @@
 name: audit3 ledger
 
 # audit3 is deliberately independent of audit-dashboard.yml and the audit2 work:
+<<<<<<< HEAD
 #   * its own concurrency group, so it never waits behind the audit pipeline
 #     (audit-dashboard runs every 3h at :10, 74-84 min measured; 2026-12-08
 #     correction: the old "~35min, hourly" text was Stage A only)
 #   * an off-minute 6-hourly cron
+=======
+#   * its own concurrency group, so it never queues behind the ~35min build
+#   * an off-minute 6-hourly cron (audit-dashboard owns :10 hourly)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 #   * no `push:` trigger, so it cannot create a commit/deploy loop
 #   * stdlib-only compute (~5 seconds on 3.5k closed picks)
 #   * reads the live snapshot over HTTP instead of re-running the scanner
@@ -33,7 +38,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           fetch-depth: 1
 

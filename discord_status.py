@@ -96,6 +96,7 @@ def send_discord_status(webhook_url=None):
     status = get_ml_status()
     scorecard = load_json(TRACKER_DIR / "scorecard.json")
     color = 0x00ff00 if scorecard.get('win_rate', 0) > 50 else 0xffa500 if scorecard.get('win_rate', 0) > 30 else 0xff0000
+<<<<<<< HEAD
     # Load Opposite Day stats (if present) for inclusion in the embed
     SANDBOX_STATS_PATH = Path("sandbox/opposite_day_stats.json")
     if SANDBOX_STATS_PATH.is_file():
@@ -105,6 +106,17 @@ def send_discord_status(webhook_url=None):
             sandbox_stats = {}
     else:
         sandbox_stats = {}
+=======
+# Load Opposite Day stats (if present) for inclusion in the embed
+SANDBOX_STATS_PATH = Path("sandbox/opposite_day_stats.json")
+if SANDBOX_STATS_PATH.is_file():
+    try:
+        sandbox_stats = json.loads(SANDBOX_STATS_PATH.read_text())
+    except Exception as e:
+        sandbox_stats = {}
+else:
+    sandbox_stats = {}
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
     launch_status = "2026-02-22; needs 1-3 months training"

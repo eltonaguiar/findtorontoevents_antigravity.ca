@@ -52,6 +52,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+<<<<<<< HEAD
   # 2026-12-02: never cancel a running gate mid-analysis.
   # 2026-12-08 CORRECTION: the old text said runs "queue behind their
   # predecessor". cancel-in-progress: false protects the RUNNING run only; the
@@ -60,6 +61,9 @@ concurrency:
   # accepted here on purpose: this gate is read-only and a newer commit is the
   # run worth keeping, so no `queue: max`.
   cancel-in-progress: false
+=======
+  cancel-in-progress: false  # 2026-12-02: scheduled gate runs must queue behind their predecessor, not cancel it
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   gate:
@@ -67,13 +71,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           fetch-depth: 1
           filter: blob:none
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: "3.11"
 

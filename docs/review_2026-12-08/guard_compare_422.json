@@ -1,0 +1,38 @@
+{
+  "task": "t_5133a82c",
+  "pr": 1572,
+  "head": "2c0badd822dad893eb1ea035c26dc046cbe98093",
+  "base_tip": "9caafcf5c5e90e73de5d5bc1c9b822bce63facb6",
+  "red_run": "48196836908 (Protected Path Guard / guard, job 147938729476)",
+  "root_cause": "gh api prints the JSON error body when compare returns 422 'diff is taking too long to generate'; --jq is skipped, so $fork became prose, base=$fork, and the step died at the hex check ('range endpoints are not hex shas', exit 2). The branch is cut from a 1,641-commit deep branch; the compare API refuses that diff.",
+  "evidence_from_log": [
+    "fork point {\"message\":\"Server Error: Sorry, this diff is taking too long to generate.\"...\"status\":\"422\"} (pull_request.base.sha is the branch tip 49b8c1e28763...)",
+    "base=\"{...422 JSON...}\"",
+    "case \"$base$head\" in *[!0-9a-f]*) -> exit 2"
+  ],
+  "fix": "40-hex-sha gate between the compare call and base=$fork (sentinel block BEGIN/END fork-sha-validation); non-sha output emits ::warning:: and the range falls back to the base tip",
+  "measured": {
+    "replay_422_fake_gh": {
+      "rc": 0,
+      "github_output_base": "9caafcf5c5e90e73de5d5bc1c9b822bce63facb6",
+      "warnings": 2
+    },
+    "new_test": "tests/test_guard_compare_fork_validation.py -> 6 replay cases + 1 static check, rc=0",
+    "existing_tool_tests": "Ran 19 tests in 19.317s OK",
+    "unbound_expansion_test": "1 file(s) checked, 0 violation(s)",
+    "yaml_parse": "jobs=['guard'], 5 steps",
+    "unit_step_python3_invocations": 3,
+    "wired_into_guard_unit_step": true
+  },
+  "artifact_patch": "docs/review_2026-12-08/guard_compare_422.patch",
+  "not_merged_because": [
+    "no push authority in this tick",
+    "PR #1572 also red on CI Tests: tests/test_anchor_canon_prose.py::test_every_historical_anchor_log_carries_the_superseded_notice (task t_3b7765bd), unrelated to this branch"
+  ],
+  "files_changed": [
+    ".github/workflows/protected-path-guard.yml",
+    "tests/test_guard_compare_fork_validation.py"
+  ],
+  "patch_applies_to_prechange_state": true,
+  "artifact_patch_bytes": 8545
+}

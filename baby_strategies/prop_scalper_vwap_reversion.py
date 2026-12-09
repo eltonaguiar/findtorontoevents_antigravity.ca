@@ -49,7 +49,11 @@ def _vwap(typical_price, volume):
     return vwap
 
 
+<<<<<<< HEAD
 def _vwap_zscore(high, low, close, volume, period=20):
+=======
+def _vwap_zscore(close, volume, period=20):
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     """Rolling VWAP z-score."""
     tp = (2*close + np.roll(high,1) + np.roll(low,1)) / 4  # Approx typical
     vwap_roll = pd.Series(_vwap(tp, volume)).rolling(period).mean()
@@ -95,7 +99,11 @@ def generate_signals(data: pd.DataFrame, symbol: str) -> List[Signal]:
     h, l, c, v = data['high'], data['low'], data['close'], data['volume']
     h, l, c, v = map(np.array, [h, l, c, v])
 
+<<<<<<< HEAD
     zscore = _vwap_zscore(h, l, c, v)
+=======
+    zscore = _vwap_zscore(c, v)
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     rsi = _rsi(c)
     vol_sma = _sma(v, 20)
     atr = _atr(h, l, c)

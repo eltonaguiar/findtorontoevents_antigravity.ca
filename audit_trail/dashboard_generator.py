@@ -14,6 +14,7 @@ Sources:
 """
 
 try:
+<<<<<<< HEAD
     from audit_trail.headline_basis import (
         headline_basis as _headline_basis,
         excluded_mix as _excluded_mix_fn,
@@ -23,6 +24,11 @@ except ImportError:  # direct-script invocation
         headline_basis as _headline_basis,
         excluded_mix as _excluded_mix_fn,
     )
+=======
+    from audit_trail.headline_basis import headline_basis as _headline_basis
+except ImportError:  # direct-script invocation
+    from headline_basis import headline_basis as _headline_basis
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 import glob
 import json
@@ -17236,9 +17242,12 @@ def generate():
     except Exception:
         _resolver_anomalies = {}
 
+<<<<<<< HEAD
     # 2026-12-08: coverage is only half the story; this is the other half.
     _closed_excluded_mix = _excluded_mix_fn(_excluded_cohort_rows)
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     payload = {
         "generated_at": now,
         "metadata": {
@@ -17264,10 +17273,13 @@ def generate():
             # P0.11 (2026-11-20): the headline WR/PF denominator was previously
             # unstated while ~59% of closed picks sat outside it.
             **_headline_basis(total_closed, total_resolved, zero_pnl_count),
+<<<<<<< HEAD
             # 2026-12-08: the other half of the coverage story - which asset
             # classes the excluded rows belong to (rendered in the coverage
             # badge tooltip next to the headline WR/PF).
             "closed_excluded_mix": _closed_excluded_mix,
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
             # 2026-11-16 audit: labelled P&L basis + resolver anomaly counts.
             # total_pnl_pct (rolling-100) is the headline; the other three were
             # previously unlabelled, which made -77.67 / -1356.44 / -99.0 / -99.9

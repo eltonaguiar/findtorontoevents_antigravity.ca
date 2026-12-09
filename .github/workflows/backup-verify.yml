@@ -39,13 +39,21 @@ jobs:
       # 1. Checkout
       # ------------------------------------------------------------------
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       # ------------------------------------------------------------------
       # 2. Set up Python
       # ------------------------------------------------------------------
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           python-version: "3.11"
 
@@ -183,7 +191,11 @@ jobs:
       # ------------------------------------------------------------------
       - name: Open failure issue
         if: failure() && steps.smoke.outcome == 'failure'
+<<<<<<< HEAD
         uses: actions/github-script@v9
+=======
+        uses: actions/github-script@v8
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           script: |
             const fs = require('fs');
@@ -258,7 +270,11 @@ jobs:
       # ------------------------------------------------------------------
       - name: Close stale issue on success
         if: success()
+<<<<<<< HEAD
         uses: actions/github-script@v9
+=======
+        uses: actions/github-script@v8
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           script: |
             const open = await github.paginate(github.rest.issues.listForRepo, {

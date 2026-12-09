@@ -51,8 +51,11 @@ from typing import (
     Union,
 )
 
+<<<<<<< HEAD
 T = TypeVar("T")  # retry_with_backoff / _timed annotate their callables with it
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 # ---------------------------------------------------------------------------
 # Third-party imports (stdlib-only fallback where possible)
 # ---------------------------------------------------------------------------

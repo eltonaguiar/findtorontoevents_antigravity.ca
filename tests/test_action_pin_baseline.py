@@ -27,6 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
 # action slug -> lowest acceptable major version.
+<<<<<<< HEAD
 # Every action used anywhere under .github/workflows must appear here; a slug
 # that is absent is not guarded at all (see test_every_action_in_use_declares_a_floor).
 MIN_MAJOR: dict[str, int] = {
@@ -39,6 +40,14 @@ MIN_MAJOR: dict[str, int] = {
     "actions/setup-python": 7,        # 379 uses
     "actions/upload-artifact": 6,     # 63 uses
     "actions/upload-pages-artifact": 5,  # 1 use
+=======
+MIN_MAJOR: dict[str, int] = {
+    "actions/checkout": 6,
+    "actions/setup-python": 6,
+    "actions/upload-artifact": 6,
+    "actions/download-artifact": 6,
+    "actions/setup-node": 6,
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 }
 
 # `- uses: actions/checkout@v4`, `uses: "actions/checkout@v4"`, tabs/newlines.
@@ -104,16 +113,24 @@ def test_parser_ignores_unpinned_sha_and_composite_and_docker():
 
 
 def test_violation_reported_below_floor_and_clean_at_or_above():
+<<<<<<< HEAD
     floor = MIN_MAJOR["actions/checkout"]
     below = f"      - uses: actions/checkout@v{floor - 1}\n"
     at = f"      - uses: actions/checkout@v{floor}\n"
     above = f"      - uses: actions/checkout@v{floor + 1}\n"
     assert violations(below) == [("actions/checkout", floor - 1, 1)]
+=======
+    below = "      - uses: actions/checkout@v5\n"
+    at = "      - uses: actions/checkout@v6\n"
+    above = "      - uses: actions/checkout@v7\n"
+    assert violations(below) == [("actions/checkout", 5, 1)]
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
     assert violations(at) == []
     assert violations(above) == []
 
 
 def test_untracked_action_is_not_held_to_a_floor():
+<<<<<<< HEAD
     # The skip is a property of the MECHANISM, so it is pinned with a slug this
     # repo does not use. Naming a real action here made the test rot: it asserted
     # actions/cache@v4 was clean, which stopped being true the moment cache was
@@ -141,6 +158,10 @@ def test_every_action_in_use_declares_a_floor():
         "Workflow actions with no declared floor - add them to MIN_MAJOR:\n  "
         + "\n  ".join(f"{slug} ({used[slug]} uses)" for slug in undeclared)
     )
+=======
+    # actions/cache is current on v5; it must not be flagged for being below 6.
+    assert violations("      - uses: actions/cache@v4\n") == []
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 
 def test_patch_and_prerelease_suffixes_still_compare_on_major():
@@ -169,6 +190,7 @@ def test_workflow_dir_is_actually_scanned():
     files = workflow_files()
     assert len(files) > 100, f"expected the full workflow set, found {len(files)}"
     assert any(parse_pins(p.read_text(encoding="utf-8", errors="replace")) for p in files)
+<<<<<<< HEAD
 
 
 def test_floor_tracks_the_highest_major_in_use():
@@ -199,3 +221,5 @@ def test_floor_tracks_the_highest_major_in_use():
     assert not behind, (
         "Workflow action floors are behind current usage:\n  " + "\n  ".join(behind)
     )
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f

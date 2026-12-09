@@ -285,10 +285,28 @@ def four_tier_circuit_check(
         except Exception:
             pass
 
+<<<<<<< HEAD
     # --- Check 4 was removed 2026-12-08: it called get_unified_circuit_state(),
     # which is defined nowhere in the repository. The NameError was swallowed by
     # the surrounding try/except, so this check had never run. The three state
     # files it meant to aggregate are already read by checks 1-3 above.
+=======
+    # --- Check 4: Existing aggregator (GREEN/YELLOW/RED/HALT) ---
+    try:
+        agg = get_unified_circuit_state()
+        agg_level = agg.get("level", "GREEN")
+        if agg_level == "HALT":
+            tier = max(tier, 4)
+            reasons.append(f"Portfolio/drawdown breaker: HALT — {'; '.join(agg.get('reasons', []))[:80]}")
+        elif agg_level == "RED":
+            tier = max(tier, 2)
+            reasons.append(f"Portfolio/drawdown breaker: RED — reduce sizing")
+        elif agg_level == "YELLOW":
+            tier = max(tier, 1)
+            reasons.append(f"Portfolio/drawdown breaker: YELLOW — alert")
+    except Exception:
+        pass
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
     # --- Map tier to action / scope ---
     tier_map = {

@@ -46,6 +46,7 @@ permissions:
 # re-run redeploys the same content idempotently.
 concurrency:
   group: "github-pages"
+<<<<<<< HEAD
   # Was cancel-in-progress: true in a group SHARED with deploy-bestiejob-page,
   # so a riseoftheclaw deploy could kill a bestiejob deploy already running -
   # measured 2026-12-08: deploy-bestiejob-page cancelled 1 of its last 5 runs.
@@ -54,6 +55,9 @@ concurrency:
   # one group; queue: max gives each trigger a turn instead of discarding it.
   cancel-in-progress: false
   queue: max
+=======
+  cancel-in-progress: true
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
 jobs:
   deploy:
@@ -65,7 +69,11 @@ jobs:
 
     steps:
       - name: Checkout repository
+<<<<<<< HEAD
         uses: actions/checkout@v7
+=======
+        uses: actions/checkout@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
@@ -75,7 +83,11 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Set up Python
+<<<<<<< HEAD
         uses: actions/setup-python@v7
+=======
+        uses: actions/setup-python@v6
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           update-environment: true
           python-version: '3.11'
@@ -668,7 +680,11 @@ jobs:
           echo " All HTML files passed JavaScript syntax validation"
 
       - name: Upload artifact
+<<<<<<< HEAD
         uses: actions/upload-pages-artifact@v5
+=======
+        uses: actions/upload-pages-artifact@v4
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
         with:
           path: '_site'
 
@@ -728,7 +744,11 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         if: steps.artifact.outcome == 'success'
+<<<<<<< HEAD
         uses: actions/deploy-pages@v5
+=======
+        uses: actions/deploy-pages@v4
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
 
       - name: Verify deployment
         run: |
@@ -757,6 +777,7 @@ jobs:
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/riseoftheclaw.html" "main page" || _rc=1
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/riseoftheclaw/css/dashboard.css" "dashboard.css" || _rc=1
 
+<<<<<<< HEAD
           # t_4219dfd9: this workflow stages _site/audit/ (index.html + the payload
           # fetched from the FTP surface, L512-543) and then never verified it
           # landed - so a deploy that omitted /audit stayed green and the surface
@@ -767,6 +788,8 @@ jobs:
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/index.html" "audit/index.html" || _rc=1
           _check "https://eltonaguiar.github.io/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json" "audit payload" || _rc=1
 
+=======
+>>>>>>> 2ee496ca9b7dd054473e203a6ca2376cfbab3f2f
           if [ "$_rc" -ne 0 ]; then
             echo "::error::Deployment verification failed — the live site is serving a non-200."
             exit 1
