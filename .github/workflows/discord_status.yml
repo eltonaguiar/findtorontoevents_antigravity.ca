@@ -1,8 +1,11 @@
-name: ANTIGRAVITY ML  Hourly Discord Status + Picks (DISABLED)
+name: ANTIGRAVITY ML Discord Status + Picks (manual only)
 
 on:
-  schedule:
-    - cron: '33 * * * *'  # Every hour at minute 0
+  # 2026-12-08 schedule hygiene: the hourly cron was removed. The Discord
+  # webhook env below is deliberately commented out (noisy/underperforming),
+  # so every hourly run did the checkout + Python work and posted nothing.
+  # Keep manual dispatch for testing; re-add a schedule only when the
+  # webhook is re-enabled.
   workflow_dispatch:
 
 concurrency:

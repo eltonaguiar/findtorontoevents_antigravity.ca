@@ -87,6 +87,11 @@ SL_RE = re.compile(r'(?:sl|stop.?loss|stop)\s*[:@=]?\s*\$?([\d,]+\.?\d*)', re.I)
 DIRECTION_RE = re.compile(r'\b(long|short|buy|sell|bullish|bearish)\b', re.I)
 
 # Pushshift API base URLs (try multiple)
+_PUSHSHIFT_DISABLED = False
+_PUSHSHIFT_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; findtorontoevents-prediction-tracker/1.0; +https://findtorontoevents.ca)",
+    "Accept": "application/json",
+}
 PUSHSHIFT_URLS = [
     "https://api.pullpush.io/reddit/search/submission",
     "https://api.pullpush.io/reddit/search/comment",
@@ -294,7 +299,10 @@ def _fetch_reddit_search(subreddit: str) -> list[dict]:
 def _fetch_pushshift(subreddit: str, hours_back: int = 24) -> list[dict]:
     """Fetch posts using Pushshift API (archived Reddit data)."""
     posts = []
-    
+    global _PUSHSHIFT_DISABLED
+    if _PUSHSHIFT_DISABLED:
+        return posts
+
     since = int((datetime.now(timezone.utc) - timedelta(hours=hours_back)).timestamp())
     
     for base_url in PUSHSHIFT_URLS:
@@ -307,7 +315,11 @@ def _fetch_pushshift(subreddit: str, hours_back: int = 24) -> list[dict]:
                 "sort_type": "created_utc",
             }
             
-            resp = requests.get(base_url, params=params, timeout=20)
+            resp = requests.get(base_url, params=params, timeout=20, headers=_PUSHSHIFT_HEADERS)
+            if resp.status_code == 403:
+                _PUSHSHIFT_DISABLED = True
+                print(f"  Pushshift 403 for r/{subreddit}; disabling Pushshift for this run")
+                return posts
             resp.raise_for_status()
             
             data = resp.json()

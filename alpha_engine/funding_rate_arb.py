@@ -41,6 +41,9 @@ FAPI_BASES = [
     "https://fapi2.binance.com",
 ]
 
+BYBIT_BASES = ["https://api.bybit.com", "https://api.bytick.com"]
+FETCH_FAILED = False  # set when every premiumIndex source failed
+
 SPOT_BASES = [
     "https://api.binance.com",
     "https://api1.binance.com",
@@ -81,7 +84,34 @@ def _fetch_premium_index(session: requests.Session) -> list[dict]:
         except Exception as exc:
             print(f"  [WARN] premiumIndex from {base} failed: {exc}")
             continue
-    print("  [ERROR] All premiumIndex endpoints failed")
+    # Binance fapi returns 451/403 to US-hosted GitHub runners; fall back to
+    # Bybit linear tickers, normalised to the premiumIndex row shape.
+    for base in BYBIT_BASES:
+        try:
+            resp = session.get(f"{base}/v5/market/tickers",
+                               params={"category": "linear"}, timeout=REQUEST_TIMEOUT)
+            if resp.status_code in (451, 403):
+                continue
+            resp.raise_for_status()
+            rows = []
+            for t in (resp.json().get("result") or {}).get("list") or []:
+                if t.get("fundingRate") in (None, ""):
+                    continue
+                rows.append({
+                    "symbol": t.get("symbol", ""),
+                    "lastFundingRate": t["fundingRate"],
+                    "markPrice": t.get("markPrice"),
+                    "indexPrice": t.get("indexPrice"),
+                    "nextFundingTime": t.get("nextFundingTime"),
+                })
+            if rows:
+                print(f"  [INFO] premiumIndex fallback: Bybit {base} ({len(rows)} rows)")
+                return rows
+        except Exception as exc:
+            print(f"  [WARN] Bybit tickers from {base} failed: {exc}")
+    print("::error::All premiumIndex endpoints failed (Binance fapi + Bybit)")
+    global FETCH_FAILED
+    FETCH_FAILED = True
     return []
 
 

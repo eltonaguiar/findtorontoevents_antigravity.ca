@@ -138,3 +138,39 @@ def test_in_progress_run_records_jobs_but_downloads_no_log(tmp_path):
     track_workflow(api, store, {"path": WORKFLOW}, 2, tmp_path / "logs")
     assert any("/jobs?" in c for c in api.calls)
     assert not any(c.endswith("/logs") for c in api.calls)
+
+
+def test_preamble_only_log_with_steps_is_not_fresh(tmp_path):
+    store = _store(tmp_path)
+    _seed(store)
+    store.w(
+        "UPDATE run_jobs SET log_bytes=?, steps=? WHERE job_id=?",
+        (609, '[{"name":"Run","conclusion":"success"}]', 500),
+    )
+    assert run_is_fresh(store, 100, 1) is False
+
+
+def test_extract_logs_uses_toplevel_when_dir_has_only_system_txt(tmp_path):
+    import io
+    import zipfile
+    from tools.gha_job_tracker import extract_logs
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("track/system.txt", "Waiting for a runner to pick up this job...\n")
+        zf.writestr("0_track.txt", "Step 1 output\n" + ("x" * 2048) + "\n")
+
+    class ZipApi:
+        def get_raw(self, path: str):
+            return buf.getvalue()
+
+    store = _store(tmp_path)
+    _seed(store, log_path=None)
+    store.w("UPDATE run_jobs SET name='track' WHERE job_id=500")
+    extract_logs(
+        ZipApi(), 100,
+        [{"id": 500, "name": "track", "conclusion": "success", "run_attempt": 1, "steps": []}],
+        tmp_path / "logs", store, WORKFLOW, "success",
+    )
+    row = store.q("SELECT log_bytes FROM run_jobs WHERE job_id=500")[0]
+    assert row[0] > 2000
