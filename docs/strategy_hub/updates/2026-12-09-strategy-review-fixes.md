@@ -930,3 +930,93 @@ Three fixes, each with a real run behind it. No statistic, gate or threshold was
 ### Proof per asset class (published 14:16:30Z hub, 106,790 fills, per-fill net %)
 Unchanged by these fixes - see `diag/proof_per_class_cycle99.json`. Medians still show the same
 outlier inflation (CRYPTO mean +3.889 vs median +0.006); nothing here is an edge claim.
+
+## Cycle 100 (2026-12-09 ~16:00Z) — the "no instrument" count was two different numbers wearing one name
+
+**Finding.** The board-wide figure "fills with no instrument" has been quoted from three
+sessions as 2,739 -> 1,119 of 106,790. It is produced by an ad-hoc reader, not by the hub, and
+it counts every fill whose own `symbol` is blank. Measured on the published 14:16:30Z hub:
+
+| state | fills | meaning |
+|---|---|---|
+| named | 105,671 | fill carries its own symbol |
+| pair_legs | 835 | no single symbol, but `symbol_legs`/`legs` names BOTH legs — instrument known |
+| unknown | 284 | neither field; instrument unrecoverable from the ledger |
+
+The 835 pair fills live in 5 rows (HERMES-CRYPTO-ALT-CROSS-MOM 361,
+BOND_TIPS_BREAKEVEN_MOMENTUM 195, BOND_AGGREGATE_CREDIT_MOMENTUM 125,
+COMMODITY_CROSS_SECTIONAL_MOMENTUM 79, HERMES-CRYPTO-ETHBTC-RATIO-MR 75) and were being
+reported as "no instrument" when their own record carries `symbol_role=pair`, `symbol_legs`
+and a per-leg price list. The genuinely unknown population is 284 fills in 6 rows:
+BOND_RATE_ANTICIPATION 156, BD-CREDIT-SPREAD-V2 72, HERMES-N08 36, VIX_MEAN_REVERSION_SPY 16,
+COPPER_GOLD_RATIO_MR 2, TREASURY_DURATION_MOMENTUM 2 — each naming two or more series (or none)
+in `data_source`, which the single-series `derive_symbol_from_data_source()` rule correctly
+refuses instead of guessing.
+
+**Fix.** `tools/strategy_hub.py::instrument_coverage(rows)` publishes
+`hub["instrument_coverage"]` next to `class_performance`: `fills_total`, `named`, `pair_legs`,
+`unknown`, `rows_unknown`, `unknown_by_row`, and the state definitions. Counts only — no
+statistic, gate, status, benchmark or ledger row is touched. `tests/test_instrument_coverage.py`
+(4 cases: the three states, whitespace symbol, empty/malformed ledgers, named-wins-over-legs).
+
+**Consequence.** The number a reviewer quotes becomes readable from the artifact instead of
+recomputed by hand, and the remaining source-side work is exactly 284 fills in 6 named rows
+rather than 1,119 in 19.
+
+**Not done / next.** The publish of this block depends on the exploration run actually landing;
+the cycle-99 dispatch queued behind an older in-flight run (concurrency group
+`auto-commit-main-Strategy Exploration (Scheduled)`, `cancel-in-progress: false`), so 48336878543
+sat `pending` from 15:29Z. Cycle 101 verifies `instrument_coverage` on the published hub.
+<uncertain>: whether the CI regen's `unknown` figure matches 284 exactly — the local measurement
+is against the 14:16:30Z board; the next regen re-derives it.
+
+## 2026-12-09 — cycle 102: a stale checkout reverted the published board; a vintage guard now refuses it
+
+**Symptom.** Main's hub moved BACKWARDS at 17:09Z while every workflow concluded success:
+`94b243f4` (16:32Z) published `generated_at 2026-12-09T16:30:58Z / closed_trade_count 106,791`;
+commit `e61c7985` (17:09:30Z, github-actions) put back `2026-12-09T14:16:30Z / 106,790` and dropped
+the `instrument_coverage` block entirely. The exploration run 48353804426 had pushed its own fresh
+board (`5e8b7212a`, 17:08:02Z, 106,791 fills, `instrument_coverage` present) 11 seconds earlier.
+
+**Mechanism.** A job whose checkout predated the regen (`734560e3`, "chore(audit-dashboard): refresh
+payload", 17:08:19Z — its hub blob still the 14:16 one) pushed the stale board; the exploration
+push then integrated main through the merge fallback in `.github/scripts/safe_push.sh`
+(`git pull --no-rebase -X ours`), where "ours" is the integrating side, and kept the older blob.
+The existing guards catch DELETIONS a stale index would replay; a modified generated file (a newer
+board replaced by an older one) had no guard, and the run still reported success.
+
+**Fix (main `847583222a`).**
+- `tools/hub_vintage_guard.py` compares the hub `generated_at` that is about to be published (the
+  staged index copy when present, else HEAD) with `origin/<branch>`. If the local board is older it
+  restores the generated family — `strategies_hub.json`, `strategies.html`, `strategies.json`,
+  `drilldown_v4.html`, `all_trades.csv`, `all_trades.json`, `trade_log.csv` — and amends the
+  pending commit. An unparseable hub exits 2: a corrupt board must not be pushed.
+- `.github/scripts/safe_push.sh` and `.github/scripts/safe_commit_push.sh` call it immediately
+  before every push, on both the normal and the index-only paths (index-only keeps origin's copy of
+  a stale family member via `--stale-paths`). A host without a spawnable python warns instead of
+  blocking pushes; CI has `python3`.
+- Tests: `tests/test_hub_vintage_guard.py` (8 cases) and `tests/test_safe_commit_push_hub_guard.py`
+  (2 end-to-end cases: normal and index-only). Discriminating proof: the unit suite reconstructs the
+  exact reversion — the 14:16:30Z blob from `e61c7985` against the 17:08:02Z blob from `5e8b7212a`
+  — and the guard restores `generated_at 17:08:02Z / 106,791 fills` with `instrument_coverage`
+  present.
+
+**Proof per class** (published 17:08:02Z board, 296 rows / 106,791 fills, pooled per-fill `net_pct`;
+t is iid on per-trade nets, NOT cluster-adjusted; drawdown withheld because a compounded NAV over
+overlapping holds is not a drawdown):
+CRYPTO 50/38 17,511 +3.889 (med +0.006, t 22.5, PF 2.05); EQUITY 49/41 13,203 +1.375 (+0.456,
+18.1, 1.69); ETF 37/35 16,071 +0.691 (+0.204, 17.6, 1.57); FUTURES 22/18 24,240 +0.095 (-0.060,
+3.4, 1.10); COMMODITY 24/20 4,241 +0.591 (-0.041, 3.4, 1.24); PENNY 16/8 4,165 +0.563 (-0.301,
+2.1, 1.15); BOND 36/36 6,025 +0.061 (-0.026, 1.6, 1.07); MEMECOIN 15/8 618 +3.993 (+0.041, 3.5,
+1.96); FOREX 31/25 19,483 -0.016 (+0.002, -0.9, 0.97); OPTIONS 16/8 1,234 +0.219 (+0.094, 0.8,
+1.08). No gate, threshold, status or ledger row was touched by this cycle.
+
+**Instrument split (cycle 101, code `da43b9bb`).** `instrument_coverage` separates
+`unknown_row_declared` from `unknown_row_undeclared` using the row's own `data_source`. Measured on
+the 16:30:58Z board by the new function: 248 declared (BOND_RATE_ANTICIPATION 156,
+BD-CREDIT-SPREAD-V2 72, VIX_MEAN_REVERSION_SPY 16, COPPER_GOLD_RATIO_MR 2,
+TREASURY_DURATION_MOMENTUM 2) + 36 undeclared (HERMES-N08, whose engine trades SPY+QQQ per spec with
+no row-level declaration). The 17:08:02Z board predates that code and still carries the
+single-number shape (unknown 284). Run 48365616983 on `847583222a` is the first whose CI output
+should carry both keys.
+<uncertain>: whether CI reproduces 248/36 exactly — submissions move the population between runs.
