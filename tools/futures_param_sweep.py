@@ -233,7 +233,7 @@ submission = {
             "mean_net_pct": best["mean_net_pct"],
             "t": best["t"],
             "pf": best["pf"],
-            "window": f"{min(t['entry_ts'] for t in best['trades'])}..{max(t['exit_ts'] for t in best['trades'])}",
+            "window": (f"{min(t['entry_ts'] for t in best['trades'])}..{max(t['exit_ts'] for t in best['trades'])}" if best['trades'] else "n/a (no trades; data blocked)"),
             "universe": [s + "=F" for s in frames],
             "trades": best["trades"]
         },
