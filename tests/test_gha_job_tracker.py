@@ -166,3 +166,104 @@ def test_masked_step_count_reads_the_compact_key():
     assert masked_step_count(steps, "failure", 1, 1) == 0
     # A step that failed in a superseded attempt is a flake, not a mask.
     assert masked_step_count(steps, "success", 1, 2) == 0
+
+
+# --- reconciliation: a workflow whose file is gone must not stay live --------
+#
+# The Actions workflow list keeps returning a record for a file deleted or
+# renamed `<name>.disabled` on the default branch, so collection's upserts kept
+# those rows `state='active'` forever (16 rows, 5 with red runs that could never
+# clear). These tests pin the fix: reconcile against the file set, never the
+# workflow record; the row becomes `retired` and disappears from the report.
+
+
+def _seed_workflow(store, path: str, state: str = "active") -> None:
+    store.w("INSERT INTO workflows (path, name, state) VALUES (?,?,?)",
+            (path, path.rsplit("/", 1)[-1], state))
+
+
+def test_workflow_file_gone_is_retired_not_active_and_not_in_the_report(tmp_path):
+    from tools.gha_job_tracker import Store, reconcile_workflows, write_report
+
+    store = Store(tmp_path / "tracker.sqlite3")
+    _seed_workflow(store, ".github/workflows/live.yml")
+    _seed_workflow(store, ".github/workflows/gone.yml")
+    store.w("INSERT INTO runs (run_id, path, status, conclusion, created_at)"
+            " VALUES (?,?,?,?,?)",
+            (1, ".github/workflows/gone.yml", "completed", "failure",
+             "2026-12-08T00:00:00Z"))
+
+    result = reconcile_workflows(store, {".github/workflows/live.yml"}, prune=False)
+
+    assert result["retired"] == [".github/workflows/gone.yml"]
+    states = dict(store.q("SELECT path, state FROM workflows"))
+    assert states[".github/workflows/gone.yml"] == "retired"
+    assert states[".github/workflows/live.yml"] == "active"
+
+    out = tmp_path / "SUMMARY.md"
+    write_report(store, out)
+    text = out.read_text(encoding="utf-8")
+    assert "gone.yml" not in text
+    assert "Workflows: **1**" in text
+    assert "- Workflows retired" in text and "**1**" in text
+
+
+def test_reconcile_prunes_runs_jobs_and_findings_of_a_deleted_workflow(tmp_path):
+    from tools.gha_job_tracker import Store, reconcile_workflows
+
+    store = Store(tmp_path / "tracker.sqlite3")
+    _seed_workflow(store, ".github/workflows/live.yml")
+    _seed_workflow(store, ".github/workflows/gone.yml")
+    store.w("INSERT INTO runs (run_id, path, status, conclusion, created_at)"
+            " VALUES (?,?,?,?,?)",
+            (7, ".github/workflows/gone.yml", "completed", "failure",
+             "2026-12-08T00:00:00Z"))
+    store.w("INSERT INTO run_jobs (job_id, run_id, name) VALUES (70, 7, 'build')")
+    store.w("INSERT INTO findings (run_id, job_id, workflow, category, severity, sample)"
+            " VALUES (7, 70, '.github/workflows/gone.yml', 'http_404', 'medium', 'x')")
+
+    result = reconcile_workflows(store, {".github/workflows/live.yml"})
+
+    assert result == {"retired": [".github/workflows/gone.yml"],
+                      "pruned": 1, "runs": 1}
+    assert store.q("SELECT COUNT(*) FROM workflows WHERE path=?",
+                   (".github/workflows/gone.yml",))[0][0] == 0
+    assert store.q("SELECT COUNT(*) FROM runs")[0][0] == 0
+    assert store.q("SELECT COUNT(*) FROM run_jobs")[0][0] == 0
+    assert store.q("SELECT COUNT(*) FROM findings")[0][0] == 0
+
+
+def test_reconcile_with_no_trustworthy_file_set_changes_nothing(tmp_path):
+    # An API failure must not be read as "every workflow was deleted".
+    from tools.gha_job_tracker import Store, reconcile_workflows
+
+    store = Store(tmp_path / "tracker.sqlite3")
+    _seed_workflow(store, ".github/workflows/a.yml")
+    assert reconcile_workflows(store, set())["pruned"] == 0
+    assert store.q("SELECT state FROM workflows")[0][0] == "active"
+
+
+def test_default_branch_paths_reads_files_and_rejects_a_partial_listing():
+    from tools.gha_job_tracker import default_branch_workflow_paths
+
+    class FakeApi:
+        def __init__(self, payload):
+            self.payload, self.calls = payload, []
+
+        def get(self, path):
+            self.calls.append(path)
+            return self.payload
+
+    entries = [{"name": f"wf{i}.yml", "type": "file"} for i in range(60)]
+    entries += [{"name": "off.yml.disabled", "type": "file"},
+                {"name": "sub", "type": "dir"}]
+    api = FakeApi(entries)
+    paths = default_branch_workflow_paths(api)
+    assert paths is not None and len(paths) == 60
+    assert ".github/workflows/wf0.yml" in paths
+    assert ".github/workflows/off.yml.disabled" not in paths
+    assert "contents/.github/workflows" in api.calls[0]
+
+    # Truncated/error answer is refused, never treated as "all deleted".
+    assert default_branch_workflow_paths(FakeApi(entries[:10])) is None
+    assert default_branch_workflow_paths(FakeApi({"message": "rate limited"})) is None

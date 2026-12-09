@@ -35,15 +35,27 @@ def test_comment_lines_are_history_not_calls():
     assert hits == []
 
 
+def _retired_files() -> list[Path]:
+    """Retired workflow files, wherever the archive keeps them.
+
+    #1673 moved 21 inert files into `.github/workflows/disabled/`, so a
+    top-level `*.yml.disabled` glob alone now finds nothing and these two
+    tests went red on main. Both layouts are retired; scan both.
+    """
+    return sorted(WORKFLOWS.glob("*.yml.disabled")) \
+        + sorted((WORKFLOWS / "disabled").glob("*.yml.disabled")) \
+        + sorted(WORKFLOWS.glob("*.yml.retired"))
+
+
 def test_retired_workflows_are_not_scanned():
-    retired = sorted(WORKFLOWS.glob("*.yml.disabled"))
+    retired = _retired_files()
     assert retired, "expected at least one retired workflow on disk"
     for path in retired:
         assert path not in guard.active_workflows(WORKFLOWS)
 
 
 def test_retired_daily_refresh_and_quick_picks_exist():
-    names = {p.name for p in WORKFLOWS.glob("*.yml.disabled")}
+    names = {p.name for p in _retired_files()}
     assert "daily-stock-refresh.yml.disabled" in names
     assert "track-quick-picks.yml.disabled" in names
 
