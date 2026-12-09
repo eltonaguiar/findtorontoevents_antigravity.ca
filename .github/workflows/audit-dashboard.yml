@@ -93,7 +93,12 @@ jobs:
     # Scheduled and workflow_dispatch events always pass this check.
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}  # Cloud default, pick self-hosted when local machine is on
-    timeout-minutes: 115  # Long generator + commit/push + FTP; 90m still saw mid-step cancellations (stale /audit).
+    # 2026-12-09: 115 sat BELOW this file's own measured maximum (L5: 63-125 min), so any run
+    # past 115m was cancelled mid-FTP. Run 48236155786 was killed at 115m inside
+    # "Deploy to all 3 FTP sites" with 53/60 steps done - a truncated deploy is precisely the
+    # stale /audit the 90->115 bump was meant to prevent. 145 clears the observed 125m max.
+    # Public repo: runner minutes are not billed, so the only cost is a longer job on a hang.
+    timeout-minutes: 145
     # `runner` is a free-text input, so this job can land on a Windows runner.
     # The steps are bash (`if [ ... ]`, `for ... do`); Windows would default to
     # PowerShell and die with: ParserError: Missing '(' after 'if'.
