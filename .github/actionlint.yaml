@@ -54,6 +54,12 @@ self-hosted-runner:
 # set of workflows that actually use `concurrency.queue` - an entry with no user,
 # or a user with no entry, fails the test rather than the CI run.
 paths:
+  ".github/workflows/deploy-battleground-ftp.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/deploy-findcryptopairs-ftp.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
   ".github/workflows/audit-dashboard.yml":
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
