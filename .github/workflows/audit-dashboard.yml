@@ -267,8 +267,8 @@ jobs:
           AUDIT_DB_NAME: ejaguiar1_stocks
           DB_HEALTH_READ_TIMEOUT: '180'
           PYTHONUTF8: '1'
-        run: python tools/db_health_check.py --quick || echo "::warning title=audit-sidecar::db_health_check failed (non-fatal by design)"
-        continue-on-error: true
+        run: python tools/db_health_check.py --quick
+        continue-on-error: false
 
       - name: Run anti-overfit audit sidecar (DSR per strategy — SUPREME EDGE P1)
         id: anti_overfit_sidecar
@@ -312,16 +312,16 @@ jobs:
           PYTHONUTF8: '1'
         run: |
           pip install pymysql -q 2>/dev/null || true
-          python alpha_engine/strategies/cot_paper_pilot.py --window-days 90 || echo "cot_paper_pilot failed (non-fatal)"
-        continue-on-error: true
+          python alpha_engine/strategies/cot_paper_pilot.py --window-days 90
+        continue-on-error: false
 
       - name: Run Crypto paper pilot (mega_mutation CRYPTO SHADOW forward-tracker)
         id: crypto_paper_pilot
         env:
           PYTHONUTF8: '1'
         run: |
-          python alpha_engine/strategies/crypto_paper_pilot.py || echo "crypto_paper_pilot failed (non-fatal)"
-        continue-on-error: true
+          python alpha_engine/strategies/crypto_paper_pilot.py
+        continue-on-error: false
 
       - name: Run Top-N rank backtest (EQUITY hindsight replay — answers "would top-10 have been profitable")
         id: top_n_rank_backtest
@@ -370,8 +370,8 @@ jobs:
 
       - name: ml_gatekeeper A/B sleeve decision (Phase D — reads OLD/NEW sleeves + closed_picks, runs z-test) — non-fatal
         id: ml_gatekeeper_ab_decision
-        run: python tools/ml_gatekeeper_ab_decision.py --min-n 30 --wr-delta-pp 2.0 --p-threshold 0.10 || echo "::warning title=audit-sidecar::ml_gatekeeper_ab_decision failed (non-fatal by design)"
-        continue-on-error: true
+        run: python tools/ml_gatekeeper_ab_decision.py --min-n 30 --wr-delta-pp 2.0 --p-threshold 0.10
+        continue-on-error: false
 
       - name: Active picks sync (LIVE — reads at_raw_picks, applies TP/SL/time-exit transitions)
         id: active_picks_sync_live
@@ -411,8 +411,8 @@ jobs:
 
       - name: Run Hyro pick performance validator (signal strength scoring)
         id: hyro_pick_perf
-        run: python tools/hyro_pick_performance_validator.py --save --lookback-days 30 || echo "Hyro pick perf validator failed (non-fatal)"
-        continue-on-error: true
+        run: python tools/hyro_pick_performance_validator.py --save --lookback-days 30
+        continue-on-error: false
 
       - name: Run Hyro ML pick optimizer (adaptive edge scoring + drift detection)
         id: hyro_ml_optimizer
@@ -473,13 +473,13 @@ jobs:
 
       - name: Enhance non-crypto picks with TA + whale validation
         id: non_crypto_quality
-        run: python copy_trader_intel/non_crypto_quality_enhancer.py || echo "Non-crypto quality enhancer warning (non-fatal)"
-        continue-on-error: true
+        run: python copy_trader_intel/non_crypto_quality_enhancer.py
+        continue-on-error: false
 
       - name: Run contrarian consensus scanner
         id: contrarian_consensus
-        run: python alpha_engine/contrarian_consensus.py || echo "Contrarian consensus warning (non-fatal)"
-        continue-on-error: true
+        run: python alpha_engine/contrarian_consensus.py
+        continue-on-error: false
 
       # NOTE: walk-forward validation MOVED to run AFTER `Generate dashboard
       # payload and build HTML` (below) — it reads audit_trail/data/dashboard_payload.json
@@ -505,13 +505,13 @@ jobs:
           ML_GATE_AB_ENABLED: "1"
         run: |
           pip install 'scikit-learn==1.3.2' 'scipy>=1.10.0,<1.14' -q 2>/dev/null || true
-          python ml_gatekeeper/gatekeeper.py || echo "ML Gatekeeper warning (non-fatal)"
-        continue-on-error: true
+          python ml_gatekeeper/gatekeeper.py
+        continue-on-error: false
 
       - name: Run ML Consensus (multi-system agreement)
         id: ml_consensus
-        run: python ml_consensus/consensus.py || echo "ML Consensus warning (non-fatal)"
-        continue-on-error: true
+        run: python ml_consensus/consensus.py
+        continue-on-error: false
 
       - name: Accumulate A/B history (INCIDENT#134 — durable A/B data)
         continue-on-error: true
@@ -786,11 +786,11 @@ jobs:
           MULTI_ASSET_MIRROR: multi_asset/data/active_picks.json
           # Optional: STRICT_PICK_CLASS_COUNTS=1 and PICK_COUNT_MIN_* to fail the job
         run: python tools/non_crypto_pick_audit.py audit_trail/data/dashboard_payload.json
-        continue-on-error: true
+        continue-on-error: false
 
       - name: Sync portfolio data to MySQL (ejaguiar1_stocks)
         id: mysql_sync
-        continue-on-error: true
+        continue-on-error: false
         env:
           # 2026-04-17 v2: PREVIOUS revision exported MYSQL_HOST/USER/DB from stale
           # DB_HOST/DB_USER/DB_NAME secrets (last updated 2026-02-16, point to a
@@ -811,7 +811,7 @@ jobs:
       - name: Run system trend detector
         id: system_trend_detector
         run: python alpha_engine/system_trend_detector.py
-        continue-on-error: true
+        continue-on-error: false
 
       - name: Run pick-flow funnel snapshot (DB → per-class raw/gated/forward-test counts) — non-fatal
         id: pick_flow_snapshot
@@ -825,8 +825,8 @@ jobs:
           HF_GATE_CRYPTO_BANNED_SOURCES: 'copy_trader_bitget,copy_trader_binance_smart_money,claude_gainer,ml_base_signals,ml_bg_system_f,regime_terminal,dna_rapid_fire_mutations,crypto_winners,dna_random_walk_scalper'
         run: |
           pip install pymysql -q 2>/dev/null || true
-          python tools/pick_flow_snapshot.py 2>&1 || echo "::warning title=audit-sidecar::pick_flow_snapshot failed (non-fatal by design)"
-        continue-on-error: true
+          python tools/pick_flow_snapshot.py 2>&1
+        continue-on-error: false
 
       - name: Build pipeline health report (soft-fail visibility)
         if: always()
