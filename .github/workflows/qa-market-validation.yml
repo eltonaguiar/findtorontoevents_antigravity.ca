@@ -118,7 +118,7 @@ jobs:
         if: always()
         # Artifact commit must not mask the gate verdict: gate steps above
         # set the job conclusion; a contention failure here warns only.
-        continue-on-error: true
+        continue-on-error: true  # silent-ok: artifact commit must not mask the gate verdict; contention warns only
         env:
           MAX_TOTAL_SECONDS: "600"
           SAFE_COMMIT_INITIAL_JITTER_MAX: "15"
