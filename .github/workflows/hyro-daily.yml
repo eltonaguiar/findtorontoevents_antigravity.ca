@@ -48,14 +48,14 @@ jobs:
         # A skip means the 5 HyroTrader rules did not apply, and this workflow
         # exists to publish filtered output, so that must be visible.
         # Two distinct cases, deliberately split:
-        #   * MODULE_ABSENT — alpha_engine/prop_challenge_gate.py is not in the
-        #     repo at all (true as of 2026-12-09). Warn loudly; a hard red every
+        #   * MODULE_ABSENT — this checkout predates
+        #     alpha_engine/prop_challenge_gate.py. Warn loudly; a hard red every
         #     single day would only train people to ignore this job.
         #   * anything else — the module exists but the import blew up
         #     (PYTHONPATH/regression). Fail.
         run: |
           if grep -q "prop_challenge_gate skipped: MODULE_ABSENT" hyro_filter.log; then
-            echo "::warning title=prop_challenge_gate not implemented::alpha_engine/prop_challenge_gate.py is missing from the repo — HyroTrader challenge rules were NOT applied to these picks"
+            echo "::warning title=prop_challenge_gate not implemented::alpha_engine/prop_challenge_gate.py is missing from this checkout — HyroTrader challenge rules were NOT applied to these picks"
             grep -n "prop_challenge_gate skipped: MODULE_ABSENT" hyro_filter.log
             exit 0
           fi
