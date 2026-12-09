@@ -402,7 +402,7 @@ jobs:
             python -m alpha_engine.active_picks_sync --asset-class "$AC" --max-symbols 200 --max-rows 20000 --apply \
               || { echo "::error::active_picks_sync $AC failed — picks sync did not complete"; exit 1; }
           done
-        continue-on-error: true
+        continue-on-error: false  # CRITICAL: writes to MySQL with ACTIVE_PICKS_SYNC_APPLY=1
 
       - name: Run Hyro QuanBridge (refresh regime + ensemble + risk gate)
         id: hyro_quan_bridge
