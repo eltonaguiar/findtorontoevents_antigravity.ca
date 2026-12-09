@@ -31,6 +31,13 @@ is skipped without fetching its jobs page or its log zip (`--force` overrides).
 A rerun bumps `run_attempt`, so it is collected again; an in-progress run is
 recorded but not downloaded until it settles.
 
+Workflow files are fingerprinted (sha256 of the bytes) on every pass. A file
+whose hash differs from the stored one means the job graph that produced the
+old findings no longer exists, so that workflow's stored logs are re-mined and
+its findings re-stamped with the new hash - no API calls, and no re-download:
+the run's log text is a fact of the run, not of the current YAML. See
+`changed_workflow_files`, `remine_workflows`, `--remine-yaml-changed`.
+
 Usage
 -----
     GH_TOKEN=$(gh auth token) python3 tools/gha_job_tracker.py --runs-per-workflow 2
@@ -46,6 +53,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -121,6 +129,7 @@ MAX_LOG_BYTES = 25 * 1024 * 1024      # cap uncompressed per run
 MAX_LINE_SAMPLES = 3                   # evidence lines stored per (job, category)
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 DIFF_NOISE = re.compile(
     r"^\s*(?:\d+\s+\||\+{3}|-{3}|@@|diff --git|\d+ files? changed)|^\s*[+-]\s*$")
 TIMESTAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z\s?")
@@ -134,10 +143,16 @@ def useful_line(line: str) -> bool:
       - `git diff --stat` rows, where `| 429 ++` is a line count, not a status
       - pytest skip lines (`SKIPPED [1] ... could not import 'pydantic'`), which
         describe a deliberately skipped test, not a broken workflow
+
+    ANSI escapes come first: GitHub's runner colourises echoed shell with
+    `\x1b[36;1m`, so the comment check saw ESC instead of `#` and every
+    colourised comment line became a finding (`# ModuleNotFoundError when run by
+    path ...` in mysql-trading-sync, `# On API error (e.g. 403 rate limit ...)`
+    in deploy-riseoftheclaw).
     """
     # Strip before and after the timestamp: some log streams indent the line,
     # so anchoring TIMESTAMP at ^ alone would miss `  2026-...Z # comment`.
-    body = TIMESTAMP.sub("", line.strip()).lstrip()
+    body = ANSI.sub("", TIMESTAMP.sub("", line.strip())).lstrip()
     if not body:
         return False
     if body[0] in "#>":
@@ -159,7 +174,7 @@ def mine_log(text: str) -> dict[str, list[str]]:
             if len(samples) >= MAX_LINE_SAMPLES:
                 break
             if rx.search(line):
-                samples.append(line.strip()[:400])
+                samples.append(ANSI.sub("", line.strip())[:400])
 
     return {k: v for k, v in hits.items() if v}
 
@@ -226,7 +241,8 @@ CREATE TABLE IF NOT EXISTS workflows (
     job_names TEXT,
     uses TEXT,
     coe_jobs TEXT,
-    yaml_job_count INTEGER
+    yaml_job_count INTEGER,
+    yaml_sha TEXT
 );
 CREATE TABLE IF NOT EXISTS runs (
     run_id INTEGER PRIMARY KEY,
@@ -262,7 +278,8 @@ CREATE TABLE IF NOT EXISTS findings (
     run_conclusion TEXT,
     category TEXT,
     severity TEXT,
-    sample TEXT
+    sample TEXT,
+    yaml_sha TEXT
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE INDEX IF NOT EXISTS idx_runs_path ON runs(path);
@@ -281,9 +298,13 @@ class Store:
         self.cx.executescript(SCHEMA)
         # `CREATE TABLE IF NOT EXISTS` will not add a column to an older DB, so
         # migrate explicitly. Each migration is idempotent.
-        for column, decl in (("attempt", "INTEGER"),):
+        for table, column, decl in (
+            ("run_jobs", "attempt", "INTEGER"),
+            ("workflows", "yaml_sha", "TEXT"),
+            ("findings", "yaml_sha", "TEXT"),
+        ):
             try:
-                self.cx.execute(f"ALTER TABLE run_jobs ADD COLUMN {column} {decl}")
+                self.cx.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
             except sqlite3.OperationalError:
                 pass  # already present
         self.cx.commit()
@@ -347,12 +368,83 @@ def load_yaml():
         return None
 
 
-def workflow_rows() -> list[dict]:
+def yaml_hashes(workflow_dir: Path | None = None) -> dict[str, str]:
+    """sha256 of each workflow file's bytes, keyed by its repo path.
+
+    Bytes, not parsed content: a comment or a whitespace change is still an edit
+    to the file the runs execute, and re-mine should fire on it.
+    """
+    out: dict[str, str] = {}
+    for path in sorted((workflow_dir or WORKFLOW_DIR).glob("*.y*ml")):
+        out[f".github/workflows/{path.name}"] = hashlib.sha256(
+            path.read_bytes()).hexdigest()
+    return out
+
+
+def changed_workflow_files(store: Store, hashes: dict[str, str]) -> list[str]:
+    """Workflow paths whose file content differs from the recorded hash.
+
+    A path with no stored hash is a NEW workflow, not a changed one: there are no
+    findings mined under an earlier version of it, so nothing to re-mine. Its
+    hash is recorded by the caller's upsert and it becomes eligible next edit.
+    """
+    stored = dict(store.q("SELECT path, yaml_sha FROM workflows"))
+    return sorted(p for p, sha in hashes.items()
+                  if stored.get(p) and stored[p] != sha)
+
+
+def refresh_workflow_rows(store: Store) -> tuple[list[dict], list[str]]:
+    """Upsert static workflow facts; report which YAML files changed.
+
+    The comparison happens BEFORE the upsert on purpose. Writing the new hash
+    first would make every edit compare equal to itself, and the change would
+    never be seen.
+    """
+    static = workflow_rows()
+    changed = changed_workflow_files(store, {wf["path"]: wf["yaml_sha"] for wf in static})
+    # ON CONFLICT rather than INSERT OR REPLACE: REPLACE deletes the row first,
+    # so it reset `state`/`wf_id` (written by the API pass) to NULL on every
+    # pass. That made a disabled scheduled workflow indistinguishable from an
+    # active one until the API step happened to run again after it.
+    for wf in static:
+        store.w("INSERT INTO workflows (path, name, crons, job_names, uses,"
+                " coe_jobs, yaml_job_count, yaml_sha) VALUES (?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(path) DO UPDATE SET name=excluded.name,"
+                " crons=excluded.crons, job_names=excluded.job_names,"
+                " uses=excluded.uses, coe_jobs=excluded.coe_jobs,"
+                " yaml_job_count=excluded.yaml_job_count, yaml_sha=excluded.yaml_sha",
+                (wf["path"], wf["name"], wf["crons"], wf["job_names"], wf["uses"],
+                 wf["coe_jobs"], wf["yaml_job_count"], wf["yaml_sha"]))
+    return static, changed
+
+
+def upsert_registry_workflows(store: Store, by_path: dict[str, dict]) -> list[str]:
+    """Record every workflow GitHub knows about, including ones with no local file.
+
+    The file scan can only see this checkout. A workflow that exists on the
+    default branch but not here (deleted/renamed locally, or never pulled) was
+    invisible: no row, no runs, no cron, so "is every scheduled job tracked?"
+    could not be answered. These rows come from the API and carry the GitHub
+    state; `yaml_sha` stays NULL because there is no file to hash, which is how
+    the report tells them apart from file-backed rows.
+    """
+    file_backed = {r[0] for r in store.q(
+        "SELECT path FROM workflows WHERE yaml_sha IS NOT NULL")}
+    for path, w in sorted(by_path.items()):
+        store.w("INSERT INTO workflows (path, name, wf_id, state) VALUES (?,?,?,?)"
+                " ON CONFLICT(path) DO UPDATE SET name=excluded.name,"
+                " wf_id=excluded.wf_id, state=excluded.state",
+                (path, w.get("name") or path.rsplit("/", 1)[-1], w.get("id"), w.get("state")))
+    return sorted(p for p in by_path if p not in file_backed)
+
+
+def workflow_rows(workflow_dir: Path | None = None) -> list[dict]:
     """Static facts about each workflow file, straight from disk."""
     yaml = load_yaml()
     rows: list[dict] = []
-    for path in sorted(WORKFLOW_DIR.glob("*.y*ml")):
-        text = path.read_text(encoding="utf-8", errors="replace")
+    for path in sorted((workflow_dir or WORKFLOW_DIR).glob("*.y*ml")):
+        raw = path.read_bytes()
+        text = raw.decode("utf-8", errors="replace")
         # Drop comments first: a commented-out cron is not a schedule (this repo
         # has shipped that mistake before - see docs/GITHUB_ACTIONS_INVENTORY).
         live = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
@@ -381,6 +473,7 @@ def workflow_rows() -> list[dict]:
             "uses": json.dumps(uses),
             "coe_jobs": json.dumps(coe),
             "yaml_job_count": len(jobs) if isinstance(jobs, dict) else 0,
+            "yaml_sha": hashlib.sha256(raw).hexdigest(),
         })
     return rows
 
@@ -388,7 +481,8 @@ def workflow_rows() -> list[dict]:
 # ------------------------------------------------------------------ worker
 
 def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
-                 store: Store, workflow_path: str, run_conclusion: str) -> None:
+                 store: Store, workflow_path: str, run_conclusion: str,
+                 yaml_sha: str | None = None) -> None:
     """Download a run's log zip, split per job, mine it, persist findings."""
     raw = api.get_raw(f"/repos/{REPO}/actions/runs/{run_id}/logs")
     if not raw:
@@ -456,12 +550,9 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
 
         hits = mine_log(text)
         steps = job.get("steps") or []
-        failed = sum(1 for s in steps if s.get("conclusion") == "failure")
-        # Only the final attempt decides whether a failure is masked: a step
-        # that failed in a superseded attempt is a flake, not a mask.
         attempt = job.get("run_attempt") or 1
-        masked = failed if (job.get("conclusion") == "success"
-                            and attempt == final_attempt) else 0
+        masked = masked_step_count(steps, job.get("conclusion"), attempt,
+                                   final_attempt)
 
         store.w(
             "UPDATE run_jobs SET log_path=?, log_bytes=?, log_truncated=?, "
@@ -477,11 +568,11 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
             severity = next((sev for cat, sev, _ in PATTERNS if cat == category), "medium")
             for sample in samples:
                 rows.append((run_id, job_id, workflow_path, run_conclusion,
-                             category, severity, sample))
+                             category, severity, sample, yaml_sha))
         if rows:
             store.w_many(
                 "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
-                " category, severity, sample) VALUES (?,?,?,?,?,?,?)", rows)
+                " category, severity, sample, yaml_sha) VALUES (?,?,?,?,?,?,?,?)", rows)
 
 
 def attempt_verdicts(jobs: list[dict]) -> dict[int, int]:
@@ -512,7 +603,8 @@ def fail_then_pass(verdicts: dict[int, int], run_conclusion: str | None) -> bool
 
 def record_run_level_finding(store: Store, run_id: int, workflow: str,
                              run_conclusion: str | None, category: str,
-                             severity: str, sample: str) -> None:
+                             severity: str, sample: str,
+                             yaml_sha: str | None = None) -> None:
     """Insert a finding that belongs to the run rather than to one job.
 
     Written once per run. Without this guard a second collection pass added a
@@ -521,11 +613,11 @@ def record_run_level_finding(store: Store, run_id: int, workflow: str,
     """
     store.w(
         "INSERT OR IGNORE INTO findings (run_id, job_id, workflow, run_conclusion,"
-        " category, severity, sample)"
-        " SELECT ?,NULL,?,?,?,?,? WHERE NOT EXISTS ("
+        " category, severity, sample, yaml_sha)"
+        " SELECT ?,NULL,?,?,?,?,?,? WHERE NOT EXISTS ("
         "  SELECT 1 FROM findings WHERE run_id=? AND category=? AND sample=?)",
         (run_id, workflow, run_conclusion, category, severity, sample,
-         run_id, category, sample))
+         yaml_sha, run_id, category, sample))
 
 
 def run_is_fresh(store: Store, run_id: int, attempt: int | None) -> bool:
@@ -610,10 +702,11 @@ def track_workflow(api: Api, store: Store, wf: dict, runs_per: int,
                 store, run_id, wf["path"], run.get("conclusion"), "flaky_retry_pass",
                 "medium",
                 "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
-                + " -> final attempt passed after a retry")
+                + " -> final attempt passed after a retry",
+                yaml_sha=wf.get("yaml_sha"))
         if run.get("status") == "completed":
             extract_logs(api, run_id, jobs, logs_dir, store, wf["path"],
-                         run.get("conclusion"))
+                         run.get("conclusion"), wf.get("yaml_sha"))
         else:
             # Nothing to download yet. Re-checked next pass, when the run settles.
             print(f"  [skip] run {run_id} is {run.get('status')}, no log yet", flush=True)
@@ -647,49 +740,172 @@ def backfill_attempts(api: Api, store: Store) -> int:
             record_run_level_finding(
                 store, run_id, wf[0][0], conclusion[0][0], "flaky_retry_pass", "medium",
                 "failed jobs per attempt " + json.dumps(verdicts, sort_keys=True)
-                + " -> final attempt passed after a retry")
+                + " -> final attempt passed after a retry",
+                yaml_sha=_workflow_sha(store, wf[0][0]))
     print(f"backfilled attempts for {updated} jobs across {len(run_ids)} runs")
     return updated
 
 
-def remine(store: Store) -> None:
+def masked_step_count(steps: list[dict], job_conclusion: str | None,
+                      attempt: int, final_attempt: int) -> int:
+    """Steps that failed while the job still reported success.
+
+    Steps reach here in two shapes: the API's `{"name", "conclusion"}` and the
+    compact `{"n", "c"}` written to `run_jobs.steps`. Only the second shape is
+    stored, and reading `.get("conclusion")` off it is always None - which is
+    why every job recorded masked_step_failures=0 and the report section never
+    showed anything, while 254 stored jobs carried a "failure" step.
+
+    Only the final attempt decides whether a failure is masked: a step that
+    failed in a superseded attempt is a flake, not a mask.
+    """
+    failed = sum(1 for s in steps
+                 if (s.get("c") or s.get("conclusion")) == "failure")
+    if job_conclusion != "success" or attempt != final_attempt:
+        return 0
+    return failed
+
+
+def log_file_path(log_path: str, logs_dir: Path | None = None) -> Path:
+    """Resolve `run_jobs.log_path` to a file on disk.
+
+    Rows written from a checkout other than --logs-dir store the path relative to
+    *that* checkout (`reports/gha_tracker/logs/<run>/<job>.log.gz`). Joining it
+    onto this module's ROOT silently pointed at a worktree that never held those
+    logs, so re-mining deleted the findings and could not re-read the text. When
+    --logs-dir is known, the last two components (run id and job id) are joined
+    onto it instead, which is where the caller says the logs live.
+    """
+    path = Path(log_path)
+    if path.is_absolute():
+        return path
+    if logs_dir is not None:
+        candidate = Path(logs_dir) / Path(*path.parts[-2:])
+        if candidate.exists():
+            return candidate
+    return ROOT / path
+
+
+def _workflow_sha(store: Store, workflow_path: str) -> str | None:
+    row = store.q("SELECT yaml_sha FROM workflows WHERE path=?", (workflow_path,))
+    return row[0][0] if row else None
+
+
+def _remine_job(store: Store, job_id: int, run_id: int, log_path: str,
+                run_conclusion: str | None, workflow: str,
+                yaml_sha: str | None, logs_dir: Path | None = None) -> int:
+    """Replace one job's findings by mining its stored log again.
+
+    Returns the number of findings written, or -1 when the log file is not
+    readable from here. Unreadable is not the same as clean: the previous
+    behaviour deleted the rows and then could not re-read the text, which
+    silently destroyed 132 findings for rows whose log paths were recorded by
+    another checkout or whose logs had been pruned. Those rows are now left
+    alone and counted separately, so the loss is visible instead of inferred.
+    """
+    path = log_file_path(log_path, logs_dir)
+    if not path.exists():
+        return -1
+    store.w("DELETE FROM findings WHERE job_id=?", (job_id,))
+    with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    hits = mine_log(text)
+    out = []
+    for category, samples in hits.items():
+        severity = next((sev for cat, sev, _ in PATTERNS if cat == category), "medium")
+        for sample in samples:
+            out.append((run_id, job_id, workflow, run_conclusion, category, severity,
+                        sample, yaml_sha))
+    if out:
+        store.w_many(
+            "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
+            " category, severity, sample, yaml_sha) VALUES (?,?,?,?,?,?,?,?)", out)
+    # Re-mine is also the repair path for the stored step summary, so history is
+    # fixed on the next pass instead of only for jobs collected from now on.
+    row = store.q("SELECT steps, conclusion, COALESCE(attempt, 1) FROM run_jobs"
+                  " WHERE job_id=?", (job_id,))
+    if row and row[0][0]:
+        try:
+            steps = json.loads(row[0][0])
+        except (TypeError, ValueError):
+            steps = []
+        final = store.q("SELECT MAX(COALESCE(attempt, 1)) FROM run_jobs WHERE run_id=?",
+                        (run_id,))
+        final_attempt = (final[0][0] if final else 1) or 1
+        store.w("UPDATE run_jobs SET masked_step_failures=? WHERE job_id=?",
+                (masked_step_count(steps, row[0][1], row[0][2], final_attempt), job_id))
+    return len(out)
+
+
+def remine_workflows(store: Store, paths: list[str],
+                     logs_dir: Path | None = None) -> tuple[int, int]:
+    """Re-mine only the given workflows' stored logs. Returns (jobs, findings).
+
+    Called when a workflow's YAML file changes. Findings are mined from log
+    text, so nothing about the *pattern set* changed: what changed is the config
+    that produced those logs, and the findings stamped with the old hash now
+    describe a job graph that no longer runs. Re-mining re-stamps them with the
+    current hash and re-applies the current filter, which is what makes
+    "this finding predates the fix" answerable in the report.
+    """
+    if not paths:
+        return 0, 0
+    marks = ",".join("?" * len(paths))
+    rows = store.q(
+        "SELECT j.job_id, j.run_id, j.log_path, r.path, r.conclusion "
+        "FROM run_jobs j JOIN runs r ON r.run_id = j.run_id "
+        f"WHERE j.log_path IS NOT NULL AND r.path IN ({marks})", tuple(paths))
+    sha_by_path = dict(store.q("SELECT path, yaml_sha FROM workflows"))
+    total = unreadable = 0
+    for job_id, run_id, log_path, wf, run_conclusion in rows:
+        n = _remine_job(store, job_id, run_id, log_path, run_conclusion,
+                        wf, sha_by_path.get(wf), logs_dir)
+        if n < 0:
+            unreadable += 1
+        else:
+            total += n
+    if unreadable:
+        print(f"  {unreadable} job(s) kept their findings: log file not readable")
+    return len(rows), total
+
+
+def note_yaml_changes(store: Store, changed: list[str], jobs: int,
+                      findings: int) -> None:
+    """Record the change set so the next pass and the status page can tell a
+    re-mined finding apart from a newly discovered one."""
+    if not changed:
+        return
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for key, value in (
+        ("yaml_changed_at", stamp),
+        ("yaml_changed_paths", json.dumps(changed)),
+        ("yaml_changed_remine", json.dumps({"jobs": jobs, "findings": findings})),
+    ):
+        store.w("INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)", (key, value))
+
+
+def remine(store: Store, logs_dir: Path | None = None) -> None:
     """Re-run the pattern set over logs already on disk (no API calls).
 
     Kept separate from collection so pattern tuning is cheap: precision fixes
     are the common change, and re-downloading 800 run logs to apply them would
     burn the API budget for nothing.
     """
-    rows = store.q("SELECT job_id, run_id, log_path FROM run_jobs WHERE log_path IS NOT NULL")
-    # Findings from a job whose log has since disappeared cannot be re-verified,
-    # so drop them rather than leave pre-tuning rows in the table.
-    store.w("DELETE FROM findings WHERE job_id IN "
-            "(SELECT job_id FROM run_jobs WHERE log_path IS NOT NULL)")
-    total = 0
-    for job_id, run_id, log_path in rows:
-        path = Path(log_path)
-        if not path.is_absolute():
-            path = ROOT / log_path
-        if not path.exists():
-            continue
-        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-        hits = mine_log(text)
-        conclusion = store.q("SELECT conclusion FROM runs WHERE run_id=?", (run_id,))
-        workflow = store.q("SELECT path FROM runs WHERE run_id=?", (run_id,))
-        run_conclusion = conclusion[0][0] if conclusion else None
-        wf = workflow[0][0] if workflow else "?"
-        store.w("DELETE FROM findings WHERE job_id=?", (job_id,))
-        out = []
-        for category, samples in hits.items():
-            severity = next((sev for cat, sev, _ in PATTERNS if cat == category), "medium")
-            for sample in samples:
-                out.append((run_id, job_id, wf, run_conclusion, category, severity, sample))
-        if out:
-            store.w_many(
-                "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
-                " category, severity, sample) VALUES (?,?,?,?,?,?,?)", out)
-            total += len(out)
-    print(f"remined {len(rows)} jobs -> {total} findings")
+    rows = store.q(
+        "SELECT j.job_id, j.run_id, j.log_path, r.path, r.conclusion "
+        "FROM run_jobs j LEFT JOIN runs r ON r.run_id = j.run_id "
+        "WHERE j.log_path IS NOT NULL")
+    sha_by_path = dict(store.q("SELECT path, yaml_sha FROM workflows"))
+    total = unreadable = 0
+    for job_id, run_id, log_path, wf, run_conclusion in rows:
+        n = _remine_job(store, job_id, run_id, log_path, run_conclusion,
+                        wf or "?", sha_by_path.get(wf or ""), logs_dir)
+        if n < 0:
+            unreadable += 1
+        else:
+            total += n
+    print(f"remined {len(rows) - unreadable} jobs -> {total} findings; "
+          f"{unreadable} job(s) kept their findings (log file not readable)")
 
 
 def _duration(start: str | None, end: str | None) -> float | None:
@@ -763,6 +979,26 @@ def write_report(store: Store, out: Path) -> None:
         "ORDER BY CASE MAX(severity) WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, COUNT(*) DESC"):
         lines.append(f"| `{cat}` | {sev} | {n} | {green} | {wfs} |")
 
+    lines += ["", "## Findings mined under a superseded workflow file", "",
+              "The workflow's YAML changed after these findings were recorded, so the job",
+              "graph that produced the logs is not the one that runs now. A changed file is",
+              "re-mined automatically (next collection pass, or `--remine-yaml-changed`);",
+              "rows still listed here were not reached by that re-mine.", ""]
+    stale = store.q(
+        "SELECT f.workflow, COUNT(*) FROM findings f "
+        "JOIN workflows w ON w.path = f.workflow "
+        "WHERE f.yaml_sha IS NOT NULL AND w.yaml_sha IS NOT NULL "
+        "AND f.yaml_sha != w.yaml_sha GROUP BY f.workflow"
+        " ORDER BY COUNT(*) DESC LIMIT 15")
+    if stale:
+        lines += ["| Workflow | Findings on an older YAML |", "|---|---|"]
+        lines += [f"| `{wf}` | {n} |" for wf, n in stale]
+    else:
+        lines.append("_None: every stored finding was mined against the current file._")
+    yaml_at = store.q("SELECT value FROM meta WHERE key='yaml_changed_at'")
+    if yaml_at:
+        lines += ["", f"Last workflow-file change detected: {yaml_at[0][0]}."]
+
     lines += ["", "## Symbol / asset-class mismatch evidence", ""]
     rows = store.q("SELECT workflow, sample FROM findings WHERE category='asset_class_mismatch' LIMIT 15")
     lines += [f"- `{wf}`: {sample}" for wf, sample in rows] or ["_None recorded._"]
@@ -773,11 +1009,20 @@ def write_report(store: Store, out: Path) -> None:
 
     lines += ["", "## Coverage and limitations", ""]
     disabled = store.q("SELECT COUNT(*) FROM workflows WHERE state LIKE 'disabled%'")[0][0]
+    def _on_disk(path: str) -> bool:
+        return (WORKFLOW_DIR / path.rsplit("/", 1)[-1]).exists()
+
+    all_paths = [r[0] for r in store.q("SELECT path FROM workflows")]
+    registry_only = len([p for p in all_paths if not _on_disk(p)])
+    unregistered = store.q(
+        "SELECT COUNT(*) FROM workflows WHERE state IS NULL")[0][0]
     no_runs = store.q(
         "SELECT COUNT(*) FROM workflows WHERE path NOT IN (SELECT DISTINCT path FROM runs)")[0][0]
     no_log = store.q("SELECT COUNT(*) FROM run_jobs WHERE log_path IS NULL")[0][0]
     lines += [
         f"- Workflows disabled on GitHub: **{disabled}**",
+        f"- Workflows known only from the API (no local file, schedule not read): **{registry_only}**",
+        f"- Workflows declared in a local file but unknown to GitHub (state NULL, never runs): **{unregistered}**",
         f"- Workflows with no run in the window: **{no_runs}** (never triggered, or disabled)",
         f"- Jobs with **no log retained**: **{no_log}** (GitHub expires run logs; a 410 means gone)",
         "",
@@ -798,6 +1043,20 @@ def write_report(store: Store, out: Path) -> None:
         "HAVING conclusion != 'success' ORDER BY path")
     lines += [f"- `{p}` ({c}, {t})" for p, t, c in rows] or ["_None._"]
 
+    lines += ["", "## Scheduled workflows that are disabled on GitHub", "",
+              "These declare a cron but will never fire until re-enabled. They look",
+              "scheduled in a file-only inventory; `state` comes from the API.", ""]
+    dormant = store.q(
+        "SELECT w.path, w.crons, MAX(r.created_at) FROM workflows w"
+        " LEFT JOIN runs r ON r.path = w.path"
+        " WHERE w.state LIKE 'disabled%' AND w.crons NOT IN ('', '[]')"
+        " GROUP BY w.path ORDER BY MAX(r.created_at)")
+    if dormant:
+        lines += ["| Workflow | Cron | Last run |", "|---|---|---|"]
+        lines += [f"| `{p}` | `{json.loads(c)[0]}` | {t or 'never'} |" for p, c, t in dormant]
+    else:
+        lines.append("_None: every scheduled workflow is active._")
+
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"WROTE {out}")
@@ -815,6 +1074,9 @@ def main() -> int:
     ap.add_argument("--max-api-calls", type=int, default=4500)
     ap.add_argument("--only", default=None, help="substring filter on workflow path")
     ap.add_argument("--report", action="store_true", help="rewrite SUMMARY.md only")
+    ap.add_argument("--summary", default=str(SUMMARY),
+                    help="path for SUMMARY.md (cron runs write it into the repo that "
+                         "owns the DB, not into the worktree the tool lives in)")
     ap.add_argument("--backfill-attempts", action="store_true",
                     help="re-fetch attempt numbers for rows written before filter=all")
     ap.add_argument("--force", action="store_true",
@@ -822,31 +1084,41 @@ def main() -> int:
                          "stored complete on the same attempt")
     ap.add_argument("--remine", action="store_true",
                     help="re-scan stored logs with the current patterns, no API calls")
+    ap.add_argument("--remine-yaml-changed", action="store_true",
+                    help="re-mine only the workflows whose YAML file changed; no API calls")
     args = ap.parse_args()
 
     store = Store(Path(args.db))
     if args.report:
-        write_report(store, SUMMARY)
+        write_report(store, Path(args.summary))
         return 0
     if args.backfill_attempts:
         backfill_attempts(Api(), store)
-        write_report(store, SUMMARY)
+        write_report(store, Path(args.summary))
         return 0
     if args.remine:
-        remine(store)
-        write_report(store, SUMMARY)
+        remine(store, Path(args.logs_dir))
+        write_report(store, Path(args.summary))
+        return 0
+    if args.remine_yaml_changed:
+        static, changed = refresh_workflow_rows(store)
+        jobs, found = remine_workflows(store, changed, Path(args.logs_dir))
+        note_yaml_changes(store, changed, jobs, found)
+        print(f"{len(static)} workflow files; {len(changed)} changed since last pass; "
+              f"remined {jobs} jobs -> {found} findings")
+        write_report(store, Path(args.summary))
         return 0
     if not TOKEN:
         print("ERROR: set GH_TOKEN=$(gh auth token)", file=sys.stderr)
         return 2
 
-    static = workflow_rows()
-    for wf in static:
-        store.w("INSERT OR REPLACE INTO workflows (path, name, crons, job_names, uses,"
-                " coe_jobs, yaml_job_count) VALUES (?,?,?,?,?,?,?)",
-                (wf["path"], wf["name"], wf["crons"], wf["job_names"], wf["uses"],
-                 wf["coe_jobs"], wf["yaml_job_count"]))
+    static, changed = refresh_workflow_rows(store)
     print(f"{len(static)} workflow files; DB {args.db}")
+    if changed:
+        jobs, found = remine_workflows(store, changed, Path(args.logs_dir))
+        note_yaml_changes(store, changed, jobs, found)
+        print(f"  yaml changed: {len(changed)} workflow(s); remined {jobs} jobs "
+              f"-> {found} findings", flush=True)
 
     api = Api()
     by_path: dict[str, dict] = {}
@@ -861,13 +1133,17 @@ def main() -> int:
         page += 1
     print(f"{len(by_path)} workflows visible via API")
 
-    targets = [wf for wf in static if wf["path"] in by_path]
+    registry_only = upsert_registry_workflows(store, by_path)
+    if registry_only:
+        print(f"  {len(registry_only)} registered workflow(s) with no local file "
+              f"added from the API", flush=True)
+
+    # Track everything the API lists, not just the files on disk: a workflow
+    # that only exists on the default branch has runs to record.
+    sha_by_path = {wf["path"]: wf.get("yaml_sha") for wf in static}
+    targets = [{"path": p, "yaml_sha": sha_by_path.get(p)} for p in sorted(by_path)]
     if args.only:
         targets = [wf for wf in targets if args.only in wf["path"]]
-    for wf in targets:
-        api_wf = by_path[wf["path"]]
-        store.w("UPDATE workflows SET wf_id=?, state=? WHERE path=?",
-                (api_wf["id"], api_wf.get("state"), wf["path"]))
 
     done = 0
     logs_dir = Path(args.logs_dir)
@@ -895,7 +1171,7 @@ def main() -> int:
             ("last_run", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())))
     store.w("INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)",
             ("api_calls", str(api.calls)))
-    write_report(store, SUMMARY)
+    write_report(store, Path(args.summary))
     print(f"api calls used: {api.calls}")
     return 0
 
