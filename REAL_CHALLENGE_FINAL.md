@@ -1,18 +1,18 @@
 # 🏆 2-HOUR STRATEGY CHALLENGE - FINAL RESULTS
 
-**Completed:** 2026-12-08T14:21:56.776282 UTC
+**Completed:** 2026-12-09T14:25:12.914346 UTC
 
-## 🥇 WINNER: VWAP_Scalping_AAPL
+## 🥇 WINNER: Momentum_EMA_SPY
 
-- **Final P&L:** $84.96
-- **Return:** +0.85%
-- **Total Trades:** 5
+- **Final P&L:** $150.00
+- **Return:** +1.50%
+- **Total Trades:** 1
 
 ## 📊 Full Standings
 
 | Rank | Strategy | P&L | Return % | Trades |
 |------|----------|-----|----------|--------|
-| 1 | VWAP_Scalping_AAPL | $84.96 | +0.85% | 5 |
+| 1 | Momentum_EMA_SPY | $150.00 | +1.50% | 1 |
 | 2 | News_Scalping_AAPL | $0.00 | +0.00% | 0 |
-| 3 | Momentum_EMA_SPY | $0.00 | +0.00% | 0 |
-| 4 | Funding_Arbitrage | $0.00 | +0.00% | 0 |
+| 3 | Funding_Arbitrage | $0.00 | +0.00% | 0 |
+| 4 | VWAP_Scalping_AAPL | $-198.50 | -1.99% | 4 |
