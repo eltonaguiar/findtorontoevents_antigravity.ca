@@ -365,7 +365,17 @@ def test_index_only_mode_is_off_by_default(repositories, runner):
     result, _, calls = runner(worker)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Index-only" not in result.stdout
-    assert [line for line in calls.read_text().splitlines() if line.startswith("pull")]
+    # Default (index-only OFF) integrates via the cheapest working transport: the
+    # blobless fetch + local rebase path introduced as the primary strategy, or
+    # the legacy full `git pull` fallback. Either proves a real non-index-only
+    # integration ran (the index-only path forbids pull/rebase and never emits
+    # these), so both are acceptable here.
+    calls_txt = calls.read_text()
+    assert (
+        [line for line in calls_txt.splitlines() if line.startswith("pull")]
+        or [line for line in calls_txt.splitlines()
+             if line.startswith("fetch") and "--filter=blob:none" in line]
+    )
 
 
 # --- branch targeting: a branch dispatch must not write to main ---
