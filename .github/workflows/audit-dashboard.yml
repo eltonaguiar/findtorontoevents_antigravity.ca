@@ -119,7 +119,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # 2026-04-27: changed fetch-depth 1 -> 0 (full clone) to avoid
           # `git fetch --unshallow` in the commit step (16-18 min on a 5GB repo).
@@ -139,7 +139,7 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'

@@ -50,7 +50,7 @@ jobs:
         # On pull_request, the default checkout is the MERGE ref, so
         # event.pull_request.head.sha is not in the tree and the guard would
         # have nothing to resolve on the head side. Pin the head explicitly.
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
@@ -152,6 +152,10 @@ jobs:
 
       - name: Reject unexplained deletions under protected roots
         if: ${{ steps.rng.outputs.base != '' }}
+        env:
+          BASE_SHA: ${{ steps.rng.outputs.base }}
+          HEAD_SHA: ${{ steps.rng.outputs.head }}
+          MERGE_BASE_SHA: ${{ steps.mb.outputs.merge_base }}
         run: |
           set -euo pipefail
           # Exit 2 means the range could not be resolved (bad checkout ref, git
@@ -159,7 +163,18 @@ jobs:
           # checking anything is worse than no guard. Exit 0 with "skipped" is
           # for legitimately undecidable ranges: the all-zero base (first push)
           # and an unfetchable base (force-push/deleted ref, warned above).
-          python3 tools/protected_path_guard.py \
-            --base "${{ steps.rng.outputs.base }}" \
-            --head "${{ steps.rng.outputs.head }}" \
-            --merge-base "${{ steps.mb.outputs.merge_base }}"
+          #
+          # 2026-12-08: the checkout pins the PR HEAD, so on a PR the guard SCRIPT
+          # can be an older revision than this workflow (the workflow comes from
+          # the merge ref). An older tool has no --merge-base and argparse exits 2
+          # with "unrecognized arguments", which reads as a data-loss finding on a
+          # branch that deleted nothing (run 48119068990). Feature-detect the flag
+          # and fall back to base/head: the tool re-anchors the range itself.
+          ARGS=(--base "$BASE_SHA" --head "$HEAD_SHA")
+          if [ -n "${MERGE_BASE_SHA//0/}" ] && \
+             python3 tools/protected_path_guard.py --help 2>/dev/null | grep -q -- '--merge-base'; then
+            ARGS+=(--merge-base "$MERGE_BASE_SHA")
+          elif [ -n "${MERGE_BASE_SHA//0/}" ]; then
+            echo "::notice::guard script predates --merge-base; it will re-anchor the range itself"
+          fi
+          python3 tools/protected_path_guard.py "${ARGS[@]}"

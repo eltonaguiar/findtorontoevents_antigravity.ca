@@ -22,13 +22,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
@@ -85,7 +85,6 @@ jobs:
             git commit -m "Forward test [${TIMESTAMP}] - ${ACTIVE} active, ${CLOSED} closed (WR tracking) [skip ci]"
 
           for i in 1 2 3; do
-            git pull --rebase origin main || true
             bash .github/scripts/safe_push.sh && break
             echo "Push attempt $i failed, retrying..."
             sleep 3

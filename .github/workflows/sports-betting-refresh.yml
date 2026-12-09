@@ -678,7 +678,7 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         fetch-depth: 1
         token: ${{ secrets.TOKEN_FOR_PUSH || secrets.GH_PAT || github.token }}
@@ -707,7 +707,7 @@ jobs:
         git config user.email "github-actions[bot]@users.noreply.github.com"
         git fetch origin main
         git stash --include-untracked || true
-        git pull --rebase origin main || true
+        timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main || true
         git stash pop || true
 
     - name: Commit updated picks

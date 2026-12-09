@@ -28,12 +28,12 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.12'
@@ -46,7 +46,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
-          elif [ "$(date -u +%H)" = "02" ] && [ "$(date -u +%M)" -lt "5" ]; then
+          elif [ "$(date -u +%H)" = "02" ] && [ "$(date -u +%M)" -ge "40" ] && [ "$(date -u +%M)" -lt "45" ]; then
             echo "mode=retrain" >> $GITHUB_OUTPUT
           else
             echo "mode=scan" >> $GITHUB_OUTPUT

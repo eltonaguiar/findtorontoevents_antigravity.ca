@@ -3,7 +3,7 @@ name: Mega Mutation Live Tracker
 on:
   schedule:
     # Run hourly at :45 past (offset from other workflows)
-    - cron: "33 * * * *"
+    - cron: "35 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -33,12 +33,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: "3.11"

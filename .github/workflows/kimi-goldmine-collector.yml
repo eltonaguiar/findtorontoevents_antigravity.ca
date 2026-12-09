@@ -21,7 +21,7 @@ jobs:
     
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0  # Full history for pull --rebase
         filter: blob:none
@@ -176,7 +176,7 @@ jobs:
         EOF
         
     - name: Setup Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v7
       with:
         update-environment: true
         python-version: '3.11'
@@ -199,7 +199,6 @@ jobs:
           git commit -m "Update goldmine data - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
           for i in 1 2 3; do
-            git pull --rebase origin main || true
             bash .github/scripts/safe_push.sh && break
             echo "Push attempt $i failed, retrying in 5s..."
             sleep 5
