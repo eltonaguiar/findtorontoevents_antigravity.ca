@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 420 (parse errors: 0)
-- aggregate score: 96.1/100
-- blocking violations: 73
+- workflows scanned: 421 (parse errors: 0)
+- aggregate score: 96.4/100
+- blocking violations: 54
 - runtime signals merged: True
 
 ## Findings by rule
@@ -11,44 +11,25 @@
 |---|---|---|---|
 | Q1 | cron-stampede | P2 | 59 |
 | Q2 | unpinned-action | P1 | 0 |
-| Q3 | write-all-default | P1 | 25 |
+| Q3 | write-all-default | P1 | 6 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 19 |
-| Q6 | orphan-artifact | P2 | 161 |
+| Q6 | orphan-artifact | P2 | 162 |
 | Q7 | silent-failure | P0 | 29 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 29 |
+| Q10 | dead-schedule | P2 | 28 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
 
 ## Blocking findings
 
 | Rule | Workflow | Detail |
 |---|---|---|
-| Q3 | Backfill OHLCV Features | pushes to the repo but declares no `permissions:` |
-| Q3 | Backfill Missing Audit Trail Sources | pushes to the repo but declares no `permissions:` |
-| Q3 | Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
 | Q3 | Benchmark Comparison  Daily | pushes to the repo but declares no `permissions:` |
-| Q3 | Breakout Arena  3 Approaches | pushes to the repo but declares no `permissions:` |
 | Q3 | Claude Code Gainer ML Tracker | pushes to the repo but declares no `permissions:` |
-| Q3 | Crypto Gainer ML Live Tracker | pushes to the repo but declares no `permissions:` |
-| Q3 | Deploy Vetted Master-Picks | pushes to the repo but declares no `permissions:` |
-| Q3 | Enhanced ML Crypto Train & Predict | pushes to the repo but declares no `permissions:` |
-| Q3 | Forward Signal Scanner | pushes to the repo but declares no `permissions:` |
-| Q3 | Funding-Rate Archive Collector | pushes to the repo but declares no `permissions:` |
-| Q3 | Gainer Predictor Scanner | pushes to the repo but declares no `permissions:` |
-| Q3 | Gate Config Emit | pushes to the repo but declares no `permissions:` |
 | Q3 | Strategy Genome Evolution | pushes to the repo but declares no `permissions:` |
-| Q3 | GHA scan job (reusable) | pushes to the repo but declares no `permissions:` |
-| Q3 | KIMI Goldmine Data Collection | pushes to the repo but declares no `permissions:` |
-| Q3 | Meta-Strategy Permutation Engine | pushes to the repo but declares no `permissions:` |
-| Q3 | ML Forward Test 1745 Models | pushes to the repo but declares no `permissions:` |
 | Q3 | Overnight Mutations | pushes to the repo but declares no `permissions:` |
-| Q3 | Skyrocket Detector  Live Scanner | pushes to the repo but declares no `permissions:` |
-| Q3 | SPY 20d Return Refresh | pushes to the repo but declares no `permissions:` |
-| Q3 | swarm-janitor | pushes to the repo but declares no `permissions:` |
 | Q3 | [torontoevent.net] Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
-| Q3 | TradingView Strategy Scanner | pushes to the repo but declares no `permissions:` |
 | Q3 | Weekly Strategy Scorecard | pushes to the repo but declares no `permissions:` |
 | Q5 | (repo) | 2 workflows write OPTIMIZATION_REPORT.md |
 | Q5 | (repo) | 2 workflows write REAL_CHALLENGE_FINAL.md |
@@ -105,9 +86,9 @@
 |---|---|
 | Deals & Freebies  Verify & Refresh | 0 |
 | Daily Picks Snapshot  Crypto, Forex & Stocks | 25 |
-| Meta-Strategy Permutation Engine | 40 |
 | Cross-System Signal Aggregator | 48 |
 | A/B Analysis + Zero-PnL Audit | 50 |
+| Meta-Strategy Permutation Engine | 50 |
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
 | ALPHA ENGINE - Live Autonomous Scanner | 60 |
 | Unified Audit Dashboard | 69 |
@@ -123,14 +104,14 @@
 
 - Q1 (repo): 13 workflows share cron minute :1
 - Q1 (repo): 6 workflows share cron minute :10
-- Q1 (repo): 7 workflows share cron minute :11
+- Q1 (repo): 6 workflows share cron minute :11
 - Q1 (repo): 5 workflows share cron minute :12
 - Q1 (repo): 6 workflows share cron minute :13
 - Q1 (repo): 11 workflows share cron minute :14
 - Q1 (repo): 8 workflows share cron minute :15
 - Q1 (repo): 3 workflows share cron minute :16
 - Q1 (repo): 8 workflows share cron minute :17
-- Q1 (repo): 6 workflows share cron minute :18
+- Q1 (repo): 4 workflows share cron minute :18
 - Q1 (repo): 6 workflows share cron minute :19
 - Q1 (repo): 10 workflows share cron minute :2
 - Q1 (repo): 8 workflows share cron minute :20
@@ -139,15 +120,15 @@
 - Q1 (repo): 6 workflows share cron minute :23
 - Q1 (repo): 5 workflows share cron minute :24
 - Q1 (repo): 6 workflows share cron minute :25
-- Q1 (repo): 7 workflows share cron minute :26
+- Q1 (repo): 5 workflows share cron minute :26
 - Q1 (repo): 4 workflows share cron minute :27
-- Q1 (repo): 3 workflows share cron minute :28
-- Q1 (repo): 8 workflows share cron minute :29
-- Q1 (repo): 10 workflows share cron minute :3
+- Q1 (repo): 4 workflows share cron minute :28
+- Q1 (repo): 9 workflows share cron minute :29
+- Q1 (repo): 11 workflows share cron minute :3
 - Q1 (repo): 5 workflows share cron minute :30
 - Q1 (repo): 4 workflows share cron minute :31
-- Q1 (repo): 8 workflows share cron minute :32
-- Q1 (repo): 7 workflows share cron minute :33
+- Q1 (repo): 7 workflows share cron minute :32
+- Q1 (repo): 6 workflows share cron minute :33
 - Q1 (repo): 7 workflows share cron minute :34
 - Q1 (repo): 2 workflows share cron minute :34,4
 - Q1 (repo): 13 workflows share cron minute :35
@@ -157,7 +138,7 @@
 - Q1 (repo): 4 workflows share cron minute :39
 - Q1 (repo): 6 workflows share cron minute :4
 - Q1 (repo): 9 workflows share cron minute :40
-- Q1 (repo): 15 workflows share cron minute :41
+- Q1 (repo): 14 workflows share cron minute :41
 - Q1 (repo): 6 workflows share cron minute :42
 - Q1 (repo): 12 workflows share cron minute :43
 - Q1 (repo): 3 workflows share cron minute :44
