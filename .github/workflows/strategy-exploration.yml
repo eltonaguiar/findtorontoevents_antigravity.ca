@@ -251,7 +251,18 @@ jobs:
           # itself carries the hub (~28 MB) plus the flat ledger triple (~84 MB), so the
           # per-op network cap needs room. MAX_TOTAL_SECONDS is checked between attempts.
           MAX_TOTAL_SECONDS: "900"
-          SAFE_COMMIT_MAX_RETRIES: "4"
+          # 2026-12-09: 4 -> 8, which is the helper's own default
+          # (safe_commit_push.sh:76 `MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}`); this
+          # workflow was the one place overriding it DOWN. Run 48301777551 exhausted all
+          # 4 attempts while still holding 836 s of its 900 s budget ("attempt 4 lost the
+          # race ... budget_left=836s", then "All 4 index-only push attempts failed"), so
+          # the ceiling that ended it was the attempt count, not the budget it advertises.
+          # main takes a commit every ~10-18 s, so 4 attempts at ~16 s each only ever cover
+          # ~64 s of racing. Backoff is 3/6/12/24 then capped at 45 s, so a fully-losing
+          # 8 attempts costs ~350 s -- still inside MAX_TOTAL_SECONDS=900, and
+          # _backoff_sleep() clamps to the remaining budget and aborts at 0, so a real
+          # outage still fails instead of hanging.
+          SAFE_COMMIT_MAX_RETRIES: "8"
           GIT_NET_TIMEOUT: "300"
           TOKEN_FOR_PUSH: ${{ secrets.GITHUB_TOKEN }}
         run: |
