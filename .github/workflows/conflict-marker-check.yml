@@ -12,6 +12,12 @@ name: Conflict Marker Check
       - '*.py'
       - '*.php'
       - '*.js'
+      # '*.json' STAYS (reverted 2026-12-09). It was briefly removed to cut frequency and
+      # put back the same hour: the header above records that this workflow exists because a
+      # 442-file unresolved merge put markers into JSON, json.load swallowed the ValueError
+      # and the dashboard silently showed 13/1357 active picks. JSON is the founding case.
+      # It would not have helped either - of the last 100 runs, 99 were pull_request and 1
+      # push (data commits carry [skip ci]), so the push trigger is not where the volume is.
       - '*.json'
       - '*.yaml'
       - '*.yml'
