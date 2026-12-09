@@ -567,6 +567,34 @@ def publish(entries):
     return hub.publish_db(recs, [])
 
 
+def check_family_trials(trials_by_family, declared):
+    """Bind the COMPUTED Bonferroni denominator to the DECLARED one.
+
+    `multiple_testing.family_trials` is published in the registry but nothing else in
+    the tree reads it, so the two derivations of one quantity could diverge silently -
+    the renderer would keep publishing a bar the registry does not claim. Compare them
+    per family and refuse to render on any disagreement.
+
+    Raises SystemExit naming every family that disagrees, with both numbers.
+    """
+    problems = []
+    declared = declared or {}
+    for fam in sorted(set(trials_by_family) | set(declared)):
+        computed = trials_by_family.get(fam, 0)
+        want = declared.get(fam)
+        if want is None:
+            problems.append("%s: computed %d, but the registry declares no family_trials "
+                            "entry" % (fam, computed))
+        elif int(want) != computed:
+            problems.append("%s: family_trials=%s but active_tests_per_family + "
+                            "retired_trials_counted = %d" % (fam, want, computed))
+    if problems:
+        raise SystemExit(
+            "multiple_testing.family_trials disagrees with the computed denominator "
+            "(fix the registry, or the retired map, before publishing):\n  "
+            + "\n  ".join(problems))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--defs", default=DEFS)

@@ -8,9 +8,10 @@ run-name: "${{ github.workflow }} · ${{ github.event_name }} · ${{ github.sha 
 # (Sat) and 07-20 (Mon, fresh prices); resolver is idempotent (only OPEN picks).
 
 on:
-  schedule:
-    - cron: "18 21 18 7 *"   # 2026-07-18 21:00 UTC
-    - cron: "18 21 20 7 *"   # 2026-07-20 21:00 UTC (Monday, after US close)
+  # 2026-12-08 schedule hygiene: the two dated crons (2026-07-18 and
+  # 2026-07-20) were July-2026-only and are now dead. Retired to manual
+  # dispatch; the resolver is idempotent, so it can be re-run from the
+  # Actions tab if a POC checkpoint verdict is ever needed again.
   workflow_dispatch: {}
 
 permissions:

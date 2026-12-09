@@ -81,6 +81,15 @@ DEFAULT_CSV_TIMEOUT_S = 90.0
 # unreachable we want to learn that in seconds, not by paying the full budget
 # once per series (6 series x 90s = 9 minutes of dead wall-clock).
 DEFAULT_CSV_PROBE_TIMEOUT_S = 8.0
+# A probe timeout is ambiguous: it means either "host unreachable" (skip the
+# run cheaply) or "CI egress is slower than the probe" (workable, just slow).
+# 2026-12-09 scheduled run 48203008737: the 8s probe timed out from Actions
+# egress while the same fetch takes ~1.7s elsewhere, so the whole run lost the
+# keyless backend even though it was reachable. A timed-out probe therefore
+# earns exactly ONE retry per run with this bounded budget; a slow-but-alive
+# endpoint then serves every remaining series, and an unreachable one still
+# costs ~8s + ~30s instead of 6 x 90s. Tunable from the workflow.
+DEFAULT_CSV_PROBE_RETRY_TIMEOUT_S = 30.0
 
 # Per-process (== per CI run) circuit state. A failing FRED backend must not be
 # re-tried for every series: measured 2026-12-08, both keyed backends were dead
@@ -93,6 +102,13 @@ _RUN_STATE: dict = {
     "csv_dead": False,
     "csv_dead_reason": "",
     "csv_ok": False,
+    # Number of short-probe timeouts so far this run (non-definitive).
+    "csv_probe_timeouts": 0,
+    # True once the single longer retry has been attempted.
+    "csv_retry_used": False,
+    # Budget that has actually produced rows — later series reuse it so a
+    # slow-but-alive endpoint is not re-probed at the short budget.
+    "csv_budget_floor": 0.0,
     "fetch_failure_logged": False,
 }
 
@@ -102,6 +118,8 @@ def reset_run_state() -> None:
     _RUN_STATE.update(key_warning_logged=False, keyed_dead=False,
                       keyed_dead_reason="", csv_dead=False,
                       csv_dead_reason="", csv_ok=False,
+                      csv_probe_timeouts=0, csv_retry_used=False,
+                      csv_budget_floor=0.0,
                       fetch_failure_logged=False)
 
 
@@ -110,6 +128,37 @@ def _env_float(name: str, default: float) -> float:
         return float(os.environ.get(name, "") or default)
     except (TypeError, ValueError):
         return default
+
+
+def _csv_retry_budget(full_timeout: float, probe_timeout: float) -> float:
+    """Budget for the single longer fredgraph.csv retry of a run."""
+    retry = _env_float("FRED_CSV_PROBE_RETRY_TIMEOUT_S",
+                       DEFAULT_CSV_PROBE_RETRY_TIMEOUT_S)
+    return max(min(float(full_timeout), retry), float(probe_timeout))
+
+
+def _csv_budget_for_call(capped_timeout: float, full_timeout: float,
+                         probe_timeout: float) -> float:
+    """Pick this call's ``fredgraph.csv`` budget.
+
+    - first call of a run: the short probe, so an unreachable host costs
+      seconds instead of 6 x 90s;
+    - after a probe *timeout*: the single longer retry, bounded by
+      ``FRED_CSV_PROBE_RETRY_TIMEOUT_S``. A timeout is not evidence of a dead
+      endpoint — CI egress can exceed the probe — so it must not condemn the
+      whole run;
+    - once the endpoint has answered: at least the budget that worked.
+
+    ``capped_timeout`` honours ``max_backend_timeout_s`` (the scan-time
+    consumers' 10s per-request ceiling). Only the retry may exceed that
+    ceiling: it is the once-per-run escape hatch, and the ceiling would
+    otherwise make recovery impossible.
+    """
+    if _RUN_STATE["csv_ok"]:
+        return max(float(_RUN_STATE["csv_budget_floor"]), float(capped_timeout))
+    if _RUN_STATE["csv_probe_timeouts"] and not _RUN_STATE["csv_retry_used"]:
+        return _csv_retry_budget(full_timeout, probe_timeout)
+    return min(float(full_timeout), float(probe_timeout))
 
 
 def _module_available(name: str) -> bool:
@@ -309,6 +358,7 @@ def fetch_fred_series(
     end: str,
     max_age_hours: float = DEFAULT_MAX_AGE_HOURS,
     use_cache: bool = True,
+    max_backend_timeout_s: Optional[float] = None,
 ) -> list[dict]:
     """Fetch a FRED series as a list of {'date','value'} dicts.
 
@@ -317,6 +367,9 @@ def fetch_fred_series(
         start, end: ISO dates "YYYY-MM-DD"
         max_age_hours: cache TTL
         use_cache: set False to force a fresh pull
+        max_backend_timeout_s: hard ceiling applied to *every* backend budget
+            (keyed and keyless). Consumers that own a tight scan budget pass
+            10.0 so a stalled backend can never eat more than that per series.
 
     Returns:
         list of {"date": "YYYY-MM-DD", "value": float}, asc by date
@@ -337,9 +390,14 @@ def fetch_fred_series(
     # 10-min stall documented in alpha-engine-bond.yml). Override via
     # FRED_FETCH_TIMEOUT_S; default 30s (FRED normally responds in <2s).
     _api_timeout = _env_float("FRED_FETCH_TIMEOUT_S", DEFAULT_API_TIMEOUT_S)
-    _csv_timeout = _env_float("FRED_CSV_TIMEOUT_S", DEFAULT_CSV_TIMEOUT_S)
+    _csv_timeout_full = _env_float("FRED_CSV_TIMEOUT_S", DEFAULT_CSV_TIMEOUT_S)
+    _csv_timeout = _csv_timeout_full
     _csv_probe_timeout = _env_float("FRED_CSV_PROBE_TIMEOUT_S",
                                     DEFAULT_CSV_PROBE_TIMEOUT_S)
+    if max_backend_timeout_s is not None and max_backend_timeout_s > 0:
+        _api_timeout = min(_api_timeout, float(max_backend_timeout_s))
+        _csv_timeout = min(_csv_timeout, float(max_backend_timeout_s))
+        _csv_probe_timeout = min(_csv_probe_timeout, float(max_backend_timeout_s))
 
     # Backend chain, built once per call. Keyed backends are omitted entirely
     # when FRED_API_KEY is missing: fred_json would answer HTTP 400 and
@@ -365,12 +423,24 @@ def fetch_fred_series(
         logger.debug("fredgraph_csv skipped for %s: disabled earlier this run (%s)",
                      series_id, _RUN_STATE["csv_dead_reason"])
     else:
-        # Before the first success of the run, probe the csv endpoint with a
-        # short budget so an unreachable host costs seconds instead of the
-        # full 90s.
-        csv_budget = _csv_timeout if _RUN_STATE["csv_ok"] else min(
-            _csv_timeout, _csv_probe_timeout)
+        # A short probe first (an unreachable host must cost seconds, not
+        # 6 x 90s), then exactly one longer retry if that probe *timed out*,
+        # then the full budget once the endpoint has answered at all.
+        csv_budget = _csv_budget_for_call(_csv_timeout, _csv_timeout_full,
+                                          _csv_probe_timeout)
         backends.append(("fredgraph_csv", _fetch_via_fredgraph_csv, csv_budget))
+
+    def _record_success(backend_name: str, rows: list, budget: float) -> list:
+        logger.info("fetched %s via %s (%d rows)",
+                    series_id, backend_name, len(rows))
+        if backend_name == "fredgraph_csv":
+            _RUN_STATE["csv_ok"] = True
+            # Remember the budget that actually worked so the rest of the run
+            # is not re-probed at the short budget.
+            _RUN_STATE["csv_budget_floor"] = max(
+                float(_RUN_STATE["csv_budget_floor"]), float(budget))
+        _cache_write(cache_file, rows)
+        return rows
 
     last_err: Optional[Exception] = None
     for backend_name, backend, budget in backends:
@@ -379,12 +449,7 @@ def fetch_fred_series(
         try:
             rows = _call_with_timeout(backend, (series_id, start, end), budget)
             if rows:
-                logger.info("fetched %s via %s (%d rows)",
-                            series_id, backend_name, len(rows))
-                if backend_name == "fredgraph_csv":
-                    _RUN_STATE["csv_ok"] = True
-                _cache_write(cache_file, rows)
-                return rows
+                return _record_success(backend_name, rows, budget)
             # An empty result from csv is as useless as an exception — treat it
             # as a backend failure so the rest of the run skips it.
             last_err = RuntimeError("backend returned no rows")
@@ -412,8 +477,39 @@ def fetch_fred_series(
                 continue
 
         if backend_name == "fredgraph_csv":
-            # Cache the failure for the rest of the run (one dead 90s stall
-            # instead of six).
+            # A *timeout* on the short probe is not a verdict: it means either
+            # "unreachable" or "CI egress slower than the probe" (2026-12-09
+            # scheduled run 48203008737: the 8s probe timed out in Actions
+            # while the same fetch takes ~1.7s from a normal host). Retry this
+            # same series once with the bounded
+            # FRED_CSV_PROBE_RETRY_TIMEOUT_S budget; only that retry's outcome
+            # is definitive for the rest of the run.
+            if isinstance(last_err, TimeoutError) \
+                    and budget <= _csv_probe_timeout + 1e-9 \
+                    and not _RUN_STATE["csv_retry_used"]:
+                retry_budget = _csv_retry_budget(_csv_timeout_full,
+                                                 _csv_probe_timeout)
+                _RUN_STATE["csv_retry_used"] = True
+                _RUN_STATE["csv_probe_timeouts"] += 1
+                logger.info(
+                    "fredgraph_csv probe timed out after %.0fs for %s — "
+                    "retrying once with %.0fs (FRED_CSV_PROBE_RETRY_TIMEOUT_S) "
+                    "before disabling the keyless backend",
+                    budget, series_id, retry_budget)
+                try:
+                    rows = _call_with_timeout(_fetch_via_fredgraph_csv,
+                                              (series_id, start, end),
+                                              retry_budget)
+                except Exception as e:  # noqa: BLE001 — definitive below
+                    rows = []
+                    last_err = e
+                    logger.info("fredgraph_csv retry failed for %s: %s",
+                                series_id, e)
+                if rows:
+                    return _record_success("fredgraph_csv", rows, retry_budget)
+            # Cache the definitive failure for the rest of the run (one dead
+            # stall instead of one per series).
+            _RUN_STATE["csv_retry_used"] = True
             _RUN_STATE["csv_dead"] = True
             _RUN_STATE["csv_dead_reason"] = str(last_err) or last_err.__class__.__name__
             if not api_key:
@@ -432,6 +528,59 @@ def fetch_fred_series(
     else:
         logger.debug("all FRED backends failed for %s: %s", series_id, last_err)
     return []
+
+
+DEFAULT_RECENT_LOOKBACK_DAYS = 90
+# Back-compat: the macro/liquidity consumers used a 10s per-request timeout of
+# their own before they were routed through this module. Keep that ceiling so
+# they cannot inherit the (larger) bond backfill budgets.
+CONSUMER_REQUEST_TIMEOUT_S = 10.0
+
+
+def fetch_fred_recent(
+    series_id: str,
+    limit: int = 10,
+    lookback_days: Optional[int] = None,
+    timeout_s: float = CONSUMER_REQUEST_TIMEOUT_S,
+) -> list[dict]:
+    """Return the ``limit`` most recent observations, newest first.
+
+    Companion to :func:`fetch_fred_series` for the scan-time consumers
+    (``macro_data_pipeline``, ``fred_liquidity``) that only need the last few
+    points. Returning newest-first matches what those call sites already index
+    (``rows[0]`` == latest) — see the 2026-12-08 finding where both modules
+    called api.stlouisfed.org directly, warned once per series, and returned
+    nothing on a rejected key.
+
+    Shares the whole backend chain with ``fetch_fred_series``: keyed JSON when
+    a key is present, keyless fredgraph.csv otherwise, and the per-run circuit
+    breaker so a dead backend costs one probe instead of one per series.
+    ``timeout_s`` is a hard ceiling for every backend of every request, except
+    the single per-run fredgraph.csv probe retry, which is bounded by
+    ``FRED_CSV_PROBE_RETRY_TIMEOUT_S`` instead — capping that retry at the
+    consumer ceiling is what made the keyless path unrecoverable in CI.
+    """
+    if limit <= 0:
+        return []
+    if lookback_days is None:
+        # Weekly series (WALCL, WTREGEN) need a few calendar weeks of slack per
+        # requested point; daily series are covered by the 90-day floor.
+        lookback_days = max(DEFAULT_RECENT_LOOKBACK_DAYS, int(limit) * 3)
+    end = datetime.utcnow().date()
+    start = end - timedelta(days=lookback_days)
+    rows = fetch_fred_series(
+        series_id,
+        start.isoformat(),
+        end.isoformat(),
+        max_backend_timeout_s=timeout_s,
+    )
+    if not rows:
+        return []
+    # Sort defensively rather than trusting the backend's ordering: the CSV
+    # export is ascending, the keyed JSON API is asked for asc, but a backend
+    # change must not silently hand the consumers last week's value.
+    ordered = sorted(rows, key=lambda r: r.get("date", ""))
+    return list(reversed(ordered[-int(limit):]))
 
 
 def fetch_bond_bundle(lookback_days: int = 365,

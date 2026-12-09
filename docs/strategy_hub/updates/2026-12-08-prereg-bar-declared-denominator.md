@@ -1,4 +1,9 @@
 # The forward-test bar comes from the registry, not from the rows — 2026-12-08
+> **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority (`AUTHORITY_CHANGED` 2026-12-08).
+
+
+> **Superseded:** Anchor values recorded before 2026-12-08 reflect the SPY-fallback era. `tools/ci_anchor_gate.py` is the only authority (`AUTHORITY_CHANGED` 2026-12-08).
+
 
 Cycle 70 (01:45–02:10 EST). Card `t_0e9d498d`, follow-up to `t_633f452c` (the review mirror).
 Evidence artifact: `docs/review_2026-12-08/prereg_bar_declared_denominator.json`.

@@ -601,6 +601,20 @@ def _is_forex(symbol: str) -> bool:
     return symbol.endswith("=X")
 
 
+# Renamed tickers: old symbol -> successor that still trades on Yahoo.
+_YF_TICKER_ALIAS = {
+    "SQ": "XYZ",  # Block Inc. renamed SQ -> XYZ in 2025
+}
+
+# Tickers Yahoo has delisted with no successor. Requesting them only produces
+# "HTTP Error 404: Quote not found" log noise; callers already handle None.
+# Keep in sync with STOCKS/scanners/delisted_symbols.py.
+_DEAD_YF_TICKERS = {
+    "NKLA", "SURF", "FFIE", "MMAT", "NAKD", "AGTC", "BBIG", "RDBX", "SPRT",
+    "IRNT", "ESSC", "PRTY", "GNUS", "WKHS", "EXPR", "CIDM", "ABIO", "AGBA",
+}
+
+
 def fetch_symbol_data_multi(symbol: str, period: str = "1y") -> Optional[pd.DataFrame]:
     """
     7-exchange failover data fetcher.
@@ -613,6 +627,10 @@ def fetch_symbol_data_multi(symbol: str, period: str = "1y") -> Optional[pd.Data
     Returns DataFrame with columns: Open, High, Low, Close, Volume
     """
     import yfinance as yf
+
+    symbol = _YF_TICKER_ALIAS.get(symbol, symbol)
+    if symbol in _DEAD_YF_TICKERS:
+        return None
 
     days = {"1y": 365, "6mo": 180, "3mo": 90, "1mo": 30}.get(period, 365)
 

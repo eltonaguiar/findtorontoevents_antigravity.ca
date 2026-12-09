@@ -36,6 +36,13 @@ jobs:
       - name: Install dependencies
         run: pip install requests numpy pandas
 
+      - name: Fetch dashboard payload (gitignored, not in checkout)
+        run: |
+          mkdir -p audit_trail/data
+          curl -fsS --retry 3 --max-time 180 "https://findtorontoevents.ca/audit/data/dashboard_payload.json" \
+            -o audit_trail/data/dashboard_payload.json \
+            || echo "::warning::dashboard_payload.json fetch from production failed"
+
       - name: Run Dashboard Pick Trader
         run: python alpha_engine/dashboard_pick_trader.py
 

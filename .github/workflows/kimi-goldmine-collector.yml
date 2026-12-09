@@ -8,6 +8,9 @@ on:
     - cron: '8 */2 * * *'
   workflow_dispatch:  # Manual trigger
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -37,11 +40,13 @@ jobs:
       
     - name: Collect Stock Picks
       run: |
-        if ! curl -fsS "https://findtorontoevents.ca/findstocks/portfolio2/api/consolidated_picks.php?limit=100" \
+        # consolidated_picks.php is gone from the host (HTTP 404, probed
+        # 2026-12-08); findstocks/alpha/latest_picks.json is the live picks feed.
+        if ! curl -fsS "https://findtorontoevents.ca/findstocks/alpha/latest_picks.json" \
           -o data/goldmine/stock_picks.json; then
-          echo '{"consensus_picks":[]}' > data/goldmine/stock_picks.json
+          echo '{"picks":[]}' > data/goldmine/stock_picks.json
         fi
-        python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); json.loads(t) if not t.startswith('<') else open(p,'w').write('{\"consensus_picks\":[]}')"
+        python3 -c "import json; p='data/goldmine/stock_picks.json'; t=open(p,encoding='utf-8').read().lstrip(); json.loads(t) if not t.startswith('<') else open(p,'w').write('{\"picks\":[]}')"
 
     - name: Collect Meme Coins
       run: |
@@ -65,6 +70,10 @@ jobs:
         <?php
         // Load all collected data
         $stockData = json_decode(file_get_contents('data/goldmine/stock_picks.json') ?: '{}', true);
+        // latest_picks.json is a bare list; normalize to the ['picks' => [...]] shape.
+        if (is_array($stockData) && isset($stockData[0])) {
+            $stockData = ['picks' => $stockData];
+        }
         $memeData = json_decode(file_get_contents('data/goldmine/meme_winners.json') ?: '{}', true);
         $sportsData = json_decode(file_get_contents('data/goldmine/sports_picks.json') ?: '{}', true);
         

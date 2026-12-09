@@ -149,6 +149,12 @@ TRIAL_COUNT = 0
 #: a choice, and this is the permissive one; set by reclassify_from_trades().
 _CLASS_TRIALS = {}
 
+#: The promotion gate's binding trial denominator (docs/DSR_TRIAL_DENOMINATOR_DECISION.md).
+#: evidence.dsr is minted at the board's own variant count, which can be smaller, so a
+#: row can publish a "passing" headline that the gate itself refused. Where that happens
+#: the row also carries evidence.dsr_gate - the number the decision actually read.
+DSR_GATE_BINDING_N = 296
+
 
 # ---------------------------------------------------------------------------
 # Selection provenance: how many variants were tried to produce a row.
@@ -2276,6 +2282,45 @@ def _price_reproduction(trades):
             "blocked": bool(priced and mismatch / float(priced) > PRICE_REPRO_MAX_MISMATCH_SHARE)}
 
 
+def mint_dsr_gate(ev, status=None):
+    """Publish the denominator the STATUS was decided on beside a passing headline.
+
+    ``evidence.dsr`` is minted at the board's own variant count (``dsr_trials``),
+    while the promotion decision binds ``DSR_GATE_BINDING_N``. A row can therefore
+    publish a DSR above the hurdle while its status was set by a value below it -
+    measured 2026-12-08: KYT-04 and HEN-TAC-CRY-VOLBRK published 0.9519 (a "pass"
+    at 237 trials) while the gate read 0.942198 at N=296 and refused them. Nothing
+    compared the two, so a reader sorting by DSR saw a pass on an OBSERVE row.
+
+    Returns True when the disclosure was added, replaced or removed.
+    """
+    dsr = ev.get("dsr")
+    gate = (ev.get("dsr_at_n") or {}).get(str(DSR_GATE_BINDING_N))
+    if dsr is None or gate is None:
+        return False
+    before = ev.get("dsr_gate")
+    if float(dsr) >= DSR_THRESHOLD and float(gate) < DSR_THRESHOLD:
+        note = ("Headline evidence.dsr (%s) is minted at the board's %s-variant "
+                "denominator; the promotion gate binds N=%d, where this row reads %s "
+                "< %s." % (dsr, ev.get("dsr_trials"), DSR_GATE_BINDING_N,
+                           round(float(gate), 6), DSR_THRESHOLD))
+        if status:
+            note += (" The status (%s) is the gate's verdict, not the headline's."
+                     % status)
+        block = {"n": DSR_GATE_BINDING_N, "dsr": round(float(gate), 6),
+                 "passes": False, "hurdle": DSR_THRESHOLD, "note": note}
+        if before != block:
+            ev["dsr_gate"] = block
+            return True
+        return False
+    # The condition no longer holds (the headline fell, or the gate value cleared):
+    # drop a stale disclosure rather than publish a claim its own numbers contradict.
+    if before is not None:
+        ev.pop("dsr_gate", None)
+        return True
+    return False
+
+
 def mint_evidence_dsr(ev, n_trials, class_trials=None):
     """(Re)mint evidence.dsr / evidence.dsr_sr0 from the row's own ledger.
 
@@ -2322,6 +2367,7 @@ def mint_evidence_dsr(ev, n_trials, class_trials=None):
     if ev["dsr_trials"] not in (110, 296):
         _at_n[str(ev["dsr_trials"])] = ev["dsr"]
     ev["dsr_at_n"] = _at_n
+    mint_dsr_gate(ev)
     cls = None
     if class_trials and int(class_trials) >= 2 and int(class_trials) != board["n_trials"]:
         cls = deflated_sharpe(nets, int(class_trials))
@@ -2359,6 +2405,10 @@ def remint_dsr_rows(rows, n_trials=None, reason=None):
                                 ev.get("dsr_class_trials"))
         if not got:
             continue
+        # The status is a row field, not an evidence field, so the gate disclosure
+        # is (re)minted here where both are in hand; mint_evidence_dsr stamps the
+        # same block without the status sentence for direct callers.
+        mint_dsr_gate(ev, r.get("status"))
         after = (ev.get("dsr"), ev.get("dsr_sr0"))
         if before != after:
             ev["dsr_remint"] = {
@@ -6973,7 +7023,7 @@ def render(rows, errors, agents):
             "dsr": {k: evd.get(k) for k in (
                 "dsr", "dsr_sr0", "dsr_trials", "dsr_basis", "dsr_v", "dsr_sd",
                 "dsr_n", "dsr_impl", "dsr_at_n", "dsr_class", "dsr_class_trials",
-                "dsr_indeterminate") if evd.get(k) is not None},
+                "dsr_indeterminate", "dsr_gate") if evd.get(k) is not None},
             "side": s["side"], "rule": s["rule"], "falsifier": s["falsifier"],
             "hold": s.get("hold"), "cost_bps_rt": s.get("cost_bps_rt"), "horizon": _hz,
             "required_n": s.get("required_n"), "data_source": s.get("data_source"),
@@ -8396,6 +8446,14 @@ __NAV_JS__
     h+=k('last closed trade',d.last_trade?d.last_trade+' ('+d.staleness_days+'d ago)'+(d.staleness_days>365?' - the ledger does not cover the year since':''):'no dated ledger');
     h+=k('hold',d.hold)+k('cost_bps_rt',d.cost_bps_rt)+k('required_n',d.required_n);
     if(d.n_clusters){h+=k('clusters',d.n_clusters+' entry dates for '+d.n+' trades (design effect '+d.design_effect+'), t '+d.t+' clustered vs '+d.t_iid+' trade-level');}
+    if(d.dsr&&d.dsr.dsr!=null){
+      var _at=d.dsr.dsr_at_n||{}, _g=d.dsr.dsr_gate;
+      var _t='probability the edge survives deflation for '+d.dsr.dsr_trials+' trials: '+d.dsr.dsr+' (hurdle 0.95'+(d.dsr.dsr_basis?', '+d.dsr.dsr_basis:'')+(d.dsr.dsr_n!=null?', n '+d.dsr.dsr_n:'')+')';
+      if(_at['296']!=null){_t+='; at the promotion gate denominator N=296 it reads '+_at['296'];}
+      if(_at['110']!=null){_t+=' (N=110: '+_at['110']+')';}
+      h+='<div><span class="k">DSR</span>'+esc(_t)+(_g?(' <span class="stale">GATE FAIL at N='+esc(_g.n)+': '+esc(_g.dsr)+' below '+esc(_g.hurdle)+'</span>'):'')+'</div>';
+      if(_g&&_g.note){h+='<div><span class="k">DSR gate</span>'+esc(_g.note)+'</div>';}
+    }
     if(d.winrate_pct!=null){h+=k('win rate',d.winrate_pct+'% of '+d.n+' ledger trades win net of cost'+(d.headline_winrate_pct!=null?(' - the submitted '+d.headline_winrate_pct+'% is withdrawn: '+d.winrate_note):''));}
     if(d.leverage_note){h+='<div><span class="k">leverage</span><span class="stale">'+esc(d.leverage_note)+'</span></div>';}
     if(d.falsifier_state){h+=k('falsifier',d.falsifier_state);}
@@ -8588,6 +8646,21 @@ def _write_drilldown_v4(rows):
             code_html = "<span class='meta'>%s (not in this repo)</span>" % html.escape(cp)
         else:
             code_html = "<span class='meta'>none supplied</span>"
+        _ev = s.get("evidence") or {}
+        _dsr = _ev.get("dsr")
+        dsr_html = ""
+        if _dsr is not None:
+            _at = _ev.get("dsr_at_n") or {}
+            _gate = _ev.get("dsr_gate")
+            _parts = ["DSR <b>%s</b> at %s trials (hurdle 0.95)"
+                      % (_dsr, _ev.get("dsr_trials") or "?")]
+            if _at.get("296") is not None:
+                _parts.append("N=296 reads <b>%s</b>" % _at["296"])
+            if _gate:
+                _parts.append("<b style='color:#f85149'>GATE FAIL</b> at N=%s: %s "
+                              "below %s" % (_gate.get("n"), _gate.get("dsr"),
+                                            _gate.get("hurdle")))
+            dsr_html = "<div class='meta'>%s</div>" % "; ".join(_parts)
         cards.append(
             "<div class='card' id='%s'><h3>%s <span class='cls'>%s</span></h3>"
             "<div class='kpis2'>"
@@ -8595,7 +8668,7 @@ def _write_drilldown_v4(rows):
             "<div>status <b>%s</b></div><div>side <b>%s</b></div>"
             "<div>data <b>%s</b></div><div>asset class <b>%s</b></div>"
             "</div><div class='meta' style='margin:6px 0'>code_path: %s</div>"
-            "<div class='meta'>rule: %s</div>"
+            "<div class='meta'>rule: %s</div>%s"
             "<div class='meta' style='margin-top:8px'>drilldown v4 &mdash; generated by tools/strategy_hub.py; same data as strategies.html, presentation only.</div>"
             "</div>"
             % (sid, html.escape(str(s.get("name") or "?")),
@@ -8604,7 +8677,7 @@ def _write_drilldown_v4(rows):
                html.escape(str(s.get("side") or "")),
                html.escape(str(s.get("data_source") or "")),
                html.escape(str(s.get("asset_class") or "")),
-               code_html, html.escape(str(s.get("rule") or ""))[:300]))
+               code_html, html.escape(str(s.get("rule") or ""))[:300], dsr_html))
     page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>
 <title>Strategy Hub — Drilldown v4</title>
 <style>
