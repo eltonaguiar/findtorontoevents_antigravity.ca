@@ -48,6 +48,8 @@ import pandas as pd  # noqa: E402
 import ta_candle_sweep as sweep  # noqa: E402
 from hub_variation_lab import COST, bonferroni_t, fetch, metrics, z_fade  # noqa: E402
 import hermes_z_fade_vix25 as vixfade  # noqa: E402  the exact generator behind HEN-Z_FADE_200_09_VIX25
+import prereg_bar as pb  # noqa: E402  the one place a published bar is computed
+import trade_unit as tu  # noqa: E402  the one place a trade is counted (TD-1)
 
 #: Families this runner can measure. An unknown family is REFUSED rather than skipped:
 #: a pre-registered test nobody measures reads on the page as "no trades yet", which
@@ -71,6 +73,10 @@ def load_defs(path=DEFS):
     tests = d.get("tests") or []
     if not tests:
         raise SystemExit("no registered tests in %s" % path)
+    # TD-1: without a declared trade_definition there is no unit, so every n on the page
+    # is a different measurement. Refuse rather than measure into a moving threshold.
+    if not d.get("trade_definition"):
+        raise SystemExit("registry %s has no trade_definition (TD-1): the gate's n has no unit" % path)
     seen = set()
     for t in tests:
         for k in ("id", "family", "params", "universe", "forward_start",
@@ -365,7 +371,7 @@ def _verdict(n, mean, t, pf, gate, trials, unknown_reason=None):
     """
     gate = normalize_gate(gate)
     if trials is None:
-        return ("UNKNOWN_DENOMINATOR: no Bonferroni denominator for this family (%s)"
+        return ("UNKNOWN_BAR: no Bonferroni denominator for this family (%s)"
                 % (unknown_reason or "multiple_testing.family_trials absent"))
     t_min = max(float(gate["t_min"]), bonferroni_t(trials))
     if n == 0:
@@ -599,10 +605,15 @@ def measure(test, cache, trials, unknown_reason=None):
     # the row's ledger (entry-date sorted) and -26.6% in symbol order. Compounded return
     # is order-invariant; drawdown is not.
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
-    m = metrics(trades)
+    # TD-1: the gate compares ROUND TRIPS to min_closed_trades. A generator that emits
+    # four legs per decision published 44 where the rule made 11; counting here means a
+    # second implementation cannot quietly change what "n" measures. Statistics are read
+    # off the SAME trips, so a multi-leg row cannot report 4x the observations of one rule.
+    unit = tu.summarize(trades)
+    m = metrics(unit["metric_rows"]) if unit["metric_rows"] else metrics(trades)
     g = normalize_gate(test['gate'])
     t_min = None if trials is None else max(float(g['t_min']), bonferroni_t(trials))
-    n = m.get('n') or 0
+    n = unit["n_round_trips"]
     mean, t, pf = m.get('mean_net_pct'), m.get('t'), m.get('pf')
     verdict = _verdict(n, mean, t, pf, g, trials, unknown_reason)
     return {'id': test['id'], 'family': test['family'], 'params': test['params'],
@@ -613,9 +624,14 @@ def measure(test, cache, trials, unknown_reason=None):
             'in_sample': test.get('in_sample'),
             'entry_filter': ef or None,
             'gate': dict(g, t_min=t_min, trials=trials,
+                         t_min_text=("%.2f" % t_min) if t_min is not None else UNKNOWN,
                          bar_status="OK" if trials is not None else UNKNOWN,
                          bar_reason=unknown_reason),
             "n": n, "mean_net_pct": mean, "t": t, "pf": pf,
+            "trade_definition": unit["trade_definition"],
+            "n_round_trips": unit["n_round_trips"], "n_legs": unit["n_legs"],
+            "n_open_censored": unit["n_open_censored"],
+            "trade_unit_violations": unit["violations"],
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
             "first": m.get("first"), "last": m.get("last"),
@@ -656,9 +672,10 @@ def measure_kyt(test, cache, trials, unknown_reason=None):
         except Exception as e:  # a missing symbol must not silently shrink the test
             errors.append("%s: %s" % (sym, e))
     trades.sort(key=lambda t: (t.get("entry_ts") or "", t.get("symbol") or ""))
-    m = metrics(trades)
+    unit = tu.summarize(trades)          # TD-1: round trips, same rule as measure()
+    m = metrics(unit["metric_rows"]) if unit["metric_rows"] else metrics(trades)
     g = normalize_gate(test["gate"])
-    n = m.get("n") or 0
+    n = unit["n_round_trips"]
     mean, t, pf = m.get("mean_net_pct"), m.get("t"), m.get("pf")
     return {"id": test["id"], "family": test["family"], "params": p,
             "asset_class": test.get("asset_class"), "universe": test["universe"],
@@ -668,9 +685,15 @@ def measure_kyt(test, cache, trials, unknown_reason=None):
             'gate': dict(g, trials=trials,
                          t_min=(None if trials is None
                                 else max(float(g['t_min']), bonferroni_t(trials))),
+                         t_min_text=("UNKNOWN" if trials is None else
+                                     "%.2f" % max(float(g['t_min']), bonferroni_t(trials))),
                          bar_status="OK" if trials is not None else UNKNOWN,
                          bar_reason=unknown_reason),
             "n": n, "mean_net_pct": mean, "t": t, "pf": pf,
+            "trade_definition": unit["trade_definition"],
+            "n_round_trips": unit["n_round_trips"], "n_legs": unit["n_legs"],
+            "n_open_censored": unit["n_open_censored"],
+            "trade_unit_violations": unit["violations"],
             "win_pct": m.get("win_pct"), "max_dd_pct": m.get("max_dd_pct"),
             "compounded_pct": m.get("compounded_pct"),
             "first": m.get("first"), "last": m.get("last"),
@@ -722,6 +745,10 @@ def main():
     # the bar is derived from; the computed count is what the runner measures. A family
     # whose declaration is absent is UNKNOWN -- its bar is not published at all.
     table = assert_family_trials(d, tests, where=args.defs)
+    # The published bar is prereg_bar's arithmetic, not a second copy of it: one
+    # implementation answers "what is the hurdle" for the runner, the page and the
+    # review mirror, so the three cannot drift by 0.08 again.
+    bars = pb.family_bars(d)
     unknown = [(fam, rec["reason"]) for fam, rec in sorted(table.items())
                if rec["status"] != "OK"]
     print_family_report(table)
@@ -732,7 +759,7 @@ def main():
         print("prereg %s: %d test(s) - %s"
               % ("OK" if not unknown else "INCOMPLETE", len(tests),
                  ", ".join(t["id"] for t in tests)))
-        return 2 if unknown else 0
+        return 1 if unknown else 0
 
     def trials_of(fam):
         rec = table.get(fam) or {}
@@ -777,7 +804,9 @@ def main():
     fams = sorted({t["family"] for t in tests})
     min_n = max(int(t['gate']['min_n']) for t in tests)
     costs = sorted({float(_cost_bps(t, 3.0)) for t in tests})
-    fam_bar = sorted(family_bar_text(fam, rec) for fam, rec in table.items())
+    # Same wording as the page's prereg panel (prereg_bar.bar_text), not a third format.
+    out["family_bars"] = bars
+    fam_bar = sorted(pb.bar_text(fam, rec) for fam, rec in bars.items())
     out["caveats"] = [
         "This is the only out-of-sample read on the page: the rule, the universe and the gate were filed before the first forward bar.",
         "An empty row is not a negative result. Up to %d closed forward trades are needed before a gate can say anything; a position that is open now contributes nothing to any number." % min_n,
@@ -810,7 +839,7 @@ def main():
     # next reader (page, review mirror) needs to print "need UNKNOWN" instead of a bar.
     for fam, why in unknown:
         print("UNKNOWN: %s bar not published - %s" % (fam, why), file=sys.stderr)
-    return 2 if unknown else 0
+    return 1 if unknown else 0
 
 
 if __name__ == "__main__":
