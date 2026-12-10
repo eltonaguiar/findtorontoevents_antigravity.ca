@@ -16,22 +16,15 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _script_imports import load_script, restore  # noqa: E402
+from _script_imports import load_script  # noqa: E402
 
 # garch_vol imports the GARCH stack at module scope; stub only that.
 _arch = types.ModuleType("arch")
 _arch.arch_model = object
 sys.modules.setdefault("arch", _arch)
 
-_GARCH, _U1, _S1 = load_script("garch_vol")
-_KELLY, _U2, _S2 = load_script("kelly_sizer")
-
-
-@pytest.fixture(autouse=True, scope="module")
-def _restore_modules():
-    yield
-    restore(_S1)
-    restore(_S2)
+_GARCH = load_script("garch_vol")
+_KELLY = load_script("kelly_sizer")
 
 
 def test_garch_builder_wraps_the_row_in_a_sizing_array():
