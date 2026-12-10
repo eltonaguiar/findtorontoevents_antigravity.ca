@@ -1065,6 +1065,11 @@ def self_test() -> Tuple[bool, List[str]]:
         "Q11": lambda: [f for f in q11_dispatch_default_shadows_var(
             [_wf_from_text(SHADOW_WF, "shadow"), _wf_from_text(NO_SHADOW_WF, "noshadow")])
             if "shadow" in f["workflow"] and "noshadow" not in f["workflow"]],
+        # Q12 and Q13 were added with regression pins only ("PIN Q12 ...", "PIN Q13 ...").
+        # tests/test_gha_quality_framework_q11.py::test_self_test_covers_every_declared_rule
+        # requires a "<rule>:" line for every key in RULES, so each needs a fixture here.
+        "Q12": lambda: q12_schedule_string_drift([_wf_from_text(DRIFT_WF, "drift")]),
+        "Q13": lambda: q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF, "unres")]),
     }
     ok = True
     for rule, fn in checks.items():
