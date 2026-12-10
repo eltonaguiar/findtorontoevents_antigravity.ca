@@ -93,7 +93,6 @@ jobs:
       - name: Run UEPS pickers
         id: run_pickers
         if: steps.runner_check.outputs.module_exists == 'true'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
           UEPS_LONG_HORIZON_GATE_BYPASS_ENABLED: '1'
@@ -107,7 +106,6 @@ jobs:
       - name: Commit ueps_picks.json
         id: commit
         if: steps.run_pickers.outcome == 'success'
-        continue-on-error: true
         timeout-minutes: 5
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
@@ -135,7 +133,7 @@ jobs:
             echo "Push attempt $i failed, retrying..."
             sleep 5
           done
-          echo "::warning::UEPS picks push failed after 3 retries (continue-on-error step)"
+          echo "::error::UEPS picks push failed after 3 retries"
           exit 1
 
       - name: Upload ueps_picks artifact
