@@ -222,3 +222,22 @@ def test_yfinance_info_breaker_stops_after_repeated_failures():
             pn.fetch_analyst_info_failover("AAPL")
 
     assert len(calls) == 3, f"breaker let {len(calls)} yfinance calls through (limit 3)"
+
+
+def test_fund_symbols_cover_every_etf_and_bond_ticker():
+    """The skip list must be the same universe the screener scans, not a hand list."""
+    from tools import picks_now_professional as pn
+
+    expected = set(pn.UNIVERSE["ETF"]["tickers"]) | set(pn.UNIVERSE["BOND"]["tickers"])
+    missing = expected - pn._FUND_SYMBOLS
+    assert not missing, f"funds that would still hit Yahoo .info: {sorted(missing)[:10]}"
+    assert pn._yahoo_fundamentals_allowed("SPY") is False
+    assert pn._yahoo_fundamentals_allowed("AAPL") is True
+
+
+def test_fundamentals_predicate_trips_after_failure_limit():
+    from tools import picks_now_professional as pn
+
+    assert pn._yahoo_fundamentals_allowed("AAPL") is True
+    with patch.object(pn, "_YF_INFO_FAILS", pn._YF_INFO_FAIL_LIMIT):
+        assert pn._yahoo_fundamentals_allowed("AAPL") is False

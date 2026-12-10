@@ -700,8 +700,14 @@ class QuantScorer:
         div_yield = info.get("dividendYield", 0)
 
         # Insider data
+        # 2026-12-10: `insider_purchases` hits quoteSummary under the hood, which answers
+        # 404 "No fundamentals data found" for every fund — 207 wasted calls per run
+        # (issue #1966 class 5). Funds have no insider filings, so skip them, and skip
+        # once the .info breaker has tripped (Yahoo is clearly down for this run).
         insider_shares = None
         try:
+            if not _yahoo_fundamentals_allowed(sym):
+                raise LookupError("insider data not applicable / yahoo unavailable")
             ins = yf.Ticker(sym).insider_purchases
             if ins is not None and not ins.empty and 'Shares' in ins.columns:
                 insider_shares = int(ins['Shares'].sum())
@@ -1184,14 +1190,15 @@ def fetch_ohlcv_failover(sym: str) -> tuple[pd.DataFrame | None, dict]:
                 # ...and 404s for funds by design ("No fundamentals data found for
                 # symbol: SPY"). Skip those and any post-storm call (see
                 # _YF_INFO_FAIL_LIMIT) rather than paying a second of latency each.
-                if sym.upper() not in _FUND_SYMBOLS and _YF_INFO_FAILS < _YF_INFO_FAIL_LIMIT:
+                if _yahoo_fundamentals_allowed(sym):
                     try:
                         info = tk.info or {}
                     except Exception:
                         pass
                 if not info:
-                    # Yahoo .info is dead (401); keep a last/prev-close from CNBC so
-                    # downstream code still has a price provenance line.
+                    # Yahoo .info answered nothing (401 for funds, or breaker tripped);
+                    # keep a last/prev-close from CNBC so downstream code still has a
+                    # price provenance line.
                     try:
                         q = _cnbc_quotes([sym]).get(sym)
                         if q:
@@ -1250,6 +1257,15 @@ _YF_INFO_FAILS = 0
 _YF_INFO_FAIL_LIMIT = 15
 
 
+def _yahoo_fundamentals_allowed(sym: str) -> bool:
+    """False for funds (404 by design) and once Yahoo has failed 15 times in a row.
+
+    Single predicate for all three Yahoo `.info`/`insider_purchases` call sites, so a
+    new call site cannot silently reintroduce the 207-requests-per-run 404 storm.
+    """
+    return sym.upper() not in _FUND_SYMBOLS and _YF_INFO_FAILS < _YF_INFO_FAIL_LIMIT
+
+
 def fetch_analyst_info_failover(sym: str) -> dict:
     """Fetch analyst consensus + key metrics with failover.
 
@@ -1263,7 +1279,7 @@ def fetch_analyst_info_failover(sym: str) -> dict:
         return {}
 
     # ── Primary: yfinance (skipped for funds and after a failure storm) ──
-    if sym.upper() not in _FUND_SYMBOLS and _YF_INFO_FAILS < _YF_INFO_FAIL_LIMIT:
+    if _yahoo_fundamentals_allowed(sym):
         try:
             tk = yf.Ticker(sym)
             info = tk.info or {}
