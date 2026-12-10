@@ -132,6 +132,25 @@ class SportsEdgeFinder:
         finally:
             conn.close()
 
+    def _odds_table_freshness(self) -> Optional[Dict[str, Any]]:
+        """Row count, newest commence_time and its age, so an empty 48h window can be told
+        apart from a table that stopped updating (issue #1972: no new row since 2026-09-07)."""
+        conn = self._db_conn()
+        if not conn:
+            return None
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) AS n, MAX(commence_time) AS max_ct, "
+                    "DATEDIFF(NOW(), MAX(commence_time)) AS age_days FROM lm_sports_odds"
+                )
+                return cur.fetchone()
+        except Exception as e:
+            logger.warning("lm_sports_odds freshness check failed: %s", e)
+            return None
+        finally:
+            conn.close()
+
     def _load_pm_signals(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
         if self._pm_signals and not force_refresh:
             return self._pm_signals
@@ -174,7 +193,16 @@ class SportsEdgeFinder:
 
         rows = self._fetch_odds_from_db(sport, hours=48)
         if not rows:
-            logger.warning("No odds rows from DB; edges empty.")
+            fresh = self._odds_table_freshness()
+            if fresh and fresh.get("max_ct") is not None:
+                logger.warning(
+                    "No odds rows from DB for %s in the next 48h; lm_sports_odds has %s rows, "
+                    "newest commence_time %s (%s days old) - a stale table looks exactly like "
+                    "a quiet slate, so check the odds refresh writer (sports-betting-refresh.yml).",
+                    sport, fresh.get("n"), fresh.get("max_ct"), fresh.get("age_days"),
+                )
+            else:
+                logger.warning("No odds rows from DB; edges empty.")
             return edges
 
         # Group by event+market+outcome, keep best price per book
