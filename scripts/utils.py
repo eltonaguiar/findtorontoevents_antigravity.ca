@@ -15,10 +15,15 @@ logging.basicConfig(
     datefmt='%Y-%m-%d %H:%M:%S'
 )
 
-# Ensure config is importable from same directory
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from config import API_BASE, ADMIN_KEY
+# 2026-12-10: this insert must NOT run when the module is imported as part of the package.
+# Unconditional, it put scripts/ at sys.path[0], and every later module in the same interpreter that did
+# `from config import DATA_DIR` got scripts/config.py (API keys) instead of alpha_engine/config.py, so four
+# test modules failed collection. A directly-run script has __package__ unset - the only case the insert is for.
+if __package__ in (None, ""):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from config import API_BASE, ADMIN_KEY
+else:
+    from .config import API_BASE, ADMIN_KEY
 
 # Custom headers to bypass ModSecurity WAF (blocks python-requests User-Agent)
 API_HEADERS = {"User-Agent": "SmartMoneyIntelligence/1.0"}
