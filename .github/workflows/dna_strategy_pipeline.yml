@@ -358,9 +358,9 @@ jobs:
           MYSQL_USER: ejaguiar1_stocks
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           MYSQL_DB: ejaguiar1_stocks
-          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_DNA_MASTER: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: python genome/progressive_promotion.py --check --notify --summary
 
   evaluate-promotions:
@@ -391,9 +391,9 @@ jobs:
         env:
           # Same PYTHONPATH note as the "Check promotions" step above.
           PYTHONPATH: ${{ github.workspace }}
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
-          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_DNA_MASTER: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           python genome/progressive_promotion.py --evaluate --notify --summary
 

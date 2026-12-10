@@ -177,7 +177,7 @@ jobs:
       - name: Send FreshPicks for new KIMI picks
         if: steps.mode.outputs.mode == 'scan' || steps.mode.outputs.mode == 'full-cycle'
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "

@@ -438,7 +438,7 @@ jobs:
       - name: Send Discord notification
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_REPORTS || '' }}
+          DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -z "$DISCORD_WEBHOOK" ]; then
             echo "No webhook configured"
