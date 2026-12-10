@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 96.9/100
-- blocking violations: 28
+- aggregate score: 97.1/100
+- blocking violations: 25
 - runtime signals merged: True
 
 ## Findings by rule
@@ -15,7 +15,7 @@
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 162 |
-| Q7 | silent-failure | P0 | 21 |
+| Q7 | silent-failure | P0 | 18 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
 | Q10 | dead-schedule | P2 | 25 |
@@ -36,9 +36,6 @@
 | Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Run CT=F friction-adjusted ROR MC + DSR gate |
 | Q7 | Cross-System Signal Aggregator | gate-shaped step swallows failure: Forward-test top picks |
 | Q7 | Daily Miracle DayTrades Scan | gate-shaped step swallows failure: Verify miracle dashboard |
-| Q7 | Daily Picks Snapshot  Crypto, Forex & Stocks | gate-shaped step swallows failure: Verify crypto picks |
-| Q7 | Daily Picks Snapshot  Crypto, Forex & Stocks | gate-shaped step swallows failure: Verify momentum picks |
-| Q7 | Daily Picks Snapshot  Crypto, Forex & Stocks | gate-shaped step swallows failure: Verify recent wins |
 | Q7 | DB Sync: findtorontoevents.ca  torontoevent.net | gate-shaped step swallows failure: Verify export script deployed |
 | Q7 | Deploy Battleground to FTP | gate-shaped step swallows failure: Verify URLs |
 | Q7 | Deploy FindCryptoPairs to FTP | gate-shaped step swallows failure: Verify URLs |
@@ -58,7 +55,6 @@
 
 | Workflow | Score |
 |---|---|
-| Daily Picks Snapshot  Crypto, Forex & Stocks | 25 |
 | Cross-System Signal Aggregator | 48 |
 | A/B Analysis + Zero-PnL Audit | 50 |
 | Meta-Strategy Permutation Engine | 50 |
@@ -73,6 +69,7 @@
 | DB Sync: findtorontoevents.ca  torontoevent.net | 75 |
 | Deploy Battleground to FTP | 75 |
 | Deploy FindCryptoPairs to FTP | 75 |
+| Live Trading Monitor  Auto Refresh | 75 |
 
 ## Advisory findings (P2)
 
