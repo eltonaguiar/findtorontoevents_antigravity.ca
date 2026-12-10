@@ -155,3 +155,21 @@ both candidates for a later cleanup.
 
 Deviations from opencode's own design (and their exact undo steps) are catalogued in
 `updates/2026-12-10-opencode-upstream-gaps-and-deviations.md`.
+
+## Cross-check of the peer report (DESKTOP-081G9OH, COMS `notes/opencode/2026-12-10/1832z`)
+
+That note recommends flattening `mcp.servers` and concludes the hang is a config error plus a
+`readline()` wrapper. Re-tested every claim on this machine at 16:0x local:
+
+| Peer claim | Verdict | Evidence |
+|---|---|---|
+| `mcp.servers.browseros-neo` is wrongly nested; fix = flat map with `enabled: true` | **Wrong for V2** | `opencode mcp list` on 2.5.1 reports `✓ browse connected` and `✓ browseros-neo connected` with the current `mcp.servers` shape. The maintainer's ruling on #69763 says the same. Applying that "fix" would move the config back to the V1 layout. |
+| The fatal came from that config | **True, but it is a V1 error** | The 18:16:51Z fatal sits in the same log series as `service=server-proxy version=1.4.11` (17:55:40Z). 2.5.1 accepts the file: `opencode debug config` exits 0, zero invalid hits. |
+| It looks hung because a wrapper's `readline()` waits on open stdout | **Not applicable here** | There is no `oc` on PATH on this machine (`oc: command not found`); only `opencode` (npm shim → v2.5.1). The hang we measured was the run not exiting, and it is gone: exit 0, `step_finish`, zero `ECONNRESET`. |
+| `freellmapi/auto` router stall is a second stall source | **Not currently true** | `curl :31415/v1/models` → HTTP 401 in **1.6 ms**; a direct completion returned `ROUTER_OK` in 1.4 s; FreeLLMAPI processes at 306/87/55 MB. Earlier failures were the snapshot step, not the router. |
+
+**Net:** the peer's three mechanisms are consistent with the 1.4.11-era state (13:16 local), not
+with the machine after the 15:25 upgrade to 2.5.1. Their recommended config change would
+reintroduce the V1 layout and should not be applied. The one claim worth keeping in mind is the
+router dependency: if FreeLLMAPI ever does stall, every `freellmapi/*` run stalls with it —
+measured healthy here, not the cause of this outage.
