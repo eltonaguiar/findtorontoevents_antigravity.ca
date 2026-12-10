@@ -73,6 +73,18 @@
    ],
    "why": "PR #1858: a file that cannot be parsed creates a run with 0 jobs and no log, invisible to every log-based method",
    "validated_run": "48448867766"
+  },
+  {
+   "id": "audit-duplicates-report",
+   "path": "alpha_engine/mysql_trading_sync.py",
+   "must_contain": [
+    "def ghost_clusters(",
+    "def audit_duplicates(",
+    "--audit-duplicates"
+   ],
+   "why": "PR #1864: the /audit 'ghost rows' class (24,066 rows, 11 cohorts, two producers) had no way to be named; the soft-dedup key includes closed_date, so a pick re-closed on a later day becomes a new row. Adds a read-only cluster report without touching the key.",
+   "validated_run": null,
+   "validated_by": "PR #1864 (merged 2026-12-10) - py_compile plus a fake-cursor probe over ghost_clusters(); the SQL has not been executed against live MySQL from this host (no DB credentials)"
   }
  ]
 }
