@@ -138,7 +138,7 @@ jobs:
           REMOTE_BASE = os.environ.get("FTP_REMOTE_BASE", "")
 
           print(f" Connecting to {host}...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pwd)
           print(" Connected")
 
@@ -247,7 +247,7 @@ jobs:
               print("No updates/index.html, skipping")
               exit(0)
 
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pwd)
 
           remote_dir = "updates"

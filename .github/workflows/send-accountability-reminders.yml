@@ -62,7 +62,7 @@ jobs:
         if bot_token:
             new_keys["DISCORD_BOT_TOKEN"] = bot_token
 
-        ftp = ftplib.FTP(host)
+        ftp = ftplib.FTP(host, timeout=30)
         ftp.login(user, pw)
 
         for path in ["findtorontoevents.ca/fc/api", "findtorontoevents.ca/favcreators/api"]:
