@@ -54,6 +54,14 @@ jobs:
           print(" db_config.php written for torontoevent.net")
           PYEOF
 
+          # 2026-12-10: the generator falls back to PLACEHOLDER_USER / 'admin' / empty password when a secret is absent,
+          # and the deployed PHP then fatals (HTTP 500, 0 bytes - measured on rapid_signal_engine.php). Refuse to deploy
+          # a config that cannot authenticate instead of shipping one that crashes at runtime.
+          if grep -qE "PLACEHOLDER_|define\('DB_USER', ''\)|define\('DB_PASS', ''\)" rapid_validation/api/db_config.php; then
+            echo "::error title=rapid-validation::db_config.php contains a placeholder - TORONTOEVENT_DB_USER/TORONTOEVENT_DB_PASS is empty, so the deployed PHP would return HTTP 500"
+            exit 1
+          fi
+
       - name: Deploy PHP validation scripts to torontoevent.net
         # 2026-12-10: was continue-on-error: true with every curl ending in '|| true' and an unconditional
         # "Files deployed" echo, so a deploy that uploaded nothing still read as a success. Uploads now count
