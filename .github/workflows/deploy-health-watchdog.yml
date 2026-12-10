@@ -1,0 +1,57 @@
+# Watches the live-monitor endpoints and the credentials that feed them.
+#
+# 2026-12-10: the same production outage happened three times in one day — another actor
+# re-set TORONTOEVENT_DB_PASS to a 13-character value, the GoDaddy host answered
+# `error_code 1045`, and nothing noticed until the next deploy. The deploy probe runs
+# *after* the damage and only when someone deploys; this runs every 20 minutes regardless.
+#
+# Deliberately not touching the secret store: this repo is at the 100-secret cap, so
+# TORONTOEVENT_DB_* timestamps are read through the REST API with the existing GH_PAT.
+# If that PAT lacks secrets:read the drift half degrades to "unavailable" and the liveness
+# half still runs — a missing permission must never look like a rotation.
+name: Deploy Health Watchdog
+
+on:
+  schedule:
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            tools/deploy_health_watchdog.py
+            config/endpoint_watchdog_baseline.json
+          sparse-checkout-cone-mode: false
+
+      - name: Probe endpoints and secret timestamps
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          python3 tools/deploy_health_watchdog.py | tee /tmp/watchdog.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "## Deploy health"
+            echo '```'
+            cat /tmp/watchdog.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Baseline reminder
+        if: failure()
+        run: |
+          echo "If this failure was a *planned* rotation, re-run locally with --update-baseline"
+          echo "and commit config/endpoint_watchdog_baseline.json. If it was not planned, the value"
+          echo "that last worked is documented in updates/2026-12-10-torontoevent-live-monitor-500-instrumentation.md."
