@@ -112,6 +112,7 @@ class Workflow:
     or_true: int = 0
     gate_steps: List[str] = field(default_factory=list)
     silent_gate_steps: List[str] = field(default_factory=list)
+    acknowledged_gate_steps: List[str] = field(default_factory=list)
     has_timeout: bool = False
     job_timeouts: Dict[str, Optional[int]] = field(default_factory=dict)
     reusable_jobs: Set[str] = field(default_factory=set)   # jobs that `uses:` a reusable workflow
@@ -227,8 +228,17 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
                    and not TOLERANT_DECL_RE.search(label))
         if is_gate:
             wf.gate_steps.append(label)
-            if step.get("continue-on-error") in (True, "true") or "|| true" in run or "|| :" in run:
-                wf.silent_gate_steps.append(label)
+            _swallows = (step.get("continue-on-error") in (True, "true")
+                         or "|| true" in run or "|| :" in run)
+            if _swallows:
+                # 2026-12-10: a swallow can be COMPENSATED - `RESULT=$(curl ...) || true` followed by a
+                # python block that exits 1 when the body is empty or unparseable does fail the step.
+                # The author declares that inline with a `gate-compensated: <why>` comment, so the claim
+                # is auditable in the file rather than the rule inferring it or the finding being deleted.
+                if "gate-compensated:" in run:
+                    wf.acknowledged_gate_steps.append(label)
+                else:
+                    wf.silent_gate_steps.append(label)
         # artifact producers / consumers / push detection
         for m in ARTIFACT_RE.finditer(run):
             tok = m.group(1)
@@ -377,6 +387,11 @@ def q6_orphan_artifact(wfs: List[Workflow]) -> List[Dict[str, Any]]:
         if art not in consumed:
             out.append(_finding("Q6", ", ".join(sorted(names)), f"produced but never consumed: {art}"))
     return out
+
+
+def q7_acknowledged_count(wfs: List[Workflow]) -> int:
+    """Swallow-shaped gate steps whose author declared the compensating exit inline."""
+    return sum(len(wf.acknowledged_gate_steps) for wf in wfs)
 
 
 def q7_silent_failure(wfs: List[Workflow]) -> List[Dict[str, Any]]:
@@ -574,6 +589,9 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
         "by_rule": dict(sorted(by_rule.items())),
         "by_severity": dict(sorted(by_sev.items())),
         "blocking_violations": sum(1 for f in findings if f["severity"] in BLOCKING_SEVERITIES),
+        # Swallow-shaped gate steps whose author declared the compensating exit inline. Reported so an
+        # acknowledgement stays visible in the report instead of only removing a finding.
+        "q7_acknowledged": q7_acknowledged_count(wfs),
         "rules": {k: v for k, v in RULES.items()},
         "findings": findings,
         "scores": scores,
@@ -677,6 +695,35 @@ jobs:
           git add out.json
           git commit -m "report"
           git push
+"""
+
+UNACK_GATE_WF = """\
+name: unack-gate-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        run: |
+          RESULT=$(curl -s https://example.com) || true
+          echo "$RESULT"
+"""
+
+ACK_GATE_WF = """\
+name: ack-gate-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        run: |
+          # gate-compensated: curl || true is network-only; an empty body fails json.load and exits 1
+          RESULT=$(curl -s https://example.com) || true
+          echo "$RESULT" | python3 -c "import json,sys; json.load(sys.stdin)"
 """
 
 STAGE_ONLY_WF = """\
@@ -856,6 +903,11 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q7 an unacknowledged swallow in a gate-shaped step still fires":
+            len(q7_silent_failure([_wf_from_text(UNACK_GATE_WF, "unack")])) == 1,
+        "PIN Q7 a gate-compensated acknowledgement is not a silent gate":
+            (not q7_silent_failure([_wf_from_text(ACK_GATE_WF, "ack")])
+             and q7_acknowledged_count([_wf_from_text(ACK_GATE_WF, "ack")]) == 1),
         "PIN Q7 declared measurement is not a silent gate":
             not q7_silent_failure([_wf_from_text(MEASUREMENT_WF, "measurement")]),
     }
