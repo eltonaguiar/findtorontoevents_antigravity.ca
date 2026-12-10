@@ -46,6 +46,10 @@ regexes = [
   # Listed by exact value (not by path), so any NEW literal in any workflow still
   # trips the scan. TODO(owner): replace it with a rotated server-side token.
   '''cryptoscan2026''',
+  # actions/cache keys are not credentials. gitleaks' generic "key: <value>"
+  # heuristic flags them; list the exact key(s) rather than a broad pattern so a
+  # real credential on a `key:` line still trips the scan.
+  '''pip-walk-forward-py311-v1''',
 ]
 
 # Paths that should never trigger secret alerts.
