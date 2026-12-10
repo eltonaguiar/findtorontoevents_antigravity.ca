@@ -165,12 +165,27 @@ class VariationPortfolioBuilder:
 
         Returns adjusted pick or None if filtered out by confidence gate.
         """
-        confidence = pick.get("confidence", pick.get("score", pick.get("ml_score", 0.5)))
+        # 2026-12-10: `pick.get("confidence", fallback)` never used the fallback when the key existed
+        # with a null value, so a single pick with `"confidence": null` raised
+        # TypeError: '>' not supported between 'NoneType' and 'int' at the comparison below and took out
+        # the entire run (48451988614: 105 picks loaded, crash while building the FIRST variant, so no
+        # variation portfolio was produced at all). Treat an explicit null as absent.
+        confidence = pick.get("confidence")
+        if confidence is None:
+            confidence = pick.get("score")
+        if confidence is None:
+            confidence = pick.get("ml_score")
+        if confidence is None:
+            confidence = 0.5
         if isinstance(confidence, str):
             try:
                 confidence = float(confidence.strip("%")) / 100
             except (ValueError, TypeError):
-                confidence = 0.5
+                confidence = 0.5 if not confidence.strip("%") else 0.5
+        try:
+            confidence = float(confidence)
+        except (TypeError, ValueError):
+            confidence = 0.5
 
         # Normalize confidence to 0-1 range
         if confidence > 1:
@@ -183,9 +198,20 @@ class VariationPortfolioBuilder:
         adjusted = dict(pick)
 
         # Extract entry price (handle multiple field name conventions)
-        entry = float(pick.get("entryPrice", pick.get("entry_price", pick.get("entry", 0))))
-        base_tp = float(pick.get("targetPrice", pick.get("target_price", pick.get("tp", pick.get("take_profit", 0)))))
-        base_sl = float(pick.get("stopPrice", pick.get("stop_price", pick.get("sl", pick.get("stop_loss", 0)))))
+        # Same null-vs-default trap as confidence: a present-but-null price would raise in float().
+        def _price(*keys):
+            for k in keys:
+                v = pick.get(k)
+                if v is not None:
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        continue
+            return 0.0
+
+        entry = _price("entryPrice", "entry_price", "entry")
+        base_tp = _price("targetPrice", "target_price", "tp", "take_profit")
+        base_sl = _price("stopPrice", "stop_price", "sl", "stop_loss")
 
         if entry <= 0:
             return None
