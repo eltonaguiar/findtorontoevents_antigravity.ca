@@ -104,6 +104,7 @@ jobs:
           git add -A -- alpha_engine/data copy_trader_intel/data
           git diff --cached --quiet && echo "No changes" && exit 0
           git commit -m "Auto-update $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
+          pushed=0
           for i in 1 2 3 4 5; do
             # 2026-12-06: this used to be `git pull ... 2>/dev/null || { ... }`.
             # Bash runs the `||` group with errexit still ON, so the group's
@@ -128,8 +129,16 @@ jobs:
               git add -A -- alpha_engine/data copy_trader_intel/data 2>/dev/null || true
               timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
             fi
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "Push attempt $i failed, retrying..."
             sleep $((i * 3))
           done
+          # 2026-12-10: the loop above used to fall through. `bash safe_push.sh && break` left the
+          # for-loop's exit status equal to the last `sleep`, i.e. 0, so five failed pushes ended the
+          # step GREEN with the scan output never committed - the job reported success while the data
+          # the audit page reads was silently discarded. Same shape as PR #1854.
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error::push failed on all 5 attempts - the multi-asset scan output was NOT committed"
+            exit 1
+          fi
 
