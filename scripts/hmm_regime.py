@@ -13,9 +13,22 @@ import datetime
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from utils import post_to_api
-from config import API_BASE, ADMIN_KEY
+# 2026-12-10: no sys.path insert here - Python already puts a script's own directory on sys.path, and
+# an explicit insert put scripts/ at sys.path[0] for the whole pytest session (see scripts/utils.py).
+# 2026-12-10: a plain `from utils import` is not enough when this module is imported as
+# `scripts.hmm_regime`. pytest has usually already imported the repo-root `utils` package, so
+# `sys.modules['utils']` is the root one (a docstring-only module) and
+# `from utils import post_to_api` raised
+#   ImportError: cannot import name 'post_to_api' from 'utils' (.../utils/__init__.py)
+# aborting collection for the whole gate. The relative import resolves against this package and
+# is immune to whatever `utils`/`config` already live in sys.modules; the absolute form stays as
+# the fallback for `python scripts/hmm_regime.py`, where there is no package context.
+try:
+    from .utils import post_to_api, call_api
+    from .config import API_BASE, ADMIN_KEY
+except ImportError:
+    from utils import post_to_api, call_api
+    from config import API_BASE, ADMIN_KEY
 
 def fetch_data(ticker, period='1y'):
     data = yf.download(ticker, period=period, progress=False)
@@ -67,16 +80,46 @@ def detect_regime():
     return regime, float(spy_rets[-1][0]), vix_current, confidence
 
 def insert_regime(regime, spy_ret, vix_value, confidence):
-    """Send HMM results to API (ingest_regime)."""
+    """Send HMM results to API (ingest_regime).
+
+    2026-12-10: this posted a FLAT payload (date/hmm_regime/hmm_confidence/vix_level) and
+    the endpoint answered {"ok": false, "error": "Missing market data"} on every run - the
+    HMM regime was never written, while worldclass-intelligence reported success. The API
+    expects the regime object it serves back from get_regime:
+
+        {"market": {"hmm_regime": ..., "hmm_confidence": ..., "hurst": ..., ...},
+         "macro":  {"vix_level": ...}}
+
+    Verified live 2026-12-10: POSTing {"market": {...current values...}} returns
+    {"ok": true, "regime": "bull", "composite": 68, ...}. Sending only our two fields
+    would blank the rest, so read the current regime first and merge into it.
+    """
     now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    result = post_to_api('ingest_regime', {
-        'date': now,
-        'hmm_regime': regime,
-        'hmm_confidence': confidence,
-        'vix_level': vix_value,
-        'created_at': now,
-    })
-    return result
+
+    current = {}
+    try:
+        fetched = call_api('get_regime')
+        if isinstance(fetched, dict) and fetched.get('ok'):
+            current = fetched.get('regime') or {}
+    except Exception:
+        current = {}
+
+    market = dict(current.get('market') or {})
+    market['hmm_regime'] = regime
+    market['hmm_confidence'] = confidence
+
+    macro = dict(current.get('macro') or {})
+    if vix_value is not None:
+        macro['vix_level'] = vix_value
+
+    payload = {
+        'market': market,
+        'macro': macro,
+        'source': 'hmm_regime',
+        'computed_at': now,
+        'spy_return': spy_ret,
+    }
+    return post_to_api('ingest_regime', payload)
 
 if __name__ == '__main__':
     regime, spy_ret, vix_value, confidence = detect_regime()

@@ -95,14 +95,11 @@ def fetch_funding(symbol: str) -> dict:
         except (KeyError, ValueError, IndexError):
             pass
 
-    # Binance mirror fallback
-    if 'binance' not in rates:
-        data = _safe_get(f"https://fapi.binance.us/fapi/v1/fundingRate?symbol={binance_sym}&limit=1")
-        if data and isinstance(data, list) and data:
-            try:
-                rates['binance'] = float(data[0]['fundingRate'])
-            except (KeyError, ValueError, IndexError):
-                pass
+    # 2026-12-10: the Binance mirror fallback was fapi.binance.us, which returns NXDOMAIN
+    # from public resolvers - it has never been able to serve a fallback. Binance's numbered
+    # mirrors (fapi1..fapi4) answer HTTP 202 with an empty body for this endpoint, so they
+    # are not drop-in replacements either. Removed: when the primary fails, funding simply
+    # comes from the other venues below instead of from a host that cannot answer.
 
     # OKX
     data = _safe_get(f"https://www.okx.com/api/v5/public/funding-rate?instId={okx_sym}")
