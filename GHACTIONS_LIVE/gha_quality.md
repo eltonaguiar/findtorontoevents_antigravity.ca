@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 418 (parse errors: 0)
-- aggregate score: 95.6/100
+- workflows scanned: 421 (parse errors: 0)
+- aggregate score: 96.7/100
 - blocking violations: 52
 - runtime signals merged: True
 
@@ -83,17 +83,17 @@
 | Workflow | Score |
 |---|---|
 | Deals & Freebies  Verify & Refresh | 0 |
-| Daily Picks Snapshot  Crypto, Forex & Stocks | 15 |
-| Cross-System Signal Aggregator | 38 |
+| Daily Picks Snapshot  Crypto, Forex & Stocks | 25 |
+| Cross-System Signal Aggregator | 48 |
 | A/B Analysis + Zero-PnL Audit | 50 |
 | Meta-Strategy Permutation Engine | 50 |
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
-| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 62 |
-| [torontoevent.net] Deploy Rise of the Claw | 62 |
-| Claude Code Gainer ML Tracker | 65 |
+| Meme Coin Scanner v2  Fixed & Monitored | 62 |
 | Verified pilot daily | 70 |
-| Meme Coin Scanner v2  Fixed & Monitored | 72 |
+| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
+| [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
+| Claude Code Gainer ML Tracker | 75 |
 | Daily Miracle DayTrades Scan | 75 |
 | DB Sync: findtorontoevents.ca  torontoevent.net | 75 |
 | Deploy Battleground to FTP | 75 |
@@ -115,7 +115,7 @@
 - Q1 (repo): 8 workflows share cron minute :20
 - Q1 (repo): 3 workflows share cron minute :21
 - Q1 (repo): 7 workflows share cron minute :22
-- Q1 (repo): 7 workflows share cron minute :23
+- Q1 (repo): 8 workflows share cron minute :23
 - Q1 (repo): 5 workflows share cron minute :24
 - Q1 (repo): 6 workflows share cron minute :25
 - Q1 (repo): 5 workflows share cron minute :26
