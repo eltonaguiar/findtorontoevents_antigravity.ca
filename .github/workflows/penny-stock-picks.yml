@@ -13,6 +13,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+
 jobs:
   penny-picks:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -37,7 +43,7 @@ jobs:
       - name: Run penny stock picks engine
         env:
           PENNY_API_BASE: https://findtorontoevents.ca/findstocks/portfolio2/api
-          PENNY_ADMIN_KEY: livetrader2026
+          PENNY_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
         run: |
           cd scripts
           python penny_stock_picks.py
@@ -78,7 +84,7 @@ jobs:
       - name: Track active picks
         env:
           PENNY_API_BASE: https://findtorontoevents.ca/findstocks/portfolio2/api
-          PENNY_ADMIN_KEY: livetrader2026
+          PENNY_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
         run: |
           python -c "
           import requests, yfinance as yf, json, time
@@ -129,7 +135,7 @@ jobs:
           if updates:
               try:
                   r = requests.post(
-                      f'{API_BASE}/penny_stock_picks.php?action=track&key=livetrader2026',
+                      f"{API_BASE}/penny_stock_picks.php?action=track&key={__import__('os').environ['SM_ADMIN_KEY']}",
                       json={'updates': updates},
                       headers=HEADERS,
                       timeout=30

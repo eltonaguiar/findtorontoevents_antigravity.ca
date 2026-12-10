@@ -37,6 +37,12 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+
 jobs:
   odds-refresh:
     # Playwright Betway step -> chromium is unsupported on ubuntu 26.04; pin the
@@ -78,7 +84,7 @@ jobs:
       continue-on-error: false
       run: |
         echo "=== Fetching odds from The Odds API ==="
-        if ! RESULT=$(curl -sS --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=livetrader2026&budget_safe=1"); then
+        if ! RESULT=$(curl -sS --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=$SM_ADMIN_KEY&budget_safe=1"); then
           echo "::error title=odds fetch failed::sports_odds.php is unreachable"
           exit 1
         fi
@@ -106,7 +112,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing value bets (all sports) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=4") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=4") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -127,7 +133,7 @@ jobs:
       run: |
         # NBA playoff markets are highly efficient — lower EV threshold surfaces real value.
         echo "=== Analyzing NBA value bets (min_ev=1.5) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=1.5&sport=basketball_nba") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=1.5&sport=basketball_nba") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -147,7 +153,7 @@ jobs:
       run: |
         # NHL playoff markets are highly efficient — lower EV threshold surfaces real value.
         echo "=== Analyzing NHL value bets (min_ev=1.5) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=1.5&sport=icehockey_nhl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=1.5&sport=icehockey_nhl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -168,7 +174,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing NFL value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=americanfootball_nfl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=americanfootball_nfl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -184,7 +190,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing MLB value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=baseball_mlb") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=baseball_mlb") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -200,7 +206,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing NCAAB value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=basketball_ncaab") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=basketball_ncaab") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -216,7 +222,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing NCAAF value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=americanfootball_ncaaf") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=americanfootball_ncaaf") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -232,7 +238,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing CFL value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=americanfootball_cfl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=americanfootball_cfl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -250,7 +256,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing PWHL value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=icehockey_pwhl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=icehockey_pwhl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -268,7 +274,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing IPL Cricket value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=cricket_india_ipl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=cricket_india_ipl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -522,7 +528,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Daily Picks Snapshot ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=daily_picks&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=daily_picks&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -540,7 +546,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Auto-placing top value bets ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=auto_place&key=livetrader2026&min_ev=4.0&max_bets=5") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=auto_place&key=$SM_ADMIN_KEY&min_ev=4.0&max_bets=5") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -561,7 +567,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Settling completed bets ==="
-        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle&key=livetrader2026&stale_days=21") || true
+        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle&key=$SM_ADMIN_KEY&stale_days=21") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -581,7 +587,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Score-based settlement (settle_by_scores, days_from=3, lookback_days=30) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle_by_scores&key=livetrader2026&days_from=3&lookback_days=30") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle_by_scores&key=$SM_ADMIN_KEY&days_from=3&lookback_days=30") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -599,7 +605,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Settling daily picks (lookback_days=30) ==="
-        RESULT=$(curl -s --max-time 90 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=settle_picks&key=livetrader2026&lookback_days=30&days_from=3") || true
+        RESULT=$(curl -s --max-time 90 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=settle_picks&key=$SM_ADMIN_KEY&lookback_days=30&days_from=3") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
