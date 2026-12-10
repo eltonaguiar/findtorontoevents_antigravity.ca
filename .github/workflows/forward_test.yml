@@ -84,15 +84,20 @@ jobs:
 
         import os
         with open(files[-1]) as f:
-            results = json.load(f)
+            payload = json.load(f)
 
-        # Check fail conditions
+        # Check fail conditions. The results file is an envelope
+        # ({test_date, symbols_tested, results: {<strategy>: {...}}}) and each
+        # strategy row carries win_rate_pct (0-100), not win_rate. Iterating the
+        # envelope read win_rate off the `results` dict itself and always
+        # reported "results: WR 0.0%" (fixed 2026-12-10).
+        results = payload.get('results', payload) if isinstance(payload, dict) else {}
         failed = []
         for strategy, data in results.items():
-            if not isinstance(data, dict):
+            if not isinstance(data, dict) or 'win_rate_pct' not in data:
                 continue
-            if data.get('win_rate', 0) < 0.45:
-                failed.append(f'{strategy}: WR {data.get(\"win_rate\", 0):.1%} < 45%')
+            if data.get('win_rate_pct', 100) < 45:
+                failed.append(f'{strategy}: WR {data.get(\"win_rate_pct\", 0):.1f}% < 45%')
             if data.get('profit_factor', 999) < 1.0:
                 failed.append(f'{strategy}: PF {data.get(\"profit_factor\", 0):.2f} < 1.0')
             if data.get('drawdown', 0) > 0.20:
