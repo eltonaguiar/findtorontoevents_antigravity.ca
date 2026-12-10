@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 421 (parse errors: 0)
-- aggregate score: 98.9/100
+- workflows scanned: 422 (parse errors: 0)
+- aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 25 |
+| Q10 | dead-schedule | P2 | 24 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -32,20 +32,20 @@ _None._
 | Workflow | Score |
 |---|---|
 | Verified pilot daily | 82 |
-| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 84 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Blacklist Reconciler (cross-check vs live systems) | 90 |
-| CI Tests | 90 |
-| Deals & Freebies  Verify & Refresh | 90 |
 | DNA Genome Daily Pipeline | 90 |
-| [torontoevent.net] Deploy Competition to Live Site | 90 |
-| Workflow lint (actionlint) | 90 |
+| Tribunal Runtime Gate | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
 | Hourly Master Picks to Discord | 91 |
 | Prediction Market Agents | 91 |
+| Spike Scanner | 91 |
+| 2hour-challenge | 94 |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
+| ALPHA ENGINE Gainer Capture (15min) | 94 |
 
 ## Advisory findings (P2)
 
