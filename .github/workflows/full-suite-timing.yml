@@ -74,6 +74,13 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install test dependencies
         # Same install as the guards workflow, for the same reason: a module that
         # imports a missing dependency at module scope aborts the whole session
