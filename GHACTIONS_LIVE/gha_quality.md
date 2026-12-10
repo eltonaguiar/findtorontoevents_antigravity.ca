@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 98.0/100
-- blocking violations: 8
+- aggregate score: 98.1/100
+- blocking violations: 7
 - runtime signals merged: True
 
 ## Findings by rule
@@ -15,7 +15,7 @@
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 163 |
-| Q7 | silent-failure | P0 | 1 |
+| Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
 | Q10 | dead-schedule | P2 | 25 |
@@ -34,7 +34,6 @@
 | Q3 | [torontoevent.net] Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
 | Q3 | Weekly Strategy Scorecard | pushes to the repo but declares no `permissions:` |
 | Q5 | (repo) | 2 workflows write tmp/audit/result.json |
-| Q7 | Daily Miracle DayTrades Scan | gate-shaped step swallows failure: Verify miracle dashboard |
 
 ## Lowest-scoring workflows
 
@@ -44,7 +43,6 @@
 | Cross-System Signal Aggregator | 73 |
 | Regime Terminal  HMM Live Scanner | 73 |
 | Claude Code Gainer ML Tracker | 75 |
-| Daily Miracle DayTrades Scan | 75 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 82 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 84 |
 | ALPHA ENGINE - Live Autonomous Scanner | 85 |
@@ -55,6 +53,7 @@
 | Overnight Mutations | 87 |
 | [torontoevent.net] Run Backtests & Deploy Dashboards | 87 |
 | Weekly Strategy Scorecard | 87 |
+| Hourly Master Picks to Discord | 88 |
 
 ## Advisory findings (P2)
 
