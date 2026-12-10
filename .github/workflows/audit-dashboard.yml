@@ -1507,8 +1507,22 @@ jobs:
                   if not local_file.is_file():
                       continue
                   rel = local_file.relative_to(root)
-                  if not upload_all and rel.parts and rel.parts[0].startswith("run_"):
-                      run_date = rel.parts[0][4:14]
+                  # 2026-12-10: the run directory is NOT always the first path
+                  # component. The tree is
+                  #   research/asset_class/<class>/run_<date>T.../<file>
+                  # so rel.parts[0] is an asset class ("crypto", "equity", ...)
+                  # and the old `rel.parts[0].startswith("run_")` test never
+                  # matched it: every historical run (460 run dirs back to
+                  # 2026-05-11, 3220 files) was re-uploaded to all three hosts
+                  # every hour. The deploy log printed the proof on every run —
+                  # `uploaded=3220 skipped_old=0` — and 3220 of ~3620 files per
+                  # target per hour is where the FTP step's 34-51 min went
+                  # (run 48471564556 spent 1951s in the step and failed when
+                  # findtorontoevents.ca's session timed out mid-tree).
+                  # Match the run dir anywhere in the DIRECTORY part of the path.
+                  run_dir = next((p for p in rel.parts[:-1] if p.startswith("run_")), None)
+                  if not upload_all and run_dir and len(run_dir) >= 14:
+                      run_date = run_dir[4:14]
                       if len(run_date) == 10 and run_date[4] == "-" and run_date < cutoff_date:
                           skipped_old += 1
                           continue
@@ -1685,13 +1699,30 @@ jobs:
                   print(f"  [{label}] KIMI genome deploy failed (non-fatal): {e}")
 
               # all-dashboards.html -> investments/
+              # 2026-12-10: guarded like every other optional page above. This
+              # cwd was the only unguarded command after the optional research
+              # and KIMI sections, so when one of those hit the 300s socket
+              # timeout the dead session made THIS cwd raise and the whole
+              # target was reported as "did not publish this run's payload" —
+              # even though the payload had already been published and
+              # size-verified by the priority pass (run 48471564556: 2/3 OK,
+              # findtorontoevents.ca FAILED on
+              # `OSError: cannot read from timed out object`).
               dash = Path("investments/all-dashboards.html")
               if dash.exists():
-                  ftp.cwd(f"/{SITE_ROOT}")
-                  ensure_dir(ftp, "investments")
-                  ftp_upload(ftp, str(dash), f"/{SITE_ROOT}/investments", "all-dashboards.html", label)
+                  try:
+                      ftp.cwd(f"/{SITE_ROOT}")
+                      ensure_dir(ftp, "investments")
+                      ftp_upload(ftp, str(dash), f"/{SITE_ROOT}/investments", "all-dashboards.html", label)
+                  except Exception as e:
+                      print(f"  [{label}] all-dashboards.html deploy failed (non-fatal): {e}")
 
-              ftp.quit()
+              try:
+                  ftp.quit()
+              except Exception:
+                  # 2026-12-10: a timed-out session makes quit() raise too; the
+                  # uploads above already decided this target's verdict.
+                  print(f"  [{label}] FTP quit failed (non-fatal): session already dropped")
               return f"{label}: OK"
 
           def deploy_torontoevent_net(status):
@@ -1827,14 +1858,25 @@ jobs:
               except Exception as e:
                   print(f"  [{label}] research artifact deploy failed (non-fatal): {e}")
 
-              # all-dashboards.html -> investments/
+              # all-dashboards.html -> investments/ (optional page: non-fatal,
+              # guarded so a dead session cannot fail a target whose payload
+              # already published — see the 2026-12-10 note in
+              # deploy_findtorontoevents)
               dash = Path("investments/all-dashboards.html")
               if dash.exists():
-                  ftp.cwd("/")
-                  ensure_dir(ftp, "investments")
-                  ftp_upload(ftp, str(dash), "/investments", "all-dashboards.html", label)
+                  try:
+                      ftp.cwd("/")
+                      ensure_dir(ftp, "investments")
+                      ftp_upload(ftp, str(dash), "/investments", "all-dashboards.html", label)
+                  except Exception as e:
+                      print(f"  [{label}] all-dashboards.html deploy failed (non-fatal): {e}")
 
-              ftp.quit()
+              try:
+                  ftp.quit()
+              except Exception:
+                  # 2026-12-10: a timed-out session makes quit() raise too; the
+                  # uploads above already decided this target's verdict.
+                  print(f"  [{label}] FTP quit failed (non-fatal): session already dropped")
               return f"{label}: OK"
 
           def deploy_tdotevent_ca(status):
@@ -1961,7 +2003,12 @@ jobs:
               except Exception as e:
                   print(f"  [{label}] ml_gatekeeper data deploy failed (non-fatal): {e}")
 
-              ftp.quit()
+              try:
+                  ftp.quit()
+              except Exception:
+                  # 2026-12-10: a timed-out session makes quit() raise too; the
+                  # uploads above already decided this target's verdict.
+                  print(f"  [{label}] FTP quit failed (non-fatal): session already dropped")
               return f"{label}: OK"
 
           # ---------------------------------------------------------------------------
