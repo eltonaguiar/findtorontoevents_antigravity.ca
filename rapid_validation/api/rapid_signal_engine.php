@@ -85,6 +85,7 @@ switch ($action) {
         $rankings = array('promoted' => 0, 'testing' => 0, 'eliminated' => 0);
         $total_signals = 0;
         $closed_signals = 0;
+        $last_updated = null;
         
         if ($conn) {
             $result = mysqli_query($conn, "SELECT rank, COUNT(*) as count FROM rapid_strategy_stats GROUP BY rank");
@@ -101,6 +102,28 @@ switch ($action) {
                 $total_signals = (int)$total_row['total'];
             }
             
+            // Report when the engine last wrote anything. The workflow's freshness
+            // check reads `last_updated` and fails on Never/empty; until 2026-12-10 the
+            // status action never returned the key at all, so a healthy engine still
+            // failed that check. Deliberately DB-derived (never date('now')), so an
+            // idle engine still reports its real age instead of looking fresh.
+            $lu = mysqli_query($conn, "SELECT MAX(last_updated) AS lu FROM rapid_strategy_stats");
+            if ($lu) {
+                $lu_row = mysqli_fetch_assoc($lu);
+                if ($lu_row && !empty($lu_row['lu'])) {
+                    $last_updated = $lu_row['lu'];
+                }
+            }
+            if ($last_updated === null) {
+                $lu2 = mysqli_query($conn, "SELECT MAX(created_at) AS lu FROM rapid_signals");
+                if ($lu2) {
+                    $lu2_row = mysqli_fetch_assoc($lu2);
+                    if ($lu2_row && !empty($lu2_row['lu'])) {
+                        $last_updated = $lu2_row['lu'];
+                    }
+                }
+            }
+
             // Get closed signals
             $closed_result = mysqli_query($conn, "SELECT COUNT(*) as closed FROM rapid_signals WHERE status = 'closed'");
             if ($closed_result) {
@@ -120,6 +143,7 @@ switch ($action) {
                 'total' => $total_signals,
                 'closed' => $closed_signals
             ),
+            'last_updated' => $last_updated,
             'timestamp' => date('Y-m-d H:i:s')
         ));
         break;
