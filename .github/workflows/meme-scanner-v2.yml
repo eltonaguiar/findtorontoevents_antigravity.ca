@@ -98,6 +98,7 @@ jobs:
     
     # Step 2: Scan meme coins
     - name: Scan meme coins
+      id: scan
       if: github.event.schedule == '7 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
       run: |
         echo "=== Meme Coin Scanner v2 (Fixed) ==="
@@ -218,6 +219,8 @@ jobs:
       if: always()
       env:
         TRIGGER: ${{ github.event.schedule }}
+      env:
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
       run: |
         echo ""
         echo "=== Meme Scanner Statistics ==="
@@ -241,26 +244,38 @@ jobs:
                 print(f\" Total Scans: {s.get('total_scans',0)}\")
                 print(f\" Version: {s.get('scanner_version','unknown')}\")
                 
-                # Data freshness indicator
-                freshness = s.get('data_freshness','unknown')
+                # Data freshness indicator - rewritten 2026-12-10.
+                # The DEPLOYED meme_scanner.php emits neither data_freshness nor scanner_version (verified against the live
+                # endpoint: both keys are absent, so .get() returned None and this check could never pass). Derive freshness
+                # from last_scan, which the API does emit.
+                freshness = s.get('data_freshness')
+                if not freshness and s.get('last_scan'):
+                    try:
+                        _ls = datetime.strptime(str(s['last_scan']), '%Y-%m-%d %H:%M:%S')
+                        _mins = (datetime.utcnow() - _ls).total_seconds() / 60.0
+                        freshness = 'fresh' if _mins <= 90 else ('stale' if _mins <= 180 else 'critical')
+                        print(' Data Age: %.0f min since last_scan (API emits no data_freshness; derived)' % _mins)
+                    except Exception as _e:
+                        print(' Could not parse last_scan: %s' % _e)
                 if freshness == 'fresh':
                     print(' Data Freshness: FRESH')
                 elif freshness == 'stale':
                     print('  Data Freshness: STALE')
                 else:
-                    print(' Data Freshness: CRITICAL')
+                    print(' Data Freshness: CRITICAL/UNKNOWN')
                 if freshness != 'fresh':
                     import os as _os
-                    _trigger = _os.environ.get('TRIGGER', '') or ''
-                    if _trigger.startswith('6-59/10'):
-                        # This run scanned, so stale stats are its own result: fail.
-                        print('::error:: data_freshness is not fresh - the scanner is not updating')
+                    # The scan step's own outcome says whether THIS run scanned - not the cron string. The previous version
+                    # tested the trigger against '6-59/10'; when the cron changed to '7 * * * *' that test silently stopped
+                    # matching and the assertion went quiet.
+                    _scan = _os.environ.get('SCAN_OUTCOME', '') or ''
+                    if _scan == 'success':
+                        print('::error title=scan succeeded but the ledger did not advance::'
+                              'Scan meme coins completed but last_scan/total_signals did not move - '
+                              'the scan is writing nothing the stats endpoint can see')
                         sys.exit(1)
-                    # Deploy/health/resolve/dispatch runs do not scan; they cannot freshen the data,
-                    # so staleness is a warning here, not this run's failure.
-                    print(f'::warning title=meme scanner data stale::data_freshness is {freshness}; '
-                          f'not failing this run (trigger={_trigger or "workflow_dispatch"}), which does not scan')
-                
+                    print('::warning title=meme scanner data stale::data_freshness=' + str(freshness) + '; '
+                          'not failing this run (scan step ' + (_scan or 'did not run') + ')')
                 if s.get('last_scan'):
                     print(f\" Last Scan: {s.get('last_scan')}\")
             else:
