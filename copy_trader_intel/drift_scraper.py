@@ -8,8 +8,13 @@ then generates copy-trader picks from their positions.
 
 NO API KEY NEEDED -- Drift DLOB APIs are fully public and free.
 
-DLOB Server Endpoints (VERIFIED WORKING 2026-03-19):
-  Base: https://dlob.drift.trade
+DLOB Server Endpoints (VERIFIED WORKING 2026-12-10):
+  Base: https://dlob.velocity.exchange
+        Drift rebranded to Velocity; dlob.drift.trade no longer resolves (NXDOMAIN) and
+        docs.drift.trade now redirects to docs.velocity.exchange. The endpoints and their
+        query parameters are unchanged - /l2, /l3, /topMakers all still accept
+        marketIndex + marketType. Verified live 2026-12-10: /l2 200 in 0.13s with bids,
+        /l3 200 with maker+orderId, /topMakers 200 returning maker pubkeys.
   L2:   GET /l2?marketIndex={i}&marketType=perp
   L3:   GET /l3?marketIndex={i}&marketType=perp
   Top:  GET /topMakers?marketIndex={i}&marketType=perp&side={bid|ask}&limit=N
@@ -47,7 +52,7 @@ if sys.platform == "win32":
     sys.stderr = open(sys.stderr.fileno(), mode='w', encoding='utf-8', closefd=False, errors='replace')
 
 # -- Configuration --
-DLOB_BASE = "https://dlob.drift.trade"
+DLOB_BASE = "https://dlob.velocity.exchange"
 
 DATA_DIR = Path(__file__).parent / "data"
 DATA_DIR.mkdir(exist_ok=True)
