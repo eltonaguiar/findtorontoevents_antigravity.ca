@@ -686,6 +686,12 @@ def generate_picks(ranked_coins, threshold=0.5, max_picks=10, regime_info=None):
             print(f"[v1.5] RELATIVE RANKING: {len(candidates)} picks above floor {RELATIVE_RANKING_FLOOR}")
             buy_threshold = RELATIVE_RANKING_FLOOR  # Use floor as effective threshold
         else:
+            top_p = max((c["pump_probability"] for c in ranked_coins), default=0.0)
+            print(
+                f"::warning title=claude-gainer book stays empty::nothing reached the sell threshold "
+                f"{sell_threshold:.2f} or the relative floor {RELATIVE_RANKING_FLOOR:.2f}; the highest "
+                f"probability across {len(ranked_coins)} ranked coins was {top_p:.3f}"
+            )
             return []
 
     all_probs = [c["pump_probability"] for c in ranked_coins]
@@ -1276,12 +1282,27 @@ def run_scan(top_n=200, threshold=None, max_picks=10, send_alerts=True, kline_ba
     new_picks = [p for p in picks if p["symbol"] not in active_symbols]
     all_picks = existing_picks + new_picks
 
+    # Why the book is empty must be readable from the file itself: a successful
+    # run with 0 picks is indistinguishable from a healthy one otherwise.
+    top_prob = max((c["pump_probability"] for c in ranked), default=0.0) if ranked else 0.0
+    empty_reason = None
+    if not new_picks and ranked and top_prob < RELATIVE_RANKING_FLOOR:
+        empty_reason = (
+            f"all {len(ranked)} ranked coins below the relative floor "
+            f"{RELATIVE_RANKING_FLOOR:.2f} (highest {top_prob:.3f}) - the threshold is above the "
+            f"model's attainable range, so no scan can produce a pick until one of them changes"
+        )
+        print(f"::warning title=claude-gainer empty book::{empty_reason}")
+
     picks_data = {
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "scanner_version": "3.1.0-v1.4",
         "total_active": sum(1 for p in all_picks if p.get("status") == "ACTIVE"),
         "total_resolved": sum(1 for p in all_picks if p.get("status") != "ACTIVE"),
         "picks": all_picks,
+        "top_probability": round(top_prob, 4),
+        "relative_floor": RELATIVE_RANKING_FLOOR,
+        "empty_reason": empty_reason,
     }
     with open(LIVE_PICKS_FILE, "w") as f:
         json.dump(picks_data, f, indent=2)
