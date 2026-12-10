@@ -9109,6 +9109,77 @@ def _is_non_crypto_test_harness(src: str, strat: str) -> bool:
 # ── Data collectors ──
 
 
+# ── active_raw window (2026-12-10) ───────────────────────────────────────────
+# picks.active_raw is the "Show All Picks" tile's pre-gate, pre-expiry pool. That
+# intent is preserved here, but the pool itself was unbounded: every expired row the
+# source files still carried came along, so the live payload on 2026-12-10 held
+# 4,897 rows of which 3,561 were expired and the oldest dated back 283 days to
+# 2026-02-20. A field documented as the active pool that is 73% dead rows nine months
+# deep misleads any consumer that treats it as "active".
+#
+# Rule: keep every non-terminal row regardless of age (that is the diagnostic value —
+# gate rejects and freshly-stale picks must stay visible), and keep terminal rows only
+# while they are inside the window. Rows whose date cannot be parsed are kept: dropping
+# them would silently hide picks, which is worse than keeping one stale row.
+_ACTIVE_RAW_MAX_AGE_DAYS_DEFAULT = 30
+
+_ACTIVE_RAW_TERMINAL_STATUSES = frozenset(
+    {"expired", "closed", "tp_hit", "sl_hit", "won", "lost", "cancelled", "canceled"}
+)
+
+
+def _active_raw_max_age_days() -> float:
+    """Window for terminal rows in picks.active_raw; ACTIVE_RAW_MAX_AGE_DAYS overrides."""
+    raw = os.environ.get("ACTIVE_RAW_MAX_AGE_DAYS", "")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return float(_ACTIVE_RAW_MAX_AGE_DAYS_DEFAULT)
+    return value if value > 0 else float(_ACTIVE_RAW_MAX_AGE_DAYS_DEFAULT)
+
+
+def _active_raw_pick_timestamp(pick):
+    """Best-effort datetime for a pick, or None when it has no usable date."""
+    for key in ("timestamp", "entry_time", "created_at", "closed_at", "detected_at"):
+        value = pick.get(key)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        text = value.strip().replace("Z", "+00:00")
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            try:
+                parsed = datetime.strptime(text[:10], "%Y-%m-%d")
+            except ValueError:
+                continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed
+    return None
+
+
+def _bound_active_raw(rows, max_age_days=None, now=None):
+    """Trim terminal rows older than the window out of the active_raw pool."""
+    if not rows:
+        return []
+    if max_age_days is None:
+        max_age_days = _active_raw_max_age_days()
+    if now is None:
+        now = datetime.now(timezone.utc)
+    kept = []
+    for row in rows:
+        if not isinstance(row, dict):
+            kept.append(row)
+            continue
+        if str(row.get("status", "")).strip().lower() not in _ACTIVE_RAW_TERMINAL_STATUSES:
+            kept.append(row)
+            continue
+        stamp = _active_raw_pick_timestamp(row)
+        if stamp is None or (now - stamp).days <= max_age_days:
+            kept.append(row)
+    return kept
+
+
 def collect_all_picks():
     """Read all JSON pick sources.
 
@@ -17942,7 +18013,7 @@ def generate():
         # Store raw pool (pre-expiry, pre-gate — all picks incl. expired + gate
         # rejects) for the Show All Picks toggle.
         payload["picks"]["active_raw"] = sorted(
-            list(_active_raw_snapshot),
+            _bound_active_raw(list(_active_raw_snapshot)),
             key=lambda x: _float(x.get("score", 0)),
             reverse=True,
         )
