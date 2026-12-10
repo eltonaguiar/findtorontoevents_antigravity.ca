@@ -74,6 +74,38 @@ def post_to_api(action, data):
     else:
         url = f"{API_BASE}/smart_money.php?action={action}&key={ADMIN_KEY}"
 
+    # 2026-12-10: regime.php replaces the `market`/`macro` objects with exactly what it receives and
+    # rejects a body with no `market` at all - HTTP 400 {"ok": false, "error": "Missing market data"}.
+    # Eight scripts posted a FLAT payload (hmm_regime, congress_tracker, cusum_detector,
+    # finbert_sentiment, hyperparam_optimizer, options_flow, regime_detector,
+    # transfer_entropy_analyzer), so their regime writes were rejected on every run inside jobs that
+    # reported success. hmm_regime was fixed individually; normalising here fixes the rest and any
+    # future caller. The merge mirrors hmm_regime: a bare wrap would blank the other market fields,
+    # because the server replaces the object rather than patching it.
+    if action == 'ingest_regime' and isinstance(data, dict) and 'market' not in data:
+        flat = dict(data)
+        current = {}
+        try:
+            fetched = call_api('get_regime')
+            if isinstance(fetched, dict) and fetched.get('ok'):
+                current = fetched.get('regime') or {}
+        except Exception as exc:
+            logger.warning("ingest_regime: could not read current regime to merge (%s); posting a bare wrap", exc)
+        market = dict(current.get('market') or {})
+        macro = dict(current.get('macro') or {})
+        for key, value in flat.items():
+            if key in ('vix_level', 'vix'):
+                macro['vix_level'] = value
+            else:
+                market[key] = value
+        flat = {'market': market}
+        if macro:
+            flat['macro'] = macro
+        logger.warning(
+            "POST ingest_regime received a flat payload; wrapped it as {'market': ...} "
+            "(the endpoint requires that shape) - fix the caller to post the nested object directly")
+        data = flat
+
     try:
         resp = requests.post(url, json=data, headers=API_HEADERS, timeout=60)
         result = resp.json()
