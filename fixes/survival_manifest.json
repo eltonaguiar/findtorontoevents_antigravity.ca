@@ -159,6 +159,17 @@
    "why": "PR for wakeup 293: Q7 flagged `RESULT=$(curl ...) || true` in a gate-shaped step even when the following python exits 1 on an empty body. Authors now declare the compensating exit inline with 'gate-compensated: <why>'; the count is reported so the acknowledgement stays visible.",
    "validated_run": null,
    "validated_by": "self-test (unacknowledged swallow still fires; acknowledged one is silent and counted) plus --check 0 NEW of 28 before the baseline was tightened 34 -> 28"
+  },
+  {
+   "id": "closed-picks-provenance-handoff",
+   "path": "alpha_engine/active_picks_sync.py",
+   "must_contain": [
+    "\"source_system\": pick.get(\"source_system\")",
+    "\"source_system\": t.get(\"source_system\")"
+   ],
+   "why": "compute_verdict and append_to_closed_picks_json both dropped source_system, so 89.62% of the closed ledger read as provenance-less and pick-data-quality-gate could not be enforced. A test proves both handoffs.",
+   "validated_run": null,
+   "validated_by": "tests/test_active_picks_sync_provenance.py - 3 passed with the fix, 3 failed with KeyError when the handoffs are stripped; related suite 61 passed"
   }
  ]
 }
