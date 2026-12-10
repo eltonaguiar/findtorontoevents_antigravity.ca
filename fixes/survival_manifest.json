@@ -118,6 +118,18 @@
    "why": "PR for wakeup 290: the missing-baseline fallback ran --dry-run and exited 0, so the Q-rule gate was decorative whenever its baseline vanished - and that baseline had arrived incidentally in a [skip ci] data commit.",
    "validated_run": null,
    "validated_by": "yaml.safe_load plus the dispatch on main after merge"
+  },
+  {
+   "id": "q5-write-vs-stage",
+   "path": "tools/gha_quality_framework.py",
+   "must_contain": [
+    "artifacts_written",
+    "artifacts_staged",
+    "PIN Q5 staging a shared artifact is not a duplicate producer"
+   ],
+   "why": "PR for wakeup 291: Q5 counted `git add` as producing, so data/freshpicks_gate_state.json was reported as '6 workflows write it' when one script writes it and six commit it. 18 of 19 Q5 findings were staging-only.",
+   "validated_run": null,
+   "validated_by": "self-test (Q5 still fires on two real writers; new PIN holds staging-only silent) plus --check against the pre-change baseline showing 0 NEW of 34 before the baseline was tightened 103 -> 34"
   }
  ]
 }

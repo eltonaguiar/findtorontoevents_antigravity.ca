@@ -2,7 +2,7 @@
 
 - workflows scanned: 421 (parse errors: 0)
 - aggregate score: 96.7/100
-- blocking violations: 52
+- blocking violations: 34
 - runtime signals merged: True
 
 ## Findings by rule
@@ -13,7 +13,7 @@
 | Q2 | unpinned-action | P1 | 0 |
 | Q3 | write-all-default | P1 | 6 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
-| Q5 | duplicate-producer | P0 | 19 |
+| Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 162 |
 | Q7 | silent-failure | P0 | 27 |
 | Q8 | missing-timeout | P1 | 0 |
@@ -31,25 +31,7 @@
 | Q3 | Overnight Mutations | pushes to the repo but declares no `permissions:` |
 | Q3 | [torontoevent.net] Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
 | Q3 | Weekly Strategy Scorecard | pushes to the repo but declares no `permissions:` |
-| Q5 | (repo) | 2 workflows write OPTIMIZATION_REPORT.md |
-| Q5 | (repo) | 2 workflows write REAL_CHALLENGE_FINAL.md |
-| Q5 | (repo) | 2 workflows write REAL_CHALLENGE_RESULTS.json |
-| Q5 | (repo) | 2 workflows write STOCKS/competition/forward_picks.json |
-| Q5 | (repo) | 2 workflows write STOCKSUNIFY/data/daily-stocks.json |
-| Q5 | (repo) | 2 workflows write alpha_engine/data/active_picks.json |
-| Q5 | (repo) | 3 workflows write copy_trader_intel/data/polymarket_picks.json |
-| Q5 | (repo) | 3 workflows write copy_trader_intel/data/polymarket_trader_profiles.json |
-| Q5 | (repo) | 2 workflows write daily-stocks.json |
-| Q5 | (repo) | 6 workflows write data/freshpicks_gate_state.json |
-| Q5 | (repo) | 2 workflows write genome/active_picks.json |
-| Q5 | (repo) | 2 workflows write ml_battleground/retrain_trigger.json |
-| Q5 | (repo) | 3 workflows write signal_aggregator/data/master_picks_history.json |
-| Q5 | (repo) | 3 workflows write signal_aggregator/data/master_picks_tracker.json |
-| Q5 | (repo) | 2 workflows write signals_database.json |
 | Q5 | (repo) | 2 workflows write tmp/audit/result.json |
-| Q5 | (repo) | 4 workflows write trading_results.json |
-| Q5 | (repo) | 2 workflows write tweak_history.json |
-| Q5 | (repo) | 2 workflows write validation_results.json |
 | Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Verify all Tier-2 winners DB vs dashboard PF/WR/n |
 | Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Run CT=F friction-adjusted ROR MC + DSR gate |
 | Q7 | Cross-System Signal Aggregator | gate-shaped step swallows failure: Forward-test top picks |
