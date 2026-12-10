@@ -88,8 +88,11 @@ jobs:
         # Check fail conditions. The results file is an envelope
         # ({test_date, symbols_tested, results: {<strategy>: {...}}}) and each
         # strategy row carries win_rate_pct (0-100), not win_rate. Iterating the
-        # envelope read win_rate off the `results` dict itself and always
-        # reported "results: WR 0.0%" (fixed 2026-12-10).
+        # envelope read win_rate off the 'results' dict itself and always
+        # reported 'results: WR 0.0%' (fixed 2026-12-10).
+        # NOTE: this python source sits inside a double-quoted shell string, so any
+        # double quote in these comments ends the string and truncates the program.
+        # Use single quotes only (this is what broke the breakers - issue #2007).
         results = payload.get('results', payload) if isinstance(payload, dict) else {}
         failed = []
         for strategy, data in results.items():

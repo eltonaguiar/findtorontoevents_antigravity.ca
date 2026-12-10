@@ -883,7 +883,7 @@ def harvest_zulutrade_traders():
     urls = [
         "https://www.zulutrade.com/api/traders?page=1&pageSize=100&sort=performance",
         "https://www.zulutrade.com/api/providers?page=1&limit=100",
-        "https://api.zulutrade.com/api/traders/top?limit=100",
+        # 2026-12-10 (#1950): api.zulutrade.com removed - NXDOMAIN; www.zulutrade.com answers 200.
     ]
 
     for url in urls:

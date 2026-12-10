@@ -104,7 +104,7 @@ jobs:
         
     - name: Check signal resolutions
       env:
-        DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SIGNAL_ALERTS || '' }}
+        DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
       run: |
         python forward_trade_executor_v2.py \
           --discord-webhook "$DISCORD_WEBHOOK" \

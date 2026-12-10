@@ -35,7 +35,7 @@ measurements. Companion repo: [antigravity_review_Nov192026](https://github.com/
 
 A **read-mostly dashboard** fed by `audit_dashboard/data/dashboard_data.json`, regenerated on a schedule (see `.github/workflows/audit-dashboard.yml`). It aggregates:
 
-- **Active picks** — merged from multiple `active_picks*.json` sources, then filtered by `alpha_engine/feed_hygiene.py` and **`audit_trail/quality_gates.py::passes_active_gate`** before display.
+- **Active picks** — merged from multiple `active_picks*.json` sources, then filtered by `alpha_engine/feed_hygiene.py` and **`audit_trail/quality_gates.py::passes_active_gate`** before display. **A per-class visibility floor is applied on top of that filter**: `dashboard_generator._apply_per_class_visibility_floor` (PER_CLASS_ACTIVE_FLOOR, default 2 per class) keeps an otherwise-empty asset class from rendering blank, so a few rows that did **not** pass `passes_active_gate` are shown — tagged `_gate_passed=false` / `_below_gate=true` / `_visibility_floor="per_class"` in the payload, and rendered with an amber **BELOW GATE** badge in the UI. Measured 2026-12-10: 17 visible active rows, 4 of them below-gate (4 of 17 = 23.5%).
 - **~3,500 recent closed picks** — used for WR/PF, tier trust, HC/Smart filters, and internal research scripts.
 
 Canonical UI template for the audit surface: **`audit_dashboard/template.html`** (not root `index.html` — see `CLAUDE.md`).

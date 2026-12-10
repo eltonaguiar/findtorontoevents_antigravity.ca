@@ -47,6 +47,10 @@ def scan(root):
             m = ENV_LINE.match(line)
             if m:
                 name, val = m.group(1), m.group(2)
+                # Strip an inline YAML comment before judging the value: without this,
+                # `DISCORD_WEBHOOK: ""  # delivery disabled` reads as a literal, because the
+                # quote-strip leaves the comment text (>= 6 chars) behind an EMPTY value.
+                val = re.sub(r"\s+#.*$", "", val)
                 v = val.strip().strip("\"'")
                 if "${{" not in val and len(v) >= 6:
                     k = (fn, "env", name)
