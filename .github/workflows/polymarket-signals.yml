@@ -94,10 +94,19 @@ jobs:
           else
             git commit -m "Prediction market signals $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
 
+            # 2026-12-10: this loop retried three times and then fell through with exit 0, so three consecutive push
+            # failures dropped the run's entire output (four picks files read downstream) while the job reported
+            # success. Measured: the 23:43Z run failed its first push at 23:44:10 and the retry recovered it at
+            # 23:44:22 - the retry is doing real work, which is exactly why its exhaustion must be loud.
+            pushed=0
             for i in 1 2 3; do
-              bash .github/scripts/safe_push.sh && break
+              if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
               echo "Push attempt $i failed, retrying..."
               sleep 5
             done
+            if [ "$pushed" -ne 1 ]; then
+              echo "::error::push failed after 3 attempts - this run's prediction-market picks were produced and then dropped"
+              exit 1
+            fi
           fi
 
