@@ -128,7 +128,14 @@ jobs:
 
     #  Step 7: Check circuit breakers (was Step 6) 
     - name: Check circuit breakers
-      continue-on-error: true
+      id: breakers
+      # 2026-12-10: this check carried all three masks - continue-on-error, `|| true` on the curl and
+      # `|| echo` on the pipeline - and had no else branch, so ok:false printed nothing and exited 0.
+      # A breaker check that cannot report a broken breaker is worse than none: the execute step below
+      # runs either way and nothing says the safety state was unverified. It now fails on ok:false and
+      # on a non-JSON body (verified live: the endpoint answers ok=true, active_breakers=null), and
+      # surfaces active breakers as a warning rather than inventing a build failure - the server owns
+      # enforcement.
       run: |
         echo "=== Checking circuit breakers ==="
         RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/breaker_live.php?action=check&key=livetrader2026") || true
@@ -136,14 +143,18 @@ jobs:
         import sys, json
         d = json.load(sys.stdin)
         if d.get('ok'):
-            active = d.get('active_breakers', [])
+            active = d.get('active_breakers') or []
             if active:
+                print(f'::warning title=circuit breakers::{len(active)} breaker(s) active - the server may be blocking execution')
                 print(f'ACTIVE BREAKERS: {len(active)}')
                 for b in active:
                     print(f'  {b.get(\"rule\",\"?\")}: {b.get(\"reason\",\"?\")} (cooldown: {b.get(\"remaining_minutes\",0)}m)')
             else:
                 print('No active circuit breakers - trading allowed')
-        " || echo "Breakers: $RESULT"
+        else:
+            print(f'::error::breaker endpoint reported ok=false: {d.get(\"error\",\"unknown\")}')
+            sys.exit(1)
+        " || { echo "::error::breaker check did not return JSON - the circuit-breaker state could not be verified before the execute step"; exit 1; }
 
     #  Step 7: Print portfolio summary 
     - name: Portfolio summary
@@ -168,6 +179,50 @@ jobs:
         " || echo "Dashboard: $RESULT"
 
   #  Weekly job: Hour Learning Analysis 
+    # 2026-12-10: the remaining seven steps keep continue-on-error so one API blip cannot stop the
+    # hourly refresh mid-pipeline, but their failures were invisible. This reads each step's pre-mask
+    # `outcome` (the multi-asset-scanner pattern) and fails the job AFTER everything has run, so a
+    # crash is loud without aborting the cycle.
+    - name: "Gate: step outcomes"
+      if: always()
+      env:
+        O_FETCH: ${{ steps.fetch_prices.outcome }}
+        O_TRACK: ${{ steps.track.outcome }}
+        O_SCAN: ${{ steps.scan.outcome }}
+        O_EXECUTE: ${{ steps.execute.outcome }}
+        O_EXPIRE: ${{ steps.expire.outcome }}
+        O_KELLY: ${{ steps.kelly.outcome }}
+        O_PORTFOLIO: ${{ steps.portfolio.outcome }}
+      run: |
+        python3 - <<'PY'
+        import os
+        import sys
+
+        steps = [
+            ("Fetch live prices", os.environ.get("O_FETCH", "")),
+            ("Track positions", os.environ.get("O_TRACK", "")),
+            ("Scan signals", os.environ.get("O_SCAN", "")),
+            ("Auto-execute signals", os.environ.get("O_EXECUTE", "")),
+            ("Expire old signals", os.environ.get("O_EXPIRE", "")),
+            ("Recalculate Kelly fractions", os.environ.get("O_KELLY", "")),
+            ("Portfolio summary", os.environ.get("O_PORTFOLIO", "")),
+        ]
+        rows = "\n".join(f"| {n} | {o or 'unknown'} |" for n, o in steps)
+        print("| step | outcome |")
+        print("|---|---|")
+        print(rows)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write("## live-monitor step outcomes\n\n| step | outcome |\n|---|---|\n" + rows + "\n")
+        bad = [(n, o) for n, o in steps if o != "success"]
+        for n, o in bad:
+            print(f"::error title=live-monitor step failed::{n} concluded {o!r} - its output for this hour is missing")
+        if bad:
+            sys.exit(1)
+        print(f"# all {len(steps)} masked steps succeeded")
+        PY
+
   hour-learning:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
