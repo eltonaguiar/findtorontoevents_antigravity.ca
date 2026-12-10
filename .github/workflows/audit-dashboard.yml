@@ -1045,6 +1045,38 @@ jobs:
           print(json.dumps(report, indent=2))
           PYEOF
 
+      - name: Report cost-gate index staleness
+        # 2026-12-10: config/per_class_cost_gate.json feeds after_cost_net_per_trade and passes_per_class_cost_gate.
+        # Its loader (tools/per_class_cost_gate.py, MAX_INDEX_AGE_HOURS) rejects an index older than 25 HOURS, so a
+        # stale file silently (a) leaves after_cost_net_per_trade null on every row and (b) makes the per-class cost
+        # gate fail open. Measured 2026-12-10: generated_at was 2026-11-14 (26 days) and all 3,500 closed rows
+        # carried null; nothing in .github/workflows rebuilt it. Report only, deliberately: the same index built from
+        # today's payload puts CRYPTO, EQUITY, ETF, FOREX and BOND all below_3x_cost, so refreshing it would empty the
+        # High Conviction feed through hc_gates_python.passes_per_class_cost_gate. That is a product decision.
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          path = "config/per_class_cost_gate.json"
+          limit = 25.0
+          try:
+              with open(path, encoding="utf-8") as fh:
+                  gen = json.load(fh).get("generated_at")
+          except Exception as exc:
+              print(f"::warning title=cost-gate index unreadable::{path}: {exc} - after_cost_net_per_trade will be null "
+                    f"and passes_per_class_cost_gate fails open")
+              raise SystemExit(0)
+          if not gen:
+              print(f"::warning title=cost-gate index has no generated_at::{path} - loader rejects it")
+              raise SystemExit(0)
+          age_h = (datetime.datetime.now(datetime.timezone.utc)
+                   - datetime.datetime.fromisoformat(gen.replace("Z", "+00:00"))).total_seconds() / 3600.0
+          state = "STALE" if age_h > limit else "fresh"
+          print(f"cost-gate index: {state} - generated_at {gen} ({age_h:.1f}h old, limit {limit:.0f}h)")
+          if age_h > limit:
+              print(f"::warning title=cost-gate index is {age_h:.0f}h stale::after_cost_net_per_trade is null on every "
+                    f"row and passes_per_class_cost_gate fails open. Refreshing needs a decision: rebuilding from "
+                    f"today's payload marks every class below_3x_cost, which would block the High Conviction feed.")
+          PY
       - name: Validate JavaScript in dashboard HTML (Node.js)
         run: |
           node -e "
