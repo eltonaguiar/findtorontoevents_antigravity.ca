@@ -48,6 +48,16 @@ Three compounding causes:
 - Fail-loud proven: with a dead feed the loop raises `SystemExit(1)` on the second scan
   (`tests/test_live_spike_fail_loud.py`), which turns the workflow job red instead of green.
 
+## Branch-run finding: the log itself was lying
+
+The dispatched branch run (#2405) still showed `rc=124` plus 451 lines and **no trader output at all**.
+Cause: `timeout 840 python live_spike_trader.py` runs Python with a pipe, so stdout is block-buffered;
+the SIGTERM at the 14-minute cap discards the buffer. That is why the original failure evidence read as
+"zero price lines" — part of the defect was measurement, not market data.
+
+- workflow: `python -u live_spike_trader.py` + `PYTHONUNBUFFERED: "1"`, so the per-scan
+  `Data: N ok / M failed` line and every fallback warning reach the log as they happen.
+
 ## Not covered
 
 - `/fapi/v1/openInterest` has no equivalent on the added venues; callers of that path still get `None`.

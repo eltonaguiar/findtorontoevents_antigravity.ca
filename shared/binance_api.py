@@ -91,10 +91,11 @@ def _venue_of(payload) -> str:
     """Best-effort venue label for a fallback payload (dict / list of dicts / list of lists)."""
     if isinstance(payload, dict):
         return str(payload.get("_source_venue", "?"))
+    last = getattr(_vf, "LAST_VENUE", None) if _vf is not None else None
+    if last:
+        return str(last)  # klines/funding rows carry no venue field of their own
     if isinstance(payload, list) and payload and isinstance(payload[0], dict):
         return str(payload[0].get("_source_venue", "?"))
-    if _vf is not None and getattr(_vf, "LAST_VENUE", None):
-        return str(_vf.LAST_VENUE)
     return "non-binance-venue"
 
 
