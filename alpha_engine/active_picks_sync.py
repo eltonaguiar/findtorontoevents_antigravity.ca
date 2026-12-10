@@ -245,6 +245,14 @@ def compute_verdict(pick: dict, live_price: float | None, max_hold_hours: int,
         "sl_hit": sl_hit,
         "time_exit": time_exit,
         "closed_at_proposed": datetime.now(timezone.utc).isoformat(),
+        # 2026-12-10: provenance was dropped here and again in the closed-row writer, which is why
+        # pick_data_quality_gate reported 89.62% missing provenance against a 30% cap and could not be
+        # enforced. The SELECT above already reads at_raw_picks.source_system (31/31 of the OPEN rows
+        # carry it) so this is a field-handoff bug, not missing data. Same class as the trust_score /
+        # elite_score / confidence loss noted below.
+        "source_system": pick.get("source_system"),
+        "source_id": pick.get("source_id"),
+        "source": pick.get("source"),
     }
 
 
@@ -529,6 +537,13 @@ def append_to_closed_picks_json(transitions: list[dict]) -> dict:
             "trust_score": t.get("trust_score"),
             "elite_score": t.get("elite_score"),
             "confidence": t.get("confidence"),
+            # 2026-12-10: forward provenance too. Without these three keys every row this writer closes
+            # lands in closed_picks.json with no source, so the daily pick-data-quality gate sees the
+            # ledger as ~90% provenance-less and stays report-only. None passes through when the upstream
+            # row genuinely lacks it - the gate must keep counting those.
+            "source_system": t.get("source_system"),
+            "source_id": t.get("source_id"),
+            "source": t.get("source"),
             "_writer": "active_picks_sync_live",
         }
         existing.append(entry)
