@@ -99,6 +99,13 @@ name: CI Tests
       - 'copy_trader_intel/*.py'
       - 'copy_trader_intel/**/*.py'
       - '.github/workflows/ci-tests.yml'
+      # 2026-12-10: workflow YAML itself was invisible to this suite. An invariant
+      # like fetch-depth: 0 for the UEPS workflows (tests/test_ueps_workflow_yaml.py)
+      # could therefore only fail AFTER merge - that is exactly how #1853 broke
+      # main with 0 checks on its PR. PR-only on purpose: bots push to main
+      # directly, so this cannot re-create the push-driven CI storm the path
+      # filters above exist to prevent.
+      - '.github/workflows/**'
   schedule:
     # 2026-12-08: push runs are latest-commit-wins (below), and this repo can
     # take four code merges inside 21 minutes against a ~7-9 minute suite, so a
