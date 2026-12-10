@@ -47,8 +47,10 @@ jobs:
         id: gate
         run: |
           set -o pipefail
-          python tools/pick_data_quality_gate.py > /tmp/pdq.log 2>&1
-          rc=$?
+          rc=0
+          # Actions runs `bash -e`: a non-zero gate exit aborted this script before rc was captured, so the verdict's FAIL
+          # reddened the run instead of being reported. `|| rc=$?` keeps the command non-failing.
+          python tools/pick_data_quality_gate.py > /tmp/pdq.log 2>&1 || rc=$?
           cat /tmp/pdq.log
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           # 2026-12-10: this gate's VERDICT is deliberately non-blocking - measured 90.6% missing provenance against a 30% cap, so
