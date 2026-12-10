@@ -182,8 +182,9 @@ jobs:
           PYEOF
 
       - name: Verify URLs
+        # 2026-12-10: was print-only with continue-on-error - a dead deploy stayed green. Now fails when
+        # none of the three hosts serves the page, and warns when only some do.
         if: always()
-        continue-on-error: true
         run: |
           sleep 8
           echo "=== Checking live URLs (non-fatal  FTP hosts can be slow) ==="
@@ -193,6 +194,16 @@ jobs:
           echo "findtorontoevents.ca/battleground/:  $s1"
           echo "torontoevent.net/battleground/:      $s2"
           echo "GitHub Pages:                        $s3"
+          ok=0
+          for code in "$s1" "$s2" "$s3"; do [ "$code" = "200" ] && ok=$((ok+1)); done
+          if [ "${ok:-0}" -eq 0 ]; then
+            echo "::error title=battleground not deployed::none of the three hosts returned 200 - the upload did not land"
+            exit 1
+          fi
+          if [ "${ok:-0}" -lt 3 ]; then
+            echo "::warning title=battleground partially live::only $ok of 3 hosts returned 200"
+          fi
+          echo "live on $ok/3 hosts"
 
       - name: Notify sandbox on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
