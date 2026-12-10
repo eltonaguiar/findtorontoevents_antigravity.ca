@@ -339,6 +339,15 @@
         "sharpe": -205.664,
         "closed_picks": 6
       }
+    },
+    "cot_positioning": {
+      "disabled_at": "2026-12-10T22:41:36.943082+00:00",
+      "reason": "Win rate 20.0% < 40.0% threshold (5+ picks). Consider: mutate params, invert signal, or rotate symbols before killing.",
+      "stats_at_disable": {
+        "win_rate": 0.2,
+        "sharpe": -23.186,
+        "closed_picks": 5
+      }
     }
   },
   "boosted_strategies": {
@@ -359,44 +368,10 @@
     "cyclic_momentum_adaptive": {
       "since": "2026-03-16T20:09:47.928437+00:00",
       "reason": "Win rate 0.0% below 42.0% warning level"
-    },
-    "cot_positioning": {
-      "since": "2026-12-04T07:18:34.032342+00:00",
-      "reason": "Sharpe decay: rolling_sharpe=-42.84 < -0.5 (33 trades). Strategy may be degrading."
     }
   },
   "last_ml_train_picks": 2505,
   "tuning_log": [
-    {
-      "timestamp": "2026-12-04T09:11:52.784420+00:00",
-      "type": "SHARPE_DECAY",
-      "strategy": "cot_positioning",
-      "reason": "Rolling Sharpe -42.84 below -0.5 threshold",
-      "data": {
-        "rolling_sharpe": -42.835,
-        "overall_sharpe": -48.031
-      }
-    },
-    {
-      "timestamp": "2026-12-04T11:00:30.409184+00:00",
-      "type": "DRAWDOWN_DEMOTE",
-      "strategy": "cot_positioning",
-      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=34>=15",
-      "data": {
-        "current_drawdown_pct": 1.6781,
-        "longest_losing_streak": 34
-      }
-    },
-    {
-      "timestamp": "2026-12-04T11:00:30.409243+00:00",
-      "type": "DRAWDOWN_DEMOTE",
-      "strategy": "forex_zscore_200d_fade",
-      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=23>=15",
-      "data": {
-        "current_drawdown_pct": 8.4565,
-        "longest_losing_streak": 23
-      }
-    },
     {
       "timestamp": "2026-12-04T11:00:30.409256+00:00",
       "type": "DRAWDOWN_DEMOTE",
@@ -2366,10 +2341,36 @@
         "current_drawdown_pct": 6.4408,
         "longest_losing_streak": 21
       }
+    },
+    {
+      "timestamp": "2026-12-10T22:41:36.732267+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "SCALP",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=38>=15",
+      "data": {
+        "current_drawdown_pct": 2.7877,
+        "longest_losing_streak": 38
+      }
+    },
+    {
+      "timestamp": "2026-12-10T22:41:36.732337+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "forex_zscore_200d_fade",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=24>=15",
+      "data": {
+        "current_drawdown_pct": 6.4548,
+        "longest_losing_streak": 24
+      }
+    },
+    {
+      "timestamp": "2026-12-10T22:41:36.943093+00:00",
+      "type": "DISABLED",
+      "strategy": "cot_positioning",
+      "reason": "Win rate 20.0% < 40.0% threshold (5+ picks). Consider: mutate params, invert signal, or rotate symbols before killing."
     }
   ],
   "created_at": "2026-02-17T20:23:39.161869+00:00",
-  "last_updated": "2026-12-10T21:01:08.588210+00:00",
+  "last_updated": "2026-12-10T22:41:36.943472+00:00",
   "direction_restrictions": {
     "widened_tp_momentum_carry": {
       "allowed_direction": "BUY",
