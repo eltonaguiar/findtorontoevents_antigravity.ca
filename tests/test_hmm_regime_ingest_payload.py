@@ -12,14 +12,22 @@ import types
 
 import pytest
 
-# hmm_regime imports the HMM stack at module scope; stub it so the payload logic is testable.
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+from _script_imports import load_script, restore  # noqa: E402
+
 for _name in ("hmmlearn", "hmmlearn.hmm"):
     if _name not in sys.modules:
         _m = types.ModuleType(_name)
         _m.GaussianHMM = object
         sys.modules[_name] = _m
 
-from scripts import hmm_regime  # noqa: E402
+_MOD, _UTILS, _SAVED = load_script("hmm_regime")
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _restore_modules():
+    yield
+    restore(_SAVED)
 
 
 LIVE_REGIME = {
@@ -35,7 +43,6 @@ LIVE_REGIME = {
             "strategy_toggles": {"momentum": 1, "reversion": 0.2},
         },
         "macro": {"vix_level": None, "vix_regime": "normal", "macro_score": 60},
-        "updated_at": "2026-12-09 20:46:43",
     },
 }
 
@@ -49,45 +56,37 @@ def captured(monkeypatch):
         sent["payload"] = payload
         return {"ok": True}
 
-    monkeypatch.setattr(hmm_regime, "post_to_api", _post)
-    monkeypatch.setattr(hmm_regime, "call_api", lambda action, params="": LIVE_REGIME)
+    monkeypatch.setattr(_MOD, "post_to_api", _post)
+    monkeypatch.setattr(_MOD, "call_api", lambda action, params="": LIVE_REGIME)
     return sent
 
 
 def test_payload_is_nested_and_merges_into_the_live_regime(captured):
-    hmm_regime.insert_regime("bear", 0.0012, 22.5, 0.7)
+    _MOD.insert_regime("bear", 0.0012, 22.5, 0.7)
     payload = captured["payload"]
-
     assert captured["action"] == "ingest_regime"
-    assert "market" in payload and isinstance(payload["market"], dict)
-    # flat keys must be gone - they are what the API rejected
-    assert "hmm_regime" not in payload
-    assert "vix_level" not in payload
-    # our values land inside market/macro
+    assert isinstance(payload.get("market"), dict)
+    assert "hmm_regime" not in payload and "vix_level" not in payload
     assert payload["market"]["hmm_regime"] == "bear"
     assert payload["market"]["hmm_confidence"] == 0.7
     assert payload["macro"]["vix_level"] == 22.5
-    # the rest of the live regime is preserved, not blanked
     assert payload["market"]["hurst"] == 0.5894
     assert payload["market"]["composite_score"] == 68
     assert payload["market"]["strategy_toggles"] == {"momentum": 1, "reversion": 0.2}
     assert payload["macro"]["macro_score"] == 60
-    # the computed SPY return is finally transmitted - it was an unused parameter before
     assert payload["spy_return"] == 0.0012
     assert payload["source"] == "hmm_regime"
 
 
 def test_get_regime_failure_still_posts_a_market_object(monkeypatch):
     sent = {}
-    monkeypatch.setattr(hmm_regime, "post_to_api", lambda a, p: sent.setdefault("p", p) or {"ok": True})
-    monkeypatch.setattr(hmm_regime, "call_api", lambda a, params="": {"ok": False, "error": "boom"})
-
-    hmm_regime.insert_regime("bull", 0.0, 15.0, 0.5)
+    monkeypatch.setattr(_MOD, "post_to_api", lambda a, p: sent.setdefault("p", p) or {"ok": True})
+    monkeypatch.setattr(_MOD, "call_api", lambda a, params="": {"ok": False, "error": "boom"})
+    _MOD.insert_regime("bull", 0.0, 15.0, 0.5)
     assert sent["p"]["market"]["hmm_regime"] == "bull"
     assert sent["p"]["market"]["hmm_confidence"] == 0.5
 
 
 def test_none_vix_does_not_erase_the_existing_level(captured):
-    hmm_regime.insert_regime("bull", 0.0, None, 0.5)
-    # the live macro had vix_level None; the key must still exist and stay None
+    _MOD.insert_regime("bull", 0.0, None, 0.5)
     assert "vix_level" in captured["payload"]["macro"]
