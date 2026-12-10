@@ -148,7 +148,7 @@ jobs:
       - name: Notify sandbox on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -z "$DISCORD_WEBHOOK_SANDBOX" ]; then
             echo "No DISCORD_WEBHOOK_SANDBOX set, skipping failure notification"
@@ -163,7 +163,7 @@ jobs:
       - name: Notify ML channel on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
+          DISCORD_ML_CHANNEL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           curl -s -H "Content-Type: application/json" \
             -d "{\"embeds\": [{\"title\": \"\\u274c ML Job FAILED: ${{ github.workflow }}\", \"description\": \"Job: ${{ github.job }}\\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\\nBranch: ${{ github.ref_name }}\", \"color\": 15158332, \"timestamp\": \"$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)\"}]}" \

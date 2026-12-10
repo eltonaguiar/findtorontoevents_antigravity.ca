@@ -64,7 +64,7 @@ jobs:
       - name: Send FreshPicks to Discord
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ] && [ -f "rapid_fire_data/active_picks.json" ]; then
             python3 -c "
