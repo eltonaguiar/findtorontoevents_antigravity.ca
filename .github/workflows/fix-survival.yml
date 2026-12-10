@@ -1,0 +1,39 @@
+name: Fix Survival
+
+# AGENTS.md records a "silent file revert" hazard: a `git add -A`, a `-X theirs` merge or a hand-edit
+# can drop a line another agent changed hours earlier, and the workflow that carried the fix stays
+# green, so nothing notices. This asserts that every merged fix with a validating run id is still
+# present in the tree. It does not re-review the fix - it checks the change someone proved survived.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'tools/check_fix_survivals.py'
+      - 'fixes/survival_manifest.json'
+      - 'copy_trader_intel/**'
+      - 'claude_gainer_ml/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fix-survival
+  cancel-in-progress: true
+
+jobs:
+  survival:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Self-test the checker (must catch a reverted, regressed and deleted fix)
+        run: python3 tools/check_fix_survivals.py --self-test
+
+      - name: Every validated fix must still be in the tree
+        run: python3 tools/check_fix_survivals.py
