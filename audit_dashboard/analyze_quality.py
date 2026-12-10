@@ -2,6 +2,7 @@
 """Forward-testing quality analyser — reads claudes_test_state.json and prints a rich report."""
 
 import json
+import sys
 from pathlib import Path
 from statistics import median, stdev
 from collections import defaultdict
@@ -136,15 +137,24 @@ def print_report(metrics):
     print(f"\n{'=' * 55}\n")
 
 
-def main():
+def main() -> int:
+    """Return an exit code: 0 = report produced, 1 = the gate could not run.
+
+    This used to print "Error: ..." and return normally, so every caller that
+    guarded with `python analyze_quality.py || exit 1` still saw exit 0 and the
+    quality gate silently never ran (deploy-riseoftheclaw.yml published green
+    runs with no state). Failures belong on stderr and in the exit status.
+    """
     try:
         state = load_state(STATE_PATH)
         trades = summarize_trades(state)
         metrics = compute_metrics(trades)
         print_report(metrics)
     except Exception as exc:
-        print(f"Error: {exc}")
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

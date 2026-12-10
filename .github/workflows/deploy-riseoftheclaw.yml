@@ -119,6 +119,25 @@ jobs:
           python KIMI_RISEOFTHECLAW/signal_tracker.py || { echo "::error::signal_tracker.py failed — TP/SL validation did not complete"; exit 1; }
           echo " Signal tracker complete"
 
+      - name: Restore portfolio state for the quality gate
+        # claudes_test_state.json is gitignored (.gitignore:469), so it is absent on
+        # a fresh runner. analyze_quality.py reads it; without this step the gate
+        # aborted with "State file not found" and published a green run anyway.
+        # Same fetch + size guard already proven in claudes-test-portfolios.yml:44-59:
+        # an error stub must never replace real books, and a 486B seed would only
+        # turn the gate into a "No closed trades" false pass.
+        run: |
+          mkdir -p audit_dashboard/data
+          curl -fsS --max-time 180 "https://findtorontoevents.ca/audit/data/claudes_test_state.json" \
+            -o audit_dashboard/data/claudes_test_state.json \
+            || echo "::warning::state fetch failed — quality gate cannot read portfolio state"
+          sz=$(stat -c%s audit_dashboard/data/claudes_test_state.json 2>/dev/null || echo 0)
+          echo "restored portfolio state: ${sz}B"
+          if [ "$sz" -lt 10240 ]; then
+            echo "::warning::fetched state too small (${sz}B) — discarding to avoid gating on a stub"
+            rm -f audit_dashboard/data/claudes_test_state.json
+          fi
+
       - name: Run Health Checks (run_check alias)
         run: |
           echo " Running quality analysis and heartbeat log..."
