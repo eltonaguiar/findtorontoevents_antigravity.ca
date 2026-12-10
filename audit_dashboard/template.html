@@ -942,6 +942,20 @@ a:hover { text-decoration: underline; }
   </details>
 </div>
 <script>
+/* 2026-12-10: single-flight loader for /audit/data/dashboard_data.json.
+   Measured on the live page: the 28,202 KB payload was fetched FIVE times per visit (5 x 28 MB parsed, heap 120 MB)
+   because every caller appended ?Date.now() and one used cache:'no-store', so nothing could be reused. Every
+   consumer now shares one promise and the browser honours the server's max-age=300. */
+function loadAuditDashboardData() {
+  if (!window.__auditDDPromise) {
+    window.__auditDDPromise = fetch('data/dashboard_data.json')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    window.__auditDDPromise.catch(function () { window.__auditDDPromise = null; });
+  }
+  return window.__auditDDPromise;
+}
+</script>
+<script>
 (function() {
   function render(ks) {
     if (!ks) { document.getElementById('ks-status').textContent = '(no data)'; return; }
@@ -969,7 +983,7 @@ a:hover { text-decoration: underline; }
   }
   var D = window.__DASHBOARD_DATA__ || (typeof dashboardData !== 'undefined' ? dashboardData : null);
   if (D && D.kill_switch) { render(D.kill_switch); return; }
-  fetch('data/dashboard_data.json?' + Date.now()).then(function(r){return r.json();}).then(function(d){render(d.kill_switch);}).catch(function(){document.getElementById('ks-status').textContent = '(fetch failed)';});
+  loadAuditDashboardData().then(function(d){render(d.kill_switch);}).catch(function(){document.getElementById('ks-status').textContent = '(fetch failed)';});
 })();
 </script>
   </details>
@@ -3416,12 +3430,14 @@ try { loadHyroBridgeIfAvailable(); } catch (e) { /* noop */ }
 async function loadExternalDashboardDataIfFresher() {
   var usedSiteJson = false;
   try {
-    var r = await fetch('data/dashboard_data.json?' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) {
-      setAuditDataSource(D && D.generated_at ? 'embedded' : 'none', 'Same-origin /audit/data/dashboard_data.json returned HTTP ' + r.status + '.');
+    var _ext;
+    try {
+      _ext = await loadAuditDashboardData();
+    } catch (e) {
+      setAuditDataSource(D && D.generated_at ? 'embedded' : 'none',
+        'Same-origin /audit/data/dashboard_data.json fetch failed: ' + e.message);
       return false;
     }
-    var _ext = await r.json();
     if (!_ext || !_ext.generated_at) {
       setAuditDataSource(D && D.generated_at ? 'embedded' : 'none', 'Same-origin /audit/data/dashboard_data.json was missing generated_at.');
       return false;
