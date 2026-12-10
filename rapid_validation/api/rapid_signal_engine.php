@@ -427,15 +427,15 @@ switch ($action) {
                 win_rate=VALUES(win_rate), avg_pnl=VALUES(avg_pnl), total_pnl=VALUES(total_pnl)";
         mysqli_query($conn, $upd);
 
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank='testing'");
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank='promoted'
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank`='testing'");
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank`='promoted'
             WHERE total_trades >= $MIN_TRADES AND win_rate >= $MIN_WIN_RATE");
         $ingest_promoted = mysqli_affected_rows($conn);
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank='eliminated'
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank`='eliminated'
             WHERE total_trades >= $MIN_TRADES AND win_rate < $MIN_WIN_RATE");
         $ingest_elim = mysqli_affected_rows($conn);
 
-        $res_i = mysqli_query($conn, "SELECT rank, COUNT(*) as cnt FROM rapid_strategy_stats GROUP BY `rank`");
+        $res_i = mysqli_query($conn, "SELECT `rank`, COUNT(*) as cnt FROM rapid_strategy_stats GROUP BY `rank`");
         $ingest_rankings = array('promoted' => 0, 'testing' => 0, 'eliminated' => 0);
         if ($res_i) {
             while ($row = mysqli_fetch_assoc($res_i)) {
