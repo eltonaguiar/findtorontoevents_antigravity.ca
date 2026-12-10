@@ -118,6 +118,8 @@ class Workflow:
     push_steps: List[str] = field(default_factory=list)
     push_has_skip_ci: bool = False
     produces: Set[str] = field(default_factory=set)
+    artifacts_written: Set[str] = field(default_factory=set)   # "> path": this workflow computes it
+    artifacts_staged: Set[str] = field(default_factory=set)    # "git add path": it only commits it
     consumes: Set[str] = field(default_factory=set)
     writes_repo: bool = False
 
@@ -238,9 +240,22 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
             if tok.startswith("/"):
                 continue
             esc = re.escape(tok)
-            # producer: the file is written or staged, e.g. `> out.json`, `>> out.json`, `git add out.json`
-            if re.search(r">>?\s*\S*" + esc, run) or re.search(r"git\s+add\s+\S*" + esc, run):
+            # Two hazards were conflated here, and Q5's headline number was wrong because of it:
+            #   WRITE ("> path", ">> path")  - this workflow computes the artifact. Two writers means two
+            #                                  sources of truth that can disagree.
+            #   STAGE ("git add path")       - this workflow only commits what someone else wrote. Several
+            #                                  committers is a commit race (last push wins), not duplicated work.
+            # 2026-12-10: data/freshpicks_gate_state.json was reported as "6 workflows write it" when one
+            # script (cross_aggregation/freshpicks_gate.py) writes it and six workflows `git add` it.
+            # Both still count as `produces` so Q6 (orphan artifact) keeps seeing the file.
+            _is_write = bool(re.search(r">>?\s*\S*" + esc, run))
+            _is_stage = bool(re.search(r"git\s+add\s+\S*" + esc, run))
+            if _is_write or _is_stage:
                 wf.produces.add(tok)
+                if _is_write:
+                    wf.artifacts_written.add(tok)
+                if _is_stage:
+                    wf.artifacts_staged.add(tok)
             # consumer: the file is read, e.g. `cat out.json`, `jq ... out.json`, `open("out.json")`,
             # `< out.json`, or passed as an argument to a script that is not a write
             if (re.search(r"\b(?:cat|jq|head|tail|less|grep|wc)\b[^|;\n]*" + esc, run)
@@ -326,14 +341,27 @@ def q4_self_push_no_skip_ci(wfs: List[Workflow]) -> List[Dict[str, Any]]:
 
 
 def q5_duplicate_producer(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """Artifacts computed by more than one workflow.
+
+    Only WRITES count. A workflow that merely `git add`s an artifact is committing someone else's output - many
+    committers is a commit race, not duplicated compute, and counting it made this rule report "6 workflows write
+    data/freshpicks_gate_state.json" for a file with exactly one producer.
+    """
     producers: Dict[str, Set[str]] = defaultdict(set)
+    stagers: Dict[str, Set[str]] = defaultdict(set)
     for wf in wfs:
-        for a in wf.produces:
+        for a in wf.artifacts_written:
             producers[a].add(wf.name)
+        for a in wf.artifacts_staged:
+            stagers[a].add(wf.name)
     out = []
     for art, names in sorted(producers.items()):
         if len(names) > 1:
-            out.append(_finding("Q5", "(repo)", f"{len(names)} workflows write {art}", ", ".join(sorted(names))))
+            staged = sorted(stagers.get(art, set()) - names)
+            detail = ", ".join(sorted(names))
+            if staged:
+                detail += f" (also staged by {len(staged)} other workflow(s): {', '.join(staged)})"
+            out.append(_finding("Q5", "(repo)", f"{len(names)} workflows write {art}", detail))
     return out
 
 
@@ -642,10 +670,28 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
+      - name: Compute report
+        run: echo '{}' > out.json
       - name: Commit report
         run: |
           git add out.json
           git commit -m "report"
+          git push
+"""
+
+STAGE_ONLY_WF = """\
+name: stage-only-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Commit someone else's artifact
+        run: |
+          git add out.json
+          git commit -m "x"
           git push
 """
 
@@ -800,6 +846,11 @@ def self_test() -> Tuple[bool, List[str]]:
     guards = {
         "PIN Q8 reusable-call job is not 'missing a timeout'":
             not q8_missing_timeout([_wf_from_text(REUSABLE_CALL_WF, "reusable-call")]),
+        "PIN Q5 staging a shared artifact is not a duplicate producer":
+            not q5_duplicate_producer([
+                _wf_from_text(STAGE_ONLY_WF, "stage1"),
+                _wf_from_text(STAGE_ONLY_WF.replace("stage-only-wf", "stage-only-wf2"), "stage2"),
+            ]),
         "PIN Q5 $RUNNER_TEMP scratch is not a shared artifact":
             not q5_duplicate_producer([
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
