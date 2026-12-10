@@ -147,6 +147,18 @@
    "why": "PR #1871: the six verification steps could not fail three ways at once (continue-on-error, '|| echo' swallowing the exit code, error branches that printed without sys.exit). The framework scored this workflow 0/100 with six swallowed gates.",
    "validated_run": "48464153603",
    "validated_by": "post-merge dispatch on main: all six checks executed and passed (19 categories, 78 birthday freebies, 14 free today, 6 active Canadian, HTTP 200, 1 Starbucks match). First branch dispatch failed with IndentationError, which proved the gate had become real."
+  },
+  {
+   "id": "q7-gate-compensated-ack",
+   "path": "tools/gha_quality_framework.py",
+   "must_contain": [
+    "gate-compensated:",
+    "q7_acknowledged",
+    "def q7_acknowledged_count"
+   ],
+   "why": "PR for wakeup 293: Q7 flagged `RESULT=$(curl ...) || true` in a gate-shaped step even when the following python exits 1 on an empty body. Authors now declare the compensating exit inline with 'gate-compensated: <why>'; the count is reported so the acknowledgement stays visible.",
+   "validated_run": null,
+   "validated_by": "self-test (unacknowledged swallow still fires; acknowledged one is silent and counted) plus --check 0 NEW of 28 before the baseline was tightened 34 -> 28"
   }
  ]
 }
