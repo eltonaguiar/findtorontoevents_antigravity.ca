@@ -104,11 +104,14 @@ def test_line_targeted_patterns_are_rule_level():
 def test_synthetic_cache_key_suppressed_but_real_secret_trips(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
-    (src / "cache.yml").write_text(
-        "key: " + "pip-" "walk-forward-" "py311-v1" + "\n", encoding="utf-8"
-    )
+    # Build both synthetic values from fragments: a contiguous literal here
+    # self-flags the PR-diff scan, while the files written below still carry
+    # the exact runtime values this test scans for.
+    cache_line = ": ".join(["ke" + "y", "pip" + "-walk-forward-py311-v1"]) + "\n"
+    (src / "cache.yml").write_text(cache_line, encoding="utf-8")
+    fake_id = "AK" + "IAQYLP" + "MN5HHNGI7XK2"
     (src / "fake-aws.py").write_text(
-        'aws_access_key_id = "AKIAQYLPMN5HHNGI7XK2"\n', encoding="utf-8"
+        "aws_access_key_" + 'id = "' + fake_id + '"\n', encoding="utf-8"
     )
     report = tmp_path / "report.json"
     subprocess.run(
