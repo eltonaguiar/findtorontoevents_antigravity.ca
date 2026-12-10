@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 97.3/100
-- blocking violations: 22
+- aggregate score: 97.4/100
+- blocking violations: 20
 - runtime signals merged: True
 
 ## Findings by rule
@@ -15,7 +15,7 @@
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 162 |
-| Q7 | silent-failure | P0 | 15 |
+| Q7 | silent-failure | P0 | 13 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
 | Q10 | dead-schedule | P2 | 25 |
@@ -43,8 +43,6 @@
 | Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Update forward test matches (real price validation) |
 | Q7 | Pick Data Quality Gate | gate-shaped step swallows failure: Run pick-data-quality gate |
 | Q7 | SEC EDGAR  Insider Trades & 13F Holdings | gate-shaped step swallows failure: Check conviction picks (multi-fund overlap) |
-| Q7 | Sports Betting  Odds Refresh & Auto-Settle | gate-shaped step swallows failure: Check active sports |
-| Q7 | Sports Betting  Odds Refresh & Auto-Settle | gate-shaped step swallows failure: Credit usage check |
 | Q7 | [torontoevent.net] Deploy Live Monitor APIs | gate-shaped step swallows failure: Verify endpoints on torontoevent.net |
 | Q7 | [torontoevent.net] Deploy Rise of the Claw | gate-shaped step swallows failure: Verify deployment |
 
@@ -54,7 +52,6 @@
 |---|---|
 | Cross-System Signal Aggregator | 48 |
 | Meta-Strategy Permutation Engine | 50 |
-| Sports Betting  Odds Refresh & Auto-Settle | 50 |
 | Meme Coin Scanner v2  Fixed & Monitored | 62 |
 | Verified pilot daily | 70 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
@@ -67,6 +64,7 @@
 | Live Trading Monitor  Auto Refresh | 75 |
 | Pick Data Quality Gate | 75 |
 | SEC EDGAR  Insider Trades & 13F Holdings | 75 |
+| [torontoevent.net] Deploy Live Monitor APIs | 75 |
 
 ## Advisory findings (P2)
 
