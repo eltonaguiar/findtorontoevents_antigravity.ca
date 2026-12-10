@@ -152,7 +152,7 @@ jobs:
                       ftp.cwd(part)
 
           print(f"Connecting to {host}...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pw)
 
           for local_path, remote_path, backup in uploads:

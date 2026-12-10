@@ -42,7 +42,7 @@ jobs:
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/add-movies-batch.php',  'findtorontoevents.ca/MOVIESHOWS3/api', 'add-movies-batch.php'),
           ]
           print(f'Connecting to {host}...')
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pw)
           for local, remote_dir, fname in files:
               ftp.cwd('/')
@@ -84,7 +84,7 @@ jobs:
               ('TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/api/add-movies-batch.php',  'MOVIESHOWS3/api', 'add-movies-batch.php'),
           ]
           print(f'Connecting to {host}...')
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pw)
           for local, remote_dir, fname in files:
               ftp.cwd('/')

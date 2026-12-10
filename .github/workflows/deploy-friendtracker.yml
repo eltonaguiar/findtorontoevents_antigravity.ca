@@ -44,7 +44,7 @@ jobs:
           src = Path("friendtracker")
 
           print(f"Connecting to {host} (torontoevent.net)...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pwd)
           print("Connected")
 
@@ -107,7 +107,7 @@ jobs:
           SITE_ROOT = "findtorontoevents.ca"
 
           print(f"Connecting to {host} (50webs)...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pwd)
           print("Connected")
 
@@ -168,7 +168,7 @@ jobs:
           SITE_ROOT = "findtorontoevents.ca"
 
           print(f"Connecting to {host} (50webs) for API files...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pwd)
 
           def ensure_dir(ftp, remote_dir):
@@ -222,7 +222,7 @@ jobs:
               exit(0)
 
           print(f"Connecting to {host} (torontoevent.net) for API files...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pwd)
 
           def ensure_dir(ftp, remote_dir):

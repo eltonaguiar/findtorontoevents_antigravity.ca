@@ -31,7 +31,7 @@ jobs:
           if not all([host, user, pw]):
               print('Missing FTP credentials'); sys.exit(1)
           print(f'Downloading index.html from {host}...')
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pw)
           ftp.cwd('/findtorontoevents.ca')
           with open('/tmp/fte_index.html', 'wb') as f:
@@ -56,7 +56,7 @@ jobs:
               print('Missing mirror FTP credentials, will skip'); sys.exit(0)
           print(f'Downloading index.html from {host}...')
           try:
-              ftp = ftplib.FTP(host)
+              ftp = ftplib.FTP(host, timeout=30)
               ftp.login(user, pw)
               ftp.cwd('/')
               with open('/tmp/tnet_index.html', 'wb') as f:
@@ -83,7 +83,7 @@ jobs:
               print('Missing FTP credentials'); sys.exit(1)
           print(f'Downloading index.html from {host} (tdotevent.ca)...')
           try:
-              ftp = ftplib.FTP(host)
+              ftp = ftplib.FTP(host, timeout=30)
               ftp.login(user, pw)
               ftp.cwd('/tdotevent.ca')
               with open('/tmp/tdot_index.html', 'wb') as f:
@@ -115,7 +115,7 @@ jobs:
           if not os.path.exists(filepath):
               print('No patched file for findtorontoevents.ca'); sys.exit(0)
           print(f'Uploading patched index.html to {host}...')
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=30)
           ftp.login(user, pw)
           ftp.cwd('/findtorontoevents.ca')
           try:
@@ -150,7 +150,7 @@ jobs:
               print('No patched file for torontoevent.net'); sys.exit(0)
           print(f'Uploading patched index.html to {host}...')
           try:
-              ftp = ftplib.FTP(host)
+              ftp = ftplib.FTP(host, timeout=30)
               ftp.login(user, pw)
               ftp.cwd('/')
               try:
@@ -187,7 +187,7 @@ jobs:
               print('No patched file for tdotevent.ca, skipping'); sys.exit(0)
           print(f'Uploading patched index.html to {host} (tdotevent.ca)...')
           try:
-              ftp = ftplib.FTP(host)
+              ftp = ftplib.FTP(host, timeout=30)
               ftp.login(user, pw)
               ftp.cwd('/tdotevent.ca')
               try:
