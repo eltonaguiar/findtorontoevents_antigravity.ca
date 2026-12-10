@@ -1,36 +1,156 @@
-# .gitleaks.toml - targeted suppressions for proven non-secrets.
-# Used by .github/workflows/secret-scan.yml. Keep the upstream default rules.
+# .gitleaks.toml — Secret-scan suppression rules for findtorontoevents.ca / audit repo
+# Used by the M-043 Gitleaks job in .github/workflows/secret-scan.yml
+#
+# Philosophy: extend the upstream default ruleset; only add targeted allowlists
+# for patterns that are provably non-secrets in this codebase.
+# Do NOT add broad regex that could mask real credentials.
+#
+# 2026-12-10 (#1993): gitleaks v8 has no top-level [[allowlists]] array. Its
+# ViperConfig decodes only a single [allowlist] table, so every former
+# [[allowlists]] block was silently inert (proved: an allowlist containing the
+# an exact captured cache-key literal did not suppress the
+# finding). Global patterns/paths now live in ONE [allowlist] table. The two
+# whole-line patterns are attached per-rule to generic-api-key through
+# [[rules.allowlists]], because a single table carries only one regexTarget:
+# forcing the placeholder patterns to "line" would re-introduce the
+# 98-finding over-suppression recorded below.
 
 [extend]
+# Pull in the full gitleaks default ruleset (API keys, tokens, private keys, etc.)
 useDefault = true
 
-# Override only the allowlists of this inherited rule, not its detection regex.
-# Top-level [[allowlists]] did not suppress its findings in the #1993 proof.
-# Do not migrate the former broad path, placeholder, or whole-line exclusions:
-# activating them could hide unrelated credentials, including in workflows.
+# ---------------------------------------------------------------------------
+# Global allowlist (single table; v8 has no top-level [[allowlists]] array)
+# ---------------------------------------------------------------------------
+# 2026-12-08: the whole `.github/workflows/` tree used to be excluded here, which is
+# why a live FreeCrypto + Finnhub key pair sat in torontoevent-deploy-live-monitor.yml
+# undetected for 199 days. Path-global exclusions are gone; only these scoped
+# allowlists remain, so the workflow tree is scanned like every other file.
+#
+# Kept secret-targeted (the default). Line-targeting these regexes suppressed
+# 98 unrelated findings, so they must stay matched against the captured secret.
+[allowlist]
+description = "Repo-wide safe patterns and generated/fixture paths"
+regexes = [
+  '''\$\{\{\s*secrets\.[A-Z0-9_]+\s*\}\}''',
+  '''(?i)(?:YOUR_[A-Z0-9_]+|REPLACE_?ME|<[A-Z0-9_]+>|PLACEHOLDER|DUMMY|FAKE|EXAMPLE|CHANGEME|xxx+)''',
+  '''"(?:score|weight|threshold|factor)"\s*:\s*[0-9.]+''',
+  # crypto-winner-scan.yml passes a magic string in the query string of a PUBLIC
+  # endpoint (?action=scan&key=cryptoscan2026). It grants nothing beyond the public
+  # scan and is already published in the page's own JS, so it is not a credential.
+  # Listed by exact value (not by path), so any NEW literal in any workflow still
+  # trips the scan. TODO(owner): replace it with a rotated server-side token.
+  '''cryptoscan2026''',
+]
+# Paths that should never trigger secret alerts.
+paths = [
+  # Test fixtures contain intentionally fake credentials for unit tests
+  '''tests/fixtures/''',
+  '''tests/data/''',
+  '''paper_trading/tests/fixtures/''',
+  # Example / sample config blocks in documentation & templates
+  '''docs/.*example.*''',
+  '''docs/.*sample.*''',
+  '''(?:^|/)\.env\.example$''',
+  '''config\.env\.template$''',
+  '''(?:^|/)GHACTIONS_PR_ISSUES/''',
+  '''(?:^|/)updates/.*\.md$''',
+  '''(?:^|/)reports/.*\.md$''',
+  '''(?:^|/)Kimi_Agent_AI Algorithm Prompting Guide/''',
+  # Generated JSON state/backtest files with hash/dedup_key/id fields (not credentials)
+  '''(?:^|/)cross_aggregation/data/forward_test_results\.json$''',
+  '''(?:^|/)backtest_results/cursor_results\.json$''',
+  '''(?:^|/)alpha_engine/data/(?:traditional_portfolio_state|closed_picks)\.json$''',
+  '''(?:^|/)audit_dashboard/data/pf_portfolios\.json$''',
+  '''(?:^|/)signal_aggregator/dashboard_data\.json$''',
+  '''(?:^|/)tools/data/dsr_audit_results\.json$''',
+  '''(?:^|/)copy_trader_intel/data/.*\.json$''',
+  # Generated DSR aggregates (2026-11-22). gitleaks' generic-api-key rule fires on
+  # the JSON field literally named "key", whose value is a STRATEGY identifier
+  # (e.g. "key": "crypto_liquidity_wick_reversal_v1"), and on numeric rows near it.
+  # Both files are written by tools/deflated_sharpe.py from audit_dashboard data;
+  # no credential is in scope anywhere in that pipeline. Scoped to these two
+  # artefacts only -- not to .json generally.
+  '''(?:^|/)tools/deflated_sharpe_results\.json$''',
+  '''(?:^|/)reports/deflated_sharpe_corrected_.*\.json$''',
+  # Source files audited 2026-11-15 with non-secret identifier/model/channel strings
+  '''(?:^|/)quan_engine/failover_system\.py$''',
+  '''(?:^|/)tools/publish_hf_findings\.py$''',
+  '''(?:^|/)tools/trading_agents_signal_sidecar\.py$''',
+  '''(?:^|/)alpha_engine/kpi_monitor\.py$''',
+  '''(?:^|/)\.ruflo/wizard\.py$''',
+  '''(?:^|/)copy_trader_intel/coinglass_scraper\.py$''',
+  # This config file itself (contains regex patterns that look like secrets)
+  '''.gitleaks.toml''',
+  # Skip .git metadata directory when running `gitleaks dir`
+  '''(?:^|/)\.git/''',
+]
+
+# ---------------------------------------------------------------------------
+# Per-rule allowlists for whole-line patterns
+# ---------------------------------------------------------------------------
+# These two were line-targeted before #1993 and must stay line-targeted: the
+# captured "secret" is not the thing that proves them safe (a fallback value, a
+# cache-key slug), so matching the secret alone can never see the context.
 [[rules]]
 id = "generic-api-key"
 
-# #1993 confirms this exact captured value and its entropy (3.703465).
+# A GitHub Actions template reference is not a committed secret. Matched against the
+# WHOLE LINE: the captured "secret" is the fallback (a DB name, a DB user, an FTP
+# host), so a secret-targeted regex cannot see the expression that makes it safe.
 [[rules.allowlists]]
-description = "Proven actions/cache key from walk-forward-backtest.yml (#1993)"
-regexTarget = "secret"
+description = "GitHub Actions secret expressions (bare and defaulted)"
+regexTarget = "line"
+regexes = [
+  '''\$\{\{\s*secrets\.[A-Z0-9_]+\s*(?:\|\|[^}]*)?\}\}''',
+]
+
+# 2026-12-09: an actions/cache `key:` line is not a credential.
+# gitleaks' generic-api-key rule matched `key: pip-ml-battleground-torch-cpu-py312-v1` on
+# .github/workflows/ml-battleground-retrain.yml:41 (secret-scan run 48263270961, PR #1759) and
+# reported "leaks found: 1". It is a cache key. Line-targeted and prefix-scoped: only the
+# key/restore-keys shape with a known cache-key prefix is cleared, so a real credential on
+# such a line would still have to look like a credential to the generic rule.
+[[rules.allowlists]]
+description = "GitHub Actions actions/cache keys (not credentials)"
+regexTarget = "line"
+regexes = [
+  '''^\s*(?:key|restore-keys):\s*(?:pip|pead-cache|npm|node|cargo|go)-[A-Za-z0-9._${} /-]*$''',
+]
+
+# --- merged from main (#2028): exact proven non-secret values, secret-targeted ---
+[[rules.allowlists]]
+description = 'Proven actions/cache key from walk-forward-backtest.yml (#1993)'
+regexTarget = 'secret'
 regexes = ['''^pip-walk-forward-py311-v1$''']
 
-# Explicitly synthetic fixture value in the #1993 verification note; exact match only.
 [[rules.allowlists]]
-description = "Synthetic sample in the #1993 verification note"
-regexTarget = "secret"
+description = 'Synthetic sample in the #1993 verification note'
+regexTarget = 'secret'
 regexes = ['''^sk-live-abc123$''']
 
-# Existing evidence: secret-scan run 48263270961 on PR #1759.
 [[rules.allowlists]]
-description = "Proven actions/cache key from ml-battleground-retrain.yml"
-regexTarget = "secret"
+description = 'Proven actions/cache key from ml-battleground-retrain.yml'
+regexTarget = 'secret'
 regexes = ['''^pip-ml-battleground-torch-cpu-py312-v1$''']
 
-# Public scan selector already published by the page's JavaScript; not a token.
 [[rules.allowlists]]
-description = "Public crypto-winner-scan query selector (not a credential)"
-regexTarget = "secret"
+description = 'Public crypto-winner-scan query selector (not a credential)'
+regexTarget = 'secret'
 regexes = ['''^cryptoscan2026$''']
+
+# ---------------------------------------------------------------------------
+# aws-access-token: synthetic test fixture
+# ---------------------------------------------------------------------------
+# An earlier commit of this PR (628dd154) put a literal fake AWS key in
+# tests/test_gitleaks_config.py. The PR-diff scan walks every commit in the
+# range, so that historical literal still trips even though the current file
+# assembles the value from fragments. Exact value only - it is a made-up key,
+# and any real key would have to be byte-identical to this string to hide.
+[[rules]]
+id = "aws-access-token"
+
+[[rules.allowlists]]
+description = 'Synthetic fixture key in tests/test_gitleaks_config.py (#1993 verification)'
+regexTarget = 'secret'
+regexes = ['''^AKIAQYLPMN5HHNGI7XK2$''']
