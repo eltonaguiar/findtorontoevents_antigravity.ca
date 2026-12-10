@@ -82,6 +82,13 @@
 
   // ── Fetch with timeout & error handling ───────────────────────
   function fetchJSON(url, timeoutMs) {
+    // 2026-12-10: the main payload is ~28 MB and this module only needs `generated_at`. The page already holds that
+    // exact document behind loadAuditDashboardData() (single-flight), so fetching it again with `?_=<now>` downloaded
+    // and parsed a SECOND full copy on every visit - measured live: 2 requests for dashboard_data.json, 40.7 MB decoded
+    // between them, the duplicate 1.1 MB gzipped taking 1.5 s. Reuse the shared promise when it exists.
+    if (typeof window.loadAuditDashboardData === 'function' && /(?:^|\/)data\/dashboard_data\.json$/.test(url)) {
+      return window.loadAuditDashboardData().catch(function() { return null; });
+    }
     timeoutMs = timeoutMs || 8000;
     var ctrl = new AbortController();
     var timer = setTimeout(function() { ctrl.abort(); }, timeoutMs);
