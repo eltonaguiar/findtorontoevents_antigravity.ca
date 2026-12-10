@@ -292,7 +292,10 @@ def run_transfer_entropy():
             return {}
 
         if isinstance(data.columns, pd.MultiIndex):
-            prices = data['Adj Close']
+            # yfinance >= 0.2.51 (auto_adjust=True) has 'Close' and no 'Adj Close';
+            # the unconditional lookup raised KeyError and the analyser returned {}.
+            fields = data.columns.get_level_values(0)
+            prices = data['Adj Close'] if 'Adj Close' in fields else data['Close']
         else:
             prices = data
 

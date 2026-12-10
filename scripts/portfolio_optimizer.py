@@ -70,11 +70,18 @@ def fetch_historical_returns(tickers, period='1y'):
         if data.empty:
             return None
 
-        # Handle multi-ticker vs single-ticker
+        # Handle multi-ticker vs single-ticker. yfinance >= 0.2.51 defaults to
+        # auto_adjust=True, so the frame carries 'Close' and NO 'Adj Close' key:
+        # the unconditional data['Adj Close'] raised KeyError, the except below
+        # logged a warning, fetch_historical_returns returned None and the whole
+        # optimiser silently produced {} (visible in worldclass-intelligence runs
+        # as "Failed to fetch returns: 'Adj Close'" + "Cannot fetch historical returns").
+        fields = data.columns.get_level_values(0) if isinstance(data.columns, pd.MultiIndex) else data.columns
+        price_field = 'Adj Close' if 'Adj Close' in fields else 'Close'
         if isinstance(data.columns, pd.MultiIndex):
-            prices = data['Adj Close']
+            prices = data[price_field]
         else:
-            prices = data[['Adj Close']]
+            prices = data[[price_field]]
             prices.columns = tickers[:1]
 
         # Drop tickers with too much missing data
