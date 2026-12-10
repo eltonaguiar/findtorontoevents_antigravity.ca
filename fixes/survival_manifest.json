@@ -85,6 +85,17 @@
    "why": "PR #1864: the /audit 'ghost rows' class (24,066 rows, 11 cohorts, two producers) had no way to be named; the soft-dedup key includes closed_date, so a pick re-closed on a later day becomes a new row. Adds a read-only cluster report without touching the key.",
    "validated_run": null,
    "validated_by": "PR #1864 (merged 2026-12-10) - py_compile plus a fake-cursor probe over ghost_clusters(); the SQL has not been executed against live MySQL from this host (no DB credentials)"
+  },
+  {
+   "id": "meme-scanner-freshness-scoped",
+   "path": ".github/workflows/meme-scanner-v2.yml",
+   "must_contain": [
+    "TRIGGER:",
+    "meme scanner data stale"
+   ],
+   "why": "PR #1866: Print stats runs on if: always(), so a permanent staleness failed all 176 runs/day including the 24 deploy/health and 8 resolve/snapshot runs that cannot affect freshness. The verdict is now scoped to the scanning trigger.",
+   "validated_run": "48459129475",
+   "validated_by": "dispatch on main printed 'Win Rate: 4.6%' and 'Data Freshness: CRITICAL' and concluded success (warning path) where the 02:38 schedule run failed"
   }
  ]
 }
