@@ -87,6 +87,10 @@ NON_GATE_ACTION_RE = re.compile(r"^(commit|deploy|push|upload|download|mirror|pr
 # 2026-12-10: a step whose pre-mask `outcome`/`conclusion` is read by another step in the same job is
 # compensated by design (multi-asset-scanner.yml, ab_analysis.yml). Matched on ids so the reader must
 # actually name the step.
+# Q12b: the same drift through a shell variable - `CRON="${{ github.event.schedule }}"` followed by
+# `[ "$CRON" = "0 5,11,17,23 * * *" ]`. meta-strategy.yml did exactly this and its full pipeline never ran.
+SCHED_VAR_ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=\"?\$\{\{\s*github\.event\.schedule\s*\}\}")
+CRON_SHAPE_RE = re.compile(r"^\s*[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s*$")
 SCHEDULE_REF_RE = re.compile(r"github\.event\.schedule\s*==\s*['\"]([^'\"]+)['\"]")
 OUTCOME_REF_RE = re.compile(r"steps\.([A-Za-z0-9_-]+)\.(?:outcome|conclusion)")
 TOLERANT_DECL_RE = re.compile(
@@ -221,6 +225,8 @@ def inventory(wf: Workflow) -> None:
                 _scan_step(wf, step, str(jname), outcome_readers=_readers)
                 _cond = " ".join(str(step.get(k) or "") for k in ("if", "run", "env"))
                 wf.dangling_schedule_refs.extend(SCHEDULE_REF_RE.findall(_cond))
+                if isinstance(step.get("run"), str):
+                    wf.dangling_schedule_refs.extend(_schedule_var_literals(step["run"]))
     # a workflow-level timeout does not exist in GHA; timeouts are per job
     wf.has_timeout = bool(wf.job_timeouts) and all(v is not None for v in wf.job_timeouts.values())
 
@@ -410,6 +416,17 @@ def q6_orphan_artifact(wfs: List[Workflow]) -> List[Dict[str, Any]]:
     for art, names in sorted(produced.items()):
         if art not in consumed:
             out.append(_finding("Q6", ", ".join(sorted(names)), f"produced but never consumed: {art}"))
+    return out
+
+
+def _schedule_var_literals(run: str) -> List[str]:
+    """Cron-shaped literals compared against a variable assigned from github.event.schedule."""
+    out: List[str] = []
+    for var in set(SCHED_VAR_ASSIGN_RE.findall(run)):
+        for m in re.finditer(r'\$\{?' + re.escape(var) + r'\}?"?\s*=+\s*"([^"]+)"', run):
+            lit = m.group(1)
+            if CRON_SHAPE_RE.match(lit):
+                out.append(lit)
     return out
 
 
@@ -742,6 +759,24 @@ jobs:
           git push
 """
 
+DRIFT_VAR_WF = """\
+name: drift-var-wf
+on:
+  schedule:
+    - cron: '56 5,11,17,23 * * *'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mode
+        run: |
+          CRON="${{ github.event.schedule }}"
+          if [ "$CRON" = "0 5,11,17,23 * * *" ]; then
+            echo full
+          fi
+"""
+
 DRIFT_WF = """\
 name: drift-wf
 on:
@@ -987,6 +1022,8 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q12 a cron compared through a shell variable still fires":
+            len(q12_schedule_string_drift([_wf_from_text(DRIFT_VAR_WF, "driftvar")])) == 1,
         "PIN Q12 an if naming a cron the file no longer schedules fires":
             len(q12_schedule_string_drift([_wf_from_text(DRIFT_WF, "drift")])) == 1,
         "PIN Q12 a matching cron reference is silent":
