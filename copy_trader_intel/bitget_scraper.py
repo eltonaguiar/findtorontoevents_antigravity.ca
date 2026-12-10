@@ -85,7 +85,8 @@ Two access methods:
   ACCESS-TIMESTAMP: UTC epoch seconds as string
   ACCESS-PASSPHRASE: your passphrase
 
-API Failover: 3+ mirrors (api.bitget.com, capi.bitget.com, open-api.bitget.com).
+API Failover: 2 mirrors (api.bitget.com, capi.bitget.com). open-api.bitget.com was
+dropped 2026-12-10: NXDOMAIN, so it never could have served as a failover.
 Rate limit: 500ms between calls. Leaderboard: 10 req/sec; History: 5 req/sec.
 
 Known top performers from research (CRYPTO_COPY_TRADERS_RESEARCH.md):
@@ -115,7 +116,9 @@ if sys.platform == "win32":
 BITGET_API_MIRRORS = [
     "https://api.bitget.com",
     "https://capi.bitget.com",
-    "https://open-api.bitget.com",
+    # 2026-12-10: open-api.bitget.com dropped - it returns NXDOMAIN from public resolvers,
+    # so it could never serve a failover. api.bitget.com (104.18.14.166) and
+    # capi.bitget.com (104.18.23.63) both answer.
 ]
 
 # -- v1 Authenticated Endpoints --
