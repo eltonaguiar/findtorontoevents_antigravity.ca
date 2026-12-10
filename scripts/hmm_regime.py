@@ -14,8 +14,20 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from utils import post_to_api, call_api
-from config import API_BASE, ADMIN_KEY
+# 2026-12-10: the sys.path insert above is not enough when this module is imported as
+# `scripts.hmm_regime`. pytest has usually already imported the repo-root `utils` package, so
+# `sys.modules['utils']` is the root one (a docstring-only module) and
+# `from utils import post_to_api` raised
+#   ImportError: cannot import name 'post_to_api' from 'utils' (.../utils/__init__.py)
+# aborting collection for the whole gate. The relative import resolves against this package and
+# is immune to whatever `utils`/`config` already live in sys.modules; the absolute form stays as
+# the fallback for `python scripts/hmm_regime.py`, where there is no package context.
+try:
+    from .utils import post_to_api, call_api
+    from .config import API_BASE, ADMIN_KEY
+except ImportError:
+    from utils import post_to_api, call_api
+    from config import API_BASE, ADMIN_KEY
 
 def fetch_data(ticker, period='1y'):
     data = yf.download(ticker, period=period, progress=False)
