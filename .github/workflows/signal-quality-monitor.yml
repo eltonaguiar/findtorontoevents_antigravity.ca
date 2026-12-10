@@ -36,6 +36,14 @@ jobs:
           update-environment: true
           python-version: '3.11'
       
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-signal-quality-monitor-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-signal-quality-monitor-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install pandas numpy scikit-learn joblib requests

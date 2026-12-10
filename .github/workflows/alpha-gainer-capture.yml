@@ -37,6 +37,14 @@ jobs:
           cache-dependency-path: |
             alpha_engine/requirements.txt
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-alpha-gainer-capture-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-alpha-gainer-capture-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: pip install yfinance pandas numpy scikit-learn joblib requests
 

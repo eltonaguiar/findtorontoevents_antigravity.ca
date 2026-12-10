@@ -64,6 +64,14 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-quan-engine-live-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-quan-engine-live-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         # pymysql is required by the audit-trail MySQL dual-write; installing it here
         # keeps the verify step deterministic instead of pip-installing at runtime.

@@ -34,6 +34,14 @@ jobs:
           python-version: '3.12'
           cache: pip
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-skyrocket-detector-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-skyrocket-detector-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install -q numpy pandas scikit-learn requests joblib
