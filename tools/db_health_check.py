@@ -79,6 +79,23 @@ def _conn():
     return c, cur
 
 
+def _annotate_check(name: str, tier: str, check: dict) -> dict:
+    """Add the fields a consumer should read: `passed` and `verdict`.
+
+    2026-12-10: `ok` means *the check ran*, not that it passed - `ghost_rows` and `open_bloat` are
+    `ok: true` with `data.threshold_pass: false` and `data.tier: "red"`. Anyone filtering on `ok`
+    therefore sees five clean checks on a payload whose banner says DATA INTEGRITY FAILURE; that
+    misreading happened while reviewing this file, and reports/audit-integrity-failure-attributed
+    already documents the trap. The verdict now has a name that is not a trap: `passed` is the
+    boolean, `verdict` is the tier (or "error" when the check could not run).
+    """
+    data = check.get("data") or {}
+    check["tier_label"] = tier
+    check["passed"] = bool(check.get("ok") and data.get("threshold_pass", True))
+    check["verdict"] = data.get("tier") or ("error" if not check.get("ok") else "unknown")
+    return check
+
+
 def _safe_run(name: str, fn):
     """Run a check w/ retry on connection drops; capture elapsed time."""
     t0 = time.time()
@@ -668,11 +685,11 @@ def main():
         tier, fn = CHECKS[name]
         sys.stderr.write(f"[{tier}] {name}...\n")
         sys.stderr.flush()
-        results["checks"][name] = _safe_run(name, fn)
-        results["checks"][name]["tier_label"] = tier
+        results["checks"][name] = _annotate_check(name, tier, _safe_run(name, fn))
 
-    checks_failed = sum(1 for c in results["checks"].values() if not c["ok"] or not c.get("data", {}).get("threshold_pass", True))
-    any_red = any(c.get("data", {}).get("tier") == "red" for c in results["checks"].values() if c["ok"])
+    # Derived from the per-check `passed`/`verdict` fields so there is exactly one definition of each.
+    checks_failed = sum(1 for c in results["checks"].values() if not c["passed"])
+    any_red = any(c.get("verdict") == "red" for c in results["checks"].values())
     # harness_healthy=True iff every check ran AND passed threshold. Prior to this gate,
     # any_red ignored errored checks (c["ok"]==False), so a fully-broken harness reported
     # green by exclusion. See reports/peer_claude-harness-healthy-draft_2026-05-31.md.
@@ -680,7 +697,7 @@ def main():
     results["overall"] = {
         "elapsed_s": round(time.time() - started, 2),
         "checks_run": len(names),
-        "checks_passed": sum(1 for c in results["checks"].values() if c["ok"] and c.get("data", {}).get("threshold_pass", False)),
+        "checks_passed": sum(1 for c in results["checks"].values() if c["passed"]),
         "checks_failed": checks_failed,
         "any_red": any_red,
         "harness_healthy": harness_healthy,
