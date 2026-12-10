@@ -1124,11 +1124,30 @@ function _mc_action_stats($conn) {
                 MAX(pnl_pct) as best_trade,
                 MIN(pnl_pct) as worst_trade,
                 COUNT(DISTINCT pair) as unique_pairs,
-                COUNT(DISTINCT scan_id) as total_scans,
-                MAX(created_at) as last_scan
+                COUNT(DISTINCT scan_id) as total_scans_signals,
+                MAX(created_at) as last_signal_at
             FROM mc_winners";
     $res = $conn->query($sql);
     $stats = $res ? $res->fetch_assoc() : array();
+
+    // 2026-12-10: total_scans/last_scan used to be derived from mc_winners, i.e. from the
+    // SIGNALS table. A scan that analysed pairs but produced no signal therefore left both
+    // fields unchanged, and meme-scanner-v2.yml (which asserts that a successful scan moves
+    // last_scan) failed with "the scan is writing nothing the stats endpoint can see" on
+    // every quiet market. mc_scan_log records every analysed pair per scan, so it is the
+    // correct source for scan activity. Fall back to the signal-derived values when the log
+    // is empty (older data or a fresh table) so nothing regresses.
+    $scan_log = $conn->query(
+        "SELECT COUNT(DISTINCT scan_id) as scans, MAX(created_at) as last_at FROM mc_scan_log"
+    );
+    $log_row = $scan_log ? $scan_log->fetch_assoc() : array();
+    $log_scans = $log_row && isset($log_row['scans']) ? intval($log_row['scans']) : 0;
+    $log_last = $log_row && !empty($log_row['last_at']) ? $log_row['last_at'] : null;
+
+    $stats['total_scans'] = ($log_scans > 0) ? $log_scans : intval($stats['total_scans_signals']);
+    $stats['last_scan'] = $log_last ? $log_last : (isset($stats['last_signal_at']) ? $stats['last_signal_at'] : null);
+    $stats['last_signal_at'] = isset($stats['last_signal_at']) ? $stats['last_signal_at'] : null;
+    $stats['scan_activity_source'] = ($log_scans > 0) ? 'mc_scan_log' : 'mc_winners';
 
     $resolved = intval($stats['total_wins']) + intval($stats['total_losses']);
     $stats['overall_win_rate'] = ($resolved > 0) ? round(($stats['total_wins'] / $resolved) * 100, 1) : null;
