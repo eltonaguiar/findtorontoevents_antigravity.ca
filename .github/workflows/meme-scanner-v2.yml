@@ -97,6 +97,16 @@ jobs:
         fi
     
     # Step 2: Scan meme coins
+    - name: Capture ledger counters (pre-scan)
+      # 2026-12-10: 'Scan meme coins' can report success without the ledger advancing - the 07:21 scheduled run
+      # scanned while last_scan stayed at 06:52:40. Capturing both counters inside one run makes the question
+      # self-evidencing instead of a comparison across runs hours apart. Telemetry only: an unreachable stats
+      # endpoint yields an empty value reported as 'unknown' and never fails the job.
+      if: github.event.schedule == '7 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
+      run: |
+        n=$( { curl -sS --max-time 25 -A 'Mozilla/5.0' "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=stats&_=$(date +%s)" || printf ''; } | python3 -c "import sys,json;raw=sys.stdin.read().strip();d=json.loads(raw) if raw.startswith('{') else {};print(d.get('stats',{}).get('total_scans',''))" || printf '')
+        echo "PRE_SCANS=${n}" >> $GITHUB_ENV
+        echo "pre-scan total_scans=${n:-unknown}"
     - name: Scan meme coins
       id: scan
       if: github.event.schedule == '7 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
@@ -284,6 +294,17 @@ jobs:
         "
     
     # Step 6: Alert on critical issues
+    - name: Verify the scan advanced the ledger
+      if: always()
+      env:
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
+      run: |
+        n=$( { curl -sS --max-time 25 -A 'Mozilla/5.0' "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=stats&_=$(date +%s)" || printf ''; } | python3 -c "import sys,json;raw=sys.stdin.read().strip();d=json.loads(raw) if raw.startswith('{') else {};print(d.get('stats',{}).get('total_scans',''))" || printf '')
+        pre="${PRE_SCANS:-}"
+        echo "total_scans: before=${pre:-unknown} after=${n:-unknown} (scan step: ${SCAN_OUTCOME:-did not run})"
+        if [ "$SCAN_OUTCOME" = "success" ] && [ -n "$pre" ] && [ -n "$n" ] && [ "$pre" = "$n" ]; then
+          echo "::warning title=scan reported success but total_scans did not advance::before=$pre after=$n - the scan step accepted the reply, but the ledger counter is unchanged, so nothing was persisted for this run"
+        fi
     - name: Alert on issues
       if: failure()
       continue-on-error: true
