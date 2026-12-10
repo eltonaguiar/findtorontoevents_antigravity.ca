@@ -64,7 +64,7 @@ $action = isset($_GET['action']) ? $_GET['action'] : 'status';
 $key = isset($_GET['key']) ? $_GET['key'] : '';
 
 // Auth required for non-status actions
-if ($action !== 'status' && $key !== 'livetrader2026') {
+if ($action !== 'status' && (!isset($_ENV['SM_ADMIN_KEY']) || $key !== $_ENV['SM_ADMIN_KEY'])) {
     rv_emit(array('ok' => false, 'error' => 'Unauthorized'), 401);
     exit;
 }

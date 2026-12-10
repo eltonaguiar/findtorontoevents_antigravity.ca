@@ -123,14 +123,14 @@ These are critical but cannot be fixed by a code patch alone — they require cr
 - `tools/deploy_sports_files.sh:38-42` greps FTP_USER/FTP_PASS out of a Windows-rooted markdown file.
 - **Action:** move to `~/.config/torontoevents/ftp.env` (or Windows DPAPI vault). Refuse to start if creds aren't found in env or the protected location.
 
-### ⚠️ [sports-C8] Single static API key `livetrader2026` gates all write endpoints
+### ⚠️ [sports-C8] Single static API key `<REDACTED-ROTATED>` gates all write endpoints
 - Hardcoded in `sports_picks.php:13`, `sports_bets.php:14`, `sports_odds.php`. Leaks via PR descriptions, Cerebras consult logs (`reports/consult_cerebras_*`), and CI workflow YAML.
 - Gates: `analyze`, `daily_picks`, `settle_picks`, `auto_place`, `void_pending`, `inject_fallback`. Any reader can corrupt WR/ROI display, place arbitrary stakes, or inject fake odds.
 - **Action:** replace with per-action HMAC or long random env-sourced key. Rotate. Switch write actions to POST + IP allow-list.
 
 ### ⚠️ [sports-C7] LIKE-wildcard passability via `sport=%` parameter
 - `sports_picks.php:589`, `sports_bets.php:445`, `sports_value_analyze_lib.php:217` — `$sport` is escaped against direct injection but not against `%`/`_` wildcard chars used in LIKE predicates.
-- Combined with C8's universal write-key, a single GET like `?action=auto_place&sport=%&key=livetrader2026` could over-match and mass-place bets.
+- Combined with C8's universal write-key, a single GET like `?action=auto_place&sport=%&key=<REDACTED-ROTATED>` could over-match and mass-place bets.
 - **Action:** validate `$_GET['sport']` against a fixed allow-list (the `_sportsAvailable` array already exists in the file); also `addcslashes($s, '%_')` before escape on LIKE predicates.
 
 ---

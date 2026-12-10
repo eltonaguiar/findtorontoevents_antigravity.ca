@@ -56,7 +56,7 @@ Legend: **CI** column counts (`p`=pass, `f`=fail, `s`=skip, `?`=no-checks/queued
 | 476 | feat(mutation-lifecycle): promote/kill governance | OFF | 3 | 1p2f | Claude APPROVE *but* CI failure exposed (Subagent B) — pre-existing test broken on stale base | — | **HOLD** — rebase on current main (post-#482/#495) clears red | 16 |
 | 477 | feat(etf): wire Riskfolio-Lib HRP for SPDR | OFF | 3 | 1p2f | Claude APPROVE *but* same stale-base CI failure as #476 | — | **HOLD** — rebase on current main | 17 |
 | 507 | feat(cpcv): scaffold strategy-promotion gate | OFF (DRAFT) | 4 / `quality_gates.py:105,3679` | ? | None | #446, #520, #529 (quality_gates.py — different hunks, low risk) | **KEEP-OPEN** (DRAFT; awaits CPCV PF lower-bound > 1.5) | 22 |
-| 511 | docs(security): livetrader2026 rotation plan | n/a | 1 | 1p | Claude ACKNOWLEDGE (security-urgent) | — | **READY** | 1 |
+| 511 | docs(security): <REDACTED-ROTATED> rotation plan | n/a | 1 | 1p | Claude ACKNOWLEDGE (security-urgent) | — | **READY** | 1 |
 | 512 | test(phantom-halt): mixed-unit XFAIL | ON | 2 / `cross_aggregation/performance_alerts.py` | 3p | Claude APPROVE (test-only, xfail strict) | #444 (close-rec), #447 | **READY** | 2 |
 | 513 | chore(ueps): emit verification | n/a | 1 | 1p | Claude APPROVE *but* Subagent B amendment-reminder posted (2 wrong fact claims) | — | **AMEND** then merge | 4 |
 | 520 | fix(commodity): kill agro/oil/silver/gold | ON | 3 / `quality_gates.py:893,3746-3807,4456-4473` | ? (session-wrap reports CI green run 25141000031) | Phase 2-D 7/7 panel; orchestrator session-wrap "CI GREEN, READY" | #446, #507, #529 (quality_gates.py) | **READY** | 3 |
@@ -73,7 +73,7 @@ Ordering reflects Phase 3 panel rules (7/7 unanimous): **quantified-drag surgica
 
 ### Phase A — Non-conflicting warmup (operator-only, can be merged anytime)
 
-1. **PR #511** — docs(security) livetrader2026 rotation plan
+1. **PR #511** — docs(security) <REDACTED-ROTATED> rotation plan
    - Why first: security-urgent, single-file docs, no rebase needed, panel 4/4 cleared per session-wrap.
    - Rebase target: none (1 file, no overlap).
    - Decides: operator (auto-mergeable once green).

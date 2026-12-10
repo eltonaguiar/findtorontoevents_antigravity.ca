@@ -63,7 +63,7 @@ The inline program was extracted from the edit and run against three payloads:
 | `{"ok":false,"error":"Database connection failed"}` | **1** | `Status: FAILED`, `Error: Database connection failed` |
 | `<html>502</html>` | **1** | `Response (unparseable): <html>502</html>` |
 
-The YAML re-parses with `yaml.safe_load`, and `livetrader2026` no longer occurs in the file.
+The YAML re-parses with `yaml.safe_load`, and `<REDACTED-ROTATED>` no longer occurs in the file.
 
 ## What the next run must show
 

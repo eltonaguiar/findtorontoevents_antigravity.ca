@@ -303,7 +303,7 @@ def main() -> int:
     parser.add_argument('--inject-api', action='store_true',
                         help='POST rows to sports_odds.php?action=inject_fallback.')
     parser.add_argument('--inject-url', default=INJECT_URL_DEFAULT, help='Override inject URL.')
-    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', 'livetrader2026'))
+    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', os.environ['SM_ADMIN_KEY']))
     parser.add_argument('--min-ev', type=float, default=2.5,
                         help='Minimum EV%% (absolute value) required to emit a row.')
     parser.add_argument('--seasons', default='', help='Override power-rating seasons (e.g. 2023,2024).')

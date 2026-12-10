@@ -6,9 +6,9 @@
  *
  * Actions:
  *   ?action=schema                           — Ensure all tables exist
- *   ?action=archive&key=livetrader2026       — Archive picks from all systems
- *   ?action=update_outcomes&key=livetrader2026 — Update prices + check TP/SL
- *   ?action=check_health&key=livetrader2026  — Generate health snapshots + alerts
+ *   ?action=archive&key=<REDACTED-ROTATED>       — Archive picks from all systems
+ *   ?action=update_outcomes&key=<REDACTED-ROTATED> — Update prices + check TP/SL
+ *   ?action=check_health&key=<REDACTED-ROTATED>  — Generate health snapshots + alerts
  *   ?action=dashboard                        — Per-system stats overview
  *   ?action=picks&status=open|closed|all     — Paginated unified pick list
  *   ?action=system_detail&system=X           — Deep dive on one system

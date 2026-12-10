@@ -21,7 +21,7 @@
     <h2>Bug: picks pending for months</h2>
     <p><strong>Cause:</strong> Void path in <code>sports_bets.php?action=settle</code> referenced <code>$stalePred</code> without defining it (broken UPDATE). Also predicate used only <code>commence_time</code>; <code>game_date</code> is a safer fallback. Defaults were tight (3d) vs multi-month backlog.</p>
     <p><strong>Fix:</strong> Define <code>sports_bets_stale_pending_predicate_sql()</code> (commence_time <strong>OR</strong> game_date stale). Settle default <code>stale_days=14</code>, cap <code>730</code>. Dashboard adds <code>pending_stale_14d_count</code>, stake, <code>oldest_stale_pending_commence</code>, hint. Workflow settle uses <code>stale_days=21</code>.</p>
-    <p><strong>Backlog drain (one-time):</strong> <code>…/sports_bets.php?action=settle&amp;key=livetrader2026&amp;stale_days=90</code></p>
+    <p><strong>Backlog drain (one-time):</strong> <code>…/sports_bets.php?action=settle&amp;key=<REDACTED-ROTATED>&amp;stale_days=90</code></p>
 
     <h2>Files touched (this workstream)</h2>
     <ul>

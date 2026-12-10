@@ -6,7 +6,7 @@ import os
 # API endpoint for storing intelligence data
 API_BASE = "https://findtorontoevents.ca/live-monitor/api"
 INTEL_API = f"{API_BASE}/world_class_intelligence.php"
-ADMIN_KEY = "livetrader2026"
+ADMIN_KEY = os.environ['SM_ADMIN_KEY']
 
 # Custom headers to bypass ModSecurity WAF (blocks python-requests User-Agent)
 API_HEADERS = {"User-Agent": "WorldClassIntelligence/1.0"}

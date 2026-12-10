@@ -65,5 +65,5 @@ precisely because no live path exists. Worth knowing that the `dry_run` input is
 
 ## What this does not establish
 
-Whether the live-monitor executes real or paper positions is server-side (`key=livetrader2026` is a literal in the URL,
+Whether the live-monitor executes real or paper positions is server-side (`key=<REDACTED-ROTATED>` is a literal in the URL,
 per the corpus credential inventory). Nothing here changes that; the change only makes the safety checks honest.

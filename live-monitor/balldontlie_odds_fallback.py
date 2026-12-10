@@ -45,7 +45,7 @@ import urllib.request
 
 BASE_URL = "https://findtorontoevents.ca/live-monitor/api"
 BDL_BASE = "https://api.balldontlie.io/v1"
-INJECT_KEY = "livetrader2026"
+INJECT_KEY = os.environ['SM_ADMIN_KEY']
 HTTP_TIMEOUT = 20
 USER_AGENT = "FindTorontoEvents-BallDontLieFallback/1.0"
 

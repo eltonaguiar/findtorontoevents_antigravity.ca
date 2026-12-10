@@ -15,17 +15,21 @@ permissions:
 
 jobs:
   scan:
+    env:
+      SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - name: Trigger Spike Scan
         run: |
-          curl -s "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=livetrader2026" || true
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
+          curl -s "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=${SM_ADMIN_KEY}" || true
           echo "Spike scan triggered on torontoevent.net"
 
       - name: Trigger Pattern Build
         run: |
-          curl -s "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=livetrader2026" || true
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
+          curl -s "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=${SM_ADMIN_KEY}" || true
           echo "Pattern build triggered on torontoevent.net"
 
       - name: Wait for processing

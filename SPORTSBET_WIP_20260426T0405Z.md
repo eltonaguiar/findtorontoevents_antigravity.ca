@@ -59,7 +59,7 @@ End-of-session inventory after a multi-hour autonomous round. **20 PRs merged**,
 6. **Split-or-flag-merge PR #400** — +5999/-617 over 13 commits. Triage report recommends splitting into PR-400a (PM sync only), PR-400b (arb scanner + situational, feature-flagged), PR-400c (sports_edge_finder rewrite, requires staging validation). Merging as-is is acceptable if all new orchestrators stay flag-disabled.
 
 ### Pre-existing security concerns (worth hardening before any real-money mode)
-- **`grade_manual` static key (`livetrader2026`)** — DeepSeek + Cerebras both flagged. No IP allowlist, no rate limit, no HMAC. Trivially exploitable if the key leaks via log / error message / client JS. Defer until real-money flips on; keep paper-only mode.
+- **`grade_manual` static key (`<REDACTED-ROTATED>`)** — DeepSeek + Cerebras both flagged. No IP allowlist, no rate limit, no HMAC. Trivially exploitable if the key leaks via log / error message / client JS. Defer until real-money flips on; keep paper-only mode.
 
 ## Areas of improvement — autonomous-actionable next round
 

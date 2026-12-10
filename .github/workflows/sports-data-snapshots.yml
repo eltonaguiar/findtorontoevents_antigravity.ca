@@ -201,9 +201,9 @@ jobs:
       - name: Run steam-move + arb scanner via web endpoints
         # Both detectors are PHP CLI scripts deployed by PR #406. Running them
         # via HTTP avoids needing PHP on the runner; the scripts are gated on
-        # ?key=livetrader2026 (the existing admin key).
+        # ?key=$ADMIN_KEY (the existing admin key).
         env:
-          ADMIN_KEY: livetrader2026
+          ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
         run: |
           BASE="https://findtorontoevents.ca/live-monitor/api"
           echo "=== steam-move detector ==="

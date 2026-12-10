@@ -40,7 +40,7 @@ header('Access-Control-Allow-Origin: *');
 $key = isset($_GET['key']) ? $_GET['key'] : '';
 
 // Simple authentication
-if ($key !== 'livetrader2026') {
+if (!isset($_ENV['SM_ADMIN_KEY']) || $key !== $_ENV['SM_ADMIN_KEY']) {
     rv_emit(array('ok' => false, 'error' => 'Unauthorized'), 401);
     exit;
 }

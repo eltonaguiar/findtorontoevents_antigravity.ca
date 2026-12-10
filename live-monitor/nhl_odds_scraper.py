@@ -288,7 +288,7 @@ def main() -> int:
     parser.add_argument('--inject-api', action='store_true',
                         help='POST rows to sports_odds.php?action=inject_fallback.')
     parser.add_argument('--inject-url', default=INJECT_URL_DEFAULT)
-    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', 'livetrader2026'))
+    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', os.environ['SM_ADMIN_KEY']))
     parser.add_argument('--min-ev', type=float, default=2.0)
     parser.add_argument('--include-edge', action='store_true',
                         help='Also fetch a small EDGE-style roster sample (needs nhl-api-py).')

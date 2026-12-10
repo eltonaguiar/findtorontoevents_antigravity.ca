@@ -19,7 +19,7 @@ A comprehensive code review was conducted across the three main feature areas of
 | C4 | Hardcoded API keys (TheOdds, Finnhub, FreeC) in PHP | `live-monitor/api/db_config.php:18,20,35,38` | ✅ Fixed in this PR |
 | C5 | SQL injection pattern in dashboard generator | `audit_trail/dashboard_generator.py:8473,8529` | ✅ Fixed in this PR |
 | C6 | XSS via unsanitized innerHTML in consensus matrix | `audit_dashboard/dashboard_enhancements.js:279-284` | ✅ Fixed in this PR |
-| C7 | Hardcoded admin key `livetrader2026` in 8 PHP files | Multiple PHP files | ✅ Hardened in this PR |
+| C7 | Hardcoded admin key `<REDACTED-ROTATED>` in 8 PHP files | Multiple PHP files | ✅ Hardened in this PR |
 
 ---
 
@@ -202,10 +202,10 @@ $MASSIVE_API_KEY    = 'fy4jr0InvOwOQuK43jLspga5xqhQr0Lq';             // Line 38
 
 ```php
 // In all files — single shared weak key
-$admin = ($key === 'livetrader2026');
+$admin = ($key === '<REDACTED-ROTATED>');
 ```
 
-**Risk:** The admin key `livetrader2026` is:
+**Risk:** The admin key `<REDACTED-ROTATED>` is:
 1. Exposed in the git repository (anyone can find it)
 2. Passed as a GET parameter (visible in server logs, Referer headers, browser history)
 3. Used with no rate limiting (brute-forceable in seconds)

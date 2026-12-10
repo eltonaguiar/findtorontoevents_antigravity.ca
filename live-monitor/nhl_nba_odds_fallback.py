@@ -27,7 +27,7 @@ import urllib.request
 # ---------------------------------------------------------------------------
 
 BASE_URL = "https://findtorontoevents.ca/live-monitor/api"
-INJECT_KEY = "livetrader2026"
+INJECT_KEY = os.environ['SM_ADMIN_KEY']
 HTTP_TIMEOUT = 20
 # Home-court / home-ice advantage adjustment applied to win-rate model estimates.
 HOME_ADVANTAGE_ADJ = 0.03

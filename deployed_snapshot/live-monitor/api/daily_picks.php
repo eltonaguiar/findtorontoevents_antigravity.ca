@@ -401,7 +401,7 @@ function _dp_all($conn, $timeline, $budget, $min_strength) {
 // ─── Snapshot action (admin only, for daily caching) ────────
 function _dp_snapshot($conn, $timeline, $budget, $min_strength) {
     $key = isset($_GET['key']) ? $_GET['key'] : '';
-    if ($key !== 'livetrader2026') {
+    if (!isset($_ENV['SM_ADMIN_KEY']) || $key !== $_ENV['SM_ADMIN_KEY']) {
         echo json_encode(array('ok' => false, 'error' => 'Admin key required for snapshot'));
         return;
     }

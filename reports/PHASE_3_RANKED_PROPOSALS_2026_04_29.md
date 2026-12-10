@@ -55,7 +55,7 @@ Legend:
 | 32 | #503 dashboard import error log | misc fix | AUDIT | ON | 9 | XS | LOW | Diagnose missing asset_class import | Phase 4 dashboard | merged |
 | 33 | #504 events past-dated UPCOMING filter | misc fix | EVENTS | ON | 90 | XS | LOW | Goal #3 (events grid) | Goal #3 | merged |
 | 34 | #510 claude_gainer_st recent_closed | dashboard | AUDIT | ON | 28 | XS | LOW | Dashboard visibility | Visibility audit | merged |
-| 35 | #511 livetrader2026 secret rotation plan | docs/security | INFRA | n/a | 139 | XS | LOW | Stage-1 PR; needs operator FTP | Security review | open |
+| 35 | #511 <REDACTED-ROTATED> secret rotation plan | docs/security | INFRA | n/a | 139 | XS | LOW | Stage-1 PR; needs operator FTP | Security review | open |
 | 36 | #512 phantom-HALT mixed-unit XFAIL test | misc fix | TESTING | ON | 101 | XS | LOW | Regression pin (XFAIL pending P0-DATA) | Phase 5 sidekick | open |
 | 37 | #513 UEPS emit verification chore | docs | EQUITY | n/a | 91 | XS | LOW | EMITTING n_long=30 verified | Verification chore | open |
 | 38 | #491 Hyro silent-fail logging upgrade | misc fix | AUDIT | ON | 84 | XS | LOW | WARNING-level for previously-silent failures | Phase 4 audit | merged |

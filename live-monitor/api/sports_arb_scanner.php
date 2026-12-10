@@ -16,7 +16,7 @@
  *   php /path/to/sports_arb_scanner.php [--fees-pct=0.005] [--min-edge=0.005]
  *
  * Web usage:
- *   GET /live-monitor/api/sports_arb_scanner.php?action=run&key=livetrader2026
+ *   GET /live-monitor/api/sports_arb_scanner.php?action=run&key=<REDACTED-ROTATED>
  *
  * PHP 5.2 compatible.
  */

@@ -20,11 +20,11 @@
 ## After deploy: validate
 
 ```bash
-curl -s "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=livetrader2026&budget_safe=1" | head -c 2000
+curl -s "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=<REDACTED-ROTATED>&budget_safe=1" | head -c 2000
 # Expect odds_rows > 0, sport_details[].odds_rows > 0 for NBA/NHL when games exist.
 
-curl -s "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=4" | head -c 1500
-curl -s "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=daily_picks&key=livetrader2026" | head -c 1500
+curl -s "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=<REDACTED-ROTATED>&min_ev=4" | head -c 1500
+curl -s "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=daily_picks&key=<REDACTED-ROTATED>" | head -c 1500
 ```
 
 Or trigger: **Actions → “Sports Betting Odds Refresh & Auto-Settle” → Run workflow**.

@@ -329,7 +329,7 @@ Signal lines:
 ```text
 live-refresh	Check circuit breakers	﻿2026-05-27T06:09:19.2159213Z ##[group]Run echo "=== Checking circuit breakers ==="
 live-refresh	Check circuit breakers	2026-05-27T06:09:19.2160735Z [36;1mecho "=== Checking circuit breakers ==="[0m
-live-refresh	Check circuit breakers	2026-05-27T06:09:19.2163674Z [36;1mRESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/breaker_live.php?action=check&key=livetrader2026") || true[0m
+live-refresh	Check circuit breakers	2026-05-27T06:09:19.2163674Z [36;1mRESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/breaker_live.php?action=check&key=<REDACTED-ROTATED>") || true[0m
 live-refresh	Check circuit breakers	2026-05-27T06:09:19.2166407Z [36;1mecho "$RESULT" | python3 -c "[0m
 live-refresh	Check circuit breakers	2026-05-27T06:09:19.2167483Z [36;1mimport sys, json[0m
 live-refresh	Check circuit breakers	2026-05-27T06:09:19.2168405Z [36;1md = json.load(sys.stdin)[0m

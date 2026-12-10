@@ -296,7 +296,7 @@ def main() -> int:
     parser.add_argument('--inject-history-api',
                         default='',
                         help='POST rows to this URL (e.g. https://findtorontoevents.ca/live-monitor/api/sports_history.php?action=ingest).')
-    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', 'livetrader2026'),
+    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', os.environ['SM_ADMIN_KEY']),
                         help='API key appended as ?key= to the inject URL.')
     parser.add_argument('--max-rows-per-sport', type=int, default=0,
                         help='If >0, cap rows per sport for smoke tests.')

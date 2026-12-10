@@ -319,7 +319,7 @@ def main() -> int:
     parser.add_argument('--inject-api', action='store_true',
                         help='POST rows to sports_odds.php?action=inject_fallback.')
     parser.add_argument('--inject-url', default=INJECT_URL_DEFAULT)
-    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', 'livetrader2026'))
+    parser.add_argument('--api-key', default=os.environ.get('SPORTS_INJECT_KEY', os.environ['SM_ADMIN_KEY']))
     parser.add_argument('--url', default=OLG_PROLINE_URL)
     parser.add_argument('--timeout-ms', type=int, default=30000)
     parser.add_argument('--verbose', '-v', action='store_true')

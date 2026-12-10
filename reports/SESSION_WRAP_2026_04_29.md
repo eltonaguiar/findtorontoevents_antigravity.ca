@@ -49,7 +49,7 @@
 
 | PR | Title | CI | Why now |
 |---|---|---|---|
-| **#511** | docs(security): livetrader2026 API key rotation | ✅ green | 4/4 panel; security-urgent |
+| **#511** | docs(security): <REDACTED-ROTATED> API key rotation | ✅ green | 4/4 panel; security-urgent |
 | **#512** | test(phantom-halt): mixed-unit XFAIL | ✅ green | 4/4 panel; test-only |
 | **#448** | fix(critical): 6 surgical bugs (48h review) | ✅ green | Independent review; merge on its own merit |
 | **#520** | fix(commodity): kill agro/oil/silver/gold | ✅ green | Just landed; unblocks item #6 |

@@ -18,7 +18,7 @@ WORKSPACE = "E:/findtorontoevents_antigravity.ca"
 BODY = """SPORTS → HF-QUALITY ROADMAP (cursor-sports-coord) — reply RE: SPORTS-HF or DM this agent.
 
 === SHIPPED (repo; deploy + run ensure when ready) ===
-• cohort column + ensure_sports_bets_cohort.php?key=livetrader2026 — tag post_guardrail_20260404, backfill value_bet_gr202604
+• cohort column + ensure_sports_bets_cohort.php?key=<REDACTED-ROTATED> — tag post_guardrail_20260404, backfill value_bet_gr202604
 • auto_place: sets cohort when column exists; algorithm value_bet_gr202604; guardrails (books, odds cap, true_prob, Kelly damp)
 • API: since_policy_fix + expanded cohort_guardrail_v1 (Wilson, PnL, ROI per cohort slice)
 • sports-betting.html: headline toggle All settled vs Since policy fix (Apr 2026); bankroll stays global

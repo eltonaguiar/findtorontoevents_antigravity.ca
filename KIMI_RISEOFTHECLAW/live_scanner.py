@@ -27,6 +27,7 @@ Compatible: Python 3.11+, GitHub Actions ubuntu-latest
 from __future__ import annotations
 
 import json
+import os
 import sys
 import urllib.request
 import urllib.error
@@ -506,7 +507,7 @@ EARNINGS_WATCHLIST = {
 # Rapid Validation bridge — POSTs closed picks to MySQL elimination engine
 RAPID_INGEST_URL = (
     "https://findtorontoevents.ca/rapid_validation/api/"
-    "rapid_signal_engine.php?action=ingest&key=livetrader2026"
+    'rapid_signal_engine.php?action=ingest&key=' + os.environ['SM_ADMIN_KEY']
 )
 
 # Symbol groups  — extensive coverage to maximize signal probability

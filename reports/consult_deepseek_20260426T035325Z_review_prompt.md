@@ -54,7 +54,7 @@ You are reviewing the work of another AI agent (Claude Opus 4.7). Your job is to
 2. PM badge gates on `pmConf − bookImplied ≥ 3pp`. Is 3pp the right threshold? Should it be sport-specific?
 3. NHL goalie overlay clamps shift to ±5pp. Reasonable for moneyline but probably too generous for totals/spreads. Currently scoped to h2h 2-way.
 4. Sport-specific auto-place policy is `enabled: false` by default. NHL rule requires `goalie_overlay_applied=1`. If the goalie scraper hasn't run for a day (cron failure, lineup-confirm cadence), zero NHL picks auto-place. Is that the right failure mode?
-5. The `grade_manual` endpoint takes `home_score, away_score` POST + a static `livetrader2026` key. Trivially exploitable if leaked. Should be hardened before any real-money deployment.
+5. The `grade_manual` endpoint takes `home_score, away_score` POST + a static `<REDACTED-ROTATED>` key. Trivially exploitable if leaked. Should be hardened before any real-money deployment.
 
 ## Specific things to check
 
@@ -103,7 +103,7 @@ Be specific. Cite line numbers, URLs, exact field names. Under 1000 words.
 
 4. **Pinnacle Shin fallback masks silent failures** — In `sports_value_analyze_lib.php` (line ~142), the Shin devig catches `DivisionByZeroError` and falls back to proportional. If Shin silently fails for ALL 3-way markets (common with Pinnacle soccer), the fallback runs without logging. No alert fires. You'd never know.
 
-5. **`grade_manual` static key** — `livetrader2026` is hardcoded in the POST handler. If this leaks from any log, error message, or client-side JS, anyone can grade any bet. No IP whitelist, no HMAC, no rate limit.
+5. **`grade_manual` static key** — `<REDACTED-ROTATED>` is hardcoded in the POST handler. If this leaks from any log, error message, or client-side JS, anyone can grade any bet. No IP whitelist, no HMAC, no rate limit.
 
 6. **Auto-place NHL rule deadlocks on cron failure** — `config/auto_place_policy.json` requires `goalie_overlay_applied=1`. If the Python sidecar (#403) fails for 24h, zero NHL picks auto-place. No fallback to "use last-known-good overlay" or "skip overlay, place raw". The system degrades to zero rather than degraded-but-functional.
 

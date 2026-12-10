@@ -130,7 +130,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl "https://findtorontoevents.ca/live-monitor/api/supplemental_dimensions.php?action=calculate_all&key=livetrader2026"
+          curl "https://findtorontoevents.ca/live-monitor/api/supplemental_dimensions.php?action=calculate_all&key=<REDACTED-ROTATED>"
 ```
 
 ---

@@ -25,6 +25,8 @@ jobs:
 
   #  Job 1: Fetch Finnhub analyst ratings + insider sentiment (PHP-side) 
   finnhub-data:
+    env:
+      SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
     needs: [schedule-fields]
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -42,8 +44,9 @@ jobs:
 
       - name: Fetch analyst ratings + price targets
         run: |
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
           echo "Fetching Finnhub analyst ratings for 12 stocks..."
-          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_analyst&key=livetrader2026" || true)
+          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_analyst&key=${SM_ADMIN_KEY}" || true)
           if [ -z "$RESULT" ]; then
             echo "  WARN: Finnhub analyst fetch returned empty/transport failure (degraded mode)"
             echo "FINNHUB_DEGRADED=1" >> "$GITHUB_ENV"
@@ -64,8 +67,9 @@ jobs:
 
       - name: Fetch insider sentiment (MSPR)
         run: |
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
           echo "Fetching Finnhub insider sentiment for 12 stocks..."
-          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 90 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_sentiment&key=livetrader2026" || true)
+          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 90 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_sentiment&key=${SM_ADMIN_KEY}" || true)
           if [ -z "$RESULT" ]; then
             echo "  WARN: Finnhub sentiment fetch returned empty/transport failure (degraded mode)"
             echo "FINNHUB_DEGRADED=1" >> "$GITHUB_ENV"
@@ -168,6 +172,8 @@ jobs:
 
   #  Job 4: Calculate consensus + generate challenger signals 
   consensus:
+    env:
+      SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
     needs: [finnhub-data]
@@ -183,8 +189,9 @@ jobs:
 
       - name: Calculate consensus scores
         run: |
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
           echo "Calculating Smart Consensus scores for all 12 tickers..."
-          RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=calculate_consensus&key=livetrader2026")
+          RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=calculate_consensus&key=${SM_ADMIN_KEY}")
           echo "$RESULT" | python3 -c "
           import sys, json
           try:
@@ -202,8 +209,9 @@ jobs:
 
       - name: Generate Challenger Bot signals
         run: |
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
           echo "Generating Challenger Bot trading signals..."
-          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=generate_challenger&key=livetrader2026")
+          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=generate_challenger&key=${SM_ADMIN_KEY}")
           echo "$RESULT" | python3 -c "
           import sys, json
           try:
@@ -220,8 +228,9 @@ jobs:
 
       - name: Update showdown standings
         run: |
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
           echo "Updating Challenger Bot showdown..."
-          RESULT=$(curl -sS --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=livetrader2026")
+          RESULT=$(curl -sS --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=${SM_ADMIN_KEY}")
           echo "$RESULT" | python3 -c "
           import sys, json
           d = json.load(sys.stdin)
@@ -244,7 +253,8 @@ jobs:
       - name: Generate snapshot
         continue-on-error: true  # silent-ok: cache warm only; the Print overview step reads the API directly
         run: |
-          curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=snapshot&key=livetrader2026" > /dev/null
+          if [ -z "$SM_ADMIN_KEY" ]; then echo '::error::SM_ADMIN_KEY not set'; exit 1; fi
+          curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=snapshot&key=${SM_ADMIN_KEY}" > /dev/null
           echo "Snapshot cached."
 
       - name: Print overview

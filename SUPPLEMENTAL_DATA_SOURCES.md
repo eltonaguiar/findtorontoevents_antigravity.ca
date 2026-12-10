@@ -435,11 +435,11 @@ jobs:
     steps:
       - name: Fetch FMP Data
         run: |
-          curl "https://findtorontoevents.ca/live-monitor/api/supplemental_dimensions.php?action=fetch_fmp&key=livetrader2026"
+          curl "https://findtorontoevents.ca/live-monitor/api/supplemental_dimensions.php?action=fetch_fmp&key=<REDACTED-ROTATED>"
       
       - name: Calculate All Tickers
         run: |
-          curl "https://findtorontoevents.ca/live-monitor/api/supplemental_dimensions.php?action=calculate_all&key=livetrader2026"
+          curl "https://findtorontoevents.ca/live-monitor/api/supplemental_dimensions.php?action=calculate_all&key=<REDACTED-ROTATED>"
 ```
 
 ---

@@ -14,7 +14,7 @@
  *   php /path/to/sports_steam_detector.php [--window=15] [--min-books=3]
  *                                          [--min-magnitude=0.05] [--key=...]
  *
- * Web usage is gated on a shared key (action=run&key=livetrader2026) so the
+ * Web usage is gated on a shared key (action=run&key=<REDACTED-ROTATED>) so the
  * job can be invoked by the failover cron without exposing it to scrapers.
  *
  * PHP 5.2 compatible.

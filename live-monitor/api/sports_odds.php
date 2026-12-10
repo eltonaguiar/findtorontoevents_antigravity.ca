@@ -25,7 +25,8 @@ function sports_odds_key_ok($k) {
         }
     }
     if ($expected === false || $expected === '') {
-        $expected = 'livetrader2026'; // hardcoded fallback for 50webs shared host
+        $expected = isset($_ENV['SM_ADMIN_KEY']) ? $_ENV['SM_ADMIN_KEY'] : ''; // from SM_ADMIN_KEY env
+        if ($expected === '') { return false; } // fail closed when unset
     }
     return ($k === $expected);
 }

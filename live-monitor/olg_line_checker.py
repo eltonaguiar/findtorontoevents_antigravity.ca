@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional
 
 OLG_BASE = 'https://www.olg.ca'
 OLG_PROLINE_URL = 'https://www.olg.ca/en/sports/prolineplus.html'
-INJECT_KEY = os.environ.get('SPORTS_INJECT_KEY', 'livetrader2026')
+INJECT_KEY = os.environ.get('SPORTS_INJECT_KEY', os.environ['SM_ADMIN_KEY'])
 
 
 # ---- Helpers -----------------------------------------------------------------

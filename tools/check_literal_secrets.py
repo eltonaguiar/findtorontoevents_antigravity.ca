@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Ratchet: no NEW literal credentials in workflow files.
 
-`livetrader2026` is committed 158 times across 58 files in a PUBLIC repo and is printed unmasked in
-Actions logs (GitHub masks `${{ secrets.* }}`, never literals). `updates/2026-04-29-...-rotation-plan.md`
-has tracked rotating it since April and is still "awaiting user approval". Rotation needs the server;
-stopping the leak from growing does not.
+The admin key used to be committed 158 times across 58 files in a PUBLIC repo and printed unmasked
+in Actions logs (GitHub masks `${{ secrets.* }}`, never literals). It was swept to env/secret reads
+on 2026-12-10; server-side rotation is still pending, tracked in
+`updates/2026-04-29-admin-key-secret-rotation-plan.md`.
 
 This gate freezes today's set and fails on anything added later. It reports entries that disappeared so
 the baseline can be tightened by deleting them - a ratchet that only ever holds a ceiling would let a

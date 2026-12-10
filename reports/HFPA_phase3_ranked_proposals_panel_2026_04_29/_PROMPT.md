@@ -66,7 +66,7 @@ You are a senior quant on a hedge-fund-grade PR-prioritization panel. The orches
 - #491 Hyro silent-fail logging (AUDIT, 84 LOC, LOW, WARNING-level)
 - #493 remove fatal git fetch --unshallow (CI, -4 LOC, MED, OOM fix)
 - #498 docs (n/a, 62 LOC)
-- #511 livetrader2026 secret-rotation plan (INFRA, 139 LOC, security) [open]
+- #511 <REDACTED-ROTATED> secret-rotation plan (INFRA, 139 LOC, security) [open]
 - #512 phantom-HALT mixed-unit XFAIL (TESTING, 101 LOC) [open]
 - #513 UEPS emit verification chore (EQUITY, 91 LOC) [open]
 

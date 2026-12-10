@@ -77,8 +77,8 @@ Tables for Phase 2 ship as schema only so subsequent PRs can add producers witho
    `mysql ejaguiar1_sportsbet < live-monitor/sql/sports_plan_migrations_v2.sql`
 3. The history table is auto-populated by the existing odds cron — no other producer cron needed for PR 1.
 4. Add two cron entries (or extend the existing `goldmine_maintenance.php` schedule):
-   - Steam detector: `*/5 * * * *  curl -fsSL "https://findtorontoevents.ca/live-monitor/api/sports_steam_detector.php?key=livetrader2026&window=15" >/dev/null`
-   - Arb scanner:    `*/5 * * * *  curl -fsSL "https://findtorontoevents.ca/live-monitor/api/sports_arb_scanner.php?key=livetrader2026" >/dev/null`
+   - Steam detector: `*/5 * * * *  curl -fsSL "https://findtorontoevents.ca/live-monitor/api/sports_steam_detector.php?key=<REDACTED-ROTATED>&window=15" >/dev/null`
+   - Arb scanner:    `*/5 * * * *  curl -fsSL "https://findtorontoevents.ca/live-monitor/api/sports_arb_scanner.php?key=<REDACTED-ROTATED>" >/dev/null`
 5. Optional history-prune cron (recommended after 30 days of growth):
    `15 4 * * *  mysql ejaguiar1_sportsbet -e "DELETE FROM lm_sports_odds_history WHERE snapshot_at < NOW() - INTERVAL 30 DAY"`
 

@@ -56,7 +56,7 @@ except ImportError:
 # ── Config ──
 API_BASE = os.environ.get('PENNY_API_BASE',
     'https://findtorontoevents.ca/findstocks/portfolio2/api')
-ADMIN_KEY = os.environ.get('PENNY_ADMIN_KEY', 'livetrader2026')
+ADMIN_KEY = os.environ.get('PENNY_ADMIN_KEY', os.environ['SM_ADMIN_KEY'])
 API_HEADERS = {"User-Agent": "PennyStockIntelligence/1.0"}
 
 

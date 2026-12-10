@@ -35,7 +35,7 @@ Our 3-round swarm said `CLOSE-AS-DUPLICATE` with strong consensus because Copilo
 
 ### 2. #754 was MERGED despite REQUEST_CHANGES
 
-The flagged risk (`db_config.php` deployed via FTP before the PR was merged) **did** materialize. PR #759's body explicitly states: *"Rotated `THE_ODDS_API_KEY` in live db_config.php from '-' to the real key (FTP-patched). Added `$ADMIN_API_KEY = 'livetrader2026'` constant to live db_config.php. ... FTP-patched live sports_picks.php and sports_bets.php with the same auth fallback. This PR syncs the repo so `tools/deploy_sports_files.sh` doesn't regress on next deploy."*
+The flagged risk (`db_config.php` deployed via FTP before the PR was merged) **did** materialize. PR #759's body explicitly states: *"Rotated `THE_ODDS_API_KEY` in live db_config.php from '-' to the real key (FTP-patched). Added `$ADMIN_API_KEY = '<REDACTED-ROTATED>'` constant to live db_config.php. ... FTP-patched live sports_picks.php and sports_bets.php with the same auth fallback. This PR syncs the repo so `tools/deploy_sports_files.sh` doesn't regress on next deploy."*
 
 That is exactly the manual-FTP-before-merge race we warned about. The repo now has a window where the live site has hand-edited PHP that the next CI deploy could overwrite if `tools/deploy_sports_files.sh` is run before #759 lands.
 

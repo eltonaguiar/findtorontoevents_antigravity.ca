@@ -1144,7 +1144,7 @@ Banning the 10 losing symbols and keeping 9 profitable ones = 74.3% WR, PF 2.51.
 ## Goldmine Alerts: All 10 STALE (Feb 16, stuck in DB)
 Root cause: `goldmine-tracker.yml` called `?action=archive_and_check` which doesn't exist.
 Health check function `_gm_check_health()` was never invoked — alerts never refresh.
-Fix: Split into `?action=archive` + `?action=check_health&key=livetrader2026`.
+Fix: Split into `?action=archive` + `?action=check_health&key=<REDACTED-ROTATED>`.
 
 | Alert | Status | Current Reality |
 |-------|--------|----------------|

@@ -69,7 +69,7 @@ Multi-source game scores and settlement API.
 **Endpoints:**
 - `?action=status` - Check scores source health
 - `?action=get_scores` - Fetch game scores
-- `?action=settle_pending&key=livetrader2026` - Auto-grade pending bets
+- `?action=settle_pending&key=<REDACTED-ROTATED>` - Auto-grade pending bets
 
 **Features:**
 - ESPN scoreboard integration
@@ -114,9 +114,9 @@ Cache management and warming API.
 
 **Endpoints:**
 - `?action=stats` - Cache statistics
-- `?action=warm&key=livetrader2026` - Warm cache from primary API
+- `?action=warm&key=<REDACTED-ROTATED>` - Warm cache from primary API
 - `?action=clear_stale&hours=24` - Remove stale entries
-- `?action=clear_all&key=livetrader2026` - Clear all odds (DANGER)
+- `?action=clear_all&key=<REDACTED-ROTATED>` - Clear all odds (DANGER)
 
 **Features:**
 - Credit-aware warming (stops at 480/500 credits)
@@ -186,7 +186,7 @@ Added script include for failover client:
    curl "https://findtorontoevents.ca/live-monitor/api/sports_cache.php?action=stats"
    
    # Warm cache (requires key)
-   curl "https://findtorontoevents.ca/live-monitor/api/sports_cache.php?action=warm&key=livetrader2026"
+   curl "https://findtorontoevents.ca/live-monitor/api/sports_cache.php?action=warm&key=<REDACTED-ROTATED>"
    ```
 
 5. **Browser Integration**
@@ -208,7 +208,7 @@ Added script include for failover client:
 
 ## Security Considerations
 
-- All admin endpoints (`warm`, `clear_all`, `settle_pending`) require `key=livetrader2026`
+- All admin endpoints (`warm`, `clear_all`, `settle_pending`) require `key=<REDACTED-ROTATED>`
 - Database queries use parameterized escaping
 - No sensitive data exposed in health checks
 - SSL verification disabled for external APIs (hosting requirement)

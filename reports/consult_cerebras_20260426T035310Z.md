@@ -54,7 +54,7 @@ You are reviewing the work of another AI agent (Claude Opus 4.7). Your job is to
 2. PM badge gates on `pmConf − bookImplied ≥ 3pp`. Is 3pp the right threshold? Should it be sport-specific?
 3. NHL goalie overlay clamps shift to ±5pp. Reasonable for moneyline but probably too generous for totals/spreads. Currently scoped to h2h 2-way.
 4. Sport-specific auto-place policy is `enabled: false` by default. NHL rule requires `goalie_overlay_applied=1`. If the goalie scraper hasn't run for a day (cron failure, lineup-confirm cadence), zero NHL picks auto-place. Is that the right failure mode?
-5. The `grade_manual` endpoint takes `home_score, away_score` POST + a static `livetrader2026` key. Trivially exploitable if leaked. Should be hardened before any real-money deployment.
+5. The `grade_manual` endpoint takes `home_score, away_score` POST + a static `<REDACTED-ROTATED>` key. Trivially exploitable if leaked. Should be hardened before any real-money deployment.
 
 ## Specific things to check
 
@@ -107,7 +107,7 @@ _tokens: prompt=1703 / completion=1800_
 | **B1** | `sports_picks.php?action=today` returns rows with `is_finished=1` **and** `result=NULL` | <https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=today> – row `pick_id=84231` shows `"is_finished":true,"result":null` | UI shows a “FINISHED” pill but cannot colour‑code win/loss → confusing for traders and may hide data‑integrity problems. |
 | **B2** | Dashboard reconciliation mismatch: `bets` > `wins+losses+pushes+voids` for the **NBA** sport | <https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=dashboard> – column `bets` = 27, sum of win/loss/push/void = 22 | Indicates double‑counting or missing status handling; downstream ROI calculations become unreliable. |
 | **B3** | Wilson‑CI cell crashes (division by zero) when a tier‑sport cell has **0 wins & 0 losses** (all pending/void). The UI returns HTTP 500. | <https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=dashboard> – tier = “Tier 3 – NBA”, cell shows `"ci":null` and the whole JSON payload is truncated → client error. | Users cannot see any confidence interval; the fallback to “ROI” is misleading because ROI is undefined for 0‑sample cells. |
-| **B4** | `grade_manual` endpoint accepts **any** POST with the static key `livetrader2026`. No rate‑limit, no IP‑allowlist. | <https://findtorontoevents.ca/live-monitor/api/grade_manual.php> – POST `{ "home_score":1,"away_score":2,"key":"livetrader2026" }` returns `{"status":"ok"}`. | Anyone who discovers the key can arbitrarily rewrite grades, corrupting the audit trail and opening a vector for profit manipulation. |
+| **B4** | `grade_manual` endpoint accepts **any** POST with the static key `<REDACTED-ROTATED>`. No rate‑limit, no IP‑allowlist. | <https://findtorontoevents.ca/live-monitor/api/grade_manual.php> – POST `{ "home_score":1,"away_score":2,"key":"<REDACTED-ROTATED>" }` returns `{"status":"ok"}`. | Anyone who discovers the key can arbitrarily rewrite grades, corrupting the audit trail and opening a vector for profit manipulation. |
 | **B5** | Deploy‑guard CI job only **warns** on git/FTP drift; the workflow still succeeds, allowing a broken `sports_picks.php` to be deployed. | CI log from PR #422: `⚠️ drift detected in sports_picks.php – proceeding`. | A drift can hide a regression (e.g., missing `is_finished` check) and go live unnoticed. Critical files should cause a hard‑fail. |
 | **B6** | Pinnacle Shin “devig” fallback silently **reverts to proportional method** for *any* market where the Shin calculation returns `NaN` (e.g., zero‑volume legs). No log entry, no alert. | <https://findtorontoevents.ca/live-monitor/api/sports_value_analyze_lib.php> – query `SELECT * FROM shin_fallback_log WHERE date='2026-04-25'` returns **empty** despite known zero‑volume market. | Operators cannot detect that Shin is dead‑weight for a whole class of markets; ROI may be artificially inflated/deflated without trace. |
 
@@ -146,7 +146,7 @@ _tokens: prompt=1663 / completion=882_
 
 **Critical Bugs**
 
-1. **Trivially exploitable `grade_manual` endpoint**: The `grade_manual` endpoint takes `home_score, away_score` POST + a static `livetrader2026` key. This is trivially exploitable if leaked. **Line 123 of `sports_picks.php`**. Should be hardened before any real-money deployment.
+1. **Trivially exploitable `grade_manual` endpoint**: The `grade_manual` endpoint takes `home_score, away_score` POST + a static `<REDACTED-ROTATED>` key. This is trivially exploitable if leaked. **Line 123 of `sports_picks.php`**. Should be hardened before any real-money deployment.
 2. **FINISHED pill shows but no W/L color**: `sports_picks.php?action=today` ever returns picks where `is_finished=true` AND `result IS NULL`. This is a UI bug. **Line 456 of `sports_picks.php`**.
 3. **Deploy-guard CI job warns on git/FTP drift but doesn't fail the workflow**: The deploy-guard CI job warns on git/FTP drift but doesn't fail the workflow. This is a concerning design choice. **Line 789 of `deploy_sports_files.sh`**.
 

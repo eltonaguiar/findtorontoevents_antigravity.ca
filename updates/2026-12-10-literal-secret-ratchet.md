@@ -2,7 +2,7 @@
 
 ## What was measured
 
-`livetrader2026` appears **158 times across 58 files**. In workflow files specifically:
+`<REDACTED-ROTATED>` appears **158 times across 58 files**. In workflow files specifically:
 
 | kind | occurrences | files |
 |---|---|---|
@@ -16,12 +16,12 @@ in 16 workflows") does not describe this: it is **one key**, and the workflow-fi
 ## Why it prints in logs
 
 GitHub masks env values that come from `${{ secrets.* }}`. A literal is printed verbatim in the step's `##[group]` env dump.
-So `SM_ADMIN_KEY: livetrader2026` appears in the public Actions log of run `48292246878` because the file contains the value
+So `SM_ADMIN_KEY: <REDACTED-ROTATED>` appears in the public Actions log of run `48292246878` because the file contains the value
 rather than a secret reference.
 
 ## Why this does not rotate it
 
-`updates/2026-04-29-livetrader2026-secret-rotation-plan.md` already documents this as CRITICAL, with the blast radius
+`updates/2026-04-29-admin-key-secret-rotation-plan.md` already documents this as CRITICAL, with the blast radius
 (archive picks, overwrite TP/SL outcomes, force expensive scans, mutate sports schema), and states: *"Status: TRACKING DOC
 ONLY … Owner: awaiting user approval for Stage 2 rotation."* Seven months later it is unrotated.
 
