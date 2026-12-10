@@ -187,6 +187,18 @@
    "why": "Three verify steps combined continue-on-error, '|| true' + '|| echo' and a python block with no else branch, so a 502 HTML body reported success. Removing the masks exposed a hard w['algorithm'] subscript that crashed on valid rows; now .get-based.",
    "validated_run": "48467698818",
    "validated_by": "each step's block executed under bash against a stubbed curl in 5 response shapes: before 0/0/0/0/0, after 0/0/1/1/1 with the empty-ok case warning"
+  },
+  {
+   "id": "ab-analysis-outcome-gate",
+   "path": ".github/workflows/ab_analysis.yml",
+   "must_contain": [
+    "Gate: step outcomes and gate verdicts",
+    "O_DSR",
+    "outcome_compensated"
+   ],
+   "why": "Seven steps masked a crash into success, and cot_step7 itself returned 0 on GATE: FAIL. A last-step aggregator reads each pre-mask outcome and exits 1 on a crash while surfacing the DB_MISSING and DSR FAIL verdicts as warnings plus job-summary JSON. Q7 now counts outcome-reader masks as compensated.",
+   "validated_run": null,
+   "validated_by": "aggregator script executed locally: all-success rc 0 with both verdict warnings, one failure rc 1 with ::error naming the step; Q7 self-test pin both directions"
   }
  ]
 }

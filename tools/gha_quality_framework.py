@@ -81,6 +81,10 @@ DISPATCH_SHADOW_RE = re.compile(r"(?:github\.event\.inputs|inputs)\.([A-Za-z_][\
 # (deploy/commit steps are retried or tolerated by design)
 NON_GATE_ACTION_RE = re.compile(r"^(commit|deploy|push|upload|download|mirror|prepare|sync|fetch|prune|alert)\b", re.I)
 # an explicit declaration that failure is tolerated: not "silent", so not a Q7 hit
+# 2026-12-10: a step whose pre-mask `outcome`/`conclusion` is read by another step in the same job is
+# compensated by design (multi-asset-scanner.yml, ab_analysis.yml). Matched on ids so the reader must
+# actually name the step.
+OUTCOME_REF_RE = re.compile(r"steps\.([A-Za-z0-9_-]+)\.(?:outcome|conclusion)")
 TOLERANT_DECL_RE = re.compile(
     r"optional|non[- ]fatal|non[- ]blocking|best[- ]effort|advisory|informational|"
     r"preview|verification only|\(loud|soft[- ]fail|continue|"
@@ -113,6 +117,7 @@ class Workflow:
     gate_steps: List[str] = field(default_factory=list)
     silent_gate_steps: List[str] = field(default_factory=list)
     acknowledged_gate_steps: List[str] = field(default_factory=list)
+    outcome_gate_steps: List[str] = field(default_factory=list)
     has_timeout: bool = False
     job_timeouts: Dict[str, Optional[int]] = field(default_factory=dict)
     reusable_jobs: Set[str] = field(default_factory=set)   # jobs that `uses:` a reusable workflow
@@ -198,15 +203,23 @@ def inventory(wf: Workflow) -> None:
                 continue
             tmo = job.get("timeout-minutes")
             wf.job_timeouts[str(jname)] = tmo
-            for step in _as_list(job.get("steps")):
-                if not isinstance(step, dict):
-                    continue
-                _scan_step(wf, step, str(jname))
+            _steps = [st for st in _as_list(job.get("steps")) if isinstance(st, dict)]
+            # A masked step is not silently swallowing if another step in the same job reads its
+            # pre-mask outcome/conclusion and acts on it - that is how failure semantics get restored
+            # after a commit step that must still run. Collected per job because the reader may precede
+            # or follow the step.
+            _readers: Set[str] = set()
+            for _st in _steps:
+                _blob = " ".join(str(_st.get(k)) for k in ("run", "if", "env", "with") if _st.get(k))
+                _readers.update(m.group(1) for m in OUTCOME_REF_RE.finditer(_blob))
+            for step in _steps:
+                _scan_step(wf, step, str(jname), outcome_readers=_readers)
     # a workflow-level timeout does not exist in GHA; timeouts are per job
     wf.has_timeout = bool(wf.job_timeouts) and all(v is not None for v in wf.job_timeouts.values())
 
 
-def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
+def _scan_step(wf: Workflow, step: Dict[str, Any], job: str,
+               outcome_readers: Optional[Set[str]] = None) -> None:
     uses = step.get("uses")
     if uses:
         uses = str(uses)
@@ -235,7 +248,11 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
                 # python block that exits 1 when the body is empty or unparseable does fail the step.
                 # The author declares that inline with a `gate-compensated: <why>` comment, so the claim
                 # is auditable in the file rather than the rule inferring it or the finding being deleted.
-                if "gate-compensated:" in run:
+                _sid = str(step.get("id") or "")
+                if _sid and outcome_readers and _sid in outcome_readers:
+                    # another step reads steps.<id>.outcome and decides what to do with it
+                    wf.outcome_gate_steps.append(label)
+                elif "gate-compensated:" in run:
                     wf.acknowledged_gate_steps.append(label)
                 else:
                     wf.silent_gate_steps.append(label)
@@ -592,6 +609,8 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
         # Swallow-shaped gate steps whose author declared the compensating exit inline. Reported so an
         # acknowledgement stays visible in the report instead of only removing a finding.
         "q7_acknowledged": q7_acknowledged_count(wfs),
+        # masked gate steps whose outcome is read by another step (compensated by design)
+        "q7_outcome_compensated": sum(len(wf.outcome_gate_steps) for wf in wfs),
         "rules": {k: v for k, v in RULES.items()},
         "findings": findings,
         "scores": scores,
@@ -695,6 +714,30 @@ jobs:
           git add out.json
           git commit -m "report"
           git push
+"""
+
+OUTCOME_READER_WF = """\
+name: outcome-reader-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        id: probe
+        continue-on-error: true
+        run: |
+          python tools/probe.py || echo "probe non-fatal"
+      - name: Commit results
+        run: |
+          git add -A && git commit -m "x"
+      - name: Gate outcomes
+        if: always()
+        env:
+          O_PROBE: ${{ steps.probe.outcome }}
+        run: |
+          python -c "import os,sys; sys.exit(0 if os.environ['O_PROBE']=='success' else 1)"
 """
 
 UNACK_GATE_WF = """\
@@ -903,6 +946,9 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q7 a masked step whose outcome another step reads is not a silent gate":
+            (not q7_silent_failure([_wf_from_text(OUTCOME_READER_WF, "or")])
+             and len(_wf_from_text(OUTCOME_READER_WF, "or").outcome_gate_steps) == 1),
         "PIN Q7 an unacknowledged swallow in a gate-shaped step still fires":
             len(q7_silent_failure([_wf_from_text(UNACK_GATE_WF, "unack")])) == 1,
         "PIN Q7 a gate-compensated acknowledgement is not a silent gate":
