@@ -1,0 +1,98 @@
+name: DB Connectivity Probe (self-hosted, fixed IP)
+
+# Issue #1917: mysql.50webs.com rejects GitHub-hosted runners with
+#   1045 Access denied for user 'ejaguiar1_stocks'@'<rotating IP>'
+# because the grant is host-scoped and hosted-runner egress IPs rotate.
+#
+# This probe runs on the self-hosted gx10 runner (stable public IP) and prints:
+#   - the egress IP as the internet sees it
+#   - the exact 'user'@'IP' pair from a 1045, i.e. the GRANT target
+# It prints OK/FAIL and the server's error text only. It never prints a password.
+
+on:
+  workflow_dispatch:
+    inputs:
+      db_user:
+        description: MySQL user to test
+        required: true
+        default: ejaguiar1_stocks
+      db_name:
+        description: Schema to select after login
+        required: true
+        default: ejaguiar1_stocks
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 10
+    steps:
+      - name: Egress identity
+        run: |
+          echo "hostname: $(hostname)"
+          echo -n "egress public IP: "
+          curl -s --max-time 15 https://ifconfig.me || echo "(ifconfig.me unreachable)"
+          echo
+          echo -n "cloudflare trace: "
+          curl -s --max-time 15 https://cloudflare.com/cdn-cgi/trace | grep '^ip=' || true
+
+      - name: TCP reachability to mysql.50webs.com:3306
+        run: |
+          python3 - <<'PYEOF'
+          import socket, sys
+          try:
+              with socket.create_connection(("mysql.50webs.com", 3306), timeout=20) as s:
+                  print("TCP 3306: OK (connected from %s)" % s.getsockname()[0])
+          except Exception as e:
+              print("TCP 3306: FAIL %s" % e)
+              sys.exit(1)
+          PYEOF
+
+      - name: Attempt login and report the granted-IP requirement
+        env:
+          DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          DB_HOST: mysql.50webs.com
+          DB_USER: ${{ inputs.db_user }}
+          DB_NAME: ${{ inputs.db_name }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, subprocess, sys
+          try:
+              import mysql.connector as my
+          except ImportError:
+              print("mysql-connector-python missing; installing (user site)")
+              subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                              "--user", "mysql-connector-python"], check=False)
+              try:
+                  import mysql.connector as my
+              except ImportError as e:
+                  print("INSTALL: FAIL %s" % e)
+                  sys.exit(2)
+
+          host = os.environ["DB_HOST"]; user = os.environ["DB_USER"]
+          pwd = os.environ.get("DB_PASS", ""); name = os.environ["DB_NAME"]
+          print("user=%s host=%s schema=%s  password_present=%s" % (user, host, name, bool(pwd)))
+          try:
+              cn = my.connect(host=host, user=user, password=pwd, database=name, connection_timeout=20)
+              cur = cn.cursor()
+              cur.execute("SELECT USER(), CURRENT_USER()")
+              row = cur.fetchone()
+              print("LOGIN: OK")
+              print("  USER()         = %s" % (row[0],))
+              print("  CURRENT_USER() = %s" % (row[1],))
+              cur.execute("SELECT 1")
+              print("  SELECT 1       = %s" % (cur.fetchone()[0],))
+              cn.close()
+              sys.exit(0)
+          except Exception as e:
+              msg = str(e)
+              print("LOGIN: FAIL")
+              print("  error: %s" % msg)
+              # The 1045 text carries the client IP the server saw: that is the GRANT target.
+              print("")
+              print("  If this is a 1045, the 'user'@'<ip>' in the message is the exact host a")
+              print("  GRANT must name. Add it server-side, then re-run this probe.")
+              sys.exit(1)
+          PYEOF
