@@ -51,7 +51,12 @@ function getDB() {
     if ($db === null) {
         $host = getenv('DB_HOST') ? getenv('DB_HOST') : 'mysql.50webs.com';
         $user = getenv('DB_USER') ? getenv('DB_USER') : 'ejaguiar1_stocks';
-        $pass = getenv('DB_PASS') ? getenv('DB_PASS') : 'stocks';
+        // FIX: the default password was 'stocks', which does not authenticate, so every
+        // scan logged nothing and getStats() answered "Database connection failed".
+        // meme_scanner.php uses DB_STOCKS_PASSWORD (fallback 'testing123') for the same
+        // ejaguiar1_stocks account on the same host -- use the same credential.
+        $pass = getenv('DB_PASS') ? getenv('DB_PASS')
+              : (getenv('DB_STOCKS_PASSWORD') ? getenv('DB_STOCKS_PASSWORD') : 'testing123');
         $name = getenv('DB_NAME') ? getenv('DB_NAME') : 'ejaguiar1_stocks';
 
         try {
@@ -433,10 +438,12 @@ function scanMemeCoins() {
 
     // Store scan timestamp for freshness tracking
     $db = getDB();
+    $db_recorded = false;
     if ($db) {
         try {
             $stmt = $db->prepare("INSERT INTO meme_scanner_log (scan_time, coins_scanned, winners_found, btc_regime, version) VALUES (NOW(), ?, ?, ?, ?)");
             $stmt->execute(array(count($allCoins), count($winners), $btcRegime['regime'], SCANNER_VERSION));
+            $db_recorded = true;
         } catch (Exception $e) {
             error_log("Failed to log scan: " . $e->getMessage());
         }
@@ -450,6 +457,7 @@ function scanMemeCoins() {
         'btc_regime' => $btcRegime,
         'winners' => array_slice($winners, 0, 10),
         'elapsed_sec' => $elapsed,
+        'db_recorded' => $db_recorded,
         'fixes_applied' => array(
             'inverted_tiers_fixed' => true,
             'real_market_data' => true,
