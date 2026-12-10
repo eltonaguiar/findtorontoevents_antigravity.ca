@@ -64,6 +64,10 @@ if (!function_exists('mysqli_connect')) {
                   'db' => 'unavailable'), 503);
     exit;
 }
+// PHP 8.1+ makes mysqli throw on a failed query (mysqli_report defaults to ERROR|STRICT), so the
+// `if ($result)` guards below never ran: a table that does not exist in the database this host points
+// at killed the whole response as an uncaught fatal. Reporting OFF restores the intended tolerance.
+mysqli_report(MYSQLI_REPORT_OFF);
 $conn = @mysqli_connect($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
 
 if (!$conn && $action !== 'status') {
