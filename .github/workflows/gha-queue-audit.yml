@@ -43,7 +43,7 @@ concurrency:
   # starvation here delays a report; a 30-minute starvation of a writer group
   # blocks commits.
   group: "gha-queue-reaper"
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-02: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   audit:
