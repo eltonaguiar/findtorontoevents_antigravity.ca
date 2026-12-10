@@ -13,7 +13,8 @@ Confirmed endpoints (from CRYPTO_COPY_TRADERS_RESEARCH.md):
   - Positions:   GET /api/v5/copytrading/public-current-subpositions?uniqueCode={CODE}
   - History:     GET /api/v5/copytrading/public-subpositions-history?uniqueCode={CODE}
 
-API Failover Rule: 3+ mirrors (OKX primary, OKX AWS, OKX fallback).
+API Failover Rule: 2 mirrors (OKX primary, OKX fallback). The AWS mirror
+(aws.okx.com) was dropped 2026-12-10: it returns NXDOMAIN and could never serve.
 Rate limit: 500ms between calls.
 """
 
@@ -28,8 +29,9 @@ import requests
 # -- API Mirrors (failover chain per project rules) --
 OKX_API_MIRRORS = [
     "https://www.okx.com",
-    "https://aws.okx.com",
     "https://okx.com",
+    # 2026-12-10: aws.okx.com dropped - it returns NXDOMAIN from public resolvers,
+    # so it could never serve a failover. www.okx.com answers (172.64.144.82).
 ]
 
 # Endpoints (appended to mirror base)
