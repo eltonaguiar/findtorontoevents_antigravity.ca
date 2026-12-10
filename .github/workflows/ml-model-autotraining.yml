@@ -394,7 +394,10 @@ jobs:
         # A3.1: skip commit if regression gate detected a regression
         if: >
           steps.check.outputs.needs_training == 'true' &&
-          steps.regression_gate.outputs.regression_passed != 'false'
+          # Require an explicit pass. The previous `!= 'false'` also accepted an EMPTY output, so a gate
+          # step that never wrote an output (skipped, crashed, or timed out) let the commit proceed
+          # unchecked.
+          steps.regression_gate.outputs.regression_passed == 'true'
         run: |
           git config --local user.email "ml-bot@github.com"
           git config --local user.name "ML Training Bot"
