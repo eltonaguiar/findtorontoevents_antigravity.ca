@@ -313,7 +313,25 @@ jobs:
           server-dir: /findtorontoevents.ca/genome/
           protocol: ftps
 
+      # 2026-12-10: this deploy fails intermittently with `FTPError: 530 Login authentication failed` on credentials that
+      # work minutes earlier - 5 of 25 runs failed, while four other FTP-deploy workflows on the same host pair were
+      # 100% and ops-ftp-matrix used FTP_*_TDOTEVENT successfully at 09:39. So the secret is valid and the login is
+      # flaky; one retry is the proportionate fix, and the retry step below is NOT continue-on-error, so a second
+      # failure still fails the job (the 18:17 run masked this same 530 and reported green).
       - name: Deploy to tdotevent.ca
+        id: tdot_try1
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
+          username: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
+          password: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
+          local-dir: ./genome/
+          server-dir: /findtorontoevents.ca/genome/
+          protocol: ftps
+
+      - name: Deploy to tdotevent.ca (retry after a 530)
+        if: steps.tdot_try1.outcome == 'failure'
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
