@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-10T15:29:29.226441+00:00",
+  "generated_at": "2026-12-10T16:20:12.283468+00:00",
   "snapshot_generated_at": "2026-12-10T14:38:06.466191+00:00",
-  "snapshot_age_minutes": 34.4,
+  "snapshot_age_minutes": 94.9,
   "n_picks": 187,
   "by_class": {
     "BOND": {
@@ -41,8 +41,8 @@
       "blank_tp_sl": 0,
       "demoted_no_tpsl": 6,
       "mismatch": 0,
-      "stale_price": 24,
-      "price_divergence": 0,
+      "stale_price": 25,
+      "price_divergence": 1,
       "out_of_bounds": 0,
       "self_inconsistent": 0,
       "quarantined": 0,
@@ -56,8 +56,8 @@
       "blank_tp_sl": 0,
       "demoted_no_tpsl": 0,
       "mismatch": 0,
-      "stale_price": 59,
-      "price_divergence": 0,
+      "stale_price": 64,
+      "price_divergence": 1,
       "out_of_bounds": 0,
       "self_inconsistent": 0,
       "quarantined": 0,
@@ -71,7 +71,7 @@
       "blank_tp_sl": 0,
       "demoted_no_tpsl": 0,
       "mismatch": 0,
-      "stale_price": 0,
+      "stale_price": 3,
       "price_divergence": 0,
       "out_of_bounds": 0,
       "self_inconsistent": 0,
@@ -81,8 +81,27 @@
     }
   },
   "flag_counts": {
-    "total": 0,
-    "critical": 0
+    "total": 3,
+    "critical": 3
   },
-  "flags": []
+  "flags": [
+    {
+      "symbol": "-",
+      "asset_class": "SNAPSHOT",
+      "verdict": "STALE_SNAPSHOT",
+      "detail": "picks snapshot is 95 min old (limit 90 min, generated_at=2026-12-10T14:38:06.466191+00:00) \u2014 the tracker has missed a cycle"
+    },
+    {
+      "symbol": "TTWO",
+      "asset_class": "EQUITY",
+      "verdict": "PRICE_DIVERGENCE",
+      "detail": "published price 240.51 vs external 227.91 (5.2% apart > 5.0pp, snapshot 95 min) \u2014 drift cannot explain this"
+    },
+    {
+      "symbol": "IBIT",
+      "asset_class": "ETF",
+      "verdict": "PRICE_DIVERGENCE",
+      "detail": "published price 28.37 vs external 26.84 (5.4% apart > 5.0pp, snapshot 95 min) \u2014 drift cannot explain this"
+    }
+  ]
 }
