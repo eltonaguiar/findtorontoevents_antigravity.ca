@@ -102,7 +102,15 @@ jobs:
           VALIDATION_KEY: ${{ secrets.RAPID_VALIDATION_KEY }}
         run: |
           echo "=== Triggering Validation on torontoevent.net ==="
-          RESP=$(curl -s -m 120 --connect-timeout 30 "https://torontoevent.net/rapid_validation/api/run_validation.php?key=$VALIDATION_KEY" || echo '{"ok":false,"error":"host unreachable"}')
+          # 2026-12-10: run 48539116485 failed with "Response (unparseable):" - an empty body - and the log carried no
+          # HTTP status, so the one useful diagnostic was missing. Capture the code and say what came back.
+          HTTP=$(curl -s -o /tmp/run_validation.json -w "%{http_code}" -m 120 --connect-timeout 30 "https://torontoevent.net/rapid_validation/api/run_validation.php?key=$VALIDATION_KEY" || echo "000")
+          RESP=$(cat /tmp/run_validation.json 2>/dev/null || true)
+          echo "run_validation.php returned HTTP $HTTP, ${#RESP} bytes"
+          if [ -z "$RESP" ]; then
+            echo "::error title=rapid-validation::empty response from run_validation.php (HTTP $HTTP)"
+            exit 1
+          fi
           echo "$RESP" | python3 -c "
           import sys, json
 
@@ -126,6 +134,9 @@ jobs:
           "
 
       - name: Check deployed status on torontoevent.net
+        # 2026-12-10: without this it was skipped whenever the trigger step failed, which is exactly when the
+        # engine's own status is worth reading.
+        if: always()
         run: |
           echo "=== Checking Deployed Status on torontoevent.net ==="
           RESP=$(curl -s -m 30 --connect-timeout 20 "https://torontoevent.net/rapid_validation/api/rapid_signal_engine.php?action=status")
