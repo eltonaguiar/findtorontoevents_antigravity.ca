@@ -89,7 +89,7 @@ jobs:
                 for sd in d.get('sport_details', []):
                     print(f'  {sd.get(\"short_name\",sd.get(\"sport\",\"?\"))}: {sd.get(\"events\",0)} events, {sd.get(\"odds_rows\",0)} odds')
             else:
-                print('::error title=odds fetch failed::' + str(d.get("error","unknown")))
+                print('::error title=odds fetch failed::' + str(d.get(\"error\",\"unknown\")))
                 raise SystemExit(1)
         except: print('Parse error')
         "
