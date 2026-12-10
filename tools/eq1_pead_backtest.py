@@ -62,7 +62,7 @@ RAW_DIR.mkdir(parents=True, exist_ok=True)
 OUT_JSON = ROOT / "backtest_results" / "eq1_pead_S1.json"
 OUT_MD = ROOT / "docs" / "backtests" / "EQ1_PEAD_S1_RESULTS.md"
 
-FMP_KEY = os.environ.get("FMP_API_KEY", "iF4K10WedJZINDhUWGXlGAiA57rn4sRD")
+FMP_KEY = os.environ.get("FMP_API_KEY", "").strip()
 FMP_BASE = "https://financialmodelingprep.com"
 
 # ---- S1 spec ----
