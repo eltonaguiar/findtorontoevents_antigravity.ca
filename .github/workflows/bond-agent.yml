@@ -44,6 +44,13 @@ jobs:
           python-version: '3.12'
           update-environment: true
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         # fredapi + pandas-datareader: the fast FRED backends. Without them
         # bond_data_fred.py falls back to the slow rate-limited fredgraph_csv
