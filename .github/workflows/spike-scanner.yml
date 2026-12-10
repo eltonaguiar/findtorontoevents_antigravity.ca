@@ -14,6 +14,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+
 jobs:
   scan:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -21,12 +27,12 @@ jobs:
     steps:
       - name: Trigger Spike Scan
         run: |
-          curl -s "https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=scan&key=livetrader2026" || true
+          curl -s "https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY" || true
           echo "Spike scan triggered"
       
       - name: Trigger Pattern Build  
         run: |
-          curl -s "https://findtorontoevents.ca/live-monitor/api/pair_fingerprint.php?action=build&key=livetrader2026" || true
+          curl -s "https://findtorontoevents.ca/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY" || true
           echo "Pattern build triggered"
       
       - name: Wait for processing
