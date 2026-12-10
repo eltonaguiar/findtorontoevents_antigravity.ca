@@ -62,16 +62,22 @@ jobs:
 
           # Upload dashboard
 
-          curl -T rapid_validation/dashboard_CLAUDECODE_Feb152026.html \
-            "ftp://$FTP_SERVER/findtorontoevents.ca/rapid_validation/" \
-            --user "$FTP_USER:$FTP_PASS" \
-            --ftp-create-dirs --insecure || UPLOAD_FAILED="${UPLOAD_FAILED:-} dashboard"
+          DASH=rapid_validation/dashboard_CLAUDECODE_Feb152026.html
+          if [ -f "$DASH" ]; then
+            curl -T "$DASH" "ftp://$FTP_SERVER/findtorontoevents.ca/rapid_validation/" \
+              --user "$FTP_USER:$FTP_PASS" --ftp-create-dirs --insecure || UPLOAD_FAILED="${UPLOAD_FAILED:-} dashboard"
+          else
+            # 2026-12-10: this file has never existed on main, so this upload could only ever fail - and did, silently,
+            # under `|| true`. An absent asset is a warning; a broken upload of an existing file is an error.
+            echo "::warning::$DASH is not in the repository - nothing to upload for the dashboard"
+          fi
 
 
 
           # Upload all API files
 
           for file in rapid_validation/api/*.php; do
+            [ -e "$file" ] || continue
 
             filename=$(basename "$file")
 

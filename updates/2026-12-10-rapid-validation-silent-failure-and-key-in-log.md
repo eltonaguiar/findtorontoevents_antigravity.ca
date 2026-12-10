@@ -70,3 +70,25 @@ The YAML re-parses with `yaml.safe_load`, and `livetrader2026` no longer occurs 
 - Either `Status: SUCCESS` with a non-zero `Promoted`/`Testing` count, **or** a red run with
   `Error: Database connection failed`. Red is the honest outcome until the server-side DB problem is fixed — that is the
   point of the change. A green run whose body says `Status: FAILED` must never appear again.
+
+## Follow-up the same hour: the dashboard upload could never have worked
+
+While recording where this workflow's output goes, I checked whether
+`rapid_validation/dashboard_CLAUDECODE_Feb152026.html` exists. It does not — `git ls-tree origin/main rapid_validation/` returns
+only two PHP files:
+
+```
+rapid_validation/api/rapid_signal_engine.php
+rapid_validation/api/run_validation.php
+```
+
+So the dashboard `curl -T` had been failing on every run and `|| true` hid it, while the summary still printed a Dashboard URL
+for a page this workflow never deployed.
+
+The first version of this fix would have turned that into a permanent `::error::FTP upload failed for: dashboard` on every
+run — accurate but useless, because the file is not going to appear on its own. The step now distinguishes the two cases:
+
+- **asset absent from the repo** → `::warning::... is not in the repository - nothing to upload for the dashboard`
+- **upload of an existing file fails** → `::error::FTP upload failed for:<file>` + `exit 1`
+
+The API loop also got `[ -e "$file" ] || continue`, so an empty glob skips instead of curling the literal pattern.
