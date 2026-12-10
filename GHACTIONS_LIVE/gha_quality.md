@@ -18,7 +18,8 @@
 | Q7 | silent-failure | P0 | 13 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 25 |
+| Q10 | dead-schedule | P2 | 24 |
+| Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
 
 ## Blocking findings
@@ -52,7 +53,7 @@
 |---|---|
 | Cross-System Signal Aggregator | 48 |
 | Meta-Strategy Permutation Engine | 50 |
-| Meme Coin Scanner v2  Fixed & Monitored | 62 |
+| Meme Coin Scanner v2  Fixed & Monitored | 65 |
 | Verified pilot daily | 70 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |

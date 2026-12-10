@@ -5,7 +5,7 @@
  "aggregate_score": 97.4,
  "by_rule": {
   "Q1": 59,
-  "Q10": 25,
+  "Q10": 24,
   "Q11": 1,
   "Q3": 6,
   "Q4": 4,
@@ -17,7 +17,7 @@
  "by_severity": {
   "P0": 14,
   "P1": 6,
-  "P2": 270
+  "P2": 269
  },
  "blocking_violations": 20,
  "q7_acknowledged": 6,
@@ -72,6 +72,11 @@
    "name": "dead-schedule",
    "severity": "P2",
    "why": "a cron whose workflow has not run in > 2x its interval is silently dead"
+  },
+  "Q12": {
+   "name": "schedule-string-drift",
+   "severity": "P1",
+   "why": "an `if: github.event.schedule == '<cron>'` that names a cron the file no longer has means that step never runs on schedule - it fails open, silently, with a green badge"
   },
   "Q11": {
    "name": "dispatch-default-shadows-var",
@@ -533,8 +538,8 @@
    "rule_name": "cron-stampede",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "7 workflows share cron minute :7",
-   "evidence": "ALPHA ENGINE - Incubator Strategies (7 */2 * * *); Audit Impact Tracker (7 */6 * * *); Cross-DB Strategy Consistency Audit (7 6 * * *); Forex Smart Picks Scanner (7 8,10,12,14 * * 1-5); Populate alpha_macro Daily (7 21 * * *); Prune strategy_performance.json (30d) (7 3 * * *); portfolio-tracker (7 * * * *)"
+   "detail": "8 workflows share cron minute :7",
+   "evidence": "ALPHA ENGINE - Incubator Strategies (7 */2 * * *); Audit Impact Tracker (7 */6 * * *); Cross-DB Strategy Consistency Audit (7 6 * * *); Forex Smart Picks Scanner (7 8,10,12,14 * * 1-5); Meme Coin Scanner v2  Fixed & Monitored (7 * * * *); Populate alpha_macro Daily (7 21 * * *); Prune strategy_performance.json (30d) (7 3 * * *); portfolio-tracker (7 * * * *)"
   },
   {
    "rule": "Q1",
@@ -2260,14 +2265,6 @@
    "rule": "Q10",
    "rule_name": "dead-schedule",
    "severity": "P2",
-   "workflow": "Meme Coin Scanner v2  Fixed & Monitored",
-   "detail": "unusual cron minute '6-59/10' in '6-59/10 * * * *'",
-   "evidence": ""
-  },
-  {
-   "rule": "Q10",
-   "rule_name": "dead-schedule",
-   "severity": "P2",
    "workflow": "MOMENTUM CATCHER - Real-time Pump Detector",
    "detail": "unusual cron minute '42,12' in '42,12 * * * *'",
    "evidence": ""
@@ -2622,7 +2619,7 @@
   "Master Automation Scheduler": 94,
   "Master-Picks Health Score": 100,
   "Mega Mutation Live Tracker": 100,
-  "Meme Coin Scanner v2  Fixed & Monitored": 62,
+  "Meme Coin Scanner v2  Fixed & Monitored": 65,
   "Meme Coin Scanner Auto Scan & Resolve": 100,
   "Mercury 2  Weekly Retrain": 100,
   "Mercury 2  Signal Scanner": 100,

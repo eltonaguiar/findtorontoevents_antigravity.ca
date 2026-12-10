@@ -6,8 +6,12 @@ concurrency:
 
 on:
   schedule:
-    # Scan every 10 minutes to maintain data freshness (Resolved 4-day staleness)
-    - cron: '6-59/10 * * * *'
+    # 2026-12-10: hourly, was 6-59/10 (144 runs/day). The finer cadence bought no freshness -
+    # the stats endpoint reports data_freshness CRITICAL with last_scan stuck at 2026-12-09T21:39
+    # while 28 of 150 runs in 24h failed on "not fresh" - and the DEPLOY cron below is hourly
+    # (:29), so a sub-hourly scan produces data the site only serves once an hour. 153 signals
+    # over 130 scans at a 4.6% win rate is no evidence the extra probes catch anything.
+    - cron: '7 * * * *'
     # Resolve past signals every 3 hours (staggered off :26 to avoid 3-way collision with 6-59/10)
     - cron: '28 */3 * * *'
     # Health check every hour (staggered off :26 to avoid collision with 6-59/10)
@@ -81,7 +85,7 @@ jobs:
     
     # Step 2: Scan meme coins
     - name: Scan meme coins
-      if: github.event.schedule == '6-59/10 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
+      if: github.event.schedule == '7 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
       run: |
         echo "=== Meme Coin Scanner v2 (Fixed) ==="
         echo "Timestamp: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
