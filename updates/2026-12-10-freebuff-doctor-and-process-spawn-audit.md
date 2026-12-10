@@ -4,6 +4,46 @@
 Inspect `freebuff doctor` output, apply what can be safely optimised, then read the Windows
 process-creation log for anything that spawns unusually often or looks suspicious.
 
+## Plain-language glossary
+
+Read this first if the rest of the page uses a word you would not use yourself.
+
+- **RSS (Resident Set Size)** - the amount of *actual RAM* a program is holding right now, in
+  megabytes: physical memory in use, not disk space and not memory it reserved but never touched.
+  On Windows it is read from `WorkingSet64`, the same number Task Manager shows in its Memory
+  column. Healthy here: 350-460 MB. Wedged: ~1,490 MB.
+- **Service / daemon** - a windowless program that sits in the background waiting for requests.
+  `opencode.exe serve --service` opens a local port; the `opencode` command you type just sends work
+  to it. "The process is running" and "opencode works" are therefore different statements.
+- **Wedge** - alive but stuck: the port still accepts connections, so any "is it up?" check says
+  yes, but no request ever completes. Worse than a crash, because a crash at least announces itself.
+- **PID** - process ID, the number Windows gives one running program (e.g. `43248`). It can be
+  reused after the program exits, so a PID alone proves little.
+- **Signature** - a specific piece of text that tends to appear in a log only when a particular
+  thing goes wrong. Nothing cryptographic. Here: `failed to capture snapshot`, `Git refresh failed`,
+  `ECONNRESET`, `ModelUnavailableError` - counted per time window.
+- **Log** - a plain text file the program appends messages to. Most of `opencode.log` never reaches
+  the screen without `--print-logs`.
+- **ECONNRESET** - "connection reset by peer": the other end closed the socket abruptly instead of
+  finishing politely. To the user it looks like a freeze mid-answer.
+- **Hysteresis** - two thresholds instead of one, so a value sitting on the line does not make the
+  alarm flap: alert at 900 MB, clear only at 675 MB (75%).
+- **Spawn** - create a new running program. Parent = who created it, child = what was created.
+  Spawning is normal; the *rate* is what gets audited.
+- **Sysmon** - a Microsoft/Sysinternals recorder that logs every program start (Event ID 1: image,
+  command line, parent image, parent PID). Installed and running here; `procmon` is not.
+- **WMI / WmiPrvSE** - the Windows component programs query for system facts ("what processes
+  exist?"). Asking four times a second makes it expensive; 10,882 s of CPU on this boot.
+- **Token / context window** - text units a model reads, roughly 3/4 of a word. The window here is
+  1,048,576; a session with 3,632,377 input tokens is 3.5x over it, so resuming cannot work.
+- **gzip** - lossless compression to a `.gz` file; `gunzip` restores it byte-for-byte. Used instead
+  of deleting so every chat remains recoverable.
+- **PATH** - the folders Windows searches when you type a command name. A duplicate entry is
+  harmless but makes "which copy of python just ran?" ambiguous.
+- **OOM (out of memory)** - the process asked for memory and the system refused, so it stopped.
+  Here it was caused by disk, not RAM: one 1.16 GB JSON document has to be loaded whole to be read.
+
+
 ## doctor findings and what was done
 
 | doctor item | finding | action |
