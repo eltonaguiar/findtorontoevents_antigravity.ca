@@ -33,22 +33,6 @@ regexes = [
   '''\$\{\{\s*secrets\.[A-Z0-9_]+\s*(?:\|\|[^}]*)?\}\}''',
 ]
 
-# An actions/cache key is a namespace identifier, not a credential.
-# 2026-12-10: PR #1962's pip wheel cache introduced `key: pip-walk-forward-py311-v1`;
-# the generic-api-key rule matches the `key: <high-entropy value>` shape (entropy 3.70)
-# and failed the PR on a line that grants nothing.
-# Two earlier attempts FAILED and are recorded so nobody repeats them:
-#   1. an inline `#gitleaks:allow` comment on the line - applied, run 48529663044 still failed;
-#   2. regexTarget = "line" with ^\s*key:\s*pip-[\w.-]*$ - run 48530985915 still failed
-#      (the unit gitleaks scans here comes from `git log -p`, so line anchoring is unreliable).
-# This entry targets the SECRET (the default RegexTarget), which is format-independent: the
-# captured value of a pip cache key always looks like pip-<slug>. Deliberately narrow.
-[[allowlists]]
-description = "GitHub Actions pip wheel cache keys (captured value, not a credential)"
-regexes = [
-  '''^pip-[a-z0-9][a-z0-9.-]*$''',
-]
-
 # The rest of the pattern allowlist keeps the original (secret-targeted) semantics.
 [[allowlists]]
 description = "Repo-wide safe patterns"

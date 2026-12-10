@@ -77,3 +77,26 @@ regexes = [
   '''^pip-[a-z0-9][a-z0-9.-]*$''',
 ]
 ```
+
+## Third attempt — and the real discovery
+
+A secret-target allowlist with an unanchored `pip-[a-z0-9][a-z0-9.-]*` also failed, and so did an
+allowlist containing the **exact literal** `pip-walk-forward-py311-v1`:
+
+| attempt | result |
+|---------|--------|
+| inline `#gitleaks:allow` on the line | FAILURE (run 48529663044) |
+| `regexTarget = "line"`, `^\s*key:\s*pip-[\w.-]*$` | FAILURE (run 48530985915) |
+| secret-target, unanchored `pip-[a-z0-9][a-z0-9.-]*` | FAILURE (run 48533337766) |
+| secret-target, exact literal | FAILURE (run 48534272128) |
+
+Entropy confirms the captured secret *is* exactly `pip-walk-forward-py311-v1` (Shannon 3.703465,
+matching gitleaks' reported entropy to six decimals), so "the regex is wrong" is ruled out.
+
+Conclusion: in this setup (gitleaks **8.24.3**, `[extend] useDefault = true`, scanning a commit
+range via `git log -p`) the top-level `[[allowlists]]` entries do **not** suppress findings from
+the extended default ruleset. That matters beyond this PR: the file's "Repo-wide safe patterns"
+entries may be inert too, i.e. the repo may believe it has suppressions it does not have.
+
+**Therefore this PR reverts the two entries I added (#1986, #1988).** They do not work, and dead
+config that looks like protection is worse than no config. The open question is filed separately.
