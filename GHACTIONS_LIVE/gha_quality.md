@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 97.6/100
-- blocking violations: 16
+- aggregate score: 97.7/100
+- blocking violations: 13
 - runtime signals merged: True
 
 ## Findings by rule
@@ -15,7 +15,7 @@
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 163 |
-| Q7 | silent-failure | P0 | 9 |
+| Q7 | silent-failure | P0 | 6 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
 | Q10 | dead-schedule | P2 | 25 |
@@ -37,12 +37,9 @@
 | Q7 | Cross-System Signal Aggregator | gate-shaped step swallows failure: Forward-test top picks |
 | Q7 | Daily Miracle DayTrades Scan | gate-shaped step swallows failure: Verify miracle dashboard |
 | Q7 | DB Sync: findtorontoevents.ca  torontoevent.net | gate-shaped step swallows failure: Verify export script deployed |
-| Q7 | Deploy FindCryptoPairs to FTP | gate-shaped step swallows failure: Verify URLs |
 | Q7 | Meme Coin Scanner v2  Fixed & Monitored | gate-shaped step swallows failure: Health Check |
 | Q7 | Pick Data Quality Gate | gate-shaped step swallows failure: Run pick-data-quality gate |
 | Q7 | SEC EDGAR  Insider Trades & 13F Holdings | gate-shaped step swallows failure: Check conviction picks (multi-fund overlap) |
-| Q7 | [torontoevent.net] Deploy Live Monitor APIs | gate-shaped step swallows failure: Verify endpoints on torontoevent.net |
-| Q7 | [torontoevent.net] Deploy Rise of the Claw | gate-shaped step swallows failure: Verify deployment |
 
 ## Lowest-scoring workflows
 
@@ -50,19 +47,19 @@
 |---|---|
 | Cross-System Signal Aggregator | 48 |
 | Verified pilot daily | 70 |
-| [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
 | Claude Code Gainer ML Tracker | 75 |
 | Daily Miracle DayTrades Scan | 75 |
 | DB Sync: findtorontoevents.ca  torontoevent.net | 75 |
-| Deploy FindCryptoPairs to FTP | 75 |
 | Meme Coin Scanner v2  Fixed & Monitored | 75 |
 | Pick Data Quality Gate | 75 |
 | SEC EDGAR  Insider Trades & 13F Holdings | 75 |
-| [torontoevent.net] Deploy Live Monitor APIs | 75 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 82 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 84 |
 | ALPHA ENGINE - Live Autonomous Scanner | 85 |
+| ETF & Bond Scanner | 85 |
+| Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Run Backtests & Deploy Dashboards | 87 |
 
 ## Advisory findings (P2)
 

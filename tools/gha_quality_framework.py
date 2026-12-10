@@ -240,6 +240,21 @@ def inventory(wf: Workflow) -> None:
     wf.has_timeout = bool(wf.job_timeouts) and all(v is not None for v in wf.job_timeouts.values())
 
 
+def _strip_shell_comments(run: str) -> str:
+    """Drop `# ...` comments so an idiom *mentioned* in prose is not a finding.
+
+    Measured 2026-12-10: torontoevent-deploy-live-monitor.yml carried the comment
+    "# Use || true so slow endpoints ... don't fail the step" and Q7 flagged the step for the comment alone.
+    """
+    out = []
+    for line in run.splitlines():
+        idx = line.find("#")
+        if idx == 0 or (idx > 0 and line[idx - 1] in " \t"):
+            line = line[:idx]
+        out.append(line)
+    return "\n".join(out)
+
+
 def _scan_step(wf: Workflow, step: Dict[str, Any], job: str,
                outcome_readers: Optional[Set[str]] = None) -> None:
     uses = step.get("uses")
@@ -263,8 +278,9 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str,
                    and not TOLERANT_DECL_RE.search(label))
         if is_gate:
             wf.gate_steps.append(label)
+            _code = _strip_shell_comments(run)
             _swallows = (step.get("continue-on-error") in (True, "true")
-                         or "|| true" in run or "|| :" in run)
+                         or "|| true" in _code or "|| :" in _code)
             if _swallows:
                 # 2026-12-10: a swallow can be COMPENSATED - `RESULT=$(curl ...) || true` followed by a
                 # python block that exits 1 when the body is empty or unparseable does fail the step.
@@ -784,6 +800,21 @@ jobs:
           git push
 """
 
+COMMENT_ONLY_WF = """\
+name: comment-only-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        run: |
+          # Use || true here so a slow endpoint does not fail the step
+          RESULT=$(curl -s https://example.com)
+          echo "$RESULT"
+"""
+
 UNRESOLVED_WF = """\
 name: unresolved-wf
 on: workflow_dispatch
@@ -1067,6 +1098,8 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q7 an idiom mentioned only in a comment is not a swallow":
+            not q7_silent_failure([_wf_from_text(COMMENT_ONLY_WF, "cment")]),
         "PIN Q13 an outcome reference to a missing id fires":
             len(q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF, "unres")])) == 1,
         "PIN Q13 all references resolvable is silent":
