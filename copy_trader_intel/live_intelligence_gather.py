@@ -78,7 +78,8 @@ OKX_SEED_TRADERS = [
     {"uniqueCode": "609DDBB0C0532E3D", "nickName": "old leeks", "note": "+54% ROI, veteran"},
 ]
 
-OKX_MIRRORS = ["https://www.okx.com", "https://aws.okx.com", "https://okx.com"]
+# 2026-12-10: aws.okx.com dropped - NXDOMAIN from public resolvers, so it can never serve a failover.
+OKX_MIRRORS = ["https://www.okx.com", "https://okx.com"]
 
 def fetch_okx_traders():
     print("\n=== OKX COPY TRADING (10 seed traders) ===")
