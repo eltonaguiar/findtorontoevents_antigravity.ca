@@ -49,6 +49,8 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
 
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        RA_DB_USER: ${{ secrets.RAPID_VALIDATION_DB_USER }}
+        RA_DB_PASS: ${{ secrets.RAPID_VALIDATION_DB_PASS }}
 
         run: |
 
@@ -76,6 +78,14 @@ jobs:
 
           # Upload all API files
 
+          # 2026-12-10: the PHP hardcoded a password rotated server-side -> 1045 -> "Database connection failed".
+          # Write the config the endpoints already load (#2006) BEFORE the upload loop so it is uploaded too.
+          if [ -n "${RA_DB_PASS:-}" ] && [ -n "${RA_DB_USER:-}" ]; then
+            printf '%s\n' "<?php" "define('DB_HOST','mysql.50webs.com');" "define('DB_USER','${RA_DB_USER}');" "define('DB_PASS','${RA_DB_PASS}');" "define('DB_NAME','ejaguiar1_stocks');" > rapid_validation/api/db_config.php
+            echo "wrote rapid_validation/api/db_config.php"
+          else
+            echo "::warning title=rapid-validation::RA_DB_PASS/RA_DB_USER unset - db_config.php not generated; endpoint falls back to the stale literal"
+          fi
           for file in rapid_validation/api/*.php; do
             [ -e "$file" ] || continue
 
