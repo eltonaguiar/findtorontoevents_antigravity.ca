@@ -46,6 +46,52 @@ function _val($arr, $key, $default = null) {
 }
 
 // Database connection
+// FIX: the working endpoint (meme_scanner.php) resolves the DB password from an
+// .env file on the server, not from getenv() alone. Without that lookup this endpoint
+// could never authenticate, so every scan persisted nothing while still returning ok.
+function _msm_env_candidates() {
+    $dir = dirname(__FILE__);
+    $dirs = array();
+    for ($i = 0; $i < 6; $i++) {
+        $dirs[] = $dir;
+        $parent = dirname($dir);
+        if ($parent === $dir) { break; }
+        $dir = $parent;
+    }
+    $paths = array();
+    foreach ($dirs as $d) {
+        $paths[] = $d . '/.env';
+        $paths[] = $d . '/live-monitor/api/.env';
+    }
+    return $paths;
+}
+
+function _msm_cred($key, $default) {
+    $v = @getenv($key);
+    if ($v !== false && $v !== '') { return $v; }
+    $paths = _msm_env_candidates();
+    foreach ($paths as $pth) {
+        if (!file_exists($pth) || !is_readable($pth)) { continue; }
+        $raw = @file_get_contents($pth);
+        if ($raw === false) { continue; }
+        $lines = preg_split('/\r?\n/', $raw);
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) { continue; }
+            $eq = strpos($line, '=');
+            $k = trim(substr($line, 0, $eq));
+            if ($k !== $key) { continue; }
+            $val = trim(substr($line, $eq + 1));
+            $len = strlen($val);
+            if ($len >= 2 && (($val[0] === '"' && $val[$len - 1] === '"') || ($val[0] === "'" && $val[$len - 1] === "'"))) {
+                $val = substr($val, 1, $len - 2);
+            }
+            return $val;
+        }
+    }
+    return $default;
+}
+
 function getDB() {
     static $db = null;
     if ($db === null) {
@@ -55,8 +101,7 @@ function getDB() {
         // scan logged nothing and getStats() answered "Database connection failed".
         // meme_scanner.php uses DB_STOCKS_PASSWORD (fallback 'testing123') for the same
         // ejaguiar1_stocks account on the same host -- use the same credential.
-        $pass = getenv('DB_PASS') ? getenv('DB_PASS')
-              : (getenv('DB_STOCKS_PASSWORD') ? getenv('DB_STOCKS_PASSWORD') : 'testing123');
+        $pass = getenv('DB_PASS') ? getenv('DB_PASS') : _msm_cred('DB_STOCKS_PASSWORD', 'testing123');
         $name = getenv('DB_NAME') ? getenv('DB_NAME') : 'ejaguiar1_stocks';
 
         try {

@@ -20,16 +20,21 @@ hours after the workflow's hourly scans "succeeded".
 
 ## What changed
 
-- `getDB()` now uses `DB_PASS`, else `DB_STOCKS_PASSWORD`, else `testing123` — the same
-  credential the working endpoint uses.
+- `getDB()` now uses `DB_PASS`, else `_msm_cred('DB_STOCKS_PASSWORD', 'testing123')`, where
+  `_msm_cred`/`_msm_env_candidates` are ports of the exact lookup `meme_scanner.php` uses: the
+  value comes from an `.env` file on the server (walking up to 6 parent dirs, plus
+  `live-monitor/api/.env`), not from `getenv()` alone. Without that file lookup the endpoint
+  could never authenticate.
 - `scanMemeCoins()` returns `db_recorded: true|false` so a scan that could not be persisted is
   visible in the response instead of looking identical to one that was.
 
 ## Verification
 
 - `php -l`: no syntax errors (PHP 8.3.37)
-- After deploy: `meme_scanner_fixed.php?action=stats` should stop answering
-  "Database connection failed", and a scan should report `db_recorded: true`
+- `php -l` clean; `_msm_cred()` extracted from the patched file and unit-tested against a
+  temporary `.env` beside the script → resolves the value (PASS)
+- After deploy: `action=stats` should stop answering "Database connection failed" and a scan
+  should report `db_recorded: true`
 - Cross-check: `meme_scanner.php?action=stats` `last_scan` should advance after a scan that
   records a row
 
