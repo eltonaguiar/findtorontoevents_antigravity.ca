@@ -76,6 +76,9 @@ jobs:
         # The remaining variable is how the secret VALUE is shaped, not whether it is valid - so print
         # shape facts that can explain a mangled login without printing the secret itself.
         env:
+          H_MAIN: ${{ secrets.FTP_HOST }}
+          H_50: ${{ secrets.FTP_SERVER_50WEBS }}
+          H_TE: ${{ secrets.FTP_SERVER_TDOTEVENT }}
           U_MAIN: ${{ secrets.FTP_USERNAME_50WEBS }}
           P_MAIN: ${{ secrets.FTP_PASSWORD_50WEBS }}
           U_50: ${{ secrets.FTP_USERNAME_50WEBS }}
@@ -97,6 +100,20 @@ jobs:
             printf '%-30s user_len=%s has_at=%s user_ws=%s pass_len=%s pass_ws=%s pass_newline=%s user_case=%s\n' \
               "$name" "$ulen" "$uat" "$uws" "$plen" "$pws" "$pnl" "$ucase"
           }
+          hshape() {  # name host
+            local name="$1" h="$2"
+            local hl=${#h}
+            local scheme=no; case "$h" in *"://"*) scheme=yes;; esac
+            local slash=no;  case "$h" in */*) slash=yes;; esac
+            local colon=no;  case "$h" in *:*) colon=yes;; esac
+            local space=no;  case "$h" in *" "*) space=yes;; esac
+            local dot=no;    case "$h" in *.*) dot=yes;; esac
+            printf '%-30s host_len=%s has_scheme=%s has_slash=%s has_colon=%s has_space=%s has_dot=%s\n' \
+              "$name" "$hl" "$scheme" "$slash" "$colon" "$space" "$dot"
+          }
+          hshape "MAIN host"      "$H_MAIN"
+          hshape "50WEBS host"    "$H_50"
+          hshape "TDOTEVENT host" "$H_TE"
           shape "MAIN/50WEBS creds" "$U_MAIN" "$P_MAIN"
           shape "50WEBS creds"      "$U_50"   "$P_50"
           shape "TDOTEVENT creds"   "$U_TE"   "$P_TE"
