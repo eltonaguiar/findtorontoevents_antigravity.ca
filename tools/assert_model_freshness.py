@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,6 +94,27 @@ def get_internal_trained_at(json_path: Path, field_path: str) -> datetime | None
     return parse_iso8601(cur) if isinstance(cur, str) else None
 
 
+def _git_commit_time(rel_path: str) -> datetime | None:
+    """Last commit time of `rel_path`, or None when git cannot answer.
+
+    2026-12-10: needed because a filesystem mtime is useless in CI. `actions/checkout`
+    writes every tracked file at checkout time, so mtime age is always ~0.00d - the
+    watchdog reported "[OK ] alpha_engine/data/rf_model.pkl age=0.00d source=mtime"
+    for a model whose last real change was months earlier, and 10 fresh / 0 stale became
+    a guaranteed result for every git-tracked artifact.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "log", "-1", "--format=%ct", "--", rel_path],
+            capture_output=True, text=True, timeout=20,
+        )
+        if out.returncode == 0 and out.stdout.strip():
+            return datetime.fromtimestamp(int(out.stdout.strip()), tz=timezone.utc)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return None
+
+
 def check_artifact(rel_path: str, field_path: str | None, now: datetime, threshold_days: float) -> dict:
     """Return a result dict: {path, status, age_days, source, trained_at}."""
     full = REPO_ROOT / rel_path
@@ -108,10 +130,19 @@ def check_artifact(rel_path: str, field_path: str | None, now: datetime, thresho
         source = f"internal:{field_path}"
         trained_at = internal.isoformat()
     else:
-        mtime = datetime.fromtimestamp(full.stat().st_mtime, tz=timezone.utc)
-        age = (now - mtime).total_seconds() / 86400.0
-        source = "mtime"
-        trained_at = mtime.isoformat()
+        # Prefer the commit date: in a CI checkout every tracked file's mtime is "now",
+        # which makes this check pass by construction. mtime stays as a last resort for
+        # an untracked local build.
+        git_time = _git_commit_time(rel_path)
+        if git_time is not None:
+            age = (now - git_time).total_seconds() / 86400.0
+            source = "git"
+            trained_at = git_time.isoformat()
+        else:
+            mtime = datetime.fromtimestamp(full.stat().st_mtime, tz=timezone.utc)
+            age = (now - mtime).total_seconds() / 86400.0
+            source = "mtime"
+            trained_at = mtime.isoformat()
 
     status = "stale" if age > threshold_days else "fresh"
     return {
