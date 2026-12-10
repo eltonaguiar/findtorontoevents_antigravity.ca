@@ -1,6 +1,6 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 422 (parse errors: 0)
+- workflows scanned: 423 (parse errors: 0)
 - aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
@@ -17,8 +17,8 @@
 | Q6 | orphan-artifact | P2 | 85 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
-| Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 24 |
+| Q9 | secret-sprawl | P2 | 16 |
+| Q10 | dead-schedule | P2 | 25 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -34,8 +34,10 @@ _None._
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| DNA Genome Daily Pipeline | 90 |
-| Tribunal Runtime Gate | 90 |
+| F821 undefined names | 90 |
+| QA Market Validation | 90 |
+| Rapid Validation Engine | 90 |
+| Workflow lint (actionlint) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -44,8 +46,6 @@ _None._
 | Spike Scanner | 91 |
 | 2hour-challenge | 94 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
-| ALPHA ENGINE Gainer Capture (15min) | 94 |
 
 ## Advisory findings (P2)
 
