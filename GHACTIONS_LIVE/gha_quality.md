@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 97.9/100
-- blocking violations: 10
+- aggregate score: 98.0/100
+- blocking violations: 9
 - runtime signals merged: True
 
 ## Findings by rule
@@ -15,7 +15,7 @@
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 163 |
-| Q7 | silent-failure | P0 | 3 |
+| Q7 | silent-failure | P0 | 2 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
 | Q10 | dead-schedule | P2 | 25 |
@@ -34,7 +34,6 @@
 | Q3 | [torontoevent.net] Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
 | Q3 | Weekly Strategy Scorecard | pushes to the repo but declares no `permissions:` |
 | Q5 | (repo) | 2 workflows write tmp/audit/result.json |
-| Q7 | Cross-System Signal Aggregator | gate-shaped step swallows failure: Forward-test top picks |
 | Q7 | Daily Miracle DayTrades Scan | gate-shaped step swallows failure: Verify miracle dashboard |
 | Q7 | Meme Coin Scanner v2  Fixed & Monitored | gate-shaped step swallows failure: Health Check |
 
@@ -42,8 +41,8 @@
 
 | Workflow | Score |
 |---|---|
-| Cross-System Signal Aggregator | 48 |
 | Verified pilot daily | 70 |
+| Cross-System Signal Aggregator | 73 |
 | Regime Terminal  HMM Live Scanner | 73 |
 | Claude Code Gainer ML Tracker | 75 |
 | Daily Miracle DayTrades Scan | 75 |
