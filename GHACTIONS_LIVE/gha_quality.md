@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 98.1/100
-- blocking violations: 6
+- aggregate score: 98.3/100
+- blocking violations: 0
 - runtime signals merged: True
 
 ## Findings by rule
@@ -11,9 +11,9 @@
 |---|---|---|---|
 | Q1 | cron-stampede | P2 | 59 |
 | Q2 | unpinned-action | P1 | 0 |
-| Q3 | write-all-default | P1 | 5 |
+| Q3 | write-all-default | P1 | 0 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
-| Q5 | duplicate-producer | P0 | 1 |
+| Q5 | duplicate-producer | P0 | 0 |
 | Q6 | orphan-artifact | P2 | 163 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
@@ -25,14 +25,7 @@
 
 ## Blocking findings
 
-| Rule | Workflow | Detail |
-|---|---|---|
-| Q3 | Benchmark Comparison  Daily | pushes to the repo but declares no `permissions:` |
-| Q3 | Claude Code Gainer ML Tracker | pushes to the repo but declares no `permissions:` |
-| Q3 | Strategy Genome Evolution | pushes to the repo but declares no `permissions:` |
-| Q3 | Overnight Mutations | pushes to the repo but declares no `permissions:` |
-| Q3 | Weekly Strategy Scorecard | pushes to the repo but declares no `permissions:` |
-| Q5 | (repo) | 2 workflows write tmp/audit/result.json |
+_None._
 
 ## Lowest-scoring workflows
 
@@ -41,18 +34,18 @@
 | Verified pilot daily | 70 |
 | Cross-System Signal Aggregator | 73 |
 | Regime Terminal  HMM Live Scanner | 73 |
-| Claude Code Gainer ML Tracker | 75 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 82 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 84 |
 | ALPHA ENGINE - Live Autonomous Scanner | 85 |
+| Claude Code Gainer ML Tracker | 85 |
 | ETF & Bond Scanner | 85 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Benchmark Comparison  Daily | 87 |
-| Overnight Mutations | 87 |
-| Weekly Strategy Scorecard | 87 |
 | Hourly Master Picks to Discord | 88 |
 | KIMI Goldmine Data Collection | 88 |
 | Spike Scanner | 88 |
+| Walk-Forward Backtest (Weekly) | 88 |
+| Scrape events | 89 |
+| Blacklist Reconciler (cross-check vs live systems) | 90 |
 
 ## Advisory findings (P2)
 

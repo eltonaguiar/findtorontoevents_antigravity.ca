@@ -27,6 +27,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
+# Least privilege (2026-12-10): this workflow inherited the repository write-all default. Both working jobs
+# already declare contents: write; the reusable-call job needs only read. The Q3 write-all-default rule flagged
+# the inherited default as P1.
+
 jobs:
   # Parsed-field resolver. The guard below used to compare the raw cron string and
   # silently stopped matching when the cron was shifted off minute 0.
