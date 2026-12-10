@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -53,22 +53,18 @@ jobs:
             --outdir gha_logs
 
       - name: Commit archive
+        # Use the repo's hardened helper: it bounds each network op (GIT_PULL_TIMEOUT /
+        # GIT_NET_TIMEOUT), bounds local git work (GIT_LOCAL_TIMEOUT), and backoffs with
+        # jitter. A hand-rolled `git pull` here would fail tests/test_workflow_git_pull_timeout.py
+        # and, worse, could sit inside the step until the job timeout and lose the archive.
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain gha_logs)" ]; then
             echo "::notice title=gha-log-archive::nothing new to commit"
             exit 0
           fi
-          git config user.name "gha-log-archive"
-          git config user.email "gha-log-archive@users.noreply.github.com"
-          git add gha_logs
-          git commit -m "chore(gha_logs): archive run logs [skip ci]"
-          # Push with a bounded retry; the archive is append-only so a rebase is safe.
-          for i in 1 2 3; do
-            if git push origin HEAD:main; then break; fi
-            git pull --rebase --autostash origin main || true
-            sleep $((i * 5))
-          done
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(gha_logs): archive run logs [skip ci]" gha_logs
 
       - name: Summarise
         if: always()
