@@ -33,7 +33,7 @@ CANCEL_RE = re.compile(
     r"^(?P<lead>\s*-?\s*cancel-in-progress:\s*)(?P<value>[\"']?true[\"']?)(?P<tail>\s*(?:#.*)?)$",
     re.IGNORECASE,
 )
-COMMENT = "  # 2026-12-02: was true — scheduled runs must queue, not cancel their predecessor."
+COMMENT = "  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor."
 
 
 def triggers(wf_path):
