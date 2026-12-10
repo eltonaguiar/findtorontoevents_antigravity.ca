@@ -30,6 +30,7 @@ jobs:
     #  outage is worse than no monitor. The remaining steps stay tolerant on purpose:
     #  they act on the book this step proves is reachable.
     - name: Fetch live prices
+      id: fetch_prices
       run: |
         set -euo pipefail
         echo "=== Fetching live prices (crypto + forex + stocks) ==="
@@ -59,6 +60,7 @@ jobs:
 
     #  Step 2: Track open positions (check SL/TP/max-hold auto-close) 
     - name: Track positions
+      id: track
       continue-on-error: true
       run: |
         echo "=== Tracking open positions ==="
@@ -77,6 +79,7 @@ jobs:
 
     #  Step 3: Scan for new signals 
     - name: Scan signals
+      id: scan
       continue-on-error: true
       run: |
         echo "=== Scanning for trading signals ==="
@@ -95,6 +98,7 @@ jobs:
 
     #  Step 4: Auto-execute high-strength signals into paper trades 
     - name: Auto-execute signals
+      id: execute
       continue-on-error: true
       run: |
         echo "=== Auto-executing strong signals (strength >= 70) ==="
@@ -116,12 +120,14 @@ jobs:
 
     #  Step 5: Expire old signals 
     - name: Expire old signals
+      id: expire
       continue-on-error: true
       run: |
         curl -s --max-time 10 "https://findtorontoevents.ca/live-monitor/api/live_signals.php?action=expire" > /dev/null 2>&1 || true
 
     #  Step 6: Recalculate Kelly fractions 
     - name: Recalculate Kelly fractions
+      id: kelly
       continue-on-error: true
       run: |
         curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/live_trade.php?action=recalculate_kelly&key=livetrader2026" > /dev/null 2>&1 || true
@@ -158,6 +164,7 @@ jobs:
 
     #  Step 7: Print portfolio summary 
     - name: Portfolio summary
+      id: portfolio
       continue-on-error: true
       run: |
         echo "=== Live Monitor Portfolio Summary ==="

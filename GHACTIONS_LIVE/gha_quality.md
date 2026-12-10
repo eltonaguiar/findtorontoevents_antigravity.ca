@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 97.5/100
+- aggregate score: 97.4/100
 - blocking violations: 18
 - runtime signals merged: True
 
@@ -18,7 +18,8 @@
 | Q7 | silent-failure | P0 | 11 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 24 |
+| Q10 | dead-schedule | P2 | 25 |
+| Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
 
@@ -50,7 +51,6 @@
 | Workflow | Score |
 |---|---|
 | Cross-System Signal Aggregator | 48 |
-| Meme Coin Scanner v2  Fixed & Monitored | 65 |
 | Verified pilot daily | 70 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
@@ -60,10 +60,11 @@
 | Deploy Battleground to FTP | 75 |
 | Deploy FindCryptoPairs to FTP | 75 |
 | Live Trading Monitor  Auto Refresh | 75 |
+| Meme Coin Scanner v2  Fixed & Monitored | 75 |
 | Pick Data Quality Gate | 75 |
 | SEC EDGAR  Insider Trades & 13F Holdings | 75 |
 | [torontoevent.net] Deploy Live Monitor APIs | 75 |
-| [torontoevent.net] Run Backtests & Deploy Dashboards | 77 |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | 82 |
 
 ## Advisory findings (P2)
 
