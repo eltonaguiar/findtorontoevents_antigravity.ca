@@ -13,7 +13,7 @@ import types
 import pytest
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from _script_imports import load_script, restore  # noqa: E402
+from _script_imports import load_script  # noqa: E402
 
 for _name in ("hmmlearn", "hmmlearn.hmm"):
     if _name not in sys.modules:
@@ -21,13 +21,7 @@ for _name in ("hmmlearn", "hmmlearn.hmm"):
         _m.GaussianHMM = object
         sys.modules[_name] = _m
 
-_MOD, _UTILS, _SAVED = load_script("hmm_regime")
-
-
-@pytest.fixture(autouse=True, scope="module")
-def _restore_modules():
-    yield
-    restore(_SAVED)
+_MOD = load_script("hmm_regime")
 
 
 LIVE_REGIME = {
