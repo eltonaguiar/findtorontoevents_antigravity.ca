@@ -392,7 +392,8 @@ jobs:
 
       - name: Verify deployment
         if: always()
-        continue-on-error: true  # informational health check — a curl timeout must not fail the deploy
+        # informational health check — a curl timeout must not fail the deploy
+        # (mask removed 2026-12-10: it is now an error when nothing is live)
         run: |
           echo " Checking deployments..."
           sleep 10
@@ -416,9 +417,11 @@ jobs:
 
           echo ""
           echo " Wired dashboards (torontoevent.net):"
+          ok=0
           for page in pair-fingerprints.html unified-dashboard.html goldmine-alerts.html forex-portfolio.html riseoftheclaw/scanner-log.html; do
             pg_status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "https://torontoevent.net/${page}?_=${GITHUB_RUN_NUMBER}" || echo "000")
             echo " ${page}: $pg_status"
+            [ "$pg_status" = "200" ] && ok=$((ok+1))
           done
 
           echo ""
@@ -426,7 +429,16 @@ jobs:
           for page in pair-fingerprints.html unified-dashboard.html goldmine-alerts.html forex-portfolio.html; do
             pg_status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "https://findtorontoevents.ca/${page}?_=${GITHUB_RUN_NUMBER}" || echo "000")
             echo " ${page}: $pg_status"
+            [ "$pg_status" = "200" ] && ok=$((ok+1))
           done
+          if [ "${ok:-0}" -eq 0 ]; then
+            echo "::error title=rise of the claw not deployed::0 of the wired dashboards returned 200 on either host"
+            exit 1
+          fi
+          if [ "${ok:-0}" -lt 9 ]; then
+            echo "::warning title=rise of the claw partially live::only $ok of 9 dashboards returned 200"
+          fi
+          echo "live: $ok/9 dashboards"
 
       - name: Summary
         if: always()
