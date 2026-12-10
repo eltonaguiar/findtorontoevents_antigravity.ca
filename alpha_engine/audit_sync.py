@@ -975,9 +975,15 @@ def sync_to_mysql(sqlite_path: Path = AUDIT_DB_PATH, mysql_config: Optional[dict
         pushed = 0
 
         # Push latest portfolio snapshots (last hour only to avoid dupes)
+        # 2026-12-10: this filtered on `timestamp`, but the SQLite table declares
+        # timestamp_utc / timestamp_est (line 240-241) and has NO `timestamp` column - only
+        # ml_performance does. sqlite3 answered "no such column: timestamp", sync_to_mysql's
+        # outer handler printed "MySQL sync failed", and the run reported 0 snapshots while
+        # looking healthy. datetime(col) parses the stored text so a 'T'/microsecond format
+        # cannot silently compare wrong as raw strings would.
         rows = sqlite_conn.execute("""
             SELECT * FROM portfolio_snapshots
-            WHERE timestamp > datetime('now', '-1 hour')
+            WHERE datetime(timestamp_utc) > datetime('now', '-1 hour')
             ORDER BY id DESC LIMIT 500
         """).fetchall()
         _ok, _bad = _push_rows(
@@ -987,7 +993,7 @@ def sync_to_mysql(sqlite_path: Path = AUDIT_DB_PATH, mysql_config: Optional[dict
                         (`timestamp`, `system`, equity, positions, realized_pnl, unrealized_pnl)
                     VALUES (%s, %s, %s, %s, %s, %s)
                 """,
-            [(r["timestamp"], r["system"], r["equity"], r["positions"],
+            [(r["timestamp_utc"], r["system"], r["equity"], r["positions"],
               r["realized_pnl"], r["unrealized_pnl"]) for r in rows],
         )
         pushed += _ok
