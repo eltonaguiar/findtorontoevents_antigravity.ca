@@ -1570,6 +1570,68 @@ def sync(dry_run=False):
     return 1
 
 
+def ghost_clusters(cursor, min_rows=50, min_days=2, limit=25):
+    """Closed rows that share one trade identity across MULTIPLE days.
+
+    The soft-dedup key in sync() is (source_system, symbol, entry_price, exit_price, DATE(closed_at))
+    - the day is deliberately part of it, because re-closing a pick on a later day would otherwise be
+    indistinguishable from a genuinely separate trade. The consequence is that a pick re-resolved on N
+    days becomes N closed rows with the same PnL.
+
+    /audit's db_health check reports this as "ghost rows" (24,066 at 2026-12-10T01:05Z, 11 cohorts,
+    two producers: meta_strategy on memecoins and vt_equity_two_day_rsi_reversal on AAPL). This
+    function is the read-only query behind that number, so an operator can name the offenders without
+    guessing. It writes nothing.
+
+    Returns [(source_system, symbol, entry_price, exit_price, n, days)] ordered by n desc.
+    """
+    cursor.execute(
+        """
+        SELECT source_system, symbol,
+               ROUND(entry_price, 6) AS entry, ROUND(exit_price, 6) AS exitp,
+               COUNT(*) AS n, COUNT(DISTINCT DATE(closed_at)) AS days
+        FROM trading_picks
+        WHERE closed_at IS NOT NULL AND exit_price IS NOT NULL
+          AND status NOT IN ('OPEN', 'ABANDONED', 'FLAT')
+        GROUP BY source_system, symbol, entry, exitp
+        HAVING COUNT(*) >= %s AND COUNT(DISTINCT DATE(closed_at)) >= %s
+        ORDER BY n DESC
+        LIMIT %s
+        """,
+        (min_rows, min_days, limit),
+    )
+    return [(r[0], r[1], float(r[2]) if r[2] is not None else None,
+             float(r[3]) if r[3] is not None else None, int(r[4]), int(r[5]))
+            for r in cursor.fetchall()]
+
+
+def audit_duplicates(min_rows=50, limit=25):
+    """Print the cross-day duplicate clusters and the row total they account for."""
+    conn = connect_with_retry()
+    if conn is None:
+        log_err("Could not connect; cannot audit duplicates")
+        return 2
+    try:
+        cur = conn.cursor()
+        clusters = ghost_clusters(cur, min_rows=min_rows, limit=limit)
+        if not clusters:
+            print(f"No cross-day closed clusters with >= {min_rows} rows.")
+            return 0
+        total = sum(c[4] for c in clusters)
+        print(f"{len(clusters)} cross-day closed cluster(s), {total:,} rows:")
+        for src, sym, entry, exitp, n, days in clusters:
+            print(f"  {src:<22} {sym:<12} entry={entry} exit={exitp} rows={n:<6} days={days}")
+            if n >= 1000 and days > 1:
+                print(f"::warning title=ghost rows::{src}/{sym} entry={entry} exit={exitp}: {n} closed rows "
+                      f"across {days} days - one trade identity re-closed repeatedly")
+        return 0
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Sync Alpha Engine picks to MySQL (50webs)"
@@ -1579,7 +1641,17 @@ def main():
         action="store_true",
         help="Show what would be synced without writing to DB",
     )
+    parser.add_argument(
+        "--audit-duplicates",
+        action="store_true",
+        help="Read-only: list closed rows that share one trade identity across multiple days "
+             "(the /audit 'ghost rows' class) and exit",
+    )
+    parser.add_argument("--min-rows", type=int, default=50,
+                        help="With --audit-duplicates: cluster size floor (default 50)")
     args = parser.parse_args()
+    if args.audit_duplicates:
+        sys.exit(audit_duplicates(min_rows=args.min_rows))
     sys.exit(sync(dry_run=args.dry_run))
 
 
