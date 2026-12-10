@@ -148,7 +148,15 @@ function getBTCRegime() {
     if ($btcKey !== null) {
         $ticker = $data['result'][$btcKey];
         $price = floatval($ticker['c'][0]);
-        $change24h = floatval($ticker['p'][1]) * 100;
+        // FIX: 'p' is the 24h volume-weighted average price, not a change
+        // (p[1]*100 yielded ~9,200,000 for BTC, pinning the regime at 'bull').
+        // Use the open price like the kraken branch in scanMemeCoins() already does.
+        $open = isset($ticker['o']) ? floatval($ticker['o']) : 0;
+        if ($open > 0) {
+            $change24h = (($price - $open) / $open) * 100;
+        } else {
+            $change24h = 0;
+        }
     }
 
     if ($change24h < -5) {
