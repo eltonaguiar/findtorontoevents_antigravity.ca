@@ -118,3 +118,10 @@ jobs:
           shape "50WEBS creds"      "$U_50"   "$P_50"
           shape "TDOTEVENT creds"   "$U_TE"   "$P_TE"
           shape "GODADDY creds"     "$U_GD"   "$P_GD"
+          # Identity checks: YES/NO only - never the value. If the TDOTEVENT pair is byte-identical
+          # to the 50WEBS pair and both host secrets are the same string, then the workflow's two
+          # deploys are the same login twice, which is what trips Pure-FTPd's per-IP/per-account
+          # concurrency limit and returns 530 for the second one.
+          same() { [ "$1" = "$2" ] && echo yes || echo no; }
+          printf '%-30s user_TE_eq_50=%s pass_TE_eq_50=%s host_TE_eq_50=%s host_TE_eq_MAIN=%s\n' \
+            "identity" "$(same "$U_TE" "$U_50")" "$(same "$P_TE" "$P_50")" "$(same "$H_TE" "$H_50")" "$(same "$H_TE" "$H_MAIN")"
