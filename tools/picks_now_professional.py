@@ -58,6 +58,19 @@ try:
 except ImportError:
     HAS_CRYPTO_FAILOVER = False
 
+# 2026-12-10: Yahoo quoteSummary now answers 401 Unauthorized to anonymous callers, which
+# silently emptied the analyst/fundamentals block this screener scores on. Two keyless
+# replacements: CNBC for batched last prices, Nasdaq for analyst consensus + quote summary.
+try:
+    from shared.keyless_equity import cnbc_quotes as _cnbc_quotes, nasdaq_analyst_info as _nasdaq_info
+    HAS_KEYLESS_EQUITY = True
+except Exception:
+    def _cnbc_quotes(symbols, timeout=10):
+        return {}
+    def _nasdaq_info(symbol, timeout=10):
+        return {}
+    HAS_KEYLESS_EQUITY = False
+
 # FMP API for Piotroski, Altman-Z, analyst consensus, historical prices
 FMP_API_KEY = os.environ.get("FMP_API_KEY", "").strip()
 FMP_BASE = "https://financialmodelingprep.com/stable"
@@ -1172,6 +1185,18 @@ def fetch_ohlcv_failover(sym: str) -> tuple[pd.DataFrame | None, dict]:
                     info = tk.info or {}
                 except Exception:
                     pass
+                if not info:
+                    # Yahoo .info is dead (401); keep a last/prev-close from CNBC so
+                    # downstream code still has a price provenance line.
+                    try:
+                        q = _cnbc_quotes([sym]).get(sym)
+                        if q:
+                            info = {"last_price": q.get("last"),
+                                    "prev_close": q.get("prev_close"),
+                                    "quote_source": "cnbc",
+                                    "quote_as_of": q.get("as_of")}
+                    except Exception:
+                        pass
             info["source"] = "yfinance"
             return df, info
     except Exception:
@@ -1270,6 +1295,17 @@ def fetch_analyst_info_failover(sym: str) -> dict:
                     "totalAnalyst", rd_[0].get("numberOfAnalystOpinions"))
         if info.get("recommendationMean") is not None or info.get("marketCap"):
             return info
+    except Exception:
+        pass
+
+    # ── Last resort: keyless Nasdaq consensus (Yahoo quoteSummary returns 401) ──
+    try:
+        ki = _nasdaq_info(sym)
+        if ki and (ki.get("recommendationMean") is not None
+                   or ki.get("targetMeanPrice") is not None
+                   or ki.get("marketCap")):
+            ki.setdefault("source", "nasdaq")
+            return ki
     except Exception:
         pass
 
