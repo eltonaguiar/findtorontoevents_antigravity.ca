@@ -108,6 +108,16 @@
    "why": "PR for wakeup 289: livetrader2026 is committed 158x across 58 files in a public repo and printed unmasked in Actions logs; rotation is owner-pending since April, so this freezes the current 83 workflow occurrences and fails on new ones.",
    "validated_run": null,
    "validated_by": "self-test (baseline passes; new, grown, URL and removed cases all handled) plus the ratchet workflow's own dispatch on main"
+  },
+  {
+   "id": "gha-quality-baseline-loud-if-missing",
+   "path": ".github/workflows/gha-quality-framework.yml",
+   "must_contain": [
+    "gha-quality baseline missing"
+   ],
+   "why": "PR for wakeup 290: the missing-baseline fallback ran --dry-run and exited 0, so the Q-rule gate was decorative whenever its baseline vanished - and that baseline had arrived incidentally in a [skip ci] data commit.",
+   "validated_run": null,
+   "validated_by": "yaml.safe_load plus the dispatch on main after merge"
   }
  ]
 }
