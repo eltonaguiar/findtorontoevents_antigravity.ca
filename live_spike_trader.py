@@ -103,6 +103,12 @@ class AutonomousSpikeTrader:
         
         # Performance tracking
         self.daily_pnl = []
+        # Data-health counters — a run that fetched zero prices used to loop for
+        # the full 14-minute cap and still report success (issue #1966 class 2/7:
+        # 57x HTTP 451 with zero price lines). Fail loud instead.
+        self.data_successes = 0
+        self.data_failures = 0
+        self.scans_completed = 0
         self.total_trades = 0
         self.winning_trades = 0
     
@@ -122,11 +128,24 @@ class AutonomousSpikeTrader:
         while self.running:
             try:
                 await self.scan_all_assets()
+                self.scans_completed += 1
                 await self.check_signal_exits()
                 self.print_status()
                 
+                # Fail loud: two full scans with zero successful price fetches means
+                # the data layer is down (geo-block, rate-limit, or bad symbol set).
+                # Burning the remaining ~13 minutes and pushing "[skip ci]" is the
+                # silent failure this guard replaces.
+                if self.scans_completed >= 2 and self.data_successes == 0:
+                    print(f"ERROR: no market data after {self.scans_completed} scans "
+                          f"({self.data_failures} failed fetches). Aborting instead of "
+                          f"looping until the timeout cap.")
+                    raise SystemExit(1)
+
                 await asyncio.sleep(check_interval)
                 
+            except SystemExit:
+                raise
             except Exception as e:
                 print(f"❌ Error in main loop: {e}")
                 await asyncio.sleep(10)
@@ -144,7 +163,12 @@ class AutonomousSpikeTrader:
         funding_rate = await self.data_feed.get_funding_rate(symbol)
         
         if price_data is None or current_price is None:
+            self.data_failures += 1
+            print(f"WARN {symbol}: no market data (klines="
+                  f"{'ok' if price_data is not None else 'missing'}, "
+                  f"price={'ok' if current_price is not None else 'missing'})")
             return
+        self.data_successes += 1
         
         # Get funding history for anomaly detection
         funding_history = None
@@ -279,6 +303,7 @@ class AutonomousSpikeTrader:
         """Print current status"""
         print(f"\n[{datetime.utcnow().strftime('%H:%M:%S')} UTC]")
         print(f"Active Signals: {len(self.active_signals)}")
+        print(f"Data: {self.data_successes} ok / {self.data_failures} failed fetches")
         print(f"Total Trades: {self.total_trades}")
         if self.total_trades > 0:
             print(f"Win Rate: {self.winning_trades/self.total_trades:.1%}")
