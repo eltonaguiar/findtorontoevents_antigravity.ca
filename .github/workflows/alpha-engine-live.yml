@@ -46,6 +46,7 @@ concurrency:
   queue: max
 
 env:
+  PYTHONPATH: ${{ github.workspace }}
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
 
 permissions:
@@ -57,13 +58,18 @@ jobs:
     defaults:
       run:
         shell: bash
-    timeout-minutes: 90  # 2026-04-17 Phase A: 55 -> 90 to fit 45-60min scan + 17min MySQL sync (was cancelling)
+    timeout-minutes: 120  # 2026-04-17 Phase A: 55 -> 90 to fit 45-60min scan + 17min MySQL sync (was cancelling)
+    # 2026-12-09: 90 -> 120. Measured p90 is 78.8 min against the 90-min budget (12% headroom)
+    # and the longest observed run is 136.6 min, so the cap was being hit for reasons unrelated
+    # to the code. A timeout only costs a run that was already failing; the missing headroom was
+    # costing good runs.
     env:
       # API failover keys — equity_price_failover.py + api_failover.py use these
       # to fall through their multi-source chains when yfinance fails on GHA.
       # Add more keys here as they become available as GitHub secrets.
       FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
       FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
       # Explicit kill-switch: FRED_SKIP=1 (or the shared BOND_SKIP_FRED) turns
       # all FRED macro/bond fetches off without a code change.
       SKIP_FRED: ${{ vars.FRED_SKIP || vars.BOND_SKIP_FRED || '0' }}
@@ -98,7 +104,9 @@ jobs:
           "C:/Users/zerou/AppData/Local/Programs/Python/Python312/python.exe" --version
 
       - name: Install dependencies
-        run: pip install yfinance pandas numpy scikit-learn joblib requests pymysql ccxt xgboost lightgbm pyarrow pytz && pip install catboost 2>/dev/null || echo "catboost unavailable (optional)"
+        run: |
+          pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz
+          pip install catboost 2>/dev/null || echo "catboost unavailable (optional)"
         env:
           PIP_BREAK_SYSTEM_PACKAGES: "1"
 
@@ -197,12 +205,21 @@ jobs:
       # cache stays fresh; restore-keys provides fallback to stale cache
       # (better than cold-start). See Finding #3 in
       # updates/2026-05-02-48h-code-review.md.
+      # The comment above says "7-day key rotation via date prefix"; the key actually used
+      # ${{ github.run_id }}, which is unique per run - so every run wrote a NEW cache entry and
+      # never hit one. Four multi-hundred-MB pead-* entries were sitting in a cache that is
+      # at its 10 GB ceiling. An ISO-week bucket gives one write per week and hits in between.
+      - name: Compute cache bucket
+        id: bucket
+        if: steps.mode.outputs.mode != 'train-ml'
+        run: echo "week=$(date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Restore PEAD earnings cache
         if: steps.mode.outputs.mode != 'train-ml'
         uses: actions/cache@v6
         with:
           path: data/earnings/
-          key: pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-${{ github.run_id }}
+          key: pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-${{ steps.bucket.outputs.week }}
           restore-keys: |
             pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-
             pead-cache-
@@ -363,7 +380,6 @@ jobs:
       - name: PM accrual + freshness check (loud, non-blocking)
         # 2026-06-13 (D): surfaces a silent PM no-op as ::error instead of
         # another 6-day dead lane. Soft mode = never blocks pick emission.
-        continue-on-error: true
         run: python tools/pm_accrual_check.py || true
         timeout-minutes: 3
 
@@ -377,7 +393,6 @@ jobs:
         run: |
           python prediction_market_agents/pm_odds_history.py || echo "PM odds history capture failed (non-fatal)"
           python prediction_market_agents/pm_lead_lag_analyzer.py || echo "PM lead/lag analyzer failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 4
 
       #  LunarCrush/Social sentiment signals (galaxy score equivalent via free APIs)
@@ -387,7 +402,6 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           LUNARCRUSH_API: ${{ secrets.LUNARCRUSH_API }}
         run: python alpha_engine/lunarcrush_signal.py || echo "LunarCrush signals failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 3
 
       #  CryptoPanic news sentiment + Fear & Greed contrarian signals
@@ -397,7 +411,6 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           CRYPTOPANIC_API_KEY: ${{ secrets.CRYPTOPANIC_API_KEY }}
         run: python alpha_engine/cryptopanic_feargreed.py || echo "CryptoPanic/F&G signals failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 3
 
       #  Universal Price Enricher: fetch live prices for ALL picks (crypto + forex + stocks)
@@ -614,7 +627,6 @@ jobs:
       #  ML Accelerator: turbo TP/SL + progress tracking 
       - name: ML Training Accelerator
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
@@ -650,7 +662,7 @@ jobs:
       - name: Send FreshPicks for new active picks
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'generate-only'
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ secrets.DISCORD_WEBHOOK_FRESHPICKS }}
+          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -786,7 +798,6 @@ jobs:
       #  Auto DNA Mutator: create inverse + amplification mutations 
       - name: Auto DNA Mutator (mutate before kill)
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        continue-on-error: true
         run: python alpha_engine/auto_dna_mutator.py || echo "Auto DNA Mutator failed (non-fatal)"
 
       #  Walk-Forward Validation: detect overfitting per strategy 
@@ -820,7 +831,6 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python alpha_engine/smart_picks_tracker.py || echo "Smart picks tracker failed (non-fatal)"
-        continue-on-error: true
 
       #  Institutional metrics: Sortino, drawdown, scorecard, overfit check 
       - name: Compute institutional cycle metrics
@@ -828,15 +838,12 @@ jobs:
         run: |
           cd alpha_engine
           python cycle_metrics_runner.py || echo "Cycle metrics runner failed (non-fatal)"
-        continue-on-error: true
 
       - name: Verify audit sources staleness
         run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
-        continue-on-error: true
 
       - name: Pipeline Health Monitor
         run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || echo "Health monitor failed (non-fatal)"
-        continue-on-error: true
 
       - name: Push Alpha Engine picks to Audit Trail
         env:
@@ -851,7 +858,6 @@ jobs:
       - name: Full MySQL sync (all sources)
         id: mysql_sync
         if: steps.mode.outputs.mode == 'full-cycle'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
           # sync_all_picks_to_mysql.py reads AUDIT_DB_* (see its connect(): password=
@@ -892,6 +898,7 @@ jobs:
           fi
           echo "::error::Full MySQL sync failed twice — live picks data integrity at risk. Investigate immediately."
           tail -40 /tmp/sync_2.log
+          exit 1
 
       - name: Warn on MySQL sync failure
         if: steps.mysql_sync.outcome == 'failure'
@@ -900,7 +907,7 @@ jobs:
 
       #  Commit results to git 
       - name: Commit results
-        timeout-minutes: 30
+        timeout-minutes: 45
         if: steps.mode.outputs.mode != 'report'
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
