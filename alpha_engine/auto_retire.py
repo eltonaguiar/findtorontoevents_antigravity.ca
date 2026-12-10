@@ -113,8 +113,11 @@ def evaluate_strategy(name: str, stats: dict) -> str | None:
     return None
 
 
-def check_auto_retire() -> list[str]:
-    perf = load_strategy_performance()
+def check_auto_retire(
+    perf: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+    if perf is None:
+        perf = load_strategy_performance()
     manifest = load_quarantine_manifest()
     already = {
         s.get("name", "") for s in manifest.get("quarantined_strategies", [])
@@ -159,9 +162,22 @@ def check_auto_retire() -> list[str]:
 
 
 def main() -> int:
-    actions = check_auto_retire()
+    perf = load_strategy_performance()
+    actions = check_auto_retire(perf)
     print(f"AUTO_RETIRE_APPLY={'1' if APPLY_MODE else '0 (DRY-RUN)'}")
-    print(f"Strategies evaluated: {len(load_strategy_performance())}")
+    print(f"Strategies evaluated: {len(perf)}")
+    if not perf:
+        # 2026-12-10: the workflow never fetched audit_dashboard/data/dashboard_data.json
+        # (gitignored), so load_strategy_performance() returned {} and this script printed
+        # "OK: no strategies need quarantine" while evaluating nothing - a green badge over
+        # a gate that never ran (run 48513088374). Fail loudly instead.
+        print(
+            "::error title=auto-retire::no strategy performance data: "
+            "audit_dashboard/data/dashboard_data.json is missing or unreadable, so 0 "
+            "strategies were evaluated. Refusing to report a clean bill of health.",
+            file=sys.stderr,
+        )
+        return 1
     if actions:
         print(f"Quarantine candidates ({len(actions)}):")
         for a in actions:
