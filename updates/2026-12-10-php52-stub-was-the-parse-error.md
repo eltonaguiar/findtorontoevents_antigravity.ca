@@ -63,3 +63,20 @@ Live probe of the deployed result is recorded in the PR.
 The proper fix is to stop serving PHP 5.2 at all: 50webs advertises PHP 8 support on its plan page, so the domain may
 only need a version switch in the control panel. That is a hosting change, not a code change, and it needs the account
 owner. Until then the stubs are what keeps those five URLs from returning parse-error pages.
+
+## Follow-up: the lint could not see runtime-API drift
+
+The same day, an outside review of `sports_value_analyze_lib.php` pointed at something no syntax rule can catch: line
+195 returns `PHP_FLOAT_MAX`, a constant that only exists from **PHP 7.2**. A perfect `??`/closure rewrite would still
+fatal on 5.2. The rule set had 20+ syntax rules and a handful of function rules, but nothing for version-gated
+constants, and that file was already carrying two other findings, so nobody read it for a third reason.
+
+Two rules added, with a test that fails if either is removed:
+
+```
+version-gated-const  PHP_FLOAT_MAX|PHP_FLOAT_(EPSILON|DIG|MIN)|PHP_INT_MIN   -> 7.2
+php7-builtin         intdiv|random_int|random_bytes|array_key_first|...      -> 7.0+
+```
+
+Verified by scanning a fixture: `[('version-gated-const', 2), ('php7-builtin', 3)]`, and the full run stays clean
+(32 files, 0 new findings, 5 stubbed files skipped, 14 tests pass).

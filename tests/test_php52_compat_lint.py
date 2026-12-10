@@ -119,3 +119,17 @@ def test_exclusions_match_the_deploy_skip_list():
     lint_skips = {Path(k).name for k in lint.NOT_DEPLOYED_TO_52}
     assert deployed_skips == lint_skips, (
         f"deploy skip list {sorted(deployed_skips)} != lint exclusions {sorted(lint_skips)}")
+
+
+def test_version_gated_constants_and_php7_builtins_are_flagged(tmp_path):
+    """PHP_FLOAT_MAX needs 7.2 and intdiv needs 7.0: clean syntax is not 5.2 compatibility.
+
+    sports_value_analyze_lib.php carried PHP_FLOAT_MAX and would have fataled on the 5.2 host
+    even after a perfect ?? / closure rewrite. The rule set covered functions and syntax but
+    not version-gated constants, so this pins both halves.
+    """
+    src = tmp_path / "sample.php"
+    src.write_text("<?php\nfunction f($x){ return PHP_FLOAT_MAX; }\n$y = intdiv(4, 2);\n$ok = 'fine';\n")
+    rules = {f["rule"] for f in lint.check_file(src)}
+    assert "version-gated-const" in rules
+    assert "php7-builtin" in rules

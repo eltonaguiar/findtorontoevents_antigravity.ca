@@ -90,6 +90,13 @@ RULES: list[tuple[str, str, str, str]] = [
     ("power-op",           r"[^*/]\*\*[^*=]", "5.6", "use pow()"),
     ("trait",              r"\btrait\s+\w+", "5.4", "use inheritance"),
     ("str-contains",       r"\bstr_(?:contains|starts_with|ends_with)\s*\(", "8.0", "use strpos()"),
+    # 2026-12-10 (#2088 follow-up): the rule set covered functions and syntax but not
+    # version-gated CONSTANTS, which is how sports_value_analyze_lib.php stayed hidden -
+    # it already carried a null-coalesce/closure finding, so nobody read the file for a
+    # third reason. PHP_FLOAT_MAX needs 7.2 and would fatal on 5.2 even after a clean
+    # syntax rewrite.
+    ("version-gated-const", r"\bPHP_FLOAT_(?:MAX|EPSILON|DIG|MIN)\b|\bPHP_INT_MIN\b", "7.2", "use a literal or getrandmax()-style bound"),
+    ("php7-builtin",       r"\b(?:intdiv|random_int|random_bytes|error_clear_last|is_countable|spl_object_id|hrtime|array_key_first|array_key_last|preg_replace_callback_array)\s*\(", "7.0+", "provide a 5.2 fallback or guard with function_exists()"),
     ("nullsafe",           r"\?->", "8.0", "guard with isset()"),
     ("match",              r"\bmatch\s*\(", "8.0", "use switch"),
     ("scalar-type-hint",   r"\bfunction\s+\w+\s*\([^)]*\b(?:int|string|bool|float)\s+\$", "7.0", "drop the type hint"),
