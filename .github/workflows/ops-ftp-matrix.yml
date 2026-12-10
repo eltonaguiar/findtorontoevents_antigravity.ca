@@ -69,3 +69,35 @@ jobs:
           try "MAIN host + 50WEBS creds"       "$H_MAIN" "$U_50"   "$P_50"
           try "MAIN host + GODADDY creds"      "$H_MAIN" "$U_GD"   "$P_GD"
           try "GD host + 50WEBS creds"         "$H_GD"   "$U_50"   "$P_50"
+
+      - name: Credential shape (no secret values printed)
+        # 2026-12-10: TDOTEVENT logs in fine via lftp (explicit TLS, port 21) in this very run, while
+        # SamKirkland/FTP-Deploy-Action with protocol: ftps returns 530 for the SAME host and account.
+        # The remaining variable is how the secret VALUE is shaped, not whether it is valid - so print
+        # shape facts that can explain a mangled login without printing the secret itself.
+        env:
+          U_MAIN: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P_MAIN: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          U_50: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P_50: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          U_TE: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
+          P_TE: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
+          U_GD: ${{ secrets.FTPGODADDYUSER }}
+          P_GD: ${{ secrets.FTPGODADDYPASS }}
+        run: |
+          shape() {  # name user pass
+            local name="$1" u="$2" p="$3"
+            local ulen=${#u} plen=${#p}
+            local uat=no; case "$u" in *@*) uat=yes;; esac
+            local uws=no; case "$u" in " "*|*" "|*"	"*) uws=yes;; esac
+            local pws=no; case "$p" in *" "*) pws=yes;; esac
+            local pnl=no; case "$p" in *'
+          '*) pnl=yes;; esac
+            local ucase=alllower; [ "$u" != "${u,,}" ] && ucase=hasupper
+            printf '%-30s user_len=%s has_at=%s user_ws=%s pass_len=%s pass_ws=%s pass_newline=%s user_case=%s\n' \
+              "$name" "$ulen" "$uat" "$uws" "$plen" "$pws" "$pnl" "$ucase"
+          }
+          shape "MAIN/50WEBS creds" "$U_MAIN" "$P_MAIN"
+          shape "50WEBS creds"      "$U_50"   "$P_50"
+          shape "TDOTEVENT creds"   "$U_TE"   "$P_TE"
+          shape "GODADDY creds"     "$U_GD"   "$P_GD"
