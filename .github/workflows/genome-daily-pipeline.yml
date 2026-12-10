@@ -330,8 +330,31 @@ jobs:
           server-dir: /findtorontoevents.ca/genome/
           protocol: ftps
 
-      - name: Deploy to tdotevent.ca (retry after a 530)
+      # 2026-12-10 (2): the previous retry fired back-to-back with the failed attempt, so it hit the same
+      # host seconds later and failed identically - three consecutive scheduled runs (00:53, 03:19, 06:26Z)
+      # were red with try1 and retry both 530. Pause before retrying and allow a third attempt.
+      - name: Pause before retrying the tdotevent.ca deploy
         if: steps.tdot_try1.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to tdotevent.ca (retry after a 530)
+        id: tdot_try2
+        if: steps.tdot_try1.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
+          username: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
+          password: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
+          local-dir: ./genome/
+          server-dir: /findtorontoevents.ca/genome/
+          protocol: ftps
+
+      - name: Pause before the third tdotevent.ca attempt
+        if: steps.tdot_try2.outcome == 'failure'
+        run: sleep 90
+
+      - name: Deploy to tdotevent.ca (third attempt)
+        if: steps.tdot_try2.outcome == 'failure'
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
