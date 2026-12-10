@@ -87,9 +87,16 @@ def _extract_ml_features(pick: dict) -> Optional[dict]:
 
     # Direction
     direction = (pick.get("direction") or pick.get("signal_type") or "").upper()
+    # 2026-12-10: HOISTED out of the BUY/LONG branch. It used to be assigned only there, so every
+    # SELL/SHORT pick raised UnboundLocalError("cannot access local variable 'btc_trend' where it
+    # is not associated with a value"). forward_validator calls generate_health_report() inside a
+    # try/except that logs "[FEATURE HEALTH] Report failed (non-fatal)", so the report was never
+    # rewritten: alpha_engine/data/feature_health_report.json stayed frozen at 2026-05-27 and
+    # ml_health_monitor kept republishing it as today's pipeline health, halting ML trading.
+    btc_trend = (float(ml_feat.get("btc_24h_change_norm", 0) or 0)
+                 if isinstance(ml_feat, dict) and ml_feat else 0.0)
     if direction in ("BUY", "LONG"):
         # direction_market_alignment: direction * btc_24h_trend (default btc_trend=0 when no data)
-        btc_trend = float(ml_feat.get("btc_24h_change_norm", 0) or 0) if ml_feat else 0.0
         feat["direction_market_alignment"] = 1.0 * btc_trend
     elif direction in ("SELL", "SHORT"):
         feat["direction_market_alignment"] = -1.0 * btc_trend
