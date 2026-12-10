@@ -38,6 +38,13 @@ jobs:
       # decay_tracker is exercised at runtime (the PEP 562 lazy export from
       # PR #801 keeps it off the import-time path).
       # 2026-05-04 GHA failure history: ModuleNotFoundError numpy → pandas.
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
