@@ -61,6 +61,18 @@ without it the block was simply gone. No error, no red run.
   that produced the silent empty block.
 - Crypto/forex symbols still return `{}` and never touch the keyless-equity path.
 
+## Second finding from the branch run: 211 fund 404s and a buffering illusion
+
+The dispatched branch run (#586) reproduced the noise precisely: **211 `quoteSummary` 404s**,
+all of the form `No fundamentals data found for symbol: SPY|IVV|VOO|...` — funds have no
+fundamentals on Yahoo by design, so every ETF/BOND ticker paid a request to collect an exception.
+
+- `fetch_analyst_info_failover()` and `fetch_ohlcv_failover()` now skip yfinance `.info` for the
+  `UNIVERSE["ETF"] + UNIVERSE["BOND"]` symbols, and a circuit breaker stops calling Yahoo after
+  15 consecutive `.info` failures (a 401 storm would otherwise cost ~1 s per symbol for nothing).
+- Tests: `test_fund_symbols_never_hit_yfinance_info` and
+  `test_yfinance_info_breaker_stops_after_repeated_failures` pin both behaviours (11 tests total).
+
 ## Not covered
 
 - No full screener run was executed locally: it needs the production DB. The

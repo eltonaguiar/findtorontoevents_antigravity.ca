@@ -176,3 +176,49 @@ def test_picks_now_skips_keyless_equity_for_crypto_and_forex():
         assert pn.fetch_analyst_info_failover("BTC-USD") == {}
         assert pn.fetch_analyst_info_failover("EURUSD=X") == {}
     nasdaq.assert_not_called()
+
+
+def test_fund_symbols_never_hit_yfinance_info():
+    """SPY/IVV/VOO return 404 'No fundamentals data found' — 211 lines per run."""
+    from tools import picks_now_professional as pn
+
+    calls = []
+
+    class _TrackingTicker:
+        def __init__(self, sym, *a, **k):
+            calls.append(sym)
+
+        @property
+        def info(self):
+            calls.append("info")
+            raise AssertionError("yfinance .info must not be called for a fund")
+
+    with patch.object(pn.yf, "Ticker", _TrackingTicker), \
+         patch.object(pn, "FMP_API_KEY", ""), \
+         patch.object(pn, "_nasdaq_info", return_value={}):
+        assert pn.fetch_analyst_info_failover("SPY") == {}
+    assert calls == [], f"unexpected yfinance access for SPY: {calls}"
+
+
+def test_yfinance_info_breaker_stops_after_repeated_failures():
+    from tools import picks_now_professional as pn
+
+    calls = []
+
+    class _FailingTicker:
+        def __init__(self, sym, *a, **k):
+            calls.append(sym)
+
+        @property
+        def info(self):
+            raise RuntimeError("401 Unauthorized")
+
+    with patch.object(pn.yf, "Ticker", _FailingTicker), \
+         patch.object(pn, "FMP_API_KEY", ""), \
+         patch.object(pn, "_nasdaq_info", return_value={}), \
+         patch.object(pn, "_YF_INFO_FAILS", 0), \
+         patch.object(pn, "_YF_INFO_FAIL_LIMIT", 3):
+        for _ in range(10):
+            pn.fetch_analyst_info_failover("AAPL")
+
+    assert len(calls) == 3, f"breaker let {len(calls)} yfinance calls through (limit 3)"

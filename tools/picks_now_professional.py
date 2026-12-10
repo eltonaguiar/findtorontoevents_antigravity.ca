@@ -1181,10 +1181,14 @@ def fetch_ohlcv_failover(sym: str) -> tuple[pd.DataFrame | None, dict]:
             # Normalize column names to lowercase
             df.columns = [c.lower() for c in df.columns]
             if cls == "equity":  # quoteSummary 404s for crypto/forex/futures symbols
-                try:
-                    info = tk.info or {}
-                except Exception:
-                    pass
+                # ...and 404s for funds by design ("No fundamentals data found for
+                # symbol: SPY"). Skip those and any post-storm call (see
+                # _YF_INFO_FAIL_LIMIT) rather than paying a second of latency each.
+                if sym.upper() not in _FUND_SYMBOLS and _YF_INFO_FAILS < _YF_INFO_FAIL_LIMIT:
+                    try:
+                        info = tk.info or {}
+                    except Exception:
+                        pass
                 if not info:
                     # Yahoo .info is dead (401); keep a last/prev-close from CNBC so
                     # downstream code still has a price provenance line.
@@ -1234,26 +1238,42 @@ def fetch_ohlcv_failover(sym: str) -> tuple[pd.DataFrame | None, dict]:
     return None, info
 
 
+# 2026-12-10: funds/ETFs have no fundamentals on Yahoo — yfinance `.info` returns
+# 404 "No fundamentals data found for symbol: SPY" for every one of them, which was
+# 211 error lines per run (issue #1966 class 5) and pure wasted latency. Skip straight
+# to the keyless sources for those, and stop hammering Yahoo .info once it is clearly
+# down (401 storm) instead of paying ~1s per symbol to collect the same exception.
+_FUND_SYMBOLS = set(UNIVERSE.get("ETF", {}).get("tickers", [])) | set(
+    UNIVERSE.get("BOND", {}).get("tickers", [])
+)
+_YF_INFO_FAILS = 0
+_YF_INFO_FAIL_LIMIT = 15
+
+
 def fetch_analyst_info_failover(sym: str) -> dict:
     """Fetch analyst consensus + key metrics with failover.
 
-    Chain: yfinance → FMP profile/rating → Finnhub → empty dict
+    Chain: yfinance → FMP profile/rating → keyless Nasdaq → empty dict
     """
+    global _YF_INFO_FAILS
     cls = _class_for_symbol(sym)
 
     # Skip analyst data for forex/commodity/crypto (no Wall St coverage)
     if cls in ("forex", "commodity", "crypto"):
         return {}
 
-    # ── Primary: yfinance ────────────────────────────────────────────────
-    try:
-        tk = yf.Ticker(sym)
-        info = tk.info or {}
-        if info.get("recommendationMean") is not None:
-            info["source"] = "yfinance"
-            return info
-    except Exception:
-        pass
+    # ── Primary: yfinance (skipped for funds and after a failure storm) ──
+    if sym.upper() not in _FUND_SYMBOLS and _YF_INFO_FAILS < _YF_INFO_FAIL_LIMIT:
+        try:
+            tk = yf.Ticker(sym)
+            info = tk.info or {}
+            if info.get("recommendationMean") is not None:
+                _YF_INFO_FAILS = 0
+                info["source"] = "yfinance"
+                return info
+            _YF_INFO_FAILS += 1
+        except Exception:
+            _YF_INFO_FAILS += 1
 
     # ── Fallback: FMP profile + rating ───────────────────────────────────
     try:
