@@ -216,8 +216,13 @@ jobs:
       - name: Forward-test top picks
         run: |
           echo "Tracking top-scoring picks for forward testing..."
-          python -m cross_aggregation.forward_test_tracker || echo "Forward test tracking failed (non-fatal)"
-        continue-on-error: true
+          python -m cross_aggregation.forward_test_tracker || {
+            echo "::error title=forward-test tracker failed::cross_aggregation.forward_test_tracker exited non-zero - the forward-test ledger did not advance"
+            exit 1
+          }
+        # 2026-12-10: this flag plus `|| echo` made a crashed tracker identical to one that recorded 'no exits
+        # triggered'. Live run 48480950921: 309 tracked, 59 won / 146 lost / 95 expired, WR 28.8%. A silent failure
+        # here is a silent gap in the only honest score the system has.
 
       - name: DNA Master Picks check exits
         env:
