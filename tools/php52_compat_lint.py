@@ -40,8 +40,26 @@ DEFAULT_ROOTS = [
     REPO_ROOT / "TORONTOEVENTS_ANTIGRAVITY" / "MOVIESHOWS3",
     REPO_ROOT / "TORONTOEVENTS_ANTIGRAVITY" / "MOVIESHOWS2",
     REPO_ROOT / "favcreators" / "docs",
+    # 2026-12-10 (#2088): the two hosts differ — findtorontoevents.ca is PHP 5.2.17 and
+    # live-monitor/api is deployed to it, but this directory was never in scope, so four
+    # files shipped 5.3+/5.4+ syntax and served parse-error pages in production.
+    REPO_ROOT / "live-monitor" / "api",
 ]
 BASELINE = REPO_ROOT / "tools" / "php52_baseline.json"
+
+# Files that live in a 5.2-served tree but are NOT deployed as PHP to that host:
+# the torontoevent-deploy-live-monitor.yml workflow skips them and uploads a 5.2-safe
+# 503 JSON stub instead, because they are written for PHP 7+/8 (??, closures, []).
+# Scanning them would only re-report a decision already recorded in the deploy, and the
+# alternative - a baseline file with 237 accepted findings - would hide a NEW offender
+# behind the same mechanism. New files in these trees are still scanned.
+NOT_DEPLOYED_TO_52 = {
+    "live-monitor/api/sports_failover_proxy.php": "PHP 7 syntax - replaced by a 503 stub on the .ca host",
+    "live-monitor/api/sports_failover_config.php": "PHP 7 syntax - replaced by an empty-chains stub on the .ca host",
+    "live-monitor/api/sports_value_analyze_lib.php": "closures - replaced by a 503 stub on the .ca host",
+    "live-monitor/api/sports_value_analyze_cli.php": "http_response_code - replaced by a 503 stub on the .ca host",
+    "live-monitor/api/db_audit.php": "__DIR__ (PHP 5.3+) - replaced by a 503 stub on the .ca host",
+}
 
 # (rule id, regex, version that introduced it, what the reader should do)
 RULES: list[tuple[str, str, str, str]] = [
@@ -225,8 +243,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     findings: list[dict] = []
+    skipped: list[str] = []
     for f in files:
+        rel = _rel(f).replace("\\", "/")
+        if rel in NOT_DEPLOYED_TO_52:
+            skipped.append(rel)
+            continue
         findings.extend(check_file(f))
+    if skipped:
+        print(f"php52 lint: skipped {len(skipped)} file(s) that are stubbed on the 5.2 host: "
+              + ", ".join(sorted(skipped)), file=sys.stderr)
 
     known = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     counts: dict[str, int] = {}

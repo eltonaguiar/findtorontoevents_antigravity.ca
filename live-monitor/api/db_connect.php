@@ -30,7 +30,8 @@ if (function_exists('mysqli_report')) {
 $conn = @new mysqli($servername, $username, $password, $dbname);
 
 if ($conn->connect_errno || $conn->connect_error) {
-    http_response_code(503);
+    // PHP 5.2 has no status-code helper; header() is equivalent here.
+    header('HTTP/1.1 503 Service Unavailable');
     echo json_encode(array(
         'ok'         => false,
         'error'      => 'Database connection failed',

@@ -98,3 +98,24 @@ def test_flags_empty_short_array(tmp_path):
     f = _write(tmp_path, "h.php", "<?php\n$results = [];\nforeach ($a as $b) { $results[] = $b; }\n")
     rules = [x["rule"] for x in lint.check_file(f)]
     assert "short-array" in rules, rules
+
+
+def test_exclusions_match_the_deploy_skip_list():
+    """The lint's skip list and the .ca deploy's skip list must name the same files.
+
+    Two mechanisms decide whether a file reaches the PHP 5.2 host: the deploy skips it
+    and uploads a stub, and this lint stops scanning it. If they drift, either a file is
+    deployed with 5.3+ syntax (parse error on the site) or a file is silently unlinted.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    wf = (root / ".github/workflows/torontoevent-deploy-live-monitor.yml").read_text()
+    # the case statement listing files replaced by a 5.2-safe stub
+    m = re.search(r"case \"\$filename\" in(.*?)esac", wf, re.S)
+    assert m, "deploy skip case-statement not found"
+    deployed_skips = set(re.findall(r"([a-z0-9_]+\.php)", m.group(1)))
+    lint_skips = {Path(k).name for k in lint.NOT_DEPLOYED_TO_52}
+    assert deployed_skips == lint_skips, (
+        f"deploy skip list {sorted(deployed_skips)} != lint exclusions {sorted(lint_skips)}")

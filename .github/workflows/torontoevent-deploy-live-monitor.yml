@@ -235,10 +235,14 @@ jobs:
           #   1) upload all other PHP; 2) replace those two with tiny PHP-5.2-safe stubs.
           for file in live-monitor/api/*.php; do
             filename=$(basename "$file")
-            if [ "$filename" = "sports_failover_proxy.php" ] || [ "$filename" = "sports_failover_config.php" ]; then
-              echo "  Skipping $filename (repo file needs PHP 5.4+/7+; 50webs stub written below)"
-              continue
-            fi
+            case "$filename" in
+              # 2026-12-10 (#2088): every file in this list needs PHP 5.3+ or 5.4+ and
+              # produced a parse/fatal error page on the 5.2.17 host. They are skipped
+              # here and replaced with a 5.2-safe 503 JSON stub below.
+              sports_failover_proxy.php|sports_failover_config.php|sports_value_analyze_lib.php|sports_value_analyze_cli.php|db_audit.php)
+                echo "  Skipping $filename (repo file needs PHP 5.3+/5.4+; 50webs stub written below)"
+                continue ;;
+            esac
             echo "  Uploading $filename ..."
             curl -T "$file" \
               "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/api/$filename" \
@@ -254,21 +258,47 @@ jobs:
           )
           # Escape for PHP single-quoted string
           msg_esc = msg.replace("'", "\\'")
-          proxy = (
-              "<?php\\n"
-              "header('HTTP/1.1 503 Service Unavailable');\\n"
-              "header('Content-Type: application/json; charset=utf-8');\\n"
-              "echo json_encode(array(\\n"
-              "  'ok' => false,\\n"
-              f"  'error' => '{msg_esc}',\\n"
-              "  'source' => 'sports_failover_proxy.php',\\n"
-              "));\\n"
-          )
+          # 2026-12-10 (#2088): this used "\\n" inside a quoted heredoc, so Python saw a
+          # backslash escape and wrote a literal backslash-n: the uploaded "5.2-safe" file
+          # was one line of '<?php\nheader(\n...' and the host reported
+          # "Unexpected character in input: '\\' (ASCII=92) state=1 on line 1" - the stub
+          # itself was the parse error. chr(10) cannot be re-escaped by any layer.
+          NL = chr(10)
+          proxy = NL.join([
+              "<?php",
+              "header('HTTP/1.1 503 Service Unavailable');",
+              "header('Content-Type: application/json; charset=utf-8');",
+              "echo json_encode(array(",
+              "  'ok' => false,",
+              f"  'error' => '{msg_esc}',",
+              "  'source' => 'sports_failover_proxy.php',",
+              "));",
+              "",
+          ])
           cfg = "<?php\n$FAILOVER_CHAINS = array();\n"
           open("/tmp/sports_failover_proxy_50webs.php", "w").write(proxy)
           open("/tmp/sports_failover_config_50webs.php", "w").write(cfg)
+          # 2026-12-10 (#2088): three more files in this directory cannot run on PHP
+          # 5.2 either, and were uploaded as-is (parse error / fatal error pages).
+          # They now get the same 5.2-safe 503 stub, naming where the real one lives.
+          for name in ("sports_value_analyze_lib.php", "sports_value_analyze_cli.php", "db_audit.php"):
+              body = NL.join([
+                  "<?php",
+                  "header('HTTP/1.1 503 Service Unavailable');",
+                  "header('Content-Type: application/json; charset=utf-8');",
+                  "echo json_encode(array(",
+                  "  'ok' => false,",
+                  f"  'error' => '{name} is not run on this host (PHP 5.2). "
+                  "Use https://torontoevent.net/live-monitor/api/" + name + " instead.',",
+                  f"  'source' => '{name}',",
+                  "));",
+                  "",
+              ])
+              open("/tmp/" + name.replace(".php", "_50webs.php"), "w").write(body)
           PYEOF
-          for f in /tmp/sports_failover_proxy_50webs.php /tmp/sports_failover_config_50webs.php; do
+          for f in /tmp/sports_failover_proxy_50webs.php /tmp/sports_failover_config_50webs.php \
+                   /tmp/sports_value_analyze_lib_50webs.php /tmp/sports_value_analyze_cli_50webs.php \
+                   /tmp/db_audit_50webs.php; do
             name=$(basename "$f" | sed 's/_50webs//')
             echo "  Uploading stub $name"
             curl -T "$f" \
