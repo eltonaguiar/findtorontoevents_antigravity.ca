@@ -110,10 +110,7 @@ jobs:
               print(f'Summary unavailable: {e}')
           " 2>/dev/null || echo "Summary unavailable"
 
-# DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
-#       - name: Notify on failure
-#         if: failure()
-#         env:
-#           DISCORD_WEBHOOK_SANDBOX: ${{ secrets.DISCORD_WEBHOOK_SANDBOX }}
-#         run: bash .github/notify-failure.sh "MOMENTUM TRACKER" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
-
+      - name: Notify on failure
+        # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+        if: false
+        run: echo "disabled by owner policy 2026-12-10"
