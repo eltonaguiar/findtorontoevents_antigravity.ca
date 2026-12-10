@@ -299,6 +299,14 @@ def run_transfer_entropy():
         else:
             prices = data
 
+        # Restrict to business days BEFORE the coverage filter. yfinance unions the
+        # calendars, so a mixed crypto + equity basket gets a 365-row index where every
+        # equity column is ~31% NaN (weekends) and fails the >80%-present filter -- on
+        # 2026-12-10 that left 2 of 15 tickers and the analyser bailed with
+        # "Need at least 3 tickers with valid data" (run 48481188231).
+        if hasattr(prices.index, "dayofweek"):
+            prices = prices[prices.index.dayofweek < 5]
+
         # Drop tickers with too much missing data
         valid = prices.columns[prices.notna().sum() > len(prices) * 0.8]
         prices = prices[valid].dropna()
