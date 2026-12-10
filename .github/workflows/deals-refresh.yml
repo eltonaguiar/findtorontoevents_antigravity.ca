@@ -72,7 +72,7 @@ jobs:
             for d2 in by_val:
                 print(f'  \${d2[\"value_est\"]}  {d2[\"name\"]}: {d2.get(\"freebie\",\"\")}')
         else:
-            print(f'Error: {d.get(\"error\", \"unknown\")}')
+            print(f'::error::deals API reported: {d.get(\"error\", \"unknown\")}')
             sys.exit(1)
         "
 
@@ -94,7 +94,7 @@ jobs:
                 desc = item.get('description', item.get('freebie', ''))[:60]
                 print(f'  {name}  {desc}')
         else:
-            print(f'Error: {d.get(\"error\", \"unknown\")}')
+            print(f'::error::deals API reported: {d.get(\"error\", \"unknown\")}')
             sys.exit(1)
         "
 
@@ -130,7 +130,7 @@ jobs:
             else:
                 print('All active deals are current.')
         else:
-            print(f'Error: {d.get(\"error\", \"unknown\")}')
+            print(f'::error::deals API reported: {d.get(\"error\", \"unknown\")}')
             sys.exit(1)
         "
 
