@@ -42,6 +42,14 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-crypto-ml-tracker-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-crypto-ml-tracker-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install requests pandas numpy scikit-learn xgboost lightgbm joblib scipy pyarrow
