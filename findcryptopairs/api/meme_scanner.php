@@ -1279,22 +1279,37 @@ function _mc_binomial_significance($wins, $total, $null_p) {
     }
 
     $z = ($observed_p - $null_p) / $se;
-    $abs_z = abs($z);
+    $abs_z = round(abs($z), 6); // float: 0.45-0.5 is -0.04999999999999999, which would drop a rung asymmetrically
     if ($abs_z >= 3.29) $p_value = 0.0005;
     elseif ($abs_z >= 2.58) $p_value = 0.005;
     elseif ($abs_z >= 2.33) $p_value = 0.01;
     elseif ($abs_z >= 1.96) $p_value = 0.025;
     elseif ($abs_z >= 1.65) $p_value = 0.05;
     elseif ($abs_z >= 1.28) $p_value = 0.10;
+    elseif ($abs_z >= 1.00) $p_value = 0.1587;
+    elseif ($abs_z >= 0.674) $p_value = 0.25;
+    elseif ($abs_z >= 0.25) $p_value = 0.40;
     else $p_value = 0.5;
-    if ($z < 0) $p_value = 1 - $p_value;
+    // Two-sided: a win rate far BELOW the null is evidence too. The 2026-12-10
+    // version mirrored the p-value for negative z and then required $z > 0, so
+    // 153 resolved signals at a 4.6% win rate (z = -11.24) were reported as
+    // "not_significant" with p = 0.9995 - a losing system described as
+    // indistinguishable from chance.
+    $one_sided_p = $p_value;
+    $p_value = min(1.0, 2 * $one_sided_p);
 
-    $is_sig = ($z > 0 && $p_value < 0.05);
+    $is_sig = ($p_value < 0.05);
+    $direction = 'at_or_near_chance';
+    if ($z >= 1.96) $direction = 'above_chance';
+    elseif ($z <= -1.96) $direction = 'below_chance';
+
     $confidence = 'not_significant';
     if ($total < 30) $confidence = 'insufficient_data';
-    elseif ($is_sig && $p_value < 0.01) $confidence = 'highly_significant';
-    elseif ($is_sig) $confidence = 'significant';
+    elseif ($is_sig && $z > 0 && $p_value < 0.01) $confidence = 'highly_significant';
+    elseif ($is_sig && $z > 0) $confidence = 'significant';
+    elseif ($is_sig && $z < 0) $confidence = 'significantly_below_chance';
     elseif ($z > 0) $confidence = 'trending_positive';
+    elseif ($z < 0) $confidence = 'trending_negative';
 
     // Wilson CI
     $z95 = 1.96;
@@ -1308,6 +1323,9 @@ function _mc_binomial_significance($wins, $total, $null_p) {
         'is_significant' => $is_sig,
         'confidence' => $confidence,
         'p_value' => round($p_value, 4),
+        'p_value_one_sided' => round($one_sided_p, 4),
+        'test' => 'two_sided_binomial',
+        'direction' => $direction,
         'z_score' => round($z, 2),
         'observed_win_rate' => round($observed_p * 100, 1),
         'sample_size' => $total,
