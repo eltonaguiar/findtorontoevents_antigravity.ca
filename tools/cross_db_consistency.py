@@ -228,11 +228,41 @@ def run_cross_db_audit(output_path: Optional[str] = None) -> Dict[str, Any]:
     return report
 
 
+def emit_orphan_annotation(report: Dict[str, Any]) -> int:
+    """Surface orphaned live strategies on the run page instead of only in the log.
+
+    2026-12-10: the audit reported "Orphaned live strategies: 668" at INFO and exited 0, so a large inconsistency
+    looked exactly like a clean run. A GitHub annotation is visible without failing the job - missing backtest
+    coverage is a data-quality backlog, not a runtime failure - and --max-orphans lets a caller opt into failing.
+    """
+    summary = report.get("summary") or {}
+    n_orph = int(summary.get("n_orphaned_live") or 0)
+    n_match = int(summary.get("n_matched") or 0)
+    if n_orph > 0:
+        print(
+            f"::warning title=cross-db audit: {n_orph} orphaned live strategies::"
+            f"{n_orph} production strategies have no backtest coverage (matched={n_match}, "
+            f"generated {report.get('generated_at')}) - see cross_db_audit.json"
+        )
+    else:
+        print(f"cross-db audit: no orphaned live strategies (matched={n_match})")
+    return n_orph
+
+
 if __name__ == "__main__":
+    import argparse
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    ap = argparse.ArgumentParser(description="Cross-DB strategy consistency audit")
+    ap.add_argument("--max-orphans", type=int, default=None,
+                    help="exit 1 when more than N live strategies have no backtest coverage")
+    args = ap.parse_args()
     report = run_cross_db_audit()
     n_orphaned = report["summary"]["n_orphaned_live"]
     log.info("Cross-DB audit done. Orphaned live strategies: %d", n_orphaned)
+    emit_orphan_annotation(report)
+    if args.max_orphans is not None and n_orphaned > args.max_orphans:
+        log.error("Orphaned live strategies %d exceeds --max-orphans %d", n_orphaned, args.max_orphans)
+        sys.exit(1)
     if not report["summary"]["n_matched"] and n_orphaned > 0:
         log.error(
             "Vacuous audit: matched=0 with %d orphaned live strategies "
