@@ -59,7 +59,7 @@ except ImportError:
     HAS_CRYPTO_FAILOVER = False
 
 # FMP API for Piotroski, Altman-Z, analyst consensus, historical prices
-FMP_API_KEY = os.environ.get("FMP_API_KEY", "iF4K10WedJZINDhUWGXlGAiA57rn4sRD")
+FMP_API_KEY = os.environ.get("FMP_API_KEY", "").strip()
 FMP_BASE = "https://financialmodelingprep.com/stable"
 
 REPO = Path(__file__).resolve().parent.parent
