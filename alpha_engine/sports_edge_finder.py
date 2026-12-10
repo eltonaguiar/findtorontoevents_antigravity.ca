@@ -89,7 +89,12 @@ class SportsEdgeFinder:
         return (true_prob * (offered_odds_decimal - 1.0)) - (1.0 - true_prob)
 
     def _db_conn(self) -> Optional[Any]:
+        # 2026-12-10: a login failure and an empty table both produced "No odds rows from DB; edges empty."
+        # The probe ops-db-egress-probe.yml shows the real cause on this host: 1045 Access denied for
+        # 'ejaguiar1_sportsbet'@'142.181.219.3'. Record why the connection failed so callers can say so.
+        self.db_error: Optional[str] = None
         if not _HAS_PYMYSQL:
+            self.db_error = "pymysql not installed"
             return None
         try:
             return pymysql.connect(
@@ -104,6 +109,7 @@ class SportsEdgeFinder:
             )
         except Exception as e:
             logger.error(f"DB connect failed: {e}")
+            self.db_error = str(e)
             return None
 
     def _fetch_odds_from_db(self, sport_like: str = "basketball_nba", hours: int = 48) -> List[Dict[str, Any]]:

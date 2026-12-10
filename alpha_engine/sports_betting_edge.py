@@ -56,6 +56,9 @@ def sports_betting_edge_scanner(
     finder = SportsEdgeFinder()
     value_bets = finder.scan_for_edges(sport, min_ev=min_ev)
     results["value_bets"] = value_bets
+    # Carry the connection failure up so the CLI can distinguish "DB said no" from "DB said no to us".
+    if getattr(finder, "db_error", None):
+        results["db_error"] = finder.db_error
     print(f"[edge-scan] Value bets: {len(value_bets)}")
 
     # 3. Arbitrage
@@ -84,6 +87,8 @@ def main() -> int:
     parser.add_argument("--no-arb", action="store_true", help="Skip arbitrage scan")
     parser.add_argument("--output", default=None, help="Optional JSON output path")
     parser.add_argument("--verbose", "-v", action="store_true")
+    parser.add_argument("--strict-db", action="store_true",
+                        help="Exit 2 when the odds DB cannot be reached (default: annotate and exit 0)")
     args = parser.parse_args()
 
     results = sports_betting_edge_scanner(
@@ -112,12 +117,23 @@ def main() -> int:
         print(f"Arbitrages: {payload['arbitrage_count']}")
         print(f"PM signals: {payload['pm_signal_count']}")
 
+    db_error = results.get("db_error")
+    if db_error:
+        # ::error is an annotation, not an exit code: the run page shows it without turning a data-availability
+        # problem into a red build. --strict-db opts into failing instead.
+        print(f"::error title=sports odds DB unreachable::{db_error} - value bets and arbitrage were not computed")
+        print(f"[edge-scan] DB unreachable: {db_error}")
+    else:
+        print("[edge-scan] DB reachable")
+
     if args.output:
         os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
         with open(args.output, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2, default=str)
         print(f"[edge-scan] Wrote results to {args.output}")
 
+    if db_error and args.strict_db:
+        return 2
     return 0
 
 
