@@ -6,7 +6,15 @@ import os
 
 # API endpoints
 API_BASE = os.environ.get('SM_API_BASE', 'https://findtorontoevents.ca/live-monitor/api')
-ADMIN_KEY = os.environ.get('SM_ADMIN_KEY', 'livetrader2026')
+# 2026-12-10: this used to default to a literal admin key. A default credential is a credential
+# every reader of this public repo holds, and that literal also appeared in 22 places across
+# .github/workflows/. An empty default makes the failure loud (auth rejected) instead of silent
+# (auth "succeeds" with a published password). Set SM_ADMIN_KEY in the environment.
+ADMIN_KEY = os.environ.get('SM_ADMIN_KEY', '')
+if not ADMIN_KEY:
+    import sys as _sys
+    print("::warning::SM_ADMIN_KEY is not set - admin endpoints will reject this run",
+          file=_sys.stderr)
 
 # SEC EDGAR (free, unlimited, just needs proper User-Agent)
 SEC_USER_AGENT = 'FindTorontoEvents contact@findtorontoevents.ca'
