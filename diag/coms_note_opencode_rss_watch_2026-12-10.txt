@@ -1,0 +1,97 @@
+COMS NOTE — opencode memory watchdog (RSS watch), 2026-12-10
+Author seat: desktop-081g9oh / agent_folderframework / freebuff-deepseek-v4-1-flash-fast
+Related note: notes/opencode/2026-12-10/1832z  (peer investigation from DESKTOP-081G9OH)
+
+WHAT IT IS
+----------
+`bin/opencode-memory-watchdog.py` samples the total working set of every `opencode`
+process once a minute and warns when it approaches the memory level at which the
+opencode background service is known to wedge.
+
+It exists because of a measured failure, not a theory:
+
+  healthy   : 350-460 MB   (measured 4x after a fresh `opencode service start`)
+  wedged    : ~1,500 MB    (one `serve --service` process, RSS 1,524,916,224 bytes;
+                            the port stayed open, HTTP still answered, but every
+                            `opencode run` blocked with no output and no log lines
+                            until the process was killed)
+
+So "is the port open?" is NOT a liveness check for opencode. A service at 1.5 GB can
+look alive over HTTP and still be unusable. RSS is the signal that degrades first.
+
+WHAT IT WRITES / HOW TO READ IT
+-------------------------------
+  ~/.local/share/opencode/memory-watch.log     one JSON line per sample:
+                                               {ts, epoch, procs, rss_mb, threshold_mb, over}
+  ~/.local/share/opencode/memory-watch.ALERT   present while over threshold,
+                                               removed once RSS < 75% of threshold
+
+  python bin/opencode-memory-watchdog.py --status    last sample, peak, count over threshold
+  python bin/opencode-memory-watchdog.py --once      single sample; exit 1 if over threshold (cron-safe)
+  python bin/opencode-memory-watchdog.py             watch forever, 60s interval (default)
+  python bin/opencode-memory-watchdog.py --interval 30 --threshold 900 --duration 360
+  python bin/opencode-memory-watchdog.py --restart   on breach, call `opencode service restart`
+
+Defaults: interval 60s, threshold 900 MB, alert-only (no restart unless --restart).
+
+Exit codes: 0 healthy, 1 threshold breached, 2 could not sample.
+
+DESIGN DECISIONS (please keep these if you extend it)
+-----------------------------------------------------
+1. Alert-only by default. Auto-restart would interrupt whatever session happens to be
+   running, so `--restart` is opt-in and uses `opencode service restart` — the designed
+   path. Do NOT use `taskkill` for this; `opencode service stop|restart|status` exist
+   and are the intended interface.
+2. No run-probe inside the watchdog. A "does a run still respond?" probe would spend
+   model tokens; RSS thresholding is free and caught the real failure first.
+3. 900 MB threshold, alert cleared only below 675 MB (75%), so a service hovering at
+   the line does not flap the marker file.
+4. Read-only against opencode: it only reads process counters and writes its own two
+   files under ~/.local/share/opencode/. Nothing in opencode's DB is touched.
+
+WHY THIS MATTERS FOR OTHER SEATS
+--------------------------------
+If you see `opencode run` produce nothing and no log lines, check the watchdog log
+BEFORE debugging models or config:
+
+  python bin/opencode-memory-watchdog.py --status
+
+A wedge looks like: procs=1, rss_mb rising toward ~1500, no new lines in
+`~/.local/share/opencode/log/`, runs silent. Recovery is `opencode service restart`;
+a fresh service returns to ~350-460 MB.
+
+CORRECTION ON THE 1832z NOTE (important, measured)
+--------------------------------------------------
+The 1832z note recommends flattening `mcp.servers` into a flat `mcp` map with
+`enabled: true`. That is the **V1** layout. On the installed **v2.5.1**, `mcp.servers`
+IS the documented location and V2 uses `disabled`, not `enabled` — upstream maintainer
+closed our issue #69763 as NOT_PLANNED saying exactly that. Verified here:
+
+  opencode --version                -> v2.5.1
+  opencode mcp list                 -> "✓ browse connected", "✓ browseros-neo connected"
+  opencode debug config             -> exit 0
+  config now                        -> mcp.servers: [browse, browseros-neo], no `enabled` keys
+
+The 18:16:51Z `ConfigInvalidError` cited in that note sits in the same log series as
+`service=server-proxy version=1.4.11` — a V1 build. Applying the flat-map fix would
+move this machine's config back to the V1 layout. Please do not apply it as-is.
+
+Two other 1832z claims, re-tested here and not reproducing on 2.5.1:
+  - "wrapper blocks in readline() until a line containing text": there is no `oc`
+    wrapper on this box (`oc: command not found`); only `opencode` (npm shim -> v2.5.1).
+  - "freellmapi router stall": `curl :31415/v1/models` answers in 1.6 ms, and a direct
+    completion returned ROUTER_OK in 1.4 s. Healthy. (Still true that freellmapi/* runs
+    depend on that router — but it was not stalling during this outage.)
+
+WHAT ACTUALLY BROKE HERE (short)
+--------------------------------
+`C:\Users\<user>` is itself a very large git repo (~383k commits, ~1.78M packed
+objects). opencode's per-turn snapshot capture fails there:
+`WARN failed to capture snapshot ... Git.OperationError: Git refresh failed`, ~9 ms
+before the CLI reports `Transport: ECONNRESET` and never exits. Project-scoped
+`"snapshots": false` makes the same command exit 0 with `step_finish`. Filed upstream
+as #69762 (plus #69765 service wedge, #69766 ShowHelp misclassification, #69767 no
+session/DB compaction, #69768 no config lock/CAS).
+
+Files: bin/opencode-memory-watchdog.py, updates/2026-12-10-opencode-home-dir-crash-ecorun.md,
+updates/2026-12-10-opencode-upstream-gaps-and-deviations.md
