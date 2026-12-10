@@ -25,10 +25,40 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+def _resolve_sports_db_password() -> str:
+    """SPORTS_DB_PASSWORD, else DB_PASSWORDS_JSON["sportsbet"], else the legacy default.
+
+    2026-12-10 (issue #1917): this module only ever read SPORTS_DB_PASSWORD, which no
+    workflow exports, so it fell through to the legacy hardcoded password and every scan
+    logged
+
+        1045 Access denied for user 'ejaguiar1_sportsbet'@'<runner-ip>'
+
+    while the job stayed green - the finder was cross-referencing an empty odds table.
+    A live probe from the self-hosted runner proved the failure is credential-only: the
+    same host logs in fine as ejaguiar1_stocks (grant is @'%'), and a wrong password for
+    ejaguiar1_sportsbet returns 1045 naming the client's own IP. The sibling module
+    sports_arbitrage_scanner.py already resolves this by preferring the consolidated
+    DB_PASSWORDS_JSON secret; mirror that here instead of inventing a second scheme.
+    """
+    pw = os.environ.get("SPORTS_DB_PASSWORD")
+    if pw:
+        return pw
+    try:
+        pw = (
+            json.loads(os.environ.get("DB_PASSWORDS_JSON") or "{}").get("sportsbet") or ""
+        )
+        if pw:
+            return pw
+    except Exception:  # malformed/absent JSON -> legacy default below
+        pass
+    return "eltonsportsbets"
+
+
 DB_DEFAULTS = {
     "host": os.environ.get("SPORTS_DB_HOST", "mysql.50webs.com"),
     "user": os.environ.get("SPORTS_DB_USER", "ejaguiar1_sportsbet"),
-    "password": os.environ.get("SPORTS_DB_PASSWORD", "eltonsportsbets"),
+    "password": _resolve_sports_db_password(),
     "database": os.environ.get("SPORTS_DB_NAME", "ejaguiar1_sportsbet"),
     "port": int(os.environ.get("SPORTS_DB_PORT", "3306")),
 }
