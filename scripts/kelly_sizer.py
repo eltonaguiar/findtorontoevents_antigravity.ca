@@ -35,8 +35,11 @@ def compute_kelly():
         wins = int(row.get('wins', 0))
         win_rate = wins / sample
         avg_win = float(row.get('avg_win_pct', 0) or 0)
-        avg_loss = float(row.get('avg_loss_pct', 0.01) or 0.01)
-
+        # 2026-12-10: avg_loss_pct arrives NEGATIVE for a loss (e.g. -1.0). The old
+        # `if avg_loss <= 0: avg_loss = 0.01` turned a 1.0% loss into 0.01%, inflating
+        # `odds` ~100x and therefore the Kelly fraction - a sizing bug, not a formatting
+        # one. Use the magnitude and keep 0.01 only as the degenerate-value floor.
+        avg_loss = abs(float(row.get('avg_loss_pct', 0) or 0))
         if avg_loss <= 0:
             avg_loss = 0.01
 
@@ -51,16 +54,22 @@ def compute_kelly():
         algo = row.get('algorithm_name', row.get('algo_name', ''))
         asset = row.get('asset_class', 'stocks')
 
+        # 2026-12-10: the endpoint requires a `sizing` ARRAY; a flat body answers
+        # HTTP 400 {"error": "Missing sizing data"} and nothing was ever written.
+        # Row schema (from action=get_position_sizing): algorithm_name, kelly_base,
+        # vol_scalar, regime_modifier, decay_weight, final_size_pct, dollar_amount.
         result = post_to_api('update_position_sizing', {
-            'algorithm_name': algo,
-            'asset_class': asset,
-            'win_rate': round(win_rate, 4),
-            'avg_win_pct': round(avg_win, 4),
-            'avg_loss_pct': round(avg_loss, 4),
-            'full_kelly': round(full_kelly, 4),
-            'half_kelly': round(half_kelly, 4),
-            'sample_size': sample,
-            'updated_at': now,
+            'sizing': [{
+                'algorithm_name': algo,
+                'kelly_base': round(half_kelly, 4),
+                'asset_class': asset,
+                'win_rate': round(win_rate, 4),
+                'avg_win_pct': round(avg_win, 4),
+                'avg_loss_pct': round(avg_loss, 4),
+                'full_kelly': round(full_kelly, 4),
+                'sample_size': sample,
+                'updated_at': now,
+            }],
         })
         if result.get('ok'):
             updated += 1

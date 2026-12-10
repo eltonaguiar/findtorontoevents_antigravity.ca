@@ -34,7 +34,7 @@ warnings.filterwarnings('ignore')
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from utils import post_to_api, call_api
+from utils import call_api
 from config import API_BASE, ADMIN_KEY, TRACKED_TICKERS
 
 logger = logging.getLogger('portfolio_optimizer')
@@ -422,11 +422,18 @@ def run_portfolio_optimization():
         'computed_at': datetime.utcnow().isoformat(),
     }
 
-    api_result = post_to_api('update_position_sizing', payload)
-    if api_result.get('ok'):
-        logger.info("Portfolio optimization posted to API")
-    else:
-        logger.warning("API post error: %s", api_result.get('error', 'unknown'))
+    # 2026-12-10: this used to POST the weights payload to update_position_sizing,
+    # which requires a `sizing` ARRAY of per-algorithm rows. Weights are per-TICKER, so
+    # the body could never satisfy it:
+    #     HTTP 400 {"ok": false, "error": "Missing sizing data"}
+    # on every run, reported as an error inside a green job. There is no endpoint in this
+    # API for portfolio weights, and inventing sizing rows from ticker weights would write
+    # numbers the sizer would then treat as per-algorithm sizing. Keep the result local and
+    # say so, instead of failing a call that cannot succeed.
+    logger.info(
+        "Portfolio weights computed locally (not persisted): update_position_sizing "
+        "accepts per-algorithm `sizing` rows, and this payload is per-ticker weights"
+    )
 
     # Summary
     logger.info("")
