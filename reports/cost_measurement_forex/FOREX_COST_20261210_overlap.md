@@ -1,9 +1,9 @@
 # FOREX cost - London/NY overlap measurement (20261210)
 
-**Status: `MEASURED_REPRESENTATIVE`** - generated 2026-12-10T13:51:01.920156+00:00
+**Status: `MEASURED_REPRESENTATIVE`** - generated 2026-12-10T14:02:00.353996+00:00
 
 - **Endpoint:** `https://api.tiingo.com/tiingo/fx/top` via [`tools/fx_cost_sampler.py`](../../tools/fx_cost_sampler.py)
-- **Session check:** weekday Thursday 13:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
+- **Session check:** weekday Thursday 14:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
 - **Sampling:** 30 polls, 20.0s apart, target n>=30 plausible quotes per pair
 - **Commission:** `COMMISSION_UNKNOWN` - Tiingo top-of-book exposes bid/ask only; a retail commission cannot be determined from this feed and is NOT assumed zero. Round-trip cost here is SPREAD ONLY.
 - **Strategy verdict:** `UNCHANGED_UNKNOWN` - session measured but the strategy re-run did not complete -> no new information
@@ -25,23 +25,23 @@
 
 | pair | n | min | p25 | median | p75 | max | mean | sd | distinct spreads | distinct mids | max identical run | median quote age s | verdict | rule |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| eurusd | 30 | 0.092 | 0.184 | 0.185 | 0.277 | 0.369 | 0.224 | 0.086 | 29 | 29 | 2 | 0.5 | **WIDE** | IQR/median=0.500 > 0.5 (unstable) |
-| gbpusd | 30 | 0.077 | 0.173 | 0.231 | 0.308 | 0.385 | 0.254 | 0.084 | 29 | 28 | 1 | 0.5 | **WIDE** | IQR/median=0.583 > 0.5 (unstable) |
-| usdjpy | 30 | 0.062 | 0.124 | 0.124 | 0.186 | 0.248 | 0.145 | 0.057 | 29 | 27 | 2 | 0.5 | **WIDE** | IQR/median=0.500 > 0.5 (unstable) |
-| audusd | 30 | 0.152 | 0.304 | 0.304 | 0.456 | 0.608 | 0.355 | 0.128 | 27 | 25 | 2 | 0.4 | **WIDE** | IQR/median=0.500 > 0.5 (unstable) |
-| usdcad | 30 | 0.070 | 0.209 | 0.279 | 0.349 | 0.419 | 0.277 | 0.081 | 29 | 27 | 1 | 0.4 | **REPRESENTATIVE** | n=30>= 30, distinct=29, max_run=1, median=0.279bp<=8.0bp, IQR/median=0.500<=0.5 |
-| usdchf | 30 | 0.116 | 0.611 | 0.756 | 0.815 | 1.047 | 0.713 | 0.213 | 30 | 29 | 1 | 0.4 | **REPRESENTATIVE** | n=30>= 30, distinct=30, max_run=1, median=0.756bp<=8.0bp, IQR/median=0.270<=0.5 |
-| eurgbp | 30 | 0.120 | 0.360 | 0.360 | 0.480 | 0.600 | 0.412 | 0.132 | 28 | 28 | 1 | 0.6 | **REPRESENTATIVE** | n=30>= 30, distinct=28, max_run=1, median=0.360bp<=8.0bp, IQR/median=0.333<=0.5 |
-| eurjpy | 30 | 0.057 | 0.243 | 0.400 | 0.458 | 0.629 | 0.353 | 0.147 | 29 | 28 | 1 | 0.5 | **WIDE** | IQR/median=0.535 > 0.5 (unstable) |
+| eurusd | 30 | 0.092 | 0.208 | 0.277 | 0.277 | 0.370 | 0.271 | 0.073 | 26 | 26 | 1 | 0.3 | **REPRESENTATIVE** | n=30>= 30, distinct=26, max_run=1, median=0.277bp<=8.0bp, IQR/median=0.250<=0.5 |
+| gbpusd | 30 | 0.154 | 0.231 | 0.231 | 0.308 | 0.385 | 0.249 | 0.060 | 27 | 27 | 1 | 0.4 | **REPRESENTATIVE** | n=30>= 30, distinct=27, max_run=1, median=0.231bp<=8.0bp, IQR/median=0.333<=0.5 |
+| usdjpy | 30 | 0.062 | 0.124 | 0.124 | 0.186 | 0.310 | 0.159 | 0.082 | 28 | 26 | 1 | 0.6 | **WIDE** | IQR/median=0.500 > 0.5 (unstable) |
+| audusd | 30 | 0.152 | 0.190 | 0.381 | 0.457 | 0.610 | 0.366 | 0.163 | 28 | 27 | 2 | 0.3 | **WIDE** | IQR/median=0.700 > 0.5 (unstable) |
+| usdcad | 30 | 0.209 | 0.279 | 0.279 | 0.331 | 0.418 | 0.295 | 0.051 | 27 | 26 | 1 | 0.4 | **REPRESENTATIVE** | n=30>= 30, distinct=27, max_run=1, median=0.279bp<=8.0bp, IQR/median=0.188<=0.5 |
+| usdchf | 30 | 0.464 | 0.610 | 0.697 | 0.813 | 1.045 | 0.720 | 0.138 | 27 | 23 | 1 | 0.3 | **REPRESENTATIVE** | n=30>= 30, distinct=27, max_run=1, median=0.697bp<=8.0bp, IQR/median=0.292<=0.5 |
+| eurgbp | 30 | 0.120 | 0.240 | 0.360 | 0.480 | 0.720 | 0.384 | 0.142 | 24 | 22 | 2 | 0.5 | **WIDE** | IQR/median=0.667 > 0.5 (unstable) |
+| eurjpy | 30 | 0.057 | 0.172 | 0.258 | 0.343 | 0.801 | 0.290 | 0.195 | 29 | 26 | 1 | 0.4 | **WIDE** | IQR/median=0.667 > 0.5 (unstable) |
 
 ## Aggregate
 
-- verdict counts: `{'WIDE': 5, 'REPRESENTATIVE': 3}`
-- representative pairs: 3 / 8 (usdcad, usdchf, eurgbp)
-- **decision cost:** 0.359859 bp - median of per-pair medians over REPRESENTATIVE probe pairs (n=3) - the all-pairs basis, matching the 55-cross traded universe
-- USD-major median-of-medians: 0.5175624973660768 bp
-- all representative pairs: median 0.35985893541422626 bp, mean 0.4649946433821266 bp, range [0.2792759770604613, 0.7558490176716923] bp
-- all pairs median-of-medians: 0.2917789928919656 bp
+- verdict counts: `{'REPRESENTATIVE': 4, 'WIDE': 4}`
+- representative pairs: 4 / 8 (eurusd, gbpusd, usdcad, usdchf)
+- **decision cost:** 0.27806 bp - median of per-pair medians over REPRESENTATIVE probe pairs (n=4) - the all-pairs basis, matching the 55-cross traded universe
+- USD-major median-of-medians: 0.27805980070457526 bp
+- all representative pairs: median 0.27805980070457526 bp, mean 0.3709891195625841 bp, range [0.23104559916433484, 0.6967912776768512] bp
+- all pairs median-of-medians: 0.27805980070457526 bp
 
 ## Chained FX mean-reversion re-run
 
@@ -61,6 +61,6 @@
 
 ## Provenance
 
-- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261210T1351Z.json`
+- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261210T1402Z.json`
 - does not overwrite: reports/cost_measurement_forex/FOREX_COST_20261122.json, reports/cost_measurement_forex/FOREX_COST_20261122.md, reports/cost_measurement_forex/fx_top_of_book_samples.json, reports/cost_measurement_forex/fx_top_of_book_samples_window2.json
 - kept previous artifact: no
