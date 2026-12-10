@@ -9,6 +9,11 @@ name: PHP 5.2 Compatibility Lint
 #   TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3 -> findtorontoevents.ca/MOVIESHOWS3
 #   TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2 -> findtorontoevents.ca/movieshows2
 #   favcreators/docs                      -> findtorontoevents.ca/fc
+#   live-monitor/api                      -> findtorontoevents.ca/live-monitor/api
+#     Added 2026-12-10 (#2088): this tree deploys to the 5.2 host too, and four of its
+#     files had never been linted - two parse errors, one fatal, one bad require, all
+#     serving error pages in production. Files that cannot run on that host are skipped
+#     by the deploy and carry a baseline entry here, so a NEW offender still fails.
 # The /fc tree was the only one carrying legacy hits (27) and is now clean too, so
 # no baseline is in force: every finding anywhere in scope fails the build.
 on:
@@ -17,6 +22,7 @@ on:
       - "TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/**/*.php"
       - "TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/**/*.php"
       - "favcreators/docs/**/*.php"
+      - "live-monitor/api/**/*.php"
       - "tools/php52_compat_lint.py"
       - "tests/test_php52_compat_lint.py"
       - ".github/workflows/php52-compat-lint.yml"
@@ -26,6 +32,7 @@ on:
       - "TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS2/**/*.php"
       - "TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/**/*.php"
       - "favcreators/docs/**/*.php"
+      - "live-monitor/api/**/*.php"
       - "tools/php52_compat_lint.py"
   workflow_dispatch:
 

@@ -205,7 +205,7 @@ function _ss_scan_crypto_internal($conn) {
     if ($cdc && isset($cdc['result']['data'])) {
         foreach ($cdc['result']['data'] as $item) {
             $inst = $item['i']; // e.g. BTC_USDT
-            if (!str_ends_with($inst, '_USDT')) { continue; }
+            if (!substr($inst, -5) === '_USDT') { continue; }
             $sym = str_replace('_USDT', '', $inst);
             $data[] = array(
                 'symbol'        => $sym,
