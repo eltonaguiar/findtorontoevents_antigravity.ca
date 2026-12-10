@@ -420,7 +420,16 @@ def q5_duplicate_producer(wfs: List[Workflow]) -> List[Dict[str, Any]]:
         for a in wf.artifacts_staged:
             stagers[a].add(wf.name)
     out = []
+    # 2026-12-10: the token loop already skips ABSOLUTE scratch paths ("/tmp/x", "${RUNNER_TEMP}/x") because every
+    # run gets its own directory. A RELATIVE `tmp/...` path is the same thing - each run checks out its own tree, so
+    # two workflows writing tmp/audit/result.json cannot collide. Measured for the one P0 this rule produced:
+    # quant-auditor-deep-nightly commits a date-stamped reports/quant_auditor_deep/<date>.json and uploads an
+    # artifact named quant-auditor-deep-<timestamp>; quant-auditor-fast-pr neither stages nor uploads the path.
+    # The exemption does NOT apply when any workflow stages the path (`git add tmp/x`), which makes it a repo artifact.
+    SCRATCH_PREFIXES = ("tmp/", ".tmp/", "tmpdir/")
     for art, names in sorted(producers.items()):
+        if art.startswith(SCRATCH_PREFIXES) and art not in stagers:
+            continue
         if len(names) > 1:
             staged = sorted(stagers.get(art, set()) - names)
             detail = ", ".join(sorted(names))
@@ -1014,6 +1023,34 @@ jobs:
           { echo hello; } > "${RUNNER_TEMP}/issue_body.md"
 """
 
+TMP_REL_WF = """
+name: tmp-rel-wf
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo '{}' > tmp/audit/result.json
+"""
+
+# Same write, plus `git add` of the path: staging makes it a repo artifact, so two producers is a real collision.
+TMP_REL_STAGED_WF = """
+name: tmp-rel-staged-wf
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo '{}' > tmp/audit/result.json
+      - run: git add tmp/audit/result.json && git commit -m x && git push
+"""
+
 MEASUREMENT_WF = """
 name: measurement-wf
 on:
@@ -1093,7 +1130,17 @@ def self_test() -> Tuple[bool, List[str]]:
     guards = {
         "PIN Q8 reusable-call job is not 'missing a timeout'":
             not q8_missing_timeout([_wf_from_text(REUSABLE_CALL_WF, "reusable-call")]),
-        "PIN Q5 staging a shared artifact is not a duplicate producer":
+            "PIN Q5 a relative tmp/ path written by two workflows is per-run scratch, not a collision":
+            not q5_duplicate_producer([
+                _wf_from_text(TMP_REL_WF, "rel1"),
+                _wf_from_text(TMP_REL_WF.replace("tmp-rel-wf", "tmp-rel-wf2"), "rel2"),
+            ]),
+        "PIN Q5 a relative tmp/ path one workflow stages is a real repo artifact":
+            len(q5_duplicate_producer([
+                _wf_from_text(TMP_REL_WF, "rel3"),
+                _wf_from_text(TMP_REL_STAGED_WF, "rel4"),
+            ])) == 1,
+    "PIN Q5 staging a shared artifact is not a duplicate producer":
             not q5_duplicate_producer([
                 _wf_from_text(STAGE_ONLY_WF, "stage1"),
                 _wf_from_text(STAGE_ONLY_WF.replace("stage-only-wf", "stage-only-wf2"), "stage2"),
