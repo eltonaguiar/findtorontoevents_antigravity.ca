@@ -339,9 +339,19 @@ function scanMemeCoins() {
     if ($source === 'crypto_com' && isset($data['result']['data'])) {
         foreach ($data['result']['data'] as $ticker) {
             $pair = $ticker['i'];
-            if (strpos($pair, '_USDT') === false) continue;
-            
-            $sym = str_replace('_USDT', '', $pair);
+            // FIX: the venue migrated its spot instruments from *_USDT to *_USD
+            // (e.g. ACH_USD). Requiring _USDT matched zero instruments, so the
+            // crypto.com branch never contributed and the scan fell back to the
+            // 6 hard-coded Kraken pairs. Accept both quotes and skip derivatives.
+            if (strpos($pair, '_PERP') !== false || strpos($pair, '-PERP') !== false) continue;
+            if (strpos($pair, '_USDT') !== false) {
+                $sym = str_replace('_USDT', '', $pair);
+            } elseif (substr($pair, -4) === '_USD') {
+                $sym = substr($pair, 0, -4);
+            } else {
+                continue;
+            }
+            if ($sym === '' || strpos($sym, '_') !== false) continue;
             $is_meme = false;
             foreach ($MEME_KEYWORDS as $word) {
                 if (strpos($sym, $word) !== false) { $is_meme = true; break; }
