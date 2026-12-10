@@ -54,10 +54,14 @@ jobs:
           python -m strategy_registry || echo "Registry: no envelopes to process"
 
       - name: Smart Money equity scan
+        # Non-fatal by design (writer of smart_money/data/active_picks.json): a
+        # failed scan leaves the previous picks file in place and the next run
+        # re-scans, so it must not block the aggregator, outcome tracker or the
+        # commit step below. continue-on-error hid the failure entirely; the
+        # explicit ::warning keeps the step non-fatal but visible as an annotation.
         run: |
           echo "Running Smart Money equity scanner..."
-          python smart_money/scanner.py || echo "Smart Money scan failed (non-fatal)"
-        continue-on-error: true
+          python smart_money/scanner.py || echo "::warning title=Smart Money scan failed::smart_money/scanner.py exited non-zero - smart_money/data/active_picks.json was not refreshed this run"
 
       - name: Run cross-system aggregator
         run: |
@@ -202,8 +206,12 @@ jobs:
           fi
 
       - name: Push signal aggregator picks to audit trail
-        run: python signal_aggregator/audit_push.py
-        continue-on-error: true
+        # Non-fatal by design (dual-writer to data/audit_trail.db): audit_push
+        # re-reads the committed pick files, so a missed push is retried on a
+        # later run, and a hard failure here would block the outcome tracker and
+        # the commit step below. The explicit ::warning replaces continue-on-error
+        # so the missed write is visible instead of silently green.
+        run: python signal_aggregator/audit_push.py || echo "::warning title=audit push failed::signal_aggregator/audit_push.py exited non-zero - audit trail did not receive this run's picks"
 
       - name: Track consensus pick outcomes (TP/SL)
         env:
