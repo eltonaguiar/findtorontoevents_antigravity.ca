@@ -68,10 +68,26 @@ jobs:
       # Pinned binary from the tool's own release page rather than a Docker Hub
       # image: anonymous pulls on hosted runners hit "toomanyrequests" often
       # enough to make a gate flaky, and a flaky gate is a disabled gate.
+      # 2026-12-10: the upstream download script fetches a tarball with no retry and
+      # no verification, and it died 21 times today with "tar: Error is not
+      # recoverable: exiting now" - a truncated download reported as a lint failure.
+      # Three attempts, and the binary must print its version before the lint step
+      # is allowed to use it, so a broken download can never masquerade as a verdict.
       - name: Install actionlint 1.7.7
         run: |
           set -euo pipefail
-          bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
+          version=1.7.7
+          url="https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          for attempt in 1 2 3; do
+            if curl -fsSL --retry 3 --retry-delay 2 --max-time 120 -o /tmp/actionlint.tgz "$url" \
+               && tar -xzf /tmp/actionlint.tgz -C "$PWD" actionlint; then
+              break
+            fi
+            echo "::warning::actionlint ${version} download attempt ${attempt} failed - retrying"
+            rm -f /tmp/actionlint.tgz actionlint
+            sleep 5
+          done
+          ./actionlint --version
 
       # 2026-12-08: this step used to print nothing on success, which made a
       # green verdict unfalsifiable. Two runs over what looked like one tree read
