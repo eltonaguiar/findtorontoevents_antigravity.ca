@@ -20,6 +20,18 @@ on:
         description: Schema to select after login
         required: true
         default: ejaguiar1_stocks
+      password_source:
+        description: Which secret to use
+        required: true
+        default: mysql_password
+        type: choice
+        options:
+          - mysql_password
+          - json_sportsbet
+      sql:
+        description: Optional read-only SELECT to run after login (empty = skip)
+        required: false
+        default: ''
       expect_login:
         description: Fail the run when the login is rejected (diagnostics default to reporting only)
         required: true
@@ -78,7 +90,7 @@ jobs:
 
       - name: Attempt login and report the granted-IP requirement
         env:
-          DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          DB_PASS: ${{ inputs.password_source == 'json_sportsbet' && fromJSON(secrets.DB_PASSWORDS_JSON).sportsbet || secrets.MYSQL_PASSWORD }}
           DB_HOST: mysql.50webs.com
           DB_USER: ${{ inputs.db_user }}
           DB_NAME: ${{ inputs.db_name }}
@@ -173,4 +185,43 @@ jobs:
           print("Workflows resolve AUDIT_DB_PASS as DB_PASS_STOCKS || MYSQL_PASSWORD, so a")
           print("non-empty but wrong DB_PASS_STOCKS would produce 1045 on every hosted runner")
           print("while MYSQL_PASSWORD still authenticates.")
+          PYEOF
+
+      - name: Optional read-only query
+        if: ${{ inputs.sql != '' }}
+        env:
+          DB_PASS: ${{ inputs.password_source == 'json_sportsbet' && fromJSON(secrets.DB_PASSWORDS_JSON).sportsbet || secrets.MYSQL_PASSWORD }}
+          DB_HOST: mysql.50webs.com
+          DB_USER: ${{ inputs.db_user }}
+          DB_NAME: ${{ inputs.db_name }}
+          SQL: ${{ inputs.sql }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, subprocess, sys
+          try:
+              import mysql.connector as my
+          except ImportError:
+              subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                              "--user", "mysql-connector-python"], check=False)
+              import mysql.connector as my
+
+          sql = os.environ.get("SQL", "").strip()
+          # Read-only guard: this probe must never mutate production data.
+          head = sql.lstrip("( \n\t").lower()
+          if not head.startswith("select"):
+              print("REFUSED: only SELECT statements are allowed (got: %s...)" % sql[:40])
+              sys.exit(2)
+
+          cn = my.connect(host=os.environ["DB_HOST"], user=os.environ["DB_USER"],
+                          password=os.environ.get("DB_PASS", ""), database=os.environ["DB_NAME"],
+                          connection_timeout=20)
+          cur = cn.cursor()
+          cur.execute(sql)
+          cols = [d[0] for d in cur.description] if cur.description else []
+          rows = cur.fetchall()
+          cn.close()
+          print("columns: %s" % cols)
+          print("rows: %d" % len(rows))
+          for r in rows[:20]:
+              print("  ", r)
           PYEOF
