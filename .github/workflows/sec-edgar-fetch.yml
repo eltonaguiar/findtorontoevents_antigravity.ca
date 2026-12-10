@@ -15,6 +15,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+
 jobs:
   sec-fetch:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -31,7 +37,7 @@ jobs:
     - name: Fetch Form 4 insider trades  Batch 1
       run: |
         echo "=== SEC EDGAR Form 4  Batch 1 (tickers 1-5) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=livetrader2026&batch=0") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=$SM_ADMIN_KEY&batch=0") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -46,7 +52,7 @@ jobs:
     - name: Fetch Form 4 insider trades  Batch 2
       run: |
         echo "=== SEC EDGAR Form 4  Batch 2 (tickers 6-10) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=livetrader2026&batch=1") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=$SM_ADMIN_KEY&batch=1") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -59,7 +65,7 @@ jobs:
     - name: Fetch Form 4 insider trades  Batch 3
       run: |
         echo "=== SEC EDGAR Form 4  Batch 3 (tickers 11-15) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=livetrader2026&batch=2") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=$SM_ADMIN_KEY&batch=2") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -91,7 +97,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== SEC EDGAR 13F Filings ==="
-        RESULT=$(curl -s --max-time 120 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_13f&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 120 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_13f&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
