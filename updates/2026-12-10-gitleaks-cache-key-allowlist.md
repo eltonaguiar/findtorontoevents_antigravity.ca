@@ -59,3 +59,21 @@ TOML parses (`tomllib`), 5 allowlist entries, and the regex was exercised direct
 The real test is the next `Secret Scan` run on a PR that carries the cache key; #1962's check
 gets re-run after this merges, since `pull_request` workflows evaluate the merge ref (base main
 + PR head), so main's config applies without touching the contributor's branch.
+
+## Second attempt, also wrong (recorded so it is not repeated)
+
+Adding the allowlist with `regexTarget = "line"` and `^\s*key:\s*pip-[\w.-]*$` **also failed**
+— the proof PR (run 48530985915) still reported `generic-api-key` on that line. The scanned unit
+here comes from `git log -p`, so anchoring on the whole line is unreliable.
+
+## What was shipped, finally
+
+Target the **secret** (the default `RegexTarget`), which cannot depend on how the line is framed:
+
+```toml
+[[allowlists]]
+description = "GitHub Actions pip wheel cache keys (captured value, not a credential)"
+regexes = [
+  '''^pip-[a-z0-9][a-z0-9.-]*$''',
+]
+```
