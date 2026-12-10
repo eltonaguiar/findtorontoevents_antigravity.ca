@@ -94,6 +94,10 @@ def main():
     ap.add_argument("--pages", type=int, default=2)
     ap.add_argument("--max-job-lookups", type=int, default=40)
     ap.add_argument("--json")
+    ap.add_argument("--all-branches", action="store_true",
+                    help="judge every branch's runs. Default: only the repo's default branch - a push to a "
+                         "feature branch already reports its own zero-job failure on that branch, and letting "
+                         "those redden this gate made it fire on other agents' stale branches instead of on main.")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -106,6 +110,12 @@ def main():
         for page in range(1, a.pages + 1):
             data = gh_api(f"repos/{a.repo}/actions/runs?per_page=100&page={page}")
             runs.extend(data.get("workflow_runs", []))
+        if not a.all_branches:
+            default_branch = gh_api(f"repos/{a.repo}").get("default_branch", "main")
+            before = len(runs)
+            runs = [r for r in runs if r.get("head_branch") == default_branch]
+            print(f"scope: {default_branch} only ({len(runs)} of {before} runs)")
+
         def jobs_fn(run_id):
             return gh_api(f"repos/{a.repo}/actions/runs/{run_id}/jobs").get("total_count", 0)
         findings, looked = evaluate(runs, jobs_fn, a.max_job_lookups)
