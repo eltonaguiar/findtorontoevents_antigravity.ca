@@ -66,9 +66,26 @@ function getDB() {
 }
 
 // Fetch with caching and failover
+// FIX: the old inline normalisation used str_replace(array('XBT','ZUSD','USD','USDT','X'),'')
+// which stripped the letter X from anywhere in the symbol (XRP -> RP, XLM -> LM) and
+// removed 'USD' before 'USDT' (PEPEUSDT -> PEPET). Normalise only the quote suffix
+// and one leading X prefix.
+function normalizeKrakenPair($pair) {
+    $sym = str_replace(array('ZUSDT', 'ZUSD', 'USDT', 'USD'), '', $pair);
+    if ($sym === 'XXBT' || $sym === 'XBT') return 'BTC';
+    if ($sym === 'XXDG' || $sym === 'XDG') return 'DOGE';
+    if (preg_match('/^X([A-Z]{3,})$/', $sym, $m)) $sym = $m[1];
+    $sym = str_replace('XBT', 'BTC', $sym);
+    return $sym;
+}
+
 function fetchWithFailover($urls, $timeout) {
     if (!$timeout) $timeout = 30;
-    $cacheFile = sys_get_temp_dir() . '/meme_scanner_cache.json';
+    // FIX: cache key must include the URL set. getBTCRegime() and scanMemeCoins()
+    // call this with different endpoints; a single shared cache file let the tiny
+    // BTC-regime response satisfy the full scan, truncating it to a few coins.
+    $cacheKey = md5(implode('|', array_keys($urls)) . '|' . implode('|', array_values($urls)));
+    $cacheFile = sys_get_temp_dir() . '/meme_scanner_cache_' . $cacheKey . '.json';
     $cacheTime = 300;
 
     if (file_exists($cacheFile) && (time() - filemtime($cacheFile)) < $cacheTime) {
@@ -119,10 +136,27 @@ function getBTCRegime() {
     $price = 0;
     $change24h = 0;
 
-    if ($result['source'] === 'kraken' && isset($data['result']['XXBTZUSD'])) {
-        $ticker = $data['result']['XXBTZUSD'];
+    // FIX: we request pair=XBTUSDT from Kraken, which answers under key 'XBTUSDT';
+    // the old code only looked for 'XXBTZUSD' (the USD pair), so $change24h was
+    // always 0 and the regime was permanently reported as 'chop'.
+    $btcKey = null;
+    if ($result['source'] === 'kraken' && isset($data['result']) && is_array($data['result'])) {
+        foreach ($data['result'] as $k => $v) {
+            if (stripos($k, 'XBT') !== false || stripos($k, 'BTC') !== false) { $btcKey = $k; break; }
+        }
+    }
+    if ($btcKey !== null) {
+        $ticker = $data['result'][$btcKey];
         $price = floatval($ticker['c'][0]);
-        $change24h = floatval($ticker['p'][1]) * 100;
+        // FIX: 'p' is the 24h volume-weighted average price, not a change
+        // (p[1]*100 yielded ~9,200,000 for BTC, pinning the regime at 'bull').
+        // Use the open price like the kraken branch in scanMemeCoins() already does.
+        $open = isset($ticker['o']) ? floatval($ticker['o']) : 0;
+        if ($open > 0) {
+            $change24h = (($price - $open) / $open) * 100;
+        } else {
+            $change24h = 0;
+        }
     }
 
     if ($change24h < -5) {
@@ -336,7 +370,7 @@ function scanMemeCoins() {
         }
     } elseif ($source === 'kraken' && isset($data['result'])) {
         foreach ($data['result'] as $pair => $ticker) {
-            $sym = str_replace(array('XBT', 'ZUSD', 'USD', 'USDT', 'X'), '', $pair);
+            $sym = normalizeKrakenPair($pair);
             $coinData = array(
                 'pair' => $sym . '_USDT',
                 'tier' => 'established',
