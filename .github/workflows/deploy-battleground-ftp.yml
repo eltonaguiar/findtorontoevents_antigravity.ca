@@ -97,8 +97,12 @@ jobs:
                   except Exception:
                       pass
 
-              # Read remote manifest. It must be DOWNLOADED from the server -
-              # opening a local path here silently yields {} and nothing ever skips.
+              # Upload main files with change detection (SIZE/MDTM + SHA-256 manifest)
+              # and .tmp+rename for atomicity
+              skipped = 0
+              ftp.cwd(f"{SITE_ROOT}/battleground")
+              # Read remote manifest from battleground/ (the manifest lives
+              # there; any other dir silently yields {} and nothing ever skips).
               remote_manifest = {}
               try:
                   _buf = io.BytesIO()
@@ -107,10 +111,6 @@ jobs:
               except Exception:
                   remote_manifest = {}
 
-              # Upload main files with change detection (SIZE/MDTM + SHA-256 manifest)
-              # and .tmp+rename for atomicity
-              skipped = 0
-              ftp.cwd(f"{SITE_ROOT}/battleground")
 
               for remote_name, local_path in files_to_upload:
                   p = Path(local_path)
@@ -193,8 +193,10 @@ jobs:
               manifest_bytes = json.dumps(all_manifest, indent=2).encode()
               with open(".tmp_manifest.json", "wb") as tmp_f:
                   tmp_f.write(manifest_bytes)
+              ftp.cwd(f"{SITE_ROOT}/battleground")
               with open(".tmp_manifest.json", "rb") as mf:
-                  ftp.storbinary("STOR .ftp_manifest.json", mf)
+                  ftp.storbinary("STOR .ftp_manifest.json.tmp", mf)
+              ftp.rename("./.ftp_manifest.json.tmp", ".ftp_manifest.json")
 
               # Emit loud warning if any files were skipped unchanged
               if skipped:
@@ -264,8 +266,12 @@ jobs:
                   except Exception:
                       pass
 
-              # Read remote manifest. It must be DOWNLOADED from the server -
-              # opening a local path here silently yields {} and nothing ever skips.
+              # Upload main files with change detection (SIZE/MDTM + SHA-256 manifest)
+              # and .tmp+rename for atomicity
+              skipped = 0
+              ftp.cwd("/battleground")
+              # Read remote manifest from battleground/ (the manifest lives
+              # there; any other dir silently yields {} and nothing ever skips).
               remote_manifest = {}
               try:
                   _buf = io.BytesIO()
@@ -274,10 +280,6 @@ jobs:
               except Exception:
                   remote_manifest = {}
 
-              # Upload main files with change detection (SIZE/MDTM + SHA-256 manifest)
-              # and .tmp+rename for atomicity
-              skipped = 0
-              ftp.cwd("/battleground")
 
               for remote_name, local_path in files_to_upload:
                   p = Path(local_path)
@@ -360,8 +362,10 @@ jobs:
               manifest_bytes = json.dumps(all_manifest, indent=2).encode()
               with open(".tmp_manifest.json", "wb") as tmp_f:
                   tmp_f.write(manifest_bytes)
+              ftp.cwd("/battleground")
               with open(".tmp_manifest.json", "rb") as mf:
-                  ftp.storbinary("STOR .ftp_manifest.json", mf)
+                  ftp.storbinary("STOR .ftp_manifest.json.tmp", mf)
+              ftp.rename("./.ftp_manifest.json.tmp", ".ftp_manifest.json")
 
               # Emit loud warning if any files were skipped unchanged
               if skipped:
