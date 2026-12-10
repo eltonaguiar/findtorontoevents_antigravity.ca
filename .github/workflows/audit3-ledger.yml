@@ -102,6 +102,13 @@ jobs:
       # TOLERANCE_MS) plus upsert-only writes means it can never rewrite stored
       # history; continue-on-error means a vendor outage warns instead of failing
       # the run and losing the ledger.
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Backfill price tables (bounded, best-effort)
         continue-on-error: true
         env:
