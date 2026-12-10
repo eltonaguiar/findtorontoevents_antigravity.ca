@@ -38,6 +38,24 @@ jobs:
           echo -n "cloudflare trace: "
           curl -s --max-time 15 https://cloudflare.com/cdn-cgi/trace | grep '^ip=' || true
 
+      - name: What does THIS host resolve mysql.50webs.com to
+        run: |
+          echo "--- getent ---"
+          getent hosts mysql.50webs.com || echo "(getent: no result)"
+          echo "--- python socket ---"
+          python3 - <<'PYEOF'
+          import socket
+          try:
+              print("resolves to:", socket.gethostbyname("mysql.50webs.com"))
+          except Exception as e:
+              print("resolve failed:", e)
+          try:
+              print("all addresses:", sorted({a[4][0] for a in socket.getaddrinfo("mysql.50webs.com", 3306)}))
+          except Exception as e:
+              print("getaddrinfo failed:", e)
+          print("public reference (google dns, informational): 162.210.101.70")
+          PYEOF
+
       - name: TCP reachability to mysql.50webs.com:3306
         run: |
           python3 - <<'PYEOF'
