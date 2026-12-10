@@ -49,8 +49,8 @@ if ($key !== 'livetrader2026') {
 // Prefer a deployment-supplied db_config.php (the .net workflow writes one with the
 // GoDaddy localhost credentials). Until 2026-12-10 neither endpoint included it, so that
 // step was a silent no-op and the hardcoded shared-host values were always used.
-if (file_exists(__DIR__ . '/db_config.php')) {
-    require_once __DIR__ . '/db_config.php';
+if (file_exists(dirname(__FILE__) . '/db_config.php')) {
+    require_once dirname(__FILE__) . '/db_config.php';
 }
 $DB_HOST = defined('DB_HOST') ? DB_HOST : 'mysql.50webs.com';
 $DB_USER = defined('DB_USER') ? DB_USER : 'ejaguiar1_stocks';
