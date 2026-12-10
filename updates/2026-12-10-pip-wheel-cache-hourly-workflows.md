@@ -62,5 +62,23 @@ on an hourly cron.
 ## Verification
 
 1. YAML parses (`yaml.safe_load`) for all ten files, and each has the cache step immediately before the pip step.
-2. First dispatch: expects `Cache not found for input keys` (cold).
-3. Second dispatch on the same branch: expects `Cache restored from key: pip-…`.
+2. Run 48589881169 (cold): `Cache saved with key: pip-Linux-signal-quality-monitor-v1-2c82ba41…`.
+3. Run 48590410844 (warm, same branch): `Cache restored from key: pip-Linux-signal-quality-monitor-v1-2c82ba41…`,
+   `Install dependencies` 17 s, job success.
+
+## Honest size of the win
+
+Measured install-step durations over the last successful runs of all ten workflows:
+
+```
+crypto-ml-tracker 24s | mercury2-scan 32s | quan-engine-live 10s | regime-terminal 20s
+alpha-gainer-capture 14s | meta-strategy 22s | outcome-resolver 11s
+signal-quality-monitor 16s | skyrocket-detector 15s | sustained-gainer-scan 17s
+```
+
+GitHub's `ubuntu-latest` image already ships pandas / numpy / scikit-learn, so the cache saves seconds, not minutes:
+roughly 10–15 s per run across ten hourly workflows ≈ **1 h of runner time per day**, plus fewer PyPI downloads.
+The larger prize in #1984 is the workflows whose install step is measured in *minutes* (torch, playwright browsers,
+packages built from source, and anything running on the self-hosted gx10 pool where nothing is pre-baked). This PR
+should not be read as "the 110 are now fixed" — it removes the cheapest tier.
+
