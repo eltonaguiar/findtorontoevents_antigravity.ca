@@ -59,10 +59,16 @@ jobs:
           asyncio.run(main())
           PYEOF
       
-      # Discord delivery removed 2026-12-09 (owner retired the channel).
-      # The tracker was only updated from the 204 reply of that POST; it has been
-      # dormant since 2026-03-03 and is auto-expired, so this is not a regression.
-      # Data steps above still write and commit consensus_output.json + tracker files.
+# DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+#       - name: Send top picks to Discord
+#         env:
+#           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
+#           DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
+#           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+#           MASTER_MIN_UNIQUE_SYSTEMS: "2"
+#           MASTER_MIN_CONSENSUS_SCORE: "0.55"
+#         run: |
+#           python scripts/send_top_picks_now.py
       
       - name: Commit tracker and consensus data
         run: |
