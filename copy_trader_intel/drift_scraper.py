@@ -37,7 +37,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from collections import defaultdict
+import socket
 import requests
+from urllib.parse import urlparse
 
 # Fix Windows charmap encoding
 if sys.platform == "win32":
@@ -99,8 +101,41 @@ MIN_MARKETS_ACTIVE = 2  # Must be active in at least 2 markets
 MIN_TOTAL_SIZE_USD = 5000  # Minimum aggregate position size
 
 
+# 2026-12-10: dlob.drift.trade no longer resolves at all (NXDOMAIN from a public
+# resolver), so every market/symbol produced its own
+#     [ERROR] DLOB /l2: HTTPSConnectionPool(host='dlob.drift.trade', ...): Max retries exceeded
+# line while the job stayed green and "Active picks: 0". Ten identical errors per run
+# described one dead host. Resolve the host once per process: if it is gone, say so once,
+# name the source as unavailable, and stop issuing requests instead of retrying a
+# NXDOMAIN three times for every market.
+_DLOB_STATE = {"checked": False, "unavailable": None}
+
+
+def _dlob_host_available() -> bool:
+    global _DLOB_STATE
+    if _DLOB_STATE["checked"]:
+        return _DLOB_STATE["unavailable"] is None
+    _DLOB_STATE["checked"] = True
+    host = urlparse(DLOB_BASE).netloc
+    try:
+        socket.getaddrinfo(host, 443)
+    except OSError as e:
+        _DLOB_STATE["unavailable"] = "%s does not resolve (%s)" % (host, e)
+        print("  [SKIP] %s - Drift DLOB source unavailable for this run" % _DLOB_STATE["unavailable"])
+        print("  ::warning title=drift dlob unreachable::%s" % _DLOB_STATE["unavailable"])
+        return False
+    return True
+
+
+def dlob_unavailable_reason():
+    """Why the DLOB source produced nothing this run, or None when it was reachable."""
+    return _DLOB_STATE["unavailable"]
+
+
 def dlob_get(path: str, params: dict = None, retries: int = 3):
     """GET request to Drift DLOB server."""
+    if not _dlob_host_available():
+        return None
     url = f"{DLOB_BASE}{path}"
     for attempt in range(retries):
         try:
