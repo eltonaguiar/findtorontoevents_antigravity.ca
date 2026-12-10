@@ -33,6 +33,21 @@ regexes = [
   '''\$\{\{\s*secrets\.[A-Z0-9_]+\s*(?:\|\|[^}]*)?\}\}''',
 ]
 
+# An actions/cache key is a namespace identifier, not a credential.
+# 2026-12-10: PR #1962's pip wheel cache introduced `key: pip-walk-forward-py311-v1`;
+# the generic-api-key rule matches the `key: <high-entropy value>` shape and flagged it
+# (entropy 3.70), failing the PR on a line that grants nothing. An inline `#gitleaks:allow`
+# comment was tried first and did NOT suppress it in this setup (gitleaks 8.24.3 scanning a
+# commit range via `git log -p`), so the allowlist lives here instead.
+# Whole-LINE target, as with the secrets.* entry above: the captured "secret" is the cache
+# name. Deliberately narrow - only a `key:` line whose value starts with `pip-`.
+[[allowlists]]
+description = "GitHub Actions pip wheel cache keys (actions/cache key:)"
+regexTarget = "line"
+regexes = [
+  '''^\s*key:\s*pip-[\w.-]*$''',
+]
+
 # The rest of the pattern allowlist keeps the original (secret-targeted) semantics.
 [[allowlists]]
 description = "Repo-wide safe patterns"
