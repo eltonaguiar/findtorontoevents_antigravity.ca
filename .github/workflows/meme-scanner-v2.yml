@@ -32,6 +32,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+  MEME_SCAN_KEY: ${{ secrets.MEME_SCAN_KEY || secrets.SM_ADMIN_KEY }}
+
 jobs:
   meme-scan:
     runs-on: ubuntu-latest
@@ -130,7 +137,7 @@ jobs:
         # back. Only accept a response that actually says ok:true.
         for ENDPOINT in "${ENDPOINTS[@]}"; do
           echo "Trying: $ENDPOINT"
-          RESULT=$(curl -s --max-time 60 "${ENDPOINT}?action=scan&key=memescan2026" 2>&1)
+          RESULT=$(curl -s --max-time 60 "${ENDPOINT}?action=scan&key=$MEME_SCAN_KEY" 2>&1)
           case "$RESULT" in
             *'"ok":true'*) break ;;
           esac
@@ -178,7 +185,7 @@ jobs:
       run: |
         echo "=== Resolving meme signals (2h window) ==="
         
-        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=memescan2026" 2>&1)
+        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=$MEME_SCAN_KEY" 2>&1)
         
         echo "$RESULT" | python3 -c "
         import sys, json
@@ -217,7 +224,7 @@ jobs:
       if: github.event.schedule == '28 */3 * * *' || inputs.action == 'resolve'
       continue-on-error: true
       run: |
-        curl -s --max-time 10 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=snapshot&key=memescan2026" > /dev/null 2>&1 || true
+        curl -s --max-time 10 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=snapshot&key=$MEME_SCAN_KEY" > /dev/null 2>&1 || true
     
     # Step 5: Print stats with enhanced formatting
     - name: Print stats
