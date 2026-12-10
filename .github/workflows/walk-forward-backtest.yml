@@ -41,6 +41,16 @@ jobs:
           update-environment: true
           python-version: '3.11'
 
+      # Tier-6 cache (2026-12-10, mirroring copy-trader/gainer-predictor slices):
+      # heavy scientific pip stack was re-downloaded every weekly run.
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-walk-forward-py311-v1 #gitleaks:allow
+          restore-keys: |
+            pip-walk-forward-py311-
+
       - name: Install dependencies
         # 2026-04-19: 3 consecutive weekly runs failed with
         # ModuleNotFoundError: No module named 'numpy' on the institutional
