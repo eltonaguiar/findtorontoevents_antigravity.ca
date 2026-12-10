@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 98.3/100
+- aggregate score: 98.9/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -14,7 +14,7 @@
 | Q3 | write-all-default | P1 | 0 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 0 |
-| Q6 | orphan-artifact | P2 | 163 |
+| Q6 | orphan-artifact | P2 | 85 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
-| Verified pilot daily | 70 |
-| Cross-System Signal Aggregator | 73 |
-| Regime Terminal  HMM Live Scanner | 73 |
-| AI Tournament Pipeline — Daily Picks + DB Ingest | 82 |
+| Verified pilot daily | 82 |
 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 84 |
-| ALPHA ENGINE - Live Autonomous Scanner | 85 |
-| Claude Code Gainer ML Tracker | 85 |
-| ETF & Bond Scanner | 85 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Hourly Master Picks to Discord | 88 |
-| KIMI Goldmine Data Collection | 88 |
-| Spike Scanner | 88 |
-| Walk-Forward Backtest (Weekly) | 88 |
-| Scrape events | 89 |
+| ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | Blacklist Reconciler (cross-check vs live systems) | 90 |
+| CI Tests | 90 |
+| Deals & Freebies  Verify & Refresh | 90 |
+| DNA Genome Daily Pipeline | 90 |
+| [torontoevent.net] Deploy Competition to Live Site | 90 |
+| Workflow lint (actionlint) | 90 |
+| Audit Impact Tracker | 91 |
+| Claude Code Gainer ML Tracker | 91 |
+| Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
+| Prediction Market Agents | 91 |
 
 ## Advisory findings (P2)
 

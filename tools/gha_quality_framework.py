@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import re
 import sys
 from collections import defaultdict
@@ -41,6 +43,7 @@ except Exception:  # pragma: no cover - hard dependency for this tool
     yaml = None
 
 DEFAULT_WORKFLOWS = Path(".github/workflows")
+_REPO_ROOT: Optional[Path] = None
 DEFAULT_OUT = Path("GHACTIONS_LIVE")
 
 # ---------------------------------------------------------------- rule registry
@@ -304,6 +307,11 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str,
             # both are ${RUNNER_TEMP}/issue_body.md, one per run).
             if tok.startswith("/"):
                 continue
+            # 2026-12-10: `> "updates/${DATE}-strategy-scorecard.md"` split inside ${...} and yielded the token
+            # "-strategy-scorecard.md", which Q6 then reported as an orphan artifact. A path never begins with "-",
+            # so dash-leading tokens are flags, not artifacts.
+            if tok.startswith("-"):
+                continue
             esc = re.escape(tok)
             # Two hazards were conflated here, and Q5's headline number was wrong because of it:
             #   WRITE ("> path", ">> path")  - this workflow computes the artifact. Two writers means two
@@ -439,16 +447,57 @@ def q5_duplicate_producer(wfs: List[Workflow]) -> List[Dict[str, Any]]:
     return out
 
 
-def q6_orphan_artifact(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+def _client_side_consumers(root: Optional[Path], names: Set[str]) -> Set[str]:
+    """Artifact basenames that a page or script loads at runtime (fetch('/data/x.json')).
+
+    Q6 only knew about workflow-to-workflow references, so a JSON fetched by the dashboard in the browser counted as
+    an orphan. Measured 2026-12-10: audit3_ledger.json and denominator.json were flagged, and /audit3 loads both.
+    Uses one `git grep` over page-shaped files; if git is unavailable the rule behaves as before.
+    """
+    out: Set[str] = set()
+    if not root or not names:
+        return out
+    bases = sorted({os.path.basename(n) for n in names if n})
+    if not bases:
+        return out
+    pat = "|".join(re.escape(b) for b in bases)
+    # Bare "git" resolves to the WindowsApps alias on this host and dies with WinError 5 (Access is denied) when
+    # launched with cwd set, which silently turned this whole rule into a no-op. Prefer an explicit binary.
+    git_bin = os.environ.get("GIT_BIN")
+    if not git_bin:
+        for cand in ("/usr/bin/git", r"C:\Program Files\Git\cmd\git.exe"):
+            if os.path.exists(cand):
+                git_bin = cand
+                break
+    git_bin = git_bin or "git"
+    try:
+        r = subprocess.run([git_bin, "grep", "-l", "-E", pat, "--", "*.html", "*.js", "*.php", "*.ts"],
+                           cwd=str(root), capture_output=True, text=True, timeout=120)
+    except Exception:
+        return out
+    files = [f for f in (r.stdout or "").splitlines() if f and not f.startswith(".github/")]
+    for f in files:
+        try:
+            txt = (root / f).read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        for b in bases:
+            if b in txt:
+                out.add(b)
+    return out
+
+
+def q6_orphan_artifact(wfs: List[Workflow], page_consumers: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
     produced: Dict[str, Set[str]] = defaultdict(set)
     consumed: Set[str] = set()
     for wf in wfs:
         for a in wf.produces:
             produced[a].add(wf.name)
         consumed |= wf.consumes
+    pc = page_consumers or set()
     out = []
     for art, names in sorted(produced.items()):
-        if art not in consumed:
+        if art not in consumed and os.path.basename(art) not in pc:
             out.append(_finding("Q6", ", ".join(sorted(names)), f"produced but never consumed: {art}"))
     return out
 
@@ -669,7 +718,10 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
     findings += q3_write_all_default(wfs)
     findings += q4_self_push_no_skip_ci(wfs)
     findings += q5_duplicate_producer(wfs)
-    findings += q6_orphan_artifact(wfs)
+    _all_produced = set()
+    for _wf in wfs:
+        _all_produced |= _wf.produces
+    findings += q6_orphan_artifact(wfs, _client_side_consumers(_REPO_ROOT, _all_produced))
     findings += q7_silent_failure(wfs)
     findings += q8_missing_timeout(wfs)
     findings += q9_secret_sprawl(wfs)
@@ -1023,6 +1075,19 @@ jobs:
           { echo hello; } > "${RUNNER_TEMP}/issue_body.md"
 """
 
+Q6_PAGE_WF = """
+name: q6page-wf
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo '{}' > data/page_loaded.json
+      - run: echo '{}' > data/nobody_reads_this.json
+"""
+
 TMP_REL_WF = """
 name: tmp-rel-wf
 on: workflow_dispatch
@@ -1140,6 +1205,13 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TMP_REL_WF, "rel3"),
                 _wf_from_text(TMP_REL_STAGED_WF, "rel4"),
             ])) == 1,
+    "PIN Q6 an artifact a page loads in the browser is not an orphan":
+        len(q6_orphan_artifact([_wf_from_text(Q6_PAGE_WF, "q6page")], {"page_loaded.json"})) == 1,
+    "PIN Q6 with no page consumer both artifacts are orphans":
+        len(q6_orphan_artifact([_wf_from_text(Q6_PAGE_WF, "q6page")])) == 2,
+    "PIN Q6 a dash-leading flag is not an artifact":
+        not any("price-scorecard" in f["detail"] for f in q6_orphan_artifact(
+            [_wf_from_text(Q6_PAGE_WF.replace("data/page_loaded.json", '"updates/${D}-price-scorecard.md"'), "q6dash")])),
     "PIN Q5 staging a shared artifact is not a duplicate producer":
             not q5_duplicate_producer([
                 _wf_from_text(STAGE_ONLY_WF, "stage1"),
@@ -1211,6 +1283,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0 if ok else 1
 
     wdir = Path(args.workflows_dir)
+    global _REPO_ROOT
+    _REPO_ROOT = wdir.resolve().parent.parent
     if not wdir.is_dir():
         print(f"ERROR: workflows dir not found: {wdir}", file=sys.stderr)
         return 2
