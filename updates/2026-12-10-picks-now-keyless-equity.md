@@ -15,11 +15,21 @@ https://query1.finance.yahoo.com/v7/finance/quote?symbols=SPY
 -> 401 Unauthorized
 ```
 
-yfinance's `.info` is built on that endpoint, so `fetch_analyst_info_failover()`
-returned `{}` for every equity: `recommendationMean`, `targetMeanPrice`,
-`marketCap`, `forwardPE`, `numberOfAnalystOpinions` — the analyst block the
-scorer weights — all silently empty. The FMP fallback needs `FMP_API_KEY`, and
-without it the block was simply gone. No error, no red run.
+### Correction, measured on the branch runs
+
+The 401s are **specific to funds**. `quoteSummary` on `SPY`/`IVV`/`VOO` answers
+`Unauthorized`, while the same call for `TTWO`, `PLTR`, `GOOGL`, `NFLX`, `MU` still
+returns fundamentals. The branch run proves it end-to-end: the 2026-12-10T13:16Z
+`picks_now.json` has **5 EQUITY picks and all 5 carry analyst data**; the other 23
+are ETF (10), FOREX (10) and BOND (3), which have no Wall-St analyst coverage by
+construction.
+
+The accurate defect is therefore **cost and noise, not lost signal**: ~211 wasted
+`quoteSummary` requests per run, each paying latency to collect a 404 for a symbol
+that can never have fundamentals — while equities kept resolving. The 401-on-funds
+path is also a *latent* outages for stocks: if Yahoo flips it globally, `.info`
+returns nothing and the FMP fallback needs a key that is not always configured.
+That is the risk this PR removes.
 
 ## What changed
 
