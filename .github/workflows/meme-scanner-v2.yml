@@ -250,7 +250,10 @@ jobs:
                 print(f\" Win Rate: {s.get('overall_win_rate','--')}%\")
                 print(f\" Avg P&L: {s.get('avg_pnl','--')}%\")
                 print(f\" Unique Pairs: {s.get('unique_pairs',0)}\")
-                print(f\" Total Scans: {s.get('total_scans',0)}\")
+                # 2026-12-10: the API's total_scans is COUNT(DISTINCT scan_id) FROM mc_winners, and mc_winners only receives
+                # rows when a pair scores >= 70. It therefore counts scans that PRODUCED A WINNER, not scans performed -
+                # it froze at 133 while action=scan_log recorded 07:22:09 and 07:38:10 with winners: 0. Label it for what it is.
+                print(f\" Scans with >=1 winner (API total_scans): {s.get('total_scans',0)}\")
                 print(f\" Version: {s.get('scanner_version','unknown')}\")
                 
                 # Data freshness indicator - rewritten 2026-12-10.
@@ -286,7 +289,7 @@ jobs:
                     print('::warning title=meme scanner data stale::data_freshness=' + str(freshness) + '; '
                           'not failing this run (scan step ' + (_scan or 'did not run') + ')')
                 if s.get('last_scan'):
-                    print(f\" Last Scan: {s.get('last_scan')}\")
+                    print(f\" Last winner recorded (API last_scan): {s.get('last_scan')}\")
             else:
                 print(f\"Error: {d.get('error','unknown')}\")
         except Exception as e:
@@ -294,6 +297,44 @@ jobs:
         "
     
     # Step 6: Alert on critical issues
+    - name: Report true scan activity
+      # 2026-12-10: 'Print stats' reports total_scans, which the API computes as COUNT(DISTINCT scan_id) FROM mc_winners -
+      # and mc_winners only gets rows when a pair scores >= 70. action=scan_log records EVERY analysed scan, so it is the
+      # only honest source for "did the scanner run". Live 2026-12-10: scan_log held 07:22:09 and 07:38:10 (12 pairs each,
+      # winners 0) while total_scans sat frozen at 133.
+      if: always()
+      run: |
+        body=$( { curl -sS --max-time 25 -A 'Mozilla/5.0' "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=scan_log&_=$(date +%s)" || printf ''; } || printf '')
+        out="${RUNNER_TEMP:-/tmp}/scanlog.json"
+        printf '%s' "$body" > "$out"
+        if [ ! -s "$out" ]; then
+          echo "::warning title=scan_log unreachable::action=scan_log returned nothing - the scanner's own history could not be read"
+          exit 0
+        fi
+        SCANLOG="$out" python3 - <<'PY'
+        import json, os
+        try:
+            d = json.load(open(os.environ['SCANLOG'], encoding='utf-8'))
+        except Exception as exc:
+            print('::warning title=scan_log unreadable::could not parse action=scan_log: %s' % exc)
+            raise SystemExit(0)
+        recent = d.get('recent_scans') or []
+        log = d.get('log') or []
+        if not recent:
+            print('::warning title=scan_log empty::the endpoint returned no recent scans')
+            raise SystemExit(0)
+        with_winners = sum(1 for r in recent if int(r.get('winners') or 0) > 0)
+        print(' Scans recorded (last %d): %d  | with >=1 winner: %d' % (len(recent), len(recent), with_winners))
+        first = recent[0]
+        print(' Latest scan: %s  (%s pairs, winners %s)' % (first.get('created_at'), first.get('analyzed'), first.get('winners')))
+        scores = [int(x.get('score') or 0) for x in log]
+        if scores:
+            top = max(scores)
+            print(' Best score in the latest scan: %d (signal threshold 70)' % top)
+            if top < 70:
+                print('::warning title=scanner produced no signal::best score this scan is %d, below the 70 threshold - '
+                      'mc_winners receives nothing, so total_scans and last_scan freeze even though the scan ran' % top)
+        PY
     - name: Verify the scan advanced the ledger
       if: always()
       env:
