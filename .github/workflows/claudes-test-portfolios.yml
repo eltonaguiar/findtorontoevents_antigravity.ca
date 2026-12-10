@@ -132,8 +132,23 @@ jobs:
 
           SITE_ROOT = "findtorontoevents.ca"
           try:
-              ftp = ftplib.FTP(host, timeout=30)
-              ftp.login(user, pwd)
+              import time
+              # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+              # torontoevent.net connected fine from the same runners minutes apart - the difference
+              # between the workflows that survive and the ones that fail is retry.
+              ftp = None
+              for _attempt in range(1, 4):
+                  try:
+                      ftp = ftplib.FTP(host, timeout=30)
+                      ftp.login(user, pwd)
+                      break
+                  except Exception as _e:
+                      print(f"connect attempt {_attempt}/3 failed: {_e}")
+                      ftp = None
+                      if _attempt == 3:
+                          raise
+                      time.sleep(10)
+
               ftp.cwd(SITE_ROOT)
               try:
                   ftp.mkd("audit")
