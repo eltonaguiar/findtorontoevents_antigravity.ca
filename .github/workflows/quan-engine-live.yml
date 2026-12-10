@@ -83,7 +83,6 @@ jobs:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python quan_engine/audit_push.py
-        continue-on-error: true
 
       - name: Resolve TP/SL outcomes
         env:
@@ -96,9 +95,9 @@ jobs:
           echo "  $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           echo "============================================"
           python alpha_engine/outcome_resolver.py
-        continue-on-error: true
 
       - name: Commit results
+        if: ${{ !cancelled() }}
         run: |
           # Stagger start: hash workflow name to get a unique delay (0-30s) to avoid concurrent push storms
           STAGGER_DELAY=$(( $(echo -n "quan-engine-live" | cksum | cut -d' ' -f1) % 30 ))

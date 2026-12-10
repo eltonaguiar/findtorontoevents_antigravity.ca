@@ -33,13 +33,14 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
-        run: python -m alpha_engine.real_money_tracker || echo "::warning::Real money tracker failed"
+        run: python -m alpha_engine.real_money_tracker
 
       - name: Run Theory Portfolios
+        if: ${{ !cancelled() }}
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
-        run: python -m alpha_engine.portfolio_theories || echo "::warning::Theory portfolios failed"
+        run: python -m alpha_engine.portfolio_theories
 
       - name: Build theory tracker sidecar
         env:
