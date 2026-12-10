@@ -288,6 +288,27 @@ jobs:
                         sys.exit(1)
                     print('::warning title=meme scanner data stale::data_freshness=' + str(freshness) + '; '
                           'not failing this run (scan step ' + (_scan or 'did not run') + ')')
+
+                # 2026-12-10 (#1951 fixed the PHP): the API now returns a TWO-SIDED binomial test. Until that fix the
+                # endpoint mirrored the p-value for negative z and required z > 0, so a win rate far below chance was
+                # reported as is_significant=false / p=0.9995 and this step had nothing truthful to say about it.
+                _sig = s.get('significance') or {}
+                if _sig.get('is_significant') and _sig.get('direction') == 'below_chance':
+                    _ci = _sig.get('confidence_interval') or {}
+                    print('::warning title=meme scanner is significantly BELOW chance::'
+                          'WR %s%% over n=%s resolved signals, z=%s p=%s, 95%% CI %s-%s. '
+                          'The scanner buys already-pumped pairs long-only with a 2h horizon; this is a finding about '
+                          'the strategy, not a failure of this run.'
+                          % (_sig.get('observed_win_rate'), _sig.get('sample_size'), _sig.get('z_score'),
+                             _sig.get('p_value'), _ci.get('low'), _ci.get('high')))
+                elif _sig.get('is_significant') and _sig.get('direction') == 'above_chance':
+                    print('::notice title=meme scanner beats chance::'
+                          'WR %s%% over n=%s resolved signals, z=%s p=%s'
+                          % (_sig.get('observed_win_rate'), _sig.get('sample_size'),
+                             _sig.get('z_score'), _sig.get('p_value')))
+                elif _sig.get('sample_size'):
+                    print(' Significance: not distinguishable from chance yet (n=%s, z=%s)'
+                          % (_sig.get('sample_size'), _sig.get('z_score')))
                 if s.get('last_scan'):
                     print(f\" Last winner recorded (API last_scan): {s.get('last_scan')}\")
             else:
