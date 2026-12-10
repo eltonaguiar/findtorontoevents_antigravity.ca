@@ -167,7 +167,11 @@ jobs:
         git config --local user.email "trader@spike.ai"
         git config --local user.name "Live Spike Trader"
 
-        git add spike_trading_results.json || true
+        if [ -f spike_trading_results.json ]; then
+          git add spike_trading_results.json
+        else
+          echo "::warning title=live_spike_trading::artifact spike_trading_results.json missing - nothing to stage"
+        fi
         git add LIVE_TRADING_RESULTS.md || true
         git add data/spike_trader_active.json || true
 

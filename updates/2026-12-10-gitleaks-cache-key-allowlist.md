@@ -100,3 +100,26 @@ entries may be inert too, i.e. the repo may believe it has suppressions it does 
 
 **Therefore this PR reverts the two entries I added (#1986, #1988).** They do not work, and dead
 config that looks like protection is worse than no config. The open question is filed separately.
+
+## Rule-level replacement for #1993 (2026-12-10)
+
+The replacement config extends the default rules and attaches `[[rules.allowlists]]`
+to `id = "generic-api-key"`. Each expression is anchored to one exact captured
+non-secret: `pip-walk-forward-py311-v1`,
+`pip-ml-battleground-torch-cpu-py312-v1`, or `cryptoscan2026`.
+The first is the #1993 reproduction; the second has the existing #1759 scan
+evidence; the third is the previously documented public query selector.
+
+The former top-level placeholder, path, template-line, and cache-prefix
+allowlists are not migrated. Activating those broad exemptions would widen the
+scan's blind spots. New findings require individual triage, not a path bypass.
+The default rule's detection regex and every other default rule remain inherited.
+
+No local Gitleaks run was performed for this change, as requested. The PR's
+Secret Scan is the runtime validation; until it completes successfully this
+replacement is not claimed to be proven effective. The historical failed
+attempts above are retained as evidence, not current configuration advice.
+
+## Follow-up from PR #2028 diff scan (2026-12-10)
+
+Run 48553170926 reported `generic-api-key` at this note's line 57. The captured value is an explicitly synthetic example, not a credential. Added an exact, anchored `regexTarget = "secret"` rule-level allowlist for that value; no detection regex or path exclusion was broadened.

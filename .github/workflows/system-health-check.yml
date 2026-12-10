@@ -276,7 +276,7 @@ jobs:
       - name: Alert on critical issues
         if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.health.outputs.has_critical == 'true') }}
         env:
-          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_ALERTS || '' }}
+          DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
             curl -H "Content-Type: application/json" \

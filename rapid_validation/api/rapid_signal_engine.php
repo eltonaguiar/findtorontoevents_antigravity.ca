@@ -1,4 +1,27 @@
 <?php
+
+// ---------------------------------------------------------------------------
+// PHP 5.2 compatibility (2026-12-10). findtorontoevents.ca and tdotevent.ca run
+// PHP 5.2.17, and tdotevent.ca's build has no mysqli extension at all - the guard
+// below then reported db:"unavailable" for a host that reaches the database fine
+// over ext/mysql. These wrappers exist only when the real functions are missing.
+if (!function_exists('mysqli_connect')) {
+    function mysqli_connect($h, $u, $p, $db = '') {
+        $link = @mysql_connect($h, $u, $p);
+        if (!$link) { return false; }
+        if ($db !== '' && !@mysql_select_db($db, $link)) { return false; }
+        return $link;
+    }
+    function mysqli_connect_error() { return mysql_error(); }
+    function mysqli_query($link, $sql) { return @mysql_query($sql, $link); }
+    function mysqli_fetch_assoc($r) { return mysql_fetch_assoc($r); }
+    function mysqli_fetch_row($r) { return mysql_fetch_row($r); }
+    function mysqli_affected_rows($link) { return mysql_affected_rows($link); }
+    function mysqli_real_escape_string($link, $s) { return mysql_real_escape_string($s, $link); }
+    function mysqli_error($link) { return mysql_error($link); }
+    function mysqli_close($link) { return mysql_close($link); }
+}
+// ---------------------------------------------------------------------------
 /**
  * Rapid Validation Signal Engine API
  * CLAUDECODE_Feb152026
@@ -50,8 +73,8 @@ if ($action !== 'status' && $key !== 'livetrader2026') {
 // Prefer a deployment-supplied db_config.php (the .net workflow writes one with the
 // GoDaddy localhost credentials). Until 2026-12-10 neither endpoint included it, so that
 // step was a silent no-op and the hardcoded shared-host values were always used.
-if (file_exists(__DIR__ . '/db_config.php')) {
-    require_once __DIR__ . '/db_config.php';
+if (file_exists(dirname(__FILE__) . '/db_config.php')) {
+    require_once dirname(__FILE__) . '/db_config.php';
 }
 $DB_HOST = defined('DB_HOST') ? DB_HOST : 'mysql.50webs.com';
 $DB_USER = defined('DB_USER') ? DB_USER : 'ejaguiar1_stocks';
@@ -64,6 +87,10 @@ if (!function_exists('mysqli_connect')) {
                   'db' => 'unavailable'), 503);
     exit;
 }
+// PHP 8.1+ makes mysqli throw on a failed query (mysqli_report defaults to ERROR|STRICT), so the
+// `if ($result)` guards below never ran: a table that does not exist in the database this host points
+// at killed the whole response as an uncaught fatal. Reporting OFF restores the intended tolerance.
+if (function_exists('mysqli_report')) { mysqli_report(MYSQLI_REPORT_OFF); }
 $conn = @mysqli_connect($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
 
 if (!$conn && $action !== 'status') {
@@ -88,7 +115,7 @@ switch ($action) {
         $last_updated = null;
         
         if ($conn) {
-            $result = mysqli_query($conn, "SELECT rank, COUNT(*) as count FROM rapid_strategy_stats GROUP BY rank");
+            $result = mysqli_query($conn, "SELECT `rank`, COUNT(*) as count FROM rapid_strategy_stats GROUP BY `rank`");
             if ($result) {
                 while ($row = mysqli_fetch_assoc($result)) {
                     $rankings[$row['rank']] = (int)$row['count'];
@@ -179,9 +206,9 @@ switch ($action) {
             win_rate DECIMAL(5,2) DEFAULT 0,
             avg_pnl DECIMAL(10,2) DEFAULT 0,
             total_pnl DECIMAL(10,2) DEFAULT 0,
-            rank VARCHAR(20) DEFAULT 'testing',
+            `rank` VARCHAR(20) DEFAULT 'testing',
             last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            INDEX idx_rank (rank)
+            INDEX idx_rank (`rank`)
         )";
         mysqli_query($conn, $create_stats);
         
@@ -221,24 +248,24 @@ switch ($action) {
     case 'rank':
         // Re-rank all strategies based on performance
         // First, mark all as testing
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank = 'testing'");
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank` = 'testing'");
         
         // Promote strategies with enough trades and good win rate
         $promote_sql = "UPDATE rapid_strategy_stats 
-            SET rank = 'promoted' 
+            SET `rank` = 'promoted' 
             WHERE total_trades >= $MIN_TRADES AND win_rate >= $MIN_WIN_RATE";
         mysqli_query($conn, $promote_sql);
         $promoted = mysqli_affected_rows($conn);
         
         // Eliminate strategies with enough trades but poor win rate
         $eliminate_sql = "UPDATE rapid_strategy_stats 
-            SET rank = 'eliminated' 
+            SET `rank` = 'eliminated' 
             WHERE total_trades >= $MIN_TRADES AND win_rate < $MIN_WIN_RATE";
         mysqli_query($conn, $eliminate_sql);
         $eliminated = mysqli_affected_rows($conn);
         
         // Get current counts
-        $result = mysqli_query($conn, "SELECT rank, COUNT(*) as count FROM rapid_strategy_stats GROUP BY rank");
+        $result = mysqli_query($conn, "SELECT `rank`, COUNT(*) as count FROM rapid_strategy_stats GROUP BY `rank`");
         $rankings = array('promoted' => 0, 'testing' => 0, 'eliminated' => 0);
         if ($result) {
             while ($row = mysqli_fetch_assoc($result)) {
@@ -284,20 +311,20 @@ switch ($action) {
         mysqli_query($conn, $update_stats);
         
         // Step 2: Rank
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank = 'testing'");
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank` = 'testing'");
         
         mysqli_query($conn, "UPDATE rapid_strategy_stats 
-            SET rank = 'promoted' 
+            SET `rank` = 'promoted' 
             WHERE total_trades >= $MIN_TRADES AND win_rate >= $MIN_WIN_RATE");
         $promoted = mysqli_affected_rows($conn);
         
         mysqli_query($conn, "UPDATE rapid_strategy_stats 
-            SET rank = 'eliminated' 
+            SET `rank` = 'eliminated' 
             WHERE total_trades >= $MIN_TRADES AND win_rate < $MIN_WIN_RATE");
         $eliminated = mysqli_affected_rows($conn);
         
         // Get final counts
-        $result = mysqli_query($conn, "SELECT rank, COUNT(*) as count FROM rapid_strategy_stats GROUP BY rank");
+        $result = mysqli_query($conn, "SELECT `rank`, COUNT(*) as count FROM rapid_strategy_stats GROUP BY `rank`");
         $rankings = array('promoted' => 0, 'testing' => 0, 'eliminated' => 0);
         if ($result) {
             while ($row = mysqli_fetch_assoc($result)) {
@@ -360,9 +387,9 @@ switch ($action) {
             win_rate DECIMAL(5,2) DEFAULT 0,
             avg_pnl DECIMAL(10,4) DEFAULT 0,
             total_pnl DECIMAL(10,4) DEFAULT 0,
-            rank VARCHAR(20) DEFAULT 'testing',
+            `rank` VARCHAR(20) DEFAULT 'testing',
             last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            INDEX idx_rank (rank)
+            INDEX idx_rank (`rank`)
         )";
         mysqli_query($conn, $create_stats_i);
 
@@ -427,15 +454,15 @@ switch ($action) {
                 win_rate=VALUES(win_rate), avg_pnl=VALUES(avg_pnl), total_pnl=VALUES(total_pnl)";
         mysqli_query($conn, $upd);
 
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank='testing'");
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank='promoted'
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank`='testing'");
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank`='promoted'
             WHERE total_trades >= $MIN_TRADES AND win_rate >= $MIN_WIN_RATE");
         $ingest_promoted = mysqli_affected_rows($conn);
-        mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank='eliminated'
+        mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank`='eliminated'
             WHERE total_trades >= $MIN_TRADES AND win_rate < $MIN_WIN_RATE");
         $ingest_elim = mysqli_affected_rows($conn);
 
-        $res_i = mysqli_query($conn, "SELECT rank, COUNT(*) as cnt FROM rapid_strategy_stats GROUP BY rank");
+        $res_i = mysqli_query($conn, "SELECT `rank`, COUNT(*) as cnt FROM rapid_strategy_stats GROUP BY `rank`");
         $ingest_rankings = array('promoted' => 0, 'testing' => 0, 'eliminated' => 0);
         if ($res_i) {
             while ($row = mysqli_fetch_assoc($res_i)) {

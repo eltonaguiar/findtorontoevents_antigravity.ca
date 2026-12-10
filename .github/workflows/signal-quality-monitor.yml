@@ -207,7 +207,7 @@ jobs:
       - name: Alert on quality issues
         if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.monitor-quality.outputs.has_alerts == 'true') }}
         env:
-          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_QUALITY_ALERTS || '' }}
+          DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -z "$DISCORD_WEBHOOK" ]; then
             echo "No webhook configured, skipping alert"
