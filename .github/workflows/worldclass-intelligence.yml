@@ -96,7 +96,7 @@ jobs:
     - name: Compute Kelly fractions (server-side)
       continue-on-error: true
       env:
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         if [ -z "$SM_ADMIN_KEY" ]; then
           echo "::warning::Compute Kelly fractions (server-side): SM_ADMIN_KEY secret is not set - skipping the admin call instead of sending an empty key"
@@ -121,7 +121,7 @@ jobs:
     - name: Compute Alpha Decay + Online Weights
       continue-on-error: true
       env:
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         if [ -z "$SM_ADMIN_KEY" ]; then
           echo "::warning::Compute Alpha Decay + Online Weights: SM_ADMIN_KEY secret is not set - skipping the admin call instead of sending an empty key"
@@ -155,7 +155,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== FinBERT Sentiment Analysis ==="
         if python3 finbert_sentiment.py; then echo "ENRICH_OK finbert_sentiment" >> "$RUNNER_TEMP/enrich.txt"; else echo "ENRICH_FAIL finbert_sentiment" >> "$RUNNER_TEMP/enrich.txt"; echo "::warning title=worldclass finbert_sentiment::finbert_sentiment.py failed -- optional enrichment, pipeline continues (see log)"; fi
@@ -165,7 +165,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== CUSUM Change-Point Decay Detection ==="
         if python3 cusum_detector.py; then echo "ENRICH_OK cusum_detector" >> "$RUNNER_TEMP/enrich.txt"; else echo "ENRICH_FAIL cusum_detector" >> "$RUNNER_TEMP/enrich.txt"; echo "::warning title=worldclass cusum_detector::cusum_detector.py failed -- optional enrichment, pipeline continues (see log)"; fi
@@ -176,7 +176,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== Bayesian Hyperparameter Optimization ==="
         if python3 hyperparam_optimizer.py; then echo "ENRICH_OK hyperparam_optimizer" >> "$RUNNER_TEMP/enrich.txt"; else echo "ENRICH_FAIL hyperparam_optimizer" >> "$RUNNER_TEMP/enrich.txt"; echo "::warning title=worldclass hyperparam_optimizer::hyperparam_optimizer.py failed -- optional enrichment, pipeline continues (see log)"; fi
@@ -186,7 +186,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== Congressional Trading Tracker ==="
         if python3 congress_tracker.py; then echo "ENRICH_OK congress_tracker" >> "$RUNNER_TEMP/enrich.txt"; else echo "ENRICH_FAIL congress_tracker" >> "$RUNNER_TEMP/enrich.txt"; echo "::warning title=worldclass congress_tracker::congress_tracker.py failed -- optional enrichment, pipeline continues (see log)"; fi
@@ -196,7 +196,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== Options Flow / Gamma Exposure (GEX) ==="
         if python3 options_flow.py; then echo "ENRICH_OK options_flow" >> "$RUNNER_TEMP/enrich.txt"; else echo "ENRICH_FAIL options_flow" >> "$RUNNER_TEMP/enrich.txt"; echo "::warning title=worldclass options_flow::options_flow.py failed -- optional enrichment, pipeline continues (see log)"; fi
@@ -206,7 +206,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== On-Chain Crypto Analytics ==="
         # onchain_analytics.py imports mysql.connector and web3; neither is in
@@ -221,7 +221,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== Portfolio Optimizer: Black-Litterman + Risk Parity ==="
         if python3 portfolio_optimizer.py; then echo "ENRICH_OK portfolio_optimizer" >> "$RUNNER_TEMP/enrich.txt"; else echo "ENRICH_FAIL portfolio_optimizer" >> "$RUNNER_TEMP/enrich.txt"; echo "::warning title=worldclass portfolio_optimizer::portfolio_optimizer.py failed -- optional enrichment, pipeline continues (see log)"; fi
@@ -231,7 +231,7 @@ jobs:
       working-directory: scripts
       env:
         SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-        SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+        SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
       run: |
         echo "=== Transfer Entropy: Causal Signal Detection ==="
         if python3 transfer_entropy_analyzer.py; then echo "ENRICH_OK transfer_entropy_analyzer" >> "$RUNNER_TEMP/enrich.txt"; else echo "ENRICH_FAIL transfer_entropy_analyzer" >> "$RUNNER_TEMP/enrich.txt"; echo "::warning title=worldclass transfer_entropy_analyzer::transfer_entropy_analyzer.py failed -- optional enrichment, pipeline continues (see log)"; fi
