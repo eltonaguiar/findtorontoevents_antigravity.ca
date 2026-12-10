@@ -8,6 +8,32 @@
  * PHP 5.2 Compatible Version
  */
 
+// --- Fail parseably, never fatally (2026-12-10) ---------------------------------
+// Both hosts run PHP 8.3 but without the mysqli extension in at least one case, and
+// with http_response_code unavailable on another. An uncaught fatal with
+// display_errors=off produced an EMPTY body and HTTP 500, so the GitHub workflow saw
+// "Status response (unparseable):" and exited 1 with no diagnosis.
+function rv_emit($payload, $code) {
+    if (!headers_sent()) {
+        header('Content-Type: application/json');
+        if (function_exists('http_response_code')) {
+            @http_response_code($code);
+        } else {
+            @header('HTTP/1.1 ' . $code . ' Error');
+        }
+    }
+    echo json_encode($payload);
+}
+function rv_shutdown() {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR), true)) {
+        rv_emit(array('ok' => false, 'error' => 'fatal: ' . $e['message'],
+                      'at' => basename($e['file']) . ':' . $e['line']), 500);
+    }
+}
+register_shutdown_function('rv_shutdown');
+// -------------------------------------------------------------------------------
+
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
 
@@ -15,8 +41,7 @@ $key = isset($_GET['key']) ? $_GET['key'] : '';
 
 // Simple authentication
 if ($key !== 'livetrader2026') {
-    http_response_code(401);
-    echo json_encode(array('ok' => false, 'error' => 'Unauthorized'));
+    rv_emit(array('ok' => false, 'error' => 'Unauthorized'), 401);
     exit;
 }
 
@@ -27,6 +52,11 @@ $DB_PASS = 'stocks';
 $DB_NAME = 'ejaguiar1_stocks';
 
 // Connect to database
+if (!function_exists('mysqli_connect')) {
+    rv_emit(array('ok' => false, 'error' => 'mysqli extension unavailable on this host',
+                  'db' => 'unavailable'), 503);
+    exit;
+}
 $conn = @mysqli_connect($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
 
 if (!$conn) {
