@@ -66,7 +66,11 @@ jobs:
           git config --local user.email "picks@github.com"
           git config --local user.name "Picks Bot"
           git add signal_aggregator/data/master_picks_tracker.json || true
-          git add signal_aggregator/data/master_picks_history.json || true
+          if [ -f signal_aggregator/data/master_picks_history.json ]; then
+            git add signal_aggregator/data/master_picks_history.json
+          else
+            echo "::warning title=deploy-vetted-picks::artifact signal_aggregator/data/master_picks_history.json missing - nothing to stage"
+          fi
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
