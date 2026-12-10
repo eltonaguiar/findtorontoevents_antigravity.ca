@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import sys
@@ -38,11 +39,22 @@ SPORTS_KEYWORDS = [
 
 
 def _http_get_json(url: str, timeout: int = 20) -> Optional[List[Dict[str, Any]]]:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sports-pm-sync)"})
+    # Polymarket's Gamma API serves /events with limit>50 COMPRESSED ONLY and answers
+    # HTTP 406 {"error":"gzip_required","hint":"send the header Accept-Encoding: gzip."}
+    # when the client does not advertise gzip. urllib sends
+    # "Accept-Encoding: identity" by default, so every sync run since that rule landed
+    # died with "[pm-sync] HTTP error: HTTP Error 406" and produced zero signals.
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (sports-pm-sync)",
+        "Accept-Encoding": "gzip",
+    })
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, urllib.error.HTTPError, ValueError) as e:
+            raw = resp.read()
+            if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+                raw = gzip.decompress(raw)
+            return json.loads(raw.decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, urllib.error.HTTPError, ValueError, OSError) as e:
         print(f"[pm-sync] HTTP error: {e}", file=sys.stderr)
         return None
 
