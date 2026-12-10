@@ -1,10 +1,10 @@
-# Rapid Validation Engine - Auto-run every 15 minutes on torontoevent.net
+# Rapid Validation Engine - Auto-run hourly on torontoevent.net
 # Deploys PHP with new DB credentials then triggers validation
 name: "[torontoevent.net] Rapid Validation Engine"
 
 on:
   schedule:
-    - cron: '57 * * * *'  # Every hour at :18
+    - cron: '57 * * * *'  # hourly at :57
   workflow_dispatch:        # Manual trigger
 
 concurrency:
@@ -55,7 +55,9 @@ jobs:
           PYEOF
 
       - name: Deploy PHP validation scripts to torontoevent.net
-        continue-on-error: true
+        # 2026-12-10: was continue-on-error: true with every curl ending in '|| true' and an unconditional
+        # "Files deployed" echo, so a deploy that uploaded nothing still read as a success. Uploads now count
+        # failures and the step fails when one occurs.
         env:
           FTP_SERVER: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           FTP_USER: ${{ secrets.FTPGODADDYUSER }}
@@ -63,65 +65,93 @@ jobs:
         run: |
           echo "=== Deploying Validation Scripts to torontoevent.net ==="
 
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USER" ]; then
+            echo "::warning::FTP_SERVER/FTP_USER secret is empty - skipping the deploy entirely"
+            exit 0
+          fi
+
           # Upload dashboard HTML (guard: file is not always present in repo)
           if [ -f rapid_validation/dashboard_CLAUDECODE_Feb152026.html ]; then
             curl -T rapid_validation/dashboard_CLAUDECODE_Feb152026.html \
                 "ftp://$FTP_SERVER/rapid_validation/" \
                 --user "$FTP_USER:$FTP_PASS" \
-                --connect-timeout 30 --ftp-create-dirs --insecure || true
+                --connect-timeout 30 --ftp-create-dirs --insecure || UPLOAD_FAILED="${UPLOAD_FAILED:-} dashboard"
           else
-            echo "SKIP: rapid_validation/dashboard_CLAUDECODE_Feb152026.html not present"
+            echo "::warning::rapid_validation/dashboard_CLAUDECODE_Feb152026.html is not in the repository - nothing to upload for the dashboard"
           fi
 
-          # Upload all API PHP files (including new db_config.php)
+          # Upload all API PHP files (including the generated db_config.php)
           for file in rapid_validation/api/*.php; do
+              [ -e "$file" ] || continue
               filename=$(basename "$file")
               curl -T "$file" "ftp://$FTP_SERVER/rapid_validation/api/$filename" \
-                  --user "$FTP_USER:$FTP_PASS" --connect-timeout 30 --ftp-create-dirs --insecure || true
+                  --user "$FTP_USER:$FTP_PASS" --connect-timeout 30 --ftp-create-dirs --insecure || UPLOAD_FAILED="${UPLOAD_FAILED:-} $filename"
           done
 
-          echo " Files deployed to torontoevent.net"
+          if [ -n "${UPLOAD_FAILED:-}" ]; then
+            echo "::error::FTP upload failed for:$UPLOAD_FAILED"
+            exit 1
+          fi
+          echo "Files deployed to torontoevent.net"
 
       - name: Trigger validation on torontoevent.net server
-        continue-on-error: true
+        # 2026-12-10: was continue-on-error: true plus a '|| echo "$RESP"' tail, so a run whose validation returned
+        # {"ok": false, "error": ...} still concluded success. The key also sat in the YAML as a literal and was
+        # echoed again by the Summary step; it now comes from the RAPID_VALIDATION_KEY secret.
+        env:
+          VALIDATION_KEY: ${{ secrets.RAPID_VALIDATION_KEY }}
         run: |
           echo "=== Triggering Validation on torontoevent.net ==="
-          RESP=$(curl -s -m 120 --connect-timeout 30 "https://torontoevent.net/rapid_validation/api/run_validation.php?key=livetrader2026" || echo '{"ok":false,"error":"host unreachable"}')
+          RESP=$(curl -s -m 120 --connect-timeout 30 "https://torontoevent.net/rapid_validation/api/run_validation.php?key=$VALIDATION_KEY" || echo '{"ok":false,"error":"host unreachable"}')
           echo "$RESP" | python3 -c "
           import sys, json
+
+          raw = sys.stdin.read()
           try:
-              d = json.load(sys.stdin)
-              ok = d.get('ok', False)
-              ranks = d.get('rankings', {})
-              print(f'Status: {\"SUCCESS\" if ok else \"FAILED\"}')
-              if ranks:
-                  print(f'Promoted: {ranks.get(\"promoted\", 0)}')
-                  print(f'Testing: {ranks.get(\"testing\", 0)}')
-                  print(f'Eliminated: {ranks.get(\"eliminated\", 0)}')
-              if not ok and 'error' in d:
-                  print(f'Error: {d.get(\"error\")}')
-          except:
-              print('Response:', file=sys.stderr)
-              print(sys.stdin.read(), file=sys.stderr)
-          " || echo "$RESP"
+              d = json.loads(raw)
+          except Exception:
+              print('Response (unparseable): ' + raw[:400], file=sys.stderr)
+              sys.exit(1)
+
+          ok = bool(d.get('ok', False))
+          ranks = d.get('rankings') or {}
+          print('Status:', 'SUCCESS' if ok else 'FAILED')
+          if ranks:
+              print('Promoted:', ranks.get('promoted', 0))
+              print('Testing:', ranks.get('testing', 0))
+              print('Eliminated:', ranks.get('eliminated', 0))
+          if not ok:
+              print('Error:', d.get('error', 'no error field'))
+              sys.exit(1)
+          "
 
       - name: Check deployed status on torontoevent.net
         run: |
           echo "=== Checking Deployed Status on torontoevent.net ==="
-          RESP=$(curl -s -m 30 "https://torontoevent.net/rapid_validation/api/rapid_signal_engine.php?action=status")
-          echo "$RESP" | python3 -c "
+          RESP=$(curl -s -m 30 --connect-timeout 20 "https://torontoevent.net/rapid_validation/api/rapid_signal_engine.php?action=status")
+          printf '%s' "$RESP" | python3 -c "
           import sys, json
-          d = json.load(sys.stdin)
+
+          raw = sys.stdin.read()
+          try:
+              d = json.loads(raw)
+          except Exception:
+              print('Status response (unparseable): ' + raw[:400], file=sys.stderr)
+              sys.exit(1)
           init = d.get('initialized', False)
           last = d.get('last_updated', 'Never')
-          ranks = d.get('rankings', {})
-          print(f'Initialized: {init}')
-          print(f'Last updated: {last}')
+          ranks = d.get('rankings') or {}
+          print('Initialized:', init)
+          print('Last updated:', last)
           if ranks:
-              print(f'Promoted: {ranks.get(\"promoted\", 0)}')
-              print(f'Testing: {ranks.get(\"testing\", 0)}')
-              print(f'Eliminated: {ranks.get(\"eliminated\", 0)}')
-          " 2>/dev/null || echo "$RESP"
+              print('Promoted:', ranks.get('promoted', 0))
+              print('Testing:', ranks.get('testing', 0))
+              print('Eliminated:', ranks.get('eliminated', 0))
+          # A status endpoint that has never recorded an update is the failure this workflow exists to notice.
+          if last in (None, '', 'Never'):
+              print('::error title=rapid-validation::the engine has never recorded an update (last_updated=Never)')
+              sys.exit(1)
+          "
 
       - name: Summary report
         if: always()
@@ -132,5 +162,4 @@ jobs:
           echo "Timestamp: $(date -u)"
           echo "Dashboard: https://torontoevent.net/rapid_validation/dashboard_CLAUDECODE_Feb152026.html"
           echo "API Status: https://torontoevent.net/rapid_validation/api/rapid_signal_engine.php?action=status"
-          echo "Run Validation: https://torontoevent.net/rapid_validation/api/run_validation.php?key=livetrader2026"
-
+          echo "Run Validation endpoint: https://torontoevent.net/rapid_validation/api/run_validation.php (key supplied as a secret)"
