@@ -98,7 +98,13 @@ jobs:
           echo "CLAUDE CODE - REVERSE ENGINEERED DAILY TOP GAINERS STRAT"
           echo ""
           cd claude_gainer_ml
-          python tp_sl_tracker.py || echo "No active picks to track"
+          # tp_sl_tracker.py exits 0 and prints "[INFO] No active picks to track" itself when the
+          # book is empty (see claude_gainer_ml/tp_sl_tracker.py:526-530). So a non-zero exit here
+          # is a real failure - an import error, a dead price API - not an empty book. The old
+          # `|| echo "No active picks to track"` turned every crash into that reassuring message
+          # and exited 0, so a tracker that had stopped resolving picks looked identical to one
+          # with nothing to do. Let it fail.
+          python tp_sl_tracker.py
 
       - name: "Step 2: Run live predictions (threshold=adaptive)"
         id: scanner
