@@ -80,10 +80,18 @@ jobs:
           git commit -m "chore(pead-shadow): collect H-002 shadow picks + earnings cache $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
           # 2026-11-16: outer retry — safe_push's 8 inner retries exhaust in the nightly
           # commit-storm window (49/50 scheduled runs died here; manual runs never raced).
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "::warning::safe_push attempt $i failed; backing off 120s"
             [ $i -lt 3 ] && sleep 120
           done
+          # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+          # consecutive push failures dropped this run's whole output while the job reported success.
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+            exit 1
+          fi
+
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

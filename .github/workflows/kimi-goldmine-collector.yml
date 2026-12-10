@@ -232,10 +232,18 @@ jobs:
         else
           git commit -m "Update goldmine data - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "Push attempt $i failed, retrying in 5s..."
             sleep 5
           done
+          # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+          # consecutive push failures dropped this run's whole output while the job reported success.
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+            exit 1
+          fi
+
         fi
 
