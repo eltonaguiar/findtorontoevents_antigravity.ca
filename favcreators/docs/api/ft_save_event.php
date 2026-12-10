@@ -109,6 +109,11 @@ if (!$result || $result->num_rows === 0) {
 }
 
 $row = $result->fetch_assoc();
+// PHP 5.2: no short ternary (?:) - hoist and normalise explicitly
+$invite_tags = json_decode($row['invite_by_tags'], true);
+if (!$invite_tags) { $invite_tags = array(); }
+$invite_friends = json_decode($row['invited_friends'], true);
+if (!$invite_friends) { $invite_friends = array(); }
 $event = array(
     'id' => $row['id'],
     'name' => $row['name'],
@@ -117,8 +122,8 @@ $event = array(
     'time' => $row['time'],
     'location' => $row['location'],
     'description' => $row['description'],
-    'inviteByTags' => json_decode($row['invite_by_tags'], true) ?: array(),
-    'invitedFriends' => json_decode($row['invited_friends'], true) ?: array(),
+    'inviteByTags' => $invite_tags,
+    'invitedFriends' => $invite_friends,
     'createdAt' => $row['created_at'],
     'updatedAt' => $row['updated_at']
 );

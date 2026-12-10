@@ -56,7 +56,8 @@ if (function_exists('mysqli_report')) {
 }
 $conn = @new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_errno || $conn->connect_error) {
-    http_response_code(503);
+    // PHP 5.2: http_response_code() is 5.4+; header() is equivalent and 5.2-safe
+    header('HTTP/1.1 503 Service Unavailable', true, 503);
     echo json_encode(array('ok' => false, 'error' => 'Database connection failed',
                            'error_code' => $conn->connect_errno));
     exit;
