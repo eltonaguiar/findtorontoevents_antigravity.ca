@@ -52,7 +52,7 @@ jobs:
       - name: Run Regime Detector
         env:
           SM_API_BASE: ${{ secrets.SM_API_BASE || 'https://findtorontoevents.ca/live-monitor/api' }}
-          SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=========================================="
           echo "REGIME DETECTION  $(date -u '+%Y-%m-%d %H:%M UTC')"
@@ -63,7 +63,7 @@ jobs:
       - name: Run Position Sizer
         env:
           SM_API_BASE: ${{ secrets.SM_API_BASE || 'https://findtorontoevents.ca/live-monitor/api' }}
-          SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=========================================="
           echo "POSITION SIZING  $(date -u '+%Y-%m-%d %H:%M UTC')"
@@ -102,7 +102,7 @@ jobs:
       - name: Train Meta-Labeler
         env:
           SM_API_BASE: ${{ secrets.SM_API_BASE || 'https://findtorontoevents.ca/live-monitor/api' }}
-          SM_ADMIN_KEY: ${{ secrets.SM_ADMIN_KEY }}
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=========================================="
           echo "META-LABELER TRAINING  $(date -u '+%Y-%m-%d %H:%M UTC')"
