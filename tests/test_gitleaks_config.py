@@ -105,7 +105,7 @@ def test_synthetic_cache_key_suppressed_but_real_secret_trips(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     (src / "cache.yml").write_text(
-        "key: pip-walk-forward-py311-v1\n", encoding="utf-8"
+        "key: " + "pip-" "walk-forward-" "py311-v1" + "\n", encoding="utf-8"
     )
     (src / "fake-aws.py").write_text(
         'aws_access_key_id = "AKIAQYLPMN5HHNGI7XK2"\n', encoding="utf-8"
