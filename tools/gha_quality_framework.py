@@ -66,6 +66,9 @@ RULES: Dict[str, Dict[str, Any]] = {
            "why": "one secret referenced by more workflows than the fan-in bound widens blast radius"},
     "Q10": {"name": "dead-schedule", "severity": "P2",
             "why": "a cron whose workflow has not run in > 2x its interval is silently dead"},
+    "Q13": {"name": "outcome-ref-unresolved", "severity": "P1",
+            "why": "a step reads steps.<id>.outcome for an id that does not exist in that job, so the guard can "
+                   "never resolve - permanently red, or permanently green because it never matches"},
     "Q12": {"name": "schedule-string-drift", "severity": "P1",
             "why": "an `if: github.event.schedule == '<cron>'` that names a cron the file no longer has means "
                    "that step never runs on schedule - it fails open, silently, with a green badge"},
@@ -127,6 +130,7 @@ class Workflow:
     acknowledged_gate_steps: List[str] = field(default_factory=list)
     outcome_gate_steps: List[str] = field(default_factory=list)
     dangling_schedule_refs: List[str] = field(default_factory=list)
+    unresolved_outcome_refs: List[str] = field(default_factory=list)
     has_timeout: bool = False
     job_timeouts: Dict[str, Optional[int]] = field(default_factory=dict)
     reusable_jobs: Set[str] = field(default_factory=set)   # jobs that `uses:` a reusable workflow
@@ -221,6 +225,11 @@ def inventory(wf: Workflow) -> None:
             for _st in _steps:
                 _blob = " ".join(str(_st.get(k)) for k in ("run", "if", "env", "with") if _st.get(k))
                 _readers.update(m.group(1) for m in OUTCOME_REF_RE.finditer(_blob))
+            # Q13: a reader that names a step id which does not exist can never resolve - the guard is
+            # either permanently red (compares '' to success) or permanently green (never matches).
+            _ids = {str(st.get("id")) for st in _steps if st.get("id")}
+            for _u in sorted(_readers - _ids):
+                wf.unresolved_outcome_refs.append(f"{jname}:{_u}")
             for step in _steps:
                 _scan_step(wf, step, str(jname), outcome_readers=_readers)
                 _cond = " ".join(str(step.get(k) or "") for k in ("if", "run", "env"))
@@ -448,6 +457,21 @@ def q12_schedule_string_drift(wfs: List[Workflow]) -> List[Dict[str, Any]]:
     return out
 
 
+def q13_outcome_ref_unresolved(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """A reader naming a step id that is not in its job.
+
+    Found 2026-12-10 by my own aggregator: I added `${{ steps.execute.outcome }}` to live-monitor-refresh.yml
+    before re-adding `id: execute` to the step, so every reference resolved to an empty string and the aggregate
+    step failed while all seven producers were green.
+    """
+    out = []
+    for wf in wfs:
+        for ref in wf.unresolved_outcome_refs:
+            out.append(_finding("Q13", wf.name,
+                                f"reads steps.<id>.outcome for an id that does not exist: {ref}"))
+    return out
+
+
 def q7_acknowledged_count(wfs: List[Workflow]) -> int:
     """Swallow-shaped gate steps whose author declared the compensating exit inline."""
     return sum(len(wf.acknowledged_gate_steps) for wf in wfs)
@@ -627,6 +651,7 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
     findings += q10_dead_schedule(wfs, runtime)
     findings += q11_dispatch_default_shadows_var(wfs)
     findings += q12_schedule_string_drift(wfs)
+    findings += q13_outcome_ref_unresolved(wfs)
 
     broken = set()
     if runtime:
@@ -757,6 +782,26 @@ jobs:
           git add out.json
           git commit -m "report"
           git push
+"""
+
+UNRESOLVED_WF = """\
+name: unresolved-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        id: probe
+        continue-on-error: true
+        run: python tools/probe.py
+      - name: Gate outcomes
+        if: always()
+        env:
+          O_ONE: ${{ steps.probe.outcome }}
+          O_TWO: ${{ steps.missing.outcome }}
+        run: python -c "import os,sys; sys.exit(0)"
 """
 
 DRIFT_VAR_WF = """\
@@ -1022,6 +1067,10 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q13 an outcome reference to a missing id fires":
+            len(q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF, "unres")])) == 1,
+        "PIN Q13 all references resolvable is silent":
+            not q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF.replace("steps.missing", "steps.probe"), "unres2")]),
         "PIN Q12 a cron compared through a shell variable still fires":
             len(q12_schedule_string_drift([_wf_from_text(DRIFT_VAR_WF, "driftvar")])) == 1,
         "PIN Q12 an if naming a cron the file no longer schedules fires":

@@ -2,10 +2,10 @@
  "schema": "gha_quality.v1",
  "n_workflows": 421,
  "n_parse_errors": 0,
- "aggregate_score": 97.5,
+ "aggregate_score": 97.4,
  "by_rule": {
   "Q1": 59,
-  "Q10": 24,
+  "Q10": 25,
   "Q11": 1,
   "Q3": 6,
   "Q4": 4,
@@ -17,7 +17,7 @@
  "by_severity": {
   "P0": 12,
   "P1": 6,
-  "P2": 270
+  "P2": 271
  },
  "blocking_violations": 18,
  "q7_acknowledged": 6,
@@ -72,6 +72,11 @@
    "name": "dead-schedule",
    "severity": "P2",
    "why": "a cron whose workflow has not run in > 2x its interval is silently dead"
+  },
+  "Q13": {
+   "name": "outcome-ref-unresolved",
+   "severity": "P1",
+   "why": "a step reads steps.<id>.outcome for an id that does not exist in that job, so the guard can never resolve - permanently red, or permanently green because it never matches"
   },
   "Q12": {
    "name": "schedule-string-drift",
@@ -2273,6 +2278,14 @@
    "rule": "Q10",
    "rule_name": "dead-schedule",
    "severity": "P2",
+   "workflow": "Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities",
+   "detail": "last run 3h ago vs cron interval 1h",
+   "evidence": ""
+  },
+  {
+   "rule": "Q10",
+   "rule_name": "dead-schedule",
+   "severity": "P2",
    "workflow": "Rapid Fire - NOW Scanner",
    "detail": "unusual cron minute '34,4' in '34,4 * * * *'",
    "evidence": ""
@@ -2442,7 +2455,7 @@
   "Benchmark Comparison  Daily": 87,
   "BESTIEJOB page QA": 100,
   "Beta Portfolio Refresh (monthly)": 97,
-  "Blacklist Reconciler (cross-check vs live systems)": 100,
+  "Blacklist Reconciler (cross-check vs live systems)": 90,
   "Bond Agent": 100,
   "Branch Large File Duplicate Guard": 100,
   "Breakout Arena  3 Approaches": 100,
@@ -2450,7 +2463,7 @@
   "Buy Now Analysis & Tracking": 97,
   "CFTC COT Refresh": 100,
   "Check Streamer Live Status": 100,
-  "CI Tests": 100,
+  "CI Tests": 90,
   "CI": 100,
   "Claude Gainer ML  Live Scanner": 100,
   "Claude Gainer Short-Term Predictor": 97,
@@ -2461,7 +2474,7 @@
   "Closed Picks Command": 100,
   "Coinglass DNA Scanner": 94,
   "Commodities Agent": 94,
-  "Conflict Marker Check": 90,
+  "Conflict Marker Check": 100,
   "Consensus Outcome Tracker": 97,
   "Contested Pick Checker (Claude vs Antigravity)": 97,
   "Continuous Improvement Monitor": 100,
@@ -2494,7 +2507,7 @@
   "DB Password Leak Guard": 100,
   "DB Sync: Bi-directional User Data": 100,
   "DB Sync: findtorontoevents.ca  torontoevent.net": 75,
-  "Deals & Freebies  Verify & Refresh": 100,
+  "Deals & Freebies  Verify & Refresh": 90,
   "Decile Separation Test": 97,
   "Deploy Alpha Engine Dashboard": 100,
   "Deploy Battleground to FTP": 75,
@@ -2611,7 +2624,7 @@
   "Master Automation Scheduler": 94,
   "Master-Picks Health Score": 100,
   "Mega Mutation Live Tracker": 100,
-  "Meme Coin Scanner v2  Fixed & Monitored": 65,
+  "Meme Coin Scanner v2  Fixed & Monitored": 75,
   "Meme Coin Scanner Auto Scan & Resolve": 100,
   "Mercury 2  Weekly Retrain": 100,
   "Mercury 2  Signal Scanner": 100,
@@ -2637,7 +2650,7 @@
   "Money-Ready Verdict Snapshot": 100,
   "Monthly Confidence Calibrator Refit (M-060)": 97,
   "Monthly DNA Tournament": 100,
-  "Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities": 97,
+  "Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities": 84,
   "Mutation analysis report": 100,
   "Mutation Lab  Strategy Evolution Pipeline": 100,
   "Mutation Lifecycle Runner": 100,
@@ -2774,8 +2787,8 @@
   "Test Portfolios  Hourly Strategy Validation": 100,
   "Top Gainers Spike Scanner": 91,
   "[torontoevent.net] Algorithm Competition Refresh": 100,
-  "[torontoevent.net] Run Backtests & Deploy Dashboards": 77,
-  "[torontoevent.net] Deploy Competition to Live Site": 100,
+  "[torontoevent.net] Run Backtests & Deploy Dashboards": 87,
+  "[torontoevent.net] Deploy Competition to Live Site": 90,
   "[torontoevent.net] Deploy Live Monitor APIs": 75,
   "[torontoevent.net] Deploy Rise of the Claw": 72,
   "[torontoevent.net] Goldmine Tracker - Archive & Maintain": 100,
