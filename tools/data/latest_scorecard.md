@@ -1,5 +1,9 @@
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
 # ASSET CLASS STRATEGY SCORECARD
-## Generated: 2026-12-10 14:50 UTC
+## Generated: 2026-12-10 16:50 UTC
 
 ### CRYPTO
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
@@ -12,7 +16,7 @@ Strategy                            Tier                n      WR     PF  Sharpe
 ### EQUITY
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
 ------------------------------------------------------------------------------------------
-❌ connors_rsi2                     UNPROVEN          n/a
+❌ connors_rsi2                     UNPROVEN            2   50.0%  1.21   1.09   1.000000
 ❌ supertrend_vwma                  UNPROVEN          n/a
 ❌ quality_value                    UNPROVEN          n/a
 ❌ pead_earnings_drift              UNPROVEN          n/a
@@ -27,7 +31,7 @@ Strategy                            Tier                n      WR     PF  Sharpe
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
 ------------------------------------------------------------------------------------------
 ❌ supertrend_vwma                  UNPROVEN          n/a
-❌ connors_rsi2                     UNPROVEN          n/a
+❌ connors_rsi2                     UNPROVEN            1  100.0% 5667.40   0.00   1.000000
 
 ### FOREX
 Strategy                            Tier                n      WR     PF  Sharpe    p-value

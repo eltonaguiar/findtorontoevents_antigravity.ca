@@ -42,6 +42,9 @@ $friends_query = $conn->query("
 
 if ($friends_query) {
     while ($row = $friends_query->fetch_assoc()) {
+        // PHP 5.2: no short ternary (?:) - hoist and normalise explicitly
+        $tags = json_decode($row['tags'], true);
+        if (!$tags) { $tags = array(); }
         $friend = array(
             'id' => $row['id'],
             'name' => $row['name'],
@@ -57,7 +60,7 @@ if ($friends_query) {
             'snapchat' => $row['snapchat'],
             'linkedin' => $row['linkedin'],
             'otherSocial' => $row['other_social'],
-            'tags' => json_decode($row['tags'], true) ?: array(),
+            'tags' => $tags,
             'cadenceDays' => $row['cadence_days'] ? (int)$row['cadence_days'] : null,
             'createdAt' => $row['created_at'],
             'updatedAt' => $row['updated_at'],

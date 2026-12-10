@@ -72,7 +72,9 @@ function curlGet($url, $timeout = 10) {
 // No HTML parsing needed, no consent page issues, returns structured JSON
 function searchYouTubeInnerTube($query) {
     // This is YouTube's public InnerTube API key (embedded in youtube.com JS)
-    $url = 'https://www.youtube.com/youtubei/v1/search?key=' . (getenv('YOUTUBE_API_KEY') ?: '');
+    // PHP 5.2: no short ternary (?:) - read the env once and fall back explicitly
+    $yt_key = getenv('YOUTUBE_API_KEY');
+    $url = 'https://www.youtube.com/youtubei/v1/search?key=' . ($yt_key ? $yt_key : '');
     $body = json_encode(array(
         'context' => array(
             'client' => array(
