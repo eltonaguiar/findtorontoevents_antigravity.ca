@@ -91,16 +91,26 @@ jobs:
         echo "Timestamp: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
         echo ""
         
-        # Try the fixed endpoint first, fall back to original
+        # Use the endpoint that actually persists. 2026-12-10: the fixed endpoint
+        # connects to ejaguiar1_stocks but its tables (meme_signals / meme_scanner_log)
+        # were never provisioned there -- action=stats answers
+        # "Unknown column 'status'" and its scan reports db_recorded:false, i.e. it
+        # writes nothing. meme_scanner.php works (113 USDT pairs, 12 deep-analysed)
+        # and writes the mc_* tables that the stats step already reads.
         ENDPOINTS=(
-          "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner_fixed.php"
           "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php"
+          "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner_fixed.php"
         )
-        
+
+        # `curl -s` exits 0 even on an error body, so the old `&& break` never fell
+        # back. Only accept a response that actually says ok:true.
         for ENDPOINT in "${ENDPOINTS[@]}"; do
           echo "Trying: $ENDPOINT"
-          RESULT=$(curl -s --max-time 60 "${ENDPOINT}?action=scan&key=memescan2026" 2>&1) && break
-          echo "Failed, trying fallback..."
+          RESULT=$(curl -s --max-time 60 "${ENDPOINT}?action=scan&key=memescan2026" 2>&1)
+          case "$RESULT" in
+            *'"ok":true'*) break ;;
+          esac
+          echo "Endpoint did not return ok:true, trying fallback..."
         done
         
         echo "$RESULT" | python3 -c "
