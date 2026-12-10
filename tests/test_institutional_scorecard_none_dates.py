@@ -18,6 +18,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from alpha_engine.institutional_scorecard import (  # noqa: E402
+    score_market_resilience,
     score_risk_management,
     score_validation,
 )
@@ -73,3 +74,13 @@ def test_none_dates_sort_first_without_raising():
     order = [p["id"] for p in sorted(picks, key=lambda p: str(p.get("exit_date") or ""))]
     assert order == ["none", "early", "late"]
     assert score_risk_management(picks, {})["details"]["recovery_pts"] in (0, 5, 10)
+
+
+@pytest.mark.parametrize("bad", [None, ""])
+def test_market_resilience_survives_none_exit_date(bad):
+    """score_market_resilience sliced p.get("exit_date")[:10] - None is not subscriptable."""
+    picks = [_pick(id="w", status="WON"), _pick(id="l1", status="LOST", exit_date=bad),
+             _pick(id="l2", status="LOST", exit_date="2026-12-03")]
+    out = score_market_resilience(picks, {})
+    assert out["max"] == 30
+    assert out["details"]["crash_pts"] in (0, 5, 10)
