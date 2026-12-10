@@ -30,6 +30,13 @@ jobs:
         with:
           update-environment: true
           python-version: '3.12'
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - run: pip install requests numpy
       - name: Fetch OBI snapshots
         run: |
