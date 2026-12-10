@@ -67,7 +67,11 @@ jobs:
         "
 
     - name: Fetch odds (budget-safe)
-      continue-on-error: true
+      # 2026-12-10: was continue-on-error: true - with a plain "print(Error: ...)" and a trailing
+      # "|| echo", every vendor/auth failure was swallowed. The endpoint answered
+      # {"ok":false,"error":"missing THE_ODDS_API_KEY and ODDS_API_IO_KEY"} on runs as late as
+      # 2026-11-16 while this job was green; lm_sports_odds has had no new row since 2026-09-07.
+      continue-on-error: false
       run: |
         echo "=== Fetching odds from The Odds API ==="
         RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=livetrader2026&budget_safe=1") || true
@@ -85,9 +89,10 @@ jobs:
                 for sd in d.get('sport_details', []):
                     print(f'  {sd.get(\"short_name\",sd.get(\"sport\",\"?\"))}: {sd.get(\"events\",0)} events, {sd.get(\"odds_rows\",0)} odds')
             else:
-                print(f'Error: {d.get(\"error\",\"unknown\")}')
+                print('::error title=odds fetch failed::' + str(d.get("error","unknown")))
+                raise SystemExit(1)
         except: print('Parse error')
-        " || echo "Fetch: $RESULT"
+        "
 
     - name: Analyze value bets (all sports, min EV 4%)
       continue-on-error: true
