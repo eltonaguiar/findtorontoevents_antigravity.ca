@@ -11,6 +11,8 @@ Usage:
   python bin/opencode-memory-watchdog.py                   # watch: 1 sample/min, forever
   python bin/opencode-memory-watchdog.py --once            # single sample (cron/CI friendly)
   python bin/opencode-memory-watchdog.py --status          # last sample + recent history
+  python bin/opencode-memory-watchdog.py --diagnose        # one command: wedge / snapshot crash / router / normal
+  python bin/opencode-memory-watchdog.py --diagnose --window 5   # only signatures from the last 5 min count
   python bin/opencode-memory-watchdog.py --interval 30 --threshold 900 --duration 360
   python bin/opencode-memory-watchdog.py --restart         # on breach, run `opencode service restart`
 
@@ -30,7 +32,7 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 def _home():
     """Resolve the user home the way the running account sees it.
@@ -107,7 +109,126 @@ def restart_service():
         return f"restart failed: {e}"
 
 
+LOG_DIR = os.path.join(DATA, "log")
+SIGNATURES = {
+    "snapshot-failure": "failed to capture snapshot",
+    "git-refresh-failed": "Git refresh failed",
+    "econreset": "ECONNRESET",
+    "model-unavailable": "ModelUnavailableError",
+}
+
+
+def recent_signatures(minutes=120):
+    """Scan the opencode logs for the known silent-failure signatures.
+
+    A service wedge leaves NO log line, which is what makes it invisible. The other two
+    silent failures *do* log: the snapshot crash (WARN failed to capture snapshot ...
+    Git refresh failed, immediately before the CLI reports ECONNRESET) and model
+    resolution failures. Reporting them here is what makes one command enough.
+    """
+    import glob
+    import re
+    cutoff = time.time() - minutes * 60
+    hits = {k: [] for k in SIGNATURES}
+    files = []
+    main_log = os.path.join(LOG_DIR, "opencode.log")
+    if os.path.exists(main_log):
+        files.append(main_log)
+    files += sorted(glob.glob(os.path.join(LOG_DIR, "*.log")),
+                    key=os.path.getmtime, reverse=True)[:4]
+    ts_re = re.compile(r"timestamp=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)")
+    for path in dict.fromkeys(files):
+        try:
+            with open(path, "rb") as f:
+                f.seek(max(0, os.path.getsize(path) - 2_000_000))
+                text = f.read().decode("utf-8", "replace")
+        except Exception:
+            continue
+        for line in text.splitlines():
+            for key, needle in SIGNATURES.items():
+                if needle not in line:
+                    continue
+                m = ts_re.search(line)
+                when = None
+                if m:
+                    try:
+                        # log timestamps are UTC (`...T20:45:50.444Z`). Parsing them as
+                        # naive local time made every entry look ~5h in the FUTURE on a
+                        # UTC-5 host, so any window matched and the verdict always
+                        # claimed an old snapshot crash was current.
+                        when = datetime.strptime(m.group(1)[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+                    except Exception:
+                        when = None
+                if when is None or when.timestamp() >= cutoff:
+                    hits[key].append((os.path.basename(path), when))
+    return hits
+
+
+def check_router(timeout=6):
+    """Cheap liveness probe of the local model router on :31415 (no tokens spent)."""
+    import urllib.error
+    import urllib.request
+    start = time.time()
+    try:
+        urllib.request.urlopen("http://127.0.0.1:31415/v1/models", timeout=timeout)
+        alive = True
+    except urllib.error.HTTPError:
+        alive = True          # 401 means it answered - it is alive
+    except Exception:
+        alive = False
+    return alive, round((time.time() - start) * 1000)
+
+
+def diagnose(threshold):
+    """One command -> which of the four silent failures is happening right now.
+
+    Signatures are judged "current" only inside a short window (--window, default 15 min).
+    Using a wide window reported a snapshot crash from history that had already been fixed,
+    which is exactly the kind of false positive that makes an alerting tool get ignored.
+    """
+    window = arg("window", 15)
+    procs, mb = sample()
+    hits = recent_signatures(window)
+    historical = recent_signatures(120)
+    alive, rtt = check_router()
+    print(f"sample       : procs={procs} rss={mb} MB (threshold {threshold} MB)")
+    print(f"router :31415: {'alive' if alive else 'NO ANSWER'} ({rtt} ms)")
+    print(f"signal window: last {window} min")
+    for key, where in hits.items():
+        if where:
+            last = where[-1]
+            print(f"log signature: {key} x{len(where)} (last {last[0]}"
+                  f"{', ' + last[1].strftime('%H:%M:%S') + 'Z' if last[1] else ''})")
+    older = {k: len(v) for k, v in historical.items() if v and not hits.get(k)}
+    if older:
+        print(f"historical (last 2h, NOT counted): "
+              + ", ".join(f"{k} x{n}" for k, n in older.items()))
+    print()
+    if mb is not None and mb >= threshold:
+        print("VERDICT: SERVICE WEDGE - RSS at/over threshold. The port may still answer HTTP,"
+              " but runs block. Fix: opencode service restart (not taskkill).")
+        return 1
+    if hits.get("snapshot-failure") or (hits.get("git-refresh-failed") and hits.get("econreset")):
+        print("VERDICT: SNAPSHOT CRASH - 'failed to capture snapshot' => ECONNRESET, run never exits."
+              " Fix: project-level opencode.json with \"snapshots\": false in the failing directory."
+              " Upstream #69762.")
+        return 1
+    if not alive:
+        print("VERDICT: ROUTER DOWN - local model router on :31415 is not answering; every"
+              " freellmapi/* run will stall. Fix: start/restart that service.")
+        return 1
+    if hits.get("model-unavailable"):
+        print("VERDICT: MODEL UNAVAILABLE - see ModelUnavailableError in the log; check"
+              " `opencode models` / auth for that provider.")
+        return 1
+    print("VERDICT: NORMAL - memory in range, no snapshot/transport signatures, router answering."
+          " If a run still looks stuck, check the run log for the newest sessionID.")
+    return 0
+
+
 def main():
+    if "--diagnose" in sys.argv:
+        return diagnose(arg("threshold", DEFAULTS["threshold"]))
     if "--status" in sys.argv:
         if not os.path.exists(LOG):
             print(f"no samples yet ({LOG})")
@@ -124,6 +245,10 @@ def main():
         print(f"peak         : {peak} MB (threshold {rows[-1]['threshold_mb']} MB)")
         print(f"over-threshold samples: {over}")
         print(f"alert marker : {'PRESENT' if os.path.exists(ALERT) else 'absent'}")
+        hits = recent_signatures(120)
+        sig = ", ".join(f"{k} x{len(v)}" for k, v in hits.items() if v) or "none in the last 2h"
+        print(f"log signatures: {sig}")
+        print("full diagnosis : python bin/opencode-memory-watchdog.py --diagnose")
         return 1 if last.get("over") else 0
 
     interval = arg("interval", DEFAULTS["interval"])
