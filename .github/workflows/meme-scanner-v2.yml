@@ -183,10 +183,18 @@ jobs:
     
     # Step 5: Print stats with enhanced formatting
     - name: Print stats
+      # 2026-12-10: this step runs on EVERY trigger (`if: always()`), but it hard-failed whenever
+      # data_freshness != 'fresh'. With freshness stuck at CRITICAL that made all 176 runs/day red -
+      # including the 24 deploy/health runs (`29 * * * *`) and the 8 resolve/snapshot runs
+      # (`28 */3 * * *`), neither of which scans and neither of which can affect freshness. The
+      # verdict is now scoped to the trigger that actually scans and can be blamed for staleness.
       if: always()
+      env:
+        TRIGGER: ${{ github.event.schedule }}
       run: |
         echo ""
         echo "=== Meme Scanner Statistics ==="
+
         
         RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=stats" 2>&1)
         
@@ -215,8 +223,16 @@ jobs:
                 else:
                     print(' Data Freshness: CRITICAL')
                 if freshness != 'fresh':
-                    print('::error:: data_freshness is not fresh - the scanner is not updating')
-                    sys.exit(1)
+                    import os as _os
+                    _trigger = _os.environ.get('TRIGGER', '') or ''
+                    if _trigger.startswith('6-59/10'):
+                        # This run scanned, so stale stats are its own result: fail.
+                        print('::error:: data_freshness is not fresh - the scanner is not updating')
+                        sys.exit(1)
+                    # Deploy/health/resolve/dispatch runs do not scan; they cannot freshen the data,
+                    # so staleness is a warning here, not this run's failure.
+                    print(f'::warning title=meme scanner data stale::data_freshness is {freshness}; '
+                          f'not failing this run (trigger={_trigger or "workflow_dispatch"}), which does not scan')
                 
                 if s.get('last_scan'):
                     print(f\" Last Scan: {s.get('last_scan')}\")
