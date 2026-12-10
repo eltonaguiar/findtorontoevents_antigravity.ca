@@ -1,8 +1,8 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 421 (parse errors: 0)
-- aggregate score: 97.1/100
-- blocking violations: 25
+- aggregate score: 97.3/100
+- blocking violations: 22
 - runtime signals merged: True
 
 ## Findings by rule
@@ -15,7 +15,7 @@
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 162 |
-| Q7 | silent-failure | P0 | 18 |
+| Q7 | silent-failure | P0 | 15 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
 | Q10 | dead-schedule | P2 | 25 |
@@ -32,8 +32,6 @@
 | Q3 | [torontoevent.net] Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
 | Q3 | Weekly Strategy Scorecard | pushes to the repo but declares no `permissions:` |
 | Q5 | (repo) | 2 workflows write tmp/audit/result.json |
-| Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Verify all Tier-2 winners DB vs dashboard PF/WR/n |
-| Q7 | A/B Analysis + Zero-PnL Audit | gate-shaped step swallows failure: Run CT=F friction-adjusted ROR MC + DSR gate |
 | Q7 | Cross-System Signal Aggregator | gate-shaped step swallows failure: Forward-test top picks |
 | Q7 | Daily Miracle DayTrades Scan | gate-shaped step swallows failure: Verify miracle dashboard |
 | Q7 | DB Sync: findtorontoevents.ca  torontoevent.net | gate-shaped step swallows failure: Verify export script deployed |
@@ -43,7 +41,6 @@
 | Q7 | Meme Coin Scanner v2  Fixed & Monitored | gate-shaped step swallows failure: Health Check |
 | Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Run autopoietic health check |
 | Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Update forward test matches (real price validation) |
-| Q7 | Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | gate-shaped step swallows failure: Step 5: Quality monitor  validate non-crypto pick quality |
 | Q7 | Pick Data Quality Gate | gate-shaped step swallows failure: Run pick-data-quality gate |
 | Q7 | SEC EDGAR  Insider Trades & 13F Holdings | gate-shaped step swallows failure: Check conviction picks (multi-fund overlap) |
 | Q7 | Sports Betting  Odds Refresh & Auto-Settle | gate-shaped step swallows failure: Check active sports |
@@ -56,12 +53,10 @@
 | Workflow | Score |
 |---|---|
 | Cross-System Signal Aggregator | 48 |
-| A/B Analysis + Zero-PnL Audit | 50 |
 | Meta-Strategy Permutation Engine | 50 |
 | Sports Betting  Odds Refresh & Auto-Settle | 50 |
 | Meme Coin Scanner v2  Fixed & Monitored | 62 |
 | Verified pilot daily | 70 |
-| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 72 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
 | Claude Code Gainer ML Tracker | 75 |
@@ -70,6 +65,8 @@
 | Deploy Battleground to FTP | 75 |
 | Deploy FindCryptoPairs to FTP | 75 |
 | Live Trading Monitor  Auto Refresh | 75 |
+| Pick Data Quality Gate | 75 |
+| SEC EDGAR  Insider Trades & 13F Holdings | 75 |
 
 ## Advisory findings (P2)
 
