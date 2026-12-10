@@ -9180,6 +9180,52 @@ def _bound_active_raw(rows, max_age_days=None, now=None):
     return kept
 
 
+def _disambiguate_pick_ids(rows):
+    """Make ``id`` unique across a pick list without discarding any row.
+
+    ``id`` is a lifecycle key minted by the emitting system (e.g.
+    ``copy_pm_comtruise::ETHUSDT::2026-12-10_0428``). Two different systems can mint
+    the same key for different rows: the live payload on 2026-12-10 carried 4,434
+    distinct ids across 4,897 rows, so 446 ids were duplicated (463 extra rows).
+
+    That matters downstream. The audit UI keys "Analyze" on ``data-pick-id`` and
+    resolves the row with ``_renderedPicks.find(p => p.id === pickId)``, which returns
+    the FIRST match -- so clicking analyze on a duplicated row analysed a different
+    pick.
+
+    Fix: only colliding ids are rewritten, to ``<id>::<source_system>``, with an
+    ordinal appended in the rare case that two rows from the same system collide. The
+    original value is kept on ``id_original`` so nothing is lost, and rows with an
+    already-unique id are untouched.
+    """
+    if not rows:
+        return rows
+    counts = {}
+    for row in rows:
+        if isinstance(row, dict) and row.get("id") is not None:
+            counts[str(row["id"])] = counts.get(str(row["id"]), 0) + 1
+    colliding = {key for key, n in counts.items() if n > 1}
+    if not colliding:
+        return rows
+    seen = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        raw_id = row.get("id")
+        if raw_id is None or str(raw_id) not in colliding:
+            continue
+        base = str(raw_id)
+        system = row.get("source_system") or row.get("system") or ""
+        candidate = f"{base}::{system}" if system else base
+        seen[candidate] = seen.get(candidate, 0) + 1
+        if seen[candidate] > 1:
+            candidate = f"{candidate}#{seen[candidate]}"
+        if row.get("id_original") is None:
+            row["id_original"] = raw_id
+        row["id"] = candidate
+    return rows
+
+
 def collect_all_picks():
     """Read all JSON pick sources.
 
@@ -18013,7 +18059,7 @@ def generate():
         # Store raw pool (pre-expiry, pre-gate — all picks incl. expired + gate
         # rejects) for the Show All Picks toggle.
         payload["picks"]["active_raw"] = sorted(
-            _bound_active_raw(list(_active_raw_snapshot)),
+            _disambiguate_pick_ids(_bound_active_raw(list(_active_raw_snapshot))),
             key=lambda x: _float(x.get("score", 0)),
             reverse=True,
         )
