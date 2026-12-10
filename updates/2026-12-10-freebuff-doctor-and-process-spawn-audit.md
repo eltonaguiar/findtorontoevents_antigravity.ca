@@ -72,3 +72,30 @@ executables launched from `\Temp\` in the 4,000-event window. Parents are all kn
 ## Verified
 - `git push` of the tooling branch succeeded (`a72cd8a`), remote ref confirmed via `ls-remote`.
 - Gzip pass reports per-file before/after MB in `~/.config/manicode/_archive/gzip.log`.
+
+## Result (measured, same day)
+
+| item | before | after |
+|---|---|---|
+| `~/.config/manicode` (CLI data) | 12 GB | **1.9 GB** |
+| `projects/findtorontoevents_antigravity.ca/chats` | 12 GB | **~1.0 GB** |
+| largest single `chat-messages.json` | 1,158 MB | 64 MB (gzipped) |
+| `run-state.json` (115 files) | 1,251 MB | ~50 MB |
+| stale `codebuff.exe.old.*` | 136 MB in place | moved to `_archive/` |
+
+Pass 1 compressed the 8 files >= 300 MB (6,060 MB saved); pass 2 the remaining 84 files >= 1 MB
+(3,351 MB saved); pass 3 the 23 `run-state.json` files > 5 MB not modified today (resume state for
+runs that already finished). Every file is kept, compressed, next to its original name - nothing was
+deleted, so any chat can be restored with `gunzip`.
+
+`freebuff doctor` re-run afterwards: the **`[NOTE] Local history uses 11,797 MB` item is gone** and
+`1 warning found. 9 checks passed` stays - the remaining warning is the OOM entry read from the chat
+log itself (`7 -> 4 times`), i.e. historical log lines from the April/May runs, not current memory
+pressure. The four running `freebuff` instances stayed `Responding=True` at 102-422 MB throughout.
+
+### Not changed, on purpose
+- **PATH duplicates** (doctor: 6, then 7): one real duplicate in the user PATH (`WindowsApps` twice);
+  the rest is machine/user overlap. Editing live PATH for a cosmetic note risks breaking the tool
+  chain that this box depends on.
+- **The `tasklist` poll**: inside the `freebuff.exe` binary. Mitigation available to us is only
+  fewer long-lived child processes, or upstream fixing it.
