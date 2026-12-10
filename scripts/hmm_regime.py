@@ -13,15 +13,17 @@ import datetime
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-# 2026-12-10: the sys.path insert above is not enough when this module is imported as
-# `scripts.hmm_regime`. pytest has usually already imported the repo-root `utils` package, so
-# `sys.modules['utils']` is the root one (a docstring-only module) and
-# `from utils import post_to_api` raised
-#   ImportError: cannot import name 'post_to_api' from 'utils' (.../utils/__init__.py)
-# aborting collection for the whole gate. The relative import resolves against this package and
-# is immune to whatever `utils`/`config` already live in sys.modules; the absolute form stays as
-# the fallback for `python scripts/hmm_regime.py`, where there is no package context.
+# 2026-12-10: the imports below are relative first. Two failures came from the old absolute form:
+#
+# 1. `from utils import post_to_api` raised "ImportError: cannot import name 'post_to_api' from
+#    'utils' (.../utils/__init__.py)" whenever pytest had already imported the repo-root `utils`
+#    package - sys.modules is consulted before sys.path, so prepending this directory could not
+#    displace it. The relative import resolves against this package and is immune to that.
+# 2. `sys.path.insert(0, <scripts dir>)` (removed here) polluted the whole pytest session: once
+#    scripts/ sat at sys.path[0], later modules doing `from config import DATA_DIR` resolved to
+#    scripts/config.py (API keys) instead of alpha_engine/config.py, and four test modules failed
+#    collection. Python already puts a script's own directory on sys.path, so the insert was only
+#    ever needed for the absolute-import case, which the fallback below still covers.
 try:
     from .utils import post_to_api, call_api
     from .config import API_BASE, ADMIN_KEY

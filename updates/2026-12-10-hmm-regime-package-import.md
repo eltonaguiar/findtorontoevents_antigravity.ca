@@ -1,37 +1,47 @@
-# `ci-tests` red on main: `hmm_regime` could not be imported as a package
+# `ci-tests` red on main: two `sys.path` assumptions behind one collection error
 
-## The failure
+## The visible failure
 
-`ci-tests` push run `48510850913` (sha `f73e5cbb`, "fix(hmm_regime): post the nested market object the API requires"):
+`ci-tests` push run `48510850913` (sha `f73e5cbb`):
 
 ```
 ERROR collecting tests/test_hmm_regime_ingest_payload.py
-E   ImportError: cannot import name 'post_to_api' from 'utils'
-    (/home/runner/work/.../utils/__init__.py)
+E   ImportError: cannot import name 'post_to_api' from 'utils' (.../utils/__init__.py)
 ```
 
-A collection error aborts the whole gate, so all 747 tests stopped running on that commit.
+A collection error aborts the gate, so all 747 tests stopped running.
 
-## Why the existing guard did not work
+## Cause 1 — `from utils import` beats `sys.path`
 
-`scripts/hmm_regime.py` already tried to make `utils` resolvable:
+`scripts/hmm_regime.py` prepended its own directory before importing:
 
 ```python
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from utils import post_to_api, call_api
-from config import API_BASE, ADMIN_KEY
 ```
 
-That works when the file is executed directly (`python scripts/hmm_regime.py`), because `scripts/` is then the first
-entry on `sys.path`. It does **not** work when pytest imports `scripts.hmm_regime`, because pytest has usually already
-imported the repo-root `utils` package (a docstring-only `utils/__init__.py`) - and `from utils import ...` consults
-`sys.modules['utils']` before it ever looks at `sys.path`. Prepending a directory cannot displace a module that is
-already loaded.
+That works for `python scripts/hmm_regime.py`. It does **not** work when pytest imports `scripts.hmm_regime`, because
+`from utils import ...` consults `sys.modules['utils']` **before** `sys.path`, and pytest has usually already imported the
+repo-root `utils` package (docstring-only `__init__.py`). Prepending a directory cannot displace a loaded module. That is
+also why it was intermittent - 20 failures in ~98 runs over 48h - it depended on collection order.
 
-That also explains why this is intermittent: whether it fails depends on whether some earlier test module in the same
-session imported `utils` first. Hence 20 failures in ~98 `ci-tests` runs in 48h rather than 98.
+## Cause 2 — the same insert polluted the whole session
+
+Switching to relative imports fixed cause 1 and the run went from one collection error to **four**:
+
+```
+ImportError: cannot import name 'DATA_DIR' from 'config' (.../scripts/config.py)
+  test_ml_feature_contract.py, test_pr11_forex_registry.py, test_regime_gate.py,
+  test_sl_distance_floor_gate.py   (FOREX_SYMBOLS, BOND_SYMBOLS respectively)
+```
+
+`scripts/config.py` (API keys) had displaced `alpha_engine/config.py` (`DATA_DIR`, `FOREX_SYMBOLS`, `BOND_SYMBOLS`) for
+every later importer, because `scripts/utils.py:19` did `sys.path.insert(0, <scripts dir>)` unconditionally - and
+`hmm_regime` imports it.
 
 ## Fix
+
+`scripts/hmm_regime.py` - relative first, absolute fallback, and the redundant insert removed:
 
 ```python
 try:
@@ -42,24 +52,25 @@ except ImportError:
     from config import API_BASE, ADMIN_KEY
 ```
 
-The relative import resolves against the package this module belongs to and is immune to whatever `utils`/`config`
-already sit in `sys.modules`. The absolute form remains as the fallback for direct execution, where there is no package
-context.
+`scripts/utils.py` - insert only when running as a script, which is the only case it is needed for:
 
-## Verified by reproducing the failure, then the fix
+```python
+if __package__ in (None, ""):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from config import API_BASE, ADMIN_KEY
+else:
+    from .config import API_BASE, ADMIN_KEY
+```
 
-A probe replicates pytest's ordering (import the root `utils` first, stub the heavy deps, then import the module):
+## Verified
+
+Probe replicating pytest's ordering (root `utils` imported first, `alpha_engine/` on the path, heavy deps stubbed):
 
 | | result |
 |---|---|
-| pristine `origin/main` copy | `IMPORT FAILED: ImportError cannot import name 'post_to_api' from 'utils' (...\utils\__init__.py)` |
-| patched | `IMPORT OK; post_to_api from scripts.utils` |
+| pristine `origin/main` | `IMPORT FAILED: ImportError cannot import name 'post_to_api' from 'utils' (...\utils\__init__.py)` |
+| after cause-1 fix only | imports, but `sys.path[0] = scripts` and `config -> scripts/config.py` |
+| final | `sys.path[0] = <repo root>`, `config -> alpha_engine/config.py`, `DATA_DIR ok`, `FOREX_SYMBOLS n=21` |
 
-The "before" message is byte-identical to the CI error, including the path to `utils/__init__.py`.
-
-## Scope note
-
-The same latent pattern (`from utils import ...` after a `sys.path` insert) exists in `scripts/congress_tracker.py`,
-`cusum_detector.py`, `finbert_sentiment.py`, `fred_macro.py` and `garch_vol.py`. They are not imported by any test, so
-they are not failing today - only `hmm_regime` is exercised as a package. Fixing them all in one change would be a wider
-diff than this defect needs; recorded here so the next `scripts.*` import does not rediscover it.
+Direct execution still works: `python scripts/utils.py` exits 0 with `__package__` unset, taking the absolute-import
+branch.
