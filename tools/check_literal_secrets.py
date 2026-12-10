@@ -32,6 +32,22 @@ ENV_LINE = re.compile(r"^\s*([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASS|ADMIN|W
 URL_KEY = re.compile(r"[?&](key|token|password|secret|api_key)=([A-Za-z0-9_\-]{6,})")
 
 
+def _value_part(val):
+    """The credential value, with any YAML comment removed but quoted text preserved.
+
+    A `#` starts a comment only when it is outside quotes and preceded by whitespace.
+    Stripping on `\s+#` alone was a false negative: `REAL_SECRET: "abc #def"` lost
+    everything from ` #` onward, leaving a 3-character "value" that fell under the
+    length threshold and was never reported.
+    """
+    v = val.strip()
+    if v[:1] in ('"', "'"):
+        end = v.find(v[0], 1)
+        return v[1:end] if end != -1 else v[1:]
+    m = re.search(r"\s+#", v)
+    return v[:m.start()] if m else v
+
+
 def scan(root):
     """Return {(file, kind, name): count} for every literal credential found."""
     found = {}
@@ -50,7 +66,7 @@ def scan(root):
                 # Strip an inline YAML comment before judging the value: without this,
                 # `DISCORD_WEBHOOK: ""  # delivery disabled` reads as a literal, because the
                 # quote-strip leaves the comment text (>= 6 chars) behind an EMPTY value.
-                val = re.sub(r"\s+#.*$", "", val)
+                val = _value_part(val)
                 v = val.strip().strip("\"'")
                 if "${{" not in val and len(v) >= 6:
                     k = (fn, "env", name)
@@ -99,6 +115,23 @@ def self_test():
     new, grown, gone = compare(scan(root), baseline)
     if not grown:
         problems.append("a grown count was not flagged")
+
+    # Comment handling: a '#' inside a quoted value is part of the credential, not a comment.
+    # Stripping on \s+# alone made `REAL_SECRET: "abc #def"` invisible (2026-12-10 regression).
+    write('env:\n  REAL_SECRET: "abc #def"\n')
+    new, grown, gone = compare(scan(root), {})
+    if not [k for k, _ in new if k[2] == "REAL_SECRET"]:
+        problems.append("a credential containing ' #' inside quotes was not flagged")
+
+    write("env:\n  EMPTY_HOOK: \"\"  # delivery disabled 2026-12-10\n")
+    new, grown, gone = compare(scan(root), {})
+    if new:
+        problems.append(f"an EMPTY value followed by a comment was flagged: {new}")
+
+    write("env:\n  REAL_SECRET: supersecret123  # prod note\n")
+    new, grown, gone = compare(scan(root), {})
+    if not [k for k, _ in new if k[2] == "REAL_SECRET"]:
+        problems.append("a literal followed by a trailing comment was not flagged")
 
     write("env:\n  UNRELATED: x\n")
     new, grown, gone = compare(scan(root), baseline)
