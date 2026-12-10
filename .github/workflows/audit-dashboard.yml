@@ -1602,6 +1602,27 @@ jobs:
                                "ma_strategy_leaderboard.json", "ma_strategy_signals.json"}
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
+                  # 2026-12-10: dashboard_data.snapshot-YYYY-MM-DD.json is a FROZEN dated backup,
+                  # and the bare *.json glob re-sends it to all three hosts on every run. Measured
+                  # on run 48504566889: 27,259,962B x 3 hosts = 81.8MB per run, for a file dated
+                  # 2026-12-03 that cannot have changed. That is 17% of the deploy's 485MB.
+                  # Keep the rollback copy on the host, but do not re-send it: skip only when the
+                  # remote file is POSITIVELY present (SIZE returns a number). If the server has no
+                  # SIZE command we upload, so a new snapshot still lands the first time.
+                  _snap = [p for p in _jsons if p.name.startswith("dashboard_data.snapshot-")]
+                  _jsons = [p for p in _jsons if not p.name.startswith("dashboard_data.snapshot-")]
+                  for sv in _snap:
+                      try:
+                          _rs = ftp.size(f"/{SITE_ROOT}/audit/data/{sv.name}")
+                      except Exception:
+                          _rs = None
+                      if _rs is not None:
+                          print(f"  [{label}] {sv.name} already on host ({_rs}B) — frozen snapshot, not re-sent")
+                          continue
+                      try:
+                          ftp_upload(ftp, str(sv), f"/{SITE_ROOT}/audit/data", sv.name, label)
+                      except Exception as e:
+                          print(f"  [{label}] Failed {sv.name}: {e}")
                   for df in _jsons:
                       if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
                           # already published + size-verified by the priority pass at
@@ -1776,6 +1797,27 @@ jobs:
                                "ma_strategy_leaderboard.json", "ma_strategy_signals.json"}
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
+                  # 2026-12-10: dashboard_data.snapshot-YYYY-MM-DD.json is a FROZEN dated backup,
+                  # and the bare *.json glob re-sends it to all three hosts on every run. Measured
+                  # on run 48504566889: 27,259,962B x 3 hosts = 81.8MB per run, for a file dated
+                  # 2026-12-03 that cannot have changed. That is 17% of the deploy's 485MB.
+                  # Keep the rollback copy on the host, but do not re-send it: skip only when the
+                  # remote file is POSITIVELY present (SIZE returns a number). If the server has no
+                  # SIZE command we upload, so a new snapshot still lands the first time.
+                  _snap = [p for p in _jsons if p.name.startswith("dashboard_data.snapshot-")]
+                  _jsons = [p for p in _jsons if not p.name.startswith("dashboard_data.snapshot-")]
+                  for sv in _snap:
+                      try:
+                          _rs = ftp.size(f"/{SITE_ROOT}/audit/data/{sv.name}")
+                      except Exception:
+                          _rs = None
+                      if _rs is not None:
+                          print(f"  [{label}] {sv.name} already on host ({_rs}B) — frozen snapshot, not re-sent")
+                          continue
+                      try:
+                          ftp_upload(ftp, str(sv), f"/{SITE_ROOT}/audit/data", sv.name, label)
+                      except Exception as e:
+                          print(f"  [{label}] Failed {sv.name}: {e}")
                   for df in _jsons:
                       if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
                           # already published + size-verified by the priority pass at
@@ -1948,6 +1990,27 @@ jobs:
                                "ma_strategy_leaderboard.json", "ma_strategy_signals.json"}
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
+                  # 2026-12-10: dashboard_data.snapshot-YYYY-MM-DD.json is a FROZEN dated backup,
+                  # and the bare *.json glob re-sends it to all three hosts on every run. Measured
+                  # on run 48504566889: 27,259,962B x 3 hosts = 81.8MB per run, for a file dated
+                  # 2026-12-03 that cannot have changed. That is 17% of the deploy's 485MB.
+                  # Keep the rollback copy on the host, but do not re-send it: skip only when the
+                  # remote file is POSITIVELY present (SIZE returns a number). If the server has no
+                  # SIZE command we upload, so a new snapshot still lands the first time.
+                  _snap = [p for p in _jsons if p.name.startswith("dashboard_data.snapshot-")]
+                  _jsons = [p for p in _jsons if not p.name.startswith("dashboard_data.snapshot-")]
+                  for sv in _snap:
+                      try:
+                          _rs = ftp.size(f"/{SITE_ROOT}/audit/data/{sv.name}")
+                      except Exception:
+                          _rs = None
+                      if _rs is not None:
+                          print(f"  [{label}] {sv.name} already on host ({_rs}B) — frozen snapshot, not re-sent")
+                          continue
+                      try:
+                          ftp_upload(ftp, str(sv), f"/{SITE_ROOT}/audit/data", sv.name, label)
+                      except Exception as e:
+                          print(f"  [{label}] Failed {sv.name}: {e}")
                   for df in _jsons:
                       if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
                           # already published + size-verified by the priority pass at

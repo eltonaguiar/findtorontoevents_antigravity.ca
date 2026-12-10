@@ -2098,6 +2098,11 @@ def run_generation():
     raw_data = fetch_market_data(yf_tickers + binance_only)
     if not raw_data:
         print("  No market data. Aborting generation.")
+        try:
+            import scan_health as _sh
+        except ImportError:  # imported as alpha_engine.forward_validator
+            from alpha_engine import scan_health as _sh
+        _sh.record_data_outage("yfinance market data (all symbols)")
         return
     data = {}
     for _sym, _df in raw_data.items():

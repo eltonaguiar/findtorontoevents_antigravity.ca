@@ -49,8 +49,8 @@ if ($key !== 'livetrader2026') {
 // Prefer a deployment-supplied db_config.php (the .net workflow writes one with the
 // GoDaddy localhost credentials). Until 2026-12-10 neither endpoint included it, so that
 // step was a silent no-op and the hardcoded shared-host values were always used.
-if (file_exists(__DIR__ . '/db_config.php')) {
-    require_once __DIR__ . '/db_config.php';
+if (file_exists(dirname(__FILE__) . '/db_config.php')) {
+    require_once dirname(__FILE__) . '/db_config.php';
 }
 $DB_HOST = defined('DB_HOST') ? DB_HOST : 'mysql.50webs.com';
 $DB_USER = defined('DB_USER') ? DB_USER : 'ejaguiar1_stocks';
@@ -108,9 +108,9 @@ $create_stats = "CREATE TABLE IF NOT EXISTS rapid_strategy_stats (
     win_rate DECIMAL(5,2) DEFAULT 0,
     avg_pnl DECIMAL(10,2) DEFAULT 0,
     total_pnl DECIMAL(10,2) DEFAULT 0,
-    rank VARCHAR(20) DEFAULT 'testing',
+    `rank` VARCHAR(20) DEFAULT 'testing',
     last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_rank (rank)
+    INDEX idx_rank (`rank`)
 )";
 mysqli_query($conn, $create_stats);
 
@@ -139,24 +139,24 @@ mysqli_query($conn, $update_stats);
 $updated_stats = mysqli_affected_rows($conn);
 
 // 3. Reset all ranks to testing
-mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank = 'testing'");
+mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank` = 'testing'");
 
 // 4. Promote strategies with enough trades and good win rate
 $promote_sql = "UPDATE rapid_strategy_stats 
-    SET rank = 'promoted' 
+    SET `rank` = 'promoted' 
     WHERE total_trades >= $MIN_TRADES AND win_rate >= $MIN_WIN_RATE";
 mysqli_query($conn, $promote_sql);
 $promoted = mysqli_affected_rows($conn);
 
 // 5. Eliminate strategies with enough trades but poor win rate
 $eliminate_sql = "UPDATE rapid_strategy_stats 
-    SET rank = 'eliminated' 
+    SET `rank` = 'eliminated' 
     WHERE total_trades >= $MIN_TRADES AND win_rate < $MIN_WIN_RATE";
 mysqli_query($conn, $eliminate_sql);
 $eliminated = mysqli_affected_rows($conn);
 
 // 6. Get final rankings
-$result = mysqli_query($conn, "SELECT rank, COUNT(*) as count FROM rapid_strategy_stats GROUP BY rank");
+$result = mysqli_query($conn, "SELECT `rank`, COUNT(*) as count FROM rapid_strategy_stats GROUP BY `rank`");
 $rankings = array('promoted' => 0, 'testing' => 0, 'eliminated' => 0);
 if ($result) {
     while ($row = mysqli_fetch_assoc($result)) {
