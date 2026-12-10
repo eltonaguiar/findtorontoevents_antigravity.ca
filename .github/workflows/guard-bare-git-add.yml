@@ -39,7 +39,7 @@ permissions:
 
 concurrency:
   group: guard-bare-git-add-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   guard:

@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 # 2026-11-16 least-privilege (S3 batch): explicit token scopes
 permissions:
