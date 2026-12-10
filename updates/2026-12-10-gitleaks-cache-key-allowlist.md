@@ -119,3 +119,7 @@ No local Gitleaks run was performed for this change, as requested. The PR's
 Secret Scan is the runtime validation; until it completes successfully this
 replacement is not claimed to be proven effective. The historical failed
 attempts above are retained as evidence, not current configuration advice.
+
+## Follow-up from PR #2028 diff scan (2026-12-10)
+
+Run 48553170926 reported `generic-api-key` at this note's line 57. The captured value is an explicitly synthetic example, not a credential. Added an exact, anchored `regexTarget = "secret"` rule-level allowlist for that value; no detection regex or path exclusion was broadened.
