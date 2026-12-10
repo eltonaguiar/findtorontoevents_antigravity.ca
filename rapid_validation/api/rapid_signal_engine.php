@@ -1,4 +1,27 @@
 <?php
+
+// ---------------------------------------------------------------------------
+// PHP 5.2 compatibility (2026-12-10). findtorontoevents.ca and tdotevent.ca run
+// PHP 5.2.17, and tdotevent.ca's build has no mysqli extension at all - the guard
+// below then reported db:"unavailable" for a host that reaches the database fine
+// over ext/mysql. These wrappers exist only when the real functions are missing.
+if (!function_exists('mysqli_connect')) {
+    function mysqli_connect($h, $u, $p, $db = '') {
+        $link = @mysql_connect($h, $u, $p);
+        if (!$link) { return false; }
+        if ($db !== '' && !@mysql_select_db($db, $link)) { return false; }
+        return $link;
+    }
+    function mysqli_connect_error() { return mysql_error(); }
+    function mysqli_query($link, $sql) { return @mysql_query($sql, $link); }
+    function mysqli_fetch_assoc($r) { return mysql_fetch_assoc($r); }
+    function mysqli_fetch_row($r) { return mysql_fetch_row($r); }
+    function mysqli_affected_rows($link) { return mysql_affected_rows($link); }
+    function mysqli_real_escape_string($link, $s) { return mysql_real_escape_string($s, $link); }
+    function mysqli_error($link) { return mysql_error($link); }
+    function mysqli_close($link) { return mysql_close($link); }
+}
+// ---------------------------------------------------------------------------
 /**
  * Rapid Validation Signal Engine API
  * CLAUDECODE_Feb152026
@@ -67,7 +90,7 @@ if (!function_exists('mysqli_connect')) {
 // PHP 8.1+ makes mysqli throw on a failed query (mysqli_report defaults to ERROR|STRICT), so the
 // `if ($result)` guards below never ran: a table that does not exist in the database this host points
 // at killed the whole response as an uncaught fatal. Reporting OFF restores the intended tolerance.
-mysqli_report(MYSQLI_REPORT_OFF);
+if (function_exists('mysqli_report')) { mysqli_report(MYSQLI_REPORT_OFF); }
 $conn = @mysqli_connect($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
 
 if (!$conn && $action !== 'status') {
