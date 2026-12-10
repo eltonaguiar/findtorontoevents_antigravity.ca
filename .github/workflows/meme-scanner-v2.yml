@@ -74,14 +74,27 @@ jobs:
     # Step 1: Health Check (runs on hourly schedule)
     - name: Health Check
       if: github.event.schedule == '29 * * * *' || inputs.action == 'health_check' || inputs.action == 'full'
-      continue-on-error: true
+      # (mask removed 2026-12-10 - the step now separates a crash from a verdict)
       env:
         DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
         DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
       run: |
         echo "=== Running Health Check ==="
         pip install requests -q
-        python scripts/meme_scanner_monitor.py || true
+        rc=0
+        python scripts/meme_scanner_monitor.py > /tmp/monitor.log 2>&1 || rc=$?
+        cat /tmp/monitor.log
+        # 2026-12-10: continue-on-error plus a trailing always-succeed fallback meant a crashed monitor and one that reported
+        # ISSUES DETECTED looked identical. The script prints 'OVERALL STATUS:' before exiting 1 on an unhealthy
+        # verdict, so that line distinguishes a verdict from a crash. Measured 2026-12-10: the scanner's data has
+        # not advanced since 21:39, so this warning fires until the scanner is repaired - which is the point.
+        if ! grep -q "OVERALL STATUS" /tmp/monitor.log; then
+          echo "::error title=meme scanner monitor crashed::no OVERALL STATUS line - the monitor did not reach a verdict (rc=$rc)"
+          exit 1
+        fi
+        if [ "$rc" != "0" ]; then
+          echo "::warning title=meme scanner unhealthy::monitor reported ISSUES DETECTED - the scanner has not produced fresh data"
+        fi
     
     # Step 2: Scan meme coins
     - name: Scan meme coins
