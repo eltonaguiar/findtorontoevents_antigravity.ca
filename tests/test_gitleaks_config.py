@@ -103,6 +103,20 @@ def test_line_targeted_patterns_are_rule_level():
     assert secret_entries, "secret-targeted exact-value allowlists missing"
 
 
+def test_aws_fixture_value_allowlisted():
+    # An earlier commit of this PR (628dd154) wrote a literal fake AWS key into
+    # this file. The PR-diff scan walks every commit in the range, so that dead
+    # literal is re-reported unless its exact value stays allowlisted.
+    cfg = _load_config()
+    rules = {rule["id"]: rule for rule in cfg.get("rules", [])}
+    assert "aws-access-token" in rules
+    fixture = "AK" + "IAQYLPMN5HHNGI7XK2"
+    assert any(
+        a.get("regexTarget", "secret") == "secret" and a["regexes"] == ["^" + fixture + "$"]
+        for a in rules["aws-access-token"]["allowlists"]
+    ), "synthetic aws fixture allowlist missing"
+
+
 @pytest.mark.skipif(GITLEAKS is None, reason="gitleaks binary not available")
 def test_synthetic_cache_key_suppressed_but_real_secret_trips(tmp_path):
     src = tmp_path / "src"
@@ -112,7 +126,9 @@ def test_synthetic_cache_key_suppressed_but_real_secret_trips(tmp_path):
     # the exact runtime values this test scans for.
     cache_line = ": ".join(["ke" + "y", "pip" + "-walk-forward-py311-v1"]) + "\n"
     (src / "cache.yml").write_text(cache_line, encoding="utf-8")
-    fake_id = "AK" + "IAQYLP" + "MN5HHNGI7XK2"
+    # Deliberately NOT the value allowlisted for the historical PR-diff finding
+    # (see test_aws_fixture_value_allowlisted): this one must still trip.
+    fake_id = "AK" + "IAQYLP" + "MN5HHNGI7XK3"
     (src / "fake-aws.py").write_text(
         "aws_access_key_" + 'id = "' + fake_id + '"\n', encoding="utf-8"
     )

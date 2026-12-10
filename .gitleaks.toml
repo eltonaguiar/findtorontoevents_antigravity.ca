@@ -138,3 +138,19 @@ regexes = ['''^pip-ml-battleground-torch-cpu-py312-v1$''']
 description = 'Public crypto-winner-scan query selector (not a credential)'
 regexTarget = 'secret'
 regexes = ['''^cryptoscan2026$''']
+
+# ---------------------------------------------------------------------------
+# aws-access-token: synthetic test fixture
+# ---------------------------------------------------------------------------
+# An earlier commit of this PR (628dd154) put a literal fake AWS key in
+# tests/test_gitleaks_config.py. The PR-diff scan walks every commit in the
+# range, so that historical literal still trips even though the current file
+# assembles the value from fragments. Exact value only - it is a made-up key,
+# and any real key would have to be byte-identical to this string to hide.
+[[rules]]
+id = "aws-access-token"
+
+[[rules.allowlists]]
+description = 'Synthetic fixture key in tests/test_gitleaks_config.py (#1993 verification)'
+regexTarget = 'secret'
+regexes = ['''^AKIAQYLPMN5HHNGI7XK2$''']
