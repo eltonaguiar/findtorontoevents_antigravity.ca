@@ -36,6 +36,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   # Parsed-field resolver: the daily 06:00 branch used to test the raw cron string
   # '0 6 * * *' against a schedule shifted to '22 6 * * *', so it never ran.
@@ -328,20 +331,28 @@ jobs:
       - name: Verify torontoevent.net deployments
         run: |
           echo " Verifying torontoevent.net deployments..."
-
+          # 2026-12-10: both branches of the if/else printed the same line, so this step could never fail and a
+          # failed FTP upload was indistinguishable from a live deploy. All four URLs measured 200 on 2026-12-10.
+          FAILED=0
           for url in \
             "https://torontoevent.net/kimi-claw/" \
             "https://torontoevent.net/riseoftheclaw.html" \
             "https://torontoevent.net/updates/" \
             "https://torontoevent.net/kimi-claw/data/dashboard_data.json"; do
-            status=$(curl -o /dev/null -s -w "%{http_code}" "$url")
+            status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 25 "$url" || echo 000)
+            [ -z "$status" ] && status=000
             if [ "$status" = "200" ]; then
               echo "   $url ($status)"
             else
-              echo "   $url ($status)"
+              echo "::error title=deployment not live::$url returned $status"
+              FAILED=$((FAILED + 1))
             fi
           done
-
+          if [ "$FAILED" != "0" ]; then
+            echo "::error title=$FAILED deployment URL(s) not live::$FAILED of 4 returned non-200 - the upload did not land"
+            exit 1
+          fi
+          echo " all 4 deployment URLs live"
       - name: Summary
         run: |
           echo "##  [torontoevent.net] Backtest & Deploy Complete" >> $GITHUB_STEP_SUMMARY
