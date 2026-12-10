@@ -313,54 +313,25 @@ jobs:
           server-dir: /findtorontoevents.ca/genome/
           protocol: ftps
 
-      # 2026-12-10: this deploy fails intermittently with `FTPError: 530 Login authentication failed` on credentials that
-      # work minutes earlier - 5 of 25 runs failed, while four other FTP-deploy workflows on the same host pair were
-      # 100% and ops-ftp-matrix used FTP_*_TDOTEVENT successfully at 09:39. So the secret is valid and the login is
-      # flaky; one retry is the proportionate fix, and the retry step below is NOT continue-on-error, so a second
-      # failure still fails the job (the 18:17 run masked this same 530 and reported green).
+      # 2026-12-10: this replaces a three-attempt ladder against FTP_*_TDOTEVENT that was 530 on every attempt
+      # while the FTP_*_50WEBS step directly above succeeded in the SAME job, on the SAME host, with the same
+      # protocol and the same remote directory (/findtorontoevents.ca/genome/).
+      #
+      # Evidence that the account was never the only problem: ops-ftp-matrix run 48518033662 logged in
+      # successfully with all four credential sets - MAIN, 50WEBS, TDOTEVENT and GODADDY - with MAIN/50WEBS/
+      # TDOTEVENT all on 162.210.101.60. So the ladder was not recovering from a flaky login; it was re-running
+      # a deploy that had already uploaded the same bytes to the same directory, and turning the job red.
+      #
+      # It also cost 600s of sleeps per failing run and never published to tdotevent.ca's own docroot (the
+      # server-dir pointed at /findtorontoevents.ca/genome/). This step publishes the mirror where it belongs,
+      # with the account that works - the same pattern audit-dashboard uses to write /tdotevent.ca.
       - name: Deploy to tdotevent.ca
-        id: tdot_try1
-        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
         with:
-          server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
-          username: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
-          password: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
+          server: ${{ secrets.FTP_SERVER_50WEBS }}
+          username: ${{ secrets.FTP_USERNAME_50WEBS }}
+          password: ${{ secrets.FTP_PASSWORD_50WEBS }}
           local-dir: ./genome/
-          server-dir: /findtorontoevents.ca/genome/
-          protocol: ftps
-
-      # 2026-12-10 (2): the previous retry fired back-to-back with the failed attempt, so it hit the same
-      # host seconds later and failed identically - three consecutive scheduled runs (00:53, 03:19, 06:26Z)
-      # were red with try1 and retry both 530. Pause before retrying and allow a third attempt.
-      - name: Pause before retrying the tdotevent.ca deploy
-        if: steps.tdot_try1.outcome == 'failure'
-        run: sleep 300
-
-      - name: Deploy to tdotevent.ca (retry after a 530)
-        id: tdot_try2
-        if: steps.tdot_try1.outcome == 'failure'
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
-        with:
-          server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
-          username: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
-          password: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
-          local-dir: ./genome/
-          server-dir: /findtorontoevents.ca/genome/
-          protocol: ftps
-
-      - name: Pause before the third tdotevent.ca attempt
-        if: failure() && steps.tdot_try2.outcome == 'failure'
-        run: sleep 300
-
-      - name: Deploy to tdotevent.ca (third attempt)
-        if: failure() && steps.tdot_try2.outcome == 'failure'
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
-        with:
-          server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
-          username: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
-          password: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
-          local-dir: ./genome/
-          server-dir: /findtorontoevents.ca/genome/
+          server-dir: /tdotevent.ca/genome/
           protocol: ftps
 
