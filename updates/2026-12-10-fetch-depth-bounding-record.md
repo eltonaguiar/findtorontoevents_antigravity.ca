@@ -20,7 +20,7 @@ Affected:
 
 ## Measured cost
 
-`swing_screener_daily` run [48322773466](https://github.com/eltonaguiar/findontoroevents_antigravity.ca/actions/runs/48322773466) (schedule, success):
+`swing_screener_daily` run [48322773466](https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/48322773466) (schedule, success):
 **Checkout = 2.00 min** at `fetch-depth: 0`. That is before the job does any work.
 
 ## What was checked, and what could not be
